@@ -177,6 +177,42 @@ describe('the front door\'s impact', () => {
     expect(button).toHaveTextContent('Sound: off');
   });
 
+  test('Space turns the door on in one press, and a held Space\'s repeats do not turn it back off', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    button.focus();
+    fireEvent.keyDown(button, { key: ' ' });
+    await settled();
+    fireEvent.keyDown(button, { key: ' ', repeat: true });
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Sound: on');
+  });
+
+  test('a press abandoned and blurred is forgotten, so a click with no press of its own sets the opposite of what the button reads', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    fireEvent.pointerDown(button);
+    fireEvent.blur(button);
+    await userEvent.click(screen.getByRole('heading', { level: 1 }));
+    await settled();
+    expect(button).toHaveTextContent('Sound: on');
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+  });
+
+  test('only a staged play\'s own card counts: a card with sounds that no post plays draws no button', () => {
+    const unstaged: CardUi = { ...test_card, key: 'unstaged', sounds: ['thud'] };
+    renderInWorld(<FrontDoor />, { cards: [unstaged, test_card], sounds });
+    expect(screen.queryByRole('button', { name: /^Sound: (on|off)$/ })).toBeNull();
+  });
+
+  test('one interface slot among game slots is enough to draw the button', () => {
+    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [...sounds.slots, { key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime' }] } });
+    expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
+  });
+
   test('an account\'s bright effects applied while the door stages standard are on after it unmounts', () => {
     fakeMedia(['(prefers-contrast: more)']);
     const { unmount } = draw();

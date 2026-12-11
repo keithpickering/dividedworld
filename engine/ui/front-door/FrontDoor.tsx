@@ -147,12 +147,13 @@ function useHighContrast(): boolean {
 function SoundToggle({ on, set }: { readonly on: boolean; readonly set: (on: boolean) => void }) {
   const began = useRef<boolean | null>(null);
   /* Each press starts afresh: a press abandoned by dragging off the button leaves no click, and Safari does not focus a pressed button, so
-     its blur may never come; a held key's repeats are not new presses. */
+     its blur may never come; a held key's repeats are not new presses. Space clicks on its key-up, after the unlock may have landed, so
+     its key-down begins a press; Enter clicks within its own key-down, before anything draws again, so its click already reads what it began with. */
   const begin = () => { began.current = on; };
   return (
     <BoardButton
       glyph="sound" type="button" aria-pressed={on}
-      onPointerDown={begin} onKeyDown={(e) => { if (!e.repeat && (e.key === 'Enter' || e.key === ' ')) begin(); }} onBlur={() => { began.current = null; }}
+      onPointerDown={begin} onKeyDown={(e) => { if (!e.repeat && e.key === ' ') begin(); }} onBlur={() => { began.current = null; }}
       onClick={() => { const was = began.current ?? on; began.current = null; set(!was); }}
     >Sound: {on ? 'on' : 'off'}</BoardButton>
   );

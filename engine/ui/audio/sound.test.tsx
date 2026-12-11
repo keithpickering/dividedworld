@@ -5,10 +5,11 @@
  */
 import { act, renderHook } from '@testing-library/react';
 import type { ReactNode } from 'react';
+import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { captions } from './captions.ts';
-import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useWarmSounds } from './sound.ts';
+import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useSoundUnlocked, useWarmSounds } from './sound.ts';
 import type { AudioContextLike, GainNodeLike, SourceLike } from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
@@ -916,5 +917,27 @@ describe('a stage may hold the interface bus too', () => {
     expect(sound.unlocked()).toBe(true);
     expect(fn).toHaveBeenCalledTimes(1);
     sound.dispose();
+  });
+});
+
+describe('useSoundUnlocked', () => {
+  test('a screen that only reads it arms the page: it reads false, and true after the first gesture', async () => {
+    const { result, unmount } = renderHook(() => useSoundUnlocked());
+    expect(result.current).toBe(false);
+    await gesture();
+    expect(result.current).toBe(true);
+    unmount();
+  });
+
+  test('a screen unmounted before the unlock is not told of it', async () => {
+    const { result, unmount } = renderHook(() => useSoundUnlocked());
+    unmount();
+    await gesture();
+    expect(result.current).toBe(false);
+  });
+
+  test('the server reads false', () => {
+    function Probe() { return <>{String(useSoundUnlocked())}</>; }
+    expect(renderToString(<Probe />)).toBe('false');
   });
 });
