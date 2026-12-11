@@ -867,6 +867,19 @@ describe('a busy link button', () => {
     return { reject: (e: unknown) => reject(e) };
   }
 
+  test('every way a button waits, a busy prop and a link\'s load out, is outside the idle rule that stills the spinner, and an idle one is inside it', async () => {
+    const idleRule = ".kb-glass-button:not([aria-busy='true'])";
+    mountLink();
+    const link = () => screen.getByRole('link', { name: 'Open it' });
+    expect(link().matches(idleRule)).toBe(true);
+    await userEvent.click(link());
+    expect(link().matches(idleRule)).toBe(false);
+    expect(link().querySelector('.kb-spinner > i')).not.toBeNull();
+    render(<KayfaProvider value={kayfa}><RouterProvider><GlassButton busy>Saving</GlassButton><GlassButton>Rest</GlassButton></RouterProvider></KayfaProvider>);
+    expect(screen.getByRole('button', { name: 'Saving' }).matches(idleRule)).toBe(false);
+    expect(screen.getByRole('button', { name: 'Rest' }).matches(idleRule)).toBe(true);
+  });
+
   test('a load cancelled with Escape leaves the button on screen and not busy', async () => {
     mountLink();
     await userEvent.click(screen.getByRole('link', { name: 'Open it' }));
