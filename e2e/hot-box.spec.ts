@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { expect, test, type Page } from '@playwright/test';
 import { SMOKE, fogAlpha, holeRadius } from '../instances/divided-world/ui/hot-box/smoke.ts';
+import { FOG } from '../instances/divided-world/ui/hot-box/fog.ts';
 import { settled } from './settled.ts';
 import { budgetFrom, reference } from './budget.ts';
 
@@ -122,6 +123,17 @@ async function open(page: Page, name: string, o: { readonly frozen?: boolean; re
   /* A second ahead: the clock runs as usual until it is paused, and a pause in the past is refused. */
   if (o.frozen) await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
+
+/**
+ * How much of the page's clock a mouse's clearing takes to open, ms: what a test moves the clock by before it reads the clearing's center as clear (#1508).
+ * The fog is driven down to the model's clear with a time constant of `FOG.sink` (70 ms), and the painter shows thinned fog as wisps, `smooth(d - (1 - d) *
+ * (base + cloud) * bite)` of the fog's alpha (fog.ts `paintFog`), so where the cloud's shape is 0 a cell shows nothing only once its density is under
+ * `base * bite / (1 + base * bite)`, 0.18: 119 ms of driving. A frame more, since the clock's last frame inside the span can fall up to a frame before its end.
+ * 100 ms was short of it, and passed only when the field's first step after the move took a capped 50 ms of time from before it: the step is measured from
+ * the field's last turn, which was a second earlier unless the clock's pause had run a frame, and where it had, the fog was driven for 84 to 100 ms and its
+ * center still showed wisps.
+ */
+const OPEN_MS = Math.ceil(FOG.sink * Math.log((1 + FOG.wisp.base * FOG.wisp.bite) / (FOG.wisp.base * FOG.wisp.bite)) + 1000 / 60);
 
 /** Moves a frozen page's clock, and gives React's scheduler (not faked) the turn it needs to draw what the move changed. */
 async function run(page: Page, ms: number) {
@@ -398,14 +410,14 @@ test('a mouse in the area\'s padding, outside the words, opens a clearing there'
   expect(fog).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
   expect(await page.evaluate(([x, y]) => document.elementFromPoint(x!, y!)?.closest('.kb-act-main') !== null, [p.x, p.y] as const), 'the point is in the area').toBe(true);
   await page.mouse.move(p.x, p.y);
-  await run(page, 100);
+  await run(page, OPEN_MS);
   await expect.poll(() => alphaAt(page, p.x, p.y), 'the clearing opens where the mouse is, outside the words').toBeLessThanOrEqual(2);
   /* It is a clearing of the area's own radius, centered there: a point a radius and a bit to its side along the same row is fogged again. */
   const r = await radiusOf(page);
   expect(await alphaAt(page, p.x + r * 1.5, p.y)).toBeGreaterThanOrEqual(fog - 10);
   const left = spots['left padding']!;
   await page.mouse.move(left.x, left.y);
-  await run(page, 100);
+  await run(page, OPEN_MS);
   await expect.poll(() => alphaAt(page, left.x, left.y), 'and in the left padding too').toBeLessThanOrEqual(2);
 });
 
@@ -445,7 +457,7 @@ test('a mouse over a line clears it there, softly, and it closes again after the
   const fog = await alphaAt(page, x, y);
   expect(fog).toBeGreaterThanOrEqual((fogAlpha(1) - 0.06) * 255);
   await page.mouse.move(x, y);
-  await run(page, 100);
+  await run(page, OPEN_MS);
   await expect.poll(() => alphaAt(page, x, y)).toBeLessThanOrEqual(2);
   /* The soft edge: a point in the clearing's edge band is neither clear nor fogged. */
   const edge = await alphaAt(page, x + r * (1 - SMOKE.edge / 2), y, 0);
@@ -969,7 +981,7 @@ test.describe('under forced colors', () => {
     const { x, y } = await aim(page);
     const r = await radiusOf(page);
     await page.mouse.move(x, y);
-    await run(page, 100);
+    await run(page, OPEN_MS);
     await expect(page.locator(`${POST} .dw-hotbox-ring`)).toHaveCount(0);
     expect(await words(page).evaluate((el) => { const c = getComputedStyle(el); return { mask: c.maskImage, outline: c.outlineStyle }; })).toEqual({ mask: 'none', outline: 'none' });
     expect(await page.locator(`${POST} canvas.dw-hotbox-smoke`).first().evaluate((el) => getComputedStyle(el).display)).toBe('block');
