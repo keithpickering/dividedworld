@@ -351,6 +351,9 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
   const overlays = [...document.querySelectorAll('.kb-glass-overlay')];
   const overlay = panelEl ?? overlays.at(-1) ?? null;
   const view: Box = { x: 0, y: 0, width: innerWidth, height: innerHeight };
+  const menuEl = document.querySelector('nav.kb-glass-menu');
+  /* The bar covers the window's head only while it sticks there: a bar that is not sticky scrolls away with the page and covers nothing. */
+  const menuFoot = menuEl && getComputedStyle(menuEl).position === 'sticky' ? Math.max(0, menuEl.getBoundingClientRect().bottom) : 0;
   const hudEl = document.querySelector('[aria-label="Game HUD"]');
   /* An open modal hand: the HUD's inert parts are the page behind it, dimmed (frame.css), and are passed over. */
   const handModal = !!hudEl && (hudEl.hasAttribute('data-kb-hand-open') || document.querySelector('.kb-hand-drawer[aria-modal="true"]:not([hidden])') !== null);
@@ -414,7 +417,10 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
       })();
       const cutByDialog = (box.height < full.height - 0.5 && el.closest('.kb-glass-dialog') !== null) || box.y + box.height > bandTop + 0.5;
       /* The HUD is docked over the window's foot: a line of the page lying behind it is read in a later window, where it is clear. An open overlay stands above the HUD, so its lines are not behind it. */
-      const seen = hud && hud.top > 0 && hud.top < view.height && !hud.contains(el) && !overlay?.contains(el) ? { ...view, height: hud.top } : view;
+      const seenFoot = hud && hud.top > 0 && hud.top < view.height && !hud.contains(el) && !overlay?.contains(el) ? hud.top : view.height;
+      /* The sticky menu bar lies over the window's head (Page.tsx's bar, with its strip on a group's pages): a line of the page behind it is read in a later window, where it is clear. */
+      const seenHead = menuFoot > 0 && !menuEl!.contains(el) && !overlay?.contains(el) ? menuFoot : 0;
+      const seen = { ...view, y: seenHead, height: seenFoot - seenHead };
       const inView = !cutByDialog && intersect(box, seen)?.width === box.width && intersect(box, seen)?.height === box.height;
       out.push({
         key: `${idOf(n)}:${i}`, inView, name: nameOf(n.data, el), surface: ground.surface, box, color,

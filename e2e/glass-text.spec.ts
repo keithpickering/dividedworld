@@ -122,7 +122,16 @@ async function measure(page: Page, panel?: string, planted?: Readonly<Record<str
       fresh.forEach((l, i) => facts.set(l.key, { ...l, ...stats[i]! }));
     }
   };
-  for (let y = 0; ; y += height - OVERLAP) {
+  /*
+   * The sticky menu bar covers the window's head, which the gatherer passes over (a bar that is not sticky covers nothing): the window moves by what is clear of it,
+   * less the overlap. It is measured at each step, as the gatherer measures it at each read, so the two cannot disagree. A window with no room left would never move.
+   */
+  const step = async () => {
+    const clear = height - await page.evaluate(() => { const bar = document.querySelector('nav.kb-glass-menu'); return bar && getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0; }) - OVERLAP;
+    if (clear <= 0) throw new Error(`The window is ${height}px tall: the menu bar and the ${OVERLAP}px overlap leave no room to move it`);
+    return clear;
+  };
+  for (let y = 0; ; y += await step()) {
     const at = await page.evaluate((top) => {
       const scroller = document.querySelector('.kb-glass-overlay') ?? document.scrollingElement!;
       scroller.scrollTop = top;
@@ -884,6 +893,55 @@ test.describe('the poisons, planted in a real page', () => {
       body.append(p);
     });
     expect(await measure(page)).toContainEqual(expect.stringMatching(/^"A line over the HUD" in .*p\.kb-planted \(surface turn\): its color rgba\(241, 236, 255, 0\.8\) is translucent/u));
+  });
+
+  /* The sticky menu bar is the HUD's like: a line of the page behind it is read where it is clear. The bright ink (a translucent color) is what a read of the line names. */
+  const translucent = (text: string) => expect.stringMatching(new RegExp(`^"${text}" in .*p\\.kb-planted \\(surface rankings\\): its color rgba\\(241, 236, 255, 0\\.8\\) is translucent`, 'u'));
+
+  test('a line always behind the sticky menu bar is named as cut off, not read over the bar', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, rankings);
+    await page.locator('.kb-glass-page').evaluate((glassPage) => {
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'position: fixed; left: 40px; top: 20px; margin: 0; z-index: 1';
+      p.textContent = 'A line the bar always covers';
+      glassPage.append(p);
+    });
+    expect(await measure(page)).toContainEqual('"A line the bar always covers" in div.kb-glass > p.kb-planted: never lies wholly in the window, so it is cut off');
+  });
+
+  test('a line behind the sticky menu bar at one scroll position is read at another, and judged there', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, rankings);
+    await page.locator('.kb-rankings').evaluate((main) => {
+      /* The second window's head is under the bar; the line stands there, and in the first window it is clear. */
+      const spacer = document.createElement('div');
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'color: rgba(241, 236, 255, 0.8)';
+      p.textContent = 'A line the bar covers at second';
+      const tail = document.createElement('div');
+      tail.style.height = '1800px';
+      main.append(spacer, p, tail);
+      const bar = document.querySelector('nav.kb-glass-menu')!.getBoundingClientRect().bottom;
+      spacer.style.height = `${Math.max(0, innerHeight - bar - 240 + 30 - (p.getBoundingClientRect().top + scrollY))}px`;
+    });
+    expect(await measure(page)).toContainEqual(translucent('A line the bar covers at second'));
+  });
+
+  test('a bright line clear of the sticky menu bar is still read and judged', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, rankings);
+    await page.locator('.kb-glass-page').evaluate((glassPage) => {
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      const bar = document.querySelector('nav.kb-glass-menu')!.getBoundingClientRect().bottom;
+      p.style.cssText = `position: fixed; left: 40px; top: ${bar + 60}px; margin: 0; z-index: 1; color: rgba(241, 236, 255, 0.8)`;
+      p.textContent = 'A line clear of the bar';
+      glassPage.append(p);
+    });
+    expect(await measure(page)).toContainEqual(translucent('A line clear of the bar'));
   });
 
   test('a line on a page longer than the window is found by reading it a window at a time', async ({ page }) => {
