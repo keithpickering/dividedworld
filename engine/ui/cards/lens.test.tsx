@@ -901,7 +901,8 @@ describe("the Lens draws its tabs, its All button, its fold and its tiles on the
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
     expect(whoButton()).toHaveClass('kb-lens-fold', 'kb-glass-lit');
-    await userEvent.click(whoButton());
+    /* The play is up now, so Who opens by itself and its row's actions are drawn with no press. */
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
     expect(within(lens()).getByRole('button', { name: 'Spin thread' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
   });
 
