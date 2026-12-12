@@ -27,6 +27,7 @@ import type { HandoffFacts } from '../../system/meeting.ts';
 import type { CrowdCounts, Stance } from '../../system/recap.ts';
 import type { RecordKind } from '../profile/record.ts';
 import type { JobRow } from '../../rules/jobs.ts';
+import type { CaptionLevel } from '../audio/captions.ts';
 
 export type Id = string;
 
@@ -1496,7 +1497,8 @@ export interface Preferences {
   readonly interfaceSound: 'off' | 'on';
   /** The interface sounds' volume, 0 to 100 in steps of 5. */
   readonly interfaceVolume: number;
-  readonly captions?: 'off' | 'important' | 'all';
+  /** Which sounds' captions show: none, only the important ones (the sounds the screen does not already show), or all; "important" until chosen. */
+  readonly captions: CaptionLevel;
   /**
    * The card kinds (their keys) this account has met: a kind's first mark on a page shows its callout until the kind is in this
    * set. Changed only by `meetCard` and `restoreTips`, never by `setPreferences`; at most 64, read by its own account alone.
@@ -1539,7 +1541,7 @@ export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSee
 };
 
 /** What an account's preferences are before it has set any (account_preferences' defaults). */
-export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null };
+export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' };
 
 export interface MyInvite {
   readonly id: number;

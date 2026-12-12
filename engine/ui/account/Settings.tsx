@@ -40,7 +40,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { settingsSection, type AccountDoc } from '../glass-docs.ts';
 import { useBoot } from '../boot.tsx';
 import { GlassLink } from '../glass/Link.tsx';
-import { Choice, EffectsRow, MotionRow, SoundRow, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
+import { CaptionsRow, Choice, EffectsRow, MotionRow, SoundRow, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
 import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
@@ -278,6 +278,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           <h2 id="kb-settings-sound" className="kb-acct-section-title kb-glass-display">Sound</h2>
           <SoundRow bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
           <SoundRow bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
+          <CaptionsRow value={prefs.captions} onChange={(v) => change({ captions: v })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
         </CalmRegion>
