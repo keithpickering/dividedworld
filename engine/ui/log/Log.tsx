@@ -46,9 +46,8 @@ import './log.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageTitle } from '../title.ts';
 
-/** The filter toggles' ids: All, and a character by its id (so no character's id can be All's). */
+/** The filter toggles' ids: All, and a character by its id (`characterTab`, in Log), so no character's id can be All's. */
 const ALL = 'all';
-const characterTab = (id: Id) => `c:${id}`;
 
 /** What a navigation into the log may carry (router.tsx's state): the tab to open, and a settlement to open on its row. */
 export interface LogOpening {
@@ -214,6 +213,9 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
   const drafts = useSpinDrafts();
   const tabs = tabsOf(data);
   const current = tabs.find((c) => c.id === tab) ?? null;
+  /* A character's toggle id. It lives in the render and not at the module's top: there, evaluated once at import, the mutation job reported its
+     mutant a survivor, though the filters' tests kill it when it is applied by hand; here it runs on every render (as Alerts' does). */
+  const characterTab = (id: Id) => `c:${id}`;
   const rows = logRows(data, words, settings.walletCap, current?.id ?? null);
   const settled = data.log.settlements.length > 0;
   /* Show older lines goes once the last page is read: focus moves to the table it filled, never to the page's top. */
