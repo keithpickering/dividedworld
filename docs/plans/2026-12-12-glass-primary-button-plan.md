@@ -53,7 +53,8 @@ error matching `/cannot resolve/`.
 | `color-mix(in srgb,#ffffff 12.5%,#000000)` | `{ r: 31.875, g: 31.875, b: 31.875, a: 1 }` |
 | `color-mix(in srgb, #ff0000 50%, #0000ff)` | `{ r: 127.5, g: 0, b: 127.5, a: 1 }` |
 | `color-mix(in srgb, #ffffff 50%, transparent)` | white at alpha 0.5 (`[holds]`) |
-| `color-mix(in srgb, #ffffff 50%, rgb(0 0 0 / 0.5))` | throws `/cannot resolve/` |
+| `color-mix(in srgb, #ffffff 50%, rgb(0 0 0 / 0.5))` | throws `/cannot resolve/` (`[holds]`) |
+| `color-mix(in srgb, rgb(255 255 255 / 0.5) 50%, #000000)` | throws `/cannot resolve/` (`[holds]`) |
 
 `borderContrast` finds the rule as on main (`/no rule/` when it is not there). New: when the rule's body declares any of
 `--kb-ring-top`, `--kb-ring-mid` and `--kb-ring-foot`, it must declare all three (else it throws an error matching
@@ -71,7 +72,8 @@ stop declared, the result is as on main (`[holds]`).
 | `border-color: #000000; --kb-ring-top: #fff; --kb-ring-mid: #fff; --kb-ring-foot: #fff;` | 21 |
 | `--kb-ring-top: color-mix(in srgb, #ffffff 50%, #000000); --kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;` | the contrast of 50% gray on black, over 1 and under 21 |
 | `--kb-ring-top: #ffffff; --kb-ring-mid: #ffffff;` | throws `/ring/` |
-| `--kb-ring-top-x: #000000; border: #ffffff;` | 21 |
+| `--kb-ring-top-x: #000000; border: #ffffff;` | 21 (`[holds]`) |
+| `--x-kb-ring-top: #000000; border: #ffffff;` | 21 (`[holds]`) |
 | `border: 1px solid #ffffff;` | 21 (`[holds]`) |
 
 `labelContrast` finds the rule as `borderContrast` does (`/no rule/` when it is not there). It reads the rule's `color`
@@ -92,7 +94,14 @@ The result is the lower of the label's contrast with each fill.
 | `color: #ffffff; --kb-fill-top: color-mix(in srgb, #000000 50%, transparent); --kb-fill-foot: #000000;` | throws `/opaque/` |
 | `color: color-mix(in srgb, #ffffff 50%, transparent); --kb-fill-top: #000000; --kb-fill-foot: #000000;` | throws `/opaque/` |
 
-Acceptance: `engine/ui/glass/border-contrast.acceptance.test.ts`
+The readers read the shapes this spec lists and no others. Any other shape a value or a declaration may take (the test-writer
+listed, among others: `!important`, a property name in capitals, a declaration given twice, a nested `color-mix`, an
+`rgb()` written with commas inside a mix, a color space other than `srgb`, a percentage on the second color, an empty
+value, `currentColor` or `inherit`) throws an error that names the value, so the check fails loudly and never passes on a
+guess. The owner's answer of 2026-12-12. These cases are not in the pack; the builder adds a test of its own for any of
+them its code touches.
+
+Acceptance: `engine/ui/glass/border-contrast.acceptance.test.tsx`
 
 ## Task 2. The primary's face at rest, in cyan and in gold
 

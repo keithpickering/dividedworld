@@ -1,0 +1,8 @@
+{
+  "plan": "docs/plans/2026-12-12-glass-primary-button-plan.md",
+  "boundary": { "1": ["engine/ui/glass/border-contrast.ts"] },
+  "files": [
+    { "source": "files/engine/ui/glass/border-contrast.ts.patch", "target": "engine/ui/glass/border-contrast.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/glass/border-contrast.acceptance.test.tsx", "target": "engine/ui/glass/border-contrast.acceptance.test.tsx", "task": "1", "kind": "test" }
+  ]
+}
