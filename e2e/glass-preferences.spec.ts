@@ -93,23 +93,33 @@ async function clipped(page: Page): Promise<string[]> {
         const s = getComputedStyle(a);
         if (a.classList.contains('kb-tabs') && ['auto', 'scroll'].includes(s.overflowX) && s.overflowY === 'hidden') { row = a; break; }
       }
-      if (row) { if (judged.has(row)) continue; judged.add(row); }
-      const range = document.createRange();
-      range.selectNodeContents(n);
-      for (const r of row ? [row.getBoundingClientRect()] : range.getClientRects()) {
-        if (r.width === 0) continue;
-        if (r.left < -0.5 || r.right > width + 0.5) { out.push(`${text.slice(0, 40)}: past the window (${Math.round(r.left)} to ${Math.round(r.right)})`); break; }
-        let cut = false;
-        for (let a: Element | null = row ? row.parentElement : el; a && a !== document.body; a = a.parentElement) {
+      /* Each axis that clips, alone; a box that scrolls on its own (the phone's menu strip) shows the rest by scrolling, which is not cut. */
+      const clips = (o: string) => o === 'hidden' || o === 'clip';
+      /* Whether `r` is cut by a box from `from` up to, not including, `stop`. */
+      const cutBy = (r: DOMRect, from: Element | null, stop: Element | null) => {
+        for (let a: Element | null = from; a && a !== document.body && a !== stop; a = a.parentElement) {
           const s = getComputedStyle(a);
           const b = a.getBoundingClientRect();
-          /* Each axis that clips, alone; a box that scrolls on its own (the phone's menu strip) shows the rest by scrolling, which is not cut. */
-          const clips = (o: string) => o === 'hidden' || o === 'clip';
           const margin = 0.5 + (s.overflowClipMargin ? parseFloat(s.overflowClipMargin) || 0 : 0);
-          if (clips(s.overflowX) && (r.left < b.left - margin || r.right > b.right + margin)) { cut = true; break; }
-          if (clips(s.overflowY) && (r.top < b.top - margin || r.bottom > b.bottom + margin)) { cut = true; break; }
+          if (clips(s.overflowX) && (r.left < b.left - margin || r.right > b.right + margin)) return true;
+          if (clips(s.overflowY) && (r.top < b.top - margin || r.bottom > b.bottom + margin)) return true;
         }
-        if (cut) { out.push(`${text.slice(0, 40)}: cut by a box that clips it`); break; }
+        return false;
+      };
+      const range = document.createRange();
+      range.selectNodeContents(n);
+      const rects = [...range.getClientRects()].filter((r) => r.width !== 0);
+      if (row) {
+        /* Inside the row a word is judged against the boxes between it and the row (a tab that hides its own overflow); the row's own box once, against the window and what clips it. */
+        const inner = rects.some((r) => cutBy(r, el, row));
+        if (inner) { out.push(`${text.slice(0, 40)}: cut by a box that clips it`); continue; }
+        if (judged.has(row)) continue;
+        judged.add(row);
+      }
+      for (const r of row ? [row.getBoundingClientRect()] : rects) {
+        if (r.width === 0) continue;
+        if (r.left < -0.5 || r.right > width + 0.5) { out.push(`${text.slice(0, 40)}: past the window (${Math.round(r.left)} to ${Math.round(r.right)})`); break; }
+        if (cutBy(r, row ? row.parentElement : el, null)) { out.push(`${text.slice(0, 40)}: cut by a box that clips it`); break; }
       }
     }
     return out;
@@ -291,6 +301,8 @@ test.describe('Settings\' sections row on a phone at 200% text', () => {
         return { overflows: row.scrollWidth > row.clientWidth, fade: row.getAttribute('data-kb-fade'), window: document.documentElement.clientWidth, row: { left: r.left, right: r.right }, tab: { left: t.left, right: t.right } };
       });
       expect(facts.overflows).toBe(true);
+      /* A row that overflows fades at the edge where more wait. */
+      expect(['start', 'end', 'both']).toContain(facts.fade);
       expect(facts.tab.left).toBeGreaterThanOrEqual(Math.max(0, facts.row.left) - 0.5);
       expect(facts.tab.right).toBeLessThanOrEqual(Math.min(facts.window, facts.row.right) + 0.5);
     });
@@ -375,6 +387,16 @@ test.describe('the clipped-text check and the menu\'s tab strip', () => {
     expect(await planted(page)).toEqual(['First planted: cut by a box that clips it']);
     await plantRow(page, 'width:300px;overflow-x:auto;overflow-y:hidden', 'width:340px;overflow:hidden');
     expect(await planted(page)).toEqual([]);
+  });
+
+  test('inside a tab row that scrolls sideways, a word cut by a box of its own within the row is still reported', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prefer(page, '/settings', {});
+    await expect(ready(page, true)).toBeVisible();
+    await plantRow(page, 'width:300px;overflow-x:auto;overflow-y:hidden');
+    /* The second tab's own box is narrower than its words and hides the rest: they are cut, whatever the row does. */
+    await page.evaluate(() => { const tab = document.querySelectorAll<HTMLElement>('[data-planted] .kb-tabs > span')[1]!; tab.style.cssText += ';width:40px;overflow:hidden'; });
+    expect(await planted(page)).toEqual(['Second planted: cut by a box that clips it']);
   });
 
   test('a one-column strip that scrolls on its own, wider than the window, reports nothing', async ({ page }) => {
