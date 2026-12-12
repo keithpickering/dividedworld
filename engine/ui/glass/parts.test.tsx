@@ -687,8 +687,9 @@ describe('a control at rest and lit', () => {
     expect(opening.match(/\.kb-opening-gold[^{]*\{[^}]*\}/gu)?.join('\n')).not.toMatch(/background|border|box-shadow|color\s*:/u);
   });
 
-  test('no sheet under engine/ui or instances names --kb-glass-lit-ink or data-kb-own-face', () => {
-    const roots = [path.resolve(here, '..'), path.resolve(here, '..', '..', '..', 'instances')];
+  /* The engine's own sheets; an instance's are held by its own test (instances/divided-world/ui/index.test.tsx), since the engine never reaches an instance. */
+  test('no sheet under engine/ui names --kb-glass-lit-ink or data-kb-own-face', () => {
+    const roots = [path.resolve(here, '..')];
     const found: string[] = [];
     const walk = (dir: string) => {
       for (const e of fs.readdirSync(dir, { withFileTypes: true })) {

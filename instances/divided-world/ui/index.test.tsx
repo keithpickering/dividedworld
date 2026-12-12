@@ -1006,6 +1006,13 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const readers = seen.filter((f) => left.test(fs.readFileSync(f, 'utf8')));
     expect(readers.map((f) => path.relative(root, f))).toEqual([]);
   });
+  test('no sheet or source of the instance names --kb-glass-lit-ink or data-kb-own-face (the flat controls plan, Task 4)', () => {
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|tsx?)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const seen = walk(dir);
+    expect(seen.map((f) => path.relative(dir, f))).toEqual(expect.arrayContaining(['ui/present-for-you/present.css']));
+    expect(seen.filter((f) => /--kb-glass-lit-ink|data-kb-own-face/u.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(dir, f))).toEqual([]);
+  });
   test('the surfaces the glass names are the surfaces the engine lists', () => {
     expect(Object.keys(instanceUi.glass.smoke.surfaces).sort()).toEqual([...SURFACES].sort());
   });
