@@ -72,17 +72,13 @@
   --kb-glass-light: rgb(255 255 255 / 0.1);
   --kb-glass-light-edge: rgb(255 255 255 / 0.9);
   --kb-glass-lit-hi: #fff;
-  --kb-glass-lit-lo: #fff;
   --kb-glass-lit-shine: rgb(255 255 255 / 0.12);
   --kb-glass-bloom: rgb(255 255 255 / 0.4);
-  /* The bloom's two other tones: under a lit spend (Salty) and under a lit gold control and what was just earned (the glass screens plan, Task 1). */
-  --kb-glass-bloom-salty: rgb(255 255 255 / 0.4);
+  /* The bloom under what was just earned and a lit gold control (the glass screens plan, Task 1). */
   --kb-glass-bloom-ready: rgb(255 255 255 / 0.4);
-  /* The lit fill above and below Salty and gold, as the neon's `-lit-hi` and `-lit-lo`. */
+  /* The lit fill of Salty and gold, as the neon's `-lit-hi`. */
   --kb-glass-lit-salty-hi: #fff;
-  --kb-glass-lit-salty-lo: #fff;
   --kb-glass-lit-ready-hi: #fff;
-  --kb-glass-lit-ready-lo: #fff;
   --kb-glass-seam-dim: #444;
   --kb-glass-seam-mid: #888;
   --kb-glass-seam-hot: #fff;

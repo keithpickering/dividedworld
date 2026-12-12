@@ -996,6 +996,13 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(written.filter((n) => keyed.test(n)), `${key} key writes each orb and class the instance gives`).toEqual(fromInstance);
     }
   });
+  test('no sheet, instance file or glass key reads or sets a token that left (the flat controls plan, Task 5)', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+    const left = /--kb-glass-(?:lit-(?:salty-|ready-)?lo|bloom-salty)\b/u;
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|json|tsx?)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const readers = ['engine', 'instances', 'web/src'].flatMap((d) => walk(path.join(root, d))).filter((f) => left.test(fs.readFileSync(f, 'utf8')));
+    expect(readers.map((f) => path.relative(root, f))).toEqual([]);
+  });
   test('the surfaces the glass names are the surfaces the engine lists', () => {
     expect(Object.keys(instanceUi.glass.smoke.surfaces).sort()).toEqual([...SURFACES].sort());
   });

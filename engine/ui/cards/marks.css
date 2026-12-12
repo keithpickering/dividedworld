@@ -265,6 +265,15 @@
 .kb-mark[data-kb-back='down'][aria-expanded="true"] > .kb-mark-cloud {
   filter: brightness(1.3);
 }
+/* A lit back is the lit state's flat tint: the tile's own background is the tint, but the cloud is a child under it that paints over that background, so the tint is laid over the cloud itself, and the cloud shows through it (the flat controls plan, Task 5; the lit fill used to be a solid block over it). */
+.kb-mark[data-kb-back='down']:is(:focus-visible, :active) > .kb-mark-cloud {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), transparent);
+}
+@media (hover: hover) {
+  .kb-mark[data-kb-back='down']:is(:hover) > .kb-mark-cloud {
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), transparent);
+  }
+}
 /* The tile's contents stand over the cloud: an icon-sized space, so a back is as wide as any mark, and a count when there is one. */
 .kb-mark[data-kb-back='down'] > .kb-meta-tile-in {
   position: relative;

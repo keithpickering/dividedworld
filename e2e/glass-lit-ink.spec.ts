@@ -1038,10 +1038,10 @@ for (const forced of [false, true] as const) {
 }
 
 /*
- * A lit face-down back shows the lit fill, not its cloud (#1633): the cloud is under the lit fill and bloom (marks.css z-index -3). A pixel inside the tile, off its icon and its count, is read lit: it is the neon fill (bright, a lot of green and
- * blue) and not the dark cloud. With the cloud's z-index taken away the cloud paints over the fill and this reads dark.
+ * A lit face-down back shows the lit tint over its cloud (#1633; the flat controls plan, Task 5): the cloud is a child under the tile's own background (marks.css z-index -3), so the lit tint is laid on the cloud itself. A pixel inside the tile, off its
+ * icon and its count, reads brighter lit than at rest, and still not a solid block. Without the tint on the cloud the cloud paints over the tile's tint and lit reads as rest.
  */
-test('a lit face-down back shows the lit fill over its cloud', async ({ page }) => {
+test('a lit face-down back shows the lit tint over its cloud', async ({ page }) => {
   test.setTimeout(120_000);
   await openWithBack(page);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
@@ -1054,8 +1054,9 @@ test('a lit face-down back shows the lit fill over its cloud', async ({ page }) 
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const lit = await at();
-  /* Relative, so the exact brightness of the cloud and of the fill may move: lit is the neon fill, well above the cloud it stands over. */
-  expect(lit - rest, `lit (${lit.toFixed(0)}) is the neon fill, well above the cloud (${rest.toFixed(0)} at rest)`).toBeGreaterThan(60);
+  /* Relative, so the exact brightness of the cloud may move. The flat design's lit state is a tint of the neon (the flat controls plan, Task 5), no longer a solid block, so a lit back is the cloud under that tint: clearly brighter than at rest, and not a flat fill. */
+  expect(lit - rest, `lit (${lit.toFixed(0)}) is the neon tint over the cloud, brighter than the cloud alone (${rest.toFixed(0)} at rest)`).toBeGreaterThan(25);
+  expect(lit, `lit (${lit.toFixed(0)}) is a tint, not a solid block: the cloud still shows through it`).toBeLessThan(230);
 });
 
 
