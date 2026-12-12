@@ -30,7 +30,7 @@
  * happens.
  *
  * `--amended` is for a pack a PR lays, where the tests are held to their newest amendment (tools/check-acceptance.mjs),
- * not to the pack's original files. Each test is laid as its newest amendment, found by the pairing check-acceptance
+ * not to the pack's original files. The stubs' patches are laid with a 3-way apply where main has moved their context. Each test is laid as its newest amendment, found by the pairing check-acceptance
  * uses (`amendmentsOf`), and a test whose newest amendment is empty is not laid, so its cases are not judged. A `[holds]`
  * case that main broke after the pack was written can only be answered by an amendment, and without the flag this check
  * would fail it on the original text. The judgment is unchanged: an amended case without `[holds]` must still be red on
@@ -430,16 +430,18 @@ export function linkModules(root, wt) {
 }
 
 /**
- * layPack, and then each test as its newest amendment where it has one (the pairing is check-acceptance's, so the text
+ * layPack with `{ threeWay: true }`, and then each test as its newest amendment where it has one (the pairing is check-acceptance's, so the text
  * laid here is the text that check holds a laid test to). An empty newest amendment removes the test: it is not laid, and
- * its cases are not judged. Returns the targets laid.
+ * its cases are not judged. Returns the targets laid. The stub patches are 3-way applied where they do not apply strictly: main
+ * may have changed a patched file near a hunk's context since the pack was written, and a patch that conflicts is a problem
+ * naming it. A planned pack (no --amended) is laid by layPack as written, strictly.
  */
 export function layAmended(pack, wt, root) {
   const manifest = readPack(pack, root);
   const tests = manifest.files.filter((e) => e.kind === 'test');
   const { byTarget, problems } = amendmentsOf(pack, tests, root);
   if (problems.length) throw new Error(`${pack}: ${problems.join('; ')}`);
-  const laid = layPack(pack, wt, root);
+  const laid = layPack(pack, wt, root, { threeWay: true });
   return laid.filter((target) => {
     const ams = byTarget.get(target);
     if (!ams) return true;

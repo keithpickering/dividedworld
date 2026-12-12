@@ -350,6 +350,62 @@ Error: x
     check('end to end: a plan and its pack added together (neither on the base) pass the check', r.ok && r.verdicts.length === 2 && r.problems.length === 0, JSON.stringify(r) + lines.join('\n'));
   }
 
+  /* A pack's stub-patch is laid with a 3-way apply under --amended only: main may have changed a patched file near a hunk's context since the pack was written. */
+  {
+    const repo = path.join(scratch, 'threeway');
+    fs.mkdirSync(repo);
+    fs.symlinkSync(path.join(here, 'node_modules'), path.join(repo, 'node_modules'), 'dir');
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
+    const w = (rel, text) => { const f = path.join(repo, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    const probe = 'tools/acceptance-red-probe/probe.ts';
+    const body = (head, ret) => `// ${head}\n// two\n// three\n// four\n// five\nexport function probe(): number {\n  return ${ret};\n}\n// eight\n// nine\n`;
+    git('init', '-q');
+    w('.gitignore', 'node_modules\n');
+    w('docs/plans/plan.md', '# plan\n');
+    w(probe, body('one', 0));
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    /* The patch is written against the first commit: probe() returns 41. */
+    w(probe, body('one', 41));
+    const patchText = git('diff').stdout;
+    git('checkout', '--', '.');
+    const pk = path.join(repo, 'docs/plans/x-acceptance');
+    const testRel = 'tools/acceptance-red-probe/probe.acceptance.test.ts';
+    fs.mkdirSync(path.join(pk, 'files/tools/acceptance-red-probe'), { recursive: true });
+    fs.copyFileSync(path.join(pack, 'files', testRel), path.join(pk, 'files', testRel));
+    fs.writeFileSync(path.join(pk, 'files/probe.patch'), patchText);
+    fs.writeFileSync(path.join(pk, 'manifest.json'), JSON.stringify({ plan: 'docs/plans/plan.md', boundary: { 1: [probe] }, files: [
+      { source: `files/${testRel}`, target: testRel, task: '1', kind: 'test' },
+      { source: 'files/probe.patch', target: probe, task: '1', kind: 'stub-patch' },
+    ] }));
+    const trial = async (label, change, opts) => {
+      const dest = path.join(scratch, `threeway-${label}`);
+      w(probe, change);
+      git('commit', '-qam', label);
+      const lines = [];
+      const r = await checkRed({ base: 'HEAD', packs: [pk], typecheck: null, root: repo, log: (l) => lines.push(l), ...opts });
+      spawnSync('git', ['clone', '-q', repo, dest]);
+      let laidError = null;
+      try { (opts.amended ? layAmended : layPack)(pk, dest, repo); } catch (e) { laidError = e.message; }
+      const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: dest, encoding: 'utf8' }).stdout;
+      git('reset', '-q', '--hard', 'HEAD~1');
+      return { r, lines, laidError, status };
+    };
+    /* A context line above the hunk changed on the base: the strict apply fails, the 3-way applies cleanly. */
+    const moved = body('one', 0).replace('// two\n', '// two\n// inserted\n').replace('// four\n', '// four changed\n');
+    const m1 = await trial('moved', moved, { amended: true });
+    check('--amended: a stub-patch whose context moved on the base is 3-way applied, and the pack is proven red', m1.r.ok && m1.r.problems.length === 0 && m1.r.verdicts.some((v) => v.name === 'probe answers 42' && v.verdict === 'red'), JSON.stringify(m1.r) + m1.lines.join('\n'));
+    check('--amended: the 3-way lay keeps the base\'s change and applies the patch', m1.laidError === null && m1.status.includes(probe), `${m1.laidError} ${m1.status}`);
+    /* The patched line itself changed on the base: a conflict, and nothing is laid. */
+    const m2 = await trial('conflict', body('one', 7), { amended: true });
+    check('--amended: a stub-patch that conflicts with the base is a problem naming the target and the conflict', !m2.r.ok && m2.r.problems.length === 1 && m2.r.problems[0].includes(probe) && /conflict/.test(m2.r.problems[0]), JSON.stringify(m2.r.problems));
+    check('--amended: a conflicting stub-patch lays nothing, the test included', m2.laidError !== null && /conflict/.test(m2.laidError) && m2.status === '', `${m2.laidError} | ${m2.status}`);
+    /* A planned pack stays strict. */
+    const m3 = await trial('planned', moved, {});
+    check('a planned pack (no --amended) with a moved stub-patch context still fails: the patches do not apply', !m3.r.ok && m3.r.problems.length === 1 && m3.r.problems[0].includes('the patches do not apply'), JSON.stringify(m3.r.problems));
+    check('layPack without the option fails strictly on the moved context and lays nothing', m3.laidError !== null && m3.laidError.includes('the patches do not apply') && m3.status === '', `${m3.laidError} | ${m3.status}`);
+  }
+
   /* The type check: a failing one stops the run by file, before any test runs, and the worktree is still gone. */
   const tcFail = await checkRed({ base: 'HEAD', packs: [pack], typecheck: [process.execPath, '-e', "console.log(\"engine/x.ts(3,5): error TS2322: Type 'a' is not assignable to 'b'.\"); process.exit(2)"], root: here, log: () => {} });
   check('poison: a type error fails the run, by file, and no test ran', !tcFail.ok && tcFail.verdicts.length === 0 && tcFail.problems.length === 1 && tcFail.problems[0].includes('engine/x.ts'), JSON.stringify(tcFail));
