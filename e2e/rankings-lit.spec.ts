@@ -156,7 +156,8 @@ test.describe('a lit row under forced colors always draws the system\'s highligh
       await opened(page);
       await page.evaluate((k) => { if (k === 'high') document.documentElement.setAttribute('data-kb-contrast', 'high'); }, key);
       await keysOn(page, 3);
-      const system = await HIGHLIGHT(page);
+      /* The name is a lit control: Canvas and CanvasText in a Highlight frame (#1631, parts.css). */
+      const system = await page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'background-color: Canvas; color: CanvasText;'; document.body.append(p); const s = getComputedStyle(p); const out = { fill: s.backgroundColor, ink: s.color }; p.remove(); return out; });
       const got = await link(page, 3).evaluate((a) => ({ fill: getComputedStyle(a).backgroundColor, ink: getComputedStyle(a).color }));
       expect(got.fill).toBe(system.fill);
       expect(got.ink).toBe(system.ink);

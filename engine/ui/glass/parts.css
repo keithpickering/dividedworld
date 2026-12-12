@@ -580,9 +580,11 @@
 }
 
 /*
- * Forced colors: the system's highlight, with no shine and no bloom; and no spill on the title slab, which is its own background that forced colors would draw over the system's Canvas (the pane's face and edge are Canvas and CanvasText, base.css).
+ * Forced colors: a lit control is drawn in the system's Canvas and CanvasText with a Highlight frame, with no shine and no bloom (#1631); and no spill on the title slab, which is its own background that forced colors would draw over the system's Canvas (the pane's face and edge are Canvas and CanvasText, base.css).
+ * Why not Highlight with HighlightText: Chromium draws a Canvas backplate behind every run of text in forced colors, so HighlightText on a Highlight fill is white on white and the words are a blank block (its emulation and, with a high-contrast theme, the browser itself). CanvasText on Canvas reads on the backplate and on a UA that draws none.
+ * The frame says lit: an outline in Highlight, 3px, which the control's own focus ring is too under the keys.
  * The fill and the ink are !important, as base.css's forced rules are: the high key's rules above (`:root[data-kb-contrast='high'] ...`) are more specific than these and would
- * otherwise win the cascade, leaving the neon, which forced colors turns to Canvas, under the highlight's text color.
+ * otherwise win the cascade, leaving the neon, which forced colors turns to Canvas, under the ink.
  */
 @media (forced-colors: active) {
   .kb-page-head-slab { background: none; }
@@ -591,16 +593,22 @@
   .kb-glass-lit:is(:focus-visible, :active),
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
   .kb-glass-choice input:focus-visible + .kb-glass-lit {
-    background: Highlight !important;
-    color: HighlightText !important;
-    --kb-glass-lit-ink: HighlightText;
+    background: Canvas !important;
+    color: CanvasText !important;
+    --kb-glass-lit-ink: CanvasText;
+    outline-style: solid !important;
+    outline-width: var(--kb-glass-line-mark) !important;
+    outline-color: Highlight !important;
   }
   @media (hover: hover) {
     .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover),
     .kb-glass-lit:is(:hover) {
-      background: Highlight !important;
-      color: HighlightText !important;
-      --kb-glass-lit-ink: HighlightText;
+      background: Canvas !important;
+      color: CanvasText !important;
+      --kb-glass-lit-ink: CanvasText;
+      outline-style: solid !important;
+    outline-width: var(--kb-glass-line-mark) !important;
+    outline-color: Highlight !important;
     }
   }
 
@@ -620,23 +628,6 @@
     .kb-glass-lit:is(:hover)::before,
     .kb-glass-lit:is(:hover)::after {
       display: none;
-    }
-  }
-}
-
-/*
- * Forced colors, a lit tab that is the current one (tabs.css): its bar is the system highlight at rest, which is the lit fill's own color, so a lit one
- * takes the highlight's text color and stays a mark on the fill. The lit state keeps the bar in every key; in the others it is the tab's ink (`currentColor`).
- */
-@media (forced-colors: active) {
-  .kb-glass-lit:is(:focus-visible, :active) > .kb-glass-tab-bar,
-  .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit > .kb-glass-tab-bar,
-  .kb-glass-choice input:focus-visible + .kb-glass-lit > .kb-glass-tab-bar {
-    background: HighlightText;
-  }
-  @media (hover: hover) {
-    .kb-glass-lit:is(:hover) > .kb-glass-tab-bar {
-      background: HighlightText;
     }
   }
 }

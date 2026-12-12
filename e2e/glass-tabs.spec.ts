@@ -114,7 +114,7 @@ test('a lit current tab shows the lit fill and the lit ink, and keeps its bar', 
   expect(seen.painted, 'the bar is drawn over the lit fill').toBe(true);
 });
 
-test('in forced colors a lit current tab keeps its bar, in the highlight\'s text color on the highlight fill', async ({ page }) => {
+test('in forced colors a lit current tab keeps its bar, in the highlight on Canvas', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await open(page);
   await noMotion(page);
@@ -126,8 +126,8 @@ test('in forced colors a lit current tab keeps its bar, in the highlight\'s text
   await frames(page, 2);
   const system = (name: string) => page.evaluate((n) => { const p = document.createElement('i'); p.style.backgroundColor = n; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; }, name);
   const lit = await tab.evaluate((el) => ({ fill: getComputedStyle(el).backgroundColor, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
-  expect(lit.fill, 'the tab is lit: the highlight fill').toBe(await system('Highlight'));
-  expect(lit.bar, 'the bar is the highlight\'s text color').toBe(await system('HighlightText'));
+  expect(lit.fill, 'the tab is lit: Canvas under its CanvasText words, in a Highlight frame (#1631)').toBe(await system('Canvas'));
+  expect(lit.bar, 'the bar is the highlight').toBe(await system('Highlight'));
   expect((await barIsPainted(page, tab)).painted).toBe(true);
 });
 

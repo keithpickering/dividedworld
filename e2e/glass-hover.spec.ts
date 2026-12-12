@@ -203,8 +203,8 @@ for (const [label, attr, value] of [['solid panes', 'data-kb-pane-solid', ''], [
       /* Forced colors computes each layer of an image it will not draw to `none` and keeps the layers, so a face of two reads "none, none". */
       expect(face.image.split(', ').every((layer) => layer === 'none'), `the resting face is gone while lit (${face.image})`).toBe(true);
       if (forced) {
-        const highlight = await page.evaluate(() => { const p = document.createElement('i'); p.style.backgroundColor = 'Highlight'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; });
-        expect(face.color, 'forced colors draws the system highlight').toBe(highlight);
+        const canvas = await page.evaluate(() => { const p = document.createElement('i'); p.style.backgroundColor = 'Canvas'; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; });
+        expect(face.color, 'forced colors draws Canvas under CanvasText words, in a Highlight frame (#1631)').toBe(canvas);
       }
       else expect(await primary.evaluate((el) => getComputedStyle(el, '::before').content), 'the neon fill is drawn').toBe('""');
     });

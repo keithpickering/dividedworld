@@ -213,18 +213,19 @@ for (const [label, viewport, name] of [
 }
 
 /**
- * Forced colors (the Task 8 review): the HUD's lit controls (Menu, Alerts, Hand, the orbs' link, the Turn's lit tag) take the system highlight under the pointer, with HighlightText ink, by the base lit rules
- * (parts.css) alone: hovered, each one's computed background is `Highlight` and its color `HighlightText`.
+ * Forced colors (the Task 8 review): the HUD's lit controls (Menu, Alerts, Hand, the orbs' link, the Turn's lit tag) are drawn in Canvas and CanvasText under the pointer, with a Highlight frame, by the base lit
+ * rules (parts.css) alone (#1631: Chromium's text backplate is Canvas, so HighlightText on Highlight was a blank block): hovered, each one's computed background is `Canvas`, its color `CanvasText` and its outline `Highlight`.
+ * What a player can read is held by the pixel reads below.
  */
 test.describe('forced colors', () => {
   test.use({ forcedColors: 'active', viewport: { width: 1440, height: 900 } });
-  test('the HUD\'s lit controls take Highlight and HighlightText under the pointer', async ({ page }) => {
+  test('the HUD\'s lit controls are Canvas and CanvasText with a Highlight frame under the pointer', async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, find("The HUD, on the Main board's moment"));
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
     const sys = await page.evaluate(() => {
       const probe = (prop: 'color' | 'backgroundColor', v: string) => { const el = document.createElement('i'); el.style[prop] = v; document.body.append(el); const c = getComputedStyle(el)[prop]; el.remove(); return c; };
-      return { highlight: probe('backgroundColor', 'Highlight'), text: probe('color', 'HighlightText') };
+      return { highlight: probe('color', 'Highlight'), canvas: probe('backgroundColor', 'Canvas'), text: probe('color', 'CanvasText') };
     });
     const seen: string[] = [];
     for (const sel of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts', '.kb-hud-orbs', '.kb-hud-turn .kb-glass-lit']) {
@@ -233,11 +234,12 @@ test.describe('forced colors', () => {
       const box = (await el.boundingBox())!;
       await page.mouse.move(0, 0);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color }));
+      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color, frame: getComputedStyle(e).outlineColor }));
       if (!got.hover) continue;
       seen.push(sel);
-      expect(got.bg, `${sel} fills with Highlight`).toBe(sys.highlight);
-      expect(got.color, `${sel} is inked HighlightText`).toBe(sys.text);
+      expect(got.bg, `${sel} fills with Canvas`).toBe(sys.canvas);
+      expect(got.color, `${sel} is inked CanvasText`).toBe(sys.text);
+      expect(got.frame, `${sel} is framed in Highlight`).toBe(sys.highlight);
     }
     expect(seen.length, `lit controls read: ${seen.join(', ')}`).toBeGreaterThanOrEqual(3);
     expect(seen, 'the Turn tag was read').toContain('.kb-hud-turn .kb-glass-lit');
@@ -526,5 +528,88 @@ test("an ended row's compact button keeps its content clear of its inside ring, 
     expect(m.inside, 'inside its box').toBeGreaterThanOrEqual(m.ring);
     for (const edge of ['top', 'bottom', 'start', 'end'] as const) expect(m[edge], `at ${viewport.width} the content is ${m[edge]}px from the ${edge} edge; the ring is ${m.ring}px`).toBeGreaterThanOrEqual(m.ring);
     expect(m.height, 'two lines stay under 64px').toBeLessThan(64);
+  }
+});
+
+/*
+ * Forced colors, the words (#1631): under `forcedColors: 'active'` a lit control's words must still be drawn against their ground. Computed style does not report the forced paint, so
+ * this reads pixels: each word's rectangle is photographed with the control lit by the pointer and again by the keys, the ground is the commonest pixel in it, and the word is the pixel
+ * farthest from the ground in luminance; the pair is held to 4.5:1. A blank block (the word drawn in its ground's own color) is one flat color and reads 1:1.
+ */
+const FORCED_LIT = [
+  { name: 'a roster plate on My characters', probe: find('My characters'), sel: '.kb-roster-plate.kb-glass-lit', host: '.kb-roster-card' },
+  { name: "the Lens's open tab", probe: STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!, sel: '.kb-lens [role="tab"][aria-selected="true"]' },
+  { name: "the Lens's All button", probe: STORIES.find((p) => p.name === 'The Lens on Whoops!, Who unfolded, in its story')!, sel: '.kb-lens .kb-lens-all' },
+] as const;
+
+const wordRects = (page: Page, sel: string) => page.evaluate((s) => {
+  const el = document.querySelector<HTMLElement>(s)!;
+  el.scrollIntoView({ block: 'center' });
+  const out: { text: string; x: number; y: number; w: number; h: number }[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = (n.textContent ?? '').trim();
+    const p = n.parentElement;
+    if (!text || !p || p.closest('[aria-hidden="true"], script, style')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) if (r.width >= 4 && r.height >= 4) out.push({ text: text.slice(0, 24), x: r.x, y: r.y, w: r.width, h: r.height });
+  }
+  return out;
+}, sel);
+
+/** The contrast of the farthest pixel from the commonest one in a clip of the page. */
+const clipContrast = async (page: Page, clip: { x: number; y: number; width: number; height: number }) => {
+  const png = await page.screenshot({ clip });
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data;
+    const lum = (r: number, gg: number, b: number) => { const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
+    const count = new Map<string, number>();
+    for (let i = 0; i < d.length; i += 4) { const k = `${d[i]},${d[i + 1]},${d[i + 2]}`; count.set(k, (count.get(k) ?? 0) + 1); }
+    const [ground] = [...count.entries()].sort((a, b) => b[1] - a[1])[0]!;
+    const gl = lum(...(ground.split(',').map(Number) as [number, number, number]));
+    let best = 1;
+    for (const k of count.keys()) { const [r, gg, b] = k.split(',').map(Number) as [number, number, number]; const l = lum(r, gg, b); best = Math.max(best, (Math.max(l, gl) + 0.05) / (Math.min(l, gl) + 0.05)); }
+    return { ground, ratio: best };
+  }, png.toString('base64'));
+};
+
+test.describe('forced colors, the words', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
+  for (const how of ['the pointer', 'the keys'] as const) {
+    for (const c of FORCED_LIT) {
+      test(`${c.name} reads under ${how}`, async ({ page }) => {
+        test.setTimeout(120_000);
+        await open(page, c.probe);
+        await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+        const el = page.locator(c.sel).first();
+        await expect(el).toBeVisible();
+        await el.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        if (how === 'the pointer') {
+          const box = (await el.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          expect(await el.evaluate((e) => e.matches(':hover')), 'the pointer is on it').toBe(true);
+        } else {
+          await page.keyboard.press('Shift');
+          await (c.host ? page.locator(c.host).first() : el).focus();
+          expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible')), 'the keys are on it').toBe(true);
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const rects = await wordRects(page, c.sel);
+        expect(rects.length, 'the control has words').toBeGreaterThan(0);
+        const bad: string[] = [];
+        for (const r of rects) {
+          const read = await clipContrast(page, { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.ceil(r.w), height: Math.ceil(r.h) });
+          if (read.ratio < 4.5) bad.push(`"${r.text}" ${read.ratio.toFixed(2)}:1 on ${read.ground}`);
+        }
+        expect(bad, 'each lit word is drawn against its ground').toEqual([]);
+      });
+    }
   }
 });
