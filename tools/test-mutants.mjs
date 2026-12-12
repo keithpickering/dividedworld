@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
 import { PlanWriter } from './stryker-plan-reporter.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, mutantCounts, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, DRY_RUN_TIMEOUT_MINUTES, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, mutantCounts, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, DRY_RUN_TIMEOUT_MINUTES, COUNT_TIMEOUT_MINUTES, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -211,7 +211,7 @@ check('planCostMs: a perTest mutant costs its covering tests (1: 100; 2: 100 + 3
 check('planCostMs: a mutant no test covers (5, in no list) costs nothing, and a plan with no tests costs nothing', planCostMs({ tests: [], perTest: {}, static: [] }, 900)?.mutantMs === 0 && planCostMs({ ...plan, static: [] }, 900)?.covered === 3);
 check('poison: planCostMs of a plan that is not one is null', [null, {}, { tests: [] }, { tests: [], perTest: {} }, 'x', { tests: 1, perTest: {}, static: [] }].every((p) => planCostMs(/** @type {any} */ (p), 900) === null));
 check('the overhead per mutant is the measured upper figure, 800 ms', MUTANT_OVERHEAD_MS === 800);
-check('the first pass is capped so two dry runs plus the limit fit the 75-minute job with 10 minutes to spare, and the cap is the one Stryker is given', DRY_RUN_TIMEOUT_MINUTES * 2 + ESTIMATE_LIMIT_MINUTES <= Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 10 && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' })).dryRunTimeoutMinutes === DRY_RUN_TIMEOUT_MINUTES && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n', dryRunTimeoutMinutes: 0.5 })).dryRunTimeoutMinutes === 0.5);
+check('the count pass and the first pass are capped so the count, two dry runs and the limit fit the 75-minute job with 8 minutes to spare, and the cap is the one Stryker is given', COUNT_TIMEOUT_MINUTES < DRY_RUN_TIMEOUT_MINUTES && COUNT_TIMEOUT_MINUTES + DRY_RUN_TIMEOUT_MINUTES * 2 + ESTIMATE_LIMIT_MINUTES <= Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 8 && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' })).dryRunTimeoutMinutes === DRY_RUN_TIMEOUT_MINUTES && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n', dryRunTimeoutMinutes: 0.5 })).dryRunTimeoutMinutes === 0.5);
 check('mutation.yml names the refused run\'s way out', /split the PR, or the owner merges it with this check red/.test(mutationYml));
 
 /* ---- the plan-writer plugin: what it writes ---- */
@@ -360,7 +360,7 @@ try {
   fs.writeFileSync(fakeGroups, "import fs from 'node:fs';\n" + COUNT_PASS + groupPlan);
   const fakeGroupTimeout = path.join(scratch, 'fake-group-timeout.mjs');
   fs.writeFileSync(fakeGroupTimeout, "import fs from 'node:fs';\n" + COUNT_PASS + "if (process.argv[3].includes('vitest-2.dry')) { console.log('ERROR Initial test run timed out!'); process.exit(1); }\n" + groupPlan);
-  /* N2: a test that never ends, with a dry run timeout of 0.25 minutes: the cap also bounds the real count pass that runs first, so it leaves that pass room on a busy runner. */
+  /* N2: a test that never ends, with a dry run timeout of 0.25 minutes (the count pass before it has its own cap). */
   const slow = repoWith('slow', 'weak.test.ts');
   fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
   git(slow.dir, 'commit', '-q', '-am', 'slow');
@@ -401,7 +401,7 @@ try {
       new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the dry-run cap did not reach Stryker: still running after 120 s'] }), 120_000).unref()),
     ]),
     countHang: Promise.race([
-      checkMutants({ base: weak.base, root: weak.dir, stryker: fakeCountHang, dryRunTimeoutMinutes: 0.01, log: () => {} }),
+      checkMutants({ base: weak.base, root: weak.dir, stryker: fakeCountHang, countTimeoutMinutes: 0.01, log: () => {} }),
       new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the count pass was not bounded: still running after 120 s'] }), 120_000).unref()),
     ]),
     noPlanRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: noPlan, log: () => {} }),
@@ -498,7 +498,7 @@ try {
   check('poison: when one runner\'s dry run has no count and the other\'s has, neither real run starts (no marker is written) and the check is red', !done0.halfRun.ok && done0.halfRun.problems.length === 1 && halfMarks === '', JSON.stringify(done0.halfRun) + halfMarks);
   const hungCount = Number(fs.existsSync(countHangPid) ? fs.readFileSync(countHangPid, 'utf8') : 0);
   const aliveCount = (() => { try { process.kill(hungCount, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${hungCount}/stat`, 'utf8')); } catch { return false; } })();
-  check('poison: a count pass past the dry run cap is killed and is one PROBLEM that says it timed out and names the cap; no other run starts', !done0.countHang.ok && done0.countHang.problems.length === 1 && /count pass timed out.*0\.01 minutes/.test(done0.countHang.problems[0]) && fs.readFileSync(countHangRuns, 'utf8') === 'debug\n' && hungCount > 0 && !aliveCount, JSON.stringify(done0.countHang) + ` pid ${hungCount} alive ${aliveCount}`);
+  check('poison: a count pass past its own cap (the dry run cap left at its default) is killed and is one PROBLEM that says it timed out and names the cap; no other run starts', !done0.countHang.ok && done0.countHang.problems.length === 1 && /count pass timed out.*0\.01 minutes \(countTimeoutMinutes\)/.test(done0.countHang.problems[0]) && fs.readFileSync(countHangRuns, 'utf8') === 'debug\n' && hungCount > 0 && !aliveCount, JSON.stringify(done0.countHang) + ` pid ${hungCount} alive ${aliveCount}`);
   check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.25 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
   /* The vitest run in groups: the real Stryker, two test files (strong, weak), one group for each file, or both in one. */
   const groupLines = (log) => log.filter((l) => /^  stryker \(vitest \d+\/\d+\)/.test(l));

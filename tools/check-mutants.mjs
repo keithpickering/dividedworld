@@ -19,8 +19,8 @@
  * Stryker's debug log; it has ended before another run starts). A file with none (a change that is only a type or an
  * interface) is left out and logged with its `0 mutants`: no test is asked for it, and it adds nothing to either run.
  * When every file has none, nothing else runs. A count pass whose log cannot be read is one PROBLEM and no other run,
- * never a guess; so is one that outlasts DRY_RUN_TIMEOUT_MINUTES, the cap it shares with the first pass's dry runs. Its
- * own time is outside the estimate below: it instruments and runs no test, and it is bounded by that cap.
+ * never a guess; so is one that outlasts COUNT_TIMEOUT_MINUTES (3), its own cap. Its own time is outside the estimate
+ * below: it instruments and runs no test, and it is bounded by that cap.
  *
  * The tests for a changed file with mutants are (a) the test files that import it directly (a relative import that
  * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from
@@ -46,8 +46,9 @@
  * limit). The 40 is compared with like quantities: it is minutes of the whole check, against the job's 75
  * (mutation.yml's timeout-minutes) and, for any one Stryker run, RUN_TIMEOUT_MS (60). The 40 already holds the first
  * pass; what the job can spend before the bound is read is that pass's dry runs, each capped at DRY_RUN_TIMEOUT_MINUTES
- * (12; the groups' dry runs run at once, so they take the time of one), so 2 × 12 + 40 counts them twice, on the safe side, and leaves 11 of the 75 for checkout, install and the
- * instrumenting.
+ * (12; the groups' dry runs run at once, so they take the time of one), and before them the count pass, capped at
+ * COUNT_TIMEOUT_MINUTES (3); so 3 + 2 × 12 + 40 counts the dry runs twice, on the safe side, and leaves 8 of the 75 for
+ * checkout and install.
  * A dry run past its cap, in any group, is a PROBLEM that names the group, with the same way out as an estimate over the
  * limit.
  * A mutant's time is priced as Stryker's own planner prices it (mutants/mutant-test-planner.js, `planMutant`):
@@ -88,8 +89,19 @@ import { fileURLToPath } from 'node:url';
 import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/** A Stryker dry run's limit in the first pass, which is spent before anything is bounded: the vitest groups' dry runs run at once, so two of them (the vitest phase's and the node run's) plus the 40-minute limit (64 minutes) fit mutation.yml's 75-minute job with the checkout and install. */
+/**
+ * A Stryker dry run's limit in the first pass, which is spent before anything is bounded: the vitest groups' dry runs run
+ * at once, so two of them (the vitest phase's and the node run's), after the count pass (COUNT_TIMEOUT_MINUTES), plus the
+ * 40-minute limit fit mutation.yml's 75-minute job with the checkout and install.
+ */
 export const DRY_RUN_TIMEOUT_MINUTES = 12;
+/**
+ * The count pass's limit: it instruments every changed range and runs a command that tests nothing (10 to 23 seconds on
+ * the largest PRs measured, 2026-12-11), so a few minutes is many times its need. Its own cap, and not the dry runs', so
+ * the count, the two first-pass stages and the 40-minute limit (3 + 2 × 12 + 40 = 67 minutes) leave 8 of mutation.yml's
+ * 75 for checkout and install.
+ */
+export const COUNT_TIMEOUT_MINUTES = 3;
 /** One Stryker run's limit; a run that outlasts it is killed and has no report. */
 const RUN_TIMEOUT_MS = 60 * 60_000;
 /** A run whose estimate (in minutes) is over this is not started; the owner decides. */
@@ -532,10 +544,10 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 
 /**
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems }; `log` receives each line.
- * `limitMinutes` is the estimate above which nothing runs (ESTIMATE_LIMIT_MINUTES); `stryker` is the script that runs it (a test's stand-in); `dryRunTimeoutMinutes` caps each first-pass dry run; `workers` bounds the number of vitest groups and is the estimate's concurrency.
- * @param {{ base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number, stryker?: string, dryRunTimeoutMinutes?: number, workers?: number }} o
+ * `limitMinutes` is the estimate above which nothing runs (ESTIMATE_LIMIT_MINUTES); `stryker` is the script that runs it (a test's stand-in); `countTimeoutMinutes` caps the count pass; `dryRunTimeoutMinutes` caps each first-pass dry run; `workers` bounds the number of vitest groups and is the estimate's concurrency.
+ * @param {{ base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number, stryker?: string, dryRunTimeoutMinutes?: number, countTimeoutMinutes?: number, workers?: number }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = ESTIMATE_LIMIT_MINUTES, stryker: strykerBin = stryker, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES, workers = defaultConcurrency(os.availableParallelism()) }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = ESTIMATE_LIMIT_MINUTES, stryker: strykerBin = stryker, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES, countTimeoutMinutes = COUNT_TIMEOUT_MINUTES, workers = defaultConcurrency(os.availableParallelism()) }) {
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
   const fail = (...problems) => {
@@ -580,9 +592,9 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     const countPath = path.join(scratch, 'count.conf.json');
     const countMutate = changed.flatMap((c) => c.ranges.map(([s, e]) => mutateEntry(c.file, s, e)));
     fs.writeFileSync(countPath, JSON.stringify({ ...strykerConfig({ runner: 'node', mutate: countMutate, tests: [], scratch, name: 'count', dryRunTimeoutMinutes }), dryRunOnly: true, logLevel: 'debug' }, null, 2));
-    const c = await run(process.execPath, [strykerBin, 'run', countPath], root, {}, dryRunTimeoutMinutes * 60_000);
+    const c = await run(process.execPath, [strykerBin, 'run', countPath], root, {}, countTimeoutMinutes * 60_000);
     const counted = mutantCounts(`${c.stdout}\n${c.stderr}`, changed.map((f) => f.file));
-    if (c.error && /^killed after/.test(c.error.message)) throw new Error(`stryker count pass timed out: it ran past ${dryRunTimeoutMinutes} minutes (dryRunTimeoutMinutes), the cap of a first-pass run; the mutation run was not started`);
+    if (c.error && /^killed after/.test(c.error.message)) throw new Error(`stryker count pass timed out: it ran past ${countTimeoutMinutes} minutes (countTimeoutMinutes), the count pass's cap; the mutation run was not started`);
     if ('problem' in counted) throw new Error(`stryker count pass (${c.error ? c.error.message : `exit ${c.status ?? c.signal}`}): ${counted.problem}${why(c) ? `: ${why(c)}` : ''}; the mutation run was not started`);
     const counts = counted.counts;
     const plural = (n) => `${n} mutant${n === 1 ? '' : 's'}`;
