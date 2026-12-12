@@ -1213,7 +1213,7 @@
   grid-row: 1;
 }
 
-/* The two options share the first column, each with its sentence wrapped under its face. An option is never narrower than its face's words (a word does not wrap, and a tab's own `max-width: 100%` would let the face shrink under it), so past 100% text, where the two do not fit side by side, the Choice's row wraps and they stack. */
+/* The two options share the first column, each with its sentence wrapped under its face. An option is never narrower than its face's words (a word does not wrap, and a tab's own `max-width: 100%` would let the face shrink under it), so past 100% text, where the two do not fit side by side, the Choice's row wraps them, or on a phone, where a tab row does not wrap (tabs.css), scrolls them sideways. */
 .kb-turn-loud-row .kb-glass-choice-option {
   flex: 1 1 0;
   min-width: min-content;

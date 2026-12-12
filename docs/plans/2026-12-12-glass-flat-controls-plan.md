@@ -244,11 +244,11 @@ The builder's tests, each driven red first:
   `#202020` for the edge; `--kb-glass-field` set to `#ffffff` for the words;
   (amended in the build, the owner's word of 2026-12-12: the defaults' `--kb-glass-text-2` read 4.34:1 on the mid
   tint, so the engine's default became `#e6e6e6`, 4.72:1; the design's section 7 records it);
-  (amended in the build, the owner's word of 2026-12-12: every word the tint holds is also held to 4.5:1 on the tint with
-  the sheen's peak over it, the shine's white at its alpha, soft and mid; the shine became 0.02 in Divided World's
-  standard key and in the tokens' defaults, 0.12 reading 4.44:1 and 4.17:1 on the mid tint, the tightest case at 0.02
-  being 4.51:1; and `--kb-glass-hurt` and `--kb-glass-ban-text` are held on the soft tint only, named as the exempt
-  pair, with a test that the list is exactly those two; the design's section 7 records both);
+  (amended in the build, the owner's words of 2026-12-12: every word the tint holds is also held to 4.5:1 on the soft
+  tint with the sheen's peak over it, the shine's white at its alpha, the press exempt from the sheen's term; the shine
+  is 0.12 in Divided World's standard key and in the tokens' defaults; `--kb-glass-hurt` and `--kb-glass-ban-text` are
+  held on the soft tint only, named as the exempt pair, with a test that the list is exactly those two; and Divided
+  World's ban text lightened to read on the soft tint with the sheen; the design's section 7 records each);
 - the ink's rule is on `[data-kb-ink]` alone, names both keyframes, and is not drawn in the high key, in forced colors
   or with motion off;
 - `e2e/glass-hover.spec.ts`: hovering a secondary, a tab and a `.kb-glass-lit` tile changes its border color and its

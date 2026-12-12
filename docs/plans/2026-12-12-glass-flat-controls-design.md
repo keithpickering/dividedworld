@@ -124,15 +124,20 @@ second text color (`#ddd`) read 4.34:1 on a pressed control's tint (the white ne
 engine's default `--kb-glass-text-2` became `#e6e6e6`, which reads 4.72:1 there. Divided World sets its own value, which
 does not change.
 
-**Amended in the build (the owner's word of 2026-12-12, the sheen).** The sheen is white at the shine's alpha at its
-peak, laid over the tint, and the words were first measured without it: with Divided World's shine of 0.5 the neon text
-color read 2.43:1 at the peak (2.86:1 with the defaults' 0.5). Every word the tint holds (the neon text, the text and the
-second text, the screen words, each tone's text on its tint) is now held to 4.5:1 on the tint with the shine's white
-composited over it at the shine alpha, soft and mid, with the defaults and in each instance's keys. The owner's
-estimate was a shine of about 0.12; measured on the mid tint, 0.12 reads 4.44:1 for the second text and 4.17:1 for a
-tone's text, and the largest value at a step of 0.01 that passes every case is 0.02 (the tightest case, the second text
-on the mid tint, 4.51:1; 0.03 reads 4.40:1). Divided World's `--kb-glass-lit-shine` and the tokens' default are both
-0.02. The high key keeps its own 0.
+**Amended in the build (the owner's words of 2026-12-12, the sheen: "0.12, exempt the press").** The sheen is white at
+the shine's alpha at its peak, laid over the tint, and the words were first measured without it: with Divided World's
+shine of 0.5 the neon text color read 2.43:1 at the peak (2.86:1 with the defaults' 0.5). Divided World's
+`--kb-glass-lit-shine` and the tokens' default are now 0.12 (the high key keeps its own 0). Every word the tint holds
+(the neon text, the text and the second text, the screen words, each tone's text on its tint) is held to 4.5:1 on the
+soft tint with the shine's white composited over it, with the defaults and in each instance's keys. The pressed (mid)
+tint is exempt from the sheen's term, as the hurt and the ban are from the mid tint, because a press is transient: on
+it, 0.12 would read 4.44:1 for the second text and 4.17:1 for a tone's text. The words on the bare mid tint stay held.
+
+**Amended in the build (the owner's word of 2026-12-12, "Lighten DW's ban red").** At 0.12, Divided World's ban text
+read 3.58:1 (standard) and 4.37:1 (high) on the soft tint with the sheen, where it stands as a banned card's line on a lit
+roster card. It became the smallest step lighter in the same hue that reads 4.5:1 there: `#ff6b7d` to `#ff8f9c` (4.53:1)
+in the standard key and `#ff8a96` to `#ff8f9b` (4.52:1) in the high key. It also draws the banned card's edge, which the
+owner accepted; everywhere else the token stands it still clears its floor.
 
 **Amended in the build (the owner's word of 2026-12-12, the hurt and the ban).** The hurt color and the ban text color
 are held to 4.5:1 on the soft tint (hover and keys) only: the mid tint is transient while a press is held. They read

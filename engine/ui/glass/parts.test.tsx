@@ -739,7 +739,7 @@ describe('a control at rest and lit', () => {
   });
 
   describe('the ink', () => {
-    test('every read of the ink radius has a fallback, so a browser without @property loses the ink and never the tint', () => {
+    test('every read of the ink radius has a fallback, so a value missing outside the animation draws no ink and never makes the background invalid', () => {
       const sheets = [css, fs.readFileSync(path.join(here, '..', 'rankings', 'rankings.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')].join('\n');
       const reads = [...sheets.matchAll(/var\(--kb-(?:row-)?ink-r\b[^)]*\)/gu)].map((r) => r[0]);
       expect(reads.length).toBeGreaterThanOrEqual(5);
