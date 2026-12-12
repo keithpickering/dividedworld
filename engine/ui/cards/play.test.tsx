@@ -221,9 +221,9 @@ describe('with a pierce up', () => {
     await user.click(await within(post(3)).findByRole('button', { name: 'Play Whoops! on post 3' }));
     const form = await screen.findByRole('dialog', { name: /Whoops!/u });
     expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
-    await user.click(within(form).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(form).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     expect(within(form).queryByText(/uses up your/u)).toBeNull();
-    await user.click(within(form).getByRole('radio', { name: 'Play it now' }));
+    await user.click(within(form).getByRole('radio', { name: 'Play it now' }).closest('label')!);
     expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
   });
   test('every ghost mark on the page shares one read of the acting character\'s plays', async () => {
@@ -621,7 +621,7 @@ describe('the play form', () => {
     const w = world();
     await open(w);
     const form = await playHere(user, 2);
-    await user.click(within(form).getByRole('radio', { name: 'Cyan' }));
+    await user.click(within(form).getByRole('radio', { name: 'Cyan' }).closest('label')!);
     await user.type(within(form).getByRole('textbox', { name: 'Your message' }), 'you dropped your ink');
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());

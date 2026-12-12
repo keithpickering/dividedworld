@@ -68,6 +68,8 @@ describe('the play form of a board card', () => {
     expect(send).toBeDisabled();
     expect(send).toHaveAccessibleDescription(/Pick the thread to play it in/u);
     const reason = within(dialog).getByRole('status', { name: 'Where to play it' });
+    /* Tied to the reason alone: the one id, no other token. */
+    expect(send.getAttribute('aria-describedby')).toBe(reason.id);
     expect(reason).toHaveTextContent(/Pick the thread to play it in/u);
     /* Once a thread is open the region is still there, empty, and the button no longer waits on it. */
     cleanup();
