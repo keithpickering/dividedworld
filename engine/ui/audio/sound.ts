@@ -38,6 +38,7 @@ export interface SoundPreference {
   readonly gameVolume: number;
   readonly interfaceSound: 'off' | 'on';
   readonly interfaceVolume: number;
+  readonly captions?: 'off' | 'important' | 'all';
 }
 
 /**
@@ -226,7 +227,7 @@ export interface SoundPlay {
    * `voices` is the group's cap: how many of its voices may sound at once (1 when it is not given), the oldest fading out to make room.
    * `rate` is the speed the file plays at, and its pitch with it (1 when it is not given); the caption lasts the file as heard at that rate.
    */
-  play(key: string, opts?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number; caption?: string }): Promise<{ lengthMs: number } | null>;
+  play(key: string, opts?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number; caption?: string; captionKind?: 'important' | 'incidental' }): Promise<{ lengthMs: number } | null>;
   /**
    * Starts a loop and returns its handle at once; the handle works before the sound has loaded (a gain set meanwhile applies when it does, the
    * latest winning; a `stop` meanwhile means it never sounds). The loop starts silent, and `setGain` holds the slot's caption under `id` while

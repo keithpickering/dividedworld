@@ -1496,6 +1496,7 @@ export interface Preferences {
   readonly interfaceSound: 'off' | 'on';
   /** The interface sounds' volume, 0 to 100 in steps of 5. */
   readonly interfaceVolume: number;
+  readonly captions?: 'off' | 'important' | 'all';
   /**
    * The card kinds (their keys) this account has met: a kind's first mark on a page shows its callout until the kind is in this
    * set. Changed only by `meetCard` and `restoreTips`, never by `setPreferences`; at most 64, read by its own account alone.
