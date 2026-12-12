@@ -147,7 +147,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
   return (
     <>
     <button
-      ref={button} type="button" className="kb-mark kb-meta-tile kb-glass-lit" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
+      ref={button} type="button" className="kb-mark kb-meta-tile kb-glass-lit" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
       data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-spent={spent ? 'true' : undefined}
       aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={cueId ?? undefined} data-kb-cued={cueId ? '' : undefined}
       style={style} onClick={press}

@@ -119,11 +119,11 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
       {current ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
     </>
   );
-  /* A disabled nav link is no link: no `href`, no tab stop, and a press does nothing. */
-  if (to !== undefined && item.disabled) return <a {...marks} tabIndex={-1} onClick={(e) => e.preventDefault()}>{face}</a>;
+  /* A disabled nav link is no link: no `href`, so no navigation, no tab stop, and a press does nothing. */
+  if (to !== undefined && item.disabled) return <a {...marks} tabIndex={-1}>{face}</a>;
   if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
-      if (pending || item.disabled) { e.preventDefault(); return; }
+      if (pending) { e.preventDefault(); return; }
       onSelect?.(item.id);
     };
     return <Link {...marks} to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
