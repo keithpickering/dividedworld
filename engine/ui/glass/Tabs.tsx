@@ -156,8 +156,8 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
    * it never lies under the fade. A row that already holds it clear is left where it is.
    */
   const wasMore = useRef(false);
-  /* A row is laid sideways where it says `across` or where the stylesheet has laid it across (Settings' sections: a column on the desk, a row on the phone); the row's own computed direction says which, so no second prop says it twice. */
-  const sideways = useCallback((el: HTMLElement) => direction === 'across' || getComputedStyle(el).flexDirection.startsWith('row'), [direction]);
+  /* A row is laid sideways where it says `across` or where the stylesheet has laid it across (Settings' sections: a column on the desk, a row on the phone); the row's own computed direction says which, so no second prop says it twice. A reversed row is not one: its scroll runs from zero down, which the placing below does not reach. */
+  const sideways = useCallback((el: HTMLElement) => direction === 'across' || getComputedStyle(el).flexDirection === 'row', [direction]);
   const place = useCallback((behavior: ScrollBehavior) => {
     const el = row.current;
     if (!el || !sideways(el)) return;
@@ -186,7 +186,9 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
   }, [place, current, made]);
   const read = useCallback(() => {
     const el = row.current;
-    if (!el || !sideways(el)) return;
+    if (!el) return;
+    /* A row turned back into a column (the phone turned to the desk) fades nowhere. */
+    if (!sideways(el)) { wasMore.current = false; setFade((was) => (was === 'none' ? was : 'none')); return; }
     const more = el.scrollWidth > el.clientWidth + 1;
     /* A row that comes to overflow after it was drawn (the phone layout, a font, a wider text size) brings its current tab in as it did on mount. */
     if (more && !wasMore.current) place('auto');

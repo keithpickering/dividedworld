@@ -737,7 +737,7 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     } finally { vi.unstubAllGlobals(); off(); g.restore(); }
   });
 
-  test('a row says it is across by its prop whatever the sheet lays, and a reversed row is a row too', () => {
+  test('a row says it is across by its prop whatever the sheet lays, and a reversed row is left alone (its scroll runs from zero down, which placing does not reach)', () => {
     const g = laidOut();
     const off = lay(":root .kb-tabs[data-kb-direction='across'] { flex-direction: column; }");
     try {
@@ -749,8 +749,27 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     const reversed = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row-reverse; }");
     try {
       renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
-      expect(h.scrollTo).toHaveBeenCalledTimes(1);
+      expect(h.scrollTo).not.toHaveBeenCalled();
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
     } finally { reversed(); h.restore(); }
+  });
+
+  test('a row the sheet turns back into a column drops its fade when it is read again', () => {
+    const watches: Array<() => void> = [];
+    class Watcher { constructor(cb: () => void) { watches.push(cb); } observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const g = laidOut();
+    const across = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    let column: (() => void) | null = null;
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+      /* The phone is turned to the desk: the row is a column again, and its tabs are read. */
+      across();
+      column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+      act(() => { for (const w of watches) w(); });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+    } finally { vi.unstubAllGlobals(); column?.(); g.restore(); }
   });
 
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {
