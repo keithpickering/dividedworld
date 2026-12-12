@@ -53,7 +53,7 @@ describe('Settings > Sound > Captions', () => {
   test('choosing All sounds saves it, sets the page level, and is still chosen after a fresh load', async () => {
     const { render } = open();
     await screen.findByRole('radiogroup', { name: 'Captions' });
-    await userEvent.click(radio('Captions', 'All sounds'));
+    await userEvent.click(radio('Captions', 'All sounds').closest('label')!);
     await waitFor(() => expect(captions.level()).toBe('all'));
     cleanup();
     render();
@@ -64,7 +64,7 @@ describe('Settings > Sound > Captions', () => {
   test('choosing Off sets the page level to off', async () => {
     open();
     await screen.findByRole('radiogroup', { name: 'Captions' });
-    await userEvent.click(radio('Captions', 'Off'));
+    await userEvent.click(radio('Captions', 'Off').closest('label')!);
     await waitFor(() => expect(captions.level()).toBe('off'));
   });
 });
