@@ -1,0 +1,30 @@
+--- a/tools/check-mutants.mjs
++++ b/tools/check-mutants.mjs
+@@ -410,6 +410,27 @@
+   return perFile;
+ }
+ 
++/**
++ * Each of `files`' mutant counts, from the log of a debug-level Stryker run (stdout and stderr together; ANSI colors are
++ * ignored).
++ * @param {string} log
++ * @param {string[]} files
++ * @returns {{ counts: Record<string, number> } | { problem: string }}
++ */
++export function mutantCounts(log, files) {
++  throw new Error('not built yet');
++}
++
++/**
++ * The vitest run's groups: the test files, duplicates dropped, sorted by path, file k of the sorted list in group k mod n.
++ * @param {string[]} tests
++ * @param {number} workers
++ * @returns {string[][]}
++ */
++export function vitestGroups(tests, workers) {
++  throw new Error('not built yet');
++}
++
+ /** The five files with the most mutants over the runs, as `path (count)`, largest first. */
+ export function topFiles(perFiles) {
+   const sum = new Map();
