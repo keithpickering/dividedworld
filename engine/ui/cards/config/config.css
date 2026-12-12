@@ -1,6 +1,6 @@
 /*
  * What a card's settings add to the play form's own look (play.css), and nothing the form already draws: the label's line, which holds a label
- * and a quiet action at its far end, and the range. The form's classes (kb-play-label, kb-play-input, kb-play-fine, kb-play-why, kb-play-choice)
+ * and a quiet action at its far end, and the range. The form's classes (kb-play-label, kb-play-input, kb-play-fine, kb-play-why)
  * are drawn by play.css; every color here is a glass token.
  */
 /* world: glass */

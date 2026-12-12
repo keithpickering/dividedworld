@@ -50,7 +50,7 @@ function Pieces() {
           why={short ? 'That phrase is too short.' : undefined}
           action={<GlassButton kind="quiet" size="s" onClick={() => setPhrase('')}>Remove</GlassButton>}
         />
-        <ConfigChoice name="story-sound" label="Sound for cue 1" hideLegend options={SOUNDS} value={sound} onChoose={setSound} />
+        <ConfigChoice label="Sound for cue 1" hideLegend options={SOUNDS} value={sound} onChoose={setSound} />
         <ConfigRange id="story-range" label="How many" min={1} max={10} value={count} valueText={`${count} posts, ${count * 10} orbs`} onChange={setCount} />
         <ConfigHint live>{count} posts, {count * 10} orbs</ConfigHint>
       </fieldset>

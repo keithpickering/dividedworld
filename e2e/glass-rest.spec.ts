@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
 import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
+import { armCard } from './focus.ts';
 
 /**
  * The glass at rest (docs/plans/2026-12-03-glass-screens-plan.md, Task 2; the design's section 8): on every glass screen of
@@ -261,7 +262,7 @@ for (const [label, viewport] of SIZES) {
 
 /*
  * The play form's glass buttons and tabs (the glass screens plan, Task 7a; the first-time callout the plan also named is gone from main, replaced by the effect cue). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four
- * inset corners, at 1440 and on a phone: in the play form (Play, Cancel, "Only when", and the faces of How to play it, which stand on the form's own pane) no control stands over art (`[data-kb-art]`, a card, a pack), so none carries `data-kb-over`; a control that moved onto art is judged here. The controls found
+ * inset corners, at 1440 and on a phone: in the play form on one of the player's own posts, with Set face down chosen and "Only when" open (Play, Cancel, "Only when", and the faces of How to play it and of Who, which stand on the form's own pane) no control stands over art (`[data-kb-art]`, a card, a pack), so none carries `data-kb-over`; a control that moved onto art is judged here. The controls found
  * over art on these screens: none.
  */
 for (const [label, viewport] of SIZES) {
@@ -290,9 +291,26 @@ for (const [label, viewport] of SIZES) {
         if (f.over !== f.under) wrong.push(`${where}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
       }
     };
-    await open(page, FIXTURE_OVERLAYS.find((p) => p.name.startsWith('The play form'))!);
-    await read('the play form', '.kb-play-dialog .kb-glass-button, .kb-play-dialog .kb-glass-tab');
-    for (const name of ['Cancel']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    /* The form on one of the player's own posts (the fixture's overlay is on the last, which offers no choice of how to play), so How to play it, Set face down and Only when are drawn. */
+    await page.goto('/?fixture=boards&moment=05-cards');
+    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+    await armCard(page, /^Whoops!, Salty\b/);
+    await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Whoops!' });
+    await expect(dialog).toBeVisible();
+    const controls = '.kb-play-dialog .kb-glass-button, .kb-play-dialog .kb-glass-tab';
+    await read('the play form', controls);
+    /* Choosing Set face down brings the set form's own controls: the "Only when" toggle, which is opened so the Who faces are drawn. */
+    await dialog.getByRole('radio', { name: 'Set face down' }).check({ force: true });
+    const toggle = dialog.getByRole('button', { name: /^Only when/u });
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(dialog.getByRole('group', { name: 'Only when' })).toBeVisible();
+    await read('the play form, Only when open', controls);
+    const tabs = await dialog.locator('.kb-glass-tab').allTextContents();
+    expect(tabs.length, 'the test read a tab face').toBeGreaterThan(0);
+    for (const name of ['Play', 'Cancel', 'Play it now', 'Set face down', 'Anyone']) expect([...seen].some((who) => who.startsWith(name)), `the test judged "${name}"`).toBe(true);
+    expect([...seen].some((who) => who.startsWith('Only when')), 'the test judged "Only when"').toBe(true);
     expect(wrong).toEqual([]);
   });
 }

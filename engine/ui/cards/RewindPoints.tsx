@@ -22,7 +22,7 @@ const preview = (version: Act | undefined): string => {
 };
 
 export function RewindPoints({ post, plays, config, onChange }: {
-  readonly post: Act; readonly plays: Plays; readonly id: string;
+  readonly post: Act; readonly plays: Plays;
   readonly config: Readonly<Record<string, unknown>> | undefined;
   readonly onChange: (config: Readonly<Record<string, unknown>>) => void;
 }) {

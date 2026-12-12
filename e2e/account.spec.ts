@@ -150,16 +150,16 @@ for (const [section, name] of [['account', 'Account'], ['accessibility', 'Access
     await page.goto(section === 'accessibility' ? '/settings' : `/settings?section=${section}`);
     const rail = page.getByRole('navigation', { name: 'Settings sections' });
     await expect(rail.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
-    await page.waitForTimeout(600);
-    const facts = await rail.evaluate((el) => {
+    const read = () => rail.evaluate((el) => {
       const r = el.getBoundingClientRect();
       const t = el.querySelector('[aria-current="page"]')!.getBoundingClientRect();
       return { inside: t.left >= r.left - 1 && t.right <= r.right + 1, more: el.scrollWidth > el.clientWidth + 1, fade: el.getAttribute('data-kb-fade'), mask: getComputedStyle(el).maskImage };
     });
-    expect(facts.inside, JSON.stringify(facts)).toBe(true);
-    if (facts.more) {
-      expect(facts.fade, JSON.stringify(facts)).not.toBe('none');
-      expect(facts.mask, JSON.stringify(facts)).not.toBe('none');
-    }
+    /* The tab is placed once the page has settled, so it is read until it is in view. */
+    await expect.poll(async () => (await read()).inside, { message: 'the current tab is in view' }).toBe(true);
+    const facts = await read();
+    expect(facts.more, `the rail overflows at 390: ${JSON.stringify(facts)}`).toBe(true);
+    expect(facts.fade, JSON.stringify(facts)).not.toBe('none');
+    expect(facts.mask, JSON.stringify(facts)).not.toBe('none');
   });
 }

@@ -289,7 +289,8 @@ test('the play form\'s Play lights in Salty, filled at rest, not in the neon', a
   await unhovered(page);
   const read = () => play.evaluate((el) => ({ fill: getComputedStyle(el, '::before').backgroundImage, background: getComputedStyle(el).backgroundColor }));
   const rest = await read();
-  expect(rest.background, 'a spend is filled at rest').not.toMatch(/rgba\(0, 0, 0, 0\)/u);
+  const token = (name: string) => page.evaluate((n) => { const probe = document.createElement('span'); probe.style.color = `var(${n})`; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; }, name);
+  expect(rest.background, 'a spend is filled at rest, in Salty\'s fill').toBe(await token('--kb-glass-salty'));
   const box = (await play.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));

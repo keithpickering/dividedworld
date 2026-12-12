@@ -823,7 +823,16 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     class Silent { observe() {} unobserve() {} disconnect() {} }
     vi.stubGlobal('ResizeObserver', Silent);
     const g = laidOut();
-    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    /* Tabs' own watch is the observer whose observe() targets the root with `data-kb-layout` in its filter; the test's own waitFor observers are not it. */
+    const watches = new Set<MutationObserver>();
+    const disconnected = new Set<MutationObserver>();
+    const realObserve = MutationObserver.prototype.observe;
+    const realDisconnect = MutationObserver.prototype.disconnect;
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe').mockImplementation(function (this: MutationObserver, target: Node, options?: MutationObserverInit) {
+      if (target === document.documentElement && options?.attributeFilter?.includes('data-kb-layout')) watches.add(this);
+      return realObserve.call(this, target, options);
+    });
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect').mockImplementation(function (this: MutationObserver) { disconnected.add(this); return realDisconnect.call(this); });
     const sheetColumn = lay(":root .kb-tabs { flex-direction: column; }");
     try {
       /* Where the page has no MutationObserver the row still draws. */
@@ -842,10 +851,13 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
       g.at.left = 0;
       document.documentElement.setAttribute('data-kb-layout', 'phone');
       await waitFor(() => expect(g.scrollTo).toHaveBeenCalled());
-      const before = disconnect.mock.calls.length;
+      /* The watch is set again when the row's direction turns; the one in place is the last, and it stays until the row goes. */
+      expect(watches.size, 'the row watches the root').toBeGreaterThan(0);
+      const live = [...watches].filter((w) => !disconnected.has(w));
+      expect(live.length, 'one watch is in place while the row stands').toBe(1);
       view.unmount();
-      expect(disconnect.mock.calls.length, 'the watch ends with the row').toBeGreaterThan(before);
-    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); sheetColumn(); disconnect.mockRestore(); g.restore(); }
+      expect(disconnected.has(live[0]!), 'the watch ends with the row').toBe(true);
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); sheetColumn(); observe.mockRestore(); disconnect.mockRestore(); g.restore(); }
   });
 
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {

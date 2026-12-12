@@ -91,7 +91,7 @@ describe('ConfigChoice', () => {
   const options = [{ value: 'laugh', label: 'Laugh' }, { value: 'cheer', label: 'Cheer' }, { value: 'boo', label: 'Boo' }] as const;
 
   test('a fieldset named by its legend, with native radios in the play form\'s options', () => {
-    const { container } = render(<ConfigChoice name="s" label="Sound" options={options} value="cheer" onChoose={() => {}} />);
+    const { container } = render(<ConfigChoice label="Sound" options={options} value="cheer" onChoose={() => {}} />);
     const group = screen.getByRole('group', { name: 'Sound' });
     expect(group.tagName).toBe('FIELDSET');
     expect(group.querySelector('legend')).toHaveTextContent('Sound');
@@ -107,7 +107,7 @@ describe('ConfigChoice', () => {
   });
 
   test('hideLegend hides the legend from the eye and keeps it for a reader', () => {
-    render(<ConfigChoice name="s" label="Sound for cue 1" hideLegend options={options} value="laugh" onChoose={() => {}} />);
+    render(<ConfigChoice label="Sound for cue 1" hideLegend options={options} value="laugh" onChoose={() => {}} />);
     expect(screen.getByRole('group', { name: 'Sound for cue 1' }).querySelector('legend')).toHaveClass('kb-visually-hidden');
   });
 
@@ -116,7 +116,7 @@ describe('ConfigChoice', () => {
     const chosen: string[] = [];
     function Host() {
       const [value, setValue] = useState('laugh');
-      return <ConfigChoice name="s" label="Sound" options={options} value={value} onChoose={(v) => { chosen.push(v); setValue(v); }} />;
+      return <ConfigChoice label="Sound" options={options} value={value} onChoose={(v) => { chosen.push(v); setValue(v); }} />;
     }
     render(<Host />);
     await user.click(screen.getByText('Boo'));
@@ -181,7 +181,7 @@ describe('PostWords', () => {
     act(() => { document.dispatchEvent(new Event('selectionchange')); });
   }
 
-  test('draws the words in the cut panel, in the tab order, named', () => {
+  test('draws the words in the pane, in the tab order, named', () => {
     const { container } = render(<PostWords words={words} onSelect={() => {}} />);
     const post = screen.getByRole('group', { name: "The post's words" });
     expect(post).toHaveClass('kb-play-post');

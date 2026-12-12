@@ -271,7 +271,7 @@ describe('RewindPoints on its own', () => {
       const [shown, setShown] = useState<Act>(post!);
       return (
         <>
-          <RewindPoints post={shown} plays={store} id="t" config={config} onChange={setConfig} />
+          <RewindPoints post={shown} plays={store} config={config} onChange={setConfig} />
           <output data-config>{JSON.stringify(config ?? null)}</output>
           <button type="button" onClick={() => setShown({ ...shown, editedAt: '2026-01-01T00:00:00.000Z' })}>bump</button>
         </>
@@ -340,7 +340,7 @@ describe('RewindPoints on its own', () => {
     const read = await fake.postPlays([opener]);
     const store = createPlays();
     store.add(read.plays);
-    renderIn(fake, <RewindPoints post={post!} plays={store} id="t" config={undefined} onChange={() => {}} />, { path: '/', instance: lk, cards });
+    renderIn(fake, <RewindPoints post={post!} plays={store} config={undefined} onChange={() => {}} />, { path: '/', instance: lk, cards });
     expect(await screen.findAllByRole('radio')).toHaveLength(1);
   });
 
