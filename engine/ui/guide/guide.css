@@ -199,7 +199,7 @@
 .kb-guide-prose ul,
 .kb-guide-prose ol {
   margin: var(--kb-glass-space-m) 0 0;
-  padding-left: var(--kb-glass-space-xl);
+  padding-inline-start: var(--kb-glass-space-xl);
 }
 
 .kb-guide-prose li {

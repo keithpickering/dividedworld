@@ -5,7 +5,7 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { CONDITIONS, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
+import { CONDITIONS, iconNames, inlineText, MARKERS, parse, safeHref, sectionsOf, settingText, slug, type Block, type Inline } from './markdown.ts';
 import type { ScreenSettings } from '../data/api.ts';
 
 const text = (t: string): Inline => ({ t: 'text', text: t });
@@ -84,6 +84,34 @@ describe('blocks', () => {
   });
   test('a rule is a rule', () => {
     assert.deepEqual(parse('Above\n\n---\n\nBelow'), [{ t: 'p', children: [text('Above')] }, { t: 'hr' }, { t: 'p', children: [text('Below')] }]);
+  });
+});
+
+describe('icons', () => {
+  test('{{icon:<name>}} is an icon node, and leads a list item as it leads a paragraph', () => {
+    assert.deepEqual(parse('- {{icon:mask}} You play.\n- Plain.'), [{ t: 'ul', items: [[{ t: 'icon', name: 'mask' }, text(' You play.')], [text('Plain.')]] }]);
+    assert.deepEqual(parse('A {{icon:robot}} bot.'), [{ t: 'p', children: [text('A '), { t: 'icon', name: 'robot' }, text(' bot.')] }]);
+  });
+  test('a name is lowercase letters and digits in words joined by single hyphens, starting with a letter; any other stays text', () => {
+    for (const name of ['mask', 'mask2', 'two-words', 'a-1', 'x']) assert.deepEqual(parse(`{{icon:${name}}} z`), [{ t: 'p', children: [{ t: 'icon', name }, text(' z')] }], name);
+    for (const name of ['Mask', '9a', '-x', 'x-', 'a--b', 'a_b', 'Bad Name', 'a b', '']) assert.deepEqual(parse(`{{icon:${name}}} z`), [{ t: 'p', children: [text(`{{icon:${name}}} z`)] }], name);
+  });
+  test('an icon never closed stays text, and so does a brace run that only looks like one', () => {
+    assert.deepEqual(parse('{{icon:mask x'), [{ t: 'p', children: [text('{{icon:mask x')] }]);
+    assert.deepEqual(parse('{{icon:maskx'), [{ t: 'p', children: [text('{{icon:maskx')] }]);
+    assert.deepEqual(parse('{{icon-abc}} z'), [{ t: 'p', children: [text('{{icon-abc}} z')] }]);
+  });
+  test('an icon has no words, so a heading\'s title and anchor leave it out, beside bold words or inside them', () => {
+    assert.equal(inlineText([{ t: 'icon', name: 'mask' }, text(' Masks')]), ' Masks');
+    assert.equal(inlineText([{ t: 'strong', children: [text('Bold'), { t: 'icon', name: 'mask' }] }, { t: 'icon', name: 'mask' }]), 'Bold');
+  });
+  test('iconNames lists every icon a tree names, in headings, lists, quotes, tables, emphasis, links and passages, once each', () => {
+    const md = [
+      '# {{icon:h}} Title', '', '{{icon:a}} x', '', '- {{icon:b}} y', '', '1. {{icon:o}} n', '', '> {{icon:c}}', '', '---', '', '<!-- kayfabb:cards -->', '',
+      '| {{icon:d}} | e |', '| --- | --- |', '| {{icon:r}} | f |', '', '*{{icon:e}}* and [{{icon:l}}](/x) and {{icon:a}}', '',
+      '<!-- kayfabb:if system-on -->', '**{{icon:g}}**', '<!-- kayfabb:end -->',
+    ].join('\n');
+    assert.deepEqual([...iconNames(parse(md))].sort(), ['a', 'b', 'c', 'd', 'e', 'g', 'h', 'l', 'o', 'r']);
   });
 });
 

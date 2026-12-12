@@ -7,11 +7,14 @@
  *
  * A marker is drawn by `marker`, which the screen gives (engine/ui/guide/markers.tsx), and a `{{setting:<path>}}` by `settingText`
  * against the live settings: a path it cannot say is a dash, never a number made up, and tools/check-guide.mjs refuses the path at build.
+ * A `{{icon:<name>}}` is `icon`'s picture inside a span hidden from a screen reader, or nothing for a name it does not have; a list item
+ * that opens with a drawn icon is a `kb-prose-icon-item`, which wears the icon where its bullet was (render.css).
  */
 import type { ReactNode } from 'react';
 import type { ScreenSettings } from '../data/api.ts';
 import { GlassLink } from '../glass/Link.tsx';
 import { settingText, type Block, type Inline } from './markdown.ts';
+import './render.css';
 
 export interface Fill {
   readonly settings: ScreenSettings;
@@ -19,6 +22,8 @@ export interface Fill {
   readonly path: string;
   /** What a marker draws; nothing for a name it does not know. */
   readonly marker: (name: string) => ReactNode;
+  /** The instance's prose icon of this name (`InstanceUi.proseIcons`); none, or nothing returned, draws no icon. */
+  readonly icon?: (name: string) => ReactNode;
 }
 
 export const DASH = '—';
@@ -34,6 +39,10 @@ function Inlines({ nodes, fill }: { readonly nodes: readonly Inline[]; readonly 
           case 'br': return <br key={i} />;
           case 'code': return <code key={i}>{n.text}</code>;
           case 'setting': return settingText(n.path, fill.settings) ?? DASH;
+          case 'icon': {
+            const picture = fill.icon?.(n.name) ?? null;
+            return picture === null ? null : <span key={i} className="kb-prose-icon" aria-hidden="true">{picture}</span>;
+          }
           case 'link': {
             const words = <Inlines nodes={n.children} fill={fill} />;
             if (n.href.startsWith('#')) return <GlassLink key={i} to={`${fill.path}${n.href}`}>{words}</GlassLink>;
@@ -62,7 +71,16 @@ export function Blocks({ blocks, fill, demote = 0 }: { readonly blocks: readonly
           case 'ul':
           case 'ol': {
             const List = b.t;
-            return <List key={i}>{b.items.map((item, j) => <li key={j}><Inlines nodes={item} fill={fill} /></li>)}</List>;
+            return (
+              <List key={i}>
+                {b.items.map((item, j) => {
+                  const lead = item[0];
+                  /* Asks the fill as Inlines will when it draws the lead, so the item is marked exactly when its icon is drawn. */
+                  const iconed = lead?.t === 'icon' && (fill.icon?.(lead.name) ?? null) !== null;
+                  return <li key={j} className={iconed ? 'kb-prose-icon-item' : undefined}><Inlines nodes={item} fill={fill} /></li>;
+                })}
+              </List>
+            );
           }
           case 'quote': return <blockquote key={i}><Blocks blocks={b.blocks} fill={fill} demote={demote} /></blockquote>;
           case 'hr': return <hr key={i} />;
