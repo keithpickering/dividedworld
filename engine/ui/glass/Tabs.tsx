@@ -120,7 +120,8 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
     </>
   );
   /* A disabled nav link is no link: no `href`, so no navigation, no tab stop, and a press does nothing. */
-  if (to !== undefined && item.disabled) return <a {...marks} tabIndex={-1}>{face}</a>;
+  /* Read as a link that is disabled (the APG's pattern); in a tab list it stays a tab and keeps the row's roving stop, in a nav it is no tab stop. */
+  if (to !== undefined && item.disabled) return <a {...marks} {...(tab ? {} : { role: 'link' as const, tabIndex: -1 })}>{face}</a>;
   if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (pending) { e.preventDefault(); return; }

@@ -367,6 +367,16 @@ describe('a disabled tab and a compact row', () => {
     expect(window.location.search).toBe('?tab=b');
   });
 
+  test('in a tab list of links the roving tab stop holds when the current tab, or every tab, is a disabled link', () => {
+    const links = (off: (i: number) => boolean) => FOUR.map((i, k) => ({ ...i, to: `/season?tab=${i.id}`, disabled: off(k) }));
+    const { unmount } = renderInWorld(<Tabs as="tablist" label="Pick" items={links((k) => k === 0)} current="a" onSelect={() => {}} />, { path: '/season?tab=a' });
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(tabs()[0]).toHaveAttribute('role', 'tab');
+    unmount();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={links(() => true)} current={null} onSelect={() => {}} />, { path: '/season?tab=a' });
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
   test('a press on a tab of a row with no listener is harmless', async () => {
     renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" />);
     await userEvent.click(screen.getAllByRole('tab')[0]!);
@@ -407,8 +417,8 @@ describe('a disabled tab and a compact row', () => {
   test('a disabled nav link has no href, so it is no link and no tab stop, and says aria-disabled; its neighbors are links as before', async () => {
     const onSelect = vi.fn();
     renderInWorld(<Tabs as="nav" label="Sections" items={[{ id: 'a', label: 'Alpha', to: '/season?tab=a', disabled: true }, { id: 'b', label: 'Beta', to: '/season?tab=b' }]} current="b" onSelect={onSelect} />, { path: '/season?tab=b' });
-    expect(screen.queryByRole('link', { name: 'Alpha' })).toBeNull();
-    const off = screen.getByText('Alpha').closest('a')!;
+    /* No href, so no link to follow and no tab stop; it is read as a link that is disabled (role="link" with aria-disabled, the APG's pattern), not as plain text. */
+    const off = screen.getByRole('link', { name: 'Alpha' });
     expect(off).not.toHaveAttribute('href');
     expect(off).toHaveAttribute('aria-disabled', 'true');
     expect(off.tabIndex).toBe(-1);
