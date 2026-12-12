@@ -2374,7 +2374,7 @@ describe('the tabs', () => {
     expect(rest).not.toMatch(/background|border/u);
   });
 
-  test('the open All button says the lit ink first, so the lit state wins whichever rule the cascade reads last (the open tab\'s is held below)', () => {
+  test('the open All button says the lit ink first, so the lit state wins whichever rule the cascade reads last (the open tab\'s is held in the test above)', () => {
     expect(ruleOf('.kb-lens-all[aria-expanded="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,/u);
   });
 

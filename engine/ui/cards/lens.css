@@ -393,7 +393,7 @@
 
 .kb-lens-row-avatar .kb-avatar-none {
   font-size: var(--kb-glass-type-label-size);
-  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
+  color: var(--kb-lens-ink-text);
 }
 
 /*
@@ -466,7 +466,7 @@
 
 .kb-lens-face .kb-avatar-none {
   font-size: var(--kb-glass-type-label-size);
-  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
+  color: var(--kb-lens-ink-text);
 }
 
 .kb-lens-by {
@@ -724,7 +724,8 @@
   align-items: center;
   width: 100%;
   margin: 0;
-  padding: 0;
+  /* Its ring stands inside its box (below), so the end of its words stops short of the edge by more than the ring's width. */
+  padding: 0 var(--kb-glass-space-2xs) 0 0;
   border: 0;
   background: transparent;
   color: inherit;
