@@ -235,7 +235,7 @@ test.describe('a touch screen', () => {
 });
 
 /*
- * A control that owns its face (`data-kb-own-face`; the pack opening's gold button now) is not given the neon fill: gold is for the ready and earned, and Salty pink is for a
+ * A control that owns its face (`data-kb-own-face`; the pack opening's gold button is the only one now: the play form's Play is a Salty tone and its Leave? dialog's Stay a plain primary) is not given the neon fill: gold is for the ready and earned, and Salty pink is for a
  * press that costs (the design's section 8), so the cyan fill (the lit state of an ordinary control) would paint over the color that says so. The
  * control's own CSS gives it a brighter form when lit.
  */
@@ -378,5 +378,105 @@ test('a lit Vending Machine plate keeps its words and its width under the pointe
   await page.mouse.down();
   await frames();
   expect(await read(), 'pressed').toEqual(rest);
+  await page.mouse.up();
+});
+
+/*
+ * The play form's "Leave?" asks when a card holds work (a Graffiti drawing, here, left with Escape). Its Stay is a plain primary (it costs nothing, so it is not a Salty
+ * spend, and it is no face of its own): a neon border at rest, and lit under the pointer and under the keys with the neon fill. A button that stayed marked as owning its face
+ * with no rule drawing it would be neither: no fill, no hover, no press (the glass screens plan, Task 7a's final review).
+ */
+test('the Leave? dialog\'s Stay is a primary that lights under the pointer and under the keys', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => {
+    let demo: unknown;
+    Object.defineProperty(globalThis, '__kbDemo', {
+      configurable: true,
+      get: () => demo,
+      set(v: { me: unknown }) {
+        demo = v;
+        const w = globalThis as unknown as { __kbFake: { seed: { cards: (me: unknown, c: Record<string, number>) => void }; closeCue: (c: string) => Promise<unknown> } };
+        w.__kbFake.seed.cards(v.me, { graffiti: 2, whoops: 1 });
+        for (const card of ['graffiti', 'whoops', 'stick-around']) void w.__kbFake.closeCue(card);
+      },
+    });
+  });
+  await page.setViewportSize({ width: 1280, height: 1100 });
+  await page.goto('/b/general');
+  await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+  await expect(page.locator('#post-2')).toBeVisible();
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await page.getByRole('dialog', { name: 'Your hand' }).getByRole('button', { name: /^Graffiti, / }).first().click();
+  await page.locator('#post-2').getByRole('button', { name: 'Play Graffiti on post 2' }).click();
+  const surface = page.locator('#post-2 [data-kb-draw-surface]');
+  await surface.evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  const at = (await surface.boundingBox())!;
+  await page.mouse.move(at.x + at.width * 0.1, at.y + at.height * 0.5);
+  await page.mouse.down();
+  await page.mouse.move(at.x + at.width * 0.9, at.y + at.height * 0.5, { steps: 14 });
+  await page.mouse.up();
+  await expect(surface).toHaveAttribute('data-kb-strokes', '1');
+  await page.keyboard.press('Escape');
+  const dialog = page.getByRole('dialog', { name: 'Leave?' });
+  await expect(dialog).toBeVisible();
+  await noMotion(page);
+  const stay = dialog.getByRole('button', { name: 'Stay' });
+  await expect(stay).not.toHaveAttribute('data-kb-own-face', /.*/u);
+  await expect(stay).toHaveAttribute('data-kb-kind', 'primary');
+  const read = () => stay.evaluate((el) => ({ fill: getComputedStyle(el, '::before').content, border: getComputedStyle(el).borderTopColor, shadow: getComputedStyle(el).boxShadow }));
+  const neon = await page.evaluate(() => { const probe = document.createElement('span'); probe.style.color = 'var(--kb-glass-neon)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
+  /* Focus starts on Stay, and the keys light it; the pointer is parked away. */
+  await page.mouse.move(0, 0);
+  await page.keyboard.press('Shift');
+  await settle(page);
+  expect(await read(), 'a key focus lights it').toMatchObject({ fill: '""' });
+  await dialog.getByRole('button', { name: 'Leave' }).focus();
+  await page.mouse.move(0, 0);
+  await settle(page);
+  const rest = await read();
+  expect(rest.fill, 'not lit at rest').toBe('none');
+  expect(rest.border, 'a primary: the neon border at rest').toBe(neon);
+  const box = (await stay.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await settle(page);
+  expect((await read()).fill, 'the pointer lights it').toBe('""');
+
+  /*
+   * The words of Stay and Leave are read against the pixels behind them (the solid sheet that stood behind the dialog's secondary buttons on main is gone; they are
+   * control panes now): each button's words are made transparent, the button photographed, and the brightest pixel of its face held against the words' color at 4.5:1.
+   */
+  /* At rest: the pointer parked away and no key focus, since a lit face is brighter by design. */
+  await page.mouse.move(0, 0);
+  await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+  for (const name of ['Stay', 'Leave']) {
+    const button = dialog.getByRole('button', { name, exact: true });
+    const ink = await button.evaluate((el) => getComputedStyle(el).color);
+    await button.evaluate((el) => { el.style.setProperty('color', 'transparent', 'important'); el.querySelectorAll<HTMLElement>('*').forEach((e) => e.style.setProperty('color', 'transparent', 'important')); });
+    const shot = (await button.screenshot()).toString('base64');
+    await button.evaluate((el) => { el.style.removeProperty('color'); el.querySelectorAll<HTMLElement>('*').forEach((e) => e.style.removeProperty('color')); });
+    const worst = await page.evaluate(async ([png, color]) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${png}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = img.width; c.height = img.height;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const lum = (r: number, gg: number, b: number) => [r, gg, b].map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }).reduce((a, v, i) => a + v * [0.2126, 0.7152, 0.0722][i]!, 0);
+      const d = g.getImageData(0, 0, c.width, c.height).data;
+      let top = 0;
+      /* The border is not behind the words: only the face inside it, 8px in, is read. */
+      for (let i = 0; i < d.length; i += 4) { const x = (i / 4) % c.width; const y = Math.floor(i / 4 / c.width); if (x < 8 || y < 8 || x >= c.width - 8 || y >= c.height - 8) continue; top = Math.max(top, lum(d[i]!, d[i + 1]!, d[i + 2]!)); }
+      const [r, gg, b] = (color!.match(/\d+(\.\d+)?/gu)!.slice(0, 3).map(Number)) as [number, number, number];
+      const ink = lum(r, gg, b);
+      return { top, ratio: (Math.max(top, ink) + 0.05) / (Math.min(top, ink) + 0.05) };
+    }, [shot, ink] as const);
+    expect(worst.ratio, `${name}'s words hold 4.5:1 against the brightest pixel behind them`).toBeGreaterThanOrEqual(4.5);
+  }
+  /* The press is last: letting go on Stay is the click that closes the dialog. */
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.down();
+  await settle(page);
+  expect((await read()).fill, 'a press keeps it lit').toBe('""');
   await page.mouse.up();
 });
