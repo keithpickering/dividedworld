@@ -74,8 +74,9 @@ for (const s of SCREENS) {
 }
 
 /*
- * The lit state (the glass language design, section 8): the control under the pointer is lit, and nothing else moves. Hovering a primary
- * changes its fill (the lit fill is drawn on its ::before, so the face is read there) and its ink; and moving the pointer from one control
+ * The lit state (the glass flat controls design, section 4): the control under the pointer is lit, and nothing else moves. Hovering a primary
+ * changes its fill (the lit-high color, flat, on its own background; its ink is the one it has at rest); a secondary, a tab and a `.kb-glass-lit` tile
+ * change their border color and their background and keep their box where it was; and moving the pointer from one control
  * to another leaves every third button as it was before the pointer came (the owner's condition, section 2 item 8).
  */
 const LOOK_PROPS = ['color', 'backgroundColor', 'backgroundImage', 'borderTopColor', 'boxShadow', 'filter', 'backdropFilter', 'opacity'] as const;
@@ -89,24 +90,25 @@ const buttonLooks = (page: Page) => page.evaluate((props) => [...document.queryS
   return `${one()}~${one('::before')}~${one('::after')}`;
 }), [...LOOK_PROPS]);
 
-test('hovering a primary changes its fill and its ink', async ({ page }) => {
+test('hovering a primary changes its fill and leaves its ink', async ({ page }) => {
   await openParts(page);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-  const primary = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="primary"]:not(:disabled):not([aria-busy])').first();
+  const primary = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="primary"]:not(:disabled):not([aria-busy]):not([data-kb-tone])').first();
   await expect(primary).toBeVisible();
   await unhovered(page);
-  const read = () => primary.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el, '::before').backgroundImage, face: getComputedStyle(el).backgroundColor }));
+  const read = () => primary.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el).backgroundColor, sheen: getComputedStyle(el, '::before').backgroundImage }));
   const before = await read();
+  expect(before.sheen, 'no sheen at rest').toBe('none');
   const box = (await primary.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const after = await read();
-  expect(after.ink).not.toBe(before.ink);
-  expect(after.fill).not.toBe(before.fill);
-  expect(after.fill).not.toBe('none');
+  expect(after.fill, 'the fill steps to the lit-high color').not.toBe(before.fill);
+  expect(after.ink, 'the ink is the primary\'s own').toBe(before.ink);
+  expect(after.sheen, 'the sheen is drawn').not.toBe('none');
 });
 
-/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary at rest is the gold ring and fill (its fill is the button's own background), and under the pointer the gold lit fill (its `::before`) with its dark ink. */
+/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary at rest is one flat gold block, and under the pointer its lighter gold, flat, with the sheen. */
 test('hovering a ready primary changes its fill', async ({ page }) => {
   await openParts(page);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
@@ -114,16 +116,76 @@ test('hovering a ready primary changes its fill', async ({ page }) => {
   await ready.scrollIntoViewIfNeeded();
   await expect(ready).toBeVisible();
   await unhovered(page);
-  const read = () => ready.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el, '::before').backgroundImage, bloom: getComputedStyle(el, '::after').backgroundColor }));
+  const read = () => ready.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el).backgroundColor, sheen: getComputedStyle(el, '::before').backgroundImage }));
   const before = await read();
-  expect(before.fill, 'a ready primary has no fill at rest').toBe('none');
+  expect(before.sheen, 'a ready primary has no sheen at rest').toBe('none');
   const box = (await ready.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const after = await read();
   expect(after.fill).not.toBe(before.fill);
-  expect(after.fill).not.toBe('none');
-  expect(after.ink).not.toBe(before.ink);
+  expect(after.sheen).not.toBe('none');
+  expect(after.ink).toBe(before.ink);
+});
+
+/** What is not a primary takes the line and the tint: its border color and its background change, and its box stays where it was (the tile draws its edge as an inset outline). */
+for (const [name, selector] of [
+  ['a secondary', '.kb-glass-page .kb-glass-button[data-kb-kind="secondary"]:not(:disabled):not([aria-busy]):not([data-kb-over])'],
+  ['a tab', '.kb-glass-page [role="tab"]:not([aria-disabled="true"])'],
+  ['a `.kb-glass-lit` tile', '.kb-glass-page .kb-glass-lit[aria-label="A lit tile"]'],
+] as const) {
+  test(`hovering ${name} changes its border color and its background and leaves its box where it was`, async ({ page }) => {
+    await openParts(page);
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const el = page.locator(selector).first();
+    await el.scrollIntoViewIfNeeded();
+    await expect(el).toBeVisible();
+    await unhovered(page);
+    const read = () => el.evaluate((e) => { const cs = getComputedStyle(e); const r = e.getBoundingClientRect(); return { border: cs.borderTopColor, outline: `${cs.outlineStyle} ${cs.outlineColor}`, fill: cs.backgroundColor, box: [r.x, r.y, r.width, r.height].map((n) => Math.round(n * 100) / 100) }; });
+    const before = await read();
+    const box = (await el.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    const after = await read();
+    expect(after.fill, 'the tint').not.toBe(before.fill);
+    if (name === 'a `.kb-glass-lit` tile') expect(`${after.border} ${after.outline}`, 'the edge').not.toBe(`${before.border} ${before.outline}`);
+    else expect(after.border, 'the edge').not.toBe(before.border);
+    expect(after.box, 'its box').toEqual(before.box);
+  });
+}
+
+/*
+ * The ink (the glass flat controls design, section 5): a press on a lit control leaves `data-kb-ink` on it until its animation ends; with Motion off the ink starts nothing.
+ */
+test.describe('the ink', () => {
+  test.use({ reducedMotion: 'no-preference' });
+  test('a press on a button leaves data-kb-ink on it until the animation ends', async ({ page }) => {
+    await openParts(page);
+    const button = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="secondary"]:not(:disabled):not([aria-busy]):not([data-kb-over])').first();
+    await button.scrollIntoViewIfNeeded();
+    await expect(button).not.toHaveAttribute('data-kb-ink', /.*/u);
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + 12, box.y + box.height / 2);
+    await page.mouse.down();
+    await expect(button).toHaveAttribute('data-kb-ink', /^[ab]$/u);
+    expect(await button.evaluate((el) => getComputedStyle(el, '::after').content), 'the disc is drawn').toBe('""');
+    await page.mouse.up();
+    await expect(button).not.toHaveAttribute('data-kb-ink', /.*/u, { timeout: 5000 });
+  });
+});
+test.describe('with motion off', () => {
+  test.use({ reducedMotion: 'reduce' });
+  test('a press leaves no data-kb-ink', async ({ page }) => {
+    await openParts(page);
+    const button = page.locator('.kb-glass-page .kb-glass-button[data-kb-kind="secondary"]:not(:disabled):not([aria-busy]):not([data-kb-over])').first();
+    await button.scrollIntoViewIfNeeded();
+    const box = (await button.boundingBox())!;
+    await page.mouse.move(box.x + 12, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.waitForTimeout(300);
+    await expect(button).not.toHaveAttribute('data-kb-ink', /.*/u);
+    await page.mouse.up();
+  });
 });
 
 test('moving the pointer from one control to another leaves no third control changed', async ({ page }) => {
@@ -211,7 +273,7 @@ for (const [label, attr, value] of [['solid panes', 'data-kb-pane-solid', ''], [
         expect(await primary.evaluate(frameOf), 'the lit control has a 3px solid frame').toBe('solid 3px');
         expect(rest, 'and has none at rest').not.toBe('solid 3px');
       }
-      else expect(await primary.evaluate((el) => getComputedStyle(el, '::before').content), 'the neon fill is drawn').toBe('""');
+      else expect(await primary.evaluate((el) => getComputedStyle(el, '::before').content), 'the sheen is drawn').toBe('""');
     });
   }
 }
@@ -270,7 +332,7 @@ for (const c of OWN_FACE) {
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await settle(page);
     const pseudos = await control.evaluate((el) => ['::before', '::after'].map((p) => getComputedStyle(el, p).content));
-    expect(pseudos, 'no neon fill and no cyan bloom under it').toEqual(['none', 'none']);
+    expect(pseudos, 'no sheen and no disc on it').toEqual(['none', 'none']);
     const lit = await control.evaluate(faceOf);
     expect(`${lit.color}|${lit.shadow}`, 'it still answers the pointer, in its own colors').not.toBe(`${rest.color}|${rest.shadow}`);
   });
@@ -278,7 +340,7 @@ for (const c of OWN_FACE) {
 
 /*
  * The play form's Play (the glass screens plan, Task 7a) is a Salty spend, the part's own tone and no face of its own: filled at rest, and lit it takes the light's shine in Salty and
- * the Salty bloom, never the neon.
+ * its lit-high gold of Salty, never the neon.
  */
 test('the play form\'s Play lights in Salty, filled at rest, not in the neon', async ({ page }) => {
   await page.goto('/?fixture=boards&moment=05-cards');
@@ -292,7 +354,7 @@ test('the play form\'s Play lights in Salty, filled at rest, not in the neon', a
   await expect(play).toHaveAttribute('data-kb-tone', 'salty');
   await play.scrollIntoViewIfNeeded();
   await unhovered(page);
-  const read = () => play.evaluate((el) => ({ fill: getComputedStyle(el, '::before').backgroundImage, background: getComputedStyle(el).backgroundColor }));
+  const read = () => play.evaluate((el) => ({ fill: getComputedStyle(el).backgroundColor, sheen: getComputedStyle(el, '::before').backgroundImage, background: getComputedStyle(el).backgroundColor }));
   const rest = await read();
   const token = (name: string) => page.evaluate((n) => { const probe = document.createElement('span'); probe.style.color = `var(${n})`; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; }, name);
   expect(rest.background, 'a spend is filled at rest, in Salty\'s fill').toBe(await token('--kb-glass-salty'));
@@ -301,14 +363,14 @@ test('the play form\'s Play lights in Salty, filled at rest, not in the neon', a
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const lit = await read();
   expect(lit.fill).not.toBe(rest.fill);
-  expect(lit.fill).not.toBe('none');
+  expect(lit.sheen, 'the sheen is drawn').not.toBe('none');
   const salty = await page.evaluate(() => { const probe = document.createElement('span'); probe.style.color = 'var(--kb-glass-lit-salty-hi)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
-  expect(lit.fill, 'the fill is Salty\'s').toContain(salty);
+  expect(lit.fill, 'the fill is Salty\'s lit-high color').toBe(salty);
 });
 
 /*
  * The Vending Machine (the glass screens plan, Task 9): Buy is a Salty primary, filled at rest (a spend stays filled), and lit it takes the light's shine in Salty and the
- * Salty bloom, not the neon; a stocked slot lights its code and price plate, under the pointer anywhere on the slot and under the keys.
+ * Salty lit-high color, not the neon; a stocked slot lights its code and price plate, under the pointer anywhere on the slot and under the keys.
  */
 async function openMachine(page: Page) {
   await page.goto('/?fixture=boards&moment=07-vending');
@@ -321,7 +383,7 @@ test('hovering the Vending Machine\'s Buy lights it in Salty, not the neon', asy
   const buy = page.locator('.kb-vending-buy');
   await expect(buy).toBeEnabled({ timeout: 15_000 });
   await unhovered(page);
-  const read = () => buy.evaluate((el) => ({ fill: getComputedStyle(el, '::before').backgroundImage, bloom: getComputedStyle(el, '::after').backgroundColor, ink: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor }));
+  const read = () => buy.evaluate((el) => ({ fill: getComputedStyle(el).backgroundColor, sheen: getComputedStyle(el, '::before').backgroundImage, ink: getComputedStyle(el).color, background: getComputedStyle(el).backgroundColor }));
   const rest = await read();
   expect(rest.background, 'a spend is filled at rest').not.toMatch(/rgba\(0, 0, 0, 0\)/u);
   const box = (await buy.boundingBox())!;
@@ -329,9 +391,9 @@ test('hovering the Vending Machine\'s Buy lights it in Salty, not the neon', asy
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const lit = await read();
   expect(lit.fill).not.toBe(rest.fill);
-  expect(lit.fill).not.toBe('none');
+  expect(lit.sheen, 'the sheen is drawn').not.toBe('none');
   const salty = await page.evaluate(() => { const probe = document.createElement('span'); probe.style.color = 'var(--kb-glass-lit-salty-hi)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
-  expect(lit.fill, 'the fill is Salty\'s').toContain(salty);
+  expect(lit.fill, 'the fill is Salty\'s lit-high color').toBe(salty);
 });
 
 test('a Vending Machine slot lights its code and price plate under the pointer anywhere on it and under the keys', async ({ page }) => {

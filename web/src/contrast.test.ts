@@ -83,3 +83,107 @@ describe("a spent mark's border in each instance's keys", () => {
     }
   }
 });
+
+/*
+ * The lit state (the flat controls design, sections 4 and 7), in the tokens' defaults and in each instance's keys: the lit edge and the high key's two edges reach
+ * 3:1 on the control pane's worst pixel, and the words a lit element shows (the neon text color and the two body colors a screen keeps inside a tile) reach 4.5:1 on the
+ * opaque tint, soft and mid; each tone's text color on its own tone's tint.
+ */
+/** A sheet without its `@media (forced-colors: active)` blocks (balanced), whose system colors are no color to measure. */
+function withoutForced(css: string): string {
+  let out = '';
+  let from = 0;
+  for (;;) {
+    const at = css.indexOf('@media (forced-colors: active)', from);
+    if (at < 0) return out + css.slice(from);
+    out += css.slice(from, at);
+    let depth = 0;
+    let i = css.indexOf('{', at);
+    for (; i < css.length; i += 1) {
+      if (css[i] === '{') depth += 1;
+      else if (css[i] === '}' && (depth -= 1) === 0) break;
+    }
+    from = i + 1;
+  }
+}
+const lit = withoutForced(parts);
+const squash = (x: string) => x.replace(/\s+/g, ' ').trim();
+/** The declarations of the rule whose selector list holds exactly `selector`. */
+function declsOf(css: string, selector: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const m of css.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    if (!m[1]!.split(/,(?![^(]*\))/).map(squash).includes(selector)) continue;
+    for (const d of m[2]!.split(';')) {
+      const i = d.indexOf(':');
+      if (i > 0) out[d.slice(0, i).trim()] = squash(d.slice(i + 1));
+    }
+  }
+  return out;
+}
+const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]";
+const KEYS = ':is(:focus-visible, :active)';
+const LIT_NP = `.kb-glass-lit${KEYS}`;
+const LIT_PRESS = '.kb-glass-lit:active';
+const HIGH = ":root[data-kb-contrast='high'] ";
+const PRIMARY_HIGH = `${HIGH}.kb-glass-button[data-kb-kind='primary']:where(${OFF}))${KEYS}`;
+const TONES = ['ready', 'salty'] as const;
+
+/** The gray of a luminance, as sRGB's inverse gives it (the control pane's worst pixel). */
+const gray = (lum: number) => 255 * (lum <= 0.0031308 ? lum * 12.92 : 1.055 * lum ** (1 / 2.4) - 0.055);
+/** The contrast of a rule's `border-color` over the control pane's worst pixel. */
+function edge(selector: string, vars: Record<string, string>): number {
+  const value = declsOf(lit, selector)['border-color'];
+  if (value === undefined) throw new Error(`no border-color in ${selector}`);
+  const c = resolveColor(value, vars);
+  const g = gray(smoke);
+  return contrastRatio([c.r, c.g, c.b].map((x) => x * c.a + g * (1 - c.a)) as never, [g, g, g] as never);
+}
+/** The lowest contrast of each of `words` (token names) on the tint a rule's `background` draws. */
+function words(selector: string, vars: Record<string, string>, ...names: string[]): number {
+  const bg = declsOf(lit, selector)['background'];
+  if (bg === undefined) throw new Error(`no background in ${selector}`);
+  const tint = resolveColor(bg, vars);
+  if (tint.a < 1) throw new Error(`${bg} is not opaque`);
+  return Math.min(...names.map((n) => {
+    const w = resolveColor(`var(${n})`, vars);
+    return contrastRatio([w.r, w.g, w.b] as never, [tint.r, tint.g, tint.b] as never);
+  }));
+}
+const WORDS = ['--kb-glass-neon-text', '--kb-glass-text', '--kb-glass-text-2'];
+const TONE_TEXT = { ready: '--kb-glass-ready-text', salty: '--kb-glass-salty-text' } as const;
+
+const litCases: Array<[string, Record<string, string>]> = [['the tokens\' defaults', defaults]];
+for (const name of instances) {
+  const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number> };
+  for (const [key, tokens] of Object.entries(glass.keys)) litCases.push([`${name}'s ${key} key`, varsOf(glass, tokens)]);
+}
+
+describe('the lit state in the tokens\' defaults and in each instance\'s keys', () => {
+  for (const [label, vars] of litCases) {
+    test(`${label}: the lit edge and both high-key edges reach 3:1 on the control pane's worst pixel`, () => {
+      expect(edge(LIT_NP, vars)).toBeGreaterThanOrEqual(3);
+      expect(edge(`${HIGH}${LIT_NP}`, vars)).toBeGreaterThanOrEqual(3);
+      expect(edge(PRIMARY_HIGH, vars)).toBeGreaterThanOrEqual(3);
+    });
+    test(`${label}: the neon words, the text and the second text reach 4.5:1 on the tint, soft and mid`, () => {
+      expect(words(LIT_NP, vars, ...WORDS)).toBeGreaterThanOrEqual(4.5);
+      expect(words(LIT_PRESS, vars, ...WORDS)).toBeGreaterThanOrEqual(4.5);
+    });
+    for (const tone of TONES) {
+      test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} tint, soft and mid`, () => {
+        const soft = { ...vars, '--kb-tone-fill': vars[`--kb-glass-${tone}`]! };
+        for (const sel of [`.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)`, `.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active`]) {
+          const bg = declsOf(lit, sel)['background']!;
+          const tint = resolveColor(bg, soft);
+          const w = resolveColor(vars[TONE_TEXT[tone]]!, vars);
+          expect(contrastRatio([w.r, w.g, w.b] as never, [tint.r, tint.g, tint.b] as never), sel).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+    }
+    test(`${label}: the checks fail on a neon of #202020 for the edge and a field of #ffffff for the words (the poisons)`, () => {
+      expect(edge(LIT_NP, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
+      expect(edge(`${HIGH}${LIT_NP}`, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
+      expect(words(LIT_NP, { ...vars, '--kb-glass-field': '#ffffff' }, ...WORDS)).toBeLessThan(4.5);
+    });
+  }
+});

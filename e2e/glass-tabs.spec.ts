@@ -91,27 +91,28 @@ test('in forced colors yours, a class and outline are three different chips', as
 });
 
 /*
- * A lit current tab: the lit fill wins over the current mark's own color (the pointer is on what the next press does), and the bar stays,
- * in the dark ink on the neon fill (the design: the current cue survives focus, and the roving focus lands on the current tab first).
+ * A lit current tab: the tint wins over the resting face (the pointer is on what the next press does), the words stay the neon text color the current mark gives them, and the bar stays
+ * in them on the tint (the design: the current cue survives focus, and the roving focus lands on the current tab first).
  */
-test('a lit current tab shows the lit fill and the lit ink, and keeps its bar', async ({ page }) => {
+test('a lit current tab shows the tint and the sheen, and keeps its words and its bar', async ({ page }) => {
   await open(page);
   await noMotion(page);
   await pointerAway(page);
   const tab = currentOf(season(page));
   await expect(tab.locator('.kb-glass-tab-bar'), 'the current tab has a bar').toHaveCount(1, { timeout: 2000 });
-  const read = () => tab.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el, '::before').backgroundImage, content: getComputedStyle(el, '::before').content, shadow: getComputedStyle(el).boxShadow, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
+  const read = () => tab.evaluate((el) => ({ ink: getComputedStyle(el).color, tint: getComputedStyle(el).backgroundColor, fill: getComputedStyle(el, '::before').backgroundImage, content: getComputedStyle(el, '::before').content, shadow: getComputedStyle(el).boxShadow, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
   const rest = await read();
   const box = (await tab.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await frames(page, 2);
   const lit = await read();
-  expect(lit.content, 'the neon fill is drawn').toBe('""');
+  expect(lit.content, 'the sheen is drawn').toBe('""');
   expect(lit.fill).not.toBe('none');
-  expect(lit.ink, 'the ink is the lit state\'s, not the current mark\'s').not.toBe(rest.ink);
+  expect(lit.tint, 'the tint is drawn').not.toBe(rest.tint);
+  expect(lit.ink, 'the words are the current mark\'s neon text color, as at rest').toBe(rest.ink);
   expect(lit.bar, 'the bar follows the ink').toBe(lit.ink);
   const seen = await barIsPainted(page, tab);
-  expect(seen.painted, 'the bar is drawn over the lit fill').toBe(true);
+  expect(seen.painted, 'the bar is drawn over the tint').toBe(true);
 });
 
 test('in forced colors a lit current tab keeps its bar, in the highlight on Canvas', async ({ page }) => {
@@ -167,11 +168,13 @@ test('a column\'s tabs keep their words at the start and a row\'s center them', 
 
 test('a class the instance gave no colors is drawn as the outline chip, not a blank one', async ({ page }) => {
   await open(page);
-  const look = (name: string) => page.locator('.kb-glass-tag', { hasText: name }).evaluate((el) => { const cs = getComputedStyle(el); return { image: cs.backgroundImage, color: cs.color, fill: cs.backgroundColor }; });
+  const look = (name: string) => page.locator('.kb-glass-tag', { hasText: name }).evaluate((el) => { const cs = getComputedStyle(el); return { image: cs.backgroundImage, color: cs.color, fill: cs.backgroundColor, border: cs.borderTopColor }; });
   const unlisted = await look('Unlisted');
   const outline = await look('Open');
   expect(unlisted).toEqual(outline);
-  expect(unlisted.image).not.toBe('none');
+  /* The outline chip is the flat hairline: no image, and an edge that is drawn. */
+  expect(unlisted.image).toBe('none');
+  expect(unlisted.border).not.toBe('rgba(0, 0, 0, 0)');
 });
 
 test.describe('on a phone', () => {

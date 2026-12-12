@@ -21,7 +21,7 @@ const LIT = [NEON, LIT_HI, LIT_LO] as const;
 /** A heading with no shadow and no filter: it passes. */
 const heading: RestFact = {
   who: 'h1.kb-glass-title "Rankings"', control: false, controlPane: false, exempt: false, background: 'rgba(0, 0, 0, 0) none',
-  boxShadow: 'none', textShadow: 'none', filter: 'none', backdropFilter: 'none', lit: LIT,
+  boxShadow: 'none', textShadow: 'none', filter: 'none', backdropFilter: 'none', lit: LIT, primary: false, primaryFills: [],
 };
 /** A button at rest: a face of a gradient over the control's fill, no shadow. */
 const button: RestFact = {
@@ -45,6 +45,14 @@ describe('the at-rest rule: no blur and no lit fill on a screen with nothing und
   test('a lit fill drawn as a gradient (the lit-hi stop) fails too, and so does the lit-lo', () => {
     expect(faults({ ...button, background: `rgba(0, 0, 0, 0) linear-gradient(${LIT_HI}, ${NEON}, ${LIT_LO})` })).toHaveLength(1);
     expect(faults({ ...button, background: `${LIT_LO} none` })).toHaveLength(1);
+  });
+
+  test('a primary rests on its tone\'s color: the neon (or the gold) is no fault on a primary, and stays one on any other control and on a lit fill', () => {
+    const primary = { ...button, primary: true, primaryFills: [NEON, 'rgb(255, 200, 0)'] };
+    expect(faults({ ...primary, background: `${NEON} none` })).toEqual([]);
+    expect(faults({ ...primary, background: 'rgb(255, 200, 0) none' })).toEqual([]);
+    expect(faults({ ...primary, background: `${LIT_LO} none` })).toHaveLength(1);
+    expect(faults({ ...button, primaryFills: [NEON], background: `${NEON} none` })).toHaveLength(1);
   });
 
   test('a Salty fill at rest is not read: a spend is filled', () => {

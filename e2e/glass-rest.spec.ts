@@ -69,6 +69,7 @@ async function gather(page: Page): Promise<RestFact[]> {
       return c;
     };
     const lit = ['--kb-glass-neon', '--kb-glass-lit-hi', '--kb-glass-lit-lo'].map(probe);
+    const primaryFills = ['--kb-glass-neon', '--kb-glass-ready'].map(probe);
     const out: RestFact[] = [];
     for (const el of document.querySelectorAll('body, body *')) {
       if (el.closest(glass) === null) continue;
@@ -94,6 +95,8 @@ async function gather(page: Page): Promise<RestFact[]> {
           filter: cs.filter,
           backdropFilter: cs.backdropFilter,
           lit,
+          primary: el.matches("[data-kb-kind='primary']"),
+          primaryFills,
         });
       }
     }

@@ -154,6 +154,11 @@ function Parts() {
         <GlassButton>Review it</GlassButton>
         <GlassButton kind="primary">Send it to the staff</GlassButton>
       </ButtonRow>
+      {/* What is lit, on a surface with no border of its own (a `.kb-glass-lit` tile, as the HUD's bar and a post's reaction tiles are): hover it, Tab to it or press it; a press sends one disc out from where it landed. */}
+      <ButtonRow>
+        <div className="kb-glass-lit" tabIndex={0} role="group" aria-label="A lit tile" style={{ padding: 'var(--kb-glass-space-s) var(--kb-glass-space-m)' }}>A lit tile</div>
+        <div className="kb-glass-lit" data-kb-tone="ready" tabIndex={0} role="group" aria-label="A lit gold tile" style={{ padding: 'var(--kb-glass-space-s) var(--kb-glass-space-m)' }}>A lit gold tile</div>
+      </ButtonRow>
       <TabsAndTags />
       <Gains />
       <Steppers />
