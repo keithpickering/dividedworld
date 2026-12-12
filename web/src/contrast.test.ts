@@ -120,7 +120,7 @@ function declsOf(css: string, selector: string): Record<string, string> {
   }
   return out;
 }
-const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]";
+const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true']";
 const KEYS = ':is(:focus-visible, :active)';
 const LIT_NP = `.kb-glass-lit${KEYS}`;
 const LIT_PRESS = '.kb-glass-lit:active';
@@ -150,6 +150,8 @@ function words(selector: string, vars: Record<string, string>, ...names: string[
   }));
 }
 const WORDS = ['--kb-glass-neon-text', '--kb-glass-text', '--kb-glass-text-2'];
+/** The word colors the screens keep inside a lit tile, plate, tab or row (the hurt and the ban words are held separately, below), which the tint's own words above do not hold (frame.css, characters.css, lens.css, reactions.css, present.css). */
+const SCREEN_WORDS = ['--kb-glass-text-hi', '--kb-glass-estimate', '--kb-glass-ready', '--kb-glass-pale', '--kb-glass-sweet'];
 const TONE_TEXT = { ready: '--kb-glass-ready-text', salty: '--kb-glass-salty-text' } as const;
 
 const litCases: Array<[string, Record<string, string>]> = [['the tokens\' defaults', defaults]];
@@ -168,6 +170,14 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
     test(`${label}: the neon words, the text and the second text reach 4.5:1 on the tint, soft and mid`, () => {
       expect(words(LIT_NP, vars, ...WORDS)).toBeGreaterThanOrEqual(4.5);
       expect(words(LIT_PRESS, vars, ...WORDS)).toBeGreaterThanOrEqual(4.5);
+    });
+    test(`${label}: the words the screens keep inside a lit element (the high text, the estimate, the ready gold, the pale and the sweet) reach 4.5:1 on the tint, soft and mid; the hurt and the ban on the soft`, () => {
+      for (const sel of [LIT_NP, LIT_PRESS]) for (const n of SCREEN_WORDS) expect(words(sel, vars, n), `${n} on ${sel}`).toBeGreaterThanOrEqual(4.5);
+      for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_NP, vars, n), `${n} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
+    });
+    /* Red in Divided World's keys (the hurt 3.66 and the ban 2.85 on the mid tint in the standard key, 4.27 and 3.48 in the high): reported to the owner with Task 4; no color is changed until the owner answers. */
+    test(`${label}: the hurt and the ban words reach 4.5:1 on the mid tint a press draws (pending the owner)`, () => {
+      for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_PRESS, vars, n), `${n} on ${LIT_PRESS}`).toBeGreaterThanOrEqual(4.5);
     });
     for (const tone of TONES) {
       test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} tint, soft and mid`, () => {

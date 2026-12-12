@@ -947,7 +947,7 @@
   /* Its fill reaches a step past the words each side, and its margin gives the same back, so the words stand where the tile's padding puts them (and the column count, which is measured from the words, is the tile's alone). */
   margin-inline: calc(-1 * var(--kb-glass-space-2xs));
   padding: var(--kb-glass-space-3xs) var(--kb-glass-space-2xs);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
+  color: var(--kb-glass-text);
 }
 
 .kb-tp-tile > .kb-tp-thumb {
@@ -972,14 +972,14 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
+  color: var(--kb-glass-text);
 }
 
 .kb-tp-plate > span:last-child {
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-snug);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
 }
 
 .kb-tp-thumb {

@@ -550,11 +550,6 @@
   backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
 }
 
-/* The standings' lit row: its bloom, under the name, is drawn where the light is (rankings.css lays it out; the switch --kb-row-lit leaves it off every other row). */
-.kb-rankings-table tbody > tr > .kb-rankings-name::after {
-  filter: var(--kb-row-lit) blur(22px);
-}
-
 /* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
 
 /*

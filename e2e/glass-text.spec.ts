@@ -650,11 +650,10 @@ test.describe('the spotlight\'s first step', () => {
 });
 
 /*
- * The lit row (the glass look plan, Task 9; the glass language design, section 8): a row of the standings under the keys or the pointer is the cyan
- * fill with the dark ink, its "Yours" tag inverted (the dark ink for its fill) and its class's tag ringed or, for a public reveal, drawn in the dark
- * ink. The fill is the row's `::after` (rankings.css), an ancestor of every cell's words, so each line is read against it and the dark ink stands on
- * the cyan; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's moment has the player's own rows first
- * (Yours and a filled class) and, fourth, a public reveal.
+ * The lit row (the glass flat controls plan, Task 4; before it, the glass look plan, Task 9): a row of the standings under the keys or the pointer is the soft tint of the neon over the
+ * field with the neon edge and the light's sheen, and every word in it, its "Yours" tag and its class's tag included, keeps the color it has at rest. The tint is the row's `::after`
+ * (rankings.css), an ancestor of every cell's words, so each line is read against it; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's
+ * moment has the player's own rows first (Yours and a filled class) and, fourth, a public reveal.
  */
 test.describe('a lit row of the standings', () => {
   test.use({ viewport: { width: 1440, height: 2000 } });
@@ -663,9 +662,20 @@ test.describe('a lit row of the standings', () => {
   const link = (page: Page, n: number) => page.locator('.kb-rankings-table tbody > tr').nth(n).locator('a.kb-rankings-link');
 
   for (const [way, row] of [['the keys', 0], ['the keys', 3], ['a pointer', 0], ['a pointer', 3]] as const) {
-    test(`under ${way}, row ${row + 1} stands legible: the dark ink on the fill and the tags told apart from it`, async ({ page }) => {
+    test(`under ${way}, row ${row + 1} stands legible: its words keep their colors on the tint and the tags keep their looks`, async ({ page }) => {
       test.setTimeout(90_000);
       await open(page, rankings);
+      const readRow = () => page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => {
+        const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
+        return {
+          ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color,
+          fill: getComputedStyle(tr, '::after').backgroundImage,
+          tags: { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) },
+        };
+      });
+      await page.mouse.move(0, 0);
+      const rest = await readRow();
+      expect(rest.fill, 'at rest the row draws no tint').toBe('none');
       if (way === 'the keys') {
         await page.keyboard.press('Shift');
         await link(page, row).focus();
@@ -673,55 +683,51 @@ test.describe('a lit row of the standings', () => {
         const box = (await page.locator('.kb-rankings-table tbody > tr').nth(row).locator('td.kb-rankings-rank').boundingBox())!;
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       }
-      /* The row is lit: its fill is drawn, and the ink is the dark one. */
-      const lit = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundImage, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color }));
+      /* The row is lit: its tint is drawn, and its words and tags keep the colors they had at rest (the glass's text and the tags' own looks, not the dark ink the row's neon fill once made). */
+      const lit = await readRow();
       expect(lit.fill).toMatch(/gradient/u);
-      expect(lit.ink).toBe('rgb(0, 8, 10)');
-      /* The tags are told apart from the fill, which glass-text cannot say (a line on an opaque fill is judged by its color, not its contrast with it, which tools/check-glass-contrast.mjs holds): Yours inverted, a filled class ringed in the dark ink, a public reveal's word and edge in it. */
-      const tags = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => {
-        const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
-        return { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) };
-      });
+      expect(lit.ink, 'the standing keeps its resting color').toBe(rest.ink);
+      expect(lit.ink, 'and it is not the dark ink').not.toBe('rgb(0, 8, 10)');
+      expect(lit.tags, 'the tags keep their looks').toEqual(rest.tags);
       /* Each row of the moment has the tags it is known by, and the others have none: rows 1 to 3 are the player's own (Yours and a filled class), row 4 is Gloomba's public reveal. */
       const own = row < 3;
       if (own) {
-        expect(tags.yours, `row ${row + 1} has Yours`).toMatchObject({ bg: 'rgb(0, 8, 10)', ink: expect.not.stringMatching(/^rgb\(0, 8, 10\)$/u) });
-        expect(tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
-        expect(tags.filled!.ring).toContain('rgb(0, 8, 10)');
-        expect(tags.revealed).toBeNull();
+        expect(lit.tags.yours, `row ${row + 1} has Yours`).not.toBeNull();
+        expect(lit.tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
+        expect(lit.tags.revealed).toBeNull();
       } else {
-        expect(tags.revealed, `row ${row + 1} has the public reveal`).toMatchObject({ ink: 'rgb(0, 8, 10)', edge: 'rgb(0, 8, 10)' });
-        expect(tags.yours).toBeNull();
-        expect(tags.filled).toBeNull();
+        expect(lit.tags.revealed, `row ${row + 1} has the public reveal`).not.toBeNull();
+        expect(lit.tags.yours).toBeNull();
+        expect(lit.tags.filled).toBeNull();
       }
       expect(await measure(page)).toEqual([]);
     });
   }
 
-  test('the poison: the ink a lit row keeps the resting white on its fill is named', async ({ page }) => {
+  test('the poison: a word a lit row keeps in the dark ink on its dark tint is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) { --kb-row-ink: #ffffff !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) td.kb-rankings-standing { color: #000a0c !important; }');
     await page.keyboard.press('Shift');
     await link(page, 0).focus();
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
   });
 
-  /* The fill is cut by a clip (rankings.css), read as the rectangle between its slants: a clip that cuts into the words leaves them off the fill. */
-  test('the poison: a clip that takes the first words off the fill is named', async ({ page }) => {
+  /* A tint the words cannot stand on (a bright one, where the neon's soft step should be) is named: the guard reads the words against it, as it does against any panel. */
+  test('the poison: a lit row whose tint is bright is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr::after { clip-path: polygon(80px 0, 100% 0, calc(100% - 80px) 100%, 0 100%) !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr::after { background: #ffffff !important; }');
     await page.keyboard.press('Shift');
     await link(page, 0).focus();
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-place') || m.includes('kb-rankings-link'))).not.toEqual([]);
   });
 
   /* The pointer's way is its own rule (inside the hover media), so it has its own poison: the same defect planted in the rule only a hovering pointer reaches. */
-  test('the poison, under a pointer: the ink a hovered row keeps the resting white on its fill is named', async ({ page }) => {
+  test('the poison, under a pointer: a word a hovered row keeps in the dark ink on its dark tint is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr:hover { --kb-row-ink: #ffffff !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr:hover td.kb-rankings-standing { color: #000a0c !important; }');
     const box = (await page.locator('.kb-rankings-table tbody > tr').nth(0).locator('td.kb-rankings-rank').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);

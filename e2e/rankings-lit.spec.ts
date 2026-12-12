@@ -4,7 +4,7 @@ import { settled } from './settled.ts';
 
 /**
  * The lit row of the standings (the glass look plan, Task 9 and its review fixes; the glass language design, sections 3 and 8; engine/ui/rankings/rankings.css), read
- * where it is drawn: its fill is the row's `::after`, which the light's highlight is on, its bloom the row header's; its name alone is the link and the fill is placed over the row, in a browser that
+ * where it is drawn: its tint is the row's `::after`, which the light's sheen is on, its neon edge the row header's ring; its name alone is the link and the fill is placed over the row, in a browser that
  * ignores `position` on a table row too; and under forced colors it is the system's highlight, in the high key as in the others. The words' legibility on the fill
  * is e2e/glass-text.spec.ts's.
  */
@@ -83,12 +83,12 @@ test.describe('the table under the pointer', () => {
 });
 
 test.describe('the shape', () => {
-  test('the fill is skewed with cut corners, reaches 16px past the content, and its bloom hangs unclipped', async ({ page }) => {
+  test('the tint is skewed with cut corners, reaches 16px past the content, and its edge is a ring of the same polygon with no bloom', async ({ page }) => {
     await opened(page);
     await keysOn(page, 3);
     const got = await row(page, 3).evaluate((tr) => {
       const fill = getComputedStyle(tr, '::after');
-      const bloom = getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after');
+      const edge = getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after');
       const table = tr.closest('table')!.getBoundingClientRect();
       const r = tr.getBoundingClientRect();
       const pane = tr.closest('.kb-glass-pane')!.getBoundingClientRect();
@@ -98,14 +98,17 @@ test.describe('the shape', () => {
         const s = getComputedStyle(el);
         if (/hidden|clip|auto|scroll/u.test(s.overflowY) || s.clipPath !== 'none' || /paint/u.test(s.contain)) clips.push(`${el.tagName}.${el.className}: ${s.overflowY} ${s.clipPath} ${s.contain}`);
       }
-      return { clip: fill.clipPath, left: fill.left, right: fill.right, filter: bloom.filter, bloomBg: bloom.backgroundColor, row: { l: r.left, r: r.right }, table: { l: table.left, r: table.right }, pane: { l: pane.left, r: pane.right }, clips };
+      return { clip: fill.clipPath, left: fill.left, right: fill.right, filter: edge.filter, edgeBg: edge.backgroundColor, edgeClip: edge.clipPath, tint: fill.backgroundImage, row: { l: r.left, r: r.right }, table: { l: table.left, r: table.right }, pane: { l: pane.left, r: pane.right }, clips };
     });
     expect(got.clip).toMatch(/^polygon\(14px 0(px)?, 100% 0(px)?, calc\(100% - 14px\) 100%, 0(px)? 100%\)$/u);
     expect(got.left).toBe('-16px');
     expect(got.right).toBe('-16px');
-    expect(got.filter).toMatch(/blur\(22px\)/u);
-    expect(got.bloomBg).not.toBe('rgba(0, 0, 0, 0)');
-    expect(got.clips, 'nothing clips the pane\'s bloom').toEqual([]);
+    expect(got.filter, 'no bloom: the edge is a line').toBe('none');
+    expect(got.edgeBg, 'the edge is the neon').not.toBe('rgba(0, 0, 0, 0)');
+    expect(got.edgeClip, 'a ring: the polygon with its inner polygon cut out').toMatch(/^polygon\(.*\)$/u);
+    expect(got.tint, 'the tint is drawn, and no gradient of the old fill is').toMatch(/linear-gradient\(.*\)$/u);
+    expect(got.tint).not.toMatch(/blur|lit-hi/u);
+    expect(got.clips, 'nothing clips the row\'s reach').toEqual([]);
     /* The fill stays inside the pane's frame: the pane's edge is not under it. */
     expect(got.row.l - 16).toBeGreaterThan(got.pane.l + 2);
     expect(got.row.r + 16).toBeLessThan(got.pane.r - 2);
@@ -128,7 +131,7 @@ test.describe('the shape', () => {
   });
 });
 
-test.describe('a lit row under forced colors always draws Canvas and CanvasText in a Highlight frame (#1631)', () => {
+test.describe('a lit row under forced colors always draws Canvas and CanvasText with a Highlight edge (#1631)', () => {
   const HIGHLIGHT = async (page: Page) => page.evaluate(() => {
     const probe = document.createElement('div');
     probe.style.cssText = 'background-color: Canvas; color: CanvasText; border-color: Highlight; border-style: solid;';
@@ -144,12 +147,12 @@ test.describe('a lit row under forced colors always draws Canvas and CanvasText 
       await page.emulateMedia({ forcedColors: 'active' });
       await opened(page);
       await page.evaluate((k) => { if (k === 'high') document.documentElement.setAttribute('data-kb-contrast', 'high'); }, key);
-      const restRow = await row(page, 3).evaluate((tr) => `${getComputedStyle(tr, '::after').borderTopStyle} ${getComputedStyle(tr, '::after').backgroundColor}`);
+      const restRow = await row(page, 3).evaluate((tr) => `${getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after').backgroundColor} ${getComputedStyle(tr, '::after').backgroundColor}`);
       await keysOn(page, 3);
       const system = await HIGHLIGHT(page);
-      /* At rest the row draws no frame and no fill; lit it draws both. */
-      expect(restRow, 'at rest: no frame, a clear fill').toMatch(/^none rgba\(\d+, \d+, \d+, 0\)$/u);
-      const got = await row(page, 3).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundColor, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color, frame: getComputedStyle(tr, '::after').borderTopColor }));
+      /* At rest the row draws no edge and no tint; lit it draws both. */
+      expect(restRow, 'at rest: no edge, a clear tint').toMatch(/^rgba\(\d+, \d+, \d+, 0\) rgba\(\d+, \d+, \d+, 0\)$/u);
+      const got = await row(page, 3).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundColor, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color, frame: getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after').backgroundColor }));
       expect(got.fill).toBe(system.fill);
       expect(got.ink).toBe(system.ink);
       expect(got.frame).toBe(system.frame);

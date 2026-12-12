@@ -5,11 +5,10 @@ import { openWithBack } from './back-world.ts';
 import { luminance, parseColor } from './glass-text.ts';
 
 /**
- * A lit card's words are readable on the lit fill. A lit element (`kb-glass-lit`, parts.css) takes the neon fill on its ::before and writes the ink as
- * `--kb-glass-lit-ink`; a word inside it that carries a color of its own says `color: var(--kb-glass-lit-ink, <its color>)`, and one that forgot the
- * fallback stays its resting color on the neon (the roster's rank, Turn and ban lines were 1.19:1 and 1.25:1). This reads the page as drawn: with the
- * pointer on each lit card of the roster, the Turn dialog's class cards and the wardrobe, every word inside the lit element is held to 4.5:1 against
- * the darkest-to-lightest of the fill's opaque stops it stands on, so a line added to a card later is held to it without anyone listing it.
+ * A lit card's words keep their colors and read on the tint. A lit element (`kb-glass-lit`, parts.css) is the neon edge and an opaque tint of the neon over the field
+ * (its own background color) with the sheen on its ::before; it hands its words no ink, so a word inside it that carries a color of its own keeps it. This reads the page as drawn: with the
+ * pointer on each lit card of the roster, the Turn dialog's class cards and the wardrobe, every word inside the lit element is held to 4.5:1 against the tint it stands on, so a
+ * line added to a card later is held to it without anyone listing it. (Named for the lit ink it first held; it holds what replaced it, so the file keeps its name.)
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
 
@@ -43,11 +42,11 @@ const readLit = (page: Page, which: string = LIT, mode: 'hover' | 'any' = 'hover
     }
     words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
   }
-  return { label: `${el.className}`, fill: getComputedStyle(el, '::before').backgroundImage, words };
+  return { label: `${el.className}`, fill: getComputedStyle(el).backgroundColor, words };
 }), [which, mode] as const);
 
-/** The opaque colors a fill's gradient layers name. */
-const stops = (image: string): number[][] => [...image.matchAll(/rgba?\([^)]*\)/gu)].map((m) => parseColor(m[0])).filter((c): c is NonNullable<typeof c> => c !== null && c[3] >= 1).map((c) => [...c]);
+/** The opaque colors a lit element's tint names: its own background color, which the page draws opaque (the neon's soft or mid step over the field). */
+const stops = (image: string): number[][] => [...image.matchAll(/(?:rgba?|color)\([^)]*\)/gu)].map((m) => parseColor(m[0])).filter((c): c is NonNullable<typeof c> => c !== null && c[3] >= 1).map((c) => [...c]);
 
 for (const s of SCREENS) {
   test(`${s.name.replace(' › ', ' > ')}: every word inside a lit card reads on the lit fill`, async ({ page }) => {
@@ -113,33 +112,31 @@ test('a roster card reached by Tab lights its name plate', async ({ page }) => {
 
 /**
  * A vending slot's code and price plate is a lit plate whose words are printed from an attribute (the stylesheet writes them, so no text node says them), so the loop above never reads them.
- * With the pointer on each stocked slot of the machine, the plate's own ink (what the instance prints with) is held to 4.5:1 against the lit fill's opaque stops, for every card's own ink:
- * the plate takes the lit ink where the instance would keep its card's.
+ * With the pointer on each stocked slot of the machine, the plate keeps its card's own ink on its card's own color, as at rest, and the pair is held to 4.5:1.
  */
-test('the Vending Machine\'s lit plates are printed in the lit ink, readable on the lit fill', async ({ page }) => {
+test('the Vending Machine\'s lit plates keep their card\'s ink and read on their card\'s color', async ({ page }) => {
   test.setTimeout(120_000);
   await open(page, find('The Vending Machine'));
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-  /* Every card prints its plate in a light ink, the case the lit ink exists for: the cards the machine stocks today happen to be inked dark. */
-  await page.evaluate(() => { for (const c of document.querySelectorAll<HTMLElement>('.kb-vending-cell')) { c.style.setProperty('--kb-card-ink', '#ffffff'); c.style.setProperty('--kb-slot-ink', '#ffffff'); } });
   const slots = page.locator('button.kb-vending-slot.kb-glass-lit-host');
   const total = await slots.count();
   expect(total, 'the machine has stocked slots').toBeGreaterThan(2);
+  const read = (slot: import('@playwright/test').Locator) => slot.evaluate((el) => { const p = el.querySelector('.kb-vending-slot-code')!; return { color: getComputedStyle(p).color, ground: getComputedStyle(p).backgroundColor, hover: p.matches(':hover') }; });
   const low: string[] = [];
   for (let i = 0; i < Math.min(total, 8); i++) {
     const slot = slots.nth(i);
     await slot.scrollIntoViewIfNeeded();
-    const box = (await slot.boundingBox())!;
     await page.mouse.move(0, 0);
+    const rest = await read(slot);
+    const box = (await slot.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + 12);
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-    const read = await slot.evaluate((el) => { const p = el.querySelector('.kb-vending-slot-code')!; return { color: getComputedStyle(p).color, fill: getComputedStyle(p, '::before').backgroundImage, hover: p.matches(':hover') }; });
-    expect(read.hover, `a pointer on slot ${i} is on its plate`).toBe(true);
-    const fills = stops(read.fill);
-    expect(fills.length, 'the plate is lit with an opaque fill').toBeGreaterThan(0);
-    const ink = parseColor(read.color)!;
-    const worst = Math.min(...fills.map((f) => ratio(ink, f)));
-    if (worst < 4.5) low.push(`slot ${i}: ink ${read.color} on ${fills.length} stops, worst ${worst.toFixed(2)}:1`);
+    const lit = await read(slot);
+    expect(lit.hover, `a pointer on slot ${i} is on its plate`).toBe(true);
+    expect(lit.color, `slot ${i}'s plate keeps its card's ink`).toBe(rest.color);
+    expect(lit.ground, `slot ${i}'s plate keeps its card's color`).toBe(rest.ground);
+    const worst = ratio(parseColor(lit.color)!, parseColor(lit.ground)!);
+    if (worst < 4.5) low.push(`slot ${i}: ink ${lit.color} on ${lit.ground}, ${worst.toFixed(2)}:1`);
   }
   expect(low).toEqual([]);
 });
@@ -167,7 +164,7 @@ const readHud = (page: Page) => page.evaluate((sel) => [...document.querySelecto
     }
     words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
   }
-  return { label: `${el.className}`, fill: getComputedStyle(el, '::before').backgroundImage, words };
+  return { label: `${el.className}`, fill: getComputedStyle(el).backgroundColor, words };
 }), HUD_LIT);
 
 for (const [label, viewport, name] of [
@@ -331,7 +328,7 @@ const readLens = (page: Page, how: 'hover' | 'focus', controls: string = LENS_CO
   for (const part of el.querySelectorAll<HTMLElement>('.kb-mark-notch, .kb-mark-sign')) icons.push({ color: getComputedStyle(part).backgroundColor, where: `span.${part.className}` });
   for (const edge of el.querySelectorAll<HTMLElement>('.kb-mark-edge')) icons.push({ color: /rgba?\([^)]*\)|color\([^)]*\)/u.exec(getComputedStyle(edge).backgroundImage)?.[0] ?? 'transparent', where: 'span.kb-mark-edge' });
   const kind = el.matches('.kb-picker-kind') ? 'picker' : el.matches('.kb-reaction') ? 'reaction' : el.matches('.kb-mark:not(.kb-ghost-mark):not(.kb-visit-mark)') ? 'mark' : el.matches('.kb-lens-fold') ? 'fold' : el.matches('.kb-visit-mark') ? 'visit' : el.matches('.kb-lens-kind') ? 'kind' : el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
-  return { kind, fill: getComputedStyle(el, '::before').backgroundImage, words, icons };
+  return { kind, fill: getComputedStyle(el).backgroundColor, words, icons };
 }), [controls, how] as const);
 
 for (const how of ['hover', 'focus'] as const) {
@@ -484,11 +481,11 @@ for (const how of ['hover', 'focus'] as const) {
 }
 
 /*
- * The open tab is the card's ink at rest, its bar the same color, and the lit ink when it has the keys; a kit tile that is pressed does not move under the press. Read by computed style
- * on the Lens's own story: the tab's words and its bar are the Lens's ink text token (`--kb-lens-ink-text`) at rest and `--kb-glass-lit-ink` focused, and the tile's box is the same before
+ * The open tab is the card's ink at rest, its bar the same color, and the lit control's own neon text when it has the keys (the lit state's own words are the neon's, on the tint); a kit tile that is pressed does not move under the press. Read by computed style
+ * on the Lens's own story: the tab's words and its bar are the Lens's ink text token (`--kb-lens-ink-text`) at rest and the neon text (`--kb-glass-neon-text`) focused, and the tile's box is the same before
  * the mouse goes down on it, while it is down and after it is up.
  */
-test("the Lens's open tab and its bar are the card's ink at rest and the lit ink when focused, and a press moves no tile", async ({ page }) => {
+test("the Lens's open tab and its bar are the card's ink at rest and the neon text when focused, and a press moves no tile", async ({ page }) => {
   test.setTimeout(90_000);
   await open(page, STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
@@ -496,7 +493,7 @@ test("the Lens's open tab and its bar are the card's ink at rest and the lit ink
   await expect(tab).toBeVisible();
   const colors = () => tab.evaluate((el) => {
     const probe = (name: string, host: Element) => { const s = document.createElement('span'); s.style.color = `var(${name})`; host.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
-    return { words: getComputedStyle(el).color, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor, ink: probe('--kb-lens-ink-text', el.closest('.kb-lens')!), lit: probe('--kb-glass-ink-neon', el) };
+    return { words: getComputedStyle(el).color, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor, ink: probe('--kb-lens-ink-text', el.closest('.kb-lens')!), lit: probe('--kb-glass-neon-text', el) };
   });
   await page.mouse.move(0, 0);
   /* The open tab holds the focus when the Lens opens; at rest it is not focused. */
@@ -507,7 +504,7 @@ test("the Lens's open tab and its bar are the card's ink at rest and the lit ink
   await page.keyboard.press('Shift');
   await tab.focus();
   const lit = await colors();
-  expect(lit.words, 'focused, its words are the lit ink').toBe(lit.lit);
+  expect(lit.words, 'focused, its words are the lit control\'s neon text').toBe(lit.lit);
   expect(lit.bar, 'and its bar is too').toBe(lit.lit);
 
   const tile = page.locator('.kb-lens .kb-kit-tile[aria-pressed="true"]').first();
@@ -742,7 +739,7 @@ test.describe('forced colors, the words', () => {
 
 /*
  * Forced colors, the Rankings row and the `yours` tag (#1631's other two Highlight/HighlightText pairs): a resting `yours` tag's words (green on the old code, so tabs.css's rule is untouched), and a lit row's words with the row's own `Yours` tag inside it, are each
- * read by pixels against their ground, as above, with the row lit by the pointer and by the keys. A lit row and an unlit one stay told apart (the lit row's fill has a Highlight frame), and
+ * read by pixels against their ground, as above, with the row lit by the pointer and by the keys. A lit row and an unlit one stay told apart (the lit row's edge is a Highlight line), and
  */
 const RANKINGS: Probe = { name: "Rankings, on the Rankings board's moment", path: '/?fixture=boards&moment=13-rankings' };
 test.describe('forced colors, the rankings', () => {
@@ -777,7 +774,7 @@ test.describe('forced colors, the rankings', () => {
       const at = await yoursRow.evaluate((tr) => [...tr.parentElement!.children].indexOf(tr));
       const sel = `.kb-rankings-table tbody > tr:nth-child(${at + 1})`;
       await yoursRow.scrollIntoViewIfNeeded();
-      const frame = () => yoursRow.evaluate((tr) => getComputedStyle(tr, '::after').borderTopStyle);
+      const frame = () => yoursRow.evaluate((tr) => getComputedStyle(tr.querySelector('.kb-rankings-name')!, '::after').backgroundColor);
       const restFrame = await frame();
       if (how === 'the pointer') {
         const box = (await yoursRow.boundingBox())!;
@@ -788,7 +785,7 @@ test.describe('forced colors, the rankings', () => {
       }
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       expect(await reads(page, sel), 'each word of the lit row is drawn against its ground').toEqual([]);
-      expect(await frame(), 'the lit row has a frame the unlit row does not').not.toBe(restFrame);
+      expect(await frame(), 'the lit row has an edge the unlit row does not').not.toBe(restFrame);
     });
   }
 });
@@ -904,8 +901,8 @@ test.describe('a label that wraps a hidden radio lights under the keys', () => {
   };
   const litRead = async (page: Page, label: import('@playwright/test').Locator, tag: string) => {
     const fill = await label.evaluate((el) => ({ content: getComputedStyle(el, '::before').content, image: getComputedStyle(el, '::before').backgroundImage, own: getComputedStyle(el).backgroundImage, bloom: getComputedStyle(el, '::after').content }));
-    expect(fill.content, `${tag} is drawn lit: its fill is the ::before`).toBe('""');
-    expect(fill.bloom, `${tag} has the one bloom`).toBe('""');
+    expect(fill.content, `${tag} is drawn lit: its sheen is the ::before`).toBe('""');
+    expect(fill.bloom, `${tag} has no bloom: lit draws a tint and a sheen only`).toBe('none');
     const id = await label.evaluate((el) => { el.setAttribute('data-kb-reading', ''); return true; });
     expect(id).toBe(true);
     const lit = (await readLit(page, '[data-kb-reading]', 'any'))[0]!;
@@ -1083,6 +1080,6 @@ for (const forced of [false, true] as const) {
     await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
     expect(await faces.nth(2).locator('> input').evaluate((el) => el.matches(':focus-visible')), 'the keys are on the radio').toBe(true);
     const keyed = await ring(faces.nth(2));
-    expect(keyed, 'lit, with one 3px ring inside its edge').toMatchObject({ style: 'solid', width: '3px', offset: '-3px', fill: '""', bloom: '""' });
+    expect(keyed, 'lit, with one 3px ring inside its edge').toMatchObject({ style: 'solid', width: '3px', offset: '-3px', fill: '""', bloom: 'none' });
   });
 }

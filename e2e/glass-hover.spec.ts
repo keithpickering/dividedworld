@@ -302,11 +302,10 @@ test.describe('a touch screen', () => {
 });
 
 /*
- * A control that owns its face (`data-kb-own-face`; the pack opening's gold button is the only one now: the play form's Play is a Salty tone and its Leave? dialog's Stay a plain primary) is not given the neon fill: gold is for the ready and earned, and Salty pink is for a
- * press that costs (the design's section 8), so the cyan fill (the lit state of an ordinary control) would paint over the color that says so. The
- * control's own CSS gives it a brighter form when lit.
+ * The pack opening's gold button (the glass flat controls plan, Task 4) is a `ready` primary and owns no face: gold is for the ready and earned, filled at rest in the gold, and lit it lifts
+ * to the gold's lit-high color with the sheen, as any primary does; it is not given the neon.
  */
-const OWN_FACE: readonly { name: string; open: (page: Page) => Promise<void>; control: string }[] = [
+const GOLD: readonly { name: string; open: (page: Page) => Promise<void>; control: string }[] = [
   {
     name: 'the pack opening\'s gold button',
     open: async (page) => {
@@ -318,23 +317,28 @@ const OWN_FACE: readonly { name: string; open: (page: Page) => Promise<void>; co
     control: '.kb-opening-gold',
   },
 ];
-for (const c of OWN_FACE) {
-  test(`${c.name} is lit in its own colors, not given the neon fill`, async ({ page }) => {
+for (const c of GOLD) {
+  test(`${c.name} is a ready primary: gold at rest, lifted to its lit-high with the sheen when lit`, async ({ page }) => {
     test.setTimeout(60_000);
     await c.open(page);
     await noMotion(page);
     const control = page.locator(c.control).first();
     await expect(control).toBeEnabled({ timeout: 15_000 });
+    await expect(control).toHaveAttribute('data-kb-kind', 'primary');
+    await expect(control).toHaveAttribute('data-kb-tone', 'ready');
+    await expect(control).not.toHaveAttribute('data-kb-own-face', /.*/u);
     await control.scrollIntoViewIfNeeded();
     await unhovered(page);
+    const token = (name: string) => page.evaluate((n) => { const probe = document.createElement('span'); probe.style.color = `var(${n})`; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; }, name);
     const rest = await control.evaluate(faceOf);
+    expect(rest.color, 'gold at rest').toBe(await token('--kb-glass-ready'));
+    expect(rest.shadow, 'no resting glow: the glow is for the just earned alone').toBe('none');
     const box = (await control.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await settle(page);
-    const pseudos = await control.evaluate((el) => ['::before', '::after'].map((p) => getComputedStyle(el, p).content));
-    expect(pseudos, 'no sheen and no disc on it').toEqual(['none', 'none']);
-    const lit = await control.evaluate(faceOf);
-    expect(`${lit.color}|${lit.shadow}`, 'it still answers the pointer, in its own colors').not.toBe(`${rest.color}|${rest.shadow}`);
+    const lit = { ...(await control.evaluate(faceOf)), sheen: await control.evaluate((el) => getComputedStyle(el, '::before').content) };
+    expect(lit.sheen, 'the sheen is drawn').toBe('""');
+    expect(lit.color, 'it lifts to the gold\'s lit-high').toBe(await token('--kb-glass-lit-ready-hi'));
   });
 }
 

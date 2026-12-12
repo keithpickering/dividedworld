@@ -500,7 +500,7 @@ describe('a control at rest and lit', () => {
     expect(at(".kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),")).toBeLessThan(primary);
     expect(at('.kb-glass-button:disabled,')).toBeGreaterThan(primary);
     expect(at(':is(:focus-visible, :active)::before,')).toBeGreaterThan(primary);
-    expect(declsOf(css, '.kb-glass-button:where(:not(:disabled, [aria-disabled=\'true\'], [aria-busy=\'true\'], [data-kb-own-face])):is(:focus-visible, :active)::before')['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
+    expect(declsOf(css, '.kb-glass-button:where(:not(:disabled, [aria-disabled=\'true\'], [aria-busy=\'true\'])):is(:focus-visible, :active)::before')['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
   });
 
   test('every kind but quiet takes the control pane\'s face, filter and edge', () => {
@@ -527,8 +527,8 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, ":where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toContain('--kb-glass-pane-solid');
   });
 
-  /* A control that owns its face (`data-kb-own-face`) is never lit by these rules, any more than a disabled or a busy one. */
-  const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face]";
+  /* A disabled or a busy control is never lit by these rules. */
+  const OFF = ":not(:disabled, [aria-disabled='true'], [aria-busy='true']";
   const BUTTON = `.kb-glass-button:where(${OFF}))`;
   const NOT_PRIMARY = `.kb-glass-button:where(${OFF}, [data-kb-kind='primary']))`;
   const PRIMARY = `.kb-glass-button[data-kb-kind='primary']:where(${OFF}))`;
@@ -675,17 +675,34 @@ describe('a control at rest and lit', () => {
     }
   });
 
-  test('a control that owns its face (the pack opening\'s gold) is skipped by the lit rules and draws its own', () => {
-    expect(BUTTON).toContain('[data-kb-own-face]');
-    expect(css).toMatch(/\bdata-kb-own-face\b/);
-    /* Each owner says so in its markup, and the engine's hook is the one attribute. (The Vending Machine's Buy and the play form's Play are Salty primaries now: the tone draws them, Tasks 9 and 7a of the glass screens plan; the Leave? dialog's Stay is a plain primary, so it is lit by the rules and is held below not to say `data-kb-own-face`.) */
+  test('no control owns its face: the pack opening\'s gold button is a `ready` primary that the lit rules light, and no sheet or source names the hook', () => {
     const root = path.resolve(here, '..');
-    for (const [file, cls] of [['vending/PackOpening.tsx', 'kb-opening-gold']] as const) {
-      const src = fs.readFileSync(path.join(root, file), 'utf8');
-      const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes(cls));
-      expect(line, `${file} draws the ${cls} button`).toBeDefined();
-      expect(line, `${file}'s ${cls} button owns its face`).toContain('data-kb-own-face');
-    }
+    const src = fs.readFileSync(path.join(root, 'vending/PackOpening.tsx'), 'utf8');
+    const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes('kb-opening-gold'));
+    expect(line, 'PackOpening.tsx draws the gold button').toBeDefined();
+    expect(line).toContain('kind="primary"');
+    expect(line).toContain('tone="ready"');
+    expect(line, 'no stylesheet draws a gold face, so the button is lit by the parts').not.toContain('data-kb-own-face');
+    const opening = fs.readFileSync(path.join(root, 'vending/opening.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(opening.match(/\.kb-opening-gold[^{]*\{[^}]*\}/gu)?.join('\n')).not.toMatch(/background|border|box-shadow|color\s*:/u);
+  });
+
+  test('no sheet under engine/ui or instances names --kb-glass-lit-ink or data-kb-own-face', () => {
+    const roots = [path.resolve(here, '..'), path.resolve(here, '..', '..', '..', 'instances')];
+    const found: string[] = [];
+    const walk = (dir: string) => {
+      for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (e.name === 'node_modules') continue;
+        const p = path.join(dir, e.name);
+        if (e.isDirectory()) walk(p);
+        else if (/\.(css|tsx?)$/u.test(e.name) && !/\.(test|acceptance\.test|spec)\.tsx?$/u.test(e.name)) {
+          const text = fs.readFileSync(p, 'utf8');
+          if (/--kb-glass-lit-ink|data-kb-own-face/u.test(text)) found.push(p);
+        }
+      }
+    };
+    for (const r of roots) walk(r);
+    expect(found).toEqual([]);
   });
 
   test('the Leave? dialog\'s Stay is a plain primary that the lit rules light: it does not say it owns its face', () => {

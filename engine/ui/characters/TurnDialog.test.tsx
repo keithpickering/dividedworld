@@ -160,10 +160,10 @@ describe('the Turn, on the glass parts', () => {
     expect(/\.kb-class-card[^{]*:(hover|active)/u.test(css)).toBe(false);
   });
 
-  test('the large class name on a lit card takes the lit ink, as its siblings do', () => {
+  test('the large class name on a lit card keeps its class color, as its siblings keep theirs', () => {
     const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'characters.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     const rule = /\.kb-class-name\[data-kb-large\]\s*\{([^}]*)\}/u.exec(css);
-    expect(rule?.[1]).toMatch(/color:\s*var\(--kb-glass-lit-ink,\s*var\(--kb-class-large\)\)/u);
+    expect(rule?.[1]).toMatch(/color:\s*var\(--kb-class-large\)/u);
   });
 
   test('the carousel\'s arrows are GlassButtons', async () => {
