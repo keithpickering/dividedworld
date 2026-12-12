@@ -40,7 +40,7 @@
  * board match opens both pages in UTC (e2e/boards.spec.ts), whatever the machine's zone.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { NEON_INK, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_INK, TEXT_HI, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 /** How many cells of each text the rows before have: a cell is found in the table by its text and its place among those. */
 const seen = new Map<string, number>();
@@ -78,18 +78,18 @@ const manifest: BoardManifest = {
      * name: the board's ESC key cap is in the link's text, where the build hides it from the
      * accessibility tree and names the link by its words (engine/ui/glass/MenuBar.tsx), as the Main
      * board's manifest says of the HUD's Menu button. The tabs are compared in full, the Vending
-     * Machine's among them (the glass build's Part 3 added it).
+     * Machine's among them (the glass build's Part 3 added it; it is the Market tab now).
      */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC Back to the board', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC Back to the board', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the alerts design (docs/plans/2026-11-02-alerts-design.md, sections 4, 6 and 7; the menu as docs/research/2026-11-02-alerts/02-alerts.html draws it):
-     * the tabs are now Alerts, Vending Machine, My characters, Season, My log, Updates and Settings after Back, and Rankings is the Season
+     * the tabs are now Alerts, Market (the Vending Machine and the Trading Post), My characters, Season, My log, Guide, Updates and Settings after Back (the boards draw no Guide tab, so none is compared), and Rankings is the Season
      * tab's page. This board is a record of the earlier menu and is not edited, so the build's tabs sit further right than this board
      * draws them (the new menu sets its tabs 16px padded and spaced 1.5px, with Back 8px further left, to hold eight): Back and each tab are compared by their y and height and their type, not their x and width. The Season tab is this board's Rankings. The new menu
      * is held in full by e2e/boards/02-alerts.ts.
      */
-    { id: 'menu-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
     { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
     { id: 'menu-rankings', role: 'link', name: 'Rankings', buildName: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },

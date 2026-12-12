@@ -19,11 +19,11 @@ begin
   perform tests.become(ann);
   perform see_welcome();
   first_at := (select welcomed_at from account_preferences);
-  perform see_tip('grid'); perform see_tip('tour-plate'); perform meet_card('whoops');
+  perform see_tip('grid'); perform see_tip('tour-plate'); perform close_cue('whoops');
   perform skip_tips();
   said := resume_tips();
   if said ->> 'tips' is distinct from 'on' then raise exception 'resuming turns tips on: %', said; end if;
-  if said -> 'tips_seen' is distinct from '["grid", "tour-plate"]'::jsonb or said -> 'cards_met' is distinct from '["whoops"]'::jsonb then
+  if said -> 'tips_seen' is distinct from '["grid", "tour-plate"]'::jsonb or said -> 'cues_closed' is distinct from '["whoops"]'::jsonb then
     raise exception 'resuming forgets nothing: %', said;
   end if;
   if resume_tips() is distinct from said then raise exception 'resuming twice answers the same'; end if;

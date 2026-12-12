@@ -109,7 +109,7 @@ function Taped({ mode = 'light', reduced = false, kick = false }: Args) {
     let live = true;
     void made.then(async (m) => {
       /* Every card is met, so no one-line tip hangs off a mark over the post. */
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       if (live) setShown(m);
     });
     return () => { live = false; };

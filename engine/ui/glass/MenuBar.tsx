@@ -1,10 +1,9 @@
 /**
  * The menu bar on every glass page (the web plan's glass amendment to Task 3; the glass plan,
- * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then Alerts, Vending Machine, My
- * characters, Season, My log, Guide, Updates and Settings, the current one marked with aria-current. Signed out, the bar holds Back
- * alone, since every page on it needs an account. The arrow and the ESC key cap the boards draw on
- * Back are empty, hidden elements the stylesheet writes into (`data-kb-key`), so the link's name and
- * text are its words alone.
+ * section 7, boards 02 and 07): Back to the board first, with Esc as its key, then the tabs `menuEntries` lists (menu.ts), the current one marked with
+ * aria-current. Signed out, the bar holds Back alone, since every page on it needs an account. A tab that groups pages has a strip under the bar on each
+ * of them (`GroupStrip`). The arrow and the ESC key cap the boards draw on Back are empty, hidden elements the stylesheet writes into (`data-kb-key`), so the
+ * link's name and text are its words alone.
  *
  * An admin's bar has one more tab at the end, Admin, which opens the queue of The System's moves (engine/ui/admin/Queue.tsx); a player's
  * has none, and nothing about it is drawn or reserved for them.
@@ -17,7 +16,11 @@
  * GLASS_NAV's (nav.ts).
  *
  * On the Main board's layout the bar is the boards': 84px, its tabs skewed with their words set
- * upright, Back outlined in white with its ESC key cap before its words, the current tab lit. While
+ * upright, the current tab lit. Back is the active board theme's Chrome button (base.css's kb-button and the theme's
+ * --kb-button-* tokens), at the board button's own size, with its ESC key cap before its words: the one control that
+ * leaves the glass is a piece of the board it goes back to (docs/plans/2026-12-12-themed-back-design.md). The link is the bar's
+ * target, as tall as a tab; the button is a face inside it. Its glyph is the board's "boards" glyph, shown only where the theme
+ * draws glyphs on its buttons. While
  * an overlay is open over the page the bar stays in view, dimmed and inert (Overlay.tsx).
  *
  * The bar is a `bar` pane (Pane.tsx) over a window of the page's own smoke, on its own opaque ground. Its foot is a Seam (Seam.tsx), bright
@@ -37,7 +40,7 @@
  * A load a bar control started (a tab, Back) or no control claimed is shown by one Signal spinner in the bar's upper right corner, which
  * fades in and out; the tabs and Back keep their widths while it runs, and only mark themselves `data-kb-pending`.
  */
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { motion, type Transition } from 'motion/react';
 import { motionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
@@ -56,36 +59,16 @@ import { isLeaving } from './Held.tsx';
 import { backHref, boardPlace, useBackToBoard } from './back.ts';
 import { pageEscape, plainClick } from './keys.ts';
 import { bezier, useFeel } from './motion.ts';
-import { GLASS_NAV } from './nav.ts';
+import { menuEntries, menuPlace, type MenuEntry, type MenuPage } from './menu.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 import './shell.css';
-
-interface Tab { readonly label: string; readonly to: string; readonly current: (path: string) => boolean }
-
-const TABS: readonly Tab[] = [
-  { label: 'Alerts', to: GLASS_NAV.alerts, current: (p) => p === GLASS_NAV.alerts },
-  { label: 'Vending Machine', to: GLASS_NAV.vending, current: (p) => p === GLASS_NAV.vending },
-  { label: 'My characters', to: GLASS_NAV.characters, current: (p) => p === '/characters' || p.startsWith('/characters/') },
-  { label: 'Season', to: GLASS_NAV.season, current: (p) => p === GLASS_NAV.season },
-  { label: 'My log', to: GLASS_NAV.log, current: (p) => p === GLASS_NAV.log },
-  { label: 'Guide', to: GLASS_NAV.guide, current: (p) => p === GLASS_NAV.guide },
-  { label: 'Updates', to: GLASS_NAV.updates, current: (p) => p === GLASS_NAV.updates },
-  { label: 'Settings', to: GLASS_NAV.settings, current: (p) => p === '/settings' || p === '/invites' },
-];
 
 /** How long the corner's spinner takes to fade out, in ms (shell.css). */
 const CORNER_FADE_MS = 180;
 /** How long the corner's spinner must be up before it counts as seen, and so fades out rather than going at once, in ms. */
 const CORNER_SEEN_MS = 100;
 
-/** The admin queue's tab, after the others, shown only to an admin (the server decides who is one; a refused or failed ask shows no tab). */
-const ADMIN: Tab = { label: 'Admin', to: GLASS_NAV.admin, current: (p) => p === GLASS_NAV.admin || p.startsWith('/admin/') };
-
-/** Where the page at `path` stands among the tabs, the admin's last (-1 on a page with none): the order Page takes a screen change's direction from. */
-export function tabIndex(path: string): number {
-  return [...TABS, ADMIN].findIndex((t) => t.current(path));
-}
-
-/** How crowded a bar of this many tabs is ('few' is an instance with five or fewer tabs), which the stylesheet steps the tabs' padding and spacing down on (the boards' `many` and `most`). */
+/** How crowded a bar of this many tabs is ('few' is an instance with five or fewer tabs; a player's eight is 'many' and an admin's nine 'most'), which the stylesheet steps the tabs' padding and spacing down on (the boards' `many` and `most`). */
 function density(count: number): 'few' | 'many' | 'most' {
   return count > 8 ? 'most' : count > 5 ? 'many' : 'few';
 }
@@ -94,13 +77,12 @@ function density(count: number): 'few' | 'many' | 'most' {
  * A tab, which names its own load: while it is pending it takes `data-kb-pending` and tells the bar, which draws the one Signal spinner
  * in its corner. The tab itself never changes width. The claim keeps the bar from drawing the same wait twice.
  */
-function MenuTab({ tab, path, transition, onWait, stopped = 0 }: { readonly tab: Tab; readonly path: string; readonly transition: Transition; readonly onWait: (label: string, on: boolean) => void; /** How many scheduled jobs have stopped, for the Admin tab alone: a mark after its words and a name that says so. */ readonly stopped?: number }) {
+function MenuTab({ tab, current, transition, onWait, stopped = 0 }: { readonly tab: MenuEntry; /** Whether this is the tab the page belongs to (`menuPlace`'s entry). */ readonly current: boolean; readonly transition: Transition; readonly onWait: (key: string, on: boolean) => void; /** How many scheduled jobs have stopped, for the Admin tab alone: a mark after its words and a name that says so. */ readonly stopped?: number }) {
   const { source, pending } = usePendingControl();
-  const current = tab.current(path);
   useEffect(() => {
-    onWait(tab.label, pending);
-    return () => onWait(tab.label, false);
-  }, [onWait, tab.label, pending]);
+    onWait(tab.key, pending);
+    return () => onWait(tab.key, false);
+  }, [onWait, tab.key, pending]);
   return (
     <>
       <Link to={tab.to} source={source} className="kb-glass-menu-tab kb-glass-skew" aria-current={current ? 'page' : undefined} data-kb-pending={pending ? '' : undefined}>
@@ -129,10 +111,43 @@ export function MenuBar({ surface }: { /** The page's surface: the bar takes a w
   return useHasClaims() ? <Bar surface={surface} /> : <ClaimsProvider><Bar surface={surface} /></ClaimsProvider>;
 }
 
+/** A link of the group's strip, which names its own load as a tab does (the pending mark and the corner's spinner). */
+function StripLink({ group, page, current, onWait }: { readonly group: string; readonly page: MenuPage; readonly current: boolean; readonly onWait: (key: string, on: boolean) => void }) {
+  const { source, pending } = usePendingControl();
+  const key = `${group}/${page.key}`;
+  useEffect(() => {
+    onWait(key, pending);
+    return () => onWait(key, false);
+  }, [onWait, key, pending]);
+  return (
+    <Link to={page.to} source={source} className="kb-glass-menu-strip-link kb-glass-skew" aria-current={current ? 'page' : undefined} data-kb-pending={pending ? '' : undefined}>
+      <span className="kb-glass-upright">{page.label}</span>
+    </Link>
+  );
+}
+
+/**
+ * The strip under the bar on a page of a group (`menuPlace`'s page is 0 or more): a second `nav`, named for the group, with a link to each of its pages, the
+ * current one marked aria-current. It is a band of its own, a pane of the bar's kind the bar's full width with an edge between it and the tab row, and the bar's
+ * seam lies under it. It is inside the bar's element, so the bar's measured height, stickiness, dimming under an overlay and pending marks cover it. `at` is where
+ * the group tab's left edge stands as a share of the strip's content width: a spacer of that width starts the first link there at the boards' width, and on a
+ * phone the stylesheet takes it away and the links share the width equally.
+ */
+function GroupStrip({ ref, group, page, at, onWait }: { readonly ref: React.Ref<HTMLDivElement>; readonly group: MenuEntry; readonly page: number; readonly at: number; readonly onWait: (key: string, on: boolean) => void }) {
+  return (
+    <Pane as="nav" kind="bar" cut="none" className="kb-glass-menu-strip" aria-label={group.label}>
+      <div ref={ref} className="kb-glass-menu-strip-row">
+        <span className="kb-glass-menu-strip-pad" aria-hidden="true" style={{ flexBasis: `${at * 100}%` }} />
+        {group.pages.map((p, i) => <StripLink key={p.key} group={group.key} page={p} current={i === page} onWait={onWait} />)}
+      </div>
+    </Pane>
+  );
+}
+
 /** The Admin tab, which reads the jobs for its mark: only an admin's bar mounts it, so no other bar asks for them. */
-function AdminTab(props: { readonly path: string; readonly transition: Transition; readonly onWait: (label: string, on: boolean) => void }) {
+function AdminTab(props: { readonly tab: MenuEntry; readonly current: boolean; readonly transition: Transition; readonly onWait: (key: string, on: boolean) => void }) {
   const health = useJobHealth();
-  return <MenuTab tab={ADMIN} {...props} stopped={health === null ? 0 : stoppedJobs(health).length} />;
+  return <MenuTab {...props} stopped={health === null ? 0 : stoppedJobs(health).length} />;
 }
 
 function Bar({ surface }: { readonly surface?: GlassSurface }) {
@@ -150,13 +165,13 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   const loadOut = useRef(false);
   loadOut.current = pending !== null && !pending.silent;
   const waitAtEnd = useUnclaimed(pending ? pending.source : undefined);
-  /* The tabs that are waiting on their load, by label: Back, the tabs and a load no control claims share the corner's one spinner. */
+  /* The tabs and strip links that are waiting on their load, by key: Back, the tabs and a load no control claims share the corner's one spinner. */
   const [waiting, setWaiting] = useState<ReadonlySet<string>>(() => new Set());
-  const onWait = useCallback((label: string, on: boolean) => {
+  const onWait = useCallback((key: string, on: boolean) => {
     setWaiting((was) => {
-      if (was.has(label) === on) return was;
+      if (was.has(key) === on) return was;
       const next = new Set(was);
-      if (on) next.add(label); else next.delete(label);
+      if (on) next.add(key); else next.delete(key);
       return next;
     });
   }, []);
@@ -176,7 +191,12 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   }, [cornerOn, feel, seen]);
   const list = useRef<HTMLUListElement>(null);
   const transition: Transition = feel ? (feel.spring ? { type: 'spring', stiffness: feel.spring.stiffness, damping: feel.spring.damping } : { duration: feel.screen / 1000, ease: bezier(feel.ease) }) : { duration: 0 };
-  const shown = admin ? [...TABS, ADMIN] : TABS;
+  const entries = useMemo(() => menuEntries({ market: ui.copy.marketName, vending: ui.copy.shopName, trading: ui.copy.tradingPostName }, admin), [ui.copy, admin]);
+  const place = menuPlace(entries, path);
+  const group = place.page >= 0 ? entries[place.entry]! : null;
+  const groupStrip = useRef<HTMLDivElement>(null);
+  /* Where the group tab's left edge stands along the strip, as a share of its width (measured with the seam's hot spot, below). */
+  const [stripAt, setStripAt] = useState(0);
 
   const [fade, setFade] = useState<'none' | 'start' | 'end' | 'both'>('none');
   const bar = useRef<HTMLElement>(null);
@@ -242,6 +262,17 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
       const r = at.getBoundingClientRect();
       const next = Math.min(Math.max(((r.left + r.right) / 2 - whole.left) / whole.width, 0), 1);
       setHot((was) => (Math.abs(was - next) < 0.0005 ? was : next));
+      /* The group tab's left edge along the strip, as a share of the strip's width: its item's, which is not skewed, so the edge is the tab's own. */
+      const under = groupStrip.current;
+      const tab = strip?.querySelector<HTMLElement>('[aria-current="page"]')?.closest('li');
+      if (!under || !tab) return;
+      /* The row's content starts at its spacer: the rest of its width is the ring room, the same on both sides. */
+      const box = under.getBoundingClientRect();
+      const start = under.firstElementChild?.getBoundingClientRect().left ?? box.left;
+      const content = box.width - 2 * (start - box.left);
+      if (content <= 0) return;
+      const edge = Math.min(Math.max((tab.getBoundingClientRect().left - start) / content, 0), 1);
+      setStripAt((was) => (Math.abs(was - edge) < 0.0005 ? was : edge));
     };
     measure();
     let frame: number | null = null;
@@ -250,6 +281,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
     window.addEventListener('resize', soon);
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(soon) : null;
     watch?.observe(nav);
+    if (groupStrip.current) watch?.observe(groupStrip.current);
     if (strip) for (const t of Array.from(strip.children)) watch?.observe(t);
     return () => {
       if (frame !== null) cancelAnimationFrame(frame);
@@ -290,30 +322,34 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
   return (
     <Pane as="nav" ref={bar} kind="bar" cut="none" className="kb-glass-menu" aria-label="Menu">
       {surface !== undefined && <Smoke surface={surface} loop />}
-      <div className="kb-glass-menu-row">
-        <Link
-          to={backHref(boardPlace())}
-          early={false}
-          source={backControl.source}
-          data-kb-pending={backControl.pending ? '' : undefined}
-          className="kb-glass-menu-back kb-glass-skew"
-          aria-keyshortcuts="Escape"
-          onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
-        >
-          <span className="kb-glass-upright">
-            <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
-            <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
-            Back to the board
-          </span>
-        </Link>
-        {session.signedIn && (
-          <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(shown.length)} data-kb-fade={fade}>
-            {shown.map((t) => (
-              <li key={t.label}>{t === ADMIN ? <AdminTab path={path} transition={transition} onWait={onWait} /> : <MenuTab tab={t} path={path} transition={transition} onWait={onWait} />}</li>
-            ))}
-          </ul>
-        )}
+      <div className="kb-glass-menu-top">
+        <div className="kb-glass-menu-row">
+          <Link
+            to={backHref(boardPlace())}
+            early={false}
+            source={backControl.source}
+            data-kb-pending={backControl.pending ? '' : undefined}
+            className="kb-glass-menu-back"
+            data-kb-face="board"
+            aria-keyshortcuts="Escape"
+            onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
+          >
+            <BoardButton as="span" glyph="boards">
+              <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
+              <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
+              Back to the board
+            </BoardButton>
+          </Link>
+          {session.signedIn && (
+            <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
+              {entries.map((t, i) => (
+                <li key={t.key}>{t.key === 'admin' ? <AdminTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} /> : <MenuTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} />}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       </div>
+      {session.signedIn && group && <GroupStrip ref={groupStrip} group={group} page={place.page} at={stripAt} onWait={onWait} />}
       {(cornerOn || seen) && <span className="kb-glass-menu-corner" aria-hidden="true" data-kb-on={cornerOn ? '' : undefined}><Spinner /></span>}
       <Seam points="0,5 10000,5" hot={hot} className="kb-glass-menu-seam" />
     </Pane>

@@ -26,29 +26,36 @@
  * reader and read from no role); the cards' faces inside the slots.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { themedBack } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '07-vending',
-  size: { width: 1440, height: 1080 },
+  size: { width: 1440, height: 1148 },
   build: { moment: '07-vending' },
   press: [{ role: 'button', name: 'Buy Whoops!, 1.00 orb, common Move' }],
   landmarks: [
-    /* The menu bar every glass page shares, the Vending Machine current. */
+    /* The menu bar every glass page shares, the Market tab current (the strip under it holds its two pages). */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     /* The board writes the key cap into the link's name; the build hides it (MenuBar.tsx). */
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the alerts design (docs/plans/2026-11-02-alerts-design.md, sections 4, 6 and 7; the menu as docs/research/2026-11-02-alerts/02-alerts.html draws it):
-     * the tabs are now Alerts, Vending Machine, My characters, Season, My log, Updates and Settings after Back, and Rankings is the Season
+     * the tabs are now Alerts, Market (the Vending Machine and the Trading Post), My characters, Season, My log, Guide, Updates and Settings after Back (the boards draw no Guide tab, so none is compared), and Rankings is the Season
      * tab's page. This board is a record of the earlier menu and is not edited, so the build's tabs sit further right than this board
      * draws them (the new menu sets its tabs 16px padded and spaced 1.5px, with Back 8px further left, to hold eight): Back and each tab are compared by their y and height and their type, not their x and width. The Season tab is this board's Rankings. The new menu
      * is held in full by e2e/boards/02-alerts.ts.
      */
-    { id: 'menu-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
     { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
     { id: 'menu-rankings', role: 'link', name: 'Rankings', buildName: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },
     { id: 'menu-settings', role: 'link', name: 'Settings', within: 'menu', box: 'height' },
+    /*
+     * The strip under the bar on the Market's pages (docs/plans/2026-12-11-trading-post-look-design.md section 3; MenuBar.tsx's `GroupStrip`): the board is redrawn with it (the bar is 153px, its first row 85
+     * and the strip 68), its two pages' links starting under the Market tab's left edge. The tab's x follows the tabs before it and the board draws fewer than the build's, so the links are held by their y and height.
+     */
+    { id: 'strip-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'strip-trading', role: 'link', name: 'Trading Post', within: 'menu', box: 'height' },
 
     /* The head: drawn in outline on the board and solid in the build (the glass measures no translucent type), so its box is compared. */
     /*

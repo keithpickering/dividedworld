@@ -75,11 +75,11 @@ const play: CardPlay = { id: 'g1', card: 'glitter-bomb', layer: 1, caster: 'c2',
 const props = (kept = false): EffectProps => ({
   covered: false,
   post, plays: [play], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'character', still: false, moment: null, ...(kept ? { kept: true as const } : {}),
-  show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Hello there.</p>,
 });
 /* A play's moment, as the engine hands it: its own clock, and spies on everything that would save, release or count a view. */
-const moment = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), met: vi.fn() });
+const moment = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), followed: vi.fn() });
 const inMoment = (spy = moment()): EffectProps => ({ ...props(), moment: { at: Date.parse('2026-11-01T12:30:00Z') }, ...spy });
 const box = () => document.querySelector('[data-kb-glitter]') as HTMLElement;
 const under = () => box().querySelector('canvas.dw-glitter-under') as HTMLCanvasElement;
@@ -388,7 +388,7 @@ describe('Glitter Bomb', () => {
     expect(probe.draws(box())).toBeGreaterThan(0);
     expect(spy.save).not.toHaveBeenCalled();
     expect(spy.release).not.toHaveBeenCalled();
-    expect(spy.met).not.toHaveBeenCalled();
+    expect(spy.followed).not.toHaveBeenCalled();
   });
 
   test('the surface is sticky for cling, the host hands the pointer to it, and unmounting unregisters it, leaves the loop and drops the loose flakes', () => {

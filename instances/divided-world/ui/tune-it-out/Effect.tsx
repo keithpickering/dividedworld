@@ -8,7 +8,7 @@
  */
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
-import { useSetWords } from './status.ts';
+import { useDialTurned, useSetWords } from './status.ts';
 
 /** The Lens's way out of a set that is tuned to static. */
 export const LENS_ENDS = 'Ends when you turn both dials to the station.';
@@ -17,11 +17,18 @@ export function TuneItOutEffect({ cover, ...props }: EffectProps) {
   return cover ? <SetWords cover={cover} {...props} /> : <>{props.children}</>;
 }
 
-function SetWords({ plays, cover, released, show, met, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
+function SetWords({ plays, cover, released, show, followed, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
   const id = plays[0]?.id;
   const said = useSetWords(id);
   const through = id !== undefined && released.has(id);
   const shut = cover.shut > 0 && !through;
+  /* A dial turned is the reader following the cue: said once, and never in a moment. */
+  const followed1 = useRef(false);
+  useDialTurned(id, () => {
+    if (followed1.current || moment !== null) return;
+    followed1.current = true;
+    followed();
+  });
   const state = shut ? said ?? 'Static on the screen' : 'Tuned in';
 
   useEffect(() => {
@@ -29,14 +36,6 @@ function SetWords({ plays, cover, released, show, met, moment, children }: Effec
     show(view);
   }, [show, state, shut]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when it is first drawn (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
 
   /* The engine draws the set over the row; this draws the words alone. */
   return <>{children}</>;

@@ -431,18 +431,18 @@ describe('Settings, as board 11 draws it', () => {
     await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'] }));
   });
 
-  test('"Show tips again" turns tips on and forgets the tips seen and the cards met; "Replay the HUD tour" forgets the tour alone', async () => {
+  test('"Show tips again" turns tips on and forgets the tips seen and the cues closed and followed; "Replay the HUD tour" forgets the tour alone', async () => {
     const w = world();
     for (const k of ['grid', 'tour-plate']) await w.fake.seeTip(k);
-    await w.fake.meetCard('whoops');
+    await w.fake.closeCue('whoops');
     await w.fake.skipTips();
     open(w.fake);
     const tips = await screen.findByRole('switch', { name: 'Tips' });
     expect(tips).not.toBeChecked();
     await userEvent.click(screen.getByRole('button', { name: 'Replay the HUD tour' }));
-    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cardsMet: ['whoops'] }));
+    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cuesClosed: ['whoops'] }));
     await userEvent.click(screen.getByRole('button', { name: 'Show tips again' }));
-    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: [], cardsMet: [] }));
+    await waitFor(async () => expect(await w.fake.preferences()).toMatchObject({ tips: 'on', tipsSeen: [], cuesClosed: [] }));
     await waitFor(() => expect(saveNote()).toHaveTextContent('Saved to your account.'));
     /* A spent button stays where it is: a keyboard player is not dropped to the page. */
     expect(screen.getByRole('button', { name: 'Show tips again' })).not.toHaveAttribute('aria-disabled', 'true');
@@ -694,6 +694,9 @@ describe('Settings › Notifications', () => {
     ['Belts back', 'One of your characters holds a belt again after an admin took a taker\'s award back.'],
     ['Rulings', 'A Mod Bot, the Boss or an admin rules on one of your characters.'],
     ['Gifts', 'A gift is given to a drive on one of your characters\' posts.'],
+    ['Trade offers taken', 'One of your trade offers was taken.'],
+    ['Trade offers expired', 'One of your trade offers ran out its time, and its items are back in your hand.'],
+    ['Trade offers closed', 'An admin closed one of your trade offers, and its items are back in your hand.'],
     ['Code of conduct', 'An admin hides or brings back one of your posts.'],
     ['Settlements', 'A settlement is in and moved your characters.'],
     ['Updates', 'The developer posts an update.'],

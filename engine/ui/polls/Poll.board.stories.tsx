@@ -68,7 +68,7 @@ function Seen({ scene }: { readonly scene?: Scene }) {
     void storyWork((async () => {
       await seeded;
       /* Every card met, so no one-line tip hangs off the ink's mark over the poll. */
-      if (scene === 'whoops') for (const c of instance.cards) await api.meetCard(c.key);
+      if (scene === 'whoops') for (const c of instance.cards) await api.closeCue(c.key);
       for (const board of await api.boards()) {
         const found = (await api.threads(board.id, { offset: 0, limit: 200 })).threads.find((x) => x.title === (scene === 'origin' || scene === 'origin-closed' ? SPUN_TITLE : TITLE));
         if (found) { if (live) setThread(found.id); return; }

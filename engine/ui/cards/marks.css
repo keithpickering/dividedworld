@@ -213,65 +213,55 @@
 }
 
 /*
- * The first-time callout (Callout.tsx): a bubble hung under the page's first mark of a card kind not met yet. Absolute inside
- * the strip, like the strip inside its row, so it adds 0px to the post; above the marks and the post's body, under the Lens.
+ * The cue (Cue.tsx): a glass panel hung in the marks strip after the mark it speaks of, with its gesture, its words and a close. Absolute inside
+ * the strip, like the strip inside its row, so it adds 0px to the post and nothing around it moves when it enters or leaves; above the marks, under
+ * the Lens. Its right edge stands `--kb-cue-x` from the strip's right edge, which PlacedCue measures to be 8px left of its mark, and it is centered on the
+ * mark (the strip is as tall as the tile). Where the row's own text would lie under it, it stands above the mark with its tail down (data-kb-side="above"),
+ * centered on the mark as far as the window lets it (`--kb-cue-tail` keeps the tail on the mark where it cannot be).
  */
-.kb-marks .kb-callout {
+.kb-marks > [data-kb-cue-slot] > .kb-cue {
   position: absolute;
-  top: calc(100% + 0.5rem);
-  right: 0;
+  top: 50%;
+  right: var(--kb-cue-x, 8px);
   z-index: 4;
-  box-sizing: border-box;
-  width: min(17rem, calc(100vw - 2rem));
-  color: var(--kb-glass-text);
-  font-size: var(--kb-glass-type-label-size-main);
-  line-height: 1.35;
+  translate: 0 -50%;
 }
 
-/*
- * On a phone (the post's own breakpoint, thread.css) a callout on a date row takes its own room, full width, between the row and the
- * words, and one on a postbit's mark between the postbit and the date row: Callout.tsx measures where that is and how tall, the row
- * (or the postbit) gives up that height under itself, and the callout is drawn in it. It stays after its mark in the DOM, so nothing
- * in reading or focus order moves, and it covers nothing a card makes tappable. Wider than the breakpoint none of this applies and
- * the bubble hangs as above. The breakpoint is also `PHONE_QUERY` in Callout.tsx, which measures only while it holds; change the two
- * together.
- */
-@media (max-width: 40em) {
-  header[data-kb-callout-row],
-  .kb-act-grid > .kb-postbit[data-kb-callout-row] {
-    margin-bottom: calc(1px + var(--kb-callout-room, 0px));
-  }
+.kb-marks > [data-kb-cue-slot] > .kb-cue[data-kb-side='above'] {
+  top: auto;
+  bottom: calc(100% + 10px);
+  translate: none;
+}
 
-  .kb-marks .kb-callout[data-kb-callout-flow] {
-    top: var(--kb-callout-top);
-    right: auto;
-    left: var(--kb-callout-left);
-    width: var(--kb-callout-width);
+/* A mark with a cue showing wears a ring in the accent, so the line from the words to the mark is drawn twice; the Lens and focus have their own. */
+.kb-mark[data-kb-cued]:not(:focus-visible) {
+  outline: 2px solid var(--kb-glass-sweet);
+  outline-offset: 2px;
+}
+
+@media (forced-colors: active) {
+  .kb-mark[data-kb-cued]:not(:focus-visible) {
+    outline-color: Highlight;
   }
 }
 
-.kb-callout .kb-callout-panel {
-  /* A solid glass pane (Callout.tsx): the face and the edge are the pane's, cut as the panel is. */
-  /* The name's line box adds half-leading above its caps and the button has none below, so the top is the smaller number: both read as 0.8rem. */
-  padding: 0.6rem 1rem 0.8rem;
+/* The mark gives one small bump as its cue enters; reduced motion has the fade alone, and Motion Off neither. */
+.kb-mark[data-kb-cued] {
+  animation: kb-mark-bump 120ms var(--kb-motion-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
-/* :where keeps this reset at the class's own specificity, so the hint's margin below is not overridden by it. */
-.kb-callout :where(p) {
-  margin: 0;
+@keyframes kb-mark-bump {
+  50% { scale: 1.08; }
 }
 
-.kb-callout-name {
-  font-size: var(--kb-glass-type-body-size-main);
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-mark[data-kb-cued] {
+    animation: none;
+  }
 }
 
-.kb-callout-hint {
-  margin-block: 0.25rem 0.6rem;
-}
-
-/* "Got it" is the glass's small button (Callout.tsx); its measure, face and lit state are the parts'. */
-.kb-callout-got {
-  margin: 0;
+:root[data-kb-motion='reduce'] .kb-mark[data-kb-cued] {
+  animation: none;
 }
 
 /*
@@ -423,6 +413,4 @@
 .kb-thread-stickies > tr:last-child > td {
   border-bottom: 3px double var(--kb-rule);
 }
-
-/* world: glass */
 

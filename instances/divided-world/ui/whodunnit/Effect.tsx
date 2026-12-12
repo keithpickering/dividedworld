@@ -17,7 +17,7 @@ import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
 import './whodunnit.css';
 
-export function WhodunnitEffect({ post, plays, reader, show, met, moment, nameOf, children }: EffectProps) {
+export function WhodunnitEffect({ post, plays, reader, show, moment, nameOf, children }: EffectProps) {
   /* The veil's play: one fits on a post, and a play an admin ended, or that did not take, is no veil. */
   const play = plays.find((p) => !p.reversed && !p.untaken && !p.caught && !p.faceDown);
   const ends = play?.ends;
@@ -51,14 +51,6 @@ export function WhodunnitEffect({ post, plays, reader, show, met, moment, nameOf
     show(view);
   }, [show, there, over, ends, author]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when its post is first drawn; a moment meets nothing. */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || !there || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment, there]);
 
   return (
     <>

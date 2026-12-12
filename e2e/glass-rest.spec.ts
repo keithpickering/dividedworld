@@ -35,8 +35,13 @@ const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width:
 
 /** What stands where the light is drawn on purpose: a pane's face, a calm, a seam's bloom, an earned bloom, a keyline, a scrim. */
 const LIGHT = '.kb-glass-pane-face, .kb-smoke-calm, .kb-glass-seam-bloom, .kb-glass-earned, .kb-glass-keyline, .kb-glass-scrim';
-/** The roots of the drawn objects (the design's section 11) and what the instance marks as its art. A thing inside one is its own world. */
-const OBJECTS = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp';
+/**
+ * The board's own button Back to the board is drawn as (glass/MenuBar.tsx, docs/plans/2026-12-12-themed-back-design.md): a piece of the board in
+ * the bar, in the board theme's face, glow and shadow, as a card is in its own. The link around it is the glass's control and is read as one.
+ */
+const BOARD_BUTTON = '.kb-glass-menu-back[data-kb-face="board"] > .kb-button';
+/** The roots of the drawn objects (the design's section 11), the board's button in the bar, and what the instance marks as its art. A thing inside one is its own world. */
+const OBJECTS = `[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp, ${BOARD_BUTTON}`;
 /** The glass's own roots, as e2e/glass-hover.spec.ts reads them: a glass page, an overlay, a float, the HUD and the hand's drawer. The board behind an overlay is the board's world and is not read. */
 const GLASS = '.kb-glass, .kb-glass-overlay, .kb-float, .kb-hud, .kb-hand-drawer';
 /**
@@ -255,13 +260,12 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
- * The play form's and the callout's glass buttons and tabs (the glass screens plan, Task 7a). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four
- * inset corners, at 1440 and on a phone: in the play form (Play, Cancel, "Only when", and the faces of How to play it, which stand on the form's own pane) and in the first-time callout (Got it, in
- * a solid pane hung from a mark) no control stands over art (`[data-kb-art]`, a card, a pack), so none carries `data-kb-over`; a control that moved onto art is judged here. The controls found
+ * The play form's glass buttons and tabs (the glass screens plan, Task 7a; the first-time callout the plan also named is gone from main, replaced by the effect cue). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four
+ * inset corners, at 1440 and on a phone: in the play form (Play, Cancel, "Only when", and the faces of How to play it, which stand on the form's own pane) no control stands over art (`[data-kb-art]`, a card, a pack), so none carries `data-kb-over`; a control that moved onto art is judged here. The controls found
  * over art on these screens: none.
  */
 for (const [label, viewport] of SIZES) {
-  test(`at ${label} the play form's and the callout's glass buttons and tabs stand over a pane or the air, never art, and carry no data-kb-over`, async ({ page }) => {
+  test(`at ${label} the play form's glass buttons and tabs stand over a pane or the air, never art, and carry no data-kb-over`, async ({ page }) => {
     test.setTimeout(120_000);
     await page.setViewportSize(viewport);
     const seen = new Set<string>();
@@ -288,10 +292,7 @@ for (const [label, viewport] of SIZES) {
     };
     await open(page, FIXTURE_OVERLAYS.find((p) => p.name.startsWith('The play form'))!);
     await read('the play form', '.kb-play-dialog .kb-glass-button, .kb-play-dialog .kb-glass-tab');
-    await page.goto('/?fixture=boards&story=boards-01-cards-beyond-a-post--character-first-time-phone');
-    await page.locator('.kb-callout .kb-callout-got').first().waitFor();
-    await read('the callout', '.kb-callout .kb-glass-button');
-    for (const name of ['Cancel', 'Got it']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    for (const name of ['Cancel']) expect([...seen], `the test judged "${name}"`).toContain(name);
     expect(wrong).toEqual([]);
   });
 }

@@ -67,7 +67,6 @@ export const ALLOWED_HOOKS = new Set([
   'kb-lens-action',
   'kb-lens-who-section',
   'kb-mark-more',
-  'kb-callout-first',
   'kb-play-message',
   'kb-editor-hint',
   'kb-quote-body',

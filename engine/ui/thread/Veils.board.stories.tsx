@@ -51,7 +51,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const acts = await api.acts(thread, 41, 42);
       const first = acts.find((a) => a.seq === 41);
       const second = acts.find((a) => a.seq === 42);

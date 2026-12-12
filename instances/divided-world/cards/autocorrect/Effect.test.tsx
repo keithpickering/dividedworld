@@ -69,7 +69,7 @@ const playOf = (n: number, phrase: string, replacement: string): CardPlay => ({ 
 const ok = async (play: string) => ({ ok: true as const, value: { play, savedAt: '2026-11-03T11:00:00.000Z' } });
 const savedOf = (state: unknown): EffectState => ({ state, savedAt: '2026-11-03T10:30:00.000Z', savedBy: 'author' }) as unknown as EffectState;
 
-interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[]; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: EffectProps['settling'] }
+interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly states?: Record<string, EffectState>; readonly author?: boolean; readonly save?: EffectProps['save']; readonly moment?: { readonly at: number }; readonly around?: readonly TextRun[]; readonly forged?: readonly string[]; readonly redrawn?: true; readonly runs?: { now: readonly TextRun[] }; readonly settling?: EffectProps['settling']; readonly followed?: EffectProps['followed'] }
 
 /** Records the runs laid over the words at this point, for a test that reads what a redrawing card would be given. */
 function Spy({ into }: { readonly into: { now: readonly TextRun[] } }) {
@@ -97,7 +97,7 @@ function mount(o: Options = {}) {
       <AutocorrectEffect
         covered={false} obscure={() => {}} settling={o.settling ?? (() => {})}
         post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} tally={null} reader={{ author: o.author ?? false, caster: false }}
-        place="thread" reach="post" still={false} moment={o.moment ?? null} {...(redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} met={() => {}}
+        place="thread" reach="post" still={false} moment={o.moment ?? null} {...(redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} followed={o.followed ?? (() => {})}
         ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
         {o.runs ? <Spy into={o.runs} /> : null}
@@ -2096,5 +2096,103 @@ describe('Autocorrect: the sounds', () => {
     const calls = sounds.handles.map((h) => h.stop.mock.calls.length);
     await pass(5000);
     expect(sounds.handles.map((h) => h.stop.mock.calls.length)).toEqual(calls);
+  });
+});
+
+describe('Autocorrect: followed', () => {
+  const down = (el: Element, x: number, id = 1) => fireEvent.pointerDown(el, { clientX: x, clientY: 5, pointerId: id, pointerType: 'mouse', button: 0, isPrimary: true });
+  const move = (el: Element, x: number, id = 1) => fireEvent.pointerMove(el, { clientX: x, clientY: 5, pointerId: id, pointerType: 'mouse' });
+  const up = (el: Element, id = 1) => fireEvent.pointerUp(el, { pointerId: id, pointerType: 'mouse' });
+
+  test('mounting, and letting the strips be, follows nothing', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ body: 'Mario', followed });
+    await pass(3000);
+    expect(followed).not.toHaveBeenCalled();
+  });
+
+  test('a reader\'s bare press or hover on a strip follows nothing; a pull that lifts it follows once, however many strips are lifted', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ body: 'Mario and mario', followed });
+    const piece = pieces()[0]!;
+    move(piece, 2);
+    down(piece, 2);
+    await pass(100);
+    expect(followed).not.toHaveBeenCalled();
+    move(piece, 40);
+    await pass(100);
+    expect(followed).toHaveBeenCalledTimes(1);
+    up(piece);
+    await pass(5000);
+    down(pieces()[1]!, 2);
+    move(pieces()[1]!, 40);
+    await pass(100);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a reader\'s held peek key follows once the strip is up, not at the key going down', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ body: 'Mario', followed });
+    fireEvent.keyDown(buttons()[0]!, { key: 'Enter' });
+    expect(followed).not.toHaveBeenCalled();
+    await pass(300);
+    expect(followed).toHaveBeenCalledTimes(1);
+    letGo(buttons()[0]!);
+  });
+
+  test('the author\'s unroll key follows nothing', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ author: true, body: 'Mario', followed });
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(500);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    expect(followed).not.toHaveBeenCalled();
+  });
+
+  test('the author\'s peel key follows only once the pick is up', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ author: true, body: 'Mario', followed });
+    await hold(buttons()[0]!, PICK - 200);
+    expect(followed).not.toHaveBeenCalled();
+    await pass(400);
+    expect(followed).toHaveBeenCalledTimes(1);
+    letGo(buttons()[0]!);
+  });
+
+  test('the author\'s pointer pick held still past pickMs follows once; moving it before then lifts the strip and that follows', async () => {
+    vi.useFakeTimers();
+    const still = vi.fn();
+    mount({ author: true, body: 'Mario', followed: still });
+    down(pieces()[0]!, 2);
+    await pass(PICK - 200);
+    expect(still).not.toHaveBeenCalled();
+    await pass(400);
+    expect(still).toHaveBeenCalledTimes(1);
+    up(pieces()[0]!);
+    cleanup();
+    const moved = vi.fn();
+    mount({ author: true, body: 'Mario', followed: moved });
+    down(pieces()[0]!, 2);
+    await pass(100);
+    expect(moved).not.toHaveBeenCalled();
+    move(pieces()[0]!, 60);
+    await pass(100);
+    expect(moved).toHaveBeenCalledTimes(1);
+    up(pieces()[0]!);
+  });
+
+  test('a moment follows nothing', async () => {
+    vi.useFakeTimers();
+    const followed = vi.fn();
+    mount({ body: 'Mario', moment: { at: 1 }, followed });
+    down(pieces()[0]!, 2);
+    move(pieces()[0]!, 40);
+    await pass(100);
+    expect(followed).not.toHaveBeenCalled();
   });
 });

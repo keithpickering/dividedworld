@@ -223,6 +223,9 @@
   --kb-glass-calm-opacity: 0.85;
   --kb-glass-calm-feather: 60px;
 
+  /* A control that is off, or a drawing that is not yet anything (a stepper's button at its bound, a blank want line's face): plainly dim, half its ink. */
+  --kb-glass-dim-opacity: 0.5;
+
   /* The skewed controls (Button.tsx): m and s, the Main layout's measure and then the phone's (parts.css swaps them on the element). A pad and the gap name a spacing step, the spacing a tracking, the size a role. */
   --kb-glass-control-m-height: 48px;
   --kb-glass-control-m-pad: var(--kb-glass-space-l);

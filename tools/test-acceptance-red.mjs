@@ -13,8 +13,9 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
+import { layPack } from './acceptance.mjs';
 import {
-  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed, linkModules, CACHE_DIRS,
+  judge, parseJunit, parseVitestJson, parsePlaywrightJson, parseSqlReport, parseArgs, runnerOf, typeErrorsByFile, checkRed, linkModules, CACHE_DIRS, layAmended,
 } from './check-acceptance-red.mjs';
 
 let pass = 0;
@@ -73,6 +74,15 @@ check('poison: acceptance.yml without pipefail fails the check', acceptanceWorkf
 check('poison: acceptance.yml with a timeout under 60 fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('timeout-minutes: 60', 'timeout-minutes: 30')).some((p) => /timeout/.test(p)));
 check('poison: a shallow checkout in acceptance.yml fails the check', acceptanceWorkflowProblems(acceptanceYml.replace('fetch-depth: 0', 'fetch-depth: 1')).some((p) => /fetch-depth/.test(p)));
 check('poison: no step failing on a removed test without an amendment fails the check', acceptanceWorkflowProblems(acceptanceYml.replaceAll('amendment', 'amend')).some((p) => /removed/.test(p)));
+
+/* The laid-packs step proves the amended tests red; the planned-packs step proves the pack as written. */
+{
+  const steps = Object.values(parseYaml(acceptanceYml)?.jobs ?? {}).flatMap((j) => j?.steps ?? []);
+  const laidStep = steps.find((s) => s?.name === 'Laid packs are red on the merge base');
+  const plannedStep = steps.find((s) => s?.name === 'Planned packs are red on the base');
+  check('acceptance.yml: the laid-packs step passes --amended', /check-acceptance-red\.mjs\b[^\n]*--amended/.test(laidStep?.run ?? ''), laidStep?.run);
+  check('acceptance.yml: the planned-packs step does not pass --amended', !!plannedStep && /check-acceptance-red\.mjs/.test(plannedStep.run) && !/--amended/.test(plannedStep.run), plannedStep?.run);
+}
 
 const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'acceptance-red-test-'));
 const F = 'x.acceptance.test.ts';
@@ -197,10 +207,53 @@ Error: x
     return a.base === 'origin/main' && a.typecheck === null && a.packs.join() === 'p1,p2' && b.typecheck.join(' ') === 'npm run typecheck';
   })());
   check('parseArgs refuses no base and no pack', (() => { try { parseArgs(['p']); return false; } catch { /* expected */ } try { parseArgs(['--base', 'HEAD']); return false; } catch { return true; } })());
+  check('parseArgs: --amended is opt-in', (() => {
+    const a = parseArgs(['--base', 'HEAD', '--amended', 'p1']);
+    const b = parseArgs(['--base', 'HEAD', 'p1']);
+    return a.amended === true && a.packs.join() === 'p1' && b.amended === false;
+  })());
   check('type errors are grouped by file', (() => {
     const e = typeErrorsByFile("a/b.ts(3,5): error TS2322: Type 'x' is not assignable.\na/b.ts(9,1): error TS2304: Cannot find name 'y'.\nc.ts(1,1): error TS1005: ';' expected.\nFound 3 errors.");
     return e.length === 2 && e[0].file === 'a/b.ts' && e[0].count === 2 && e[1].file === 'c.ts';
   })());
+
+  /* ---- laying with amendments: the newest amendment's text, and an empty newest one leaves the test out ---- */
+  {
+    const tree = path.join(scratch, 'amended');
+    const w = (rel, text) => { const f = path.join(tree, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    w('docs/plans/plan.md', '# plan\n');
+    const pk = path.join(tree, 'docs/plans/x-acceptance');
+    const entry = (name, kind = 'test') => ({ source: `files/tools/${name}`, target: `tools/${name}`, task: '1', kind });
+    const names = ['a', 'b', 'c', 'd'].map((n) => `${n}.acceptance.test.ts`);
+    fs.mkdirSync(path.join(pk, 'files/tools'), { recursive: true });
+    fs.mkdirSync(path.join(pk, 'amendments'));
+    fs.writeFileSync(path.join(pk, 'manifest.json'), JSON.stringify({ plan: 'docs/plans/plan.md', boundary: { 1: [] }, files: [...names.map((n) => entry(n)), entry('stub.ts', 'stub')] }));
+    for (const n of [...names, 'stub.ts']) fs.writeFileSync(path.join(pk, 'files/tools', n), `original ${n}\n`);
+    const am = (file, text) => fs.writeFileSync(path.join(pk, 'amendments', file), text);
+    am('01-a.acceptance.test.ts', 'first a\n');
+    am('02-a.acceptance.test.ts', 'second a\n');
+    am('01-b.acceptance.test.ts', '');
+    am('01-c.acceptance.test.ts', 'first c\n');
+    am('02-c.acceptance.test.ts', '');
+    fs.writeFileSync(path.join(pk, 'amendments/README.md'), ['# Amendments',
+      '01 tools/a.acceptance.test.ts (Task 1): one', '02 tools/a.acceptance.test.ts (Task 1): two',
+      '01 tools/b.acceptance.test.ts (Task 1): removed', '01 tools/c.acceptance.test.ts (Task 1): one', '02 tools/c.acceptance.test.ts (Task 1): removed', ''].join('\n'));
+    const lay = (fn, name) => { const dest = path.join(scratch, name); fs.mkdirSync(dest); fn(pk, dest, tree); return (rel) => (fs.existsSync(path.join(dest, rel)) ? fs.readFileSync(path.join(dest, rel), 'utf8') : null); };
+    const amended = lay(layAmended, 'laid-amended');
+    check('layAmended lays the newest amendment where there is one', amended('tools/a.acceptance.test.ts') === 'second a\n', String(amended('tools/a.acceptance.test.ts')));
+    check('layAmended leaves a test with an empty newest amendment out', amended('tools/b.acceptance.test.ts') === null && amended('tools/c.acceptance.test.ts') === null);
+    check('layAmended lays the original of a test with no amendment, and the stubs', amended('tools/d.acceptance.test.ts') === 'original d.acceptance.test.ts\n' && amended('tools/stub.ts') === 'original stub.ts\n');
+    const plain = lay(layPack, 'laid-plain');
+    check('layPack, without the flag, lays every original', plain('tools/a.acceptance.test.ts') === 'original a.acceptance.test.ts\n' && plain('tools/b.acceptance.test.ts') === 'original b.acceptance.test.ts\n');
+    /* A README line for a target the manifest does not name is a problem amendmentsOf reports, and laying refuses on it. */
+    fs.appendFileSync(path.join(pk, 'amendments/README.md'), '01 tools/not-in-manifest.acceptance.test.ts (Task 1): stray\n');
+    fs.writeFileSync(path.join(pk, 'amendments/01-not-in-manifest.acceptance.test.ts'), 'stray\n');
+    check('layAmended throws, naming the pack, when amendmentsOf reports a problem', (() => {
+      const dest = path.join(scratch, 'laid-bad');
+      fs.mkdirSync(dest);
+      try { layAmended(pk, dest, tree); return false; } catch (e) { return e.message.startsWith(`${pk}: `) && e.message.length > pk.length + 2; }
+    })());
+  }
 
   /* ---- a runner's real output for a missing import, then judged ---- */
   const real = path.join(scratch, 'real');
@@ -253,6 +306,25 @@ Error: x
   check('end to end: the worktree is gone after a failing run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
   console.log(`  (both runs took ${((Date.now() - started) / 1000).toFixed(1)} s)`);
 
+  /* --amended, with the pack's only test removed by an empty amendment: nothing is left to prove red. */
+  {
+    const gone = path.join(scratch, 'gone');
+    fs.cpSync(pack, gone, { recursive: true });
+    const gm = JSON.parse(fs.readFileSync(path.join(gone, 'manifest.json'), 'utf8'));
+    gm.files = gm.files.filter((e) => e.kind === 'test');
+    fs.writeFileSync(path.join(gone, 'manifest.json'), JSON.stringify(gm));
+    const target = gm.files[0].target;
+    fs.mkdirSync(path.join(gone, 'amendments'));
+    fs.writeFileSync(path.join(gone, 'amendments', `01-${path.posix.basename(target)}`), '');
+    fs.writeFileSync(path.join(gone, 'amendments/README.md'), `# Amendments\n01 ${target} (Task ${gm.files[0].task}): removed\n`);
+    const glines = [];
+    const g = await checkRed({ base: 'HEAD', packs: [gone], typecheck: null, amended: true, root: here, log: (l) => glines.push(l) });
+    check('--amended: a pack whose only test is removed by an empty amendment fails, proving nothing red', !g.ok && g.verdicts.length === 0
+      && g.problems.includes('every test of the packs is removed by an empty amendment, so nothing is proven red'), JSON.stringify(g));
+    check('--amended: the removed test is logged, and not as laid', glines.includes(`  removed by amendment  ${target}`) && !glines.some((l) => l.startsWith('  laid  ') && l.endsWith(target)), glines.join('\n'));
+    check('--amended: the worktree is gone after that run', worktrees() === before && !fs.readdirSync(os.tmpdir()).some((d) => d.startsWith('acceptance-red-') && fs.existsSync(path.join(os.tmpdir(), d, 'tree'))));
+  }
+
   /* A plan PR: the plan and its pack are new in the head commit, so the base has neither. The pack is read from the head
      checkout (where its plan exists) and laid into the base's worktree (where it does not). */
   {
@@ -276,6 +348,62 @@ Error: x
     const lines = [];
     const r = await checkRed({ base: 'HEAD~1', packs: [dest], typecheck: null, root: repo, log: (l) => lines.push(l) });
     check('end to end: a plan and its pack added together (neither on the base) pass the check', r.ok && r.verdicts.length === 2 && r.problems.length === 0, JSON.stringify(r) + lines.join('\n'));
+  }
+
+  /* A pack's stub-patch is laid with a 3-way apply under --amended only: main may have changed a patched file near a hunk's context since the pack was written. */
+  {
+    const repo = path.join(scratch, 'threeway');
+    fs.mkdirSync(repo);
+    fs.symlinkSync(path.join(here, 'node_modules'), path.join(repo, 'node_modules'), 'dir');
+    const git = (...a) => spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...a], { cwd: repo, encoding: 'utf8' });
+    const w = (rel, text) => { const f = path.join(repo, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, text); };
+    const probe = 'tools/acceptance-red-probe/probe.ts';
+    const body = (head, ret) => `// ${head}\n// two\n// three\n// four\n// five\nexport function probe(): number {\n  return ${ret};\n}\n// eight\n// nine\n`;
+    git('init', '-q');
+    w('.gitignore', 'node_modules\n');
+    w('docs/plans/plan.md', '# plan\n');
+    w(probe, body('one', 0));
+    git('add', '-A');
+    git('commit', '-qm', 'base');
+    /* The patch is written against the first commit: probe() returns 41. */
+    w(probe, body('one', 41));
+    const patchText = git('diff').stdout;
+    git('checkout', '--', '.');
+    const pk = path.join(repo, 'docs/plans/x-acceptance');
+    const testRel = 'tools/acceptance-red-probe/probe.acceptance.test.ts';
+    fs.mkdirSync(path.join(pk, 'files/tools/acceptance-red-probe'), { recursive: true });
+    fs.copyFileSync(path.join(pack, 'files', testRel), path.join(pk, 'files', testRel));
+    fs.writeFileSync(path.join(pk, 'files/probe.patch'), patchText);
+    fs.writeFileSync(path.join(pk, 'manifest.json'), JSON.stringify({ plan: 'docs/plans/plan.md', boundary: { 1: [probe] }, files: [
+      { source: `files/${testRel}`, target: testRel, task: '1', kind: 'test' },
+      { source: 'files/probe.patch', target: probe, task: '1', kind: 'stub-patch' },
+    ] }));
+    const trial = async (label, change, opts) => {
+      const dest = path.join(scratch, `threeway-${label}`);
+      w(probe, change);
+      git('commit', '-qam', label);
+      const lines = [];
+      const r = await checkRed({ base: 'HEAD', packs: [pk], typecheck: null, root: repo, log: (l) => lines.push(l), ...opts });
+      spawnSync('git', ['clone', '-q', repo, dest]);
+      let laidError = null;
+      try { (opts.amended ? layAmended : layPack)(pk, dest, repo); } catch (e) { laidError = e.message; }
+      const status = spawnSync('git', ['status', '--porcelain', '--untracked-files=all'], { cwd: dest, encoding: 'utf8' }).stdout;
+      git('reset', '-q', '--hard', 'HEAD~1');
+      return { r, lines, laidError, status };
+    };
+    /* A context line above the hunk changed on the base: the strict apply fails, the 3-way applies cleanly. */
+    const moved = body('one', 0).replace('// two\n', '// two\n// inserted\n').replace('// four\n', '// four changed\n');
+    const m1 = await trial('moved', moved, { amended: true });
+    check('--amended: a stub-patch whose context moved on the base is 3-way applied, and the pack is proven red', m1.r.ok && m1.r.problems.length === 0 && m1.r.verdicts.some((v) => v.name === 'probe answers 42' && v.verdict === 'red'), JSON.stringify(m1.r) + m1.lines.join('\n'));
+    check('--amended: the 3-way lay keeps the base\'s change and applies the patch', m1.laidError === null && m1.status.includes(probe), `${m1.laidError} ${m1.status}`);
+    /* The patched line itself changed on the base: a conflict, and nothing is laid. */
+    const m2 = await trial('conflict', body('one', 7), { amended: true });
+    check('--amended: a stub-patch that conflicts with the base is a problem naming the target and the conflict', !m2.r.ok && m2.r.problems.length === 1 && m2.r.problems[0].includes(probe) && /conflict/.test(m2.r.problems[0]), JSON.stringify(m2.r.problems));
+    check('--amended: a conflicting stub-patch lays nothing, the test included', m2.laidError !== null && /conflict/.test(m2.laidError) && m2.status === '', `${m2.laidError} | ${m2.status}`);
+    /* A planned pack stays strict. */
+    const m3 = await trial('planned', moved, {});
+    check('a planned pack (no --amended) with a moved stub-patch context still fails: the patches do not apply', !m3.r.ok && m3.r.problems.length === 1 && m3.r.problems[0].includes('the patches do not apply'), JSON.stringify(m3.r.problems));
+    check('layPack without the option fails strictly on the moved context and lays nothing', m3.laidError !== null && m3.laidError.includes('the patches do not apply') && m3.status === '', `${m3.laidError} | ${m3.status}`);
   }
 
   /* The type check: a failing one stops the run by file, before any test runs, and the worktree is still gone. */

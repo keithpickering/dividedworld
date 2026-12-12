@@ -17,7 +17,7 @@ import type { CardUi } from '../cards/types.ts';
 import { failureKind, NOT_SENT, ReadFailure } from './api.ts';
 import type { Act, Refusal, Slot, Tally } from './api.ts';
 import { TIP_KEYS } from '../tips/keys.ts';
-import { createFake, FAKE_BACKEND_MARKER, START, TEST_CODE, TEST_LINK } from './fake.ts';
+import { createFake, FAKE_BACKEND_MARKER, TRADE_SCAN_MOST, START, TEST_CODE, TEST_LINK } from './fake.ts';
 import { cutLog, LOG_ROWS, micros } from './log-page.ts';
 import { targetOf as targetOf2 } from '../cards/land.ts';
 import { actsFollowed, actsNamed } from '../log/lines.ts';
@@ -1092,7 +1092,7 @@ describe('the account', () => {
   });
   test('preferences have defaults and are set whole or in part', async () => {
     const { fake } = world();
-    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } as const;
+    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } as const;
     expect(await fake.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', ...glass });
     expect(await fake.setPreferences({ motion: 'reduce' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'reduce', ...glass } });
     expect(await fake.setPreferences({ theme: 'Loud!' })).toEqual(refused('a theme is named in lowercase words joined by hyphens'));
@@ -1111,8 +1111,8 @@ describe('the account', () => {
   });
   test('the glass\'s three preferences are set and kept as the server keeps them, and refused in its words', async () => {
     const { fake } = world();
-    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
-    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
+    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
+    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
     /* A fresh read is what the next load sees. */
     expect(await fake.preferences()).toMatchObject({ smoke: 'off', contrast: 'high', textSize: 200 });
     expect(await fake.setPreferences({ smoke: 'thick' as never })).toEqual(refused('the smoke is full, low or off'));
@@ -1139,28 +1139,46 @@ describe('the account', () => {
     expect(must(await fake.setPreferences({ toasts: [] })).toasts).toEqual([]);
     expect(must(await fake.setPreferences({ toasts: null })).toasts).toBeNull();
   });
-  test('a card key may open with a digit, as the catalog and meet_card allow, but not with a hyphen', async () => {
+  test('a cue card key may open with a digit, as the catalog and close_cue allow, but not with a hyphen', async () => {
     const { fake } = world();
-    expect(must(await fake.meetCard('4d-chess')).cardsMet).toContain('4d-chess');
-    expect(await fake.meetCard('-chess')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect(must(await fake.closeCue('4d-chess')).cuesClosed).toContain('4d-chess');
+    expect(must(await fake.followCue('4d-chess')).cuesFollowed).toContain('4d-chess');
+    expect(await fake.closeCue('-chess')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect(await fake.followCue('-chess')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect('meetCard' in fake).toBe(false);
   });
-  test('cards met are added once, refused past 64 or when malformed, and forgotten whole, setPreferences leaving them alone', async () => {
+  test('the cue lists are added once, refused past 64 or when malformed, and forgotten whole, setPreferences leaving them alone', async () => {
     const { fake } = world();
-    expect(must(await fake.meetCard('whoops')).cardsMet).toEqual(['whoops']);
-    expect(must(await fake.meetCard('whoops')).cardsMet).toEqual(['whoops']);
-    expect(must(await fake.meetCard('stick-around')).cardsMet).toEqual(['whoops', 'stick-around']);
-    expect(must(await fake.setPreferences({ smoke: 'low' })).cardsMet).toEqual(['whoops', 'stick-around']);
-    /* A stray cardsMet in a patch is ignored, as the server's set_preferences has no such parameter. */
-    expect(must(await fake.setPreferences({ cardsMet: ['sneaky'] } as never)).cardsMet).toEqual(['whoops', 'stick-around']);
-    expect(await fake.meetCard('Whoops')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
-    for (let i = 2; i < 64; i++) must(await fake.meetCard(`card-${i}`));
-    expect(await fake.meetCard('one-too-many')).toEqual(refused('at most 64 cards are kept as met'));
-    expect(must(await fake.meetCard('whoops')).cardsMet).toHaveLength(64);
+    expect(must(await fake.closeCue('whoops')).cuesClosed).toEqual(['whoops']);
+    expect(must(await fake.closeCue('whoops')).cuesClosed).toEqual(['whoops']);
+    expect(must(await fake.followCue('stick-around')).cuesFollowed).toEqual(['stick-around']);
+    expect(must(await fake.setPreferences({ smoke: 'low' }))).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: ['stick-around'] });
+    /* A stray list in a patch is ignored, as the server's set_preferences has no such parameter. */
+    expect(must(await fake.setPreferences({ cuesClosed: ['sneaky'], cuesFollowed: ['sneaky'] } as never))).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: ['stick-around'] });
+    expect(await fake.closeCue('Whoops')).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    for (let i = 1; i < 64; i++) { must(await fake.closeCue(`card-${i}`)); must(await fake.followCue(`card-${i}`)); }
+    expect(await fake.closeCue('one-too-many')).toEqual(refused('at most 64 cues are kept as closed'));
+    expect(await fake.followCue('one-too-many')).toEqual(refused('at most 64 cues are kept as followed'));
+    expect(must(await fake.closeCue('whoops')).cuesClosed).toHaveLength(64);
     must(await fake.seeTip('grid'));
     must(await fake.skipTips());
-    /* restore_tips forgets every card and tip and turns tips on. */
-    expect(must(await fake.restoreTips())).toMatchObject({ cardsMet: [], tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
-    expect((await fake.preferences()).cardsMet).toEqual([]);
+    /* restore_tips forgets every cue and tip and turns tips on. */
+    expect(must(await fake.restoreTips())).toMatchObject({ cuesClosed: [], cuesFollowed: [], tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
+    expect((await fake.preferences()).cuesClosed).toEqual([]);
+    expect('cardsMet' in await fake.preferences()).toBe(false);
+  });
+  test('a cue key is at most 40 characters, for both calls', async () => {
+    const { fake } = world();
+    must(await fake.closeCue('a'.repeat(40)));
+    must(await fake.followCue('a'.repeat(40)));
+    expect(await fake.closeCue('a'.repeat(41))).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+    expect(await fake.followCue('a'.repeat(41))).toEqual(refused('a card is named in lowercase words joined by hyphens'));
+  });
+  test('at 64 followed, following a held key is still answered and the list stays 64 long', async () => {
+    const { fake } = world();
+    for (let i = 0; i < 64; i++) must(await fake.followCue(`card-${i}`));
+    expect(must(await fake.followCue('card-3')).cuesFollowed).toHaveLength(64);
+    expect(await fake.followCue('one-too-many')).toEqual(refused('at most 64 cues are kept as followed'));
   });
   test('the tips: the welcome is seen once, a tip once, 64 at most, skipping and restoring and replaying undo each other', async () => {
     const { fake } = world();
@@ -1172,16 +1190,16 @@ describe('the account', () => {
     expect(must(await fake.seeTip('grid')).tipsSeen).toEqual(['grid']);
     expect(must(await fake.seeTip('grid')).tipsSeen).toEqual(['grid']);
     for (const k of ['tour-plate', 'tour-orbs', 'tour-hand']) must(await fake.seeTip(k));
-    must(await fake.meetCard('whoops'));
+    must(await fake.closeCue('whoops'));
     expect(must(await fake.setPreferences({ smoke: 'low' })).tipsSeen).toEqual(['grid', 'tour-plate', 'tour-orbs', 'tour-hand']);
     expect(must(await fake.skipTips())).toMatchObject({ tips: 'off', tipsSeen: ['grid', 'tour-plate', 'tour-orbs', 'tour-hand'] });
-    expect(must(await fake.replayTour())).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cardsMet: ['whoops'] });
+    expect(must(await fake.replayTour())).toMatchObject({ tips: 'on', tipsSeen: ['grid'], cuesClosed: ['whoops'] });
     must(await fake.skipTips());
     /* resume_tips turns tips on and forgets nothing. */
     must(await fake.seeTip('ghost'));
-    expect(must(await fake.resumeTips())).toMatchObject({ tips: 'on', tipsSeen: ['grid', 'ghost'], cardsMet: ['whoops'] });
+    expect(must(await fake.resumeTips())).toMatchObject({ tips: 'on', tipsSeen: ['grid', 'ghost'], cuesClosed: ['whoops'] });
     must(await fake.skipTips());
-    expect(must(await fake.restoreTips())).toMatchObject({ welcomedAt: first, tips: 'on', tipsSeen: [], cardsMet: [] });
+    expect(must(await fake.restoreTips())).toMatchObject({ welcomedAt: first, tips: 'on', tipsSeen: [], cuesClosed: [] });
     for (const bad of ['Grid', '', '1up', 'a'.repeat(41), 'bad key']) expect(await fake.seeTip(bad)).toEqual(refused('a tip is named in lowercase words joined by hyphens'));
     for (let i = 0; i < 64; i++) must(await fake.seeTip(`tip-${i}`));
     expect(await fake.seeTip('one-too-many')).toEqual(refused('at most 64 tips are kept as seen'));
@@ -9084,7 +9102,7 @@ describe('a Mod\'s outcome post quotes what it answers', () => {
 });
 
 describe('the jobs', () => {
-  test('a new world has all ten jobs healthy, last good at their latest due time, and it follows the clock', async () => {
+  test('a new world has all eleven jobs healthy, last good at their latest due time, and it follows the clock', async () => {
     const fake = createFake({ instance });
     fake.signInAs(fake.seed.account('jobs-admin', { admin: true }));
     const rows = await fake.jobStatus();
@@ -9209,5 +9227,173 @@ describe('a clear that is final (lasting gags, section 2.4)', () => {
     };
     expect(await afterClear(false)).toBe(true);
     expect(await afterClear(true)).toBe(false);
+  });
+});
+
+describe('the Trading Post in memory: the database\'s refusals in its words', () => {
+  const splat = { key: 'splat', name: 'Splat', alignment: 'salty' as const, rarity: 'common' as const, stack: 9, playPrice: () => 0, canApply: () => ({ ok: true as const, value: undefined }), validateConfig: (c: unknown) => ({ ok: true as const, value: c }) };
+  const dud = { ...splat, key: 'dud', name: 'Dud' };
+  const world = () => {
+    const fake = createFake({ instance: { ...instance, cards: [splat, dud], gear: [{ key: 'stache', name: 'Fake Stache', line: 'x', rarity: 'common' as const }], packs: [{ key: 'starter', contents: ['splat'] }] } });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    fake.seed.cards(ana, { splat: 5 });
+    fake.seed.cards(bo, { dud: 4 });
+    return { fake, ana, bo };
+  };
+  const give = [{ item: 'card' as const, card: 'splat', n: 2 }];
+  const want = [{ exact: { item: 'card' as const, card: 'dud' }, n: 3 }];
+
+  test('a post sets its give side aside, and the list, the log and the refusals say so', async () => {
+    const { fake, ana, bo } = world();
+    fake.signInAs(ana);
+    expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 6 }], want)).toMatchObject({ ok: false, error: 'You hold 5 of "splat"; this gives 6.' });
+    expect(await fake.postOffer([], want)).toMatchObject({ ok: false, error: 'Add at least one thing to give.' });
+    const posted = await fake.postOffer(give, want);
+    expect(posted).toMatchObject({ ok: true });
+    const offer = (posted as { value: { offer: string } }).value.offer;
+    expect((await fake.myCards()).find((c) => c.card === 'splat')?.held).toBe(3);
+    const mine = await fake.tradingPage('mine', null, false, null);
+    expect(mine).toMatchObject({ rows: [{ id: offer, mine: true, give: [{ item: 'card', card: 'splat', n: 2 }] }], next: null, open: 1, openMost: 5 });
+    expect((await fake.log(null)).trades).toMatchObject([{ event: 'posted', offer, gave: [{ item: 'card', card: 'splat', n: 2 }], endsAt: expect.any(String) }]);
+    fake.signInAs(bo);
+    expect((await fake.tradingPage('open', null, false, null)).rows).toMatchObject([{ id: offer, mine: false }]);
+    expect((await fake.tradingPage('mine', null, false, null)).rows).toEqual([]);
+    expect((await fake.log(null)).trades ?? []).toEqual([]);
+  });
+
+  test('a take of one\'s own offer is refused, and a take of one that is taken, withdrawn or never was reads the same', async () => {
+    const { fake, ana, bo } = world();
+    fake.signInAs(ana);
+    const offer = ((await fake.postOffer(give, want)) as { value: { offer: string } }).value.offer;
+    const picks = [[{ item: 'card' as const, card: 'dud', n: 3 }]];
+    expect(await fake.takeOffer(offer, picks)).toMatchObject({ ok: false, error: 'That\'s your own offer.' });
+    fake.signInAs(bo);
+    expect(await fake.withdrawOffer(offer)).toMatchObject({ ok: false, error: 'No such open offer.' });
+    expect(await fake.takeOffer(offer, [[{ item: 'card', card: 'dud', n: 2 }]])).toMatchObject({ ok: false, error: 'Line 1 is filled with 2 copies; it asks for 3.' });
+    expect(await fake.takeOffer(offer, picks)).toMatchObject({ ok: true, value: { offer, got: [{ item: 'card', card: 'splat', n: 2 }] } });
+    expect((await fake.myCards()).map((c) => [c.card, c.held])).toEqual(expect.arrayContaining([['splat', 2], ['dud', 1]]));
+    expect(await fake.takeOffer(offer, picks)).toMatchObject({ ok: false, error: 'This offer is no longer open.' });
+    expect(await fake.takeOffer('00000000-0000-4000-8000-0000000000ff', picks)).toMatchObject({ ok: false, error: 'This offer is no longer open.' });
+    expect((await fake.tradesRecent(null)).rows).toMatchObject([{ id: offer, give: [{ item: 'card', card: 'splat', n: 2 }], got: [{ item: 'card', card: 'dud', n: 3 }] }]);
+    expect(JSON.stringify(await fake.tradesRecent(null))).not.toMatch(/ana|bo\b/);
+    fake.signInAs(ana);
+    expect(await fake.withdrawOffer(offer)).toMatchObject({ ok: false, error: 'No such open offer.' });
+    expect((await fake.log(null)).trades?.map((t) => t.event).sort()).toEqual(['posted', 'taken']);
+  });
+
+  test('a withdrawal and an admin\'s close return the give side; the cap refuses in the database\'s words; an offer past its time is swept', async () => {
+    const { fake, ana } = world();
+    const admin = fake.seed.account('boss', { admin: true });
+    fake.signInAs(ana);
+    const first = ((await fake.postOffer(give, want)) as { value: { offer: string } }).value.offer;
+    expect(await fake.withdrawOffer(first)).toMatchObject({ ok: true, value: { returned: [{ item: 'card', card: 'splat', n: 2 }] } });
+    expect((await fake.myCards()).find((c) => c.card === 'splat')?.held).toBe(5);
+    const second = ((await fake.postOffer(give, want)) as { value: { offer: string } }).value.offer;
+    expect(await fake.closeOfferAsAdmin(second)).toMatchObject({ ok: false });
+    fake.signInAs(admin);
+    expect(await fake.closeOfferAsAdmin(second)).toEqual({ ok: true, value: { offer: second } });
+    expect(await fake.closeOfferAsAdmin(second)).toMatchObject({ ok: false, error: 'No such open offer.' });
+    fake.signInAs(ana);
+    expect((await fake.myCards()).find((c) => c.card === 'splat')?.held).toBe(5);
+    for (let i = 0; i < 5; i++) expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 1 }], want)).toMatchObject({ ok: true });
+    expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 1 }], want)).toMatchObject({ ok: false, error: 'You have 5 open offers; withdraw one or wait for one to end.' });
+  });
+
+  test('an offer that has expired returns its escrow to every read that can see it, and shows its expired row, with no trade call between; an expired offer the sweep has not reached can still be withdrawn', async () => {
+    const lapse = (w: ReturnType<typeof createFake>) => w.clock.advance((instance.settings.trading.offerHours + 1) * 3_600_000);
+    // Each read, on its own world: nothing but time passes between the post and the read.
+    for (const read of ['openPack', 'myCards', 'wardrobe', 'sealedPacks', 'log'] as const) {
+      const w = createFake({ instance: { ...instance, cards: [splat, dud], gear: [{ key: 'stache', name: 'Fake Stache', line: 'x', rarity: 'common' as const }], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
+      const acc = w.seed.account('ana');
+      w.seed.cards(acc, { splat: 5 });
+      w.seed.gear(acc, { stache: 2 });
+      w.signInAs(acc);
+      await w.createCharacter('Ana Face', 'face');
+      const [sealedPack] = await w.sealedPacks();
+      expect(await w.postOffer([{ item: 'card', card: 'splat', n: 2 }, { item: 'gear', gear: 'stache', n: 1 }, { item: 'pack', pack: sealedPack!.pack }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])).toMatchObject({ ok: true });
+      expect((await w.myCards()).find((c) => c.card === 'splat')?.held).toBe(3);
+      lapse(w);
+      if (read === 'openPack') expect(await w.openPack(sealedPack!.pack)).toMatchObject({ ok: true });
+      if (read === 'myCards') expect((await w.myCards()).find((c) => c.card === 'splat')?.held).toBe(5);
+      if (read === 'wardrobe') expect(JSON.stringify(await w.wardrobe())).toContain('"stache"');
+      if (read === 'sealedPacks') expect((await w.sealedPacks()).map((p) => p.pack)).toEqual([sealedPack!.pack]);
+      if (read === 'log') expect((await w.log(null)).trades?.map((t) => t.event)).toEqual(['expired', 'posted']);
+    }
+    // An offer past its time that nothing has swept is still its offerer's to withdraw, as in the database.
+    const world2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [] } });
+    const b = world2.seed.account('bo');
+    world2.seed.cards(b, { splat: 5 });
+    world2.signInAs(b);
+    const o = ((await world2.postOffer([{ item: 'card', card: 'splat', n: 2 }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])) as { value: { offer: string } }).value.offer;
+    lapse(world2);
+    expect(await world2.withdrawOffer(o)).toMatchObject({ ok: true, value: { returned: [{ item: 'card', card: 'splat', n: 2 }] } });
+    expect((await world2.myCards()).find((c) => c.card === 'splat')?.held).toBe(5);
+    expect((await world2.log(null)).trades?.map((t) => t.event)).toEqual(['withdrawn', 'posted']);
+  });
+
+  test('a pack in an open offer, or traded away, is opened in the words of a pack that is not there; an opened one still says it is open', async () => {
+    const f2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
+    const a = f2.seed.account('ana');
+    const b = f2.seed.account('bo');
+    f2.signInAs(a);
+    await f2.createCharacter('Ana Face', 'face');
+    const [pack] = await f2.sealedPacks();
+    const posted = await f2.postOffer([{ item: 'pack', pack: pack!.pack }], [{ exact: { item: 'pack', kind: 'starter' }, n: 1 }]);
+    expect(posted).toMatchObject({ ok: true });
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
+    f2.signInAs(b);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
+    f2.signInAs(a);
+    await f2.withdrawOffer((posted as { value: { offer: string } }).value.offer);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: true });
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'this pack is already open' });
+    f2.signInAs(b);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
+  });
+
+  test('a welcome pack taken by trade reads to its taker as the month it was bought and from a trade, and its opening is no purchase or gift; its buyer\'s gift line stays (0486)', async () => {
+    const f2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
+    const a = f2.seed.account('ana');
+    const b = f2.seed.account('bo');
+    f2.seed.cards(b, { dud: 1 });
+    f2.signInAs(a);
+    await f2.createCharacter('Ana Face', 'face');
+    const [pack] = await f2.sealedPacks();
+    const offer = ((await f2.postOffer([{ item: 'pack', pack: pack!.pack }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])) as { value: { offer: string } }).value.offer;
+    f2.signInAs(b);
+    expect(await f2.takeOffer(offer, [[{ item: 'card', card: 'dud', n: 1 }]])).toMatchObject({ ok: true });
+    const [held] = await f2.sealedPacks();
+    const d = new Date(Date.parse(pack!.at));
+    expect(held).toEqual({ pack: pack!.pack, kind: 'starter', at: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(), traded: true });
+    expect((await f2.log(null)).packs.map((p) => [p.source, p.price, p.at])).toEqual([['traded', 0, held!.at]]);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: true });
+    const log = await f2.log(null);
+    expect(log.cards.filter((c) => c.pack === pack!.pack).map((c) => c.packSource)).toEqual(['traded']);
+    expect(log.packs.map((p) => [p.source, p.contents])).toEqual([['traded', ['splat']]]);
+    f2.signInAs(a);
+    expect((await f2.log(null)).packs.map((p) => [p.source, p.at, p.contents])).toEqual([['welcome', pack!.at, []]]);
+  });
+
+  test('"only ones I can fill" scans a bounded number of candidates: a page can be short, even empty, with next set, and reading on from next finds the rest', async () => {
+    const { fake, ana, bo } = world();
+    const carol = fake.seed.account('carol');
+    fake.seed.cards(carol, { splat: 50 });
+    // Carol's four offers ask a dud, which Bo holds; Ana's newer ones ask a splat, which Bo does not: the scan's bound is spent on the offers he cannot fill before it reaches the ones he can.
+    fake.signInAs(carol);
+    for (let i = 0; i < 4; i++) expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 1 }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])).toMatchObject({ ok: true });
+    fake.signInAs(ana);
+    for (let i = 0; i < 4; i++) expect(await fake.postOffer([{ item: 'card', card: 'splat', n: 1 }], [{ exact: { item: 'card', card: 'splat' }, n: 1 }])).toMatchObject({ ok: true });
+    fake.signInAs(bo);
+    expect((await fake.tradingPage('open', null, false, null)).rows).toHaveLength(8);
+    const first = await fake.tradingPage('open', null, true, null);
+    expect(TRADE_SCAN_MOST).toBeLessThan(8);
+    expect(first.rows.length).toBeLessThan(25);
+    expect(first.next).not.toBeNull();
+    const seen = [...first.rows.map((r) => r.id)];
+    let page = first;
+    for (let pages = 0; page.next !== null && pages < 10; pages++) { page = await fake.tradingPage('open', null, true, page.next); seen.push(...page.rows.map((r) => r.id)); }
+    expect(page.next).toBeNull();
+    expect(new Set(seen).size).toBe(4);
   });
 });

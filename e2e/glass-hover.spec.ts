@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type ElementHandle, type Page } from '@playwright/test';
 import { armCard } from './focus.ts';
 import { OVERLAYS, PAGES, open } from './glass-screens.ts';
 
@@ -38,11 +38,13 @@ for (const s of SCREENS) {
     await open(page, s);
     /* No transition is waited for: a hover is read as it settles. */
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-    const total = await page.locator(CONTROLS).count();
+    /* The controls are taken once, as elements: a locator's nth(i) queries again on every call, so a control that arrives while the loop
+       runs (a card's cue and its Close tip, 1.5s after its Mark is in view) would shift every later index onto its neighbor, and a hover
+       would be read off one element and pointed at another. */
+    const controls = (await page.locator(CONTROLS).elementHandles()) as ElementHandle<Element>[];
     const silent: string[] = [];
     let judged = 0;
-    for (let i = 0; i < total; i++) {
-      const control = page.locator(CONTROLS).nth(i);
+    for (const control of controls) {
       if (!(await control.isVisible())) continue;
       const asked = await control.evaluate((el) => {
         const inGlass = el.closest('.kb-glass, .kb-glass-overlay, .kb-float, .kb-hud, .kb-hand-drawer') !== null;

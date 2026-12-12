@@ -796,3 +796,37 @@ test('travel: a pick held still is corner time from cornerDelayMs until the pick
   run(h, 100);
   assert.equal(h.travel().corner, 0);
 });
+
+test('lifted: false for a bare press, a hover and a pending pick; true once a peek has pull, and a held key\'s peek lifts as it goes', () => {
+  const peek = make([piece()], false);
+  assert.equal(peek.lifted(), false);
+  assert.equal(peek.press('s:0:0', 100, 1), 'peeking');
+  run(peek, 100);
+  assert.equal(peek.lifted(), false, 'pressed, nothing pulled');
+  peek.move(1, 40);
+  assert.equal(peek.lifted(), false, 'a move alone pulls nothing until the frame');
+  run(peek, 32);
+  assert.equal(peek.lifted(), true);
+
+  const pending = make([piece()]);
+  assert.equal(pending.press('s:0:0', 3, 1), 'pending');
+  run(pending, 200);
+  assert.equal(pending.lifted(), false, 'a pick not yet up lifts nothing');
+  pending.move(1, 60);
+  run(pending, 32);
+  assert.equal(pending.lifted(), true, 'moved before the pick was up it is a peek, pulled');
+
+  const key = make([piece()], false);
+  assert.equal(key.keyDown('s:0', 'peek'), true);
+  assert.equal(key.lifted(), false);
+  run(key, 100);
+  assert.equal(key.lifted(), true);
+});
+
+test('lifted: a bare press let go, and its flap laid down again, never says a strip was pulled', () => {
+  const h = make([piece()], false);
+  assert.equal(h.press('s:0:0', 100, 1), 'peeking');
+  run(h, 100);
+  h.release(1);
+  for (let i = 0; i < 80; i++) { run(h, 16); assert.equal(h.lifted(), false); }
+});

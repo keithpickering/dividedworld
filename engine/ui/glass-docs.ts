@@ -8,7 +8,7 @@
  * Nothing here writes: a loader runs on a hover as well as a press, and a hover is not a visit.
  */
 import { createElement, lazy, useState, type ComponentProps, type ComponentType } from 'react';
-import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, UpdatesPage } from './data/api.ts';
+import type { KayfaApi, Act, AlertsPage, ConductLogRow, ContactLink, Estimate, Id, LogPage, MyCharactersPage, MyInvite, QueuePage, ReportsPage, SeasonPage, TradeCursor, TradedOffer, TradeOffer, UpdatesPage } from './data/api.ts';
 import { SIGNED_OUT_DOC, type LoadEnv, type ScreenDoc } from './screen-docs.ts';
 
 /** What a glass loader needs of the app: the api, and whether a player is signed in now. */
@@ -261,5 +261,51 @@ export function loadLog(env: GlassEnv, preload: Preload): Promise<ScreenDoc<LogD
     if (waited === 'late') return { page, estimate: null, ...(conduct ? { conduct } : {}), estimateLater: withActs.then((r) => r?.estimate ?? null) };
     if (waited === null) return { page, estimate: null, ...(conduct ? { conduct } : {}) };
     return { page, estimate: waited.estimate, estimateActs: waited.acts, ...(conduct ? { conduct } : {}) };
+  });
+}
+
+
+/** The Trading Post's tabs: every open offer, the player's own, and what was traded lately. `/trading`'s `?tab=` names one (Open offers unless Mine or Recently traded). */
+export type TradingTab = 'open' | 'mine' | 'recent';
+
+export const tradingTab = (query: Query): TradingTab => (query.get('tab') === 'mine' ? 'mine' : query.get('tab') === 'recent' ? 'recent' : 'open');
+
+/** The address says nothing the document depends on: `?tab=` picks a phone's part or a desktop's focus, and the item filter and "only ones I can fill" are the page's own, read again when they change. */
+export const tradingKey = (_query: Query): string => 'trading';
+
+/** The reader's own open offers, with how many they hold open and the most one account may (null where the instance has no setting). */
+export interface TradingMine {
+  readonly rows: readonly TradeOffer[];
+  readonly open: number;
+  readonly openMost: number | null;
+}
+
+/**
+ * The Trading Post's document: its three parts, read side by side on every load (the Trading Post look design, section 4). `rows` and `next` are the first page of open offers, `mine` the reader's own (with how many
+ * they hold open of the most one account may, which Post an offer reads), and `traded` and `tradedNext` the first page of Recently traded. A part whose read failed is null and the other two stand; the page says
+ * so in that part alone. `tab` is the address at load only (`?tab=mine`, `?tab=recent`, else Open); the page reads `useLocation` for the live one, which picks a phone's part and moves a desktop's focus, and it is no part of the load. No account, taker or pack id is in any of it.
+ */
+export interface TradingDoc {
+  readonly tab: TradingTab;
+  readonly rows: readonly TradeOffer[] | null;
+  readonly next: TradeCursor | null;
+  readonly mine: TradingMine | null;
+  readonly traded: readonly TradedOffer[] | null;
+  readonly tradedNext: TradeCursor | null;
+}
+
+export function loadTrading(env: GlassEnv, query: Query, preload: Preload): Promise<ScreenDoc<TradingDoc>> {
+  const tab = tradingTab(query);
+  return beside(preload, async (): Promise<ScreenDoc<TradingDoc>> => {
+    if (!(await env.signedIn())) return SIGNED_OUT_DOC;
+    const [open, mine, recent] = await Promise.allSettled([env.api.tradingPage('open', null, false, null), env.api.tradingPage('mine', null, false, null), env.api.tradesRecent(null)]);
+    return {
+      tab,
+      rows: open.status === 'fulfilled' ? open.value.rows : null,
+      next: open.status === 'fulfilled' ? open.value.next : null,
+      mine: mine.status === 'fulfilled' ? { rows: mine.value.rows, open: mine.value.open, openMost: mine.value.openMost } : null,
+      traded: recent.status === 'fulfilled' ? recent.value.rows : null,
+      tradedNext: recent.status === 'fulfilled' ? recent.value.next : null,
+    };
   });
 }

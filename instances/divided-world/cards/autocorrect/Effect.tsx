@@ -588,7 +588,7 @@ function Residue({ regions, span, width, host }: ResidueProps) {
 interface Entry { readonly shares: readonly Stretch[]; readonly drops: readonly number[] }
 type Local = Readonly<Record<string, Readonly<Record<string, Entry>>>>;
 
-export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, met, settling, redrawn, children }: EffectProps) {
+export function AutocorrectEffect({ post, plays, states, reader, moment, save, show, followed, settling, redrawn, children }: EffectProps) {
   const { settings, instance } = useKayfa();
   const sound = useSound();
   const soundNow = useRef(sound);
@@ -784,10 +784,15 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     });
   }, [states]);
 
-  /* A moment meets nothing: it sends nothing at all, the reader's own first-time callout included. */
-  const meet = useRef<(() => void) | null>(null);
-  meet.current = moment === null ? met : null;
-  const onMeet = useCallback(() => meet.current?.(), []);
+  /* A strip lifted, by a hand or a key, is the reader following the cue; said once, and never in a moment. */
+  const followedNow = useRef<(() => void) | null>(null);
+  followedNow.current = moment === null ? followed : null;
+  const followedOnce = useRef(false);
+  const follow = useCallback(() => {
+    if (followedOnce.current || !followedNow.current) return;
+    followedOnce.current = true;
+    followedNow.current();
+  }, []);
   const model = useRef({ live, strips, text, author });
   model.current = { live, strips, text, author };
   /* Said again when the same words come up twice: a trailing space every other time makes it new text, as Whoops! does. */
@@ -885,6 +890,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       if (ev.kind === 'torn') void soundNow.current.play('autocorrect.tear', ONCE);
       if (ev.kind === 'covered') say(COVERED);
       else if (ev.kind === 'picked') {
+        follow();
         void soundNow.current.play('autocorrect.pick', ONCE);
         /* The author's own screen only: nothing is sent. A key pick has no hand to feel it, so it is said instead. */
         if (byKey.current) say(PICKED);
@@ -904,7 +910,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
         if (roll) { dropRoll(roll, { reduced: motionReduced(), seed: `${ev.piece}:drop:${ev.x.toFixed(0)}` }); roll.style.visibility = 'hidden'; }
       }
     }
-  }, [say, putLocal, queue, handsNow, focusAfter]);
+  }, [say, putLocal, queue, handsNow, focusAfter, follow]);
   const loop = useRef({ raf: 0, last: 0 });
   const run = useCallback(() => {
     if (loop.current.raf || typeof requestAnimationFrame !== 'function') return;
@@ -917,12 +923,14 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       loop.current.last = t;
       handsNow().tick(dt);
       apply(hs.drain());
+      /* A strip pulled up, by a hand or a held key, is the reader following the cue; a press that has pulled nothing is not. */
+      if (hs.lifted()) follow();
       sing(dt, hs.busy());
       setFrame((n) => n + 1);
       if (hs.busy()) loop.current.raf = requestAnimationFrame(step);
     };
     loop.current.raf = requestAnimationFrame(step);
-  }, [apply, handsNow, sing]);
+  }, [apply, handsNow, sing, follow]);
   useEffect(() => () => { if (loop.current.raf && typeof cancelAnimationFrame === 'function') cancelAnimationFrame(loop.current.raf); loop.current.raf = 0; }, []);
   /* What the hands did just now is drawn, and the loop runs while they still have something to do. */
   const after = useCallback((hs: Hands) => { apply(hs.drain()); setFrame((n) => n + 1); if (hs.busy()) run(); }, [apply, run]);
@@ -932,7 +940,6 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
   const onKey = useCallback((strip: TapeStrip, down: boolean, mode: KeyMode = 'peek', which?: string) => {
     const hs = handsNow();
     if (down) {
-      onMeet();
       const busy = hs.occupied();
       if (hs.keyDown(strip.key, mode)) { pressAt.current = performance.now(); byKey.current = true; heldKey.current = which ?? null; }
       /* A refusal says why, unless the hands are busy with something else; a covered strip's own words, if the hands have them, come after and stand. */
@@ -943,7 +950,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       hs.keyUp();
     }
     after(hs);
-  }, [handsNow, onMeet, after, say]);
+  }, [handsNow, after, say]);
   /* The pointer's place on a piece, in the piece's own pixels: from its untilted box (offsetLeft ignores the tilt), not the rotated rect. */
   const placeOf = (e: PointerEvent<HTMLElement>) => e.clientX - ((e.currentTarget.offsetParent?.getBoundingClientRect().left ?? 0) + e.currentTarget.offsetLeft);
   /* While a hand is held, a pointerup or pointercancel anywhere lets it go: its piece may be gone from the page, and no event would come to it. */
@@ -954,9 +961,10 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
     const hs = handsNow();
     /* A pointer pick is not a key's: a key hold whose strip went without a key-up or a blur must not leave its words and its silence on this one. */
     byKey.current = false;
-    onMeet();
     pressAt.current = performance.now();
     const did = hs.press(id, placeOf(e), e.pointerId ?? 0);
+    /* A press that peels a waiting roll at once has the tape in hand; a peek or a pick lifts nothing until it is pulled (`lifted`, in the frame loop). */
+    if (did === 'peeling') follow();
     if (did === 'pending' || did === 'peeling' || did === 'peeking') {
       /* Only a press that is taken stops the page's own selection and drag: a press that is not leaves the words and links alone. */
       e.preventDefault();
@@ -969,7 +977,7 @@ export function AutocorrectEffect({ post, plays, states, reader, moment, save, s
       onWindow.current = stop;
     }
     after(hs);
-  }, [handsNow, onMeet, after]);
+  }, [handsNow, after, follow]);
   const onMove = useCallback<PieceHandler>((e) => {
     const hs = hands.current;
     if (!hs) return;

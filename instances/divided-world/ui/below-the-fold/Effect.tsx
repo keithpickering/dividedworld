@@ -15,7 +15,7 @@
  * Sounds and the jolt (docs/plans/2026-11-29-below-the-fold-sounds-design.md): an open plays `below-the-fold.open`; a close plays the close take
  * and, when the row moves, jolts the page as that take's slam lands, or plays the slam take and jolts at once where nothing moves. The row's bar is
  * the engine's, so the effect hangs these on a change of `open` it saw happen (never its first value), which every press makes, from the engine's
- * bar or the Lens alike, in a thread, the ORIGIN box and a moment alike, and no mount or unmount does: one sound per press. Nothing here is saved or sent: they are the reader's own page.
+ * bar or the Lens alike, in a thread, the ORIGIN box and a moment alike, and no mount or unmount does: one sound per press. (A mount that finds the fold already open, outside a moment, makes no sound but follows the cue: the reader has the post open.) Nothing here is saved or sent: they are the reader's own page.
  */
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -34,17 +34,26 @@ export function BelowTheFoldEffect({ fold, ...props }: EffectProps) {
   return fold ? <FoldedWords fold={fold} {...props} /> : <>{props.children}</>;
 }
 
-function FoldedWords({ show, met, moment, fold, children }: EffectProps & { readonly fold: NonNullable<EffectProps['fold']> }) {
+function FoldedWords({ show, followed, moment, fold, children }: EffectProps & { readonly fold: NonNullable<EffectProps['fold']> }) {
   const shown = fold.open;
   const press = fold.toggle;
   const sound = useSound();
   const moves = fold.moves;
   /* The sounds and the jolt follow a change of `shown` seen here, never its first value. */
   const seen = useRef(shown);
+  const followed1 = useRef(false);
   const slam = useRef<ReturnType<typeof setTimeout> | null>(null);
+  /* Effects load lazily, so a reader may press the bar (or open it from the Lens) before this mounts. A fold starts shut for the reader and only their press opens it, so
+   * mounting open outside a moment means that press already happened: follow the cue once, with no sound and no jolt (the sounds answer a press seen here; the mount is not one). */
+  useEffect(() => {
+    if (shown && moment === null && !followed1.current) { followed1.current = true; followed(); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- mount only
+  }, []);
   useEffect(() => {
     if (seen.current === shown) return;
     seen.current = shown;
+    /* The bar pressed, from the row's bar or the Lens: a change of `shown` seen here is a press, never a mount. The reader follows the cue once; a moment follows nothing. */
+    if (moment === null && !followed1.current) { followed1.current = true; followed(); }
     if (slam.current !== null) { clearTimeout(slam.current); slam.current = null; }
     if (shown) {
       void sound.play('below-the-fold.open', SOUND_OPTS);
@@ -55,7 +64,7 @@ function FoldedWords({ show, met, moment, fold, children }: EffectProps & { read
       void sound.play('below-the-fold.slam', SOUND_OPTS);
       jolt();
     }
-  }, [shown, moves, sound]);
+  }, [shown, moves, sound, moment, followed]);
   useEffect(() => () => { if (slam.current !== null) clearTimeout(slam.current); }, []);
 
   /* The Lens's tab: what the fold is doing to this reader now, its one control (the bar's own press), and no edge. */
@@ -72,14 +81,6 @@ function FoldedWords({ show, met, moment, fold, children }: EffectProps & { read
     show(view);
   }, [show, shown, press]);
   useEffect(() => () => show(null), [show]);
-
-  /* The reader has met the card when the bar is first drawn (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
 
   /* In the post's row the engine draws the bar; this draws the words alone. */
   return <>{children}</>;

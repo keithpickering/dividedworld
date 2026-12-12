@@ -23,12 +23,14 @@ import { matchWords, playOf as playKindOf, reachesOf } from '../../rules/cards.t
 import { cardNameOf } from '../../rules/card-names.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
-import type { Act, CardEvent, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
+import type { Act, CardEvent, TradeShown, ConductLogRow, LogCosmetic, LogGive, LogPlace, MyBan, SurfaceLogRow, Estimate, EstimateLine, Id, Log, LogLine, LogSettlement, MyCharacter, ScoredAs, Season, TurnAnnounced, WalletEvent } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { officeRole } from '../board/move-words.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { paramsOf } from '../economy.ts';
 import type { InstanceUi } from '../types.ts';
+import type { WantLine } from '../../rules/trades.ts';
+import { alignmentTag, playWord, rarityName } from '../cards/faces.ts';
 import { shareWords, upperFirst } from '../copy-words.ts';
 import { CARD_GONE_WHY } from '../cards/marks.ts';
 import { quotedWords, shortQuote, springConditions, surfaceShare, surfaceWords, whoWords } from '../cards/lens-words.ts';
@@ -60,7 +62,9 @@ export type LineKind = 'estimate' | 'settlement' | 'turn' | 'rank' | 'bought' | 
   /* A surface (docs/plans/2026-11-11-graffiti-design.md, sections 3 and 11): a draw on one, and a wash of one. */
   | 'drew' | 'washed'
   /* The polls plan, Task 8: the player's own ballot (cast, changed or withdrawn) and an admin's close of their poll. */
-  | 'ballot' | 'pollClose' | 'threadMoved';
+  | 'ballot' | 'pollClose' | 'threadMoved'
+  /* The Trading Post design, section 8: the player's own trade events, each a line of the trades source. */
+  | 'trade';
 
 /** One row of the log. */
 export interface LogRow {
@@ -421,8 +425,9 @@ export function logRows(data: LogData, words: Words, cap: number, tab: Id | null
   rows.push(...conductRows(data).filter((r) => inTab(r.characters)));
   rows.push(...surfaceRows(data, words).filter((r) => inTab(r.characters)));
   rows.push(...pollRows(data, words).filter((r) => inTab(r.characters)));
+  rows.push(...tradeRows(data, words));
 
-  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4 };
+  const ORDER: Record<LineKind, number> = { estimate: 0, settlement: 1, turn: 2, rank: 3, bought: 4, pack: 4, played: 4, returned: 4, retired: 4, onMine: 4, saved: 4, written: 4, set: 4, sprung: 4, payout: 4, setEnded: 4, caught: 4, struck: 4, gimmickEnded: 4, ended: 4, infraction: 4, ban: 4, fallTaken: 4, report: 4, appeal: 4, bribe: 4, grouped: 4, grant: 4, crowd: 4, found: 4, gearGranted: 4, trophy: 4, beltLost: 4, beltBack: 4, gift: 4, drew: 4, washed: 4, conduct: 4, ballot: 4, pollClose: 4, threadMoved: 4, trade: 4 };
   rows.sort((a, b) => micros(b.at) - micros(a.at) || ORDER[a.kind] - ORDER[b.kind]);
   return [...estimateRows(data, words, tab), ...rows];
 }
@@ -940,13 +945,15 @@ function cardRows(data: LogData, words: Words): LogRow[] {
   const bossSaid = (repriced: boolean | undefined) => (repriced ? ' The Boss had repriced it.' : '');
   /* A pack is one line: its pulled rows (one per card) with the pack row that holds its kind, its price and the cards in pull order. */
   const packsDone = new Set<Id>();
-  /* A pack the game gave is two lines of its own, not a purchase. The gift is the pack row's, at the day it arrived, sealed. The opening is read from the pulled rows, at their own time: the pack row
+  /* A pack the game gave is two lines of its own, not a purchase. The gift is the pack row's, at the day it arrived, sealed. (A pack received by trade has no line of its own here: the trades source says it came.) The opening is read from the pulled rows, at their own time: the pack row
      is on the page of the gift and the pulled rows on the page of the opening, which may be another. No Aura moves on either. */
   data.log.packs.forEach((p) => {
     if (p.source !== 'welcome') return;
     rows.push({ key: `pack:gift:${p.pack}`, kind: 'pack', at: p.at, what: `Welcome gift: a sealed ${ui.packs[p.kind]?.name ?? 'pack'}`, details: [], aura: 0, wallet: null, characters: [] });
   });
   data.log.cards.forEach((e, i) => {
+    /* A trade's escrow and exchange rows are the trades source's line (`tradeRows`), once. The server leaves them out of this source; a page that carried one would not say it twice. */
+    if (TRADE_KINDS.has(e.kind)) return;
     /* A card an Event found is the Event's line (`cosmeticRows`), once. */
     if (e.kind === 'found') return;
     /* A seed's rows (the card retirement design, section 4): a renamed copy's `renamedIn` is the `renamedOut`'s line's, and a withdrawn copy in a pack is its opening's. */
@@ -1024,8 +1031,14 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const gone = data.log.cards.filter((c) => c.kind === 'withdrawn' && c.pack === e.pack);
       const refunded = gone.reduce((sum, c) => sum + c.price, 0);
       const goneSaid = gone.length === 0 ? '' : ` ${gone.length === 1 ? '1 card in it was' : `${gone.length} cards in it were`} withdrawn and refunded ${orbs(refunded)}.${capSaid(data.log.wallet.find((w) => w.kind === 'withdrawal' && at(w.at) === at(e.at)))}`;
-      if ((bought?.source ?? e.packSource) === 'welcome') {
+      const source = bought?.source ?? e.packSource;
+      if (source === 'welcome') {
         rows.push({ key: `pack:opened:${e.pack}`, kind: 'pack', at: e.at, what: `You opened your ${ui.packs[bought?.kind ?? e.packKind ?? '']?.name ?? 'pack'}`, details: [`${list}.${goneSaid}`], aura: refunded, wallet: null, characters: [] });
+        return;
+      }
+      /* A pack received by trade (0486): the player neither bought it nor was given it, so its opening is the one line, at no cost; the getting is the trades source's line. */
+      if (source === 'traded') {
+        rows.push({ key: `pack:opened:${e.pack}`, kind: 'pack', at: e.at, what: `You opened ${withArticle(ui.packs[bought?.kind ?? e.packKind ?? '']?.name ?? 'pack')} you got in a trade`, details: [`${list}.${goneSaid}`], aura: refunded, wallet: null, characters: [] });
         return;
       }
       const spent = bought ? take((w) => w.kind === 'purchase' && at(w.at) === at(bought.at) && w.change === -bought.price) : undefined;
@@ -1621,6 +1634,78 @@ function estimateRows(data: LogData, words: Words, tab: Id | null): LogRow[] {
       key: `estimate:${i}`, kind: 'estimate' as const, at, what: 'Estimate', details: estimateWords(l, data, words, tab),
       aura: l.amount, wallet: null, characters: [l.character],
     }))];
+}
+
+/** The card ledger's kinds that belong to a trade: the trades source says each, so the card lines do not. */
+const TRADE_KINDS: ReadonlySet<string> = new Set(['escrowed', 'unescrowed', 'traded_out', 'traded_in']);
+
+/** "Nov 2026" from a pack's month, `YYYY-MM` in UTC; the month as it came where it is not one. */
+export const monthWords = (month: string): string => {
+  const m = /^(\d{4})-(\d{2})$/u.exec(month);
+  const name = m === null ? undefined : MONTHS[Number(m[2]) - 1];
+  return m === null || name === undefined ? month : `${name} ${m[1]}`;
+};
+
+/** A list as a sentence says it: "a", "a and b", "a, b and c". */
+const sayList = (xs: readonly string[]): string => (xs.length < 2 ? xs.join('') : `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}`);
+
+/**
+ * What an offer's items are called, from the instance's own names (a card's, a gear's, a pack kind's): `items` says what an offer gives or a taker gave ("12 Whoops! and 2 Starter Pack (Nov 2026)", a pack as
+ * its kind's name and the month it was bought, never its id), and `wanted` says what it asks ("2 Whoops! and any 3 Sweet cards"). The log's lines and the admin page's list say them alike.
+ */
+export function tradeWords({ instance, ui }: Pick<Words, 'instance' | 'ui'>): { readonly items: (xs: readonly TradeShown[] | null) => string; readonly wanted: (xs: readonly WantLine[] | null) => string; readonly group: (l: WantLine) => string | null } {
+  const item = (s: TradeShown): string => {
+    if (s.item === 'pack') return `${s.n > 1 ? `${s.n} ` : ''}${ui.packs[s.kind]?.name ?? 'Sealed pack'} (${monthWords(s.month)})`;
+    const name = (s.item === 'card' ? cardNameOf(instance, s.card) : instance.gear.find((g) => g.key === s.gear)?.name) ?? (s.item === 'card' ? 'a card' : 'a piece of gear');
+    return s.n > 1 ? `${s.n} ${name}` : name;
+  };
+  const kinds = (s: { readonly item: 'card' | 'gear' | 'pack' }, n: number) => (s.item === 'card' ? (n === 1 ? 'card' : 'cards') : s.item === 'gear' ? (n === 1 ? 'piece of gear' : 'pieces of gear') : (n === 1 ? 'pack' : 'packs'));
+  const ask = (l: WantLine): string => {
+    if ('exact' in l) {
+      const e = l.exact;
+      const name = (e.item === 'card' ? cardNameOf(instance, e.card) : e.item === 'gear' ? instance.gear.find((g) => g.key === e.gear)?.name : ui.packs[e.kind]?.name) ?? (e.item === 'card' ? 'a card' : e.item === 'gear' ? 'a piece of gear' : 'a pack');
+      return l.n > 1 ? `${l.n} ${name}` : name;
+    }
+    return `any ${l.n} ${noun(l.group, l.n)}`;
+  };
+  /** A group's noun phrase without its count ("Sweet cards", "Rare pieces of gear"), or null for an exact line. */
+  const group = (l: WantLine): string | null => ('group' in l ? noun(l.group, l.n) : null);
+  function noun(g: Extract<WantLine, { group: unknown }>['group'], n: number): string {
+    const traits = [
+      ...(g.item === 'card' && g.alignment !== undefined ? [alignmentTag(g.alignment)] : []),
+      ...(g.item === 'card' && g.play !== undefined ? [playWord(g.play, ui.copy.cardKinds)] : []),
+      ...(g.item !== 'pack' && g.rarity !== undefined ? [rarityName(g.rarity)] : []),
+      ...(g.item === 'pack' && g.kind !== undefined ? [ui.packs[g.kind]?.name ?? g.kind] : []),
+    ];
+    return [...traits, kinds(g, n)].join(' ');
+  }
+  return { items: (xs) => sayList((xs ?? []).map(item)), wanted: (xs) => sayList((xs ?? []).map(ask)), group };
+}
+
+/**
+ * The Trading Post's lines (the design, section 8), one for each of the player's own trade events (`log_page`'s `trades`, from `my_trade_log_rows`): said plainly and truly, naming the items as `tradeWords` does
+ * and never the other side of a trade. The offer belongs to the account, not to a character, so a line is in every tab and moves no Aura.
+ */
+function tradeRows(data: LogData, words: Words): LogRow[] {
+  const { items, wanted } = tradeWords(words);
+  const rows: LogRow[] = [];
+  for (const t of data.log.trades ?? []) {
+    const line = (what: string, details: string): void => {
+      rows.push({ key: `trade:${t.offer}:${t.event}`, kind: 'trade', at: t.at, what, details: [details], aura: 0, wallet: null, characters: [] });
+    };
+    switch (t.event) {
+      case 'posted': {
+        line('You posted a trade offer', `You posted a trade offer: ${items(t.gave)} set aside, for ${wanted(t.want)}.${t.endsAt === null ? '' : ` It expires ${utcDay(t.endsAt)}.`}`);
+        break;
+      }
+      case 'taken': line('Your trade offer was taken', `Your trade offer was taken: ${items(t.gave)} out; ${items(t.got)} in.`); break;
+      case 'took': line('You took a trade offer', `You took a trade offer: ${items(t.gave)} out; ${items(t.got)} in.`); break;
+      case 'withdrawn': line('You withdrew a trade offer', `You withdrew a trade offer: ${items(t.got)} back in your hand.`); break;
+      case 'expired': line('Your trade offer expired', `Your trade offer expired: ${items(t.got)} back in your hand.`); break;
+      case 'closed': line('An admin closed your trade offer', `An admin closed your trade offer: ${items(t.got)} back in your hand.`); break;
+    }
+  }
+  return rows;
 }
 
 /**

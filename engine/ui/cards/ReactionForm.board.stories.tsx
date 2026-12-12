@@ -53,7 +53,7 @@ function Scene() {
   useEffect(() => {
     if (thread === null || account === null) return;
     void storyWork((async () => {
-      await Promise.all(instance.cards.map((c) => api.meetCard(c.key)));
+      await Promise.all(instance.cards.map((c) => api.closeCue(c.key)));
       (api as Fake).seed.cards(account, { [key]: 1 });
       await player.refresh();
       setReady(true);

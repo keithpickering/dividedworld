@@ -1,7 +1,6 @@
 /**
- * The two tips in play and the first card's line (docs/plans/2026-11-02-onboarding-plan.md, Task 6): the grid tip over the open reaction
- * picker with the grid in the cut-out, the first time only; the ghost tip the first time the orbs show an estimate; the first card
- * callout carrying the `first-card` line, the second not; and none of them with the tips off.
+ * The two tips in play (docs/plans/2026-11-02-onboarding-plan.md, Task 6): the grid tip over the open reaction
+ * picker with the grid in the cut-out, the first time only; the ghost tip the first time the orbs show an estimate; and neither with the tips off.
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -146,64 +145,5 @@ describe('the ghost tip', () => {
     show(off);
     await settle();
     expect(tipDialog('ghost')).toBeNull();
-  });
-});
-
-const KEYS = ['k1', 'k2'] as const;
-const instance = { ...testInstance, cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })) };
-const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-const cardUi = (key: string): CardUi => ({ key, describe: () => 'Does a thing.', summary: 'Does a thing.', art, hint: `Hint of ${key}.` });
-const FIRST = 'The line of first-card.';
-
-describe('the first card\'s line', () => {
-  function cards() {
-    const fake = buildWorld(undefined, instance);
-    const me = fake.seed.account('me');
-    const other = fake.seed.account('other');
-    const spritey = fake.seed.character(other, 'Spritey', 'face');
-    const { thread: id } = fake.seed.thread('general', spritey, 'A thread', 'post 1');
-    const second = fake.seed.post(id, spritey, 'post 2');
-    fake.signInAs(me);
-    const third = fake.seed.post(id, spritey, 'post 3');
-    fake.clock.advance(60_000);
-    fake.seed.card(spritey, second, 'k1', { message: '' });
-    fake.clock.advance(60_000);
-    fake.seed.card(spritey, third, 'k2', { message: '' });
-    return { fake, id };
-  }
-  const page = (w: ReturnType<typeof cards>) => renderIn(w.fake, <TipsProvider><LoadedThread thread={w.id} /></TipsProvider>, { path: `/t/${w.id}`, instance, cards: KEYS.map(cardUi) });
-
-  test('the first callout a player sees carries it and marks it seen; the second does not', async () => {
-    const w = cards();
-    page(w);
-    await screen.findByRole('article', { name: /^Post 3 /u });
-    const note = await screen.findByRole('note');
-    expect(note).toHaveTextContent('Hint of k1.');
-    expect(note).toHaveTextContent(FIRST);
-    await waitFor(async () => expect((await w.fake.preferences()).tipsSeen).toEqual(['first-card']));
-    await userEvent.click(within(note).getByRole('button', { name: 'Got it' }));
-    const next = await screen.findByRole('note', {}, { timeout: 2000 });
-    expect(next).toHaveTextContent('Hint of k2.');
-    expect(next).not.toHaveTextContent(FIRST);
-  });
-
-  test('is not added with the tips off, where no callout shows at all', async () => {
-    const w = cards();
-    await w.fake.skipTips();
-    page(w);
-    await screen.findAllByRole('button', { name: /^Card 1, 1 play/u });
-    await settle();
-    expect(screen.queryByRole('note')).toBeNull();
-    expect((await w.fake.preferences()).tipsSeen).toEqual([]);
-  });
-
-  test('is not added once seen on the account', async () => {
-    const w = cards();
-    await w.fake.seeTip('first-card');
-    page(w);
-    await screen.findByRole('article', { name: /^Post 3 /u });
-    const note = await screen.findByRole('note');
-    expect(note).toHaveTextContent('Hint of k1.');
-    expect(note).not.toHaveTextContent(FIRST);
   });
 });

@@ -78,7 +78,7 @@
  *
  * In a play's moment (`moment`, docs/plans/2026-11-16-playable-moments-design.md) the effect is the live one in every way but the clock of the smoke: the
  * standing play is the one up at `moment.at` and its strength is the strength then, fixed, so the fog does not thin as the page's time passes. The reader's
- * own pointer, hold, wave and the rest are as live (the engine gives a moment's reader no save, release or give, and a `met` that does nothing). The
+ * own pointer, hold, wave and the rest are as live (the engine gives a moment's reader no save, release or give, and a `followed` that does nothing). The
  * reader's clearings and the held sweep run on the page's clock, `api.now()`, never the page's own `Date`; the painter's own cost is a duration on the
  * page's timer (`performance.now`), compared with no time the data holds.
  */
@@ -465,7 +465,7 @@ function Aired({ show, children }: Pick<EffectProps, 'show' | 'children'>) {
  */
 interface Painter { field: FogField | null; level: number; steppedAt: number; stamp: number | null; seen: Set<number>; live: { readonly top: number; readonly bottom: number } | 'all' | null; paintedIn: number }
 
-function Smoke({ place, play, states, reader, moment, save, show, obscure, settling, met, covered, children }: EffectProps & { readonly play: CardPlay }) {
+function Smoke({ place, play, states, reader, moment, save, show, obscure, settling, followed, covered, children }: EffectProps & { readonly play: CardPlay }) {
   const { api, settings, instance } = useKayfa();
   const reduced = useMotionReduced();
   const forced = useForcedColors();
@@ -486,7 +486,7 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
   const [frame, setFrame] = useState<Frame>(NO_FRAME);
   /* The content area's element as the last measure found it (the post body, the ORIGIN box's area, or the host where there is none): the observers and listeners are bound to it, and move when it is replaced. */
   const [areaEl, setAreaEl] = useState<HTMLElement | null>(null);
-  /* Whether the post's content area is on screen, as the observer last said: `met` waits for the first sight, the forced-colors mask's timer runs only while it is in view, and a post that leaves the view is given its rungs back. */
+  /* Whether the post's content area is on screen, as the observer last said: the forced-colors mask's timer runs only while it is in view, and a post that leaves the view is given its rungs back. */
   const [areaSeen, setInView] = useState(false);
   /* A post under a curtain is out of view whatever the observer says: nothing is met, rested or animated until it opens, and then the post is seen as if it had just scrolled in. */
   const inView = areaSeen && !covered;
@@ -885,27 +885,28 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
     wasInView.current = inView;
   }, [inView, setLevel]);
 
-  /* ---- in view, and met ---- */
+  /* ---- in view ---- */
   useEffect(() => {
     if (!areaEl) return;
     /* The row (the content area where there is no row) is what the smoke covers, so it is what is watched, with a margin above and below. */
     return watchInView(areaEl, setInView, { rootMargin: '200px 0px' });
   }, [areaEl]);
   useEffect(() => { refresh(); }, [inView, fixedAt, refresh]);
-  /* Met waits for the first sight of the post: the layer holds tiles near the window and says nothing of them, so the observer on the area is asked for this alone. */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || !inView || met1.current) return;
-    met1.current = true;
-    met();
-  }, [moment, inView, met]);
-
+  /* The smoke parting is the reader following the cue: a pointer swept across it (its trail has more than the point it came in at) or the sweep held. Said once, and never in a moment. */
+  const followed1 = useRef(false);
+  const followedNow = useRef(followed);
+  followedNow.current = followed;
+  const follow = useCallback(() => {
+    if (followed1.current || moment !== null) return;
+    followed1.current = true;
+    followedNow.current();
+  }, [moment]);
   /* ---- the pointer: on the row (the content area where there is none), passive, never prevented, never captured (pointer.ts) ---- */
   usePointerClearings(areaEl, {
     model,
     now: () => api.now(),
     radius: () => holeRadius(latest.current.frame.w),
-    changed,
+    changed: (y) => { changed(y); if (model.current.trail.length >= 2) follow(); },
     /* Whatever the engine lifts over the ink inside this area (the reactions row, the ORIGIN box's History) is a way through of its own and not the words: a press on one clears nothing.
        The area is found again here, since a lifted thing that holds it (the ORIGIN box, lifted whole over the opening post's smoke) is no part of it. A thing lifted inside the words is not lifted while they are
        smoked (a fold's bar under smoke, hot-box.css): it is under the smoke like the words, and a press on it clears as a press on them does. */
@@ -1015,11 +1016,12 @@ function Smoke({ place, play, states, reader, moment, save, show, obscure, settl
       x0: box.x, y0: box.y, width: box.w, height: box.h, per: (w / SWEEP_PX_S) * 1000, releasedAt: null,
       row: grid !== null, words: { x: wx, y: wy, w: ww, h: wh }, rest: [], restAt: null,
     };
+    follow();
     reach(m.sweep, 0, 0);
     m.said = 0;
     setSpoken('');
     refresh();
-  }, [api, refresh, reach]);
+  }, [api, refresh, reach, follow]);
 
   /**
    * Catches a held sweep up to `t`: the lines it finished are read out, and one that reached the end makes the post waved from the moment its last line finished. The words of each line it has reached

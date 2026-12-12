@@ -61,9 +61,9 @@ begin
   if (said ->> 'alerts_seen_at')::timestamptz is distinct from now() or (said ->> 'settlement_seen')::timestamptz is distinct from t0 + interval '2 hours' then
     raise exception 'set_preferences answered without the marks: %', said;
   end if;
-  said := meet_card('whoops');
+  said := close_cue('whoops');
   if (said ->> 'alerts_seen_at')::timestamptz is distinct from now() or (said ->> 'settlement_seen')::timestamptz is distinct from t0 + interval '2 hours' then
-    raise exception 'meet_card answered without the marks: %', said;
+    raise exception 'close_cue answered without the marks: %', said;
   end if;
   said := restore_tips();
   if (said ->> 'alerts_seen_at')::timestamptz is distinct from now() or (said ->> 'settlement_seen')::timestamptz is distinct from t0 + interval '2 hours' then

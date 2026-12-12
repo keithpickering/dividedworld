@@ -38,6 +38,7 @@ export function mergeLogs(newer: Log, older: Log): Log {
     reports: [...newer.reports, ...older.reports],
     appeals: [...newer.appeals, ...older.appeals],
     cosmetics: [...newer.cosmetics, ...older.cosmetics],
+    ...(newer.trades === undefined && older.trades === undefined ? {} : { trades: [...(newer.trades ?? []), ...(older.trades ?? [])] }),
     ...(newer.gives === undefined && older.gives === undefined ? {} : { gives: [...(newer.gives ?? []), ...(older.gives ?? [])] }),
     falls: [...newer.falls, ...older.falls],
     before: older.before,

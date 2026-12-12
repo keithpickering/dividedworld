@@ -15,7 +15,7 @@
  * so its line wraps once more and the Boss's item under it stands a further 32px lower (47px in all).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '04-season-news',
@@ -23,15 +23,15 @@ const manifest: BoardManifest = {
   build: { story: 'boards-04-season-news--news' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    /* The Back control is 12.3px wider than the board's: the label tracking (0.09em, 1.9px, where the board's 1.5px) and the spacing scale (its key cap's 8px padding and 12px margin, where the board's are 6 and 10) - docs/plans/2026-12-03-glass-language-design.md section 10. */
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', buildShift: { width: 12.3 } },
+    /* Back is the board theme's Chrome button inside the bar's target (docs/plans/2026-12-12-themed-back-design.md): its place and height are the board's, its width is its words' in the theme's lettering, so it is held by place and height, as the later boards hold it. */
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the backfill boards (docs/plans/2026-11-05-backfill-boards-design.md section 8; docs/plans/2026-11-05-backfill-boards-plan.md Task 5): a bar
      * of more than five tabs steps its tabs down to 13px padding, as the backfill boards draw a player's eight (docs/research/2026-11-05-backfill/gen.mjs), so
      * these tabs are narrower and later than this board draws them: compared by their y and height and their type, not their x and width. Back is held in full.
      */
     { id: 'menu-alerts', role: 'link', name: 'Alerts', within: 'menu', box: 'height' },
-    { id: 'menu-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
     { id: 'menu-characters', role: 'link', name: 'My characters', within: 'menu', box: 'height' },
     { id: 'menu-season', role: 'link', name: 'Season', within: 'menu', box: 'height' },
     { id: 'menu-log', role: 'link', name: 'My log', within: 'menu', box: 'height' },

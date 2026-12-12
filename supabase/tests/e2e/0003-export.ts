@@ -23,7 +23,7 @@ const { MIGRATION_DATA } = (await import(files)) as { MIGRATION_DATA: readonly s
 const root = path.resolve(import.meta.dirname, '../../..');
 
 /** The tables that hold a row in the fixture, before the round trip and again after the import (an empty table would round-trip as well, and prove nothing). */
-const HELD = ['staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'play_post', 'post_kinds', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days'];
+const HELD = ['staff_offices', 'staff_notes', 'pool_spends', 'pool_run_claims', 'pool_round_claims', 'pool_round_days', 'pool_kept_picks', 'staff_sessions', 'pool_turns', 'pool_answered', 'staff_requests', 'staff_request_rulings', 'staff_requests_open', 'lines_owed', 'lines_owed_open', 'lines_paid', 'pool_attempts', 'pool_attempt_replies', 'staff_points', 'season_handovers', 'handover_facts', 'handover_dismissals', 'staff_call_records', 'patrols', 'report_refunds', 'appeal_refunds', 'tails', 'tail_visits', 'staff_quiz_questions', 'visit_concessions', 'visit_concession_posts', 'outcome_posts', 'concessions_owed', 'concessions_owed_open', 'bans_owed', 'bans_owed_open', 'season_results', 'apologies', 'card_texts', 'card_writes', 'card_write_refunds', 'scored_as', 'crowd_paid', 'paid_votes', 'tallied_lines', 'play_reach', 'play_post', 'post_kinds', 'post_veils', 'post_veil_cards', 'post_veil_cover', 'post_reaction_kinds', 'ledger', 'move_dependencies', 'condition_kinds', 'persona_arcs', 'arc_beat_events', 'arc_announcements', 'staff_pin_events', 'handoffs', 'surfaces', 'surface_marks', 'surface_cuts', 'face_down_draws', 'post_under', 'warn_reliefs', 'ban_lifts', 'packs', 'pack_openings', 'roster_entries', 'roster_seen', 'roster_pending', 'staff_days', 'trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open'];
 
 /** The polls the fixture wrote, as poll_counts reads them ("question:counts:voters:closed"), and the ballots each player reads in my_ballots ("question:character:picks", oldest first). */
 const POLL_COUNTS = 'Exported closed poll?:{0,1,1}:1:true,Exported replaced poll?:{0,0}:0:false,Exported secret poll?:{1,1}:2:false';
@@ -105,6 +105,7 @@ test('an instance exported and imported into a fresh database is the same instan
       p uuid := tests.post(a, t, 'Carried across, with a backslash \\ and a tab' || chr(9) || 'and a line' || chr(10) || 'break.');
       play uuid; move_post uuid; pass_post uuid; cond_post uuid; spr_post uuid; take_post uuid; timed_post uuid; timed_set uuid;
       moved uuid; ended uuid; kept uuid; gen uuid := (select id from boards order by created_at, slug limit 1);
+      open_offer uuid; taken_offer uuid; expired_offer uuid; pk_ann uuid; pk_bob uuid; made jsonb;
     begin
       perform tests.post(b, t, 'A reply, counted on the thread and on its author');
       insert into reactions (act, reactor_account, reactor_character, kind, slot) values (p, bob, b, 'fire', 1);
@@ -375,7 +376,7 @@ test('an instance exported and imported into a fresh database is the same instan
       insert into presence_hidden (character) values (a);
       perform count_thread_views();
       -- Tilt turned on (0093), motion snappy (0112) and a mode chosen beside a theme (0115), so values other than the columns' defaults must survive the round trip.
-      insert into account_preferences (account, theme, postbit, motion, smoke, contrast, text_size, tilt, effects, game_sound, interface_volume, mode, cards_met, alerts_seen_at, settlement_seen, toasts, welcomed_at, tips, tips_seen) values (ann, 'dusk', 'stacked', 'snappy', 'low', 'high', 150, 'on', 'bright', 'on', 35, 'light', '{whoops,stick-around}', now() - interval '1 hour', now() - interval '2 hours', '{quote,hint}', now() - interval '3 hours', 'off', '{tour-plate,grid}');
+      insert into account_preferences (account, theme, postbit, motion, smoke, contrast, text_size, tilt, effects, game_sound, interface_volume, mode, cues_closed, cues_followed, alerts_seen_at, settlement_seen, toasts, welcomed_at, tips, tips_seen) values (ann, 'dusk', 'stacked', 'snappy', 'low', 'high', 150, 'on', 'bright', 'on', 35, 'light', '{whoops}', '{stick-around}', now() - interval '1 hour', now() - interval '2 hours', '{quote,hint}', now() - interval '3 hours', 'off', '{tour-plate,grid}');
       -- A custom pronoun set (0124), not the column's default, so the round trip has to carry it.
       insert into character_profiles (character, title, signature, avatar_square, avatar_portrait, square_frame, portrait_frame, pronouns)
       values (a, 'Exported', '[b]sig[/b]', 'exp-sq.webp', 'exp-pt.webp', '{"x": 0, "y": 0, "w": 1, "h": 0.5}', '{"x": 0, "y": 0, "w": 0.5, "h": 1}',
@@ -705,6 +706,23 @@ test('an instance exported and imported into a fresh database is the same instan
       -- One more ban, laid last so that no play after it meets the ban: its entry is still owed, so the open set holds it (0451).
       perform infract(a, 'severe', tests.post(a, t, 'A post that fills the bar, its entry still owed.'), 'exp-bot');
       perform infract(a, 'severe', tests.post(a, t, 'A second post that fills the bar.'), 'exp-bot');
+      -- The Trading Post (0483, 0484): an open offer (a card given, a group asked for); a taken one (a card and a sealed pack given, a card and a pack taken, so a pack moves each way, and
+      -- the escrow and the picks are written); and an expired one, which the sweep ends. post_offer and take_offer write the first two. An offer cannot be posted already past its end (its
+      -- ends_at is posted_at plus offerHours), so the expired one is written as 0484's test writes it, and expire_trade_offers is what ends it.
+      insert into card_ledger (account, card, kind, price) values (ann, 'splat', 'bought', 0), (bob, 'splat', 'bought', 0), (bob, 'sweetie', 'bought', 0);
+      insert into packs (account, pack, price, contents, source) values (ann, 'exppack', 5, array['exppull', 'exppull'], 'bought') returning id into pk_ann;
+      insert into packs (account, pack, price, contents, source) values (bob, 'exppack', 5, array['exppull', 'exppull'], 'bought') returning id into pk_bob;
+      made := post_offer(ann, '[{"item": "card", "card": "splat", "n": 1}]', '[{"group": {"item": "card", "alignment": "sweet"}, "n": 1}]');
+      open_offer := (made ->> 'offer')::uuid;
+      made := post_offer(ann, format('[{"item": "card", "card": "splat", "n": 1}, {"item": "pack", "pack": "%s"}]', pk_ann)::jsonb,
+        '[{"exact": {"item": "card", "card": "sweetie"}, "n": 1}, {"exact": {"item": "pack", "kind": "exppack"}, "n": 1}]');
+      taken_offer := (made ->> 'offer')::uuid;
+      perform take_offer(bob, taken_offer, format('[[{"item": "card", "card": "sweetie", "n": 1}], [{"item": "pack", "pack": "%s", "n": 1}]]', pk_bob)::jsonb);
+      insert into trade_offers (account, posted_at, ends_at) values (bob, now() - interval '8 days', now() - interval '1 day') returning id into expired_offer;
+      insert into trade_lines (offer, side, n, count, card) values (expired_offer, 'give', 1, 1, 'splat'), (expired_offer, 'want', 1, 1, 'sweetie');
+      insert into card_ledger (account, card, kind, price, offer) values (bob, 'splat', 'escrowed', 0, expired_offer);
+      insert into trade_open (offer, account, ends_at) select id, account, ends_at from trade_offers where id = expired_offer;
+      perform expire_trade_offers();
     end $$;
     -- Each leaving is its own transaction, as the seed makes it: the deferred trigger card_ledger_gone_card refuses a copy of a card in the transaction that inserted it, so the
     -- copies above (bought before the card left) must commit first. The renamed card's new key and the withdrawal's refund are written by card_leaves.
@@ -1166,7 +1184,7 @@ test('an instance exported and imported into a fresh database is the same instan
 
     // The jobs that run the instance are there, each scheduled from the imported settings: the
     // settlement's, the view count's, the Boss's meeting and the pool's chatter.
-    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-view-counts,kayfabb-write');
+    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
 
     // And a second import onto what is no longer a fresh instance is refused, naming why.
     const twice = await run('import-instance.mjs', ['--from', dir, '--to', fresh.toString(), '--storage', newStore.url]);

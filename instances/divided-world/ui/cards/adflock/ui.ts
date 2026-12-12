@@ -24,6 +24,6 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: adflockCanvas, mark: adflockMark, credit: adflockArt.credit, tagline: 'Let the pop-ups loose.' },
   summary: 'Covers a post with pop-up ads. A reader drags them aside or closes them.',
   status: 'Pop-up ads on this post',
-  hint: 'Pop-up ads cover this post. Drag them aside by their title bars, or close them.',
+  cue: { words: 'Close the ads!', gesture: 'tap' },
   describe: describeWords,
 };

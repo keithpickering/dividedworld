@@ -26,7 +26,7 @@ const looks = (): Record<string, unknown> => ({
   face: { description: () => 'The crowd favorite. Earns from cheers.', hurtsBy: () => 'Hurt by boos.' },
   heel: { description: () => 'Earns heat.', hurtsBy: () => 'Hurt by the polite shrug.' },
 });
-const copy = { siteName: 'S', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', stickyPrefix: 'Sticky:', adminStaffPins: 'Pinned staff threads', adminUnpin: 'Unpin', adminUnpinRefused: 'That thread has no live pin.', shopName: 'Shop', reducedMotionCard: 'x' };
+const copy = { siteName: 'S', siteTagline: 't', roleWord: 'The Boss', staffWord: 'The staff', gameWord: 'the game', staffBoardTag: 'Staff post here; you react and spin', stickyPrefix: 'Sticky:', adminStaffPins: 'Pinned staff threads', adminUnpin: 'Unpin', adminUnpinRefused: 'That thread has no live pin.', shopName: 'Shop', marketName: 'Market', tradingPostName: 'Trading Post', reducedMotionCard: 'x' };
 const goodConduct = (): InstanceUi['conduct'] => ({ version: 1, sections: [{ key: 'person', title: 'T.', text: 'Words.' }, { key: 'hate', title: 'U.', text: 'More words.' }] });
 const goodLicensing = (): InstanceUi['licensing'] => ({ source: 'https://example.com/source', terms: 'Terms.', credits: [] });
 const ui = (onboarding: unknown, frontDoor: unknown = goodDoor(), marquees?: unknown, badges?: unknown) => ({
@@ -41,6 +41,20 @@ const door = (change: (d: { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] }
 };
 
 describe('instanceUiProblems', () => {
+  test('refuses a card\'s cue with no words, over six words, or a gesture the engine does not draw, each naming the card', () => {
+    const withCue = (cue: unknown) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post', cue }] as unknown as readonly CardUi[] }, rules);
+    assert.deepEqual(withCue(undefined), []);
+    assert.deepEqual(withCue({ words: 'Scrub the goop!', gesture: 'scrub' }), []);
+    for (const words of ['', '   ', undefined]) assert.deepEqual(withCue({ words, gesture: 'scrub' }), ['the card "whoops" has a cue with no words']);
+    assert.deepEqual(withCue({ words: 'one two three four five six', gesture: 'tap' }), []);
+    assert.deepEqual(withCue({ words: 'one two three four five six seven', gesture: 'tap' }), ['the card "whoops"\'s cue is 7 words, over the 6 a cue holds']);
+    assert.deepEqual(withCue({ words: ' one  two   three ', gesture: 'tap' }), []);
+    assert.deepEqual(withCue({ words: 'Wiggle!', gesture: 'wiggle' }), ['the card "whoops"\'s cue names the gesture "wiggle", which the engine does not draw']);
+    assert.deepEqual(withCue({ words: 'Wiggle!' }), ['the card "whoops"\'s cue names the gesture "undefined", which the engine does not draw']);
+  });
+  test('the first-card tip is not one the engine has: an onboarding with it is refused', () => {
+    assert.deepEqual(instanceUiProblems(ui({ ...good, tips: { ...tips(), 'first-card': { title: 'T', line: 'L' } } }), rules), ['the onboarding has a tip "first-card", which is not one of the engine\'s tips']);
+  });
   test('reports a licensing source that is blank or not https, and blank terms (AGPL section 13 needs a real source)', () => {
     const withLicensing = (licensing: unknown) => instanceUiProblems({ ...ui(good), licensing: licensing as InstanceUi['licensing'] }, rules);
     assert.deepEqual(withLicensing(goodLicensing()), []);
@@ -322,6 +336,32 @@ describe('instanceUiProblems', () => {
   });
   test('refuses a marquee over 20 characters, naming it', () => {
     assert.deepEqual(instanceUiProblems(ui(good, goodDoor(), ['X'.repeat(21)]), rules), [`the marquee "${'X'.repeat(21)}" is 21 characters, over the 20 the sign holds`]);
+  });
+  test('refuses a Trading Post name that is empty after trimming, absent or over 20 characters', () => {
+    for (const bad of [' ', undefined]) {
+      const poisoned = ui(good);
+      (poisoned.copy as Record<string, unknown>)['tradingPostName'] = bad;
+      assert.deepEqual(instanceUiProblems(poisoned, rules), ['the copy has no tradingPostName']);
+    }
+    const long = ui(good);
+    (long.copy as Record<string, unknown>)['tradingPostName'] = 'X'.repeat(21);
+    assert.deepEqual(instanceUiProblems(long, rules), [`the tradingPostName "${'X'.repeat(21)}" is 21 characters, over the 20 its menu tab holds`]);
+    const edge = ui(good);
+    (edge.copy as Record<string, unknown>)['tradingPostName'] = 'X'.repeat(20);
+    assert.deepEqual(instanceUiProblems(edge, rules), []);
+  });
+  test('refuses a Market name that is empty after trimming, absent or over 20 characters', () => {
+    for (const bad of [' ', undefined]) {
+      const poisoned = ui(good);
+      (poisoned.copy as Record<string, unknown>)['marketName'] = bad;
+      assert.deepEqual(instanceUiProblems(poisoned, rules), ['the copy has no marketName']);
+    }
+    const long = ui(good);
+    (long.copy as Record<string, unknown>)['marketName'] = 'X'.repeat(21);
+    assert.deepEqual(instanceUiProblems(long, rules), [`the marketName "${'X'.repeat(21)}" is 21 characters, over the 20 its menu tab holds`]);
+    const edge = ui(good);
+    (edge.copy as Record<string, unknown>)['marketName'] = 'X'.repeat(20);
+    assert.deepEqual(instanceUiProblems(edge, rules), []);
   });
   test('refuses a copy that names no one who speaks for the board', () => {
     for (const key of ['roleWord', 'staffWord', 'gameWord', 'staffBoardTag', 'stickyPrefix', 'adminStaffPins', 'adminUnpin', 'adminUnpinRefused']) {
