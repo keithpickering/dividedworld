@@ -999,8 +999,11 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   test('no sheet, instance file or glass key reads or sets a token that left (the flat controls plan, Task 5)', () => {
     const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
     const left = /--kb-glass-(?:lit-(?:salty-|ready-)?lo|bloom-salty)\b/u;
-    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|json|tsx?)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) ? [path.join(d, e.name)] : []));
-    const readers = ['engine', 'instances', 'web/src'].flatMap((d) => walk(path.join(root, d))).filter((f) => left.test(fs.readFileSync(f, 'utf8')));
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|json|tsx?|mjs)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) && !/^test-/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const seen = ['engine', 'instances', 'web/src', 'e2e', 'tools'].flatMap((d) => walk(path.join(root, d)));
+    /* The walk reaches the files a token would be read or set in, so the test cannot pass on an empty list. */
+    expect(seen.map((f) => path.relative(root, f))).toEqual(expect.arrayContaining(['engine/ui/glass/tokens.css', 'instances/divided-world/ui/glass.json', 'e2e/glass-rest.ts', 'tools/check-glass-contrast.mjs']));
+    const readers = seen.filter((f) => left.test(fs.readFileSync(f, 'utf8')));
     expect(readers.map((f) => path.relative(root, f))).toEqual([]);
   });
   test('the surfaces the glass names are the surfaces the engine lists', () => {
