@@ -81,6 +81,8 @@ describe('the Facing row', () => {
     expect(screen.getByText('Facing: Front')).toBeInTheDocument();
     /* Each option's words are its name only: the one visible line of words is the one under the tiles. */
     for (const o of options) expect(o.closest('label')!.querySelector('span:not([aria-hidden]):not(.kb-visually-hidden)')).toBeNull();
+    /* The shape the lit part lights under the keys (parts.css, #1636): a lit label whose own child is the hidden radio. */
+    for (const o of options) { expect(o.parentElement).toBe(o.closest('label')); expect(o.closest('label')).toHaveClass('kb-glass-lit'); }
     expect(options.map((o) => (o as HTMLInputElement).checked)).toEqual([false, false, true, false, false]);
     expect(screen.getByRole('radio', { name: 'Front' })).toBeChecked();
     expect(document.querySelectorAll('.kb-wardrobe-facing img[alt=""]')).toHaveLength(5);

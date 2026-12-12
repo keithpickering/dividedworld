@@ -552,6 +552,18 @@ describe('a control at rest and lit', () => {
   });
 
   /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
+  /* #1636: a label that wraps its hidden radio and wears `.kb-glass-lit` is lit by the keys through every rule a Choice's face is, in each key the lit state is drawn in. */
+  test('every rule that lights a Choice\'s face under the keys lights a lit label that wraps its radio, in the same lists', () => {
+    const raw = sheet('parts.css');
+    const lists = [...raw.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.replace(/\s+/g, ' ').trim()).filter((l) => l.includes('.kb-glass-choice input:focus-visible + .kb-glass-lit'));
+    expect(lists.length, 'the lit state has rules for a Choice\'s face').toBeGreaterThanOrEqual(7);
+    for (const l of lists) {
+      const suffix = /\.kb-glass-lit(::before|::after)?(,|$)/u.exec(l.slice(l.indexOf('+ .kb-glass-lit')))?.[1] ?? '';
+      expect(l, l).toContain(`.kb-glass-lit:has(> input:focus-visible)${suffix}`);
+    }
+    expect(declsOf(raw, '.kb-glass-lit:has(> input:focus-visible)')).toMatchObject({ outline: 'var(--kb-glass-focus)', 'outline-offset': 'calc(var(--kb-glass-line-mark) * -1)' });
+  });
+
   test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
     expect(declsOf(css, FOCUS)['color']).toBe('var(--kb-glass-ink-neon)');

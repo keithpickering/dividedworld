@@ -26,7 +26,7 @@ const ratio = (a: readonly number[], b: readonly number[]) => {
 interface Word { readonly text: string; readonly color: string; readonly ground: string | null; readonly where: string }
 interface Lit { readonly label: string; readonly fill: string; readonly words: Word[] }
 
-const readLit = (page: Page) => page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.matches(':hover')).map((el): Lit => {
+const readLit = (page: Page, which: string = LIT, mode: 'hover' | 'any' = 'hover') => page.evaluate(([sel, how]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => how === 'any' || el.matches(':hover')).map((el): Lit => {
   const words: Word[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -44,7 +44,7 @@ const readLit = (page: Page) => page.evaluate((sel) => [...document.querySelecto
     words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
   }
   return { label: `${el.className}`, fill: getComputedStyle(el, '::before').backgroundImage, words };
-}), LIT);
+}), [which, mode] as const);
 
 /** The opaque colors a fill's gradient layers name. */
 const stops = (image: string): number[][] => [...image.matchAll(/rgba?\([^)]*\)/gu)].map((m) => parseColor(m[0])).filter((c): c is NonNullable<typeof c> => c !== null && c[3] >= 1).map((c) => [...c]);
@@ -627,10 +627,11 @@ test("an ended row's compact button keeps its content clear of its inside ring, 
  * this reads pixels: each word's rectangle is photographed with the control lit by the pointer and again by the keys, the ground is the commonest pixel in it, and the word is the pixel
  * farthest from the ground in luminance; the pair is held to 4.5:1. A blank block (the word drawn in its ground's own color) is one flat color and reads 1:1.
  */
-const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; readonly sel: string; readonly host?: string; readonly min?: number; readonly glyphs?: string }[] = [
+const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; readonly sel: string; readonly host?: string; readonly min?: number; readonly glyphs?: string; readonly frame?: boolean }[] = [
   { name: 'a roster plate on My characters', probe: find('My characters'), sel: '.kb-roster-plate.kb-glass-lit', host: '.kb-roster-card' },
   { name: "the Lens's open tab", probe: STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!, sel: '.kb-lens [role="tab"][aria-selected="true"]' },
   { name: "the Lens's All button", probe: STORIES.find((p) => p.name === 'The Lens on Whoops!, Who unfolded, in its story')!, sel: '.kb-lens .kb-lens-all' },
+  { name: 'a class card', probe: find('The Turn modal, from My characters'), sel: '.kb-class-card.kb-glass-lit', host: '.kb-class-card > input', frame: true },
   { name: 'a picker kind', probe: OVERLAYS.find((p) => p.name === 'The React picker, from a post')!, sel: '.kb-picker-kind.kb-glass-lit', glyphs: ':scope > span', min: 2 },
   { name: 'a reaction tile', probe: { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react' }, sel: 'button.kb-reaction.kb-glass-lit', glyphs: '.kb-reaction-emoji, .kb-reaction-count', min: 2 },
   { name: 'a landed mark', probe: { name: 'the landed marks', path: '/?fixture=boards&moment=01-main' }, sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', glyphs: '.kb-mark-icon, .kb-mark-swatch, .kb-mark-count', min: 1.5 },
@@ -711,6 +712,8 @@ test.describe('forced colors, the words', () => {
           expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible')), 'the keys are on it').toBe(true);
         }
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        /* A control the keys light through a radio inside it is drawn in the lit frame (Canvas, CanvasText, a 3px Highlight outline), which its words alone would not show. */
+        if (c.frame) expect(await el.evaluate((e) => `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}`), 'the control is framed as lit').toBe('solid 3px');
         const rects = await wordRects(page, c.sel, c.glyphs);
         expect(rects.length, 'the control has words').toBeGreaterThan(0);
         const bad: string[] = [];
@@ -844,5 +847,90 @@ test.describe('forced colors, lit apart from expanded, own and chosen', () => {
     await dialog.getByRole('tab', { name: /^Your wardrobe/u }).click();
     const gear = dialog.locator('.dw-present-tile').first();
     expect((await litLines(page, gear)).outline, 'a lit tile is a solid 3px outline').toBe('solid 3px');
+  });
+});
+
+
+/*
+ * A label that wraps its hidden radio (#1636): the keys are on the radio inside the label, not on the label, and the glass's lit rules wrote only the label's own `:focus-visible`. A class card, a wardrobe
+ * facing swatch (read as a shape in Wardrobe.test.tsx: no story draws its row) and a Present For You tile each wear `kb-glass-lit` and wrap a radio; with the keys on the radio each is drawn lit (the fill, the lit ink on every word), as a pointer on it draws it.
+ */
+async function openPresentForm(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let demo: unknown;
+    Object.defineProperty(globalThis, '__kbDemo', { configurable: true, get: () => demo, set(v: { me: string }) {
+      demo = v;
+      const fake = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbFake;
+      fake.seed.cards(v.me, { 'present-for-you': 1, whoops: 1 });
+      fake.seed.gear(v.me, { 'baseball-cap': 1 });
+      fake.seed.wallet(v.me, 900);
+      for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.closeCue(card);
+    } });
+  });
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(() => { const t = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await page.locator('article').first().waitFor();
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await armCard(page, /^Present For You\b/);
+  await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+  await page.getByRole('dialog', { name: 'Present For You' }).waitFor();
+}
+
+test.describe('a label that wraps a hidden radio lights under the keys', () => {
+  const CASES = [
+    { name: 'a class card', probe: find('The Turn modal, from My characters'), sel: '.kb-class-card.kb-glass-lit' },
+  ] as const;
+  const keysOnRadio = async (page: Page, label: import('@playwright/test').Locator) => {
+    await label.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Shift');
+    await label.locator('> input').focus();
+    expect(await label.locator('> input').evaluate((el) => el.matches(':focus-visible')), 'the keys are on the radio').toBe(true);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+  const litRead = async (page: Page, label: import('@playwright/test').Locator, tag: string) => {
+    const fill = await label.evaluate((el) => ({ content: getComputedStyle(el, '::before').content, image: getComputedStyle(el, '::before').backgroundImage, own: getComputedStyle(el).backgroundImage, bloom: getComputedStyle(el, '::after').content }));
+    expect(fill.content, `${tag} is drawn lit: its fill is the ::before`).toBe('""');
+    expect(fill.bloom, `${tag} has the one bloom`).toBe('""');
+    const id = await label.evaluate((el) => { el.setAttribute('data-kb-reading', ''); return true; });
+    expect(id).toBe(true);
+    const lit = (await readLit(page, '[data-kb-reading]', 'any'))[0]!;
+    const fills = stops(lit.fill);
+    expect(fills.length, `${tag} is lit with an opaque fill`).toBeGreaterThan(0);
+    const low: string[] = [];
+    for (const w of lit.words) {
+      const ink = parseColor(w.color);
+      if (!ink) continue;
+      const own = w.ground === null ? null : parseColor(w.ground);
+      const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+      if (worst < 4.5) low.push(`${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+    }
+    await label.evaluate((el) => el.removeAttribute('data-kb-reading'));
+    expect(low, `${tag}'s words read on the lit fill`).toEqual([]);
+  };
+  for (const c of CASES) {
+    test(`${c.name} is lit when the keys are on its radio`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await open(page, c.probe);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+      const label = page.locator(c.sel).first();
+      await expect(label).toBeVisible();
+      await keysOnRadio(page, label);
+      await litRead(page, label, c.name);
+      expect(await label.evaluate((el) => `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}`), `${c.name} shows the focus ring`).toBe('solid 3px');
+    });
+  }
+  test('a Present For You tile is lit when the keys are on its radio, and shows one focus ring', async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPresentForm(page);
+    const dialog = page.getByRole('dialog', { name: 'Present For You' });
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const label = dialog.locator('.dw-present-tile').first();
+    await keysOnRadio(page, label);
+    await litRead(page, label, 'a Present For You tile');
+    /* One ring: the part's, on the label; Present's own outline for the tile is gone. */
+    const ring = await label.evaluate((el) => ({ own: `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth} ${getComputedStyle(el).outlineOffset}`, before: getComputedStyle(el, '::before').outlineStyle, after: getComputedStyle(el, '::after').outlineStyle }));
+    expect(ring, 'one inside ring of 3px, drawn on the label alone').toEqual({ own: 'solid 3px -3px', before: 'none', after: 'none' });
   });
 });

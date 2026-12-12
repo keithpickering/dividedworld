@@ -124,7 +124,6 @@
   padding: 7px 3px 5px;
   color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
-.dw-present-tile:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }
 /* The art sits in a box of one height per tab, so the names line up across a row: a card face's 2:3, or the gear's view. */
 .dw-present-tile-art { display: flex; align-items: center; justify-content: center; height: 4.5rem; pointer-events: none; }
 .dw-present-tile-art .kb-postcard { width: 3rem; max-width: 3rem; }

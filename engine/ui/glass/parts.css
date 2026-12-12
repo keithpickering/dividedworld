@@ -375,6 +375,7 @@
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
 .kb-glass-lit:is(:focus-visible, :active),
 .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
+.kb-glass-lit:has(> input:focus-visible),
 .kb-glass-choice input:focus-visible + .kb-glass-lit {
   background: none;
   -webkit-backdrop-filter: none;
@@ -398,6 +399,7 @@
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::before,
 .kb-glass-lit:is(:focus-visible, :active)::before,
 .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
+.kb-glass-lit:has(> input:focus-visible)::before,
 .kb-glass-choice input:focus-visible + .kb-glass-lit::before {
   content: '';
   position: absolute;
@@ -425,6 +427,7 @@
 .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
 .kb-glass-lit:is(:focus-visible, :active)::after,
 .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
+.kb-glass-lit:has(> input:focus-visible)::after,
 .kb-glass-choice input:focus-visible + .kb-glass-lit::after {
   content: '';
   position: absolute;
@@ -550,6 +553,7 @@
 :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active),
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
+:root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible),
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit {
   background: var(--kb-glass-neon);
 }
@@ -564,9 +568,11 @@
 :root[data-kb-contrast='high'] .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::before,
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
+:root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible)::before,
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit::before,
 :root[data-kb-contrast='high'] .kb-glass-lit:is(:focus-visible, :active)::after,
 :root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
+:root[data-kb-contrast='high'] .kb-glass-lit:has(> input:focus-visible)::after,
 :root[data-kb-contrast='high'] .kb-glass-choice input:focus-visible + .kb-glass-lit::after {
   display: none;
 }
@@ -592,6 +598,7 @@
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active),
   .kb-glass-lit:is(:focus-visible, :active),
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit,
+  .kb-glass-lit:has(> input:focus-visible),
   .kb-glass-choice input:focus-visible + .kb-glass-lit {
     background: Canvas !important;
     color: CanvasText !important;
@@ -616,9 +623,11 @@
   .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
   .kb-glass-lit:is(:focus-visible, :active)::before,
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::before,
+  .kb-glass-lit:has(> input:focus-visible)::before,
   .kb-glass-choice input:focus-visible + .kb-glass-lit::before,
   .kb-glass-lit:is(:focus-visible, :active)::after,
   .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
+  .kb-glass-lit:has(> input:focus-visible)::after,
   .kb-glass-choice input:focus-visible + .kb-glass-lit::after {
     display: none;
   }
@@ -783,6 +792,15 @@
 
 .kb-glass-stat-row + .kb-glass-stat-row {
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+}
+
+/*
+ * A label that wraps its hidden radio and wears `.kb-glass-lit` (a class card, a wardrobe facing swatch, a Present For You tile; #1636): the keys are on the radio inside it, so the label is lit through the same rules a
+ * Choice's face is, written beside each lit rule above (`.kb-glass-lit:has(> input:focus-visible)`), and the focus ring is drawn on the label, inside its edge since a card in a scroller or a carousel clips what is outside it.
+ */
+.kb-glass-lit:has(> input:focus-visible) {
+  outline: var(--kb-glass-focus);
+  outline-offset: calc(var(--kb-glass-line-mark) * -1);
 }
 
 /* A Choice's key focus (Choice.tsx, tabs.css): the input holds it and is not seen, so the ring is drawn on the face beside it. */
