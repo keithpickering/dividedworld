@@ -14,7 +14,11 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 async function wear(page: Page, name: string, key: string) {
   await page.goto('/settings');
   await page.getByRole('navigation', { name: 'Settings sections' }).getByRole('link', { name: /board/iu }).click();
-  await page.getByRole('radio', { name: new RegExp(`^${name}`, 'u') }).first().check();
+  /* From the keyboard, as e2e/glass-text.spec.ts chooses a text size: the tile's picture and plate stand over its radio for a pointer. */
+  const radio = page.getByRole('radio', { name: new RegExp(`^${name}`, 'u') }).first();
+  await radio.focus();
+  await page.keyboard.press('Space');
+  await expect(radio).toBeChecked();
   await page.waitForFunction((k) => document.documentElement.dataset.kbTheme === k, key);
   await page.evaluate(async () => { window.scrollTo(0, 0); await document.fonts.ready; });
 }
