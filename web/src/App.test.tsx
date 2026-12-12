@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReadFailure } from '../../engine/ui/data/api.ts';
 import { createFake, TEST_LINK } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
@@ -842,11 +842,25 @@ describe('the crossing', () => {
     return { hud, menu: await within(hud).findByRole('button', { name: /Menu/u }) };
   };
   const worlds = () => Array.from(document.querySelectorAll<HTMLElement>('.kb-world'));
+  /* A press whose next read is of the crossing under way: a fireEvent inside `act`, read at once after it. The crossing is a spring in time with
+   * a stall limit (App.tsx). A press made through awaits (userEvent's delays between its events, findByRole's polling) gave the crossing those
+   * waits and every render in them, and in a slow run (the mutation job's first, unmutated pass) the glass had opened or gone before the read.
+   * `act` still drains React's work through a macrotask, so a frame that is due can run inside it: the window is that drain, not the presses'
+   * renders and polls, and each test asserts the state it reads is still the crossing's. */
+  const press = (el: Element) => act(async () => { fireEvent.click(el); });
+  /* The menu's screen is a chunk whose first import takes longer than an `act`; it is loaded once here, before any test of the crossing runs (alone or
+   * among the rest, as a mutation run picks them), so a press opens the menu within its `act`. */
+  beforeAll(async () => {
+    const { menu } = await open('reduce');
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    cleanup();
+  });
 
   test('at full motion the board is held while the glass opens, inert and hidden from the first frame, and only the glass has a main to reach', async () => {
     const { menu } = await open('full');
-    await userEvent.click(menu);
-    await screen.findByRole('navigation', { name: 'Menu' });
+    await press(menu);
+    screen.getByRole('navigation', { name: 'Menu' });
     /* Two worlds are in the page, so this is not the single-world case. */
     expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board', 'glass']);
     const [board, glass] = worlds();
@@ -863,16 +877,13 @@ describe('the crossing', () => {
 
   test('Back mid-crossing brings the board back, present again and not remounted', async () => {
     const { menu } = await open('full');
-    /* The menu and Back are pressed in one task, with no frame or timer between them: the crossing is a spring in time with a stall limit
-     * (App.tsx), so a press made after an await lands after the glass has opened whenever the run is slow (the mutation run's first pass was). */
-    /* `act` lets the menu's route settle on microtasks alone: no frame and no timer runs inside it. */
-    await act(async () => { fireEvent.click(menu); });
+    await press(menu);
     const board = worlds()[0]!;
     const page = board.querySelector('main');
     expect(worlds().map((w) => w.dataset.kbWorld), 'the press lands mid-crossing').toEqual(['board', 'glass']);
     expect(board).toHaveAttribute('inert');
     const back = within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' });
-    await act(async () => { fireEvent.click(back); });
+    await press(back);
     /* At once the glass is the one that is held: hidden and inert, and the board it came from is present. */
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
     expect(screen.getAllByRole('main')).toHaveLength(1);
@@ -885,8 +896,8 @@ describe('the crossing', () => {
 
   test('at Snappy the board is held until the glass has opened, then goes, and the glass is never held', async () => {
     const { menu } = await open('snappy');
-    await userEvent.click(menu);
-    await screen.findByRole('navigation', { name: 'Menu' });
+    await press(menu);
+    screen.getByRole('navigation', { name: 'Menu' });
     expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board', 'glass']);
     expect(worlds()[1]).not.toHaveAttribute('inert');
     await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 4000 });
@@ -914,8 +925,9 @@ describe('the crossing', () => {
     await screen.findByRole('navigation', { name: 'Menu' });
     await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 3000 });
     Object.defineProperty(window, 'scrollY', { value: 300, configurable: true, writable: true });
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
+    await press(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
     const leaving = worlds().find((w) => w.dataset.kbWorld === 'glass')!;
+    expect(leaving, 'the press lands as the glass leaves').toBeDefined();
     expect(leaving.style.top).toBe('-300px');
     /* The scroll reaches the exit itself: the clip closes into the HUD's rect in the window's coordinates, 300px lower than the pinned world's own
        (the window's foot less 72 is where the rect stands with no HUD to read, 696px; scrolled it is 996px), so the clip passes the unscrolled end. */
