@@ -583,7 +583,11 @@ describe('the welcome', () => {
     expect(window.location.pathname).not.toBe('/welcome');
     /* It has decided for this account; going to another board page asks nothing and sends nobody. */
     const asked = vi.spyOn(fake, 'preferences');
-    await userEvent.click(within(screen.getByRole('banner')).getAllByRole('link')[0]!);
+    /* At / the logo is text (Frame.tsx), so the move is a board's link in the boards bar. */
+    const nav = screen.getByRole('navigation', { name: 'Main' });
+    await waitFor(() => expect(within(nav).getAllByRole('link').some((a) => a.getAttribute('href')?.startsWith('/b/'))).toBe(true));
+    await userEvent.click(within(nav).getAllByRole('link').find((a) => a.getAttribute('href')?.startsWith('/b/'))!);
+    await waitFor(() => expect(window.location.pathname).toMatch(/^\/b\//));
     await screen.findByRole('region', { name: 'Game HUD' });
     await flush();
     expect(asked).not.toHaveBeenCalled();

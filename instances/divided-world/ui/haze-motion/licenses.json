@@ -2,7 +2,9 @@
   {
     "files": [
       "narrow.av1.webm",
-      "wide.av1.webm"
+      "narrow.vp9.webm",
+      "wide.av1.webm",
+      "wide.vp9.webm"
     ],
     "maker": "Divided World",
     "terms": "layer",

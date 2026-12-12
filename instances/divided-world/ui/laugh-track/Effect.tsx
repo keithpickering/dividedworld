@@ -376,7 +376,7 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     progress: spots.length ? Math.round((heard / spots.length) * 1000) / 1000 : null,
     state: spots.length ? `${heard} of ${spots.length} places heard` : 'No cues in this version',
     yours: false,
-    controls: [{ kind: 'toggle', label: 'Game sounds', on: gameSound.on, set: gameSound.set }],
+    controls: [{ kind: 'toggle', label: gameSound.label, on: gameSound.on, set: gameSound.set }],
     notes: {},
   };
   const viewKey = JSON.stringify({ ...view, controls: view.controls.map((c) => [c.kind, c.label, 'on' in c ? c.on : null]) });

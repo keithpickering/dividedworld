@@ -22,7 +22,8 @@ function RecordStory() {
 const meta: Meta<typeof RecordStory> = {
   title: 'Boards/10 Record',
   component: RecordStory,
-  parameters: { world, path: '/', layout: 'fullscreen' },
+  /* A record's address, so the frame draws it as on a record (at / the masthead's name is text, Frame.tsx); the page itself shows the standings' top. */
+  parameters: { world, path: '/c/top/record', layout: 'fullscreen' },
 };
 export default meta;
 

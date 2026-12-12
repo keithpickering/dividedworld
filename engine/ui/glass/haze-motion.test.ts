@@ -7,11 +7,11 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, describe, test as it } from 'node:test';
 import type { FieldMotion } from '../types.ts';
-import { av1CodecFor, browserEnv, createHazeMotion, hazeMotion, IDLE_TIMEOUT_MS, isSoftwareRenderer, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
+import { browserEnv, createHazeMotion, hazeMotion, IDLE_TIMEOUT_MS, isSoftwareRenderer, type HazeMotionEnv, type VideoLike } from './haze-motion.ts';
 import { CHROME_LAYER, holdSmoke, PAGE_LAYER } from './smoke-hold.ts';
 
-const wide: FieldMotion = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1440, height: 900 }, layers: [] };
-const narrow: FieldMotion = { ...wide, src: '/narrow.webm', width: 480, height: 800 };
+const wide: FieldMotion = { sources: [{ src: '/wide.webm', codec: 'av01.0.08M.08', bitrate: 123456 }], seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1440, height: 900 }, layers: [] };
+const narrow: FieldMotion = { ...wide, sources: [{ src: '/narrow.webm', codec: 'av01.0.04M.08', bitrate: 65432 }], width: 480, height: 800 };
 
 interface VideoOpts { playRejects: boolean; keepListeners: boolean; ignoreCancel: boolean; srcThrowsOnce: boolean; readyOnSrc: number | null }
 
@@ -96,18 +96,6 @@ async function playing(r: Rig, level: 'full' | 'low' = 'full') {
   return hz;
 }
 
-describe('av1CodecFor', () => {
-  it('names the level that holds the loop\'s size', () => {
-    assert.equal(av1CodecFor(1080, 1500), 'av01.0.08M.08');
-    assert.equal(av1CodecFor(480, 800), 'av01.0.04M.08');
-  });
-
-  it('takes the lowest level whose largest picture holds the size, at each level\'s edge and one past it, and the highest for anything larger', () => {
-    const edges: [number, string][] = [[147456, '00'], [147457, '01'], [278784, '01'], [278785, '04'], [665856, '04'], [665857, '05'], [1065024, '05'], [1065025, '08'], [2359296, '08'], [2359297, '12'], [8912896, '12'], [8912897, '16'], [35651584, '16'], [35651585, '16']];
-    for (const [pixels, idx] of edges) assert.equal(av1CodecFor(pixels, 1), `av01.0.${idx}M.08`, String(pixels));
-  });
-});
-
 describe('isSoftwareRenderer', () => {
   it('knows a software GL by the name the driver gives', () => {
     for (const n of ['Google SwiftShader', 'ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero)))', 'llvmpipe (LLVM 15)', 'softpipe', 'Microsoft Basic Render Driver', 'Mesa Software Renderer']) assert.equal(isSoftwareRenderer(n), true, n);
@@ -156,7 +144,7 @@ describe('can it play', () => {
       const asked = r.asked[0] as { type: string; video: { contentType: string; width: number; height: number; framerate: number; bitrate: number } };
       assert.equal(asked.type, 'file');
       assert.deepEqual([asked.video.contentType, asked.video.width, asked.video.height, asked.video.framerate], ['video/webm; codecs="av01.0.08M.08"', 1080, 1500, 24]);
-      assert.equal(asked.video.bitrate, Math.round(1080 * 1500 * 24 * 0.1));
+      assert.equal(asked.video.bitrate, 123456);
     }
   });
 
@@ -306,7 +294,7 @@ describe('when it loads', () => {
     await runIdle(r);
     r.videos[1]!.decode();
     await settle();
-    assert.deepEqual([hz.status(), r.videos[1]!.src, hz.motion()?.src], ['ready', '/narrow.webm', '/narrow.webm']);
+    assert.deepEqual([hz.status(), r.videos[1]!.src, hz.motion()?.sources[0]?.src], ['ready', '/narrow.webm', '/narrow.webm']);
   });
 
   it('takes the last of two loops asked for before the page is idle', async () => {
@@ -782,7 +770,7 @@ describe('what a stale or early event does', () => {
     await runIdle(q);
     q.videos[1]!.decode();
     await settle();
-    assert.deepEqual([h.status(), h.motion()?.src], ['ready', '/narrow.webm']);
+    assert.deepEqual([h.status(), h.motion()?.sources[0]?.src], ['ready', '/narrow.webm']);
   });
 
   it('leaves a load that was replaced during its check alone: the new request\'s loop is the one that plays', async () => {
@@ -800,7 +788,7 @@ describe('what a stale or early event does', () => {
     r.videos[0]!.decode();
     await settle();
     assert.equal(r.videos.length, 1);
-    assert.deepEqual([hz.status(), hz.motion()?.src], ['ready', '/narrow.webm']);
+    assert.deepEqual([hz.status(), hz.motion()?.sources[0]?.src], ['ready', '/narrow.webm']);
     r.set.narrow = false;
     hz.request(motion, 'full');
     assert.equal(hz.status(), 'still', 'the stale check did not remember a no for the wide loop');
@@ -1054,5 +1042,85 @@ describe('browserEnv', () => {
       delete g.window;
       page?.dispose();
     }
+  });
+});
+
+describe('which source plays', () => {
+  const two: FieldMotion = { ...wide, sources: [{ src: '/a.webm', codec: 'av01.0.08M.08', bitrate: 1 }, { src: '/b.webm', codec: 'vp09.00.50.08', bitrate: 2 }] };
+
+  it('asks about the second source with its own codec and bitrate when the first is not smooth', async () => {
+    const r = rig();
+    const answers = [{ supported: true, smooth: false, powerEfficient: true }, { supported: true, smooth: true, powerEfficient: true }];
+    r.env.decodingInfo = async (config) => { r.asked.push(config); return answers.shift()!; };
+    const hz = make(r);
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    assert.deepEqual((r.asked as { video: { contentType: string; bitrate: number } }[]).map((a) => [a.video.contentType, a.video.bitrate]), [['video/webm; codecs="av01.0.08M.08"', 1], ['video/webm; codecs="vp09.00.50.08"', 2]]);
+    assert.equal(r.videos[0]!.src, '/b.webm');
+    r.videos[0]!.decode();
+    assert.equal(hz.motion(), two);
+  });
+
+  it('is still with no video when the list is empty', async () => {
+    const r = rig();
+    const hz = make(r);
+    hz.request({ wide: { ...wide, sources: [] } }, 'full');
+    await runIdle(r);
+    assert.deepEqual([r.asked.length, r.videos.length, hz.status()], [0, 0, 'still']);
+  });
+
+  it('starts the check again for a loop whose first source differs, not for the same one', async () => {
+    const r = rig();
+    const hz = await playing(r);
+    hz.request({ wide: { ...wide } }, 'full');
+    await runIdle(r);
+    assert.equal(r.videos.length, 1);
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    assert.equal(r.videos.length, 2);
+    r.videos[1]!.decode();
+    assert.equal(r.videos[1]!.src, '/a.webm');
+    const same = [{ src: '/c.webm', codec: 'x', bitrate: 1 }, two.sources[1]!];
+    hz.request({ wide: { ...two, sources: same } }, 'full');
+    await runIdle(r);
+    assert.equal(r.videos.length, 3);
+    assert.equal(r.videos[2]!.src, '/c.webm');
+  });
+
+  it('asks no further source once the request was replaced while one was being asked', async () => {
+    for (const replace of [(hz: ReturnType<typeof make>) => hz.request({ wide: narrow }, 'full'), (hz: ReturnType<typeof make>) => hz.request({ wide: two }, 'off')]) {
+      const r = rig();
+      const pending: ((v: { supported: boolean; smooth: boolean; powerEfficient: boolean }) => void)[] = [];
+      r.env.decodingInfo = (config) => { r.asked.push(config); return new Promise((res) => { pending.push(res); }); };
+      const hz = make(r);
+      hz.request({ wide: two }, 'full');
+      await runIdle(r);
+      assert.equal(r.asked.length, 1);
+      replace(hz);
+      pending[0]!({ supported: true, smooth: false, powerEfficient: true });
+      await settle(); await settle();
+      assert.equal(r.asked.filter((a) => (a as { video: { contentType: string } }).video.contentType.includes('vp09')).length, 0);
+    }
+  });
+
+  it('stays failed with two sources: an error plays no second one, and asking again makes no video', async () => {
+    const r = rig();
+    const hz = make(r);
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    r.videos[0]!.emit('error');
+    assert.equal(hz.status(), 'failed');
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    assert.deepEqual([r.videos.length, r.asked.length, hz.status()], [1, 1, 'failed']);
+  });
+
+  it('takes a decodingInfo that throws at once as a no and asks the next source', async () => {
+    const r = rig();
+    r.env.decodingInfo = ((config: { video: { contentType: string } }) => { r.asked.push(config); if (config.video.contentType.includes('av01')) throw new Error('sync'); return Promise.resolve({ supported: true, smooth: true, powerEfficient: true }); }) as never;
+    const hz = make(r);
+    hz.request({ wide: two }, 'full');
+    await runIdle(r);
+    assert.deepEqual([r.asked.length, r.videos[0]?.src], [2, '/b.webm']);
   });
 });

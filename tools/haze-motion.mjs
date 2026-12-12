@@ -18,6 +18,10 @@
  * layer's light reaches (every row past `reach` is zero, so it is skipped and not drawn), and letting the program go after each frame, since a loop draws it
  * thousands of times. Everything else about drawing a layer (the program, the uniforms from `hazeUniforms`, the viewport) is the engine's own.
  *
+ * The record (`loopEntry`, `motionRecord`) holds, for each loop, what is the same in every file: its seconds, rate, frames, size, view, the hashes it was rendered from,
+ * and each layer's band, `cap` and `drawnPeak` (measured before any encoder); and `sources`, one for each of `CODECS` in order, each with its codec's `name` and string
+ * (`codecString`), `file` (`<kind>.<ext>.webm`), `bytes`, `sha256`, and each layer's decoded `peak` and frame-0 differences from that file.
+ *
  * It names no instance: it is handed a glass's layers.
  */
 import { canonicalJson, sha256 } from './haze-assets.mjs';
@@ -50,6 +54,47 @@ export const CALM = {
  * (`-arnr-strength 0`): it otherwise blends frame 0 with its neighbors, which moved it from the still (#1522). The crf is 32 where the prototype's was 34: with the filter off, 34 left the wide sharp floor layer's frame 0 over the bound.
  */
 export const av1Args = (frames) => ['-c:v', 'libaom-av1', '-crf', '32', '-b:v', '0', '-cpu-used', '6', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-g', String(frames), '-arnr-strength', '0', '-an'];
+
+/**
+ * The libvpx settings for the same frames as `av1Args`, one group of pictures (`-g frames`), constant quality (`-crf 40` with no bit rate target), the `good`
+ * deadline at `-cpu-used 1`, and 8 bit 4:2:0 so the codec string is profile 0.
+ */
+export const vp9Args = (frames) => ['-c:v', 'libvpx-vp9', '-crf', '40', '-b:v', '0', '-deadline', 'good', '-cpu-used', '1', '-row-mt', '1', '-pix_fmt', 'yuv420p', '-g', String(frames), '-an'];
+
+/** AV1 levels by the largest picture each holds (level 2.0, 2.1, 3.0, 3.1, 4.0, 5.0, 6.0), as their `seq_level_idx`. */
+const AV1_LEVELS = [[0, 147456], [1, 278784], [4, 665856], [5, 1065024], [8, 2359296], [12, 8912896], [16, 35651584]];
+
+/** The AV1 codec string for a loop of this size: main profile, 8 bit, the lowest level that holds the picture (the engine's own, moved here). */
+export function av1CodecFor(width, height) {
+  const idx = (AV1_LEVELS.find(([, max]) => width * height <= max) ?? AV1_LEVELS[AV1_LEVELS.length - 1])[0];
+  return `av01.0.${String(idx).padStart(2, '0')}M.08`;
+}
+
+/** VP9's levels: the largest picture (pixels), the largest sample rate (pixels a second) and the largest dimension (either side) each holds. */
+const VP9_LEVELS = [
+  [10, 36864, 829440, 512], [11, 73728, 2764800, 768], [20, 122880, 4608000, 960], [21, 245760, 9216000, 1344], [30, 552960, 20736000, 2048],
+  [31, 983040, 36864000, 2752], [40, 2228224, 83558400, 4160], [41, 2228224, 160432128, 4160], [50, 8912896, 311951360, 8384], [51, 8912896, 588251136, 8384],
+  [52, 8912896, 1176502272, 8384], [60, 35651584, 1176502272, 16832], [61, 35651584, 2353004544, 16832], [62, 35651584, 4706009088, 16832],
+];
+
+/** The VP9 codec string for a loop of this size and rate: profile 0, 8 bit, the lowest level whose picture, sample rate and dimension all hold it, else 62. */
+export function vp9CodecFor(width, height, fps) {
+  const level = VP9_LEVELS.find(([, picture, rate, dimension]) => width * height <= picture && width * height * fps <= rate && Math.max(width, height) <= dimension);
+  return `vp09.00.${level ? level[0] : 62}.08`;
+}
+
+/** The codec string a source of `name` is recorded with, for a loop of this size and rate; throws for a name the bake does not write. */
+export function codecString(name, width, height, fps) {
+  if (name === 'av1') return av1CodecFor(width, height);
+  if (name === 'vp9') return vp9CodecFor(width, height, fps);
+  throw new Error(`${JSON.stringify(name)} is not a codec the bake writes`);
+}
+
+/** The codecs the bake writes, in the order the engine is to try them: each loop is one file for each, `<kind>.<ext>.webm`. */
+export const CODECS = [
+  { name: 'av1', ext: 'av1', args: av1Args },
+  { name: 'vp9', ext: 'vp9', args: vp9Args },
+];
 
 /** The number of frames of a loop, which must be whole: the last frame leads into the first, so a fraction of one is a seam. */
 export function frameCount(seconds, fps) {
@@ -280,35 +325,46 @@ export function stableJson(value) {
 }
 
 /**
- * One loop's entry in the record.
- * @param {{ file: string, layersSha256: string, shaderSha256: string, seconds: number, fps: number, frames: number, css: { width: number, height: number }, layout: ReturnType<typeof packLayout>,
- *   layers: { drawnPeak: number, peak: number, cap: number, frame0: { max: number, p999: number, mean: number } }[], bytes: number, sha256: string }} loop
+ * One loop's entry in the record. What is the same in every file is the loop's own: its size, view, frames, the hashes it was rendered from, and each layer's
+ * band, `cap` and `drawnPeak` (measured before any encoder). Each of `sources`, in the order of `CODECS`, is one file of it: its codec's `name` and string,
+ * `file`, `bytes` and `sha256`, and each layer's `peak` and frame-0 differences as decoded from that file.
+ * @param {{ layersSha256: string, shaderSha256: string, seconds: number, fps: number, frames: number, css: { width: number, height: number }, layout: ReturnType<typeof packLayout>,
+ *   layers: { drawnPeak: number, cap: number }[],
+ *   sources: { name: string, file: string, bytes: number, sha256: string, layers: { peak: number, frame0: { max: number, p999: number, mean: number } }[] }[] }} loop
  */
 export function loopEntry(loop) {
+  const { width, height } = loop.layout;
   return {
-    file: loop.file,
     layersSha256: loop.layersSha256,
     shaderSha256: loop.shaderSha256,
     seconds: loop.seconds,
     fps: loop.fps,
     frames: loop.frames,
     css: loop.css,
-    width: loop.layout.width,
-    height: loop.layout.height,
+    width,
+    height,
     view: loop.layout.view,
-    bytes: loop.bytes,
-    sha256: loop.sha256,
     layers: loop.layout.bands.map((b) => ({
       layer: b.layer,
       lit: b.lit,
       rect: b.rect,
       view: b.view,
-      drawnPeak: loop.layers[b.layer].drawnPeak,
-      peak: loop.layers[b.layer].peak,
       cap: loop.layers[b.layer].cap,
-      frame0MaxDiff: loop.layers[b.layer].frame0.max,
-      frame0P999Diff: loop.layers[b.layer].frame0.p999,
-      frame0MeanDiff: Math.round(loop.layers[b.layer].frame0.mean * 10000) / 10000,
+      drawnPeak: loop.layers[b.layer].drawnPeak,
+    })),
+    sources: loop.sources.map((s) => ({
+      name: s.name,
+      codec: codecString(s.name, width, height, loop.fps),
+      file: s.file,
+      bytes: s.bytes,
+      sha256: s.sha256,
+      layers: loop.layout.bands.map((b) => ({
+        layer: b.layer,
+        peak: s.layers[b.layer].peak,
+        frame0MaxDiff: s.layers[b.layer].frame0.max,
+        frame0P999Diff: s.layers[b.layer].frame0.p999,
+        frame0MeanDiff: Math.round(s.layers[b.layer].frame0.mean * 10000) / 10000,
+      })),
     })),
   };
 }

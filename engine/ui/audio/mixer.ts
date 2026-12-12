@@ -92,6 +92,10 @@ export interface Mixer {
    * unlocks the mixer and settles every call still waiting (a resume the browser never answers is then no one's problem).
    */
   unlock(): Promise<boolean>; suspend(): Promise<void>; resume(): Promise<void>;
+  /** Whether the first unlock has happened; it never goes back (a suspended tab is still unlocked). */
+  unlocked(): boolean;
+  /** Tell `fn` once, at the first unlock (a listener that throws does not keep the others from hearing); returns the way to stop. Nothing is told for an unlock already past. */
+  onUnlock(fn: () => void): () => void;
   warm(slots: readonly SoundSlot[]): void;
   play(slot: SoundSlot, o?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number }): Promise<{ lengthMs: number } | null>;
   /**
@@ -172,6 +176,8 @@ export function createMixer(deps: MixerDeps): Mixer {
   /** The unlock() calls whose resume has not answered yet; the first resume that resolves (or a context seen running) settles them all as unlocked.
    * Bounded by the gestures made before the first unlock; it is emptied then, and nothing is added after. */
   const waiting = new Set<(unlocked: boolean) => void>();
+  /** Who asked to be told at the first unlock; emptied by it, so each listener is told at most once. */
+  const unlockListeners = new Set<() => void>();
   const buses: Record<SoundBus, { on: boolean; volume: number; node: GainNodeLike | null }> = {
     game: { on: false, volume: 100, node: null },
     interface: { on: false, volume: 100, node: null },
@@ -285,6 +291,9 @@ export function createMixer(deps: MixerDeps): Mixer {
       const attach = [...unattached];
       unattached.clear();
       for (const a of attach) a(c);
+      const told = [...unlockListeners];
+      unlockListeners.clear();
+      for (const fn of told) { try { fn(); } catch { /* one listener's failure is its own; the others still hear */ } }
     }
     const settle = [...waiting];
     waiting.clear();
@@ -400,6 +409,11 @@ export function createMixer(deps: MixerDeps): Mixer {
   }
 
   return {
+    unlocked: () => ctx !== null,
+    onUnlock(fn) {
+      if (!ctx) unlockListeners.add(fn);
+      return () => { unlockListeners.delete(fn); };
+    },
     warm(slots) {
       for (const slot of slots) {
         try { warmed.set(`${slot.bus}\n${slot.src}`, slot); } catch { continue; }

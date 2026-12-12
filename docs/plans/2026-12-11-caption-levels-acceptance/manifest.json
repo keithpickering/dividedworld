@@ -1,0 +1,80 @@
+{
+  "plan": "docs/plans/2026-12-11-caption-levels-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/audio/captions.ts"
+    ],
+    "2": [
+      "engine/ui/audio/sound.ts",
+      "engine/ui/audio/captions.ts",
+      "engine/ui/audio/types.ts",
+      "engine/ui/audio/mixer.ts",
+      "engine/ui/audio/test-sound.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "3": [
+      "engine/ui/account/Settings.tsx",
+      "engine/ui/loaded.tsx",
+      "engine/ui/test-world.tsx",
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/audio/captions.ts",
+      "engine/ui/audio/sound.ts",
+      "engine/ui/audio/test-sound.ts"
+    ],
+    "4": [
+      "instances/divided-world/ui/sounds.ts",
+      "instances/divided-world/ui/cards/laugh-track/ui.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/audio/captions.levels.acceptance.test.ts",
+      "target": "engine/ui/audio/captions.levels.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/audio/sound.caption-levels.acceptance.test.tsx",
+      "target": "engine/ui/audio/sound.caption-levels.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/account/Settings.caption-levels.acceptance.test.tsx",
+      "target": "engine/ui/account/Settings.caption-levels.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/sounds.caption-levels.acceptance.test.ts",
+      "target": "instances/divided-world/ui/sounds.caption-levels.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/audio/captions.ts.stub.patch",
+      "target": "engine/ui/audio/captions.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/audio/types.ts.stub.patch",
+      "target": "engine/ui/audio/types.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/audio/sound.ts.stub.patch",
+      "target": "engine/ui/audio/sound.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.stub.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    }
+  ]
+}

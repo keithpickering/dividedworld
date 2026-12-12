@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-12-mutation-groups-plan.md",
+  "boundary": {
+    "1": ["tools/check-mutants.mjs"],
+    "2": ["tools/check-mutants.mjs"]
+  },
+  "files": [
+    { "source": "files/tools/check-mutants.mjs.stub.patch", "target": "tools/check-mutants.mjs", "task": "1", "kind": "stub-patch" },
+    { "source": "files/tools/check-mutants-count.acceptance.test.ts", "target": "tools/check-mutants-count.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/tools/check-mutants-groups.acceptance.test.ts", "target": "tools/check-mutants-groups.acceptance.test.ts", "task": "2", "kind": "test" }
+  ]
+}

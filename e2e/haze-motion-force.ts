@@ -2,12 +2,12 @@ import type { Page } from '@playwright/test';
 
 /**
  * Forces the haze loop's can-play check true, for the one spec that draws the loop (e2e/haze-motion.spec.ts; the plan's Task 10). The test runners have no
- * GPU and no AV1 hardware, so engine/ui/glass/haze-motion.ts's check sends them the still haze, as it should, and every other spec keeps it. A player's page
+ * GPU and no AV1 or VP9 hardware, so engine/ui/glass/haze-motion.ts's check sends them the still haze, as it should, and every other spec keeps it. A player's page
  * has no switch for this: it reads the browser's own capabilities (WebGL made with `failIfMajorPerformanceCaveat`, the unmasked renderer's name, MediaCapabilities)
  * and nothing here is read by it. The spec says the browser has what it lacks, by an init script run before the page's own scripts, as the harness's other
  * specs fix the capabilities they need (reduced motion by the context's emulation, the Smoke level and the motion feel by the root's marks):
  *
- *  - `decodingInfo` answers AV1 is supported, smooth and power efficient;
+ *  - `decodingInfo` answers every codec is supported, smooth and power efficient (so the first source of a loop is the one chosen);
  *  - a WebGL context asked for with `failIfMajorPerformanceCaveat` is given one without the flag, and the renderer's name reads as a GPU's;
  *  - the page's WebGL contexts are counted, `window.__kbGl` = `{ made, lost, draws, framebuffers }` (a context is lost by `loseContext()`, as the controller's capability probe
  *    and the draw's dispose let theirs go; `draws` are the `drawArrays` calls and `framebuffers` the ones made), so a spec can say how many are live, how many draws a frame
@@ -18,7 +18,7 @@ import type { Page } from '@playwright/test';
  *    or is let go, and no frame is announced after it. For a spec whose subject is a window's own canvas and not the loop's frames (#1556): in the runner's software
  *    renderer, the page's canvas drawing the playing loop behind it costs half of each frame (a frame's upload, its draw, and its read back into the software compositor).
  *
- * Nothing is faked about decoding: Chromium decodes the AV1 file itself (in software, with dav1d), and the context is the one the runner has (SwiftShader), so
+ * Nothing is faked about decoding: Chromium decodes the chosen file itself (AV1 in software, with dav1d; VP9 with libvpx), and the context is the one the runner has (SwiftShader), so
  * what the spec draws is what a GPU would draw, slowly.
  */
 export async function forceLoopOn(page: Page, options: { readonly keepPixels?: boolean; readonly still?: boolean } = {}): Promise<void> {

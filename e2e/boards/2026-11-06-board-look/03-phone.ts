@@ -35,7 +35,7 @@ const manifest: BoardManifest = {
   // footer stand further down by what the taller rows above them add (measured: +1.54, +3.43, +3.43), and the pinned row's title +2.04 and the next
   // row's -0.37, in the board page below. Each is the measured stand, not a derived one.
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('phone', 13) },
+    { id: 'logo', role: 'text', name: 'DIVIDED WORLD', buildName: 'Divided World', buildSelector: '.kb-logo', ...houseLogo('phone', 13) },
     { id: 'boards-button', role: 'button', name: 'boards', buildName: 'Boards', type: false, buildShift: { x: -30.31, y: 8, width: 24.5 + 7.5, height: 14.25 } },
     { id: 'title', role: 'heading', name: 'Index', buildShift: { y: 16.8 + PHONE_MAST } },
     { id: 'general', role: 'link', name: 'General', nth: 0, buildShift: { y: 15.8 + PHONE_MAST } },

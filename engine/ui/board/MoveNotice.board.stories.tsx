@@ -29,7 +29,8 @@ function NoticeStory() {
 const meta: Meta<typeof NoticeStory> = {
   title: 'Boards/11 Move notice',
   component: NoticeStory,
-  parameters: { world, path: '/', layout: 'fullscreen' },
+  /* The board's own address, so the frame draws it as on the board's page (at / the masthead's name is text, Frame.tsx). */
+  parameters: { world, path: '/b/general', layout: 'fullscreen' },
 };
 export default meta;
 

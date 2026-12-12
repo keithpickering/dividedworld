@@ -32,7 +32,7 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-01-index--index' },
   landmarks: [
-    { id: 'logo', role: 'text', buildRole: 'link', name: 'DIVIDED WORLD', buildName: 'Divided World', ...houseLogo('desk', -10) },
+    { id: 'logo', role: 'text', name: 'DIVIDED WORLD', buildName: 'Divided World', buildSelector: '.kb-logo', ...houseLogo('desk', -10) },
     /* House letters the tagline in small bold tracked capitals, the board's pale sky white (the sky design's Task 5, the masthead design): 11px, 0.14em. */
     { id: 'tagline', role: 'text', name: 'dw.gripe', buildName: 'dw.gripe · message board', box: 'none', buildSize: 11, buildType: { weight: 700, letterSpacing: 1.54, color: '#e8f2fe' } },
     { id: 'nav', role: 'navigation', name: 'Boards', buildName: 'Main', type: false, buildShift: { y: DESK_MAST } },
