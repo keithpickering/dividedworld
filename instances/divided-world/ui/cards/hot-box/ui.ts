@@ -26,7 +26,7 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: hotBoxCanvas, mark: hotBoxMark, credit: hotBoxArt.credit, tagline: 'Smoke out a post.' },
   summary: 'Fills a post with smoke in your color. Readers wave it away to read, and it rolls back in.',
   status: 'Smoke on this post',
-  hint: 'Point at the smoke to part it.',
+  cue: { words: 'Part the smoke!', gesture: 'sweep' },
   Effect: HotBoxEffect,
   /* In a thread's post the smoke is drawn over the post's whole row, postbit included (the engine's row layer); elsewhere it fills the content area. */
   fillsRow: true,

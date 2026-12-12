@@ -15,7 +15,7 @@
  * held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width, and the buttons' type is not compared.
  */
 import type { BoardManifest } from '../board-match.ts';
-import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '02-alerts',
@@ -24,8 +24,8 @@ const manifest: BoardManifest = {
   landmarks: [
     /* The menu bar. The board writes the key cap into the Back link's name; the build hides it and names the link by its words (MenuBar.tsx). */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    /* The Back control is 12.3px wider than the board's: the label tracking (0.09em, 1.9px, where the board's 1.5px) and the spacing scale (its key cap's 8px padding and 12px margin, where the board's are 6 and 10) - docs/plans/2026-12-03-glass-language-design.md section 10. */
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', buildShift: { width: 12.3 } },
+    /* Back is the board theme's Chrome button inside the bar's target (docs/plans/2026-12-12-themed-back-design.md): its place and height are the board's, its width is its words' in the theme's lettering, so it is held by place and height, as the later boards hold it. */
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the backfill boards (docs/plans/2026-11-05-backfill-boards-design.md section 8; docs/plans/2026-11-05-backfill-boards-plan.md Task 5): a bar
      * of more than five tabs steps its tabs down to 13px padding, as the backfill boards draw a player's eight (docs/research/2026-11-05-backfill/gen.mjs), so

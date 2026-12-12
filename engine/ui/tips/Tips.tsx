@@ -1,6 +1,6 @@
 /**
  * The tips' provider and the calls components make (docs/plans/2026-11-02-onboarding-plan.md, Task 4). `TipsProvider` sits in the board's
- * frame, beside the thread's `CalloutProvider`, reads the account's tips (`Preferences.tips`, `tipsSeen`), holds the page's one tip
+ * frame, beside the thread's `CueProvider`, reads the account's tips (`Preferences.tips`, `tipsSeen`), holds the page's one tip
  * (store.ts decides which) and draws it as the spotlight (Spotlight.tsx), in the instance's developer persona's voice (`InstanceUi.onboarding`).
  *
  * A component asks with `useTip(key, target, { when, step, group })`; the provider shows it when the page's budget, the account's
@@ -56,7 +56,7 @@ export function TipsProvider({ children }: { readonly children: ReactNode }) {
     /* Boot's preferences are the account's as the page loaded, for the tips: a session that changed after boot reads its own. The tilt choice and
        every other setting come from the page's holder of the account's choices (account/pagePreferences.ts), which boot only seeds when it holds nothing. */
     if (boot) { store.load({ tips: boot.preferences.tips, seen: boot.preferences.tipsSeen, welcomedAt: boot.preferences.welcomedAt }); setAccount(boot.preferences); }
-    else if (session.signedIn) void api.preferences().then((p) => { if (live) { store.load({ tips: p.tips, seen: p.tipsSeen, welcomedAt: p.welcomedAt }); setAccount(p); } }, () => {});
+    else if (session.signedIn) { store.wait(); void api.preferences().then((p) => { if (live) { store.load({ tips: p.tips, seen: p.tipsSeen, welcomedAt: p.welcomedAt }); setAccount(p); } }, () => {}); }
     return () => { live = false; };
   }, [api, store, session.signedIn, boot]);
 

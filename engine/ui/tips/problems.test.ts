@@ -41,6 +41,20 @@ const door = (change: (d: { -readonly [K in keyof FrontDoorUi]: FrontDoorUi[K] }
 };
 
 describe('instanceUiProblems', () => {
+  test('refuses a card\'s cue with no words, over six words, or a gesture the engine does not draw, each naming the card', () => {
+    const withCue = (cue: unknown) => instanceUiProblems({ ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post', cue }] as unknown as readonly CardUi[] }, rules);
+    assert.deepEqual(withCue(undefined), []);
+    assert.deepEqual(withCue({ words: 'Scrub the goop!', gesture: 'scrub' }), []);
+    for (const words of ['', '   ', undefined]) assert.deepEqual(withCue({ words, gesture: 'scrub' }), ['the card "whoops" has a cue with no words']);
+    assert.deepEqual(withCue({ words: 'one two three four five six', gesture: 'tap' }), []);
+    assert.deepEqual(withCue({ words: 'one two three four five six seven', gesture: 'tap' }), ['the card "whoops"\'s cue is 7 words, over the 6 a cue holds']);
+    assert.deepEqual(withCue({ words: ' one  two   three ', gesture: 'tap' }), []);
+    assert.deepEqual(withCue({ words: 'Wiggle!', gesture: 'wiggle' }), ['the card "whoops"\'s cue names the gesture "wiggle", which the engine does not draw']);
+    assert.deepEqual(withCue({ words: 'Wiggle!' }), ['the card "whoops"\'s cue names the gesture "undefined", which the engine does not draw']);
+  });
+  test('the first-card tip is not one the engine has: an onboarding with it is refused', () => {
+    assert.deepEqual(instanceUiProblems(ui({ ...good, tips: { ...tips(), 'first-card': { title: 'T', line: 'L' } } }), rules), ['the onboarding has a tip "first-card", which is not one of the engine\'s tips']);
+  });
   test('reports a licensing source that is blank or not https, and blank terms (AGPL section 13 needs a real source)', () => {
     const withLicensing = (licensing: unknown) => instanceUiProblems({ ...ui(good), licensing: licensing as InstanceUi['licensing'] }, rules);
     assert.deepEqual(withLicensing(goodLicensing()), []);

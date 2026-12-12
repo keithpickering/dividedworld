@@ -82,21 +82,21 @@ function surfaceOf(acts: readonly SurfaceAct[] | null, over: Partial<NonNullable
   return { covered: 3100, most: 4000, acts, near: vi.fn(), draw: vi.fn(answered('d')), wash: vi.fn(answered()), ...over } as NonNullable<EffectProps['surface']>;
 }
 
-function propsOf(o: { readonly surface?: EffectProps['surface']; readonly author?: boolean; readonly ink?: EffectProps['ink']; readonly children?: ReactNode } = {}): EffectProps {
+function propsOf(o: { readonly surface?: EffectProps['surface']; readonly author?: boolean; readonly ink?: EffectProps['ink']; readonly children?: ReactNode; readonly followed?: EffectProps['followed']; readonly moment?: { readonly at: number } } = {}): EffectProps {
   return {
     covered: false,
-    post: POST, plays: [PLAY], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    save: async () => ({ ok: false, error: 'no' }), release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, holdScreen: () => {}, marks: null,
+    post: POST, plays: [PLAY], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: false, moment: o.moment ?? null,
+    save: async () => ({ ok: false, error: 'no' }), release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show: () => {}, settling: () => {}, obscure: () => {}, followed: o.followed ?? (() => {}), holdScreen: () => {}, marks: null,
     nameOf: () => 'A character', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     ink: o.ink ?? createClaims().at('post:graffiti', 0), ...(o.surface ? { surface: o.surface } : {}),
     children: o.children ?? <p>The post&apos;s words.</p>,
   };
 }
 
-function mount(o: { readonly children?: ReactNode; readonly acts?: readonly SurfaceAct[] | null; readonly author?: boolean; readonly surface?: NonNullable<EffectProps['surface']>; readonly place?: 'thread' | 'origin' } = {}) {
+function mount(o: { readonly children?: ReactNode; readonly acts?: readonly SurfaceAct[] | null; readonly author?: boolean; readonly surface?: NonNullable<EffectProps['surface']>; readonly place?: 'thread' | 'origin'; readonly followed?: EffectProps['followed']; readonly moment?: { readonly at: number } } = {}) {
   const surface = o.surface ?? surfaceOf(o.acts === undefined ? MIDDLE : o.acts);
   const shown: CardView[] = [];
-  const props = { ...propsOf({ surface, author: o.author ?? false, ...(o.children ? { children: o.children } : {}) }), show: (v: CardView | null) => { if (v) shown.push(v); } };
+  const props = { ...propsOf({ surface, author: o.author ?? false, ...(o.followed ? { followed: o.followed } : {}), ...(o.moment ? { moment: o.moment } : {}), ...(o.children ? { children: o.children } : {}) }), show: (v: CardView | null) => { if (v) shown.push(v); } };
   const effect = <Effect {...props} place={o.place ?? 'thread'} />;
   /* The ORIGIN box as the engine draws it: the opening post's body, the box (lifted over its ink) and the box's own area. */
   const world = renderInWorld(o.place === 'origin'
@@ -1186,3 +1186,53 @@ describe('where a text group is after a resize', () => {
 
 /** One animation frame, with the fake timers of the test or the real ones. */
 const frame = async () => { await act(async () => { if (vi.isFakeTimers()) vi.advanceTimersByTime(20); else await new Promise((done) => requestAnimationFrame(() => done(null))); }); };
+
+describe('followed', () => {
+  test('a scrub follows the cue once, and mounting, or a press where there is no ink, follows nothing', () => {
+    const followed = vi.fn();
+    const { frame } = mount({ followed });
+    expect(followed).not.toHaveBeenCalled();
+    drag(frame, [[0.3, 0.1], [0.4, 0.1]]);
+    expect(followed).not.toHaveBeenCalled();
+    drag(frame, [[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]]);
+    expect(followed).toHaveBeenCalledTimes(1);
+    drag(frame, [[0.3, 0.5], [0.5, 0.5]]);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a tag that lands follows the cue once; opening draw mode, drawing and a refusal do not', async () => {
+    const followed = vi.fn();
+    const refusing = surfaceOf(MIDDLE, { draw: vi.fn(async () => ({ ok: false as const, error: 'No room.' })) });
+    const first = mount({ surface: refusing, followed });
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Draw' })); });
+    drag(first.root.querySelector('[data-kb-draw-surface]') as HTMLElement, [[0.3, 0.2], [0.5, 0.2], [0.7, 0.2]]);
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tag it' })); });
+    expect(followed).not.toHaveBeenCalled();
+    first.unmount();
+    const { root } = mount({ followed });
+    act(() => { fireEvent.click(screen.getByRole('button', { name: 'Draw' })); });
+    drag(root.querySelector('[data-kb-draw-surface]') as HTMLElement, [[0.3, 0.2], [0.5, 0.2], [0.7, 0.2]]);
+    expect(followed).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Tag it' })); });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('the held sweep follows the cue', () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame', 'performance'] });
+    const followed = vi.fn();
+    const { shown } = mount({ acts: [grouped('wide', [[-10, 0], [10, 0]])], followed });
+    const hold = shown.at(-1)!.controls.find((c) => c.label === 'Hold to scrub')!;
+    expect(followed).not.toHaveBeenCalled();
+    act(() => { (hold as { start: () => void }).start(); });
+    for (let i = 0; i < 10; i++) act(() => { vi.advanceTimersByTime(16); });
+    expect(followed).toHaveBeenCalledTimes(1);
+    act(() => { (hold as { stop: () => void }).stop(); });
+  });
+
+  test('a moment follows nothing', () => {
+    const followed = vi.fn();
+    const { frame } = mount({ followed, moment: { at: 1 } });
+    drag(frame, [[0.3, 0.5], [0.4, 0.5], [0.5, 0.5]]);
+    expect(followed).not.toHaveBeenCalled();
+  });
+});

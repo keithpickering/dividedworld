@@ -16,7 +16,11 @@
  * GLASS_NAV's (nav.ts).
  *
  * On the Main board's layout the bar is the boards': 84px, its tabs skewed with their words set
- * upright, Back outlined in white with its ESC key cap before its words, the current tab lit. While
+ * upright, the current tab lit. Back is the active board theme's Chrome button (base.css's kb-button and the theme's
+ * --kb-button-* tokens), at the board button's own size, with its ESC key cap before its words: the one control that
+ * leaves the glass is a piece of the board it goes back to (docs/plans/2026-12-12-themed-back-design.md). The link is the bar's
+ * target, as tall as a tab; the button is a face inside it. Its glyph is the board's "boards" glyph, shown only where the theme
+ * draws glyphs on its buttons. While
  * an overlay is open over the page the bar stays in view, dimmed and inert (Overlay.tsx).
  *
  * The bar is a `bar` pane (Pane.tsx) over a window of the page's own smoke, on its own opaque ground. Its foot is a Seam (Seam.tsx), bright
@@ -56,6 +60,7 @@ import { backHref, boardPlace, useBackToBoard } from './back.ts';
 import { pageEscape, plainClick } from './keys.ts';
 import { bezier, useFeel } from './motion.ts';
 import { menuEntries, menuPlace, type MenuEntry, type MenuPage } from './menu.ts';
+import { BoardButton } from '../button/BoardButton.tsx';
 import './shell.css';
 
 /** How long the corner's spinner takes to fade out, in ms (shell.css). */
@@ -324,15 +329,16 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
             early={false}
             source={backControl.source}
             data-kb-pending={backControl.pending ? '' : undefined}
-            className="kb-glass-menu-back kb-glass-skew"
+            className="kb-glass-menu-back"
+            data-kb-face="board"
             aria-keyshortcuts="Escape"
             onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
           >
-            <span className="kb-glass-upright">
+            <BoardButton as="span" glyph="boards">
               <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
               <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
               Back to the board
-            </span>
+            </BoardButton>
           </Link>
           {session.signedIn && (
             <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>

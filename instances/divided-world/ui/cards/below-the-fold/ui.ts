@@ -25,7 +25,7 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: belowTheFoldCanvas, mark: belowTheFoldMark, credit: belowTheFoldArt.credit, tagline: 'Fold a post away.' },
   summary: 'Folds a post behind a bar. Any reader opens it with one press.',
   status: 'Folded behind a bar',
-  hint: 'Press the bar to read the post.',
+  cue: { words: 'Unfold the post!', gesture: 'tap' },
   describe: () =>
     `A Salty card, ${belowTheFold.rarity}. It folds a post behind a bar, for every reader alike: the post's words are still there, and anyone opens them with one press of the bar, which lasts until they leave the page. One fold fits on a post. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
 };

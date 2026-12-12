@@ -14,6 +14,7 @@ import type { BeyondPost, CardRules, Gift, Reach } from '../../rules/cards.ts';
 import type { Act, Answer, Donated, DriveGift, EffectState, Id, SurfaceAct, Tally, Wallet } from '../data/api.ts';
 import type { CardFace } from './faces.ts';
 import type { ReactionDeck } from '../reactions/deck.ts';
+import type { CueGesture } from './cue-gestures.ts';
 
 /**
  * A card played on a post, read from its card Act: the Act itself is the record, this is its payload
@@ -190,8 +191,7 @@ export type KitControl =
  * Each block of the Lens's words has one job (backfill-boards design, section 6; `lens-words.ts` checks what can be checked
  * from the words): the tab is the card's name; `state` is what the card is doing to this reader on this post now, a short
  * status, never a sentence and never how it ends; `ends` is the way out, present whenever the card holds the reader or
- * covers the post; a play's note is that play's own part only; `report` is said only where there is more to say; and
- * `CardUi.hint` is the first-meet line.
+ * covers the post; a play's note is that play's own part only; and `report` is said only where there is more to say.
  */
 export interface CardView {
   /** How far the effect has gone, 0 to 1, drawn as the mark's edge; null draws no edge. */
@@ -321,8 +321,12 @@ export interface EffectProps {
    * Call it from a passive effect (`useEffect`). Saying it re-renders nothing.
    */
   readonly settling: (busy: boolean) => void;
-  /** The reader has met this card's effect (the first-time callout). */
-  readonly met: () => void;
+  /**
+   * The reader carried out this card's call to action (its cue's gesture: docs/plans/2026-12-11-effect-cues-design.md, section 5). Call it once per mount, from
+   * the gesture itself and never on sight, and never in a moment or a still. It ends the card's cue and counts toward the lesson. Bound to this card on this page,
+   * stable for the pair; a no-op where the card has no cue, in a moment and in a still.
+   */
+  readonly followed: () => void;
   /**
    * Say that this effect holds the reader's screen (a takeover's full-screen view) or lets it go. No tip is shown over a held screen
    * (engine/ui/tips/store.ts); the engine clears it when the effect is gone.
@@ -331,7 +335,7 @@ export interface EffectProps {
   /**
    * Null on a live post. In a play's moment, the moment's time as an epoch (`at`): the clock the effect judges everything by, which does not
    * advance. The effect starts from `states`, `post` and `plays` as given and runs as it runs live. `reader` is nobody. `save`, `release`,
-   * `give` and a surface's `draw` and `wash` refuse without asking, `met` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`,
+   * `give` and a surface's `draw` and `wash` refuse without asking, `followed` and `holdScreen` do nothing, `marks` is null, and `fold`, `kept`,
    * `drives` and `wallet` are absent or null. Nothing the reader does is saved or sent. The same object for the same `at`, so an effect may
    * list it in its dependencies (docs/plans/2026-11-16-playable-moments-design.md, sections 2 and 3).
    */
@@ -621,8 +625,14 @@ export interface CardUi {
   readonly drawnBy?: string;
   /** The card is played on the post itself: its ghost mark mounts this in the post's effect slot, innermost, instead of opening the play form. */
   readonly Compose?: ComponentType<ComposeProps>;
-  /** One short line the Lens gives a reader who has not yet met the card's effect: the first-meet line. */
-  readonly hint?: string;
+  /**
+   * The cue a mark of this card carries: a few words and the gesture drawn beside them (docs/plans/2026-12-11-effect-cues-design.md,
+   * section 2). A card gives a cue when its effect stands between the reader and the post, and the way through is a gesture the screen
+   * does not label. Two edges: what it stands between may be the post's controls as well as its words (Heads Will Roll hides no word, but
+   * shakes the reaction row loose); and an obstacle that labels its own way out needs no cue (Stick Around shows its Break free control).
+   * An additive effect with something hidden to do, and a card whose rule the screen cannot show, give none: the Lens holds their rule.
+   */
+  readonly cue?: { readonly words: string; readonly gesture: CueGesture };
   /**
    * The status a card with no live view of its own shows as the Lens's heading (`CardView.state`), in place of `summary`: a short
    * status of at most 6 words, never a sentence ("Sparkling every post by that character"). A card whose status depends on how many of

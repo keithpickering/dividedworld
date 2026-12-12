@@ -57,7 +57,7 @@ type Bundled = typeof globalThis & { kbGlassText: typeof Gatherer };
  */
 const LENS_SCROLLER = '.kb-glass-dialog .kb-lens-body, .kb-glass-dialog-scroll';
 
-/** How far the window moves between reads: less than its height by more than any line is tall. */
+/** How far the window moves between reads: less than its clear band (below) by more than any line is tall. */
 const OVERLAP = 240;
 
 /**
@@ -123,12 +123,22 @@ async function measure(page: Page, panel?: string, planted?: Readonly<Record<str
     }
   };
   /*
-   * The sticky menu bar covers the window's head, which the gatherer passes over (a bar that is not sticky covers nothing): the window moves by what is clear of it,
-   * less the overlap. It is measured at each step, as the gatherer measures it at each read, so the two cannot disagree. A window with no room left would never move.
+   * The sticky menu bar covers the window's head, which the gatherer passes over (a bar that is not sticky covers nothing), and the HUD docked at the foot covers
+   * its foot: the window moves by what is clear between them, less the overlap. An overlay's scroller starts under the bar's foot (shell.css), so its band is its
+   * own height, less the title row of a dialog in it, which sticks at its top. It is measured at each step, as the gatherer measures it at each read, so the two
+   * cannot disagree. A window with no room left would never move.
    */
   const step = async () => {
-    const clear = height - await page.evaluate(() => { const bar = document.querySelector('nav.kb-glass-menu'); return bar && getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0; }) - OVERLAP;
-    if (clear <= 0) throw new Error(`The window is ${height}px tall: the menu bar and the ${OVERLAP}px overlap leave no room to move it`);
+    const clear = await page.evaluate((overlap) => {
+      const overlay = document.querySelector('.kb-glass-overlay');
+      if (overlay) return overlay.clientHeight - (overlay.querySelector('.kb-glass-dialog-bar')?.getBoundingClientRect().height ?? 0) - overlap;
+      const bar = document.querySelector('nav.kb-glass-menu');
+      const top = bar && getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+      const hud = document.querySelector('[aria-label="Game HUD"]');
+      const foot = hud && getComputedStyle(hud).position === 'fixed' ? Math.min(innerHeight, hud.getBoundingClientRect().top) : innerHeight;
+      return foot - top - overlap;
+    }, OVERLAP);
+    if (clear <= 0) throw new Error(`The window is ${height}px tall: the menu bar, the HUD and the ${OVERLAP}px overlap leave no room to move it`);
     return clear;
   };
   for (let y = 0; ; y += await step()) {
@@ -930,6 +940,46 @@ test.describe('the poisons, planted in a real page', () => {
       glassPage.append(p);
     });
     expect(await measure(page)).toContainEqual('"A line the bar always covers" in div.kb-glass > p.kb-planted: never lies wholly in the window, so it is cut off');
+  });
+
+  test('a line always under another sticky cover, as a dialog\'s title row, is named as cut off, not read over the cover', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, rankings);
+    await page.locator('.kb-glass-page').evaluate((glassPage) => {
+      /* A white row that sticks where a dialog's title row sticks, over a line it does not hold. */
+      const row = document.createElement('div');
+      row.className = 'kb-planted';
+      row.style.cssText = 'position: sticky; top: 300px; height: 60px; background: #ffffff; z-index: 2';
+      glassPage.prepend(row);
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'position: fixed; left: 40px; top: 310px; margin: 0; z-index: 1';
+      p.textContent = 'A line the row always covers';
+      glassPage.append(p);
+    });
+    expect(await measure(page)).toContainEqual('"A line the row always covers" in div.kb-glass > p.kb-planted: never lies wholly in the window, so it is cut off');
+  });
+
+  test('a sticky row in the page behind a box that scrolls of its own covers nothing in that box', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, rankings);
+    await page.locator('.kb-glass-page').evaluate((glassPage) => {
+      /* A white row that sticks in the page, as a board's toolbar does behind a dialog, and a box over it that scrolls of its own, as the dialog does. */
+      const row = document.createElement('div');
+      row.className = 'kb-planted';
+      row.style.cssText = 'position: sticky; top: 300px; height: 60px; background: #ffffff; z-index: 2';
+      glassPage.prepend(row);
+      const box = document.createElement('div');
+      box.className = 'kb-planted';
+      box.style.cssText = 'position: fixed; left: 40px; top: 290px; width: 600px; height: 100px; overflow: auto; z-index: 3';
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'margin: 20px 0 0';
+      p.textContent = 'A line in its own box';
+      box.append(p);
+      glassPage.append(box);
+    });
+    expect(await measure(page)).not.toContainEqual(expect.stringMatching(/^"A line in its own box" .*cut off/u));
   });
 
   test('a line behind the sticky menu bar at one scroll position is read at another, and judged there', async ({ page }) => {

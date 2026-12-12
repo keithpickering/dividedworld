@@ -61,7 +61,7 @@ function useSpun(): ThreadSummary | null {
     let live = true;
     void storyWork((async () => {
       await seeded;
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       for (let attempt = 0; attempt < 40 && live; attempt++) {
         for (const board of await api.boards()) {
           const hit = (await api.threads(board.id, { offset: 0, limit: 50 })).threads.find((t) => t.title === SPUN);

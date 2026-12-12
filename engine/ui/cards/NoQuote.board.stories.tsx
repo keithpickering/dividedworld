@@ -33,8 +33,8 @@ function useSeeded(thread: string | null): boolean {
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      for (const c of instance.cards) await api.meetCard(c.key);
-      await api.meetCard(STOPPER.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
+      await api.closeCue(STOPPER.key);
       const acts = await api.acts(thread, 41, 42);
       const target = acts.find((a) => a.seq === 41);
       const caster = acts.find((a) => a.seq === 42)?.character;

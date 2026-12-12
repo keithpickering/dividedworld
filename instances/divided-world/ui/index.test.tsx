@@ -287,7 +287,6 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect([ui.art.color, ui.art.ink]).toEqual(['#d24a2c', '#0d0301']);
     expect(t.summary).toBe('Posts your reply right under a post, where it stays however long the thread grows.');
     expect(ui.status).toBe('A reply cut in under it');
-    expect(ui.hint).toBe('A Line Cutter: the reply under this post was written later and cut in line.');
     expect(ui.logPlay?.({}, {})).toBe('It put a reply right under the post.');
     expect(t.describe).not.toMatch(/face down on one of your own posts/u);
     expect(t.describe).toMatch(/^A Pepperoni card, rare\. /u);
@@ -313,7 +312,6 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(t.describe).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three\. It takes none/u);
     expect(t.describe).not.toContain('make the full prism');
     expect(t.describe).toContain("It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time.");
-    expect(ui.hint).toBe("A Feelin' Glam: every post in this thread glows one level more.");
     expect(typeof ui.status === 'function' && [ui.status([{} as never]), ui.status([])]).toEqual(['One more rainbow level here', 'Kept by posts from its week']);
   });
   test("Glitter Bomb's words say what the week leaves, and never promise more than an admin's end allows (issue #635)", () => {
@@ -680,7 +678,6 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Give a post a studio audience.');
     expect(ui.summary).toBe('Cues a studio audience to laugh, cheer or boo at the words you choose, wherever they appear in a post.');
     expect(ui.status).toBe('A studio audience on cue');
-    expect(ui.hint).toBe('A Laugh Track: the audience stirs as you get close to certain words. Point at one, or tap it, to hear them react. Turn on Game sounds in Settings to hear it.');
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
     expect(ui.logPlay!({}, {} as never)).toBe('It gave the post a studio audience.');
@@ -730,7 +727,6 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Point at it.');
     expect(ui.summary).toBe('Point at a line of a post and say something about it.');
     expect(ui.status).toBe('Notes on its words');
-    expect(ui.hint).toBe('Someone pointed at these words. The Lens says who.');
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
     expect(ui.logPlay!({ phrase: 'the same old', words: 'again' }, {} as never)).toBe('It pointed at “the same old” and wrote “THIS again”.');
@@ -748,7 +744,6 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.art.tagline).toBe('Smoke out a post.');
     expect(ui.summary).toBe('Fills a post with smoke in your color. Readers wave it away to read, and it rolls back in.');
     expect(ui.status).toBe('Smoke on this post');
-    expect(ui.hint).toBe('Point at the smoke to part it.');
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
     const body = (thins: string, air: string) => `A Salty card, ${hotBox.rarity}. It fills a post with smoke in the color you choose. Under the smoke the post can't be read until a reader waves it away, and the smoke rolls back in. It is the same for every reader, the post's author and you included. Over ${thins} it thins to a haze, and the haze stays. ${air} One fits on a post at a time. ${setMoveWords('the quoting post')} It costs nothing more to play.`;
@@ -802,14 +797,11 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     /* Stick Around's mark is a bolder drawing than its face, for a 22px icon; Whoops!'s face is already one blot, so its mark is the same drawing. */
     const stick = instanceUi.cards.find((c) => c.key === 'stick-around')!.art;
     expect(stick.mark).not.toBe(stick.canvas);
-    expect(instanceUi.cards.find((c) => c.key === 'whoops')!.hint).toBe('Drag across the ink to scrub it off your screen.');
   });
   test('Jimmy Wails draws its drive, says its rules from the settings, and its log says whether a play opened the drive or joined it', () => {
     const jw = instanceUi.cards.find((c) => c.key === 'jimmy-wails')!;
     expect(jw.Effect).toBeDefined();
     expect(jw.summary).toBe('Puts your sob story on a donation banner under a post, so anyone can send its author Aura.');
-    expect(jw.hint).toBe('Anyone can chip in. A cut of each gift goes to overhead.');
-    expect(jw.hint).not.toMatch(/\d/u);
     const said = jw.describe(instance.settings);
     expect(said).toContain('0.10, 0.25, 0.50 and 1.00');
     expect(said).toContain('loses 25% to overhead');
@@ -825,7 +817,6 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ac.Effect).toBeDefined();
     expect(ac.ConfigForm).toBeDefined();
     expect(ac.art.mark).toBeTruthy();
-    expect(ac.hint).toBe('Lift a strip by one end to read what is under it.');
     const said = ac.describe(instance.settings);
     expect(said).toContain('A Pepperoni card');
     expect(said).toContain("Any reader can lift a strip to read under it. Only the post's author can peel strips off for everyone, and the author's words are always under the tape and in the post's History. The author can't peel any of a play's tape for the first 24 hours after it lands.");
@@ -1265,13 +1256,13 @@ describe('the Happy Hearts, Take the Fall and Tattle-Tale in plain words (card n
   const bands = (minor: number, moderate: number, severe: number) => ({ ...instance.settings, warnBar: { ...instance.settings.warnBar, bands: { minor, moderate, severe } } });
   const cap = (punishments: number, days: number) => ({ ...instance.settings, modBots: { ...instance.settings.modBots, cap: { punishments, days } } });
 
-  test('each wears its flavor\'s color with its ink, a tagline, art that is a WebP and an SVG mark, and a hint', () => {
-    expect(KEYS.map((k) => [k, ui(k)?.art.color, ui(k)?.art.ink, ui(k)?.art.tagline, ui(k)?.hint])).toEqual([
-      ['happy-heart', '#2ee6ff', '#03141a', 'Take a notch off a warn bar.', "A Happy Heart took warn points off a character's bar."],
-      ['super-happy-heart', '#2ee6ff', '#03141a', 'Empty a warn bar.', "A Super Happy Heart emptied a character's warn bar."],
-      ['ultra-happy-heart', '#2ee6ff', '#03141a', 'End a ban on the spot.', "An Ultra Happy Heart ended a character's ban."],
-      ['take-the-fall', '#2ee6ff', '#03141a', 'Take the blame for a post.', 'Someone has offered to take the fall for this post.'],
-      ['tattle-tale', '#ff3d7f', '#14030a', 'Point the Mod Bots at someone.', "A Tattle-Tale: Mod Bot patrols weigh this character's posts double."],
+  test('each wears its flavor\'s color with its ink, a tagline, art that is a WebP and an SVG mark, and no hint', () => {
+    expect(KEYS.map((k) => [k, ui(k)?.art.color, ui(k)?.art.ink, ui(k)?.art.tagline])).toEqual([
+      ['happy-heart', '#2ee6ff', '#03141a', 'Take a notch off a warn bar.'],
+      ['super-happy-heart', '#2ee6ff', '#03141a', 'Empty a warn bar.'],
+      ['ultra-happy-heart', '#2ee6ff', '#03141a', 'End a ban on the spot.'],
+      ['take-the-fall', '#2ee6ff', '#03141a', 'Take the blame for a post.'],
+      ['tattle-tale', '#ff3d7f', '#14030a', 'Point the Mod Bots at someone.'],
     ]);
     for (const k of KEYS) {
       expect(ui(k)?.art.canvas, k).toMatch(/\.webp$/u);
@@ -1430,7 +1421,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     const status = ui('mooch').status as (p: readonly CardPlay[]) => string;
     expect(status([play({ quadrant: 'excitedNegative' })])).toBe('Mooching Heat off this post');
     expect(status([play({ quadrant: 'excitedNegative' }), play({ quadrant: 'calmPositive' })])).toBe('2 Mooches on this post');
-    expect(ui('mooch').hint).toBe('A Mooch pays its caster when this post draws the reactions it named.');
     const say = () => ui('mooch').describe(instance.settings);
     expect(say()).toBe('A Salty card, uncommon. You name one of the four kinds of reaction. For a week, each vote the post draws there, from a player who had not reacted to the post before, pays you a tenth of a vote, whatever the author\'s class. It takes nothing from the author, and it pays nothing on a post of your own. A post holds one Mooch for each kind of reaction. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.');
     expect(ui('mooch').logPlay!({ quadrant: 'boredNegative' }, {})).toBe('It names Groan: for a week, each new vote of Groan this post draws pays its caster a tenth of a vote. The post\'s author loses nothing.');
@@ -1444,7 +1434,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
 
   test('Toll says it pays its author for Moves cast on the post, from the rules\' share and week', () => {
     expect(ui('toll').status).toBe('Charging a toll on Moves');
-    expect(ui('toll').hint).toBe('A Toll pays this post\'s author when a Move cast here draws reactions.');
     const say = () => ui('toll').describe(instance.settings);
     expect(say()).toBe('A Pepperoni card, uncommon, used on one of your own posts. For a week, each vote on a Move another player casts on that post pays you half a vote, on top of everything its caster earns: the caster loses nothing. A Move cast by one of your own characters pays you nothing. It costs nothing more to use.');
     expect(ui('toll').logPlay!({}, {})).toBe('Until it ends, each vote on a Move another player casts on that post pays you half a vote.');
@@ -1565,7 +1554,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(status([open])).toBe('Scoring as a Heel now');
     expect(status([open, before])).toBe('Scoring as a Heel now');
     expect(status([play({ class: 'face' }, { starts: soon, ends: later })])).toBe('Scores as a Face next window');
-    expect(ui('off-day').hint).toBe('An Off Day makes a character score as another class for one settlement window.');
     expect(ui('off-day').describe(instance.settings)).toBe('A Salty card, legendary, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change and no Turn is used. You are never told whether it made a difference; the character\'s player is told exactly what happened. A character takes one Off Day for each window. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post\'s character at no further cost, using up the card. It costs nothing more to play.');
     expect(ui('off-day').logPlay!({ class: 'tweener' }, { starts: '2026-11-12T08:17:00.000Z', ends: '2026-11-13T08:17:00.000Z' }))
       .toBe('From the settlement of Nov 12 \u00b7 08:17 UTC to the settlement of Nov 13 \u00b7 08:17 UTC, that character scores as a Tweener. Its own class does not change, no Turn is used, and its Turn cooldown is untouched.');
@@ -1601,8 +1589,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(g.summary).toBe('Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.');
     expect(g.status).toBe('A wall anyone can tag');
     expect(wordsProblems('status', g.status as string)).toEqual([]);
-    expect(g.hint).toBe('Press Draw to tag this wall. Scrub it away on your screen any time.');
-    expect(g.hint).not.toMatch(/\d/u);
     const said = g.describe(instance.settings);
     expect(said).toContain('up to 40% of the post');
     expect(said).toContain('The post\'s author can wash it off for everyone, and anyone can tag it again.');
@@ -1829,7 +1815,6 @@ describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
     expect(chair.art.ink).toBe('#14030a');
     expect(chair.art.tagline).toBe('Dent a post.');
     expect(chair.summary).toBe('Hits a post with a folding chair and leaves a dent.');
-    expect(chair.hint).toBe('Someone took a chair to this post. The Lens says who.');
   });
 
   test('its status names each play\'s object, counting repeats, one kind after another', () => {
@@ -1893,7 +1878,6 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
     expect(card.logPlay!({}, {})).toBe('Each vote on a card that character plays pays up to half a vote more until it ends.');
     expect(card.Effect).toBeUndefined();
     expect(card.ConfigForm).toBeUndefined();
-    expect(card.hint).toBeUndefined();
   });
   test('Front Row\'s tagline fits the plate: at most two lines of at most 20 characters', () => {
     /* A greedy wrap at spaces; issue #772's check replaces this when it lands. */

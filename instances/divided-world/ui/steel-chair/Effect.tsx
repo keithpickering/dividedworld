@@ -197,10 +197,6 @@ interface Dent { readonly play: string; readonly x: number; readonly y: number; 
  * own size (the area's filter's region); and `zone`, the height a dent may land in (dent.ts `zoneHeight` of the content area's height).
  */
 interface Geo { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly w: number; readonly h: number; readonly zone: number }
-/**
- * What the effect remembers while it stays mounted: whether `met` has been said.
- */
-interface Memory { met: boolean }
 /** What the run offers the views: another run, and the plays' list having changed. */
 interface Control { replay(): void; sync(): void; rebend(): void }
 /** What a chair's group remembers between frames, so a style is written only when it changed. */
@@ -302,10 +298,7 @@ export function SteelChairEffect(props: EffectProps) {
     () => (inMoment ? plays : plays.filter((p) => p.ends === undefined || Date.parse(p.ends) > now)).slice(0, MOST),
     [plays, inMoment, now],
   );
-  /* What holds for the life of the effect on the page, not of one stretch of live plays (the chairs component below unmounts when the last
-     play ends and mounts again when a new one lands): whether the card has been met. */
-  const memory = useRef<Memory>({ met: false });
-  return live.length > 0 ? <Chairs {...props} live={live} memory={memory.current} now={now} /> : <Bare show={show}>{children}</Bare>;
+  return live.length > 0 ? <Chairs {...props} live={live} now={now} /> : <Bare show={show}>{children}</Bare>;
 }
 
 /** No live play: the words alone, and nothing to show. */
@@ -314,9 +307,9 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
   return <>{children}</>;
 }
 
-function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
+function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number }) {
   const { chance } = useKayfa();
-  const { live, show, met, settling, children, memory, now, covered } = props;
+  const { live, show, settling, children, now, covered } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -363,8 +356,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   );
   const control = useRef<Control | null>(null);
   const paintNow = useRef<() => void>(() => {});
-  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; met: typeof met; bend: Bend | null }>({ live, sound, met, bend: null });
-  latest.current = { live, sound, met, bend: latest.current.bend };
+  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; bend: Bend | null }>({ live, sound, bend: null });
+  latest.current = { live, sound, bend: latest.current.bend };
   /* The room's height now, from the live plays' objects. */
   const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
@@ -730,12 +723,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       paint();
     };
 
-    const meet = (): void => {
-      if (inMoment || memory.met) return;
-      memory.met = true;
-      latest.current.met();
-    };
-
     /* The box's size is watched while a run stands, and also while the box measures nothing when the run arms (hidden, collapsed, a box not
        laid out yet): the run starts when the box gets a size. Kept from the one run to the next only by `clearRun`'s disconnect; a second
        call while an observer is bound binds nothing. */
@@ -782,7 +769,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       soundRand = rng(seedOfIds([String(seed), 'settle']));
       world = createWorld(box.w - 2 * INSET, box.h - INSET, box.h - INSET);
       const plays = latest.current.live;
-      meet();
       startWatching();
       if (reduced) { placeAll(plays); say('run', false); return; }
       steps = 0;
@@ -872,7 +858,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, memory, covered, say]);
+  }, [inMoment, reduced, covered, say]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);

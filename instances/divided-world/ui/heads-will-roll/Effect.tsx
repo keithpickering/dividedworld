@@ -66,7 +66,7 @@ interface Reeling { readonly id: string; readonly seconds: number }
 /** The starfield's stand-in under a redrawn post: a dot in 1.5% of the terminal's empty cells, still. */
 const STARS = { glyphs: '.', density: 0.015, still: true } as const;
 
-export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, met, children }: EffectProps) {
+export function HeadsWillRollEffect({ post, reactions: deck, still, moment, covered, redrawn, show, followed, children }: EffectProps) {
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const calm = still || reduced;
@@ -173,9 +173,6 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     const el = host.current;
     return el ? watchInView(el, setInView) : undefined;
   }, []);
-  const metOnce = useRef(false);
-  /* A moment meets nothing: what a reader does in one is saved and said to no one. */
-  useEffect(() => { if (moment === null && inView && !metOnce.current) { metOnce.current = true; met(); } }, [inView, met, moment]);
 
   /* The frames: only while the post is on screen, uncovered and moving. */
   useEffect(() => {
@@ -212,6 +209,13 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     return b && b.size > 0 ? b.pace / b.size : 0;
   };
 
+  /* A reaction caught (pressed at once, or reeled in) is the reader following the cue: said once, never on sight, never in a moment or a still. */
+  const followedOnce = useRef(false);
+  const caught = (): void => {
+    if (followedOnce.current || moment !== null) return;
+    followedOnce.current = true;
+    followed();
+  };
   /* A reel-in on a kind's head: the reaction lands after the time a pointer catch of this head would take; again, it lets go. */
   function reelIn(id: string, key: string): void {
     if (reeling?.id === id) { cancelReel(); return; }
@@ -221,14 +225,15 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     timer.current = setTimeout(() => {
       timer.current = null;
       setReeling(null);
-      deckNow.current?.press(key);
+      /* The catch lands only where the deck is there to take it. */
+      if (deckNow.current) { caught(); deckNow.current.press(key); }
     }, seconds * 1000);
   }
 
   function activate(id: string, key: string | null, pointer: boolean, anchor: HTMLElement): void {
     if (!deck) return;
     if (key === null) { cancelReel(); deck.picker.open(anchor, true); return; }
-    if (pointer && !calm) { cancelReel(); deck.press(key); return; }
+    if (pointer && !calm) { cancelReel(); caught(); deck.press(key); return; }
     reelIn(id, key);
   }
 

@@ -591,7 +591,7 @@ const WRITES: ReadonlySet<string> = new Set(Object.keys({
   requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
-  setPreferences: true, meetCard: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
+  setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
   seeAlerts: true, donate: true, seeSettlement: true, follow: true, createInvite: true, reissueInvite: true, startThread: true, post: true, edit: true, castBallot: true, closePoll: true, closePollAsAdmin: true, pollBallots: true, spin: true,
   apologize: true, buyCard: true, buyPack: true, openPack: true, postOffer: true, takeOffer: true, withdrawOffer: true, closeOfferAsAdmin: true, playCard: true, setCard: true, takeBack: true, useCard: true, releaseEffect: true, saveEffect: true, draw: true, wash: true,
   react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, announceTurn: true, setProfile: true, setAvatar: true,
@@ -6212,19 +6212,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if ((typeof from === 'string' || typeof to === 'string') && p.titlebarDefault === true) return refuse('the title bar colors are chosen or put back to the defaults, not both');
       const titlebarFrom = p.titlebarDefault === true ? null : (typeof from === 'string' ? from : account.prefs.titlebarFrom);
       const titlebarTo = p.titlebarDefault === true ? null : (typeof to === 'string' ? to : account.prefs.titlebarTo);
-      /* The set of cards met, the welcome mark and the tips' state are no parameters of set_preferences: a stray one in a patch is ignored, as the server would. */
-      const { cardsMet: _ignored, welcomedAt: _w, tips: _t, tipsSeen: _s, toasts: _toasts, titlebarFrom: _f, titlebarTo: _o, titlebarDefault: _d, ...choices } = p as PreferencesPatch & { cardsMet?: unknown; welcomedAt?: unknown; tips?: unknown; tipsSeen?: unknown };
+      /* The two cue lists, the welcome mark and the tips' state are no parameters of set_preferences: a stray one in a patch is ignored, as the server would. */
+      const { cuesClosed: _c, cuesFollowed: _cf, welcomedAt: _w, tips: _t, tipsSeen: _s, toasts: _toasts, titlebarFrom: _f, titlebarTo: _o, titlebarDefault: _d, ...choices } = p as PreferencesPatch & { cuesClosed?: unknown; cuesFollowed?: unknown; welcomedAt?: unknown; tips?: unknown; tipsSeen?: unknown };
       account.prefs = { ...account.prefs, ...choices, toasts, titlebarFrom, titlebarTo };
       return ok(account.prefs);
     },
-    meetCard(card) {
+    closeCue(card) {
       const account = me();
       if (!account) return refuse('sign in with an account first');
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(card)) return refuse('a card is named in lowercase words joined by hyphens');
-      const met = account.prefs.cardsMet;
-      if (!met.includes(card)) {
-        if (met.length >= 64) return refuse('at most 64 cards are kept as met');
-        account.prefs = { ...account.prefs, cardsMet: [...met, card] };
+      const kept = account.prefs.cuesClosed;
+      if (!kept.includes(card)) {
+        if (kept.length >= 64) return refuse('at most 64 cues are kept as closed');
+        account.prefs = { ...account.prefs, cuesClosed: [...kept, card] };
+      }
+      return ok(account.prefs);
+    },
+    followCue(card) {
+      const account = me();
+      if (!account) return refuse('sign in with an account first');
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(card)) return refuse('a card is named in lowercase words joined by hyphens');
+      const kept = account.prefs.cuesFollowed;
+      if (!kept.includes(card)) {
+        if (kept.length >= 64) return refuse('at most 64 cues are kept as followed');
+        account.prefs = { ...account.prefs, cuesFollowed: [...kept, card] };
       }
       return ok(account.prefs);
     },
@@ -6260,7 +6271,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     restoreTips() {
       const account = me();
       if (!account) return refuse('sign in with an account first');
-      account.prefs = { ...account.prefs, tips: 'on', tipsSeen: [], cardsMet: [] };
+      account.prefs = { ...account.prefs, tips: 'on', tipsSeen: [], cuesClosed: [], cuesFollowed: [] };
       return ok(account.prefs);
     },
     replayTour() {

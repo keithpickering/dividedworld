@@ -54,12 +54,12 @@ export const rowZ = (order: readonly string[] | undefined, key: string): number 
  * so every level the row gives is over any such element: a shut cover hides them as it hides the body. An effect keeps its elements under this.
  */
 export const ROW_Z_BASE = 100;
-/** The room between two ranks: an over-ink box, the marks strip over it and the callout over that stand in the three levels under a cover (fold.css). */
+/** The room between two ranks: an over-ink box, the marks strip, with its cue, over it stand in the levels under a cover (fold.css). */
 const ROW_Z_STEP = 4;
 
 /**
  * The level an over-ink box (the ORIGIN box, spin/Origin.tsx) stands at in the row's grid while a fill layer is up (`--kb-over-z`, thread/fold.css): over every layer, and under the cover that is drawn, if one is. Layers are four levels
- * apart, so the three levels under a cover (this one, the marks' above it, the callout's above that) are over every layer ranked inside it and under every layer ranked outside it; with no cover it is over the topmost layer a card unranked in the order could have.
+ * apart, so the levels under a cover (this one, the marks' above it) are over every layer ranked inside it and under every layer ranked outside it; with no cover it is over the topmost layer a card unranked in the order could have.
  */
 export const overInkZ = (order: readonly string[] | undefined, cover: string | undefined): number => (cover === undefined ? rowZ(order, '') + 1 : rowZ(order, cover) - 3);
 
@@ -112,12 +112,12 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
     const g = grid.current;
     return g ? markAreaIn(g, settles) : undefined;
   }, [grid, settles]);
-  /* Run after every render: a cell added to the grid while a Cover is drawn is made inert at the next one. */
+  /* Run after every render: a cell added to the grid while a Cover is drawn is made inert at the next one. The slot of a cue (cards/Cue.tsx) whose mark the cover hides is no cell: the cue stands over the cover and its ✕ takes presses. */
   useLayoutEffect(() => {
     const g = grid.current;
     if (!g) return;
     const marked: Element[] = [];
-    if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert')) { el.setAttribute('inert', ''); marked.push(el); }
+    if (drawn) for (const el of g.children) if (!el.classList.contains('kb-row-cover') && !(el.classList.contains('kb-row-layer') && el.getAttribute('data-kb-covered') !== 'true') && !el.hasAttribute('inert') && !el.hasAttribute('data-kb-cue-slot')) { el.setAttribute('inert', ''); marked.push(el); }
     return () => { for (const el of marked) el.removeAttribute('inert'); };
   });
   /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */

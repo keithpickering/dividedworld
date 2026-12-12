@@ -26,6 +26,7 @@
  * reader and read from no role); the cards' faces inside the slots.
  */
 import type { BoardManifest } from '../board-match.ts';
+import { themedBack } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '07-vending',
@@ -36,7 +37,7 @@ const manifest: BoardManifest = {
     /* The menu bar every glass page shares, the Market tab current (the strip under it holds its two pages). */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     /* The board writes the key cap into the link's name; the build hides it (MenuBar.tsx). */
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the alerts design (docs/plans/2026-11-02-alerts-design.md, sections 4, 6 and 7; the menu as docs/research/2026-11-02-alerts/02-alerts.html draws it):
      * the tabs are now Alerts, Market (the Vending Machine and the Trading Post), My characters, Season, My log, Guide, Updates and Settings after Back (the boards draw no Guide tab, so none is compared), and Rankings is the Season
