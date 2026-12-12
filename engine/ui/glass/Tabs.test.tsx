@@ -332,6 +332,23 @@ describe('a disabled tab and a compact row', () => {
     expect(onSelect).toHaveBeenLastCalledWith('d');
   });
 
+  test('Home with only the last tab enabled, and End with only the first, step all the way round to it', async () => {
+    const onSelect = vi.fn();
+    const only = (at: number) => FOUR.map((i, k) => ({ ...i, disabled: k !== at }));
+    const { unmount } = renderInWorld(<Tabs as="tablist" label="Pick" items={only(3)} current="a" onSelect={onSelect} />);
+    tabs()[0]!.focus();
+    await userEvent.keyboard('{Home}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+    expect(tabs()[3]).toHaveFocus();
+    unmount();
+    onSelect.mockClear();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={only(0)} current="c" onSelect={onSelect} />);
+    tabs()[2]!.focus();
+    await userEvent.keyboard('{End}');
+    expect(onSelect).toHaveBeenLastCalledWith('a');
+    expect(tabs()[0]).toHaveFocus();
+  });
+
   test('a row of nothing but disabled tabs has no key to move', async () => {
     const onSelect = vi.fn();
     renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR.map((i) => ({ ...i, disabled: true }))} current={null} onSelect={onSelect} />);
