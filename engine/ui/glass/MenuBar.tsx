@@ -57,6 +57,7 @@ import { backHref, boardPlace, useBackToBoard } from './back.ts';
 import { pageEscape, plainClick } from './keys.ts';
 import { bezier, useFeel } from './motion.ts';
 import { GLASS_NAV } from './nav.ts';
+import { GLYPHS } from '../button/glyphs.tsx';
 import './shell.css';
 
 interface Tab { readonly label: string; readonly to: string; readonly current: (path: string) => boolean }
@@ -296,11 +297,15 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
           early={false}
           source={backControl.source}
           data-kb-pending={backControl.pending ? '' : undefined}
-          className="kb-glass-menu-back kb-glass-skew"
+          className="kb-glass-menu-back kb-button"
+          data-kb-face="board"
           aria-keyshortcuts="Escape"
           onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
         >
-          <span className="kb-glass-upright">
+          {/* Prototype: Back wears the active board theme's Chrome button (base.css's kb-button and the theme's --kb-button-* tokens), the one
+              piece of the board carried into the glass. Its glyph shows only where the theme draws glyphs, as on any board button. */}
+          <span className="kb-button-glyph" aria-hidden="true">{GLYPHS.boards}</span>
+          <span className="kb-button-label">
             <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
             <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
             Back to the board
