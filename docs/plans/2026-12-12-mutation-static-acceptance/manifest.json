@@ -1,0 +1,17 @@
+{
+  "plan": "docs/plans/2026-12-12-mutation-static-plan.md",
+  "boundary": {
+    "1": ["tools/stryker-module-strings.mjs", "tools/check-mutants.mjs"],
+    "2": ["tools/check-mutants.mjs"],
+    "3": ["tools/check-mutants.mjs"],
+    "4": ["tools/check-mutants.mjs"]
+  },
+  "files": [
+    { "source": "files/tools/stryker-module-strings.mjs", "target": "tools/stryker-module-strings.mjs", "task": "1", "kind": "stub" },
+    { "source": "files/tools/check-mutants.mjs.stub.patch", "target": "tools/check-mutants.mjs", "task": "2", "kind": "stub-patch" },
+    { "source": "files/tools/check-mutants-strings.acceptance.test.ts", "target": "tools/check-mutants-strings.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/tools/check-mutants-static.acceptance.test.ts", "target": "tools/check-mutants-static.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/tools/check-mutants-pool.acceptance.test.ts", "target": "tools/check-mutants-pool.acceptance.test.ts", "task": "3", "kind": "test" },
+    { "source": "files/tools/check-mutants-limit.acceptance.test.ts", "target": "tools/check-mutants-limit.acceptance.test.ts", "task": "4", "kind": "test" }
+  ]
+}

@@ -109,9 +109,16 @@ describe('Divided World\'s onboarding words', () => {
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
     expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
   });
-  test('Snuckles\'s defense of Steamboat Willie and his "fix" wear no card', () => {
+  test('Snuckles\'s defense of Steamboat Willie and Serious Deer\'s AI accusation wear no card', () => {
     expect(instanceUi.frontDoor.posts[3]!.plays ?? []).toEqual([]);
-    expect(instanceUi.frontDoor.posts[7]!.plays ?? []).toEqual([]);
+    expect(instanceUi.frontDoor.posts[8]!.plays ?? []).toEqual([]);
+  });
+  test('Snuckles\'s "fix" is folded away by Serious Deer, the one who calls it AI on the next post', () => {
+    const fix = instanceUi.frontDoor.posts[7]!;
+    expect(fix.by).toBe('snuckles');
+    expect(fix.body).toContain('wiggler-sheet-dropshadow');
+    expect((fix.plays ?? []).map((p) => [p.card, p.by])).toEqual([['below-the-fold', 'deer']]);
+    expect(instanceUi.frontDoor.posts[8]!.by).toBe('deer');
   });
   test('who casts what: the opening two posts wear nothing, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
     const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);
@@ -688,7 +695,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(surcharge({ ...instance.settings, economy: { ...instance.settings.economy, 'laughTrack.perPlace': 10 } })).toBe('Many places, +0.10 per place past 5');
     expect(surcharge({ ...instance.settings, economy: { ...instance.settings.economy, 'laughTrack.freePlaces': undefined as never } })).toBe('Many places, +0.05 per place past 0');
     const said = ui.describe(instance.settings);
-    expect(said).toBe(`A Pepperoni card, ${laughTrack.rarity}. You choose up to five phrases in a post and give each a sound: the audience laughs, cheers or boos. Wherever a phrase appears in the post's own words, a reader can set the audience off. Every reaction is also shown as a caption, so it works with sound off. One audience fits on a post. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Set face down, it waits for a quote that says its first phrase. It costs more to play the more places its phrases cover.`);
+    expect(said).toBe(`A Pepperoni card, ${laughTrack.rarity}. You choose up to five phrases in a post and give each a sound: the audience laughs, cheers or boos. Wherever a phrase appears in the post's own words, a reader can set the audience off. Every reaction is also shown as a caption unless a reader has turned captions off, so it works with sound off. One audience fits on a post. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Set face down, it waits for a quote that says its first phrase. It costs more to play the more places its phrases cover.`);
     // True to the rules, each claim in the words tied to the rule that makes it so.
     const post = (text: string) => ({ reach: 'post', act: 'p1', kind: 'post', length: text.length, text, links: [] } as never);
     const cueOf = (phrase: string, sound: string) => ({ phrase, sound });

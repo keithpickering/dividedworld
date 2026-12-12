@@ -7,6 +7,11 @@ export interface SoundSlot {
   readonly bus: SoundBus;
   /** What the caption bar says while it sounds, in sentence case ("The audience boos"); the bar draws it in capitals. Never empty. */
   readonly caption: string;
+  /**
+   * Whether the caption tells the reader something the screen does not (`important`: the audience's laughter, a lid landing out of sight, a build-up)
+   * or accompanies something the reader can see (`incidental`: a chair's hit, a door's slam, foley under the reader's own hand). A play may override it for one play.
+   */
+  readonly captionKind: 'important' | 'incidental';
   /** A loop (a build-up) rather than a sound that ends. */
   readonly loop?: true;
   /** The caption's leading dot, any CSS color; none draws no dot. */

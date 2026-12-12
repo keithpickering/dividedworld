@@ -1089,7 +1089,7 @@ describe('a change of section swaps the body only', () => {
 
 describe('Settings › Sound', () => {
   const BOTH: SoundsUi = {
-    slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos' }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click' }],
+    slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos', captionKind: 'important' as const }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click', captionKind: 'important' as const }],
     preview: { game: 'boo', interface: 'click' },
   };
   const GAME_ONLY: SoundsUi = { slots: [BOTH.slots[0]!], preview: { game: 'boo' } };
@@ -1110,7 +1110,7 @@ describe('Settings › Sound', () => {
       expect(within(group(g)).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Off', 'On']);
       expect(radio(g, 'Off')).toBeChecked();
     }
-    expect(screen.getByText('Sounds that cards and other game effects make on the board. Every one is also shown as a caption. An iPhone set to silent keeps them silent.')).toBeInTheDocument();
+    expect(screen.getByText('Sounds that cards and other game effects make on the board. An iPhone set to silent keeps them silent.')).toBeInTheDocument();
     expect(screen.getByText('Sounds the board itself makes, apart from the game.')).toBeInTheDocument();
     expect(screen.queryByText(/This forum has none yet/u)).toBeNull();
     expect(screen.queryByRole('slider')).toBeNull();

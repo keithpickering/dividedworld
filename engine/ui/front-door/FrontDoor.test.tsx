@@ -83,7 +83,7 @@ function WithDoor({ posts, after = [] }: { readonly posts?: readonly FrontDoorPo
 const drawWith = (posts: readonly FrontDoorPost[]) => renderInWorld(<WithDoor posts={posts} />, { cards: [test_card, notedUi, slabUi], instance: doorInstance });
 const draw = () => renderInWorld(<FrontDoor />, { cards: [test_card] });
 const noisy: CardUi = { ...test_card, sounds: ['thud'] };
-const sounds = { slots: [{ key: 'thud', src: '/thud.mp3', bus: 'game' as const, caption: 'A thud' }] };
+const sounds = { slots: [{ key: 'thud', src: '/thud.mp3', bus: 'game' as const, caption: 'A thud', captionKind: 'incidental' as const }] };
 const drawNoisy = () => renderInWorld(<FrontDoor />, { cards: [noisy], sounds });
 
 /** A `matchMedia` whose two queries the test flips, telling the listeners as a browser does. */
@@ -158,7 +158,7 @@ describe('the front door\'s impact', () => {
     await settled();
     await userEvent.click(button);
     expect(button).toHaveTextContent('Sound: off');
-    setSoundPreference({ gameSound: 'on', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80 });
+    setSoundPreference({ gameSound: 'on', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, captions: 'important' });
     expect(gameBus(), 'the toggle is off and the door holds the bus').toBe(false);
     unmount();
     expect(gameBus()).toBe(true);
@@ -221,7 +221,7 @@ describe('the front door\'s impact', () => {
   });
 
   test('one interface slot among game slots is enough to draw the button', () => {
-    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [...sounds.slots, { key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime' }] } });
+    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [...sounds.slots, { key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime', captionKind: 'incidental' as const }] } });
     expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
   });
 
@@ -256,7 +256,7 @@ describe('the front door\'s impact', () => {
   });
 
   test('a card with no sounds but a theme\'s interface slot draws the toggle', () => {
-    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [{ key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime' }] } });
+    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [{ key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime', captionKind: 'incidental' as const }] } });
     expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
   });
 });

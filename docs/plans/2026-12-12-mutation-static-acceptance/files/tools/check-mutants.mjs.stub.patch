@@ -1,0 +1,62 @@
+--- a/tools/check-mutants.mjs
++++ b/tools/check-mutants.mjs
+@@ -513,6 +513,50 @@
+   return groups;
+ }
+ 
++/**
++ * The files with a pure static mutant in any of the plans, sorted, each once; a problem naming the id when a pure static id has no file in its plan's `files`.
++ * @param {{ tests: unknown[], perTest: Record<string, (string | number)[]>, static: (string | number)[], files?: Record<string, string> }[]} plans
++ * @returns {{ files: string[] } | { problem: string }}
++ */
++export function staticFiles(plans) {
++  throw new Error('not built yet');
++}
++
++/**
++ * Which mutants the runs' reports leave standing: `survivors`, `moduleStrings` and `undecided`, each sorted.
++ * @param {{ files?: Record<string, { mutants?: { mutatorName: string, status: string, statusReason?: string, location: { start: { line: number, column: number } } }[] }> }[]} reports
++ * @returns {{ survivors: string[], moduleStrings: string[], undecided: string[] }}
++ */
++export function decide(reports) {
++  throw new Error('not built yet');
++}
++
++/**
++ * Test processes the check runs at most, in all.
++ * @param {number} cores
++ * @param {number} totalBytes
++ */
++export function workerPool(cores, totalBytes) {
++  throw new Error('not built yet');
++}
++
++/**
++ * One Stryker run's workers when `runsAtOnce` runs share the pool.
++ * @param {number} pool
++ * @param {number} runsAtOnce
++ */
++export function runConcurrency(pool, runsAtOnce) {
++  throw new Error('not built yet');
++}
++
++/**
++ * One real Stryker run's limit, in ms: the estimate's limit in force.
++ * @param {number} limitMinutes
++ */
++export function runTimeoutMs(limitMinutes) {
++  throw new Error('not built yet');
++}
++
+ /** The five files with the most mutants over the runs, as `path (count)`, largest first. */
+ export function topFiles(perFiles) {
+   const sum = new Map();
+@@ -553,7 +597,7 @@
+  * run; `workers` bounds the number of vitest groups and is the estimate's concurrency.
+  * @param {{
+  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
+- *   stryker?: string, dryRunTimeoutMinutes?: number, countTimeoutMinutes?: number, workers?: number,
++ *   stryker?: string, dryRunTimeoutMinutes?: number, countTimeoutMinutes?: number, workers?: number, pool?: number,
+  * }} o
+  */
+ export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = ESTIMATE_LIMIT_MINUTES, stryker: strykerBin = stryker, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES, countTimeoutMinutes = COUNT_TIMEOUT_MINUTES, workers = defaultConcurrency(os.availableParallelism()) }) {

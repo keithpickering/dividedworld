@@ -23,7 +23,7 @@ const box = async (page: Page, selector: string) => {
   throw new Error(`${selector} never came to rest`);
 };
 
-type CaptionsWindow = typeof globalThis & { readonly __kbCaptions: { say(w: { text: string; ms: number }): void } };
+type CaptionsWindow = typeof globalThis & { readonly __kbCaptions: { say(w: { text: string; ms: number; kind: 'important' | 'incidental' }): void } };
 
 /* The real bar, over the real HUD, on a signed-in board page: the caption is said through the page's own store (web/src/demo.ts leaves it on
    globalThis in the end-to-end build, the one instance the bar subscribes to), so the bar that appears is the app's. */
@@ -34,7 +34,7 @@ for (const [width, height, text] of [[390, 844, 'Crowd laughs'], [390, 844, LONG
     await page.goto('/b/general');
     const hud = page.getByRole('region', { name: 'Game HUD' });
     await expect(hud).toBeVisible();
-    await page.evaluate((t) => (globalThis as CaptionsWindow).__kbCaptions.say({ text: t, ms: 60_000 }), text);
+    await page.evaluate((t) => (globalThis as CaptionsWindow).__kbCaptions.say({ text: t, ms: 60_000, kind: 'important' }), text);
     await expect(page.locator('.kb-captions-bar')).toBeVisible();
     await page.evaluate(() => document.fonts.ready);
     /* The bar's rise is waited out by `box`. */
@@ -55,14 +55,14 @@ for (const [width, height, text] of [[390, 844, 'Crowd laughs'], [390, 844, LONG
   });
 }
 
-type Says = { say(w: { text: string; ms: number }): void };
+type Says = { say(w: { text: string; ms: number; kind: 'important' | 'incidental' }): void };
 for (const [width, height] of [[390, 844], [1280, 800]] as const) {
   test(`at ${width} three says stand as three bars inside the gutters above the HUD, each above the next, and a fourth pushes out the first`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.goto('/b/general');
     const hud = page.getByRole('region', { name: 'Game HUD' });
     await expect(hud).toBeVisible();
-    const say = (text: string) => page.evaluate((t) => ((globalThis as unknown as { __kbCaptions: Says }).__kbCaptions).say({ text: t, ms: 60_000 }), text);
+    const say = (text: string) => page.evaluate((t) => ((globalThis as unknown as { __kbCaptions: Says }).__kbCaptions).say({ text: t, ms: 60_000, kind: 'important' }), text);
     for (const t of ['Chair clangs', 'Clatter', 'Crowd laughs']) await say(t);
     const bars = page.locator('.kb-captions-bar');
     await expect(bars).toHaveCount(3);

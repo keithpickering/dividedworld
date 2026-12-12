@@ -27,7 +27,7 @@ describe('the caption bar', () => {
 
   test('a say draws its words in sentence case and the live region holds them', () => {
     render(<Captions store={store} />);
-    act(() => store.say({ text: 'Crowd laughs', ink: 'var(--kb-glass-salty)', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'Crowd laughs', ink: 'var(--kb-glass-salty)', ms: 5000 }));
     expect(bar()?.textContent).toBe('Crowd laughs');
     expect(status().textContent).toBe('Crowd laughs');
     expect(stack()?.getAttribute('aria-hidden')).toBe('true');
@@ -37,14 +37,14 @@ describe('the caption bar', () => {
 
   test('it goes after ms', async () => {
     render(<Captions store={store} />);
-    act(() => store.say({ text: 'Boo', ms: 40 }));
+    act(() => store.say({ kind: 'important', text: 'Boo', ms: 40 }));
     expect(bar()).not.toBeNull();
     await waitFor(() => expect(bar()).toBeNull(), { timeout: 2000 });
   });
 
   test('a hold is drawn in italic and is not announced', () => {
     render(<Captions store={store} />);
-    act(() => store.hold('loop', { text: 'Crowd murmuring' }));
+    act(() => store.hold('loop', { kind: 'important', text: 'Crowd murmuring' }));
     expect(bar()?.textContent).toBe('Crowd murmuring');
     expect(bar()?.getAttribute('data-held')).toBe('true');
     expect(status().textContent).toBe('');
@@ -52,8 +52,8 @@ describe('the caption bar', () => {
 
   test('a say over a hold stands with it, newest last, and the hold is alone once the say ends', async () => {
     render(<Captions store={store} />);
-    act(() => store.hold('loop', { text: 'Crowd murmuring' }));
-    act(() => store.say({ text: 'Boom', ms: 40 }));
+    act(() => store.hold('loop', { kind: 'important', text: 'Crowd murmuring' }));
+    act(() => store.say({ kind: 'important', text: 'Boom', ms: 40 }));
     expect(bars().map((b) => b.textContent)).toEqual(['Crowd murmuring', 'Boom']);
     expect(status().textContent).toBe('Boom');
     await waitFor(() => expect(bars().map((b) => b.textContent)).toEqual(['Crowd murmuring']), { timeout: 2000 });
@@ -65,7 +65,7 @@ describe('the caption bar', () => {
     const root = document.documentElement;
     render(<Captions store={store} />);
     expect(root.style.getPropertyValue('--kb-captions-measured')).toBe('');
-    act(() => store.say({ text: 'Cheers', ms: 40 }));
+    act(() => store.say({ kind: 'important', text: 'Cheers', ms: 40 }));
     expect(root.style.getPropertyValue('--kb-captions-measured')).toBe('40px'); /* the stack's height, 30, and the gap */
     await waitFor(() => expect(root.style.getPropertyValue('--kb-captions-measured')).toBe(''), { timeout: 2000 });
   });
@@ -100,7 +100,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 400, top: 100, right: 880, bottom: 600 });
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       await waitFor(() => expect(stack()?.getAttribute('data-over-scrim')).toBe('true'));
       expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('0px');
       scrim.remove();
@@ -111,7 +111,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 0, top: 400, right: 1280, bottom: 790 });
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       await waitFor(() => expect(stack()?.getAttribute('data-over-scrim')).toBe('true'));
       expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('370px');
       scrim.remove();
@@ -121,7 +121,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 0, top: 400, right: 1280, bottom: 790 });
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       await waitFor(() => expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('370px'));
       scrim.remove();
       await waitFor(() => expect(stack()?.getAttribute('data-over-scrim')).toBeNull());
@@ -132,7 +132,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 0, top: 400, right: 1280, bottom: 790 });
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       await waitFor(() => expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('370px'));
       for (let i = 0; i < 5; i++) {
         await new Promise((r) => requestAnimationFrame(() => r(null)));
@@ -145,7 +145,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 0, top: 20, right: 1280, bottom: 790 });
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
       expect(stack()?.getAttribute('data-over-scrim')).toBeNull();
       expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('');
@@ -157,7 +157,7 @@ describe('the caption bar', () => {
       /* The overlay starts at 60; the box's top, 80, leaves the lifted bar's top at 40. */
       const scrim = withDialog({ left: 0, top: 80, right: 1280, bottom: 790 }, 60);
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
       expect(stack()?.getAttribute('data-over-scrim')).toBeNull();
       scrim.remove();
@@ -167,7 +167,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 0, top: 400, right: 1280, bottom: 790 });
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 80 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 80 }));
       await waitFor(() => expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('370px'));
       await waitFor(() => expect(bar()).toBeNull(), { timeout: 2000 });
       expect(scrim.isConnected).toBe(true);
@@ -180,7 +180,7 @@ describe('the caption bar', () => {
       vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) { return measure(this); });
       const scrim = withDialog({ left: 0, top: 20, right: 1280, bottom: 790 });
       render(<Captions store={store} />);
-      act(() => { store.say({ text: 'One', ms: 60_000 }); store.say({ text: 'Two', ms: 60_000 }); store.say({ text: 'Three', ms: 60_000 }); });
+      act(() => { store.say({ kind: 'important', text: 'One', ms: 60_000 }); store.say({ kind: 'important', text: 'Two', ms: 60_000 }); store.say({ kind: 'important', text: 'Three', ms: 60_000 }); });
       expect(bars()).toHaveLength(3);
       await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(null))));
       expect(stack()?.getAttribute('data-over-scrim')).toBeNull();
@@ -208,7 +208,7 @@ describe('the caption bar', () => {
 
     test('with no dialog the bar is not raised and carries no lift', () => {
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Cheers', ms: 60_000 }));
+      act(() => store.say({ kind: 'important', text: 'Cheers', ms: 60_000 }));
       expect(stack()?.getAttribute('data-over-scrim')).toBeNull();
       expect((stack() as HTMLElement).style.getPropertyValue('--kb-captions-lift')).toBe('');
     });
@@ -219,7 +219,7 @@ describe('the caption bar', () => {
     vi.useFakeTimers();
     try {
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Boo', ms: 100 }));
+      act(() => store.say({ kind: 'important', text: 'Boo', ms: 100 }));
       expect(bar()).not.toBeNull();
       act(() => { vi.advanceTimersByTime(100); });
       return bar() === null;
@@ -248,7 +248,7 @@ describe('the caption bar', () => {
     vi.useFakeTimers();
     try {
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Boo', ms: 500 }));
+      act(() => store.say({ kind: 'important', text: 'Boo', ms: 500 }));
       act(() => { vi.advanceTimersByTime(600); });
       expect(status().textContent).toBe('Boo');
       act(() => { vi.advanceTimersByTime(SAID_MS); });
@@ -260,18 +260,18 @@ describe('the caption bar', () => {
 
   test('two different says draw two bars, the first said first in the document', () => {
     render(<Captions store={store} />);
-    act(() => store.say({ text: 'A chair clatters', ms: 5000 }));
-    act(() => store.say({ text: 'A steel chair clangs', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'A chair clatters', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'A steel chair clangs', ms: 5000 }));
     expect(bars().map((b) => b.textContent)).toEqual(['A chair clatters', 'A steel chair clangs']);
     expect(bars().every((b) => b.parentElement === stack())).toBe(true);
   });
 
   test('a say repeated draws one bar whose text ends x2, and a single say draws no count', () => {
     render(<Captions store={store} />);
-    act(() => store.say({ text: 'A steel chair clangs', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'A steel chair clangs', ms: 5000 }));
     expect(document.querySelector('.kb-captions-count')).toBeNull();
     expect(bar()?.textContent).toBe('A steel chair clangs');
-    act(() => store.say({ text: 'A steel chair clangs', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'A steel chair clangs', ms: 5000 }));
     expect(bars()).toHaveLength(1);
     expect(bar()?.textContent).toBe('A steel chair clangs×2');
     expect(bar()?.querySelector('.kb-captions-count')?.textContent).toBe('×2');
@@ -279,8 +279,8 @@ describe('the caption bar', () => {
 
   test('a held line\'s bar is data-held, and a said line\'s is not', () => {
     render(<Captions store={store} />);
-    act(() => store.hold('loop', { text: 'Crowd murmuring' }));
-    act(() => store.say({ text: 'Boom', ms: 5000 }));
+    act(() => store.hold('loop', { kind: 'important', text: 'Crowd murmuring' }));
+    act(() => store.say({ kind: 'important', text: 'Boom', ms: 5000 }));
     const [held, said] = bars();
     expect(held!.getAttribute('data-held')).toBe('true');
     expect(said!.hasAttribute('data-held')).toBe(false);
@@ -289,7 +289,7 @@ describe('the caption bar', () => {
   test('with full motion a new bar carries a transform while it enters', () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     render(<Captions store={store} />);
-    act(() => store.say({ text: 'Boo', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'Boo', ms: 5000 }));
     expect(bars()[0]?.style.transform).toContain('translateY');
   });
 
@@ -298,7 +298,7 @@ describe('the caption bar', () => {
     vi.useFakeTimers();
     try {
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'Boo', ms: 100 }));
+      act(() => store.say({ kind: 'important', text: 'Boo', ms: 100 }));
       expect(bar()).not.toBeNull();
       expect(bars()[0]?.style.transform === '' || bars()[0]?.style.transform === 'none').toBe(true);
       act(() => { vi.advanceTimersByTime(100); });
@@ -312,10 +312,10 @@ describe('the caption bar', () => {
     vi.useFakeTimers();
     try {
       render(<Captions store={store} />);
-      act(() => store.say({ text: 'A steel chair clangs', ms: 10_000 }));
+      act(() => store.say({ kind: 'important', text: 'A steel chair clangs', ms: 10_000 }));
       expect(status().textContent).toBe('A steel chair clangs');
-      act(() => store.say({ text: 'A steel chair clangs', ms: 10_000 }));
-      act(() => store.say({ text: 'A steel chair clangs', ms: 10_000 }));
+      act(() => store.say({ kind: 'important', text: 'A steel chair clangs', ms: 10_000 }));
+      act(() => store.say({ kind: 'important', text: 'A steel chair clangs', ms: 10_000 }));
       expect(status().textContent).toBe('A steel chair clangs');
       act(() => { vi.advanceTimersByTime(QUIET_MS); });
       expect([...status().querySelectorAll('p')].map((p) => p.textContent)).toContain('A steel chair clangs, 3 times');
@@ -327,7 +327,7 @@ describe('the caption bar', () => {
   test('unmounting removes --kb-captions-measured', () => {
     vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue({ height: 30, width: 100, top: 0, left: 0, right: 100, bottom: 30, x: 0, y: 0, toJSON: () => ({}) });
     const view = render(<Captions store={store} />);
-    act(() => store.say({ text: 'Cheers', ms: 5000 }));
+    act(() => store.say({ kind: 'important', text: 'Cheers', ms: 5000 }));
     expect(document.documentElement.style.getPropertyValue('--kb-captions-measured')).not.toBe('');
     view.unmount();
     expect(document.documentElement.style.getPropertyValue('--kb-captions-measured')).toBe('');
