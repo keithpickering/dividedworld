@@ -5,7 +5,7 @@
  * kinds end in a "+N" mark. The ghost mark (an armed card's) is tested with the rest of playing a card (play.test.tsx).
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -834,6 +834,20 @@ describe('a landed mark is lit', () => {
     await waitFor(() => expect(marks(post).length).toBeGreaterThan(1));
     for (const m of marks(post)) expect(m, m.getAttribute('aria-label')!).toHaveClass('kb-glass-lit');
     expect(within(post).getByRole('button', { name: /^\+\d/u })).toHaveClass('kb-glass-lit');
+  });
+
+  test('a mark shows its card\'s alignment, and a card the instance has no rules for shows none and is still a mark', async () => {
+    const w = world();
+    w.play('k1');
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(1));
+    expect(marks(post)[0]).toHaveAttribute('data-kb-alignment', instance.cards[0]!.alignment);
+    cleanup();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance: { ...instance, cards: [] }, cards: [] });
+    const bare = await article(2);
+    await waitFor(() => expect(marks(bare)).toHaveLength(1));
+    expect(marks(bare)[0]).not.toHaveAttribute('data-kb-alignment');
   });
 
   test('a face-down back is lit like any mark, and draws its cloud on an element of its own', async () => {
