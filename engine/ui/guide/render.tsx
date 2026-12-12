@@ -8,7 +8,7 @@
  * A marker is drawn by `marker`, which the screen gives (engine/ui/guide/markers.tsx), and a `{{setting:<path>}}` by `settingText`
  * against the live settings: a path it cannot say is a dash, never a number made up, and tools/check-guide.mjs refuses the path at build.
  * A `{{icon:<name>}}` is `icon`'s picture inside a span hidden from a screen reader, or nothing for a name it does not have; a list item
- * that opens with a drawn icon is a `kb-prose-icon-item`, which wears the icon where its bullet was (guide.css).
+ * that opens with a drawn icon is a `kb-prose-icon-item`, which wears the icon where its bullet was (render.css).
  */
 import type { ReactNode } from 'react';
 import type { ScreenSettings } from '../data/api.ts';
@@ -75,6 +75,7 @@ export function Blocks({ blocks, fill, demote = 0 }: { readonly blocks: readonly
               <List key={i}>
                 {b.items.map((item, j) => {
                   const lead = item[0];
+                  /* Asks the fill as Inlines will when it draws the lead, so the item is marked exactly when its icon is drawn. */
                   const iconed = lead?.t === 'icon' && (fill.icon?.(lead.name) ?? null) !== null;
                   return <li key={j} className={iconed ? 'kb-prose-icon-item' : undefined}><Inlines nodes={item} fill={fill} /></li>;
                 })}

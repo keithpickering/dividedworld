@@ -49,7 +49,7 @@ import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
 import { frontDoor } from './front-door.ts';
-import { proseIcons } from './prose-icons.tsx';
+import { proseIcons } from './prose-icons/icons.tsx';
 import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';

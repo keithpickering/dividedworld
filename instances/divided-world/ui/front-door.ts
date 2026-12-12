@@ -40,7 +40,7 @@
  * sees the same hand-drawn passes; move one by changing a number. The wash's `aspect` is post #3's body, width over height, as measured on a
  * desktop board. The two sprite sheets are bundled (`?url`) and written root-relative; the page makes them absolute against its own origin.
  *
- * Each line of the note's list opens with one of the instance's prose icons (./prose-icons.tsx), drawn where its bullet was.
+ * Each line of the note's list opens with one of the instance's prose icons (./prose-icons/icons.tsx), drawn where its bullet was.
  *
  * The glass may joke where it describes the game, and it never bluffs (CLAUDE.md, "The fiction may lie; the log never does").
  */

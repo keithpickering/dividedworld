@@ -358,7 +358,6 @@ function statusWords(status: NonNullable<CardUi['status']>, stack: number): stri
   return Array.from({ length: stack }, (_, i) => status(Array.from({ length: i + 1 }, () => ({}) as CardPlay)));
 }
 
-/** The front door held to the instance: each problem names the post by its index, and a play by its index in the post. */
 /** Every `{{icon:<name>}}` in the front door's note and the Strategy Guide names one of the instance's `proseIcons`, so a typo fails the build and not the page. */
 function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<InstanceUi, 'proseIcons' | 'guide'>>): string[] {
   const out: string[] = [];
@@ -371,6 +370,7 @@ function proseIconProblems(ui: Pick<InstanceUi, 'frontDoor'> & Partial<Pick<Inst
   return out;
 }
 
+/** The front door held to the instance: each problem names the post by its index, and a play by its index in the post. */
 function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const door = ui.frontDoor;
   if (typeof door !== 'object' || door === null) return ['the instance UI has no front door'];
