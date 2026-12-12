@@ -5,7 +5,7 @@
  * the solid fill where it stands over art (`data-kb-over`, on it or what holds it), where the browser cannot blur and under the high key. It is
  * skewed (base.css's `.kb-glass-skew`) with its label upright. It is lit by parts.css's lit state, through the `kb-glass-lit` class it wears and
  * the light's `.kb-glass-tab` (light.ts), and writes no hover, focus or press rule of its own: the rest face and the current mark below are
- * all at the lowest specificity (`:where`), so the lit state, which is drawn over them in every key, outranks them.
+ * all at one class's worth of specificity or less (`:where`, or a single class, as the chosen face's ink is), and the lit state's rules are above that, so the lit state, which is drawn over them in every key, outranks them.
  *
  * The current tab is never a fill: the neon text color and a bar, 3px along its lower edge across and 4px down its left edge in a column. The bar is an
  * element of the tab (`.kb-glass-tab-bar`, Tabs.tsx) in the tab's own ink, not an inset shadow: the lit state's fill is a ::before at z-index -1, which paints over
@@ -156,6 +156,12 @@
   text-transform: uppercase;
   color: var(--kb-glass-text-2);
 }
+.kb-glass-choice-legend > :is(h2, h3, h4, h5, h6) {
+  margin: 0;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: inherit;
+}
 .kb-glass-choice-option {
   display: flex;
   flex-direction: column;
@@ -175,8 +181,15 @@
   opacity: 0;
   pointer-events: none;
 }
-:where(.kb-glass-choice input:checked + .kb-glass-tab) {
+/* At the specificity of the current-tab rule above (one class's worth), and after `.kb-glass-tab`'s own color, so it wins that tie and a chosen face is in the neon text color; under `:where` it had none, and the plain ink stayed.
+   It stays below the lit state's rules, as the current tab's does. The base color is not moved: a link tab's own ink outranks it (Link.css). */
+.kb-glass-tab:where(.kb-glass-choice input:checked + *) {
   color: var(--kb-glass-neon-text);
+}
+/* A disabled option is a face that is not lit and not pressed: dimmed, unless it is the chosen one, which keeps its full strength. */
+.kb-glass-choice input:disabled:not(:checked) + .kb-glass-tab {
+  opacity: 0.4;
+  cursor: default;
 }
 .kb-glass-choice-hint {
   font: var(--kb-glass-type-label);

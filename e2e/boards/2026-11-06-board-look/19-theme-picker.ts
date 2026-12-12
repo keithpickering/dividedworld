@@ -110,4 +110,23 @@ const LOCKUP: Moves = {
   title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 4; docs/plans/2026-12-03-glass-language-design.md sections 5, 8 and 9), shared by boards 19 and 20. Each move is the distance of this board's landmark from the build's, measured with Settings
+ * on the parts, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - The sections' navigation is a column of tabs (`Tabs`, section 8): its third tab stands 12px lower and its fourth and Reach a person 16px, the tabs' pitch being a step more than the buttons'.
+ *  - The section is a `Pane` (section 5): its box starts 40px further in (the pane's padding and the page column's own 8px) and is 64px narrower, so the tiles lie in three across, the second and third 21px and 43px nearer the first, the fourth and fifth on the second line 10px lower.
+ *  - Mode is a `Choice` (section 9): its note stands 8px higher, the tabs being a row shorter than the board's segments.
+ */
+export const GLASS: Moves = {
+  'section-board': { y: 12 },
+  'section-notifications': { y: 16 },
+  reach: { y: 16 },
+  board: { x: 40, width: -64 },
+  'tile-1': { x: -21.3 },
+  'tile-2': { x: -42.7 },
+  'tile-3': { y: 9.99 },
+  'tile-4': { x: -21.3, y: 9.99 },
+  'mode-note': { y: -8 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), GLASS);
