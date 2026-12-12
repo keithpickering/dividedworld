@@ -49,7 +49,7 @@ function ruleBody(css: string, selector: RegExp): string {
 
 /** A color value with its var()s and color-mix(in srgb, X N%, Y) resolved to rgb and alpha; Y is transparent or an opaque color. */
 export function resolveColor(value: string, vars: Vars): { r: number; g: number; b: number; a: number } {
-  const v = value.replace(/var\((--[\w-]+)\)/g, (_, n: string) => vars[n] ?? 'NOPE').trim();
+  const v = value.replace(/var\((--[\w-]+)\)/g, (_, n: string) => vars[n] ?? `var(${n})`).trim();
   const mix = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%\s*,\s*(\S.*?)\s*\)$/.exec(v);
   if (mix) {
     const [, x, n, y] = mix;

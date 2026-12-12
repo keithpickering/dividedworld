@@ -78,6 +78,11 @@ describe('resolveColor reads a two-color mix and no other shape of it', () => {
     expect(resolveColor('color-mix(in srgb, #ffffff 0%, #000000)', VARS).r).toBe(0);
   });
 
+  test('a variable with no value is named as it was written', () => {
+    expect(() => resolveColor('var(--nope)', VARS)).toThrow('cannot resolve var(--nope)');
+    expect(() => resolveColor('color-mix(in srgb, var(--nope) 50%, #000000)', VARS)).toThrow('cannot resolve color-mix(in srgb, var(--nope) 50%, #000000)');
+  });
+
   test('a mix into transparent is still the color with its alpha scaled', () => {
     expect(resolveColor('color-mix(in srgb, #ffffff 50%, transparent)', VARS)).toEqual({ r: 255, g: 255, b: 255, a: 0.5 });
   });
@@ -126,6 +131,18 @@ describe('borderContrast reads a ring of three stops', () => {
     expect(mixed).toBeLessThan(21);
   });
 
+  test('a stop with alpha is mixed over a gray pixel, the pixel showing through the rest', () => {
+    /* Half white over a 0.214-luminance gray (127.5) is 191.25: 2.17 against the gray. */
+    const ring = '--kb-ring-top: color-mix(in srgb, #ffffff 50%, transparent); --kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;';
+    expect(borderContrast(`.x {${ring}}`, SEL, VARS, 0.214)).toBeCloseTo(2.1685, 3);
+    /* An opaque 50% gray over black is 5.28. */
+    expect(of('--kb-ring-top: color-mix(in srgb, #ffffff 50%, #000000); --kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;')).toBeCloseTo(5.2808, 3);
+  });
+
+  test('the rule is found by its own selector, not one that ends in it', () => {
+    expect(borderContrast(`.ax {${RING.replaceAll('#ffffff', '#000000')}}\n.x {${RING}}`, SEL, VARS, 0)).toBeCloseTo(21, 5);
+  });
+
   test('a stop is resolved from the variables', () => {
     expect(of('--kb-ring-top: var(--kb-glass-dark); --kb-ring-mid: var(--kb-glass-neon); --kb-ring-foot: var(--kb-glass-neon);')).toBeCloseTo(1, 5);
   });
@@ -149,7 +166,8 @@ describe('borderContrast reads a ring of three stops', () => {
 
   test('a shape of declaration it does not read throws, naming the declaration', () => {
     expect(() => of('--kb-ring-top: #000000 !important; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top: #000000 !important/u);
-    expect(() => of('--KB-RING-TOP: #000000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--KB-RING-TOP/u);
+    expect(() => of('--kb-ring-top: #000000 !IMPORTANT; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top: #000000 !IMPORTANT is not read/u);
+    expect(() => of('--KB-RING-TOP: #000000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--KB-RING-TOP is not read: write --kb-ring-top in lower case/u);
     expect(() => of('--kb-ring-top: #fff; --kb-ring-top: #000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top.*more than once/u);
     expect(() => of('--kb-ring-top: ; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top.*empty/u);
     expect(() => of('--kb-ring-top: currentColor; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/currentColor/u);

@@ -465,8 +465,8 @@ describe('a button\'s border on the control pane', () => {
       expect(labelContrast(sheet('parts.css'), sel, tokenDefaults(sheet('tokens.css')))).toBeGreaterThanOrEqual(4.5);
     });
     test(`the ${name} label check fails on a fill as light as the label (the poison)`, () => {
-      const light = { ...tokenDefaults(sheet('tokens.css')), '--kb-glass-field': '#ffffff' };
-      expect(labelContrast(sheet('parts.css'), sel, light)).toBeLessThan(4.5);
+      const whiteField = { ...tokenDefaults(sheet('tokens.css')), '--kb-glass-field': '#ffffff' };
+      expect(labelContrast(sheet('parts.css'), sel, whiteField)).toBeLessThan(4.5);
     });
   }
 });
