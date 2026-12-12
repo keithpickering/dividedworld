@@ -360,6 +360,14 @@ new rank, a new pip and the Turn's class each carry `.kb-glass-earned`, and a fu
 `e2e/glass-rest.spec.ts` on the Settlement's story is the rendered half: its three earned blooms pass and nothing
 else on the screen blurs. Then the five stylesheets leave `LOOK_PENDING` and the screens `REST_PENDING`, red first.
 
+**What the build chose (Task 5, 2026-12-12).**
+- **The filters keep main's navigation.** Each of the Log's, Alerts' and Settlement's filter rows is still a `nav` of the same name ("Whose log", "Whose alerts", "Your characters"), with `Tabs as="toggles"` inside it as a `group` named "Characters"; the buttons keep `aria-pressed`. A `toggles` row is a `group` and cannot be a landmark, and no ARIA role of main's changes. The Log's own scrolling row (`.kb-log-tabs`, its `scrollIntoView` effect and its phone rules) goes: the row that scrolls on the phone and keeps its current filter in view is `Tabs`' (`e2e/glass-tabs.spec.ts`, at 320 wide).
+- **The reasons are `Stats`, so their list becomes a group of a `dl`.** The Settlement's "Why, in plain words" was a `ul` named by its heading; `.kb-settled-line` to `Stats` is the plan's own row, and a `dl` is what `Stats` is. The group carries the heading's words as its name. A reason is a sentence, so its term is drawn in the body's words and not the part's capitals (`settlement.css`).
+- **Another chip became a `Tag`.** Alerts' "who" chip (`.kb-alerts-who`, the character a row concerns) is an outline `Tag`, by "a chip of its own", with the quieter ink for a row that is no one's.
+- **Earned is three things.** The new rank's name, the new pip and the Turn's new class wear `.kb-glass-earned`; the rank's name takes `width: fit-content` so its bloom stands behind the words and not across the card, which moves that landmark's box on the Settlement board (recorded in `e2e/boards/09-settlement.ts`). The rank card is a `Pane` on the air, cut as a dialog, its edge the gold; the Turn's box is a square `Pane` framed in the new class's color at the edge's weight.
+- **A toast is a solid `Pane` over the board** (`data-kb-over` on it), its edge its kind's ink at the frame's weight; its dismiss button wears `.kb-glass-lit` (it had no lit state), and "+N more" is a secondary `GlassButton` link with `data-kb-over`. The toast board's `more` and dismiss landmarks are unchanged.
+- **`LOOK_PENDING` held four of the five stylesheets** the task named: `alerts.css`, `toasts.css`, `log.css` and `settlement.css`. `rankings.css` and `events.css` were already clean (Rankings is on `Pane` and `Tag` since step 2a), so nothing in them or in `13-rankings.ts` changed. `REST_PENDING` held one screen of the task's: the Settlement's.
+
 ## Task 6. The pages of words
 
 Model: sonnet
