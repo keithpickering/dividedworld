@@ -1,6 +1,10 @@
 /**
  * A mockup for the owner (2026-12-12), not a design: candidate resting faces for the glass's primary button, each beside a text field so the two can be told
  * apart. Every variant overrides only the resting face; the lit state (hover, focus, press) stays the shared neon fill.
+ *
+ * The second story (Depth) follows the owner's choice of B and C: the secondary is drawn with depth (a 1px ring that runs from a highlight
+ * at the top to a violet foot, over a translucent fill) and the primary is flat, so each of B and C is shown three ways: the primary given
+ * the secondary's depth in cyan, the secondary made flat like the primary, and both meeting in the middle.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { playerWorld } from '../story.tsx';
@@ -57,7 +61,7 @@ const CSS = `
 }
 `;
 
-function Variant({ id, name, note }: (typeof VARIANTS)[number]) {
+function Variant({ id, name, note }: { readonly id: string; readonly name: string; readonly note: string }) {
   return (
     <Pane className="mock-pane" data-mock={id} aria-label={name}>
       <h2>{name}</h2>
@@ -89,6 +93,52 @@ function PrimaryMock() {
   );
 }
 
+/* The resting state both kinds are overridden in: never disabled, hovered, focused or pressed, so the lit fill still draws over every variant. */
+const REST = ':not(:disabled, [aria-disabled="true"], :hover, :focus-visible, :active)';
+const P = (id: string) => `[data-mock="${id}"] .kb-glass-button[data-kb-kind="primary"]${REST}`;
+const S = (id: string) => `[data-mock="${id}"] .kb-glass-button[data-kb-kind="secondary"]${REST}`;
+
+/* The secondary's own ring, in cyan: a pale highlight at the top, the neon dimmed through the middle, a violet-cyan foot. */
+const CYAN_RING = 'linear-gradient(to bottom, var(--kb-glass-pale), color-mix(in srgb, var(--kb-glass-neon) 55%, transparent) 50%, color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-violet))) border-box';
+/* A fill that is lighter at the top than the foot, from `top`% to `foot`% of the neon. */
+const cyanFill = (top: number, foot: number) =>
+  `linear-gradient(to bottom, color-mix(in srgb, var(--kb-glass-neon) ${top}%, var(--kb-glass-field)), color-mix(in srgb, var(--kb-glass-neon) ${foot}%, var(--kb-glass-field))) padding-box`;
+/* A flat primary as round one drew it, at `mix`% of the neon. */
+const flat = (mix: number) => `border-color: var(--kb-glass-neon); background: color-mix(in srgb, var(--kb-glass-neon) ${mix}%, var(--kb-glass-field)); color: var(--kb-glass-text-hi);`;
+/* A secondary made flat: the control's fill with no blur and an even hairline. */
+const FLAT_SECONDARY = 'background: var(--kb-glass-pane-solid); border-color: color-mix(in srgb, var(--kb-glass-text) 32%, transparent); -webkit-backdrop-filter: none; backdrop-filter: none;';
+/* The middle: an even ring that fades a little toward the foot, a fill a shade lighter at the top, and a 1px inner highlight under the top edge. */
+const MID_HI = 'box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.14);';
+const MID_SECONDARY = `border-color: transparent; background: linear-gradient(to bottom, rgba(40, 34, 70, 0.75), rgba(14, 10, 30, 0.75)) padding-box, linear-gradient(to bottom, color-mix(in srgb, var(--kb-glass-text) 42%, transparent), color-mix(in srgb, var(--kb-glass-text) 18%, transparent)) border-box; ${MID_HI}`;
+const midPrimary = (top: number, foot: number) =>
+  `border-color: transparent; background: ${cyanFill(top, foot)}, linear-gradient(to bottom, var(--kb-glass-neon), color-mix(in srgb, var(--kb-glass-neon) 60%, var(--kb-glass-field))) border-box; color: var(--kb-glass-text-hi); ${MID_HI}`;
+
+const DEPTH = [
+  { id: 'b-up', name: 'B1. React, raised', note: 'B given the secondary\'s depth in cyan: a ring from a pale top through dim neon to a violet foot, and a wash lighter at the top (24% to 10%).',
+    css: `${P('b-up')} { border-color: transparent; background: ${cyanFill(24, 10)}, ${CYAN_RING}; color: var(--kb-glass-text-hi); }` },
+  { id: 'c-up', name: 'C1. Deep, raised', note: 'C given the same: the cyan ring over a deep fill lighter at the top (40% to 22%).',
+    css: `${P('c-up')} { border-color: transparent; background: ${cyanFill(40, 22)}, ${CYAN_RING}; color: var(--kb-glass-text-hi); }` },
+  { id: 'b-flat', name: 'B2. React, both flat', note: 'B as it was; the secondary loses its gradient ring and blur for an even hairline on a solid face.',
+    css: `${P('b-flat')} { ${flat(18)} } ${S('b-flat')} { ${FLAT_SECONDARY} }` },
+  { id: 'c-flat', name: 'C2. Deep, both flat', note: 'C as it was, beside the same flat secondary.',
+    css: `${P('c-flat')} { ${flat(32)} } ${S('c-flat')} { ${FLAT_SECONDARY} }` },
+  { id: 'b-mid', name: 'B3. React, in the middle', note: 'Both share one recipe: an even ring that fades toward the foot, a fill a shade lighter at the top, a 1px inner highlight. The secondary\'s ring is pale, the primary\'s neon.',
+    css: `${P('b-mid')} { ${midPrimary(22, 12)} } ${S('b-mid')} { ${MID_SECONDARY} }` },
+  { id: 'c-mid', name: 'C3. Deep, in the middle', note: 'The same shared recipe on the deep fill (38% to 24%).',
+    css: `${P('c-mid')} { ${midPrimary(38, 24)} } ${S('c-mid')} { ${MID_SECONDARY} }` },
+] as const;
+
+function Depth() {
+  return (
+    <Page surface="characters">
+      <style>{CSS + DEPTH.map((v) => v.css).join('\n')}</style>
+      <div className="mock-grid">
+        {DEPTH.map((v) => <Variant key={v.id} id={v.id} name={v.name} note={v.note} />)}
+      </div>
+    </Page>
+  );
+}
+
 const meta: Meta<typeof PrimaryMock> = {
   title: 'Boards/Primary button mock',
   component: PrimaryMock,
@@ -97,3 +147,5 @@ const meta: Meta<typeof PrimaryMock> = {
 export default meta;
 
 export const Main: StoryObj<typeof PrimaryMock> = {};
+/** Round two: B and C with the secondary's depth, without it, and met in the middle. */
+export const DepthRound: StoryObj<typeof PrimaryMock> = { name: 'Depth', render: () => <Depth /> };
