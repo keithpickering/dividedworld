@@ -147,60 +147,53 @@ Acceptance: `engine/ui/cards/lens-about.acceptance.test.tsx`; and by eye: in the
 board and Whoops!'s Lens board) the owner checks
 the line under the tab bar on a card, on a live back and on a sprung back, docked and as a sheet.
 
-## Task 4. Who opens when it fits
+## Task 4. Who opens while a play is live
 
 Model: sonnet
 
+*Amended 2026-12-12 on the owner's answer on #1591 (design section 1): Who's default is no longer measured. The task
+as first written measured the body once per tab; see the design for why it was dropped.*
+
 Files:
-- `engine/ui/cards/Lens.tsx`, `Lens`: `const [unfolded, setUnfolded] = useState(false)` becomes a per-kind record,
-  `useState<Readonly<Record<string, boolean>>>({})`. For the open card tab, `unfolded = folds[card] ?? true`. A
-  `useLayoutEffect` keyed on `card` (and run only on a card's tab, with the grid closed) sees `folds[card] === undefined`,
-  reads `body.current`, and sets `folds[card] = !(body.scrollHeight > body.clientHeight)`. `onToggle` flips
-  `folds[card]`. The effect lives in `Lens`, the parent of `Float`, so it runs after `Float` has placed itself and set
-  the box's `max-height`. Update the comment on `Who` ("Whether Who is unfolded is the Lens's…") and the module
-  comment's "folded until opened" to say what is now true.
-- Existing tests, stories and e2e specs that press Who to open it (`whoButton()` in `lens.test.tsx` and the files
-  `grep -rln "plays\? · " engine instances e2e` lists): in jsdom the body never scrolls (both heights are 0), so Who
-  now opens unfolded there. Each such test drops the press that opened it, or stubs the body's heights where it is
-  about folding. An e2e spec that opened it in a real browser keeps whatever its layout gives: assert the state rather
-  than pressing blind.
+- `engine/ui/cards/Lens.tsx`, `Lens`: the per-kind record `useState<Readonly<Record<string, boolean>>>({})` stays, and
+  `onToggle` flips `folds[card]`. The `useLayoutEffect` that measured the body goes. A card tab's default is set once,
+  when the tab is first shown in this Lens: unfolded if any of the kind's plays is up now, by the same test `Who` uses
+  to draw its "Up now" rows (`inForce(p, now, keeping)`, or held by the box's moment, `then`), folded otherwise. Record
+  it in `folds` so a later arrival or end does not change it. Update the comments on `Who` and in the module comment.
+- Existing tests that stub the body's heights to drive the measure drop the stub; a test about folding makes its plays
+  ended instead. The e2e specs and boards already assert Who's state rather than press it, and stay.
 
 Boundary: engine/ui/cards/Lens.tsx, engine/ui/cards/Marks.tsx, engine/ui/cards/plays.ts, engine/ui/cards/types.ts, engine/ui/thread/Thread.tsx, engine/ui/data/fake.ts, engine/ui/test-world.tsx
 
 Spec:
 
-The body is the Lens's `role="tabpanel"` element. "Scrolls" means its `scrollHeight` is greater than its
-`clientHeight` when measured, which a jsdom test sets with `Object.defineProperty` on the element or on
-`HTMLElement.prototype`.
+"Up now" is what Who draws under its Up now heading: a play in force at the page's clock, or one a moment's box holds.
+"Ended" is every other play of the kind. "Unfolded" means Who's button has `aria-expanded="true"` and its play rows
+(`[data-kb-play]`) are drawn in the tabpanel; "folded" means `aria-expanded="false"` and none is drawn.
 
-- A card tab first shown in a Lens whose body, drawn with Who unfolded, does not scroll: Who's button has
-  `aria-expanded="true"` and the play rows are present, with no press.
-- A card tab first shown whose body scrolls with Who unfolded: Who's button has `aria-expanded="false"` and no play row
-  is drawn.
-- The decision is made once per tab per Lens. After a tab has been decided, a change of the body's heights followed by
-  a redraw (a play added to the post through the fake, a re-render) neither folds nor unfolds it.
-- Per tab. Tab A decided unfolded, tab B decided folded. Moving A → B → A shows A unfolded, B folded, A unfolded. The
-  reader presses B's Who to unfold it, moves to A and back, and B is still unfolded. Pressing A's Who folds A only.
-- A new Lens decides again. Close the Lens (Esc), make the body scroll, and open the same mark: Who is folded.
-- Ended rows (`button.kb-lens-compact`) start folded (`aria-expanded="false"`) whether or not Who opened by itself.
+- A card tab first shown in a Lens with at least one play of its kind up now: Who is unfolded, with no press.
+- A card tab first shown whose plays of its kind have all ended: Who is folded.
+- The body's heights play no part: a tab with a live play is unfolded even where the body scrolls, and a tab of ended
+  plays is folded even where it fits.
+- The default is set once per tab per Lens. After a tab is first shown, a live play arriving on the post (through the
+  fake) does not unfold a folded tab, and a redraw does not fold an unfolded one.
+- Per tab. Tab A with a live play, tab B with only ended plays. Moving A → B → A shows A unfolded, B folded, A unfolded.
+  The reader presses B's Who to unfold it, moves to A and back, and B is still unfolded. Pressing A's Who folds A only.
+- A new Lens sets the defaults again. Close the Lens (Esc) on a tab the reader folded, and open the same mark: Who is
+  unfolded again while its play is still up now.
+- Ended rows (`button.kb-lens-compact`) start folded (`aria-expanded="false"`) whenever Who is unfolded.
 - `[holds]` pressing Who's button flips its `aria-expanded`.
-- A tab is decided by the heights in force when it is first shown. The redraw in the once-per-tab case is a live play
-  arriving on the post through the fake. "Unfolded" means Who's play rows (`[data-kb-play]`) are drawn in the
-  tabpanel, and "folded" means none is.
 
-Acceptance: `engine/ui/cards/lens-fit.acceptance.test.tsx`; and by eye: in the Lens board stories the owner opens a
-post with two plays (Who open) and one with many (Who folded), docked and as a sheet, and checks nothing jumps after
-the first paint.
+Acceptance: `engine/ui/cards/lens-fit.acceptance.test.tsx`, as amended (`amendments/01-lens-fit.acceptance.test.tsx`
+in the pack); and by eye: in the Lens board stories the owner opens a post with a live play (Who open) and one whose
+plays have all ended (Who folded), docked and as a sheet, and checks nothing jumps after the first paint.
 
 ## Review focus
 
-- The measure is taken in `Lens`'s layout effect, after `Float` places the box. If `Float` places again later in the
-  same frame (a `ResizeObserver` firing after the box grows) and changes `max-height`, the first measure could be
-  stale. Check on a phone sheet whose height depends on its content.
-- Images in Who's rows (avatars) without a fixed size could make the body grow after the measure, and the body then
-  scrolls with Who open. That is accepted (decided once), but check that faces have fixed sizes so it doesn't happen
-  in practice.
-- A Lens on a post with very many plays draws every row once, for the measure, before it folds. Check that this first
-  draw doesn't fetch anything (older pages, moments) that a folded Who would not.
+- *(Amended 2026-12-12.)* The first three lines here were about the measure, which is gone. In their place: Who's
+  default reads the same "up now" test Who draws its rows by, so a tab never opens with Who unfolded and no live row in
+  it, or folded over a live one. Check the two cannot disagree, including in a spun thread's ORIGIN box (`then`).
+- A Lens on a post with very many live plays now draws all of them unfolded on its first show. Check that the rows
+  are bounded by what the page holds (older plays still page only on a press).
 - The copy pass changes what the hand's sheet says too (`Hand.tsx`, `Postcard.tsx`). Check that each line still reads
   well there.
