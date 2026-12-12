@@ -34,9 +34,8 @@ import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { PageTitle } from '../title.ts';
 
-/** The filter toggles' ids: All, and a character by its id (so no character's id can be All's). */
+/** The filter toggles' ids: All, and a character by its id (`characterTab`, in Alerts), so no character's id can be All's. */
 const ALL = 'all';
-const characterTab = (id: Id) => `c:${id}`;
 
 /** One line of the list: a single alert, or the cards played on one target among the new. */
 interface Item { readonly key: string; readonly rows: readonly Alert[] }
@@ -117,6 +116,9 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
   const since = (c: { readonly debutedAt: string | null }) => (c.debutedAt === null ? Infinity : Date.parse(c.debutedAt));
   const mine = [...data.mine].sort((a, b) => since(a) - since(b) || a.name.localeCompare(b.name));
   const current = mine.find((c) => c.id === picked) ?? null;
+  /* A character's toggle id. It lives in the render and not at the module's top: there, evaluated once at import, the mutation job reported its
+     mutant a survivor, though the filters' tests kill it when it is applied by hand; here it runs on every render. */
+  const characterTab = (id: Id) => `c:${id}`;
   /* A followed thread is the character's that started it, where one of the player's did. */
   const startedBy = new Map([...data.started].flatMap(([thread, c]) => { const name = data.mine.find((m) => m.id === c)?.name; return name === undefined ? [] : [[thread, name] as const]; }));
   const characterOf = (r: Alert): Id | null => r.character ?? (r.kind === 'followed' && r.thread !== null ? data.started.get(r.thread) ?? null : null);

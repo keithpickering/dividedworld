@@ -262,6 +262,10 @@ describe('the filters', () => {
     }
     expect(who.some((t) => t.classList.contains('kb-alerts-who-all'))).toBe(true);
     expect(who.some((t) => !t.classList.contains('kb-alerts-who-all'))).toBe(true);
+    /* The quieter ink is the row that is no one's, and only it: a character's row keeps the Tag's own. */
+    const chipOf = (line: string) => rows().find((r) => r.querySelector('.kb-alerts-line')!.textContent === line)!.querySelector('.kb-alerts-who')!;
+    expect(chipOf('A settlement is in')).toHaveClass('kb-alerts-who-all');
+    expect(chipOf('A ruling landed on Mrs. Hooligan')).not.toHaveClass('kb-alerts-who-all');
   });
 
   /* The filters are Tabs' toggles (the glass screens plan, Task 5): main's navigation and its pressed buttons stay, the buttons wear the tab's face. */
