@@ -151,6 +151,7 @@ describe('the settlement\'s summary', () => {
     const { fake, me, pipe } = world();
     await openSummary(fake, me, pipe);
     const rank = await screen.findByRole('region', { name: 'Rank up' });
+    expect(within(rank).getByText('New rank')).toHaveClass('kb-settled-card-label');
     expect(within(rank).getByText('Jobber')).toBeInTheDocument();
     expect(within(rank).getByText('Midcarder')).toBeInTheDocument();
     expect(within(rank).getByRole('img', { name: 'Rank: 2 of 3 pips' })).toBeInTheDocument();
