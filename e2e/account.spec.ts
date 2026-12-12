@@ -142,3 +142,24 @@ test('on a phone the sections are a row that scrolls sideways, with the current 
   });
   expect(read).toEqual({ overflowX: 'auto', scrolls: true, across: true, inView: true, pageX: 0 });
 });
+
+/* #1612: on a phone the rail of Settings' sections scrolls sideways, and the current section's tab is in view once the page has settled, whichever section is loaded, with the edge fade drawn where tabs wait. */
+for (const [section, name] of [['account', 'Account'], ['accessibility', 'Accessibility'], ['sound', 'Sound'], ['board', 'The board'], ['notifications', 'Notifications']] as const) {
+  test(`at 390 the rail holds the current tab in view, loaded fresh on ${name}`, async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(section === 'accessibility' ? '/settings' : `/settings?section=${section}`);
+    const rail = page.getByRole('navigation', { name: 'Settings sections' });
+    await expect(rail.getByRole('link', { name })).toHaveAttribute('aria-current', 'page');
+    await page.waitForTimeout(600);
+    const facts = await rail.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      const t = el.querySelector('[aria-current="page"]')!.getBoundingClientRect();
+      return { inside: t.left >= r.left - 1 && t.right <= r.right + 1, more: el.scrollWidth > el.clientWidth + 1, fade: el.getAttribute('data-kb-fade'), mask: getComputedStyle(el).maskImage };
+    });
+    expect(facts.inside, JSON.stringify(facts)).toBe(true);
+    if (facts.more) {
+      expect(facts.fade, JSON.stringify(facts)).not.toBe('none');
+      expect(facts.mask, JSON.stringify(facts)).not.toBe('none');
+    }
+  });
+}
