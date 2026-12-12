@@ -837,3 +837,68 @@
   inset: 0 0 auto;
   pointer-events: none;
 }
+
+/*
+ * Back to the board in the board theme's Chrome button (docs/plans/2026-12-12-themed-back-design.md). The link is the bar's target, as tall
+ * as a tab (52px, 48px on the phone), so the bar keeps its height and Back its large target; the face inside it is a board button, its face,
+ * edge, ink, glow, font, case, radius, slant and size the active theme's (--kb-button-*, base.css's .kb-button). The link draws nothing of
+ * its own: no edge, no fill under the pointer, no ring. Its hover and its focus are drawn on the face, as a board button draws them.
+ */
+.kb-glass-menu-back[data-kb-face='board'] {
+  max-width: 100%;
+  padding: 0;
+  border: 0;
+  /* At large text on a phone the words would run past the window on one line: the face wraps them, as a board button does. */
+  white-space: normal;
+}
+
+.kb-glass-menu-back[data-kb-face='board']:hover {
+  background: none;
+}
+
+.kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible {
+  outline: none;
+}
+
+.kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible > .kb-button {
+  outline: var(--kb-glass-focus);
+  outline-offset: 3px;
+}
+
+/* world: board */
+
+/*
+ * Inside Back's target, the board's button (base.css's .kb-button): a pointer anywhere on the target lights the face as the board lights a
+ * button under the pointer, and the key cap is drawn in the face's own ink, at a size that sits inside the small button, so it reads on any
+ * theme's face.
+ */
+.kb-glass-menu-back[data-kb-face='board']:hover > .kb-button {
+  color: var(--kb-button-hover-fg);
+  background: var(--kb-button-hover-bg);
+}
+
+.kb-glass-menu-back[data-kb-face='board'] > .kb-button {
+  max-width: 100%;
+}
+
+/* On the phone Back is marked by its ‹ arrow, as before, and the glyph's room goes to the words, which at large text wrap within it. */
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-back[data-kb-face='board'] .kb-button-glyph {
+  display: none;
+}
+
+.kb-glass-menu-back[data-kb-face='board'] .kb-button-label {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.kb-glass-menu-back[data-kb-face='board'] .kb-glass-menu-key::before {
+  margin-right: 0.5em;
+  padding: 0 0.3em;
+  font-size: 0.85em;
+  line-height: 1.3;
+  border-width: 1px;
+  border-color: currentColor;
+  color: inherit;
+  text-transform: uppercase;
+}

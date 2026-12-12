@@ -97,3 +97,14 @@ export const NEON_TEXT = '#9ef4ff';
  * change to the token is a board finding again and not followed in silence.
  */
 export const TEXT_HI = '#ffffff';
+
+/**
+ * Back to the board as the active board theme's Chrome button (docs/plans/2026-12-12-themed-back-design.md), where the boards draw it in the
+ * glass's own lettering: the link is still the bar's target, so its box is held as the board draws it, but the words inside it are a board
+ * button's, in the theme's font, size, weight, case, tracking and ink. So its type is not the board's to hold; e2e/glass-back-face.spec.ts
+ * holds it to a board button's under the same theme. A landmark that is not Back throws, so the helper cannot carry the departure elsewhere.
+ */
+export function themedBack(landmark: Landmark): Landmark {
+  if (landmark.id !== 'menu-back') throw new Error(`themedBack is Back's departure, and ${landmark.id} is not Back`);
+  return { ...landmark, type: false };
+}

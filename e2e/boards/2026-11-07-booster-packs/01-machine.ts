@@ -25,7 +25,7 @@
  *  - The "1 slot empty" line under the Boss's moves is the machine's own and no board draws it (E2 is the board's sealed slot): not compared.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { withMoves, type Moves } from '../../board-moves.ts';
+import { withMoves, type Moves, themedBack } from '../../board-moves.ts';
 import { PRESSES } from './02-reveal.ts';
 
 const PACK = 'Buy Booster, 3.00 orbs, a pack of 5 postcards';
@@ -37,7 +37,7 @@ const manifest: BoardManifest = {
   press: [{ role: 'button', name: PACK }],
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * The Market tab and the strip under the bar on its pages (docs/plans/2026-12-11-trading-post-look-design.md section 3):
      * the board is redrawn with the strip (the bar is 153px, its first row 85 and the strip 68), and the page under it

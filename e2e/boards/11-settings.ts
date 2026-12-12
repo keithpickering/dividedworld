@@ -34,7 +34,7 @@
  * row) where the board's follows Read-outs, so it is held by its words and type, not its place.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 /**
  * A row of choices: its label, its radiogroup, each choice's face by its words, and its sentence. The radiogroup is found by its role and name
@@ -68,7 +68,7 @@ const manifest: BoardManifest = {
      * bar with the cards, the glass build's Part 3).
      */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the alerts design (docs/plans/2026-11-02-alerts-design.md, sections 4, 6 and 7; the menu as docs/research/2026-11-02-alerts/02-alerts.html draws it):
      * the tabs are now Alerts, Market (the Vending Machine and the Trading Post), My characters, Season, My log, Guide, Updates and Settings after Back (the boards draw no Guide tab, so none is compared), and Rankings is the Season

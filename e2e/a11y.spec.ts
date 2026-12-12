@@ -422,8 +422,10 @@ test.describe('between the boards\' widths', () => {
   /*
    * The menu bar is the boards' (06, 07, 10, 11 and 12 draw it alike): 85px tall over the strong
    * panel with a seam at its foot (it had a pale rule), its tabs skewed -10 degrees in uppercase Barlow Condensed
-   * 800 at 21px spaced 1.5px (the label tracking, 0.09em, is 1.89px at 21px: the board's spacing taken to the glass's scale, docs/plans/2026-12-03-glass-language-design.md section 10), Back outlined in white with its ESC key cap before its words, the current
-   * tab lit with a neon rule along its foot.
+   * 800 at 21px spaced 1.5px (the label tracking, 0.09em, is 1.89px at 21px: the board's spacing taken to the glass's scale, docs/plans/2026-12-03-glass-language-design.md section 10), the current
+   * tab lit with a neon rule along its foot. Back departs from the boards by decision (docs/plans/2026-12-12-themed-back-design.md): it is the board theme's
+   * Chrome button, a face inside the bar's target, edged as the theme edges a button, with its ESC key cap before its words. Its lettering is the theme's,
+   * held to a board button's by e2e/glass-back-face.spec.ts, so it is not the tabs' here.
    */
   test('at 1440px a glass page\'s menu bar is drawn as the boards draw it', async ({ page }) => {
     await page.setViewportSize({ width: MAIN_BOARD_WIDTH, height: 900 });
@@ -463,14 +465,17 @@ test.describe('between the boards\' widths', () => {
         /* The bar's foot is a seam (Seam.tsx; the glass language design, section 7), a 2px line, in place of the border and shadow it had. */
         seam: getComputedStyle(nav.querySelector('svg.kb-glass-seam .kb-glass-seam-line')!).strokeWidth,
         border: getComputedStyle(nav).borderBottomStyle,
-        back: { ...words(back), border: getComputedStyle(back).borderTopStyle, skewed: getComputedStyle(back).transform !== 'none', keyFirst: keyFirst(back), key: key.content },
+        back: (() => {
+          const face = back.querySelector(':scope > .kb-button');
+          return { face: face !== null, border: face ? getComputedStyle(face).borderTopStyle : 'none', keyFirst: keyFirst(face?.querySelector('.kb-button-label') ?? back), key: key.content };
+        })(),
         current: { ...words(tab), skewed: getComputedStyle(tab).transform !== 'none', lit: lit(tab) },
       };
     });
     const type = { family: 'Barlow Condensed', size: '21px', weight: '800', spacing: '1.89px', upper: 'uppercase' };
     expect(got).toEqual({
       height: 85, seam: '2px', border: 'none',
-      back: { ...type, border: 'solid', skewed: true, keyFirst: true, key: '"ESC"' },
+      back: { face: true, border: 'solid', keyFirst: true, key: '"ESC"' },
       current: { ...type, skewed: true, lit: true },
     });
   });

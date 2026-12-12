@@ -440,9 +440,11 @@ function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string
  * and type, opaque, which the board's rules and axe hold, not the glass's; and the post Stick Around
  * lifts into its full-screen view, still the board's 2003 post, white, with the release and the bar
  * (the glass's, read) around it; and Settings › The board's miniature of the board's first screen in the chosen theme's
- * own colors (account/ThemePicker.tsx), decoration that a screen reader skips (its tiles carry the names).
+ * own colors (account/ThemePicker.tsx), decoration that a screen reader skips (its tiles carry the names); and the board's
+ * button Back to the board is drawn as, inside the glass bar's target (glass/MenuBar.tsx, docs/plans/2026-12-12-themed-back-design.md):
+ * the theme's Chrome button on its own opaque face, its label held to 4.5:1 on that face for every theme by engine/ui/contrast.ts.
  */
-export const BOARD = '.kb-preview-post, .kb-profile-preview-post, .kb-hand-board-post-bar, .kb-hand-board-post-foot, .kb-hold-post, .kb-tp-big';
+export const BOARD = '.kb-preview-post, .kb-profile-preview-post, .kb-hand-board-post-bar, .kb-hand-board-post-foot, .kb-hold-post, .kb-tp-big, .kb-glass-menu-back[data-kb-face="board"] > .kb-button';
 /**
  * The instance's drawn art, marked `data-kb-art` by the engine screen that leaves it a place (the Vending
  * Machine's sign and the codes printed on its slots): decoration, hidden from a screen reader, with no
