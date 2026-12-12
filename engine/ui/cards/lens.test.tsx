@@ -2328,7 +2328,7 @@ describe('the tabs', () => {
     const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
     expect(open).toMatch(/color:\s*var\(--kb-lens-ink-text\)/u);
     expect(open).not.toMatch(/background|border/u);
-    const rest = ruleOf('.kb-lens-tab');
+    const rest = ruleOf('.kb-glass-tab.kb-lens-tab');
     expect(rest).not.toMatch(/background|border/u);
   });
 

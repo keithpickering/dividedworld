@@ -111,8 +111,10 @@
  * and the bar along its lower edge (`.kb-glass-tab-bar`, Lens.tsx), never a fill. The Lens keeps its own keys and its own busy state (Lens.tsx), so it does not draw its tabs with `Tabs`.
  * The face gives the tab its size and its words' type; what the Lens adds is that the row scrolls, so a tab does not shrink and its name does not wrap.
  */
-.kb-lens-tab {
+/* The Lens's tabs are the bar's 44px, a step under the glass's tab face (the strip stands in the bar's height, and the body under it must not be covered): the face's other sizes stand. */
+.kb-glass-tab.kb-lens-tab {
   flex: none;
+  min-height: 44px;
   margin: 0;
   letter-spacing: var(--kb-lens-caps);
   white-space: nowrap;
