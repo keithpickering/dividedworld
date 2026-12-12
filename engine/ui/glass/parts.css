@@ -282,7 +282,7 @@
 
 /*
  * A control at rest (the glass language design, section 8). Every kind's face is the `control` pane's: its fill laid over the air's blur, and the pane's
- * edge as its ring (a gradient on the border box, the face's on the padding box). Quiet stays text alone. A control that stands on the air or in a pane
+ * edge as one flat hairline (`--kb-glass-control-edge`, the text color at the strong strength: the glass's flat controls design, section 3). Quiet stays text alone. A control that stands on the air or in a pane
  * has only air behind it, as a pane does; one over anything else (art, a post) says so with `data-kb-over` on itself or on what holds it, and keeps an
  * opaque face, the pane's solid fill. The same solid face stands where the browser cannot blur and under the high key.
  *
@@ -290,18 +290,16 @@
  * (below) drops it, forced colors' highlight replaces it, and a disabled control (further down) takes no fill, in every key.
  */
 .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
-  background:
-    linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
-    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  border-color: var(--kb-glass-control-edge);
+  background: var(--kb-glass-control-uses-fill);
 }
 
 .kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),
 [data-kb-over] .kb-glass-button:where(:not([data-kb-kind='quiet'])),
 :where(:root[data-kb-pane-solid]) .kb-glass-button:where(:not([data-kb-kind='quiet'])),
 :where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
-  background:
-    linear-gradient(var(--kb-glass-pane-solid), var(--kb-glass-pane-solid)) padding-box,
-    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  border-color: var(--kb-glass-control-edge);
+  background: var(--kb-glass-pane-solid);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -312,48 +310,34 @@
 }
 
 /*
- * Primary: a ring and a fill, in the neon (the glass primary button design, sections 1 and 2). The ring is a three-stop gradient on the border box (the pale
- * at the top, the neon mixed into the field at the middle, the neon mixed into the violet at the foot) behind a transparent 2px border, and the fill is the
- * neon mixed into the field, stronger at the top than at the foot, on the padding box. Every mix is at one of the glass's strengths (the mock's 65, 55, 40
- * and 10% snapped to dense, strong, mid and faint: the owner's answer of 2026-12-12). Each stop is a property of its own, so the contrast reader
- * (border-contrast.ts) holds each one: the ring's lowest stop to 3:1 on the control pane's worst pixel, the label to 4.5:1 on both ends of the fill. The fill
- * is opaque, so it needs no blur and takes none (the white label reads on it, never on what is behind it). No glow at rest.
+ * Primary: one flat block of the neon, with the dark ink (the glass's flat controls design, section 3). The border is the fill's own color, at the frame's weight, so a
+ * primary is the size it is with a frame. The fill is opaque, so it needs no blur and takes none. No glow at rest. The ink on it is held to 4.5:1 by
+ * tools/check-glass-contrast.mjs, through the ink token's `on` list (not by border-contrast.ts).
  *
  * The cascade this face stands on: this rule is after the resting face's rules above (the frosted face, the solid face over art, under `data-kb-pane-solid`
  * and under the high key), none more specific, so the primary's face wins over art and in the high key. The lit rules and the disabled rule are after it at the
- * same specificity: a lit primary takes the lit fill, whose ::before reaches `calc(var(--kb-control-border) * -1)` past the padding box and covers the
- * transparent border, and a disabled one takes the dashed edge with no fill. A tone's rules below are more specific and are written over it.
+ * same specificity: a lit primary takes the lit fill, and a disabled one takes the dashed edge with no fill. A tone's rules below are more specific and are written over it.
  */
 .kb-glass-button[data-kb-kind='primary'] {
   --kb-control-border: var(--kb-glass-line-frame);
-  --kb-ring-top: var(--kb-glass-pale);
-  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-dense), var(--kb-glass-field));
-  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet));
-  --kb-fill-top: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field));
-  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-faint), var(--kb-glass-field));
-  border-color: transparent;
-  background:
-    linear-gradient(to bottom, var(--kb-fill-top), var(--kb-fill-foot)) padding-box,
-    linear-gradient(to bottom, var(--kb-ring-top), var(--kb-ring-mid) 50%, var(--kb-ring-foot)) border-box;
+  border-color: var(--kb-glass-neon);
+  background: var(--kb-glass-neon);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
-  color: var(--kb-glass-text-hi);
+  color: var(--kb-glass-ink-neon);
 }
 
 /*
  * A tone (the glass screens plan, Task 1; `tone` on GlassButton, `data-kb-tone`): gold is for the ready and the earned, Salty pink is for a spend, and
- * neither is the neon. `ready` is the primary's own face in gold: the same ring and fill with the gold in the neon's place and the same white label, so
- * it stands after the plain primary's rule and sets the five stops and the ink again (the contrast reader reads a rule's own body). `salty` is a spend, so a primary has the
+ * neither is the neon. `ready` is the primary's own face in gold: the same flat block with the gold in the neon's place and the gold's ink, so
+ * it stands after the plain primary's rule and sets the border, the fill and the ink again. `salty` is a spend, so a primary has the
  * Salty fill at rest, with the dark ink the guard holds on it; its border-color and background are written over the primary's ring and fill. A disabled control keeps the disabled look below, so neither rule applies to one.
  */
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
   --kb-control-border: var(--kb-glass-line-frame);
-  --kb-ring-top: var(--kb-glass-ready-text);
-  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-dense), var(--kb-glass-field));
-  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-strong), var(--kb-glass-violet));
-  --kb-fill-top: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-mid), var(--kb-glass-field));
-  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-faint), var(--kb-glass-field));
-  color: var(--kb-glass-text-hi);
+  border-color: var(--kb-glass-ready);
+  background: var(--kb-glass-ready);
+  color: var(--kb-glass-ink-ready);
 }
 
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) {
@@ -851,7 +835,8 @@
   inline-size: 100%;
   min-inline-size: 0;
   background: var(--kb-glass-field);
-  border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-hi);
+  border: var(--kb-glass-line-frame) solid;
+  border-color: var(--kb-glass-control-edge);
   border-radius: 0;
 }
 

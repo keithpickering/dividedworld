@@ -32,7 +32,7 @@
  *    bare smoke, as every page's does (the settlement recipe's cyan layer is 0.30 for it, the board's 0.40).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
+import { withMoves, type Moves, NEON_INK } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '09-settlement',
@@ -132,9 +132,9 @@ const SCALES: Moves = {
   back: { y: 1 },
 };
 
-/** What a primary button at rest is drawn in: the white of its ring and fill, where the board draws dark ink on a cyan fill (docs/plans/2026-12-12-glass-primary-button-design.md; e2e/board-moves.ts's TEXT_HI). */
+/** What a primary button at rest is drawn in: the dark ink on the tone's flat fill (docs/plans/2026-12-12-glass-flat-controls-design.md, section 3; e2e/board-moves.ts's NEON_INK). */
 const INK: Moves = {
-  'tab-pipewrench': { color: TEXT_HI },
+  'tab-pipewrench': { color: NEON_INK },
 };
 
 /**

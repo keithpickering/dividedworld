@@ -110,6 +110,8 @@
   --kb-glass-control-uses-fill: var(--kb-glass-control);
   --kb-glass-control-uses-solid: var(--kb-glass-pane-solid);
   --kb-glass-control-uses-light: var(--kb-glass-light);
+  /* The one hairline every resting control draws (the flat controls design, section 3): the text color at the strong strength. Composed, as --kb-glass-focus is, so no instance sets it. */
+  --kb-glass-control-edge: color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-strong), transparent);
 
   /* The type roles (the glass language design, section 10): each role's two sizes in rem, its bare size (swapped for the phone layout below; glassVars never writes it) and its font shorthand. */
   --kb-glass-type-display-size-main: 7rem;

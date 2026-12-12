@@ -73,9 +73,8 @@
   max-width: 100%;
   color: var(--kb-glass-text);
   cursor: pointer;
-  background:
-    linear-gradient(var(--kb-glass-control-uses-fill), var(--kb-glass-control-uses-fill)) padding-box,
-    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  border-color: var(--kb-glass-control-edge);
+  background: var(--kb-glass-control-uses-fill);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-tab {
@@ -121,9 +120,8 @@
 :where([data-kb-over]) .kb-glass-tab,
 :where(:root[data-kb-pane-solid]) .kb-glass-tab,
 :where(:root[data-kb-contrast='high']) .kb-glass-tab {
-  background:
-    linear-gradient(var(--kb-glass-pane-solid), var(--kb-glass-pane-solid)) padding-box,
-    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  border-color: var(--kb-glass-control-edge);
+  background: var(--kb-glass-pane-solid);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
 }
@@ -307,9 +305,8 @@
 /* Outline: the pane's edge and the text color. */
 .kb-glass-tag[data-kb-tone='outline'] {
   color: var(--kb-glass-text);
-  background:
-    linear-gradient(transparent, transparent) padding-box,
-    linear-gradient(to bottom, var(--kb-glass-edge-hi), var(--kb-glass-edge-lo) 50%, var(--kb-glass-edge-warm)) border-box;
+  border-color: var(--kb-glass-control-edge);
+  background: none;
 }
 
 /*

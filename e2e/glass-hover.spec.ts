@@ -428,7 +428,7 @@ test('the Leave? dialog\'s Stay is a primary that lights under the pointer and u
   const stay = dialog.getByRole('button', { name: 'Stay' });
   await expect(stay).not.toHaveAttribute('data-kb-own-face', /.*/u);
   await expect(stay).toHaveAttribute('data-kb-kind', 'primary');
-  const read = () => stay.evaluate((el) => ({ fill: getComputedStyle(el, '::before').content, border: getComputedStyle(el).borderTopColor, face: getComputedStyle(el).backgroundImage, shadow: getComputedStyle(el).boxShadow }));
+  const read = () => stay.evaluate((el) => ({ fill: getComputedStyle(el, '::before').content, border: getComputedStyle(el).borderTopColor, face: getComputedStyle(el).backgroundImage, fillColor: getComputedStyle(el).backgroundColor, shadow: getComputedStyle(el).boxShadow }));
   /* Focus starts on Stay, and the keys light it; the pointer is parked away. */
   await page.mouse.move(0, 0);
   await page.keyboard.press('Shift');
@@ -439,9 +439,10 @@ test('the Leave? dialog\'s Stay is a primary that lights under the pointer and u
   await settle(page);
   const rest = await read();
   expect(rest.fill, 'not lit at rest').toBe('none');
-  /* The primary's ring and fill at rest (the glass primary button design): two gradients, the fill on the padding box and the ring on the border box under a transparent border. */
-  expect(rest.border, 'a primary: the ring shows through a transparent border at rest').toBe('rgba(0, 0, 0, 0)');
-  expect(rest.face, 'a primary: the fill and the ring at rest').toMatch(/^linear-gradient\(.*\), linear-gradient\(.*\)$/u);
+  /* The primary at rest (the flat controls design): one flat block of the neon, the border its own color, no gradient. */
+  expect(rest.fillColor, 'a primary: the neon fill at rest').toBe(rest.border);
+  expect(rest.border, 'a primary: the border is the fill\'s color').not.toBe('rgba(0, 0, 0, 0)');
+  expect(rest.face, 'a primary: no gradient at rest').toBe('none');
   const box = (await stay.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await settle(page);
