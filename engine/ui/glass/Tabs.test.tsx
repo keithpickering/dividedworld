@@ -360,8 +360,44 @@ describe('a disabled tab and a compact row', () => {
     renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" onSelect={() => {}} compact />);
     expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-compact', '');
     const css = sheet('tabs.css');
-    expect(declsOf(css, ".kb-tabs[data-kb-compact] > .kb-glass-tab")).toMatchObject({ flex: '1 1 0', 'min-width': '0' });
+    expect(declsOf(css, ".kb-tabs[data-kb-compact] > .kb-glass-tab")).toMatchObject({ flex: '1 1 0', 'min-width': '0', 'min-height': '44px', 'white-space': 'normal' });
+    /* The compact rule outranks the phone's nowrap row on its own: no second rule for the phone. */
+    expect(css).not.toMatch(/data-kb-layout='phone'\][^{]*data-kb-compact/u);
     expect(declsOf(css, ".kb-glass-tab[aria-disabled='true']")).toMatchObject({ opacity: '0.55', cursor: 'default' });
+  });
+
+  /* #1632's review: `disabled` holds in every form, and what it does to the tab order is stated: a tab list keeps its one tab stop (on the current tab, even if that is disabled, which aria-disabled allows, else the first tab that is not); a toggle or a nav item that is disabled is no tab stop. */
+  test('the tab stop stays on the current tab even if it is disabled, and a row of nothing but disabled tabs still has one stop, on its first', () => {
+    const { unmount } = renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current="a" onSelect={() => {}} />);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+    unmount();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR.map((i) => ({ ...i, disabled: true }))} current={null} onSelect={() => {}} />);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  test('a disabled toggle says aria-disabled, is not lit, is no tab stop, and a press on it selects nothing', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" label="Filter" items={[{ id: 'a', label: 'Alpha', disabled: true }, { id: 'b', label: 'Beta' }]} current="b" onSelect={onSelect} />);
+    const [a, b] = screen.getAllByRole('button') as [HTMLElement, HTMLElement];
+    expect(a).toHaveAttribute('aria-disabled', 'true');
+    expect(a).not.toHaveClass('kb-glass-lit');
+    expect(a.tabIndex).toBe(-1);
+    expect(b.tabIndex).toBe(0);
+    await userEvent.click(a);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test('a disabled nav link has no href, so it is no link and no tab stop, and says aria-disabled; its neighbors are links as before', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="nav" label="Sections" items={[{ id: 'a', label: 'Alpha', to: '/season?tab=a', disabled: true }, { id: 'b', label: 'Beta', to: '/season?tab=b' }]} current="b" onSelect={onSelect} />, { path: '/season?tab=b' });
+    expect(screen.queryByRole('link', { name: 'Alpha' })).toBeNull();
+    const off = screen.getByText('Alpha').closest('a')!;
+    expect(off).not.toHaveAttribute('href');
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    expect(off.tabIndex).toBe(-1);
+    expect(screen.getByRole('link', { name: 'Beta' })).toHaveAttribute('href', '/season?tab=b');
+    await userEvent.click(off);
+    expect(onSelect).not.toHaveBeenCalled();
   });
 
   test('a row that is not compact carries no mark', () => {

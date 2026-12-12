@@ -18,7 +18,7 @@
  * a tab stop and no key is the row's, so the keys are the browser's: it is what a filter of characters is. Its items are buttons, whatever `to` they carry.
  * With `list` the buttons are a list's items (a `ul` of `li` inside the group, which keeps its name): a group whose items a reader counts and moves through as a list, as the wardrobe's Worn now is (the owner's answer on #1554, 2026-12-11). A nav takes it too, its links a list's items, as Settings' rail is (the owner's answer on #1594, 2026-12-11); a tab list does not.
  *
- * An item may be `disabled`: it says `aria-disabled="true"`, takes no lit state and is no tab stop, a press on it selects nothing, and a tab list's arrow keys, Home and End step over it. `compact` narrows the row's tabs so that two fit a narrow panel.
+ * An item may be `disabled`, in every form: it says `aria-disabled="true"`, takes no lit state, and a press on it selects nothing. What it does to the tab order: in a tab list the row keeps its one tab stop, on the current tab (even if that is the disabled one, which aria-disabled allows), else on the first tab that is not disabled, else on the first, and the arrow keys, Home and End step over a disabled tab; a toggle that is disabled is no tab stop; a nav link that is disabled has no `href`, so it is no link and no tab stop. `compact` narrows the row's tabs so that two fit a narrow panel.
  *
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
@@ -39,7 +39,7 @@ export interface TabItem {
   readonly id: string;
   readonly label: string;
   readonly to?: string;
-  /** Not choosable now (Present For You's wardrobe tab while the wardrobe is read or empty): `aria-disabled`, not lit, no tab stop, a press selects nothing, and a tab list's keys step over it. */
+  /** Not choosable now (Present For You's wardrobe tab while the wardrobe is read or empty): `aria-disabled`, not lit, a press selects nothing; a tab list's keys step over it, a toggle is no tab stop, a nav link has no `href` (the comment on `Tabs` says it all). */
   readonly disabled?: boolean;
 }
 
@@ -108,7 +108,7 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
     'data-kb-tab': item.id,
     ...(tab
       ? { role: 'tab' as const, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), ...(current ? { 'aria-controls': tabsPanelId(base) } : {}) } : {}) }
-      : form === 'toggles' ? { 'aria-pressed': current }
+      : form === 'toggles' ? { 'aria-pressed': current, ...(item.disabled ? { tabIndex: -1 } : {}) }
       : { 'aria-current': current ? mark : undefined }),
     ...(pending ? { 'aria-busy': true as const, 'data-kb-pending': '' } : {}),
     ...(onKeyDown ? { onKeyDown: (e: KeyboardEvent<HTMLElement>) => onKeyDown(e, item.id) } : {}),
@@ -119,6 +119,8 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
       {current ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
     </>
   );
+  /* A disabled nav link is no link: no `href`, no tab stop, and a press does nothing. */
+  if (to !== undefined && item.disabled) return <a {...marks} tabIndex={-1} onClick={(e) => e.preventDefault()}>{face}</a>;
   if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (pending || item.disabled) { e.preventDefault(); return; }
@@ -134,7 +136,7 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
   const activators = useRef(new Map<string, () => void>());
   const tablist = as === 'tablist';
   const [fade, setFade] = useState<Fade>('none');
-  const rovingAt = items.find((i) => i.id === current && !i.disabled)?.id ?? items.find((i) => !i.disabled)?.id;
+  const rovingAt = items.find((i) => i.id === current)?.id ?? items.find((i) => !i.disabled)?.id ?? items[0]?.id;
   /* What the row is made of, as far as its width goes: a change of words changes the row's scroll width without resizing the row. */
   const made = items.map((i) => `${i.id}\u0000${i.label}`).join('\u0001');
 

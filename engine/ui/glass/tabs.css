@@ -97,6 +97,9 @@
   min-width: 0;
   padding-inline: var(--kb-glass-space-xs);
   letter-spacing: 0;
+  white-space: normal;
+  /* A target of 44px on the phone too (the phone's tab is 40). */
+  min-height: 44px;
 }
 .kb-tabs[data-kb-compact] .kb-glass-label { overflow-wrap: anywhere; }
 .kb-glass-tab[aria-disabled='true'] {
@@ -249,8 +252,6 @@
 :where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab,
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list > li > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list { flex-wrap: nowrap; }
-/* A compact row stays shared out on the phone: its tabs do not scroll. */
-:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-compact] > .kb-glass-tab { flex: 1 1 0; white-space: normal; }
 
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='end'] {
   mask-image: linear-gradient(to right, var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);
