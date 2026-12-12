@@ -745,7 +745,7 @@ describe('a clip on the set', () => {
     expect(elements()).toHaveLength(1);
     expect(elements()[0]!.el).toBe(video(container));
     expect(elements()[0]!.id).toBe('tune-it-out:play-1:voice');
-    expect(elements()[0]!.caption).toEqual({ text: '[clip a]' });
+    expect(elements()[0]!.caption).toEqual({ text: '[clip a]', kind: 'important' });
     expect(gain(elements()[0]!)).toBeCloseTo(1 - 0.08, 6); /* under the drawn static's floor */
     expect(hub.handles.filter((h) => h.key === 'tuneItOut.bars'), 'a clip has no generated loop').toHaveLength(0);
     ratio(0.5);

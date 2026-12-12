@@ -17,7 +17,7 @@ const sounds = vi.hoisted(() => {
   /** Whether the mock says and holds captions as the engine's useSound does, on the real caption store (set by the caption tests). */
   const route = {
     on: false,
-    words: (_key: string): { text: string; ink?: string } => ({ text: '' }),
+    words: (_key: string): { text: string; ink?: string; kind: 'important' | 'incidental' } => ({ text: '', kind: 'important' }),
     captions: null as null | typeof import('../../../../engine/ui/audio/captions.ts').captions,
   };
   const now = {
@@ -55,7 +55,7 @@ beforeEach(() => {
   sounds.route.captions = captions;
   sounds.route.words = (key) => {
     const slot = instanceSounds.slots.find((x) => x.key === key)!;
-    return { text: slot.caption, ...(slot.ink ? { ink: slot.ink } : {}) };
+    return { text: slot.caption, kind: slot.captionKind, ...(slot.ink ? { ink: slot.ink } : {}) };
   };
   captions.reset();
 });

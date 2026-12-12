@@ -966,7 +966,7 @@ describe('a change of section swaps the body only', () => {
 
 describe('Settings › Sound', () => {
   const BOTH: SoundsUi = {
-    slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos' }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click' }],
+    slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos', captionKind: 'important' as const }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click', captionKind: 'important' as const }],
     preview: { game: 'boo', interface: 'click' },
   };
   const GAME_ONLY: SoundsUi = { slots: [BOTH.slots[0]!], preview: { game: 'boo' } };

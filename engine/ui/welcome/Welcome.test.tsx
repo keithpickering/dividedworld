@@ -134,7 +134,7 @@ describe('the welcome page', () => {
 
   test('choosing a sound On saves it; a volume saves on release and not on input, then plays the preview where one is named', async () => {
     const { fetched } = fakeSound();
-    const sounds: SoundsUi = { slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos' }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click' }], preview: { game: 'boo' } };
+    const sounds: SoundsUi = { slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos', captionKind: 'important' as const }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click', captionKind: 'important' as const }], preview: { game: 'boo' } };
     const fake = buildWorld(undefined, instance);
     signedIn(fake);
     renderIn(fake, <WelcomeScreen />, { path: '/welcome', instance, avatars: { gabe: 'gabe.png' }, sounds });

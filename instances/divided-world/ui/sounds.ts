@@ -92,14 +92,15 @@ const measured = new Map(manifest.map((e) => [e.file, e]));
 const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  return Object.freeze({ key, src, bus, caption, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
+  /* TEMPORARY (caption levels, Task 2): every slot is important until Task 4 names each sound's kind. */
+  return Object.freeze({ key, src, bus, caption, captionKind: 'important', ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
 };
 
 /*
  * Tune It Out's sounds are made in the page (tune-it-out/audio.ts), so they have no file, no manifest entry and no measured loudness: `level` is the gain they are mixed at, set by ear
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
-const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
+const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, captionKind: 'important', ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
 
 /**
  * The pick-up, at every peek's start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
