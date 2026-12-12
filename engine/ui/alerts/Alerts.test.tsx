@@ -100,8 +100,8 @@ describe('the page', () => {
     const w = world();
     await show(w);
     await screen.findByText('A settlement is in');
-    expect(within(rowWith('was quoted')).getByText('Pipewrench')).toHaveClass('kb-alerts-who');
-    expect(within(rowWith('A ruling')).getByText('Mrs. Hooligan')).toHaveClass('kb-alerts-who');
+    expect(within(rowWith('was quoted')).getByText('Pipewrench').closest('.kb-alerts-who')).not.toBeNull();
+    expect(within(rowWith('A ruling')).getByText('Mrs. Hooligan').closest('.kb-alerts-who')).not.toBeNull();
     expect(within(rowWith('A settlement')).getByText('All yours')).toBeInTheDocument();
     expect(within(rowWith('New update')).getByText('Everyone')).toBeInTheDocument();
     const time = within(rowWith('A ruling')).getByText(/Nov 2/u);
@@ -248,6 +248,41 @@ describe('the filters', () => {
     expect(rows()).toHaveLength(8);
   });
 
+  /* The character a row concerns is a Tag (the glass screens plan, Task 5, the conversion's table): the outline tone, its row's words inside. */
+  test('the character a row concerns is an outline Tag, the same for a row that is no one\'s', async () => {
+    const w = world();
+    await show(w);
+    await screen.findByText('A settlement is in');
+    const who = [...document.querySelectorAll<HTMLElement>('.kb-alerts-row > .kb-alerts-who')];
+    expect(who.length).toBeGreaterThan(0);
+    for (const t of who) {
+      expect(t, t.textContent ?? '').toHaveClass('kb-glass-tag');
+      expect(t).toHaveAttribute('data-kb-tone', 'outline');
+      expect(t.querySelector(':scope > .kb-glass-upright')).not.toBeNull();
+    }
+    expect(who.some((t) => t.classList.contains('kb-alerts-who-all'))).toBe(true);
+    expect(who.some((t) => !t.classList.contains('kb-alerts-who-all'))).toBe(true);
+  });
+
+  /* The filters are Tabs' toggles (the glass screens plan, Task 5): main's navigation and its pressed buttons stay, the buttons wear the tab's face. */
+  test('the filters are the glass\'s toggles: a group of tab faces inside the navigation, the current one pressed and barred, each a tab stop', async () => {
+    const w = world();
+    await show(w);
+    await screen.findByText('A settlement is in');
+    const nav = screen.getByRole('navigation', { name: 'Whose alerts' });
+    const group = within(nav).getByRole('group', { name: 'Characters' });
+    const buttons = within(group).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['All', 'Mrs. Hooligan', 'Pipewrench']);
+    for (const b of buttons) {
+      expect(b, `${b.textContent} is a tab's face`).toHaveClass('kb-glass-tab');
+      expect(b, `${b.textContent} is no button's face`).not.toHaveClass('kb-glass-button');
+      expect(b).not.toHaveAttribute('tabindex', '-1');
+    }
+    expect(buttons.map((b) => b.querySelector('.kb-glass-tab-bar') !== null)).toEqual([true, false, false]);
+    await userEvent.click(within(nav).getByRole('button', { name: 'Pipewrench' }));
+    expect(within(nav).getAllByRole('button').map((b) => [b.getAttribute('aria-pressed'), b.querySelector('.kb-glass-tab-bar') !== null])).toEqual([['false', false], ['false', false], ['true', true]]);
+  });
+
   test('a character with nothing says so, and All is a way back', async () => {
     const w = world();
     w.fake.seed.character(w.me, 'Quiet', 'face');
@@ -267,7 +302,7 @@ describe('a followed thread', () => {
     await show(w);
     await screen.findByText('A settlement is in');
     const row = rowWith('new posts in');
-    expect(within(row).getByText('Pipewrench')).toHaveClass('kb-alerts-who');
+    expect(within(row).getByText('Pipewrench').closest('.kb-alerts-who')).not.toBeNull();
     expect(row).toHaveTextContent('You follow it because Pipewrench started it.');
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Whose alerts' })).getByRole('button', { name: 'Mrs. Hooligan' }));
     expect(screen.queryByText(/new posts in/u)).toBeNull();
@@ -286,7 +321,7 @@ describe('a followed thread', () => {
     await show(w);
     await screen.findByText('A settlement is in');
     const row = rowWith('best ink color');
-    expect(within(row).getByText('Followed')).toHaveClass('kb-alerts-who');
+    expect(within(row).getByText('Followed').closest('.kb-alerts-who')).not.toBeNull();
     expect(row).not.toHaveTextContent('because');
     expect(page).toHaveBeenCalledTimes(1);
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Whose alerts' })).getByRole('button', { name: 'Pipewrench' }));
@@ -496,7 +531,7 @@ describe('a page that cannot read everything', () => {
     vi.spyOn(w.fake, 'alertsPage').mockResolvedValue({ ...real, openings: [] });
     await show(w);
     await screen.findByText('A settlement is in');
-    expect(within(rowWith('new posts in')).getByText('Followed')).toHaveClass('kb-alerts-who');
+    expect(within(rowWith('new posts in')).getByText('Followed').closest('.kb-alerts-who')).not.toBeNull();
     expect(rowWith('new posts in')).not.toHaveTextContent('because');
   });
 

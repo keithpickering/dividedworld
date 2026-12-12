@@ -30,6 +30,9 @@ import type { Id } from '../data/api.ts';
 import { micros } from '../data/log-page.ts';
 import { backHref, boardPlace, useBackToBoard } from '../glass/back.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { Pane } from '../glass/Pane.tsx';
+import { Stat, Stats } from '../glass/Stat.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
 import { isLeaving } from '../glass/Held.tsx';
 import { pageEscape, plainClick } from '../glass/keys.ts';
 import { PageHead } from '../glass/PageHead.tsx';
@@ -84,11 +87,10 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
         title="While you were away"
         tabs={tabs.length > 0 && (
           <CalmRegion as="nav" aria-label="Your characters">
-            <ButtonRow>
-              {tabs.map((c) => (
-                <GlassButton key={c.id} kind={c.id === current?.id ? 'primary' : 'secondary'} aria-pressed={c.id === current?.id} onClick={() => onTab(c.id)}>{c.name}</GlassButton>
-              ))}
-            </ButtonRow>
+            <Tabs
+              as="toggles" label="Characters" current={current?.id ?? null} onSelect={(id) => onTab(id)}
+              items={tabs.map((c) => ({ id: c.id, label: c.name }))}
+            />
           </CalmRegion>
         )}
       />
@@ -115,14 +117,15 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
             ? (
               <div className="kb-settled-why">
                 <h2 className="kb-settled-why-head" id="kb-settled-why">{why}</h2>
-                <ul className="kb-settled-lines" aria-labelledby="kb-settled-why">
+                <Stats label={why} className="kb-settled-lines">
                   {lines.map((l) => (
-                    <li key={`${l.reason}:${l.params?.['card'] ?? ''}`} className="kb-settled-line">
-                      <span data-kb-reason="">{ui.reasonWords(l.reason, paramsOf(l, words.economy), l.amount)}</span>
-                      <span className="kb-settled-amount" data-kb-amount="" data-kb-sign={Math.sign(l.amount)}>{signed(l.amount)}</span>
-                    </li>
+                    <Stat
+                      key={`${l.reason}:${l.params?.['card'] ?? ''}`}
+                      label={<span data-kb-reason="">{ui.reasonWords(l.reason, paramsOf(l, words.economy), l.amount)}</span>}
+                      value={<span className="kb-settled-amount" data-kb-amount="" data-kb-sign={Math.sign(l.amount)}>{signed(l.amount)}</span>}
+                    />
                   ))}
-                </ul>
+                </Stats>
                 {held && <p className="kb-settled-held">{held}</p>}
               </div>
             )
@@ -132,21 +135,21 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
 
         <div className="kb-settled-cards">
           {rank && (
-            <section aria-label={rank.rankNow > rank.rankWas ? 'Rank up' : 'Rank down'} className="kb-glass-cut-dialog kb-settled-rank">
+            <Pane as="section" cut="dialog" aria-label={rank.rankNow > rank.rankWas ? 'Rank up' : 'Rank down'} className="kb-settled-rank">
               <div className="kb-settled-card-label">{rank.rankNow > rank.rankWas ? 'New rank' : 'Rank down'}</div>
               <div className="kb-settled-rank-was">{instance.ranks[rank.rankWas]?.name}</div>
-              <div className="kb-settled-rank-now kb-glass-display">{instance.ranks[rank.rankNow]?.name}</div>
+              <div className="kb-settled-rank-now kb-glass-display kb-glass-earned">{instance.ranks[rank.rankNow]?.name}</div>
               <div className="kb-settled-pips" role="img" aria-label={`Rank: ${rank.rankNow + 1} of ${instance.ranks.length} pips`}>
-                {instance.ranks.map((_, i) => <span key={i} className="kb-settled-pip" data-kb-pip={i < rank.rankNow ? 'full' : i === rank.rankNow ? 'new' : 'empty'} />)}
+                {instance.ranks.map((_, i) => <span key={i} className={i === rank.rankNow ? 'kb-settled-pip kb-glass-earned' : 'kb-settled-pip'} data-kb-pip={i < rank.rankNow ? 'full' : i === rank.rankNow ? 'new' : 'empty'} />)}
               </div>
               <p className="kb-settled-card-words">Season standing {plain(rank.before)} → {plain(rank.after)}. Every post of {current?.name}'s now shows the new rank.</p>
-            </section>
+            </Pane>
           )}
           {turn && (
-            <section aria-label="Turn" className="kb-settled-turn" style={{ '--kb-settled-class': `var(--kb-glass-class-${turn.classNow}-fill, var(--kb-glass-neon))`, '--kb-settled-class-large': `var(--kb-glass-class-${turn.classNow}-large)` } as CSSProperties}>
+            <Pane as="section" cut="none" aria-label="Turn" className="kb-settled-turn" style={{ '--kb-settled-class': `var(--kb-glass-class-${turn.classNow}-fill, var(--kb-glass-neon))`, '--kb-settled-class-large': `var(--kb-glass-class-${turn.classNow}-large)` } as CSSProperties}>
               <div className="kb-settled-turn-classes">
                 {turn.classWas && <><span className="kb-settled-turn-was kb-glass-display">{className(turn.classWas)}</span><span className="kb-settled-turn-arrow" aria-hidden="true" /></>}
-                <span className="kb-settled-turn-now kb-glass-display">{className(turn.classNow)}</span>
+                <span className="kb-settled-turn-now kb-glass-display kb-glass-earned">{className(turn.classNow)}</span>
               </div>
               <p className="kb-settled-card-words">
                 {current?.name}'s Turn took effect. From the {utcDay(s.endsAt)} settlement {pronounWords(current?.pronouns ?? ENGINE_DEFAULT_PRONOUNS).they} score{pronounWords(current?.pronouns ?? ENGINE_DEFAULT_PRONOUNS).s} as {/^[aeiou]/iu.test(className(turn.classNow)) ? 'an' : 'a'} {className(turn.classNow)}.{' '}
@@ -154,7 +157,7 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
                   ? <>It was announced in {turnAct && turnTitle ? <GlassLink to={turnAct.seq !== null ? threadHref(turnAct.thread, pageOf(turnAct.seq, settings.postsPerPage), turnAct.seq) : threadHref(turnAct.thread, 1)}>{turnTitle}</GlassLink> : 'the board'}{turn.announced.was ? ', with the old class' : ''}.</>
                   : 'It was a silent Turn: no one else was told.'}
               </p>
-            </section>
+            </Pane>
           )}
         </div>
       </CalmRegion>

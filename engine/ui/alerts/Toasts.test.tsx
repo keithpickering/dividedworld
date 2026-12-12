@@ -497,6 +497,24 @@ describe('from the quality review of Task 10', () => {
     expect(getComputedStyle(screen.getByRole('link', { name: 'Read it in Updates' })).minHeight).toBe('44px');
   });
 
+  /* A toast stands over the board and not the air, so it is a solid Pane (the glass screens plan, Task 5); its controls are the glass's. */
+  test('a toast is a solid Pane over the board, its dismiss is lit by the lit state, and "+N more" is a glass button over the board', async () => {
+    const b = backend({});
+    mount(b);
+    for (const id of ['1', '2', '3', '4']) await send(b, quote(id));
+    const toast = toasts()[0]!;
+    expect(toast).toHaveClass('kb-glass-pane');
+    expect([toast.getAttribute('data-kb-pane'), toast.getAttribute('data-kb-solid'), toast.getAttribute('data-kb-cut')]).toEqual(['pane', '', 'panel']);
+    expect(toast.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(toast.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
+    /* Its name is still its line, and it is still an article. */
+    expect(toast).toHaveAccessibleName(/./u);
+    expect(within(toast).getByRole('button', { name: 'Dismiss' })).toHaveClass('kb-glass-lit');
+    const more = screen.getByRole('link', { name: '+1 more alerts' });
+    expect([more.classList.contains('kb-glass-button'), more.getAttribute('data-kb-kind'), more.hasAttribute('data-kb-over')]).toEqual([true, 'secondary', true]);
+    expect(more.textContent).toBe('+1 more');
+  });
+
   test('dismissing the toast that has focus moves it to the next toast\'s dismiss button, and to the caller when none is left', async () => {
     const b = backend();
     mount(b);
