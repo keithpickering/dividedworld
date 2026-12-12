@@ -31,7 +31,10 @@ async function spinFromLaterPost(page: Page): Promise<number> {
   await pressed!.scrollIntoViewIfNeeded();
   await pressed!.click();
   const lens = page.getByRole('dialog', { name: 'Cards on this character' });
-  await lens.getByRole('button', { name: /^1 play/u }).click();
+  /* Who opens by itself while a play of the kind is up now; it is pressed only where it starts folded. */
+  const who = lens.getByRole('button', { name: /^1 play/u });
+  if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
   await lens.getByRole('button', { name: 'Spin thread' }).click();
   const form = page.getByRole('form', { name: /^Spin a thread from /u });
   await form.getByLabel('Thread title').fill('About the shine');

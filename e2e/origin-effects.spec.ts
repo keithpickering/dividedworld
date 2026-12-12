@@ -629,7 +629,7 @@ test('8. the box stands above the opening post\'s effects, and its presses are i
   expect(points.mark, 'the box has a mark').not.toBeNull();
   await page.mouse.click(points.mark!.x, points.mark!.y);
   const lens = page.getByRole('dialog').filter({ has: page.locator('.kb-lens-body') });
-  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  /* Who opens by itself while a play of the kind is up now and starts folded when all have ended; it is pressed only where folded. */
   const who = lens.getByRole('button', { name: /^\d+ plays? ·/u });
   if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
   await expect(who).toHaveAttribute('aria-expanded', 'true');
@@ -1460,7 +1460,7 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
   await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
   const lens = page.getByRole('dialog', { name: 'Cards on this post' });
   const who = lens.getByRole('button', { name: /^1 play · Spritey/u });
-  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  /* Who opens by itself while a play of the kind is up now and starts folded when all have ended; it is pressed only where folded. */
   if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
   await expect(who).toHaveAttribute('aria-expanded', 'true');
   await lens.getByRole('button', { name: 'As it landed' }).click();
@@ -1483,7 +1483,7 @@ test("33d. curtains-landed: the unhung tag of the moment stands at or over its r
   await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
   const lens = page.getByRole('dialog', { name: 'Cards on this post' });
   const who = lens.getByRole('button', { name: /^1 play · Spritey/u });
-  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  /* Who opens by itself while a play of the kind is up now and starts folded when all have ended; it is pressed only where folded. */
   if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
   await expect(who).toHaveAttribute('aria-expanded', 'true');
   await lens.getByRole('button', { name: 'As it landed' }).click();
