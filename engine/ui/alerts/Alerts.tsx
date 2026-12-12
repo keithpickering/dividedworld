@@ -188,7 +188,7 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
         tabs={mine.length > 1 && (
           <CalmRegion as="nav" aria-label="Whose alerts">
             <Tabs
-              as="toggles" label="Characters" current={current === null ? ALL : characterTab(current.id)} onSelect={(id) => setPicked(id === ALL ? null : mine.find((c) => characterTab(c.id) === id)?.id ?? null)}
+              as="toggles" label="Characters" current={current === null ? ALL : characterTab(current.id)} onSelect={(id) => setPicked(mine.find((c) => characterTab(c.id) === id)?.id ?? null)}
               items={[{ id: ALL, label: 'All' }, ...mine.map((c) => ({ id: characterTab(c.id), label: c.name }))]}
             />
           </CalmRegion>

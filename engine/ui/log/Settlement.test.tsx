@@ -189,6 +189,25 @@ describe('the settlement\'s summary', () => {
     for (const p of [rank, turn]) expect(p).not.toHaveClass('kb-glass-cut-dialog');
   });
 
+  /* A settlement that took the season's standing down is a Rank down, in those words, from the rank it was to the one it is. */
+  test('a rank that fell is named Rank down, with the old rank struck and the new one under it', async () => {
+    const fake = buildWorld();
+    const { seed } = fake;
+    seed.season({ number: 1, startsAt: new Date(at(1, 0)).toISOString() });
+    const me = seed.account('me');
+    const pipe = seed.character(me, 'Pipewrench', 'heel', { at: at(2), pronouns: PRONOUN_PRESETS.she });
+    seed.wallet(me, 290);
+    seed.settle({ at: at(28, 8, 17), ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 350 }] });
+    seed.settle({ at: at(29, 8, 17), ledger: [{ character: pipe, reason: 'heel.shrugged', amount: -100 }] });
+    fake.signInAs(me);
+    await openSummary(fake, me, pipe);
+    const rank = await screen.findByRole('region', { name: 'Rank down' });
+    expect(screen.queryByRole('region', { name: 'Rank up' })).toBeNull();
+    expect(within(rank).getByText('Rank down')).toHaveClass('kb-settled-card-label');
+    expect(within(rank).getByText('Midcarder')).toHaveClass('kb-settled-rank-was');
+    expect(within(rank).getByText('Jobber')).toHaveClass('kb-settled-rank-now');
+  });
+
   test('a Turn announced ahead, when it was asked, reads its announcement at the landing: the thread and the old class', async () => {
     const fake = buildWorld();
     const { seed } = fake;

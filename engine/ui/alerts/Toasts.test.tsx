@@ -106,6 +106,9 @@ describe('the column', () => {
     expect(more).toHaveAttribute('href', '/alerts');
     await userEvent.click(more);
     expect(window.location.pathname).toBe('/alerts');
+    /* They are all read there: the toasts and the fold leave the column. */
+    await waitFor(() => expect(toasts()).toHaveLength(0));
+    expect(screen.queryByRole('link', { name: /more alerts/ })).toBeNull();
   });
 
   test('a toast holds its icon, the line, its time and a dismiss button of at least 44px; dismissing removes it and the next rises', async () => {
@@ -505,6 +508,7 @@ describe('from the quality review of Task 10', () => {
     const toast = toasts()[0]!;
     expect(toast).toHaveClass('kb-glass-pane');
     expect([toast.getAttribute('data-kb-pane'), toast.getAttribute('data-kb-solid'), toast.getAttribute('data-kb-cut')]).toEqual(['pane', '', 'panel']);
+    expect(toast.getAttribute('data-kb-over'), 'it says it stands over the board').toBe('');
     expect(toast.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
     expect(toast.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
     /* Its name is still its line, and it is still an article. */

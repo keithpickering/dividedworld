@@ -234,7 +234,7 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
         tabs={tabs.length > 0 && (
           <CalmRegion as="nav" aria-label="Whose log">
             <Tabs
-              as="toggles" label="Characters" current={current === null ? ALL : characterTab(current.id)} onSelect={(id) => onTab(id === ALL ? null : tabs.find((c) => characterTab(c.id) === id)?.id ?? null)}
+              as="toggles" label="Characters" current={current === null ? ALL : characterTab(current.id)} onSelect={(id) => onTab(tabs.find((c) => characterTab(c.id) === id)?.id ?? null)}
               items={[{ id: ALL, label: 'All' }, ...tabs.map((c) => ({ id: characterTab(c.id), label: c.name }))]}
             />
           </CalmRegion>
