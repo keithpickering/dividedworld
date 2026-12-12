@@ -59,8 +59,8 @@ function Ink({ config, onChange, id }: ConfigFormProps) {
   );
 }
 const cards: CardUi[] = [
-  { key: 'whoops', art: { color: '#ff3d7f', ink: '#14030a', canvas: '', mark: '/whoops-mark.svg', credit: 'Test' }, ConfigForm: Ink, describe: () => 'Splats a post.', surcharge: () => 'Long post, +0.25 per 500 characters' },
-  { key: 'stick-around', art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Holds a reader.' },
+  { key: 'whoops', art: { color: '#ff3d7f', ink: '#14030a', canvas: '', mark: '/whoops-mark.svg', credit: 'Test' }, ConfigForm: Ink, summary: 'x', describe: () => 'Splats a post.', surcharge: () => 'Long post, +0.25 per 500 characters' },
+  { key: 'stick-around', art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Holds a reader.' },
 ];
 
 class Observer {
@@ -978,7 +978,7 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
     );
   }
   const fx: CardUi[] = cards.map((c) => (c.key === 'whoops' ? { ...c, Effect: ({ children }) => <div data-testid="whoops-fx">{children}</div> } : c));
-  const tagger: CardUi = { key: 'tagger', art: { color: '#ffb000', ink: '#140f03', canvas: '', mark: '', credit: 'Test' }, Compose: Draw, describe: () => 'Tags a post.' };
+  const tagger: CardUi = { key: 'tagger', art: { color: '#ffb000', ink: '#140f03', canvas: '', mark: '', credit: 'Test' }, Compose: Draw, summary: 'x', describe: () => 'Tags a post.' };
   /* A second compose card that also reaches a character, so a reach ghost stands in a postbit beside the post's own ghost. */
   const sprayRules: CardRules = { ...taggerRules, key: 'spray', name: 'Spray', reaches: ['post', 'character'], canApply: (target, effects, _c, now) => landsOn({ key: 'spray', reaches: ['post', 'character'] }, target, effects, now) };
   const spray: CardUi = { ...tagger, key: 'spray' };
@@ -1488,7 +1488,7 @@ describe('a card that is played on the post (CardUi.Compose)', () => {
 /* A card that carries a reply (Line Cutter's rule): the form holds an editor for the post written under the post played on, and the play waits for words in it. */
 describe('the play form of a card that replies', () => {
   const replying: Instance = { ...instance, cards: [...instance.cards, testCutter] };
-  const ui: CardUi[] = [...cards, { key: 'cutter', art: { color: '#e8a33d', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Cuts a reply in under a post.' }];
+  const ui: CardUi[] = [...cards, { key: 'cutter', art: { color: '#e8a33d', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Cuts a reply in under a post.' }];
   const REPLY = 'Excuse me, I was next.';
   async function setup() {
     const w = world(replying);
@@ -1727,7 +1727,7 @@ describe('cards on a spun thread: the opening post offers what any post does', (
   const glint: CardRules = { key: 'glint', name: 'Glint', alignment: 'pepperoni', rarity: 'uncommon', reaches: ['character'], lasts: { unit: 'day', count: 7 }, playPrice: () => 0, validateConfig: (c) => ok(c ?? {}), canApply: (t, e, _c, now) => landsOn({ key: 'glint', reaches: ['character'] }, t, e, now) };
   const vibes: CardRules = { key: 'good-vibes', name: 'Good Vibes', alignment: 'sweet', rarity: 'uncommon', play: 'use', reaches: ['thread'], gimmick: { kind: 'price', flavors: ['salty'], add: 25 }, lasts: { unit: 'day', count: 1 }, playPrice: () => 0, validateConfig: (c) => ok(c), canApply: (t, e, _c, now) => landsOn({ key: 'good-vibes', reaches: ['thread'] }, t, e, now) };
   const served: Instance = { ...instance, cards: [whoopsRules, ward, hallway, glint, vibes] };
-  const faces: CardUi[] = [...cards, ...[ward, hallway, glint, vibes].map((r) => ({ key: r.key, art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Test card.' }))];
+  const faces: CardUi[] = [...cards, ...[ward, hallway, glint, vibes].map((r) => ({ key: r.key, art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Test card.' }))];
 
   /** A thread spun from Gloomba's post by Pipewrench: its opening post is Pipewrench's. Both players hold cards of each kind. */
   async function spunWorld() {

@@ -912,7 +912,6 @@ describe('a Lens hosted in the hold', () => {
   test('draws no Spin thread (its form would open behind the inert page) and says when spinning is possible', async () => {
     await openView(probed(), withProbe);
     fireEvent.click(markIn(view()!, /^Whoops!, 1 play/u));
-    fireEvent.click(within(lensDialog()).getByRole('button', { name: /^1 play · / }));
     expect(within(lensDialog()).queryByRole('button', { name: 'Spin thread' })).toBeNull();
     expect(lensDialog()).toHaveTextContent('Spin a thread from this play once you are free of the hold.');
   });

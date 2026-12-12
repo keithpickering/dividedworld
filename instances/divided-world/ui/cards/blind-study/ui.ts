@@ -17,7 +17,7 @@ export const ui: CardUi = {
   key: 'blind-study',
   Effect: BlindStudyEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: blindStudyCanvas, mark: blindStudyMark, credit: blindStudyArt.credit, tagline: 'React in the dark.' },
-  summary: "Hides a post's reaction totals from everyone but its author and you.",
+  summary: "Hides a post's reaction totals from everyone but its author and the card's player.",
   status: "Hiding this post's reaction totals",
   describe: () =>
     `A Pepperoni card, ${blindStudy.rarity}. For ${spanWords(blindStudy.lasts!)} the post's reaction totals are shown to nobody but the post's author and whoever played the card. Everyone can still react. Settlement counts every reaction as it always does. When the card ends the totals show. One fits on a post. ${setMoveWords('the quoting post')} It costs nothing more to play.`,

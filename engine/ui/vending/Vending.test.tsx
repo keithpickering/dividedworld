@@ -26,8 +26,8 @@ const whoops: CardRules = {
 const shop: Instance = { ...testInstance, cards: [stick, whoops], machine: [{ item: { card: 'stick' }, availability: 'onSale', price: 100 }, { item: { card: 'whoops' }, availability: 'onSale', price: 100 }] };
 const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
 const faces: CardUi[] = [
-  { key: 'stick', art, describe: () => 'A Sweet card. Holds each reader on a post.' },
-  { key: 'whoops', art: { ...art, color: '#ff3d7f' }, describe: () => 'A Salty card. Splats a post in your ink.' },
+  { key: 'stick', art, summary: 'x', describe: () => 'A Sweet card. Holds each reader on a post.' },
+  { key: 'whoops', art: { ...art, color: '#ff3d7f' }, summary: 'x', describe: () => 'A Salty card. Splats a post in your ink.' },
 ];
 
 /** The player, signed in, with a wallet of `wallet` hundredths and two cards in hand. */
@@ -716,7 +716,7 @@ const stocked: Instance = {
     { item: { card: 'main' }, availability: 'hidden', price: 300 },
   ],
 };
-const stockedFaces: CardUi[] = [...faces, { key: 'trap', art: { ...art, color: '#ff3d7f' }, describe: () => 'A Pepperoni card. Catches a play.' }, { key: 'main', art, describe: () => 'A Sweet card. Pins a thread.' }];
+const stockedFaces: CardUi[] = [...faces, { key: 'trap', art: { ...art, color: '#ff3d7f' }, summary: 'x', describe: () => 'A Pepperoni card. Catches a play.' }, { key: 'main', art, summary: 'x', describe: () => 'A Sweet card. Pins a thread.' }];
 const packsUi = { booster: { name: 'Booster', art: { color: '#ffd93d', ink: '#1a1403', canvas: '', mark: '', credit: 'Test' } } };
 
 function stockedWorld(wallet: number) {

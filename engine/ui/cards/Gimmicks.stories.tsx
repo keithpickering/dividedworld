@@ -73,7 +73,7 @@ function Act({ scene }: { readonly scene: Scene }) {
       if (scene === 'surcharge') { const g = document.querySelector<HTMLButtonElement>('#post-1 .kb-ghost-mark'); if (g) { clearInterval(timer); g.click(); } }
       if (scene === 'takeback') {
         const mark = document.querySelector<HTMLButtonElement>('#post-43 .kb-mark[data-kb-back="down"]');
-        if (mark) { clearInterval(timer); mark.scrollIntoView?.({ block: 'center' }); mark.click(); fold = setTimeout(() => document.querySelector<HTMLButtonElement>('.kb-lens .kb-lens-fold')?.click(), 400); }
+        if (mark) { clearInterval(timer); mark.scrollIntoView?.({ block: 'center' }); mark.click(); fold = setTimeout(() => { const who = document.querySelector<HTMLButtonElement>('.kb-lens .kb-lens-fold'); if (who?.getAttribute('aria-expanded') === 'false') who.click(); }, 400); }
       }
     }, 150);
     return () => { clearInterval(timer); clearTimeout(fold); };

@@ -24,7 +24,7 @@ export const ui: CardUi = {
   key: 'jimmy-wails',
   Effect: JimmyWailsEffect,
   art: { color: '#2ee6ff', ink: '#03141a', canvas: jimmyWailsCanvas, mark: jimmyWailsMark, credit: jimmyWailsArt.credit, tagline: 'Put your sob story on a banner.' },
-  summary: 'Puts your sob story on a donation banner under a post, so anyone can send its author Aura.',
+  summary: 'Puts a sob story on a donation banner under a post, so anyone can send its author Aura.',
   status: 'A drive on this post',
   describe: (settings: Settings) =>
     `A Sweet card, ${jimmyWails.rarity}, cast on a post, with a message of your own: your sob story, which it must have. It goes on a donation banner under the post. Anyone can give through the banner, in ${listWords(giftAmounts(settings))}, as often as their wallet allows. Each gift loses ${giftOverhead(settings)}% to overhead, and the rest goes to the wallet of the post's author. A wallet that is too full to hold it loses what does not fit. Every gift is public, with who gave it and how much. Up to ${jimmyWails.stack} appeals share one drive, each on its own banner, and it closes by itself ${spanWords(jimmyWails.drive!.lasts)} after the latest one; the next play after that opens a new drive. It costs nothing more to play.`,

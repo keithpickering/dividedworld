@@ -717,7 +717,7 @@ describe('a play beyond a post, in the caster\'s and the target\'s logs', () => 
 /* A card may say in the log what a play of it did (CardUi.logPlay; docs/plans/2026-11-03-autocorrect-plan.md, Task 7). */
 describe('a card\'s own words for a play', () => {
   const key = testInstance.cards[0]!.key;
-  const w: Words = { ...words, ui: { ...words.ui, cards: [{ key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, describe: () => '', logPlay: (config) => (typeof config.phrase === 'string' ? `It covers “${config.phrase}” with “${config.replacement}”.` : undefined) }] } };
+  const w: Words = { ...words, ui: { ...words.ui, cards: [{ key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => '', logPlay: (config) => (typeof config.phrase === 'string' ? `It covers “${config.phrase}” with “${config.replacement}”.` : undefined) }] } };
   const at = '2026-11-03T10:00:00.000Z';
   const act = (id: string, kind: Act['kind'], character: string | null, over: Partial<Act> = {}): Act =>
     ({ id, kind, character, thread: 'th', targetActId: null, seq: null, createdAt: at, payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, ...over });
@@ -746,7 +746,7 @@ describe('a card\'s own words for a play', () => {
   });
 
   test('a card that says nothing adds nothing', () => {
-    const quiet: Words = { ...words, ui: { ...words.ui, cards: [{ key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, describe: () => '' }] } };
+    const quiet: Words = { ...words, ui: { ...words.ui, cards: [{ key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => '' }] } };
     const log = { ...empty, cards: [{ card: key, kind: 'played' as const, act: 'k1', price: 25, at }] };
     const [row] = logRows(data({ log, mine: [char('c', 'Spritey', 'heel')], acts: new Map([post, play].map((a) => [a.id, a])) }), quiet, 600, null);
     expect(text(row!)).not.toContain('covers');
@@ -817,11 +817,11 @@ describe('the log of a card that writes', () => {
   const key = testInstance.cards[0]!.key;
   const name = testInstance.cards[0]!.name;
   const other = { ...testInstance.cards[0]!, key: 'other', name: 'Other Card' };
-  const writing = { key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, describe: () => '',
+  const writing = { key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => '',
     logWritten: { continued: 'continued it', again: (card: string) => `made its ${card} again`, failed: 'didn\'t take' },
     logSave: (state: unknown) => ((state as { cleared?: unknown }).cleared ? { what: 'Tail erased', verb: 'erased' } : undefined),
     logPlay: (_config: Readonly<Record<string, unknown>>, recorded: { readonly tokens?: number }) => (recorded.tokens === undefined ? undefined : `It was played for ${recorded.tokens} tokens.`) };
-  const wording = { key: 'other', art: writing.art, describe: () => '', logWritten: { continued: 'went on', again: (card: string) => `redid its ${card}`, failed: 'fell flat' } };
+  const wording = { key: 'other', art: writing.art, summary: 'x', describe: () => '', logWritten: { continued: 'went on', again: (card: string) => `redid its ${card}`, failed: 'fell flat' } };
   const w: Words = { ...words, instance: { ...testInstance, cards: [...testInstance.cards, other] }, ui: { ...words.ui, cards: [writing, wording] }, economy: { base: 25, step: 25 } };
   const at = '2026-11-09T10:00:00.000Z';
   const act = (id: string, kind: Act['kind'], character: string | null, over: Partial<Act> = {}): Act =>
@@ -1363,7 +1363,7 @@ describe('a drive\'s gifts', () => {
   });
 
   test('a card says whether a play opened a drive or joined it, from what the play recorded', () => {
-    const w: Words = { ...words, ui: { ...words.ui, cards: [{ key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, describe: () => '', logPlay: (_c: Readonly<Record<string, unknown>>, r: { readonly opened?: boolean }) => (r.opened ? 'It opened a drive.' : 'It joined the drive.') }] } };
+    const w: Words = { ...words, ui: { ...words.ui, cards: [{ key, art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => '', logPlay: (_c: Readonly<Record<string, unknown>>, r: { readonly opened?: boolean }) => (r.opened ? 'It opened a drive.' : 'It joined the drive.') }] } };
     const joined = act('d2', 'card', 'c', { targetActId: 'post3', payload: { card: key, drive: 'd1' } });
     const play = (p: Act, id: string) => logRows(data({ log: { ...empty, cards: [{ card: key, kind: 'played' as const, act: id, price: 0, at }] }, mine: [char('c', 'Gloomba', 'heel')], acts: new Map([post, p].map((a) => [a.id, a])) }), w, 600, null).find((r) => r.kind === 'played')!;
     expect(text(play(opening, 'd1'))).toMatch(/ It opened a drive\.$/u);
@@ -1387,7 +1387,7 @@ describe('the payout cards\' lines', () => {
     instance: { ...testInstance, cards: [...testInstance.cards,
       card('chess', '4D Chess', { play: 'set', trap: { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 1 } } }),
       card('offday', 'Off Day', { rarity: 'legendary', reaches: ['character'], scoresAs: true })] },
-    ui: { ...words.ui, cards: [{ key: 'offday', art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, describe: () => '', logPlay: (_c, r) => (r.rewindsTo === undefined ? `Window ${r.starts} to ${r.ends}.` : `Rewound to ${r.rewindsTo}.`) }] },
+    ui: { ...words.ui, cards: [{ key: 'offday', art: { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => '', logPlay: (_c, r) => (r.rewindsTo === undefined ? `Window ${r.starts} to ${r.ends}.` : `Rewound to ${r.rewindsTo}.`) }] },
   };
   const posts = [act('post3', 'post', 'p', { seq: 3 }), act('post4', 'post', 's', { seq: 4 })];
   const names = new Map([['s', 'Spritey']]);
@@ -1552,8 +1552,8 @@ describe('the conduct lines: what an admin did to the player\'s posts (the condu
 describe('the log of a surface', () => {
   const key = testInstance.cards[0]!.key;
   const art = { color: '#000', ink: '#fff', canvas: '', mark: '', credit: 'Test' };
-  const wall = { key, art, describe: () => '', logDraw: { verb: 'tagged', noun: 'tag', nouns: 'tags', surface: 'the wall' }, logWash: { verb: 'washed' } };
-  const bare = { key, art, describe: () => '' };
+  const wall = { key, art, summary: 'x', describe: () => '', logDraw: { verb: 'tagged', noun: 'tag', nouns: 'tags', surface: 'the wall' }, logWash: { verb: 'washed' } };
+  const bare = { key, art, summary: 'x', describe: () => '' };
   const wallWords: Words = { ...words, ui: { ...words.ui, cards: [wall] } };
   const bareWords: Words = { ...words, ui: { ...words.ui, cards: [bare] } };
   const at = '2026-11-11T10:00:00.000Z';

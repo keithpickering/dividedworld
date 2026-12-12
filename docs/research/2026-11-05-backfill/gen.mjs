@@ -682,12 +682,13 @@ page({
 const WHOOPS = '#ff3db4';
 const lensBtn = (t, kind = '') => `<button class="btn${kind === 'ink' ? '' : ''}" style="min-height: 46px; padding: 0 16px; font-size: 19px${kind === 'ink' ? `; border-color: ${WHOOPS}; color: #ffffff; box-shadow: 0 0 14px rgba(255,61,180,.45); background: rgba(255,61,180,.16)` : ''}"><b>${t}</b></button>`;
 /** The Lens: a panel docked at the right, from the page's top to just over the HUD, its bar (tabs, Close) sticky, its body scrolling. */
-const lens = ({ tabs, current, ink, headline, body, tools, plays, play }) => `<section role="dialog" aria-label="Cards on this post" class="piece" style="--cut: 24px; --edge: ${ink}; --ground: #0b0818; position: absolute; right: 16px; top: 16px; width: 460px; height: 764px; box-sizing: border-box; color: #f1ecff">
+const lens = ({ tabs, current, ink, about, headline, body, tools, plays, play }) => `<section role="dialog" aria-label="Cards on this post" class="piece" style="--cut: 24px; --edge: ${ink}; --ground: #0b0818; position: absolute; right: 16px; top: 16px; width: 460px; height: 764px; box-sizing: border-box; color: #f1ecff">
     <div style="position: absolute; left: 1.5px; right: 1.5px; top: 1.5px; padding: 16.5px 20.5px 14px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid rgba(241,236,255,.22)">
       <div role="tablist" style="position: relative; display: flex; gap: 6px; width: 330px; overflow: hidden; padding-right: 8px">${tabs.length > 2 ? '<span aria-hidden="true" style="position: absolute; z-index: 1; right: 0; top: 0; bottom: 0; width: 70px; background: linear-gradient(to right, rgba(11,8,24,0), #0b0818 80%)"></span>' : ''}${tabs.map((t) => `<button role="tab" aria-selected="${t === current}" class="tab" style="flex: none; min-height: 46px; padding: 0 14px; font-size: 20px${t === current ? `; background: ${ink}; color: #07050d` : '; border: 1px solid rgba(241,236,255,.5)'}"><b>${t}</b></button>`).join('')}</div>
       <button class="btn" aria-label="Close" style="min-height: 46px; width: 46px; padding: 0; transform: none"><b style="transform: none; font: 400 28px/1 'Barlow Condensed', sans-serif">&times;</b></button>
     </div>
     <div style="position: absolute; left: 0; right: 0; top: 80px; bottom: 0; overflow: hidden; padding: 20px 22px">
+      <p class="kb-lens-about" style="margin: 8px 0 0; font: 500 20px/24px 'Barlow Condensed', sans-serif; color: #e4def7">${about}</p>
       <h2 style="margin: 0 0 8px; font: 30px/1.1 Anton, Impact, sans-serif; letter-spacing: .3px">${headline}</h2>
       <p style="margin: 0 0 16px; font: 500 20px/1.45 'Barlow Condensed', sans-serif; color: #e4def7">${body}</p>
       ${tools}
@@ -717,6 +718,7 @@ page({
   body: `<div style="width: 1440px; height: 1000px; position: relative; overflow: hidden; background: #ffffff; font-family: 'Barlow Condensed', sans-serif">
   ${threadBehind}
   ${lens({ tabs: ['WHOOPS!', 'STICK AROUND', 'GLITTER BOMB', 'AUTOCORRECT', 'FORCE FIELD'], current: 'WHOOPS!', ink: WHOOPS,
+    about: 'Splats a post with ink. Readers scrub it; only the author can wash it.',
     headline: '41% washed for you',
     body: 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.',
     tools: `<div class="btns">${lensBtn('HOLD TO SCRUB', 'ink')}</div>`,
@@ -731,12 +733,14 @@ page({
   note: 'Two Lens panels at the size 28-lens.html docks them: on Stick Around (a reader), and the author\'s Lens on Whoops!, whose tools (Wash, Write in ink) stand in one row with Hold to scrub.',
   body: `<div style="width: 1000px; height: 800px; position: relative; overflow: hidden; background: #2a2833; font-family: 'Barlow Condensed', sans-serif">
   <div style="position: absolute; left: -940px; top: 0; width: 1440px; height: 800px">${lens({ tabs: ['WHOOPS!', 'STICK AROUND'], current: 'STICK AROUND', ink: '#19e3ff',
+    about: 'Holds a reader on the post until they check a sentence, or break free.',
     headline: 'Holding you on this post',
     body: "Ends when you check the caster's sentence, scroll past either end of the post, or press Break free.",
     tools: '',
     plays: '1 play &middot; Professor Hootenanny McGillicuddy III',
     play: playPlate('THE ONE PLAY', 'PROFESSOR HOOTENANNY MCGILLICUDDY III', '#19e3ff', 'Oct 29, 2026, 9:50 PM', 'required reading', PLAY_ACTS) })}</div>
   <div style="position: absolute; left: -440px; top: 0; width: 1440px; height: 800px">${lens({ tabs: ['WHOOPS!', 'STICK AROUND'], current: 'WHOOPS!', ink: WHOOPS,
+    about: 'Splats a post with ink. Readers scrub it; only the author can wash it.',
     headline: '41% washed for you',
     body: 'Ends on your screen when you scrub every layer off. As its author, you can wash it for everyone.',
     tools: `<p style="margin: 0 0 8px; font: 800 19px 'Barlow Condensed', sans-serif; letter-spacing: 1.5px; color: #e4def7">YOUR TOOLS, AS THE AUTHOR</p><div class="btns" style="gap: 8px">${lensBtn('HOLD TO SCRUB', 'ink')}${lensBtn('WASH')}${lensBtn('WRITE IN INK')}</div>`,
@@ -812,6 +816,7 @@ page({
     <section class="piece" style="position: absolute; left: 0; right: 0; top: 300px; bottom: 124px; --cut: 18px; --edge: ${WHOOPS}; --ground: #0b0818; color: #f1ecff">
       <div style="padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; border-bottom: 1px solid rgba(241,236,255,.22)"><div style="display: flex; gap: 6px"><button class="tab" style="min-height: 42px; padding: 0 12px; font-size: 19px; background: ${WHOOPS}; color: #07050d"><b>WHOOPS!</b></button><button class="tab" style="min-height: 42px; padding: 0 12px; font-size: 19px; border: 1px solid rgba(241,236,255,.5)"><b>STICK AROUND</b></button></div><button class="btn" aria-label="Close" style="min-height: 42px; width: 42px; padding: 0; transform: none"><b style="transform: none; font: 400 26px/1 'Barlow Condensed', sans-serif">&times;</b></button></div>
       <div style="padding: 12px 14px">
+        <p class="kb-lens-about" style="margin: 6px 0 0; font: 500 19px/19.2px 'Barlow Condensed', sans-serif; color: #e4def7">Splats a post with ink. Readers scrub it; only the author can wash it.</p>
         <h2 style="margin: 0 0 6px; font: 24px/1.15 Anton, Impact, sans-serif">3 layers &middot; top: Gloomba's yellow, 41% washed</h2>
         <p style="margin: 0 0 12px; font: 500 19px/1.4 'Barlow Condensed', sans-serif; color: #e4def7">Ends on your screen when you scrub every layer off.</p>
         <div class="btns">${lensBtn('HOLD TO SCRUB', 'ink')}</div>

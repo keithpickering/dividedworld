@@ -6,7 +6,7 @@
  * tests run `viewProblems` over the views it can show.
  */
 import type { Id, KayfaApi } from '../data/api.ts';
-import type { CardUi, CardView } from './types.ts';
+import type { CardPlay, CardUi, CardView } from './types.ts';
 
 /** The most words a state or status may run: a heading, not a description. */
 export const STATUS_MAX_WORDS = 6;
@@ -183,3 +183,22 @@ export const hiddenWords = (n: number): string => `${n} later ${n === 1 ? 'card'
 export const REWIND_LEGEND = 'Rewind to';
 export const REWIND_NOTHING = 'Nothing to rewind on this post';
 export const pointWords = (first: boolean, date: string): string => (first ? `As first posted, ${date}` : `Edit of ${date}`);
+
+/** The line under the tab bar on a live card back's tab: what a back is, never which card it hides. */
+export const LENS_BACK_ABOUT = 'A card set face down. It shows itself if something on this post springs it.';
+
+/* plays.ts's `CARD_BACK`, spelled here because plays.ts imports the screens and these words are checked under plain node; lens-about.acceptance.test.tsx pins them equal. */
+const BACK_KIND = 'kb:card-back';
+
+/**
+ * The line under the Lens's tab bar for a tab's kind: a card's own summary; a live back's `LENS_BACK_ABOUT`, which never names the card it hides;
+ * a sprung back's, the summary of the card it became (or `LENS_BACK_ABOUT` where it was taken back and so became none). A card with no entry,
+ * and the visit, report and appeal tabs, which are no card, give null.
+ */
+export function lensAbout(cards: readonly Pick<CardUi, 'key' | 'summary'>[], kind: string, plays: readonly CardPlay[]): string | null {
+  const summary = (key: string): string | null => cards.find((c) => c.key === key)?.summary ?? null;
+  if (kind === BACK_KIND) return LENS_BACK_ABOUT;
+  if (!kind.startsWith(`${BACK_KIND}:`)) return summary(kind);
+  const became = plays.find((p) => p.card === kind && p.revealed)?.revealed?.card;
+  return became === undefined ? LENS_BACK_ABOUT : summary(became);
+}

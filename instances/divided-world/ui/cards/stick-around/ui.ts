@@ -18,7 +18,7 @@ export const ui: CardUi = {
   Effect: StickAroundEffect,
   takeover: true,
   art: { color: '#2ee6ff', ink: '#03141a', canvas: stickAroundCanvas, mark: stickAroundMark, credit: stickAroundArt.credit, tagline: 'Hold a reader on a post.' },
-  summary: 'Holds a reader on the post until they check your sentence, or break free.',
+  summary: 'Holds a reader on the post until they check a sentence, or break free.',
   status: 'Holding you on this post',
   describe: (settings: Settings) =>
     `A Sweet card. Once the post settles in view, whoever reads it is pulled to it and the post fills their screen: they read it there, and get out by checking the caster's sentence to certify they read it, or by scrolling hard past either end of it (or pressing Break free, or Esc) to fill a bar that drains whenever they stop, which frees them for that visit. The post's author and the caster are never held. ${setMoveWords('the quoting post')} It costs nothing more to play.`,

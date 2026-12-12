@@ -12,7 +12,7 @@ import lineCutterArt from './art.json';
 export const ui: CardUi = {
   key: 'line-cutter',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: lineCutterCanvas, mark: lineCutterMark, credit: lineCutterArt.credit, tagline: 'Reply right under a post.' },
-  summary: 'Posts your reply right under a post, where it stays however long the thread grows.',
+  summary: 'Posts a reply right under a post, where it stays however long the thread grows.',
   status: 'A reply cut in under it',
   describe: () =>
     `A Pepperoni card, ${lineCutter.rarity}. You write a reply with it, and the reply is drawn right under the post you play it on, on that post's page, however many replies come after. It is a post like any other: it can be quoted, reacted to and played on. One fits under a post. It is only ever cast face up. If an admin ends the card, the reply drops back to its own place in the thread. It costs nothing more to play.`,

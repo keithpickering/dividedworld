@@ -437,7 +437,7 @@ describe('under a card\'s ink', () => {
   /* An effect paints its ink under the words in the post's content area and takes a press in that area that is not on something lifted over the ink. */
   const presses = { n: 0 };
   const ink: CardUi = {
-    key: 'whoops', art: { color: 'var(--kb-fg)', ink: 'var(--kb-bg)', canvas: '', mark: '', credit: 'Test' }, describe: () => 'ink',
+    key: 'whoops', art: { color: 'var(--kb-fg)', ink: 'var(--kb-bg)', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'ink',
     Effect: ({ children }) => (
       <div
         data-kb-effect-ink="" data-testid="ink"

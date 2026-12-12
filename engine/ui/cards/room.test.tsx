@@ -85,8 +85,8 @@ describe('the limit on the screen', () => {
   const marking: CardRules = { ...mark, key: 'stick-around', name: 'Stick Around', alignment: 'sweet', canApply: (t, e, _c, now) => landsOn({ key: 'stick-around' }, t, e, now) };
   const instance: Instance = { ...testInstance, cards: [drawing, marking], settings: { ...testInstance.settings, economy, postEffects: FULL } };
   const ui: CardUi[] = [
-    { key: 'whoops', art: { color: '#ff3d7f', ink: '#14030a', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Splats a post.' },
-    { key: 'stick-around', art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Holds a reader.' },
+    { key: 'whoops', art: { color: '#ff3d7f', ink: '#14030a', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Splats a post.' },
+    { key: 'stick-around', art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Holds a reader.' },
   ];
   class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
   function world() {

@@ -258,13 +258,13 @@ describe('the card\'s screen entry', () => {
   test('its words', () => {
     expect(ui.key).toBe('time-machine');
     expect(ui.art.tagline).toBe('Go back to better days.');
-    expect(ui.summary).toBe('Played on a post. For 3 days it shows as it was at an earlier point you pick, and no card up to rare can be played on it.');
+    expect(ui.summary).toBe('Played on a post. For 3 days it shows as it was at a chosen earlier point, and no card up to rare can be played on it.');
     expect(ui.status).toBe('Showing an earlier version');
     expect(ui.Effect).toBeDefined();
   });
 
   test('describe is the summary\'s words with its numbers read from the rules: a changed lasts or upTo changes them', () => {
-    const words = (lasts: string, upTo: string) => `Played on a post. For ${lasts} it shows as it was at an earlier point you pick, and no card up to ${upTo} can be played on it.`;
+    const words = (lasts: string, upTo: string) => `Played on a post. For ${lasts} it shows as it was at a chosen earlier point, and no card up to ${upTo} can be played on it.`;
     expect(ui.describe({} as never)).toBe(words('3 days', 'rare'));
     expect(ui.describe({} as never)).toBe(ui.summary);
     const was = { lasts: timeMachine.lasts, rewind: timeMachine.rewind };

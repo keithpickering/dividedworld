@@ -629,7 +629,10 @@ test('8. the box stands above the opening post\'s effects, and its presses are i
   expect(points.mark, 'the box has a mark').not.toBeNull();
   await page.mouse.click(points.mark!.x, points.mark!.y);
   const lens = page.getByRole('dialog').filter({ has: page.locator('.kb-lens-body') });
-  await lens.getByRole('button', { name: /^\d+ plays? ·/u }).click();
+  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  const who = lens.getByRole('button', { name: /^\d+ plays? ·/u });
+  if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
   const go = lens.getByRole('link', { name: 'Go to post' });
   await expect(go, "the mark's Lens has Go to post").toBeVisible();
   /* The story's page answers to its own address, so the move is read where the router makes it: the address it pushes. */
@@ -1456,7 +1459,10 @@ test("33c. curtains-landed: As it landed from the marks draws the moment's curta
   await expect(rowEl(page).locator(':scope > .kb-row-cover'), 'the curtain ended live').toHaveCount(0);
   await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
   const lens = page.getByRole('dialog', { name: 'Cards on this post' });
-  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  const who = lens.getByRole('button', { name: /^1 play · Spritey/u });
+  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
   await lens.getByRole('button', { name: 'As it landed' }).click();
   if (POISON === 'origin-row') await page.addStyleTag({ content: '.kb-origin .kb-row-cover { display: none !important; }' });
   const cover = rowEl(page).locator(':scope > .kb-row-cover');
@@ -1476,7 +1482,10 @@ test("33d. curtains-landed: the unhung tag of the moment stands at or over its r
   await openBox(page, 'curtains-landed');
   await box(page).getByRole('button', { name: /, 1 play/u }).first().click();
   const lens = page.getByRole('dialog', { name: 'Cards on this post' });
-  await lens.getByRole('button', { name: /^1 play · Spritey/u }).click();
+  const who = lens.getByRole('button', { name: /^1 play · Spritey/u });
+  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
   await lens.getByRole('button', { name: 'As it landed' }).click();
   const tag = box(page).locator('.kb-moment-tag');
   await expect(tag).toHaveCount(1);

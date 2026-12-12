@@ -69,7 +69,6 @@ const post1 = () => screen.findByRole('article', { name: /^Post 1 /u });
 const lens = () => screen.getByRole('dialog', { name: 'Cards on this post' });
 const clockLens = async () => {
   await userEvent.click(await within(await post1()).findByRole('button', { name: /^Clock, 1 play/u }));
-  await userEvent.click(within(lens()).getByRole('button', { name: /^1 play · / }));
 };
 
 describe('the Lens of a rewind play', () => {
@@ -150,7 +149,6 @@ describe('the Lens of a rewind play', () => {
     onTestFinished(() => { vi.useRealTimers(); });
     open(w, w.thread);
     await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(await within(await post1()).findByRole('button', { name: /^Clock, 1 play/u }));
-    await userEvent.setup({ advanceTimers: vi.advanceTimersByTime }).click(within(lens()).getByRole('button', { name: /^1 play · / }));
     expect(await within(lens()).findByText('2 later cards hidden until it ends')).toBeInTheDocument();
     await act(async () => { w.fake.clock.advance(11 * MINUTE); vi.advanceTimersByTime(11 * MINUTE); });
     expect(await within(lens()).findByText('1 later card hidden until it ends')).toBeInTheDocument();

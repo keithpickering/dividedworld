@@ -1,7 +1,7 @@
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect } from 'react';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
 import { CARD_NOT_ON_POST, SpinForm } from './SpinForm.tsx';
 import { Swapper, openThread, threadWorld } from '../composer/support.tsx';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
@@ -391,7 +391,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ plays, reader, place, children }) => <div data-testid="fx" data-plays={plays.map((p) => p.id).join(',')} data-author={String(reader.author)} data-place={place}>{children}</div>,
       }],
     });
@@ -410,7 +410,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', readsTally: true,
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', readsTally: true,
         Effect: ({ tally, children }) => <div data-testid="fx" data-tally={tally === null ? 'null' : JSON.stringify(tally)}>{children}</div>,
       }],
     });
@@ -425,7 +425,7 @@ describe('the ORIGIN box', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ children }) => <>{children}</>,
       }],
     });
@@ -523,6 +523,9 @@ describe('the ORIGIN box', () => {
     w.fake.clock.advance(60_000);
     w.fake.seed.card(w.spritey, w.ids[1]!, 'stick-around', { message: 'late' });
     const spun = await spinFrom(w, w.ids[1]!);
+    /* jsdom lays nothing out, so Who would open by itself; the body scrolls, so it starts folded. */
+    for (const [name, value] of [['scrollHeight', 900], ['clientHeight', 300]] as const) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' ? value : 0; } });
+    onTestFinished(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight; });
     const react = vi.spyOn(w.fake, 'react');
     openSpun(w, spun);
     const box = await origin();
@@ -542,6 +545,7 @@ describe('the ORIGIN box', () => {
     const mine = within(lens).getByRole('tab', { selected: true });
     expect(mine).toHaveTextContent('Whoops!');
     const who = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
+    expect(who).toHaveAttribute('aria-expanded', 'false');
     who.focus();
     await userEvent.keyboard('{Enter}');
     expect(who).toHaveAttribute('aria-expanded', 'true');
@@ -576,7 +580,6 @@ describe('the ORIGIN box', () => {
     const who = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
     for (let i = 0; i < 4 && document.activeElement !== who; i++) await userEvent.tab();
     expect(document.activeElement).toBe(who);
-    await userEvent.keyboard('{Enter}');
     const row = lens.querySelector<HTMLElement>(`[data-kb-play="${late}"]`)!;
     expect(row).toBeInTheDocument();
     const reached = new Set<string>();
@@ -597,7 +600,6 @@ describe('the ORIGIN box', () => {
     const box = await origin();
     await userEvent.click(await within(box).findByRole('button', { name: 'Whoops!, 1 play. Opens the cards on this post.' }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Whoops!' });
@@ -614,7 +616,6 @@ describe('the ORIGIN box', () => {
     const box = await origin();
     await userEvent.click(await within(box).findByRole('button', { name: 'Whoops!, 1 play. Opens the cards on this post.' }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     expect(lens.querySelector('blockquote')).toHaveTextContent('“oops”');
     await waitFor(() => expect(within(lens).getByRole('link', { name: 'Go to post' })).toHaveAttribute('href', `/t/${w.thread}?page=1#post-2`));
   });
@@ -702,7 +703,7 @@ describe('the ORIGIN box\'s content area', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ place, children }) => <div data-testid="fx" data-place={place}>{children}</div>,
       }],
     });
@@ -722,7 +723,7 @@ describe('the ORIGIN box\'s content area', () => {
     renderIn(w.fake, <LoadedThread thread={spun} />, {
       path: `/t/${spun}`,
       cards: [{
-        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x',
+        key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x',
         Effect: ({ settling, children }) => { say = settling; return <div data-testid="fx">{children}</div>; },
       }],
     });
@@ -826,8 +827,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
   }
   const Lift = ({ children }: EffectProps) => <div data-kb-lift>{children}</div>;
   const momentCards: CardUi[] = [
-    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Washy },
-    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Lift, takeover: true },
+    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Washy },
+    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Lift, takeover: true },
   ];
   /* Post 2 is the reader's own: its Whoops! washed 40% and saved, then Stick Around cast on it, and a thread spun from that. */
   async function spunFromHold() {
@@ -926,8 +927,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
   };
   const twoInstance = { ...testInstance, cards: [{ ...testInstance.cards[0]!, stack: 3 }, { ...testInstance.cards[0]!, key: 'smear', name: 'Smear', stack: 3 }] };
   const twoCards: CardUi[] = [
-    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Controlled('whoops') },
-    { key: 'smear', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Controlled('smear') },
+    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Controlled('whoops') },
+    { key: 'smear', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Controlled('smear') },
   ];
   async function spunFromTwo() {
     const w = threadWorld(3);
@@ -953,8 +954,6 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await userEvent.click(within(lens).getByRole('button', { name: 'smear press' }));
     expect(presses.smear).toHaveBeenCalledTimes(1);
     const smearFold = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-    expect(smearFold).toHaveAttribute('aria-expanded', 'false');
-    await userEvent.click(smearFold);
     expect(smearFold).toHaveAttribute('aria-expanded', 'true');
     expect(within(lens).queryByRole('button', { name: 'React' })).toBeNull();
     expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
@@ -1043,7 +1042,6 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await waitFor(() => expect(box.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '1'));
     await userEvent.click(await within(box).findByRole('button', { name: /^Stick Around, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
     const frame = await within(box).findByRole('group', { name: /^As it landed/u });
     await waitFor(() => expect(frame.querySelector('[data-kb-washy]')).toHaveAttribute('data-kb-washed', '0.4'));
@@ -1065,7 +1063,6 @@ describe('the ORIGIN box of a play-spun thread', () => {
     await within(box).findByRole('group', { name: /^As it landed/u });
     await userEvent.click(await within(box).findByRole('button', { name: /^Stick Around, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     expect(document.querySelector('[inert]')).toBeNull();
     expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
     expect(within(lens).getByRole('button', { name: 'React' })).toBeEnabled();
@@ -1090,8 +1087,8 @@ describe('the ORIGIN box arrives with the page', () => {
   const momentInstance = { ...testInstance, cards: [{ ...testInstance.cards[0]!, stack: 3 }, { ...testInstance.cards[0]!, key: 'stick-around', name: 'Stick Around' }] };
   const Still = ({ children }: EffectProps) => <div>{children}</div>;
   const cards: CardUi[] = [
-    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Still },
-    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'x', Effect: Still, takeover: true },
+    { key: 'whoops', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Still },
+    { key: 'stick-around', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'x', Effect: Still, takeover: true },
   ];
   const openWith = (w: ReturnType<typeof threadWorld>, thread: string) =>
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: momentInstance, cards });
@@ -1399,7 +1396,7 @@ describe('a thread spun from a card on a character', () => {
   };
   const glitterInstance: Instance = { ...testInstance, cards: [glint] };
   const Glitter = ({ children, moment }: EffectProps) => <div data-kb-glint={moment ? 'moment' : 'live'}>{children}</div>;
-  const glitterCards: CardUi[] = [{ key: 'glint', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Glitter.', Effect: Glitter }];
+  const glitterCards: CardUi[] = [{ key: 'glint', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Glitter.', Effect: Glitter }];
 
   /* Zed's first post (in "Kart tier list") is where Spritey's Glint was cast from; the post a reader presses it on is Zed's second in "Why are my posts shiny". */
   function world(instance: Instance = glitterInstance) {
@@ -1439,7 +1436,6 @@ describe('a thread spun from a card on a character', () => {
     const bit = (await screen.findByRole('article', { name: /^Post 2 /u })).querySelector('.kb-postbit') as HTMLElement;
     await userEvent.click(await within(bit).findByRole('button', { name: /^Glint, 1 play\b.*Opens the cards on this character\./u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this character' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the shine');
@@ -1492,7 +1488,6 @@ describe('a thread spun from a card on a character', () => {
       const box = await origin();
       await userEvent.click(await within(box).findByRole('button', { name: /^Glint, 1 play/u }));
       const lens = screen.getByRole('dialog');
-      await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
       return within(lens).findByRole('link', { name: 'Go to post' });
     };
     expect(await goes(first)).toHaveAttribute('href', href(w.shiny.thread, 2));
@@ -1532,7 +1527,6 @@ describe('a thread spun from a card on a character', () => {
     const bit = (await screen.findByRole('article', { name: /^Post 2 /u })).querySelector('.kb-postbit') as HTMLElement;
     await userEvent.click(await within(bit).findByRole('button', { name: /^Glint, 1 play\b.*Opens the cards on this character\./u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this character' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'About the shine');
@@ -1563,7 +1557,6 @@ describe('a thread spun from a card on a character', () => {
     const bit = (await screen.findByRole('article', { name: /^Post 2 /u })).querySelector('.kb-postbit') as HTMLElement;
     await userEvent.click(await within(bit).findByRole('button', { name: /^Glint, 1 play\b/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this character' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     const form = screen.getByRole('form', { name: 'Spin a thread from Spritey\'s Glint' });
     await userEvent.type(within(form).getByLabelText('Thread title'), 'x');
@@ -1611,8 +1604,8 @@ describe('a thread spun from a card on a character', () => {
     };
     const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
     const inkedCards: CardUi[] = [
-      { key: 'glint', art, describe: () => 'Glitter.', Effect: Voiced('glint') },
-      { key: 'whoops', art, describe: () => 'x', Effect: Voiced('whoops') },
+      { key: 'glint', art, summary: 'x', describe: () => 'Glitter.', Effect: Voiced('glint') },
+      { key: 'whoops', art, summary: 'x', describe: () => 'x', Effect: Voiced('whoops') },
     ];
     const openInked = (w: World, thread: string) => renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: inked, cards: inkedCards });
 
@@ -1632,8 +1625,7 @@ describe('a thread spun from a card on a character', () => {
       await userEvent.click(within(lens).getByRole('button', { name: 'whoops press' }));
       expect(said.whoops).toHaveBeenCalledTimes(1);
       const fold = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-      expect(fold).toHaveAttribute('aria-expanded', 'false');
-      await userEvent.click(fold);
+      expect(fold).toHaveAttribute('aria-expanded', 'true');
       expect(within(lens).queryByRole('button', { name: 'React' })).toBeNull();
       expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
       expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
@@ -2161,10 +2153,10 @@ describe('the ORIGIN box draws the post\'s row', () => {
   });
   const rowInstance: Instance = { ...testInstance, cards: [...testInstance.cards, rowRules('curtain'), rowRules('folder'), rowRules('inker'), rowRules('hold')] };
   const rowCards: CardUi[] = [
-    { key: 'curtain', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, coversRow: true, Cover: ({ cover }) => <div data-testid="cover"><button type="button" onClick={cover.open}>open the curtain</button></div> },
-    { key: 'folder', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, foldsRow: true },
-    { key: 'inker', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <div data-testid="ink">{children}</div>, fillsRow: true },
-    { key: 'hold', art, describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
+    { key: 'curtain', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, coversRow: true, Cover: ({ cover }) => <div data-testid="cover"><button type="button" onClick={cover.open}>open the curtain</button></div> },
+    { key: 'folder', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, foldsRow: true },
+    { key: 'inker', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <div data-testid="ink">{children}</div>, fillsRow: true },
+    { key: 'hold', art, summary: 'x', describe: () => 'x', Effect: ({ children }: EffectProps) => <>{children}</>, takeover: true },
   ];
   const openRow = (w: ReturnType<typeof threadWorld>, thread: string) =>
     renderIn(w.fake, <LoadedThread thread={thread} />, { path: `/t/${thread}`, instance: rowInstance, cards: rowCards });
@@ -2240,7 +2232,6 @@ describe('the ORIGIN box draws the post\'s row', () => {
     await waitFor(() => expect(row(box)).not.toBeNull());
     await userEvent.click(await within(box).findByRole('button', { name: /^hold, 1 play/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^1 play · Spritey/u }));
     await userEvent.click(within(lens).getByRole('button', { name: 'As it landed' }));
     await within(box).findByRole('group', { name: /^As it landed/u, hidden: true });
     return { box, lens };

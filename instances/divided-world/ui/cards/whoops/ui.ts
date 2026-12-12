@@ -20,7 +20,7 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: whoopsCanvas, mark: whoopsMark, credit: whoopsArt.credit, tagline: 'Splat a post in ink.' },
   cue: { words: 'Scrub the goop!', gesture: 'scrub' },
   status: 'Ink on this post',
-  summary: 'Splats a post in your ink. Readers scrub it; only the author can wash it.',
+  summary: 'Splats a post with ink. Readers scrub it; only the author can wash it.',
   Effect: WhoopsEffect,
   ConfigForm: WhoopsConfigForm,
   sounds: [

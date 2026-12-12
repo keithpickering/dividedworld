@@ -20,7 +20,7 @@ const wrote: CardRules = {
   validateState: (s) => ok(s), writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 10, frame: () => ({ prompt: '', stop: [] }) },
 };
 const instance: Instance = { ...testInstance, cards: [wrote] };
-const ui: CardUi = { key: 'wrote', describe: () => 'wrote', art: { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' }, Effect: ({ children }) => <div data-testid="effect">{children}</div> };
+const ui: CardUi = { key: 'wrote', summary: 'x', describe: () => 'wrote', art: { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' }, Effect: ({ children }) => <div data-testid="effect">{children}</div> };
 const LATE = /^This card's words are late: the job that writes them has not run since .+\. Nothing is lost/u;
 const STOPPED = (fake: { seed: { job: (j: string, r: { lastOkAt: string }) => void }; clock: { now: () => number } }) => fake.seed.job('kayfabb-write', { lastOkAt: new Date(fake.clock.now() - 3 * 3_600_000).toISOString() });
 

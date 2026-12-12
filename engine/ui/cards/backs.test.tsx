@@ -30,9 +30,9 @@ function Splash({ children }: EffectProps) {
 }
 const art = (color: string) => ({ color, ink: '#000', canvas: '', mark: `/${color}.svg`, credit: 'Test' });
 const cards: CardUi[] = [
-  { key: 'blot', art: art('pink'), describe: () => 'Splats.', Effect: Splash },
-  { key: 'snare', art: art('red'), describe: () => 'Catches a cast.' },
-  { key: 'dud', art: art('orange'), describe: () => 'Does nothing.' },
+  { key: 'blot', art: art('pink'), summary: 'x', describe: () => 'Splats.', Effect: Splash },
+  { key: 'snare', art: art('red'), summary: 'x', describe: () => 'Catches a cast.' },
+  { key: 'dud', art: art('orange'), summary: 'x', describe: () => 'Does nothing.' },
 ];
 
 class Observer {
@@ -142,7 +142,6 @@ describe('a card back', () => {
     const user = userEvent.setup();
     await user.click(back(2)!);
     const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
-    await user.click(within(lens).getByRole('button', { name: /^1 play/u }));
     await waitFor(() => expect(lens.textContent).toContain('Yours: Snare, which no other player can see.'));
     expect(back(2)!.innerHTML).toBe(seen);
     expect(post(2).querySelector('[data-kb-face]')).toBeNull();
@@ -160,7 +159,6 @@ describe('a card a back laid', () => {
     const user = userEvent.setup();
     await user.click(mark);
     const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
-    await user.click(within(lens).getByRole('button', { name: /^1 play/u }));
     const row = lens.querySelector('.kb-lens-row')!;
     /* Above the card's own rows: the line is the row's first, before the play's by-line. */
     await waitFor(() => expect(row.firstElementChild!.textContent).toMatch(/^Set face down by Spritey on [A-Z][a-z]+ \d+; sprang when Pipewrench quoted it\.$/u));
@@ -183,7 +181,6 @@ describe('a caught play', () => {
     const heading = lens.querySelector('.kb-lens-state .kb-lens-line')!.textContent!;
     expect(heading).toBe('Caught, did nothing');
     expect(wordsProblems('state', heading)).toEqual([]);
-    await user.click(within(lens).getByRole('button', { name: /^1 play/u }));
     /* The row is ended, so it is folded: its second line says it. */
     /* The spring says it caught, and Spritey is a player: the card went to them (read once the row is drawn). */
     await waitFor(() => expect(lens.querySelector('.kb-lens-compact-line')).toHaveTextContent('Caught by a Snare. It did nothing, and its card went to Spritey.'));

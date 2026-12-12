@@ -78,7 +78,8 @@ const lensText = async (post: string, mark: RegExp) => {
   const article = await screen.findByRole('article', { name: new RegExp(`^Post ${post} `, 'u') });
   await userEvent.click(await within(article).findByRole('button', { name: mark }));
   const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-  await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
+  /* Who opens by itself where it fits, and jsdom's body never scrolls. */
+  expect(within(lens).getByRole('button', { name: /^\d+ plays? · / }).getAttribute('aria-expanded')).toBe('true');
   return lens.textContent ?? '';
 };
 

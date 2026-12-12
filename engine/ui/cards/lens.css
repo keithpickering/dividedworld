@@ -259,6 +259,11 @@
   font-weight: var(--kb-glass-weight-strong);
 }
 
+.kb-lens-about {
+  color: var(--kb-glass-text-2);
+  margin: var(--kb-glass-space-xs) 0 0;
+}
+
 .kb-lens-ends {
   color: var(--kb-glass-text-2);
 }
