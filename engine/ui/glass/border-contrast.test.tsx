@@ -98,6 +98,8 @@ describe('resolveColor reads a two-color mix and no other shape of it', () => {
     'color-mix(in srgb, #ffffff, #000000)',
     'color-mix(in srgb, #ffffff 50%, )',
     'color-mix(in srgb, #ffffff 150%, #000000)',
+    'color-mix(in srgb, #ffffff 1.2.3%, #000000)',
+    'color-mix(in srgb, #ffffff50%, #000000)',
     'color-mix(in srgb, rgb(255, 255, 255) 50%, #000000)',
     'color-mix(in srgb, #ffffff 50%, rgb(0, 0, 0))',
     'color-mix(in srgb, color-mix(in srgb, #ffffff 50%, #000000) 50%, #000000)',
@@ -140,7 +142,7 @@ describe('borderContrast reads a ring of three stops', () => {
   });
 
   test('the rule is found by its own selector, not one that ends in it', () => {
-    expect(borderContrast(`.ax {${RING.replaceAll('#ffffff', '#000000')}}\n.x {${RING}}`, SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast(`.a.x {${RING.replaceAll('#ffffff', '#000000')}}\n.x {${RING}}`, SEL, VARS, 0)).toBeCloseTo(21, 5);
   });
 
   test('a stop is resolved from the variables', () => {
