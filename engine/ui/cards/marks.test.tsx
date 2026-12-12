@@ -4,6 +4,7 @@
  * the reader has something to do, and a corner sign when a play has drawn more public reactions than its post. Too many
  * kinds end in a "+N" mark. The ghost mark (an armed card's) is tested with the rest of playing a card (play.test.tsx).
  */
+import fs from 'node:fs';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -871,5 +872,23 @@ describe('a landed mark is lit', () => {
     expect(back.querySelector(':scope > .kb-mark-cloud')).toHaveAttribute('aria-hidden', 'true');
     /* A face-down back has no card's alignment to show. */
     expect(back).not.toHaveAttribute('data-kb-alignment');
+  });
+});
+
+describe('a lit face-down back (the glass flat controls design, section 4)', () => {
+  const css = fs.readFileSync('engine/ui/cards/marks.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const rule = (sel: string) => {
+    const at = css.indexOf(`${sel} {`);
+    expect(at, sel).toBeGreaterThan(-1);
+    return css.slice(at, css.indexOf('}', at));
+  };
+  const tint = (step: string) => `box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-${step}), transparent);`;
+  test('lays the soft tint over its cloud under the keys and the pointer, and steps to mid when pressed, as a lit control does', () => {
+    expect(rule(".kb-mark[data-kb-back='down']:focus-visible > .kb-mark-cloud")).toContain(tint('soft'));
+    expect(rule(".kb-mark[data-kb-back='down']:hover > .kb-mark-cloud")).toContain(tint('soft'));
+    expect(rule(".kb-mark[data-kb-back='down']:active > .kb-mark-cloud")).toContain(tint('mid'));
+  });
+  test('draws no tint in the high key, where a lit control has none', () => {
+    expect(rule(":root[data-kb-contrast='high'] .kb-mark[data-kb-back='down'] > .kb-mark-cloud")).toContain('box-shadow: none');
   });
 });
