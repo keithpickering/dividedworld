@@ -117,7 +117,7 @@ test('at a phone\'s width the caption fits inside the gutters', async ({ page })
   await openInApp(page, PHONE);
   /* A long caption held for a minute (the words of e2e/captions.spec.ts's LONG), so the bar's box is the long one and nothing else can stand in for it. */
   const LONG = 'A very long crowd laughs at the thing that was just said, and keeps on going well past the width of a phone';
-  await page.evaluate((text) => (globalThis as unknown as { __kbCaptions: { say(w: { text: string; ms: number }): void } }).__kbCaptions.say({ text, ms: 60_000 }), LONG);
+  await page.evaluate((text) => (globalThis as unknown as { __kbCaptions: { say(w: { text: string; ms: number; kind: 'important' | 'incidental' }): void } }).__kbCaptions.say({ text, ms: 60_000, kind: 'important' }), LONG);
   const bar = page.locator('.kb-captions-bar');
   await expect(bar).toBeVisible({ timeout: 4000 });
   await expect(region(page)).toHaveText(LONG);
@@ -172,7 +172,7 @@ async function barIsOnTop(page: Page) {
   expect(hit).toBe(true);
 }
 
-const say = (page: Page) => page.evaluate(() => (globalThis as unknown as { __kbCaptions: { say(w: { text: string; ms: number }): void } }).__kbCaptions.say({ text: 'Crowd laughs', ms: 60_000 }));
+const say = (page: Page) => page.evaluate(() => (globalThis as unknown as { __kbCaptions: { say(w: { text: string; ms: number; kind: 'important' | 'incidental' }): void } }).__kbCaptions.say({ text: 'Crowd laughs', ms: 60_000, kind: 'important' }));
 
 /* A caption shows above a dialog's scrim and never over the dialog's own box (the owner's answer on #518; Captions.tsx). The bar lets every press through, and
    `elementsFromPoint` skips what does, and what is `inert` (the page under an open dialog), so the test makes the bar take presses and lifts the inert mark: the list at
@@ -296,8 +296,10 @@ test.describe('a reader', () => {
     await expect(lens(page, 0)).toBeAttached();
   });
 
-  test('the room stirs: a cue at the line is near, a far one is not, and the murmur is captioned', async ({ page }) => {
+  test('the room stirs: a cue at the line is near, a far one is not, and the murmur is captioned at All', async ({ page }) => {
     await openReader(page, MAIN);
+    /* A stir is an incidental sound (the caption levels design): its caption shows only to a reader whose captions are at All. */
+    await page.evaluate(() => (globalThis as unknown as { __kbCaptions: { setLevel(l: 'off' | 'important' | 'all'): void } }).__kbCaptions.setLevel('all'));
     /* The murmur is the nearest place's kind. The first "fan game" shares its row with a "forums" (a laugh) and the two tie, so the boo brought to the line
        is the first one that stands alone on its row. */
     const key = await page.evaluate(() => {
