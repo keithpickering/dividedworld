@@ -88,6 +88,22 @@
  * state, and the column's comes second, so it wins the tie with the row's: written the other way round (the row's at a class, the column's in a `:where`), the
  * row's centering outranked the column's start and every column's words were centered.
  */
+/*
+ * A compact row (Tabs.tsx, `compact`): the tabs share the row's width, with less padding and no tracking, and their words may wrap, so two tabs fit a narrow panel (the play form's).
+ * A disabled tab is dimmed and takes no pointer (it is not lit: Tabs.tsx leaves the lit class off it).
+ */
+.kb-tabs[data-kb-compact] > .kb-glass-tab {
+  flex: 1 1 0;
+  min-width: 0;
+  padding-inline: var(--kb-glass-space-xs);
+  letter-spacing: 0;
+}
+.kb-tabs[data-kb-compact] .kb-glass-label { overflow-wrap: anywhere; }
+.kb-glass-tab[aria-disabled='true'] {
+  opacity: 0.55;
+  cursor: default;
+}
+
 :where(.kb-glass-tab) {
   justify-content: center;
   text-align: center;

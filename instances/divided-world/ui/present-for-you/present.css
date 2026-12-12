@@ -80,38 +80,12 @@
 .dw-present-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /*
- * The play form (ConfigForm.tsx): the lead, then the two tabs, then the open tab's grid of tiles, then the one detail row for the chosen item, then what the choice costs. The tabs are drawn in the
- * play form's label type (`.kb-play-label`), side by side over a hairline, each as wide as its words, the open one in the full text color over a neon bar the width of its tab: the glass's skewed controls are too wide for two
- * across the panel, and a filled one would compete with the play button. A tile takes the glass's choice look (characters.css's `.kb-choice-option`): a hairline
+ * The play form (ConfigForm.tsx): the lead, then the two tabs, then the open tab's grid of tiles, then the one detail row for the chosen item, then what the choice costs. The tabs are the engine's `Tabs`, compact, so two fit the panel (#1632). A tile takes the glass's choice look (characters.css's `.kb-choice-option`): a hairline
  * edge, and the neon frame when chosen (never a wash or a glow); a tile is a radio card that lights as a whole (`kb-glass-lit`, the glass's lit state), its radio hidden from sight but not from the keyboard, and its focus ring is drawn on the tile. The two ways of a card that goes both ways are the engine's `Choice`. Nothing here moves, so reduced motion has
  * nothing to stop. Every tile and choice is at least 44px each way.
  */
 .dw-present-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .dw-present-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
-.dw-present-tabs { display: flex; flex-wrap: wrap; column-gap: 12px; border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent); }
-.dw-present-tab {
-  min-height: 44px;
-  margin: 0 0 -1px;
-  padding: 8px 6px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  font-family: var(--kb-glass-font-body);
-  font-size: calc(var(--kb-glass-type-label-size-main) * 0.9);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  text-align: center;
-  overflow-wrap: anywhere;
-  color: var(--kb-glass-text-2);
-  cursor: pointer;
-}
-.dw-present-tab:hover:not(:disabled) { color: var(--kb-glass-text-hi); border-bottom-color: color-mix(in srgb, var(--kb-glass-neon) 50%, transparent); }
-.dw-present-tab[aria-selected='true'] { color: var(--kb-glass-text-hi); border-bottom-color: var(--kb-glass-neon); }
-.dw-present-tab:disabled { opacity: 0.55; cursor: default; }
-.dw-present-tab:focus-visible { outline: 3px solid var(--kb-glass-text-hi); outline-offset: -3px; }
-:where(:root[data-kb-layout='phone']) .dw-present-tab { font-size: var(--kb-glass-type-label-size-phone); }
 .dw-present-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .dw-present-find { display: block; }
 .dw-present-find input::-webkit-search-cancel-button { filter: invert(1); }

@@ -151,6 +151,7 @@ Model: sonnet
   in rising order) and `lines` (the four, in pixels, in rising order); `glassVars` writes them. The guard's
   `glassFaults` requires both and refuses a step missing, out of range or out of order. `--kb-glass-ink-salty`'s and
   `--kb-glass-ink-ready`'s `on` lists gain their lit fills, so the guard holds the dark ink on each.
+- **`Tabs` gains `disabled` and `compact`** (the owner's answer on #1632, 2026-12-12): a `TabItem` takes `disabled`: the tab says `aria-disabled="true"`, takes no lit state, is no tab stop, a press on it selects nothing, and a tab list's arrow keys, Home and End step over it (Present For You's wardrobe tab while the wardrobe is read or empty). `compact` is a prop on the row: the tabs share its width with less padding and no tracking, so two fit a narrow panel (the play form's). Present For You's config tablist is `Tabs as="tablist" compact`.
 - **`Tabs` gains `as="toggles"`**: buttons with `aria-pressed`, each a tab stop, the keys the browser's. It is what
   the Log's, Alerts' and the Settlement's character filters are today. Current is `aria-pressed="true"`, drawn as
   every current tab: cyan ink and a bar. And its `nav` form takes `mark="page" | "location"`, the value of

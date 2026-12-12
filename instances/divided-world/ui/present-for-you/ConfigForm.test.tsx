@@ -164,16 +164,40 @@ describe('Present For You\'s play form', () => {
     expect(hand).toHaveFocus();
   });
 
+  test('the tabs are the engine\'s compact Tabs: glass tab faces, the current one marked, a disabled one aria-disabled and not lit, and each tab named for the panel', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
+    const list = screen.getByRole('tablist', { name: 'What to wrap' });
+    expect(list).toHaveClass('kb-tabs');
+    expect(list).toHaveAttribute('data-kb-compact', '');
+    const [hand, wardrobe] = within(list).getAllByRole('tab') as [HTMLElement, HTMLElement];
+    expect(hand).toHaveClass('kb-glass-tab', 'kb-glass-lit');
+    expect(wardrobe).toHaveClass('kb-glass-tab');
+    expect(wardrobe).not.toHaveClass('kb-glass-lit');
+    expect(hand).toHaveAttribute('aria-controls', 'play-panel');
+    expect(panel()).toHaveAttribute('id', 'play-panel');
+  });
+
+  test('a click on the disabled wardrobe tab opens nothing, and the arrow keys stay on the hand', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
+    const [hand, wardrobe] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
+    fireEvent.click(wardrobe);
+    expect(hand).toHaveAttribute('aria-selected', 'true');
+    hand.focus();
+    fireEvent.keyDown(hand, { key: 'ArrowRight' });
+    expect(hand).toHaveAttribute('aria-selected', 'true');
+    expect(hand).toHaveFocus();
+  });
+
   test('the wardrobe opens first when the hand holds nothing a present can hold and the wardrobe does', () => {
     form(vi.fn(), [], undefined, { wardrobe: CAPS });
     expect(screen.getByRole('tab', { name: 'Your wardrobe (2)' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Your hand (0)' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your hand (0)' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('while the wardrobe is read its tab has no count and cannot open, and the form says so; a read that failed says how to try again; neither says nothing is free', () => {
     const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
     expect(screen.getByText('Reading your wardrobe…')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Your wardrobe' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your wardrobe' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByText('You hold nothing a present can hold.')).toBeNull();
     unmount();
     form(vi.fn(), [], undefined, { wardrobe: 'failed' });
@@ -191,7 +215,7 @@ describe('Present For You\'s play form', () => {
 
   test('gear held but all worn is not listed, and the form says why; no gear held at all says nothing about worn gear', () => {
     const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: [], heldGear: true });
-    expect(screen.getByRole('tab', { name: 'Your wardrobe (0)' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your wardrobe (0)' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText("Gear your masks wear can't be wrapped: take it off on the dress-up page first.")).toBeInTheDocument();
     unmount();
     form(vi.fn(), HAND, undefined, { wardrobe: [], heldGear: false });

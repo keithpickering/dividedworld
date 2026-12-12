@@ -20,6 +20,7 @@ import { giftChoices, type Gift } from '../../../../engine/rules/cards.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { Choice } from '../../../../engine/ui/glass/Choice.tsx';
+import { Tabs, tabsPanelId, tabsTabId } from '../../../../engine/ui/glass/Tabs.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
@@ -140,17 +141,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
     { key: 'hand', label: handTab(cards.length), count: cards.length, off: cards.length === 0 },
     { key: 'wardrobe', label: wardrobeTab(read ? gear.length : null), count: gear.length, off: gear.length === 0 },
   ];
-  const tabId = (t: Tab) => `${id}-tab-${t}`;
   const openTab = (t: Tab) => { setTab(t); setQuery(''); };
-  const onTabKey = (e: KeyboardEvent<HTMLButtonElement>) => {
-    const live = tabs.filter((t) => !t.off);
-    const at = live.findIndex((t) => t.key === open);
-    const next = e.key === 'ArrowRight' ? live[(at + 1) % live.length] : e.key === 'ArrowLeft' ? live[(at - 1 + live.length) % live.length] : e.key === 'Home' ? live[0] : e.key === 'End' ? live.at(-1) : undefined;
-    if (next === undefined) return;
-    e.preventDefault();
-    openTab(next.key);
-    document.getElementById(tabId(next.key))?.focus();
-  };
 
   /* The grid's own arrow keys: along the order for left and right, by a drawn row for up and down (one row, or a page with no layout, moves along the order), Home and End to the ends. */
   const onTileKey = (e: KeyboardEvent<HTMLInputElement>, at: number) => {
@@ -255,26 +246,8 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
       {read && gear.length === 0 && wrap.heldGear === true && <p className="kb-play-fine">{WORN}</p>}
       {(cards.length > 0 || gear.length > 0) && (
         <div className="dw-present-pick">
-          <div role="tablist" aria-label={WHAT} className="dw-present-tabs">
-            {tabs.map((t) => (
-              <button
-                key={t.key}
-                type="button"
-                className="dw-present-tab"
-                role="tab"
-                id={tabId(t.key)}
-                aria-selected={t.key === open}
-                aria-controls={`${id}-panel`}
-                tabIndex={t.key === open ? 0 : -1}
-                disabled={t.off}
-                onClick={() => openTab(t.key)}
-                onKeyDown={onTabKey}
-              >
-                {t.label}
-              </button>
-            ))}
-          </div>
-          <div role="tabpanel" id={`${id}-panel`} aria-labelledby={tabId(open)} className="dw-present-panel">
+          <Tabs as="tablist" label={WHAT} id={id} compact items={tabs.map((t) => ({ id: t.key, label: t.label, disabled: t.off }))} current={open} onSelect={(key) => openTab(key as Tab)} />
+          <div role="tabpanel" id={tabsPanelId(id)} aria-labelledby={tabsTabId(id, open)} className="dw-present-panel">
             {many && (
               <label className="dw-present-find">
                 <span className="kb-play-label">{FIND}</span>

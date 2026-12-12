@@ -18,6 +18,8 @@
  * a tab stop and no key is the row's, so the keys are the browser's: it is what a filter of characters is. Its items are buttons, whatever `to` they carry.
  * With `list` the buttons are a list's items (a `ul` of `li` inside the group, which keeps its name): a group whose items a reader counts and moves through as a list, as the wardrobe's Worn now is (the owner's answer on #1554, 2026-12-11). A nav takes it too, its links a list's items, as Settings' rail is (the owner's answer on #1594, 2026-12-11); a tab list does not.
  *
+ * An item may be `disabled`: it says `aria-disabled="true"`, takes no lit state and is no tab stop, a press on it selects nothing, and a tab list's arrow keys, Home and End step over it. `compact` narrows the row's tabs so that two fit a narrow panel.
+ *
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
  * colors and cleared by the lit state, and the current tab, which the row's tab stop lands on first, must keep its mark under focus. Any tab is lit by the lit state parts.css draws on `.kb-glass-lit` (the light writes its place, light.ts reads `.kb-glass-tab`).
@@ -37,6 +39,8 @@ export interface TabItem {
   readonly id: string;
   readonly label: string;
   readonly to?: string;
+  /** Not choosable now (Present For You's wardrobe tab while the wardrobe is read or empty): `aria-disabled`, not lit, no tab stop, a press selects nothing, and a tab list's keys step over it. */
+  readonly disabled?: boolean;
 }
 
 export interface TabsProps {
@@ -57,6 +61,8 @@ export interface TabsProps {
   /** The base of a tab list's tab and panel ids. */
   readonly id?: string;
   readonly className?: string;
+  /** A narrow row: the tabs share the row's width and take less padding and tracking, so two fit a narrow panel (the play form's). */
+  readonly compact?: boolean;
 }
 
 /** The ids a tab list's tabs and its panel carry, from the `id` the caller gave the row. */
@@ -90,14 +96,15 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
     /* Only a tab list's keys choose a tab; a nav and a toggle group have none, so they register nothing. */
     if (!tab) return undefined;
     activators.current.set(item.id, () => {
-      if (pending) return;
+      if (pending || item.disabled) return;
       onSelect?.(item.id);
       if (to !== undefined) navigate(to, { replace: true, source });
     });
     return () => { activators.current.delete(item.id); };
   });
   const marks = {
-    className: 'kb-glass-tab kb-glass-lit kb-glass-skew',
+    className: item.disabled ? 'kb-glass-tab kb-glass-skew' : 'kb-glass-tab kb-glass-lit kb-glass-skew',
+    ...(item.disabled ? { 'aria-disabled': true as const } : {}),
     'data-kb-tab': item.id,
     ...(tab
       ? { role: 'tab' as const, 'aria-selected': current, tabIndex: rove ? 0 : -1, ...(base !== undefined ? { id: tabsTabId(base, item.id), ...(current ? { 'aria-controls': tabsPanelId(base) } : {}) } : {}) }
@@ -114,20 +121,20 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
   );
   if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
-      if (pending) { e.preventDefault(); return; }
+      if (pending || item.disabled) { e.preventDefault(); return; }
       onSelect?.(item.id);
     };
     return <Link {...marks} to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
   }
-  return <button type="button" {...marks} onClick={() => onSelect?.(item.id)}>{face}</button>;
+  return <button type="button" {...marks} onClick={() => { if (!item.disabled) onSelect?.(item.id); }}>{face}</button>;
 }
 
-export function Tabs({ as, label, direction = 'across', items, current, onSelect, mark = 'page', list = false, id, className }: TabsProps) {
+export function Tabs({ as, label, direction = 'across', items, current, onSelect, mark = 'page', list = false, id, className, compact = false }: TabsProps) {
   const row = useRef<HTMLDivElement & HTMLElement>(null);
   const activators = useRef(new Map<string, () => void>());
   const tablist = as === 'tablist';
   const [fade, setFade] = useState<Fade>('none');
-  const rovingAt = items.some((i) => i.id === current) ? current : items[0]?.id;
+  const rovingAt = items.find((i) => i.id === current && !i.disabled)?.id ?? items.find((i) => !i.disabled)?.id;
   /* What the row is made of, as far as its width goes: a change of words changes the row's scroll width without resizing the row. */
   const made = items.map((i) => `${i.id}\u0000${i.label}`).join('\u0001');
 
@@ -144,7 +151,9 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     /* Across, the row's own direction says which way is forward; a column runs down whatever the words' direction. */
     const rtl = direction === 'across' && row.current !== null && getComputedStyle(row.current).direction === 'rtl';
     const [back, forward] = direction === 'down' ? ['ArrowUp', 'ArrowDown'] : rtl ? ['ArrowRight', 'ArrowLeft'] : ['ArrowLeft', 'ArrowRight'];
-    const to = e.key === forward ? (at + 1) % items.length : e.key === back ? (at + items.length - 1) % items.length : e.key === 'Home' ? 0 : e.key === 'End' ? items.length - 1 : -1;
+    /* The next tab that is not disabled, walking `way` from `from` and wrapping; none where every tab is. */
+    const step = (from: number, way: 1 | -1) => { for (let n = 1; n <= items.length; n++) { const j = (from + way * n + items.length * n) % items.length; if (!items[j]!.disabled) return j; } return -1; };
+    const to = e.key === forward ? step(at, 1) : e.key === back ? step(at, -1) : e.key === 'Home' ? step(items.length - 1, 1) : e.key === 'End' ? step(0, -1) : -1;
     if (to < 0) return;
     e.preventDefault();
     select(to);
@@ -231,10 +240,11 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
   const drawn = items.map((item) => (
     <Tab key={item.id} item={item} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
   ));
+  const compactMark = compact ? { 'data-kb-compact': '' } : {};
   const cls = `kb-tabs${className ? ` ${className}` : ''}`;
-  if (tablist) return <div ref={row} role="tablist" aria-label={label} aria-orientation={direction === 'down' ? 'vertical' : 'horizontal'} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</div>;
+  if (tablist) return <div ref={row} role="tablist" aria-label={label} aria-orientation={direction === 'down' ? 'vertical' : 'horizontal'} className={cls} data-kb-direction={direction} data-kb-fade={fade} {...compactMark}>{drawn}</div>;
   const listed = list ? <ul className="kb-tabs-list">{drawn.map((d) => <li key={d.key}>{d}</li>)}</ul> : drawn;
   return as === 'toggles'
-    ? <div ref={row} role="group" aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{listed}</div>
-    : <nav ref={row} aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{listed}</nav>;
+    ? <div ref={row} role="group" aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade} {...compactMark}>{listed}</div>
+    : <nav ref={row} aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade} {...compactMark}>{listed}</nav>;
 }

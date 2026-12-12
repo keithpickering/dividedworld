@@ -291,6 +291,69 @@ function laidOut(widthOf: (row: Element) => number = () => 600) {
   return { at, scrollTo, scrollIntoView, restore: () => { for (const r of restores.reverse()) r(); } };
 }
 
+/* #1632: a tab may be disabled, as Present For You's wardrobe tab is while it is read or empty; `compact` narrows the tabs so two fit a narrow panel. */
+describe('a disabled tab and a compact row', () => {
+  const FOUR: readonly TabItem[] = [{ id: 'a', label: 'Alpha', disabled: true }, { id: 'b', label: 'Beta' }, { id: 'c', label: 'Gamma', disabled: true }, { id: 'd', label: 'Delta' }];
+  const tabs = () => screen.getAllByRole('tab');
+
+  test('a disabled tab says aria-disabled, is not lit, is no tab stop, and a press on it selects nothing', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current="b" onSelect={onSelect} />);
+    expect(tabs().map((t) => t.getAttribute('aria-disabled'))).toEqual(['true', null, 'true', null]);
+    expect(tabs()[0]).not.toHaveClass('kb-glass-lit');
+    expect(tabs()[1]).toHaveClass('kb-glass-lit');
+    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+    await userEvent.click(tabs()[0]!);
+    expect(onSelect).not.toHaveBeenCalled();
+    await userEvent.click(tabs()[3]!);
+    expect(onSelect).toHaveBeenCalledWith('d');
+  });
+
+  test('where no tab is current, the first tab that is not disabled is the tab stop', () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current={null} onSelect={() => {}} />);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+  });
+
+  test('the arrow keys, Home and End skip a disabled tab, and wrap past it', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current="b" onSelect={onSelect} />);
+    tabs()[1]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+    expect(tabs()[3]).toHaveFocus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('b');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+    await userEvent.keyboard('{Home}');
+    expect(onSelect).toHaveBeenLastCalledWith('b');
+    expect(tabs()[1]).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+  });
+
+  test('a row of nothing but disabled tabs has no key to move', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR.map((i) => ({ ...i, disabled: true }))} current={null} onSelect={onSelect} />);
+    tabs()[0]!.focus();
+    await userEvent.keyboard('{ArrowRight}{End}{Home}');
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test('`compact` is the row\'s own mark, and tabs.css narrows the tabs under it and dims a disabled one', () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" onSelect={() => {}} compact />);
+    expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-compact', '');
+    const css = sheet('tabs.css');
+    expect(declsOf(css, ".kb-tabs[data-kb-compact] > .kb-glass-tab")).toMatchObject({ flex: '1 1 0', 'min-width': '0' });
+    expect(declsOf(css, ".kb-glass-tab[aria-disabled='true']")).toMatchObject({ opacity: '0.55', cursor: 'default' });
+  });
+
+  test('a row that is not compact carries no mark', () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" onSelect={() => {}} />);
+    expect(screen.getByRole('tablist')).not.toHaveAttribute('data-kb-compact');
+  });
+});
+
 describe('Tabs on a row that does not fit', () => {
   test('the current tab is scrolled into view by the row alone, never by the page, and a row that fits is not scrolled', () => {
     const g = laidOut();
