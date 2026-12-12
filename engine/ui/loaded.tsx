@@ -20,6 +20,7 @@ import { boardKey, loadBoard, loadIndex, loadProfile, loadRecord, loadSearch, lo
 import { SearchScreen } from './search/SearchScreen.tsx';
 import { ThreadScreen } from './thread/Thread.tsx';
 import { JobsScreen } from './admin/Jobs.tsx';
+import { TradesScreen } from './admin/Trades.tsx';
 import { Characters } from './characters/Characters.tsx';
 import { NewCharacter } from './characters/NewCharacter.tsx';
 import { ProfileEdit } from './profile-edit/ProfileEdit.tsx';
@@ -31,6 +32,7 @@ import { LicenseScreen } from './license/License.tsx';
 import { SettingsScreen } from './account/Settings.tsx';
 import { SignInScreen } from './account/SignIn.tsx';
 import { Vending } from './vending/Vending.tsx';
+import { TradingScreen } from './trading/TradingPost.tsx';
 import { GuideScreen } from './guide/Guide.tsx';
 import { WelcomeScreen } from './welcome/Welcome.tsx';
 import { AlertsScreen } from './alerts/Alerts.tsx';
@@ -105,8 +107,8 @@ const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => (
 
 const SCREENS: GlassScreens = {
   signIn: direct(SignInScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
-  settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
-  guide: direct(GuideScreen), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
+  settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), trading: direct(TradingScreen), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
+  guide: direct(GuideScreen), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),
 };
 
@@ -124,6 +126,7 @@ const CONDUCT = ['/conduct'];
 const LICENSE = ['/license'];
 const SETTINGS = ['/settings'];
 const ALERTS = ['/alerts'];
+const TRADING = ['/trading'];
 const UPDATES = ['/updates'];
 const QUEUE = ['/admin/queue'];
 const REPORTS = ['/admin/reports'];
@@ -137,6 +140,8 @@ export function LoadedConduct() { return <Glass paths={CONDUCT} />; }
 export function LoadedLicense() { return <Glass paths={LICENSE} />; }
 export function LoadedSettings() { return <Glass paths={SETTINGS} />; }
 export function LoadedAlerts() { return <Glass paths={ALERTS} />; }
+/** The Trading Post at `/trading`; its tab is `?tab=`. */
+export function LoadedTrading() { return <Glass paths={TRADING} />; }
 export function LoadedUpdates() { return <Glass paths={UPDATES} />; }
 /** The admin queue; `now` fixes the clock the countdowns are read against. */
 export function LoadedQueue({ now }: { readonly now?: number } = {}) { return <Glass paths={QUEUE} now={now} />; }

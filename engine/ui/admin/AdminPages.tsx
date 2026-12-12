@@ -1,6 +1,6 @@
 /**
  * The admin's pages, reached from each other (the booster packs design, the amendment of 2026-11-07, "the admin pages share sub-navigation"): a strip of
- * small buttons under a page's lead, Moves (the queue), Reports, The machine, Trophies and Jobs, the current one filled and marked `aria-current="page"`. While any scheduled job is stopped, a plain line over the buttons says which and since when, linking to Jobs
+ * small buttons under a page's lead, Moves (the queue), Reports, The machine, Trophies, Jobs and Trades, the current one filled and marked `aria-current="page"`. While any scheduled job is stopped, a plain line over the buttons says which and since when, linking to Jobs
  * (the job health design, section 3). The Admin tab of the menu
  * still opens the queue; a later admin page adds a button here. Plain, out-of-character text like the pages around it; the strip stands in a calm of its own, as the lead above it does, so its words are legible on the smoke at a phone.
  */
@@ -14,7 +14,7 @@ import { shortTime } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import './admin-pages.css';
 
-export type AdminPage = 'moves' | 'reports' | 'machine' | 'trophies' | 'jobs';
+export type AdminPage = 'moves' | 'reports' | 'machine' | 'trophies' | 'jobs' | 'trades';
 
 /** The strip's line while jobs are stopped: how many, which (in the jobs' order) and since when (the earliest), or null while none is. */
 function StoppedLine() {
@@ -51,6 +51,7 @@ function Buttons({ current }: { readonly current: AdminPage }) {
         <GlassButton size="s" to={GLASS_NAV.adminMachine} kind={current === 'machine' ? 'primary' : 'secondary'} aria-current={current === 'machine' ? 'page' : undefined}>The machine</GlassButton>
         <GlassButton size="s" to={GLASS_NAV.adminTrophies} kind={current === 'trophies' ? 'primary' : 'secondary'} aria-current={current === 'trophies' ? 'page' : undefined}>Trophies</GlassButton>
         <GlassButton size="s" to={GLASS_NAV.adminJobs} kind={current === 'jobs' ? 'primary' : 'secondary'} aria-current={current === 'jobs' ? 'page' : undefined}>Jobs</GlassButton>
+        <GlassButton size="s" to={GLASS_NAV.adminTrades} kind={current === 'trades' ? 'primary' : 'secondary'} aria-current={current === 'trades' ? 'page' : undefined}>Trades</GlassButton>
       </ButtonRow>
     </CalmRegion>
   );

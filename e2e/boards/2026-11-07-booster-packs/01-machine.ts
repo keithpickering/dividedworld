@@ -32,12 +32,20 @@ const PACK = 'Buy Booster, 3.00 orbs, a pack of 5 postcards';
 
 const manifest: BoardManifest = {
   board: '2026-11-07-booster-packs/01-machine',
-  size: { width: 1440, height: 1080 },
+  size: { width: 1440, height: 1148 },
   build: { story: 'boards-booster-packs--machine' },
   press: [{ role: 'button', name: PACK }],
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    /*
+     * The Market tab and the strip under the bar on its pages (docs/plans/2026-12-11-trading-post-look-design.md section 3):
+     * the board is redrawn with the strip (the bar is 153px, its first row 85 and the strip 68), and the page under it
+     * stands 68px lower. The links are held by their y and height, as board 07 holds them.
+     */
+    { id: 'menu-market', role: 'link', name: 'Market', within: 'menu', box: 'height' },
+    { id: 'strip-vending', role: 'link', name: 'Vending Machine', within: 'menu', box: 'height' },
+    { id: 'strip-trading', role: 'link', name: 'Trading Post', within: 'menu', box: 'height' },
 
     /*
      * The spacing scale moved the machine (docs/plans/2026-12-03-glass-language-design.md section 10), each part by what is measured: the page's top room is the `xl` step, 32px where it was 36, so the head stands 4px
@@ -161,6 +169,12 @@ const phoneDrawn: BoardManifest = withMoves({
   press: [{ role: 'button', name: PACK }],
   landmarks: [
     ...bar(0),
+    /*
+     * The strip of the Market's pages under the bar (docs/plans/2026-12-11-trading-post-look-design.md section 3), two equal chips 40px tall, as the app draws them on a phone. The board draws the bar as Back alone, and the build's
+     * bar holds the tab row between Back and the strip, so the chips are held by their place from the menu's foot (what the bar holds above is not compared), by their y and height.
+     */
+    at('strip-vending', 'link', 'VENDING MACHINE', 'menu', {}, { buildName: 'Vending Machine', within: 'menu', originEdge: 'bottom', box: 'height' }),
+    at('strip-trading', 'link', 'TRADING POST', 'menu', {}, { buildName: 'Trading Post', within: 'menu', originEdge: 'bottom', box: 'height' }),
     { id: 'selected', role: 'region', name: 'Selected', buildRole: 'status', buildName: 'Selected: A1, Booster, 3.00', type: false, box: 'none' },
     /* The panel's gap is the spacing scale's `m` step, 16px where it was 18, so each part stands 2px nearer the one above it (docs/plans/2026-12-03-glass-language-design.md section 10). */
     at('in-pack', 'region', 'In this pack', 'selected', { y: -2 }, { originEdge: 'bottom' }),

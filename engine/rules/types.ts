@@ -490,6 +490,20 @@ export interface Settings {
    * trophies a postbit shows, and how often and how oddly a Random Event strikes. Each is a starting point the season review replaces.
    */
   readonly cosmetics: CosmeticsSettings;
+  /** The Trading Post's numbers: how long an offer stays open, how many one account holds open, and how large an offer may be. */
+  readonly trading: TradingSettings;
+}
+
+/** `Settings.trading` (the Trading Post design, `docs/plans/2026-11-21-trading-post-design.md`). Each a whole number. */
+export interface TradingSettings {
+  /** How long an offer stays open before it ends by itself, in hours, 1 to 720. */
+  readonly offerHours: number;
+  /** The most offers one account holds open at once, 1 to 50. */
+  readonly openMost: number;
+  /** The most lines on each side of an offer, 1 to 20. */
+  readonly linesMost: number;
+  /** The most copies on each side of an offer, counting every line, 1 to 500. */
+  readonly copiesMost: number;
 }
 
 /** `Settings.cosmetics`. Weights are positive whole numbers; `outcomes.none` may be 0 (and is 0 when left out). */

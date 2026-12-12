@@ -113,6 +113,9 @@
 
 .kb-alerts-row[data-kb-kind='settlement'],
 .kb-alerts-row[data-kb-kind='gift'],
+.kb-alerts-row[data-kb-kind='tradeTaken'],
+.kb-alerts-row[data-kb-kind='tradeExpired'],
+.kb-alerts-row[data-kb-kind='tradeClosed'],
 .kb-alerts-row[data-kb-kind='hint'] {
   --kb-alerts-ink: var(--kb-glass-ready);
 }

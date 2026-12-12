@@ -143,6 +143,10 @@ const BROADCASTS: Record<string, (answer: Row, args: Row) => Broadcast[]> = {
   donate: (a) => act(a.gift),
   buy_card: () => [],
   buy_pack: () => [],
+  // A trade is the Trading Post's own and tells no thread: an offerer hears of a take or an end in an alert (trade_alert, 0484), and the list is read when its screen opens.
+  post_offer: () => [],
+  take_offer: () => [],
+  withdraw_offer: () => [],
   // A player's own: a character is active at once and writes no Act (0436), so it appears on the next
   // load of who is here, and an invite or an account is nobody else's to hear of.
   create_character: () => [],

@@ -101,6 +101,9 @@
 
 .kb-toast[data-kb-kind='settlement'],
 .kb-toast[data-kb-kind='gift'],
+.kb-toast[data-kb-kind='tradeTaken'],
+.kb-toast[data-kb-kind='tradeExpired'],
+.kb-toast[data-kb-kind='tradeClosed'],
 .kb-toast[data-kb-kind='hint'] {
   --kb-toast-ink: var(--kb-glass-ready);
 }

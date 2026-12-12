@@ -40,7 +40,7 @@ describe('the jobs page', () => {
   test('with every job running, the lead says so, no row is stopped, and the strip has Jobs as the current page', async () => {
     open(healthy());
     expect(await screen.findByRole('heading', { level: 1, name: 'Jobs' })).toBeInTheDocument();
-    expect(await screen.findByText('All 10 jobs are running.')).toBeInTheDocument();
+    expect(await screen.findByText('All 11 jobs are running.')).toBeInTheDocument();
     expect(screen.queryByText(/Stopped/u)).toBeNull();
     const strip = screen.getByRole('navigation', { name: 'Admin pages' });
     expect(within(strip).getByRole('link', { name: 'Jobs' })).toHaveAttribute('aria-current', 'page');
@@ -73,7 +73,7 @@ describe('the jobs page', () => {
     open(fake);
     await screen.findByText('2 jobs have stopped.');
     const names = within(screen.getByRole('table')).getAllByRole('rowheader').map((h) => h.firstChild!.textContent);
-    expect(names).toEqual(['conceal', 'write', 'chatter', 'mail', 'meet', 'search-rebuild', 'settle', 'staff', 'system-tick', 'view-counts']);
+    expect(names).toEqual(['conceal', 'write', 'chatter', 'mail', 'meet', 'search-rebuild', 'settle', 'staff', 'system-tick', 'trade-expiry', 'view-counts']);
   });
 
   test('a stopped job with a request sent says the function never answers well', async () => {
