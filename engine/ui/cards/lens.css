@@ -455,7 +455,8 @@
 .kb-lens-face {
   width: 1.5rem;
   height: 1.5rem;
-  border: var(--kb-glass-line-frame) solid var(--kb-play-ink, var(--kb-glass-neon));
+  /* The edge's weight, not the frame's (the plan's tie rule would say the frame for the 1.5px it was): at 2px the face's room is 20px and its initial, at the label step, is cut off (e2e/glass-text.spec.ts). */
+  border: var(--kb-glass-line-edge) solid var(--kb-play-ink, var(--kb-glass-neon));
 }
 
 /* Overlapped by a sixth, not more: a deeper overlap lays the next face's border over this one's letter (e2e/glass-text.spec.ts reads it). */
