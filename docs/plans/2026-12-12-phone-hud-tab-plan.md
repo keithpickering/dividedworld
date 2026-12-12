@@ -69,13 +69,14 @@ inline style as numbers of pixels.
 | `CAP_PHONE` | `.kb-hud-seam` | its computed `display` is not `none` |
 | `CAP_PHONE` | `aura` | centered on the window's center; its top is at or below `hud`'s top; its bottom is at or above `hand`'s top |
 | `CAP_PHONE` | `--tab-b`, `--tab-c` | `aura`'s left less 20 and `aura`'s right plus 20; `--tab-b` is more than 28 |
-| `CAP_PHONE` | `.kb-orbs-row` and `.kb-orbs-figures` | both inside `aura`'s box; their vertical centers within 2px of each other |
+| `CAP_PHONE` | `.kb-orbs-row` and `.kb-orbs-figures` | both inside `aura`'s box; their vertical centers within 2px of each other (`[holds]`) |
 | `CAP_PHONE` | the points (4, `hud` top + 8) and (386, `hud` top + 8) | not inside `.kb-hud` |
 | `CAP_PHONE` | the point (195, `hud` top + 8) | inside `.kb-hud` (`[holds]`) |
-| `CAP_PHONE` | the drawn element (a box taller than 4px) whose text holds `est. past the cap` | exactly one; its top is at or below `hand`'s bottom |
+| `CAP_PHONE` | the drawn element (a box taller than 4px) whose text holds `est. past the cap` | exactly one; its top is at or below `hand`'s bottom (`[holds]`) |
+| `CAP_PHONE` | the same element | not inside `.kb-hud-aura` (`closest` is null), and its box does not overlap `aura`'s |
 | `CAP_PHONE` | the link whose name starts `My log` | its name holds `Spend some before the settlement, or it won't fit.` (`[holds]`) |
 | `CAP_PHONE` | `--kb-hud-measured` on the root | `hud`'s height, rounded up (`[holds]`) |
-| `CAP_PHONE` at 320 by 700 | the page and `.kb-hud-orbs` | the scrolling element's `scrollWidth` is at most 320 (`[holds]`); the link's box is within the window's width |
+| `CAP_PHONE` at 320 by 700 | the page and `.kb-hud-orbs` | the scrolling element's `scrollWidth` is at most 320, and the link's box is within the window's width (`[holds]`) |
 | `DOOR_PHONE` | each `.kb-hud-socket` | six, each 30 by 30 (within 0.5px) |
 | `DOOR_PHONE` | `aura` | centered on the window's center; `.kb-hud-sockets`' box is inside it; `--tab-b` and `--tab-c` as above; `--tab-b` is more than 28 |
 | `DOOR_PHONE` | `.kb-hud-aura-line` | not drawn (no box, or a height of 0) (`[holds]`) |
@@ -127,9 +128,10 @@ Spec: `title` is `.kb-hud-door-title`, `line` is `.kb-hud-door-line`, `join` is 
 | `DOOR_PHONE` | `note` | its top is at or below `join`'s bottom less 1; its computed `text-align` is `center` |
 | `DOOR_PHONE` | `line`'s text | on one line (one distinct top among its client rects) |
 | `DOOR_PHONE` at 320 by 700 | `line`'s text | on two lines, the shorter at least 60% of the longer; the scrolling element's `scrollWidth` is at most 320 (`[holds]`) |
-| `DOOR` | `title`'s text | on one line; its computed `font-size` is more than `line`'s and at most twice it |
+| `DOOR` | `title`'s text | on one line (`[holds]`) |
+| `DOOR` | `title`'s computed `font-size` | at least 1.6 times `line`'s and at most twice it (the design's 36px over 20px is 1.8) |
 | `DOOR` | `hud` | 212px tall (`[holds]`) |
-| `DOOR` | `.kb-hud-door`'s box | inside `.kb-hud-plate--door > .kb-hud-plate-in`'s box |
+| `DOOR` | `.kb-hud-door`'s box | inside `.kb-hud-plate--door > .kb-hud-plate-in`'s box (`[holds]`) |
 
 Acceptance: `e2e/phone-hud-tab-door.acceptance.spec.ts`
 
