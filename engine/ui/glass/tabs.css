@@ -11,7 +11,7 @@
  * element of the tab (`.kb-glass-tab-bar`, Tabs.tsx) in the tab's own ink, not an inset shadow: the lit state's fill is a ::before at z-index -1, which paints over
  * the tab's own background, border and shadow, and parts.css clears the shadow besides, so a shadow would be lost the moment the tab is focused, and the roving
  * focus lands on the current tab first. An element in the tab paints over the fill, and follows the ink the lit state sets (dark on the neon fill). Forced colors
- * drops the shadow and the author's colors alike; the bar there is the system highlight (the lit state's own fill is, so the bar takes its text color).
+ * drops the shadow and the author's colors alike; the bar there is the system highlight, on the Canvas a lit tab is drawn in (parts.css), whose frame is a Highlight outline.
  */
 /* world: glass */
 
@@ -249,6 +249,8 @@
 :where(:root[data-kb-layout='phone']) .kb-tabs > .kb-glass-tab,
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list > li > .kb-glass-tab { flex: 0 0 auto; white-space: nowrap; }
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-direction='across'] > .kb-tabs-list { flex-wrap: nowrap; }
+/* A compact row stays shared out on the phone: its tabs do not scroll. */
+:where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-compact] > .kb-glass-tab { flex: 1 1 0; white-space: normal; }
 
 :where(:root[data-kb-layout='phone']) .kb-tabs[data-kb-fade='end'] {
   mask-image: linear-gradient(to right, var(--kb-glass-ground) calc(100% - var(--kb-tabs-fade)), transparent);
@@ -263,7 +265,7 @@
 :root[data-kb-contrast='high'] .kb-tabs { mask-image: none; }
 @media (forced-colors: active) {
   .kb-tabs[data-kb-fade] { mask-image: none; }
-  /* The bar is the system highlight: an inset shadow and the author's colors are dropped here. A lit tab's bar is the highlight's text color (parts.css). */
+  /* The bar is the system highlight: an inset shadow and the author's colors are dropped here. A lit tab is Canvas in a Highlight frame (parts.css), so its bar stays the highlight. */
   .kb-glass-tab-bar { background: Highlight; }
 }
 

@@ -607,8 +607,8 @@
       color: CanvasText !important;
       --kb-glass-lit-ink: CanvasText;
       outline-style: solid !important;
-    outline-width: var(--kb-glass-line-mark) !important;
-    outline-color: Highlight !important;
+      outline-width: var(--kb-glass-line-mark) !important;
+      outline-color: Highlight !important;
     }
   }
 

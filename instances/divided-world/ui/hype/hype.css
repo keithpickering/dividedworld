@@ -47,6 +47,9 @@
   stroke-width: 2.5;
   stroke-linejoin: round;
 }
+.dw-hype-node:hover .dw-hype-node-bubble {
+  stroke-width: 4;
+}
 .dw-hype-node-dot {
   fill: currentColor;
 }

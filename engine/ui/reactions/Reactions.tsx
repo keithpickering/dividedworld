@@ -483,18 +483,18 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
               : yours ? `${r.name}, ${n}, including yours, can't be taken back`
                 : left === 0 ? `${r.name}, ${n}. You have left all ${cap} of your reactions on this post`
                   : `${r.name}, ${n}. React${as ? ` as ${as.name}` : ''}`;
-            /* A tile is a control on the lit state while a press does something: not once shut (your own kind, or no reaction left), and not while its grace ring, which is the tile's ::after, is running. */
+            /* A tile is a control on the lit state while a press does something: not once shut (your own kind, or no reaction left). A tile waiting out its grace is lit, and a press on it undoes it; its ring is its own child element (reactions.css), so the lit state's pseudo-elements are free. */
             const shut = waits === null && (yours || left === 0);
-            const lit = waits === null && !shut;
             return (
               <li key={r.key}>
                 <button
-                  type="button" className={`kb-meta-tile kb-reaction${lit ? ' kb-glass-lit' : ''}`} {...common} aria-label={name} aria-disabled={shut ? 'true' : undefined}
+                  type="button" className={`kb-meta-tile kb-reaction${shut ? '' : ' kb-glass-lit'}`} {...common} aria-label={name} aria-disabled={shut ? 'true' : undefined}
                   data-kb-stop={r.key} tabIndex={current === r.key ? 0 : -1} onClick={(e) => pressed(r.key, e.currentTarget)}
                   data-kb-landed={stamp} data-kb-pending={waits === null ? undefined : ''}
                   data-kb-sending={waits !== null && busy && waits.due <= Date.now() ? '' : undefined} style={style}
                 >
                   {face}
+                  {waits !== null && <span className="kb-reaction-ring" aria-hidden="true" />}
                   {stamp !== undefined && !reduced && (
                     <span className="kb-reaction-stamp" aria-hidden="true">
                       <span className="kb-reaction-seal" />

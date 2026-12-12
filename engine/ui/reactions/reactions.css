@@ -123,14 +123,9 @@
   outline-color: var(--kb-glass-text-hi);
 }
 
-/* A tile that is no button: no hover, no pointer. */
+/* A tile that is no button: no pointer (it has no hover either: only a lit control does). */
 .kb-reaction:not(button) {
   cursor: default;
-}
-
-.kb-reaction.kb-meta-tile:not(button):hover {
-  border-color: var(--kb-meta-line);
-  background: var(--kb-glass-field);
 }
 
 /* A tile already used or out of reach dims its emoji alone, so the count and the ring keep their contrast. */
@@ -320,7 +315,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
  * wears a ring in the kind's class color that drains over the grace, and its count is drawn a step down in emphasis. Reactions.tsx sets
  * --kb-grace-ms (the whole grace, from REACTION_GRACE_MS: no second number lives here) and --kb-grace-due (what is left of it as the tile
  * is drawn), so a tile drawn partway through, by a render or by a second row of the Act, starts its ring from where it is: a negative
- * delay of the time already spent. The ring is a conic mask on the tile's own border edge, so it skews with the tile.
+ * delay of the time already spent. The ring is a conic mask on its own element inside the tile, on the tile's border edge, so it skews with the tile and leaves the tile's ::before and ::after to the lit state.
  */
 @property --kb-grace-sweep {
   syntax: '<angle>';
@@ -332,8 +327,8 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   position: relative;
 }
 
-.kb-reaction[data-kb-pending]::after {
-  /* The ring stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (4px; the board drew 3, and §10 takes the larger step on a tie): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
+.kb-reaction-ring {
+  /* The ring is a child of the tile, so the lit state's pseudo-elements are free. It stands the board row's reach out from the tile (the row keeps that much clear, above) and is a step thick (4px; the board drew 3, and §10 takes the larger step on a tie): inset is not tiered, so its outer edge reads the row's own var and stays where the row keeps clear, and the thickness takes the scale so no board literal feeds a glass padding. */
   content: '';
   position: absolute;
   inset: calc(-1 * var(--kb-grace-reach));
@@ -387,7 +382,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   }
 
   :root:not([data-kb-motion='full']) .kb-reaction-stamp,
-  :root:not([data-kb-motion='full']) .kb-reaction[data-kb-pending]::after {
+  :root:not([data-kb-motion='full']) .kb-reaction-ring {
     display: none;
     animation: none;
   }
@@ -400,7 +395,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 :root[data-kb-motion='reduce'] .kb-reaction-stamp,
-:root[data-kb-motion='reduce'] .kb-reaction[data-kb-pending]::after {
+:root[data-kb-motion='reduce'] .kb-reaction-ring {
   display: none;
   animation: none;
 }
@@ -411,7 +406,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   }
 
   /* The ring has no color to keep: the pending tile is outlined, and the seconds are in its name. */
-  .kb-reaction[data-kb-pending]::after {
+  .kb-reaction-ring {
     background: none;
     border: var(--kb-glass-line-frame) dashed Highlight;
     -webkit-mask: none;
@@ -531,7 +526,6 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 /* The bottom quadrants hold their kinds low, the label under them, as the board does. */
-.kb-picker-quad[data-kb-quadrant='boredNegative'] { --kb-picker-tint: var(--kb-glass-strength-soft); }
 .kb-picker-quad[data-kb-quadrant='calmPositive'] { --kb-picker-tint: var(--kb-glass-strength-faint); }
 .kb-picker-quad[data-kb-quadrant='boredNegative'],
 .kb-picker-quad[data-kb-quadrant='calmPositive'] {
@@ -578,7 +572,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-picker-kind:disabled, .kb-picker-kind[aria-disabled='true'] { cursor: default; }
-.kb-picker-kind:disabled > span, .kb-picker-kind[aria-disabled='true'] > span { opacity: 0.4; } /* the emoji only: a kind already left keeps its outline's contrast */
+.kb-picker-kind:disabled > span, .kb-picker-kind[aria-disabled='true'] > span { opacity: 0.4; } /* the emoji only: a kind already left keeps its own 2px outline's contrast */
 .kb-picker-kind[data-kb-own] {
   --kb-control-border: var(--kb-glass-line-frame);
   border: var(--kb-glass-line-frame) solid var(--kb-glass-text-hi);
