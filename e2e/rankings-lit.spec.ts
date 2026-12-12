@@ -128,13 +128,13 @@ test.describe('the shape', () => {
   });
 });
 
-test.describe('a lit row under forced colors always draws the system\'s highlight', () => {
+test.describe('a lit row under forced colors always draws Canvas and CanvasText in a Highlight frame (#1631)', () => {
   const HIGHLIGHT = async (page: Page) => page.evaluate(() => {
     const probe = document.createElement('div');
-    probe.style.cssText = 'background-color: Highlight; color: HighlightText;';
+    probe.style.cssText = 'background-color: Canvas; color: CanvasText; border-color: Highlight; border-style: solid;';
     document.body.append(probe);
     const s = getComputedStyle(probe);
-    const out = { fill: s.backgroundColor, ink: s.color };
+    const out = { fill: s.backgroundColor, ink: s.color, frame: s.borderTopColor };
     probe.remove();
     return out;
   });
@@ -146,9 +146,10 @@ test.describe('a lit row under forced colors always draws the system\'s highligh
       await page.evaluate((k) => { if (k === 'high') document.documentElement.setAttribute('data-kb-contrast', 'high'); }, key);
       await keysOn(page, 3);
       const system = await HIGHLIGHT(page);
-      const got = await row(page, 3).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundColor, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color }));
+      const got = await row(page, 3).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundColor, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color, frame: getComputedStyle(tr, '::after').borderTopColor }));
       expect(got.fill).toBe(system.fill);
       expect(got.ink).toBe(system.ink);
+      expect(got.frame).toBe(system.frame);
     });
 
     test(`a lit control's fill and ink, key ${key}`, async ({ page }) => {
@@ -157,7 +158,7 @@ test.describe('a lit row under forced colors always draws the system\'s highligh
       await page.evaluate((k) => { if (k === 'high') document.documentElement.setAttribute('data-kb-contrast', 'high'); }, key);
       await keysOn(page, 3);
       /* The name is a lit control: Canvas and CanvasText in a Highlight frame (#1631, parts.css). */
-      const system = await page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'background-color: Canvas; color: CanvasText;'; document.body.append(p); const s = getComputedStyle(p); const out = { fill: s.backgroundColor, ink: s.color }; p.remove(); return out; });
+      const system = await page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'background-color: Canvas; color: CanvasText;'; document.body.append(p); const s = getComputedStyle(p); const out = { fill: s.backgroundColor, ink: s.color, frame: s.borderTopColor }; p.remove(); return out; });
       const got = await link(page, 3).evaluate((a) => ({ fill: getComputedStyle(a).backgroundColor, ink: getComputedStyle(a).color }));
       expect(got.fill).toBe(system.fill);
       expect(got.ink).toBe(system.ink);

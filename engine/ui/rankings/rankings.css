@@ -218,18 +218,22 @@
   }
 }
 
-/* Forced colors keeps the fill the author names only as a system color: the highlight, its text color for the words, and the tags told apart by it. */
+/*
+ * Forced colors (#1631's other pair): a lit row is Canvas with CanvasText words and a Highlight frame, not a Highlight fill with HighlightText words. Chromium draws a Canvas backplate behind every run of text in forced colors,
+ * so HighlightText on a Highlight fill was white on white and the words were blank blocks. The row's fill stays its `::after` (in Canvas, on the pane's own), and the frame is the same `::after`'s border, which the
+ * switch lights and leaves invalid on every other row, so a lit row and an unlit one stay told apart. The tags take the words' ink and the row's fill.
+ */
 @media (forced-colors: active) {
   .kb-rankings-table tbody > tr {
-    --kb-row-fill: var(--kb-row-lit) Highlight;
+    --kb-row-fill: var(--kb-row-lit) Canvas;
     --kb-row-bloom: none;
-    --kb-row-ink: var(--kb-row-lit) HighlightText;
-    --kb-row-tag: var(--kb-row-lit) HighlightText;
-    --kb-row-tag-ink: var(--kb-row-lit) Highlight;
+    --kb-row-ink: var(--kb-row-lit) CanvasText;
+    --kb-row-tag: var(--kb-row-lit) Canvas;
+    --kb-row-tag-ink: var(--kb-row-lit) CanvasText;
+    --kb-row-frame: var(--kb-row-lit) var(--kb-glass-line-mark) solid Highlight;
   }
-  .kb-rankings-table .kb-glass-tag[data-kb-tone='yours'] {
-    background: var(--kb-row-tag, Highlight);
-    color: var(--kb-row-tag-ink, HighlightText);
+  .kb-rankings-table tbody > tr::after {
+    border: var(--kb-row-frame);
   }
 }
 

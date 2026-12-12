@@ -624,7 +624,10 @@ const wordRects = (page: Page, sel: string) => page.evaluate((s) => {
 }, sel);
 
 /** The contrast of the farthest pixel from the commonest one in a clip of the page. */
-const clipContrast = async (page: Page, clip: { x: number; y: number; width: number; height: number }) => {
+const clipContrast = async (page: Page, whole: { x: number; y: number; width: number; height: number }) => {
+  /* Two pixels in from the word's box on each side, so the edge of a backplate or a frame beside it is not read as the word. */
+  const inset = whole.width > 10 && whole.height > 10 ? 2 : 0;
+  const clip = { x: whole.x + inset, y: whole.y + inset, width: whole.width - 2 * inset, height: whole.height - 2 * inset };
   const png = await page.screenshot({ clip });
   return page.evaluate(async (b64) => {
     const img = new Image();
@@ -676,5 +679,58 @@ test.describe('forced colors, the words', () => {
         expect(bad, 'each lit word is drawn against its ground').toEqual([]);
       });
     }
+  }
+});
+
+/*
+ * Forced colors, the Rankings row and the `yours` tag (#1631's other two Highlight/HighlightText pairs): a resting `yours` tag's words (green on the old code, so tabs.css's rule is untouched), and a lit row's words with the row's own `Yours` tag inside it, are each
+ * read by pixels against their ground, as above, with the row lit by the pointer and by the keys. A lit row and an unlit one stay told apart (the lit row's fill has a Highlight frame), and
+ */
+const RANKINGS: Probe = { name: "Rankings, on the Rankings board's moment", path: '/?fixture=boards&moment=13-rankings' };
+test.describe('forced colors, the rankings', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 2000 } });
+  const prepare = async (page: Page) => {
+    await open(page, RANKINGS);
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    await expect(page.locator('.kb-rankings-table [data-kb-tone="yours"]').first()).toBeVisible();
+    await page.mouse.move(0, 0);
+  };
+  const reads = async (page: Page, sel: string) => {
+    const bad: string[] = [];
+    const rects = await wordRects(page, sel);
+    expect(rects.length, 'there are words').toBeGreaterThan(0);
+    for (const r of rects) {
+      const read = await clipContrast(page, { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.ceil(r.w), height: Math.ceil(r.h) });
+      if (read.ratio < 4.5) bad.push(`"${r.text}" ${read.ratio.toFixed(2)}:1 on ${read.ground}`);
+    }
+    return bad;
+  };
+  const YOURS = '.kb-rankings-table .kb-glass-tag[data-kb-tone="yours"]';
+
+  test('a resting yours tag reads', async ({ page }) => {
+    await prepare(page);
+    expect(await reads(page, YOURS)).toEqual([]);
+  });
+
+  for (const how of ['the pointer', 'the keys'] as const) {
+    test(`a row lit by ${how} reads, with its yours tag, and stands apart from an unlit row`, async ({ page }) => {
+      await prepare(page);
+      const yoursRow = page.locator('.kb-rankings-table tbody > tr', { has: page.locator('[data-kb-tone="yours"]') }).first();
+      const at = await yoursRow.evaluate((tr) => [...tr.parentElement!.children].indexOf(tr));
+      const sel = `.kb-rankings-table tbody > tr:nth-child(${at + 1})`;
+      await yoursRow.scrollIntoViewIfNeeded();
+      const frame = () => yoursRow.evaluate((tr) => getComputedStyle(tr, '::after').borderTopStyle);
+      const restFrame = await frame();
+      if (how === 'the pointer') {
+        const box = (await yoursRow.boundingBox())!;
+        await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+      } else {
+        await page.keyboard.press('Shift');
+        await yoursRow.locator('a.kb-rankings-link').focus();
+      }
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      expect(await reads(page, sel), 'each word of the lit row is drawn against its ground').toEqual([]);
+      expect(await frame(), 'the lit row has a frame the unlit row does not').not.toBe(restFrame);
+    });
   }
 });
