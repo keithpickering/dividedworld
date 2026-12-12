@@ -115,7 +115,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
         const long = fake.seed.character(account, LONG_NAME, instance.classes[0]!.key);
         fake.clock.advance(MINUTE);
         fake.seed.card(long, target.id, hold, { message: 'required reading', ...(ended ? { ends: new Date(fake.clock.now() + 30 * MINUTE).toISOString() } : {}) });
-        /* An ended story lets the play's half hour run out, so it ends after it was played. */
+        /* Stick Around sets no duration of its own, so the story gives this play an end half an hour after it was played and lets the clock run past it: the row is an ended one, in a state the game can reach (a play an admin or a rule ends). */
         if (ended) fake.clock.advance(2 * 60 * MINUTE);
       }
       /* The top layer is partly washed, by the post's author, as they would save it; or, for `clean`, every layer washed clean since. */
@@ -245,7 +245,7 @@ export const LensStickAroundWho: Story = { args: { viewer: 'reader', open: 'stic
 export const LensAuthorWhoopsWho: Story = { args: { viewer: 'author', open: 'whoops', who: true } };
 /** Five kinds of card on #41 (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field), the Lens on Whoops! with Who unfolded: the tab strip scrolls (board 28). */
 export const FiveKinds: Story = { args: { viewer: 'reader', open: 'whoops', who: true, five: true } };
-/** Stick Around's only play has run its time: its row is the ended row's compact button, under "Ended". */
+/** Stick Around's only play has been ended (the story seeds its end half an hour after it was played and runs the clock past it): its row is the ended row's compact button, under "Ended". */
 export const EndedRow: Story = { args: { viewer: 'reader', open: 'stick-around', who: true, ended: true } };
 /** Stick Around's view with Whoops! played under it, and its Lens opened inside the hold (the mockup's `held.png`). */
 export const HeldInside: StoryObj<typeof Held> = { render: () => <Held />, parameters: { moment: '08-hold' } };

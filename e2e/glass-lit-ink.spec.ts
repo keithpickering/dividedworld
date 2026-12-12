@@ -465,7 +465,7 @@ test.describe('forced colors', () => {
     await expect(on).toBeVisible();
     await expect(off).toBeVisible();
     await on.scrollIntoViewIfNeeded();
-    /* The square's center, and a square 3px in from its middle's left, all read as the mean of the square's inner 4x4 pixels. */
+    /* The square's center: the mean of the 4x4 pixels around it. */
     const square = async (tile: typeof on) => {
       const at = await tile.locator('.kb-kit-tile-label').evaluate((el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el, '::before'); return { x: r.left + parseFloat(cs.width) / 2, y: r.top + r.height / 2 }; });
       const png = await page.screenshot({ clip: { x: Math.round(at.x) - 2, y: Math.round(at.y) - 2, width: 4, height: 4 } });
@@ -493,19 +493,38 @@ test.describe('forced colors', () => {
   });
 });
 
-/* The compact button's ring stands inside its box, so its text stops short of the box's edge by the ring's width: the date's last glyph is never under the ring. */
-test("an ended row's compact button keeps its text clear of its inside ring", async ({ page }) => {
+/*
+ * The compact button's ring stands inside its box, so what it draws (the chevron, the avatar and name line, the second line) stops short of every edge of the box by the ring's width: no glyph is
+ * under the ring. The ring is read as drawn, with the keys on the button, at 1440 and on a phone.
+ */
+test("an ended row's compact button keeps its content clear of its inside ring, on every edge", async ({ page }) => {
   for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
     await page.setViewportSize(viewport);
     await page.goto('/?fixture=boards&story=boards-01-lens--ended-row');
     await page.getByRole('dialog', { name: 'Cards on this post' }).waitFor();
     await page.waitForLoadState('networkidle');
-    const gaps = await page.locator('.kb-lens .kb-lens-compact').first().evaluate((el) => {
-      const ring = parseFloat(getComputedStyle(el).outlineWidth);
+    const button = page.locator('.kb-lens .kb-lens-compact').first();
+    await page.keyboard.press('Shift');
+    await button.focus();
+    const m = await button.evaluate((el) => {
+      const cs = getComputedStyle(el);
       const box = el.getBoundingClientRect();
-      const words = [...el.querySelectorAll<HTMLElement>('.kb-lens-compact-when, .kb-lens-compact-words, .kb-lens-compact-chips, .kb-lens-who')];
-      return { ring: ring || 3, gap: box.right - Math.max(...words.map((w) => w.getBoundingClientRect().right)) };
+      const parts = [...el.children].map((c) => c.getBoundingClientRect()).filter((r) => r.width > 0 && r.height > 0);
+      return {
+        style: cs.outlineStyle,
+        ring: parseFloat(cs.outlineWidth),
+        inside: -parseFloat(cs.outlineOffset),
+        top: Math.min(...parts.map((r) => r.top)) - box.top,
+        bottom: box.bottom - Math.max(...parts.map((r) => r.bottom)),
+        start: Math.min(...parts.map((r) => r.left)) - box.left,
+        end: box.right - Math.max(...parts.map((r) => r.right)),
+        height: box.height,
+      };
     });
-    expect(gaps.gap, `at ${viewport.width} the text ends ${gaps.gap}px from the box's edge; the ring is ${gaps.ring}px`).toBeGreaterThanOrEqual(gaps.ring);
+    expect(m.style, 'the focused button has its ring').toBe('solid');
+    expect(m.ring).toBeGreaterThanOrEqual(3);
+    expect(m.inside, 'inside its box').toBeGreaterThanOrEqual(m.ring);
+    for (const edge of ['top', 'bottom', 'start', 'end'] as const) expect(m[edge], `at ${viewport.width} the content is ${m[edge]}px from the ${edge} edge; the ring is ${m.ring}px`).toBeGreaterThanOrEqual(m.ring);
+    expect(m.height, 'two lines stay under 64px').toBeLessThan(64);
   }
 });

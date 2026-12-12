@@ -724,8 +724,9 @@
   align-items: center;
   width: 100%;
   margin: 0;
-  /* Its ring stands inside its box (below), so the end of its words stops short of the edge by more than the ring's width. */
-  padding: 0 var(--kb-glass-space-2xs) 0 0;
+  /* Its ring stands inside its box (below), so its content stops short of every edge by more than the ring's width. */
+  padding-block: var(--kb-glass-space-2xs);
+  padding-inline: var(--kb-glass-space-2xs);
   border: 0;
   background: transparent;
   color: inherit;
