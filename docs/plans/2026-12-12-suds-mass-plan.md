@@ -388,7 +388,7 @@ height)` with the bytes copied in where it does not. "A pass" below is one `putI
 - [holds] The loop stops when the pool and every sheen are empty, and starts again on the next wash.
 - [holds] A very long move spawns no more than a 400px one does (`probe.size()` after each, with the same generator).
 
-Acceptance: instances/divided-world/cards/whoops/suds.acceptance.test.ts
+Acceptance: instances/divided-world/ui/whoops/suds.acceptance.test.ts
 
 ## Task 5. The look, against the bench
 
@@ -417,8 +417,8 @@ Acceptance: by eye: in the PR's preview or the Whoops! Layers story and a Graffi
 - The timing reads `performance.now()`: under the end-to-end build's fixed clock
   (`docs/plans/2026-12-06-deterministic-e2e-design.md`) and the hype camera's stepped clock (`tools/hype/camera.mjs`),
   that the page neither drops to density 1 by accident nor divides by a zero-length pass.
-- `suds.acceptance.test.ts` is left out of `tsconfig.json`'s program, as `suds.ts` and `suds.test.ts` are (they need the
-  DOM's types); the design's PR added the exclusion so the pack's base type-checks.
+- `suds.acceptance.test.ts` is laid under `instances/divided-world/ui/whoops/`, beside the Whoops! stories, because it
+  reaches the DOM's types through `suds.ts` and that folder is checked with them; its subject is still `cards/whoops/suds.ts`.
 - The picture is `putImageData` onto a picture canvas and then drawn: that nothing reads a canvas back
   (`getImageData`), which is what made the bench's first pass slow.
 - The every-other-frame turn with several hosts: each host keeps its own turn, so two posts with lather do not starve

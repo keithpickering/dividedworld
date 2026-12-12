@@ -5,7 +5,7 @@
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { MAX_LATHER, MAX_PARTS, MASS_BUDGET_MS, MASS_DENSITY, MASS_SAMPLES, probe, register, unregister, wash as washWith, type Kind } from './suds.ts';
+import { MAX_LATHER, MAX_PARTS, MASS_BUDGET_MS, MASS_DENSITY, MASS_SAMPLES, probe, register, unregister, wash as washWith, type Kind } from '../../cards/whoops/suds.ts';
 
 interface Draw { src: Cv; args: number[]; tf: number[] }
 interface Put { img: { width: number; height: number; data: Uint8ClampedArray } }
