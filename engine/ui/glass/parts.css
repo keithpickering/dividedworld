@@ -523,37 +523,31 @@
 }
 
 /*
- * The ink: a hard-edged disc that starts where a press landed, spreads and fades, clipped to the control while it runs (ink.ts writes `data-kb-ink`, which alternates `a` and `b` so a second press
+ * The ink: a hard-edged disc that starts where a press landed, spreads and fades (ink.ts writes `data-kb-ink`, which alternates `a` and `b` so a second press
  * restarts it, and `--kb-ink-x/-y`, the press's place in the control's own box, and clears both when the animation ends). Its rule stands on the mark alone: it is drawn whether or not the
- * pointer is still over the control, and a control marked is clipped to its box for the life of the mark. The keyframes are base.css's. A primary's disc is the high text color at the dense strength on its
+ * pointer is still over the control. The control is never clipped for it: a roster plate's `.kb-roster-hit` reaches past the plate and must stay under the pointer. So the pseudo-element covers the
+ * control's border box, as the sheen does, and the disc is its background, a gradient whose one stop, `--kb-ink-r` (registered in base.css, animated by the keyframes there), is the radius; the control's own
+ * box is the disc's edge. The keyframes are base.css's. A primary's disc is the high text color at the dense strength on its
  * block; any other's is the tone's color (the neon's where it has none) at the strong strength. It runs for the motion feel's enter duration.
  * Not drawn in the high key, in forced colors or with motion off: the pressed step alone answers a press there.
  */
-[data-kb-ink] {
-  overflow: clip;
-}
 [data-kb-ink]::after {
   content: '';
   position: absolute;
-  left: var(--kb-ink-x, 50%);
-  top: var(--kb-ink-y, 50%);
-  width: var(--kb-glass-space-l);
-  height: var(--kb-glass-space-l);
-  translate: -50% -50%;
-  border-radius: 50%;
+  inset: calc(var(--kb-control-border, 1px) * -1);
   z-index: -1;
   pointer-events: none;
-  background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent);
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r), transparent var(--kb-ink-r));
   animation: kb-ink-a var(--kb-motion-enter, 380ms) var(--kb-motion-ease, ease-out) both;
 }
 [data-kb-ink='b']::after {
   animation-name: kb-ink-b;
 }
 [data-kb-ink]:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after {
-  background: color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-strong), transparent);
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r), transparent var(--kb-ink-r));
 }
 [data-kb-ink][data-kb-kind='primary']::after {
-  background: color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent);
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent) var(--kb-ink-r), transparent var(--kb-ink-r));
 }
 :root[data-kb-contrast='high'] [data-kb-ink]::after,
 :root[data-kb-motion='reduce'] [data-kb-ink]::after {

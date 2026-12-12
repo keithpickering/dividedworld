@@ -740,19 +740,34 @@ describe('a control at rest and lit', () => {
 
   describe('the ink', () => {
     const ink = declsOf(css, '[data-kb-ink]::after');
-    test('is one disc, centered where the press landed, clipped to the control, in the mark\'s own rule', () => {
+    test('is one disc over the control\'s border box, drawn as a hard-edged gradient at the press, in the mark\'s own rule, and the control is not clipped', () => {
       expect(ink['content']).toBe("''");
       expect(ink['position']).toBe('absolute');
-      expect(ink['left']).toBe('var(--kb-ink-x, 50%)');
-      expect(ink['top']).toBe('var(--kb-ink-y, 50%)');
-      expect(ink['width']).toBe('var(--kb-glass-space-l)');
-      expect(ink['height']).toBe('var(--kb-glass-space-l)');
-      expect(ink['border-radius']).toBe('50%');
+      expect(ink['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
       expect(ink['z-index']).toBe('-1');
       expect(ink['pointer-events']).toBe('none');
       expect(ink['animation']).toBe('kb-ink-a var(--kb-motion-enter, 380ms) var(--kb-motion-ease, ease-out) both');
       expect(declsOf(css, "[data-kb-ink='b']::after")['animation-name']).toBe('kb-ink-b');
-      expect(declsOf(css, '[data-kb-ink]')['overflow']).toBe('clip');
+      /* The ink never clips the control: a roster plate's reach (`.kb-roster-hit`) stays under the pointer while it is marked. */
+      expect(declsOf(css, '[data-kb-ink]')['overflow']).toBeUndefined();
+      expect(declsOf(css, '[data-kb-ink]')['clip-path']).toBeUndefined();
+      for (const sel of ['[data-kb-ink]', '[data-kb-ink]::after']) {
+        expect(declsOf(css, sel)['overflow'], sel).toBeUndefined();
+        expect(declsOf(css, sel)['clip-path'], sel).toBeUndefined();
+      }
+      expect(css).not.toMatch(/\[data-kb-ink[^{]*\{[^}]*(overflow|clip-path)\s*:/u);
+    });
+    test('the radius is a registered length the keyframes animate, to one that covers the widest control from any press', () => {
+      const base = sheet('base.css');
+      expect(base).toMatch(/@property --kb-ink-r\s*\{[^}]*syntax:\s*'<length>'[^}]*inherits:\s*false[^}]*initial-value:\s*0px/u);
+      expect(ink['background']).toBe('radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r), transparent var(--kb-ink-r))');
+      /* A press at one edge of a control 1100px wide reaches 1100px to the far edge: the disc ends at a radius past that (the widest control the glass draws is a tile in a wide pane, under 1000px). */
+      const widest = 1100;
+      for (const n of ['kb-ink-a', 'kb-ink-b']) {
+        const m = new RegExp(`@keyframes ${n}\\s*\\{\\s*from\\s*\\{[^}]*--kb-ink-r:\\s*0px[^}]*\\}\\s*to\\s*\\{[^}]*--kb-ink-r:\\s*(\\d+)px`, 'u').exec(base);
+        expect(m, n).not.toBeNull();
+        expect(Number(m![1]), n).toBeGreaterThanOrEqual(widest);
+      }
     });
     test('every rule that names the keyframes is on the mark alone: no state, no class', () => {
       const names = [...css.matchAll(/([^{}]+)\{([^{}]*kb-ink-[ab][^{}]*)\}/g)].map((m) => m[1]!.trim());
@@ -760,9 +775,10 @@ describe('a control at rest and lit', () => {
       for (const sel of names) expect(sel, sel).toMatch(/^\[data-kb-ink(?:='b')?\]::after$/u);
     });
     test('its color: the high text color at the dense strength on a primary, the tone\'s (the neon\'s where it has none) at the strong strength elsewhere', () => {
-      expect(ink['background']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent)');
-      expect(declsOf(css, "[data-kb-ink]:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after")['background']).toBe('color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-strong), transparent)');
-      expect(declsOf(css, "[data-kb-ink][data-kb-kind='primary']::after")['background']).toBe('color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent)');
+      const disc = (c: string, step: string) => `radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(${c}) var(--kb-glass-strength-${step}), transparent) var(--kb-ink-r), transparent var(--kb-ink-r))`;
+      expect(ink['background']).toBe(disc('--kb-glass-neon', 'strong'));
+      expect(declsOf(css, "[data-kb-ink]:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after")['background']).toBe(disc('--kb-tone-fill', 'strong'));
+      expect(declsOf(css, "[data-kb-ink][data-kb-kind='primary']::after")['background']).toBe(disc('--kb-glass-text-hi', 'dense'));
     });
     test('both keyframes are written in base.css, the same pulse from nothing to the widest button, and the duration is the feel\'s enter', () => {
       const base = sheet('base.css');
@@ -771,8 +787,8 @@ describe('a control at rest and lit', () => {
       const b = frames('kb-ink-b');
       expect(a).not.toBeNull();
       expect(a!.slice(1)).toEqual(b!.slice(1));
-      expect(a![1]).toMatch(/transform: scale\(0\); opacity: 1/u);
-      expect(a![2]).toMatch(/transform: scale\(\d+\); opacity: 0/u);
+      expect(a![1]).toMatch(/--kb-ink-r: 0px; opacity: 1/u);
+      expect(a![2]).toMatch(/--kb-ink-r: \d+px; opacity: 0/u);
       expect(declsOf(base, ':root')['--kb-motion-enter']).toBe('var(--kb-motion-smooth-enter, 380ms)');
       expect(declsOf(base, ":root[data-kb-motion-feel='snappy']")['--kb-motion-enter']).toBe('var(--kb-motion-snappy-enter, 180ms)');
     });

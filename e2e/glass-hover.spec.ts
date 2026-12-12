@@ -173,6 +173,31 @@ test.describe('the ink', () => {
     await expect(button).not.toHaveAttribute('data-kb-ink', /.*/u, { timeout: 5000 });
   });
 });
+/*
+ * The ink never clips the control it marks: a roster plate's `.kb-roster-hit` reaches over the whole card (inset -999px), and while the plate is marked (the ink's 380ms) the pointer on the card's
+ * art must still be on the plate, so the plate stays lit and a click on the art lands on the card. Judged on the hit element at points on the art outside the plate's own box.
+ */
+test.describe('the ink and a plate\'s reach', () => {
+  test.use({ reducedMotion: 'no-preference' });
+  test('while a roster plate is marked, the art outside its box still hits the plate\'s reach', async ({ page }) => {
+    test.setTimeout(120_000);
+    await open(page, [...PAGES, ...OVERLAYS].find((s) => s.name === 'My characters')!);
+    const plate = page.locator('.kb-roster-card .kb-roster-plate.kb-glass-lit').first();
+    await plate.scrollIntoViewIfNeeded();
+    const box = (await plate.boundingBox())!;
+    const card = (await plate.locator('xpath=ancestor::*[contains(@class,"kb-roster-card")][1]').boundingBox())!;
+    expect(box.y - card.y, 'there is art above the plate').toBeGreaterThan(8);
+    /* A point on the art, above the plate's own box. */
+    const art = { x: card.x + card.width / 2, y: card.y + 4 };
+    const hitsReach = () => page.evaluate(([x, y]) => { const e = document.elementFromPoint(x!, y!); return e?.classList.contains('kb-roster-hit') === true || e?.closest('.kb-roster-plate') !== null && e?.closest('.kb-roster-plate') !== undefined; }, [art.x, art.y]);
+    await page.mouse.move(box.x + 12, box.y + box.height / 2);
+    expect(await hitsReach(), 'before the press').toBe(true);
+    await page.mouse.down();
+    await expect(plate).toHaveAttribute('data-kb-ink', /^[ab]$/u);
+    expect(await hitsReach(), 'while the plate is marked, the art still hits the plate\'s reach').toBe(true);
+    await page.mouse.up();
+  });
+});
 test.describe('with motion off', () => {
   test.use({ reducedMotion: 'reduce' });
   test('a press leaves no data-kb-ink', async ({ page }) => {

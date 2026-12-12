@@ -169,17 +169,23 @@
 }
 
 /*
- * The ink's two keyframes (parts.css draws the disc; ink.ts alternates \`data-kb-ink\` between a and b so a second press restarts it). The same pulse under two names: a disc from nothing,
- * whole, to one that covers the widest button the glass draws, gone. The disc's duration is the motion feel's enter, which nothing wrote before the ink: the feel's, here, until an
- * instance's own override is written on the root (the same names tokens.css and apply.ts write).
+ * The ink's radius, a registered length so the keyframes can animate it (a custom property is otherwise swapped, not interpolated); parts.css draws the disc as a gradient that ends at it.
+ * The ink's two keyframes (ink.ts alternates \`data-kb-ink\` between a and b so a second press restarts it). The same pulse under two names: a disc from nothing, whole, to one that covers the widest control the
+ * glass draws, gone. 1200px: a press at one end of a control reaches the other end at its width, and the widest control (a tile in a wide pane) is under 1100px. The disc's duration is the motion feel's
+ * enter, which nothing wrote before the ink: the feel's, here, until an instance's own override is written on the root (the same names tokens.css and apply.ts write).
  */
+@property --kb-ink-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
 @keyframes kb-ink-a {
-  from { transform: scale(0); opacity: 1; }
-  to { transform: scale(60); opacity: 0; }
+  from { --kb-ink-r: 0px; opacity: 1; }
+  to { --kb-ink-r: 1200px; opacity: 0; }
 }
 @keyframes kb-ink-b {
-  from { transform: scale(0); opacity: 1; }
-  to { transform: scale(60); opacity: 0; }
+  from { --kb-ink-r: 0px; opacity: 1; }
+  to { --kb-ink-r: 1200px; opacity: 0; }
 }
 :root { --kb-motion-enter: var(--kb-motion-smooth-enter, 380ms); }
 :root[data-kb-motion-feel='snappy'] { --kb-motion-enter: var(--kb-motion-snappy-enter, 180ms); }
