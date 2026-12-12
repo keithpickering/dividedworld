@@ -6,7 +6,7 @@ import { createFake, TEST_LINK } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
 import { frameData, MotionGlobalConfig, processFrame } from 'motion/react';
-import { App, ESTIMATE_WAIT_MS, NO_MENU } from './App.tsx';
+import { App, boardHold, ESTIMATE_WAIT_MS, NO_MENU } from './App.tsx';
 import { menuEntries } from '../../engine/ui/glass/menu.ts';
 import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { startLoad } from '../../engine/ui/log/Settlement.tsx';
@@ -848,15 +848,18 @@ describe('the crossing', () => {
    * The crossing is a spring in time, so these tests drive Motion's clock themselves: with `useManualTiming` Motion's own frames carry no time, and
    * the crossing moves only when `play` hands it frames of 16ms. A read made between presses then sees the crossing where the test left it, however
    * slow the run (the mutation job's first, unmutated pass was slow enough that the glass had opened or gone before such reads). The board's stall
-   * limit (App.tsx) is still the window's clock: a read must come within its 2s of the press, as these do, the press and the read in one go.
+   * limit (`boardHold`, App.tsx) is the window's clock, and it let the board go before Back in that same slow run, so here it is a minute, out of
+   * any test's way; the stall's own test sets it short.
    */
   const clock = { t: 0 };
+  const limit = boardHold.limitMs;
   beforeEach(() => {
     MotionGlobalConfig.useManualTiming = true;
     clock.t = Math.max(frameData.timestamp, performance.now()) + 1000;
     processFrame(clock.t);
+    boardHold.limitMs = 60_000;
   });
-  afterEach(() => { MotionGlobalConfig.useManualTiming = false; });
+  afterEach(() => { MotionGlobalConfig.useManualTiming = false; boardHold.limitMs = limit; });
   /** Frames of 16ms until `done` holds, for at most `ms` of the crossing's time; whether it held is for the test to say. */
   const play = async (done: () => boolean, ms = 3000) => {
     for (let i = 0; i * 16 < ms && !done(); i++) await act(async () => { processFrame((clock.t += 16)); });
@@ -886,6 +889,16 @@ describe('the crossing', () => {
     /* The board leaves when its hold ends, and the glass is alone. */
     await play(() => kinds().length === 1);
     expect(kinds()).toEqual(['glass']);
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+  });
+
+  /* A glass whose enter never ends (a tab in the background pauses animation frames) lets the board go at the stall limit; here no frame is played. */
+  test('a board held under a glass that never finishes opening is let go at the stall limit', async () => {
+    boardHold.limitMs = 50;
+    const { menu } = await open('full');
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    await waitFor(() => expect(kinds()).toEqual(['glass']), { timeout: 3000 });
     expect(screen.getAllByRole('main')).toHaveLength(1);
   });
 
