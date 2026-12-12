@@ -22,7 +22,7 @@
  * effects to posts.", found the same way.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { NEON_TEXT, withMoves, type Moves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '2026-11-05-backfill/17-front-door',
@@ -44,9 +44,9 @@ const manifest: BoardManifest = {
   ],
 };
 
-/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+/** What a primary button at rest is drawn in: the white of its ring and fill, where the board draws dark ink on a cyan fill (docs/plans/2026-12-12-glass-primary-button-design.md; e2e/board-moves.ts's TEXT_HI). */
 const INK: Moves = {
-  'register': { color: NEON_TEXT },
+  'register': { color: TEXT_HI },
 };
 
 export default withMoves(manifest, INK);

@@ -106,7 +106,7 @@ test('hovering a primary changes its fill and its ink', async ({ page }) => {
   expect(after.fill).not.toBe('none');
 });
 
-/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary is a gold border and gold ink at rest, and under the pointer the gold fill with its dark ink. */
+/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary at rest is the gold ring and fill (its fill is the button's own background), and under the pointer the gold lit fill (its `::before`) with its dark ink. */
 test('hovering a ready primary changes its fill', async ({ page }) => {
   await openParts(page);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
@@ -388,7 +388,7 @@ test('a lit Vending Machine plate keeps its words and its width under the pointe
 
 /*
  * The play form's "Leave?" asks when a card holds work (a Graffiti drawing, here, left with Escape). Its Stay is a plain primary (it costs nothing, so it is not a Salty
- * spend, and it is no face of its own): a neon border at rest, and lit under the pointer and under the keys with the neon fill. A button that stayed marked as owning its face
+ * spend, and it is no face of its own): the ring and fill at rest, and lit under the pointer and under the keys with the neon fill. A button that stayed marked as owning its face
  * with no rule drawing it would be neither: no fill, no hover, no press (the glass screens plan, Task 7a's final review).
  */
 test('the Leave? dialog\'s Stay is a primary that lights under the pointer and under the keys', async ({ page }) => {
@@ -428,8 +428,7 @@ test('the Leave? dialog\'s Stay is a primary that lights under the pointer and u
   const stay = dialog.getByRole('button', { name: 'Stay' });
   await expect(stay).not.toHaveAttribute('data-kb-own-face', /.*/u);
   await expect(stay).toHaveAttribute('data-kb-kind', 'primary');
-  const read = () => stay.evaluate((el) => ({ fill: getComputedStyle(el, '::before').content, border: getComputedStyle(el).borderTopColor, shadow: getComputedStyle(el).boxShadow }));
-  const neon = await page.evaluate(() => { const probe = document.createElement('span'); probe.style.color = 'var(--kb-glass-neon)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
+  const read = () => stay.evaluate((el) => ({ fill: getComputedStyle(el, '::before').content, border: getComputedStyle(el).borderTopColor, face: getComputedStyle(el).backgroundImage, shadow: getComputedStyle(el).boxShadow }));
   /* Focus starts on Stay, and the keys light it; the pointer is parked away. */
   await page.mouse.move(0, 0);
   await page.keyboard.press('Shift');
@@ -440,7 +439,9 @@ test('the Leave? dialog\'s Stay is a primary that lights under the pointer and u
   await settle(page);
   const rest = await read();
   expect(rest.fill, 'not lit at rest').toBe('none');
-  expect(rest.border, 'a primary: the neon border at rest').toBe(neon);
+  /* The primary's ring and fill at rest (the glass primary button design): two gradients, the fill on the padding box and the ring on the border box under a transparent border. */
+  expect(rest.border, 'a primary: the ring shows through a transparent border at rest').toBe('rgba(0, 0, 0, 0)');
+  expect(rest.face, 'a primary: the fill and the ring at rest').toMatch(/^linear-gradient\(.*\), linear-gradient\(.*\)$/u);
   const box = (await stay.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await settle(page);

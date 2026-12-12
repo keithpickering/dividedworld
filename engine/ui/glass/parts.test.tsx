@@ -13,7 +13,7 @@ import { RouterProvider } from '../router.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import { luminance } from '../../../tools/check-glass-contrast.mjs';
 import { renderInWorld } from '../test-world.tsx';
-import { BORDER_RULES, borderContrast, tokenDefaults } from './border-contrast.ts';
+import { BORDER_RULES, LABEL_RULES, borderContrast, labelContrast, tokenDefaults } from './border-contrast.ts';
 import { ButtonRow, GlassButton } from './Button.tsx';
 import { PageHead } from './PageHead.tsx';
 import { light } from './light.ts';
@@ -441,8 +441,9 @@ describe('a button\'s border on the control pane', () => {
     expect(controlWorst()).toBeGreaterThan(0.01);
     expect(luminance('#ffffff')).toBe(1);
   });
-  test('holds only the primary\'s neon border; the secondary\'s outline and the disabled edge are exempt', () => {
-    expect(BORDER_RULES.map(([name]) => name)).toEqual(['primary']);
+  test('holds only the primary\'s ring, in the neon and in gold; the secondary\'s outline and the disabled edge are exempt', () => {
+    expect(BORDER_RULES.map(([name]) => name)).toEqual(['primary', 'ready']);
+    expect(LABEL_RULES.map(([name]) => name)).toEqual(['primary', 'ready']);
     const header = fs.readFileSync(path.join(here, 'border-contrast.ts'), 'utf8').split('*/')[0]!;
     expect(header).toContain('2026-12-05');
   });
@@ -454,8 +455,18 @@ describe('a button\'s border on the control pane', () => {
     });
     test(`the ${name} check fails on a border no brighter than the pane (the poison)`, () => {
       const css = sheet('parts.css');
-      const dull = { ...tokenDefaults(sheet('tokens.css')), '--kb-glass-neon': '#202020' };
+      const dull = { ...tokenDefaults(sheet('tokens.css')), [name === 'ready' ? '--kb-glass-ready' : '--kb-glass-neon']: '#202020' };
       expect(borderContrast(css, sel, dull, controlWorst())).toBeLessThan(3);
+    });
+  }
+  /* The label on the fill, with the tokens' defaults; web/src/contrast.test.ts holds each instance's keys. */
+  for (const [name, sel] of LABEL_RULES) {
+    test(`the ${name} label reaches 4.5:1 on its fill with the tokens' defaults`, () => {
+      expect(labelContrast(sheet('parts.css'), sel, tokenDefaults(sheet('tokens.css')))).toBeGreaterThanOrEqual(4.5);
+    });
+    test(`the ${name} label check fails on a fill as light as the label (the poison)`, () => {
+      const whiteField = { ...tokenDefaults(sheet('tokens.css')), '--kb-glass-field': '#ffffff' };
+      expect(labelContrast(sheet('parts.css'), sel, whiteField)).toBeLessThan(4.5);
     });
   }
 });
@@ -467,18 +478,39 @@ describe('a control at rest and lit', () => {
   const { blocks: FORCED, rest: css } = forcedColors(sheet('parts.css'));
   const kind = (k: string) => declsOf(css, `.kb-glass-button[data-kb-kind='${k}']`);
 
-  test('no kind has a glow at rest, and the primary has no fill', () => {
+  test('no kind has a glow at rest, and the primary is a ring and a fill', () => {
     for (const k of ['primary', 'secondary', 'quiet']) {
       const d = kind(k);
       expect(d['box-shadow'] ?? 'none', `${k} box-shadow`).toBe('none');
     }
     const p = kind('primary');
-    expect(p['background'], 'primary fill').toBeUndefined();
-    expect(p['background-color']).toBeUndefined();
-    expect(p['border-color']).toBe('var(--kb-glass-neon)');
+    expect(Object.keys(p)).toEqual(['--kb-control-border', '--kb-ring-top', '--kb-ring-mid', '--kb-ring-foot', '--kb-fill-top', '--kb-fill-foot', 'border-color', 'background', '-webkit-backdrop-filter', 'backdrop-filter', 'color']);
     expect(p['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
-    expect(p['color']).toBe('var(--kb-glass-neon-text)');
+    expect(p['--kb-ring-top']).toBe('var(--kb-glass-pale)');
+    expect(p['--kb-ring-mid']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-dense), var(--kb-glass-field))');
+    expect(p['--kb-ring-foot']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet))');
+    expect(p['--kb-fill-top']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field))');
+    expect(p['--kb-fill-foot']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-faint), var(--kb-glass-field))');
+    expect(p['border-color']).toBe('transparent');
+    expect(p['background']).toBe('linear-gradient(to bottom, var(--kb-fill-top), var(--kb-fill-foot)) padding-box, linear-gradient(to bottom, var(--kb-ring-top), var(--kb-ring-mid) 50%, var(--kb-ring-foot)) border-box');
+    expect(p['-webkit-backdrop-filter']).toBe('none');
+    expect(p['backdrop-filter']).toBe('none');
+    expect(p['color']).toBe('var(--kb-glass-text-hi)');
     expect(kind('secondary')['color']).toBe('var(--kb-glass-text)');
+  });
+
+  test('the primary\'s face is drawn after the resting faces, and the lit and disabled rules after it', () => {
+    const at = (needle: string) => {
+      const i = css.indexOf(needle);
+      expect(i, needle).toBeGreaterThan(-1);
+      return i;
+    };
+    const primary = at(".kb-glass-button[data-kb-kind='primary'] {");
+    expect(at(".kb-glass-button:where(:not([data-kb-kind='quiet'])) {")).toBeLessThan(primary);
+    expect(at(".kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),")).toBeLessThan(primary);
+    expect(at('.kb-glass-button:disabled,')).toBeGreaterThan(primary);
+    expect(at(':is(:focus-visible, :active)::before,')).toBeGreaterThan(primary);
+    expect(declsOf(css, '.kb-glass-button:where(:not(:disabled, [aria-disabled=\'true\'], [aria-busy=\'true\'], [data-kb-own-face])):is(:focus-visible, :active)::before')['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
   });
 
   test('every kind but quiet takes the control pane\'s face, filter and edge', () => {
@@ -985,21 +1017,36 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
     expect(screen.getByRole('link', { name: 'Go' })).toHaveAttribute('data-kb-tone', 'ready');
   });
 
-  test('a salty primary has a fill at rest, the Salty fill with its dark ink, and a ready primary has none', () => {
+  test('a salty primary has a fill at rest, the Salty fill with its dark ink, as the primary\'s ring and fill are written over', () => {
     const salty = rest('salty');
-    expect(salty['background'] ?? salty['background-color'], 'salty fill').toContain('var(--kb-glass-salty)');
-    expect(salty['color']).toBe('var(--kb-glass-ink-salty)');
-    const ready = rest('ready');
-    expect(ready['background'], 'ready fill').toBeUndefined();
-    expect(ready['background-color']).toBeUndefined();
-    expect(ready['background-image']).toBeUndefined();
+    expect(salty).toEqual({
+      '--kb-control-border': 'var(--kb-glass-line-frame)',
+      'border-color': 'var(--kb-glass-salty)',
+      'background': 'var(--kb-glass-salty)',
+      'color': 'var(--kb-glass-ink-salty)',
+    });
   });
 
-  test('a ready primary at rest is a gold border and gold ink, cyan\'s model in gold', () => {
+  test('a ready primary at rest is cyan\'s ring and fill in gold, with the white ink and no border color of its own', () => {
     const ready = rest('ready');
-    expect(ready['border-color']).toBe('var(--kb-glass-ready)');
-    expect(ready['color']).toBe('var(--kb-glass-ready-text)');
-    expect(ready['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
+    expect(ready).toEqual({
+      '--kb-control-border': 'var(--kb-glass-line-frame)',
+      '--kb-ring-top': 'var(--kb-glass-ready-text)',
+      '--kb-ring-mid': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-dense), var(--kb-glass-field))',
+      '--kb-ring-foot': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-strong), var(--kb-glass-violet))',
+      '--kb-fill-top': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-mid), var(--kb-glass-field))',
+      '--kb-fill-foot': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-faint), var(--kb-glass-field))',
+      'color': 'var(--kb-glass-text-hi)',
+    });
+  });
+
+  test('a disabled primary is still drawn by the disabled rule: the dashed edge and no fill', () => {
+    const dis = declsOf(css, '.kb-glass-button:disabled');
+    expect(dis['border']).toBe('var(--kb-glass-line-edge) dashed var(--kb-glass-text-hi)');
+    expect(dis['background']).toBe('none');
+    /* Neither tone's rule reaches a disabled control. */
+    expect(css).toContain(`[data-kb-tone='ready']${ALIVE}`);
+    expect(css).toContain(`[data-kb-tone='salty']${ALIVE}`);
   });
 
   test('each tone sets its lit colors once, as properties on the mark, and the lit rules read only those', () => {

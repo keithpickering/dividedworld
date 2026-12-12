@@ -137,6 +137,11 @@ The plain primary's rule becomes, in this order of declarations:
 }
 ```
 
+**Amended in the build (the owner's answer of 2026-12-12):** each literal percentage in the block above snaps to the
+glass's strength step, because `tools/check-ui-tokens.mjs` refuses a literal in a `color-mix()`: 65% becomes
+`var(--kb-glass-strength-dense)` (80%), 55% `var(--kb-glass-strength-strong)`, 40% `var(--kb-glass-strength-mid)` (35%)
+and 10% `var(--kb-glass-strength-faint)` (8%), in both rules. The design's section 6 has the measured ratios.
+
 The ready rule sets the five stops in gold (`--kb-ring-top: var(--kb-glass-ready-text)`, and `--kb-glass-ready` in place
 of `--kb-glass-neon` in the other four, at the same percentages) and `color: var(--kb-glass-text-hi)`, and drops its
 `border-color`. The Salty rule does not change: its `border-color` and `background` are written over the primary's.
