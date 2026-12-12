@@ -23,6 +23,8 @@
  */
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
 import { useKayfa } from '../context.tsx';
+import { GlassButton } from '../glass/Button.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { useTipsStore } from '../tips/Tips.tsx';
 import { useLensHost } from './Lens.tsx';
 
@@ -260,12 +262,12 @@ export function Callout({ id, kind, name, hint }: { readonly id: string; readonl
   };
   return (
     <div className="kb-callout" ref={box} role="note" data-kb-callout={kind}>
-      <div className="kb-callout-panel kb-glass kb-glass-cut-panel">
+      <Pane solid className="kb-callout-panel kb-glass">
         <p className="kb-callout-name kb-glass-display">{name}</p>
         <p className="kb-callout-hint" id={id}>{hint}</p>
         {extra && <p className="kb-callout-hint kb-callout-first">{extra}</p>}
-        <button type="button" className="kb-callout-got kb-glass-skew" onClick={got}><b className="kb-glass-upright">Got it</b></button>
-      </div>
+        <GlassButton size="s" className="kb-callout-got" onClick={got}>Got it</GlassButton>
+      </Pane>
     </div>
   );
 }

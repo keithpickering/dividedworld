@@ -22,8 +22,8 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Welcome',
   /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
   'The HUD, signed out',
+  /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
-  "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",
   'The Lens with five kinds, its tabs one row that scrolls, in its story',
   'The Lens on Whoops!, Who unfolded, in its story',

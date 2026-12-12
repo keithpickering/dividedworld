@@ -23,6 +23,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { useKayfa } from '../context.tsx';
+import { GlassButton } from '../glass/Button.tsx';
 import type { Act, Id, PlayMoment } from '../data/api.ts';
 import { when } from '../thread/lines.tsx';
 import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from './body.ts';
@@ -123,8 +124,8 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
           <span>{label}</span>
           {/* The time the play landed is the frame's label and the Lens's (the owner, 2026-11-06: "the date is in the Lens already"); the tag says only what is not. */}
           {status !== null && read !== 'loading' && <><span aria-hidden="true"> · </span><span>{status}</span></>}
-          {reset && back !== undefined && <><span aria-hidden="true"> · </span><button type="button" className="kb-moment-reset" onClick={(e) => { e.currentTarget.focus(); reset(); }}>Reset</button></>}
-          {back && <><span aria-hidden="true"> · </span><button type="button" className="kb-moment-back" onClick={(e) => backToNow(e.currentTarget, play, back)}>{backLabel}</button></>}
+          {reset && back !== undefined && <><span aria-hidden="true"> · </span><GlassButton kind="quiet" size="s" className="kb-moment-reset" onClick={(e) => { e.currentTarget.focus(); reset(); }}>Reset</GlassButton></>}
+          {back && <><span aria-hidden="true"> · </span><GlassButton kind="quiet" size="s" className="kb-moment-back" onClick={(e) => backToNow(e.currentTarget, play, back)}>{backLabel}</GlassButton></>}
         </p>
       )}
       {list !== null && (into === undefined ? list : into !== null && createPortal(list, into))}

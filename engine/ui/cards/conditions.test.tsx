@@ -102,7 +102,7 @@ async function armAndOpen(user: ReturnType<typeof userEvent.setup>, card: string
 async function setBlot(user: ReturnType<typeof userEvent.setup>, w: ReturnType<typeof world>) {
   await open(w);
   const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
-  await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+  await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }).closest('label')!);
   return dialog;
 }
 const toggle = (dialog: HTMLElement) => within(dialog).getByRole('button', { name: /^Only when/u });
@@ -174,10 +174,12 @@ describe('where the group is', () => {
     expect(within(who).getByRole('radio', { name: 'Anyone' })).toBeChecked();
     expect(within(who).getByRole('radio', { name: 'Only these' })).not.toBeChecked();
     expect(within(who).getByRole('radio', { name: 'Anyone but these' })).not.toBeChecked();
-    /* The trio is the glass's skewed shape: each option's words sit in an upright inner span that the skew's opposite holds straight. */
+    /* The trio is the glass's Choice, a plain group as on main: each option is a tab's face, its words in an upright inner span. */
+    expect(who).toHaveClass('kb-glass-choice');
+    expect(within(group).queryByRole('radiogroup')).toBeNull();
     for (const name of ['Anyone', 'Only these', 'Anyone but these']) {
       const face = within(who).getByRole('radio', { name }).nextElementSibling;
-      expect(face, `${name}'s face`).toHaveClass('kb-play-choice-face');
+      expect(face, `${name}'s face`).toHaveClass('kb-glass-tab');
       expect(face?.firstElementChild, `${name}'s upright words`).toHaveClass('kb-glass-upright');
     }
     expect(within(group).queryByRole('combobox')).toBeNull();
@@ -205,7 +207,7 @@ describe('Says, on a card with its own phrase', () => {
     const w = world();
     await open(w);
     const dialog = await armAndOpen(user, 'Echo', 'Play Echo on post 3', 3);
-    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     await user.type(within(dialog).getByRole('textbox', { name: 'Phrase' }), 'oh really');
     const group = await openGroup(user, dialog);
     const says = within(group).getByRole('textbox', { name: 'They say…' });
@@ -225,7 +227,7 @@ describe('Says, on a card with its own phrase', () => {
     const setCard = vi.spyOn(w.fake, 'setCard');
     await open(w);
     const dialog = await armAndOpen(user, 'Echo', 'Play Echo on post 3', 3);
-    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     await user.type(within(dialog).getByRole('textbox', { name: 'Phrase' }), 'oh really');
     await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
     await waitFor(() => expect(setCard).toHaveBeenCalledWith('echo', w.pipe, expect.any(String), { phrase: 'oh really' }));
@@ -324,13 +326,18 @@ describe('Who', () => {
     const w = world();
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
     expect(within(group).getByRole('combobox', { name: 'Character' })).toBeInTheDocument();
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
     await addWho(user, dialog, 'Bosh', /Boshi/u);
     const chips = within(group).getByRole('list', { name: 'Chosen characters' });
     expect(within(chips).getAllByRole('listitem').map((i) => i.textContent?.replace('×', '').trim())).toEqual(['Gloomba', 'Boshi']);
     expect(within(chips).getByRole('button', { name: 'Remove Boshi' })).toBeInTheDocument();
+    /* A chip is the glass's outline Tag, a list item still, and its remove button lights as any control does. */
+    const chip = within(chips).getAllByRole('listitem')[0]!;
+    expect(chip.querySelector('.kb-glass-tag[data-kb-tone="outline"]')).not.toBeNull();
+    expect(within(chip).getByRole('button', { name: 'Remove Gloomba' })).toHaveClass('kb-glass-lit');
+    expect(chip).not.toHaveClass('kb-glass-cut-panel');
     expect(group).toHaveTextContent('2 of 5');
     expect(dialog.querySelector('[data-kb-sets]')).toHaveTextContent('Springs when Gloomba or Boshi quotes this post, and lands on the quoting post.');
   });
@@ -340,7 +347,7 @@ describe('Who', () => {
     const w = world();
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Anyone but these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Anyone but these' }).closest('label')!);
     await addWho(user, dialog, 'Bosh', /Boshi/u);
     expect(dialog.querySelector('[data-kb-sets]')).toHaveTextContent('Springs when anyone but Boshi quotes this post, and lands on the quoting post.');
   });
@@ -350,7 +357,7 @@ describe('Who', () => {
     const w = world();
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
     expect(within(group).getAllByRole('listitem')).toHaveLength(1);
@@ -363,7 +370,7 @@ describe('Who', () => {
     const w = world(5);
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
     await addWho(user, dialog, 'Bosh', /Boshi/u);
     await addWho(user, dialog, 'Spri', /Spritey/u);
@@ -383,7 +390,7 @@ describe('Who', () => {
     const w = world();
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
     await addWho(user, dialog, 'Bosh', /Boshi/u);
     within(group).getByRole('button', { name: 'Remove Gloomba' }).focus();
@@ -401,9 +408,9 @@ describe('Who', () => {
     const setCard = vi.spyOn(w.fake, 'setCard');
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
-    await user.click(within(group).getByRole('radio', { name: 'Anyone' }));
+    await user.click(within(group).getByRole('radio', { name: 'Anyone' }).closest('label')!);
     expect(within(group).queryByRole('combobox')).toBeNull();
     await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
     await waitFor(() => expect(setCard).toHaveBeenCalledWith('blot', w.pipe, expect.any(String), {}));
@@ -414,7 +421,7 @@ describe('Who', () => {
     const w = world();
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
-    await user.click(within(group).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
     expect(group).toHaveTextContent('Name at least one character, or choose anyone.');
     expect(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' })).toBeDisabled();
   });
@@ -439,7 +446,7 @@ describe('the request', () => {
     const group = await openGroup(user, dialog);
     await user.type(within(group).getByRole('textbox', { name: 'They say…' }), 'nice try');
     await user.type(within(group).getByRole('textbox', { name: 'They quote…' }), 'punchline');
-    await user.click(within(group).getByRole('radio', { name: 'Anyone but these' }));
+    await user.click(within(group).getByRole('radio', { name: 'Anyone but these' }).closest('label')!);
     await addWho(user, dialog, 'Bosh', /Boshi/u);
     await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
     await waitFor(() => expect(setCard).toHaveBeenCalledWith('blot', w.pipe, expect.any(String), {}, { says: 'nice try', passage: 'punchline', who: { except: true, characters: [w.boshi] } }));
@@ -499,18 +506,6 @@ describe('the words', () => {
     expect([none, many, twice].map((w) => fieldOfRefusal(w!))).toEqual(['who', 'who', 'who']);
     expect(fieldOfRefusal(own!)).toBe('says');
     expect(fieldOfRefusal('this post already holds a card face down')).toBeNull();
-  });
-});
-
-describe('the Who trio is skewed like the glass tabs', () => {
-  const css = readFileSync('engine/ui/cards/play.css', 'utf8');
-  test('the face skews by the glass token and its words take the opposite', () => {
-    expect(css).toMatch(/\.kb-play-who-row \.kb-play-choice-face \{[^}]*transform: skewX\(var\(--kb-glass-skew\)\);/u);
-    expect(css).toMatch(/\.kb-play-who-row \.kb-glass-upright \{[^}]*transform: skewX\(calc\(var\(--kb-glass-skew\) \* -1\)\);/u);
-  });
-  test('the selected face keeps its check, and the focus ring is on the face', () => {
-    expect(css).toMatch(/\.kb-play-who-row \.kb-play-choice-opt:has\(input:checked\) \.kb-glass-upright::before \{[^}]*content: /u);
-    expect(css).toMatch(/\.kb-play-who-row \.kb-play-choice-opt:has\(input:focus-visible\) \.kb-play-choice-face \{[^}]*outline: /u);
   });
 });
 
@@ -574,7 +569,7 @@ describe('review fixes for the set form\'s group', () => {
     setCard.mockResolvedValueOnce({ ok: false, error: "that passage is not in this post's words", field: 'config' });
     await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
     await waitFor(() => expect(within(dialog).getByRole('textbox', { name: 'They quote…' })).toHaveFocus());
-    await user.click(within(dialog).getByRole('radio', { name: 'Only these' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Only these' }).closest('label')!);
     await addWho(user, dialog, 'Bosh', /Boshi/u);
     await user.click(toggle(dialog));
     setCard.mockResolvedValueOnce({ ok: false, error: 'name at most five characters', field: 'config' });

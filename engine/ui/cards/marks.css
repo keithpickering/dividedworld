@@ -226,8 +226,6 @@
   color: var(--kb-glass-text);
   font-size: var(--kb-glass-type-label-size-main);
   line-height: 1.35;
-  /* The glow is on the unclipped box; the chamfered panel inside cuts itself. */
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--kb-glass-sweet) 55%, transparent));
 }
 
 /*
@@ -253,10 +251,9 @@
 }
 
 .kb-callout .kb-callout-panel {
-  --kb-cut: var(--kb-glass-chamfer-1);
+  /* A solid glass pane (Callout.tsx): the face and the edge are the pane's, cut as the panel is. */
   /* The name's line box adds half-leading above its caps and the button has none below, so the top is the smaller number: both read as 0.8rem. */
   padding: 0.6rem 1rem 0.8rem;
-  background-color: var(--kb-glass-sweet);
 }
 
 /* :where keeps this reset at the class's own specificity, so the hint's margin below is not overridden by it. */
@@ -272,22 +269,9 @@
   margin-block: 0.25rem 0.6rem;
 }
 
+/* "Got it" is the glass's small button (Callout.tsx); its measure, face and lit state are the parts'. */
 .kb-callout-got {
-  min-width: 24px;
-  min-height: 24px;
   margin: 0;
-  padding: 0.25rem 0.9rem;
-  border: 2px solid var(--kb-glass-sweet);
-  background: var(--kb-glass-field);
-  color: var(--kb-glass-text);
-  font: inherit;
-  font-weight: 800;
-  cursor: pointer;
-}
-
-.kb-callout-got:focus-visible {
-  outline: 2px solid var(--kb-glass-text);
-  outline-offset: 2px;
 }
 
 /*
@@ -442,7 +426,3 @@
 
 /* world: glass */
 
-.kb-callout-got:hover {
-  border-color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-sweet) 25%, var(--kb-glass-field));
-}

@@ -97,11 +97,13 @@ describe('ConfigChoice', () => {
     expect(group.querySelector('legend')).toHaveTextContent('Sound');
     expect(group.querySelector('legend')).not.toHaveClass('kb-visually-hidden');
     const radios = screen.getAllByRole('radio');
-    expect(radios.map((r) => r.closest('label'))).toSatisfy((l: (Element | null)[]) => l.every((e) => e?.classList.contains('kb-play-choice-opt')));
+    /* The glass's Choice, a plain group as on main: each radio is a tab's face, the chosen one the current tab's. */
+    expect(group).toHaveClass('kb-glass-choice');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(radios.map((r) => r.nextElementSibling)).toSatisfy((l: (Element | null)[]) => l.every((e) => e?.classList.contains('kb-glass-tab')));
     expect(screen.getByRole('radio', { name: 'Cheer' })).toBeChecked();
     expect(screen.getByRole('radio', { name: 'Laugh' })).not.toBeChecked();
-    /* The checked one's span is the play form's filled half: it is the span the stylesheet's :has(input:checked) rule reaches. */
-    expect(container.querySelector('label.kb-play-choice-opt:has(input:checked) span')).toHaveTextContent('Cheer');
+    expect(container.querySelector('label:has(input:checked) .kb-glass-tab-bar')).not.toBeNull();
   });
 
   test('hideLegend hides the legend from the eye and keeps it for a reader', () => {
@@ -186,7 +188,10 @@ describe('PostWords', () => {
     expect(post.tagName).toBe('DIV');
     expect(post).toHaveTextContent(words);
     expect(post).toHaveAttribute('tabindex', '0');
-    expect(post.parentElement).toHaveClass('kb-play-post-frame', 'kb-glass-cut-panel');
+    /* The block is a solid glass pane (it stands over the field, not the air), cut as the panel is. */
+    expect(post.parentElement).toHaveClass('kb-play-post-frame', 'kb-glass-pane');
+    expect(post.parentElement).toHaveAttribute('data-kb-solid');
+    expect(post.parentElement).not.toHaveClass('kb-glass-cut-panel');
     expect(container.querySelector('[data-kb-post-words]')).toBe(post);
   });
 

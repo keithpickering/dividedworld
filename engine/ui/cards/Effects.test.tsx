@@ -516,7 +516,7 @@ describe('a rewind\'s present frames the post with the redrawer innermost', () =
     const store = createPlays();
     hydrate(store, [play('typist', 1), play('two', 2), rewinding], {}, [], {}, {}, [], [], [rewind]);
     const body = (v: Act) => <span data-kb-words>{String(v.currentPayload.body)}</span>;
-    const view = render(<KayfaProvider value={kayfa}><PlayerProvider api={api}><PlayProvider><LensProvider><Show /><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} bodyOf={body}>{body(words)}</PostEffects></LensProvider></PlayProvider></PlayerProvider></KayfaProvider>);
+    const view = render(<RouterProvider><KayfaProvider value={kayfa}><PlayerProvider api={api}><PlayProvider><LensProvider><Show /><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'} bodyOf={body}>{body(words)}</PostEffects></LensProvider></PlayProvider></PlayerProvider></KayfaProvider></RouterProvider>);
     return view.container;
   };
   test('the words sit inside the typist, then the other card, then the present\'s frame', async () => {

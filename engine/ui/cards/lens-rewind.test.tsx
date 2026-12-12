@@ -180,12 +180,15 @@ describe('the point picker of a rewind card', () => {
     const w = await fresh(true);
     const dialog = await form(w);
     const group = within(dialog).getByRole('radiogroup', { name: 'Rewind to' });
+    /* The glass's Choice, kept a radiogroup as on main, the points one to a row. */
+    expect(group).toHaveClass('kb-glass-choice');
+    expect(group).toHaveAttribute('data-kb-direction', 'down');
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((r) => (r as HTMLInputElement).labels![0]!.textContent)).toEqual([expect.stringMatching(/^As first posted, /u), expect.stringMatching(/^Edit of /u)]);
     expect(group).toHaveTextContent('The first words.');
     const play = within(dialog).getByRole('button', { name: /^Play as / });
     expect(play).toBeDisabled();
-    await userEvent.click(radios[0]!);
+    await userEvent.click(radios[0]!.closest('label')!);
     await waitFor(() => expect(play).toBeEnabled());
     const spy = vi.spyOn(w.fake, 'playCard');
     await userEvent.click(play);
@@ -229,7 +232,7 @@ describe('the point picker of a rewind card', () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
     const [one, two] = within(dialog).getAllByRole('radio') as HTMLInputElement[];
     one!.focus();
-    await userEvent.click(one!);
+    await userEvent.click(one!.closest('label')!);
     await userEvent.keyboard('{ArrowDown}');
     expect(two).toBeChecked();
     expect(one).not.toBeChecked();
@@ -343,7 +346,7 @@ describe('RewindPoints on its own', () => {
     const { store } = await host(w, held);
     const { read } = held;
     const radio = await screen.findByRole('radio');
-    await userEvent.click(radio);
+    await userEvent.click(radio.closest('label')!);
     expect(document.querySelector('[data-config]')!.textContent).toBe(JSON.stringify({ to: w.opener }));
     const late = read.plays.find((a) => a.payload.card === 'late')!;
     act(() => { store.setEnded([late.id]); });

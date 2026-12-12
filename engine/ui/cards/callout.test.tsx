@@ -188,9 +188,17 @@ describe('the first-time callout', () => {
     expect(meet).not.toHaveBeenCalled();
   });
 
-  test('"Got it" is at least 24px square in the sheet', () => {
-    const css = readFileSync('engine/ui/cards/marks.css', 'utf8');
-    expect(css).toMatch(/\.kb-callout-got \{[^}]*min-width: 24px;[^}]*min-height: 24px;/u);
+  test('the bubble is a solid glass pane and "Got it" the glass\'s button, whose measure holds its 24px floor', async () => {
+    const w = world();
+    w.play('k1', w.second);
+    open(w, hinted);
+    const got = await screen.findByRole('button', { name: 'Got it' });
+    const panel = document.querySelector('.kb-callout .kb-callout-panel');
+    expect(panel).toHaveClass('kb-glass-pane');
+    expect(panel).toHaveAttribute('data-kb-solid');
+    expect(panel).not.toHaveClass('kb-glass-cut-panel');
+    expect(got).toHaveClass('kb-glass-button', 'kb-callout-got');
+    expect(got).toHaveAttribute('data-kb-size', 's');
   });
 
   test('while a takeover holds the post, the held mark carries the callout', async () => {

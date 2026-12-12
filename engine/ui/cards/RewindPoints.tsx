@@ -7,6 +7,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { rewindPoints, type RewindPoint } from '../../rules/rewind.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { useKayfa } from '../context.tsx';
+import { Choice } from '../glass/Choice.tsx';
 import type { Act, Id } from '../data/api.ts';
 import { REWIND_LEGEND, REWIND_NOTHING, pointWords } from './lens-words.ts';
 import { playOver, shownPlays, usePlays, type Plays } from './plays.ts';
@@ -20,7 +21,7 @@ const preview = (version: Act | undefined): string => {
   return typeof body === 'string' ? Array.from(body.replace(/\s+/gu, ' ').trim()).slice(0, PREVIEW_MOST).join('') : '';
 };
 
-export function RewindPoints({ post, plays, config, onChange, id }: {
+export function RewindPoints({ post, plays, config, onChange }: {
   readonly post: Act; readonly plays: Plays; readonly id: string;
   readonly config: Readonly<Record<string, unknown>> | undefined;
   readonly onChange: (config: Readonly<Record<string, unknown>>) => void;
@@ -55,17 +56,9 @@ export function RewindPoints({ post, plays, config, onChange, id }: {
   if (points.length === 0) return <p className="kb-play-fine" role="status">{REWIND_NOTHING}</p>;
   const byId = new Map<Id, Act>(versions.map((v) => [v.id, v]));
   return (
-    <fieldset role="radiogroup" className="kb-play-choice kb-play-points">
-      <legend className="kb-play-label">{REWIND_LEGEND}</legend>
-      <div className="kb-play-points-list">
-        {points.map((p) => (
-          <div key={p.version} className="kb-play-point">
-            <input type="radio" id={`${id}-point-${p.version}`} name={`${id}-point`} checked={chosen === p.version} onChange={() => onChange({ to: p.version })} {...(preview(byId.get(p.version)) !== '' ? { 'aria-describedby': `${id}-point-${p.version}-words` } : {})} />
-            <label htmlFor={`${id}-point-${p.version}`} className="kb-play-point-name">{pointWords(p.first, dayAndTime(p.at))}</label>
-            {preview(byId.get(p.version)) !== '' && <span id={`${id}-point-${p.version}-words`} className="kb-play-fine kb-play-point-words">{preview(byId.get(p.version))}</span>}
-          </div>
-        ))}
-      </div>
-    </fieldset>
+    <Choice
+      label={REWIND_LEGEND} direction="down" value={chosen} onChange={(to) => onChange({ to })}
+      options={points.map((p) => ({ value: p.version, label: pointWords(p.first, dayAndTime(p.at)), ...(preview(byId.get(p.version)) !== '' ? { hint: preview(byId.get(p.version)) } : {}) }))}
+    />
   );
 }

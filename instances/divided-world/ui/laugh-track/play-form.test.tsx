@@ -53,9 +53,9 @@ describe('Laugh Track\'s face-down note, on one\'s own post', () => {
     const group = within(dialog).getByRole('group', { name: 'How to play it' });
     expect(within(group).getByRole('radio', { name: 'Play it now' })).toBeChecked();
     expect(within(dialog).queryByText(NOTE)).toBeNull();
-    await user.click(within(group).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(group).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     expect(within(dialog).getByText(NOTE)).toBeInTheDocument();
-    await user.click(within(group).getByRole('radio', { name: 'Play it now' }));
+    await user.click(within(group).getByRole('radio', { name: 'Play it now' }).closest('label')!);
     expect(within(dialog).queryByText(NOTE)).toBeNull();
   });
 });
