@@ -5,8 +5,15 @@
  * The second story (Depth) follows the owner's choice of B and C: the secondary is drawn with depth (a 1px ring that runs from a highlight
  * at the top to a violet foot, over a translucent fill) and the primary is flat, so each of B and C is shown three ways: the primary given
  * the secondary's depth in cyan, the secondary made flat like the primary, and both meeting in the middle.
+ *
+ * The Hud stories put the four the owner kept (B1, C1, B3, C3), and the current face, on the front door's HUD (Sign in beside Register).
+ * The variant's name is written on the root element, so the styles reach the HUD wherever the frame draws it.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { useLayoutEffect } from 'react';
+import { Frame } from '../frame/Frame.tsx';
+import { LoadedIndex } from '../loaded.tsx';
+import type { World } from '../story.tsx';
 import { playerWorld } from '../story.tsx';
 import { ButtonRow, GlassButton } from './Button.tsx';
 import { Page } from './Page.tsx';
@@ -139,6 +146,17 @@ function Depth() {
   );
 }
 
+/** No one signed in: the front door, as its own stories draw it. */
+const visitor: World = () => {};
+
+function HudMock({ id }: { readonly id: string }) {
+  useLayoutEffect(() => {
+    document.documentElement.dataset['mock'] = id;
+    return () => { delete document.documentElement.dataset['mock']; };
+  }, [id]);
+  return <><style>{DEPTH.map((v) => v.css).join('\n')}</style><Frame><LoadedIndex /></Frame></>;
+}
+
 const meta: Meta<typeof PrimaryMock> = {
   title: 'Boards/Primary button mock',
   component: PrimaryMock,
@@ -149,3 +167,10 @@ export default meta;
 export const Main: StoryObj<typeof PrimaryMock> = {};
 /** Round two: B and C with the secondary's depth, without it, and met in the middle. */
 export const DepthRound: StoryObj<typeof PrimaryMock> = { name: 'Depth', render: () => <Depth /> };
+
+const door = (id: string, name: string): StoryObj<typeof PrimaryMock> => ({ name, parameters: { world: visitor, path: '/' }, render: () => <HudMock id={id} /> });
+export const HudCurrent = door('current', 'HUD: current');
+export const HudB1 = door('b-up', 'HUD: B1 React, raised');
+export const HudC1 = door('c-up', 'HUD: C1 Deep, raised');
+export const HudB3 = door('b-mid', 'HUD: B3 React, in the middle');
+export const HudC3 = door('c-mid', 'HUD: C3 Deep, in the middle');
