@@ -9,8 +9,7 @@
  *   - `Pinned`: a thread card that pins, on the board's list: the thread above page 1's rows, with its mark.
  * Each has its `Phone` twin at 390 by 844; open the others at 1440 by 1120.
  *
- * The story names its cards by key (the constants below), so a new card cannot change it: the character card is one key (another for the
- * first-time scene, whose card has a hint) and the thread card one key (another for `Pinned`, which pins); the board card is the engine's own,
+ * The story names its cards by key (the constants below), so a new card cannot change it: the character card is one key and the thread card one key (another for `Pinned`, which pins); the board card is the engine's own,
  * since no instance ships one yet (Minus World waits for its own screen design).
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -29,7 +28,7 @@ import { LoadedBoard, LoadedThread } from '../loaded.tsx';
 import { cardOf } from '../story.tsx';
 import { storyWork, useStoryMove } from '../story-moves.ts';
 
-type Scene = 'character' | 'first' | 'still' | 'armed' | 'thread' | 'banner' | 'pinned';
+type Scene = 'character' | 'still' | 'armed' | 'thread' | 'banner' | 'pinned';
 
 /** The engine's own board card, for the banner: legendary, a day, drawn as a plain mark in the glass's neon. */
 const RUMBLE: CardRules = {
@@ -42,15 +41,13 @@ const DAY = 86_400_000;
 
 /** The character card cast on #41's author, and the one armed (also the one the character scenes cast). */
 const CHARACTER = 'class-clown';
-/** The character card the first-time scene casts: one with a hint, so its callout hangs from the postbit's mark. */
-const CHARACTER_FIRST = 'happy-heart';
 /** The thread card cast on the thread, for the thread scene. */
 const THREAD = 'feelin-glam';
 /** The thread card that pins, for the pinned scene. */
 const THREAD_PINNED = 'main-event';
 
 /** The card each scene draws, by key; the banner scene draws the story's own Rumble and names none. */
-const KEY_OF: Record<Scene, string | null> = { character: CHARACTER, still: CHARACTER, first: CHARACTER_FIRST, armed: CHARACTER, thread: THREAD, pinned: THREAD_PINNED, banner: null };
+const KEY_OF: Record<Scene, string | null> = { character: CHARACTER, still: CHARACTER, armed: CHARACTER, thread: THREAD, pinned: THREAD_PINNED, banner: null };
 
 /** Lay the scene on the fixture's thread, then say which board it is on, for a scene drawn on the board. */
 function useSeeded(thread: string | null, scene: Scene): { readonly ready: boolean; readonly board: string | null } {
@@ -64,8 +61,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      /* The first-time scene leaves every card unmet, so the character card's callout hangs from the postbit's mark. */
-      if (scene !== 'first') for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const acts = await api.acts(thread, 41, 42);
       const target = acts.find((a) => a.seq === 41);
       const caster = acts.find((a) => a.seq === 42)?.character;
@@ -73,7 +69,7 @@ function useSeeded(thread: string | null, scene: Scene): { readonly ready: boole
       const summary = await api.thread(thread);
       const slug = (await api.boards()).find((b) => b.id === summary?.board)?.slug ?? null;
       const ends = Date.now() + 5 * DAY;
-      if (cardKey !== null && (scene === 'character' || scene === 'still' || scene === 'first')) fake.seed.reach(caster, 'character', target.character, cardKey, { post: target.id, ends, message: 'Shine on.' });
+      if (cardKey !== null && (scene === 'character' || scene === 'still')) fake.seed.reach(caster, 'character', target.character, cardKey, { post: target.id, ends, message: 'Shine on.' });
       if (cardKey !== null && (scene === 'thread' || scene === 'pinned')) fake.seed.reach(caster, 'thread', thread, cardKey, { ends: Date.now() + 20 * 3_600_000, message: 'Everyone, look.' });
       if (scene === 'banner' && summary) fake.seed.reach(caster, 'board', summary.board, RUMBLE.key, { ends: Date.now() + 20 * 3_600_000 });
       if (cardKey !== null && scene === 'armed') {
@@ -169,9 +165,6 @@ export const Thread: Story = { args: { scene: 'thread' } };
 export const Banner: Story = { args: { scene: 'banner' } };
 /** A thread card that pins: the thread above page 1 of its board, with its mark. */
 export const Pinned: Story = { args: { scene: 'pinned' } };
-/** The same with nothing met: the character card's first-time callout hangs from its postbit's mark. */
-export const CharacterFirstTime: Story = { args: { scene: 'first' } };
-export const CharacterFirstTimePhone: Story = { args: { scene: 'first' }, ...phone };
 export const CharacterPhone: Story = { args: { scene: 'character' }, ...phone };
 export const CharacterStillPhone: Story = { args: { scene: 'still' }, ...phone };
 export const ArmedCharacterPhone: Story = { args: { scene: 'armed' }, ...phone };

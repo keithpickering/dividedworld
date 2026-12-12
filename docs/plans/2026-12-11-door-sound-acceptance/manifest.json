@@ -1,0 +1,43 @@
+{
+  "plan": "docs/plans/2026-12-11-door-sound-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/audio/sound.ts",
+      "engine/ui/audio/mixer.ts"
+    ],
+    "2": [
+      "engine/ui/front-door/FrontDoor.tsx",
+      "engine/ui/audio/useGameSound.ts",
+      "engine/ui/audio/sound.ts",
+      "engine/ui/test-world.tsx",
+      "engine/ui/cards/types.ts",
+      "engine/ui/audio/mixer.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/audio/sound.door-sound.acceptance.test.tsx",
+      "target": "engine/ui/audio/sound.door-sound.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/front-door/FrontDoor.door-sound.acceptance.test.tsx",
+      "target": "engine/ui/front-door/FrontDoor.door-sound.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/audio/sound.ts.stub.patch",
+      "target": "engine/ui/audio/sound.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/audio/useGameSound.ts.stub.patch",
+      "target": "engine/ui/audio/useGameSound.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    }
+  ]
+}

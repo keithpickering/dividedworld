@@ -164,8 +164,8 @@ export async function openStage({ skin = 'default', as = null, view = null, css,
       },
       /** Scrolls the page so the post's body starts \`y\` px down the view: every round of a gag is framed alike. */
       place(y) { document.querySelector(post).scrollIntoView({ block: 'center' }); scrollBy(0, body().y - y); return body(); },
-      /** The card's first-time tip, answered: the film's player has met this card. */
-      met() { [...document.querySelectorAll('.kb-callout button')].find((b) => b.textContent.trim() === 'Got it')?.click(); },
+      /** The card's cue, closed: the film's player has been shown this card. */
+      met() { document.querySelector('.kb-cue button[aria-label="Close tip"]')?.click(); },
 
       ...parts,
     };

@@ -17,6 +17,7 @@ import { normalizePronouns, pronounProblems, type PronounSet } from './pronouns.
 import { emojiOfKey } from './emoji.ts';
 import { pollDraftProblems, type PollSettings } from './polls.ts';
 import { NAME_MAX_LENGTH } from './name-limit.ts';
+import { offerProblem, pickShapeProblem, type GiveLine, type Named, type WantLine } from './trades.ts';
 import { OLD_VOICE_OFF, REACHES, casterMessage, listed, reachesOf, withheld, type Play, type Reach, type SetConditions } from './cards.ts';
 
 /**
@@ -98,6 +99,61 @@ const text = (r: Fields, field: string, most: number, { mayBeEmpty = false } = {
   if (!mayBeEmpty && BLANK.test(v)) throw new Refused(field, 'is empty');
   if (length(v) > most) throw new Refused(field, `is longer than ${most} characters`);
   return v;
+};
+
+/** One thing a trade line names: a key that is text, or a pack's id. */
+const tradeObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+
+/**
+ * An offer's two sides as the Trading Post's rules read them (engine/rules/trades.ts's offerProblem, in its words, with the instance's names for cards and gear). The lines are first
+ * judged as lines (a list of objects of a kind the rules have a case for), since offerProblem is typed over lines; a pack given is one of the caller's, named by its id. A line's count is
+ * passed on as it was sent, so a missing or fractional one is offerProblem's "Each count is a whole number, 1 or more."
+ */
+const offerSides = (r: Fields, instance: Instance): { give: GiveLine[]; want: WantLine[] } => {
+  const bad = (field: string, why: string): never => { throw new Refused(field, why); };
+  const list = (field: 'give' | 'want'): unknown[] => (Array.isArray(r[field]) ? (r[field] as unknown[]) : bad('offer', field === 'give' ? 'give is a list of lines' : 'want is a list of lines'));
+  const give = list('give').map((l): GiveLine => {
+    if (!tradeObject(l)) return bad('offer', 'a line to give is a card, a gear or a sealed pack');
+    if (l.item === 'pack') return typeof l.pack === 'string' && UUID.test(l.pack) ? { item: 'pack', pack: l.pack } : bad('offer', 'a pack to give is named by its id');
+    if (l.item === 'card' && typeof l.card === 'string') return { item: 'card', card: l.card, n: l.n as number };
+    if (l.item === 'gear' && typeof l.gear === 'string') return { item: 'gear', gear: l.gear, n: l.n as number };
+    return bad('offer', 'a line to give is a card, a gear or a sealed pack');
+  });
+  const column = (g: Record<string, unknown>, k: string): Record<string, string> => (g[k] === undefined ? {} : typeof g[k] === 'string' ? { [k]: g[k] as string } : bad('offer', `a group's ${k} is a word`));
+  const want = list('want').map((l): WantLine => {
+    if (!tradeObject(l) || ('exact' in l) === ('group' in l)) return bad('offer', 'a line to ask for is one exact thing or one group');
+    const n = l.n as number;
+    const e = tradeObject(l.exact) ? l.exact : tradeObject(l.group) ? l.group : bad('offer', 'a line to ask for names a kind of thing');
+    if ('exact' in l) {
+      if (e.item === 'card' && typeof e.card === 'string') return { exact: { item: 'card', card: e.card }, n };
+      if (e.item === 'gear' && typeof e.gear === 'string') return { exact: { item: 'gear', gear: e.gear }, n };
+      if (e.item === 'pack' && typeof e.kind === 'string') return { exact: { item: 'pack', kind: e.kind }, n };
+      return bad('offer', 'a line to ask for names a card, a gear or a kind of pack');
+    }
+    // The columns pass as sent: offerProblem names the one that is no value of its kind.
+    if (e.item === 'card' || e.item === 'gear' || e.item === 'pack') return { group: { item: e.item, ...column(e, 'alignment'), ...column(e, 'play'), ...column(e, 'rarity'), ...column(e, 'kind') } as never, n };
+    return bad('offer', 'a group is of cards, gear or packs');
+  });
+  const named = (it: Named): string => (it.item === 'card' ? instance.cards.find((c) => c.key === it.card)?.name : it.item === 'gear' ? instance.gear.find((g) => g.key === it.gear)?.name : undefined)
+    ?? (it.item === 'card' ? it.card : it.item === 'gear' ? it.gear : 'pack' in it ? it.pack : it.kind);
+  const catalog = { cards: instance.cards.map((c) => c.key), gear: instance.gear.map((g) => g.key), packKinds: instance.packs.map((p) => p.key), name: named };
+  const why = offerProblem(give, want, instance.settings.trading, catalog);
+  if (why !== null) bad('offer', why);
+  return { give, want };
+};
+
+/** The picks that fill an offer's lines, by line: the shape only (which lines the offer has and what the caller holds are the database's to say, in picksProblem's words). */
+const offerPicks = (r: Fields): unknown[][] => {
+  const bad = (why: string): never => { throw new Refused('picks', why); };
+  if (!Array.isArray(r.picks) || r.picks.length === 0 || !r.picks.every(Array.isArray)) return bad('is a list of picks for each line');
+  for (const line of r.picks as unknown[][]) for (const p of line) {
+    if (!tradeObject(p) || (p.item !== 'card' && p.item !== 'gear' && p.item !== 'pack')) return bad('a pick is a card, a gear or a sealed pack');
+    const shape = pickShapeProblem(p);
+    if (shape !== null) return bad(shape);
+    if (p.item === 'pack') { if (typeof p.pack !== 'string' || !UUID.test(p.pack)) return bad('a pack is picked by its id'); }
+    else if (typeof p[p.item] !== 'string') return bad(`a pick of a ${p.item} names its key`);
+  }
+  return r.picks as unknown[][];
 };
 
 const card = (r: Fields, instance: Instance): string => {
@@ -333,6 +389,11 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
   buyPack: (r) => ({ rpc: 'buy_pack', args: { slot: id(r, 'slot'), price: shownPrice(r) }, asService: true }),
   // A gift to a drive (supabase/migrations/0153_drives.sql, donate): the service's call for the account, as a purchase is. The drive's open time, the amounts it offers, the split and the wallet are the database's to say.
   donate: (r) => ({ rpc: 'donate', args: { through: id(r, 'character'), drive: id(r, 'drive'), amount: giftAmount(r) }, asService: true }),
+  // The Trading Post (docs/plans/2026-11-21-trading-post-plan.md, Task 6; supabase/migrations/0484_trade_moves.sql): the service's call for the account, as a purchase is. The shapes are judged here in the rules' words
+  // (engine/rules/trades.ts); what the caller holds, whose offer it is and whether it is open are the database's to say. `who` is the session's account, which the act edge function adds, never a field of the request.
+  postOffer: (r, instance) => ({ rpc: 'post_offer', args: offerSides(r, instance), asService: true }),
+  takeOffer: (r) => ({ rpc: 'take_offer', args: { offer: id(r, 'offer'), picks: offerPicks(r) }, asService: true }),
+  withdrawOffer: (r) => ({ rpc: 'withdraw_offer', args: { offer: id(r, 'offer') }, asService: true }),
   playCard: (r, instance) => ({
     rpc: 'play_card',
     // The message is the card's rules' to read (decidePlay), with the target they price.

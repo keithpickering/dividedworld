@@ -47,7 +47,9 @@ declare
   callable text[] := array['react(uuid,uuid,text)', 'start_thread(text,uuid,text,text,uuid[],jsonb)', 'post(uuid,uuid,text,uuid,uuid[],jsonb)',
                            'edit_post(uuid,uuid,text,jsonb,jsonb)',
                            -- A ballot and a poll's two closes (0395): the player's doors, which verify the caller plays the character; an admin's close checks the caller inside. The poll's draft is written inside post, start_thread and edit_post.
-                           'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)',
+                           'cast_ballot(uuid,uuid,integer[])', 'close_poll(uuid,uuid)', 'close_poll_as_admin(uuid)', 'close_offer_as_admin(uuid)',
+                           -- The Trading Post's reads (0485): the open, mine and Recently traded pages, definers that name no account, taker or pack id, and the caller's own trade lines for the log, which log_page reads.
+                           'trading_page(text,jsonb,boolean,jsonb)', 'trading_page_rows(text,jsonb,boolean,jsonb)', 'trades_recent(jsonb)', 'my_trade_log_rows(timestampwithtimezone,integer)',
                            -- A public poll's ballots, every one and 50 at a time (0396): an invoker over acts_public, the same for every caller; a secret poll is refused whatever the caller.
                            'poll_ballots(uuid,timestampwithtimezone,uuid)',
                            -- The two readers behind it and behind thread_page's voters (0396): definers that read the ids of a public poll's ballots newest first (nothing for a secret poll), which the invokers then read through acts_public by id.
@@ -57,7 +59,7 @@ declare
                            -- Whether a live author veil covers an Act, and whether a veil play is a live author veil (0434): acts_public's checks, read by key, which its reader runs; what acts_public already shows every reader (the stand-in or the author).
                            'author_veil_covers(uuid)', 'author_veil_live(uuid)',
                            -- The stand-in's own Acts from the live veils (0434), which profile_page and record_page read for the stand-in: ids acts_public shows under the stand-in to every reader.
-                           'stand_in_acts(uuid,text[],integer,integer)', 'spin(uuid,uuid,text,text,uuid[],uuid,text)', 'whoami()', 'card_target(uuid)', 'card_of_play(uuid)', 'play_landed_at(uuid)', 'withdraw_turn(uuid)', 'create_invite()', 'reissue_invite(bigint)', 'open_account(text,integer)', 'create_character(text,text,jsonb)', 'next_settlement_at(timestampwithtimezone)', 'release_effect(uuid)', 'origin_moment(uuid)', 'mark_read(uuid,integer,uuid)', 'set_preferences(text,text,text,text,text,integer,text,text,text,integer,text,integer,text,text[],boolean,text,text,boolean)', 'meet_card(text)', 'see_welcome()', 'see_tip(text)', 'skip_tips()', 'restore_tips()', 'resume_tips()', 'replay_tour()', 'my_account_opened()', 'see_alerts(timestampwithtimezone)', 'see_settlement(timestampwithtimezone)', 'follow_thread(uuid,boolean)', 'following_thread(uuid)', 'my_alerts(timestampwithtimezone,integer)', 'my_alerts_unread()', 'my_settlement_moved(bigint)', 'set_profile(uuid,text,text,text,jsonb)', 'is_admin()', 'retire_character(uuid)', 'restore_character(uuid)', 'span_interval(jsonb)',
+                           'stand_in_acts(uuid,text[],integer,integer)', 'spin(uuid,uuid,text,text,uuid[],uuid,text)', 'whoami()', 'card_target(uuid)', 'card_of_play(uuid)', 'play_landed_at(uuid)', 'withdraw_turn(uuid)', 'create_invite()', 'reissue_invite(bigint)', 'open_account(text,integer)', 'create_character(text,text,jsonb)', 'next_settlement_at(timestampwithtimezone)', 'release_effect(uuid)', 'origin_moment(uuid)', 'mark_read(uuid,integer,uuid)', 'set_preferences(text,text,text,text,text,integer,text,text,text,integer,text,integer,text,text[],boolean,text,text,boolean)', 'close_cue(text)', 'follow_cue(text)', 'see_welcome()', 'see_tip(text)', 'skip_tips()', 'restore_tips()', 'resume_tips()', 'replay_tour()', 'my_account_opened()', 'see_alerts(timestampwithtimezone)', 'see_settlement(timestampwithtimezone)', 'follow_thread(uuid,boolean)', 'following_thread(uuid)', 'my_alerts(timestampwithtimezone,integer)', 'my_alerts_unread()', 'my_settlement_moved(bigint)', 'set_profile(uuid,text,text,text,jsonb)', 'is_admin()', 'retire_character(uuid)', 'restore_character(uuid)', 'span_interval(jsonb)',
                            'open_pack(uuid)', 'unmask(uuid,uuid,text)', 'turn(uuid,text,text,boolean,boolean,uuid)', 'announce_turn(uuid,uuid,boolean,boolean)', 'standing_place(uuid)', 'standings_page(integer,integer)', 'standings_season()', 'admin_queue()', 'admin_machine()', 'set_slot(uuid,text,integer)', 'move_slot(uuid,text)', 'save_machine(jsonb)', 'hold_move(bigint)', 'replace_queued_description(bigint,text)', 'describe_board(uuid,text)', 'reverse_move(uuid)', 'reverse_card(uuid)', 'card_ended(uuid)', 'post_tails(uuid[])', 'replace_successor(bigint,text)', 'set_office(text,text)', 'boss_roster_names()', 'dismiss_handover_todo(bigint)', 'unpin_staff_thread(uuid)', 'admin_staff_pins()', 'move_progress(uuid)',
                            'here(text,uuid,uuid)', 'set_presence_hidden(uuid,boolean)',
                            -- The box here() ends with (0093), readable without marking a mask.
@@ -297,6 +299,25 @@ begin
     where c.relname in ('roster_entries', 'roster_seen', 'roster_pending') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
   loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
   if bad <> '' then raise exception 'the roster can be changed or read:%', bad; end if;
+
+  -- The Trading Post's tables (0483) are insert-only and no client's: guards firing always (an update-delete guard and a truncate guard each), row level security with no policy, and no grant to an API role.
+  for r in select t.tgname from pg_trigger t where t.tgrelid in ('public.trade_offers'::regclass, 'public.trade_lines'::regclass, 'public.trade_ends'::regclass, 'public.trade_picks'::regclass, 'public.pack_moves'::regclass)
+                                                  and not t.tgisinternal and t.tgenabled <> 'A'
+  loop bad := bad || format(E'\n  trigger %s does not fire always', r.tgname); end loop;
+  if (select count(*) from pg_trigger t where t.tgrelid in ('public.trade_offers'::regclass, 'public.trade_lines'::regclass, 'public.trade_ends'::regclass, 'public.trade_picks'::regclass, 'public.pack_moves'::regclass)
+                                              and t.tgname ~ '_no_(update|truncate)$') is distinct from 10 then
+    bad := bad || E'\n  a guard of the trading tables is missing';
+  end if;
+  for r in select c.relname, a.rolname from pg_class c cross join (values ('anon'), ('authenticated'), ('service_role')) a(rolname)
+    where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open') and c.relnamespace = 'public'::regnamespace and has_table_privilege(a.rolname, c.oid, 'select, insert, update, delete')
+  loop bad := bad || format(E'\n  %s can reach %s', r.rolname, r.relname); end loop;
+  for r in select c.relname from pg_class c where c.relname in ('trade_offers', 'trade_lines', 'trade_ends', 'trade_picks', 'pack_moves', 'trade_open') and c.relnamespace = 'public'::regnamespace
+                                                  and (not c.relrowsecurity or exists (select 1 from pg_policy p where p.polrelid = c.oid))
+  loop bad := bad || format(E'\n  %s has no row level security or has a policy', r.relname); end loop;
+  if has_function_privilege('authenticated', 'public.pack_holder(uuid)', 'execute') or has_function_privilege('anon', 'public.pack_holder(uuid)', 'execute') or has_function_privilege('service_role', 'public.pack_holder(uuid)', 'execute') then
+    bad := bad || E'\n  an API role can execute pack_holder';
+  end if;
+  if bad <> '' then raise exception 'the trading tables can be changed or read:%', bad; end if;
 end $$;
 
 -- The kept rows of a post's plays (0408) are no API role's, and the check that holds them to the Acts is the service role's alone: not in `callable`, since no client calls it.

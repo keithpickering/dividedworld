@@ -54,8 +54,12 @@ import { readPack } from './acceptance.mjs';
  */
 export const ACCEPTANCE_FROM = '2026-12-11';
 
-/** The only repository modules an acceptance test may use beside its boundary. */
-export const HELPERS = ['web/test-setup.ts', 'supabase/tests/setup/fixtures.sql'];
+/**
+ * The only repository modules an acceptance test may use beside its boundary. engine/ui/test-world.tsx is the engine's
+ * own instance for tests: an acceptance test under engine/ takes it in place of an instance, which the engine may not
+ * import (check-engine-boundary; the owner's answer on #1584).
+ */
+export const HELPERS = ['web/test-setup.ts', 'supabase/tests/setup/fixtures.sql', 'engine/ui/test-world.tsx'];
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const norm = (p) => p.split(path.sep).join('/');
@@ -137,16 +141,14 @@ function effectiveText(root, packDir, entry, amendmentFiles) {
   return fs.readFileSync(path.resolve(packDir, entry.source), 'utf8');
 }
 
-function checkPack(root, packDir, problems) {
+/**
+ * Pair a pack's amendments with its tests: `amendments/<NN>-<test's base name>` and its README line
+ * `<NN> <target> (Task <n>): <reason>`. Returns { byTarget, problems }: byTarget maps a test target to its amendments
+ * [{ nn, file }], oldest first, so the last is the newest. The red check lays that newest text (tools/check-acceptance-red.mjs).
+ */
+export function amendmentsOf(packDir, tests, root = ROOT) {
+  const problems = [];
   const rel = (p) => norm(path.relative(root, p));
-  let manifest;
-  try {
-    manifest = readPack(packDir, root);
-  } catch (e) {
-    problems.push(e.message.split(norm(root) + '/').join(''));
-    return null;
-  }
-  const tests = manifest.files.filter((e) => e.kind === 'test');
   const amDir = path.join(packDir, 'amendments');
   const readme = path.join(amDir, 'README.md');
   const lines = fs.existsSync(readme)
@@ -182,6 +184,22 @@ function checkPack(root, packDir, problems) {
     }
   }
   for (const list of byTarget.values()) list.sort((a, b) => a.nn - b.nn);
+
+  return { byTarget, problems };
+}
+
+function checkPack(root, packDir, problems) {
+  const rel = (p) => norm(path.relative(root, p));
+  let manifest;
+  try {
+    manifest = readPack(packDir, root);
+  } catch (e) {
+    problems.push(e.message.split(norm(root) + '/').join(''));
+    return null;
+  }
+  const tests = manifest.files.filter((e) => e.kind === 'test');
+  const { byTarget, problems: amendmentProblems } = amendmentsOf(packDir, tests, root);
+  problems.push(...amendmentProblems);
 
   for (const e of tests) {
     const ams = byTarget.get(e.target) || [];

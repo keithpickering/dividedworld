@@ -16,7 +16,7 @@
  *
  * `as="toggles"` is a group of buttons, each with `aria-pressed` (the current one `true`), drawn as every current tab is: the neon text color and a bar. Each is
  * a tab stop and no key is the row's, so the keys are the browser's: it is what a filter of characters is. Its items are buttons, whatever `to` they carry.
- * With `list` the buttons are a list's items (a `ul` of `li` inside the group, which keeps its name): a group whose items a reader counts and moves through as a list, as the wardrobe's Worn now is (the owner's answer on #1554, 2026-12-11).
+ * With `list` the buttons are a list's items (a `ul` of `li` inside the group, which keeps its name): a group whose items a reader counts and moves through as a list, as the wardrobe's Worn now is (the owner's answer on #1554, 2026-12-11). A nav takes it too, its links a list's items, as Settings' rail is (the owner's answer on #1594, 2026-12-11); a tab list does not.
  *
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
@@ -43,14 +43,14 @@ export interface TabsProps {
   readonly as: 'tablist' | 'nav' | 'toggles';
   /** The row's accessible name. */
   readonly label: string;
-  /** `across` (default) is a row with its bar on each tab's lower edge; `down` is a column with the bar on the left edge. */
+  /** `across` (default) is a row with its bar on each tab's lower edge; `down` is a column with the bar on the left edge. A `down` row that a stylesheet lays across on the phone (Settings' sections) scrolls, fades and keeps its current tab in view as a row across does: the row's computed flex direction says it is one. */
   readonly direction?: 'across' | 'down';
   readonly items: readonly TabItem[];
   /** The id of the current item, or null where none is. */
   readonly current: string | null;
   /** A tab was pressed, or a key chose it (a tab list's keys). */
   readonly onSelect?: (id: string) => void;
-  /** `as="toggles"` only: the buttons are the items of a list (`ul` and `li`) inside the group. */
+  /** `as="toggles"` or `as="nav"`: the buttons or links are the items of a list (`ul` and `li`) inside the group or the nav. A tab list has none. */
   readonly list?: boolean;
   /** A nav's current link says it is `page` (default) or a `location`, a section of the page. */
   readonly mark?: 'page' | 'location';
@@ -156,9 +156,11 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
    * it never lies under the fade. A row that already holds it clear is left where it is.
    */
   const wasMore = useRef(false);
+  /* A row is laid sideways where it says `across` or where the stylesheet has laid it across (Settings' sections: a column on the desk, a row on the phone); the row's own computed direction says which, so no second prop says it twice. A row the sheet lays reversed is not one (its scroll runs from zero down, which the placing below does not reach); a row whose prop says `across` is taken at its word. */
+  const sideways = useCallback((el: HTMLElement) => direction === 'across' || getComputedStyle(el).flexDirection === 'row', [direction]);
   const place = useCallback((behavior: ScrollBehavior) => {
     const el = row.current;
-    if (!el || direction !== 'across') return;
+    if (!el || !sideways(el)) return;
     const more = el.scrollWidth > el.clientWidth + 1;
     if (!more) return;
     const tab = [...el.querySelectorAll<HTMLElement>('[data-kb-tab]')].find((t) => t.getAttribute('aria-selected') === 'true' || t.getAttribute('aria-pressed') === 'true' || t.getAttribute('aria-current') === mark);
@@ -173,7 +175,7 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     const rtl = getComputedStyle(el).direction === 'rtl';
     const left = Math.min(rtl ? 0 : reach, Math.max(rtl ? -reach : 0, el.scrollLeft + delta));
     if (left !== el.scrollLeft) el.scrollTo({ left, behavior });
-  }, [direction, mark]);
+  }, [sideways, mark]);
   const placed = useRef(false);
   useLayoutEffect(() => {
     /* The first placement is at once, however motion is set; a later one eases unless the player has reduced motion. */
@@ -184,7 +186,9 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
   }, [place, current, made]);
   const read = useCallback(() => {
     const el = row.current;
-    if (!el || direction !== 'across') return;
+    if (!el) return;
+    /* A row turned back into a column (the phone turned to the desk) fades nowhere. */
+    if (!sideways(el)) { wasMore.current = false; setFade('none'); return; }
     const more = el.scrollWidth > el.clientWidth + 1;
     /* A row that comes to overflow after it was drawn (the phone layout, a font, a wider text size) brings its current tab in as it did on mount. */
     if (more && !wasMore.current) place('auto');
@@ -193,7 +197,7 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     const after = more && el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
     const next: Fade = before && after ? 'both' : before ? 'start' : after ? 'end' : 'none';
     setFade((was) => (was === next ? was : next));
-  }, [direction, place]);
+  }, [sideways, place]);
   useEffect(() => {
     const el = row.current;
     if (!el) return undefined;
@@ -202,25 +206,23 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     watch?.observe(el);
     return () => { el.removeEventListener('scroll', read); watch?.disconnect(); };
   }, [read]);
-  /* Read again when the tabs' words change, and as any tab changes its own width (a font arriving, a label that translates). */
+  /* Read again when the tabs' words change, and as any tab changes its own width (a font arriving, a label that translates): the row's own size does not change then, so the current tab is brought in again too, where it has been pushed to an edge. */
   useEffect(() => {
     const el = row.current;
     read();
     if (!el || typeof ResizeObserver !== 'function') return undefined;
-    const watch = new ResizeObserver(read);
+    const watch = new ResizeObserver(() => { place('auto'); read(); });
     for (const tab of el.querySelectorAll('[data-kb-tab]')) watch.observe(tab);
     return () => watch.disconnect();
-  }, [read, made]);
+  }, [read, place, made]);
 
   const drawn = items.map((item) => (
     <Tab key={item.id} item={item} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
   ));
   const cls = `kb-tabs${className ? ` ${className}` : ''}`;
-  if (as === 'toggles') {
-    const items = list ? <ul className="kb-tabs-list">{drawn.map((d) => <li key={d.key}>{d}</li>)}</ul> : drawn;
-    return <div ref={row} role="group" aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{items}</div>;
-  }
-  return tablist
-    ? <div ref={row} role="tablist" aria-label={label} aria-orientation={direction === 'down' ? 'vertical' : 'horizontal'} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</div>
-    : <nav ref={row} aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</nav>;
+  if (tablist) return <div ref={row} role="tablist" aria-label={label} aria-orientation={direction === 'down' ? 'vertical' : 'horizontal'} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{drawn}</div>;
+  const listed = list ? <ul className="kb-tabs-list">{drawn.map((d) => <li key={d.key}>{d}</li>)}</ul> : drawn;
+  return as === 'toggles'
+    ? <div ref={row} role="group" aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{listed}</div>
+    : <nav ref={row} aria-label={label} className={cls} data-kb-direction={direction} data-kb-fade={fade}>{listed}</nav>;
 }

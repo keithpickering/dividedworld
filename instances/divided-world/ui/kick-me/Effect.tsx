@@ -249,7 +249,7 @@ export function KickMeEffect(props: EffectProps) {
   return latest ? <Taped {...props} play={latest} handedOut={latest.handedOut ?? 0}>{children}</Taped> : <>{children}</>;
 }
 
-function Taped({ play, handedOut, met, moment, tally, localKinds, children }: EffectProps & { play: CardPlay; handedOut: number }) {
+function Taped({ play, handedOut, moment, tally, localKinds, children }: EffectProps & { play: CardPlay; handedOut: number }) {
   const { instance } = useKayfa();
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -260,14 +260,6 @@ function Taped({ play, handedOut, met, moment, tally, localKinds, children }: Ef
     () => boosOf(moment === null ? tally : null, play.tallyAt, isBooOf(instance.reactions, localKinds ?? [], (kickMe.gimmick?.kind === 'earn' ? (kickMe.gimmick.quadrants ?? []) : []))),
     [tally, play, instance, moment, localKinds],
   );
-  /* The reader has met the card when the sign is first taped up (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
-
   /* The area the sign is taped to, its padding made room, and the layer placed over it; again whenever the area's size changes. */
   useLayoutEffect(() => {
     const el = host.current!, lay = layer.current!;

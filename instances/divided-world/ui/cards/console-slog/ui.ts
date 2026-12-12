@@ -27,7 +27,7 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: consoleSlogCanvas, mark: consoleSlogMark, credit: consoleSlogArt.credit, tagline: 'Make them type it out.' },
   summary: 'Turns a post into a command prompt. A reader mashes keys to type it out.',
   status: 'Typed out by key presses',
-  hint: 'Press any key, or tap, to type this post out. A steady rhythm types faster.',
+  cue: { words: 'Type it yourself!', gesture: 'type' },
   surcharge: (settings: Settings) => {
     const e = settings.economy;
     return `Long post, +${orbs(e['consoleSlog.perLength'] ?? 0)} per ${e['consoleSlog.lengthStep'] ?? 0} characters`;

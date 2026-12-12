@@ -3,7 +3,7 @@ import { Suspense, useEffect } from 'react';
 import { describe, expect, test, vi } from 'vitest';
 import type { KayfaApi } from './data/api.ts';
 import { SIGNED_OUT_DOC } from './screen-docs.ts';
-import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, updatesAsked, updatesKey } from './glass-docs.ts';
+import { alertsKey, charactersKey, ESTIMATE_WAIT_MS, isNotAdminDoc, lazyScreen, loadAlerts, loadChunk, loadContact, loadLog, loadMyCharacters, loadQueue, loadSeason, loadSettings, loadTrading, loadUpdates, logKey, NOT_ADMIN_DOC, queueKey, seasonAsked, seasonKey, settingsKey, tradingKey, updatesAsked, updatesKey } from './glass-docs.ts';
 
 const q = (s: string) => new URLSearchParams(s);
 const deferred = <T = void>() => {
@@ -330,5 +330,49 @@ describe('the log\'s estimate bound covers its Acts', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('the Trading Post key and loader', () => {
+  const chunk = () => Promise.resolve();
+  const page = (rows: readonly unknown[], next: unknown, open: number) => ({ rows, next, open, openMost: 5 });
+
+  test('the key does not depend on the tab: a change of ?tab= is not a new load', () => {
+    expect(tradingKey(q('tab=mine'))).toBe(tradingKey(q('')));
+    expect(tradingKey(q('tab=recent&item=x'))).toBe(tradingKey(q('tab=bogus')));
+  });
+
+  test('signed out it answers the marker with no request, and the chunk is still loaded', async () => {
+    const read = vi.fn();
+    const preload = vi.fn(chunk);
+    expect(await loadTrading({ api: apiOf({ tradingPage: read, tradesRecent: read }), signedIn: signed(false) }, q(''), preload)).toBe(SIGNED_OUT_DOC);
+    expect(read).not.toHaveBeenCalled();
+    expect(preload).toHaveBeenCalledTimes(1);
+  });
+
+  test('one load reads the open offers, the player\'s own and the recent trades side by side, whatever the tab', async () => {
+    const tradingPage = vi.fn((tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], tab === 'mine' ? null : 'n', 2)));
+    const tradesRecent = vi.fn(() => Promise.resolve({ rows: ['t'], next: 'c' }));
+    const env = { api: apiOf({ tradingPage, tradesRecent }), signedIn: signed(true) };
+    const whole = { rows: ['o'], next: 'n', mine: { rows: ['m'], open: 2, openMost: 5 }, traded: ['t'], tradedNext: 'c' };
+    expect(await loadTrading(env, q(''), chunk)).toEqual({ tab: 'open', ...whole });
+    expect(await loadTrading(env, q('tab=mine'), chunk)).toEqual({ tab: 'mine', ...whole });
+    expect(await loadTrading(env, q('tab=recent'), chunk)).toEqual({ tab: 'recent', ...whole });
+    expect(tradingPage).toHaveBeenCalledWith('open', null, false, null);
+    expect(tradingPage).toHaveBeenCalledWith('mine', null, false, null);
+    expect(tradesRecent).toHaveBeenCalledWith(null);
+  });
+
+  test('a read that fails is null in the document and the other two stand', async () => {
+    const down = () => Promise.reject(new Error('down'));
+    const open = vi.fn((tab: string) => (tab === 'mine' ? Promise.resolve(page(['m'], null, 1)) : down()));
+    const traded = vi.fn(() => Promise.resolve({ rows: ['t'], next: null }));
+    expect(await loadTrading({ api: apiOf({ tradingPage: open, tradesRecent: traded }), signedIn: signed(true) }, q(''), chunk))
+      .toEqual({ tab: 'open', rows: null, next: null, mine: { rows: ['m'], open: 1, openMost: 5 }, traded: ['t'], tradedNext: null });
+    const fine = (tab: string) => Promise.resolve(page(tab === 'mine' ? ['m'] : ['o'], null, 1));
+    expect(await loadTrading({ api: apiOf({ tradingPage: fine, tradesRecent: down }), signedIn: signed(true) }, q(''), chunk))
+      .toMatchObject({ rows: ['o'], mine: { rows: ['m'] }, traded: null, tradedNext: null });
+    expect(await loadTrading({ api: apiOf({ tradingPage: (tab: string) => (tab === 'mine' ? down() : fine(tab)), tradesRecent: traded }), signedIn: signed(true) }, q(''), chunk))
+      .toMatchObject({ rows: ['o'], mine: null, traded: ['t'] });
   });
 });

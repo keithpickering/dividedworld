@@ -1,0 +1,24 @@
+{
+  "plan": "docs/plans/2026-12-11-framed-start-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/cards/framed.ts"
+    ],
+    "2": [],
+    "3": []
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/cards/framed.ts",
+      "target": "engine/ui/cards/framed.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/cards/framed.acceptance.test.tsx",
+      "target": "engine/ui/cards/framed.acceptance.test.tsx",
+      "task": "1",
+      "kind": "test"
+    }
+  ]
+}

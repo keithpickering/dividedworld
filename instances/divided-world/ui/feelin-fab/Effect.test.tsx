@@ -54,11 +54,11 @@ const playOf = (n: number): CardPlay => ({ id: `f${n}`, card: 'feelin-fab', laye
 const props = (level: number): EffectProps => ({
   covered: false,
   post, plays: Array.from({ length: level }, (_, i) => playOf(i + 1)), states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-  show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Hello there.</p>,
 });
 /* A play's moment, as the engine hands it: its own clock, and spies on everything that would save, release or count a view. */
-const spies = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), met: vi.fn() });
+const spies = () => ({ save: vi.fn(async () => ({ ok: false as const, error: 'no' })), release: vi.fn(async () => ({ ok: false as const, error: 'no' })), followed: vi.fn() });
 const inMoment = (level: number, spy = spies()): EffectProps => ({ ...props(level), moment: { at: Date.parse('2026-11-02T12:30:00Z') }, ...spy });
 const box = () => document.querySelector('[data-kb-fab]') as HTMLElement;
 const canvas = () => box().querySelector('canvas') as HTMLCanvasElement;
@@ -449,7 +449,7 @@ describe("Feelin' Fab", () => {
     expect(probe.draws(host)).toBe(0);
     expect(spy.save).not.toHaveBeenCalled();
     expect(spy.release).not.toHaveBeenCalled();
-    expect(spy.met).not.toHaveBeenCalled();
+    expect(spy.followed).not.toHaveBeenCalled();
   });
 
   test('reduced motion draws the post once, at the rest light, and the loop stops', async () => {
@@ -949,7 +949,7 @@ describe("Feelin' Fab drawing in a worker", () => {
     expect(posted().length).toBeGreaterThanOrEqual(1);
     expect(spy.save).not.toHaveBeenCalled();
     expect(spy.release).not.toHaveBeenCalled();
-    expect(spy.met).not.toHaveBeenCalled();
+    expect(spy.followed).not.toHaveBeenCalled();
   });
 
   test('a change of level gives the post a new canvas element (a transferred one cannot be handed over again), and lets the old go', async () => {

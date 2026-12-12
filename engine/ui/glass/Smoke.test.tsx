@@ -61,7 +61,7 @@ const glass = {
     },
     surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm' },
   },
-  calm: { opacity: 0.85, feather: 32 },
+  calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
   type: {}, weights: {}, leadings: {}, trackings: {}, strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 }, lines: { edge: 1, frame: 2, mark: 3, side: 4 }, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: { core: '', edge: '' } },
 } as unknown as GlassTheme;
 
@@ -499,7 +499,7 @@ function stand() {
   const say = (s: HazeMotionStatus) => act(() => { status = s; for (const w of [...watchers]) w(); });
   return { controller, say, asks, marks };
 }
-const motionOf = { src: '/wide.webm', seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1024, height: 768 }, layers: [] };
+const motionOf = { sources: [{ src: '/wide.webm', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 24, fps: 24, width: 1080, height: 1500, view: { width: 1024, height: 768 }, layers: [] };
 const moving = { ...glass, smoke: { ...glass.smoke, field: { ...glass.smoke.field, motion: { wide: motionOf } } } } as unknown as GlassTheme;
 const movingWorld = { ui: { glass: moving } } as unknown as Kayfa;
 

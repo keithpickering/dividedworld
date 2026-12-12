@@ -115,7 +115,7 @@ function Presented({ mode = 'light', reduced = false, press = false }: Args) {
     let live = true;
     void made.then(async (m) => {
       /* Every card is met, so no one-line tip hangs off a mark over the box. */
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       if (live) setThread(m.thread);
     });
     return () => { live = false; };

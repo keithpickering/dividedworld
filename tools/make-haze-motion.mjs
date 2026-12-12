@@ -13,15 +13,18 @@
  *
  * 1. draws each layer's frames at the class's own pixels, only the rows its light reaches (past `reach` the layer is zero), and takes them down to 0.75 with a
  *    Lanczos filter (the prototype's pack.py did, with PIL);
- * 2. packs the layers as alphas in one grayscale frame, each its band of rows stacked in the field's order, and encodes the frames with ffmpeg's libaom AV1, at the
- *    settings the prototype's pack.py has (`av1Args`);
- * 3. decodes the file it wrote, and measures what plays rather than what was rendered: each layer's brightest alpha across every frame (as drawn, clamped at its cap, before the encoder, and as decoded), and how far its frame 0 is
- *    from the still mask of the same layer and class. It writes `<out>/wide.av1.webm`, `<out>/narrow.av1.webm`, `manifest.json` (tools/haze-motion.mjs's `motionRecord`)
- *    and `licenses.json` (tools/check-licenses.mjs reads it).
+ * 2. packs the layers as alphas in one grayscale frame, each its band of rows stacked in the field's order, and encodes the same frames once for each of
+ *    `CODECS` (AV1 with libaom at the settings the prototype's pack.py has, `av1Args`, then VP9 with libvpx, `vp9Args`), one ffmpeg each, every frame written to
+ *    all of them and each one's pipe waited on, so frames do not pile up behind the slow one;
+ * 3. decodes each file it wrote on its own, and measures what plays rather than what was rendered: each layer's brightest alpha as drawn (clamped at its cap, before any
+ *    encoder), and, for each file, its brightest alpha as decoded and how far its frame 0 is from the still mask of the same layer and class. It writes
+ *    `<out>/<kind>.av1.webm` and `<out>/<kind>.vp9.webm` for each kind, `manifest.json` (tools/haze-motion.mjs's `motionRecord`) and `licenses.json` (tools/check-licenses.mjs
+ *    reads it, and it lists every file). The record holds, for each loop, what is the same in every file (size, view, frames, the hashes it was rendered from, and each layer's
+ *    band, cap and drawn peak) and, for each source, its codec's name and string, file, bytes, `sha256` and each layer's decoded peak and frame-0 differences.
  *
  * The frame is compared with the mask at the frame's size: the mask's leftmost class-width columns (a mask is drawn the layer's drift travel wider, with the same
  * noise at each CSS pixel) are taken down by the same filter the frames are, then set against the decoded frame, so what is measured is the loop's loss (the filter's
- * and the encoder's) and not a resampler's difference. It does not change anything to fit a budget: a file over its budget is reported, and so is a frame 0 whose 99.9th percentile is over 6/255 from the still or whose mean is over 1/255 (the design's section 3).
+ * and the encoder's) and not a resampler's difference. It does not change anything to fit a budget: a file over its budget is reported (each file against the kind's budget), and so is a frame 0 whose 99.9th percentile is over 6/255 from the still or whose mean is over 1/255 (the design's section 3).
  *
  * It is run by hand, never by the build: it draws in Chromium and encodes with ffmpeg, and the build has neither (tools/build.mjs, OUTSIDE_THE_BUILD). It uses the
  * Chromium the environment provides and never downloads one. A rerun draws the same pixels where Chromium does (the software GL does) and the encoder is
@@ -30,14 +33,43 @@
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { chromium } from '@playwright/test';
 import { ENGINE_SOURCES, HAZE_DIR, alphaCap, layersOf, maskFile, sha256, sourceSlices } from './haze-assets.mjs';
-import { BUDGET_BYTES, LOOP, LOOP_CLASSES, av1Args, calmFor, diffStats, frameCount, frameTime, layersHash, lightRows, motionRecord, movingDrawSource, packFrame, packLayout, resizeBand } from './haze-motion.mjs';
+import { BUDGET_BYTES, CODECS, LOOP, LOOP_CLASSES, calmFor, diffStats, frameCount, frameTime, layersHash, lightRows, motionRecord, movingDrawSource, packFrame, packLayout, resizeBand } from './haze-motion.mjs';
 import { initWebp } from './webp-wasm.mjs';
 
 const LICENSES = 'licenses.json';
 const RECORD = 'manifest.json';
+
+/**
+ * Starts one encoder process for each of `specs` (`{ file, args, ... }`, run as `command args`, ffmpeg unless a test hands another) and answers `{ encoders, write, finish }`.
+ * `write(frame)` gives the frame to every encoder and waits for each one's pipe to drain, so frames never pile up behind a slow one; an encoder that dies (its process
+ * exits other than 0, or cannot start) rejects the wait with "ffmpeg could not encode <file> (<code>)" and the others are stopped, so the run ends and does not hang or
+ * crash on a broken pipe. `finish()` closes every input and waits for every encoder to exit 0.
+ */
+export function startEncoders(specs, command = 'ffmpeg') {
+  const encoders = specs.map((spec) => {
+    const ff = spawn(command, spec.args, { stdio: ['pipe', 'inherit', 'inherit'] });
+    const encoded = new Promise((resolve, reject) => { ff.on('error', reject); ff.on('close', (code) => (code === 0 ? resolve() : reject(new Error(`ffmpeg could not encode ${spec.file} (${code})`)))); });
+    /* An encoder that dies closes its pipe: the write's error is its `close`'s rejection to report, not a crash. */
+    ff.stdin.on('error', () => {});
+    encoded.catch(() => {});
+    return { ...spec, ff, encoded };
+  });
+  const stop = () => { for (const e of encoders) e.ff.kill(); };
+  const send = async (e, frame) => {
+    if (e.ff.stdin.write(frame)) return;
+    /* A dead encoder never drains: its `encoded` rejects, which ends the wait with its message. */
+    await Promise.race([new Promise((r) => e.ff.stdin.once('drain', r)), e.encoded]);
+  };
+  const guarded = async (work) => { try { await work(); } catch (e) { stop(); throw e; } };
+  return {
+    encoders,
+    write: (frame) => guarded(() => Promise.all(encoders.map((e) => send(e, frame)))),
+    finish: () => guarded(async () => { for (const e of encoders) e.ff.stdin.end(); await Promise.all(encoders.map((e) => e.encoded)); }),
+  };
+}
 
 /** Draws one layer at `t` in `page` (whose function `__draw` is the loop's `drawHaze`) and answers the rows of its band as alpha bytes, bottom row first (GL's order). */
 async function drawBand(page, layer, css, rows, t, seconds) {
@@ -93,14 +125,17 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
   const layout = packLayout(layers, css, LOOP.packScale);
   const rows = layers.map((l) => lightRows(l, css.height));
   const source = movingDrawSource(haze);
-  const file = `${kind}.av1.webm`;
-  const dest = path.join(out, file);
   console.log(`  ${kind}: ${frames} frames of ${layers.length} layers, drawn at ${css.width}x${css.height}, packed ${layout.width}x${layout.height} (view ${layout.view.width}x${layout.view.height})`);
 
-  const ff = spawn('ffmpeg', ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${layout.width}x${layout.height}`, '-r', String(fps), '-i', '-', ...av1Args(frames), '-fflags', '+bitexact', '-flags:v', '+bitexact', dest], { stdio: ['pipe', 'inherit', 'inherit'] });
-  const encoded = new Promise((resolve, reject) => { ff.on('error', reject); ff.on('close', (c) => (c === 0 ? resolve() : reject(new Error(`ffmpeg could not encode ${file} (${c})`)))); });
+  /* One encoder for each codec, all fed the same frames. */
+  const enc = startEncoders(CODECS.map((c) => {
+    const file = `${kind}.${c.ext}.webm`;
+    const dest = path.join(out, file);
+    return { codec: c, file, dest, args: ['-y', '-v', 'error', '-f', 'rawvideo', '-pix_fmt', 'gray', '-s', `${layout.width}x${layout.height}`, '-r', String(fps), '-i', '-', ...c.args(frames), '-fflags', '+bitexact', '-flags:v', '+bitexact', dest] };
+  }));
+  const { encoders } = enc;
 
-  /* Frames are drawn by `workers` browsers and written to the encoder in order. */
+  /* Frames are drawn by `workers` browsers and written to every encoder in order. */
   const done = new Map();
   let next = 0;
   let written = 0;
@@ -115,7 +150,7 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
     while (done.has(written)) {
       const frame = done.get(written);
       done.delete(written);
-      if (!ff.stdin.write(frame)) await new Promise((r) => ff.stdin.once('drain', r));
+      await enc.write(frame);
       written++;
       if (written % 24 === 0) console.log(`    ${kind} frame ${written}/${frames}, ${((Date.now() - t0) / 1000 / written).toFixed(2)}s a frame`);
       wake.splice(0).forEach((r) => r());
@@ -151,46 +186,52 @@ async function renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze
   };
   await Promise.all(Array.from({ length: workers }, work));
   await flush();
-  ff.stdin.end();
-  await encoded;
+  await enc.finish();
   const drawSeconds = (Date.now() - t0) / 1000;
-  const bytes = fs.statSync(dest).size;
-  console.log(`  ${kind}: ${bytes} bytes, drawn and encoded in ${drawSeconds.toFixed(0)}s`);
+  console.log(`  ${kind}: ${encoders.map((e) => `${e.file} ${fs.statSync(e.dest).size} bytes`).join(', ')}, drawn and encoded in ${drawSeconds.toFixed(0)}s`);
 
-  /* What plays: the file decoded. Each layer's brightest alpha over every frame, and frame 0. */
-  const peaks = layers.map(() => 0);
-  /** @type {Uint8Array | null} */
-  let first = null;
-  const count = await decodeFrames(dest, layout.width, layout.height, (n, bytesOf) => {
-    if (n === 0) first = Uint8Array.from(bytesOf);
+  const sources = [];
+  for (const e of encoders) {
+    const { file, dest } = e;
+    const bytes = fs.statSync(dest).size;
+
+    /* What plays: the file decoded on its own. Each layer's brightest alpha over every frame, and frame 0. */
+    const peaks = layers.map(() => 0);
+    /** @type {Uint8Array | null} */
+    let first = null;
+    const count = await decodeFrames(dest, layout.width, layout.height, (n, bytesOf) => {
+      if (n === 0) first = Uint8Array.from(bytesOf);
+      for (const b of layout.bands) {
+        const { y, height, width } = b.rect;
+        let peak = peaks[b.layer];
+        for (let p = y * width; p < (y + height) * width; p++) if (bytesOf[p] > peak) peak = bytesOf[p];
+        peaks[b.layer] = peak;
+      }
+    });
+    if (count !== frames) throw new Error(`${file} decodes to ${count} frames, not ${frames}`);
+    if (!first || !frame0Full) throw new Error(`${file}: frame 0 was never drawn or decoded`);
+
+    /* Frame 0 against the still mask of the same layer and class: the lossless frame at full size, and the decoded frame at the frame's size. */
+    const results = [];
     for (const b of layout.bands) {
-      const { y, height, width } = b.rect;
-      let peak = peaks[b.layer];
-      for (let p = y * width; p < (y + height) * width; p++) if (bytesOf[p] > peak) peak = bytesOf[p];
-      peaks[b.layer] = peak;
+      const i = b.layer;
+      const m = await mask(kind, i, css, layers[i]);
+      /* The mask's leftmost class-width columns, which are the same noise at the same CSS pixel as the loop's. */
+      const left = new Uint8Array(css.width * css.height);
+      for (let r = 0; r < css.height; r++) left.set(m.subarray(r * m.width, r * m.width + css.width), r * css.width);
+      const lossless = frame0Full[i];
+      const exact = diffStats(lossless, left.subarray(rows[i].first * css.width, (rows[i].first + rows[i].rows) * css.width));
+      const small = resizeBand(left, 0, css.height, css, { width: layout.view.width, height: layout.view.height }, b.view.y, b.rect.height, alphaCap(layers[i].max));
+      const decoded = first.subarray(b.rect.y * layout.width, (b.rect.y + b.rect.height) * layout.width);
+      const frame0 = diffStats(decoded, small);
+      results.push({ peak: peaks[i], frame0, exact });
+      const f = (v) => `${v} (${(v / 255).toFixed(4)})`;
+      console.log(`    ${file} layer ${i} (${layers[i].kind}, ${layers[i].lit}): brightest alpha drawn ${drawnPeaks[i]}, decoded ${peaks[i]}, of cap ${alphaCap(layers[i].max)}; frame 0 against the still: lossless frame at full size max ${exact.max} mean ${exact.mean.toFixed(4)}; decoded frame at ${layout.view.width}x${layout.view.height} max ${f(frame0.max)}, p99.9 ${frame0.p999}, mean ${frame0.mean.toFixed(4)}`);
     }
-  });
-  if (count !== frames) throw new Error(`${file} decodes to ${count} frames, not ${frames}`);
-  if (!first || !frame0Full) throw new Error(`${file}: frame 0 was never drawn or decoded`);
-
-  /* Frame 0 against the still mask of the same layer and class: the lossless frame at full size, and the decoded frame at the frame's size. */
-  const results = [];
-  for (const b of layout.bands) {
-    const i = b.layer;
-    const m = await mask(kind, i, css, layers[i]);
-    /* The mask's leftmost class-width columns, which are the same noise at the same CSS pixel as the loop's. */
-    const left = new Uint8Array(css.width * css.height);
-    for (let r = 0; r < css.height; r++) left.set(m.subarray(r * m.width, r * m.width + css.width), r * css.width);
-    const lossless = frame0Full[i];
-    const exact = diffStats(lossless, left.subarray(rows[i].first * css.width, (rows[i].first + rows[i].rows) * css.width));
-    const small = resizeBand(left, 0, css.height, css, { width: layout.view.width, height: layout.view.height }, b.view.y, b.rect.height, alphaCap(layers[i].max));
-    const decoded = first.subarray(b.rect.y * layout.width, (b.rect.y + b.rect.height) * layout.width);
-    const frame0 = diffStats(decoded, small);
-    results.push({ drawnPeak: drawnPeaks[i], peak: peaks[i], cap: alphaCap(layers[i].max), frame0, exact });
-    const f = (v) => `${v} (${(v / 255).toFixed(4)})`;
-    console.log(`    layer ${i} (${layers[i].kind}, ${layers[i].lit}): brightest alpha drawn ${drawnPeaks[i]}, decoded ${peaks[i]}, of cap ${alphaCap(layers[i].max)}; frame 0 against the still: lossless frame at full size max ${exact.max} mean ${exact.mean.toFixed(4)}; decoded frame at ${layout.view.width}x${layout.view.height} max ${f(frame0.max)}, p99.9 ${frame0.p999}, mean ${frame0.mean.toFixed(4)}`);
+    sources.push({ name: e.codec.name, file, bytes, sha256: sha256(fs.readFileSync(dest)), layers: results });
   }
-  return { file, layersSha256: layersHash(layers), seconds, fps, frames, css, layout, layers: results, bytes, sha256: sha256(fs.readFileSync(dest)), drawSeconds };
+  const layerRecords = layers.map((l, i) => ({ drawnPeak: drawnPeaks[i], cap: alphaCap(l.max) }));
+  return { layersSha256: layersHash(layers), seconds, fps, frames, css, layout, layers: layerRecords, sources, drawSeconds };
 }
 
 async function main() {
@@ -237,14 +278,16 @@ async function main() {
     const loop = await renderLoop({ kind, layers, glass, ui, out, seconds, workers, haze, browserArgs: [], mask });
     loops[kind] = { ...loop, shaderSha256 };
     const budget = BUDGET_BYTES[kind];
-    if (loop.bytes > budget) console.log(`  ${kind}: OVER ITS BUDGET, ${loop.bytes} bytes against ${budget}`);
     const over = loop.layers.filter((l) => l.drawnPeak > l.cap);
     if (over.length) console.log(`  ${kind}: ${over.length} layer(s) are drawn brighter than their cap`);
-    const loose = loop.layers.filter((l) => l.frame0.p999 > 6 || l.frame0.mean > 1);
-    if (loose.length) console.log(`  ${kind}: ${loose.length} layer(s) have a frame 0 over 6/255 (99.9th percentile) or 1/255 (mean) from the still`);
+    for (const src of loop.sources) {
+      if (src.bytes > budget) console.log(`  ${src.file}: OVER ITS BUDGET, ${src.bytes} bytes against ${budget}`);
+      const loose = src.layers.filter((l) => l.frame0.p999 > 6 || l.frame0.mean > 1);
+      if (loose.length) console.log(`  ${src.file}: ${loose.length} layer(s) have a frame 0 over 6/255 (99.9th percentile) or 1/255 (mean) from the still`);
+    }
   }
   fs.writeFileSync(path.join(out, RECORD), motionRecord(loops));
-  const files = Object.values(loops).map((l) => l.file).sort();
+  const files = Object.values(loops).flatMap((l) => l.sources.map((src) => src.file)).sort();
   fs.writeFileSync(path.join(out, LICENSES), JSON.stringify([{
     files,
     maker: 'Divided World',
@@ -255,9 +298,12 @@ async function main() {
   console.log(`  wrote ${path.join(out, RECORD)} and ${files.join(', ')}`);
 }
 
-try {
-  await main();
-} catch (e) {
-  console.error(`  make-haze-motion: ${e.message}`);
-  process.exit(1);
+/* Run as the tool, not when a test imports its pieces. */
+if (process.argv[1] && fileURLToPath(import.meta.url) === fs.realpathSync(process.argv[1])) {
+  try {
+    await main();
+  } catch (e) {
+    console.error(`  make-haze-motion: ${e.message}`);
+    process.exit(1);
+  }
 }

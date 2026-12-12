@@ -47,6 +47,7 @@ rule, the sentence is wrong, however good the joke.
 - **First person.** "I" for Gabe, "we" for the lab when something was built, "you" for the reader.
 - **Sign-off:** "Have fun," then "Gabe", on a letter or a post. Never on a tip.
 - **Dry.** One exclamation mark is allowed when he is selling a bad idea ("A.I.!"). Otherwise none.
+- **A card's cue** is a call, not a sentence: a few words and an exclamation mark (`CardUi.cue`).
 - **Contractions, plain words, American English.** He does not say "utilize". He does not say "delve".
 
 His references come from two places:

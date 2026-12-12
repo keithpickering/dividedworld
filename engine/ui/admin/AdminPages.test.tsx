@@ -19,10 +19,10 @@ function world(stopped: Record<string, number> = {}): Fake {
 const open = (fake: Fake) => renderIn(fake, <AdminPages current="moves" />, { path: '/admin/queue' });
 
 describe('the admin pages strip', () => {
-  test('has Jobs after Trophies', async () => {
+  test('has Trades after Jobs', async () => {
     open(world());
     const nav = await screen.findByRole('navigation', { name: 'Admin pages' });
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Moves', 'Reports', 'The machine', 'Trophies', 'Jobs']);
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Moves', 'Reports', 'The machine', 'Trophies', 'Jobs', 'Trades']);
   });
 
   test('shows no line while every job is running', async () => {

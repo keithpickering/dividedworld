@@ -15,7 +15,7 @@
 
 /* The rows are ruled off above each and the last below, as the board draws them. */
 .kb-contact-list > .kb-acct-row:last-child {
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-contact-link {

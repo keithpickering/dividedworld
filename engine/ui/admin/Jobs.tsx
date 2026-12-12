@@ -1,6 +1,6 @@
 /**
  * The jobs admin page, a glass page at /admin/jobs (the job health plan, Task 6; its design, sections 3 and 7), reached from the strip over the admin pages'
- * buttons while a job is stopped, from the Admin tab's marker, and from the strip's own Jobs button. One plain table of the ten scheduled jobs, the stopped
+ * buttons while a job is stopped, from the Admin tab's marker, and from the strip's own Jobs button. One plain table of the eleven scheduled jobs, the stopped
  * ones first and then the rest by name:
  *
  *   Job       its name and, under it, what it does in plain words.

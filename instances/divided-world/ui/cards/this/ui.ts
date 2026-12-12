@@ -23,7 +23,6 @@ export const ui: CardUi = {
   art: { color: '#d24a2c', ink: '#0d0301', canvas: thisCanvas, mark: thisMark, credit: thisArt.credit, tagline: 'Point at it.' },
   summary: 'Point at a line of a post and say something about it.',
   status: 'Notes on its words',
-  hint: 'Someone pointed at these words. The Lens says who.',
   Effect: ThisEffect,
   ConfigForm: ThisConfigForm,
   describe: () =>

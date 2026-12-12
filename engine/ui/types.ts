@@ -186,6 +186,16 @@ export interface UiCopy {
   /** What the shop is called, in plain words: the log's line and the machine's group label say it. */
   readonly shopName: string;
   /**
+   * What the menu's one tab for the shop and the Trading Post is called, in plain words: the engine names the group by its
+   * key and never writes the word. At most 20 characters (a menu tab's width on a phone); `instanceUiProblems` refuses one that is empty or longer.
+   */
+  readonly marketName: string;
+  /**
+   * What the Trading Post is called, in plain words: its menu tab, its page's title and the log's and alerts' sentences about it say it. At most 20
+   * characters (a menu tab's width on a phone); `instanceUiProblems` refuses one that is empty or longer.
+   */
+  readonly tradingPostName: string;
+  /**
    * Names for the machine's sign, decoration only: the Vending screen draws one picked at random each time it mounts. Absent,
    * the sign shows `shopName`. Each is at most 20 characters (the sign's width at 390px); `instanceUiProblems` refuses an empty
    * list, an empty entry and a long one.
@@ -265,7 +275,7 @@ export interface TrapStruckFacts {
  * instance must name a recipe for, and tools/check-glass-contrast.mjs refuses one that does not.
  */
 export type GlassSurface =
-  | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending'
+  | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending' | 'trading'
   | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement';
 
 /**
@@ -346,12 +356,22 @@ export interface FieldMotionLayer {
 }
 
 /**
- * The field's haze as a loop (docs/plans/2026-12-10-haze-motion-design.md): a grayscale video (`src`) of `seconds` at `fps`, each frame `width` by `height`
+ * The field's haze as a loop (docs/plans/2026-12-10-haze-motion-design.md): a grayscale video (one of `sources`) of `seconds` at `fps`, each frame `width` by `height`
  * pixels, holding each layer's alpha as a band (`layers`, in the field's order) of a window `view` pixels in size. It holds no color: the engine paints each
  * layer its recipe's color as it draws. Frame 0 is the still masks' haze.
  */
-export interface FieldMotion {
+export interface FieldMotionSource {
+  /** The file's URL. */
   readonly src: string;
+  /** Its codec string, as MediaCapabilities and `<video>` take it inside `video/webm; codecs="..."`. */
+  readonly codec: string;
+  /** Its average bitrate in bits a second. */
+  readonly bitrate: number;
+}
+
+export interface FieldMotion {
+  /** The loop's files, in the order the engine tries them; at least one. */
+  readonly sources: readonly FieldMotionSource[];
   readonly seconds: number;
   readonly fps: number;
   readonly width: number;
@@ -570,6 +590,11 @@ export interface GlassTheme {
   };
   /** The calm's backing: its opacity and the width of its feathered edge in px. */
   readonly calm: { readonly opacity: number; readonly feather: number };
+  /**
+   * The dim: the opacity a control that is off, or a drawing that is not yet anything, is drawn at (`--kb-glass-dim-opacity`: a stepper's button at its
+   * bound, a blank want line's face). Above 0 and under 1 (tools/check-glass-contrast.mjs). Not a pane kind's `dim`, which darkens the backdrop behind a pane.
+   */
+  readonly dim: { readonly opacity: number };
   /** The skewed controls' measure; any field not given is the engine's default, merged field by field (DEFAULT_CONTROLS, engine/ui/glass/apply.ts). */
   readonly controls?: GlassControlsInput;
   /** Either feel's tokens, over the engine's defaults (engine/ui/glass/motion-tokens.ts). */

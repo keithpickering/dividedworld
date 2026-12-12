@@ -14,7 +14,7 @@ import { HazeMotionContext } from './haze-motion-react.tsx';
 import { HELD_MARK, MotionCanvas } from './MotionCanvas.tsx';
 
 const motion: FieldMotion = {
-  src: 'x', seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 },
+  sources: [{ src: 'x', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 },
   layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: 8, height: 2 }, view: { y: 0, height: 2 } })),
 };
 const layers: Pick<FieldLayer, 'max' | 'lit'>[] = [{ max: 0.5, lit: 'floor' }, { max: 0.6, lit: 'top' }];

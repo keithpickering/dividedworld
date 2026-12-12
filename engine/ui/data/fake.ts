@@ -28,6 +28,7 @@ import { beltHolder, eventRarity as lineRarity, GEAR_VIEWS, outfitProblems, PIEC
 import { fallsOn, inPrint, instant, RARITIES, type Rarity } from '../../rules/cards.ts';
 import { atOrBelow, gearNotFreeWords, giftNotHeldWords, giftProblem, isLive, wardTurnsAway, giftSplit, refusalTime, spanMs, OLD_VOICE_OFF, withheld, playOf as kindOfPlay, postTarget, casterMessage, decidePlay, decideSet, decideUse, decideDraw, decideWash, effectsOnTarget, noQuoteWords, quoteStop, type BeyondPost, type CardEffect, type CardRules, type CardTarget, type EffectsAbove, type Gift, type PostTarget, type Reach, type SetConditions } from '../../rules/cards.ts';
 import { sameName } from '../../rules/names.ts';
+import { fillOffer, offerProblem, picksProblem, type GiveLine, type Holdings, type Item as TradeItem, type Pick as TradePick, type WantLine } from '../../rules/trades.ts';
 import { pointAt, rewindConfig, rewindPointProblem } from '../../rules/rewind.ts';
 import { fromBits, fromCoatString, legacyCoats, minusCoats, paintedCount, PAINTED, type Coats } from '../../rules/surface.ts';
 import { contentOf, mapPlace, mapPlaces, type Attachment } from '../../rules/anchor.ts';
@@ -60,6 +61,7 @@ import type {
   AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
+  TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
   SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, WardrobeItem,
@@ -570,6 +572,8 @@ interface AccountRec {
 }
 interface InviteRec { readonly id: number; readonly owner: Id; code: string; readonly createdAt: number; issuedAt: number; usedBy: Id | null }
 
+/** The most candidate offers one `tradingPage` call with `canFill` looks at (the database's is 250; this one is small so a screen meets the short page it will meet live). */
+export const TRADE_SCAN_MOST = 6;
 const refuse = (error: string, field?: string): Refusal => (field === undefined ? { ok: false, error } : { ok: false, error, field });
 const ok = <T,>(value: T): Answer<T> => ({ ok: true, value });
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -587,9 +591,9 @@ const WRITES: ReadonlySet<string> = new Set(Object.keys({
   requestCode: true, verifyCode: true, verifyLink: true, openAccount: true, signOut: true, postUpdate: true, dismissHandoverTodo: true, setAdminContact: true,
   holdMove: true, reverseMove: true, reverseCard: true, openGift: true, replaceSuccessor: true, replaceQueuedDescription: true, describeBoard: true, setSlot: true,
   moveSlot: true, saveMachine: true, unpinStaffThread: true, intercept: true, fileReport: true, fileAppeal: true, markRead: true, setPresenceHidden: true,
-  setPreferences: true, meetCard: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
+  setPreferences: true, closeCue: true, followCue: true, seeWelcome: true, seeTip: true, skipTips: true, resumeTips: true, restoreTips: true, replayTour: true,
   seeAlerts: true, donate: true, seeSettlement: true, follow: true, createInvite: true, reissueInvite: true, startThread: true, post: true, edit: true, castBallot: true, closePoll: true, closePollAsAdmin: true, pollBallots: true, spin: true,
-  apologize: true, buyCard: true, buyPack: true, openPack: true, playCard: true, setCard: true, takeBack: true, useCard: true, releaseEffect: true, saveEffect: true, draw: true, wash: true,
+  apologize: true, buyCard: true, buyPack: true, openPack: true, postOffer: true, takeOffer: true, withdrawOffer: true, closeOfferAsAdmin: true, playCard: true, setCard: true, takeBack: true, useCard: true, releaseEffect: true, saveEffect: true, draw: true, wash: true,
   react: true, turn: true, withdrawTurn: true, unmask: true, createCharacter: true, announceTurn: true, setProfile: true, setAvatar: true,
   acceptConduct: true, reportPost: true, decideReport: true, decide: true,
   wardrobe: true, setOutfit: true, beltLineage: true, showTrophies: true, randomEvent: true, grantGear: true, awardTrophy: true, reverseAward: true, makeTrophy: true,
@@ -1502,7 +1506,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
@@ -2649,7 +2653,20 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const walletEvents: { readonly account: Id; readonly order: number; readonly event: WalletEvent; readonly ms: number }[] = [];
   const packLedger: { readonly account: Id; readonly order: number; readonly ms: number; event: PackEvent }[] = [];
   /** A welcome pack not yet opened: the cards it holds, which no read shows until it is opened (`packs.contents`, read by no one before). */
+  /** Who opened each pack: the holder at the time, which a later trade does not change. */
+  const openedBy = new Map<Id, Id>();
   const sealed = new Map<Id, { readonly account: Id; readonly contents: readonly string[] }>();
+  /* A pack as my_packs answers `account` (0486): its buyer reads the row; another account it reached by trade (it holds it, or opened it) reads its kind and the first instant of the month it was bought (UTC),
+     `traded`, at no price, and its cards only when it opened it; a buyer reads no cards of a pack another account opened. Its `ms` is that month's, so the log pages it where the database does. Undefined for an account the pack never reached. */
+  const monthStart = (ms: number): number => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+  const packAs = (e: (typeof packLedger)[number], account: Id): { readonly ms: number; readonly order: number; readonly event: PackEvent } | undefined => {
+    const opener = openedBy.get(e.event.pack);
+    /* The buyer's own row, but for a pack another account opened after a trade: its cards and its opening are the opener's, as in my_packs. */
+    if (e.account === account) return opener === undefined || opener === account ? e : { ...e, event: { ...e.event, contents: [], openedAt: null } };
+    if (sealed.get(e.event.pack)?.account !== account && opener !== account) return undefined;
+    const ms = monthStart(e.ms);
+    return { ms, order: e.order, event: { ...e.event, price: 0, repriced: false, at: iso(ms), source: 'traded', contents: opener === account ? e.event.contents : [], openedAt: opener === account ? e.event.openedAt : null } };
+  };
   const cardLedger: { readonly account: Id; readonly order: number; readonly event: CardEvent; readonly ms: number }[] = [];
   let logOrder = 0;
   const recordWallet = (account: Id, at: number, e: Omit<WalletEvent, 'at'>) => { walletEvents.push({ account, order: ++logOrder, ms: at, event: { ...e, at: iso(at) } }); if (e.settlement === null) sendSelf(account); };
@@ -2859,35 +2876,242 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** `open_pack` (0377): the caller's own sealed pack, opened. A pack that is not the caller's and one that does not exist are refused alike. */
   function openPack(pack: Id): Answer<Unsealed> {
+    sweepOffers();
     const account = me();
     if (!account) return refuse('sign in to act');
     const held = sealed.get(pack);
-    const entry = packLedger.find((e) => e.event.pack === pack && e.account === account.id);
-    if (!entry) return refuse('there is no such pack');
+    const entry = packLedger.find((e) => e.event.pack === pack);
+    /* The holder is whoever the pack was bought by or traded to (`sealed`'s account); an open pack is its buyer's. */
+    /* A pack in an open offer, or traded away, is no pack of the caller's: the words of one that is not there. Only the holder who opened it is told it is open. */
+    if (!entry || (held ? held.account : entry.event.openedAt !== null ? openedBy.get(pack) ?? entry.account : null) !== account.id) return refuse('there is no such pack');
     if (!held) return refuse('this pack is already open');
     const at = stamp ?? now();
     sealed.delete(pack);
+    openedBy.set(pack, account.id);
     /* As open_pack: a renamed card is pulled under its new key; a withdrawn one is a `withdrawn` row with its refund and no copy, and the answer says which index it was. */
     const contents: string[] = [];
     const refunds: { index: number; refund: number }[] = [];
     let refunded = 0;
+    /* As my_card_ledger (0486): a pack the opener did not buy came by trade, and how its buyer came by it is the buyer's. */
+    const from = entry.account === account.id ? entry.event.source : 'traded';
     held.contents.forEach((card, index) => {
       const went = wentTo(card);
       if (went && 'refund' in went) {
         contents.push(card);
         refunds.push({ index, refund: went.refund });
         refunded += went.refund;
-        recordCard(account.id, at, { card, kind: 'withdrawn', act: null, pack, packKind: entry.event.kind, packSource: entry.event.source, price: went.refund });
+        recordCard(account.id, at, { card, kind: 'withdrawn', act: null, pack, packKind: entry.event.kind, packSource: from, price: went.refund });
         return;
       }
       const key = went ? went.became : card;
       contents.push(key);
       account.cards[key] = (account.cards[key] ?? 0) + 1;
-      recordCard(account.id, at, { card: key, kind: 'pulled', act: null, pack, packKind: entry.event.kind, packSource: entry.event.source, price: 0 });
+      recordCard(account.id, at, { card: key, kind: 'pulled', act: null, pack, packKind: entry.event.kind, packSource: from, price: 0 });
     });
     withdrawal(account, refunded, at);
     entry.event = { ...entry.event, contents, openedAt: iso(at) };
     return ok({ pack, kind: entry.event.kind, contents, refunds });
+  }
+
+  /* ---------------------------------------------------------------- the Trading Post ---- */
+  /*
+   * Offers in memory, with the refusals the database raises (supabase/migrations/0484_trade_moves.sql) in its words and the rules' (engine/rules/trades.ts): a post sets its give side aside (a card or a gear leaves the hand, a pack leaves
+   * `sealed`), and every end returns it or hands it to the taker. An offer past its time is swept lazily, at the start of each trade call. A taker is never read by an answer.
+   */
+  interface OfferRec {
+    readonly id: Id; readonly account: Id; readonly order: number; readonly postedAt: number; readonly endsAt: number;
+    readonly give: readonly ({ readonly item: 'card'; readonly card: string; readonly n: number } | { readonly item: 'gear'; readonly gear: string; readonly n: number } | { readonly item: 'pack'; readonly pack: Id; readonly kind: string; readonly at: string; readonly contents: readonly string[] })[];
+    readonly want: readonly WantLine[];
+    end: null | { readonly how: 'taken' | 'withdrawn' | 'expired' | 'closed'; readonly at: number; readonly taker: Id | null; readonly picks: readonly (readonly TradePick[])[] };
+  }
+  const offers: OfferRec[] = [];
+  const month = (iso: string) => iso.slice(0, 7);
+  const cardRules = (key: string) => instance.cards.find((c) => c.key === key);
+  const traded = (item: Parameters<NonNullable<Parameters<typeof offerProblem>[3]['name']>>[0]): string => (item.item === 'card' ? cardRules(item.card)?.name : item.item === 'gear' ? instance.gear.find((g) => g.key === item.gear)?.name : undefined)
+    ?? (item.item === 'card' ? item.card : item.item === 'gear' ? item.gear : 'pack' in item ? item.pack : item.kind);
+  /** What an account holds free to trade: cards (a kept card never), gear the account's characters do not wear, and sealed packs. */
+  function holdingsOf(account: AccountRec): Holdings {
+    const worn = (g: string) => [...characters.values()].filter((c) => c.owner === account.id).reduce((n, c) => n + c.outfit.filter((o) => o.gear === g).length, 0);
+    return {
+      cards: Object.entries(account.cards).flatMap(([card, count]) => { const r = cardRules(card); return r && count > 0 && kindOfPlay(r) !== 'keep' ? [{ card, alignment: r.alignment, play: kindOfPlay(r) as 'cast' | 'set' | 'use', rarity: r.rarity, count }] : []; }),
+      gear: Object.entries(account.gear).flatMap(([gear, held]) => { const r = instance.gear.find((g) => g.key === gear); const count = held - worn(gear); return r && count > 0 ? [{ gear, rarity: r.rarity, count }] : []; }),
+      packs: packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).map((e) => ({ id: e.event.pack, kind: e.event.kind, boughtAt: e.event.at })),
+    };
+  }
+  const openOffer = (o: OfferRec) => o.end === null && o.endsAt > (stamp ?? now());
+  /** Return an offer's give side to its offerer, or hand it to `to` (the taker). */
+  function release(o: OfferRec, to: Id): void {
+    const account = accounts.get(to)!;
+    for (const l of o.give) {
+      if (l.item === 'card') account.cards[l.card] = (account.cards[l.card] ?? 0) + l.n;
+      else if (l.item === 'gear') account.gear[l.gear] = (account.gear[l.gear] ?? 0) + l.n;
+      else sealed.set(l.pack, { account: to, contents: l.contents });
+    }
+  }
+  function sweepOffers(): void {
+    const at = stamp ?? now();
+    for (const o of offers) if (o.end === null && o.endsAt <= at) { release(o, o.account); o.end = { how: 'expired', at: o.endsAt, taker: null, picks: [] }; }
+  }
+  const shownGive = (o: OfferRec): TradeShown[] => o.give.map((l): TradeShown => (l.item === 'pack' ? { item: 'pack', kind: l.kind, month: month(l.at), n: 1 } : l.item === 'card' ? { item: 'card', card: l.card, n: l.n } : { item: 'gear', gear: l.gear, n: l.n }));
+  /** What a taker gave, one entry for each card, gear, or kind and month of pack, in the order of the first line it filled; copies of one thing are summed. */
+  function shownPicks(picks: readonly (readonly TradePick[])[]): TradeShown[] {
+    const out = new Map<string, TradeShown>();
+    for (const line of picks) for (const p of line) {
+      const shown: TradeShown = p.item === 'pack' ? (() => { const e = packLedger.find((x) => x.event.pack === p.pack)!; return { item: 'pack' as const, kind: e.event.kind, month: month(e.event.at), n: 1 }; })() : p.item === 'card' ? { item: 'card', card: p.card, n: p.n } : { item: 'gear', gear: p.gear, n: p.n };
+      const key = shown.item === 'pack' ? `pack ${shown.kind} ${shown.month}` : shown.item === 'card' ? `card ${shown.card}` : `gear ${shown.gear}`;
+      const had = out.get(key);
+      out.set(key, had ? { ...had, n: had.n + shown.n } as TradeShown : shown);
+    }
+    return [...out.values()];
+  }
+  const cursorOf = (o: { readonly postedAt: number; readonly id: Id }): TradeCursor => ({ at: iso(o.postedAt), id: o.id });
+  const newestFirst = (a: { readonly postedAt: number; readonly id: Id }, b: { readonly postedAt: number; readonly id: Id }) => b.postedAt - a.postedAt || (a.id < b.id ? 1 : -1);
+
+  /** `post_offer`: the shape is judged by the rules (through `request`), then the hand, then the cap. */
+  function postOffer(give: readonly GiveLine[], want: readonly WantLine[]): Answer<OfferPosted> {
+    const bad = request({ action: 'postOffer', give, want });
+    if (bad) return bad;
+    sweepOffers();
+    const account = me()!;
+    const held = holdingsOf(account);
+    const total = (key: string, side: 'card' | 'gear') => give.reduce((n, l) => n + (l.item === side && (l as { card?: string; gear?: string })[side] === key ? (l as { n: number }).n : 0), 0);
+    const mineOpen = offers.filter((o) => o.account === account.id && openOffer(o)).length;
+    if (mineOpen >= settings.trading.openMost) return refuse(`You have ${mineOpen} open offer${mineOpen === 1 ? '' : 's'}; withdraw one or wait for one to end.`);
+    const lines: OfferRec['give'][number][] = [];
+    for (const l of give) {
+      if (l.item === 'card') {
+        const have = held.cards.find((c) => c.card === l.card)?.count ?? 0;
+        if (have < total(l.card, 'card')) return refuse(`You hold ${have} of "${l.card}"; this gives ${total(l.card, 'card')}.`);
+        lines.push({ item: 'card', card: l.card, n: l.n });
+      } else if (l.item === 'gear') {
+        const have = held.gear.find((g) => g.gear === l.gear)?.count ?? 0;
+        if (have < total(l.gear, 'gear')) return refuse(`You hold ${have} free of "${l.gear}" (a copy a character wears is not free); this gives ${total(l.gear, 'gear')}.`);
+        lines.push({ item: 'gear', gear: l.gear, n: l.n });
+      } else {
+        const pk = held.packs.find((p) => p.id === l.pack);
+        if (!pk) return refuse('You do not hold that pack.');
+        lines.push({ item: 'pack', pack: l.pack, kind: pk.kind, at: pk.boughtAt, contents: sealed.get(l.pack)!.contents });
+      }
+    }
+    const at = stamp ?? now();
+    const o: OfferRec = { id: uuid(), account: account.id, order: ++logOrder, postedAt: at, endsAt: at + settings.trading.offerHours * 3_600_000, give: lines, want: structuredClone(want) as WantLine[], end: null };
+    for (const l of lines) {
+      if (l.item === 'card') account.cards[l.card] = account.cards[l.card]! - l.n;
+      else if (l.item === 'gear') account.gear[l.gear] = account.gear[l.gear]! - l.n;
+      else sealed.delete(l.pack);
+    }
+    offers.push(o);
+    return ok({ offer: o.id, endsAt: iso(o.endsAt) });
+  }
+
+  /** `take_offer`: the offer's state first ("no longer open" reads the same for every way an offer is not open), then whose it is, then the picks in picksProblem's words. */
+  function takeOffer(offer: Id, picks: readonly (readonly TradePick[])[]): Answer<OfferTaken> {
+    const bad = request({ action: 'takeOffer', offer, picks });
+    if (bad) return bad;
+    sweepOffers();
+    const account = me()!;
+    const o = offers.find((x) => x.id === offer);
+    if (!o || !openOffer(o)) return refuse('This offer is no longer open.');
+    if (o.account === account.id) return refuse('That\'s your own offer.');
+    const why = picksProblem(o.want, picks, holdingsOf(account), traded);
+    if (why !== null) return refuse(why);
+    const taker = account;
+    const offerer = accounts.get(o.account)!;
+    for (const line of picks) for (const p of line) {
+      if (p.item === 'card') { taker.cards[p.card] = taker.cards[p.card]! - p.n; offerer.cards[p.card] = (offerer.cards[p.card] ?? 0) + p.n; }
+      else if (p.item === 'gear') { taker.gear[p.gear] = taker.gear[p.gear]! - p.n; offerer.gear[p.gear] = (offerer.gear[p.gear] ?? 0) + p.n; }
+      else sealed.set(p.pack, { account: o.account, contents: sealed.get(p.pack)!.contents });
+    }
+    release(o, taker.id);
+    o.end = { how: 'taken', at: stamp ?? now(), taker: taker.id, picks: structuredClone(picks) as (readonly TradePick[])[] };
+    return ok({ offer: o.id, got: o.give.map((l): GiveLine => (l.item === 'pack' ? { item: 'pack', pack: l.pack } : l.item === 'card' ? { item: 'card', card: l.card, n: l.n } : { item: 'gear', gear: l.gear, n: l.n })), gave: structuredClone(picks) as (readonly TradePick[])[] });
+  }
+
+  /** `withdraw_offer`: an offer that is not the caller's, one that ended and one that never was are one sentence. */
+  function withdrawOffer(offer: Id): Answer<OfferWithdrawn> {
+    const bad = request({ action: 'withdrawOffer', offer });
+    if (bad) return bad;
+    /* No sweep first: withdraw_offer asks only whether the offer has ended, so an offer past its time that nothing has swept is still its offerer's to withdraw. */
+    const o = offers.find((x) => x.id === offer);
+    if (!o || o.account !== me()!.id || o.end !== null) return refuse('No such open offer.');
+    release(o, o.account);
+    o.end = { how: 'withdrawn', at: stamp ?? now(), taker: null, picks: [] };
+    return ok({ offer: o.id, returned: o.give.map((l): GiveLine => (l.item === 'pack' ? { item: 'pack', pack: l.pack } : l.item === 'card' ? { item: 'card', card: l.card, n: l.n } : { item: 'gear', gear: l.gear, n: l.n })) });
+  }
+
+  /** `close_offer_as_admin`: any open offer, its give side back to its offerer. */
+  function closeOfferAsAdmin(offer: Id): Answer<OfferClosed> {
+    if (!me()) return refuse('sign in to act');
+    const refused = adminOnly('closes a trade offer');
+    if (refused) return refused;
+    const o = offers.find((x) => x.id === offer);
+    if (!o || o.end !== null) return refuse('No such open offer.');
+    release(o, o.account);
+    o.end = { how: 'closed', at: stamp ?? now(), taker: null, picks: [] };
+    return ok({ offer: o.id });
+  }
+
+  /** The most candidate offers one `tradingPage` call looks at with `canFill` (the database's is 250): a page can hold fewer than a page of rows, even none, with `next` set. */
+  function tradingPage(tab: 'open' | 'mine', item: TradeItem | null, canFill: boolean, before: TradeCursor | null): TradingPage {
+    sweepOffers();
+    const account = me();
+    const most = settings.trading.openMost;
+    if (!account) return { rows: [], next: null, open: 0, openMost: most };
+    const touches = (o: OfferRec): boolean => {
+      if (item === null) return true;
+      if (item.item === 'card') return o.give.some((l) => l.item === 'card' && l.card === item.card) || o.want.some((w) => 'exact' in w && w.exact.item === 'card' && w.exact.card === item.card);
+      if (item.item === 'gear') return o.give.some((l) => l.item === 'gear' && l.gear === item.gear) || o.want.some((w) => 'exact' in w && w.exact.item === 'gear' && w.exact.gear === item.gear);
+      return o.give.some((l) => l.item === 'pack' && l.kind === item.kind) || o.want.some((w) => ('exact' in w ? w.exact.item === 'pack' && w.exact.kind === item.kind : w.group.item === 'pack' && w.group.kind === item.kind));
+    };
+    const candidates = offers.filter((o) => openOffer(o) && touches(o)).sort(newestFirst);
+    const after = before === null ? candidates : candidates.filter((o) => newestFirst(o, { postedAt: Date.parse(before.at), id: before.id }) > 0);
+    const shown = (o: OfferRec): TradeOffer => ({ id: o.id, give: shownGive(o), want: o.want, postedAt: iso(o.postedAt), endsAt: iso(o.endsAt), mine: o.account === account.id });
+    const open = offers.filter((o) => o.account === account.id && openOffer(o)).length;
+    if (tab === 'mine' || !canFill) {
+      const pool = after.filter((o) => tab === 'open' || o.account === account.id);
+      const page = pool.slice(0, 25);
+      return { rows: page.map(shown), next: pool.length > 25 ? cursorOf(page[24]!) : null, open, openMost: most };
+    }
+    const hand = holdingsOf(account);
+    const pool = after.filter((o) => o.account !== account.id);
+    const rows: TradeOffer[] = [];
+    let scanned = 0;
+    let last: OfferRec | null = null;
+    let more = false;
+    for (const o of pool) {
+      if (rows.length === 25 || scanned === TRADE_SCAN_MOST) { more = true; break; }
+      scanned++;
+      last = o;
+      if (fillOffer(o.want, hand).missing.every((m) => m === 0)) rows.push(shown(o));
+    }
+    return { rows, next: more && last ? cursorOf(last) : null, open, openMost: most };
+  }
+
+  /** `trades_recent`: taken offers by when they were taken, newest first, 25 a page; no taker. */
+  function tradesRecent(before: TradeCursor | null): TradesRecent {
+    sweepOffers();
+    if (!me()) return { rows: [], next: null };
+    const key = (o: OfferRec) => ({ postedAt: o.end!.at, id: o.id });
+    const taken = offers.filter((o) => o.end?.how === 'taken').sort((a, b) => newestFirst(key(a), key(b)))
+      .filter((o) => before === null || newestFirst(key(o), { postedAt: Date.parse(before.at), id: before.id }) > 0);
+    const page = taken.slice(0, 25);
+    return { rows: page.map((o): TradedOffer => ({ id: o.id, give: shownGive(o), got: shownPicks(o.end!.picks), at: iso(o.end!.at) })), next: taken.length > 25 ? { at: iso(page[24]!.end!.at), id: page[24]!.id } : null };
+  }
+
+  /** `my_trade_log_rows`: one row for each trade event the caller was party to; never the other side. */
+  function tradeLog(account: Id | undefined): { readonly ms: number; readonly order: number; readonly row: TradeLogRow }[] {
+    if (account === undefined) return [];
+    const rows: { ms: number; order: number; row: TradeLogRow }[] = [];
+    for (const o of offers) {
+      if (o.account === account) {
+        rows.push({ ms: o.postedAt, order: o.order * 2, row: { event: 'posted', offer: o.id, at: iso(o.postedAt), gave: shownGive(o), got: null, want: o.want, endsAt: iso(o.endsAt) } });
+        if (o.end) rows.push({ ms: o.end.at, order: o.order * 2 + 1, row: o.end.how === 'taken'
+          ? { event: 'taken', offer: o.id, at: iso(o.end.at), gave: shownGive(o), got: shownPicks(o.end.picks), want: null, endsAt: null }
+          : { event: o.end.how, offer: o.id, at: iso(o.end.at), gave: null, got: shownGive(o), want: null, endsAt: null } });
+      }
+      if (o.end?.taker === account) rows.push({ ms: o.end.at, order: o.order * 2 + 1, row: { event: 'took', offer: o.id, at: iso(o.end.at), gave: shownPicks(o.end.picks), got: shownGive(o), want: null, endsAt: null } });
+    }
+    return rows;
   }
 
   /** `welcome_pack_kind` and the grant in `create_character` (0377): one sealed pack per account, of the fixed pack `startingPack` names; none for null. The SQL seed's backfill is not mirrored by `seed.character`, which bypasses `createCharacter`: a screen that wants a sealed pack makes its character with `createCharacter`. */
@@ -3925,6 +4149,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /** `my_wardrobe`: each gear the player holds, with where its copies are worn among the player's own characters. */
   function wardrobe(): Answer<WardrobeItem[]> {
+    sweepOffers();
     const account = me();
     if (!account) return refuse('sign in to dress a character');
     return ok(Object.entries(account.gear).filter(([, held]) => held > 0).sort(([x], [y]) => (x < y ? -1 : x > y ? 1 : 0)).map(([gear, held]): WardrobeItem => ({
@@ -5160,6 +5385,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return out;
     },
     log(before) {
+      sweepOffers();
       const account = me()?.id;
       /* Each source as the adapter reads its view (web/src/data/supabase.ts): newest first at or before the cursor, a page long, or all at one instant. */
       const page = readLogPageNow((range) => {
@@ -5192,11 +5418,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           && targetOwner(a) === account && characters.get(a.character)?.owner !== account);
         return {
           cosmetics: cosmeticLogOf(account, fits, cap),
+          ...((rows) => (rows.length === 0 ? {} : { trades: rows }))(newest(tradeLog(account).filter((x) => fits(x.ms))).map(({ row }) => row)),
           ledger,
           shares,
           wallet: newest(walletEvents.filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
           cards: newest([...cardLedger, ...endedLedger()].filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
-          packs: newest(packLedger.filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
+          packs: newest(packLedger.flatMap((e) => { const seen = account === undefined ? undefined : packAs(e, account); return seen !== undefined && fits(seen.ms) ? [seen] : []; })).map((e) => e.event),
           playsOnMine: newest(onMine.filter((a) => fits(a.at)).map((a) => ({ ms: a.at, order: a.order, a }))).map(({ a }) => ({ play: a.id, post: a.target!, at: iso(a.at), reach: reachOf(a) as 'post' | 'character' | 'thread', targetName: targetName(a), targetCharacter: targetCharacter(a) })),
           /* my_draws and my_walls_drawn_on (0317): what was drawn on surfaces by the player's characters and washed off them, and what was drawn on and washed off the player's own posts. */
           ...((surfaces) => ({
@@ -5281,7 +5508,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     surfaceActs,
     buyCard: lossy(buyCard),
     buyPack: lossy(buyPack),
-    sealedPacks: () => { const account = me(); return account ? packLedger.filter((e) => e.account === account.id && sealed.has(e.event.pack)).sort((a, b) => b.order - a.order).map((e): SealedPack => ({ pack: e.event.pack, kind: e.event.kind, at: e.event.at })) : []; },
+    postOffer: lossy(postOffer), takeOffer: lossy(takeOffer), withdrawOffer: lossy(withdrawOffer), closeOfferAsAdmin: lossy(closeOfferAsAdmin),
+    tradingPage, tradesRecent,
+    sealedPacks: () => { sweepOffers(); const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => (e.account === account.id ? { pack: e.event.pack, kind: e.event.kind, at: e.event.at } : { pack: e.event.pack, kind: e.event.kind, at: iso(monthStart(e.ms)), traded: true })) : []; },
     openPack,
     machine: () => machine(),
     adminMachine() {
@@ -5484,7 +5713,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const account = me();
       return account ? reactions.filter((r) => r.account === account.id && ids.includes(r.act)).map((r): MyReaction => ({ act: r.act, kind: r.kind, character: r.character })) : [];
     },
-    myCards: () => { const account = me(); return account ? [...new Set([...Object.keys(account.cards), ...endedBacks(account.id).map((f) => f.card)])].map((card): HeldCard => ({ card, held: heldOf(account, card) })).filter((c) => c.held > 0) : []; },
+    myCards: () => { sweepOffers(); const account = me(); return account ? [...new Set([...Object.keys(account.cards), ...endedBacks(account.id).map((f) => f.card)])].map((card): HeldCard => ({ card, held: heldOf(account, card) })).filter((c) => c.held > 0) : []; },
     reading(ids) {
       const account = me();
       const out: Record<Id, number> = {};
@@ -5983,19 +6212,30 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if ((typeof from === 'string' || typeof to === 'string') && p.titlebarDefault === true) return refuse('the title bar colors are chosen or put back to the defaults, not both');
       const titlebarFrom = p.titlebarDefault === true ? null : (typeof from === 'string' ? from : account.prefs.titlebarFrom);
       const titlebarTo = p.titlebarDefault === true ? null : (typeof to === 'string' ? to : account.prefs.titlebarTo);
-      /* The set of cards met, the welcome mark and the tips' state are no parameters of set_preferences: a stray one in a patch is ignored, as the server would. */
-      const { cardsMet: _ignored, welcomedAt: _w, tips: _t, tipsSeen: _s, toasts: _toasts, titlebarFrom: _f, titlebarTo: _o, titlebarDefault: _d, ...choices } = p as PreferencesPatch & { cardsMet?: unknown; welcomedAt?: unknown; tips?: unknown; tipsSeen?: unknown };
+      /* The two cue lists, the welcome mark and the tips' state are no parameters of set_preferences: a stray one in a patch is ignored, as the server would. */
+      const { cuesClosed: _c, cuesFollowed: _cf, welcomedAt: _w, tips: _t, tipsSeen: _s, toasts: _toasts, titlebarFrom: _f, titlebarTo: _o, titlebarDefault: _d, ...choices } = p as PreferencesPatch & { cuesClosed?: unknown; cuesFollowed?: unknown; welcomedAt?: unknown; tips?: unknown; tipsSeen?: unknown };
       account.prefs = { ...account.prefs, ...choices, toasts, titlebarFrom, titlebarTo };
       return ok(account.prefs);
     },
-    meetCard(card) {
+    closeCue(card) {
       const account = me();
       if (!account) return refuse('sign in with an account first');
       if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(card)) return refuse('a card is named in lowercase words joined by hyphens');
-      const met = account.prefs.cardsMet;
-      if (!met.includes(card)) {
-        if (met.length >= 64) return refuse('at most 64 cards are kept as met');
-        account.prefs = { ...account.prefs, cardsMet: [...met, card] };
+      const kept = account.prefs.cuesClosed;
+      if (!kept.includes(card)) {
+        if (kept.length >= 64) return refuse('at most 64 cues are kept as closed');
+        account.prefs = { ...account.prefs, cuesClosed: [...kept, card] };
+      }
+      return ok(account.prefs);
+    },
+    followCue(card) {
+      const account = me();
+      if (!account) return refuse('sign in with an account first');
+      if (!/^[a-z0-9][a-z0-9-]{0,39}$/.test(card)) return refuse('a card is named in lowercase words joined by hyphens');
+      const kept = account.prefs.cuesFollowed;
+      if (!kept.includes(card)) {
+        if (kept.length >= 64) return refuse('at most 64 cues are kept as followed');
+        account.prefs = { ...account.prefs, cuesFollowed: [...kept, card] };
       }
       return ok(account.prefs);
     },
@@ -6031,7 +6271,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     restoreTips() {
       const account = me();
       if (!account) return refuse('sign in with an account first');
-      account.prefs = { ...account.prefs, tips: 'on', tipsSeen: [], cardsMet: [] };
+      account.prefs = { ...account.prefs, tips: 'on', tipsSeen: [], cuesClosed: [], cuesFollowed: [] };
       return ok(account.prefs);
     },
     replayTour() {

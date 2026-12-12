@@ -12,11 +12,13 @@
  * manifest.json is { plan, boundary: { <task>: [module path] }, files: [{ source, target,
  * task, kind }] } with kind one of test | stub | stub-patch. Every refusal names the entry
  * that caused it, and layPack lays nothing unless every entry can be laid, so a half-laid
- * pack never has to be cleaned up by hand.
+ * pack never has to be cleaned up by hand. Stub patches are applied strictly, except where layPack is given `{ threeWay: true }`
+ * (layAmended, the red proof of a laid pack on the merge base): there a patch main has moved is 3-way applied, and one that
+ * conflicts is refused.
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 export const KINDS = ['test', 'stub', 'stub-patch'];
@@ -89,13 +91,22 @@ export function readPack(dir, packRoot = process.cwd()) {
   return manifest;
 }
 
-const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'] });
+/** English output (LC_ALL=C), so layPack can read "with conflicts" from a 3-way check, which reports it with exit status 0. */
+const GIT_ENV = { ...process.env, LC_ALL: 'C', LANGUAGE: 'C' };
+const git = (root, args) => execFileSync('git', args, { cwd: root, stdio: ['ignore', 'pipe', 'pipe'], env: GIT_ENV });
 
 /**
  * Lay the pack into `destRoot`: all of it or none of it. Returns the targets written. `packRoot` is the tree the pack is
  * read from, where its plan must exist; it is `destRoot` itself unless the pack is laid into another tree (the red check).
+ *
+ * Stub patches are applied strictly (`git apply`), and `node tools/acceptance.mjs lay` and a planned pack stay strict. With
+ * `{ threeWay: true }` (layAmended, for a pack a PR lays and the red proof lays on the merge base) a patch set that does not
+ * apply strictly is tried with `git apply --3way`, because main may have changed a patched file near a hunk's context since the
+ * pack was written. The 3-way check is read first, before anything is written: `--3way --check` exits 0 even when it would leave
+ * conflicts, so its report ("Applied patch to 'x' with conflicts") is what is read, and a patch that conflicts throws, naming the
+ * target and saying it conflicts. A clean 3-way apply is laid, and stages the file in `destRoot`'s index, so it is for a throwaway tree.
  */
-export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot) {
+export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot, opts = {}) {
   const root = destRoot;
   const manifest = readPack(dir, packRoot);
   const entries = manifest.files;
@@ -105,19 +116,28 @@ export function layPack(dir, destRoot = process.cwd(), packRoot = destRoot) {
       throw new Error(`${e.target}: the target already exists`);
     }
   }
+  const sources = patches.map((e) => path.resolve(dir, e.source));
+  let threeWay = false;
   if (patches.length) {
     /* Every patch is checked, in one call, before anything is written. Targets are distinct, so the patches do not interact. */
     try {
-      git(root, ['apply', '--check', ...patches.map((e) => path.resolve(dir, e.source))]);
+      git(root, ['apply', '--check', ...sources]);
     } catch (err) {
-      throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply (${String(err.stderr || err.message).trim()})`);
+      const strict = String(err.stderr || err.message).trim();
+      if (!opts.threeWay) throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply (${strict})`);
+      const r3 = spawnSync('git', ['apply', '--3way', '--check', ...sources], { cwd: root, encoding: 'utf8', env: GIT_ENV });
+      const said = `${r3.stderr}${r3.stdout}`.trim();
+      if (r3.status !== 0) throw new Error(`${patches.map((e) => e.target).join(', ')}: the patches do not apply, strictly or 3-way (${strict}; ${said})`);
+      const conflicted = patches.filter((e) => said.includes(`Applied patch to '${e.target}' with conflicts`));
+      if (conflicted.length) throw new Error(`${conflicted.map((e) => e.target).join(', ')}: the patch conflicts with the tree it is laid on (${said})`);
+      threeWay = true;
     }
   }
   const written = [];
   for (const e of entries) {
     const source = path.resolve(dir, e.source);
     if (e.kind === 'stub-patch') {
-      git(root, ['apply', source]);
+      git(root, threeWay ? ['apply', '--3way', source] : ['apply', source]);
     } else {
       const target = path.join(root, e.target);
       fs.mkdirSync(path.dirname(target), { recursive: true });

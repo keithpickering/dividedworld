@@ -12,14 +12,15 @@
  * 1440px the Main board's is drawn at the window's scale (shell.css).
  */
 import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
 import { Leaving } from './Held.tsx';
-import { MenuBar, tabIndex } from './MenuBar.tsx';
+import { MenuBar } from './MenuBar.tsx';
+import { menuEntries, menuPlace } from './menu.ts';
 import { screen, useFeel } from './motion.ts';
 import { ScreenKeyContext } from './ScreenBody.tsx';
 import { useHeadReach } from './headReach.ts';
@@ -49,17 +50,23 @@ export function Page({ surface, menu = true, children }: PageProps) {
   useBoard();
   /*
    * A change between screens: the old content leaves toward the side of the tab being left, the new enters from the side of the tab chosen
-   * (motion.ts `screen`), by the tabs' order in the menu bar. A page with no tab (the settlement's summary) or a move within one tab keeps the
-   * direction it had. The direction is decided in the render that changes the path, from the two paths alone.
+   * (motion.ts `screen`), by the tabs' order in the menu bar. A page with no tab (the settlement's summary) keeps the direction it had; a move within one tab that groups
+   * pages goes by the pages' order (the menu's `menuPlace`). The direction is decided in the render that changes the path, from the two paths alone.
    */
   const { ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
-  const at = tabIndex(path);
-  const [seen, setSeen] = useState(at);
+  /* The admin's list, since the Admin tab has a place in the order whoever is looking; the words in it are not read. */
+  const entries = useMemo(() => menuEntries({ market: ui.copy.marketName, vending: ui.copy.shopName, trading: ui.copy.tradingPostName }, true), [ui.copy]);
+  const place = menuPlace(entries, path);
+  const [seen, setSeen] = useState(place);
   const [dir, setDir] = useState<1 | -1>(1);
-  if (at !== seen) {
-    if (at >= 0 && seen >= 0) setDir(at > seen ? 1 : -1);
-    setSeen(at);
+  if (place.entry !== seen.entry || place.page !== seen.page) {
+    /* The tab's index first, then the page's within one tab (the Vending Machine to the Trading Post slides as two tabs did). */
+    if (place.entry >= 0 && seen.entry >= 0) {
+      if (place.entry !== seen.entry) setDir(place.entry > seen.entry ? 1 : -1);
+      else if (place.page >= 0 && seen.page >= 0) setDir(place.page > seen.page ? 1 : -1);
+    }
+    setSeen(place);
   }
   /* The screen is the router's key where the route has one (two paths that share a key are one screen, as My characters and Edit profile are), else the path. */
   const { shown } = useRouterInternals();

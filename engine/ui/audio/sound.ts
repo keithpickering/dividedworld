@@ -13,12 +13,16 @@
  * captioned while it is heard and not when its bus is off (the owner, on the first interface sounds, 2026-12-07). A skipped
  * play resolves at once (nothing is fetched), so its caption appears at once; a sound that sounds says it as it starts. A loop's caption is held while its gain is above `HELD_FROM`, and a skipped game loop still holds it.
  *
+ * The page also says whether it is unlocked (`unlocked`, `onUnlock`, and `useSoundUnlocked` over them), and a stage may hold the interface
+ * bus as well as the game bus, so the front door's one button can turn both on and know when they are heard (docs/plans/2026-12-11-door-sound-design.md,
+ * section 2).
+ *
  * `createSound(deps)` makes an instance with its own mixer and listeners, for tests; the module's own instance uses the real
  * `AudioContext` and `fetch`, and `resetSound(deps)` swaps it for a fresh one (a test's).
  *
  * Engine code: it names no card and no instance.
  */
-import { useCallback, useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
 import { useKayfa } from '../context.tsx';
 import { captions, type CaptionWords } from './captions.ts';
 import { createMixer, type AudioContextLike, type LoopHandle, type MediaElementLike, type Mixer, type MixerDeps } from './mixer.ts';
@@ -36,9 +40,15 @@ export interface SoundPreference {
   readonly interfaceVolume: number;
 }
 
-/** What a stage holds the game bus at; the volume stays the preference's. */
+/**
+ * What a stage holds the buses at; the volumes stay the preference's. `gameSound` is always named. `interfaceSound` is optional: a stage
+ * that names it holds the interface bus too (the front door's button turns the board's own sounds on with the game's, and the page must
+ * tell when that bus is audible; docs/plans/2026-12-11-door-sound-design.md, section 2), and one that does not leaves it to the stages
+ * under it and then to the preference, so the stages that came before the door keep their meaning.
+ */
 export interface SoundStage {
   readonly gameSound: 'off' | 'on';
+  readonly interfaceSound?: 'off' | 'on';
 }
 
 const GESTURES = ['pointerdown', 'pointerup', 'click', 'keydown', 'touchend'] as const;
@@ -54,6 +64,10 @@ export interface SoundPage {
   onGameOn(fn: () => void): () => void;
   /** Add the listeners, once; called by everything that uses the page's sound. */
   arm(): void;
+  /** Whether the first gesture has unlocked the mixer; it stays true. */
+  unlocked(): boolean;
+  /** Tell `fn` once, at the first unlock; returns the way to stop (see `useSoundUnlocked`). */
+  onUnlock(fn: () => void): () => void;
   /** Remove every listener, for a test. */
   dispose(): void;
 }
@@ -97,14 +111,17 @@ export function createSound(deps: MixerDeps): SoundPage {
   const applyBusesNow = (): void => {
     const p = preference;
     const top = stages.at(-1);
+    /* The interface setting the newest stage that names it holds; a stage that does not name it is passed over. */
+    const heldInterface = [...stages].reverse().find((s) => s.interfaceSound !== undefined)?.interfaceSound;
     if (!p) {
-      /* Before any preference is told, only a stage speaks: it sets whether the game bus is on, at full volume; with none held, the
-         bus goes back to the mixer's default, off at full volume. */
+      /* Before any preference is told, only a stage speaks: it sets whether each bus is on, at full volume; with none held, the
+         buses go back to the mixer's default, off at full volume. */
       mixer.setBus('game', { on: top?.gameSound === 'on', volume: 100 });
+      mixer.setBus('interface', { on: heldInterface === 'on', volume: 100 });
       return;
     }
     mixer.setBus('game', { on: (top ? top.gameSound : p.gameSound) === 'on', volume: p.gameVolume });
-    mixer.setBus('interface', { on: p.interfaceSound === 'on', volume: p.interfaceVolume });
+    mixer.setBus('interface', { on: (heldInterface ?? p.interfaceSound) === 'on', volume: p.interfaceVolume });
   };
   return {
     mixer,
@@ -114,7 +131,7 @@ export function createSound(deps: MixerDeps): SoundPage {
       arm();
     },
     stageSound(s) {
-      const mine: SoundStage = { gameSound: s.gameSound };
+      const mine: SoundStage = s.interfaceSound === undefined ? { gameSound: s.gameSound } : { gameSound: s.gameSound, interfaceSound: s.interfaceSound };
       stages.push(mine);
       applyBuses();
       arm();
@@ -131,6 +148,8 @@ export function createSound(deps: MixerDeps): SoundPage {
       return () => { gameOnListeners.delete(fn); };
     },
     arm,
+    unlocked: () => mixer.unlocked(),
+    onUnlock: (fn) => mixer.onUnlock(fn),
     dispose() {
       removeGestures();
       document.removeEventListener('visibilitychange', onVisibility);
@@ -168,6 +187,21 @@ export function resetSound(deps: MixerDeps = realDeps): void {
   page = createSound(deps);
 }
 
+/** Subscribes to the page's unlock: one function for every render, which reads the module's `page` when it is called. */
+const subscribeUnlock = (onChange: () => void): (() => void) => page.onUnlock(onChange);
+const readUnlocked = (): boolean => page.unlocked();
+
+/**
+ * Whether the page's sound is unlocked, so a screen can say "sound is on" only once a gesture has made it true (the front door's button,
+ * docs/plans/2026-12-11-door-sound-design.md, section 2). It reads the module's `page` when it subscribes, not when the module loaded,
+ * so a hook mounted after a test's `resetSound` reads the fresh page; the server and the first render read false. The effect arms the
+ * page's gesture listeners, as every other user of the page's sound does, so a screen that only reads this still hears the first gesture.
+ */
+export function useSoundUnlocked(): boolean {
+  useEffect(() => { page.arm(); }, []);
+  return useSyncExternalStore(subscribeUnlock, readUnlocked, () => false);
+}
+
 /** The screens that hold the account's preferences say it here when it is read or changed. */
 export function setSoundPreference(p: SoundPreference): void {
   page.setSoundPreference(p);
@@ -175,8 +209,8 @@ export function setSoundPreference(p: SoundPreference): void {
 
 /**
  * The front door's own sound, held over the account's: it stages the game bus (the first page's sound is on, whatever a visitor's
- * preference says) and calls the release it gets when it unmounts. It is a layer, not a write, because a sign-in settles the account's
- * preference while the door is still mounted, and the door's unmount must not undo it: the release only takes the stage away, and the
+ * preference says), and the interface bus when it names `interfaceSound`, and calls the release it gets when it unmounts. It is a
+ * layer, not a write, because a sign-in settles the account's preference while the door is still mounted, and the door's unmount must not undo it: the release only takes the stage away, and the
  * bus goes to the last preference told, which is the account's. The newest stage held wins, a release removes only its own, and a
  * second call of it does nothing, so a StrictMode double effect leaks and over-releases nothing.
  */

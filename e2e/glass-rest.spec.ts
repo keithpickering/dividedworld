@@ -22,8 +22,6 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Welcome',
   /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
   'The HUD, signed out',
-  'Settings',
-  'Settings › The board',
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",
@@ -37,8 +35,13 @@ const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width:
 
 /** What stands where the light is drawn on purpose: a pane's face, a calm, a seam's bloom, an earned bloom, a keyline, a scrim. */
 const LIGHT = '.kb-glass-pane-face, .kb-smoke-calm, .kb-glass-seam-bloom, .kb-glass-earned, .kb-glass-keyline, .kb-glass-scrim';
-/** The roots of the drawn objects (the design's section 11) and what the instance marks as its art. A thing inside one is its own world. */
-const OBJECTS = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp';
+/**
+ * The board's own button Back to the board is drawn as (glass/MenuBar.tsx, docs/plans/2026-12-12-themed-back-design.md): a piece of the board in
+ * the bar, in the board theme's face, glow and shadow, as a card is in its own. The link around it is the glass's control and is read as one.
+ */
+const BOARD_BUTTON = '.kb-glass-menu-back[data-kb-face="board"] > .kb-button';
+/** The roots of the drawn objects (the design's section 11), the board's button in the bar, and what the instance marks as its art. A thing inside one is its own world. */
+const OBJECTS = `[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp, ${BOARD_BUTTON}`;
 /** The glass's own roots, as e2e/glass-hover.spec.ts reads them: a glass page, an overlay, a float, the HUD and the hand's drawer. The board behind an overlay is the board's world and is not read. */
 const GLASS = '.kb-glass, .kb-glass-overlay, .kb-float, .kb-hud, .kb-hand-drawer';
 /**
@@ -165,6 +168,50 @@ for (const [label, viewport] of SIZES) {
     await page.waitForTimeout(1500);
     await read('the opening', '.kb-opening .kb-glass-button');
     expect(judged, 'there are buttons to judge').toBeGreaterThan(3);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The account's pages (the glass screens plan, Task 4): Settings' sections, Sign in, Register and Reach a person each draw buttons, tabs and links drawn as buttons over a pane or the air, and the theme
+ * picker's tiles hold a picture (the board's miniature, marked art) whose tile is a control. Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at
+ * 1440 and on a phone: no glass button or tab on these pages stands over art, and none carries `data-kb-over`. A tile's name plate, the part that lights, stands under the picture and not over it.
+ */
+const ACCOUNT_SCREENS = ['Settings', 'Settings › The board', 'Settings › Account, with the invites', 'Sign in', 'Register', 'Reach a person'] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} no glass button or tab on the account's pages stands over art or says it does, and a theme tile's name plate stands clear of its picture`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    let judged = 0;
+    for (const name of ACCOUNT_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate((art) => [...document.querySelectorAll<HTMLElement>('.kb-glass .kb-glass-button, .kb-glass .kb-glass-tab')].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          for (const e of stack.slice(stack.indexOf(el) + 1)) if (e.matches(art)) under.add(e.localName);
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), ART_UNDER);
+      for (const f of facts) {
+        if (f === null) continue;
+        judged++;
+        if (f.over !== f.under) wrong.push(`${name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+      if (name === 'Settings › The board') {
+        const plates = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-tp-plate')].map((plate) => {
+          const thumb = plate.closest('label')!.querySelector<HTMLElement>('.kb-tp-thumb')!.getBoundingClientRect();
+          return plate.getBoundingClientRect().top >= thumb.bottom - 0.5;
+        }));
+        expect(plates.length, 'the theme tiles are drawn').toBeGreaterThan(1);
+        expect(plates.every(Boolean), 'each name plate stands under its picture').toBe(true);
+      }
+    }
+    expect(judged, 'there are buttons and tabs to judge').toBeGreaterThan(10);
     expect(wrong).toEqual([]);
   });
 }

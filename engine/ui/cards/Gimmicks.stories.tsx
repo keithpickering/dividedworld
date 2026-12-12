@@ -34,7 +34,7 @@ function useSeeded(scene: Scene, thread: string | null): string | null {
     let live = true;
     void (async () => {
       const fake = api as Fake;
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const pipe = (await api.myCharacters()).find((c) => c.name === 'Pipewrench');
       if (!pipe) throw new Error('the boards fixture has no Pipewrench');
       if (scene === 'takeback') {

@@ -117,7 +117,7 @@ describe('the Turn, on the glass parts', () => {
 
   test('how loud is a Choice: a group of two native radios drawn as tab faces, each saying what it does', async () => {
     const { dialog } = await dialogOf();
-    const loud = within(dialog).getByRole('group', { name: 'How loud' });
+    const loud = within(dialog).getByRole('radiogroup', { name: 'How loud' });
     expect(loud).toHaveClass('kb-glass-choice');
     expect(loud.tagName).toBe('FIELDSET');
     expect(within(loud).getAllByRole('radio').map((r) => r.getAttribute('type'))).toEqual(['radio', 'radio']);
@@ -133,7 +133,7 @@ describe('the Turn, on the glass parts', () => {
 
   test('How loud\'s heading is the Choice\'s own legend, drawn, with no stand-in beside it, and the names group is inside it', async () => {
     const { dialog } = await dialogOf();
-    const loud = within(dialog).getByRole('group', { name: 'How loud' });
+    const loud = within(dialog).getByRole('radiogroup', { name: 'How loud' });
     expect(loud.querySelector(':scope > legend')).not.toHaveClass('kb-visually-hidden');
     expect(dialog.querySelector('.kb-turn-loud-head')).toBeNull();
     expect(within(dialog).queryByText('How loud', { selector: 'p' })).toBeNull();

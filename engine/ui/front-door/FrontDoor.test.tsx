@@ -1,5 +1,5 @@
 import { lazy, useEffect } from 'react';
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { applyAppearance } from '../appearance.ts';
@@ -27,6 +27,21 @@ vi.mock('../audio/mixer.ts', async (importOriginal) => {
   };
 });
 const gameBus = () => mixers.calls.filter((c) => c.bus === 'game').at(-1)?.on;
+/** Deps whose context reads 'suspended' until a resume has resolved, as a browser's does: a press on the door's button unlocks it. */
+const unlockingDeps = (): MixerDeps => {
+  const makeContext = () => {
+    let running = false;
+    const param = () => ({ value: 1, cancelScheduledValues: vi.fn(), setValueAtTime: vi.fn(), linearRampToValueAtTime: vi.fn(), setTargetAtTime: vi.fn() });
+    return {
+      currentTime: 0, destination: {}, get state() { return running ? 'running' : 'suspended'; },
+      resume: vi.fn(async () => { running = true; }), suspend: vi.fn(async () => {}), decodeAudioData: vi.fn(async () => ({ duration: 1 })),
+      createGain: () => ({ gain: param(), connect: vi.fn(), disconnect: vi.fn() }),
+      createBufferSource: () => ({ buffer: null, loop: false, onended: null, connect: vi.fn(), disconnect: vi.fn(), start: vi.fn(), stop: vi.fn() }),
+    };
+  };
+  return { makeContext, fetchBytes: async () => new ArrayBuffer(8), now: () => 0 } as unknown as MixerDeps;
+};
+const settled = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
 const fakeDeps = { makeContext: () => { throw new Error('no audio in a test'); }, fetchBytes: async () => new ArrayBuffer(8) } as unknown as MixerDeps;
 
 /* A card of the test's own with an effect: it wraps the words, says one control, and reports what save and release answer. */
@@ -137,12 +152,78 @@ describe('the front door\'s impact', () => {
   });
 
   test('an account\'s sound preference told while the door is mounted is what the bus is after it unmounts, whatever the toggle did', async () => {
+    resetSound(unlockingDeps());
     const { unmount } = drawNoisy();
-    await userEvent.click(screen.getByRole('button', { name: /^Sound: (on|off)$/ }));
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    await userEvent.click(button);
+    await settled();
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
     setSoundPreference({ gameSound: 'on', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80 });
     expect(gameBus(), 'the toggle is off and the door holds the bus').toBe(false);
     unmount();
     expect(gameBus()).toBe(true);
+  });
+
+  test('a press abandoned before its click is forgotten: the next press mutes a door that reads on', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    fireEvent.pointerDown(button);
+    await settled();
+    await userEvent.click(screen.getByRole('heading', { level: 1 }));
+    await settled();
+    expect(button).toHaveTextContent('Sound: on');
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+  });
+
+  test('Space turns the door on in one press, and a held Space\'s repeats do not turn it back off', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    button.focus();
+    fireEvent.keyDown(button, { key: ' ' });
+    await settled();
+    fireEvent.keyDown(button, { key: ' ', repeat: true });
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Sound: on');
+  });
+
+  test('a key other than Space begins no press: a later click with no press of its own reads the button as it is', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    fireEvent.keyDown(button, { key: 'a' });
+    fireEvent.click(screen.getByRole('heading', { level: 1 }));
+    await settled();
+    expect(button).toHaveTextContent('Sound: on');
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+  });
+
+  test('a press abandoned and blurred is forgotten, so a click with no press of its own sets the opposite of what the button reads', async () => {
+    resetSound(unlockingDeps());
+    drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    fireEvent.pointerDown(button);
+    fireEvent.blur(button);
+    await userEvent.click(screen.getByRole('heading', { level: 1 }));
+    await settled();
+    expect(button).toHaveTextContent('Sound: on');
+    fireEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+  });
+
+  test('only a staged play\'s own card counts: a card with sounds that no post plays draws no button', () => {
+    const unstaged: CardUi = { ...test_card, key: 'unstaged', sounds: ['thud'] };
+    renderInWorld(<FrontDoor />, { cards: [unstaged, test_card], sounds });
+    expect(screen.queryByRole('button', { name: /^Sound: (on|off)$/ })).toBeNull();
+  });
+
+  test('one interface slot among game slots is enough to draw the button', () => {
+    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [...sounds.slots, { key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime' }] } });
+    expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
   });
 
   test('an account\'s bright effects applied while the door stages standard are on after it unmounts', () => {
@@ -154,12 +235,18 @@ describe('the front door\'s impact', () => {
     expect(document.documentElement.getAttribute('data-kb-effects')).toBe('bright');
   });
 
-  test('the toggle is named by its visible text, reads "Sound: on", and a press turns the game bus off and on', async () => {
+  test('the toggle is named by its visible text and shows what is heard: off until the audio is unlocked, and a press then turns the game bus off and on', async () => {
+    resetSound(unlockingDeps());
     drawNoisy();
     const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
-    expect(button).toHaveTextContent('Sound: on');
-    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(button, 'nothing is heard before a gesture').toHaveTextContent('Sound: off');
+    expect(button).toHaveAttribute('aria-pressed', 'false');
     expect(button, 'the visible text is its name').not.toHaveAttribute('aria-label');
+    await userEvent.click(button);
+    await settled();
+    expect(button, 'the press is the gesture that unlocks').toHaveTextContent('Sound: on');
+    expect(button).toHaveAttribute('aria-pressed', 'true');
+    expect(gameBus()).toBe(true);
     await userEvent.click(button);
     expect(button).toHaveTextContent('Sound: off');
     expect(button).toHaveAttribute('aria-pressed', 'false');
@@ -167,6 +254,11 @@ describe('the front door\'s impact', () => {
     await userEvent.click(button);
     expect(button).toHaveTextContent('Sound: on');
     expect(gameBus()).toBe(true);
+  });
+
+  test('a card with no sounds but a theme\'s interface slot draws the toggle', () => {
+    renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [{ key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime' }] } });
+    expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
   });
 });
 

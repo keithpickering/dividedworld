@@ -17,6 +17,9 @@
  * Past four marks on a desktop, or three under the thread's 40em, the rest are one "+N" mark that opens the first kind
  * it hides. While a card is armed and can land on the post, the strip ends in the ghost mark (PlayActions.tsx).
  *
+ * A mark of a card that has a cue (`CardUi.cue`), in a post's date row, registers with the page's cue store (Cue.tsx, cues.ts): while the post is
+ * in view and the cue is due, a one-line cue hangs beside the mark, which carries `aria-describedby` and a ring. Pressing the mark hides it.
+ *
  * "At a busy instance's scale": a mark is memoized per kind and subscribes to the tallies of its own kind's plays
  * alone, as a boolean, so a reaction to a play wakes the mark of its kind and never the strip's others. A reaction to
  * the post itself redraws that post's marks (each compares with the post's sum), and no other post's. A strip that
@@ -24,14 +27,14 @@
  *
  * `PostMarks` is the strip with what a mark opens: the Lens (Lens.tsx), on the mark's tab; "+N" opens the first kind it hides.
  */
-import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties } from 'react';
+import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type MouseEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, type PronounSet } from '../../rules/pronouns.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, Visit, VisitEnd } from '../data/api.ts';
 import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
-import { Callout, useCallout } from './Callout.tsx';
+import { PlacedCue, useCue } from './Cue.tsx';
 import { Lens, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
@@ -81,7 +84,7 @@ interface MarkProps {
   /** Whether to compare the plays' reactions with the post's: not where the post's tally is not read (the ORIGIN box of a card play). */
   readonly compare: boolean;
   readonly expanded: boolean;
-  /** A Lens is open on this post (on any of its kinds): the callout stands aside while it is, and returns when it closes, unless met. */
+  /** A Lens is open on this post (on any of its kinds): the cue stands aside while it is, and returns when it closes, unless the Lens was opened from its mark. */
   readonly lensOpen: boolean;
   readonly onOpen: Open;
   /** A character's name, for a card back's (who set it). */
@@ -133,15 +136,20 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
     ...(progress === null || spent ? {} : { '--kb-mark-progress': progress }),
   } as CSSProperties;
   const button = useRef<HTMLButtonElement>(null);
-  const chosen = useCallout(kind, cardUi?.hint, button);
-  const callout = lensOpen ? null : chosen;
+  const cue = useCue(kind, cardUi?.cue, button);
+  /* A Lens open on the post covers the cue: it stands aside, and returns when the Lens closes, unless it was opened from this mark. */
+  const cueId = lensOpen ? null : cue.id;
+  const press = (e: MouseEvent<HTMLButtonElement>) => {
+    if (cardUi?.cue) cue.hide();
+    onOpen(kind, e.currentTarget);
+  };
   return (
     <>
     <button
       ref={button} type="button" className="kb-mark kb-meta-tile" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
       data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-spent={spent ? 'true' : undefined}
-      aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={callout ?? undefined}
-      style={style} onClick={(e) => onOpen(kind, e.currentTarget)}
+      aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={cueId ?? undefined} data-kb-cued={cueId ? '' : undefined}
+      style={style} onClick={press}
     >
       <span className="kb-meta-tile-in" aria-hidden="true">
         {/* A back is the face-down card itself, its cloud drawn by the tile (marks.css), and the same for every reader, its setter too, whose card the Lens names (the card template design's amendment of 2026-11-07). */}
@@ -152,7 +160,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
       {view.yours && <span className="kb-mark-notch" data-kb-notch="" aria-hidden="true" />}
       {more && <span className="kb-mark-sign" data-kb-more="" aria-hidden="true" />}
     </button>
-    {callout && cardUi?.hint && <Callout id={callout} kind={kind} name={name} hint={cardUi.hint} />}
+    {cueId && cardUi?.cue && <PlacedCue id={cueId} words={cardUi.cue.words} gesture={cardUi.cue.gesture} onClose={cue.close} mark={button} />}
     </>
   );
 });

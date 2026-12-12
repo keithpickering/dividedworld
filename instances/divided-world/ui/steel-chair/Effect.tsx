@@ -45,12 +45,16 @@
  * area less the chairs' room where that leaves at least LEAST_ZONE, else the whole area. So its box is never larger than that and never leaves
  * the area, and the marked area is at least a full dent and the room tall (steel-chair.css), so a one-line post's box grows to hold a dent.
  *
- * When. A run starts once the host's middle (`watchInView`, margin `-20% 0px -20% 0px`, as Glitter Bomb arms its burst) has been in view
- * for 300 ms, and is cleared when the post has wholly left the view, so coming back starts a new one. While a run is up a second observer,
- * without a margin, watches for that departure, and a size observer watches the box; out of view a post holds only the arming observer. A
- * play that lands while the run stands is thrown alone into the standing world, and one that ends (`useAt`) loses its chair and dent while
- * the others stay where they lie. Reduced motion has no flight, no shake and no wait (there is nothing to time): the world is built, run to
- * rest and drawn at once, without sound.
+ * When. A run starts once the post is framed and has stayed framed for 300 ms, and is cleared when the post has wholly left the view, so
+ * coming back starts a new one. Framed is the engine's (`engine/ui/cards/framed.ts`, `watchFramed`), judged on the content area the chairs
+ * land in (the post's body, or the ORIGIN box's area): 85% of the area is in the clear view, or the part in the clear view is 85% of the clear
+ * view. A tall post therefore does not wait for its floor: once it fills the screen the chairs are thrown, and the reader hears them land and
+ * scrolls down to see them, which the owner wants as a gag. A post that only creeps in from a screen edge starts nothing, and one scrolled out
+ * of frame inside the 300 ms starts the wait again. While a run is up a second observer, without a margin, watches for the departure, and a size
+ * observer watches the box; out of view a post holds only the arming watch. A play that lands while the run stands is thrown alone into the
+ * standing world, and one that ends (`useAt`) loses its chair and dent while the others stay where they lie. Reduced motion has no flight, no
+ * shake and no wait (there is nothing to time): the world is built, run to rest and drawn at once, without sound, and on any sight of the content
+ * area (plain `watchInView`, no margin), so the pile is not seen popping in while the reader looks.
  *
  * Frames. The loop runs on `requestAnimationFrame` only while a body is awake, a dent is growing or a throw is still due, runs at most 4
  * steps a frame (a slow frame or a tab coming back drops the rest of the time it owes), and sets each chair's and each piece's style straight on the DOM nodes
@@ -99,6 +103,7 @@ import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
+import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import {
   addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
@@ -141,11 +146,7 @@ const ROOM_VAR = '--dw-chair-room';
 const SHAKE_MARK = 'data-dw-chair-shake';
 /** The most chairs one post draws (the card's stack). */
 const MOST = 3;
-/**
- * The middle of the view the post must be in for a run to start (the top and bottom fifths do not count), and how long it stays there
- * first.
- */
-const ARM_ZONE = '-20% 0px -20% 0px';
+/** How long the post stays framed before a run starts. */
 const ARM_MS = 300;
 /** How long a dent takes to reach its full depth (wall time). */
 const GROW_MS = 90;
@@ -196,10 +197,6 @@ interface Dent { readonly play: string; readonly x: number; readonly y: number; 
  * own size (the area's filter's region); and `zone`, the height a dent may land in (dent.ts `zoneHeight` of the content area's height).
  */
 interface Geo { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly w: number; readonly h: number; readonly zone: number }
-/**
- * What the effect remembers while it stays mounted: whether `met` has been said.
- */
-interface Memory { met: boolean }
 /** What the run offers the views: another run, and the plays' list having changed. */
 interface Control { replay(): void; sync(): void; rebend(): void }
 /** What a chair's group remembers between frames, so a style is written only when it changed. */
@@ -301,10 +298,7 @@ export function SteelChairEffect(props: EffectProps) {
     () => (inMoment ? plays : plays.filter((p) => p.ends === undefined || Date.parse(p.ends) > now)).slice(0, MOST),
     [plays, inMoment, now],
   );
-  /* What holds for the life of the effect on the page, not of one stretch of live plays (the chairs component below unmounts when the last
-     play ends and mounts again when a new one lands): whether the card has been met. */
-  const memory = useRef<Memory>({ met: false });
-  return live.length > 0 ? <Chairs {...props} live={live} memory={memory.current} now={now} /> : <Bare show={show}>{children}</Bare>;
+  return live.length > 0 ? <Chairs {...props} live={live} now={now} /> : <Bare show={show}>{children}</Bare>;
 }
 
 /** No live play: the words alone, and nothing to show. */
@@ -313,9 +307,9 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
   return <>{children}</>;
 }
 
-function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory; now: number }) {
+function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number }) {
   const { chance } = useKayfa();
-  const { live, show, met, settling, children, memory, now, covered } = props;
+  const { live, show, settling, children, now, covered } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
   const sound = useSound();
@@ -325,7 +319,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   const host = useRef<HTMLDivElement>(null);
   /*
    * It says it is settling (`EffectProps.settling`) while it moves the post's layout or its words, for two reasons that may hold together: `room`, from the commit that draws it until the floor's room is
-   * made on the content area, and `run`, from the moment a throw is due (the post is in the middle of the view and the arming wait is running) until every body is asleep and nothing else is due,
+   * made on the content area, and `run`, from the moment a throw is due (the post is framed and the arming wait is running) until every body is asleep and nothing else is due,
    * growing or in flight. A post that is not in view, is covered, or has no box to throw in moves nothing and says so; every way a run ends (asleep, left the view, a curtain, the post going away) says it.
    */
   const why = useRef(new Set<'room' | 'run'>());
@@ -362,8 +356,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
   );
   const control = useRef<Control | null>(null);
   const paintNow = useRef<() => void>(() => {});
-  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; met: typeof met; bend: Bend | null }>({ live, sound, met, bend: null });
-  latest.current = { live, sound, met, bend: latest.current.bend };
+  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; bend: Bend | null }>({ live, sound, bend: null });
+  latest.current = { live, sound, bend: latest.current.bend };
   /* The room's height now, from the live plays' objects. */
   const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
@@ -729,12 +723,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       paint();
     };
 
-    const meet = (): void => {
-      if (inMoment || memory.met) return;
-      memory.met = true;
-      latest.current.met();
-    };
-
     /* The box's size is watched while a run stands, and also while the box measures nothing when the run arms (hidden, collapsed, a box not
        laid out yet): the run starts when the box gets a size. Kept from the one run to the next only by `clearRun`'s disconnect; a second
        call while an observer is bound binds nothing. */
@@ -781,7 +769,6 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       soundRand = rng(seedOfIds([String(seed), 'settle']));
       world = createWorld(box.w - 2 * INSET, box.h - INSET, box.h - INSET);
       const plays = latest.current.live;
-      meet();
       startWatching();
       if (reduced) { placeAll(plays); say('run', false); return; }
       steps = 0;
@@ -832,17 +819,35 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       },
     };
 
-    /* A post, live or in a moment, waits for its middle to be in view. */
-    const stopArm = watchInView(el, (showing) => {
+    /* A post, live or in a moment, waits to be framed (reduced motion: to be seen at all, as it has no wait to time). */
+    const arm = (framed: boolean): void => {
       clearTimeout(armTimer);
       armTimer = undefined;
-      /* A post that left the view before its box got a size waits for nothing: the arming observer starts it again. */
-      if (!showing && !running) { size?.disconnect(); size = null; say('run', false); }
-      if (!showing || running) return;
+      /* A post that left the frame before its box got a size waits for nothing: the arming watch starts it again. */
+      if (!framed && !running) { size?.disconnect(); size = null; say('run', false); }
+      if (!framed || running) return;
       if (reduced) startRun(); else { say('run', true); armTimer = setTimeout(startRun, ARM_MS); }
-    }, { rootMargin: ARM_ZONE });
+    };
+    const watchArm = (on: HTMLElement): (() => void) => (reduced ? watchInView(on, arm) : watchFramed(on, arm));
+    let armOn: HTMLElement = bodyOf(el) ?? el;
+    let stopArm = watchArm(armOn);
+    /* A host moved under another content area is followed here as the room effect follows it (above): a host removed and put back changes its
+       size and so wakes this observer, whose one `closest` lookup finds the area again. An area the host left is detached and never reports
+       framed, so a watch left on it would never start a run. The watch is made again on the new area, and a wait that was timing the old one is
+       dropped as a not-framed report drops it; a run that stands is left to its own leave watch, which is on the host. */
+    const follow = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      const next = bodyOf(el) ?? el;
+      if (next === armOn) return;
+      stopArm();
+      clearTimeout(armTimer);
+      armTimer = undefined;
+      armOn = next;
+      stopArm = watchArm(armOn);
+    }) : null;
+    follow?.observe(el);
 
     return () => {
+      follow?.disconnect();
       stopArm();
       clearTimeout(armTimer);
       /* The drawn chairs and dents go with the run that drew them: kept through a re-arm (reduced motion or the moment changing), an old
@@ -853,7 +858,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, memory, covered, say]);
+  }, [inMoment, reduced, covered, say]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);
@@ -880,11 +885,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; memory: Memory
       controls: [
         /* Under a curtain there is nothing to throw at, so the control is not offered rather than offered and idle. */
         ...(covered ? [] : [{ kind: 'press' as const, label: 'Throw again', run: replay }]),
-        { kind: 'toggle', label: 'Game sounds', on: gameSound.on, set: gameSound.set },
+        { kind: 'toggle', label: gameSound.label, on: gameSound.on, set: gameSound.set },
       ],
       notes: {},
     };
-  }, [dated, live, soonest, now, replay, covered, gameSound.on, gameSound.set]);
+  }, [dated, live, soonest, now, replay, covered, gameSound.on, gameSound.set, gameSound.label]);
   useEffect(() => { show(view); }, [show, view]);
   useEffect(() => () => show(null), [show]);
 

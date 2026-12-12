@@ -30,8 +30,9 @@ const ROOT = new URL('../', import.meta.url).pathname;
 const GLASS = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/glass.json', import.meta.url), 'utf8')) as {
   smoke: { field: { layers: { max: number; lit: string }[]; lights: { top: { at: number; spread: number } } }; recipes: Record<string, { colors: { color: string; opacity: number }[] }> };
 };
-const MANIFEST = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/haze-motion/manifest.json', import.meta.url), 'utf8')) as { wide: { file: string; seconds: number; fps: number; width: number; height: number; view: { width: number; height: number }; layers: { rect: object; view: object }[] } };
-const LOOP = readFileSync(process.env.KB_LOOP ?? new URL('../instances/divided-world/ui/haze-motion/wide.av1.webm', import.meta.url));
+const MANIFEST = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/haze-motion/manifest.json', import.meta.url), 'utf8')) as { wide: { sources: { name: string; codec: string; file: string; bytes: number }[]; seconds: number; fps: number; width: number; height: number; view: { width: number; height: number }; layers: { rect: object; view: object }[] } };
+/** One of the wide loop's files (or the file `KB_LOOP` names, for every source), as the browser's own decoder is given it. */
+const loopFile = (file: string): Buffer => readFileSync(process.env.KB_LOOP ?? new URL(`../instances/divided-world/ui/haze-motion/${file}`, import.meta.url));
 
 /** The engine's controller and draw, bundled for the page. */
 const BUNDLE = buildSync({
@@ -70,18 +71,18 @@ async function stillComposite(page: Page): Promise<Buffer> {
 }
 
 /** Brings the loop up through the controller (so the forcing is what lets it play), and answers when its video holds frame 0. */
-async function loopReady(page: Page): Promise<void> {
+async function loopReady(page: Page, source: (typeof MANIFEST.wide.sources)[number]): Promise<void> {
   await page.addScriptTag({ content: BUNDLE });
-  await page.evaluate(async ({ b64, wide }) => {
+  await page.evaluate(async ({ b64, wide, codec }) => {
     const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
     const src = URL.createObjectURL(new Blob([bytes], { type: 'video/webm' }));
     const m = (window as unknown as { __kbMotion: { hazeMotion(): { request(m: unknown, level: string): void; status(): string; onStatus(l: () => void): () => void } } }).__kbMotion.hazeMotion();
-    m.request({ wide: { ...wide, src } }, 'full');
+    m.request({ wide: { ...wide, sources: [{ src, codec, bitrate: 1 }] } }, 'full');
     await new Promise<void>((resolve, reject) => {
       const stop = m.onStatus(() => { if (m.status() === 'ready') { stop(); resolve(); } else if (m.status() === 'failed' || m.status() === 'still') { stop(); reject(new Error(`the loop is ${m.status()}`)); } });
       setTimeout(() => reject(new Error(`the loop did not come up: ${m.status()}`)), 25_000);
     });
-  }, { b64: LOOP.toString('base64'), wide: { ...MANIFEST.wide, src: '' } });
+  }, { b64: loopFile(source.file).toString('base64'), wide: MANIFEST.wide, codec: source.codec });
 }
 
 interface Diff { readonly max: number; readonly mean: number; readonly p999: number }
@@ -111,12 +112,13 @@ async function compare(page: Page, a: Buffer, b: Buffer, rows?: readonly [number
   }, [a.toString('base64'), b.toString('base64'), rows ?? null] as const);
 }
 
-test('the loop\'s frame 0 in the page recipe is 2a\'s still composite of the same recipe', async ({ page }) => {
+/* Once for each file of the loop (the AV1 and the VP9), each through Chromium's own decoder; the force helper answers yes for every codec. */
+for (const source of MANIFEST.wide.sources) test(`the loop's ${source.name} file's frame 0 in the page recipe is 2a's still composite of the same recipe`, async ({ page }) => {
   await forceLoopOn(page);
   /* The page's own smoke would fetch the loop too, and draw it over the still this test compares with; this test draws the loop itself, from a blob. */
   await page.route('**/*.webm', (route) => route.abort());
   const still = await stillComposite(page);
-  await loopReady(page);
+  await loopReady(page, source);
   /* The still layers go and the loop's canvas stands over the same ground; one canvas, the window's size, one region. */
   await page.addStyleTag({ content: '.kb-glass-page > .kb-smoke .kb-smoke-layer { visibility: hidden !important; } .kb-smoke-top::after { display: none !important; } #kb-loop-test { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: 9; visibility: visible !important; pointer-events: none; }' });
   const drawn = await page.evaluate(({ layers, colors, top }) => {
@@ -249,7 +251,7 @@ async function drawSynthetic(page: Page, o: {
       frame.width = w; frame.height = 4;
       const f2d = frame.getContext('2d')!;
       arg.values.forEach((v, i) => { f2d.fillStyle = `rgb(${v},${v},${v})`; f2d.fillRect(0, i * 2, w, 2); });
-      const motion = { src: 'x', seconds: 1, fps: 1, width: w, height: 4, view: { width: w, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: w, height: 2 }, view: { y: 0, height: 2 } })) };
+      const motion = { sources: [{ src: 'x', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 1, fps: 1, width: w, height: 4, view: { width: w, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: w, height: 2 }, view: { y: 0, height: 2 } })) };
       return { frame, motion };
     };
     const canvas = document.createElement('canvas');
@@ -323,7 +325,7 @@ test('a lost context that is restored draws again, a group lit from the top incl
     frame.width = 8; frame.height = 4;
     const f2d = frame.getContext('2d')!;
     f2d.fillStyle = '#fff'; f2d.fillRect(0, 0, 8, 4);
-    const motion = { src: 'x', seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: 8, height: 2 }, view: { y: 0, height: 2 } })) };
+    const motion = { sources: [{ src: 'x', codec: 'av01.0.08M.08', bitrate: 1 }], seconds: 1, fps: 1, width: 8, height: 4, view: { width: 8, height: 2 }, layers: [0, 1].map((i) => ({ rect: { x: 0, y: i * 2, width: 8, height: 2 }, view: { y: 0, height: 2 } })) };
     const canvas = document.createElement('canvas');
     canvas.width = 100; canvas.height = 2;
     document.body.append(canvas);

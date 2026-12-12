@@ -19,7 +19,7 @@ const OPTIONS = [{ value: 'all', label: 'Everyone' }, { value: 'mine', label: 'M
 describe('Choice', () => {
   test('is a fieldset named by a legend, of one native radio to an option, the chosen one checked', () => {
     renderInWorld(<Choice label="Show" options={OPTIONS} value="mine" onChange={() => {}} />);
-    const group = screen.getByRole('group', { name: 'Show' });
+    const group = screen.getByRole('radiogroup', { name: 'Show' });
     expect(group.tagName).toBe('FIELDSET');
     expect(group.querySelector('legend')).toHaveTextContent('Show');
     const radios = within(group).getAllByRole('radio');
@@ -27,6 +27,43 @@ describe('Choice', () => {
     expect(radios.map((r) => (r as HTMLInputElement).type)).toEqual(['radio', 'radio', 'radio']);
     expect(radios.map((r) => (r as HTMLInputElement).checked)).toEqual([false, true, false]);
     expect(radios.map((r) => (r as HTMLInputElement).value)).toEqual(['all', 'mine', 'none']);
+  });
+
+  test('the fieldset is a radiogroup, with or without a heading level', () => {
+    const { unmount } = renderInWorld(<Choice label="Plain" options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(screen.getByRole('radiogroup', { name: 'Plain' }).tagName).toBe('FIELDSET');
+    expect(screen.queryByRole('heading')).toBeNull();
+    unmount();
+    renderInWorld(<Choice label="Headed" legendLevel={3} options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(screen.getByRole('radiogroup', { name: 'Headed' }).tagName).toBe('FIELDSET');
+  });
+
+  test('a legend heading level puts the label in the legend as a heading of that level, which still names the group', () => {
+    for (const level of [2, 3, 4] as const) {
+      const { unmount } = renderInWorld(<Choice label="Show" legendLevel={level} options={OPTIONS} value="all" onChange={() => {}} />);
+      const heading = screen.getByRole('heading', { level, name: 'Show' });
+      expect(heading.tagName).toBe(`H${level}`);
+      expect(heading.parentElement).toBe(document.querySelector('legend'));
+      expect(document.querySelector('legend')).toHaveClass('kb-glass-choice-legend');
+      expect(screen.getByRole('radiogroup', { name: 'Show' })).toContainElement(heading);
+      unmount();
+    }
+  });
+
+  test('with no heading level the legend holds the label as plain text', () => {
+    renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}} />);
+    expect(document.querySelector('legend')!.children).toHaveLength(0);
+    expect(document.querySelector('legend')!.textContent).toBe('Show');
+  });
+
+  test('the chosen face\'s ink is a rule that wins the tie with the tab\'s own color, not one under a lone :where, which the tab\'s color outranked', () => {
+    const css = sheet('tabs.css');
+    const base = css.indexOf('.kb-glass-tab {');
+    const chosen = css.indexOf('.kb-glass-tab:where(.kb-glass-choice input:checked + *) {');
+    expect(base).toBeGreaterThan(-1);
+    expect(chosen).toBeGreaterThan(base);
+    expect(css.slice(chosen).match(/\{([^}]*)\}/u)![1]).toMatch(/color:\s*var\(--kb-glass-neon-text\)/u);
+    expect(css).not.toMatch(/^:where\(\.kb-glass-choice input:checked \+ \.kb-glass-tab\)/mu);
   });
 
   test('every radio shares one name, so the browser\'s own keys move among them', () => {
@@ -82,10 +119,10 @@ describe('Choice', () => {
 
   test('the fieldset carries the choice class alone, and the caller\'s class after it', () => {
     const { unmount } = renderInWorld(<Choice label="Plain" options={OPTIONS} value="all" onChange={() => {}} />);
-    expect(screen.getByRole('group', { name: 'Plain' }).className).toBe('kb-glass-choice');
+    expect(screen.getByRole('radiogroup', { name: 'Plain' }).className).toBe('kb-glass-choice');
     unmount();
     renderInWorld(<Choice label="Marked" className="mine" options={OPTIONS} value="all" onChange={() => {}} />);
-    expect(screen.getByRole('group', { name: 'Marked' }).className).toBe('kb-glass-choice mine');
+    expect(screen.getByRole('radiogroup', { name: 'Marked' }).className).toBe('kb-glass-choice mine');
   });
 
   test('only an option with a hint has one: no description and no hint element for the others', () => {
@@ -113,12 +150,12 @@ describe('Choice', () => {
   test('hideLegend keeps the legend visually hidden, and it still names the group', () => {
     renderInWorld(<Choice label="Show" hideLegend options={OPTIONS} value="all" onChange={() => {}} />);
     expect(document.querySelector('legend')).toHaveClass('kb-visually-hidden');
-    expect(screen.getByRole('group', { name: 'Show' })).toBeInTheDocument();
+    expect(screen.getByRole('radiogroup', { name: 'Show' })).toBeInTheDocument();
   });
 
   test('children are drawn inside the fieldset, after the options', () => {
     renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}}><p data-testid="extra">More</p></Choice>);
-    const group = screen.getByRole('group', { name: 'Show' });
+    const group = screen.getByRole('radiogroup', { name: 'Show' });
     const extra = within(group).getByTestId('extra');
     expect(group.lastElementChild).toBe(extra);
     expect(extra.previousElementSibling).toBe(group.querySelector('.kb-tabs'));
@@ -126,10 +163,10 @@ describe('Choice', () => {
 
   test('the direction is the row\'s or the column\'s', () => {
     const { unmount } = renderInWorld(<Choice label="Across" options={OPTIONS} value="all" onChange={() => {}} />);
-    expect(screen.getByRole('group', { name: 'Across' })).toHaveAttribute('data-kb-direction', 'across');
+    expect(screen.getByRole('radiogroup', { name: 'Across' })).toHaveAttribute('data-kb-direction', 'across');
     unmount();
     renderInWorld(<Choice label="Down" direction="down" options={OPTIONS} value="all" onChange={() => {}} />);
-    expect(screen.getByRole('group', { name: 'Down' })).toHaveAttribute('data-kb-direction', 'down');
+    expect(screen.getByRole('radiogroup', { name: 'Down' })).toHaveAttribute('data-kb-direction', 'down');
   });
 
   test('the input is visually hidden but not removed, so it keeps its place in the tab order and the focus ring shows on the face', () => {
@@ -137,5 +174,19 @@ describe('Choice', () => {
     expect(css).toMatch(/\.kb-glass-choice[^{]*input[^{]*\{[^}]*(?:clip|opacity|position: absolute)/u);
     expect(css).not.toMatch(/\.kb-glass-choice[^{]*input[^{]*\{[^}]*display: none/u);
     expect(sheet('parts.css')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-tab\s*\{[^}]*outline: var\(--kb-glass-focus\)/u);
+  });
+
+  test('a disabled option is a disabled radio whose face is not lit (a press on it does nothing, the pointer lights nothing), and the chosen one stays enabled', async () => {
+    const onChange = vi.fn();
+    renderInWorld(<Choice label="Mode" options={[{ value: 'light', label: 'Light' }, { value: 'dark', label: 'Dark', disabled: true }]} value="light" onChange={onChange} />);
+    const dark = screen.getByRole('radio', { name: 'Dark' });
+    expect(dark).toBeDisabled();
+    expect(screen.getByRole('radio', { name: 'Light' })).toBeEnabled();
+    expect(dark.nextElementSibling).not.toHaveClass('kb-glass-lit');
+    expect(dark.nextElementSibling!.className).toBe('kb-glass-tab kb-glass-skew');
+    expect(screen.getByRole('radio', { name: 'Light' }).nextElementSibling).toHaveClass('kb-glass-lit');
+    await userEvent.click(dark.nextElementSibling!);
+    expect(onChange).not.toHaveBeenCalled();
+    expect(sheet('tabs.css')).toMatch(/\.kb-glass-choice input:disabled:not\(:checked\) \+ \.kb-glass-tab\s*\{[^}]*opacity: 0\.4/u);
   });
 });

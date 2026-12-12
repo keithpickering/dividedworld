@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { frameArea } from './framed.ts';
 
 /**
  * Glitter Bomb's stories as a browser draws them (docs/plans/2026-11-06-shine-plan.md, Task 10): each of the Light, Dark and Still
@@ -91,14 +92,14 @@ const landed = (page: Page) => page.evaluate(() => window.__kbLanding?.landed() 
 const nextFrame = (page: Page) => page.evaluate(() => new Promise<void>((r) => { requestAnimationFrame(() => r()); }));
 
 /**
- * A post is read first: its burst fires once its burst point has stayed in the middle of the view for 300 ms, and a post that has never
+ * A post is read first: its burst fires once the post is framed and its burst point is in the clear view for 300 ms, and a post that has never
  * been read has no flakes to shake.
  */
 const read = new WeakSet<Page>();
 async function readPost(page: Page): Promise<void> {
   if (read.has(page)) return;
   read.add(page);
-  await page.locator(HOST).first().scrollIntoViewIfNeeded();
+  await frameArea(page.locator('.kb-act-main', { has: page.locator(HOST) }).first());
   await expect.poll(() => page.evaluate(() => window.__kbShineDraws?.(0) ?? -1)).toBeGreaterThan(0);
   await page.waitForTimeout(2500);
 }
@@ -295,7 +296,7 @@ test('under reduced motion a fling lands nothing', async ({ page }) => {
 
 /**
  * What hangs out of a cell that glitter has landed on (the cell is positioned and isolated, engine/ui/thread/thread.css): the marks
- * strip and its first-time callout still paint above the body, and the things that open from a post (a mark's dialog, the Report
+ * strip and its cue still paint above the body, and the things that open from a post (a mark's dialog, the Report
  * dialog; the postbit has no hover card in this codebase, engine/ui/postbit/Postbit.tsx, so there is none to check) are neither clipped nor behind the next post. Every cell of the bombed post carries `data-kb-landed`,
  * which is what the engine sets and all the CSS reads, after glitter has really landed on the thread.
  */
@@ -313,7 +314,7 @@ const onTop = (loc: Locator): Promise<string[]> => loc.evaluate((el) => {
   return bad;
 });
 
-test('with glitter landed on its cells, a post\'s marks, callout and dialogs are not covered or clipped', async ({ page }) => {
+test('with glitter landed on its cells, a post\'s marks, cue and dialogs are not covered or clipped', async ({ page }) => {
   await seeded(page, 'light');
   await flingUntilLanded(page);
   const post = page.locator(HOST).first().locator('xpath=ancestor::article[1]');
@@ -323,12 +324,12 @@ test('with glitter landed on its cells, a post\'s marks, callout and dialogs are
   await post.scrollIntoViewIfNeeded();
   await page.evaluate(() => { window.scrollBy(0, -200); });
   await page.waitForTimeout(300);
-  /* (a) The marks strip, and the callout hung under it, over the body. */
+  /* (a) The marks strip, and the cue hung under it, over the body. */
   const marks = post.locator('.kb-marks').first();
   expect(await onTop(marks)).toEqual([]);
-  const callout = post.locator('.kb-callout').first();
-  await expect(callout).toBeVisible();
-  expect(await onTop(callout)).toEqual([]);
+  const cue = post.locator('.kb-cue').first();
+  await expect(cue).toBeVisible();
+  expect(await onTop(cue)).toEqual([]);
   /* (b) A mark's dialog, the Report dialog. */
   const opened: Array<[string, () => Promise<unknown>, Locator]> = [
     ['a mark\'s dialog', () => post.locator('.kb-mark').first().click(), page.locator('[role="dialog"]:visible, [popover]:popover-open').first()],
@@ -372,7 +373,7 @@ test('a post written inside a worn-off Glitter Bomb\'s week keeps its glitter se
   await expect(inside.locator(HOST)).toHaveCount(1);
   await expect.poll(() => painted(page)).toBeGreaterThan(0);
   expect((await canvases(inside)).under).not.toBe('0x0');
-  /* No burst: the burst fires once its point has stayed mid-view for 300 ms; wait past that and a few frames more, then the burst canvas still has no backing store. */
+  /* No burst: the burst fires once the post is framed with its point in view for 300 ms; wait past that and a few frames more, then the burst canvas still has no backing store. */
   for (let i = 0; i < 12; i++) {
     await page.waitForTimeout(250);
     expect((await canvases(inside)).over, 'a kept post bursts').toBe('0x0');
@@ -398,7 +399,7 @@ test('a post written inside a worn-off Glitter Bomb\'s week keeps its glitter se
   await page.goto(STORY('light'));
   await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
   const live = page.locator('article', { has: page.locator(HOST) }).first();
-  await live.scrollIntoViewIfNeeded();
+  await frameArea(live.locator('.kb-act-main', { has: page.locator(HOST) }).first());
   /* The burst's air time is short, so the over-canvas is watched every frame from the moment the post is in view. */
   const burst = await live.locator(HOST).evaluate((h) => new Promise<boolean>((done) => {
     const over = h.querySelector<HTMLCanvasElement>('canvas.dw-glitter-over')!;

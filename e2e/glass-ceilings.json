@@ -580,6 +580,83 @@
           }
         }
       },
+      "trading": {
+        "recipe": "page",
+        "calmAll": false,
+        "worst": 0.1067,
+        "calmedWorst": 0.0126,
+        "narrowWorst": 0.0966,
+        "narrowCalmedWorst": 0.0095,
+        "panes": {
+          "pane": {
+            "worst": 0.0261,
+            "solidWorst": 0.0158
+          },
+          "bar": {
+            "worst": 0.0252,
+            "solidWorst": 0.0158
+          },
+          "slab": {
+            "worst": 0.117,
+            "solidWorst": 0.0158
+          },
+          "control": {
+            "worst": 0.0262,
+            "solidWorst": 0.0158
+          }
+        },
+        "tokens": {
+          "--kb-glass-text": {
+            "body": 0.152,
+            "large": 0.253
+          },
+          "--kb-glass-text-2": {
+            "body": 0.1288
+          },
+          "--kb-glass-text-hi": {
+            "body": 0.1833,
+            "large": 0.3
+          },
+          "--kb-glass-pale": {
+            "body": 0.1539,
+            "large": 0.2559
+          },
+          "--kb-glass-neon-text": {
+            "body": 0.1371,
+            "waiting": 0.2306
+          },
+          "--kb-glass-neon": {
+            "body": 0.0997
+          },
+          "--kb-glass-sweet": {
+            "body": 0.1042
+          },
+          "--kb-glass-ready": {
+            "body": 0.1194
+          },
+          "--kb-glass-ready-text": {
+            "body": 0.1324
+          },
+          "--kb-glass-salty-text": {
+            "body": 0.0697
+          },
+          "--kb-glass-estimate": {
+            "body": 0.1002
+          },
+          "--kb-glass-loss": {
+            "body": 0.0557
+          },
+          "--kb-glass-over": {
+            "body": 0.0536
+          },
+          "--kb-glass-hurt": {
+            "body": 0.0591
+          },
+          "--kb-glass-ban-text": {
+            "body": 0.035
+          }
+        }
+      },
       "characters": {
         "recipe": "characters",
         "calmAll": false,

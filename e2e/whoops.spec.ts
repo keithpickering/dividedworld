@@ -58,7 +58,7 @@ const solidInk = (page: Page, selector: string, from: number, to: number) => pag
   const solid = (x: number, y: number) => {
     for (let dx = -12; dx <= 12; dx += 6) for (let dy = -12; dy <= 12; dy += 6) if (!inkAt(x + dx, y + dy)) return false;
     const e = document.elementFromPoint(x, y);
-    return e !== null && e.closest('.kb-callout, [data-kb-over-ink]') === null && post !== null && post.contains(e);
+    return e !== null && e.closest('.kb-cue, [data-kb-over-ink]') === null && post !== null && post.contains(e);
   };
   let best = { len: 0, x: 0, y: 0 };
   for (let y = Math.max(first, top as number); y < Math.min(last, bottom as number); y += 6) {
@@ -447,7 +447,7 @@ test('a mouse dab washes the ink where the pointer pressed, not offset by the fr
     const post = c.closest('.kb-act-main')!;
     const alpha = (x: number, y: number) => (x < r.left || x >= r.right || y < r.top || y >= r.bottom ? 0 : d[(Math.floor((y - r.top) * k) * c.width + Math.floor((x - r.left) * k)) * 4 + 3]!);
     const inked = (x: number, y: number) => { for (let dx = -12; dx <= 12; dx += 6) for (let dy = -12; dy <= 12; dy += 6) if (alpha(x + dx, y + dy) <= 40) return false; return true; };
-    const clear = (x: number, y: number) => { const e = document.elementFromPoint(x, y); return e !== null && e.closest('.kb-callout, [data-kb-over-ink]') === null && post.contains(e); };
+    const clear = (x: number, y: number) => { const e = document.elementFromPoint(x, y); return e !== null && e.closest('.kb-cue, [data-kb-over-ink]') === null && post.contains(e); };
     /* How much of the ring 20px around a point is bare: the more, the nearer the edge. */
     const bare = (x: number, y: number) => { let n = 0; for (let a = 0; a < 32; a++) if (alpha(x + 20 * Math.cos((a * Math.PI) / 16), y + 20 * Math.sin((a * Math.PI) / 16)) <= 40) n++; return n; };
     const found: { x: number; y: number; score: number }[] = [];
@@ -499,11 +499,11 @@ test('a mouse dab washes the ink where the pointer pressed, not offset by the fr
 const SPOT = '#post-41 .kb-whoops-ink';
 const MARK = '#post-41 .kb-mark[data-kb-card="whoops"]:not(.kb-ghost-mark)';
 
-/** The card's tip ("Got it") comes up some while after the post and covers part of the ink, so a stroke there is the tip's: it is put away first. */
+/** The card's cue ("Close tip") comes up some while after the post and covers part of the ink, so a stroke there is the tip's: it is put away first. */
 async function putAwayTip(page: Page): Promise<void> {
-  const got = page.locator('#post-41 .kb-callout').getByRole('button', { name: 'Got it' });
+  const got = page.locator('#post-41 .kb-cue').getByRole('button', { name: 'Close tip' });
   await got.click({ timeout: 5000 }).catch(() => undefined);
-  await expect(page.locator('#post-41 .kb-callout')).toBeHidden();
+  await expect(page.locator('#post-41 .kb-cue')).toBeHidden();
 }
 
 /** The Lens's own tile of `name`, pressed, and the Lens closed again (a tool stays chosen, a hold is pressed apart). */
@@ -536,7 +536,7 @@ test('an author\'s pen line ends in a bulb wider than the line', async ({ page }
     };
     const free = (x: number, y: number) => {
       const e = document.elementFromPoint(r.left + x, r.top + y);
-      return e !== null && post !== null && post.contains(e) && e.closest('.kb-callout, [data-kb-over-ink]') === null;
+      return e !== null && post !== null && post.contains(e) && e.closest('.kb-cue, [data-kb-over-ink]') === null;
     };
     for (let y = 24; y < r.height - 24; y += 4) {
       if (r.top + y < 80 || r.top + y > innerHeight - 80) continue;

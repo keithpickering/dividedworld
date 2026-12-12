@@ -81,14 +81,16 @@ const manifest: BoardManifest = {
  *    and the headline's margin above, the l step (24px for 26px), puts it and the paragraphs 2px higher. The byline stands 6px further right: those 8px less 2px, its gap to the picture being the m step (16px for 18px).
  *    Before you start and its lede are 12px narrower by the same gap and padding.
  *    The Before you start rule and its title stand 8px lower and the rows under it 6px lower by the steps they take (the xl step of padding, 32px for 30px, and the 2xl step of margin, 48px for 42px).
+ *  - The glass screens plan's Task 4 moves the rows of choices onto the glass's `Choice` (a fieldset whose legend is the row's label, a tab's face for each choice): Motion's sentence stands 10px nearer the tiles, Text size and its sentence 10px and 16px (the faces stand a step
+ *    closer to the label than the skewed segments did), so the three moves above are those less that, and the label column is the label's ten em (240px at 24px, 170px on the board; a legend squeezed under ten of its own em is refused by the layout check), so the options column starts 66px further right and Motion's choices wrap onto a second line (60px), which moves the rows under it; on the phone, where the tiles take a step less padding, Motion and its sentence stand 30px and 34px nearer.
  *  - The rail (What happens next) is 25.7px taller, its width unchanged and only its place across compared: its lede's margin above is the l step (24px for 20px, +4px, so the lede stands 4px lower), the list's margin above the
  *    l step (24px for 26px, -2px), and its three rows' padding is the m step (16px for 14px) with the `open` leading (1.5 for 1.45, +1.05px a line): +7.2px, +8.2px and +8.2px.
  */
 const SCALES: Moves = {
   motion: { y: 18 },
-  'motion-note': { x: 4, y: 18, width: -16 },
-  size: { y: 18 },
-  'size-note': { x: 4, y: 18, width: -16 },
+  'motion-note': { x: 70, y: 68, width: -16 },
+  size: { y: 99.5 },
+  'size-note': { x: 70, y: 93.5, width: -16 },
   rail: { height: 25.7 },
   'rail-lede': { y: 4 },
   by: { x: 6 },
@@ -148,8 +150,8 @@ const PHONE = '2026-11-05-backfill/22-onboarding-phone';
  *    (the step the section's margin above and the page's gaps take); the title is not compared (box 'none').
  */
 const PHONE_SCALES: Moves = {
-  motion: { y: 28.8 },
-  'motion-note': { y: 28.8 },
+  motion: { y: -1.23 },
+  'motion-note': { y: -5.21 },
   theme: { y: -2 },
 };
 

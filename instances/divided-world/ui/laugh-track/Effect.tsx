@@ -137,7 +137,7 @@ const pieceOf = (spot: Spot, key: string, text: ReactNode, extra?: Record<string
   <span key={key} data-sound={spot.sound} data-lt-place={spot.key} data-lt-piece={key} {...extra} className={extra?.['className'] as string | undefined ?? 'dw-lt-cue'}>{text}</span>
 );
 
-export function LaughTrackEffect({ post, plays, show, met, moment, covered, redrawn, children }: EffectProps) {
+export function LaughTrackEffect({ post, plays, show, moment, covered, redrawn, children }: EffectProps) {
   const { settings } = useKayfa();
   const sound = useSound();
   const gameSound = useGameSound();
@@ -158,9 +158,8 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
   firedNow.current = fired;
 
   /* What the callbacks below read, so a registration lives as long as its place does and not as long as a render. */
-  const now = useRef({ sound, show, met, moment, screen, spots, markMost, redrawn: redrawn === true, gameOn: gameSound.on });
-  now.current = { sound, show, met, moment, screen, spots, markMost, redrawn: redrawn === true, gameOn: gameSound.on };
-  const metOnce = useRef(false);
+  const now = useRef({ sound, show, moment, screen, spots, markMost, redrawn: redrawn === true, gameOn: gameSound.on });
+  now.current = { sound, show, moment, screen, spots, markMost, redrawn: redrawn === true, gameOn: gameSound.on };
   const lastPlay = useRef<Record<string, number>>({});
 
   /* A gesture on a place: it is marked heard, and its take fades in over the one before it and tails off over its last `fadeMs`. The watcher is told, with the play's own answer (the take's length), so the chitter waits. */
@@ -174,7 +173,6 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     }
     const { fadeMs } = now.current.screen;
     quiet(now.current.sound.play(spot.take, { group: 'audience', fadeMs, tailMs: fadeMs }), fadeMs);
-    if (now.current.moment === null && !metOnce.current) { metOnce.current = true; now.current.met(); }
   }, []);
 
   /* Under Console Slog (`redrawn`) the effect gives the terminal each run's `plain` form, and the terminal says how near its cursor is (`near`) and when it types past
@@ -190,7 +188,7 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     if (share > 0) shares.set(mine(key), share); else shares.delete(mine(key));
     setMine();
   }, [setMine]); // eslint-disable-line react-hooks/exhaustive-deps
-  /* The terminal typed past a place: it is heard, its chip sound plays once, and the card is met as a pointing at it would meet it. */
+  /* The terminal typed past a place: it is heard, and its chip sound plays once. */
   const typed = useCallback((spot: Spot) => {
     if (!firedNow.current.has(spot.key)) {
       firedNow.current = new Set(firedNow.current).add(spot.key);
@@ -200,7 +198,6 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     setMine();
     const { fadeMs } = now.current.screen;
     void now.current.sound.play(`laugh-track.chip-${spot.sound}`, { group: 'audience', fadeMs, tailMs: fadeMs });
-    if (now.current.moment === null && !metOnce.current) { metOnce.current = true; now.current.met(); }
   }, [setMine]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* A place's nearness becomes the mark's opacity, written to its pieces as they are now: no state, no render. */
@@ -376,7 +373,7 @@ export function LaughTrackEffect({ post, plays, show, met, moment, covered, redr
     progress: spots.length ? Math.round((heard / spots.length) * 1000) / 1000 : null,
     state: spots.length ? `${heard} of ${spots.length} places heard` : 'No cues in this version',
     yours: false,
-    controls: [{ kind: 'toggle', label: 'Game sounds', on: gameSound.on, set: gameSound.set }],
+    controls: [{ kind: 'toggle', label: gameSound.label, on: gameSound.on, set: gameSound.set }],
     notes: {},
   };
   const viewKey = JSON.stringify({ ...view, controls: view.controls.map((c) => [c.kind, c.label, 'on' in c ? c.on : null]) });

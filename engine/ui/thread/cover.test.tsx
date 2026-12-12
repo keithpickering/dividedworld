@@ -320,6 +320,21 @@ describe('a post that wears a card that covers the row', () => {
     expect(already.hasAttribute('inert')).toBe(true);
   });
 
+  test('the slot of a cue whose mark the cover hides is not made inert, though the cells around it are: its ✕ takes presses (cards/Cue.tsx)', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'cover-card');
+    open(w);
+    const second = await screen.findByRole('article', { name: /^Post 2 by Pipewrench$/u });
+    const slot = document.createElement('div');
+    slot.setAttribute('data-kb-cue-slot', '');
+    const cell = document.createElement('div');
+    grid(second).append(slot, cell);
+    await userEvent.click(within(second).getByRole('button', { name: 'open the curtain' }));
+    expect(cell.hasAttribute('inert')).toBe(true);
+    expect(slot.hasAttribute('inert')).toBe(false);
+  });
+
   test('a covering card with no Cover never makes the post inert', async () => {
     const w = world();
     w.fake.seed.card(w.spritey, w.ids[1]!, 'bare');
@@ -476,15 +491,14 @@ describe('the row\'s layers are in the instance\'s order (InstanceUi.rowOrder)',
     await waitFor(() => expect(covers(again).length).toBe(1));
     expect(overZ(again), 'under the shut cover').toBeLessThan(z(covers(again)[0]!));
     expect(overZ(again), 'over the layer ranked inside the cover').toBeGreaterThan(z(layer(again)));
-    /* The marks strip stands at the level above it and the callout above that (fold.css), still under the shut cover. */
-    expect(overZ(again) + 2, 'the callout is under the shut cover').toBeLessThan(z(covers(again)[0]!));
+    /* The marks strip, and the cue inside it, stand at the level above it (fold.css), still under the shut cover. */
+    expect(overZ(again) + 1, 'the marks strip is under the shut cover').toBeLessThan(z(covers(again)[0]!));
     expect(Math.min(z(layer(again)), overZ(again)), 'every level of the row is over what a card draws inside the body (an effect\'s element there keeps under ROW_Z_BASE)').toBeGreaterThanOrEqual(ROW_Z_BASE);
   });
 
-  test('the CSS lifts the marks strip and the callout over the ORIGIN box, so a mark on its top edge stays pressable, and frees nothing without a layer', () => {
+  test('the CSS lifts the marks strip, and the cue in it, over the ORIGIN box, so a mark on its top edge stays pressable, and frees nothing without a layer', () => {
     const fold = fs.readFileSync(path.resolve(here, 'fold.css'), 'utf8').replace(/\s+/gu, ' ');
     expect(fold).toMatch(/\.kb-act-grid:has\(> \.kb-row-layer\) \.kb-marks \{[^}]*z-index: calc\(var\(--kb-over-z\) \+ 1\);/u);
-    expect(fold).toMatch(/\.kb-act-grid:has\(> \.kb-row-layer\) \.kb-marks \.kb-callout \{[^}]*z-index: calc\(var\(--kb-over-z\) \+ 2\);/u);
     expect(fold).toMatch(/\.kb-act-grid:has\(> \.kb-row-layer\) > \.kb-act-meta\[data-kb-landed\] \{[^}]*z-index: calc\(var\(--kb-over-z\) \+ 1\);/u);
   });
 

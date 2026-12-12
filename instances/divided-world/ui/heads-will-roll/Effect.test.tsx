@@ -52,7 +52,7 @@ function deckOf(o: DeckOptions = {}) {
 
 const propsOf = (deck: ReactionDeck | undefined, views: (CardView | null)[], still = false, covered = false): EffectProps => ({
   post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still, moment: null,
-  show: (v: CardView | null) => { views.push(v); }, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
+  show: (v: CardView | null) => { views.push(v); }, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
   nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered,
   ...(deck ? { reactions: deck } : {}),
   children: <p>Hello.</p>,
@@ -299,13 +299,58 @@ describe('Heads Will Roll: the heads', () => {
     expect(heads()).toHaveLength(0);
   });
 
-  test('met is said once the post is in view on a live post, and never in a moment', () => {
-    for (const [moment, said] of [[null, 1], [{ at: 1 }, 0]] as const) {
-      const met = vi.fn();
-      const props = { ...propsOf(deckOf().deck, []), met, moment } as EffectProps;
+  test('a pointer catch follows the cue once, and mounting, a head in view, or a reel not yet landed follows nothing', () => {
+    const followed = vi.fn();
+    const { deck, press } = deckOf();
+    renderInWorld(<HeadsWillRollEffect {...{ ...propsOf(deck, []), followed } as EffectProps} />);
+    see(true);
+    expect(followed).not.toHaveBeenCalled();
+    fireEvent.pointerDown(heads()[0]!, { button: 0, pointerType: 'mouse' });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(followed).toHaveBeenCalledTimes(1);
+    fireEvent.pointerUp(heads()[0]!);
+    fireEvent.pointerDown(heads()[1]!, { button: 0, pointerType: 'mouse' });
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a reel-in follows the cue when the reaction lands, not when it starts', () => {
+    const followed = vi.fn();
+    const { deck, press } = deckOf();
+    renderInWorld(<HeadsWillRollEffect {...{ ...propsOf(deck, []), followed } as EffectProps} />);
+    const seconds = reelSeconds(0, { reelBase: 0.8, reelPerSpeed: 0.12 });
+    act(() => { fireEvent.keyDown(heads()[1]!, { key: 'Enter' }); });
+    act(() => { vi.advanceTimersByTime(seconds * 1000 - 1); });
+    expect(followed).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(2); });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(followed).toHaveBeenCalledTimes(1);
+  });
+
+  test('a reel landing with the deck gone follows nothing: there was nothing to take the catch', () => {
+    const followed = vi.fn();
+    const press = vi.fn((_kind: string) => 'held' as const);
+    let drop: () => void = () => {};
+    function Host() {
+      const [on, set] = useState(true);
+      drop = () => set(false);
+      const deck = useMemo(() => ({ ...deckOf().deck, press }), []);
+      return <HeadsWillRollEffect {...{ ...propsOf(on ? deck : undefined, []), followed } as EffectProps} />;
+    }
+    renderInWorld(<Host />);
+    act(() => { fireEvent.keyDown(heads()[1]!, { key: 'Enter' }); });
+    act(() => { drop(); });
+    act(() => { vi.advanceTimersByTime(10_000); });
+    expect(press).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
+  });
+
+  test('followed is never said by the post coming into view, live or in a moment', () => {
+    for (const moment of [null, { at: 1 }] as const) {
+      const followed = vi.fn();
+      const props = { ...propsOf(deckOf().deck, []), followed, moment } as EffectProps;
       const { unmount } = renderInWorld(<HeadsWillRollEffect {...props} />);
       see(true);
-      expect(met).toHaveBeenCalledTimes(said);
+      expect(followed).not.toHaveBeenCalled();
       unmount();
     }
   });

@@ -147,6 +147,15 @@ describe('Invites', () => {
     expect(await within(head).findByText(/^Invite 1$/u)).toBeInTheDocument();
   });
 
+  test('the new invite stands in a solid pane (it stands in Settings\' pane, not on the air), with no cut-panel class of its own', async () => {
+    open(world());
+    await userEvent.click(await screen.findByRole('button', { name: 'Make an invite' }));
+    const region = await screen.findByRole('region', { name: 'Your new invite' });
+    expect(region).toHaveAttribute('data-kb-pane', 'pane');
+    expect(region).toHaveAttribute('data-kb-solid');
+    expect(region.className).not.toMatch(/kb-glass-cut/u);
+  });
+
   test('moves focus to the new link after making and after reissuing', async () => {
     open(world());
     await userEvent.click(await screen.findByRole('button', { name: 'Make an invite' }));

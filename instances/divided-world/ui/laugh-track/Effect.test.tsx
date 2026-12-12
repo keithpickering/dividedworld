@@ -31,6 +31,8 @@ const hub = vi.hoisted(() => ({
   gone: new Set<unknown>(),
   forgets: 0,
   gameOn: false,
+  /* The toggle's label the hook gives: 'Game sounds' signed in, 'Sound' on the front door. */
+  gameLabel: 'Game sounds',
   offs: [] as unknown[],
   quiets: [] as unknown[][],
   sound: null as null | { play: (key: string, o?: unknown) => Promise<null>; loop: (key: string, o: unknown) => { setGain: (g: number) => void; stop: (f: number) => void }; caption: (key: string) => void },
@@ -53,7 +55,7 @@ vi.mock('./watch.ts', async (original) => {
   };
 });
 /* The account's game-sound choice, set by the test. */
-vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: () => {} }) }));
+vi.mock('../../../../engine/ui/audio/useGameSound.ts', () => ({ useGameSound: () => ({ on: hub.gameOn, set: () => {}, label: hub.gameLabel }) }));
 /* The sound: a fake the test reads, or the real hook where `hub.sound` is null. */
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();
@@ -68,10 +70,10 @@ const playOf = (cues: unknown = CUES, seed = 7, id = 'lt1'): CardPlay => ({ id, 
 
 interface Options { readonly body?: string; readonly plays?: CardPlay[]; readonly still?: boolean; readonly moment?: { readonly at: number } | null; readonly wrap?: 'none' | 'autocorrect-inside' | 'autocorrect-outside'; readonly posts?: number; readonly place?: 'thread' | 'origin'; readonly sounds?: boolean; readonly cardSettings?: Record<string, number>; readonly covered?: boolean; readonly redrawn?: boolean }
 
-const base = (o: Options, views: (CardView | null)[], met: () => void, body: string) => ({
+const base = (o: Options, views: (CardView | null)[], followed: () => void, body: string) => ({
   post: postOf(body), plays: o.plays ?? [playOf()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false },
   place: o.place ?? 'thread', reach: 'post' as const, still: o.still ?? false, moment: o.moment ?? null, save: async () => ({ ok: false as const, error: 'no' }), release: async (play: string) => ({ ok: true as const, value: { play, releasedAt: '' } }),
-  show: (v: CardView | null) => { views.push(v); }, met, holdScreen: () => {}, settling: () => {}, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: (v: CardView | null) => { views.push(v); }, followed, holdScreen: () => {}, settling: () => {}, marks: null, nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null,
 }) as unknown as EffectProps;
 
 /** The runs the effect lays over the post, read from inside its TextLayer: what a redrawer reads `plain` from. */
@@ -82,7 +84,7 @@ const plain = (i: number) => runs()[i]!.plain!;
 
 function mount(o: Options = {}) {
   const views: (CardView | null)[] = [];
-  const met = vi.fn();
+  const followed = vi.fn();
   let setBody: (b: string) => void = () => {};
   let setCover: (c: boolean) => void = () => {};
   let setRedrawn: (r: boolean) => void = () => {};
@@ -93,7 +95,7 @@ function mount(o: Options = {}) {
     setCover = shut;
     const [redrawn, redraw] = useState(o.redrawn ?? false);
     setRedrawn = redraw;
-    const props = { ...base(o, views, met, body), covered, ...(redrawn ? { redrawn: true as const } : {}) };
+    const props = { ...base(o, views, followed, body), covered, ...(redrawn ? { redrawn: true as const } : {}) };
     const taped = { ...props, plays: [{ id: 'ac1', card: 'autocorrect', layer: 1, caster: 'c2', message: '', config: { phrase: 'Luigi', replacement: 'Wario' }, playedAt: '2026-11-11T10:02:00.000Z', post: 'post-1' } as CardPlay] };
     const text = <BbCode text={body} />;
     const lt = (children: React.ReactNode) => <LaughTrackEffect {...props}>{children}</LaughTrackEffect>;
@@ -110,7 +112,7 @@ function mount(o: Options = {}) {
     );
   }
   const world = renderInWorld(<Host />, { ...(o.sounds ? { sounds } : {}), ...(o.cardSettings ? { settings: { cardSettings: o.cardSettings } } : {}) });
-  return { ...world, views, met, edit: (b: string) => act(() => setBody(b)), cover: (c: boolean) => act(() => setCover(c)), redraw: (r: boolean) => act(() => setRedrawn(r)) };
+  return { ...world, views, followed, edit: (b: string) => act(() => setBody(b)), cover: (c: boolean) => act(() => setCover(c)), redraw: (r: boolean) => act(() => setRedrawn(r)) };
 }
 const pieces = () => [...document.querySelectorAll<HTMLElement>('.dw-lt-cue')];
 /** The first piece of each place: the buttons, in the page's order. */
@@ -135,7 +137,7 @@ let heard: ReturnType<typeof fakeSoundHub>;
 beforeEach(() => {
   __resetPointer();
   __resetMurmur();
-  hub.mode = 'fake'; hub.specs = []; hub.offs = []; hub.gone = new Set(); hub.forgets = 0; hub.gameOn = false; hub.quiets = [];
+  hub.mode = 'fake'; hub.specs = []; hub.offs = []; hub.gone = new Set(); hub.forgets = 0; hub.gameOn = false; hub.gameLabel = 'Game sounds'; hub.quiets = [];
   heard = fakeSoundHub();
   hub.sound = heard as unknown as typeof hub.sound;
 });
@@ -178,7 +180,7 @@ describe('Laugh Track: the places', () => {
     expect(lastView(m).state).toBe('No cues in this version');
   });
 
-  test('a click plays the seeded take, marks the place heard, names it for a replay, focuses nothing and says the card is met once', () => {
+  test('a click plays the seeded take, marks the place heard, names it for a replay, focuses nothing and follows nothing', () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     const m = mount();
     fireEvent.click(pieces()[0]!);
@@ -192,9 +194,9 @@ describe('Laugh Track: the places', () => {
     expect(second).not.toHaveClass('dw-lt-fired');
     expect(pieces().filter((p) => p.getAttribute('data-sound') === 'boo')[1]).not.toHaveClass('dw-lt-fired');
     expect(document.activeElement).toBe(document.body);
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
     fireEvent.click(pieces()[1]!);
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
     expect(heard.play).toHaveBeenLastCalledWith(take('cheer', 1), PLAYED);
     expect(pieces()[1]).toHaveAttribute('aria-label', `${pieces()[1]!.textContent}. Replay: the audience cheers`);
     vi.setSystemTime(Date.now() + 1000);
@@ -220,7 +222,7 @@ describe('Laugh Track: the places', () => {
 });
 
 describe('Laugh Track: the gestures', () => {
-  test('a mouse that moves onto a place plays its take, marks it heard and says the card is met once', () => {
+  test('a mouse that moves onto a place plays its take, marks it heard and follows nothing', () => {
     const m = mount();
     const [p, q] = pieces();
     act(() => { move(document.body, 1, 1); });
@@ -228,10 +230,10 @@ describe('Laugh Track: the gestures', () => {
     expect(heard.play).toHaveBeenCalledTimes(1);
     expect(heard.play).toHaveBeenCalledWith(take('boo', 0), PLAYED);
     expect(p).toHaveClass('dw-lt-fired');
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
     act(() => { enter(q!, 40, 10); });
     expect(heard.play).toHaveBeenCalledTimes(2);
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
   });
 
   test('a place that scrolls under a resting mouse does not fire; the next move over it does; a touch brushing it does not', () => {
@@ -243,7 +245,7 @@ describe('Laugh Track: the gestures', () => {
     expect(p).not.toHaveClass('dw-lt-fired');
     act(() => { move(p!, 6, 6); });
     expect(heard.play).toHaveBeenCalledTimes(1);
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
     const q = pieces()[1]!;
     act(() => { enter(q, 40, 40, 'touch'); });
     act(() => { move(q, 41, 41, 'touch'); });
@@ -700,7 +702,7 @@ describe('Laugh Track: under Console Slog (the chip crowd)', () => {
     expect(pieces()[0]).not.toHaveClass('dw-lt-fired');
     expect(plain(1).ink).toBe('bright');
     expect(plain(0).ink).toBeUndefined();
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
     act(() => { plain(0).typed!(); plain(3).typed!(); });
     expect(heard.play.mock.calls.map((c) => (c as unknown[])[0])).toEqual(['laugh-track.chip-cheer', 'laugh-track.chip-boo', 'laugh-track.chip-laugh']);
   });
@@ -761,6 +763,12 @@ describe('Laugh Track: under Console Slog (the chip crowd)', () => {
     one.unmount();
   });
 
+  test('the toggle takes its label from the hook, so on the front door it is Sound', () => {
+    hub.gameLabel = 'Sound';
+    const m = mount();
+    expect(lastView(m).controls[0]).toMatchObject({ kind: 'toggle', label: 'Sound' });
+  });
+
   test('Game sounds toggled while near stops the loop once and starts a new one at the next share', () => {
     const m = mount({ redrawn: true });
     act(() => { plain(0).near!(0.5); });
@@ -818,14 +826,14 @@ describe('Laugh Track: a play\'s moment', () => {
     expect(lastView(m).controls.map((c) => c.label)).toEqual(['Game sounds']);
   });
 
-  test('in a moment nothing is met by a press on a place, where live it is met once', () => {
+  test('a press on a place follows nothing, live or in a moment', () => {
     const m = mount({ moment: { at: 1 } });
     act(() => { fireEvent.click(buttons()[0]!); fireEvent.click(buttons()[1]!); });
-    expect(m.met).not.toHaveBeenCalled();
+    expect(m.followed).not.toHaveBeenCalled();
     cleanup();
     const live1 = mount();
     act(() => { fireEvent.click(buttons()[0]!); });
-    expect(live1.met).toHaveBeenCalledTimes(1);
+    expect(live1.followed).not.toHaveBeenCalled();
   });
 
   test('in a moment the keyboard path works: arrows rove between places and Enter plays', () => {
@@ -976,11 +984,11 @@ describe('Laugh Track: on a real page', () => {
     expect(heard.loop).toHaveBeenCalledTimes(1);
     expect(heard.loop).toHaveBeenCalledWith('laugh-track.grumble', { group: 'audience-build', id: 'laugh-track:boo' });
     expect(heard.handle.setGain).toHaveBeenLastCalledWith(0.35);
-    expect(m.met).not.toHaveBeenCalled();
+    expect(m.followed).not.toHaveBeenCalled();
     act(() => { fireEvent.click(pieces()[0]!); });
     expect(heard.play).toHaveBeenCalledTimes(1);
     expect(heard.play).toHaveBeenCalledWith(take('boo', 0), PLAYED);
-    expect(m.met).toHaveBeenCalledTimes(1);
+    expect(m.followed).not.toHaveBeenCalled();
     expect(heard.handle.setGain).toHaveBeenLastCalledWith(0);
     /* The other post's place is near and unheard: its murmur is held while the reaction sounds (the quiet keeps the clock of `performance.now()`, which the frames' own times follow in a browser) and returns after. */
     await step(performance.now() + 100);

@@ -58,6 +58,7 @@ export const PAGES: readonly Screen[] = [
   { name: 'My log, before anything has settled', board: '2026-11-05-backfill/30-log-empty', path: '/log' },
   { name: 'The wardrobe', board: '2026-11-04-cosmetics/02-dressup', path: '/wardrobe' },
   { name: 'The Vending Machine', board: '07-vending', path: '/vending' },
+  { name: 'The Trading Post', board: { none: 'plain glass on the page recipe: no board draws it, and the plan has the owner check it by eye' }, path: '/trading' },
   { name: 'The hand, open', board: '05-cards', path: '/b/general', then: async (page) => { await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click(); } },
   /* The armed card, with its floating tag where the layout keeps the hand open to show it. */
   {

@@ -26,7 +26,7 @@ function setup(over: Partial<EffectProps> = {}) {
   const props: EffectProps = {
     covered: false, settling: () => {}, obscure: () => {},
     post, plays: [play()], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    show, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p>The words of the post.</p>, ...over,
   };
   return { show, ...render(inPage(<BlindStudyEffect {...props} />)) };
@@ -74,39 +74,34 @@ describe('Blind Study', () => {
 
   /* The moment's time is before the play's end; today's clock (NOW) is after it. */
   const AT = Date.parse('2026-11-09T12:00:00Z');
-  test('in a moment it says the same and meets nothing', () => {
-    const met = vi.fn();
-    const { show } = setup({ moment: { at: AT }, met });
+  test('in a moment it says the same and follows nothing', () => {
+    const followed = vi.fn();
+    const { show } = setup({ moment: { at: AT }, followed });
     expect(last(show).state).toBe('Totals hidden from you');
     expect(last(show).controls).toEqual([]);
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
   });
 
-  test('in a moment before the end the play is up whatever today\'s clock says: the totals are not showing, and nothing is met', () => {
-    const met = vi.fn();
-    const { show } = setup({ moment: { at: AT }, met, plays: [play({ ends: '2026-11-10T12:00:00Z' })] });
+  test('in a moment before the end the play is up whatever today\'s clock says: the totals are not showing', () => {
+    const followed = vi.fn();
+    const { show } = setup({ moment: { at: AT }, followed, plays: [play({ ends: '2026-11-10T12:00:00Z' })] });
     expect(last(show).state).toBe('Totals hidden from you');
     expect(last(show).ends).toBeDefined();
-    expect(met).not.toHaveBeenCalled();
+    expect(followed).not.toHaveBeenCalled();
   });
 
   test('on a live post with the same clock the totals are showing, whatever a stale `still` flag says', () => {
     const { show } = setup({ still: true, moment: null, plays: [play({ ends: '2026-11-10T12:00:00Z' })] });
     expect(show.mock.calls.at(-1)![0]).toBeNull();
     cleanup();
-    const met = vi.fn();
-    setup({ still: true, moment: null, met });
-    expect(met).toHaveBeenCalledTimes(1);
   });
 
-  test('meets the card once when it is first drawn up, and not for a play already over', () => {
+  test('says nothing of a cue however it is drawn: the card has none', () => {
     const up = vi.fn();
-    setup({ met: up });
-    expect(up).toHaveBeenCalledTimes(1);
+    setup({ followed: up });
     cleanup();
-    const over = vi.fn();
-    setup({ met: over, plays: [play({ ends: '2026-11-10T12:00:00Z' })] });
-    expect(over).not.toHaveBeenCalled();
+    setup({ followed: up, plays: [play({ ends: '2026-11-10T12:00:00Z' })] });
+    expect(up).not.toHaveBeenCalled();
   });
 
   test('clears its view when it goes', () => {
