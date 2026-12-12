@@ -115,7 +115,8 @@ test('log_page answers the same document after 0468 as before it, for an empty l
       declare v text := current_setting('lp.' || phase || g);
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
-        return v::jsonb;
+        -- The one source a later migration adds (0485, the caller's trade events) is not part of what 0468 promised to leave as it was.
+        return v::jsonb #- '{sources,trades}';
       end $f$;`;
     const final = `
       begin;

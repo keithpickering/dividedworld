@@ -7,7 +7,7 @@
 
 .kb-conduct-section {
   padding-block: var(--kb-glass-space-m);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-conduct-title {
@@ -44,7 +44,7 @@
   margin: 0 0 var(--kb-glass-space-s);
   padding-left: var(--kb-glass-space-m);
   color: var(--kb-glass-text-2);
-  box-shadow: inset 3px 0 0 var(--kb-glass-neon);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-neon);
 }
 
 .kb-conduct-text blockquote p:first-child {

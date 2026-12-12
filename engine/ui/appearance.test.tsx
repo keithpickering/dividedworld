@@ -145,7 +145,7 @@ describe('the glass\'s three preferences on the page', () => {
       standard: { '--kb-glass-text': { value: '#f1ecff', tags: ['body'] } },
       high: { '--kb-glass-text': { value: '#ffffff', tags: ['body'] } },
     },
-    smoke: { recipes: {}, surfaces: {} }, panes: testPanes, calm: { opacity: 0.85, feather: 32 }, type: {}, weights: {}, leadings: {}, trackings: {}, strengths: {}, lines: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
+    smoke: { recipes: {}, surfaces: {} }, panes: testPanes, calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 }, type: {}, weights: {}, leadings: {}, trackings: {}, strengths: {}, lines: {}, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: {} },
   } as unknown as GlassTheme;
   const marks = () => ['data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'].map((a) => root.getAttribute(a));
 

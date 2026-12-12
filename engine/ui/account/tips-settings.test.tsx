@@ -37,11 +37,11 @@ const nothing = async (fake: Fake) => { board(fake); await settle(); expect(scre
 describe('Settings › Tips, and the next board page', () => {
   test('the switch off: no tip shows on the next board page; on again: the tour shows', async () => {
     const fake = await world();
-    await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' })));
+    await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' }).closest('label')!));
     expect((await fake.preferences()).tips).toBe('off');
     await nothing(fake);
     cleanup();
-    await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' })));
+    await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' }).closest('label')!));
     board(fake);
     expect(await screen.findByRole('dialog', { name: 'Title of tour-plate' })).toBeInTheDocument();
   });
@@ -50,7 +50,7 @@ describe('Settings › Tips, and the next board page', () => {
     const fake = await world();
     await fake.seeTip('tour-plate');
     await fake.skipTips();
-    await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' })));
+    await inSettings(fake, () => userEvent.click(screen.getByRole('switch', { name: 'Tips' }).closest('label')!));
     board(fake);
     expect(await screen.findByRole('dialog', { name: 'Title of tour-orbs' })).toBeInTheDocument();
   });

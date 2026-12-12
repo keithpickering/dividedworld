@@ -61,7 +61,7 @@ const glass = {
     },
     surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm' },
   },
-  calm: { opacity: 0.85, feather: 32 },
+  calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
   type: {}, weights: {}, leadings: {}, trackings: {}, strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 }, lines: { edge: 1, frame: 2, mark: 3, side: 4 }, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: { core: '', edge: '' } },
 } as unknown as GlassTheme;
 

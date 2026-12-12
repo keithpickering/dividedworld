@@ -34,7 +34,7 @@ export function controlsOf(given: GlassControlsInput | undefined): GlassControls
 export type GlassKeyName = 'standard' | 'high';
 
 /**
- * Every property a key sets: its tokens, each size step and type role size (in rem: its px over 16), the scales, and the calm's opacity and feather.
+ * Every property a key sets: its tokens, each size step and type role size (in rem: its px over 16), the scales, the calm's opacity and feather, and the dim's opacity.
  * Then the instance's own colors, which are its data and not tokens (the glass plan, section 4):
  * each orb's three stops by its place in the row (`--kb-glass-orb-<n>-highlight`, `-color`,
  * `-shade`) and the orb's body (`--kb-glass-orb-body-core`, `-edge`), and each class's fill, ink and
@@ -85,6 +85,8 @@ export function glassVars(glass: GlassTheme, key: GlassKeyName): Record<string, 
   }
   out['--kb-glass-calm-opacity'] = String(glass.calm.opacity);
   out['--kb-glass-calm-feather'] = `${glass.calm.feather}px`;
+  /* The dim is not a color, so neither key has it: both write the theme's one opacity (forced colors sets the stepper's own back to 1 in parts.css). */
+  out['--kb-glass-dim-opacity'] = String(glass.dim.opacity);
   const c = controlsOf(glass.controls);
   for (const k of ['m', 's'] as const) {
     out[`--kb-glass-control-${k}-height`] = `${c[k].height}px`;
@@ -164,6 +166,8 @@ export const classLargeText: Readonly<Record<GlassSurface, ClassLargeDraw>> = {
   settings: 'none',
   /* No board draws the account page; it shares the page recipe with 11 and 12, which draw none. */
   account: 'none',
+  /* The Trading Post draws plain glass on the page recipe: item names in body text, gold and Salty pink for state, no class's color. */
+  trading: 'none',
   /* 09 settlement names the new class (FACE, 52px Anton) in the heading's calm. */
   settlement: 'calmed',
 };

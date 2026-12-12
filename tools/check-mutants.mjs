@@ -146,6 +146,22 @@ export function ownedByVitest(file) {
   return /\.test\.tsx$/.test(file) || (/\.test\.ts$/.test(file) && /^(?:web|e2e)\//.test(file));
 }
 
+/**
+ * Whether a test needs the rehearsal's Postgres cluster and libfaketime. Those run only through `npm run test:rehearse`
+ * and .github/workflows/rehearsal.yml (which installs faketime); mutation.yml does not, so a stryker dry run that
+ * included one exits 1 ("libfaketime.so.1 not found") and reports no count. The set is derived from package.json's
+ * `test:rehearse` globs, the repository's one list of them, and not restated here.
+ */
+const clusterDirs = (() => {
+  try {
+    const script = JSON.parse(fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'package.json'), 'utf8')).scripts['test:rehearse'];
+    return [...script.matchAll(/"([^"]+\.test\.ts)"/g)].map((m) => m[1].replace(/[^/]*$/, ''));
+  } catch { return []; }
+})();
+export function needsCluster(file) {
+  return clusterDirs.some((d) => d && file.startsWith(d));
+}
+
 const caches = new WeakMap();
 const reachCaches = new WeakMap();
 
@@ -200,7 +216,7 @@ export function testsFor(file, testFiles, read, prTests) {
   };
   const imports = (test) => importsOf(test).includes(file);
   const reaches = (test) => reachable(test, read).has(file);
-  const hit = [...new Set([...testFiles.filter(imports), ...prTests.filter(reaches)])].sort();
+  const hit = [...new Set([...testFiles.filter(imports), ...prTests.filter(reaches)])].filter((f) => !needsCluster(f)).sort();
   return { vitest: hit.filter(ownedByVitest), node: hit.filter((f) => !ownedByVitest(f)) };
 }
 

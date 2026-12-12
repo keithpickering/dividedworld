@@ -6,7 +6,7 @@
 
 .kb-license-section {
   padding-block: var(--kb-glass-space-m);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-license-title {

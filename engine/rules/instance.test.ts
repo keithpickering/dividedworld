@@ -99,6 +99,7 @@ const settings: Settings = {
   moveExpiryLeastHours: 24,
   modelTiers: { strong: 'claude-opus-5-5', steady: 'claude-sonnet-5-5', light: 'claude-haiku-5-5' },
   recap: { pivotalSiteFactor: 2, pivotalCrowdFactor: 2, pivotalCrowdLeast: 10, diaryDays: 7, itemsMost: 6, looseEndsMost: 4, changesMost: 3, looseEndDays: 5, threadsMost: 8, postsMost: 6, repliesMost: 8 },
+  trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
   cosmetics: {
     gear: { wornMost: 12, reach: 0.4 },
     trophies: { shownMost: 3 },
@@ -2349,4 +2350,24 @@ test('recap: each factor above 1, every other field a whole number at least 1, a
   const { diaryDays: _d, ...missing } = recap;
   assert.match(bad(missing), /setting "recap"/, 'a missing field');
   for (const v of [null, 'x', [], 5]) assert.match(bad(v), /setting "recap"/);
+});
+
+test('the trading settings refuse a value outside their bounds, in their own words (Trading Post, Task 1)', () => {
+  const bad = (v: unknown) => settingsProblems({ ...settings, trading: v as typeof settings.trading }).join('\n');
+  const ours = (s: Settings) => settingsProblems(s).filter((p) => p.includes('trading'));
+  assert.deepEqual(ours(settings), []);
+  assert.match(bad({ ...settings.trading, openMost: 0 }), /trading.*"openMost" is not/);
+  assert.match(bad({ ...settings.trading, openMost: 51 }), /trading.*"openMost" is not/);
+  assert.match(bad({ ...settings.trading, offerHours: 721 }), /trading.*"offerHours" is not/);
+  assert.match(bad({ ...settings.trading, offerHours: 0 }), /trading.*"offerHours" is not/);
+  assert.match(bad({ ...settings.trading, linesMost: 21 }), /trading.*"linesMost" is not/);
+  assert.match(bad({ ...settings.trading, linesMost: 0 }), /trading.*"linesMost" is not/);
+  assert.match(bad({ ...settings.trading, copiesMost: 501 }), /trading.*"copiesMost" is not/);
+  assert.match(bad({ ...settings.trading, copiesMost: 1.5 }), /trading.*"copiesMost" is not/);
+  assert.match(bad({ ...settings.trading, other: 1 }), /trading.*"other" is not one of its fields/);
+  assert.match(bad(undefined), /trading/);
+  assert.deepEqual(ours({ ...settings, trading: { offerHours: 720, openMost: 50, linesMost: 20, copiesMost: 500 } }), [], 'the top of each range');
+  assert.deepEqual(ours({ ...settings, trading: { offerHours: 1, openMost: 1, linesMost: 1, copiesMost: 1 } }), [], 'the bottom of each range');
+  const { trading: _gone, ...without } = settings;
+  assert.match(settingsProblems(without as Settings).join('\n'), /setting "trading" is missing/);
 });

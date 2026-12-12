@@ -40,8 +40,10 @@ import { RECORD_PAGE } from '../../../engine/ui/profile/record.ts';
 import { ENGINE_DEFAULT_PRONOUNS, normalizePronouns, type PronounSet } from '../../../engine/rules/pronouns.ts';
 import type { JobRow } from '../../../engine/rules/jobs.ts';
 import { ALERT_KINDS, type AlertKind } from '../../../engine/rules/alerts.ts';
+import type { Group, GiveLine, GroupPlay, Pick as TradePick, WantLine } from '../../../engine/rules/trades.ts';
+import { ALIGNMENTS, type Alignment } from '../../../engine/rules/types.ts';
 import { GEAR_VIEWS, type GearView, type Piece } from '../../../engine/rules/cosmetics.ts';
-import { RARITIES } from '../../../engine/rules/cards.ts';
+import { RARITIES, type Rarity } from '../../../engine/rules/cards.ts';
 import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
@@ -50,6 +52,7 @@ import type {
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, TurnAsked, Wallet, WalletEvent, CrowdPaid,
+  TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
   Boot, BoardPage, BoardRef, BoardStub, StaffPin, IndexPage, Opened, AdminSlot, Slot, SlotMove, Presence, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, ReportsPage, MyHiddenVersion, AdminReport, AdminReview, FailedMail, PastDecision, ConductLogRow, LogPage,
   AppealResult, AppealVerdict, InterceptResult, MyBan, LogAppeal, LogBan, LogCosmetic, LogBallot, LogPollClose, LogThreadMoved, LogGive, LogPlace, LogFall, LogGroupMove, GroupMoveEndWhy, LogInfraction, LogReport, ReportResult, ReportVerdict, Visit, VisitBand, VisitChallenge, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
 } from '../../../engine/ui/data/api.ts';
@@ -720,8 +723,129 @@ const COSMETIC_KINDS = ['found', 'granted', 'awarded', 'reversed', 'lost', 'belt
 const COSMETIC_OUTCOMES = ['line', 'gear', 'card'] as const;
 const COSMETIC_BYS = ['season', 'boss', 'demand', 'admin'] as const;
 
+/*
+ * The Trading Post's lines as its pages answer them (supabase/migrations/0485_trade_reads.sql). A list is read whole or not at all: a line the rules have no case for, or a count that is not a whole number
+ * of 1 or more, makes the list unreadable (null), and what holds it is dropped whole (an offer, a log row) or refused (a ReadFailure, for the answer of a move). A line left out would shift the places the
+ * Take dialog's picks are indexed by, and a log line with a line missing would say what did not happen.
+ */
+const tradeCount = (v: unknown): number | null => (typeof v === 'number' && Number.isSafeInteger(v) && v >= 1 ? v : null);
+/** Every element read by `one`, or null where any is not. */
+const wholeList = <T,>(v: unknown, one: (l: Row) => T | null): T[] | null => {
+  if (!Array.isArray(v)) return null;
+  const out: T[] = [];
+  for (const l of v) {
+    const read = isObject(l) ? one(l) : null;
+    if (read === null) return null;
+    out.push(read);
+  }
+  return out;
+};
+const toTradeShown = (v: unknown): TradeShown[] | null => wholeList(v, (l): TradeShown | null => {
+  const n = tradeCount(l['n']);
+  if (n === null) return null;
+  if (l['item'] === 'card' && typeof l['card'] === 'string') return { item: 'card', card: l['card'], n };
+  if (l['item'] === 'gear' && typeof l['gear'] === 'string') return { item: 'gear', gear: l['gear'], n };
+  if (l['item'] === 'pack' && typeof l['kind'] === 'string' && typeof l['month'] === 'string') return { item: 'pack', kind: l['kind'], month: l['month'], n };
+  return null;
+});
+const GROUP_PLAYS: readonly string[] = ['cast', 'set', 'use'];
+/** A group of kinds: its columns are the ones its item has and each a value the rules know. */
+const toTradeGroup = (g: unknown): Group | null => {
+  if (!isObject(g)) return null;
+  const column = (k: string, known: readonly string[]): { ok: boolean; value?: string } => (g[k] === undefined || g[k] === null ? { ok: true } : typeof g[k] === 'string' && known.includes(g[k] as string) ? { ok: true, value: g[k] as string } : { ok: false });
+  const only = (allowed: readonly string[]) => Object.keys(g).every((k) => k === 'item' || allowed.includes(k));
+  if (g['item'] === 'card' && only(['alignment', 'play', 'rarity'])) {
+    const al = column('alignment', ALIGNMENTS), pl = column('play', GROUP_PLAYS), ra = column('rarity', RARITIES);
+    if (!al.ok || !pl.ok || !ra.ok) return null;
+    return { item: 'card', ...(al.value ? { alignment: al.value as Alignment } : {}), ...(pl.value ? { play: pl.value as GroupPlay } : {}), ...(ra.value ? { rarity: ra.value as Rarity } : {}) };
+  }
+  if (g['item'] === 'gear' && only(['rarity'])) {
+    const ra = column('rarity', RARITIES);
+    return ra.ok ? { item: 'gear', ...(ra.value ? { rarity: ra.value as Rarity } : {}) } : null;
+  }
+  if (g['item'] === 'pack' && only(['kind'])) {
+    if (g['kind'] !== undefined && g['kind'] !== null && typeof g['kind'] !== 'string') return null;
+    return { item: 'pack', ...(typeof g['kind'] === 'string' ? { kind: g['kind'] } : {}) };
+  }
+  return null;
+};
+const toTradeWant = (v: unknown): WantLine[] | null => wholeList(v, (l): WantLine | null => {
+  const n = tradeCount(l['n']);
+  if (n === null || ('exact' in l) === ('group' in l)) return null;
+  if ('group' in l) { const g = toTradeGroup(l['group']); return g === null ? null : { group: g, n }; }
+  const e = l['exact'];
+  if (!isObject(e)) return null;
+  if (e['item'] === 'card' && typeof e['card'] === 'string') return { exact: { item: 'card', card: e['card'] }, n };
+  if (e['item'] === 'gear' && typeof e['gear'] === 'string') return { exact: { item: 'gear', gear: e['gear'] }, n };
+  if (e['item'] === 'pack' && typeof e['kind'] === 'string') return { exact: { item: 'pack', kind: e['kind'] }, n };
+  return null;
+});
+/** What a take or a return answers: the lines as posted (a pack by its id). A line that cannot be read makes the answer a ReadFailure. */
+const toGiveLines = (v: unknown): GiveLine[] => {
+  const lines = wholeList(v, (l): GiveLine | null => {
+    if (l['item'] === 'pack') return typeof l['pack'] === 'string' ? { item: 'pack', pack: l['pack'] } : null;
+    const n = tradeCount(l['n']);
+    if (n === null) return null;
+    if (l['item'] === 'card' && typeof l['card'] === 'string') return { item: 'card', card: l['card'], n };
+    if (l['item'] === 'gear' && typeof l['gear'] === 'string') return { item: 'gear', gear: l['gear'], n };
+    return null;
+  });
+  if (lines === null) throw new ReadFailure('server');
+  return lines;
+};
+const toTakenPicks = (v: unknown): TradePick[][] => {
+  if (!Array.isArray(v)) throw new ReadFailure('server');
+  return v.map((line: unknown): TradePick[] => {
+    const picks = wholeList(line, (p): TradePick | null => {
+      const n = tradeCount(p['n']);
+      if (n === null) return null;
+      if (p['item'] === 'card' && typeof p['card'] === 'string') return { item: 'card', card: p['card'], n };
+      if (p['item'] === 'gear' && typeof p['gear'] === 'string') return { item: 'gear', gear: p['gear'], n };
+      if (p['item'] === 'pack' && typeof p['pack'] === 'string' && n === 1) return { item: 'pack', pack: p['pack'], n };
+      return null;
+    });
+    if (picks === null) throw new ReadFailure('server');
+    return picks;
+  });
+};
+/** An offer's id in an answer; one that is not text is a malformed answer. */
+const tradeId = (v: unknown): string => { if (typeof v !== 'string') throw new ReadFailure('server'); return v; };
+const toTradeCursor = (v: unknown): TradeCursor | null => (isObject(v) && typeof v['at'] === 'string' && typeof v['id'] === 'string' ? { at: v['at'], id: v['id'] } : null);
+const TRADE_EVENTS = ['posted', 'taken', 'took', 'withdrawn', 'expired', 'closed'] as const;
+/** One row of `log_page`'s `trades` source (`my_trade_log_rows`); a row of an event the code does not know is no row. */
+const toTradeLogRow = (r: Row): TradeLogRow[] => {
+  const event = TRADE_EVENTS.find((e) => e === r['event']);
+  if (event === undefined) return [];
+  /* A list that is there and cannot be read drops the row: a line of the log with a line missing says what did not happen. */
+  const gave = r['gave'] === null || r['gave'] === undefined ? null : toTradeShown(r['gave']);
+  const got = r['got'] === null || r['got'] === undefined ? null : toTradeShown(r['got']);
+  const want = r['want'] === null || r['want'] === undefined ? null : toTradeWant(r['want']);
+  if ((r['gave'] != null && gave === null) || (r['got'] != null && got === null) || (r['want'] != null && want === null) || typeof r['offer'] !== 'string' || typeof r['at'] !== 'string') return [];
+  return [{ event, offer: r['offer'], at: r['at'], gave, got, want, endsAt: str(r['ends_at']) }];
+};
+const toTradingPage = (d: unknown): TradingPage => {
+  if (!isObject(d)) throw new ReadFailure('server');
+  return {
+    rows: rowsOf(d['rows']).flatMap((r): TradeOffer[] => {
+      const give = toTradeShown(r['give']), want = toTradeWant(r['want']);
+      return give === null || want === null || give.length === 0 || want.length === 0 ? [] : [{ id: String(r['id']), give, want, postedAt: String(r['posted_at']), endsAt: String(r['ends_at']), mine: r['mine'] === true }];
+    }),
+    next: toTradeCursor(d['next']), open: num(d['open']), openMost: typeof d['openMost'] === 'number' ? d['openMost'] : null,
+  };
+};
+const toTradesRecent = (d: unknown): TradesRecent => {
+  if (!isObject(d)) throw new ReadFailure('server');
+  return { rows: rowsOf(d['rows']).flatMap((r): TradedOffer[] => {
+    const give = toTradeShown(r['give']), got = toTradeShown(r['got']);
+    return give === null || got === null ? [] : [{ id: String(r['id']), give, got, at: String(r['at']) }];
+  }), next: toTradeCursor(d['next']) };
+};
+
 /** The log's rows as `readLogPage` reads them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
-function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
+/** Where a pack came from, as my_packs and my_card_ledger say it (0486 adds `traded`, a pack the caller did not buy); anything else is a purchase, as before. */
+const packSource = (v: unknown): 'bought' | 'welcome' | 'traded' => (v === 'welcome' || v === 'traded' ? v : 'bought');
+
+function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly trades?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
     character: r['character'], reason: r['reason'], amount: num(r['amount']), ...((p) => (p ? { params: p } : {}))(numbers(r['params'])),
@@ -745,14 +869,14 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
       ...(typeof backs.get(r['act'])?.['passage'] === 'string' ? { passage: backs.get(r['act'])!['passage'] } : {}),
       ...(Array.isArray(backs.get(r['act'])?.['who']) ? { who: backs.get(r['act'])!['who'], whoExcept: backs.get(r['act'])!['who_except'] === true } : {}),
       ...(typeof r['pack'] === 'string' ? { pack: r['pack'] } : {}),
-      ...(typeof r['pack_kind'] === 'string' ? { packKind: r['pack_kind'], packSource: r['pack_source'] === 'welcome' ? 'welcome' as const : 'bought' as const } : {}),
+      ...(typeof r['pack_kind'] === 'string' ? { packKind: r['pack_kind'], packSource: packSource(r['pack_source']) } : {}),
       ...(r['kind'] === 'bought' && r['repriced'] === true ? { repriced: true } : {}),
     })),
     packs: src['packs'].map((r): PackEvent => ({
       pack: r['id'], kind: r['pack'], price: num(r['price']), repriced: r['repriced'] === true,
       /* A sealed pack's `contents` is null (0377): its cards are read by no one until it is opened. */
       contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], at: r['bought_at'],
-      source: r['source'] === 'welcome' ? 'welcome' : 'bought', openedAt: typeof r['opened_at'] === 'string' ? r['opened_at'] : null,
+      source: packSource(r['source']), openedAt: typeof r['opened_at'] === 'string' ? r['opened_at'] : null,
     })),
     playsOnMine: src['playsOnMine'].map((r) => ({ play: r['play'], post: r['post'], at: r['at'], reach: r['reach'], targetName: r['target_name'] ?? null, targetCharacter: r['target_character'] ?? null })),
     writes: src['writes'].map((r): WrittenOnMine => ({ play: r['play'], post: r['post'], version: r['version'], failed: r['failed'] === true, opening: r['opening'] === true, over: r['over'] === true, at: r['at'] })),
@@ -761,6 +885,7 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
       secret: r['secret'] === true, options: Array.isArray(r['options']) ? r['options'].map(String) : [], changed: r['changed'] === true, place: logPlace(r['place']),
     }] : [])) }),
     ...(src.pollCloses === undefined ? {} : { pollCloses: src.pollCloses.flatMap((r): LogPollClose[] => (isObject(r['place']) ? [{ act: r['act'], poll: r['poll'], character: r['character'], at: r['at'], question: String(r['question'] ?? ''), place: logPlace(r['place']) }] : [])) }),
+    ...(src.trades === undefined ? {} : { trades: src.trades.flatMap(toTradeLogRow) }),
     ...(src.moved === undefined ? {} : { moved: src.moved.map((r): LogThreadMoved => ({ move: r['move'], at: r['at'], thread: r['thread'], character: r['character'], from: r['from_board'], to: str(r['to_board']), title: String(r['title'] ?? ''), fromName: str(r['from_name']), toName: str(r['to_name']) })) }),
     draws: src['draws'].map(surfaceLogRow),
     wallsDrawn: src['wallsDrawn'].map(surfaceLogRow),
@@ -1268,6 +1393,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     const a = await edge('act', body, LOST, false, keepalive);
     return a.ok ? { ok: true, value: await map(a.value) } : a;
   };
+  /**
+   * A trade move whose answer cannot be read: the move has landed (the server answered), so the caller is told it may have gone through, as for a lost answer, and reads its hand again, never an exception
+   * that leaves the hand as it was.
+   */
+  const tradeMove = async <T,>(run: () => Promise<Answer<T>>): Promise<Answer<T>> => {
+    try { return await run(); } catch (e) { if (e instanceof ReadFailure) return { ok: false, error: LOST, uncertain: true }; throw e; }
+  };
   const withThread = (r: Row) => {
     const a = toAct(r['act']);
     return { thread: toNewThread(r['thread'], a), act: a };
@@ -1765,12 +1897,27 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     buyCard: (slot) => act({ action: 'buyCard', slot: slot.id, price: slot.price }, (r): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) })),
     buyPack: (slot) => act({ action: 'buyPack', slot: slot.id, price: slot.price }, (r): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) })),
     /* The packs given and not yet opened: the view answers a sealed pack's kind and date and no cards. */
-    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at').is('opened_at', null).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'] })),
+    /* A pack received by trade reads only the month it was bought (0486), and is marked so a screen never calls it the player's purchase. */
+    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at,source').is('opened_at', null).is('held', true).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'], ...(r['source'] === 'traded' ? { traded: true as const } : {}) })),
     /* Opening is a direct function of the account's own pack (open_pack), not an act: no Aura moves, and no balance comes back. */
     openPack: async (pack) => {
       const a = await rpcWrite(() => client.rpc('open_pack', { pack }));
       return a.ok ? { ok: true, value: { pack: a.value['pack'], kind: a.value['kind'], contents: Array.isArray(a.value['contents']) ? a.value['contents'].filter((c): c is string => typeof c === 'string') : [], refunds: toRefunds(a.value['refunds']) } satisfies Unsealed } : a;
     },
+    /* The Trading Post: the two reads are functions of the caller's session (trading_page, trades_recent); the moves are the service's, through `act`, as a purchase is; the admin's close is a direct function (only_admins reads the caller). */
+    async tradingPage(tab, item, canFill, before) {
+      return toTradingPage((await read(() => client.rpc('trading_page', { tab, item, can_fill: canFill, before }))).data);
+    },
+    async tradesRecent(before) {
+      return toTradesRecent((await read(() => client.rpc('trades_recent', { before }))).data);
+    },
+    postOffer: (give, want) => tradeMove(() => act({ action: 'postOffer', give, want }, (r): OfferPosted => { if (typeof r['offer'] !== 'string' || typeof r['ends_at'] !== 'string') throw new ReadFailure('server'); return { offer: r['offer'], endsAt: r['ends_at'] }; })),
+    takeOffer: (offer, picks) => tradeMove(() => act({ action: 'takeOffer', offer, picks }, (r): OfferTaken => ({ offer: tradeId(r['offer']), got: toGiveLines(r['got']), gave: toTakenPicks(r['gave']) }))),
+    withdrawOffer: (offer) => tradeMove(() => act({ action: 'withdrawOffer', offer }, (r): OfferWithdrawn => ({ offer: tradeId(r['offer']), returned: toGiveLines(r['returned']) }))),
+    closeOfferAsAdmin: (offer) => tradeMove(async () => {
+      const a = await rpcWrite(() => client.rpc('close_offer_as_admin', { offer }));
+      return a.ok ? { ok: true, value: { offer: tradeId(a.value['offer']) } } : a;
+    }),
     /* A gift: the Edge Function's answer is the gift's projection and the giver's own balance after. */
     donate: (character, drive, amount) => act({ action: 'donate', character, drive, amount }, (r): Donated => ({ act: toAct(r['gift'] as Row), balance: num(r['balance']) })),
     async driveGifts(drives) {
@@ -2467,7 +2614,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       if (!isObject(d)) throw new ReadFailure('server');
       const sources: Row = isObject(d['sources']) ? d['sources'] : {};
       const first = toLogRead({
-        crowd: rowsOf(sources['crowd']), ballots: rowsOf(sources['ballots']), pollCloses: rowsOf(sources['pollCloses']), moved: rowsOf(sources['moved']),
+        crowd: rowsOf(sources['crowd']), ballots: rowsOf(sources['ballots']), pollCloses: rowsOf(sources['pollCloses']), moved: rowsOf(sources['moved']), trades: rowsOf(sources['trades']),
         ledger: rowsOf(sources['ledger']), wallet: rowsOf(sources['wallet']), cards: rowsOf(sources['cards']), packs: rowsOf(sources['packs']), playsOnMine: rowsOf(sources['playsOnMine']), writes: rowsOf(sources['writes']), draws: rowsOf(sources['draws']), wallsDrawn: rowsOf(sources['wallsDrawn']), saves: rowsOf(sources['saves']),
         setEnds: rowsOf(sources['setEnds']), caught: rowsOf(sources['caught']), ended: rowsOf(sources['ended']),
         infractions: rowsOf(sources['infractions']), bans: rowsOf(sources['bans']), falls: rowsOf(sources['falls']), groupMoves: rowsOf(sources['groupMoves']), reports: rowsOf(sources['reports']), appeals: rowsOf(sources['appeals']), cosmetics: rowsOf(sources['cosmetics']),

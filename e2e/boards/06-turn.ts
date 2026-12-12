@@ -36,7 +36,7 @@
  *  - The board's portrait is a placeholder; the build's is the character's, so it is not compared.
  */
 import type { BoardManifest } from '../board-match.ts';
-import { withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 import { houseInks } from '../house-masthead.ts';
 
 /**
@@ -130,7 +130,7 @@ const manifest: BoardManifest = {
      * word is as wide as the line under it, which is the screen's words, so its size is not compared.
      */
     /* The third tile holds two names where the board's holds one line, so the group is taller and its own box is not compared. */
-    { id: 'loud', role: 'group', name: 'How loud', within: 'dialog', type: false, box: 'none' },
+    { id: 'loud', role: 'group', buildRole: 'radiogroup', name: 'How loud', within: 'dialog', type: false, box: 'none' },
     /*
      * The two names stand 66.2px lower than the board's: the third tile's sentence now ends with "It takes effect at the next settlement." (above), which wraps
      * it to a line more, and the tiles are one row, so the other two stretch to it and center their words.
@@ -223,4 +223,9 @@ const STATS: Moves = {
   announced: { x: 30.33, y: -76, letterSpacing: 1.89 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), STATS);
+/** The chosen face of How loud is a `Choice`'s: the neon's text color (#9ef4ff) and the bar that marks it, where the board draws the plain ink (the owner's answer on #1587). */
+const CHOSEN: Moves = {
+  announced: { color: NEON_TEXT },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), STATS), CHOSEN);
