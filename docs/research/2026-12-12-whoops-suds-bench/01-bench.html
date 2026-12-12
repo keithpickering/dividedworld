@@ -1,0 +1,952 @@
+<!--
+  Record, written 2026-12-12. The Whoops! suds bench: an interactive mockup made for the owner's question of how the
+  wash's suds could look less like simple particles. It draws the suds as shipped on 2026-12-12
+  (instances/divided-world/cards/whoops/suds.ts) beside a proposal: lather drawn as one merged mass, pushed by the
+  sponge, dying as a lace of bubbles, with wetter water and an optional lens on what lies behind a drop.
+  A standalone page: open it in a browser. It is a reference for look, feel and frame cost, not code to copy, and
+  nothing in it is a decision until a design says so.
+-->
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Whoops! Suds Bench</title>
+<style>
+:root {
+  --paper: #ffffff; --ink: #000000; --rule: #000000; --muted: #555555; --shade: #f1f1ef; --flag: #c8102e;
+  --font: Verdana, Geneva, sans-serif;
+  --size-body: 15px; --size-small: 13.75px; --size-fine: 12.5px; --size-title: 22.5px;
+  --stage: 520px;
+  color-scheme: light;
+}
+body { background: var(--paper); color: var(--ink); font: var(--size-body)/1.45 var(--font); padding: 20px 16px 56px; margin: 0; }
+h1 { font-size: var(--size-title); margin: 0; }
+h2 { font-size: var(--size-body); margin: 0 0 .4em; }
+p { margin: 0 0 .8em; }
+a { color: var(--ink); }
+:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.head { max-width: 1100px; display: grid; gap: .4em; margin-bottom: 18px; }
+.head p { color: var(--muted); margin: 0; max-width: 72ch; font-size: var(--size-small); }
+
+.bench { max-width: 1100px; border: 1px solid var(--rule); display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin-bottom: 22px; }
+.bench fieldset { border: 0; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); margin: 0 -1px -1px 0; padding: 10px 12px 12px; min-width: 0; display: grid; gap: 6px; align-content: start; font-size: var(--size-fine); }
+.bench legend { float: left; width: 100%; padding: 0; margin-bottom: 4px; font-weight: bold; letter-spacing: .06em; text-transform: uppercase; }
+.bench label { display: flex; align-items: center; gap: 6px; cursor: pointer; }
+.bench .hint { color: var(--muted); }
+.swatches { display: flex; flex-wrap: wrap; gap: 6px; }
+.swatches input { appearance: none; margin: 0; width: 26px; height: 26px; border-radius: 50%; background: var(--sw); border: 1px solid var(--rule); cursor: pointer; }
+.swatches input:checked { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--ink); }
+.buttons { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+button.b { font: inherit; font-size: var(--size-fine); padding: 3px 10px; background: var(--paper); color: var(--ink); border: 1px solid var(--rule); cursor: pointer; }
+button.b:hover { background: var(--shade); }
+.slider { display: grid; grid-template-columns: 7.5em 1fr 3.2em; align-items: center; gap: 6px; }
+.slider output { font-variant-numeric: tabular-nums; text-align: right; }
+.slider input { width: 100%; min-width: 0; }
+
+.frames { max-width: 1100px; font-size: var(--size-fine); font-variant-numeric: tabular-nums; margin: 0 0 14px; color: var(--muted); }
+.row { display: flex; flex-wrap: wrap; gap: 26px; align-items: flex-start; }
+figure { margin: 0; min-width: 0; max-width: 100%; }
+figcaption { display: grid; gap: 2px; font-size: var(--size-fine); margin-bottom: 6px; }
+figcaption b { letter-spacing: .06em; text-transform: uppercase; }
+figcaption .cost { font-variant-numeric: tabular-nums; color: var(--muted); min-height: 1.45em; }
+.board { width: min(var(--stage), calc(100vw - 32px)); }
+.act { border: 1px solid var(--rule); }
+.meta, .foot { display: flex; justify-content: space-between; gap: 1em; padding: .25em 2%; font-size: var(--size-fine); color: var(--muted); }
+.meta { border-bottom: 1px solid var(--rule); }
+.foot { border-top: 1px solid var(--rule); }
+/* The content area. The words and the ink sit in one box (.bent) so a lens can bend both; the suds are drawn over it. */
+.main { position: relative; isolation: isolate; overflow: hidden; min-width: 0; touch-action: pan-y pinch-zoom; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.bent { position: relative; padding: .6em 2%; }
+.main canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+blockquote { margin: 0 0 .9em 1.5em; padding: .4em .7em; border: 1px solid var(--rule); font-size: var(--size-small); }
+.ring { position: absolute; left: 0; top: 0; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; border: 1px dashed rgb(0 0 0 / .55); pointer-events: none; z-index: 3; }
+.ring[hidden] { display: none; }
+
+.notes { max-width: 1100px; margin-top: 30px; display: grid; gap: 18px; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); }
+.notes section { border-top: 1px solid var(--rule); padding-top: 10px; font-size: var(--size-small); }
+.notes ul { margin: 0; padding-left: 1.2em; display: grid; gap: .35em; }
+.notes .muted { color: var(--muted); }
+</style>
+</head><body>
+
+<div class="head">
+  <h1>Whoops! suds bench</h1>
+  <p>The same post twice. A scrub on either one is made on both, at the same place, so the two can be compared stroke for stroke. The left one draws the suds as they ship today. The right one is the proposal, and each part of it can be switched off on its own.</p>
+</div>
+
+<form class="bench" id="bench" onsubmit="return false">
+  <fieldset>
+    <legend>Ink</legend>
+    <div class="swatches" id="swatches"></div>
+    <div class="buttons">
+      <button type="button" class="b" id="reset">Bring the ink back</button>
+      <button type="button" class="b" id="auto">Scrub for me</button>
+    </div>
+    <label><input type="checkbox" id="tall"> Tall post</label>
+    <label><input type="checkbox" id="reduce"> Reduce motion (no suds)</label>
+  </fieldset>
+  <fieldset>
+    <legend>The proposal (right post)</legend>
+    <label><input type="checkbox" id="merge" checked> 1. Lather is one mass</label>
+    <label><input type="checkbox" id="push" checked> 2. The sponge pushes it</label>
+    <label><input type="checkbox" id="tex" checked> 3. Bubbles, and it dies as lace</label>
+    <label><input type="checkbox" id="water" checked> 4. Wetter water</label>
+    <label><input type="checkbox" id="refract"> 5. Drops bend what is behind them</label>
+    <span class="hint" id="refractNote"></span>
+  </fieldset>
+  <fieldset>
+    <legend>Tuning the mass</legend>
+    <div class="slider"><label for="relief">Relief</label><input type="range" id="relief" min="0" max="30" step="1" value="8"><output id="reliefOut"></output></div>
+    <div class="slider"><label for="cell">Bubble size</label><input type="range" id="cell" min="3" max="10" step="0.5" value="7"><output id="cellOut"></output></div>
+    <div class="slider"><label for="lace">Lace</label><input type="range" id="lace" min="0" max="1.2" step="0.05" value="0.7"><output id="laceOut"></output></div>
+    <div class="slider"><label for="lather">Lather lasts</label><input type="range" id="lather" min="0.6" max="6" step="0.1" value="2.2"><output id="latherOut"></output></div>
+    <label><input type="checkbox" id="sharp"> Draw the mass at the screen's density</label>
+    <label><input type="checkbox" id="half"> Draw the mass every other frame</label>
+  </fieldset>
+  <fieldset>
+    <legend>Tuning the water</legend>
+    <div class="slider"><label for="bead">Drop size</label><input type="range" id="bead" min="1" max="3" step="0.1" value="1.4"><output id="beadOut"></output></div>
+    <div class="slider"><label for="lens">Lens strength</label><input type="range" id="lens" min="0" max="3" step="0.1" value="1"><output id="lensOut"></output></div>
+    <div class="slider"><label for="drips">Drips</label><input type="range" id="drips" min="0" max="4" step="0.1" value="2"><output id="dripsOut"></output></div>
+  </fieldset>
+</form>
+
+<p class="frames" id="frames">Frames: scrub to measure.</p>
+
+<div class="row">
+  <figure><figcaption><b>Today</b><span class="cost" data-for="0"></span></figcaption><div class="board"></div></figure>
+  <figure><figcaption><b>Proposal</b><span class="cost" data-for="1"></span></figcaption><div class="board"></div></figure>
+</div>
+
+<div class="notes">
+  <section>
+    <h2>What to look for</h2>
+    <ul>
+      <li><b>Mass.</b> Lather that touches joins into one body with one edge and one light, instead of circles that each have their own outline and highlight.</li>
+      <li><b>Push.</b> A swipe clears its own middle and leaves ridges of foam along its edges. Swipe back through foam and it moves out of the way.</li>
+      <li><b>Lace.</b> Foam thins into a net of larger bubbles before it goes, instead of shrinking to dots.</li>
+      <li><b>Water.</b> Drips wander, stall and leave beads behind. The wet path has a lit edge.</li>
+      <li><b>Lens.</b> Off by default. With it on, the largest drops magnify the words and ink under them. Raise the drop size to see when it starts to read.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Reading the numbers</h2>
+    <ul>
+      <li>Each post's line is the script time its suds took per frame, over the last few seconds it had anything to draw: the average and the slowest twentieth.</li>
+      <li>The Frames line is the time between frames for the whole page, which also holds what the browser spends painting. The lens costs paint time, not script time, so it shows there.</li>
+      <li>"Scrub for me" makes the same five-second scrub every time, for a fair comparison.</li>
+    </ul>
+  </section>
+  <section>
+    <h2>Not in this mockup</h2>
+    <ul class="muted">
+      <li>The real ink field, its layers and bands, the sponge cursor, sounds, saving and the keyboard path.</li>
+      <li>The lens is drawn by an SVG filter, which the game switches off on Safari and on every iPhone and iPad browser.</li>
+      <li>Nothing here is sized to a band of a tall post yet. The tall post is 6 times the short one.</li>
+    </ul>
+  </section>
+</div>
+
+<template id="post">
+  <article class="act">
+    <div class="meta"><span>Pipewrench · Sat Dec 12, 2026 11:42 pm</span><span>#42</span></div>
+    <div class="main">
+      <div class="bent">
+        <div class="words"></div>
+        <canvas class="ink" aria-hidden="true"></canvas>
+      </div>
+      <canvas class="foam" aria-hidden="true"></canvas>
+      <canvas class="fx" aria-hidden="true"></canvas>
+      <div class="ring" hidden></div>
+    </div>
+    <div class="foot"><span>Quote · Spin thread · History</span></div>
+  </article>
+</template>
+<template id="words">
+  <p>Okay, confession time. My first level had a pit at the very start. No warning, no coins hinting at it, just a pit. I called it "Trust Exercise" and I was proud of it for about a week.</p>
+  <p>Then Gloomba played it on stream and fell in eleven times. Eleven. Chat started counting. Somebody made a tally emote and it's still in the emote list, I checked.</p>
+  <blockquote>in my defense the pit was the same color as the floor</blockquote>
+  <p>So here's my rule now: if a player dies before they've had time to read the level's name, that's on me, not them. Post your own worst one below, and link the file if you still have it. Mine is still up on the old uploads page for anyone who wants to suffer.</p>
+  <p>Edit: no, I will not be fixing it. It's a museum piece now.</p>
+</template>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs id="defs"></defs></svg>
+
+<script>
+(() => {
+  'use strict';
+  /* ---------------------------------------------------------------- settings ---- */
+  const DW = 1.25, DH = 1, T = 0.42, CELL = 4, BRUSH = 30;
+  const INKS = [['crimson', '#dc143c'], ['teal', '#008080'], ['purple', '#800080'], ['black', '#111111'], ['gold', '#ffd700']];
+  const reduceQuery = matchMedia('(prefers-reduced-motion: reduce)');
+  const S = {
+    seed: 61828, ink: '#dc143c', tall: false, reduce: reduceQuery.matches,
+    merge: true, push: true, tex: true, water: true, refract: false,
+    relief: 8, cell: 7, lace: 0.7, lather: 2.2, sharp: true, half: true, bead: 1.4, lens: 1, drips: 2,
+  };
+  const $ = (id) => document.getElementById(id);
+  const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+  const sstep = (v) => { const t = clamp01(v); return t * t * (3 - 2 * t); };
+  const make = (w, h) => { const c = document.createElement('canvas'); c.width = Math.max(1, w); c.height = Math.max(1, h); return c; };
+  function mulberry32(seed) {
+    let a = seed | 0;
+    return () => {
+      a = (a + 0x6d2b79f5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const rgbOf = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+  const lumOf = (hex) => {
+    const [r, g, b] = rgbOf(hex).map((c) => c / 255).map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  /* Dirty water: the ink a wash lifts, thinned into gray-blue. */
+  const dirty = (hex, share = 0.35) => { const c = rgbOf(hex), w = [159, 180, 200]; return [0, 1, 2].map((i) => Math.round(w[i] * (1 - share) + c[i] * share)); };
+
+  /* ------------------------------------------------------------------- splat ---- */
+  /* The first bench's splat (docs/research/2026-11-06-whoops-bench): a field of balls, kept round. Only something to scrub. */
+  function makeSplat(seed) {
+    const r = mulberry32(seed), balls = [];
+    const cx = DW / 2 + (r() - 0.5) * 0.14, cy = DH / 2 + (r() - 0.5) * 0.1;
+    const harm = [2, 3, 4, 5, 7].map((k) => ({ k, a: (0.05 + r() * 0.11) / Math.sqrt(k / 2), p: r() * Math.PI * 2 }));
+    const swell = (th) => { let m = 1; for (const h of harm) m += h.a * Math.sin(h.k * th + h.p); return Math.max(0.65, Math.min(1.3, m)); };
+    const R0 = 0.27;
+    balls.push({ x: cx, y: cy, r: 0.22 });
+    for (let i = 0; i < 6; i++) { const th = r() * Math.PI * 2, d = r() * 0.14; balls.push({ x: cx + Math.cos(th) * d * 1.25, y: cy + Math.sin(th) * d, r: 0.14 + r() * 0.05 }); }
+    for (let i = 0; i < 15; i++) { const th = ((i + (r() - 0.5) * 0.5) / 15) * Math.PI * 2, m = swell(th); balls.push({ x: cx + Math.cos(th) * R0 * m * 1.3, y: cy + Math.sin(th) * R0 * m, r: 0.1 + r() * 0.06 }); }
+    const arms = 9 + Math.floor(r() * 7);
+    for (let a = 0; a < arms; a++) {
+      const th = r() * Math.PI * 2, m = swell(th);
+      const sx = cx + Math.cos(th) * R0 * m * 1.3 * 0.95, sy = cy + Math.sin(th) * R0 * m * 0.95;
+      const len = 0.14 + r() * 0.32, w = 0.03 + r() * 0.035, bend = (r() - 0.5) * 0.7;
+      for (let k = 1; k <= 10; k++) { const f = k / 10, ang = th + bend * f * f, d = len * f; balls.push({ x: sx + Math.cos(ang) * d, y: sy + Math.sin(ang) * d, r: w * (1 - 0.62 * f) }); }
+      const ang = th + bend;
+      balls.push({ x: sx + Math.cos(ang) * len, y: sy + Math.sin(ang) * len, r: w * 0.72 });
+    }
+    return balls;
+  }
+  const splat = makeSplat(S.seed);
+
+  function renderSplat(st) {
+    const w = st.pw, h = st.ph, f = new Float32Array(w * h);
+    /* The splat is sized to the short post, at the top of a tall one. */
+    const bw = w, bh = Math.min(h, Math.round(st.baseH * st.q));
+    const ax = Math.sqrt((DW * DH) / (bw * bh));
+    for (const b of splat) {
+      const R = b.r * 2, R2 = R * R, cxp = (b.x / DW) * bw, cyp = (b.y / DH) * bh;
+      const x0 = Math.max(0, Math.floor(cxp - R / ax)), x1 = Math.min(w - 1, Math.ceil(cxp + R / ax));
+      const y0 = Math.max(0, Math.floor(cyp - R / ax)), y1 = Math.min(h - 1, Math.ceil(cyp + R / ax));
+      for (let y = y0; y <= y1; y++) {
+        const dy = (y + 0.5 - cyp) * ax, dy2 = dy * dy;
+        if (dy2 >= R2) continue;
+        for (let x = x0; x <= x1; x++) { const dx = (x + 0.5 - cxp) * ax, d2 = dx * dx + dy2; if (d2 < R2) { const t = 1 - d2 / R2; f[y * w + x] += t * t * t; } }
+      }
+    }
+    st.splatCv.width = w; st.splatCv.height = h;
+    const g = st.splatCv.getContext('2d'), img = g.createImageData(w, h), px = img.data;
+    const [ir, ig, ib] = rgbOf(S.ink), L = lumOf(S.ink);
+    let lx = -0.45, ly = -0.65, lz = 0.62; { const n = Math.hypot(lx, ly, lz); lx /= n; ly /= n; lz /= n; }
+    let hx = lx, hy = ly, hz = lz + 1; { const n = Math.hypot(hx, hy, hz); hx /= n; hy /= n; hz /= n; }
+    const men = 3.5 * st.q, rimW = 1.6 * st.q, specK = 0.55 + 0.45 * (1 - L);
+    for (let y = 0; y < h; y++) {
+      const up = y > 0 ? -w : 0, dn = y < h - 1 ? w : 0;
+      for (let x = 0; x < w; x++) {
+        const i = y * w + x, v = f[i];
+        if (v < T * 0.4) continue;
+        const gx = (f[i + (x < w - 1 ? 1 : 0)] - f[i - (x > 0 ? 1 : 0)]) * 0.5, gy = (f[i + dn] - f[i + up]) * 0.5;
+        const gm = Math.hypot(gx, gy) + 1e-6, sd = (v - T) / gm, a = clamp01(sd + 0.5);
+        if (a <= 0) continue;
+        const slope = 1.5 * Math.exp(-Math.max(0, sd) / men);
+        let nx = (-gx / gm) * slope, ny = (-gy / gm) * slope, nz = 1;
+        const nn = Math.hypot(nx, ny, nz); nx /= nn; ny /= nn; nz /= nn;
+        const shade = 0.86 + 0.6 * (nx * lx + ny * ly + nz * lz - lz);
+        const spec = Math.pow(Math.max(0, nx * hx + ny * hy + nz * hz), 60) * specK;
+        const k = Math.max(0, shade * (1 - L * 0.5 * Math.exp(-Math.max(0, sd) / rimW))), o = i * 4;
+        px[o] = Math.min(255, ir * k + 255 * spec); px[o + 1] = Math.min(255, ig * k + 255 * spec); px[o + 2] = Math.min(255, ib * k + 255 * spec); px[o + 3] = a * 255;
+      }
+    }
+    g.putImageData(img, 0, 0);
+    st.cov = new Uint8Array(st.gw * st.gh);
+    for (let j = 0; j < st.gh; j++) for (let i = 0; i < st.gw; i++) {
+      const fx = Math.min(w - 1, Math.floor((i + 0.5) * CELL * st.q)), fy = Math.min(h - 1, Math.floor((j + 0.5) * CELL * st.q));
+      if (f[fy * w + fx] >= T) st.cov[j * st.gw + i] = 1;
+    }
+  }
+
+  /* --------------------------------------------------------------- the stages ---- */
+  const tpl = $('post'), wordsTpl = $('words');
+  const stages = [...document.querySelectorAll('.board')].map((board, index) => {
+    board.append(tpl.content.cloneNode(true));
+    const main = board.querySelector('.main'), q = (s) => main.querySelector(s);
+    const st = {
+      index, kind: index === 0 ? 'today' : 'mass', main, bent: q('.bent'), words: q('.words'), ring: q('.ring'),
+      ink: q('canvas.ink'), foam: q('canvas.foam'), fx: q('canvas.fx'), splatCv: make(1, 1), maskCv: make(1, 1), wetCv: make(1, 1), edgeCv: make(1, 1),
+      W: 0, H: 0, baseH: 0, q: 1, os: 1, ws: 1, pw: 0, ph: 0, gw: 0, gh: 0, cov: null, washed: null, dirty: true,
+      wetUntil: 0, wetBox: null, fxClear: true, foamBox: null,
+      parts: [], clusters: [], cells: [], drips: [], beads: [],
+      rnd: mulberry32(1234 + index), ms: [], cost: document.querySelector(`.cost[data-for="${index}"]`),
+    };
+    st.inkCtx = st.ink.getContext('2d'); st.foamCtx = st.foam.getContext('2d'); st.fxCtx = st.fx.getContext('2d');
+    return st;
+  });
+  const MASS = stages[1];
+
+  function fillWords() {
+    for (const st of stages) {
+      st.words.replaceChildren();
+      for (let i = 0; i < (S.tall ? 6 : 1); i++) st.words.append(wordsTpl.content.cloneNode(true));
+    }
+  }
+
+  function rebuild(st) {
+    st.W = st.bent.clientWidth; st.H = st.bent.clientHeight;
+    st.baseH = S.tall ? st.H / 6 : st.H;
+    st.q = Math.min(2, window.devicePixelRatio || 1);
+    st.os = S.sharp ? st.q : 1;
+    /* The wet film is soft, so it is held at half the post's size. */
+    st.ws = 0.5;
+    st.pw = Math.ceil(st.W * st.q); st.ph = Math.ceil(st.H * st.q);
+    st.gw = Math.ceil(st.W / CELL); st.gh = Math.ceil(st.H / CELL);
+    for (const c of [st.ink, st.maskCv, st.fx]) { c.width = st.pw; c.height = st.ph; }
+    st.foam.width = Math.ceil(st.W * st.os); st.foam.height = Math.ceil(st.H * st.os);
+    for (const c of [st.wetCv, st.edgeCv]) { c.width = Math.ceil(st.W * st.ws); c.height = Math.ceil(st.H * st.ws); }
+    st.washed = new Uint8Array(st.gw * st.gh);
+    st.parts.length = st.clusters.length = st.cells.length = st.drips.length = st.beads.length = 0;
+    st.foamBox = null; st.wetBox = null; st.fxClear = false; st.wetUntil = 0; st.rnd = mulberry32(1234 + st.index);
+    renderSplat(st);
+    st.dirty = true;
+  }
+  function rebuildAll() { fillWords(); for (const st of stages) rebuild(st); sizeLens(); }
+
+  function compose(st) {
+    const g = st.inkCtx;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, st.pw, st.ph);
+    g.drawImage(st.splatCv, 0, 0);
+    g.globalCompositeOperation = 'destination-out'; g.drawImage(st.maskCv, 0, 0); g.globalCompositeOperation = 'source-over';
+  }
+  const inkAt = (st, x, y) => {
+    const i = Math.floor(x / CELL), j = Math.floor(y / CELL);
+    if (i < 0 || j < 0 || i >= st.gw || j >= st.gh) return false;
+    return st.cov[j * st.gw + i] === 1 && st.washed[j * st.gw + i] === 0;
+  };
+  function segment(st, ax, ay, bx, by) {
+    const g = st.maskCv.getContext('2d');
+    g.setTransform(st.q, 0, 0, st.q, 0, 0);
+    g.lineCap = g.lineJoin = 'round'; g.lineWidth = BRUSH; g.strokeStyle = '#000'; g.shadowColor = '#000'; g.shadowBlur = 2.5 * st.q;
+    g.beginPath(); g.moveTo(ax, ay); g.lineTo(bx + 0.01, by); g.stroke();
+    const r = BRUSH / 2, i0 = Math.max(0, Math.floor((Math.min(ax, bx) - r) / CELL)), i1 = Math.min(st.gw - 1, Math.floor((Math.max(ax, bx) + r) / CELL));
+    const j0 = Math.max(0, Math.floor((Math.min(ay, by) - r) / CELL)), j1 = Math.min(st.gh - 1, Math.floor((Math.max(ay, by) + r) / CELL));
+    const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const px = (i + 0.5) * CELL - ax, py = (j + 0.5) * CELL - ay, t = len2 ? clamp01((px * dx + py * dy) / len2) : 0;
+      if ((px - t * dx) ** 2 + (py - t * dy) ** 2 <= r * r) st.washed[j * st.gw + i] = 1;
+    }
+    st.dirty = true;
+  }
+
+  /* ------------------------------------------------------------------ sprites ---- */
+  function bubbleSprites() {
+    const out = [], Z = 64;
+    for (let k = 0; k < 12; k++) {
+      const c = make(Z, Z), g = c.getContext('2d'), m = Z / 2, R = Z / 2 - 2;
+      const body = g.createRadialGradient(m - R * 0.25, m - R * 0.25, R * 0.1, m, m, R);
+      body.addColorStop(0, 'rgba(255,255,255,0.03)'); body.addColorStop(0.72, 'rgba(220,236,255,0.10)'); body.addColorStop(1, 'rgba(255,255,255,0.42)');
+      g.fillStyle = body; g.beginPath(); g.arc(m, m, R, 0, Math.PI * 2); g.fill();
+      let rim = 'rgba(190,215,255,0.55)';
+      if (g.createConicGradient) { rim = g.createConicGradient((k / 12) * Math.PI * 2, m, m); const hs = [300, 195, 55, 330, 165, 40, 300]; hs.forEach((hh, i) => rim.addColorStop(i / (hs.length - 1), `hsla(${hh},95%,60%,0.6)`)); }
+      g.strokeStyle = rim; g.lineWidth = Z * 0.075; g.beginPath(); g.arc(m, m, R - Z * 0.04, 0, Math.PI * 2); g.stroke();
+      g.strokeStyle = 'rgba(40,60,95,0.42)'; g.lineWidth = 1.3; g.beginPath(); g.arc(m, m, R, 0, Math.PI * 2); g.stroke();
+      g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(m - R * 0.38, m - R * 0.4, R * 0.27, R * 0.13, -Math.PI / 4, 0, Math.PI * 2); g.fill();
+      g.fillStyle = 'rgba(255,255,255,0.6)'; g.beginPath(); g.arc(m + R * 0.42, m + R * 0.38, R * 0.08, 0, Math.PI * 2); g.fill();
+      out.push(c);
+    }
+    return out;
+  }
+  /* Today's lather cell: a circle with its own shading, outline and highlight. */
+  function foamSprite(tint) {
+    const Z = 32, c = make(Z, Z), g = c.getContext('2d'), m = Z / 2, R = Z / 2 - 1.5;
+    const grd = g.createRadialGradient(Z * 0.38, Z * 0.35, 0, m, m, R);
+    grd.addColorStop(0, '#ffffff'); grd.addColorStop(0.6, '#f4f7fb'); grd.addColorStop(1, '#c9d3e0');
+    g.fillStyle = grd; g.beginPath(); g.arc(m, m, R, 0, Math.PI * 2); g.fill();
+    if (tint) { g.globalCompositeOperation = 'source-atop'; g.globalAlpha = 0.18; g.fillStyle = tint; g.fillRect(0, 0, Z, Z); g.globalAlpha = 1; g.globalCompositeOperation = 'source-over'; }
+    g.strokeStyle = 'rgba(55,70,95,0.4)'; g.lineWidth = 1.2; g.beginPath(); g.arc(m, m, R, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = '#fff'; g.beginPath(); g.arc(Z * 0.36, Z * 0.33, Z * 0.12, 0, Math.PI * 2); g.fill();
+    return c;
+  }
+  function dropSprite(rgb, alpha) {
+    const c = make(24, 36), g = c.getContext('2d');
+    g.beginPath(); g.moveTo(12, 2); g.bezierCurveTo(14, 10, 21, 16, 21, 24); g.arc(12, 24, 9, 0, Math.PI); g.bezierCurveTo(3, 16, 10, 10, 12, 2); g.closePath();
+    const grd = g.createLinearGradient(4, 8, 20, 34);
+    grd.addColorStop(0, `rgba(${rgb.join(',')},${alpha * 0.55})`); grd.addColorStop(1, `rgba(${rgb.map((v) => Math.round(v * 0.75)).join(',')},${alpha})`);
+    g.fillStyle = grd; g.fill();
+    g.strokeStyle = 'rgba(30,55,85,0.5)'; g.lineWidth = 1.2; g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.9)'; g.beginPath(); g.ellipse(8.6, 21, 2.2, 3.4, -0.4, 0, Math.PI * 2); g.fill();
+    return c;
+  }
+  /* The proposal's drop: clear in the middle, darker at its edge, a glint up and to the left and the light it gathers down and to the right. */
+  function waterSprite(rgb) {
+    const Z = 64, c = make(Z, Z), g = c.getContext('2d'), m = Z / 2, R = Z / 2 - 2, col = rgb.join(','), dark = rgb.map((v) => Math.round(v * 0.55)).join(',');
+    g.save(); g.beginPath(); g.arc(m, m, R, 0, Math.PI * 2); g.clip();
+    const body = g.createRadialGradient(m, m, R * 0.2, m, m, R);
+    body.addColorStop(0, `rgba(${col},0.05)`); body.addColorStop(0.7, `rgba(${col},0.16)`); body.addColorStop(1, `rgba(${dark},0.5)`);
+    g.fillStyle = body; g.fillRect(0, 0, Z, Z);
+    const shade = g.createLinearGradient(m - R, m - R, m + R, m + R);
+    shade.addColorStop(0, `rgba(${dark},0.3)`); shade.addColorStop(0.45, `rgba(${dark},0)`);
+    g.fillStyle = shade; g.fillRect(0, 0, Z, Z);
+    const glow = g.createRadialGradient(m + R * 0.42, m + R * 0.48, 0, m + R * 0.42, m + R * 0.48, R * 0.6);
+    glow.addColorStop(0, 'rgba(255,255,255,0.6)'); glow.addColorStop(1, 'rgba(255,255,255,0)');
+    g.fillStyle = glow; g.fillRect(0, 0, Z, Z);
+    g.restore();
+    g.strokeStyle = 'rgba(25,45,75,0.4)'; g.lineWidth = 1.6; g.beginPath(); g.arc(m, m, R, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.95)'; g.beginPath(); g.ellipse(m - R * 0.42, m - R * 0.45, R * 0.24, R * 0.13, -Math.PI / 4, 0, Math.PI * 2); g.fill();
+    return c;
+  }
+  const SPR = { bubbles: bubbleSprites(), foam: foamSprite(null) };
+  function tintSprites() {
+    const ink = rgbOf(S.ink);
+    SPR.dirtyRgb = dirty(S.ink);
+    SPR.foamInk = foamSprite(S.ink);
+    SPR.dropDirty = dropSprite(SPR.dirtyRgb, 0.75);
+    /* Lather made over ink takes a little of it, as today's does. */
+    SPR.foamTint = ink.map((v) => Math.round(255 * 0.82 + v * 0.18));
+    SPR.water = waterSprite(SPR.dirtyRgb);
+  }
+  tintSprites();
+
+  /* Today's blurred copies (suds.ts): each sprite blurred once to each depth, and a dying cell draws the copy nearest the depth its size needs. */
+  const BLUR_STEPS = [0, 1, 2, 3.5, 5, 7, 9.5, 12.5], BLUR_OF_R = 0.35, STRETCH = 0.5, SHRINK = 0.55, BLUR_REACH = 2, SAG = 3;
+  const blurred = new WeakMap();
+  function blurSteps(spr) {
+    let out = blurred.get(spr);
+    if (!out) {
+      const Z = spr.width;
+      out = BLUR_STEPS.map((b) => { const c = make(Z * 3, Z * 3), g = c.getContext('2d'); if (b > 0) g.filter = `blur(${b}px)`; g.drawImage(spr, Z, Z); return c; });
+      blurred.set(spr, out);
+    }
+    return out;
+  }
+  function latherRect(c, age, k, Z) {
+    const gone = clamp01((k - (c.die - 0.18)) / 0.18);
+    if (gone >= 1) return null;
+    const rr = c.r * (1 - SHRINK * gone) * Math.min(1, age * 8);
+    if (rr <= 0.05) return null;
+    const aged = Math.min(1, k / c.die), late = clamp01((aged - 0.4) / 0.6), ease = late * late * (3 - 2 * late);
+    const own = 0.75 + 0.5 * ((((c.die * 7.31 + c.dx * 0.37) % 1) + 1) % 1), sy = 1 + STRETCH * own * ease, sx = 1 / sy;
+    const want = (aged * BLUR_OF_R * c.r * Z) / (2 * rr);
+    let step = 0;
+    for (let i = 1; i < BLUR_STEPS.length; i++) if (Math.abs(BLUR_STEPS[i] - want) < Math.abs(BLUR_STEPS[step] - want)) step = i;
+    const reach = BLUR_REACH * BLUR_STEPS[step] * ((2 * rr * sy) / Z), top = SAG * age - c.r * (1 - SHRINK * gone);
+    return { step, x: -3 * rr * sx, y: top + reach - 2 * rr * sy, w: 6 * rr * sx, h: 6 * rr * sy, alpha: (1 - 0.35 * aged) * (1 - gone) };
+  }
+
+  /* ------------------------------------------------------- the bubble texture ---- */
+  /*
+   * Foam is packed bubbles. One tile of them is made once: for each texel, how near it is to the wall between two bubbles (`wall`, 1 on the
+   * wall), a number that is its bubble's own (`rand`), and which way its bubble's dome leans there (`nx`, `ny`). The mass looks its texels
+   * up by their place in the post, so the bubbles stay where they are as the lather thins over them.
+   */
+  let TEX = null;
+  function makeTexture(os) {
+    const tile = 160, TS = Math.round(tile * os), cell = S.cell * os, n = Math.max(2, Math.round(TS / cell)), gs = TS / n;
+    const r = mulberry32(977), px = new Float32Array(n * n), py = new Float32Array(n * n), pr = new Float32Array(n * n), on = new Uint8Array(n * n);
+    for (let i = 0; i < n * n; i++) { px[i] = ((i % n) + 0.1 + 0.8 * r()) * gs; py[i] = (Math.floor(i / n) + 0.1 + 0.8 * r()) * gs; pr[i] = r(); on[i] = r() < 0.82 ? 1 : 0; }
+    const wall = new Float32Array(TS * TS), rand = new Float32Array(TS * TS), nx = new Float32Array(TS * TS), ny = new Float32Array(TS * TS);
+    for (let y = 0; y < TS; y++) for (let x = 0; x < TS; x++) {
+      const gx = Math.floor(x / gs), gy = Math.floor(y / gs);
+      let f1 = 1e9, f2 = 1e9, id = 0, ddx = 0, ddy = 0;
+      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+        const cx = gx + i, cy = gy + j, k = ((cy + n) % n) * n + ((cx + n) % n);
+        if (!on[k]) continue;
+        const dx = x + 0.5 - (px[k] + (cx - ((cx + n) % n)) * gs), dy = y + 0.5 - (py[k] + (cy - ((cy + n) % n)) * gs), d = Math.hypot(dx, dy);
+        if (d < f1) { f2 = f1; f1 = d; id = k; ddx = dx; ddy = dy; } else if (d < f2) f2 = d;
+      }
+      const o = y * TS + x, lean = Math.min(1, f1 / (gs * 0.75));
+      wall[o] = 1 - sstep(((f2 - f1) / os - 0.15) / 1.1);
+      rand[o] = pr[id];
+      nx[o] = f1 > 0 ? (ddx / f1) * lean : 0; ny[o] = f1 > 0 ? (ddy / f1) * lean : 0;
+    }
+    return { os, cell: S.cell, TS, wall, rand, nx, ny };
+  }
+  const texture = (os) => (TEX && TEX.os === os && TEX.cell === S.cell ? TEX : (TEX = makeTexture(os)));
+
+  /* ------------------------------------------------------------------- washes ---- */
+  const MAX_PARTS = 900, MAX_CELLS = 2400;
+  /* How far a cell's lather reaches, in its own radius: alone, its foam's edge sits at about its radius; beside others, they join. */
+  const RADIUS = 2.9;
+  function spawnBubbles(st, x, y, dist, t) {
+    const rnd = st.rnd, r = BRUSH / 2, nb = Math.floor(dist / 16 + rnd());
+    for (let i = 0; i < nb; i++) {
+      if (st.parts.length >= MAX_PARTS) st.parts.shift();
+      st.parts.push({ type: 'bubble', x: x + (rnd() - 0.5) * r * 1.4, y: y + (rnd() - 0.5) * r * 1.2, vx: (rnd() - 0.5) * 50, vy: -(14 + rnd() * 46), r: 2 + rnd() ** 2 * 9, born: t, life: 0.9 + rnd() * 1.8, hue: (rnd() * 12) | 0, pop: rnd() < 0.65, ph: rnd() * 6 });
+    }
+  }
+  function wetStroke(st, x0, y0, x, y, t) {
+    const g = st.wetCv.getContext('2d'), [dr, dg, db] = SPR.dirtyRgb;
+    g.setTransform(st.ws, 0, 0, st.ws, 0, 0);
+    g.strokeStyle = `rgb(${dr},${dg},${db})`; g.lineCap = 'round'; g.lineWidth = BRUSH * 0.92;
+    g.beginPath(); g.moveTo(x0, y0); g.lineTo(x + 0.01, y); g.stroke();
+    st.wetUntil = t + 3500;
+    wetGrow(st, Math.min(x0, x) - BRUSH, Math.min(y0, y) - BRUSH, Math.max(x0, x) + BRUSH, Math.max(y0, y) + BRUSH);
+  }
+  /* The box of the post the wet marks take, let go when they have dried. */
+  function wetGrow(st, x0, y0, x1, y1) {
+    const b = st.wetBox;
+    st.wetBox = b ? { x0: Math.min(b.x0, x0), y0: Math.min(b.y0, y0), x1: Math.max(b.x1, x1), y1: Math.max(b.y1, y1) } : { x0, y0, x1, y1 };
+  }
+
+  /* The suds as shipped: clusters of circles laid along the path, and a straight run of dirty water. */
+  function washToday(st, x0, y0, x, y, over, t) {
+    const rnd = st.rnd, dist = Math.min(400, Math.hypot(x - x0, y - y0) || 4), r = BRUSH / 2;
+    spawnBubbles(st, x, y, dist, t);
+    const nf = Math.floor(dist / 8 + rnd());
+    for (let i = 0; i < nf; i++) {
+      const f = rnd(), cx = x0 + (x - x0) * f + (rnd() - 0.5) * r * 1.2, cy = y0 + (y - y0) * f + (rnd() - 0.5) * r * 1.1;
+      const cells = [], n = 3 + ((rnd() * 5) | 0);
+      for (let k = 0; k < n; k++) cells.push({ dx: (rnd() - 0.5) * 9, dy: (rnd() - 0.5) * 7, r: 1.4 + rnd() * 3.4, die: 0.35 + rnd() * 0.65 });
+      if (st.clusters.length >= MAX_PARTS) st.clusters.shift();
+      st.clusters.push({ x: cx, y: cy, born: t, life: S.lather * (0.55 + rnd() * 0.9), cells, ink: over });
+    }
+    if (rnd() < ((S.drips * dist) / 140) * (over ? 1 : 0.35)) st.parts.push({ type: 'run', x: x + (rnd() - 0.5) * r * 0.9, y: 0, y0: y + r * 0.35, v: 8 + rnd() * 18, acc: 10 + rnd() * 30, r: 1.7 + rnd() * 1.8, born: t, life: 1.3 + rnd() * 1.8 });
+    wetStroke(st, x0, y0, x, y, t);
+  }
+
+  /* The proposal: every cell its own, laid mostly along the brush's two edges, after the lather already under the brush has been pushed aside. */
+  function washMass(st, x0, y0, x, y, over, t) {
+    const rnd = st.rnd, raw = Math.hypot(x - x0, y - y0), dist = Math.min(400, raw || 4), r = BRUSH / 2;
+    const ux = raw > 0.5 ? (x - x0) / raw : 0, uy = raw > 0.5 ? (y - y0) / raw : 0;
+    spawnBubbles(st, x, y, dist, t);
+    if (S.push) {
+      for (const c of st.cells) {
+        const px = c.x - x0, py = c.y - y0, tt = raw > 0.5 ? Math.max(0, Math.min(raw, px * ux + py * uy)) : 0;
+        const ex = px - tt * ux, ey = py - tt * uy, d = Math.hypot(ex, ey);
+        if (d >= r * 0.8) continue;
+        let nx, ny;
+        if (d > 0.5) { nx = ex / d; ny = ey / d; } else { const s = rnd() < 0.5 ? -1 : 1; nx = -uy * s; ny = ux * s; if (!nx && !ny) { const a = rnd() * 6.283; nx = Math.cos(a); ny = Math.sin(a); } }
+        /* It is sent out to the brush's edge, and a little along with the brush. A cell already on its way is not sent twice. */
+        const want = (r * (0.85 + 0.25 * rnd()) - d) * 8, has = c.vx * nx + c.vy * ny, add = Math.max(0, want - has);
+        c.vx += nx * add + ux * raw * 1.2; c.vy += ny * add + uy * raw * 1.2;
+        /* The sponge takes some up. */
+        if (rnd() < 0.12) c.born -= c.life * 0.35;
+      }
+    }
+    const nf = Math.floor(dist / 8 + rnd());
+    for (let i = 0; i < nf; i++) {
+      const f = rnd();
+      let cx = x0 + (x - x0) * f, cy = y0 + (y - y0) * f;
+      if (S.push && rnd() < 0.78) {
+        const side = rnd() < 0.5 ? -1 : 1, off = r * (0.72 + 0.38 * rnd());
+        if (raw > 0.5) { cx += -uy * side * off; cy += ux * side * off; } else { const a = rnd() * 6.283; cx += Math.cos(a) * off; cy += Math.sin(a) * off; }
+      } else { cx += (rnd() - 0.5) * r * 1.2; cy += (rnd() - 0.5) * r * 1.1; }
+      const n = 3 + ((rnd() * 5) | 0), life = S.lather * (0.55 + rnd() * 0.9);
+      for (let k = 0; k < n; k++) {
+        if (st.cells.length >= MAX_CELLS) st.cells.shift();
+        st.cells.push({ x: cx + (rnd() - 0.5) * 9, y: cy + (rnd() - 0.5) * 7, vx: 0, vy: 0, r: 1.4 + rnd() * 3.4, born: t, life: life * (0.7 + rnd() * 0.6), ink: over, R: 0, amp: 0, die: 0.35 + rnd() * 0.65, dx: (rnd() - 0.5) * 9 });
+      }
+    }
+    if (S.water) {
+      if (rnd() < ((S.drips * dist) / 150) * (over ? 1 : 0.35)) st.drips.push({ x: x + (rnd() - 0.5) * r * 0.9, y: y + r * 0.35, px: 0, py: 0, v: 10 + rnd() * 18, acc: 8 + rnd() * 22, r: (1.8 + rnd() * 1.6) * S.bead, born: t, life: 1.8 + rnd() * 2.2, ph: rnd() * 6.283, ph2: rnd() * 6.283 });
+      /* Beads are left where the wash went: small ones that dry where they sit, and a few big enough to run. */
+      if (rnd() < (S.drips * dist) / 110) st.beads.push({ x: x0 + (x - x0) * rnd() + (rnd() - 0.5) * r * 1.5, y: y0 + (y - y0) * rnd() + (rnd() - 0.5) * r * 1.5, r: (1 + rnd() ** 2 * 3.2) * S.bead, born: t, life: 2.2 + rnd() * 2.6 });
+    } else if (rnd() < ((S.drips * dist) / 140) * (over ? 1 : 0.35)) {
+      st.parts.push({ type: 'run', x: x + (rnd() - 0.5) * r * 0.9, y: 0, y0: y + r * 0.35, v: 8 + rnd() * 18, acc: 10 + rnd() * 30, r: 1.7 + rnd() * 1.8, born: t, life: 1.3 + rnd() * 1.8 });
+    }
+    wetStroke(st, x0, y0, x, y, t);
+  }
+
+  function popAt(st, x, y, r, t) {
+    const rnd = st.rnd;
+    st.parts.push({ type: 'ring', x, y, r, born: t, life: 0.16 });
+    const n = 4 + ((rnd() * 3) | 0);
+    for (let i = 0; i < n; i++) { const a = rnd() * Math.PI * 2, sp = 50 + rnd() * 90; st.parts.push({ type: 'spray', x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, born: t, life: 0.22 + rnd() * 0.12 }); }
+  }
+
+  /* -------------------------------------------------------------------- steps ---- */
+  function stepStage(st, t, dt) {
+    for (let i = st.parts.length - 1; i >= 0; i--) {
+      const p = st.parts[i], age = (t - p.born) / 1000;
+      if (age >= p.life) { st.parts.splice(i, 1); if (p.type === 'bubble' && p.pop) popAt(st, p.x, p.y, p.r, t); continue; }
+      if (p.type === 'bubble') { p.vy -= 9 * dt; p.vx *= Math.exp(-dt * 1.5); p.x += (p.vx + Math.sin(age * 5 + p.ph) * 8) * dt; p.y += p.vy * dt; }
+      else if (p.type === 'spray') { p.vy += 260 * dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+    }
+    for (let i = st.clusters.length - 1; i >= 0; i--) if ((t - st.clusters[i].born) / 1000 >= st.clusters[i].life) st.clusters.splice(i, 1);
+    const damp = Math.exp(-8 * dt);
+    for (let i = st.cells.length - 1; i >= 0; i--) {
+      const c = st.cells[i], age = (t - c.born) / 1000;
+      if (age >= c.life) { st.cells.splice(i, 1); continue; }
+      c.x += c.vx * dt; c.y += (c.vy + SAG) * dt; c.vx *= damp; c.vy *= damp;
+      const k = age / c.life, grow = Math.min(1, age * 8);
+      if (S.merge && S.tex) {
+        /* It does not shrink: it thins and spreads, and the bubbles under it open as it does. */
+        const f = sstep((k - 0.6) / 0.4);
+        c.amp = 0.9 * (1 - f) * grow; c.R = c.r * RADIUS * (1 + 0.35 * f);
+      } else {
+        const gone = clamp01((k - 0.82) / 0.18);
+        c.amp = 0.9 * (1 - 0.45 * gone) * grow; c.R = c.r * RADIUS * (1 - SHRINK * gone) * (0.4 + 0.6 * grow);
+      }
+    }
+    /* A drip stalls and starts, wanders a little, thins as it leaves its trail, and takes up the beads it meets. */
+    for (let i = st.drips.length - 1; i >= 0; i--) {
+      const d = st.drips[i], age = (t - d.born) / 1000;
+      if (age >= d.life || d.r < 0.7 || d.y > st.H + 10) { st.drips.splice(i, 1); continue; }
+      const n = Math.sin(age * 2.3 + d.ph) + Math.sin(age * 5.1 + d.ph * 1.7), pace = Math.max(0.06, Math.min(1.7, 0.2 + 0.55 * (n + 1.1)));
+      d.v += d.acc * dt * pace;
+      d.px = d.x; d.py = d.y; d.pace = pace;
+      d.y += d.v * pace * dt; d.x += Math.sin(age * 3.1 + d.ph2) * 7 * pace * dt;
+      d.r -= 0.22 * dt;
+      if (pace < 0.35 && st.rnd() < 2.4 * dt) st.beads.push({ x: d.x, y: d.y - d.r, r: d.r * (0.45 + 0.3 * st.rnd()), born: t, life: 1.6 + st.rnd() * 2 });
+      for (let j = st.beads.length - 1; j >= 0; j--) {
+        const b = st.beads[j];
+        if (b.y > d.y && Math.hypot(b.x - d.x, b.y - d.y) < b.r + d.r) { d.r = Math.min(7.5 * S.bead, Math.sqrt(d.r * d.r + b.r * b.r)); d.v += 10; d.life += 0.4; st.beads.splice(j, 1); }
+      }
+      const g = st.wetCv.getContext('2d'), [dr, dg, db] = SPR.dirtyRgb;
+      g.setTransform(st.ws, 0, 0, st.ws, 0, 0);
+      g.strokeStyle = `rgb(${dr},${dg},${db})`; g.lineCap = 'round'; g.lineWidth = Math.max(1, d.r * 1.1);
+      g.beginPath(); g.moveTo(d.px, d.py - d.r * 0.5); g.lineTo(d.x, d.y - d.r * 0.5); g.stroke();
+      st.wetUntil = Math.max(st.wetUntil, t + 2500);
+      wetGrow(st, d.x - 12, d.py - 12, d.x + 12, d.y + 12);
+    }
+    for (let i = st.beads.length - 1; i >= 0; i--) {
+      const b = st.beads[i], age = (t - b.born) / 1000;
+      if (age >= b.life) { st.beads.splice(i, 1); continue; }
+      /* A bead too heavy to sit starts to run. */
+      if (b.r > 3.4 * S.bead && age > 0.5) { st.beads.splice(i, 1); st.drips.push({ x: b.x, y: b.y, px: b.x, py: b.y, v: 4, acc: 8 + st.rnd() * 18, r: b.r, born: t, life: 2 + st.rnd() * 2, ph: st.rnd() * 6.283, ph2: st.rnd() * 6.283 }); }
+    }
+  }
+
+  /* ------------------------------------------------------------- the mass pass ---- */
+  /*
+   * Every live cell adds a soft amount of lather to a grid the size of the box the cells take (plain arithmetic, no canvas and nothing read
+   * back from one). One pass over that box then makes the picture: where there is enough lather there is foam, lit as one surface from the
+   * slope of the amount, bumped by the bubbles' domes, and where the lather is thin its bubbles open into holes with only their walls left.
+   */
+  let den = new Float32Array(1), tin = new Float32Array(1), outBuf = new Uint8ClampedArray(4), colI = new Int32Array(1), colF = new Float32Array(1), massTurn = 0;
+  const LIGHT = (() => { const n = Math.hypot(-0.5, -0.6, 0.62); return [-0.5 / n, -0.6 / n, 0.62 / n]; })();
+  const HALF = (() => { const n = Math.hypot(LIGHT[0], LIGHT[1], LIGHT[2] + 1); return [LIGHT[0] / n, LIGHT[1] / n, (LIGHT[2] + 1) / n]; })();
+  function massPass(st) {
+    const os = st.os, fg = st.foamCtx, prev = st.foamBox;
+    if (prev) fg.clearRect(prev.x, prev.y, prev.w, prev.h);
+    st.foamBox = null;
+    let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+    for (const c of st.cells) { if (c.amp <= 0.01) continue; if (c.x - c.R < x0) x0 = c.x - c.R; if (c.x + c.R > x1) x1 = c.x + c.R; if (c.y - c.R < y0) y0 = c.y - c.R; if (c.y + c.R > y1) y1 = c.y + c.R; }
+    if (x1 < x0) return;
+    /* The amounts are kept one to a CSS px, whatever the screen: lather is smooth, and the picture below reads between them. */
+    const lx = Math.max(0, Math.floor(x0) - 2), ly = Math.max(0, Math.floor(y0) - 2);
+    const lw = Math.min(Math.ceil(st.W), Math.ceil(x1) + 2) - lx, lh = Math.min(Math.ceil(st.H), Math.ceil(y1) + 2) - ly;
+    if (lw < 2 || lh < 2) return;
+    const ln = lw * lh;
+    if (den.length < ln) { den = new Float32Array(ln); tin = new Float32Array(ln); } else { den.fill(0, 0, ln); tin.fill(0, 0, ln); }
+    for (const c of st.cells) {
+      if (c.amp <= 0.01) continue;
+      const cx = c.x - lx, cy = c.y - ly, R = c.R, inv = 1 / (R * R), amp = c.amp, ink = c.ink;
+      const ax = Math.max(0, Math.floor(cx - R)), zx = Math.min(lw - 1, Math.ceil(cx + R)), ay = Math.max(0, Math.floor(cy - R)), zy = Math.min(lh - 1, Math.ceil(cy + R));
+      for (let y = ay; y <= zy; y++) {
+        const dy = y + 0.5 - cy, dy2 = dy * dy * inv;
+        if (dy2 >= 1) continue;
+        for (let x = ax, i = y * lw + ax; x <= zx; x++, i++) {
+          const dx = x + 0.5 - cx, u = 1 - dx * dx * inv - dy2;
+          if (u <= 0) continue;
+          const w = amp * u * u * u;
+          den[i] += w; if (ink) tin[i] += w;
+        }
+      }
+    }
+    const bx = Math.round(lx * os), by = Math.round(ly * os), bw = Math.min(st.foam.width - bx, Math.floor(lw * os)), bh = Math.min(st.foam.height - by, Math.floor(lh * os));
+    if (bw <= 0 || bh <= 0) return;
+    const n = bw * bh;
+    if (outBuf.length < n * 4) outBuf = new Uint8ClampedArray(n * 4);
+    const out = outBuf.subarray(0, n * 4);
+    if (colI.length < bw) { colI = new Int32Array(bw); colF = new Float32Array(bw); }
+    for (let x = 0; x < bw; x++) { const u = (x + 0.5) / os - 0.5, i = Math.max(0, Math.min(lw - 2, Math.floor(u))); colI[x] = i; colF[x] = clamp01(u - i); }
+    const tex = S.tex ? texture(os) : null, TS = tex ? tex.TS : 1, K = S.relief, lace = S.lace;
+    const [LX, LY, LZ] = LIGHT, [HX, HY, HZ] = HALF, TH = 0.5, EDGE = 0.07, LO = TH - EDGE;
+    const [tr, tg, tb] = SPR.foamTint;
+    for (let y = 0; y < bh; y++) {
+      const v = (y + 0.5) / os - 0.5, yi = Math.max(0, Math.min(lh - 2, Math.floor(v))), fy = clamp01(v - yi), r0 = yi * lw, ty = ((by + y) % TS) * TS;
+      for (let x = 0, o = y * bw * 4; x < bw; x++, o += 4) {
+        const i = r0 + colI[x], a00 = den[i], a10 = den[i + 1], a01 = den[i + lw], a11 = den[i + lw + 1];
+        if (a00 <= LO && a10 <= LO && a01 <= LO && a11 <= LO) { out[o + 3] = 0; continue; }
+        const fx = colF[x], top = a00 + (a10 - a00) * fx, bot = a01 + (a11 - a01) * fx, a = top + (bot - top) * fy;
+        if (a <= LO) { out[o + 3] = 0; continue; }
+        let e = (a - LO) / (2 * EDGE); if (e > 1) e = 1;
+        const cov0 = e * e * (3 - 2 * e);
+        let thick = (a - TH) / 0.8; thick = thick < 0 ? 0 : thick > 1 ? 1 : thick;
+        /* The height is the amount pressed flat as it piles up, so deep lather is a smooth top and not a heap of its cells. */
+        const flat = K / ((1 + a) * (1 + a));
+        let nx = -((a10 - a00) * (1 - fy) + (a11 - a01) * fy) * flat, ny = -(bot - top) * flat;
+        let cov = cov0, w = 0;
+        if (tex) {
+          const ti = ty + ((bx + x) % TS);
+          w = tex.wall[ti];
+          if (thick < tex.rand[ti] * lace) cov *= 0.05 + 0.95 * w * w;
+          nx += tex.nx[ti] * 0.42; ny += tex.ny[ti] * 0.42;
+        }
+        if (cov < 0.01) { out[o + 3] = 0; continue; }
+        const inv = 1 / Math.sqrt(nx * nx + ny * ny + 1), diff = (nx * LX + ny * LY + LZ) * inv, hd = (nx * HX + ny * HY + HZ) * inv;
+        let spec = 0;
+        if (hd > 0.94) { const h2 = hd * hd, h4 = h2 * h2, h8 = h4 * h4, h16 = h8 * h8, h32 = h16 * h16; spec = h32 * h16 * 0.42; }
+        let shade = 0.97 + 0.5 * (diff - LZ);
+        shade = shade < 0.7 ? 0.7 : shade > 1.04 ? 1.04 : shade;
+        /* Shadowed foam goes to a cool gray, the wall between two bubbles is a touch darker, and the mass's own edge is a soft line. */
+        const dark = shade < 1 ? (1 - shade) * 0.9 : 0, k = shade * (1 - 0.07 * w) * (1 - 0.7 * cov0 * (1 - cov0)), f = (tin[i] + tin[i + 1] + tin[i + lw] + tin[i + lw + 1]) / (a00 + a10 + a01 + a11);
+        const r = 255 + (tr - 255) * f, g2 = 255 + (tg - 255) * f, b = 255 + (tb - 255) * f;
+        out[o] = (r + (150 - r) * dark) * k + 255 * spec;
+        out[o + 1] = (g2 + (172 - g2) * dark) * k + 255 * spec;
+        out[o + 2] = (b + (200 - b) * dark) * k + 255 * spec;
+        out[o + 3] = cov * (0.74 + 0.26 * thick) * 255;
+      }
+    }
+    fg.putImageData(new ImageData(out, bw, bh), bx, by);
+    st.foamBox = { x: bx, y: by, w: bw, h: bh };
+  }
+
+  /* ----------------------------------------------------------------- the lens ---- */
+  /*
+   * A drop bends what is behind it the way Steel Chair's dent bends the words: one displacement filter on the box that holds the words and
+   * the ink. The map is a few copies of one fixed lens picture; each frame only moves them to the largest drops and sets how strong each is.
+   */
+  const LENSES = 6, LENS_MAX_R = 16, SVG = 'http://www.w3.org/2000/svg';
+  const lensEls = [];
+  let lensOn = false, lensDisp = null;
+  const lensTrusted = (() => {
+    const ua = navigator.userAgent;
+    if (!(window.CSS && CSS.supports && CSS.supports('filter', 'url(#x)'))) return false;
+    if (/iPhone|iPad|iPod/.test(ua)) return false;
+    return !(/AppleWebKit/.test(ua) && !/Chrome|Chromium|Edg\/|OPR\//.test(ua));
+  })();
+  function lensImage() {
+    const Z = 64, c = make(Z, Z), g = c.getContext('2d'), img = g.createImageData(Z, Z), d = img.data;
+    for (let y = 0; y < Z; y++) for (let x = 0; x < Z; x++) {
+      const u = ((x + 0.5) / Z) * 2 - 1, v = ((y + 0.5) / Z) * 2 - 1, rho = Math.hypot(u, v), o = (y * Z + x) * 4;
+      if (rho >= 1) continue;
+      /* A pixel is drawn from nearer the drop's middle than it is, most of all two thirds of the way out: what is under the drop looks larger. */
+      const m = (rho * (1 - rho ** 4)) / 0.535, ux = rho > 0 ? u / rho : 0, uy = rho > 0 ? v / rho : 0;
+      d[o] = 128 - Math.round(110 * ux * m); d[o + 1] = 128 - Math.round(110 * uy * m); d[o + 2] = 128; d[o + 3] = 255;
+    }
+    g.putImageData(img, 0, 0);
+    return c.toDataURL('image/png');
+  }
+  function buildLens() {
+    const el = (name, attrs, parent) => { const e = document.createElementNS(SVG, name); for (const k in attrs) e.setAttribute(k, attrs[k]); parent.append(e); return e; };
+    const f = el('filter', { id: 'lens', 'color-interpolation-filters': 'sRGB', primitiveUnits: 'userSpaceOnUse', filterUnits: 'userSpaceOnUse', x: 0, y: 0, width: 1, height: 1 }, $('defs'));
+    el('feFlood', { 'flood-color': 'rgb(128,128,128)', result: 'n' }, f);
+    const href = lensImage();
+    for (let i = 0; i < LENSES; i++) {
+      const image = el('feImage', { href, x: -10, y: -10, width: 1, height: 1, preserveAspectRatio: 'none', result: `m${i}` }, f);
+      const tr = el('feComponentTransfer', { in: `m${i}`, result: `d${i}` }, f);
+      const fr = el('feFuncR', { type: 'linear', slope: 0, intercept: 0.5 }, tr), fg = el('feFuncG', { type: 'linear', slope: 0, intercept: 0.5 }, tr);
+      el('feComposite', { in: `d${i}`, in2: 'n', operator: 'over', result: `f${i}` }, f);
+      el('feComposite', { in: i === 0 ? 'n' : `s${i - 1}`, in2: `f${i}`, operator: 'arithmetic', k1: 0, k2: 1, k3: 1, k4: -0.5, result: `s${i}` }, f);
+      lensEls.push({ image, fr, fg });
+    }
+    lensDisp = el('feDisplacementMap', { in: 'SourceGraphic', in2: `s${LENSES - 1}`, scale: 0, xChannelSelector: 'R', yChannelSelector: 'G' }, f);
+  }
+  buildLens();
+  function sizeLens() { const f = $('lens'); f.setAttribute('width', MASS.W); f.setAttribute('height', MASS.H); }
+  function placeLenses(st) {
+    const want = S.refract && lensTrusted && S.water && S.lens > 0;
+    const drops = want ? [...st.beads, ...st.drips].filter((d) => d.r >= 2.4).sort((a, b) => b.r - a.r).slice(0, LENSES) : [];
+    if (!drops.length) { if (lensOn) { st.bent.style.filter = ''; lensOn = false; } return; }
+    /* The strongest push of a lens `r` px in radius is about `0.5 · r · strength` px: the filter's scale is set for the largest, and each lens's share of it by its transfer. */
+    lensDisp.setAttribute('scale', ((0.5 * LENS_MAX_R * S.lens) / (110 / 255)).toFixed(2));
+    lensEls.forEach((l, i) => {
+      const d = drops[i], r = d ? Math.min(LENS_MAX_R, d.r * 1.15) : 0, slope = d ? r / LENS_MAX_R : 0;
+      l.image.setAttribute('x', d ? (d.x - r).toFixed(2) : -10); l.image.setAttribute('y', d ? (d.y - r).toFixed(2) : -10);
+      l.image.setAttribute('width', d ? (2 * r).toFixed(2) : 1); l.image.setAttribute('height', d ? (2 * r).toFixed(2) : 1);
+      for (const fn of [l.fr, l.fg]) { fn.setAttribute('slope', slope.toFixed(3)); fn.setAttribute('intercept', (0.5 * (1 - slope)).toFixed(3)); }
+    });
+    if (!lensOn) { st.bent.style.filter = 'url(#lens)'; lensOn = true; }
+  }
+
+  /* ------------------------------------------------------------------ drawing ---- */
+  function drawStage(st, t, dt) {
+    const g = st.fxCtx, wet = st.wetUntil > t;
+    if (!wet) st.wetBox = null;
+    const any = st.parts.length || st.clusters.length || st.cells.length || st.drips.length || st.beads.length || wet;
+    if (!any) {
+      if (!st.fxClear) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, st.fx.width, st.fx.height); if (st.foamBox) { st.foamCtx.clearRect(st.foamBox.x, st.foamBox.y, st.foamBox.w, st.foamBox.h); st.foamBox = null; } st.fxClear = true; }
+      return false;
+    }
+    st.fxClear = false;
+    g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, st.fx.width, st.fx.height);
+    g.setTransform(st.q, 0, 0, st.q, 0, 0);
+    const [dr, dg, db] = SPR.dirtyRgb, mass = st.kind === 'mass';
+    if (wet) {
+      const w = st.wetCv.getContext('2d');
+      w.setTransform(1, 0, 0, 1, 0, 0); w.globalCompositeOperation = 'destination-out';
+      w.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt / (mass && S.water ? 0.9 : 0.6))})`; w.fillRect(0, 0, st.wetCv.width, st.wetCv.height);
+      w.globalCompositeOperation = 'source-over';
+      if (mass && S.water && st.wetBox) {
+        /* The film, thinner, with a lit edge up and to the left and a shaded one down and to the right: the film less itself moved a px and a half. Only the box the wet marks take is worked on. */
+        g.globalAlpha = 0.2; g.drawImage(st.wetCv, 0, 0, st.W, st.H);
+        const e = st.edgeCv.getContext('2d'), off = 1.5 * st.ws, wb = st.wetBox;
+        const bx = Math.max(0, Math.floor(wb.x0 * st.ws) - 2), by = Math.max(0, Math.floor(wb.y0 * st.ws) - 2);
+        const bw = Math.min(st.wetCv.width, Math.ceil(wb.x1 * st.ws) + 2) - bx, bh = Math.min(st.wetCv.height, Math.ceil(wb.y1 * st.ws) + 2) - by;
+        if (bw > 0 && bh > 0) for (const [sx, col, al] of [[1, '#ffffff', 0.5], [-1, 'rgb(40,60,95)', 0.22]]) {
+          e.setTransform(1, 0, 0, 1, 0, 0); e.globalCompositeOperation = 'source-over'; e.clearRect(bx, by, bw, bh); e.drawImage(st.wetCv, bx, by, bw, bh, bx, by, bw, bh);
+          e.globalCompositeOperation = 'destination-out'; e.drawImage(st.wetCv, bx, by, bw, bh, bx + sx * off, by + sx * off, bw, bh);
+          e.globalCompositeOperation = 'source-atop'; e.fillStyle = col; e.fillRect(bx, by, bw, bh);
+          g.globalAlpha = al; g.drawImage(st.edgeCv, bx, by, bw, bh, bx / st.ws, by / st.ws, bw / st.ws, bh / st.ws);
+        }
+        g.globalAlpha = 1;
+      } else { g.globalAlpha = 0.3; g.drawImage(st.wetCv, 0, 0, st.W, st.H); g.globalAlpha = 1; }
+    }
+    /* Today's lather. */
+    for (const p of st.clusters) {
+      const age = Math.max(0, (t - p.born) / 1000), k = age / p.life, spr = p.ink ? SPR.foamInk : SPR.foam, steps = blurSteps(spr);
+      for (const c of p.cells) {
+        const at = latherRect(c, age, k, spr.width);
+        if (!at) continue;
+        g.globalAlpha = at.alpha; g.drawImage(steps[at.step], p.x + c.dx + at.x, p.y + c.dy + at.y, at.w, at.h);
+      }
+      g.globalAlpha = 1;
+    }
+    /* The proposal's lather: the mass, or (with the mass switched off) its cells as today's circles, so the push can be judged alone. */
+    if (mass) {
+      /* Lather moves slowly, so the mass may be drawn again only every other frame; the bubbles and the water over it move every frame. */
+      if (S.merge) { if (!S.half || (massTurn++ & 1) === 0 || !st.foamBox) massPass(st); }
+      else {
+        if (st.foamBox) { st.foamCtx.clearRect(st.foamBox.x, st.foamBox.y, st.foamBox.w, st.foamBox.h); st.foamBox = null; }
+        for (const c of st.cells) { const rr = c.R / RADIUS; g.globalAlpha = Math.min(1, c.amp / 0.9 + 0.1); g.drawImage(c.ink ? SPR.foamInk : SPR.foam, c.x - rr, c.y - rr, rr * 2, rr * 2); }
+        g.globalAlpha = 1;
+      }
+      for (const b of st.beads) {
+        const k = (t - b.born) / 1000 / b.life, s = 1 - sstep((k - 0.6) / 0.4) * 0.7;
+        g.globalAlpha = Math.min(1, (t - b.born) / 120) * (1 - sstep((k - 0.8) / 0.2));
+        g.drawImage(SPR.water, b.x - b.r * s, b.y - b.r * s * 0.94, b.r * 2 * s, b.r * 1.88 * s);
+      }
+      for (const d of st.drips) {
+        const k = (t - d.born) / 1000 / d.life, long = 1 + Math.min(0.5, (d.v * (d.pace || 1)) / 90);
+        g.globalAlpha = 1 - sstep((k - 0.8) / 0.2);
+        g.drawImage(SPR.water, d.x - d.r / Math.sqrt(long), d.y - d.r * long, (d.r * 2) / Math.sqrt(long), d.r * 2 * long);
+      }
+      g.globalAlpha = 1;
+    }
+    for (const p of st.parts) {
+      const age = Math.max(0, (t - p.born) / 1000), k = age / p.life;
+      if (p.type === 'run') {
+        const y = p.y0 + p.v * age + 0.5 * p.acc * age * age, fade = 1 - Math.max(0, (k - 0.7) / 0.3);
+        if (y - p.y0 > 0.5) {
+          const grd = g.createLinearGradient(0, p.y0, 0, y);
+          grd.addColorStop(0, `rgba(${dr},${dg},${db},0)`); grd.addColorStop(1, `rgba(${dr},${dg},${db},${0.35 * fade})`);
+          g.strokeStyle = grd; g.lineWidth = p.r * 1.1; g.lineCap = 'round'; g.beginPath(); g.moveTo(p.x, p.y0); g.lineTo(p.x, y); g.stroke();
+        }
+        g.globalAlpha = fade; g.drawImage(SPR.dropDirty, p.x - p.r, y - p.r * 2, p.r * 2, p.r * 3); g.globalAlpha = 1;
+      } else if (p.type === 'bubble') {
+        const rr = p.r * (1 + 0.05 * Math.sin(age * 11 + p.ph));
+        g.globalAlpha = Math.min(1, age * 10) * (p.pop ? 1 : 1 - Math.max(0, (k - 0.75) / 0.25));
+        g.drawImage(SPR.bubbles[(p.hue + Math.floor(age * 7)) % 12], p.x - rr, p.y - rr * (1 - 0.04 * Math.sin(age * 9)), rr * 2, rr * 2);
+        g.globalAlpha = 1;
+      } else if (p.type === 'ring') {
+        g.strokeStyle = `rgba(40,60,95,${0.45 * (1 - Math.min(1, k))})`; g.lineWidth = 1; g.beginPath(); g.arc(p.x, p.y, p.r * (1 + Math.min(1, k) * 0.7), 0, Math.PI * 2); g.stroke();
+      } else {
+        g.fillStyle = `rgba(110,145,185,${0.75 * (1 - Math.min(1, k))})`; g.beginPath(); g.arc(p.x, p.y, 0.9, 0, Math.PI * 2); g.fill();
+      }
+    }
+    return true;
+  }
+
+  /* ------------------------------------------------------------------ the loop ---- */
+  let last = performance.now(), lastShown = 0;
+  const gaps = [];
+  const summary = (list) => {
+    if (!list.length) return null;
+    const s = [...list].sort((a, b) => a - b);
+    return { avg: s.reduce((a, b) => a + b, 0) / s.length, p95: s[Math.min(s.length - 1, Math.floor(s.length * 0.95))], max: s[s.length - 1], n: s.length };
+  };
+  function show() {
+    for (const st of stages) {
+      const m = summary(st.ms), count = st.kind === 'today' ? st.clusters.reduce((n, c) => n + c.cells.length, 0) : st.cells.length;
+      st.cost.textContent = m ? `Suds script: ${m.avg.toFixed(2)} ms a frame, slowest twentieth ${m.p95.toFixed(2)} ms. Lather cells now: ${count}.` : 'Suds script: scrub to measure.';
+    }
+    const f = summary(gaps);
+    $('frames').textContent = f ? `Frames while suds are up: ${f.avg.toFixed(1)} ms apart on average, slowest twentieth ${f.p95.toFixed(1)} ms, worst ${f.max.toFixed(1)} ms, over the last ${f.n}.` : 'Frames: scrub to measure.';
+  }
+  function step(t) {
+    const gap = t - last, dt = Math.min(0.05, Math.max(0, gap / 1000));
+    last = t;
+    let active = false;
+    for (const st of stages) {
+      if (st.dirty) { st.dirty = false; compose(st); }
+      const t0 = performance.now();
+      stepStage(st, t, dt);
+      const drew = drawStage(st, t, dt);
+      if (st.kind === 'mass') placeLenses(st);
+      if (drew) { st.ms.push(performance.now() - t0); if (st.ms.length > 300) st.ms.shift(); active = true; }
+    }
+    if (active && gap < 500) { gaps.push(gap); if (gaps.length > 300) gaps.shift(); }
+    if (t - lastShown > 400) { lastShown = t; show(); }
+  }
+  function frame(t) { requestAnimationFrame(frame); try { step(t); } catch (err) { console.error(err); } }
+
+  /* ------------------------------------------------------------------- strokes ---- */
+  let live = null, autoOn = false;
+  function wash(x0, y0, x, y) {
+    const t = performance.now();
+    for (const st of stages) {
+      const over = inkAt(st, x, y);
+      segment(st, x0, y0, x, y);
+      if (S.reduce) continue;
+      (st.kind === 'today' ? washToday : washMass)(st, x0, y0, x, y, over, t);
+    }
+  }
+  const down = (x, y) => { live = { lx: x, ly: y }; wash(x, y, x, y); };
+  const moveTo = (x, y) => { if (!live || Math.hypot(x - live.lx, y - live.ly) < 2) return; wash(live.lx, live.ly, x, y); live.lx = x; live.ly = y; };
+  const ring = (x, y, on) => { for (const st of stages) { st.ring.hidden = !on; st.ring.style.transform = `translate(${x}px, ${y}px)`; } };
+  for (const st of stages) {
+    const at = (e) => { const r = st.main.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+    st.main.addEventListener('pointerdown', (e) => { if (autoOn || e.button > 0) return; st.main.setPointerCapture(e.pointerId); const [x, y] = at(e); down(x, y); });
+    st.main.addEventListener('pointermove', (e) => { const [x, y] = at(e); ring(x, y, true); if (live && !autoOn) moveTo(x, y); });
+    st.main.addEventListener('pointerup', () => { if (!autoOn) live = null; });
+    st.main.addEventListener('pointercancel', () => { if (!autoOn) live = null; });
+    st.main.addEventListener('pointerleave', () => { if (!live) ring(0, 0, false); });
+  }
+  /* The same scrub every time: a zigzag down the splat, for a fair comparison of two settings. */
+  function auto(ms = 5000) {
+    if (autoOn) return;
+    autoOn = true; live = null;
+    for (const st of stages) st.ms.length = 0;
+    gaps.length = 0;
+    const t0 = performance.now();
+    const tick = (t) => {
+      const u = (t - t0) / ms, st = stages[0];
+      if (u >= 1) { autoOn = false; live = null; ring(0, 0, false); return; }
+      const x = st.W * (0.5 + 0.36 * Math.sin(u * Math.PI * 2 * 5.5)), y = st.baseH * (0.14 + 0.72 * u);
+      ring(x, y, true);
+      if (!live) down(x, y); else moveTo(x, y);
+      requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }
+
+  /* ------------------------------------------------------------------ controls ---- */
+  const swatches = $('swatches');
+  INKS.forEach(([name, hex]) => {
+    const i = document.createElement('input');
+    i.type = 'radio'; i.name = 'ink'; i.value = hex; i.checked = hex === S.ink; i.style.setProperty('--sw', hex); i.setAttribute('aria-label', name);
+    i.addEventListener('change', () => { S.ink = hex; tintSprites(); for (const st of stages) rebuild(st); });
+    swatches.append(i);
+  });
+  const check = (id, after) => { const el = $(id); el.checked = S[id]; el.addEventListener('change', () => { S[id] = el.checked; if (after) after(); }); };
+  const slide = (id, fmt, after) => {
+    const el = $(id), out = $(`${id}Out`), put = () => { out.textContent = fmt(S[id]); };
+    el.value = S[id]; put();
+    el.addEventListener('input', () => { S[id] = Number(el.value); put(); if (after) after(); });
+  };
+  for (const id of ['merge', 'push', 'tex', 'water', 'refract', 'reduce', 'half']) check(id);
+  check('tall', rebuildAll); check('sharp', rebuildAll);
+  slide('relief', (v) => String(v)); slide('cell', (v) => `${v}px`); slide('lace', (v) => v.toFixed(2)); slide('lather', (v) => `${v.toFixed(1)}s`);
+  slide('bead', (v) => `${v.toFixed(1)}×`); slide('lens', (v) => `${v.toFixed(1)}×`); slide('drips', (v) => `${v.toFixed(1)}×`);
+  $('reset').addEventListener('click', () => { for (const st of stages) rebuild(st); });
+  $('auto').addEventListener('click', () => auto());
+  if (!lensTrusted) { $('refract').disabled = true; $('refractNote').textContent = 'Not on this browser: the game switches its bending filter off here, so the lens would be too.'; }
+  reduceQuery.addEventListener('change', (e) => { S.reduce = e.matches; $('reduce').checked = e.matches; });
+  let resizeTimer = 0;
+  addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(() => { if (stages[0].bent.clientWidth !== stages[0].W) rebuildAll(); }, 150); });
+
+  rebuildAll();
+  requestAnimationFrame(frame);
+  /* For a script that drives the page. */
+  window.sudsBench = { S, stages, auto, down, moveTo, up: () => { live = null; }, summary: () => ({ today: summary(stages[0].ms), mass: summary(stages[1].ms), frames: summary(gaps) }) };
+})();
+</script>
+</body></html>
