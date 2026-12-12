@@ -396,6 +396,25 @@ describe('the front door', () => {
     expect(screen.getByText('A note. It is by invite.')).toBeInTheDocument();
   });
 
+  test('an icon in the note is the instance\'s prose icon, hidden from a screen reader, and marks its list item; one the instance lacks draws nothing', () => {
+    function Iconed() {
+      const k = useKayfa();
+      const note = '- {{icon:mask}} Masked words.\n- {{icon:ghost}} Haunted words.\n- Plain words.';
+      return <KayfaProvider value={{ ...k, ui: { ...k.ui, proseIcons: { mask: <svg data-testid="mask-icon" /> }, frontDoor: { ...k.ui.frontDoor, note } } }}><FrontDoor /></KayfaProvider>;
+    }
+    renderInWorld(<Iconed />, { cards: [test_card] });
+    const icon = screen.getByTestId('mask-icon');
+    expect(icon.closest('[aria-hidden="true"]')).not.toBeNull();
+    const masked = screen.getByText(/Masked words\./).closest('li')!;
+    expect(masked).toContainElement(icon);
+    expect(masked).toHaveClass('kb-prose-icon-item');
+    const haunted = screen.getByText(/Haunted words\./).closest('li')!;
+    expect(haunted.querySelector('.kb-prose-icon')).toBeNull();
+    expect(haunted).not.toHaveClass('kb-prose-icon-item');
+    expect(screen.getByText(/Plain words\./).closest('li')).not.toHaveClass('kb-prose-icon-item');
+    expect(screen.queryByText(/\{\{icon/)).toBeNull();
+  });
+
   test('the screen calls no API method of its own, now or later', async () => {
     /* Every method the backend has is wrapped and named when called; what the frame's providers call around a bare
        element is the baseline, and the front door may add none, even calls made after the first render settles. */

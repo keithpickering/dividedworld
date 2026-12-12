@@ -1,7 +1,8 @@
 /**
  * The credits /license lists (`InstanceUi.licensing.credits`; docs/plans/2026-11-25-licensing-plan.md, Task 5), built from the manifests
  * tools/check-licenses.mjs reads, so the page cannot say what the manifests do not: the rows of `licenses.json` that are not simply the
- * instance's own work, the sounds, the card, back and pack art that carries other terms, Hot Debate's fire and each Jimmy Wails plate.
+ * instance's own work, the sounds, the card, back and pack art that carries other terms, Hot Debate's fire, each Jimmy Wails plate and the
+ * prose icons, Phosphor's drawings copied under their MIT License (./prose-icons/).
  * A row whose terms are the layer's, by the layer's maker, with no note, is the instance's own and needs no credit.
  */
 import type { LicenseCredit } from '../../../engine/ui/types.ts';
@@ -12,6 +13,7 @@ import throbberArt from './throbber/art.json' with { type: 'json' };
 import boosterArt from './packs/booster/art.json' with { type: 'json' };
 import starterArt from './packs/starter/art.json' with { type: 'json' };
 import { HOT_DEBATE_CREDIT } from './hot-debate-credit.ts';
+import { PROSE_ICONS_CREDIT } from './prose-icons/icons.tsx';
 import { PLATES } from './jimmy-wails/plates.ts';
 
 const OWN = 'Divided World';
@@ -92,4 +94,5 @@ export const credits: readonly LicenseCredit[] = Object.freeze([
   ...fromArt(),
   { work: HOT_DEBATE_CREDIT.work, maker: HOT_DEBATE_CREDIT.author, terms: HOT_DEBATE_CREDIT.license, termsUrl: HOT_DEBATE_CREDIT.licenseUrl, source: HOT_DEBATE_CREDIT.source },
   ...fromPlates(),
+  { ...PROSE_ICONS_CREDIT },
 ]);

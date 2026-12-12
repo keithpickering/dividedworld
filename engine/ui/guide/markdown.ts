@@ -15,6 +15,9 @@
  *   it: the wallet and a card's price are Aura (hundredths of an orb as two decimals, `figure`), a span is words ("30 days",
  *   `spanWords`), and any other number is the number. `settingText` is the one reading, used by the page and by tools/check-guide.mjs,
  *   so a path the check accepts is a path the page can say.
+ * - `{{icon:<name>}}`, inline, is one of the instance's prose icons (`InstanceUi.proseIcons`), a name in lowercase words and hyphens. It
+ *   is decoration and has no words: the page draws the instance's picture hidden from a screen reader, and a list item that opens with
+ *   one wears it in place of its bullet. `iconNames` lists the names a tree uses, so the instance's checks can refuse one it lacks.
  *
  * A conditional passage, `<!-- kayfabb:if system-on -->` (or `system-off`) alone on a line, then lines of Markdown, then `<!-- kayfabb:end -->`
  * alone on a line, is a `when` block holding the blocks between them: the page draws it only while The System is switched on (or off), and a
@@ -40,6 +43,7 @@ export type Inline =
   | { readonly t: 'code'; readonly text: string }
   | { readonly t: 'link'; readonly href: string; readonly children: readonly Inline[] }
   | { readonly t: 'setting'; readonly path: string }
+  | { readonly t: 'icon'; readonly name: string }
   | { readonly t: 'br' };
 
 export type Block =
@@ -68,6 +72,7 @@ export const safeHref = (href: string): boolean => SAFE_HREF.test(href);
 
 const ESCAPABLE = '\\`*_{}[]()#+-.!|<>';
 const SETTING = /^[A-Za-z][\w.-]*$/u;
+const ICON = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/u;
 const alnum = (c: string | undefined): boolean => c !== undefined && /[\p{L}\p{N}]/u.test(c);
 
 /** The index of the single `*` that closes an emphasis opened before `from`, or -1. */
@@ -117,6 +122,11 @@ function inline(src: string): Inline[] {
       const path = end < 0 ? '' : src.slice(i + '{{setting:'.length, end).trim();
       if (SETTING.test(path)) { flush(); out.push({ t: 'setting', path }); i = end + 2; continue; }
     }
+    if (c === '{' && src.startsWith('{{icon:', i)) {
+      const end = src.indexOf('}}', i);
+      const name = src.slice(i + '{{icon:'.length, end);
+      if (end >= 0 && ICON.test(name)) { flush(); out.push({ t: 'icon', name }); i = end + 2; continue; }
+    }
     if (c === '*' && src.startsWith('**', i)) {
       const end = src.indexOf('**', i + 2);
       if (end > i + 2) { flush(); out.push({ t: 'strong', children: inline(src.slice(i + 2, end)) }); i = end + 2; continue; }
@@ -155,8 +165,30 @@ export function inlineText(nodes: readonly Inline[], say: (path: string) => stri
     if (n.t === 'text' || n.t === 'code') return n.text;
     if (n.t === 'setting') return say(n.path);
     if (n.t === 'br') return ' ';
+    if (n.t === 'icon') return '';
     return inlineText(n.children, say);
   }).join('');
+}
+
+/** Every prose icon a tree names, wherever it sits: for the instance's checks, which refuse a name its `proseIcons` lack. */
+export function iconNames(blocks: readonly Block[]): Set<string> {
+  const names = new Set<string>();
+  const inlines = (nodes: readonly Inline[]): void => {
+    for (const n of nodes) {
+      if (n.t === 'icon') names.add(n.name);
+      else if (n.t === 'strong' || n.t === 'em' || n.t === 'link') inlines(n.children);
+    }
+  };
+  const walk = (bs: readonly Block[]): void => {
+    for (const b of bs) {
+      if (b.t === 'heading' || b.t === 'p') inlines(b.children);
+      else if (b.t === 'ul' || b.t === 'ol') b.items.forEach(inlines);
+      else if (b.t === 'table') { b.head.forEach(inlines); b.rows.forEach((r) => r.forEach(inlines)); }
+      else if (b.t === 'quote' || b.t === 'when') walk(b.blocks);
+    }
+  };
+  walk(blocks);
+  return names;
 }
 
 /** An anchor for a heading: lowercase words joined by hyphens. */

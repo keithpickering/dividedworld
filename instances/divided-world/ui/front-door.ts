@@ -40,6 +40,8 @@
  * sees the same hand-drawn passes; move one by changing a number. The wash's `aspect` is post #3's body, width over height, as measured on a
  * desktop board. The two sprite sheets are bundled (`?url`) and written root-relative; the page makes them absolute against its own origin.
  *
+ * Each line of the note's list opens with one of the instance's prose icons (./prose-icons/icons.tsx), drawn where its bullet was.
+ *
  * The glass may joke where it describes the game, and it never bluffs (CLAUDE.md, "The fiction may lie; the log never does").
  */
 import type { FrontDoorUi } from '../../../engine/ui/types.ts';
@@ -156,10 +158,10 @@ export const frontDoor: FrontDoorUi = Object.freeze({
     '',
     'These characters are all acting it up, as usual. The game is pretty simple:',
     '',
-    '- You play up to {{setting:charactersPerPlayer}} anonymous characters, each with a secret class no other player can see.',
-    '- Each class benefits from a different posting style. Figure out how the crowd responds to your character, and play it up!',
-    '- Crowd reactions turn into Aura at each settlement, {{setting:settlementLength}} apart. Spend Aura on booster packs to get Cards, add effects to posts, and get even more reactions.',
-    '- Evade Mod Bots and appease the Boss. Learn what they like and you might be able to sweet-talk them!',
+    '- {{icon:masks}} You play up to {{setting:charactersPerPlayer}} anonymous characters, each with a secret class no other player can see.',
+    '- {{icon:megaphone}} Each class benefits from a different posting style. Figure out how the crowd responds to your character, and play it up!',
+    '- {{icon:cards}} Crowd reactions turn into Aura at each settlement, {{setting:settlementLength}} apart. Spend Aura on booster packs to get Cards, add effects to posts, and get even more reactions.',
+    '- {{icon:robot}} Evade Mod Bots and appease the Boss. Learn what they like and you might be able to sweet-talk them!',
     '',
     'This is rated M. Or it probably would be, if the ESRB would get back to me. I think they might not rate this kind of thing.',
   ].join('\n'),
