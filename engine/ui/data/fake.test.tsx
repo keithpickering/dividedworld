@@ -1092,7 +1092,7 @@ describe('the account', () => {
   });
   test('preferences have defaults and are set whole or in part', async () => {
     const { fake } = world();
-    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } as const;
+    const glass = { smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } as const;
     expect(await fake.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', ...glass });
     expect(await fake.setPreferences({ motion: 'reduce' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'reduce', ...glass } });
     expect(await fake.setPreferences({ theme: 'Loud!' })).toEqual(refused('a theme is named in lowercase words joined by hyphens'));
@@ -1109,10 +1109,18 @@ describe('the account', () => {
     expect(await fake.preferences()).toMatchObject({ titlebarFrom: '#aabbcc', titlebarTo: '#112233' });
     expect(await fake.setPreferences({ titlebarDefault: true })).toMatchObject({ ok: true, value: { titlebarFrom: null, titlebarTo: null } });
   });
+  test('the captions level is kept as set_preferences (0483) keeps it', async () => {
+    const { fake } = world();
+    expect(await fake.preferences()).toMatchObject({ captions: 'important' });
+    expect(await fake.setPreferences({ captions: 'all' })).toMatchObject({ ok: true, value: { captions: 'all' } });
+    expect(await fake.setPreferences({ tilt: 'on' })).toMatchObject({ ok: true, value: { captions: 'all' } });
+    expect(await fake.setPreferences({ captions: 'loud' as never })).toEqual(refused('captions are off, important or all'));
+    expect(await fake.preferences()).toMatchObject({ captions: 'all' });
+  });
   test('the glass\'s three preferences are set and kept as the server keeps them, and refused in its words', async () => {
     const { fake } = world();
-    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
-    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null } });
+    expect(await fake.setPreferences({ smoke: 'off' })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
+    expect(await fake.setPreferences({ contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
     /* A fresh read is what the next load sees. */
     expect(await fake.preferences()).toMatchObject({ smoke: 'off', contrast: 'high', textSize: 200 });
     expect(await fake.setPreferences({ smoke: 'thick' as never })).toEqual(refused('the smoke is full, low or off'));

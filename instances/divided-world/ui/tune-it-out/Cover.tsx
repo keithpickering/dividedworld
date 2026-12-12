@@ -372,7 +372,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
   useEffect(() => {
     const el = video.current;
     if (!clipVoice || !el) return; /* guards a clip not mounted (the post is far); the reveal (`through`) path ends the handle via `showing` going false, in the previous run's cleanup */
-    const h = heard.current.element(el, { id: `tune-it-out:${play.id}:voice`, caption: { text: clipVoice.caption } });
+    const h = heard.current.element(el, { id: `tune-it-out:${play.id}:voice`, caption: { text: clipVoice.caption, kind: 'important' } });
     voice.current = h;
     return () => { voice.current = null; h.stop(150); };
   }, [clipVoice?.key, posKey, play.id]);

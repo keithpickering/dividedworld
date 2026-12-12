@@ -45,7 +45,7 @@ const makeContext = vi.fn((): AudioContextLike => {
 });
 const fetchBytes = vi.fn(async () => new ArrayBuffer(8));
 
-const slot = (key: string, bus: 'game' | 'interface', extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `/${key}.mp3`, bus, caption: `${key} caption`, ...extra });
+const slot = (key: string, bus: 'game' | 'interface', extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `/${key}.mp3`, bus, caption: `${key} caption`, captionKind: 'important', ...extra });
 const SLOTS = [slot('boo', 'game', { ink: 'red' }), slot('click', 'interface'), slot('build', 'game', { loop: true })];
 const wrap = ({ children }: { readonly children: ReactNode }) => (
   <KayfaProvider value={{ ui: { sounds: { slots: SLOTS } } } as unknown as Kayfa}>{children}</KayfaProvider>
@@ -53,6 +53,7 @@ const wrap = ({ children }: { readonly children: ReactNode }) => (
 const on = (bus: 'game' | 'interface', volume = 100) => setSoundPreference({
   gameSound: bus === 'game' ? 'on' : 'off', gameVolume: bus === 'game' ? volume : 100,
   interfaceSound: bus === 'interface' ? 'on' : 'off', interfaceVolume: bus === 'interface' ? volume : 100,
+  captions: 'important',
 });
 type Loop = ReturnType<ReturnType<typeof useSound>['loop']>;
 /** Start a loop and let its sound load: the handle comes back at once, the mixer's answer a moment later. */
@@ -119,7 +120,7 @@ describe('the page sound', () => {
     } finally { vi.useRealTimers(); }
   });
 
-  test('an interface sound that is skipped says nothing; one that sounds says its caption for its length', async () => {
+  test('an interface sound that is skipped says nothing; one that sounds says its caption for the floor, longer than its 1.5 s', async () => {
     vi.useFakeTimers();
     try {
       const { result } = renderHook(() => useSound(), { wrapper: wrap });
@@ -129,7 +130,7 @@ describe('the page sound', () => {
       await gesture();
       await act(async () => { await result.current.play('click'); });
       expect(captions.lines().at(-1)?.text).toBe('click caption');
-      act(() => { vi.advanceTimersByTime(1499); });
+      act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
       expect(captions.lines().at(-1)?.text).toBe('click caption');
       act(() => { vi.advanceTimersByTime(2); });
       expect(captions.lines()).toEqual([]);
@@ -244,7 +245,7 @@ describe('the page sound', () => {
     await act(async () => { await result.current.play('boo'); });
     expect(fetchBytes).toHaveBeenCalledTimes(1);
     expect(gains[0]!.gain.value).toBe(0.5);
-    setSoundPreference({ gameSound: 'off', gameVolume: 50, interfaceSound: 'off', interfaceVolume: 100 });
+    setSoundPreference({ gameSound: 'off', gameVolume: 50, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
     expect((gains[0]!.gain.setTargetAtTime as ReturnType<typeof vi.fn>).mock.calls.at(-1)?.[0]).toBe(0);
   });
 
@@ -295,7 +296,7 @@ describe('the page sound', () => {
     const handle = await loopLoaded(result.current, 'build', { id: 'meter' });
     act(() => handle.setGain(0.9));
     expect(captions.lines().at(-1)?.held).toBe(true);
-    act(() => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 }));
+    act(() => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' }));
     expect(captions.lines()).toEqual([]);
     act(() => handle.setGain(0.9));
     expect(captions.lines().at(-1)).toMatchObject({ text: 'build caption', held: true });
@@ -310,7 +311,7 @@ describe('the page sound', () => {
     const handle = await loopLoaded(result.current, 'hum', { id: 'hum' });
     act(() => handle.setGain(0.9));
     expect(captions.lines().at(-1)?.held).toBe(true);
-    act(() => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 }));
+    act(() => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' }));
     expect(captions.lines()).toEqual([]);
     act(() => handle.setGain(0.9));
     expect(captions.lines()).toEqual([]);
@@ -465,7 +466,7 @@ describe('the page sound', () => {
     expect(fetchBytes).not.toHaveBeenCalled();
   });
 
-  const offPreference = { gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 } as const;
+  const offPreference = { gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' as const } as const;
   const settle = () => act(async () => { for (let i = 0; i < 8; i++) await Promise.resolve(); });
 
   test('a game loop started with its bus off sounds at the kept gain once the bus is on and the page is unlocked', async () => {
@@ -551,7 +552,7 @@ describe('the page sound', () => {
     const handle = await loopLoaded(result.current, 'hum', { id: 'hum' });
     act(() => handle.setGain(0.9));
     expect(fetchBytes).not.toHaveBeenCalled();
-    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100 });
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'important' });
     await gesture();
     await settle();
     expect(fetchBytes).not.toHaveBeenCalled();
@@ -569,9 +570,88 @@ describe('the page sound', () => {
     expect(sources).toHaveLength(0);
   });
 
+  describe('caption kinds and the floor', () => {
+    const KSLOTS = [slot('imp', 'game', { captionKind: 'important' }), slot('inc', 'game', { captionKind: 'incidental' }), slot('ui', 'interface', { captionKind: 'incidental' })];
+    const kwrap = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: KSLOTS } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const pref = (level: 'off' | 'important' | 'all', game: 'on' | 'off' = 'off', iface: 'on' | 'off' = 'off') => setSoundPreference({
+      gameSound: game, gameVolume: 80, interfaceSound: iface, interfaceVolume: 80, captions: level,
+    });
+    const texts = () => captions.lines().map((l) => l.text);
+
+    test('the preference sets the level; a stage does not', () => {
+      pref('all');
+      expect(captions.level()).toBe('all');
+      pref('off');
+      expect(captions.level()).toBe('off');
+      const page = createSound({ makeContext, fetchBytes });
+      pref('all');
+      const release = page.stageSound({ gameSound: 'on' });
+      expect(captions.level()).toBe('all');
+      release();
+    });
+
+    test('a play\'s kind is the slot\'s unless the play overrides it', async () => {
+      pref('important');
+      const { result } = renderHook(() => useSound(), { wrapper: kwrap });
+      await act(async () => { await result.current.play('inc'); });
+      expect(texts()).toEqual([]);
+      await act(async () => { await result.current.play('inc', { captionKind: 'important' }); });
+      expect(texts()).toEqual(['inc caption']);
+      captions.reset();
+      await act(async () => { await result.current.play('imp'); });
+      expect(texts()).toEqual(['imp caption']);
+      captions.reset();
+      pref('all');
+      await act(async () => { await result.current.play('inc'); });
+      expect(texts()).toEqual(['inc caption']);
+    });
+
+    test('a sounded 1.5 s sound\'s caption lasts CAPTION_MS', async () => {
+      vi.useFakeTimers();
+      try {
+        pref('all', 'on', 'on');
+        await gesture();
+        const { result } = renderHook(() => useSound(), { wrapper: kwrap });
+        await act(async () => { await result.current.play('imp'); });
+        expect(texts()).toEqual(['imp caption']);
+        act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
+        expect(texts()).toEqual(['imp caption']);
+        act(() => { vi.advanceTimersByTime(2); });
+        expect(texts()).toEqual([]);
+        await act(async () => { await result.current.play('ui'); });
+        act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
+        expect(texts()).toEqual(['ui caption']);
+        act(() => { vi.advanceTimersByTime(2); });
+        expect(texts()).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    test('loop, caption and holdCaption use the slot\'s kind', async () => {
+      pref('important');
+      const { result } = renderHook(() => useSound(), { wrapper: kwrap });
+      act(() => { result.current.caption('inc'); result.current.holdCaption('inc', 'h'); });
+      expect(texts()).toEqual([]);
+      act(() => { result.current.caption('imp'); });
+      expect(texts()).toEqual(['imp caption']);
+      act(() => { pref('all'); });
+      expect(texts().sort()).toEqual(['imp caption', 'inc caption']);
+      act(() => { result.current.releaseCaption('h'); });
+      expect(texts()).toEqual(['imp caption']);
+    });
+
+    test('a stage leaves the level at off', () => {
+      pref('off');
+      const release = createSound({ makeContext, fetchBytes }).stageSound({ gameSound: 'on' });
+      expect(captions.level()).toBe('off');
+      release();
+    });
+  });
+
   describe('element', () => {
     const video = () => ({ muted: true });
-    const words = { text: 'clip caption', ink: 'red' } as const;
+    const words = { text: 'clip caption', ink: 'red', kind: 'important' } as const;
 
     test('holds its caption under id at a gain of 0.5, releases it at 0.1 and at stop', async () => {
       const { result } = renderHook(() => useSound(), { wrapper: wrap });
@@ -766,7 +846,7 @@ describe('the page warms the sounds a screen names', () => {
 });
 
 describe('the front door stages the game bus over the account\'s preference', () => {
-  const pref = (gameSound: 'off' | 'on', gameVolume = 80) => ({ gameSound, gameVolume, interfaceSound: 'on' as const, interfaceVolume: 40 });
+  const pref = (gameSound: 'off' | 'on', gameVolume = 80) => ({ gameSound, gameVolume, interfaceSound: 'on' as const, interfaceVolume: 40, captions: 'important' as const });
   /** The last setting each bus was given. */
   const watch = () => {
     const sound = createSound({ makeContext, fetchBytes });
@@ -845,7 +925,7 @@ describe('the front door stages the game bus over the account\'s preference', ()
     sound.setSoundPreference(pref('off', 30));
     const release = sound.stageSound({ gameSound: 'on' });
     expect(last('game')).toEqual({ on: true, volume: 30 });
-    sound.setSoundPreference({ gameSound: 'off', gameVolume: 65, interfaceSound: 'off', interfaceVolume: 10 });
+    sound.setSoundPreference({ gameSound: 'off', gameVolume: 65, interfaceSound: 'off', interfaceVolume: 10, captions: 'important' });
     expect(last('game')).toEqual({ on: true, volume: 65 });
     expect(last('interface')).toEqual({ on: false, volume: 10 });
     release();
@@ -856,7 +936,7 @@ describe('the front door stages the game bus over the account\'s preference', ()
 });
 
 describe('a stage may hold the interface bus too', () => {
-  const pref = (interfaceSound: 'off' | 'on', interfaceVolume = 40) => ({ gameSound: 'off' as const, gameVolume: 80, interfaceSound, interfaceVolume });
+  const pref = (interfaceSound: 'off' | 'on', interfaceVolume = 40) => ({ gameSound: 'off' as const, gameVolume: 80, interfaceSound, interfaceVolume, captions: 'important' as const });
   const watch = () => {
     const sound = createSound({ makeContext, fetchBytes });
     const spy = vi.spyOn(sound.mixer, 'setBus');

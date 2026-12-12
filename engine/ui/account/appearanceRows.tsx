@@ -31,6 +31,9 @@ export const MOTION: readonly Option<Preferences['motion']>[] = [
 ];
 export const TEXT_SIZE: readonly Option<Preferences['textSize']>[] = [100, 125, 150, 200].map((n) => ({ value: n as Preferences['textSize'], label: `${n}%` }));
 export const SOUND: readonly Option<Preferences['gameSound']>[] = [{ value: 'off', label: 'Off' }, { value: 'on', label: 'On' }];
+export const CAPTIONS: readonly Option<Preferences['captions']>[] = [
+  { value: 'off', label: 'Off' }, { value: 'important', label: 'Important sounds' }, { value: 'all', label: 'All sounds' },
+];
 export const EFFECTS: readonly Option<Preferences['effects']>[] = [{ value: 'standard', label: 'Off' }, { value: 'bright', label: 'On' }];
 
 /**
@@ -102,11 +105,19 @@ export function EffectsRow({ value, onChange, level }: { readonly value: Prefere
   );
 }
 
+/** The Captions row: how many of the board's sounds are put into words, whether or not sound is on. */
+export function CaptionsRow({ value, onChange, level }: { readonly value: Preferences['captions']; readonly onChange: (v: Preferences['captions']) => void } & Level) {
+  return (
+    <ChoiceRow legend="Captions" options={CAPTIONS} value={value} onChange={onChange} level={level}
+      sentence="Words for the sounds the board plays, shown whether or not sound is on. Important sounds are the ones the screen doesn't already show you." />
+  );
+}
+
 /** How long a volume release waits for another before it is saved, in milliseconds. */
 const SAVE_QUIET_MS = 250;
 
 const SOUND_ROW: Readonly<Record<SoundBus, { readonly legend: string; readonly volume: string; readonly says: string }>> = {
-  game: { legend: 'Game sounds', volume: 'Game volume', says: 'Sounds that cards and other game effects make on the board. Every one is also shown as a caption. An iPhone set to silent keeps them silent.' },
+  game: { legend: 'Game sounds', volume: 'Game volume', says: 'Sounds that cards and other game effects make on the board. An iPhone set to silent keeps them silent.' },
   interface: { legend: 'Interface sounds', volume: 'Interface volume', says: 'Sounds the board itself makes, apart from the game.' },
 };
 

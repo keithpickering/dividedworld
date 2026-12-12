@@ -6195,6 +6195,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (p.effects !== undefined && p.effects !== 'standard' && p.effects !== 'bright') return refuse('effects are standard or bright');
       if (p.gameSound !== undefined && p.gameSound !== 'off' && p.gameSound !== 'on') return refuse('game sounds are off or on');
       if (p.interfaceSound !== undefined && p.interfaceSound !== 'off' && p.interfaceSound !== 'on') return refuse('interface sounds are off or on');
+      if (p.captions !== undefined && p.captions !== 'off' && p.captions !== 'important' && p.captions !== 'all') return refuse('captions are off, important or all');
       for (const v of [p.gameVolume, p.interfaceVolume]) if (v !== undefined && !(Number.isInteger(v) && v >= 0 && v <= 100 && v % 5 === 0)) return refuse('a volume is 0 to 100, in steps of 5');
       /* As set_preferences (0064) keeps the toasts: the kinds of alert there are, each once in the order first named, null for the defaults. */
       let toasts = account.prefs.toasts;

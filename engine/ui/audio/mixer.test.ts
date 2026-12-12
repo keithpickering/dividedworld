@@ -192,7 +192,7 @@ class FakeContext {
   }
 }
 
-const slot = (key: string, extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'game', caption: key, ...extra });
+const slot = (key: string, extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'game', caption: key, captionKind: 'important', ...extra });
 const boo = slot('boo');
 const cheer = slot('cheer');
 
@@ -1225,7 +1225,7 @@ describe('mixer', () => {
   });
 
   describe('a sound the instance generates (`SoundSlot.bytes`)', () => {
-    const noise = (key: string, made: () => ArrayBuffer, extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `generated:${key}`, bus: 'game', caption: key, loop: true, bytes: made, ...extra });
+    const noise = (key: string, made: () => ArrayBuffer, extra: Partial<SoundSlot> = {}): SoundSlot => ({ key, src: `generated:${key}`, bus: 'game', caption: key, captionKind: 'important', loop: true, bytes: made, ...extra });
 
     it('57. a loop is made from the slot\'s own bytes, nothing is fetched, and the bytes are made once for as many loops and plays as ask', async () => {
       const m = make();

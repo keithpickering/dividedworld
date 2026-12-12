@@ -17,7 +17,7 @@ const sounds = vi.hoisted(() => {
   /** Whether the mock says and holds captions as the engine's useSound does, on the real caption store (set by the caption tests). */
   const route = {
     on: false,
-    words: (_key: string): { text: string; ink?: string } => ({ text: '' }),
+    words: (_key: string): { text: string; ink?: string; kind: 'important' | 'incidental' } => ({ text: '', kind: 'important' }),
     captions: null as null | typeof import('../../../../engine/ui/audio/captions.ts').captions,
   };
   const now = {
@@ -55,9 +55,10 @@ beforeEach(() => {
   sounds.route.captions = captions;
   sounds.route.words = (key) => {
     const slot = instanceSounds.slots.find((x) => x.key === key)!;
-    return { text: slot.caption, ...(slot.ink ? { ink: slot.ink } : {}) };
+    return { text: slot.caption, kind: slot.captionKind, ...(slot.ink ? { ink: slot.ink } : {}) };
   };
   captions.reset();
+  captions.setLevel('important');
 });
 afterEach(() => { vi.useRealTimers(); });
 
@@ -255,6 +256,8 @@ describe('useSponge', () => {
 
   describe("the sponge's one caption", () => {
     const held = () => captions.lines().filter((l) => l.held);
+    /* The sponge's loops are incidental (captions at All only; Task 4), so its one line shows only with the level at All. */
+    beforeEach(() => { captions.setLevel('all'); });
 
     test('a scrub back and forth, its loops, shows exactly one line, "Sponge scrubs", throughout', () => {
       sounds.route.on = true;

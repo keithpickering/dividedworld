@@ -228,7 +228,7 @@ describe('instanceUiProblems', () => {
   test('refuses a card that names a sound the instance\'s sounds do not have, naming both (CardUi.sounds)', () => {
     const withSounds = (sounds: readonly string[]) => ({
       ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, { key: 'feelin-fab', status: 'Rainbowed', sounds }] as unknown as readonly CardUi[],
-      sounds: { slots: [{ key: 'x.one', src: '/x1.mp3', bus: 'game' as const, caption: 'One' }, { key: 'x.two', src: '/x2.mp3', bus: 'game' as const, caption: 'Two' }] },
+      sounds: { slots: [{ key: 'x.one', src: '/x1.mp3', bus: 'game' as const, caption: 'One', captionKind: 'incidental' as const }, { key: 'x.two', src: '/x2.mp3', bus: 'game' as const, caption: 'Two', captionKind: 'incidental' as const }] },
     });
     assert.deepEqual(instanceUiProblems(withSounds(['x.one', 'x.two']), rules), [], 'every sound it names is one the instance has');
     assert.deepEqual(instanceUiProblems(withSounds(['x.one', 'x.nope']), rules), ['the card "feelin-fab" names the sound "x.nope", which the instance\'s sounds do not have']);

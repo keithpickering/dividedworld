@@ -124,7 +124,7 @@ describe('the welcome page', () => {
     const before = await screen.findByRole('region', { name: 'Before you start' });
     const game = await within(before).findByRole('radiogroup', { name: 'Game sounds' });
     expect(within(game).getAllByRole('radio').map((r) => r.closest('label')?.textContent)).toEqual(['Off', 'On']);
-    expect(within(before).getByText('Sounds that cards and other game effects make on the board. Every one is also shown as a caption. An iPhone set to silent keeps them silent.')).toBeInTheDocument();
+    expect(within(before).getByText('Sounds that cards and other game effects make on the board. An iPhone set to silent keeps them silent.')).toBeInTheDocument();
     expect(within(before).getByText('Sounds the board itself makes, apart from the game. This forum has none yet.')).toBeInTheDocument();
     expect(within(before).queryByRole('slider')).toBeNull();
     await userEvent.click(within(game).getByRole('radio', { name: 'On' }).closest('label')!);
@@ -134,7 +134,7 @@ describe('the welcome page', () => {
 
   test('choosing a sound On saves it; a volume saves on release and not on input, then plays the preview where one is named', async () => {
     const { fetched } = fakeSound();
-    const sounds: SoundsUi = { slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos' }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click' }], preview: { game: 'boo' } };
+    const sounds: SoundsUi = { slots: [{ key: 'boo', src: '/boo.mp3', bus: 'game', caption: 'The audience boos', captionKind: 'important' as const }, { key: 'click', src: '/click.mp3', bus: 'interface', caption: 'A click', captionKind: 'important' as const }], preview: { game: 'boo' } };
     const fake = buildWorld(undefined, instance);
     signedIn(fake);
     renderIn(fake, <WelcomeScreen />, { path: '/welcome', instance, avatars: { gabe: 'gabe.png' }, sounds });
