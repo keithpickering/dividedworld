@@ -27,7 +27,7 @@
  * measured from its own corner; the third is the HUD past its cap, another.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { NEON_TEXT, TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -96,9 +96,9 @@ const SCALES: Moves = {
   make: { y: 6 },
 };
 
-/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+/** What a primary button at rest is drawn in: the white of its ring and fill, where the board draws dark ink on a cyan fill (docs/plans/2026-12-12-glass-primary-button-design.md; e2e/board-moves.ts's TEXT_HI). */
 const INK: Moves = {
-  'make': { color: NEON_TEXT },
+  'make': { color: TEXT_HI },
 };
 
 /**
