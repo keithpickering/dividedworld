@@ -57,8 +57,10 @@ const TINTS = 16;
 /** How far, in CSS px, a sprite reaches past its anchor: a particle this far outside the canvas's span is not drawn. */
 const SPAN_PAD = 48;
 const DEFAULT_INK = '#1a1a1a';
-/** The farthest a cell's lather reaches past its middle (the largest cell's radius, REACH times it, as it spreads as it thins). */
-const CELL_REACH = REACH * 5 * 1.4;
+/** The largest cell `layCells` makes (its radius runs from 1.4 to 4.8), with a little to spare. */
+const BIGGEST_CELL = 5;
+/** The farthest a cell's lather reaches past its middle: the largest cell's radius, REACH times it, and the third more it spreads as it thins. */
+const CELL_REACH = REACH * BIGGEST_CELL * 1.4;
 
 export type Kind = 'bubble' | 'lather' | 'drip' | 'bead' | 'ring' | 'spray';
 interface Part {
@@ -83,8 +85,9 @@ let handle: number | null = null;
 let last = 0;
 let bubbleFrames: HTMLCanvasElement[] | null = null;
 const tinted = new Map<string, Tinted>();
-/** The passes timed so far, their total ms, whether the first MASS_SAMPLES are in, and whether they were slow. */
+/** The cells near a host's span, gathered for one pass and let go at its end. */
 const inSpan: Cell[] = [];
+/** The passes timed so far, their total ms, whether the first MASS_SAMPLES are in, and whether they were slow. */
 let samples = 0, spent = 0, judged = false, slowMass = false;
 
 /** Canvas px per CSS px for a host's sheen over a span `w` by `h` CSS px: half, less where that would pass `WET_PX`. */
@@ -317,6 +320,7 @@ function pass(reg: Reg, t: number): void {
   near.length = 0;
   for (const c of reg.cells) if (c.y > clip.y - CELL_REACH && c.y < clip.y + clip.h + CELL_REACH) near.push(c);
   const am = amountsOf(near, t, clip);
+  near.length = 0;
   const pic = am ? shadeMass(am, md, tile, { relief: RELIEF, lace: LACE, tint: reg.tint }) : null;
   if (!pic) { reg.shown = null; return; }
   const { width, height } = pic;
@@ -354,6 +358,7 @@ function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
     const sh = reg.wet!, w = sh.cv.getContext('2d')!, sc = sh.sc;
     w.setTransform(1, 0, 0, 1, 0, 0);
     w.globalCompositeOperation = 'destination-out';
+    /* The bench's fade for a sheen that drips also wet: slower than the old 0.6, so a drip's trail is seen before it dries. */
     w.fillStyle = `rgba(0,0,0,${1 - Math.exp(-dt / 0.9)})`;
     w.fillRect(0, 0, sh.cv.width, sh.cv.height);
     w.globalCompositeOperation = 'source-over';
