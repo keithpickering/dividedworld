@@ -152,6 +152,10 @@
 .dw-present-swatches-name { color: var(--kb-glass-text-2); }
 .dw-present-swatches-grid { display: grid; grid-template-columns: repeat(5, 44px); gap: 8px; }
 .dw-present-swatch { position: relative; box-sizing: border-box; width: 44px; height: 44px; border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent); cursor: pointer; }
+/* Forced colors: the chosen tile is a double border (two lines), which a lit tile (one solid outline) never is. */
+@media (forced-colors: active) {
+  .dw-present-tile[data-kb-chosen] { border-style: double; border-width: var(--kb-glass-line-mark); border-color: Highlight; padding: 6px 2px 4px; }
+}
 .dw-present-swatch:hover { border-color: var(--kb-glass-edge-hi); }
 .dw-present-swatch[data-kb-chosen] { border: var(--kb-glass-line-frame) solid var(--kb-glass-neon); outline: var(--kb-glass-line-frame) solid var(--kb-glass-neon); outline-offset: 1px; }
 .dw-present-swatch:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { OVERLAYS, PAGES, STORIES, open, type Probe } from './glass-screens.ts';
+import { armCard } from './focus.ts';
 import { luminance, parseColor } from './glass-text.ts';
 
 /**
@@ -771,4 +772,74 @@ test.describe('forced colors, the rankings', () => {
       expect(await frame(), 'the lit row has a frame the unlit row does not').not.toBe(restFrame);
     });
   }
+});
+
+/*
+ * Forced colors, states that must not look like lit (the quality review of 7c): lit is a single solid 3px Highlight outline, flush against the control. The states drawn near it, an open Lens's mark, your own reaction and the chosen
+ * Present For You tile, each say what they are with a double line (a double border or a double outline), which lit never uses. A border and an outline are drawn as they compute, forced colors included (it is the text, not
+ * the lines, that Chromium repaints), so each is read from the page; a pixel read of the strip across a control's edge was tried first and is too noisy on these pages' grounds to hold a count of lines.
+ */
+const lines = (el: import('@playwright/test').Locator) => el.evaluate((e) => { const c = getComputedStyle(e); return { outline: `${c.outlineStyle} ${c.outlineWidth}`, border: c.borderTopStyle }; });
+const litLines = async (page: Page, el: import('@playwright/test').Locator) => {
+  await el.scrollIntoViewIfNeeded();
+  const box = (await el.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const now = await lines(el);
+  await page.mouse.move(0, 0);
+  return now;
+};
+test.describe('forced colors, lit apart from expanded, own and chosen', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 1400 } });
+  const still = (page: Page) => page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+
+  test('an open Lens\'s mark and your own reaction are double lines where a lit control is one solid outline', async ({ page }) => {
+    await page.goto('/?fixture=boards&story=boards-01-marks-a-famous-post--lens-first');
+    await still(page);
+    const open = page.locator('.kb-mark[aria-expanded="true"]').first();
+    const other = page.locator('.kb-mark[aria-expanded="false"]').first();
+    await expect(open).toBeVisible();
+    await expect(other).toBeVisible();
+    await page.mouse.move(0, 0);
+    expect(await litLines(page, other), 'a lit mark is a solid 3px outline on a plain border').toEqual({ outline: 'solid 3px', border: 'solid' });
+    expect((await lines(open)).border, 'an open mark has a double border').toBe('double');
+    await page.goto('/?fixture=boards&moment=03-react');
+    await still(page);
+    const own = page.locator('#post-42 button.kb-reaction[data-kb-own]');
+    const free = page.locator('#post-41 button.kb-reaction.kb-glass-lit').first();
+    await page.mouse.move(0, 0);
+    expect((await litLines(page, free)).outline, 'a lit tile is a solid 3px outline').toBe('solid 3px');
+    expect((await lines(own)).outline.split(' ')[0], 'your own reaction has a double outline').toBe('double');
+  });
+
+  test('the chosen Present For You tile has a double border where a lit one has a solid outline', async ({ page }) => {
+    await page.addInitScript(() => {
+      let demo: unknown;
+      Object.defineProperty(globalThis, '__kbDemo', { configurable: true, get: () => demo, set(v: { me: string }) {
+        demo = v;
+        const fake = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbFake;
+        fake.seed.cards(v.me, { 'present-for-you': 1, whoops: 1 });
+        fake.seed.gear(v.me, { 'baseball-cap': 1 });
+        fake.seed.wallet(v.me, 900);
+        for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.closeCue(card);
+      } });
+    });
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(() => { const t = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await page.locator('article').first().waitFor();
+    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+    await armCard(page, /^Present For You\b/);
+    await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+    const dialog = page.getByRole('dialog', { name: 'Present For You' });
+    await dialog.waitFor();
+    await still(page);
+    await dialog.getByRole('radio', { name: 'Whoops!' }).check({ force: true });
+    const chosen = dialog.locator('.dw-present-tile[data-kb-chosen]').first();
+    await page.mouse.move(0, 0);
+    expect((await lines(chosen)).border, 'the chosen tile has a double border').toBe('double');
+    await dialog.getByRole('tab', { name: /^Your wardrobe/u }).click();
+    const gear = dialog.locator('.dw-present-tile').first();
+    expect((await litLines(page, gear)).outline, 'a lit tile is a solid 3px outline').toBe('solid 3px');
+  });
 });

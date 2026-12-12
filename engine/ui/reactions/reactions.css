@@ -422,9 +422,10 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 @media (forced-colors: active) {
+  /* Your reaction is a double ring, which a lit tile (one solid outline against its edge) never is. */
   .kb-reaction[data-kb-own] {
     box-shadow: none;
-    outline: var(--kb-glass-line-frame) solid Highlight;
+    outline: var(--kb-glass-line-side) double Highlight;
     outline-offset: 2px;
   }
 

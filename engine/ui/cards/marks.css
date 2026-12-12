@@ -168,7 +168,10 @@
     background: Highlight;
   }
 
+  /* Open is two lines (a double border), which a lit mark, one solid Highlight outline, never is (e2e/glass-lit-ink.spec.ts). */
   .kb-mark[aria-expanded="true"] {
+    border-style: double;
+    border-width: var(--kb-glass-line-mark);
     border-color: Highlight;
   }
 
@@ -179,6 +182,8 @@
 
   /* Open still lifts a spent mark, as it lifts any mark (spent-marks design, section 2). */
   .kb-mark.kb-meta-tile[data-kb-spent='true'][aria-expanded="true"] {
+    border-style: double;
+    border-width: var(--kb-glass-line-mark);
     border-color: Highlight;
   }
 }
