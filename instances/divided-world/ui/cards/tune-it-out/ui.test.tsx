@@ -35,11 +35,11 @@ describe('its entry', () => {
     expect(sounds.slots.find((s) => s.key === 'tuneItOut.hiss')!.caption).toBe('[static hiss]');
   });
 
-  test('its status, summary, hint and tagline are the words of a Move that tunes a post to static, and fit the Lens\'s and the plate\'s limits', () => {
+  test('its status, summary, cue and tagline are the words of a Move that tunes a post to static, and fit the Lens\'s and the plate\'s limits', () => {
     expect(ui.status).toBe('Tuned to static');
     expect(wordsProblems('status', ui.status as string)).toEqual([]);
     expect(ui.summary).toBe('Tunes a post to static. A reader turns two dials to find it.');
-    expect(ui.hint).toBe('Turn both dials until the static clears and the picture holds.');
+    expect(ui.cue).toEqual({ words: 'Change the channel!', gesture: 'turn' });
     const lines: string[] = [];
     let line = '';
     for (const word of ui.art.tagline!.split(' ')) {

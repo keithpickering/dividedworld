@@ -1,7 +1,7 @@
 -- The Captions preference, saved (docs/plans/2026-12-11-caption-levels-design.md, sections 2.2, 2.6 and 4; plan Task 3).
 --
--- account_preferences gains captions, off, important or all, important until the player chooses. preferences_answer (0482's, whole) names it, and set_preferences (0484's, whole, with its trade toast kinds) takes captions at the
--- end of its list: any other value is refused, a call that leaves it null keeps the saved one. The old signature is dropped and the grants restated. boot (0482's, whole) returns the column with the caller's
+-- account_preferences gains captions, off, important or all, important until the player chooses. preferences_answer (0487's, whole) names it, and set_preferences (0484's, whole, with its trade toast kinds) takes captions at the
+-- end of its list: any other value is refused, a call that leaves it null keeps the saved one. The old signature is dropped and the grants restated. boot (0487's, whole) returns the column with the caller's
 -- own preferences, which no other account can read (the table's row policy is unchanged). Released with the web build that reads it, in one release.
 
 alter table account_preferences
@@ -10,7 +10,7 @@ alter table account_preferences
 create or replace function preferences_answer(kept account_preferences) returns jsonb
 language sql stable set search_path = pg_temp as $$
   select jsonb_build_object('theme', kept.theme, 'postbit', kept.postbit, 'motion', kept.motion,
-    'smoke', kept.smoke, 'contrast', kept.contrast, 'text_size', kept.text_size, 'tilt', kept.tilt, 'effects', kept.effects, 'game_sound', kept.game_sound, 'game_volume', kept.game_volume, 'interface_sound', kept.interface_sound, 'interface_volume', kept.interface_volume, 'mode', kept.mode, 'cards_met', to_jsonb(kept.cards_met),
+    'smoke', kept.smoke, 'contrast', kept.contrast, 'text_size', kept.text_size, 'tilt', kept.tilt, 'effects', kept.effects, 'game_sound', kept.game_sound, 'game_volume', kept.game_volume, 'interface_sound', kept.interface_sound, 'interface_volume', kept.interface_volume, 'mode', kept.mode, 'cues_closed', to_jsonb(kept.cues_closed), 'cues_followed', to_jsonb(kept.cues_followed),
     'alerts_seen_at', kept.alerts_seen_at, 'settlement_seen', kept.settlement_seen, 'toasts', to_jsonb(kept.toasts),
     'welcomed_at', kept.welcomed_at, 'tips', kept.tips, 'tips_seen', to_jsonb(kept.tips_seen),
     'titlebar_from', kept.titlebar_from, 'titlebar_to', kept.titlebar_to, 'captions', kept.captions)
@@ -107,7 +107,8 @@ begin
                      a.interface_sound,
                      a.interface_volume,
                      a.mode,
-                     a.cards_met,
+                     a.cues_closed,
+                     a.cues_followed,
                      a.alerts_seen_at,
                      a.settlement_seen,
                      a.toasts,

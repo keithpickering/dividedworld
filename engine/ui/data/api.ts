@@ -1501,10 +1501,15 @@ export interface Preferences {
   /** Which sounds' captions show: none, only the important ones (the sounds the screen does not already show), or all; "important" until chosen. */
   readonly captions: CaptionLevel;
   /**
-   * The card kinds (their keys) this account has met: a kind's first mark on a page shows its callout until the kind is in this
-   * set. Changed only by `meetCard` and `restoreTips`, never by `setPreferences`; at most 64, read by its own account alone.
+   * The cards whose cue this account closed with its close mark (`closeCue`): a closed cue is not shown again. Changed only by
+   * `closeCue` and `restoreTips`, never by `setPreferences`; at most 64, read by its own account alone.
    */
-  readonly cardsMet: readonly string[];
+  readonly cuesClosed: readonly string[];
+  /**
+   * The cards whose cue this account followed (`followCue`): a followed cue has done its work and is not shown again. Changed only
+   * by `followCue` and `restoreTips`, never by `setPreferences`; at most 64, read by its own account alone.
+   */
+  readonly cuesFollowed: readonly string[];
   /**
    * When the account last opened Alerts (an ISO time), or null if it never has: what arrived after it is new, on every device. Changed
    * only by `seeAlerts`, only forward; read by its own account alone.
@@ -1530,10 +1535,10 @@ export interface Preferences {
 }
 
 /**
- * What `setPreferences` takes: the choices a player makes in Settings, not the set of cards met (`meetCard`, `restoreTips`), the two marks, or the welcome and tips (their own calls).
+ * What `setPreferences` takes: the choices a player makes in Settings, not the two cue lists (`closeCue`, `followCue`, `restoreTips`), the two marks, or the welcome and tips (their own calls).
  * A `toasts` of null puts the choice back to the instance's defaults; a key left out leaves the choice as it is.
  */
-export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen' | 'titlebarFrom' | 'titlebarTo'>> & {
+export type PreferencesPatch = Partial<Omit<Preferences, 'cuesClosed' | 'cuesFollowed' | 'alertsSeenAt' | 'settlementSeen' | 'welcomedAt' | 'tips' | 'tipsSeen' | 'titlebarFrom' | 'titlebarTo'>> & {
   /** A title bar color, `#rrggbb`. Never null here: a color goes back to its default only with `titlebarDefault`, which the server takes as a pair. */
   readonly titlebarFrom?: string;
   readonly titlebarTo?: string;
@@ -1542,7 +1547,7 @@ export type PreferencesPatch = Partial<Omit<Preferences, 'cardsMet' | 'alertsSee
 };
 
 /** What an account's preferences are before it has set any (account_preferences' defaults). */
-export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' };
+export const DEFAULT_PREFERENCES: Preferences = { theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' };
 
 export interface MyInvite {
   readonly id: number;
@@ -3381,10 +3386,15 @@ export interface KayfaApi {
   preferences(): Promise<Preferences>;
   setPreferences(p: PreferencesPatch): Promise<Answer<Preferences>>;
   /**
-   * Records that the account has met the card kind `card` (its key): added once, however often it is called, and answered with
-   * the preferences, the same for any key the server accepts. Refused for a key that is not a card's key or a 65th kind.
+   * Records that the account closed the cue of the card `card` (its key): added once, however often it is called, and answered
+   * with the preferences. Refused for a key that is not a card's key or a 65th closed cue.
    */
-  meetCard(card: string): Promise<Answer<Preferences>>;
+  closeCue(card: string): Promise<Answer<Preferences>>;
+  /**
+   * Records that the account followed the cue of the card `card` (its key): added once, however often it is called, and answered
+   * with the preferences. Refused for a key that is not a card's key or a 65th followed cue.
+   */
+  followCue(card: string): Promise<Answer<Preferences>>;
   /** Marks the welcome seen, once: a second call leaves the first time. Answers the preferences. */
   seeWelcome(): Promise<Answer<Preferences>>;
   /** Records that the account has seen the tip `key`, once however often it is called. Refused for a key that is not a tip's key or a 65th. */

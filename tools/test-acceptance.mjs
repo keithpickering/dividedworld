@@ -46,6 +46,7 @@ function mk(o = {}) {
   const planRel = `docs/plans/${planDate}-demo-plan.md`;
   const pack = `docs/plans/${planDate}-demo-acceptance`;
   put(root, 'web/test-setup.ts', 'export const setup = 1;\n');
+  put(root, 'engine/ui/test-world.tsx', 'export const testInstance = 1;\n');
   put(root, 'src/level.ts', 'export const level = 1;\n');
   put(root, 'node_modules/vitest/package.json', '{}');
   put(root, 'node_modules/@scope/pkg/package.json', '{}');
@@ -174,6 +175,7 @@ try {
   check('a sibling directory is not matched by a boundary directory', redNaming(mk({ boundary: ['src/dir'], testText: "import { d } from './dir2/index.ts';\n" }), 'dir2'));
   check('importing a package is green', green(mk({ testText: "import fs from 'node:fs';\nimport { it } from 'vitest';\nimport ts from '@scope/pkg';\n" })));
   check('importing web/test-setup.ts is green', green(mk({ testText: "import { setup } from '../web/test-setup.ts';\n" })));
+  check("importing the engine's test world is green", green(mk({ testText: "import { testInstance } from '../engine/ui/test-world.tsx';\n" })));
   check('a SQL acceptance test is not read for imports', green(mk({ extra: { 'supabase/tests/0001-x.acceptance.sql': "select 'import ./helper.ts';\n" } })));
   check('a stub is not read for imports', green(mk()));
 }

@@ -60,7 +60,7 @@ function Open({ scene }: { readonly scene: Scene }) {
 function Scene({ scene }: { readonly scene: Scene }) {
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
   const { api, instance } = useKayfa();
-  useEffect(() => { for (const c of instance.cards) void api.meetCard(c.key); }, [api, instance]);
+  useEffect(() => { for (const c of instance.cards) void api.closeCue(c.key); }, [api, instance]);
   return (
     <Frame>
       <Open scene={scene} />

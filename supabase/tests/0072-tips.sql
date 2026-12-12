@@ -37,8 +37,8 @@ begin
   perform see_tip('tour-orbs');
   perform see_tip('tour-hand');
   if said -> 'tips_seen' is distinct from '["grid", "tour-plate"]'::jsonb then raise exception 'a second tip is kept beside the first: %', said; end if;
-  -- set_preferences and meet_card leave the tips alone and still answer them.
-  perform meet_card('whoops');
+  -- set_preferences and close_cue leave the tips alone and still answer them.
+  perform close_cue('whoops');
   said := set_preferences(smoke => 'low');
   if said ->> 'tips' is distinct from 'on' or said -> 'tips_seen' is distinct from '["grid", "tour-plate", "tour-orbs", "tour-hand"]'::jsonb
      or said -> 'welcomed_at' is null or said -> 'welcomed_at' = 'null'::jsonb then
@@ -54,12 +54,12 @@ begin
   said := replay_tour();
   if said ->> 'tips' is distinct from 'on' or said -> 'tips_seen' is distinct from '["grid"]'::jsonb then raise exception 'replaying the tour forgets its keys alone: %', said; end if;
   if replay_tour() is distinct from said then raise exception 'replaying twice answers the same'; end if;
-  if (select cards_met from account_preferences) is distinct from array['whoops'] then raise exception 'replaying the tour touched the cards met'; end if;
+  if (select cues_closed from account_preferences) is distinct from array['whoops'] then raise exception 'replaying the tour touched the closed cues'; end if;
 
   -- restore_tips turns tips on and forgets the tips seen and the cards met; the welcome stays seen.
   perform skip_tips();
   said := restore_tips();
-  if said ->> 'tips' is distinct from 'on' or said -> 'tips_seen' is distinct from '[]'::jsonb or said -> 'cards_met' is distinct from '[]'::jsonb then
+  if said ->> 'tips' is distinct from 'on' or said -> 'tips_seen' is distinct from '[]'::jsonb or said -> 'cues_closed' is distinct from '[]'::jsonb or said -> 'cues_followed' is distinct from '[]'::jsonb then
     raise exception 'restoring puts all three back: %', said;
   end if;
   if (select welcomed_at from account_preferences) is distinct from first_at then raise exception 'restoring touched the welcome mark'; end if;

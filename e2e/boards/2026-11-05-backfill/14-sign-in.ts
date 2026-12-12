@@ -14,7 +14,7 @@
  * Send a code stands 74px lower under it, on the desktop (15-register.ts) and on the phone (the Register screen of board 18, below).
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 
 /** Under the title, the page head's 36px where the board draws 66. */
 const UP = { y: -40 } as const;
@@ -29,7 +29,7 @@ const manifest: BoardManifest = {
   build: { story: 'boards-00-sign-in--sign-in' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     { id: 'title', role: 'heading', name: 'Sign in' },
     { id: 'form', role: 'form', name: 'Sign in', type: false, box: 'across' },
     { id: 'lead', role: 'text', name: 'No password. We email you a code and a link; either one signs you in.', buildShift: UP },

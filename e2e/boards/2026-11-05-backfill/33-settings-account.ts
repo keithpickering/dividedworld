@@ -27,7 +27,7 @@
  * measured from its own corner; the third is the HUD past its cap, another.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
 const BUTTON = { height: -6 } as const;
@@ -38,7 +38,7 @@ const manifest: BoardManifest = {
   build: { story: 'boards-00-settings-account--account' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     { id: 'title', role: 'heading', name: 'SETTINGS', nth: 0 },
 
     /* The rail: the sections, then Reach a person under them, ruled off. */

@@ -239,7 +239,7 @@ function Famous({ open }: { readonly open: Open }) {
     let live = true;
     void storyWork((async () => {
       const fake = api as Fake;
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       const me = (await api.myCharacters()).map((c) => c.id);
       const made = await seedFamous(fake, me, instance.cards, ui.cards);
       if (!live) return;

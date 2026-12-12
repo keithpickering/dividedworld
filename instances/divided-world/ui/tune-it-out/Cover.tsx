@@ -27,7 +27,7 @@ import { cueAt, parseSrt, type Cue } from './srt.ts';
 import { Dial } from './Dial.tsx';
 import { NOISE, noiseFrames } from './noise.ts';
 import { coverCrop } from './picture.ts';
-import { setSetWords } from './status.ts';
+import { dialTurned, setSetWords } from './status.ts';
 import { catchRoll, deal, fresh, nudge, placeChannels, rollText, settingsOf, signal, slip, snowText, stateWords, type Config, type Plane } from './tuning.ts';
 import './tune-it-out.css';
 
@@ -465,7 +465,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
 
   if (through || phase === 'open') return null;
 
-  const turn = (axis: 'x' | 'y') => (by: number): void => setKept((k) => ({ ...k, dials: { ...k.dials, [axis]: nudge(k.dials[axis], by) } }));
+  const turn = (axis: 'x' | 'y') => (by: number): void => { if (!forgets) dialTurned(play.id); setKept((k) => ({ ...k, dials: { ...k.dials, [axis]: nudge(k.dials[axis], by) } })); };
   const lit = !tuning || sig.locked;
   const hold = surge ? 1 : sig.roll;
   /* The post's picture and the channel's strip lean by the same hold under reduced motion, from this one value. */

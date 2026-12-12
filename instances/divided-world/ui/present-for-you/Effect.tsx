@@ -107,7 +107,7 @@ function Reveal({ inside, lift }: { readonly inside: Inside; readonly lift: bool
   return <span className="dw-present-reveal-slot" aria-hidden="true"><span className={`dw-present-reveal${lift ? ' is-lifting' : ''}`}>{picture}</span></span>;
 }
 
-export function PresentEffect({ post, plays, reader, moment, still, show, met, nameOf, place, children }: EffectProps) {
+export function PresentEffect({ post, plays, reader, moment, still, show, nameOf, place, children }: EffectProps) {
   const { api, instance } = useKayfa();
   /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
   const thread = useContext(ThreadCtx);
@@ -300,7 +300,6 @@ export function PresentEffect({ post, plays, reader, moment, still, show, met, n
     show(view);
     return () => show(null);
   }, [shown, first?.id, acts, author, show]); // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (shown && moment === null && !still) met(); }, [shown]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shown && outcomes.length === 0) return <>{children}</>;
   return (

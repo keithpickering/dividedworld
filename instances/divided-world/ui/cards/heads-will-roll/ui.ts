@@ -23,6 +23,6 @@ export const ui: CardUi = {
   art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Knock the reactions loose.' },
   summary: "Knocks a post's reactions loose. A reader catches one to react.",
   status: 'Reactions loose',
-  hint: "This post's reactions have come loose. Catch one to react.",
+  cue: { words: 'Catch an emoji!', gesture: 'catch' },
   describe: describeWords,
 };

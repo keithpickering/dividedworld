@@ -16,7 +16,6 @@ export const ui: CardUi = {
   art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinGlamCanvas, mark: feelinGlamMark, credit: feelinGlamArt.credit, tagline: 'Give a whole thread a rainbow.' },
   summary: `Cast on a thread. Every post there gets one more level of Feelin' Fab's rainbow for ${spanWords(feelinGlam.lasts!)}, and posts written in that time keep it.`,
   status: (plays) => (plays.length > 0 ? 'One more rainbow level here' : 'Kept by posts from its week'),
-  hint: "A Feelin' Glam: every post in this thread glows one level more.",
   describe: () =>
     `A Sweet card, ${feelinGlam.rarity}, cast on a thread from its title. For ${spanWords(feelinGlam.lasts!)}, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three. It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time. ${setMoveWords("the quoting post's thread")} It costs nothing more to play.`,
 };

@@ -4,7 +4,7 @@
  * This is the one place a Supabase client lives ("Portable by construction"), and it reads only
  * what tools/check-web-reads.mjs allows: public projections and the signed-in player's own rows.
  * Every write goes through the `act` function (it validates and sends the broadcasts) except the
- * fourteen rpcs that have no `act` equivalent (mark_read, set_preferences, meet_card, see_alerts, see_settlement, see_welcome, see_tip, resume_tips,
+ * fifteen rpcs that have no `act` equivalent (mark_read, set_preferences, close_cue, follow_cue, see_alerts, see_settlement, see_welcome, see_tip, resume_tips,
  * skip_tips, restore_tips, replay_tour, set_profile, release_effect, post_update, which is an admin's alone) and the
  * avatar, which is a multipart form to the `avatar` function. Sign-in goes through the `account`
  * function only; Auth's own code endpoints are never called, and the session the `account` function
@@ -132,7 +132,8 @@ function toPreferences(r: Row): Preferences {
     effects: r['effects'] === 'bright' ? 'bright' : d.effects,
     gameSound: r['game_sound'] === 'on' ? 'on' : d.gameSound, gameVolume: num(r['game_volume'], d.gameVolume),
     interfaceSound: r['interface_sound'] === 'on' ? 'on' : d.interfaceSound, interfaceVolume: num(r['interface_volume'], d.interfaceVolume),
-    cardsMet: Array.isArray(r['cards_met']) ? r['cards_met'].filter((k): k is string => typeof k === 'string') : d.cardsMet,
+    cuesClosed: Array.isArray(r['cues_closed']) ? r['cues_closed'].filter((k): k is string => typeof k === 'string') : d.cuesClosed,
+    cuesFollowed: Array.isArray(r['cues_followed']) ? r['cues_followed'].filter((k): k is string => typeof k === 'string') : d.cuesFollowed,
     alertsSeenAt: str(r['alerts_seen_at']), settlementSeen: str(r['settlement_seen']),
     /* A kind this build does not know (a newer server's) is no kind here; a choice never made stays null, which is not an empty one. */
     toasts: Array.isArray(r['toasts']) ? r['toasts'].filter((k): k is AlertKind => (ALERT_KINDS as readonly unknown[]).includes(k)) : null,
@@ -2507,7 +2508,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return a.ok ? { ok: true, value: a.value['hidden'] === true } : a;
     },
     async preferences(): Promise<Preferences> {
-      const r = (await list(() => client.from('account_preferences').select('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen,titlebar_from,titlebar_to,captions').limit(1)))[0];
+      const r = (await list(() => client.from('account_preferences').select('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cues_closed,cues_followed,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen,titlebar_from,titlebar_to,captions').limit(1)))[0];
       return r ? toPreferences(r) : DEFAULT_PREFERENCES;
     },
     async setPreferences(p) {
@@ -2521,8 +2522,12 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       }));
       return a.ok ? { ok: true, value: toPreferences(a.value) } : a;
     },
-    async meetCard(card) {
-      const a = await rpcWrite(() => client.rpc('meet_card', { card }));
+    async closeCue(card) {
+      const a = await rpcWrite(() => client.rpc('close_cue', { card }));
+      return a.ok ? { ok: true, value: toPreferences(a.value) } : a;
+    },
+    async followCue(card) {
+      const a = await rpcWrite(() => client.rpc('follow_cue', { card }));
       return a.ok ? { ok: true, value: toPreferences(a.value) } : a;
     },
     async seeWelcome() {

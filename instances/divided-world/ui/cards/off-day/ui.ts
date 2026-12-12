@@ -21,7 +21,6 @@ export const ui: CardUi = {
     const as = classWords(named?.config) ?? 'another class';
     return open !== undefined ? `Scoring as ${as} now` : `Scores as ${as} next window`;
   },
-  hint: 'An Off Day makes a character score as another class for one settlement window.',
   ConfigForm: OffDayConfigForm,
   describe: (_settings: Settings) =>
     `A Salty card, ${offDay.rarity}, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change and no Turn is used. You are never told whether it made a difference; the character's player is told exactly what happened. A character takes one Off Day for each window. ${setMoveWords("the quoting post's character")} It costs nothing more to play.`,

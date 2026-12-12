@@ -32,7 +32,7 @@
  *    drawn before that rule, does not: `buildName` holds the build's sentence.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 
 /** A part held by its place from the form's top-left corner and its type. */
 const at = (id: string, role: string, name: string, more: Partial<Landmark> = {}): Landmark => ({ id, role, name, within: 'form', origin: 'form', box: 'position', ...more });
@@ -47,7 +47,7 @@ const manifest: BoardManifest = {
   ],
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     { id: 'title', role: 'heading', name: 'New character', box: 'position' },
     { id: 'lead', role: 'text', name: 'This page is out of character and only you can see it. Nobody else can tell who plays a character.', buildName: 'This page is out of character, and no other player can see it. No other player can tell who plays a character.', box: 'none', type: false },
     { id: 'form', role: 'form', name: 'New character', type: false, box: 'across' },

@@ -29,7 +29,7 @@ let n = 0;
 const play = (extra: Partial<CardPlay> = {}): CardPlay => ({ id: `tm${++n}`, card: 'time-machine', layer: 1, caster: 'c2', message: '', config: { to: 'v1' }, playedAt: '2026-11-20T12:00:00Z', post: 'p1', rewindAt: POINT, ...extra });
 const props = (plays: CardPlay[], extra: Partial<EffectProps> = {}): EffectProps => ({
   post, plays, states: {}, released: new Set(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-  show: () => {}, obscure: () => {}, settling: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: () => {}, obscure: () => {}, settling: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p data-kb-words>Old words.</p>, ...extra,
 } as EffectProps);
 /** The date as the reader's own time zone writes it, worked out here from the local getters and not the effect's formatter. */
@@ -260,7 +260,6 @@ describe('the card\'s screen entry', () => {
     expect(ui.art.tagline).toBe('Go back to better days.');
     expect(ui.summary).toBe('Played on a post. For 3 days it shows as it was at an earlier point you pick, and no card up to rare can be played on it.');
     expect(ui.status).toBe('Showing an earlier version');
-    expect(ui.hint).toBe('This post is showing an earlier version. Its History has the rest.');
     expect(ui.Effect).toBeDefined();
   });
 

@@ -21,7 +21,7 @@ import { buildWorld, renderIn, testGlass, testInstance } from '../test-world.tsx
 import { createClaims } from './claims.ts';
 import { useCovers } from './obscure.ts';
 import { MomentEffects, nestOrder, PostEffects, VersionEffects } from './Effects.tsx';
-import { CalloutProvider } from './Callout.tsx';
+import { CueProvider } from './Cue.tsx';
 import { LensProvider, useLensStore } from './Lens.tsx';
 import { CoveredCtx, RowCoverCtx, type RowCover } from '../thread/cover.tsx';
 import { RowFoldCtx } from '../thread/fold.tsx';
@@ -245,7 +245,7 @@ describe('an effect is given redrawn while a redrawer holds the post (EffectProp
     for (const k of Object.keys(seen)) delete seen[k];
     const kayfa = kayfaOf(cards);
     const moment: PlayMoment = { version: words, layers: [{ act: play('typist', 1), state: null }, { act: play('two', 2), state: null }], above: [], recorded: true, at: play('two', 2).createdAt };
-    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(seen['two']).toBe(true);
     expect(seen['typist']).toBeUndefined();
   });
@@ -884,7 +884,7 @@ describe('an effect is given the post\'s counts (EffectProps.tally)', () => {
     reset();
     const kayfa = kayfaOf([ui('one', { Effect: Spy, readsTally: true })]);
     const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
-    render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CalloutProvider></KayfaProvider>);
+    render(<KayfaProvider value={kayfa}><CueProvider memory={null}><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></CueProvider></KayfaProvider>);
     expect(seen.renders).toBeGreaterThan(0);
     expect(seen.tally).toBeNull();
     reset();
@@ -1024,7 +1024,7 @@ describe('settling marks the content area', () => {
     reset();
     const kayfa = kayfaOf([busyCard('one')]);
     const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
-    const view = render(<KayfaProvider value={kayfa}><CalloutProvider met={[]}><div data-kb-content-area><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></div></CalloutProvider></KayfaProvider>);
+    const view = render(<KayfaProvider value={kayfa}><CueProvider memory={null}><div data-kb-content-area><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></div></CueProvider></KayfaProvider>);
     expect(area(view.container)).not.toHaveAttribute('data-kb-settling');
     act(() => said['one']!(true));
     expect(area(view.container)).toHaveAttribute('data-kb-settling');

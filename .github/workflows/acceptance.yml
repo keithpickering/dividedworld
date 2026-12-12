@@ -1,6 +1,10 @@
 # A plan's acceptance tests on a pull request once it is ready, and by hand: the pack a PR plans is proved red on its
 # base, the pack a PR lays is proved red on the merge base, and a laid test that is deleted without an amendment fails
 # the job (docs/plans/2026-12-09-acceptance-tests-design.md, section 5; tools/acceptance.mjs, tools/check-acceptance-red.mjs).
+# The two proofs differ in the text they lay. A planned pack is proved exactly as written. A laid pack is proved with
+# --amended: each test as its newest amendment, the text check-acceptance holds it to, and a test whose newest amendment is
+# empty left out. A [holds] case that main broke after the pack was written can only be answered by an amendment, and an
+# amended case without [holds] must still be red on the merge base.
 # It cannot live in build:ci, which has no browser and no database (tools/build.mjs's OUTSIDE_THE_BUILD).
 #
 # There is NO paths-ignore, on purpose. A pack lives under docs/plans/, which build.yml ignores, so an ignore here would
@@ -105,7 +109,7 @@ jobs:
           mapfile -t PACKS < "$RUNNER_TEMP/laid.txt"
           if [ "${#PACKS[@]}" -eq 0 ]; then echo "no laid packs"; exit 0; fi
           base=$(git merge-base FETCH_HEAD HEAD)
-          node tools/check-acceptance-red.mjs --base "$base" "${PACKS[@]}"
+          node tools/check-acceptance-red.mjs --base "$base" --amended "${PACKS[@]}"
         env:
           DATABASE_URL: postgres://postgres:pg@localhost:5432/postgres
           CI: '1'

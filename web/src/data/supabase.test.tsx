@@ -811,7 +811,7 @@ describe('reads and their rows', () => {
       return rows([{ theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, tilt: 'on', effects: 'bright' }]);
     });
     expect(((await h.api.preferences())).tilt).toBe('on');
-    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toContain('text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met');
+    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toContain('text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cues_closed,cues_followed');
     expect(await h.api.setPreferences({ tilt: 'on' })).toMatchObject({ ok: true, value: { tilt: 'on' } });
     expect(h.to('rpc/set_preferences')[0]?.body).toMatchObject({ tilt: 'on' });
     expect(((await h.api.preferences())).effects).toBe('bright');
@@ -827,23 +827,23 @@ describe('reads and their rows', () => {
 
   it('answers preferences with the defaults when no row exists', async () => {
     const h = harness(() => rows([]));
-    expect(await h.api.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' });
+    expect(await h.api.preferences()).toEqual({ theme: 'default', mode: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', textSize: 100, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' });
   });
 
   it('reads the glass\'s three preferences from their columns and sends them to set_preferences by its parameter names', async () => {
     const h = harness((r) => {
-      if (r.url.pathname.endsWith('/rpc/set_preferences')) return json({ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', text_size: 200, cards_met: ['whoops'] });
+      if (r.url.pathname.endsWith('/rpc/set_preferences')) return json({ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', text_size: 200, cues_closed: ['whoops'] });
       return rows([{ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', text_size: 150 }]);
     });
-    expect(await h.api.preferences()).toEqual({ theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' });
-    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toBe('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cards_met,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen,titlebar_from,titlebar_to,captions');
-    expect(await h.api.setPreferences({ smoke: 'off', contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: ['whoops'], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
+    expect(await h.api.preferences()).toEqual({ theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: [], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' });
+    expect(h.to('account_preferences')[0]?.url.searchParams.get('select')).toBe('theme,mode,postbit,motion,smoke,contrast,text_size,tilt,effects,game_sound,game_volume,interface_sound,interface_volume,cues_closed,cues_followed,alerts_seen_at,settlement_seen,toasts,welcomed_at,tips,tips_seen,titlebar_from,titlebar_to,captions');
+    expect(await h.api.setPreferences({ smoke: 'off', contrast: 'high', textSize: 200 })).toEqual({ ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'off', contrast: 'high', textSize: 200, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: ['whoops'], cuesFollowed: [], alertsSeenAt: null, settlementSeen: null, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } });
     expect(h.to('rpc/set_preferences')[0]?.body).toEqual({ theme: null, mode: null, postbit: null, motion: null, smoke: 'off', contrast: 'high', text_size: 200, tilt: null, effects: null, game_sound: null, game_volume: null, interface_sound: null, interface_volume: null, toasts: null, toasts_default: false, titlebar_from: null, titlebar_to: null, titlebar_default: false, captions: null });
   });
 
   it('reads the kinds that toast (null where never chosen, an empty list where chosen so), drops a kind it does not know, and sends a choice or a reset by set_preferences\' parameter names', async () => {
     const h = harness((r) => {
-      if (r.url.pathname.endsWith('/rpc/set_preferences')) return json({ theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, cards_met: [], toasts: ['quote', 'someday'] });
+      if (r.url.pathname.endsWith('/rpc/set_preferences')) return json({ theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, cues_closed: [], toasts: ['quote', 'someday'] });
       return rows([{ theme: 'system', toasts: [] }]);
     });
     expect((await h.api.preferences()).toasts).toEqual([]);
@@ -926,16 +926,16 @@ describe('reads and their rows', () => {
     await expect(h.api.settlementMoved('7')).rejects.toThrow();
   });
 
-  it('maps the marks an answer carries (set_preferences, meet_card) into the preferences', async () => {
+  it('maps the marks an answer carries (set_preferences, close_cue) into the preferences', async () => {
     const marks = { alerts_seen_at: '2026-10-29T08:17:00+00:00', settlement_seen: '2026-10-30T08:17:00+00:00' };
-    const h = harness((r) => json({ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', text_size: 150, cards_met: ['whoops'], ...marks }));
-    const want = { ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cardsMet: ['whoops'], alertsSeenAt: marks.alerts_seen_at, settlementSeen: marks.settlement_seen, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } };
+    const h = harness((r) => json({ theme: 'dark', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', text_size: 150, cues_closed: ['whoops'], ...marks }));
+    const want = { ok: true, value: { theme: 'dark', mode: 'system', postbit: 'side', motion: 'system', smoke: 'low', contrast: 'high', textSize: 150, tilt: 'off', effects: 'standard', gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, cuesClosed: ['whoops'], cuesFollowed: [], alertsSeenAt: marks.alerts_seen_at, settlementSeen: marks.settlement_seen, toasts: null, welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null, captions: 'important' } };
     expect(await h.api.setPreferences({ smoke: 'low' })).toEqual(want);
-    expect(await h.api.meetCard('whoops')).toEqual(want);
+    expect(await h.api.closeCue('whoops')).toEqual(want);
   });
 
   it('reads the tips from their columns and calls the six tip functions by their names', async () => {
-    const mine = { theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, cards_met: [] };
+    const mine = { theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100, cues_closed: [] };
     const answer = { ...mine, welcomed_at: '2026-11-02T10:00:00+00:00', tips: 'off', tips_seen: ['grid'] };
     const h = harness((r) => (r.url.pathname.includes('/rpc/') ? json(answer) : rows([answer])));
     const want = { welcomedAt: '2026-11-02T10:00:00+00:00', tips: 'off', tipsSeen: ['grid'] };
@@ -953,20 +953,37 @@ describe('reads and their rows', () => {
     expect(await old.api.preferences()).toMatchObject({ welcomedAt: null, tips: 'on', tipsSeen: [], titlebarFrom: null, titlebarTo: null });
   });
 
-  it('reads the cards met from their column and calls meet_card by its parameter name', async () => {
+  it('reads the two cue lists from their columns and calls close_cue and follow_cue by their parameter name', async () => {
     const mine = { theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100 };
     const h = harness((r) => {
-      if (r.url.pathname.endsWith('/rpc/meet_card')) return json({ ...mine, cards_met: ['whoops', 'stick-around'] });
-      return rows([{ ...mine, cards_met: ['whoops'] }]);
+      if (r.url.pathname.endsWith('/rpc/close_cue')) return json({ ...mine, cues_closed: ['whoops', 'stick-around'], cues_followed: ['autocorrect'] });
+      if (r.url.pathname.endsWith('/rpc/follow_cue')) return json({ ...mine, cues_closed: ['whoops'], cues_followed: ['autocorrect', 'graffiti'] });
+      return rows([{ ...mine, cues_closed: ['whoops'], cues_followed: ['autocorrect'] }]);
     });
-    expect((await h.api.preferences()).cardsMet).toEqual(['whoops']);
-    expect(await h.api.meetCard('stick-around')).toMatchObject({ ok: true, value: { cardsMet: ['whoops', 'stick-around'] } });
-    expect(h.to('rpc/meet_card')[0]?.body).toEqual({ card: 'stick-around' });
+    expect(await h.api.preferences()).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: ['autocorrect'] });
+    expect('cardsMet' in await h.api.preferences()).toBe(false);
+    expect(await h.api.closeCue('stick-around')).toMatchObject({ ok: true, value: { cuesClosed: ['whoops', 'stick-around'], cuesFollowed: ['autocorrect'] } });
+    expect(h.to('rpc/close_cue')[0]?.body).toEqual({ card: 'stick-around' });
+    expect(await h.api.followCue('graffiti')).toMatchObject({ ok: true, value: { cuesClosed: ['whoops'], cuesFollowed: ['autocorrect', 'graffiti'] } });
+    expect(h.to('rpc/follow_cue')[0]?.body).toEqual({ card: 'graffiti' });
+    expect('meetCard' in h.api).toBe(false);
   });
 
-  it('returns a meet_card refusal as the server\'s own words', async () => {
-    const h = harness(() => json({ code: '22023', message: 'at most 64 cards are kept as met', hint: 'kayfabb.refusal' }, 400));
-    expect(await h.api.meetCard('one-too-many')).toEqual({ ok: false, error: 'at most 64 cards are kept as met' });
+  it('reads only the string keys of a cue list, and a missing or malformed list as empty', async () => {
+    const mine = { theme: 'system', postbit: 'side', motion: 'system', smoke: 'full', contrast: 'standard', text_size: 100 };
+    const odd = harness(() => rows([{ ...mine, cues_closed: ['whoops', 7, null], cues_followed: 'x' }]));
+    expect(await odd.api.preferences()).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: [] });
+    const half = harness(() => rows([{ ...mine, cues_closed: ['whoops'] }]));
+    expect(await half.api.preferences()).toMatchObject({ cuesClosed: ['whoops'], cuesFollowed: [] });
+    const other = harness(() => rows([{ ...mine, cues_followed: ['autocorrect'] }]));
+    expect(await other.api.preferences()).toMatchObject({ cuesClosed: [], cuesFollowed: ['autocorrect'] });
+  });
+
+  it('returns a close_cue and a follow_cue refusal as the server\'s own words', async () => {
+    const h = harness(() => json({ code: '22023', message: 'at most 64 cues are kept as closed', hint: 'kayfabb.refusal' }, 400));
+    expect(await h.api.closeCue('one-too-many')).toEqual({ ok: false, error: 'at most 64 cues are kept as closed' });
+    const g = harness(() => json({ code: '22023', message: 'at most 64 cues are kept as followed', hint: 'kayfabb.refusal' }, 400));
+    expect(await g.api.followCue('one-too-many')).toEqual({ ok: false, error: 'at most 64 cues are kept as followed' });
   });
 
   it('keys tallies, view counts and reading by id', async () => {

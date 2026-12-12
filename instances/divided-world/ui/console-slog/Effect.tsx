@@ -246,7 +246,7 @@ function lessMotion(): boolean {
   return typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }
 
-export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, reader, moment, show, met, release, children }: EffectProps) {
+export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, reader, moment, show, followed, release, children }: EffectProps) {
   const { settings } = useKayfa();
   const slog: SlogSettings = {
     rhythmMs: settings.cardSettings['consoleSlog.rhythmMs'] ?? DEFAULTS.rhythmMs,
@@ -299,6 +299,10 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   /* The last unit out releases the reader; one that did not land is tried again on the next press (`press`). */
   useEffect(() => { if (done) letGo(); }, [done, letGo]);
 
+  /* The first character typed is the reader following the cue: a press that types something, never mounting, never a moment's. Said once. */
+  const followedOnce = useRef(false);
+  const followedNow = useRef(followed);
+  followedNow.current = followed;
   const press = useCallback((): void => {
     const now = Date.now();
     streak.current = nextStreak(streak.current, last.current === null ? Infinity : now - last.current, slog);
@@ -307,10 +311,11 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     if (was >= total) { letGo(); return; }
     const next = advance(units, was, pressWorth(streak.current, slog));
     outRef.current = next;
+    if (live && next > was && !followedOnce.current) { followedOnce.current = true; followedNow.current(); }
     /* Only a press tells the runs: a place that is loaded, or kept past a run, tells no one. */
     tell(laid, counts, was, next, slog.near);
     setPlace(placeOf(counts, next));
-  }, [total, units, laid, counts, slog.rhythmMs, slog.perStep, slog.mostPerPress, slog.drain, slog.near, letGo]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [total, units, laid, counts, slog.rhythmMs, slog.perStep, slog.mostPerPress, slog.drain, slog.near, letGo, live]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* The Lens: how far the reader has got, and the one way out. Counted in what is typed, so a form's characters count and a ghost does not. */
   const typedOut = counts.typed[shown] ?? 0;
@@ -321,8 +326,6 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     show(view);
   }, [show, typedOut, typedTotal, total, done, free]);
   useEffect(() => () => show(null), [show]);
-  const met1 = useRef(false);
-  useEffect(() => { if (moment !== null || met1.current || free) return; met1.current = true; met(); }, [met, moment, free]);
 
   /* The two layers, over the content area (or the host where there is none): the ground under the words, the scanlines over them. */
   const host = useRef<HTMLDivElement>(null);

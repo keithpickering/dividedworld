@@ -11,7 +11,7 @@
  * Send a code stands 74px lower under it (`SEND`).
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 
 const UP = { y: -40 } as const;
 const BUTTON = { y: -40, height: -6 } as const;
@@ -25,7 +25,7 @@ const manifest: BoardManifest = {
   build: { story: 'boards-00-sign-in--register' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     { id: 'title', role: 'heading', name: 'Register' },
     { id: 'form', role: 'form', name: 'Register', type: false, box: 'across' },
     { id: 'lead', role: 'text', name: 'No password. We email you a code and a link; either one makes your account.', buildShift: UP },

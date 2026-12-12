@@ -44,7 +44,7 @@ export function TimeMachineEffect(props: EffectProps) {
   return latest ? <Taped key={latest.id} {...props} id={latest.id} at={latest.rewindAt}>{props.children}</Taped> : <>{props.children}</>;
 }
 
-function Taped({ id, at, met, moment, still, children }: EffectProps & { id: string; at: string | undefined }) {
+function Taped({ id, at, moment, still, children }: EffectProps & { id: string; at: string | undefined }) {
   const host = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const reduced = useMotionReduced();
@@ -58,14 +58,6 @@ function Taped({ id, at, met, moment, still, children }: EffectProps & { id: str
     const t = setTimeout(() => setFresh(false), STREAK_MS);
     return () => clearTimeout(t);
   }, [fresh, id]);
-
-  /* The reader has met the card when it is first drawn (a moment meets nothing). */
-  const met1 = useRef(false);
-  useEffect(() => {
-    if (moment !== null || met1.current) return;
-    met1.current = true;
-    met();
-  }, [met, moment]);
 
   /* The layer is the content area's box, placed again whenever the area's size changes. */
   useLayoutEffect(() => {

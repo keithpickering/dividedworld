@@ -9,7 +9,7 @@
  * row's rule and words stand 6px higher still. The board's section ("Ways to reach the admins") is not a named region in the build.
  */
 import type { BoardManifest } from '../../board-match.ts';
-import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 
 const UP = { y: -40 } as const;
 const BUTTON = { y: -40, height: -6 } as const;
@@ -21,7 +21,7 @@ const manifest: BoardManifest = {
   build: { story: 'boards-00-reach-a-person--contact' },
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     { id: 'title', role: 'heading', name: 'Reach a person' },
     { id: 'lead', role: 'text', name: 'The admins run this instance. Write to them if something looks broken, if you\'re stuck with no way out, or about anything that isn\'t part of the game.', buildShift: UP },
     /* The label column is 10px wider in the build (240px to the board's 230, as board 11 holds it), and its box runs the row's height: only its place is compared. */
