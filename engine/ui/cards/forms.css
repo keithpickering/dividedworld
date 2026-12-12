@@ -14,7 +14,7 @@
   width: 100%;
   min-height: 4.5rem;
   padding: var(--kb-glass-space-xs);
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text);
   font: inherit;
@@ -23,7 +23,7 @@
 }
 
 .kb-mod-textarea:focus-visible {
-  outline: 2px solid var(--kb-glass-ready-text);
+  outline: var(--kb-glass-line-frame) solid var(--kb-glass-ready-text);
   outline-offset: 1px;
 }
 

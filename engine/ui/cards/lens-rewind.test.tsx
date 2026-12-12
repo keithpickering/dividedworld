@@ -180,12 +180,19 @@ describe('the point picker of a rewind card', () => {
     const w = await fresh(true);
     const dialog = await form(w);
     const group = within(dialog).getByRole('radiogroup', { name: 'Rewind to' });
+    /* The glass's Choice, kept a radiogroup as on main, the points one to a row. */
+    expect(group).toHaveClass('kb-glass-choice');
+    expect(group).toHaveAttribute('data-kb-direction', 'down');
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((r) => (r as HTMLInputElement).labels![0]!.textContent)).toEqual([expect.stringMatching(/^As first posted, /u), expect.stringMatching(/^Edit of /u)]);
     expect(group).toHaveTextContent('The first words.');
+    /* A point with words is described by them; one with none has no description at all, not an empty one. */
+    const described = radios.map((r) => r.getAttribute('aria-describedby'));
+    expect(described.filter((d) => d !== null).length).toBeGreaterThan(0);
+    for (const d of described) if (d !== null) expect(document.getElementById(d)!.textContent).not.toBe('');
     const play = within(dialog).getByRole('button', { name: /^Play as / });
     expect(play).toBeDisabled();
-    await userEvent.click(radios[0]!);
+    await userEvent.click(radios[0]!.closest('label')!);
     await waitFor(() => expect(play).toBeEnabled());
     const spy = vi.spyOn(w.fake, 'playCard');
     await userEvent.click(play);
@@ -229,7 +236,7 @@ describe('the point picker of a rewind card', () => {
     expect(dialog.contains(document.activeElement)).toBe(true);
     const [one, two] = within(dialog).getAllByRole('radio') as HTMLInputElement[];
     one!.focus();
-    await userEvent.click(one!);
+    await userEvent.click(one!.closest('label')!);
     await userEvent.keyboard('{ArrowDown}');
     expect(two).toBeChecked();
     expect(one).not.toBeChecked();
@@ -264,7 +271,7 @@ describe('RewindPoints on its own', () => {
       const [shown, setShown] = useState<Act>(post!);
       return (
         <>
-          <RewindPoints post={shown} plays={store} id="t" config={config} onChange={setConfig} />
+          <RewindPoints post={shown} plays={store} config={config} onChange={setConfig} />
           <output data-config>{JSON.stringify(config ?? null)}</output>
           <button type="button" onClick={() => setShown({ ...shown, editedAt: '2026-01-01T00:00:00.000Z' })}>bump</button>
         </>
@@ -333,8 +340,19 @@ describe('RewindPoints on its own', () => {
     const read = await fake.postPlays([opener]);
     const store = createPlays();
     store.add(read.plays);
-    renderIn(fake, <RewindPoints post={post!} plays={store} id="t" config={undefined} onChange={() => {}} />, { path: '/', instance: lk, cards });
+    renderIn(fake, <RewindPoints post={post!} plays={store} config={undefined} onChange={() => {}} />, { path: '/', instance: lk, cards });
     expect(await screen.findAllByRole('radio')).toHaveLength(1);
+  });
+
+  test('a point whose words are not shown is offered with no description at all, not an empty one', async () => {
+    const w = await world(false, false, ['late']);
+    const held = await prior(w);
+    const history = await w.fake.history(w.opener);
+    vi.spyOn(w.fake, 'history').mockResolvedValue(history.map((v) => ({ ...v, payloadHidden: true })));
+    await host(w, held);
+    const radio = await screen.findByRole('radio');
+    expect(radio).not.toHaveAttribute('aria-describedby');
+    expect(radio.closest('.kb-glass-choice-option')!.querySelector('.kb-glass-choice-hint')).toBeNull();
   });
 
   test('a point is let go when it stops being offered: the pick is cleared and nothing is sent', async () => {
@@ -343,7 +361,7 @@ describe('RewindPoints on its own', () => {
     const { store } = await host(w, held);
     const { read } = held;
     const radio = await screen.findByRole('radio');
-    await userEvent.click(radio);
+    await userEvent.click(radio.closest('label')!);
     expect(document.querySelector('[data-config]')!.textContent).toBe(JSON.stringify({ to: w.opener }));
     const late = read.plays.find((a) => a.payload.card === 'late')!;
     act(() => { store.setEnded([late.id]); });

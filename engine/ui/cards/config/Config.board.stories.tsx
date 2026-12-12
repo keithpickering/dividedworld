@@ -50,7 +50,7 @@ function Pieces() {
           why={short ? 'That phrase is too short.' : undefined}
           action={<GlassButton kind="quiet" size="s" onClick={() => setPhrase('')}>Remove</GlassButton>}
         />
-        <ConfigChoice name="story-sound" label="Sound for cue 1" hideLegend options={SOUNDS} value={sound} onChoose={setSound} />
+        <ConfigChoice label="Sound for cue 1" hideLegend options={SOUNDS} value={sound} onChoose={setSound} />
         <ConfigRange id="story-range" label="How many" min={1} max={10} value={count} valueText={`${count} posts, ${count * 10} orbs`} onChange={setCount} />
         <ConfigHint live>{count} posts, {count * 10} orbs</ConfigHint>
       </fieldset>
@@ -85,8 +85,8 @@ export const Smoke: Story = {
     await userEvent.clear(c.getByLabelText('Cue 1'));
     await userEvent.type(await c.findByLabelText('Cue 1'), 'ab');
     await expect(await c.findByText('That phrase is too short.')).toBeInTheDocument();
-    /* The radio itself: a click on its label is re-sent to it by user-event, with a view jsdom refuses, which the unit sweep runs this play in. */
-    await userEvent.click(c.getByRole('radio', { name: 'Boo' }));
+    /* The radio is under its Choice face, which takes the pointer (the radio itself is pointer-events: none), so the face's label is pressed, as a player does (a click event on it, since user-event re-sends a label's pointer to the input with a view jsdom refuses, and the unit sweep runs this play in jsdom). */
+    fireEvent.click(c.getByRole('radio', { name: 'Boo' }).closest('label')!);
     await expect(c.getByRole('radio', { name: 'Boo' })).toBeChecked();
     const range = c.getByLabelText('How many');
     /* The change a key's step fires: a browser steps a range on an arrow key, jsdom (which runs this play in the unit sweep) does not. */

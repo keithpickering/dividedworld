@@ -166,7 +166,7 @@ Model: sonnet
   swatches and the class cards, stays a radio card that lights as a whole under "a control with a shape of its own".
 - **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" legendLevel? />`, a
   `fieldset` drawn as `role="radiogroup"` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside
-  the input). It takes an optional legend heading level (`legendLevel`): with it the legend holds `<hN>label</hN>`, so a
+  the input). It takes a `role` (`radiogroup` by default, or `group` where main's group of radios is a plain group, as the play form's "How to play it" is; added in Task 7, since a role change is a defect) and an optional legend heading level (`legendLevel`): with it the legend holds `<hN>label</hN>`, so a
   screen whose row labels are headings keeps them. Chosen is the current tab's drawing. The keys are the radios' own.
 - **`GlassButton` gains `tone`** (`"salty"` or `"ready"`; none is the neon). `ready` is cyan's model in gold: at rest
   a `primary` is a gold border and gold ink, and lit it is the gold fill with `--kb-glass-ink-ready` and
@@ -427,9 +427,13 @@ and what is inside it is flat.
 `e2e/light.spec.ts` (step 2a) already holds the light on the Lens and the picker; this task must leave it green.
 
 **Tests first, red:** `engine/ui/cards/lens.test.tsx`'s tablist tests are pointed at `Tabs` and fail; `kit.test.tsx`: a
-pressed tile carries the lit class and `aria-pressed`. Then the eight engine stylesheets leave `LOOK_PENDING` and the
+pressed tile carries the lit class and `aria-pressed`. Then the nine engine stylesheets (`config`, `forms`, `kit`, `lens`, `moment`, `play`, `meta-tile`, `shell` and `reactions`; `visit.css` is not among them) leave `LOOK_PENDING` and the
 floats' stories leave `REST_PENDING`, red first. The instance's four stylesheets are changed by hand and looked at in
 their stories; no check reads them (§11).
+
+**What the build chose (2026-12-12, the coordinator's answer).**
+- **The Lens does not become `Tabs`.** It keeps its own keys, busy state, early read on rest or focus, asynchronous select and overflow, and keeps main's `tablist` ARIA exactly. It draws its tabs with the glass tab faces (`.kb-glass-tab`, the current bar, `.kb-glass-lit`). The reason: a shared part is not grown for one screen's behavior without a clear benefit, following the owner's call on `Choice`'s art on 2026-12-11. The `lens.test.tsx` tablist tests keep their ARIA assertions and add the face's classes.
+- **Task 7 ships as three PRs**, because the mutation job's 40-minute limit would not hold one. 7a: the play form (`PlayForm`, `PlayActions` where it uses it, `SetConditions`, `RewindPoints`, `Moment`, `Callout`, `config/PostWords`, `Forms`, with `play.css`, `moment.css`, `forms.css` and `config/config.css`). 7b: the Lens, the kit and the visit (`Lens`, `Kit`, `Visit` with `lens.css`, `kit.css`, `meta-tile.css`). 7c: the picker, `shell.css`'s `.kb-float`, and the instance's four stylesheets and config forms.
 
 ## Task 8. The HUD and the hand
 

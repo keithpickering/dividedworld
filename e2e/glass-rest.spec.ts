@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
 import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
+import { armCard } from './focus.ts';
 
 /**
  * The glass at rest (docs/plans/2026-12-03-glass-screens-plan.md, Task 2; the design's section 8): on every glass screen of
@@ -22,8 +23,8 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'Welcome',
   /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
   'The HUD, signed out',
+  /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
-  "The play form, on the Cards board's moment",
   "The settlement's summary, on the Settlement board's moment",
   'The Lens with five kinds, its tabs one row that scrolls, in its story',
   'The Lens on Whoops!, Who unfolded, in its story',
@@ -255,6 +256,62 @@ for (const [label, viewport] of SIZES) {
       }
     }
     for (const name of viewport.width === 390 ? ['Close the hand', 'Vending Machine', 'Sign in'] : ['Sign in']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The play form's glass buttons and tabs (the glass screens plan, Task 7a; the first-time callout the plan also named is gone from main, replaced by the effect cue). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four
+ * inset corners, at 1440 and on a phone: in the play form on one of the player's own posts, with Set face down chosen and "Only when" open (Play, Cancel, "Only when", and the faces of How to play it and of Who, which stand on the form's own pane) no control stands over art (`[data-kb-art]`, a card, a pack), so none carries `data-kb-over`; a control that moved onto art is judged here. The controls found
+ * over art on these screens: none.
+ */
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the play form's glass buttons and tabs stand over a pane or the air, never art, and carry no data-kb-over`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seen = new Set<string>();
+    const wrong: string[] = [];
+    const read = async (where: string, sel: string) => {
+      const facts = await page.evaluate(([scope, art]) => [...document.querySelectorAll<HTMLElement>(scope!)].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), [sel, ART_UNDER] as const);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.who);
+        if (f.over !== f.under) wrong.push(`${where}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    };
+    /* The form on one of the player's own posts (the fixture's overlay is on the last, which offers no choice of how to play), so How to play it, Set face down and Only when are drawn. */
+    await page.goto('/?fixture=boards&moment=05-cards');
+    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+    await armCard(page, /^Whoops!, Salty\b/);
+    await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).first().click();
+    const dialog = page.getByRole('dialog', { name: 'Whoops!' });
+    await expect(dialog).toBeVisible();
+    const controls = '.kb-play-dialog .kb-glass-button, .kb-play-dialog .kb-glass-tab';
+    await read('the play form', controls);
+    /* Choosing Set face down brings the set form's own controls: the "Only when" toggle, which is opened so the Who faces are drawn. */
+    await dialog.getByRole('radio', { name: 'Set face down' }).check({ force: true });
+    const toggle = dialog.getByRole('button', { name: /^Only when/u });
+    await expect(toggle).toBeVisible();
+    await toggle.click();
+    await expect(dialog.getByRole('group', { name: 'Only when' })).toBeVisible();
+    await read('the play form, Only when open', controls);
+    const tabs = await dialog.locator('.kb-glass-tab').allTextContents();
+    expect(tabs.length, 'the test read a tab face').toBeGreaterThan(0);
+    for (const name of ['Play as Pipewrench', 'Cancel', 'Play it now', 'Set face down', 'Set face down as Spritey', 'Anyone']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    /* Whole names: a prefix match let "Play" be met by the "Play it now" tab and "Set face down" by the submit button's "Set face down as ..."; the submit buttons are named for the fixture's character. The "Only when" toggle's name carries what it holds, so it is matched by its start. */
+    expect([...seen].some((who) => who.startsWith('Only when')), 'the test judged "Only when"').toBe(true);
     expect(wrong).toEqual([]);
   });
 }
