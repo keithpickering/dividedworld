@@ -198,7 +198,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
           <div className="dw-present-ways">
             <span className="dw-present-detail-name" aria-hidden="true">{item.name}</span>
             <Choice
-              label={item.name} role="group" hideLegend className="dw-present-way"
+              label={item.name} role="group" direction="down" hideLegend className="dw-present-way"
               options={[{ value: 'spring', label: PLAY_IT }, { value: 'give', label: giveIt(author) }]}
               value={gift?.kind === 'card' && gift.card === item.card.key ? gift.how : null}
               onChange={(how) => way(item.card.key, how as 'spring' | 'give')}

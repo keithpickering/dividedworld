@@ -3,6 +3,9 @@
  * "Your hand (n)" and "Your wardrobe (n)", each a grid of tiles (one native radio set, its arrow keys the grid's own), one detail row under it for the chosen item, and a filter by name over a tab of more
  * than twenty. The chosen card's own form for this post, and what the giver pays and loses, are said before anything is paid (#1274). The gift goes to the play form through `wrap.onGift`, apart from the box's `config`.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -237,16 +240,29 @@ describe('Present For You\'s play form', () => {
     expect(screen.getAllByRole('group', { name: 'Hot Box' })).toHaveLength(1);
   });
 
-  test('the two ways are the engine\'s Choice (a group named by the card, native radios drawn as tab faces); a tile is a lit radio card whose chosen frame is a border, and a swatch is no lit plate', () => {
+  test('the two ways are the engine\'s Choice (a group named by the card, native radios drawn as tab faces); a tile is a lit radio card, and a swatch is no lit plate', () => {
     form();
     fireEvent.click(tile('Whoops!'));
     const row = screen.getByRole('group', { name: 'Whoops!' });
     expect(row).toHaveClass('kb-glass-choice');
     expect(row.tagName).toBe('FIELDSET');
+    /* A column: an across row scrolls sideways on a phone with no cue, and "Give it to ..." could sit off the edge. */
+    expect(row).toHaveAttribute('data-kb-direction', 'down');
     expect(within(row).getAllByRole('radio')).toHaveLength(2);
     expect(tile('Whoops!').closest('label')).toHaveClass('dw-present-tile', 'kb-glass-lit');
     expect(tile('Whoops!').closest('label')).toHaveAttribute('data-kb-chosen', '');
     expect(within(screen.getByRole('group', { name: 'Paper' })).getAllByRole('radio')[0]!.closest('label')).not.toHaveClass('kb-glass-lit');
+  });
+
+  /* present.css is read as the rules it holds: the chosen tile and swatch are a frame, never a wash or a glow, and a swatch (not lit, since its color is its ground) keeps a hover that does not recolor it. */
+  test('the chosen tile and swatch are a neon frame with no shadow, and a swatch hovers in an edge token', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'present.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[[\]().]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'u'))?.[1] ?? '';
+    expect(rule('.dw-present-tile[data-kb-chosen]')).toContain('border: var(--kb-glass-line-frame) solid var(--kb-glass-neon)');
+    expect(rule('.dw-present-tile[data-kb-chosen]')).not.toMatch(/shadow|background/u);
+    expect(rule('.dw-present-swatch[data-kb-chosen]')).not.toMatch(/shadow/u);
+    expect(rule('.dw-present-swatch:hover')).toContain('border-color: var(--kb-glass-edge-hi)');
+    expect(css).not.toContain('.dw-present-detail-name { grid-column');
   });
 
   test('the ways of one card show no choice of another: with Whoops! given, Hot Box\'s two ways are both unchecked', () => {
