@@ -21,7 +21,7 @@ begin
 end $$;
 
 -- The key list itself (the view's WHERE, read from its definition), so a key the instance has no row for is still checked: every one of the earlier keys is
--- listed, and so are the two new, and nothing else.
+-- listed, and so are the two new and the Trading Post's `trading` (0485), and nothing else.
 do $$
 declare
   def text := pg_get_viewdef('public.screen_settings'::regclass);
@@ -33,8 +33,8 @@ begin
                   'turnCooldown', 'walletCap', 'postMaxLength', 'titleMaxLength', 'registrationMode', 'settlementLength', 'cardSettings',
                   'presencePollSeconds', 'presenceWindow', 'toastDefaults', 'economy', 'searchLanguage', 'searchRankPool', 'pronouns', 'setLasts',
                   'oldVoiceWindow', 'oldVoicePromptFloor',
-                  'pollOptionsMax', 'pollQuestionMax', 'pollOptionMax', 'pollLastsMin', 'pollLastsMax', 'systemEnabled', 'seasonLength'] loop
+                  'pollOptionsMax', 'pollQuestionMax', 'pollOptionMax', 'pollLastsMin', 'pollLastsMax', 'systemEnabled', 'seasonLength', 'trading'] loop
     if not k = any(listed) then raise exception 'the view''s key list lacks %', k; end if;
   end loop;
-  if cardinality(listed) <> 34 then raise exception 'the view''s key list holds % keys, not the 34 asked: %', cardinality(listed), listed; end if;
+  if cardinality(listed) <> 35 then raise exception 'the view''s key list holds % keys, not the 35 asked: %', cardinality(listed), listed; end if;
 end $$;

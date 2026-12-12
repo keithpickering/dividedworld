@@ -398,6 +398,8 @@ export const caseName = (key: string): string => key.replace(/ \((?:plain|full|s
  * profile_page's full from 6.614 to 7.169 (7.5; 6.8), search_threads' full from 6.462 to 8.738 (9.1; 6.8) and thread_page's full from 19.648 to 20.919 (21.3; 19.8). Confirmed by the workflow's sql job, as above.
  * The system and cursor cases (2026-12-03): `board_page (system)` is the page of the system board as the full reader (the one board whose page reads the staff stickies), and `search_posts (cursor)` and `search_threads (cursor)` a search on the base fixture given a cursor and the sort
  * `newest` (which checks the cursor it was given), so that the helper check reaches staff_stickies and search_cursor_ok. Measured locally on Postgres 17.11: 4.737 (5.1), 6.213 (6.6) and 6.514 MB (6.9), the cursor a time past every post, so that the page is a full one. Confirmed by the workflow's sql job, as above.
+ * The Trading Post (0485, 2026-12-11) gives log_page a trades source: measured by the workflow's sql job on its Postgres 17, log_page from 13.230 to 13.530 MB (13.9; 13.6), the plain case
+ * from 11.957 to 12.497 (12.8; 12.3) and the full case from 14.867 to 15.154 (15.5; 15.2).
  * The plain and full cases (2026-12-03): the header says where their figures come from. As who: the reader (an account of that fixture) for every page but `boot` on the plain fixture, which a new account with no
  * character reads, so that no part of a signed-in player's page is there to plan, and `profile_page`, which on the plain fixture is a plain character read by the other account.
  */
@@ -407,7 +409,7 @@ export const BUDGETS: Record<string, Case[]> = {
   boot: [budget(() => 'public.boot()', player, 6.8), onPlain(() => 'public.boot()', (f) => f.newcomer, 7.0), onFull(() => 'public.boot()', reader, 8.4)],
   drive_gifts_page: [budget(() => `public.drive_gifts_page(gen_random_uuid(), now(), 'ffffffff-ffff-ffff-ffff-ffffffffffff')`, player, 2.3)],
   index_page: [budget(() => 'public.index_page()', player, 6.3), onPlain(() => 'public.index_page()', reader, 7.4), onFull(() => 'public.index_page()', reader, 7.4)],
-  log_page: [budget(() => 'public.log_page(null)', player, 13.6), onPlain(() => 'public.log_page(null)', reader, 12.3), onFull(() => 'public.log_page(null)', reader, 15.2)],
+  log_page: [budget(() => 'public.log_page(null)', player, 13.9), onPlain(() => 'public.log_page(null)', reader, 12.8), onFull(() => 'public.log_page(null)', reader, 15.5)],
   my_characters_page: [budget(() => 'public.my_characters_page()', player, 4.0)],
   profile_page: [budget((f) => `public.profile_page('${f.theirs}')`, player, 6.4), onPlain((f) => `public.profile_page('${f.theirs}')`, reader, 6.3), onFull((f) => `public.profile_page('${f.theirs}')`, reader, 7.5)],
   queue_page: [budget(() => 'public.queue_page()', admin, 4.1)],
@@ -419,6 +421,8 @@ export const BUDGETS: Record<string, Case[]> = {
   season_page: [budget(() => `public.season_page('rankings', null, null, 1)`, player, 2.7)],
   thread_page: [budget((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, player, 13.5), onPlain((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 12.8), onFull((f) => `public.thread_page('${f.thread}', 1, null, 20, array['sweetie'])`, reader, 21.3)],
   updates_page: [budget(() => 'public.updates_page(null, null, null)', player, 2.1)],
+  // trading_page (0485): the open tab, no can_fill, an empty list. Measured by the workflow's sql job on its Postgres 17 (2026-12-11): 0.745 MB, so 1.1.
+  trading_page: [budget(() => `public.trading_page('open', null, false, null)`, player, 1.1)],
 };
 /** The cases with every one on the base fixture before any other, each group in the order it came: the plain and full fixtures are made when the first case on one is reached. */
 export function orderBaseFirst<T extends { c: { fixture: FixtureName } }>(cases: T[]): T[] {

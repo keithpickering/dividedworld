@@ -32,7 +32,7 @@ const glass = {
     control: { fill: '--kb-glass-control', solid: '--kb-glass-control-solid', light: '--kb-glass-light-control', dim: 0.6, blur: 8, saturate: 1 },
   },
   smoke: { recipes: {}, surfaces: {} },
-  calm: { opacity: 0.85, feather: 32 },
+  calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
   type: {
     display: { face: 'display', weight: 400, px: 112, phone: 64, leading: 'solid' },
     body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },

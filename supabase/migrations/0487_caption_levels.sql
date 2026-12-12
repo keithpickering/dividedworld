@@ -1,6 +1,6 @@
 -- The Captions preference, saved (docs/plans/2026-12-11-caption-levels-design.md, sections 2.2, 2.6 and 4; plan Task 3).
 --
--- account_preferences gains captions, off, important or all, important until the player chooses. preferences_answer (0482's, whole) names it, and set_preferences (0482's, whole) takes captions at the
+-- account_preferences gains captions, off, important or all, important until the player chooses. preferences_answer (0482's, whole) names it, and set_preferences (0484's, whole, with its trade toast kinds) takes captions at the
 -- end of its list: any other value is refused, a call that leaves it null keeps the saved one. The old signature is dropped and the grants restated. boot (0482's, whole) returns the column with the caller's
 -- own preferences, which no other account can read (the table's row policy is unchanged). Released with the web build that reads it, in one release.
 
@@ -29,7 +29,7 @@ language plpgsql security definer set search_path = public, pg_temp as $$
 declare
   caller uuid := signed_in_account();
   kept account_preferences%rowtype;
-  known text[] := array['quote', 'cardOnYours', 'trapStruck', 'trapSprang', 'hint', 'ruling', 'settlement', 'followed', 'update', 'seasonNews', 'cardEnded', 'framed', 'trophy', 'beltLost', 'beltBack', 'gift', 'conduct', 'mention'];
+  known text[] := array['quote', 'cardOnYours', 'trapStruck', 'trapSprang', 'hint', 'ruling', 'settlement', 'followed', 'update', 'seasonNews', 'cardEnded', 'framed', 'trophy', 'beltLost', 'beltBack', 'gift', 'conduct', 'mention', 'tradeTaken', 'tradeExpired', 'tradeClosed'];
   bad text;
   once text[];
 begin
@@ -58,7 +58,8 @@ begin
   if (titlebar_from is not null and titlebar_from !~ '^#[0-9a-f]{6}$') or (titlebar_to is not null and titlebar_to !~ '^#[0-9a-f]{6}$') then raise exception 'a title bar color is #rrggbb' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   if (titlebar_from is not null or titlebar_to is not null) and coalesce(titlebar_default, false) then raise exception 'the title bar colors are chosen or put back to the defaults, not both' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
   if captions is not null and captions not in ('off', 'important', 'all') then raise exception 'captions are off, important or all' using hint = 'kayfabb.refusal', errcode = '22023'; end if;
-  insert into account_preferences as p (account, theme, postbit, motion, smoke, contrast, text_size, tilt, effects, game_sound, game_volume, interface_sound, interface_volume, mode, toasts, titlebar_from, titlebar_to, captions)
+  insert into account_preferences as p (account, theme, postbit, motion, smoke, contrast, text_size, tilt, effects, game_sound, game_volume, interface_sound, interface_volume, mode, toasts, titlebar_from, titlebar_to,
+    captions)
   values (caller, coalesce(theme, 'default'), coalesce(postbit, 'side'), coalesce(motion, 'system'),
     coalesce(smoke, 'full'), coalesce(contrast, 'standard'), coalesce(text_size, 100), coalesce(tilt, 'off'), coalesce(effects, 'standard'),
     coalesce(game_sound, 'off'), coalesce(game_volume, 80), coalesce(interface_sound, 'off'), coalesce(interface_volume, 80), coalesce(mode, 'system'), once, titlebar_from, titlebar_to, coalesce(captions, 'important'))

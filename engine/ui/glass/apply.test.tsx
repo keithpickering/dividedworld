@@ -14,7 +14,7 @@ const glass = {
   },
   panes: Object.fromEntries(['pane', 'bar', 'slab', 'control'].map((k) => [k, { fill: '--kb-glass-pane', solid: '--kb-glass-pane-solid', light: '--kb-glass-light', dim: 0.5, blur: 20, saturate: 1.2 }])),
   smoke: { recipes: {}, surfaces: {} },
-  calm: { opacity: 0.85, feather: 32 },
+  calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
   type: {
     display: { face: 'display', weight: 400, px: 112, phone: 64, leading: 'solid' },
     body: { face: 'body', weight: 600, px: 21, phone: 17, leading: 'open' },
@@ -77,6 +77,12 @@ describe('glassVars', () => {
     expect(Object.keys(v).filter((k) => k.startsWith('--kb-glass-size-'))).toEqual([]);
     expect(v['--kb-glass-calm-opacity']).toBe('0.85');
     expect(v['--kb-glass-calm-feather']).toBe('32px');
+  });
+
+  it('writes the dim\'s opacity from the theme, the same in either key (forced colors resets it in the stylesheet)', () => {
+    const own = { ...glass, dim: { opacity: 0.4 } };
+    expect(glassVars(own, 'standard')['--kb-glass-dim-opacity']).toBe('0.4');
+    expect(glassVars(own, 'high')['--kb-glass-dim-opacity']).toBe('0.4');
   });
 
   it('writes the display role\'s weight as --kb-glass-weight-display, whatever face the instance gives it', () => {

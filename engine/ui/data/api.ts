@@ -20,6 +20,7 @@ import type { Attachment } from '../../rules/anchor.ts';
 import type { Quadrant, Span } from '../../rules/types.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
+import type { GiveLine, Item as TradeItem, Pick as TradePick, WantLine } from '../../rules/trades.ts';
 import type { BeyondPost, Gift, Rarity, Reach, SetConditions } from '../../rules/cards.ts';
 import type { AlertKind } from '../../rules/alerts.ts';
 import type { Career } from '../../system/career.ts';
@@ -1625,6 +1626,79 @@ export interface AdminSlot {
   readonly withdrawn: boolean;
 }
 
+/* ------------------------------------------------------------ the Trading Post ---- */
+
+/**
+ * One line of what an offer gives, or of what a taker gave, as the pages show it (`trading_page`, `trades_recent`, the log): a card or a gear by its key and a count, a pack by its kind and the month
+ * it was bought (`YYYY-MM`, UTC), never its id and never an account.
+ */
+export type TradeShown =
+  | { readonly item: 'card'; readonly card: string; readonly n: number }
+  | { readonly item: 'gear'; readonly gear: string; readonly n: number }
+  | { readonly item: 'pack'; readonly kind: string; readonly month: string; readonly n: number };
+
+/** An open offer on the Trading Post's list: what it gives, what it asks (the rules' `WantLine`s), when it was posted and when it ends, and whether it is the caller's own. */
+export interface TradeOffer {
+  readonly id: Id;
+  readonly give: readonly TradeShown[];
+  readonly want: readonly WantLine[];
+  readonly postedAt: string;
+  readonly endsAt: string;
+  readonly mine: boolean;
+}
+
+/** A keyset on the list: the time and id of the last offer on the page before. */
+export interface TradeCursor { readonly at: string; readonly id: Id }
+
+/**
+ * A page of the list (`trading_page`): at most 25 offers, newest first, the cursor of the next page or null, how many offers the caller holds open and the most one account may (null where the instance has no setting).
+ * A page can hold fewer than 25 rows, even none, while `next` is not null: with `canFill` one call scans a bounded number of candidate offers (250), so a caller continues from `next` until it is null, never stopping at a short page.
+ */
+export interface TradingPage {
+  readonly rows: readonly TradeOffer[];
+  readonly next: TradeCursor | null;
+  readonly open: number;
+  readonly openMost: number | null;
+}
+
+/** An offer that was taken (`trades_recent`): what it gave, what the taker gave for it, and when. No account and no taker. */
+export interface TradedOffer {
+  readonly id: Id;
+  readonly give: readonly TradeShown[];
+  readonly got: readonly TradeShown[];
+  readonly at: string;
+}
+
+/** A page of Recently traded (`trades_recent`). */
+export interface TradesRecent {
+  readonly rows: readonly TradedOffer[];
+  readonly next: TradeCursor | null;
+}
+
+/**
+ * One line of the player's own log of trades (`my_trade_log_rows`, in `log_page`'s `trades`): `posted` (`gave` what was set aside, `want` what it asks, `endsAt` when it ends), `taken` (the caller's offer was taken: `gave` what went
+ * out, `got` what came in), `took` (the caller took an offer: `gave` their picks, `got` the offer's goods), and `withdrawn`, `expired` and `closed` (`got` what came back). A field an event does not use is null. Never the other side.
+ */
+export interface TradeLogRow {
+  readonly event: 'posted' | 'taken' | 'took' | 'withdrawn' | 'expired' | 'closed';
+  readonly offer: Id;
+  readonly at: string;
+  readonly gave: readonly TradeShown[] | null;
+  readonly got: readonly TradeShown[] | null;
+  readonly want: readonly WantLine[] | null;
+  readonly endsAt: string | null;
+}
+
+/** An offer posted (`post_offer`'s answer): its id and when it ends. */
+export interface OfferPosted { readonly offer: Id; readonly endsAt: string }
+/** An offer taken (`take_offer`'s answer): what it gave, as it was posted (a pack by its id, now the caller's), and the picks the caller gave. */
+export interface OfferTaken { readonly offer: Id; readonly got: readonly GiveLine[]; readonly gave: readonly (readonly TradePick[])[] }
+/** An offer withdrawn (`withdraw_offer`'s answer): its id and what came back to the caller's hand. */
+export interface OfferWithdrawn { readonly offer: Id; readonly returned: readonly GiveLine[] }
+/** An offer an admin closed (`close_offer_as_admin`'s answer): its id alone, since what went back is its offerer's. */
+export interface OfferClosed { readonly offer: Id }
+
+
 /** A pack opened: its id, the cards it gave in pull order, and the settled wallet after it (`buy_pack`'s answer). */
 export interface Opened {
   readonly pack: Id;
@@ -1644,11 +1718,16 @@ export interface Unsealed {
   readonly refunds: readonly { readonly index: number; readonly refund: number }[];
 }
 
-/** A pack the account holds and has not opened (`my_packs` where `opened_at` is null): its kind and when it was given. Its cards are not readable until it is open. */
+/**
+ * A pack the account holds and has not opened (`my_packs` where `opened_at` is null): its kind and when it was given. Its cards are not readable until it is open. A pack the account received by trade
+ * (`traded`) carries only the month it was bought, as the first instant of that month (UTC): its day is its buyer's fact (0486).
+ */
 export interface SealedPack {
   readonly pack: Id;
   readonly kind: string;
   readonly at: string;
+  /** True for a pack received by trade, which the account did not buy; absent otherwise. */
+  readonly traded?: true;
 }
 
 /* ------------------------------------------------------------------ the log ---- */
@@ -1717,14 +1796,19 @@ export interface CardEvent {
    * live face-down back it moved is one whose `act` is the back's set play, and that back shows no `returned` row when it ends. A `renamedIn` row (no `act`) adds a copy to the new key, one
    * per copy moved. A `withdrawn` row's `price` is its refund, in hundredths, one row per copy. The hand fold: `renamedIn` +1; `renamedOut` and `withdrawn` -1 only when `act` is null (a back's play already took it).
    */
-  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn' | 'given';
+  readonly kind: 'bought' | 'played' | 'pulled' | 'caught' | 'returned' | 'found' | 'renamedOut' | 'renamedIn' | 'withdrawn' | 'given'
+    /** The Trading Post's escrow and exchange rows (`offer` names the trade): a card set aside, given in a trade, taken out of escrow and received. The server leaves them out of `log_page`'s cards source, since the trades source says each; a page that carried one has no line from it. */
+    | 'escrowed' | 'traded_out' | 'unescrowed' | 'traded_in';
   /** The play's Act, or the spring for a caught card; null for a purchase and a pulled card. */
   readonly act: Id | null;
   /** The pack a pulled card came from; absent on any other row. */
   readonly pack?: Id;
-  /** For a pulled card: its pack's kind and where the pack came from, read with the card, since the pack's own row is windowed by the day it was given and can be on another page than the opening. */
+  /**
+   * For a pulled card: its pack's kind and where the pack came from, read with the card, since the pack's own row is windowed by the day it was given and can be on another page than the opening. `traded` is a
+   * pack the player received by trade and did not buy: how its buyer came by it is the buyer's fact (0486).
+   */
   readonly packKind?: string;
-  readonly packSource?: 'bought' | 'welcome';
+  readonly packSource?: 'bought' | 'welcome' | 'traded';
   /** For a purchase: true when the Boss had moved the price it was bought at. Absent otherwise, and on any other row. */
   readonly repriced?: boolean;
   readonly price: number;
@@ -1743,8 +1827,9 @@ export interface CardEvent {
 }
 
 /**
- * A pack the player bought or was given (`my_packs`): its kind, its price, whether the Boss had moved that price, and the cards it gave in pull order.
- * `source` says where it came from (a `welcome` pack costs nothing); `openedAt` is when it was opened, null while it is sealed, and `contents` is empty then.
+ * A pack the player bought, was given or received by trade (`my_packs`): its kind, its price, whether the Boss had moved that price, and the cards it gave in pull order.
+ * `source` says where it came from: a `welcome` pack costs nothing, and a `traded` pack is one the player did not buy, whose price is 0 and `repriced` false here and whose `at` is the first instant of the month
+ * it was bought (UTC), since what its buyer paid and when are the buyer's (0486). `openedAt` is when it was opened, null while it is sealed, and `contents` is empty then.
  */
 export interface PackEvent {
   readonly pack: Id;
@@ -1753,9 +1838,9 @@ export interface PackEvent {
   readonly price: number;
   readonly repriced: boolean;
   readonly contents: readonly string[];
-  /** When it was bought or given. */
+  /** When it was bought or given; for a `traded` pack, the month it was bought. */
   readonly at: string;
-  readonly source: 'bought' | 'welcome';
+  readonly source: 'bought' | 'welcome' | 'traded';
   readonly openedAt: string | null;
 }
 
@@ -2325,6 +2410,8 @@ export interface Log {
   readonly ended: readonly CardEnded[];
   /** What happened to the player's characters beside the game's Aura: a Random Event's find, an admin's gear, a trophy given or taken back and a belt lost, by when each happened (`my_cosmetic_log`). */
   readonly cosmetics: readonly LogCosmetic[];
+  /** The player's own trades, by when each happened (`my_trade_log_rows`, `log_page`'s `trades`). Absent from a payload older than the Trading Post, and from the older pages `log(before)` reads; read it as none. */
+  readonly trades?: readonly TradeLogRow[];
   /** The next page's cursor: pass it to `log` for what is older. Null when nothing older is left. */
   readonly before: string | null;
 }
@@ -3425,6 +3512,24 @@ export interface KayfaApi {
    * that does not exist and one that is another account's are refused in the same words, and so is one already open. Private.
    */
   openPack(pack: Id): Promise<Answer<Unsealed>>;
+  /**
+   * A page of the Trading Post's list (`trading_page`): `tab` is every open offer ('open', the caller's own marked `mine`) or the caller's own ('mine'); `item` narrows to the offers a line of which names that item exactly, on either side
+   * (a pack by its kind); `canFill` keeps the offers the caller's own hand fills in full (the open tab, their own never); `before` is the previous page's `next`. With `canFill` a page may be short, or empty, with `next` set (a call scans a bounded number of candidates): keep reading from `next` until it is null. The same for every viewer but `mine`; no account, taker or pack id.
+   */
+  tradingPage(tab: 'open' | 'mine', item: TradeItem | null, canFill: boolean, before: TradeCursor | null): Promise<TradingPage>;
+  /** Recently traded (`trades_recent`): taken offers, newest first, 25 to a page, by what each gave and what the taker gave for it; no account and no taker. */
+  tradesRecent(before: TradeCursor | null): Promise<TradesRecent>;
+  /**
+   * Post an offer (`post_offer`): `give` is set aside at once (a card or a gear with a count, or one sealed pack by its id) and `want` is what it asks (exact items or groups). Refused in the rules' words (engine/rules/trades.ts) when the
+   * shape is wrong, and in the database's when the caller does not hold what it gives or holds the most offers open. Private.
+   */
+  postOffer(give: readonly GiveLine[], want: readonly WantLine[]): Promise<Answer<OfferPosted>>;
+  /** Take an open offer with `picks`, the copies that fill each of its lines in order. "This offer is no longer open." where it ended, was taken or never was; "That's your own offer." for the caller's own. Private. */
+  takeOffer(offer: Id, picks: readonly (readonly TradePick[])[]): Promise<Answer<OfferTaken>>;
+  /** Withdraw the caller's own open offer: what it set aside comes back. "No such open offer." for one that is not the caller's, has ended or never was, in one sentence. Private. */
+  withdrawOffer(offer: Id): Promise<Answer<OfferWithdrawn>>;
+  /** An admin ends any open offer (`close_offer_as_admin`): its escrow goes back and its offerer is told. */
+  closeOfferAsAdmin(offer: Id): Promise<Answer<OfferClosed>>;
   /**
    * Play a card the player holds on a post, as one of their characters: the card's own settings (`config`), the caster's message (plain
    * text, at most 200 characters, may be empty), the price its rules decide from the post as it stands. The card's Act comes back.

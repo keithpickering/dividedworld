@@ -102,7 +102,7 @@ const UI = path.join(here, '..');
  * every folder that holds a sheet is one or the other, so a new folder is a failure until it is
  * named here.
  */
-const GLASS_FOLDERS = ['glass', 'admin', 'frame', 'orbs', 'account', 'characters', 'profile-edit', 'rankings', 'log', 'reactions', 'cards', 'vending', 'updates', 'season', 'alerts', 'audio', 'tips', 'guide', 'welcome', 'contact', 'conduct', 'license', 'events', 'wardrobe'];
+const GLASS_FOLDERS = ['glass', 'admin', 'frame', 'orbs', 'account', 'characters', 'profile-edit', 'rankings', 'log', 'reactions', 'cards', 'vending', 'updates', 'season', 'alerts', 'audio', 'tips', 'guide', 'welcome', 'contact', 'conduct', 'license', 'events', 'wardrobe', 'trading'];
 const BOARD_FOLDERS = ['bbcode', 'board', 'composer', 'emoji', 'front-door', 'gear', 'index', 'polls', 'postbit', 'presence', 'profile', 'reveal', 'search', 'spin', 'thread'];
 const sheetsIn = (folder: string) => fs.readdirSync(path.join(UI, folder)).filter((f) => f.endsWith('.css')).map((f) => path.join(UI, folder, f));
 const SHEETS = GLASS_FOLDERS.flatMap(sheetsIn);
@@ -202,11 +202,11 @@ describe('the text size', () => {
     const sheet = path.join(UI, 'account', 'account.css');
     const planted = (css: string) => css
       .replace('.kb-acct-section-title {\n', '.kb-acct-section-title {\n  font-size: 112px;\n')
-      .replace(":where(:root[data-kb-layout='phone']) .kb-acct-seg-face {\n", ":where(:root[data-kb-layout='phone']) .kb-acct-seg-face {\n  font: 700 20px/1.1 sans-serif;\n");
+      .replace(":where(:root[data-kb-layout='phone']) .kb-acct-input {\n", ":where(:root[data-kb-layout='phone']) .kb-acct-input {\n  font: 700 20px/1.1 sans-serif;\n");
     const found = sizesInPx((s) => (s === sheet ? planted(fs.readFileSync(s, 'utf8')) : fs.readFileSync(s, 'utf8')));
     expect(found).toEqual([
       'account.css: .kb-acct-section-title { font-size: 112px }',
-      "account.css: :where(:root[data-kb-layout='phone']) .kb-acct-seg-face { font-size: 20px }",
+      "account.css: :where(:root[data-kb-layout='phone']) .kb-acct-input { font-size: 20px }",
     ]);
   });
 });

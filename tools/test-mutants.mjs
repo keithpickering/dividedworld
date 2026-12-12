@@ -152,6 +152,11 @@ check('poison: a PR test in an import cycle does not hang the walk (run under a 
 check('the reach walk is made once for each test file: asking again for the same test gives the same set, which holds the modules it reaches, itself left out', (() => { const g = { 'engine/m0.ts': "import './m1.ts';", 'engine/m1.ts': 'export {}', 'engine/t.test.ts': "import './m0.ts';" }; const rd = (f) => g[f] ?? null; const s1 = cm.reachable?.('engine/t.test.ts', rd); return s1 instanceof Set && s1 === cm.reachable('engine/t.test.ts', rd) && [...s1].sort().join() === 'engine/m0.ts,engine/m1.ts'; })());
 check('a test that is both an importer and a PR test is listed once', testsFor('engine/a.ts', ['engine/self.test.ts'], read, ['engine/self.test.ts']).node.length === 1);
 check('testsFor of a file nothing imports, with no PR tests, is empty for both', (() => { const r = testsFor('engine/mid.ts', ['engine/other.test.ts'], read, []); return r.node.length === 0 && r.vitest.length === 0; })());
+check('a test under tools/rehearse/database/ (needs a cluster and libfaketime) is never put in the node run, as importer or as PR test', (() => {
+  const rd = (x) => ({ 'engine/rules/jobs.ts': '', 'tools/rehearse/database/job-health.test.ts': "import '../../../engine/rules/jobs.ts';", 'engine/jobs.test.ts': "import './rules/jobs.ts';" })[x] ?? null;
+  const r = testsFor('engine/rules/jobs.ts', ['tools/rehearse/database/job-health.test.ts', 'engine/jobs.test.ts'], rd, ['tools/rehearse/database/job-health.test.ts']);
+  return r.node.join() === 'engine/jobs.test.ts' && r.vitest.length === 0;
+})());
 check('testsFor survives a missing file', testsFor('engine/q.ts', ['engine/c.test.ts'], (x) => ({ 'engine/q.ts': '', 'engine/c.test.ts': "import './nope.ts';\nimport './q.ts';\n" })[x] ?? null, []).node.length === 1);
 
 /* ---- the node command stops at its first failing file ---- */

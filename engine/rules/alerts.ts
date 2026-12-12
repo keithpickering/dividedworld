@@ -13,7 +13,7 @@
  * section 7). A Mod Bot visit while it runs, and one that ends unfiled, writes none.
  */
 
-export const WRITTEN_KINDS = ['quote', 'cardOnYours', 'trapStruck', 'trapSprang', 'hint', 'ruling', 'cardEnded', 'framed', 'trophy', 'beltLost', 'beltBack', 'gift', 'conduct', 'mention'] as const;
+export const WRITTEN_KINDS = ['quote', 'cardOnYours', 'trapStruck', 'trapSprang', 'hint', 'ruling', 'cardEnded', 'framed', 'trophy', 'beltLost', 'beltBack', 'gift', 'conduct', 'mention', 'tradeTaken', 'tradeExpired', 'tradeClosed'] as const;
 export const DERIVED_KINDS = ['settlement', 'followed'] as const;
 export const EVERYONE_KINDS = ['update', 'seasonNews'] as const;
 

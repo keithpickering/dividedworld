@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
@@ -281,7 +281,9 @@ function laidOut(widthOf: (row: Element) => number = () => 600) {
   define(Element.prototype, 'getBoundingClientRect', {
     value(this: Element): DOMRect {
       if (isRow(this)) return { left: 0, right: 200, top: 0, bottom: 40, width: 200, height: 40, x: 0, y: 0, toJSON: () => ({}) };
-      const i = this.parentElement ? [...this.parentElement.children].indexOf(this) : 0;
+      /* A list's tabs each stand in an item of their own: the item's place in the list is the tab's. */
+      const slot = this.parentElement?.tagName === 'LI' ? this.parentElement : this;
+      const i = slot.parentElement ? [...slot.parentElement.children].indexOf(slot) : 0;
       const left = i * 100 - at.left;
       return { left, right: left + 90, top: 0, bottom: 40, width: 90, height: 40, x: left, y: 0, toJSON: () => ({}) };
     },
@@ -580,6 +582,26 @@ describe('as="toggles" with `list`', () => {
   });
 });
 
+/* The list form for a nav (the owner's answer on #1594, 2026-12-11): a nav whose links are a list's items, as Settings' rail was on main, so a reader hears how many there are. */
+describe('as="nav" with `list`', () => {
+  test('keeps the navigation and its name, with a list of one item to a link around the links', () => {
+    renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    const nav = screen.getByRole('navigation', { name: 'Sections' });
+    const list = within(nav).getByRole('list');
+    expect(list.tagName).toBe('UL');
+    expect(list).toHaveClass('kb-tabs-list');
+    const items = within(list).getAllByRole('listitem');
+    expect(items.map((li) => li.tagName)).toEqual(['LI', 'LI', 'LI']);
+    expect(items.map((li) => within(li).getAllByRole('link').length)).toEqual([1, 1, 1]);
+    expect(within(nav).getAllByRole('link').map((l) => l.getAttribute('aria-current'))).toEqual([null, 'page', null]);
+  });
+
+  test('without `list` a nav has no list, as before', () => {
+    renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });
+    expect(screen.queryByRole('list')).toBeNull();
+  });
+});
+
 describe('a nav\'s `mark` (the glass screens plan, Task 1)', () => {
   test('is `page` by default, and `location` names the current link as a place in the page', () => {
     const first = renderInWorld(<Tabs as="nav" label="Sections" items={LINKS} current="news" />, { path: '/season?tab=news' });
@@ -658,5 +680,129 @@ describe('a row that watches its tabs\' own widths', () => {
         view.unmount();
       }
     } finally { vi.unstubAllGlobals(); }
+  });
+});
+
+describe('a column the stylesheet lays across (Settings\' sections on the phone)', () => {
+  /* jsdom has no layout but does cascade, and tabs.css (loaded with the part) lays a `down` row as a column: a later sheet lays it across, as account.css does on the phone. */
+  const lay = (css: string) => { const style = document.createElement('style'); style.textContent = css; document.head.append(style); return () => style.remove(); };
+
+  test('is placed and faded as a row across is, by its own computed direction; a column that stays a column is left alone', () => {
+    const g = laidOut();
+    const off = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+    } finally { off(); g.restore(); }
+    cleanup();
+    const h = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(h.scrollTo).not.toHaveBeenCalled();
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+    } finally { column(); h.restore(); }
+  });
+
+  test('a tab that changes its own width, the row not changing (a font that arrives late), has the current tab brought in again; the watch ends with the row', () => {
+    const watches: Array<{ readonly cb: () => void; readonly on: Element[]; disconnected: boolean }> = [];
+    class Watcher {
+      private readonly mine: { readonly cb: () => void; readonly on: Element[]; disconnected: boolean };
+      constructor(cb: () => void) { this.mine = { cb, on: [], disconnected: false }; watches.push(this.mine); }
+      observe(el: Element) { this.mine.on.push(el); }
+      unobserve() {}
+      disconnect() { this.mine.disconnected = true; }
+    }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    let wide = 600;
+    const g = laidOut(() => wide);
+    const off = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    try {
+      const view = renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+      /* Placed once at mount; then the font lands and the tab is pushed to the left edge, the row's own size the same. */
+      g.scrollTo.mockClear();
+      g.at.left = 250;
+      const tab = view.container.querySelector('[aria-current]')!;
+      act(() => { for (const w of watches) if (w.on.includes(tab)) w.cb(); });
+      /* The tab lies at -50 to 40 in a row of 200 with a 40px fade clear: the row moves back 90. */
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 160, behavior: 'auto' });
+      /* The fade is read again at the same time: the narrower words leave the row fitting, and nothing fades. */
+      wide = 200;
+      act(() => { for (const w of watches) if (w.on.includes(tab)) w.cb(); });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+      view.unmount();
+      expect(watches.every((w) => w.disconnected)).toBe(true);
+    } finally { vi.unstubAllGlobals(); off(); g.restore(); }
+  });
+
+  test('a row says it is across by its prop whatever the sheet lays, and a reversed row is left alone (its scroll runs from zero down, which placing does not reach)', () => {
+    const g = laidOut();
+    const off = lay(":root .kb-tabs[data-kb-direction='across'] { flex-direction: column; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="across" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { off(); g.restore(); }
+    cleanup();
+    const h = laidOut();
+    const reversed = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row-reverse; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(h.scrollTo).not.toHaveBeenCalled();
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+    } finally { reversed(); h.restore(); }
+  });
+
+  test('a row the sheet turns back into a column drops its fade when it is read again', () => {
+    const watches: Array<() => void> = [];
+    class Watcher { constructor(cb: () => void) { watches.push(cb); } observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const g = laidOut();
+    const across = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    let column: (() => void) | null = null;
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+      /* The phone is turned to the desk: the row is a column again, and its tabs are read. */
+      across();
+      column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+      act(() => { for (const w of watches) w(); });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+    } finally { vi.unstubAllGlobals(); column?.(); g.restore(); }
+  });
+
+  test('a row turned to a column and back to a row brings its current tab in again, as when it first came to overflow', () => {
+    const watches: Array<{ readonly cb: () => void; readonly on: Element[] }> = [];
+    class Watcher { private readonly mine: { readonly cb: () => void; readonly on: Element[] }; constructor(cb: () => void) { this.mine = { cb, on: [] }; watches.push(this.mine); } observe(el: Element) { this.mine.on.push(el); } unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const g = laidOut();
+    let sheet = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      const nav = screen.getByRole('navigation');
+      const rowWatch = () => act(() => { for (const w of watches) if (w.on.includes(nav)) w.cb(); });
+      /* The desk: a column. */
+      sheet(); sheet = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+      rowWatch();
+      g.scrollTo.mockClear();
+      g.at.left = 0;
+      /* The phone again: the row overflows anew, and its current tab is brought in. */
+      sheet(); sheet = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      rowWatch();
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { vi.unstubAllGlobals(); sheet(); g.restore(); }
+  });
+
+  test('a row that is turned from down to across reads its fade again, with its new direction', () => {
+    const g = laidOut();
+    /* Both laid as columns, so only the prop says the turned row is across. */
+    const column = lay(":root .kb-tabs { flex-direction: column; }");
+    try {
+      const view = renderTabs({ as: 'nav', list: true, label: 'Sections', direction: 'down', items: LINKS, current: 'past' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+      view.set({ direction: 'across' });
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+    } finally { column(); g.restore(); }
   });
 });

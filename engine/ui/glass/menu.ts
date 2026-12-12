@@ -1,0 +1,63 @@
+/**
+ * What the glass's menu bar holds: the one list of its tabs, in order, which the bar, the strip under a tab that groups
+ * pages, the direction the bar's slide moves and the specs all read (the trading post look plan, Task 1). Pure: no
+ * React and no import but types, so a spec can read the list without drawing it. The instance supplies the words for
+ * the tabs the engine does not name itself; an admin's list is a player's list with the Admin tab appended.
+ */
+
+/** The instance's words for the tabs the engine does not name itself. */
+export interface MenuNames { readonly market: string; readonly vending: string; readonly trading: string }
+
+/** A page the menu reaches: `key` is the engine's name for it, `label` its words, `to` where its link goes. */
+export interface MenuPage { readonly key: string; readonly label: string; readonly to: string }
+
+/** A tab of the bar. `pages` is empty for a tab that is one page, and holds two or more for a tab that groups pages. */
+export interface MenuEntry extends MenuPage { readonly pages: readonly MenuPage[] }
+
+function single(key: string, label: string, to: string): MenuEntry {
+  return { key, label, to, pages: [] };
+}
+
+/** The bar's tabs in order, for a player (`admin` false) or an admin (`admin` true). */
+export function menuEntries(names: MenuNames, admin: boolean): readonly MenuEntry[] {
+  const pages: readonly MenuPage[] = [
+    { key: 'vending', label: names.vending, to: '/vending' },
+    { key: 'trading', label: names.trading, to: '/trading' },
+  ];
+  const entries: MenuEntry[] = [
+    single('alerts', 'Alerts', '/alerts'),
+    { key: 'market', label: names.market, to: pages[0]!.to, pages },
+    single('characters', 'My characters', '/characters'),
+    single('season', 'Season', '/season'),
+    single('log', 'My log', '/log'),
+    single('guide', 'Guide', '/guide'),
+    single('updates', 'Updates', '/updates'),
+    single('settings', 'Settings', '/settings'),
+  ];
+  if (admin) entries.push(single('admin', 'Admin', '/admin/queue'));
+  return entries;
+}
+
+/** Whether `path` belongs to the tab `key`: exact paths, plus the prefixes a tab owns. */
+function belongs(key: string, path: string): boolean {
+  switch (key) {
+    case 'alerts': return path === '/alerts';
+    case 'market': return path === '/vending' || path === '/trading';
+    case 'characters': return path === '/characters' || path.startsWith('/characters/');
+    case 'season': return path === '/season';
+    case 'log': return path === '/log';
+    case 'guide': return path === '/guide';
+    case 'updates': return path === '/updates';
+    case 'settings': return path === '/settings' || path === '/invites';
+    case 'admin': return path === '/admin/queue' || path.startsWith('/admin/');
+    default: return false;
+  }
+}
+
+/** Where `path` stands in `entries`: the tab's index and, in a tab that groups pages, the page's index. */
+export function menuPlace(entries: readonly MenuEntry[], path: string): { readonly entry: number; readonly page: number } {
+  const entry = entries.findIndex((e) => belongs(e.key, path));
+  if (entry < 0) return { entry: -1, page: -1 };
+  const page = entries[entry]!.pages.findIndex((p) => p.to === path);
+  return { entry, page };
+}

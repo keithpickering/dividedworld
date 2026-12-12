@@ -58,9 +58,12 @@ const manifest: BoardManifest = {
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
  *  - On the phone each of the tiles' two rows is 10.6px taller (a tile's gap and padding are the xs step, 8px for 6px: 4px and more; the second line's `snug` leading, 1.2 for 1.1: 1.6px), so the note under them and the Mode row
  *    stand 21.2px lower. The stacked choices under the row stand the xs step apart (8px for 10px): the first 2px lower again, the second 21.2px and the third 19.2px at the note.
+ *
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 4): on the phone the section is a `Pane` whose padding is the xs step either side, and a tile's padding is the 2xs step, so the three tiles of the longest name still lie across at 390px; each
+ * tile is 8px shorter and the second line's note stands 18px higher than the scales above put it (3.2px lower than the board). Mode is a `Choice` stacked down the column, its words at the face's start.
  */
 const SCALES: Moves = {
-  'theme-note': { y: 21.2 },
+  'theme-note': { y: 3.17 },
   'mode-label': { y: 21.2 },
   'mode-device': { y: 23.2 },
   'mode-light': { y: 21.2 },
@@ -69,7 +72,7 @@ const SCALES: Moves = {
 };
 
 const SCALES_HOT_ROD: Moves = {
-  'theme-note': { y: 21.2 },
+  'theme-note': { y: 3.17 },
   'mode-label': { y: 21.2 },
   'mode-device': { y: 23.2 },
   'mode-light': { y: 21.2 },

@@ -3,12 +3,13 @@
  * ThemePicker.tsx's tiles), so both draw one control and one sentence each, and a choice made on either is the same choice. Each row is a
  * fieldset of skewed radios whose legend is the row's label; what to do with a choice is the screen's (preferences.ts saves it).
  */
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode, type Ref } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import { useSound, useWarmSounds } from '../audio/sound.ts';
 import type { SoundBus } from '../audio/types.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { Choice as GlassChoice } from '../glass/Choice.tsx';
 import { TitleBar } from '../frame/TitleBar.tsx';
 import { titlebarDefaults } from '../frame/titlebar-colors.ts';
 import { useShownTitle } from '../title.ts';
@@ -35,35 +36,48 @@ export const CAPTIONS: readonly Option<Preferences['captions']>[] = [
 ];
 export const EFFECTS: readonly Option<Preferences['effects']>[] = [{ value: 'standard', label: 'Off' }, { value: 'bright', label: 'On' }];
 
-/** A row of skewed choices, one radio each, as the board draws them; its fieldset's legend is the row's label. */
-export function Choice<V extends string | number>({ legend, options, value, onChange, sentence, level = 3, stack = false, children }: {
+/**
+ * A row of choices, drawn by the glass's `Choice` (the glass screens plan, Task 4): a fieldset named by its legend, one native radio and one tab face for each, the chosen
+ * one the current tab's drawing. The row is a label column and the choices, a stat row (parts.css) laid in the account's own columns (account.css); the sentence and what
+ * `children` hold stand under the choices, inside the fieldset.
+ */
+export function ChoiceRow<V extends string | number>({ legend, options, value, onChange, sentence, level = 3, stack = false, children }: {
   readonly legend: string; readonly options: readonly Option<V>[]; readonly value: V; readonly onChange: (v: V) => void; readonly sentence: ReactNode;
-  /** The row label's heading level: 3 under Settings' sections, 4 where the row sits under an h3 (the welcome page's Before you start). */
+  /** The row label's heading level: 3 under Settings' sections, 4 where the row sits under an h3 (the welcome page's Before you start), as the Choice that stood here drew it. */
   readonly level?: 3 | 4;
   /** The choices stack on the phone, each the row's full width (Mode's, whose names are long). */
   readonly stack?: boolean;
   /** What stands under the choices and their sentence, inside the row (the sound rows' volume). */
   readonly children?: ReactNode;
 }) {
-  const name = useId();
-  const Label = level === 3 ? 'h3' : 'h4';
-  /* The fieldset is the radio group and its legend names it, so the group is named once. */
   return (
-    <fieldset className="kb-acct-row kb-acct-choice" role="radiogroup">
-      <legend className="kb-acct-row-legend"><Label className="kb-acct-row-label">{legend}</Label></legend>
-      <div className="kb-acct-row-body">
-        <div className={stack ? 'kb-acct-seg kb-acct-seg-stack' : 'kb-acct-seg'}>
-          {options.map((o) => (
-            <label key={o.value} className="kb-acct-seg-option">
-              <input type="radio" name={name} value={o.value} checked={value === o.value} disabled={o.disabled} onChange={() => onChange(o.value)} />
-              <span className="kb-acct-seg-face kb-glass-skew"><b className="kb-glass-upright">{o.label}</b></span>
-            </label>
-          ))}
-        </div>
-        <p className="kb-acct-row-sentence">{sentence}</p>
-        {children}
-      </div>
-    </fieldset>
+    <GlassChoice
+      label={legend} legendLevel={level} value={String(value)} className={`kb-acct-row kb-glass-stat-row kb-acct-choice${stack ? ' kb-acct-choice-stack' : ''}`}
+      options={options.map((o) => ({ value: String(o.value), label: o.label, disabled: o.disabled }))}
+      onChange={(v) => { const chosen = options.find((o) => String(o.value) === v); if (chosen) onChange(chosen.value); }}
+    >
+      <p className="kb-acct-row-sentence">{sentence}</p>
+      {children}
+    </GlassChoice>
+  );
+}
+
+/**
+ * A checkbox read as a switch, drawn as a tab face: the words say what it is now, and the current state is the current tab's drawing (the neon ink and a bar). The checkbox is the
+ * browser's and keeps its role, so the keys and the announcement are its own; the face is decoration and the caller names the switch (`aria-labelledby`). It wears the Choice's class
+ * for the lit state's key focus and ring, which are written for `.kb-glass-choice input:focus-visible + .kb-glass-lit`.
+ */
+export function Switch({ on, onChange, words, describedBy, labelledBy, inputRef }: {
+  readonly inputRef?: Ref<HTMLInputElement>; readonly on: boolean; readonly onChange: (on: boolean) => void; readonly words: readonly [on: string, off: string]; readonly labelledBy: string; readonly describedBy: string;
+}) {
+  return (
+    <label className="kb-acct-switch kb-glass-choice">
+      <input ref={inputRef} type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} aria-labelledby={labelledBy} aria-describedby={describedBy} />
+      <span className="kb-glass-tab kb-glass-lit kb-glass-skew" aria-hidden="true">
+        <span className="kb-glass-upright"><span className="kb-glass-label">{on ? words[0] : words[1]}</span></span>
+        {on ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
+      </span>
+    </label>
   );
 }
 
@@ -72,21 +86,21 @@ type Level = { readonly level?: 3 | 4 };
 export function MotionRow({ value, onChange, level }: { readonly value: Preferences['motion']; readonly onChange: (v: Preferences['motion']) => void } & Level) {
   const { ui } = useKayfa();
   return (
-    <Choice legend="Motion" options={MOTION} value={value} onChange={onChange} level={level}
+    <ChoiceRow legend="Motion" options={MOTION} value={value} onChange={onChange} level={level}
       sentence={`Off stops every animation. A card's effect still happens: ${ui.copy.reducedMotionCard} Smooth and Snappy are two speeds of the same animations.`} />
   );
 }
 
 export function TextSizeRow({ value, onChange, level }: { readonly value: Preferences['textSize']; readonly onChange: (v: Preferences['textSize']) => void } & Level) {
   return (
-    <Choice legend="Text size" options={TEXT_SIZE} value={value} onChange={onChange} level={level}
+    <ChoiceRow legend="Text size" options={TEXT_SIZE} value={value} onChange={onChange} level={level}
       sentence="Applies to the board and the glass together, and nothing is cut off at any size." />
   );
 }
 
 export function EffectsRow({ value, onChange, level }: { readonly value: Preferences['effects']; readonly onChange: (v: Preferences['effects']) => void } & Level) {
   return (
-    <Choice legend="Brighter effects" options={EFFECTS} value={value} onChange={onChange} level={level}
+    <ChoiceRow legend="Brighter effects" options={EFFECTS} value={value} onChange={onChange} level={level}
       sentence="Let card effects on posts use their full colors, even below the usual contrast standard. Some posts may be harder to read." />
   );
 }
@@ -94,7 +108,7 @@ export function EffectsRow({ value, onChange, level }: { readonly value: Prefere
 /** The Captions row: how many of the board's sounds are put into words, whether or not sound is on. */
 export function CaptionsRow({ value, onChange, level }: { readonly value: Preferences['captions']; readonly onChange: (v: Preferences['captions']) => void } & Level) {
   return (
-    <Choice legend="Captions" options={CAPTIONS} value={value} onChange={onChange} level={level}
+    <ChoiceRow legend="Captions" options={CAPTIONS} value={value} onChange={onChange} level={level}
       sentence="Words for the sounds the board plays, shown whether or not sound is on. Important sounds are the ones the screen doesn't already show you." />
   );
 }
@@ -159,7 +173,7 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
   }, [open]);
   const left = () => { if (!flush.current()) setShown(latest.current.volume); };
   return (
-    <Choice legend={words.legend} options={SOUND} value={value} onChange={onChange} level={level}
+    <ChoiceRow legend={words.legend} options={SOUND} value={value} onChange={onChange} level={level}
       sentence={none ? `${words.says} This forum has none yet.` : words.says}>
       {open && (
         <div className="kb-acct-volume">
@@ -169,7 +183,7 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
           <span className="kb-acct-volume-value" aria-hidden="true">{shown}%</span>
         </div>
       )}
-    </Choice>
+    </ChoiceRow>
   );
 }
 
@@ -216,13 +230,10 @@ export function TiltRow({ value, onChange }: { readonly value: Preferences['tilt
     if (on && (asked === 'denied' || asked === 'needs-allow')) allow();
   };
   return (
-    <div className="kb-acct-row">
+    <div className="kb-acct-row kb-glass-stat-row">
       <h3 id={`${id}-name`} className="kb-acct-row-label">Tilt shiny cards with your phone</h3>
       <div className="kb-acct-row-body">
-        <label className="kb-acct-seg-option">
-          <input ref={switchRef} type="checkbox" role="switch" checked={value === 'on'} onChange={(e) => turn(e.target.checked)} aria-labelledby={`${id}-name`} aria-describedby={`${id}-says`} />
-          <span className="kb-acct-seg-face kb-glass-skew" aria-hidden="true"><b className="kb-glass-upright">{value === 'on' ? 'On' : 'Off'}</b></span>
-        </label>
+        <Switch inputRef={switchRef} on={value === 'on'} onChange={turn} words={['On', 'Off']} labelledBy={`${id}-name`} describedBy={`${id}-says`} />
         <p id={`${id}-says`} className="kb-acct-row-sentence" role="status">{TILT_SAYS[state]}{state === 'needs-allow' && noAnswer ? ` ${TILT_NO_ANSWER}` : ''}</p>
         {state === 'needs-allow' && <ButtonRow><GlassButton onClick={allow}>Allow on this phone</GlassButton></ButtonRow>}
       </div>
@@ -262,7 +273,7 @@ export function TitleBarRow({ start, end, onFrom, onTo, onDefault }: {
   }, []);
   const spent = start === null && end === null;
   return (
-    <fieldset className="kb-acct-row">
+    <fieldset className="kb-acct-row kb-glass-stat-row">
       <legend className="kb-acct-row-legend"><h3 className="kb-acct-row-label">Title bar</h3></legend>
       <div className="kb-acct-row-body">
         <p className="kb-acct-row-sentence kb-acct-titlebar-sentence">The colors of the bar across the top of the board.</p>

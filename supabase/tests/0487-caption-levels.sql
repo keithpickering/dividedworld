@@ -1,4 +1,4 @@
--- The Captions preference, saved (supabase/migrations/0483_caption_levels.sql; docs/plans/2026-12-11-caption-levels-design.md, sections 2.2, 2.6 and 4).
+-- The Captions preference, saved (supabase/migrations/0487_caption_levels.sql; docs/plans/2026-12-11-caption-levels-design.md, sections 2.2, 2.6 and 4).
 
 create function pg_temp.refusal(stmt text) returns text language plpgsql as $$
 declare hint text;

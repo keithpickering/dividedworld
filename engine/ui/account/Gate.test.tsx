@@ -182,6 +182,15 @@ describe('A barred account (the conduct plan, Task 4)', () => {
     expect(screen.getByRole('link', { name: 'Reach a person' })).toHaveAttribute('href', '/contact');
   });
 
+  test('its title is the page head\'s lockup, and the heading takes the focus as the screen opens', async () => {
+    const fake = barredWorld({ until: null });
+    renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'This account is banned' });
+    expect(heading.closest('.kb-page-head')).not.toBeNull();
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(heading).toHaveFocus();
+  });
+
   test('can still reach a person: /contact is let through the gate while barred, so a barred player is never stuck', async () => {
     const fake = barredWorld({ until: null });
     renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/contact' });
@@ -259,6 +268,15 @@ describe('An account that has not accepted the code (the conduct plan, Task 4)',
     expect(spy).toHaveBeenCalledWith(1);
     expect(await screen.findByText('The page')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'I agree' })).toBeNull();
+  });
+
+  test('its title is the page head\'s lockup, and the heading takes the focus as the screen opens', async () => {
+    const fake = barredWorld(null, { unaccepted: true });
+    renderIn(fake, <AccountGate><p>The page</p></AccountGate>, { path: '/' });
+    const heading = await screen.findByRole('heading', { level: 1, name: 'Code of conduct' });
+    expect(heading.closest('.kb-page-head')).not.toBeNull();
+    expect(heading).toHaveAttribute('tabindex', '-1');
+    expect(heading).toHaveFocus();
   });
 
   test('an account that has accepted goes straight through, and Sign out is on the screen for one that has not', async () => {

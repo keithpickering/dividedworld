@@ -72,7 +72,7 @@ const answers = (value) => () => JSON.stringify(value);
 /* ----------------------------------------------------------------------- the comparison ---- */
 
 let r = await drive(['--db', URL_], answers(rows()));
-check('1. all ten running: exit 0', r.code === 0 && /all 10 jobs are running/.test(r.text), `${r.code} ${r.text}`);
+check('1. all eleven running: exit 0', r.code === 0 && /all 11 jobs are running/.test(r.text), `${r.code} ${r.text}`);
 
 r = await drive(['--db', URL_], answers(rows((n, row) => (n === 'kayfabb-conceal' ? { ...row, lastOkAt: ago(120) } : undefined))));
 check('2a. a stopped job: exit 1', r.code === 1, `${r.code} ${r.text}`);

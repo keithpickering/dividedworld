@@ -1,0 +1,153 @@
+[
+  {
+    "name": "an exact line takes its own item",
+    "want": [{"exact":{"item":"card","card":"a"},"n":3}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":5}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"a","n":3}]],"missing":[0]}
+  },
+  {
+    "name": "an exact line short of copies is missing the rest",
+    "want": [{"exact":{"item":"card","card":"r"},"n":4}],
+    "holdings": {"cards":[{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"r","n":1}]],"missing":[3]}
+  },
+  {
+    "name": "an exact line for a card not held takes nothing",
+    "want": [{"exact":{"item":"card","card":"y"},"n":2}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":5}],"gear":[],"packs":[]},
+    "expect": {"picks":[[]],"missing":[2]}
+  },
+  {
+    "name": "a group line takes from the largest stack",
+    "want": [{"group":{"item":"card","alignment":"sweet"},"n":3}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2},{"card":"b","alignment":"sweet","play":"cast","rarity":"uncommon","count":5},{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"b","n":3}]],"missing":[0]}
+  },
+  {
+    "name": "a group line spans stacks, largest first",
+    "want": [{"group":{"item":"card","alignment":"sweet"},"n":4}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":3},{"card":"b","alignment":"sweet","play":"cast","rarity":"uncommon","count":2},{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"a","n":3},{"item":"card","card":"b","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "a tie between stacks goes to the lower key",
+    "want": [{"group":{"item":"card"},"n":2}],
+    "holdings": {"cards":[{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":2},{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"a","n":2}]],"missing":[0]}
+  },
+  {
+    "name": "a group line past everything held is missing the rest",
+    "want": [{"group":{"item":"card","alignment":"salty"},"n":5}],
+    "holdings": {"cards":[{"card":"y","alignment":"salty","play":"set","rarity":"rare","count":2},{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":1},{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":9}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"y","n":2},{"item":"card","card":"x","n":1}]],"missing":[2]}
+  },
+  {
+    "name": "two overlapping groups: the narrower (any 1 rare, one kind) is filled before the wider any 2 Sweet, so the one rare Sweet is kept for it",
+    "want": [{"group":{"item":"card","alignment":"sweet"},"n":2},{"group":{"item":"card","rarity":"rare"},"n":1}],
+    "holdings": {"cards":[{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":3},{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"a","n":2}],[{"item":"card","card":"r","n":1}]],"missing":[0,0]}
+  },
+  {
+    "name": "a group matching fewer kinds (Sweet, 1) is filled before an earlier line matching more (cast, 2), so cast does not take the Sweet stack",
+    "want": [{"group":{"item":"card","play":"cast"},"n":2},{"group":{"item":"card","alignment":"sweet"},"n":2}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2},{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":2}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"x","n":2}],[{"item":"card","card":"a","n":2}]],"missing":[0,0]}
+  },
+  {
+    "name": "an exact line that empties a stack a group would have used",
+    "want": [{"group":{"item":"card","alignment":"sweet"},"n":2},{"exact":{"item":"card","card":"a"},"n":2}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":2},{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"r","n":1}],[{"item":"card","card":"a","n":2}]],"missing":[1,0]}
+  },
+  {
+    "name": "a group narrowed by play",
+    "want": [{"group":{"item":"card","play":"use"},"n":1}],
+    "holdings": {"cards":[{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1},{"card":"p","alignment":"pepperoni","play":"use","rarity":"legendary","count":2},{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":9}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"p","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "a group narrowed by all three columns",
+    "want": [{"group":{"item":"card","alignment":"sweet","play":"use","rarity":"rare"},"n":1}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":9},{"card":"p","alignment":"pepperoni","play":"use","rarity":"legendary","count":2},{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"r","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "exact gear",
+    "want": [{"exact":{"item":"gear","gear":"h"},"n":1}],
+    "holdings": {"cards":[],"gear":[{"gear":"m","rarity":"common","count":2},{"gear":"h","rarity":"rare","count":1}],"packs":[]},
+    "expect": {"picks":[[{"item":"gear","gear":"h","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "any gear takes the largest stack",
+    "want": [{"group":{"item":"gear"},"n":2}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":9}],"gear":[{"gear":"m","rarity":"common","count":2},{"gear":"h","rarity":"rare","count":1},{"gear":"k","rarity":"legendary","count":1}],"packs":[]},
+    "expect": {"picks":[[{"item":"gear","gear":"m","n":2}]],"missing":[0]}
+  },
+  {
+    "name": "any rare gear",
+    "want": [{"group":{"item":"gear","rarity":"rare"},"n":1}],
+    "holdings": {"cards":[],"gear":[{"gear":"m","rarity":"common","count":2},{"gear":"h","rarity":"rare","count":1}],"packs":[]},
+    "expect": {"picks":[[{"item":"gear","gear":"h","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "exact packs of a kind come most recently bought first",
+    "want": [{"exact":{"item":"pack","kind":"booster"},"n":2}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"p1","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p2","kind":"booster","boughtAt":"2026-03-01T00:00:00Z"},{"id":"p3","kind":"mega","boughtAt":"2026-02-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"p2","n":1},{"item":"pack","pack":"p1","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "any sealed pack is the most recently bought",
+    "want": [{"group":{"item":"pack"},"n":1}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"p1","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p2","kind":"booster","boughtAt":"2026-03-01T00:00:00Z"},{"id":"p3","kind":"mega","boughtAt":"2026-02-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"p2","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "packs are ordered by the instant bought, not by the text of the time",
+    "want": [{"group":{"item":"pack"},"n":1}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"q1","kind":"booster","boughtAt":"2026-01-01T00:30:00+02:00"},{"id":"q2","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"q2","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "any sealed pack of a kind",
+    "want": [{"group":{"item":"pack","kind":"mega"},"n":1}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"p1","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p2","kind":"booster","boughtAt":"2026-03-01T00:00:00Z"},{"id":"p3","kind":"mega","boughtAt":"2026-02-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"p3","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "packs bought at the same time go by id",
+    "want": [{"group":{"item":"pack"},"n":2}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"p5","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p4","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p6","kind":"booster","boughtAt":"2025-01-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"p4","n":1},{"item":"pack","pack":"p5","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "a pack line with no pack of that kind is missing",
+    "want": [{"exact":{"item":"pack","kind":"mega"},"n":2}],
+    "holdings": {"cards":[],"gear":[],"packs":[{"id":"p1","kind":"booster","boughtAt":"2026-01-01T00:00:00Z"},{"id":"p3","kind":"mega","boughtAt":"2026-02-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"pack","pack":"p3","n":1}]],"missing":[1]}
+  },
+  {
+    "name": "cards, gear and a pack in one offer",
+    "want": [{"exact":{"item":"card","card":"a"},"n":1},{"group":{"item":"gear"},"n":1},{"group":{"item":"pack"},"n":1}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":1}],"gear":[{"gear":"k","rarity":"legendary","count":1}],"packs":[{"id":"p3","kind":"mega","boughtAt":"2026-02-01T00:00:00Z"}]},
+    "expect": {"picks":[[{"item":"card","card":"a","n":1}],[{"item":"gear","gear":"k","n":1}],[{"item":"pack","pack":"p3","n":1}]],"missing":[0,0,0]}
+  },
+  {
+    "name": "nothing held is missing every line",
+    "want": [{"exact":{"item":"card","card":"a"},"n":2},{"group":{"item":"gear"},"n":1},{"group":{"item":"pack"},"n":3}],
+    "holdings": {"cards":[],"gear":[],"packs":[]},
+    "expect": {"picks":[[],[],[]],"missing":[2,1,3]}
+  },
+  {
+    "name": "a stack of zero is not held",
+    "want": [{"group":{"item":"card"},"n":1}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":0},{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"x","n":1}]],"missing":[0]}
+  },
+  {
+    "name": "the greedy fill misses what hand picks can: any 1 Sweet takes a, leaving any 2 common one short",
+    "want": [{"group":{"item":"card","alignment":"sweet"},"n":1},{"group":{"item":"card","rarity":"common"},"n":2}],
+    "holdings": {"cards":[{"card":"a","alignment":"sweet","play":"cast","rarity":"common","count":1},{"card":"r","alignment":"sweet","play":"use","rarity":"rare","count":1},{"card":"x","alignment":"salty","play":"cast","rarity":"common","count":1}],"gear":[],"packs":[]},
+    "expect": {"picks":[[{"item":"card","card":"a","n":1}],[{"item":"card","card":"x","n":1}]],"missing":[0,1]},
+    "hand": [[{"item":"card","card":"r","n":1}],[{"item":"card","card":"a","n":1},{"item":"card","card":"x","n":1}]]
+  }
+]

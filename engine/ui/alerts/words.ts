@@ -10,6 +10,7 @@ import type { InstanceUi } from '../types.ts';
 import { FOLLOWED_COUNT_CAP } from '../data/api.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { shortQuote, springConditions } from '../cards/lens-words.ts';
+import { GLASS_NAV } from '../glass/nav.ts';
 import { upperFirst } from '../copy-words.ts';
 import { inSentence, lockoutEnd, plain, utcDay } from '../log/lines.ts';
 
@@ -300,6 +301,8 @@ function giftPost(row: Alert, ctx: WordsContext): Act | undefined {
 /** A gift's way: the drive's post, where it could be read. */
 const giftWay = (row: Alert, ctx: WordsContext): Way[] => postWay(giftPost(row, ctx), row, ctx);
 
+/** The way a trade alert opens: the Trading Post's Mine tab. */
+const TRADING_MINE: Way[] = [{ text: 'Open the Trading Post', to: `${GLASS_NAV.trading}?tab=mine` }];
 const LOG: Way[] = [{ text: 'Open My log', to: '/log' }];
 
 /** A ruling, one line per sub (the rulings design, section 7): plain, naming the character, its detail read from the Act where there is one. An unknown or null sub keeps the generic words. */
@@ -490,6 +493,10 @@ export function wordsFor(row: Alert, ctx: WordsContext): Said {
       return { line: [`A gift${amount} was given to the drive on ${postWords(row.name, giftPost(row, ctx))}`], detail: sentences(went, inTitle(row)), ways: giftWay(row, ctx), who };
     }
     case 'conduct': return conductWords(row, ctx, act);
+    /* The Trading Post's alerts are the account's own (no character, no Act): out of character and true, naming no taker, and each opens the Mine tab. */
+    case 'tradeTaken': return { line: ['Your trade offer was taken.'], detail: [], ways: TRADING_MINE, who: 'All yours' };
+    case 'tradeExpired': return { line: ['Your trade offer expired; its items are back in your hand.'], detail: [], ways: TRADING_MINE, who: 'All yours' };
+    case 'tradeClosed': return { line: ['An admin closed your trade offer; its items are back in your hand.'], detail: [], ways: TRADING_MINE, who: 'All yours' };
     case 'settlement': {
       const moved = row.count === 0 ? 'Crowd pay came in.' : row.count === null ? 'It moved your characters.' : `It moved ${row.count} of your characters.`;
       const newest = row.sub !== null && row.sub === ctx.newestSettlement;

@@ -103,7 +103,7 @@ describe('the welcome page', () => {
   test('choosing a motion changes the account\'s preferences, and says it is saved', async () => {
     const { fake } = page();
     const before = await screen.findByRole('region', { name: 'Before you start' });
-    await userEvent.click(await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' }));
+    await userEvent.click((await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' })).closest('label')!);
     await waitFor(async () => expect((await fake.preferences()).motion).toBe('reduce'));
     expect(within(within(before).getByRole('radiogroup', { name: 'Motion' })).getByRole('radio', { name: 'Off' })).toBeChecked();
     expect(await screen.findByText('Saved to your account.')).toBeInTheDocument();
@@ -114,7 +114,7 @@ describe('the welcome page', () => {
     const before = await screen.findByRole('region', { name: 'Before you start' });
     const group = await within(before).findByRole('radiogroup', { name: 'Brighter effects' });
     expect(within(before).getByText(/Let card effects on posts use their full colors, even below the usual contrast standard\. Some posts may be harder to read\./u)).toBeInTheDocument();
-    await userEvent.click(within(group).getByRole('radio', { name: 'On' }));
+    await userEvent.click(within(group).getByRole('radio', { name: 'On' }).closest('label')!);
     await waitFor(async () => expect((await fake.preferences()).effects).toBe('bright'));
   });
 
@@ -127,7 +127,7 @@ describe('the welcome page', () => {
     expect(within(before).getByText('Sounds that cards and other game effects make on the board. An iPhone set to silent keeps them silent.')).toBeInTheDocument();
     expect(within(before).getByText('Sounds the board itself makes, apart from the game. This forum has none yet.')).toBeInTheDocument();
     expect(within(before).queryByRole('slider')).toBeNull();
-    await userEvent.click(within(game).getByRole('radio', { name: 'On' }));
+    await userEvent.click(within(game).getByRole('radio', { name: 'On' }).closest('label')!);
     expect(await within(before).findByRole('slider', { name: 'Game volume' })).toHaveValue('80');
     expect(within(before).queryByRole('slider', { name: 'Interface volume' })).toBeNull();
   });
@@ -140,7 +140,7 @@ describe('the welcome page', () => {
     renderIn(fake, <WelcomeScreen />, { path: '/welcome', instance, avatars: { gabe: 'gabe.png' }, sounds });
     const before = await screen.findByRole('region', { name: 'Before you start' });
     expect(within(before).queryByText(/This forum has none yet/u)).toBeNull();
-    await userEvent.click(within(await within(before).findByRole('radiogroup', { name: 'Game sounds' })).getByRole('radio', { name: 'On' }));
+    await userEvent.click(within(await within(before).findByRole('radiogroup', { name: 'Game sounds' })).getByRole('radio', { name: 'On' }).closest('label')!);
     await waitFor(async () => expect((await fake.preferences()).gameSound).toBe('on'));
     const slider = await within(before).findByRole('slider', { name: 'Game volume' });
     fireEvent.input(slider, { target: { value: '45' } });
@@ -153,7 +153,7 @@ describe('the welcome page', () => {
     await waitFor(() => expect(captions.lines()).not.toEqual([]));
     expect(fetched).toHaveBeenCalledWith('/boo.mp3');
     /* The interface bus names no preview here: releasing its volume plays nothing more. */
-    await userEvent.click(within(within(before).getByRole('radiogroup', { name: 'Interface sounds' })).getByRole('radio', { name: 'On' }));
+    await userEvent.click(within(within(before).getByRole('radiogroup', { name: 'Interface sounds' })).getByRole('radio', { name: 'On' }).closest('label')!);
     await waitFor(async () => expect((await fake.preferences()).interfaceSound).toBe('on'));
     fetched.mockClear();
     fireEvent.change(await within(before).findByRole('slider', { name: 'Interface volume' }), { target: { value: '20' } });
@@ -165,8 +165,8 @@ describe('the welcome page', () => {
   test('choosing a text size and a theme changes the account\'s preferences too', async () => {
     const { fake } = page();
     const before = await screen.findByRole('region', { name: 'Before you start' });
-    await userEvent.click(await within(before).findByRole('radio', { name: '150%' }));
-    await userEvent.click(within(before).getByRole('radio', { name: /^Sepia/u }));
+    await userEvent.click((await within(before).findByRole('radio', { name: '150%' })).closest('label')!);
+    await userEvent.click(within(before).getByRole('radio', { name: /^Sepia/u }).closest('label')!);
     await waitFor(async () => expect(await fake.preferences()).toMatchObject({ textSize: 150, theme: 'sepia' }));
     /* The tiles alone: no preview, and the Mode row stays in Settings. */
     expect(before.querySelector('.kb-tp-big')).toBeNull();
@@ -225,7 +225,7 @@ describe('the welcome page', () => {
   test('a save the account refuses says so in an alert, and puts the choice back', async () => {
     const fake = tamper((f) => { vi.spyOn(f, 'setPreferences').mockResolvedValue({ ok: false, error: 'The account would not take that.' }); });
     const before = await screen.findByRole('region', { name: 'Before you start' });
-    await userEvent.click(await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' }));
+    await userEvent.click((await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' })).closest('label')!);
     expect(await within(before).findByRole('alert')).toHaveTextContent('The account would not take that.');
     await waitFor(() => expect(within(within(before).getByRole('radiogroup', { name: 'Motion' })).getByRole('radio', { name: 'Follow my device' })).toBeChecked());
     expect(within(within(before).getByRole('radiogroup', { name: 'Motion' })).getByRole('radio', { name: 'Off' })).not.toBeChecked();
@@ -277,8 +277,8 @@ describe('the welcome page', () => {
     });
     const before = await screen.findByRole('region', { name: 'Before you start' });
     /* Two choices made while the first save is still out. */
-    await userEvent.click(await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' }));
-    await userEvent.click(within(before).getByRole('radio', { name: 'Smooth' }));
+    await userEvent.click((await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' })).closest('label')!);
+    await userEvent.click(within(before).getByRole('radio', { name: 'Smooth' }).closest('label')!);
     releaseFirst();
     await waitFor(() => { expect(firstAnswered).toBe(true); expect(secondStarted).toBe(true); });
     await act(async () => { await Promise.resolve(); });

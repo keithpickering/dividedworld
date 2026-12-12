@@ -15,10 +15,15 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { borderContrast, tokenDefaults } from './border-contrast.ts';
 import { MenuBar } from './MenuBar.tsx';
+import { menuEntries } from './menu.ts';
+import { GLASS_NAV } from './nav.ts';
 
 const signedIn = (fake: Fake) => fake.signInAs(fake.seed.account('me'));
 
 const bar = () => screen.getByRole('navigation', { name: 'Menu' });
+/* The tabs' words, in the menu's own order (menu.ts), in the test world's copy; no spec keeps a list of its own. */
+const entries = (admin: boolean) => menuEntries({ market: 'Market', vending: 'Shop', trading: 'Trading Post' }, admin);
+const BACK = 'Back to the board';
 const tabs = () => within(bar()).getAllByRole('link').map((a) => a.textContent?.trim());
 
 beforeEach(() => { sessionStorage.clear(); forgetBoard(); });
@@ -34,7 +39,7 @@ describe('the menu bar', () => {
     renderInWorld(<MenuBar />, { path: '/characters', seed: signedIn });
     const back = await within(bar()).findByRole('link', { name: 'Back to the board' });
     expect(back).toHaveAttribute('aria-keyshortcuts', 'Escape');
-    expect(tabs()).toEqual(['Back to the board', 'Alerts', 'Vending Machine', 'My characters', 'Season', 'My log', 'Guide', 'Updates', 'Settings']);
+    expect(tabs()).toEqual([BACK, ...entries(false).map((e) => e.label)]);
   });
   test('Alerts and Updates are links to their pages, each the current page there and no other', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/alerts', seed: signedIn });
@@ -55,7 +60,10 @@ describe('the menu bar', () => {
     expect(guide).toHaveAttribute('href', '/guide');
     expect(guide).toHaveAttribute('aria-current', 'page');
     expect(within(bar()).getByRole('link', { name: 'Updates' })).not.toHaveAttribute('aria-current');
-    expect(tabs().slice(5, 8)).toEqual(['My log', 'Guide', 'Updates']);
+    const order = entries(false).map((e) => e.key);
+    const at = order.indexOf('log');
+    expect(order.slice(at, at + 3)).toEqual(['log', 'guide', 'updates']);
+    expect(tabs().slice(at + 1, at + 4)).toEqual(entries(false).slice(at, at + 3).map((e) => e.label));
   });
   test('the current page carries aria-current, the character pages under My characters and invites under Settings', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/characters/new', seed: signedIn });
@@ -66,16 +74,72 @@ describe('the menu bar', () => {
     expect(await within(bar()).findByRole('link', { name: 'Settings' })).toHaveAttribute('aria-current', 'page');
     expect(within(bar()).getByRole('link', { name: 'My characters' })).not.toHaveAttribute('aria-current');
   });
-  test('the Vending Machine goes to its own page, marked current there', async () => {
+  test('the Market tab goes to the Vending Machine, and is current on both of its pages', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
-    const vending = await within(bar()).findByRole('link', { name: 'Vending Machine' });
-    expect(vending).toHaveAttribute('href', '/vending');
-    expect(vending).not.toHaveAttribute('aria-current');
+    const market = await within(bar()).findByRole('link', { name: 'Market' });
+    expect(market).toHaveAttribute('href', '/vending');
+    expect(market).not.toHaveAttribute('aria-current');
     unmount();
-    renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn });
-    expect(await within(bar()).findByRole('link', { name: 'Vending Machine' })).toHaveAttribute('aria-current', 'page');
+    const vending = renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn });
+    expect(await within(bar()).findByRole('link', { name: 'Market' })).toHaveAttribute('aria-current', 'page');
     expect(within(bar()).getByRole('link', { name: 'My characters' })).not.toHaveAttribute('aria-current');
+    vending.unmount();
+    renderInWorld(<MenuBar />, { path: '/trading', seed: signedIn });
+    expect(await within(bar()).findByRole('link', { name: 'Market' })).toHaveAttribute('aria-current', 'page');
   });
+  test('the tab\'s words are the instance\'s marketName, and the engine writes none of its own', async () => {
+    renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn, copy: { marketName: 'Bazaar' } });
+    expect(await within(bar()).findByRole('link', { name: 'Bazaar' })).toHaveAttribute('href', '/vending');
+    expect(within(bar()).queryByRole('link', { name: 'Market' })).toBeNull();
+  });
+});
+
+describe('the strip under the Market tab', () => {
+  const strip = () => screen.getByRole('navigation', { name: 'Market' });
+  const links = () => within(strip()).getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('href'), a.getAttribute('aria-current')]);
+  test('on the Vending Machine it holds the group\'s two pages, inside the bar, after the tab list, with the Vending Machine current', async () => {
+    renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn, copy: { shopName: 'Vending Machine' } });
+    await within(bar()).findByRole('link', { name: 'Market' });
+    expect(links()).toEqual([['Vending Machine', '/vending', 'page'], ['Trading Post', '/trading', null]]);
+    expect(bar().contains(strip())).toBe(true);
+    expect(bar().querySelector('.kb-glass-menu-list')!.compareDocumentPosition(strip()) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(within(bar()).getAllByRole('navigation').length).toBe(1);
+  });
+  test('the strip is a bar pane of its own, and the bar\'s one seam lies after it, under it', async () => {
+    renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Market' });
+    expect(strip()).toHaveAttribute('data-kb-pane', 'bar');
+    const seam = bar().querySelector('svg.kb-glass-seam')!;
+    expect(strip().compareDocumentPosition(seam) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(bar().querySelectorAll('svg.kb-glass-seam')).toHaveLength(1);
+  });
+  test('on the Trading Post the same two links stand, the Trading Post current, in the instance\'s words', async () => {
+    renderInWorld(<MenuBar />, { path: '/trading', seed: signedIn, copy: { tradingPostName: 'Swap Meet', shopName: 'Shop', marketName: 'Bazaar' } });
+    await within(bar()).findByRole('link', { name: 'Bazaar' });
+    expect(within(screen.getByRole('navigation', { name: 'Bazaar' })).getAllByRole('link').map((a) => [a.textContent?.trim(), a.getAttribute('aria-current')])).toEqual([['Shop', null], ['Swap Meet', 'page']]);
+  });
+  test('no other page has a strip, and signed out there is none', async () => {
+    const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
+    await within(bar()).findByRole('link', { name: 'Market' });
+    expect(screen.queryByRole('navigation', { name: 'Market' })).toBeNull();
+    unmount();
+    renderInWorld(<MenuBar />, { path: '/vending' });
+    await within(bar()).findByRole('link', { name: 'Back to the board' });
+    expect(screen.queryByRole('navigation', { name: 'Market' })).toBeNull();
+  });
+});
+
+describe('the menu\'s list and the routes', () => {
+  test('every address in the menu is the matching GLASS_NAV route, so a route changed in nav.ts cannot leave menu.ts stale', () => {
+    const nav: Readonly<Record<string, string>> = { ...GLASS_NAV };
+    for (const e of menuEntries({ market: 'M', vending: 'V', trading: 'T' }, true)) {
+      expect(e.to, e.key).toBe(e.key === 'market' ? GLASS_NAV.vending : nav[e.key]);
+      for (const p of e.pages) expect(p.to, p.key).toBe(nav[p.key]);
+    }
+  });
+});
+
+describe('the menu bar, continued', () => {
   test('Season goes to its own page, marked current there', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
     const season = await within(bar()).findByRole('link', { name: 'Season' });
@@ -225,14 +289,14 @@ describe('the ADMIN tab', () => {
   test('is not on a player\'s menu, and is the last tab on an admin\'s, going to the queue and marked current there', async () => {
     const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
     await within(bar()).findByRole('link', { name: 'Settings' });
-    await waitFor(() => expect(tabs()).toEqual(['Back to the board', 'Alerts', 'Vending Machine', 'My characters', 'Season', 'My log', 'Guide', 'Updates', 'Settings']));
+    await waitFor(() => expect(tabs()).toEqual([BACK, ...entries(false).map((e) => e.label)]));
     expect(within(bar()).queryByRole('link', { name: 'Admin' })).toBeNull();
     unmount();
     renderInWorld(<MenuBar />, { path: '/admin/queue', seed: (fake) => fake.signInAs(fake.seed.account('boss', { admin: true })) });
     const admin = await within(bar()).findByRole('link', { name: 'Admin' });
     expect(admin).toHaveAttribute('href', '/admin/queue');
     expect(admin).toHaveAttribute('aria-current', 'page');
-    expect(tabs()).toEqual(['Back to the board', 'Alerts', 'Vending Machine', 'My characters', 'Season', 'My log', 'Guide', 'Updates', 'Settings', 'Admin']);
+    expect(tabs()).toEqual([BACK, ...entries(true).map((e) => e.label)]);
   });
 
   test('the current Admin tab is scrolled into view once it arrives, since the admin flag is asked for after the first scroll', async () => {
@@ -243,7 +307,7 @@ describe('the ADMIN tab', () => {
     await waitFor(() => expect(seen).toContain(admin));
   });
 
-  test('the tab list says how crowded it is, for the stylesheet to step the tabs down: many past five, most past eight (few is for an instance with five or fewer, which this game\'s eight never is)', async () => {
+  test('the tab list says how crowded it is, for the stylesheet to step the tabs down: many past five, most past eight (few is for an instance with five or fewer): a player\'s eight are many and an admin\'s nine most', async () => {
     const list = () => within(bar()).getAllByRole('list')[0]!;
     const { unmount } = renderInWorld(<MenuBar />, { path: '/settings', seed: signedIn });
     await within(bar()).findByRole('link', { name: 'Settings' });
@@ -273,6 +337,19 @@ describe('a load the menu bar waits on', () => {
   }
   const spinners = () => bar().querySelectorAll('.kb-spinner');
   const corner = () => bar().querySelector('.kb-glass-menu-corner[data-kb-on] .kb-spinner');
+
+  test('a strip link pressed toward a loading route is data-kb-pending, and the corner shows the one spinner', async () => {
+    const { routes, land } = loading(['/trading']);
+    renderInWorld(<><MenuBar /><Routes routes={routes} /></>, { path: '/vending', seed: signedIn });
+    const post = await within(await screen.findByRole('navigation', { name: 'Market' })).findByRole('link', { name: 'Trading Post' });
+    expect(post).not.toHaveAttribute('data-kb-pending');
+    await userEvent.click(post);
+    expect(post).toHaveAttribute('data-kb-pending');
+    expect(corner()).not.toBeNull();
+    expect(spinners()).toHaveLength(1);
+    await land();
+    await waitFor(() => expect(spinners()).toHaveLength(0));
+  });
 
   test('a tab pressed toward a loading route is data-kb-pending and the corner shows the spinner, not the tab, until it lands', async () => {
     const { routes, land } = loading(['/season']);

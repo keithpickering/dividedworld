@@ -280,6 +280,9 @@ test('what an action wrote is broadcast as its public projection, on its thread\
     [{ action: 'withdrawTurn', character: id }, { withdraw_turn: { withdrawn: true } }, []],
     [{ action: 'buyCard', slot: id, price: 100 }, { whoami: id, buy_card: { card: 'whoops', balance: 0, held: 1 } }, []],
     [{ action: 'buyPack', slot: id, price: 300 }, { whoami: id, buy_pack: { pack: 'p', contents: ['whoops'], balance: 0 } }, []],
+    [{ action: 'postOffer', give: [{ item: 'card', card: 'whoops', n: 1 }], want: [{ exact: { item: 'card', card: 'whoops' }, n: 2 }] }, { whoami: id, post_offer: { offer: 'o', ends_at: 't' } }, []],
+    [{ action: 'takeOffer', offer: id, picks: [[{ item: 'card', card: 'whoops', n: 1 }]] }, { whoami: id, take_offer: { offer: id, got: [], gave: [] } }, []],
+    [{ action: 'withdrawOffer', offer: id }, { whoami: id, withdraw_offer: { offer: id, returned: [] } }, []],
     [{ action: 'saveEffect', play: id, character: id, state: { strokes: [] } }, { whoami: id, card_of_play: 'whoops', save_effect_state: { play: id, thread, state: { strokes: [] }, saved_at: 't1' } },
       [{ topic: `thread:${thread}`, event: 'effect', payload: { play: id, saved_at: 't1' } }]],
     [{ action: 'edit', post: id, character: id, body: 'y' }, { edit_post: { id: 'e', thread } }, [{ topic: `thread:${thread}`, event: 'act', payload: { id: 'e', thread } }]],
@@ -362,7 +365,7 @@ test('a refused or failed action sends nothing live', async () => {
 test('only the reads and the writes that find their own earlier effect are safe to repeat after a lost answer', () => {
   for (const fn of ['whoami', 'card_target', 'card_target_reach', 'card_of_play', 'play_landed_at', 'open_account', 'instance_settings']) assert.equal(SAFE_TO_REPEAT(fn), true, fn);
   // A save repeated after a newer one landed would bring back the older strokes.
-  for (const fn of ['save_effect_state', 'post', 'start_thread', 'edit_post', 'cast_ballot', 'close_poll', 'close_poll_as_admin', 'spin', 'apologize', 'react', 'turn', 'withdraw_turn', 'buy_card', 'buy_pack', 'play_card', 'create_character', 'announce_turn', 'create_invite', 'reissue_invite']) assert.equal(SAFE_TO_REPEAT(fn), false, fn);
+  for (const fn of ['save_effect_state', 'post', 'start_thread', 'edit_post', 'cast_ballot', 'close_poll', 'close_poll_as_admin', 'spin', 'apologize', 'react', 'turn', 'withdraw_turn', 'buy_card', 'buy_pack', 'post_offer', 'take_offer', 'withdraw_offer', 'play_card', 'create_character', 'announce_turn', 'create_invite', 'reissue_invite']) assert.equal(SAFE_TO_REPEAT(fn), false, fn);
 });
 
 test('a write whose answer was lost says plainly it may have gone through', async () => {
