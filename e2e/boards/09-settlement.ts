@@ -32,7 +32,7 @@
  *    bare smoke, as every page's does (the settlement recipe's cyan layer is 0.30 for it, the board's 0.40).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '09-settlement',
@@ -132,9 +132,9 @@ const SCALES: Moves = {
   back: { y: 1 },
 };
 
-/** What a primary button at rest is drawn in: the white of its ring and fill, where the board draws dark ink on a cyan fill (docs/plans/2026-12-12-glass-primary-button-design.md; e2e/board-moves.ts's TEXT_HI). */
+/** The pressed character filter is a `Tabs` toggle (the glass screens plan, Task 5), not a primary button: its words are the pressed tab's neon, where the board draws dark ink on a cyan fill (e2e/board-moves.ts's NEON_TEXT). */
 const INK: Moves = {
-  'tab-pipewrench': { color: TEXT_HI },
+  'tab-pipewrench': { color: NEON_TEXT },
 };
 
 /**
@@ -173,4 +173,12 @@ const LOCKUP: Moves = {
   back: { y: 16 },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/**
+ * The earned bloom (the glass screens plan, Task 5; docs/plans/2026-12-03-glass-language-design.md section 8): the new rank's name wears `.kb-glass-earned`, so its one bloom is drawn behind the words and not behind the card's whole width,
+ * and its box is the words' (`width: fit-content`, engine/ui/log/settlement.css), 234.4px where the board's is the card's inside width, 550px. Nothing else of it moves.
+ */
+const EARNED: Moves = {
+  'rank-now': { width: -315.6 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), EARNED);

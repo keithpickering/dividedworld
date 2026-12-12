@@ -25,6 +25,8 @@ import { useKayfa } from '../context.tsx';
 import type { Act, Alert, Id, KayfaApi } from '../data/api.ts';
 import { bezier, useFeel, type ActiveFeel } from '../glass/motion.ts';
 import { Link } from '../router.tsx';
+import { GlassButton } from '../glass/Button.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
 import { useToastKinds } from './toast-kinds.ts';
 import { remember, type Arrival } from './useAlertFeed.ts';
@@ -191,9 +193,9 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
       <div ref={column} className="kb-toasts">
       <div className="kb-toasts-list" hidden={hold}>
         {more > 0 && (
-          <Link to="/alerts" className="kb-toasts-more kb-glass-skew" aria-label={`+${more} more alerts`} onClick={() => { setQueue([]); left.current.clear(); }}>
-            <span className="kb-glass-upright">+{more} more</span>
-          </Link>
+          <GlassButton to="/alerts" className="kb-toasts-more" data-kb-over="" aria-label={`+${more} more alerts`} onClick={() => { setQueue([]); left.current.clear(); }}>
+            +{more} more
+          </GlassButton>
         )}
         <AnimatePresence initial={false}>
           {shown.map((t) => (
@@ -239,6 +241,9 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
   const props = {
     ref: el,
     className: 'kb-toast',
+    /* A toast stands over the board, never the air: a solid Pane (its controls keep opaque faces, `data-kb-over`). */
+    solid: true,
+    'data-kb-over': '',
     'data-kb-kind': toast.kind,
     'aria-labelledby': lineId,
     /* Only a mouse holds a toast by hovering: a tap on a touch screen is not a pointer resting on it. */
@@ -257,16 +262,17 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
       </p>
       <div className="kb-toast-side">
         <time dateTime={toast.at} className="kb-num">{ago(toast.at, api.now())}</time>
-        <button type="button" className="kb-toast-x" aria-label="Dismiss" aria-describedby={lineId} onClick={() => onDismiss(toast.id, el.current)}>
+        <button type="button" className="kb-toast-x kb-glass-lit" aria-label="Dismiss" aria-describedby={lineId} onClick={() => onDismiss(toast.id, el.current)}>
           <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
       </div>
     </>
   );
   /* Reduced motion: a plain element, appearing and leaving where it stands. */
-  if (!feel) return <article {...props}>{body}</article>;
+  if (!feel) return <Pane as="article" {...props}>{body}</Pane>;
   return (
-    <motion.article
+    <Pane
+      as={motion.article}
       {...props}
       layout="position"
       initial={{ opacity: 0, y: feel.distance * 1.75 }}
@@ -275,6 +281,6 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
       transition={{ duration: feel.enter / 1000, ease: bezier(feel.ease) }}
     >
       {body}
-    </motion.article>
+    </Pane>
   );
 }

@@ -644,6 +644,9 @@ const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; reado
   { name: 'a picker kind', probe: OVERLAYS.find((p) => p.name === 'The React picker, from a post')!, sel: '.kb-picker-kind.kb-glass-lit', glyphs: ':scope > span', min: 2 },
   { name: 'a reaction tile', probe: { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react' }, sel: 'button.kb-reaction.kb-glass-lit', glyphs: '.kb-reaction-emoji, .kb-reaction-count', min: 2 },
   { name: 'a landed mark', probe: { name: 'the landed marks', path: '/?fixture=boards&moment=01-main' }, sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', glyphs: '.kb-mark-icon, .kb-mark-swatch, .kb-mark-count', min: 1.5 },
+  { name: 'a Log filter (Task 5)', probe: { name: 'My log, on the Log board\'s moment', path: '/?fixture=boards&moment=12-log' }, sel: '.kb-log .kb-tabs .kb-glass-tab[aria-pressed="false"]' },
+  { name: 'a toast\'s dismiss (Task 5)', probe: { name: 'the toasts', path: '/?fixture=boards&moment=01-board-toasts' }, sel: '.kb-toast-x', glyphs: 'svg', min: 3 },
+  { name: 'the toasts\' "+N more" (Task 5)', probe: { name: 'the toasts', path: '/?fixture=boards&moment=01-board-toasts' }, sel: '.kb-toasts-more' },
 ];
 
 const wordRects = (page: Page, sel: string, glyphs?: string) => page.evaluate(([s, g]) => {
@@ -1084,5 +1087,66 @@ for (const forced of [false, true] as const) {
     expect(await faces.nth(2).locator('> input').evaluate((el) => el.matches(':focus-visible')), 'the keys are on the radio').toBe(true);
     const keyed = await ring(faces.nth(2));
     expect(keyed, 'lit, with one 3px ring inside its edge').toMatchObject({ style: 'solid', width: '3px', offset: '-3px', fill: '""', bloom: '""' });
+  });
+}
+
+/*
+ * The log, the Settlement, the alerts and the toasts (the glass screens plan, Task 5): the character filters (`Tabs` as toggles) and a toast's controls are lit by the pointer and by the keys, and what they
+ * draw on the lit fill is read against it, words at 4.5:1 and the dismiss button's cross at 3:1. A toast's dismiss and "+N more" had no lit state before this task, so the toast's reads fail on the old code (no
+ * opaque lit fill to read against).
+ */
+const TASK5_LIT = [
+  { name: 'the Log\'s character filters', probe: { name: 'My log, on the Log board\'s moment', path: '/?fixture=boards&moment=12-log' } as Probe, controls: '.kb-log .kb-tabs .kb-glass-tab', min: 2 },
+  { name: 'the Alerts\' character filters', probe: find('Alerts'), controls: '.kb-alerts .kb-tabs .kb-glass-tab', min: 2 },
+  { name: 'the Settlement\'s character tabs', probe: { name: 'the settlement', path: '/?fixture=boards&moment=09-settlement' } as Probe, controls: '.kb-settled .kb-tabs .kb-glass-tab', min: 2 },
+  { name: 'a toast\'s dismiss and "+N more"', probe: { name: 'the toasts', path: '/?fixture=boards&moment=01-board-toasts' } as Probe, controls: '.kb-toast-x, .kb-toasts-more', min: 3 },
+] as const;
+for (const how of ['hover', 'focus'] as const) {
+  test(`the Task 5 filters and the toasts' controls read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const low: string[] = [];
+    for (const s of TASK5_LIT) {
+      await open(page, s.probe);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+      const controls = page.locator(s.controls);
+      await expect(controls.first(), `${s.name} are drawn`).toBeVisible({ timeout: 15_000 });
+      const total = await controls.count();
+      expect(total, `${s.name} are more than ${s.min - 1}`).toBeGreaterThanOrEqual(s.min);
+      let judged = 0;
+      for (let i = 0; i < total; i++) {
+        const c = controls.nth(i);
+        if (!(await c.isVisible())) continue;
+        await c.scrollIntoViewIfNeeded();
+        if (how === 'hover') {
+          const box = (await c.boundingBox())!;
+          await page.mouse.move(0, 0);
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        } else {
+          await page.mouse.move(0, 0);
+          await page.keyboard.press('Shift');
+          await c.evaluate((el) => (el as HTMLElement).focus());
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        for (const lit of await readLens(page, how, s.controls)) {
+          const fills = stops(lit.fill);
+          if (fills.length === 0) { low.push(`${s.name}: "${lit.words[0]?.text ?? lit.kind}" is not lit with an opaque fill`); continue; }
+          judged++;
+          for (const w of lit.words) {
+            const ink = parseColor(w.color);
+            if (!ink) continue;
+            const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+            if (worst < 4.5) low.push(`${s.name} ${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+          }
+          for (const i of lit.icons) {
+            const ink = parseColor(i.color);
+            if (!ink || ink[3] === 0) continue;
+            const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+            if (worst < ICON_RATIO) low.push(`${s.name} ${i.where} ${worst.toFixed(2)}:1`);
+          }
+        }
+      }
+      expect(judged, `${s.name} were lit and read`).toBeGreaterThan(0);
+    }
+    expect([...new Set(low)]).toEqual([]);
   });
 }
