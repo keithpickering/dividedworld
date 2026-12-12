@@ -92,6 +92,7 @@ describe('the Lens of a rewind play', () => {
     await waitFor(() => expect(post).toHaveTextContent('The first words.'));
     await clockLens();
     const tile = within(lens()).getByRole('button', { name: 'Return to present' });
+    expect(tile).toHaveClass('kb-kit-tile', 'kb-glass-lit');
     await userEvent.click(tile);
     expect(tile).toHaveAttribute('aria-pressed', 'true');
     const frame = await within(post).findByRole('group', { name: 'The present' });

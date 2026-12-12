@@ -1659,11 +1659,14 @@ describe('a visit\'s tab', () => {
     const l = visitLens();
     expect(within(l).getByRole('tab', { name: /^On a visit/u })).toHaveAttribute('aria-busy', 'true');
     expect(l.querySelector('.kb-visit')).toBeNull();
+    /* The tab shows its spinner while it is busy, inside its face's words, and none once it is not. */
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-spinner')).not.toBeNull();
     await act(async () => { release(); });
     await waitFor(() => expect(l.querySelector('.kb-visit')).not.toBeNull());
     expect(l.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy');
     expect(l.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(l).getByRole('tab', { name: /^On a visit/u })).not.toHaveAttribute('aria-busy');
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-spinner')).toBeNull();
   });
 
   /** The Lens opened on the card's tab, the visit's tab among the others. */
@@ -1940,6 +1943,38 @@ describe('a visit\'s tab', () => {
       openVisit(w);
       const l = await press(w);
       expect(l).toHaveTextContent('Pick a mask in the HUD to try.');
+    });
+
+    test('a quiz\'s answers and a bribe\'s price are open to a reader with a mask, and shut to one with none; a pick marks itself alone', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      openVisit(w);
+      const l = await press(w);
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) {
+        expect(within(l).getByRole('button', { name })).not.toHaveAttribute('aria-disabled');
+        expect(within(l).getByRole('button', { name })).not.toHaveAttribute('aria-pressed');
+      }
+      await userEvent.click(within(l).getByRole('button', { name: 'Form 1-A' }));
+      await waitFor(() => expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true'));
+      expect(within(l).getByRole('button', { name: 'Form 0' })).not.toHaveAttribute('aria-pressed');
+      expect(within(l).getByRole('button', { name: 'Form 27-B/6' })).not.toHaveAttribute('aria-pressed');
+      cleanup();
+      const lurk = visited({ challenge: QUIZ });
+      lurk.fake.signInAs(lurk.fake.seed.account('lurker'));
+      openVisit(lurk);
+      const shut = await press(lurk);
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(shut).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      cleanup();
+      const open = visited({ challenge: { kind: 'bribe', price: 50 } });
+      openVisit(open);
+      const price = within(await press(open)).getByRole('button', { name: 'Pay 0.50 Aura' });
+      expect(price).not.toHaveAttribute('aria-disabled');
+      expect(price).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+      cleanup();
+      const none = visited({ challenge: { kind: 'bribe', price: 50 } });
+      none.fake.signInAs(none.fake.seed.account('lurker'));
+      openVisit(none);
+      expect(within(await press(none)).getByRole('button', { name: 'Pay 0.50 Aura' })).toHaveAttribute('aria-disabled', 'true');
     });
 
     test('offers no Appeal: there is nothing to appeal yet', async () => {
@@ -2665,6 +2700,21 @@ describe('taking a back back', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull());
     /* The mark is gone with the back: focus goes to the post, not to the page's body. */
     await waitFor(() => expect(document.activeElement).toBe(document.getElementById('post-4')));
+  });
+
+  test('Take back is a lit tile that is busy while the call is out, and is not before it', async () => {
+    width(false);
+    const w = mine();
+    let release!: () => void;
+    vi.spyOn(w.fake, 'takeBack').mockImplementation(() => new Promise((resolve) => { release = () => resolve({ ok: true } as never); }));
+    open(w);
+    await openBack(4);
+    const take = takeButton()!;
+    expect(take).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+    expect(take).not.toHaveAttribute('aria-busy');
+    await userEvent.click(take);
+    expect(take).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { release(); });
   });
 
   test('says the refusal in plain words, and stays open', async () => {
@@ -3525,6 +3575,8 @@ describe('a Gimmick a cutting card ended', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Card 3, 1 play/u }));
     await userEvent.click(whoButton());
     expect(lens().querySelector('[data-kb-play="cutting"] .kb-lens-compact-line')?.textContent).toContain('Ended the Card 2 here early');
+    /* A line of words with no reactions draws no chips box. */
+    expect(lens().querySelector('[data-kb-play="cutting"] .kb-lens-compact-chips')).toBeNull();
   });
 
   test("a cut play's folded row says its fate on line 2", async () => {
