@@ -61,7 +61,7 @@ import { backHref, boardPlace, useBackToBoard } from './back.ts';
 import { pageEscape, plainClick } from './keys.ts';
 import { bezier, useFeel } from './motion.ts';
 import { GLASS_NAV } from './nav.ts';
-import { GLYPHS } from '../button/glyphs.tsx';
+import { BoardButton } from '../button/BoardButton.tsx';
 import './shell.css';
 
 interface Tab { readonly label: string; readonly to: string; readonly current: (path: string) => boolean }
@@ -306,14 +306,11 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
           aria-keyshortcuts="Escape"
           onClick={(e) => { if (!plainClick(e)) return; e.preventDefault(); back(); }}
         >
-          <span className="kb-button">
-            <span className="kb-button-glyph" aria-hidden="true">{GLYPHS.boards}</span>
-            <span className="kb-button-label">
-              <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
-              <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
-              Back to the board
-            </span>
-          </span>
+          <BoardButton as="span" glyph="boards">
+            <span className="kb-glass-menu-arrow" aria-hidden="true" data-kb-key="‹" />
+            <span className="kb-glass-menu-key" aria-hidden="true" data-kb-key="ESC" />
+            Back to the board
+          </BoardButton>
         </Link>
         {session.signedIn && (
           <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(shown.length)} data-kb-fade={fade}>

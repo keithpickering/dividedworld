@@ -766,11 +766,6 @@
   background: none;
 }
 
-.kb-glass-menu-back[data-kb-face='board']:hover > .kb-button {
-  color: var(--kb-button-hover-fg);
-  background: var(--kb-button-hover-bg);
-}
-
 .kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible {
   outline: none;
 }
@@ -780,12 +775,23 @@
   outline-offset: 3px;
 }
 
+/* world: board */
+
+/*
+ * Inside Back's target, the board's button (base.css's .kb-button): a pointer anywhere on the target lights the face as the board lights a
+ * button under the pointer, and the key cap is drawn in the face's own ink, at a size that sits inside the small button, so it reads on any
+ * theme's face.
+ */
+.kb-glass-menu-back[data-kb-face='board']:hover > .kb-button {
+  color: var(--kb-button-hover-fg);
+  background: var(--kb-button-hover-bg);
+}
+
 .kb-glass-menu-back[data-kb-face='board'] .kb-button-label {
   display: inline-flex;
   align-items: center;
 }
 
-/* The key cap takes the button's own ink, at a size that sits inside the small button, so it reads on any theme's face. */
 .kb-glass-menu-back[data-kb-face='board'] .kb-glass-menu-key::before {
   margin-right: 0.5em;
   padding: 0 0.3em;

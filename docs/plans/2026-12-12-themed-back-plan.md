@@ -31,9 +31,8 @@ test reads the theme); the face's middle level with a tab's on the Main board's 
 start of its row, above the strip, with the link a tab's height. Its red run is on the glass Back.
 
 In `Bar` (`MenuBar.tsx`), Back's `Link` drops `kb-glass-skew` and the `kb-glass-upright` span and takes
-`data-kb-face="board"`. Inside it, a `<span class="kb-button">` holds
-`<span class="kb-button-glyph" aria-hidden="true">{GLYPHS.boards}</span>` and a `kb-button-label` span around the arrow,
-the key cap and the words. The header comment's sentence on the Main board's Back ("Back outlined in white with its ESC
+`data-kb-face="board"`. Inside it, `<BoardButton as="span" glyph="boards">` (`engine/ui/button/BoardButton.tsx`, the
+one place that writes `kb-button`, as `tools/check-board-button.mjs` holds) holds the arrow, the key cap and the words. The header comment's sentence on the Main board's Back ("Back outlined in white with its ESC
 key cap before its words") says it is the theme's Chrome button, a face inside the bar's target.
 
 In `shell.css`, one block after the glass's Back rules, keyed on `.kb-glass-menu-back[data-kb-face='board']`: the link
@@ -58,7 +57,8 @@ is still the bar's target, so it is held as the boards draw it; the three early 
 04, by a 12.3px shift for the glass's tracking) hold its place and height, as the later boards do, since its width is now
 its words' in the theme's lettering.
 
-Acceptance: `npx playwright test e2e/boards.spec.ts` passes.
+Acceptance: by eye: in the board match's reports (`e2e/report/boards/`), Back stands where each board draws it, as the
+theme's button, and the board match passes.
 
 ## Review focus
 
