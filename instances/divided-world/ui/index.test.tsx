@@ -109,9 +109,16 @@ describe('Divided World\'s onboarding words', () => {
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
     expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
   });
-  test('Snuckles\'s defense of Steamboat Willie and his "fix" wear no card', () => {
+  test('Snuckles\'s defense of Steamboat Willie and Serious Deer\'s AI accusation wear no card', () => {
     expect(instanceUi.frontDoor.posts[3]!.plays ?? []).toEqual([]);
-    expect(instanceUi.frontDoor.posts[7]!.plays ?? []).toEqual([]);
+    expect(instanceUi.frontDoor.posts[8]!.plays ?? []).toEqual([]);
+  });
+  test('Snuckles\'s "fix" is folded away by Serious Deer, the one who calls it AI on the next post', () => {
+    const fix = instanceUi.frontDoor.posts[7]!;
+    expect(fix.by).toBe('snuckles');
+    expect(fix.body).toContain('wiggler-sheet-dropshadow');
+    expect((fix.plays ?? []).map((p) => [p.card, p.by])).toEqual([['below-the-fold', 'deer']]);
+    expect(instanceUi.frontDoor.posts[8]!.by).toBe('deer');
   });
   test('who casts what: the opening two posts wear nothing, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
     const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);

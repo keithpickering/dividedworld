@@ -1,4 +1,4 @@
-/** The real front door on the real instance: Below the Fold on #9 folds the row as a thread's post does, with the bar the engine draws, and It's Curtains on #10 covers its row. */
+/** The real front door on the real instance: Below the Fold on #8 folds the row as a thread's post does, with the bar the engine draws, and It's Curtains on #10 covers its row. */
 import { waitFor, within } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
 import { FrontDoor } from '../../../engine/ui/front-door/FrontDoor.tsx';
@@ -23,12 +23,12 @@ describe('the Divided World front door', () => {
     expect(items.map((item) => item[0]?.t === 'icon' ? item[0].name : null)).toEqual(['masks', 'megaphone', 'cards', 'robot']);
     for (const item of items) expect(instanceUi.proseIcons?.[(item[0] as { name: string }).name]).toBeTruthy();
   });
-  test('post #9 wears Below the Fold as a bar over its row, not as a bar in its words', () => {
+  test('post #8 wears Below the Fold as a bar over its row, not as a bar in its words', () => {
     renderInWorld(<RealDoor />, { cards: cardsUi, instance });
-    const post = document.getElementById('front-door-post-9')!;
+    const post = document.getElementById('front-door-post-8')!;
     expect(post).toHaveAttribute('data-kb-fold', 'folded');
     const bar = post.querySelector('.kb-fold-bar') as HTMLElement;
-    expect(within(bar).getByRole('button', { name: /^Show post #9/u })).toHaveAttribute('aria-expanded', 'false');
+    expect(within(bar).getByRole('button', { name: /^Show post #8/u })).toHaveAttribute('aria-expanded', 'false');
     expect(post.querySelector('.dw-fold-bar')).toBeNull();
   });
   test('post #10 is behind a curtain over its whole row, author and all, and the rest of the door is drawn while it loads', async () => {
