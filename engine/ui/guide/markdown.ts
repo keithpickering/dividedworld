@@ -124,8 +124,8 @@ function inline(src: string): Inline[] {
     }
     if (c === '{' && src.startsWith('{{icon:', i)) {
       const end = src.indexOf('}}', i);
-      const name = end < 0 ? '' : src.slice(i + '{{icon:'.length, end);
-      if (ICON.test(name)) { flush(); out.push({ t: 'icon', name }); i = end + 2; continue; }
+      const name = src.slice(i + '{{icon:'.length, end);
+      if (end >= 0 && ICON.test(name)) { flush(); out.push({ t: 'icon', name }); i = end + 2; continue; }
     }
     if (c === '*' && src.startsWith('**', i)) {
       const end = src.indexOf('**', i + 2);

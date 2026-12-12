@@ -26,9 +26,6 @@ export interface Fill {
   readonly icon?: (name: string) => ReactNode;
 }
 
-/** The icon's picture, or null where the fill has none. */
-const iconOf = (name: string, fill: Fill): ReactNode => fill.icon?.(name) ?? null;
-
 export const DASH = '—';
 
 function Inlines({ nodes, fill }: { readonly nodes: readonly Inline[]; readonly fill: Fill }) {
@@ -43,7 +40,7 @@ function Inlines({ nodes, fill }: { readonly nodes: readonly Inline[]; readonly 
           case 'code': return <code key={i}>{n.text}</code>;
           case 'setting': return settingText(n.path, fill.settings) ?? DASH;
           case 'icon': {
-            const picture = iconOf(n.name, fill);
+            const picture = fill.icon?.(n.name) ?? null;
             return picture === null ? null : <span key={i} className="kb-prose-icon" aria-hidden="true">{picture}</span>;
           }
           case 'link': {
@@ -78,7 +75,7 @@ export function Blocks({ blocks, fill, demote = 0 }: { readonly blocks: readonly
               <List key={i}>
                 {b.items.map((item, j) => {
                   const lead = item[0];
-                  const iconed = lead?.t === 'icon' && iconOf(lead.name, fill) !== null;
+                  const iconed = lead?.t === 'icon' && (fill.icon?.(lead.name) ?? null) !== null;
                   return <li key={j} className={iconed ? 'kb-prose-icon-item' : undefined}><Inlines nodes={item} fill={fill} /></li>;
                 })}
               </List>
