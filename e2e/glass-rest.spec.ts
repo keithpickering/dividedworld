@@ -309,7 +309,8 @@ for (const [label, viewport] of SIZES) {
     await read('the play form, Only when open', controls);
     const tabs = await dialog.locator('.kb-glass-tab').allTextContents();
     expect(tabs.length, 'the test read a tab face').toBeGreaterThan(0);
-    for (const name of ['Play', 'Cancel', 'Play it now', 'Set face down', 'Anyone']) expect([...seen].some((who) => who.startsWith(name)), `the test judged "${name}"`).toBe(true);
+    for (const name of ['Play as Pipewrench', 'Cancel', 'Play it now', 'Set face down', 'Set face down as Spritey', 'Anyone']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    /* Whole names: a prefix match let "Play" be met by the "Play it now" tab and "Set face down" by the submit button's "Set face down as ..."; the submit buttons are named for the fixture's character. The "Only when" toggle's name carries what it holds, so it is matched by its start. */
     expect([...seen].some((who) => who.startsWith('Only when')), 'the test judged "Only when"').toBe(true);
     expect(wrong).toEqual([]);
   });
