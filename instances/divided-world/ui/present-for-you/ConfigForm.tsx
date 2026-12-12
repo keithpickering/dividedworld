@@ -19,6 +19,7 @@ import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { giftChoices, type Gift } from '../../../../engine/rules/cards.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
+import { Choice } from '../../../../engine/ui/glass/Choice.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ConfigFormProps } from '../../../../engine/ui/cards/types.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
@@ -176,7 +177,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
     const name = `${id}-tile-${item.key}-name`;
     const free = `${id}-tile-${item.key}-free`;
     return (
-      <label key={item.key} className="dw-present-tile" data-kb-chosen={item.key === selected ? '' : undefined}>
+      <label key={item.key} className="dw-present-tile kb-glass-lit" data-kb-chosen={item.key === selected ? '' : undefined}>
         <input
           type="radio"
           className="kb-visually-hidden"
@@ -199,20 +200,18 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
     );
   };
 
-  const option = (checked: boolean, label: string, onChange: () => void) => (
-    <label className="kb-choice-option dw-present-way">
-      <input type="radio" name={`${id}-how`} checked={checked} onChange={onChange} />
-      <span>{label}</span>
-    </label>
-  );
   const detail = (item: Item) => (
     <div className="dw-present-detail">
       {item.tab === 'hand' && item.spring && item.give
         ? (
-          <div role="group" aria-label={item.name} className="dw-present-ways">
+          <div className="dw-present-ways">
             <span className="dw-present-detail-name" aria-hidden="true">{item.name}</span>
-            {option(gift?.kind === 'card' && gift.card === item.card.key && gift.how === 'spring', PLAY_IT, () => way(item.card.key, 'spring'))}
-            {option(gift?.kind === 'card' && gift.card === item.card.key && gift.how === 'give', giveIt(author), () => way(item.card.key, 'give'))}
+            <Choice
+              label={item.name} role="group" hideLegend className="dw-present-way"
+              options={[{ value: 'spring', label: PLAY_IT }, { value: 'give', label: giveIt(author) }]}
+              value={gift?.kind === 'card' && gift.card === item.card.key ? gift.how : null}
+              onChange={(how) => way(item.card.key, how as 'spring' | 'give')}
+            />
           </div>
         )
         : (

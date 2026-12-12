@@ -213,6 +213,18 @@ describe('Present For You\'s play form', () => {
     expect(screen.getAllByRole('group', { name: 'Hot Box' })).toHaveLength(1);
   });
 
+  test('the two ways are the engine\'s Choice (a group named by the card, native radios drawn as tab faces); a tile is a lit radio card whose chosen frame is a border, and a swatch is no lit plate', () => {
+    form();
+    fireEvent.click(tile('Whoops!'));
+    const row = screen.getByRole('group', { name: 'Whoops!' });
+    expect(row).toHaveClass('kb-glass-choice');
+    expect(row.tagName).toBe('FIELDSET');
+    expect(within(row).getAllByRole('radio')).toHaveLength(2);
+    expect(tile('Whoops!').closest('label')).toHaveClass('dw-present-tile', 'kb-glass-lit');
+    expect(tile('Whoops!').closest('label')).toHaveAttribute('data-kb-chosen');
+    expect(within(screen.getByRole('group', { name: 'Paper' })).getAllByRole('radio')[0]!.closest('label')).not.toHaveClass('kb-glass-lit');
+  });
+
   test('choosing to give a card sends it with how give and no form of its own', () => {
     const { onGift } = form();
     fireEvent.click(tile('Whoops!'));
