@@ -1202,7 +1202,6 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       label={onForm ? (form.kind === REPORT_KIND ? `Report this ${where}` : `Appeal on this ${where}`) : visit ? (cardKinds.length === 0 ? `Visit to this ${where}` : `Visit and cards on this ${where}`) : `Cards on this ${where}`} surface="effect" anchor={anchor} keep={keep} sheet={narrow} low={replaying} host={host}
       returnFocusTo={() => anchor.current} onClose={gridOn ? closeGrid : dismiss} onPlace={setPlaced} onKeyDown={leave} className="kb-lens"
       style={ink ? ({ '--kb-lens-ink': ink } as CSSProperties) : undefined}
-      wrapStyle={{ '--kb-float-glow': 'var(--kb-lens-ink)' } as CSSProperties}
       data={{ 'kb-lens': placed, 'kb-card': card, 'kb-alignment': rules?.alignment, 'kb-tinted': ink ? 'true' : undefined, 'kb-more': more ? 'true' : 'false', 'kb-above': above ? 'true' : 'false' }}
     >
       <DialogBar close={<CloseCross onClick={dismiss} />}>

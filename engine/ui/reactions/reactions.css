@@ -96,13 +96,13 @@
 
 /* Your own kind: a ring (the ground's gap, then the ink), on your screen only. */
 .kb-reaction[data-kb-own] {
-  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-reaction-own-ink);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ground), 0 0 0 var(--kb-glass-line-side) var(--kb-reaction-own-ink);
 }
 
 /* Inside the glass --kb-fg is not the ground's ink: the ring is the glass's own. */
 .kb-lens .kb-reaction[data-kb-own],
 .kb-updates-acts .kb-reaction[data-kb-own] {
-  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-glass-text-hi);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ground), 0 0 0 var(--kb-glass-line-side) var(--kb-glass-text-hi);
 }
 
 /* world: board */
@@ -254,8 +254,8 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-reaction-seal {
-  box-shadow: 0 0 0 2px var(--kb-glass-ground), 0 0 0 4px var(--kb-stamp-hue);
-  background: color-mix(in srgb, var(--kb-stamp-hue) 40%, transparent);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ground), 0 0 0 var(--kb-glass-line-side) var(--kb-stamp-hue);
+  background: color-mix(in srgb, var(--kb-stamp-hue) var(--kb-glass-strength-mid), transparent);
   animation: kb-stamp-seal var(--kb-stamp-t) var(--kb-stamp-delay) both;
 }
 
@@ -268,7 +268,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-reaction-wave {
-  outline: 2px solid var(--kb-stamp-hue);
+  outline: var(--kb-glass-line-frame) solid var(--kb-stamp-hue);
   outline-offset: 2px;
   opacity: 0;
   animation: kb-stamp-wave var(--kb-stamp-t) var(--kb-stamp-delay) both;
@@ -277,7 +277,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 @keyframes kb-stamp-wave {
   0%, 31% { outline-offset: 2px; opacity: 0; }
   32% { outline-offset: 3px; opacity: 0.9; animation-timing-function: cubic-bezier(0.1, 0.7, 0.3, 1); }
-  100% { outline-offset: 1.1em; opacity: 0; outline-width: 1px; }
+  100% { outline-offset: 1.1em; opacity: 0; outline-width: var(--kb-glass-line-edge); }
 }
 
 /* A shard: a sliver on the tile's skew, laid by its index around the impact, the class color and the gold by turns. */
@@ -308,7 +308,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 
 /* A kind pressed in the picker gives at once; the picker then closes, and the row draws it pending. */
 .kb-picker-kind {
-  transition: scale 90ms cubic-bezier(0.3, 0, 0.4, 1), background-color 120ms ease-out, border-color 120ms ease-out;
+  transition: scale 90ms cubic-bezier(0.3, 0, 0.4, 1);
 }
 
 .kb-picker-kind:active:not(:disabled):not([aria-disabled='true']) {
@@ -375,7 +375,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   /* Set apart from the count it follows ("2" and "4" must not read as 24). */
   margin-inline-start: 0.4em;
   padding-inline-start: 0.4em;
-  border-inline-start: 1px solid var(--kb-glass-text-2);
+  border-inline-start: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
 }
 
 /* Off (the device's reduced motion, unless the player chose full motion, or the player's own Off): nothing moves; the ring and count are simply there. */
@@ -413,7 +413,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   /* The ring has no color to keep: the pending tile is outlined, and the seconds are in its name. */
   .kb-reaction[data-kb-pending]::after {
     background: none;
-    border: 2px dashed Highlight;
+    border: var(--kb-glass-line-frame) dashed Highlight;
     -webkit-mask: none;
     mask: none;
     animation: none;
@@ -423,19 +423,19 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 /* React is sweet, as the glass's action tiles are. */
 .kb-react-button {
   --kb-meta-line: var(--kb-glass-sweet);
-  background: color-mix(in srgb, var(--kb-glass-sweet) 18%, var(--kb-glass-field));
+  background: color-mix(in srgb, var(--kb-glass-sweet) var(--kb-glass-strength-soft), var(--kb-glass-field));
 }
 
 @media (forced-colors: active) {
   .kb-reaction[data-kb-own] {
     box-shadow: none;
-    outline: 2px solid Highlight;
+    outline: var(--kb-glass-line-frame) solid Highlight;
     outline-offset: 2px;
   }
 
   /* Focus is thicker and farther out than the unfocused outline, in the focus color. */
   .kb-reaction[data-kb-own]:focus-visible {
-    outline: 4px solid Highlight;
+    outline: var(--kb-glass-line-side) solid Highlight;
     outline-offset: 4px;
   }
 }
@@ -501,7 +501,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 
 .kb-picker-cross {
   position: absolute;
-  background: color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
+  background: color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-mid), transparent);
   pointer-events: none;
 }
 
@@ -521,19 +521,18 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 .kb-picker-quad {
   --kb-picker-large: var(--kb-glass-text);
   --kb-picker-fill: var(--kb-glass-text-2);
-  --kb-picker-tint: 14%;
-  --kb-picker-ring: 60%;
+  --kb-picker-tint: var(--kb-glass-strength-soft);
   display: flex;
   flex-direction: column;
   gap: var(--kb-glass-space-xs);
   padding: var(--kb-glass-space-s);
   background: color-mix(in srgb, var(--kb-picker-fill) var(--kb-picker-tint), transparent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kb-picker-fill) var(--kb-picker-ring), transparent);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-picker-fill);
 }
 
 /* The bottom quadrants hold their kinds low, the label under them, as the board does. */
-.kb-picker-quad[data-kb-quadrant='boredNegative'] { --kb-picker-tint: 11%; --kb-picker-ring: 55%; }
-.kb-picker-quad[data-kb-quadrant='calmPositive'] { --kb-picker-tint: 10%; --kb-picker-ring: 50%; }
+.kb-picker-quad[data-kb-quadrant='boredNegative'] { --kb-picker-tint: var(--kb-glass-strength-soft); }
+.kb-picker-quad[data-kb-quadrant='calmPositive'] { --kb-picker-tint: var(--kb-glass-strength-faint); }
 .kb-picker-quad[data-kb-quadrant='boredNegative'],
 .kb-picker-quad[data-kb-quadrant='calmPositive'] {
   flex-direction: column-reverse;
@@ -572,16 +571,18 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   padding: 0;
   font-size: var(--kb-glass-type-subhead-size);
   line-height: var(--kb-glass-leading-solid);
-  color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-text-hi) 4%, transparent);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 18%, transparent);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  background: color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-faint), transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   cursor: pointer;
 }
 
-.kb-picker-kind:hover:not(:disabled):not([aria-disabled='true']) { background: color-mix(in srgb, var(--kb-glass-text-hi) 12%, transparent); }
 .kb-picker-kind:disabled, .kb-picker-kind[aria-disabled='true'] { cursor: default; }
 .kb-picker-kind:disabled > span, .kb-picker-kind[aria-disabled='true'] > span { opacity: 0.4; } /* the emoji only: a kind already left keeps its outline's contrast */
-.kb-picker-kind[data-kb-own] { border: 2px solid var(--kb-glass-text-hi); }
+.kb-picker-kind[data-kb-own] {
+  --kb-control-border: var(--kb-glass-line-frame);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-text-hi);
+}
 
 .kb-picker-hint,
 .kb-picker-none,

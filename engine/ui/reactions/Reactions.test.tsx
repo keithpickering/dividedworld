@@ -855,6 +855,31 @@ describe('from the Task 6 quality review', () => {
   });
 });
 
+/* The reaction tiles and the picker's kinds are controls on the glass's lit state (Task 7c): lit by the pointer and the keys, with no hover of their own. A shut or waiting one is not lit. */
+describe('the lit state on reactions', () => {
+  test('a free tile and the React button take the lit class; a tile of your own kind, shut, does not', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.tallies.merge(w.theirs, { fire: 2, tea: 1 }); v.mine.add({ act: w.theirs, kind: 'tea', character: w.pipe }); });
+    await screen.findByRole('button', { name: 'React' });
+    const list = screen.getByRole('list', { name: 'Reactions' });
+    expect(within(list).getByRole('button', { name: /^Fire, 2/u })).toHaveClass('kb-glass-lit');
+    expect(within(list).getByRole('button', { name: /^Tea, 1, including yours/u })).not.toHaveClass('kb-glass-lit');
+    expect(screen.getByRole('button', { name: 'React' })).toHaveClass('kb-glass-lit');
+  });
+
+  test('every kind in the picker takes the lit class, and a kind already left, which is aria-disabled, does not', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.mine.add({ act: w.theirs, kind: 'fire', character: w.pipe }); });
+    const p = await open();
+    expect(p.getByRole('button', { name: /^Fire, Hype/u })).toHaveAttribute('aria-disabled', 'true');
+    expect(p.getByRole('button', { name: /^Fire, Hype/u })).not.toHaveClass('kb-glass-lit');
+    expect(p.getByRole('button', { name: 'Tomato, Heat' })).toHaveClass('kb-picker-kind', 'kb-glass-lit');
+    expect(p.getByRole('button', { name: 'Zzz, Groan' })).toHaveClass('kb-glass-lit');
+  });
+});
+
 /* Glass Task 2.1: the picker as the React board draws it, a glass overlay (docs/research/2026-10-29-two-worlds/03-react.html). */
 describe('in the glass', () => {
   test('opens as a glass overlay named as the board names it, on the react smoke, with the page behind inert and focus inside', async () => {

@@ -179,12 +179,13 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
                       {kindsOf(q).map((r, ki) => {
                         const yours = sentKinds.has(r.key);
                         const waits = waiting.has(r.key);
+                        /* A kind already left is shut (aria-disabled), so it is not lit; every other is a control on the glass's lit state, which draws its hover and its keys. */
                         /* The grid is drawn only with a slot left, so every kind in it is pressable; the player's own are aria-disabled so they can be reached. */
                         const tab = first;
                         first = false;
                         return (
                           <button
-                            key={r.key} type="button" className="kb-picker-kind" aria-disabled={yours ? 'true' : undefined} tabIndex={tab ? 0 : -1}
+                            key={r.key} type="button" className={yours ? 'kb-picker-kind' : 'kb-picker-kind kb-glass-lit'} aria-disabled={yours ? 'true' : undefined} tabIndex={tab ? 0 : -1}
                             data-kb-reaction={r.key} data-kb-row={at[qi]![ki]!.row} data-kb-col={at[qi]![ki]!.col} data-kb-own={yours || waits ? '' : undefined} data-kb-pending={waits ? '' : undefined}
                             aria-label={`${r.name}${waits ? ', your reaction, sending. Press again to undo' : yours ? ', your reaction' : ''}`}
                             onClick={(e) => choose(r.key, e.currentTarget)}
