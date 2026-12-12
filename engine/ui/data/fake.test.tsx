@@ -9334,6 +9334,29 @@ describe('the Trading Post in memory: the database\'s refusals in its words', ()
     expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: false, error: 'there is no such pack' });
   });
 
+  test('a welcome pack taken by trade reads to its taker as the month it was bought and from a trade, and its opening is no purchase or gift; its buyer\'s gift line stays (0486)', async () => {
+    const f2 = createFake({ instance: { ...instance, cards: [splat, dud], gear: [], packs: [{ key: 'starter', contents: ['splat'] }], settings: { ...instance.settings, startingPack: 'starter' } } });
+    const a = f2.seed.account('ana');
+    const b = f2.seed.account('bo');
+    f2.seed.cards(b, { dud: 1 });
+    f2.signInAs(a);
+    await f2.createCharacter('Ana Face', 'face');
+    const [pack] = await f2.sealedPacks();
+    const offer = ((await f2.postOffer([{ item: 'pack', pack: pack!.pack }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }])) as { value: { offer: string } }).value.offer;
+    f2.signInAs(b);
+    expect(await f2.takeOffer(offer, [[{ item: 'card', card: 'dud', n: 1 }]])).toMatchObject({ ok: true });
+    const [held] = await f2.sealedPacks();
+    const d = new Date(Date.parse(pack!.at));
+    expect(held).toEqual({ pack: pack!.pack, kind: 'starter', at: new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1)).toISOString(), traded: true });
+    expect((await f2.log(null)).packs.map((p) => [p.source, p.price, p.at])).toEqual([['traded', 0, held!.at]]);
+    expect(await f2.openPack(pack!.pack)).toMatchObject({ ok: true });
+    const log = await f2.log(null);
+    expect(log.cards.filter((c) => c.pack === pack!.pack).map((c) => c.packSource)).toEqual(['traded']);
+    expect(log.packs.map((p) => [p.source, p.contents])).toEqual([['traded', ['splat']]]);
+    f2.signInAs(a);
+    expect((await f2.log(null)).packs.map((p) => [p.source, p.at, p.contents])).toEqual([['welcome', pack!.at, []]]);
+  });
+
   test('"only ones I can fill" scans a bounded number of candidates: a page can be short, even empty, with next set, and reading on from next finds the rest', async () => {
     const { fake, ana, bo } = world();
     const carol = fake.seed.account('carol');

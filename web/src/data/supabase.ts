@@ -842,6 +842,9 @@ const toTradesRecent = (d: unknown): TradesRecent => {
 };
 
 /** The log's rows as `readLogPage` reads them, from the rows of the player's views (`log`) or of `log_page`'s sources: both name their columns the same. */
+/** Where a pack came from, as my_packs and my_card_ledger say it (0486 adds `traded`, a pack the caller did not buy); anything else is a purchase, as before. */
+const packSource = (v: unknown): 'bought' | 'welcome' | 'traded' => (v === 'welcome' || v === 'traded' ? v : 'bought');
+
 function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' | 'playsOnMine' | 'writes' | 'draws' | 'wallsDrawn' | 'saves' | 'setEnds' | 'caught' | 'ended' | 'infractions' | 'bans' | 'falls' | 'groupMoves' | 'reports' | 'appeals' | 'cosmetics', Row[]>> & { readonly crowd?: Row[]; readonly ballots?: Row[]; readonly pollCloses?: Row[]; readonly moved?: Row[]; readonly trades?: Row[] }, shareRows: Row[], backs: ReadonlyMap<string, Row> = new Map()): LogRead {
   const ledger = src['ledger'].map((r): LedgerRow => ({
     settlement: num(r['settlement']), startsAt: r['starts_at'], endsAt: r['ends_at'], sharesKept: r['shares_kept'] !== false,
@@ -866,14 +869,14 @@ function toLogRead(src: Readonly<Record<'ledger' | 'wallet' | 'cards' | 'packs' 
       ...(typeof backs.get(r['act'])?.['passage'] === 'string' ? { passage: backs.get(r['act'])!['passage'] } : {}),
       ...(Array.isArray(backs.get(r['act'])?.['who']) ? { who: backs.get(r['act'])!['who'], whoExcept: backs.get(r['act'])!['who_except'] === true } : {}),
       ...(typeof r['pack'] === 'string' ? { pack: r['pack'] } : {}),
-      ...(typeof r['pack_kind'] === 'string' ? { packKind: r['pack_kind'], packSource: r['pack_source'] === 'welcome' ? 'welcome' as const : 'bought' as const } : {}),
+      ...(typeof r['pack_kind'] === 'string' ? { packKind: r['pack_kind'], packSource: packSource(r['pack_source']) } : {}),
       ...(r['kind'] === 'bought' && r['repriced'] === true ? { repriced: true } : {}),
     })),
     packs: src['packs'].map((r): PackEvent => ({
       pack: r['id'], kind: r['pack'], price: num(r['price']), repriced: r['repriced'] === true,
       /* A sealed pack's `contents` is null (0377): its cards are read by no one until it is opened. */
       contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], at: r['bought_at'],
-      source: r['source'] === 'welcome' ? 'welcome' : 'bought', openedAt: typeof r['opened_at'] === 'string' ? r['opened_at'] : null,
+      source: packSource(r['source']), openedAt: typeof r['opened_at'] === 'string' ? r['opened_at'] : null,
     })),
     playsOnMine: src['playsOnMine'].map((r) => ({ play: r['play'], post: r['post'], at: r['at'], reach: r['reach'], targetName: r['target_name'] ?? null, targetCharacter: r['target_character'] ?? null })),
     writes: src['writes'].map((r): WrittenOnMine => ({ play: r['play'], post: r['post'], version: r['version'], failed: r['failed'] === true, opening: r['opening'] === true, over: r['over'] === true, at: r['at'] })),
@@ -1894,7 +1897,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     buyCard: (slot) => act({ action: 'buyCard', slot: slot.id, price: slot.price }, (r): Bought => ({ card: r['card'], balance: num(r['balance']), held: num(r['held']) })),
     buyPack: (slot) => act({ action: 'buyPack', slot: slot.id, price: slot.price }, (r): Opened => ({ pack: r['pack'], contents: Array.isArray(r['contents']) ? r['contents'].filter((c): c is string => typeof c === 'string') : [], balance: num(r['balance']) })),
     /* The packs given and not yet opened: the view answers a sealed pack's kind and date and no cards. */
-    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at').is('opened_at', null).is('held', true).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'] })),
+    /* A pack received by trade reads only the month it was bought (0486), and is marked so a screen never calls it the player's purchase. */
+    sealedPacks: async () => (await list(() => client.from('my_packs').select('id,pack,bought_at,source').is('opened_at', null).is('held', true).order('bought_at', { ascending: false }))).map((r): SealedPack => ({ pack: r['id'], kind: r['pack'], at: r['bought_at'], ...(r['source'] === 'traded' ? { traded: true as const } : {}) })),
     /* Opening is a direct function of the account's own pack (open_pack), not an act: no Aura moves, and no balance comes back. */
     openPack: async (pack) => {
       const a = await rpcWrite(() => client.rpc('open_pack', { pack }));

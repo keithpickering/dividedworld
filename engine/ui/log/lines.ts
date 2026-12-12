@@ -945,7 +945,7 @@ function cardRows(data: LogData, words: Words): LogRow[] {
   const bossSaid = (repriced: boolean | undefined) => (repriced ? ' The Boss had repriced it.' : '');
   /* A pack is one line: its pulled rows (one per card) with the pack row that holds its kind, its price and the cards in pull order. */
   const packsDone = new Set<Id>();
-  /* A pack the game gave is two lines of its own, not a purchase. The gift is the pack row's, at the day it arrived, sealed. The opening is read from the pulled rows, at their own time: the pack row
+  /* A pack the game gave is two lines of its own, not a purchase. The gift is the pack row's, at the day it arrived, sealed. (A pack received by trade has no line of its own here: the trades source says it came.) The opening is read from the pulled rows, at their own time: the pack row
      is on the page of the gift and the pulled rows on the page of the opening, which may be another. No Aura moves on either. */
   data.log.packs.forEach((p) => {
     if (p.source !== 'welcome') return;
@@ -1031,8 +1031,14 @@ function cardRows(data: LogData, words: Words): LogRow[] {
       const gone = data.log.cards.filter((c) => c.kind === 'withdrawn' && c.pack === e.pack);
       const refunded = gone.reduce((sum, c) => sum + c.price, 0);
       const goneSaid = gone.length === 0 ? '' : ` ${gone.length === 1 ? '1 card in it was' : `${gone.length} cards in it were`} withdrawn and refunded ${orbs(refunded)}.${capSaid(data.log.wallet.find((w) => w.kind === 'withdrawal' && at(w.at) === at(e.at)))}`;
-      if ((bought?.source ?? e.packSource) === 'welcome') {
+      const source = bought?.source ?? e.packSource;
+      if (source === 'welcome') {
         rows.push({ key: `pack:opened:${e.pack}`, kind: 'pack', at: e.at, what: `You opened your ${ui.packs[bought?.kind ?? e.packKind ?? '']?.name ?? 'pack'}`, details: [`${list}.${goneSaid}`], aura: refunded, wallet: null, characters: [] });
+        return;
+      }
+      /* A pack received by trade (0486): the player neither bought it nor was given it, so its opening is the one line, at no cost; the getting is the trades source's line. */
+      if (source === 'traded') {
+        rows.push({ key: `pack:opened:${e.pack}`, kind: 'pack', at: e.at, what: `You opened ${withArticle(ui.packs[bought?.kind ?? e.packKind ?? '']?.name ?? 'pack')} you got in a trade`, details: [`${list}.${goneSaid}`], aura: refunded, wallet: null, characters: [] });
         return;
       }
       const spent = bought ? take((w) => w.kind === 'purchase' && at(w.at) === at(bought.at) && w.change === -bought.price) : undefined;
@@ -1634,7 +1640,7 @@ function estimateRows(data: LogData, words: Words, tab: Id | null): LogRow[] {
 const TRADE_KINDS: ReadonlySet<string> = new Set(['escrowed', 'unescrowed', 'traded_out', 'traded_in']);
 
 /** "Nov 2026" from a pack's month, `YYYY-MM` in UTC; the month as it came where it is not one. */
-const monthWords = (month: string): string => {
+export const monthWords = (month: string): string => {
   const m = /^(\d{4})-(\d{2})$/u.exec(month);
   const name = m === null ? undefined : MONTHS[Number(m[2]) - 1];
   return m === null || name === undefined ? month : `${name} ${m[1]}`;

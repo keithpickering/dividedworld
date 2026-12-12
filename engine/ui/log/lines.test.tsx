@@ -1814,6 +1814,37 @@ describe('a pack in the log', () => {
     const rows = lines({ ...empty, packs: [pack({ kind: 'starter', price: 0, source: 'welcome', contents: [], openedAt: null })] });
     expect(rows.map((r) => r.what)).toEqual(['Welcome gift: a sealed Starter Pack']);
   });
+
+  /* A pack received by trade (my_packs since 0486): its row is the kind and the month, `source` 'traded', no price; its pulled rows carry `packSource` 'traded'. The getting is the trades source's line. */
+  const month = '2026-11-01T00:00:00.000Z';
+  const traded = (over: Partial<Log['packs'][number]>) => pack({ kind: 'starter', price: 0, repriced: false, at: month, source: 'traded', ...over });
+
+  test('a sealed pack received by trade makes no line of its own: no gift, no purchase, no Aura', () => {
+    expect(lines({ ...empty, packs: [traded({ contents: [], openedAt: null })] })).toEqual([]);
+  });
+
+  test('a pack received by trade and opened is one line that says so, in pull order, with no cost', () => {
+    const log = { ...empty, cards: [pulled('cutter', 'pk', opened), pulled('whoops', 'pk', opened)], packs: [traded({ contents: ['whoops', 'cutter'], openedAt: opened })] };
+    const rows = lines(log);
+    expect(rows.map((r) => [r.what, r.at, r.aura, r.wallet])).toEqual([['You opened a Starter Pack you got in a trade', opened, 0, null]]);
+    expect(rows[0]!.details.join('')).toBe('Whoops! and Cutter.');
+  });
+
+  test('a traded pack opened on a later page than its row: the pulled rows alone say it came by trade, never a purchase or a gift', () => {
+    const got = (card: string) => ({ ...pulled(card, 'pk', opened), packKind: 'starter', packSource: 'traded' as const });
+    const rows = lines({ ...empty, cards: [got('cutter'), got('whoops')] });
+    expect(rows.map((r) => [r.what, r.at, r.aura])).toEqual([['You opened a Starter Pack you got in a trade', opened, 0]]);
+    expect(rows.map((r) => r.what).join('\n')).not.toMatch(/bought|gift|your Starter/iu);
+  });
+
+  test('a withdrawn card in a traded pack is refunded at its opening, and that is the only Aura the line moves', () => {
+    const got = { ...pulled('whoops', 'pk', opened), packKind: 'starter', packSource: 'traded' as const };
+    const gone = { card: 'cutter', kind: 'withdrawn' as const, act: null, price: 100, at: opened, pack: 'pk', packKind: 'starter', packSource: 'traded' as const };
+    const [row] = lines({ ...empty, cards: [got, gone] });
+    expect(row!.what).toBe('You opened a Starter Pack you got in a trade');
+    expect(row!.aura).toBe(100);
+    expect(row!.details.join('')).toMatch(/1 card in it was withdrawn and refunded/u);
+  });
 });
 
 /**

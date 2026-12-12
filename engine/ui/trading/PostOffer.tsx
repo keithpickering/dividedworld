@@ -133,7 +133,7 @@ export function PostOffer({ open, openMost, onClose, onPosted, returnFocusTo }: 
     ...hand.holdings.gear.flatMap((g): GiveLine[] => { const n = Math.min(g.count, whole(give[`gear:${g.gear}`] ?? '')); return n > 0 ? [{ item: 'gear', gear: g.gear, n }] : []; }),
     ...hand.holdings.packs.flatMap((p): GiveLine[] => (packs.has(p.id) ? [{ item: 'pack', pack: p.id }] : [])),
   ], [hand.holdings, give, packs]);
-  const labels = useMemo(() => packLabels(hand.holdings.packs, names.pack), [hand.holdings.packs, names]);
+  const labels = useMemo(() => packLabels(hand.packs, names.pack), [hand.packs, names]);
   /* A count above what is held is never changed under the player's hands: it is said, and Post stays off until they change it. */
   const overProblem = useMemo(() => {
     /* A count to give is a whole number from 0: one below it is said, not dropped from the offer without a word. */

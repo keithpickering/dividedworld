@@ -1715,11 +1715,16 @@ export interface Unsealed {
   readonly refunds: readonly { readonly index: number; readonly refund: number }[];
 }
 
-/** A pack the account holds and has not opened (`my_packs` where `opened_at` is null): its kind and when it was given. Its cards are not readable until it is open. */
+/**
+ * A pack the account holds and has not opened (`my_packs` where `opened_at` is null): its kind and when it was given. Its cards are not readable until it is open. A pack the account received by trade
+ * (`traded`) carries only the month it was bought, as the first instant of that month (UTC): its day is its buyer's fact (0486).
+ */
 export interface SealedPack {
   readonly pack: Id;
   readonly kind: string;
   readonly at: string;
+  /** True for a pack received by trade, which the account did not buy; absent otherwise. */
+  readonly traded?: true;
 }
 
 /* ------------------------------------------------------------------ the log ---- */
@@ -1795,9 +1800,12 @@ export interface CardEvent {
   readonly act: Id | null;
   /** The pack a pulled card came from; absent on any other row. */
   readonly pack?: Id;
-  /** For a pulled card: its pack's kind and where the pack came from, read with the card, since the pack's own row is windowed by the day it was given and can be on another page than the opening. */
+  /**
+   * For a pulled card: its pack's kind and where the pack came from, read with the card, since the pack's own row is windowed by the day it was given and can be on another page than the opening. `traded` is a
+   * pack the player received by trade and did not buy: how its buyer came by it is the buyer's fact (0486).
+   */
   readonly packKind?: string;
-  readonly packSource?: 'bought' | 'welcome';
+  readonly packSource?: 'bought' | 'welcome' | 'traded';
   /** For a purchase: true when the Boss had moved the price it was bought at. Absent otherwise, and on any other row. */
   readonly repriced?: boolean;
   readonly price: number;
@@ -1816,8 +1824,9 @@ export interface CardEvent {
 }
 
 /**
- * A pack the player bought or was given (`my_packs`): its kind, its price, whether the Boss had moved that price, and the cards it gave in pull order.
- * `source` says where it came from (a `welcome` pack costs nothing); `openedAt` is when it was opened, null while it is sealed, and `contents` is empty then.
+ * A pack the player bought, was given or received by trade (`my_packs`): its kind, its price, whether the Boss had moved that price, and the cards it gave in pull order.
+ * `source` says where it came from: a `welcome` pack costs nothing, and a `traded` pack is one the player did not buy, whose price is 0 and `repriced` false here and whose `at` is the first instant of the month
+ * it was bought (UTC), since what its buyer paid and when are the buyer's (0486). `openedAt` is when it was opened, null while it is sealed, and `contents` is empty then.
  */
 export interface PackEvent {
   readonly pack: Id;
@@ -1826,9 +1835,9 @@ export interface PackEvent {
   readonly price: number;
   readonly repriced: boolean;
   readonly contents: readonly string[];
-  /** When it was bought or given. */
+  /** When it was bought or given; for a `traded` pack, the month it was bought. */
   readonly at: string;
-  readonly source: 'bought' | 'welcome';
+  readonly source: 'bought' | 'welcome' | 'traded';
   readonly openedAt: string | null;
 }
 

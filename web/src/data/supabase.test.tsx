@@ -1511,6 +1511,12 @@ describe('buying and playing a card', () => {
     expect(lost.log.filter((r) => r.url.pathname === '/functions/v1/act')).toHaveLength(1);
   });
 
+  it('marks a sealed pack received by trade, whose time is only its month (0486); a bought or welcome pack carries no mark', async () => {
+    const h = harness((r) => (r.url.pathname === `${REST}/my_packs` ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-03-01T00:00:00+00:00', source: 'traded' }, { id: B, pack: 'starter', bought_at: '2026-02-11T09:00:00+00:00', source: 'welcome' }]) : undefined));
+    expect(await h.api.sealedPacks()).toEqual([{ pack: PACK, kind: 'starter', at: '2026-03-01T00:00:00+00:00', traded: true }, { pack: B, kind: 'starter', at: '2026-02-11T09:00:00+00:00' }]);
+    expect((await h.api.sealedPacks())[1]).not.toHaveProperty('traded');
+  });
+
   it('reads the sealed packs through my_packs where unopened and held, newest first', async () => {
     const h = harness((r) => (r.url.pathname === `${REST}/my_packs` ? rows([{ id: PACK, pack: 'starter', bought_at: '2026-10-29T16:00:00+00:00' }]) : undefined));
     expect(await h.api.sealedPacks()).toEqual([{ pack: PACK, kind: 'starter', at: '2026-10-29T16:00:00+00:00' }]);
@@ -1518,7 +1524,7 @@ describe('buying and playing a card', () => {
     expect(req?.url.searchParams.get('opened_at')).toBe('is.null');
     /* A pack the player bought and traded away (or has in escrow) is not in their hand: only the ones they hold are sealed packs. */
     expect(req?.url.searchParams.get('held')).toBe('is.true');
-    expect(req?.url.searchParams.get('select')).toBe('id,pack,bought_at');
+    expect(req?.url.searchParams.get('select')).toBe('id,pack,bought_at,source');
     expect(req?.url.searchParams.get('order')).toBe('bought_at.desc');
   });
 
@@ -3744,6 +3750,14 @@ describe('a screen in one call', () => {
       expect(page.log.pollCloses).toEqual([{ act: SET, poll: C, character: B, at: close.at, question: 'Best part?', place: { thread: T, title: 'Best kart?', seq: 12 } }]);
       const older = await once('log_page', doc(SRC({ ledger: [LEDGER_ROW] }))).api.logPage(null);
       expect(older.log.ballots ?? []).toEqual([]);
+    });
+
+    it('maps a pack received by trade as `traded` in the packs source and in a pulled row\'s pack source, never as a purchase or a gift (0486)', async () => {
+      const packs = [{ id: PACK, pack: 'starter', price: null, repriced: null, contents: ['dud'], bought_at: '2026-03-01T00:00:00+00:00', opened_at: '2026-11-02T10:00:00+00:00', source: 'traded' }];
+      const cards = [{ card: 'dud', kind: 'pulled', act: null, price: 0, at: '2026-11-02T10:00:00+00:00', springs: null, pack: PACK, repriced: false, pack_kind: 'starter', pack_source: 'traded' }];
+      const page = await once('log_page', doc(SRC({ packs, cards }))).api.logPage(null);
+      expect(page.log.packs).toEqual([{ pack: PACK, kind: 'starter', price: 0, repriced: false, contents: ['dud'], at: '2026-03-01T00:00:00+00:00', source: 'traded', openedAt: '2026-11-02T10:00:00+00:00' }]);
+      expect(page.log.cards).toEqual([expect.objectContaining({ card: 'dud', kind: 'pulled', pack: PACK, packKind: 'starter', packSource: 'traded' })]);
     });
 
     it('maps log_page\'s moved threads (from_board and to_board to from and to, with the names), and an older payload without them reads as none', async () => {

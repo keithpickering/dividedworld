@@ -11,7 +11,8 @@ import { Postcard } from '../cards/Postcard.tsx';
 import { faceOf, unknownFace } from '../cards/faces.ts';
 import { useKayfa } from '../context.tsx';
 import { PackArt } from '../vending/PackArt.tsx';
-import { tradeWords } from '../log/lines.ts';
+import { monthWords, tradeWords } from '../log/lines.ts';
+import type { SealedPack } from '../data/api.ts';
 import { shortDate } from '../postbit/dates.ts';
 
 export interface TradeNames {
@@ -82,17 +83,21 @@ export function ItemArt({ of, width = ART_WIDTH.line }: { readonly of: Art; read
 
 /**
  * What each of the player's own sealed packs is called where they pick among them: the kind and the day it was bought ("Starter Pack, bought Nov 5"), and "(2 of 3)" where several of one kind came on one day. The ids are the key.
- * They are the caller's own packs, so the day is no one else's fact.
+ * A pack the player bought is theirs, so its day is no one else's fact. A pack they received by trade is named by the month it was bought and as from a trade ("Starter Pack (Mar 2026), from a trade"): its day and
+ * its buyer are the buyer's (0486), and it was never bought by this player.
  */
-export function packLabels(packs: readonly { readonly id: string; readonly kind: string; readonly boughtAt: string }[], kindName: (kind: string) => string): ReadonlyMap<string, string> {
-  const base = packs.map((p) => `${kindName(p.kind)}, bought ${shortDate(p.boughtAt)}`);
+export function packLabels(packs: readonly SealedPack[], kindName: (kind: string) => string): ReadonlyMap<string, string> {
+  const base = packs.map((p) => (p.traded ? `${kindName(p.kind)} (${monthWords(monthOf(p.at))}), from a trade` : `${kindName(p.kind)}, bought ${shortDate(p.at)}`));
   const out = new Map<string, string>();
   packs.forEach((p, i) => {
     const same = base.flatMap((b, j) => (b === base[i] ? [j] : []));
-    out.set(p.id, same.length > 1 ? `${base[i]} (${same.indexOf(i) + 1} of ${same.length})` : base[i]!);
+    out.set(p.pack, same.length > 1 ? `${base[i]} (${same.indexOf(i) + 1} of ${same.length})` : base[i]!);
   });
   return out;
 }
+
+/** `YYYY-MM` in UTC from an instant, as the offers' months are; the text as it came where it is not one. */
+const monthOf = (at: string): string => { const t = Date.parse(at); return Number.isNaN(t) ? at : new Date(t).toISOString().slice(0, 7); };
 
 /** The mark between what an offer gives and what it asks (a list row, a rail row, the Take dialog): two arrows, decoration. Its size is the place's (trading.css). */
 export function SwapMark() {

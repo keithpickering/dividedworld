@@ -84,7 +84,7 @@ export function TakeOffer({ offer, onClose, onTaken, onGone, onUncertain, return
   const once = useRef(false);
 
   const fill = useMemo(() => fillOffer(offer.want, hand.holdings), [offer.want, hand.holdings]);
-  const labels = useMemo(() => packLabels(hand.holdings.packs, names.pack), [hand.holdings.packs, names]);
+  const labels = useMemo(() => packLabels(hand.packs, names.pack), [hand.packs, names]);
   const lines = useMemo(() => offer.want.map((line, i) => {
     const candidates = candidatesOf(line, hand.holdings, names, labels);
     const counts = new Map<string, number>(candidates.map((c) => [c.key, 0]));

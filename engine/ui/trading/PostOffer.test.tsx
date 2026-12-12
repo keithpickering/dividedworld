@@ -110,13 +110,24 @@ describe('the tray, in its other states', () => {
 
   test('two packs of one kind bought on one day are told apart by an ordinal, and a pack of another day by its day alone', () => {
     const labels = packLabels([
-      { id: 'a', kind: 'starter', boughtAt: '2026-11-05T09:00:00Z' },
-      { id: 'b', kind: 'starter', boughtAt: '2026-11-05T17:00:00Z' },
-      { id: 'c', kind: 'starter', boughtAt: '2026-11-06T09:00:00Z' },
+      { pack: 'a', kind: 'starter', at: '2026-11-05T09:00:00Z' },
+      { pack: 'b', kind: 'starter', at: '2026-11-05T17:00:00Z' },
+      { pack: 'c', kind: 'starter', at: '2026-11-06T09:00:00Z' },
     ], () => 'Starter Pack');
     expect(labels.get('a')).toMatch(/^Starter Pack, bought Nov \d+ \(1 of 2\)$/u);
     expect(labels.get('b')).toMatch(/\(2 of 2\)$/u);
     expect(labels.get('c')).toMatch(/^Starter Pack, bought Nov \d+$/u);
+  });
+
+  test('a pack received by trade is named by the month it was bought and as from a trade, never as bought by the player on a day (0486)', () => {
+    const labels = packLabels([
+      { pack: 'a', kind: 'starter', at: '2026-03-01T00:00:00+00:00', traded: true },
+      { pack: 'b', kind: 'starter', at: '2026-03-01T00:00:00+00:00', traded: true },
+      { pack: 'c', kind: 'starter', at: '2026-03-01T00:00:00+00:00' },
+    ], () => 'Starter Pack');
+    expect(labels.get('a')).toBe('Starter Pack (Mar 2026), from a trade (1 of 2)');
+    expect(labels.get('b')).toBe('Starter Pack (Mar 2026), from a trade (2 of 2)');
+    expect(labels.get('c')).toMatch(/^Starter Pack, bought (Feb 28|Mar 1)$/u);
   });
 
   test('removing a want line moves focus to the next line, or to Add an item where it was the last', async () => {

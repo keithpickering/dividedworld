@@ -2656,6 +2656,17 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** Who opened each pack: the holder at the time, which a later trade does not change. */
   const openedBy = new Map<Id, Id>();
   const sealed = new Map<Id, { readonly account: Id; readonly contents: readonly string[] }>();
+  /* A pack as my_packs answers `account` (0486): its buyer reads the row; another account it reached by trade (it holds it, or opened it) reads its kind and the first instant of the month it was bought (UTC),
+     `traded`, at no price, and its cards only when it opened it; a buyer reads no cards of a pack another account opened. Its `ms` is that month's, so the log pages it where the database does. Undefined for an account the pack never reached. */
+  const monthStart = (ms: number): number => { const d = new Date(ms); return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1); };
+  const packAs = (e: (typeof packLedger)[number], account: Id): { readonly ms: number; readonly order: number; readonly event: PackEvent } | undefined => {
+    const opener = openedBy.get(e.event.pack);
+    /* The buyer's own row, but for a pack another account opened after a trade: its cards and its opening are the opener's, as in my_packs. */
+    if (e.account === account) return opener === undefined || opener === account ? e : { ...e, event: { ...e.event, contents: [], openedAt: null } };
+    if (sealed.get(e.event.pack)?.account !== account && opener !== account) return undefined;
+    const ms = monthStart(e.ms);
+    return { ms, order: e.order, event: { ...e.event, price: 0, repriced: false, at: iso(ms), source: 'traded', contents: opener === account ? e.event.contents : [], openedAt: opener === account ? e.event.openedAt : null } };
+  };
   const cardLedger: { readonly account: Id; readonly order: number; readonly event: CardEvent; readonly ms: number }[] = [];
   let logOrder = 0;
   const recordWallet = (account: Id, at: number, e: Omit<WalletEvent, 'at'>) => { walletEvents.push({ account, order: ++logOrder, ms: at, event: { ...e, at: iso(at) } }); if (e.settlement === null) sendSelf(account); };
@@ -2881,19 +2892,21 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const contents: string[] = [];
     const refunds: { index: number; refund: number }[] = [];
     let refunded = 0;
+    /* As my_card_ledger (0486): a pack the opener did not buy came by trade, and how its buyer came by it is the buyer's. */
+    const from = entry.account === account.id ? entry.event.source : 'traded';
     held.contents.forEach((card, index) => {
       const went = wentTo(card);
       if (went && 'refund' in went) {
         contents.push(card);
         refunds.push({ index, refund: went.refund });
         refunded += went.refund;
-        recordCard(account.id, at, { card, kind: 'withdrawn', act: null, pack, packKind: entry.event.kind, packSource: entry.event.source, price: went.refund });
+        recordCard(account.id, at, { card, kind: 'withdrawn', act: null, pack, packKind: entry.event.kind, packSource: from, price: went.refund });
         return;
       }
       const key = went ? went.became : card;
       contents.push(key);
       account.cards[key] = (account.cards[key] ?? 0) + 1;
-      recordCard(account.id, at, { card: key, kind: 'pulled', act: null, pack, packKind: entry.event.kind, packSource: entry.event.source, price: 0 });
+      recordCard(account.id, at, { card: key, kind: 'pulled', act: null, pack, packKind: entry.event.kind, packSource: from, price: 0 });
     });
     withdrawal(account, refunded, at);
     entry.event = { ...entry.event, contents, openedAt: iso(at) };
@@ -5410,7 +5423,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           shares,
           wallet: newest(walletEvents.filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
           cards: newest([...cardLedger, ...endedLedger()].filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
-          packs: newest(packLedger.filter((e) => e.account === account && fits(e.ms))).map((e) => e.event),
+          packs: newest(packLedger.flatMap((e) => { const seen = account === undefined ? undefined : packAs(e, account); return seen !== undefined && fits(seen.ms) ? [seen] : []; })).map((e) => e.event),
           playsOnMine: newest(onMine.filter((a) => fits(a.at)).map((a) => ({ ms: a.at, order: a.order, a }))).map(({ a }) => ({ play: a.id, post: a.target!, at: iso(a.at), reach: reachOf(a) as 'post' | 'character' | 'thread', targetName: targetName(a), targetCharacter: targetCharacter(a) })),
           /* my_draws and my_walls_drawn_on (0317): what was drawn on surfaces by the player's characters and washed off them, and what was drawn on and washed off the player's own posts. */
           ...((surfaces) => ({
@@ -5497,7 +5510,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     buyPack: lossy(buyPack),
     postOffer: lossy(postOffer), takeOffer: lossy(takeOffer), withdrawOffer: lossy(withdrawOffer), closeOfferAsAdmin: lossy(closeOfferAsAdmin),
     tradingPage, tradesRecent,
-    sealedPacks: () => { sweepOffers(); const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => ({ pack: e.event.pack, kind: e.event.kind, at: e.event.at })) : []; },
+    sealedPacks: () => { sweepOffers(); const account = me(); return account ? packLedger.filter((e) => sealed.get(e.event.pack)?.account === account.id).sort((a, b) => b.order - a.order).map((e): SealedPack => (e.account === account.id ? { pack: e.event.pack, kind: e.event.kind, at: e.event.at } : { pack: e.event.pack, kind: e.event.kind, at: iso(monthStart(e.ms)), traded: true })) : []; },
     openPack,
     machine: () => machine(),
     adminMachine() {
