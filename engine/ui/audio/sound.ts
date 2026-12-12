@@ -8,12 +8,15 @@
  * first use, the unlock ones removed after the first gesture, so a page that never uses sound starts nothing.
  *
  * A caption is said once a play resolves, because a play is async (a file is fetched and decoded before it sounds): for the
- * longer of the sound's length and `CAPTION_MS` if it sounded (a caption shows at least that long, however short the sound), and for
- * `CAPTION_MS` if it was skipped (locked, its bus off, a failed load) and it is a game sound. Every caption has a kind, `important` or
- * `incidental`: the slot's, which one play may override (`play`'s `captionKind`), and the account's captions level, which
- * `setSoundPreference` passes to the caption store, decides which kinds show. An interface sound's caption is said only when it sounds: a sound the board itself makes, apart from the game, is
+ * length of the sound if it sounded, and for `CAPTION_MS` if it was skipped (locked, its bus off, a failed load) and it is a
+ * game sound. An interface sound's caption is said only when it sounds: a sound the board itself makes, apart from the game, is
  * captioned while it is heard and not when its bus is off (the owner, on the first interface sounds, 2026-12-07). A skipped
- * play resolves at once (nothing is fetched), so its caption appears at once; a sound that sounds says it as it starts. A loop's caption is held while its gain is above `HELD_FROM`, and a skipped game loop still holds it.
+ * play resolves at once (nothing is fetched), so its caption appears at once; a sound that sounds says it as it starts. A
+ * loop's caption is held while its gain is above `HELD_FROM`, and a skipped game loop still holds it.
+ *
+ * Every caption has a kind, `important` or `incidental`: the slot's, which one play may override (`play`'s `captionKind`).
+ * The account's captions level, which `setSoundPreference` passes to the caption store, decides which kinds show. A said
+ * caption shows at least `CAPTION_MS`: a sound that sounded says the longer of its length and that floor.
  *
  * The page also says whether it is unlocked (`unlocked`, `onUnlock`, and `useSoundUnlocked` over them), and a stage may hold the interface
  * bus as well as the game bus, so the front door's one button can turn both on and know when they are heard (docs/plans/2026-12-11-door-sound-design.md,

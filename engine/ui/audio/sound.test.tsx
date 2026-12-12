@@ -571,74 +571,85 @@ describe('the page sound', () => {
   });
 
   describe('caption kinds and the floor', () => {
-  const KSLOTS = [slot('imp', 'game', { captionKind: 'important' }), slot('inc', 'game', { captionKind: 'incidental' }), slot('ui', 'interface', { captionKind: 'incidental' })];
-  const kwrap = ({ children }: { readonly children: ReactNode }) => (
-    <KayfaProvider value={{ ui: { sounds: { slots: KSLOTS } } } as unknown as Kayfa}>{children}</KayfaProvider>
-  );
-  const pref = (level: 'off' | 'important' | 'all', game: 'on' | 'off' = 'off', iface: 'on' | 'off' = 'off') => setSoundPreference({
-    gameSound: game, gameVolume: 80, interfaceSound: iface, interfaceVolume: 80, captions: level,
-  });
-  const texts = () => captions.lines().map((l) => l.text);
+    const KSLOTS = [slot('imp', 'game', { captionKind: 'important' }), slot('inc', 'game', { captionKind: 'incidental' }), slot('ui', 'interface', { captionKind: 'incidental' })];
+    const kwrap = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: KSLOTS } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const pref = (level: 'off' | 'important' | 'all', game: 'on' | 'off' = 'off', iface: 'on' | 'off' = 'off') => setSoundPreference({
+      gameSound: game, gameVolume: 80, interfaceSound: iface, interfaceVolume: 80, captions: level,
+    });
+    const texts = () => captions.lines().map((l) => l.text);
 
-  test('the preference sets the level; a stage does not', () => {
-    pref('all');
-    expect(captions.level()).toBe('all');
-    pref('off');
-    expect(captions.level()).toBe('off');
-    const page = createSound({ makeContext, fetchBytes });
-    pref('all');
-    const release = page.stageSound({ gameSound: 'on' });
-    expect(captions.level()).toBe('all');
-    release();
-  });
+    test('the preference sets the level; a stage does not', () => {
+      pref('all');
+      expect(captions.level()).toBe('all');
+      pref('off');
+      expect(captions.level()).toBe('off');
+      const page = createSound({ makeContext, fetchBytes });
+      pref('all');
+      const release = page.stageSound({ gameSound: 'on' });
+      expect(captions.level()).toBe('all');
+      release();
+    });
 
-  test('a play\'s kind is the slot\'s unless the play overrides it', async () => {
-    pref('important');
-    const { result } = renderHook(() => useSound(), { wrapper: kwrap });
-    await act(async () => { await result.current.play('inc'); });
-    expect(texts()).toEqual([]);
-    await act(async () => { await result.current.play('inc', { captionKind: 'important' }); });
-    expect(texts()).toEqual(['inc caption']);
-    captions.reset();
-    await act(async () => { await result.current.play('imp'); });
-    expect(texts()).toEqual(['imp caption']);
-    captions.reset();
-    pref('all');
-    await act(async () => { await result.current.play('inc'); });
-    expect(texts()).toEqual(['inc caption']);
-  });
-
-  test('a sounded 1.5 s sound\'s caption lasts CAPTION_MS', async () => {
-    vi.useFakeTimers();
-    try {
-      pref('all', 'on', 'on');
-      await gesture();
+    test('a play\'s kind is the slot\'s unless the play overrides it', async () => {
+      pref('important');
       const { result } = renderHook(() => useSound(), { wrapper: kwrap });
+      await act(async () => { await result.current.play('inc'); });
+      expect(texts()).toEqual([]);
+      await act(async () => { await result.current.play('inc', { captionKind: 'important' }); });
+      expect(texts()).toEqual(['inc caption']);
+      captions.reset();
       await act(async () => { await result.current.play('imp'); });
       expect(texts()).toEqual(['imp caption']);
-      act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
+      captions.reset();
+      pref('all');
+      await act(async () => { await result.current.play('inc'); });
+      expect(texts()).toEqual(['inc caption']);
+    });
+
+    test('a sounded 1.5 s sound\'s caption lasts CAPTION_MS', async () => {
+      vi.useFakeTimers();
+      try {
+        pref('all', 'on', 'on');
+        await gesture();
+        const { result } = renderHook(() => useSound(), { wrapper: kwrap });
+        await act(async () => { await result.current.play('imp'); });
+        expect(texts()).toEqual(['imp caption']);
+        act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
+        expect(texts()).toEqual(['imp caption']);
+        act(() => { vi.advanceTimersByTime(2); });
+        expect(texts()).toEqual([]);
+        await act(async () => { await result.current.play('ui'); });
+        act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
+        expect(texts()).toEqual(['ui caption']);
+        act(() => { vi.advanceTimersByTime(2); });
+        expect(texts()).toEqual([]);
+      } finally { vi.useRealTimers(); }
+    });
+
+    test('loop, caption and holdCaption use the slot\'s kind', async () => {
+      pref('important');
+      const { result } = renderHook(() => useSound(), { wrapper: kwrap });
+      act(() => { result.current.caption('inc'); result.current.holdCaption('inc', 'h'); });
+      expect(texts()).toEqual([]);
+      act(() => { result.current.caption('imp'); });
       expect(texts()).toEqual(['imp caption']);
-      act(() => { vi.advanceTimersByTime(2); });
-      expect(texts()).toEqual([]);
-      await act(async () => { await result.current.play('ui'); });
-      act(() => { vi.advanceTimersByTime(CAPTION_MS - 1); });
-      expect(texts()).toEqual(['ui caption']);
-      act(() => { vi.advanceTimersByTime(2); });
-      expect(texts()).toEqual([]);
-    } finally { vi.useRealTimers(); }
+      act(() => { pref('all'); });
+      expect(texts().sort()).toEqual(['imp caption', 'inc caption']);
+      act(() => { result.current.releaseCaption('h'); });
+      expect(texts()).toEqual(['imp caption']);
+    });
+
+    test('a stage leaves the level at off', () => {
+      pref('off');
+      const release = createSound({ makeContext, fetchBytes }).stageSound({ gameSound: 'on' });
+      expect(captions.level()).toBe('off');
+      release();
+    });
   });
 
-  test('loop, caption and holdCaption use the slot\'s kind', async () => {
-    pref('important');
-    const { result } = renderHook(() => useSound(), { wrapper: kwrap });
-    act(() => { result.current.caption('inc'); result.current.holdCaption('inc', 'h'); });
-    expect(texts()).toEqual([]);
-    act(() => { result.current.caption('imp'); });
-    expect(texts()).toEqual(['imp caption']);
-  });
-});
-
-describe('element', () => {
+  describe('element', () => {
     const video = () => ({ muted: true });
     const words = { text: 'clip caption', ink: 'red', kind: 'important' } as const;
 
