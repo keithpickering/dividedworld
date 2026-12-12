@@ -149,6 +149,26 @@ function words(selector: string, vars: Record<string, string>, ...names: string[
     return contrastRatio([w.r, w.g, w.b] as never, [tint.r, tint.g, tint.b] as never);
   }));
 }
+/**
+ * The same, on the tint with the sheen's peak over it: the `::before` sheen is a radial gradient from `--kb-glass-lit-shine` (white at the shine's alpha at its
+ * peak) to transparent, so the worst pixel under any word is the tint with that color composited over it (the owner's answer of 2026-12-12).
+ */
+function wordsOnSheen(selector: string, vars: Record<string, string>, ...names: string[]): number {
+  const bg = declsOf(lit, selector)['background'];
+  if (bg === undefined) throw new Error(`no background in ${selector}`);
+  const tint = resolveColor(bg, vars);
+  const s = resolveColor('var(--kb-glass-lit-shine)', vars);
+  const under = [tint.r, tint.g, tint.b].map((x) => x * (1 - s.a) + s.r * s.a);
+  return Math.min(...names.map((n) => {
+    const w = resolveColor(`var(${n})`, vars);
+    return contrastRatio([w.r, w.g, w.b] as never, under as never);
+  }));
+}
+/**
+ * The hurt and the ban words are held on the soft tint only (hover and keys); the mid tint is the transient state while a press is held (the owner's answer of
+ * 2026-12-12). Every other word is held on both. This list is exactly those two names.
+ */
+const MID_EXEMPT = ['--kb-glass-hurt', '--kb-glass-ban-text'];
 const WORDS = ['--kb-glass-neon-text', '--kb-glass-text', '--kb-glass-text-2'];
 /** The word colors the screens keep inside a lit tile, plate, tab or row (the hurt and the ban words are held separately, below), which the tint's own words above do not hold (frame.css, characters.css, lens.css, reactions.css, present.css). */
 const SCREEN_WORDS = ['--kb-glass-text-hi', '--kb-glass-estimate', '--kb-glass-ready', '--kb-glass-pale', '--kb-glass-sweet'];
@@ -175,10 +195,18 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
       for (const sel of [LIT_NP, LIT_PRESS]) for (const n of SCREEN_WORDS) expect(words(sel, vars, n), `${n} on ${sel}`).toBeGreaterThanOrEqual(4.5);
       for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_NP, vars, n), `${n} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
     });
-    /* Red in Divided World's keys (the hurt 3.66 and the ban 2.85 on the mid tint in the standard key, 4.27 and 3.48 in the high): reported to the owner with Task 4; no color is changed until the owner answers. */
-    test(`${label}: the hurt and the ban words reach 4.5:1 on the mid tint a press draws (pending the owner)`, () => {
-      for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_PRESS, vars, n), `${n} on ${LIT_PRESS}`).toBeGreaterThanOrEqual(4.5);
+    test(`${label}: every word the tint holds also reaches 4.5:1 with the sheen's peak over the tint, soft and mid (the hurt and the ban on the soft)`, () => {
+      for (const sel of [LIT_NP, LIT_PRESS]) for (const n of [...WORDS, ...SCREEN_WORDS]) expect(wordsOnSheen(sel, vars, n), `${n} on ${sel} + sheen`).toBeGreaterThanOrEqual(4.5);
+      for (const n of MID_EXEMPT) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
     });
+    for (const tone of TONES) {
+      test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} tint with the sheen's peak over it, soft and mid`, () => {
+        const soft = { ...vars, '--kb-tone-fill': vars[`--kb-glass-${tone}`]! };
+        for (const sel of [`.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)`, `.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active`]) {
+          expect(wordsOnSheen(sel, soft, TONE_TEXT[tone]), sel).toBeGreaterThanOrEqual(4.5);
+        }
+      });
+    }
     for (const tone of TONES) {
       test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} tint, soft and mid`, () => {
         const soft = { ...vars, '--kb-tone-fill': vars[`--kb-glass-${tone}`]! };
@@ -190,10 +218,14 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
         }
       });
     }
+    test(`${label}: the exemption list is exactly the hurt and the ban words`, () => {
+      expect(MID_EXEMPT).toEqual(['--kb-glass-hurt', '--kb-glass-ban-text']);
+    });
     test(`${label}: the checks fail on a neon of #202020 for the edge and a field of #ffffff for the words (the poisons)`, () => {
       expect(edge(LIT_NP, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
       expect(edge(`${HIGH}${LIT_NP}`, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
       expect(words(LIT_NP, { ...vars, '--kb-glass-field': '#ffffff' }, ...WORDS)).toBeLessThan(4.5);
+      expect(wordsOnSheen(LIT_NP, { ...vars, '--kb-glass-lit-shine': 'rgba(255, 255, 255, 0.9)' }, ...WORDS)).toBeLessThan(4.5);
     });
   }
 });

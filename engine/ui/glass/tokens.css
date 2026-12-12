@@ -73,7 +73,7 @@
   --kb-glass-light-edge: rgb(255 255 255 / 0.9);
   --kb-glass-lit-hi: #fff;
   --kb-glass-lit-lo: #fff;
-  --kb-glass-lit-shine: rgb(255 255 255 / 0.5);
+  --kb-glass-lit-shine: rgb(255 255 255 / 0.02);
   --kb-glass-bloom: rgb(255 255 255 / 0.4);
   /* The bloom's two other tones: under a lit spend (Salty) and under a lit gold control and what was just earned (the glass screens plan, Task 1). */
   --kb-glass-bloom-salty: rgb(255 255 255 / 0.4);
