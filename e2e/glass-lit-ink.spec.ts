@@ -295,7 +295,7 @@ const LENS_SCREENS = [
 ] as const;
 /** What the visit's mark draws that is not a word: its stopwatch's strokes and fills, and the kinds' up-now square. A graphic that carries a meaning is held to 3:1 (non-text), a word to 4.5:1. */
 const ICON_RATIO = 3;
-const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mode]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => el.matches(mode === 'hover' ? ':hover' : ':focus-visible')).map((el) => {
+const readLens = (page: Page, how: 'hover' | 'focus', controls: string = LENS_CONTROLS_LIT) => page.evaluate(([sel, mode]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => el.matches(mode === 'hover' ? ':hover' : ':focus-visible')).map((el) => {
   const words: { text: string; color: string; ground: string | null; where: string }[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -321,9 +321,12 @@ const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mo
     if (cs.fill !== 'none') icons.push({ color: cs.fill, where: `${where} fill` });
   }
   for (const up of el.querySelectorAll<HTMLElement>('.kb-lens-kind-up')) icons.push({ color: getComputedStyle(up).backgroundColor, where: 'span.kb-lens-kind-up' });
-  const kind = el.matches('.kb-lens-fold') ? 'fold' : el.matches('.kb-visit-mark') ? 'visit' : el.matches('.kb-lens-kind') ? 'kind' : el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
+  /* A landed mark's notch and corner sign are squares and triangles of ink on the tile; its edge is a gradient whose first stop is the ink. */
+  for (const part of el.querySelectorAll<HTMLElement>('.kb-mark-notch, .kb-mark-sign')) icons.push({ color: getComputedStyle(part).backgroundColor, where: `span.${part.className}` });
+  for (const edge of el.querySelectorAll<HTMLElement>('.kb-mark-edge')) icons.push({ color: /rgba?\([^)]*\)|color\([^)]*\)/u.exec(getComputedStyle(edge).backgroundImage)?.[0] ?? 'transparent', where: 'span.kb-mark-edge' });
+  const kind = el.matches('.kb-picker-kind') ? 'picker' : el.matches('.kb-reaction') ? 'reaction' : el.matches('.kb-mark:not(.kb-ghost-mark):not(.kb-visit-mark)') ? 'mark' : el.matches('.kb-lens-fold') ? 'fold' : el.matches('.kb-visit-mark') ? 'visit' : el.matches('.kb-lens-kind') ? 'kind' : el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
   return { kind, fill: getComputedStyle(el, '::before').backgroundImage, words, icons };
-}), [LENS_CONTROLS_LIT, how] as const);
+}), [controls, how] as const);
 
 for (const how of ['hover', 'focus'] as const) {
   test(`the Lens's open tab, open All, held and pressed tiles and the ghost mark read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
@@ -380,6 +383,68 @@ for (const how of ['hover', 'focus'] as const) {
     expect([...new Set(low)]).toEqual([]);
     expect(icons, 'the lit marks and kinds hold graphics').toBeGreaterThan(8);
     expect([...seen].sort(), 'each kind of control was lit and read').toEqual(expect.arrayContaining(['all', 'compact', 'fold', 'ghost', 'held', 'kind', 'pressed', 'tab', 'visit']));
+  });
+}
+
+/*
+ * The reaction picker's kinds, the reaction tiles and the landed marks (Task 7c; #1630): each is lit by the pointer and by the keys, and what it draws on the lit fill is read against it, words at 4.5:1
+ * and the notch, the corner sign and the edge at 3:1. The kinds' emoji are glyphs with their own colors and are not read; the words are the count of a tile and a mark.
+ */
+const OVER_LIT = [
+  { name: 'The React picker, from a post', sel: '.kb-picker-kind.kb-glass-lit', want: 'picker' },
+  { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react', sel: 'button.kb-reaction.kb-glass-lit', want: 'reaction' },
+  { name: 'the landed marks', path: '/?fixture=boards&moment=01-main', sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', want: 'mark' },
+] as const;
+for (const how of ['hover', 'focus'] as const) {
+  test(`the picker's kinds, the reaction tiles and the landed marks read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const seen = new Set<string>();
+    const low: string[] = [];
+    let words = 0;
+    for (const s of OVER_LIT) {
+      await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+      const controls = page.locator(s.sel);
+      const total = await controls.count();
+      expect(total, `${s.want}s are lit controls on their screen`).toBeGreaterThan(0);
+      for (let i = 0; i < Math.min(total, 12); i++) {
+        const c = controls.nth(i);
+        if (!(await c.isVisible())) continue;
+        await c.scrollIntoViewIfNeeded();
+        if (how === 'hover') {
+          const box = (await c.boundingBox())!;
+          await page.mouse.move(0, 0);
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        } else {
+          await page.mouse.move(0, 0);
+          await page.keyboard.press('Shift');
+          await c.evaluate((el) => (el as HTMLElement).focus());
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        for (const lit of await readLens(page, how, s.sel)) {
+          const fills = stops(lit.fill);
+          expect(fills.length, `${lit.kind} is lit with an opaque fill`).toBeGreaterThan(0);
+          seen.add(lit.kind);
+          for (const w of lit.words) {
+            const ink = parseColor(w.color);
+            if (!ink) continue;
+            words++;
+            const own = w.ground === null ? null : parseColor(w.ground);
+            const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+            if (worst < 4.5) low.push(`${lit.kind} ${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+          }
+          for (const i of lit.icons) {
+            const ink = parseColor(i.color);
+            if (!ink || ink[3] === 0) continue;
+            const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+            if (worst < ICON_RATIO) low.push(`${lit.kind} ${i.where} ${worst.toFixed(2)}:1`);
+          }
+        }
+      }
+    }
+    expect([...new Set(low)]).toEqual([]);
+    expect(words, 'the tiles and marks hold words').toBeGreaterThan(0);
+    expect([...seen].sort(), 'each kind of control was lit and read').toEqual(['mark', 'picker', 'reaction']);
   });
 }
 

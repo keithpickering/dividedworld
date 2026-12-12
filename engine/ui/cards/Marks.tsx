@@ -143,10 +143,11 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
     if (cardUi?.cue) cue.hide();
     onOpen(kind, e.currentTarget);
   };
+  /* A landed mark is a control on the glass's lit state (#1630), but for a face-down back: its tile's fill is the card's own cloud, which the lit fill (the same ::before) would paint over. */
   return (
     <>
     <button
-      ref={button} type="button" className="kb-mark kb-meta-tile" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
+      ref={button} type="button" className={`kb-mark kb-meta-tile${back && !revealed ? '' : ' kb-glass-lit'}`} data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
       data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-spent={spent ? 'true' : undefined}
       aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={cueId ?? undefined} data-kb-cued={cueId ? '' : undefined}
       style={style} onClick={press}
@@ -169,7 +170,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
 function More({ hidden, first, expanded, onOpen }: { readonly hidden: number; readonly first: string; readonly expanded: boolean; readonly onOpen: Open }) {
   return (
     <button
-      type="button" className="kb-mark kb-meta-tile kb-mark-more" aria-label={moreName(hidden)} aria-haspopup="dialog" aria-expanded={expanded}
+      type="button" className="kb-mark kb-meta-tile kb-mark-more kb-glass-lit" aria-label={moreName(hidden)} aria-haspopup="dialog" aria-expanded={expanded}
       onClick={(e) => onOpen(first, e.currentTarget)}
     >
       <span className="kb-meta-tile-in" aria-hidden="true"><span className="kb-mark-count">+{hidden}</span></span>

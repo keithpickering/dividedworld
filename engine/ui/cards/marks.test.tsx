@@ -821,3 +821,34 @@ describe('a face-down back\'s mark', () => {
     await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(0));
   });
 });
+
+/* The landed marks are controls on the glass's lit state (#1630): lit by the pointer and the keys, with no hover of their own (glass/meta-tile.css, marks.css). */
+describe('a landed mark is lit', () => {
+  test('a kind\'s mark, a spent one and the "+N" mark each take the lit class', async () => {
+    const w = world();
+    w.play('k1'); w.play('k2'); w.play('k3'); w.play('k4'); w.play('k5'); w.play('k6');
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post).length).toBeGreaterThan(1));
+    for (const m of marks(post)) expect(m, m.getAttribute('aria-label')!).toHaveClass('kb-glass-lit');
+    expect(within(post).getByRole('button', { name: /^\+\d/u }) ?? null).toHaveClass('kb-glass-lit');
+  });
+
+  test('a face-down back, whose own cloud is the tile\'s fill, is not lit', async () => {
+    const { MarkStrip } = await import('./Marks.tsx');
+    const { createTallies } = await import('../thread/tallies.ts');
+    const { createPlays } = await import('./plays.ts');
+    const w = world();
+    const [on] = await w.fake.acts(w.thread, 2, 2);
+    const plays = createPlays();
+    plays.add([{
+      id: 'back1', character: w.spritey, kind: 'set', thread: w.thread, targetActId: on!.id, seq: null, createdAt: new Date(w.fake.clock.now()).toISOString(),
+      payload: { card: 'k1', config: {} }, currentPayload: {}, editedAt: null, shownEditedAt: null, endsAt: new Date(w.fake.clock.now() + 3_600_000).toISOString(),
+    } as unknown as Act]);
+    plays.setBilling(on!.id, ['back1']);
+    const view = renderIn(w.fake, <MarkStrip post={on!.id} plays={plays} tallies={createTallies()} onOpen={() => {}} />, { instance, cards });
+    await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(1));
+    expect(view.container.querySelector('.kb-mark')).toHaveAttribute('data-kb-back', 'down');
+    expect(view.container.querySelector('.kb-mark')).not.toHaveClass('kb-glass-lit');
+  });
+});
