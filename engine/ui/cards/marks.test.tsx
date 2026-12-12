@@ -848,7 +848,10 @@ describe('a landed mark is lit', () => {
     plays.setBilling(on!.id, ['back1']);
     const view = renderIn(w.fake, <MarkStrip post={on!.id} plays={plays} tallies={createTallies()} onOpen={() => {}} />, { instance, cards });
     await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(1));
-    expect(view.container.querySelector('.kb-mark')).toHaveAttribute('data-kb-back', 'down');
-    expect(view.container.querySelector('.kb-mark')).not.toHaveClass('kb-glass-lit');
+    const back = view.container.querySelector('.kb-mark')!;
+    expect(back).toHaveAttribute('data-kb-back', 'down');
+    expect(back.getAttribute('class')).toBe('kb-mark kb-meta-tile');
+    /* A face-down back has no card's alignment to show. */
+    expect(back).not.toHaveAttribute('data-kb-alignment');
   });
 });

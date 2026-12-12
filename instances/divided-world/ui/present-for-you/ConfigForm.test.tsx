@@ -225,6 +225,16 @@ describe('Present For You\'s play form', () => {
     expect(within(screen.getByRole('group', { name: 'Paper' })).getAllByRole('radio')[0]!.closest('label')).not.toHaveClass('kb-glass-lit');
   });
 
+  test('the ways of one card show no choice of another: with Whoops! given, Hot Box\'s two ways are both unchecked', () => {
+    form();
+    fireEvent.click(tile('Whoops!'));
+    fireEvent.click(way('Whoops!', /^Give it to/u));
+    expect(way('Whoops!', /^Give it to/u)).toBeChecked();
+    fireEvent.click(tile('Hot Box'));
+    const row = screen.getByRole('group', { name: 'Hot Box' });
+    expect(within(row).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false]);
+  });
+
   test('choosing to give a card sends it with how give and no form of its own', () => {
     const { onGift } = form();
     fireEvent.click(tile('Whoops!'));

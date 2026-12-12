@@ -866,6 +866,21 @@ describe('the lit state on reactions', () => {
     expect(within(list).getByRole('button', { name: /^Fire, 2/u })).toHaveClass('kb-glass-lit');
     expect(within(list).getByRole('button', { name: /^Tea, 1, including yours/u })).not.toHaveClass('kb-glass-lit');
     expect(screen.getByRole('button', { name: 'React' })).toHaveClass('kb-glass-lit');
+    /* A shut tile is only a tile: nothing else is added to its class. */
+    expect(within(list).getByRole('button', { name: /^Tea, 1, including yours/u }).getAttribute('class')).toBe('kb-meta-tile kb-reaction');
+  });
+
+  test('a tile waiting out its grace is not lit, since its ring is the tile\'s ::after, and it is lit again once sent', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.tallies.merge(w.theirs, { fire: 2 }); });
+    const tile = await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' });
+    expect(tile).toHaveClass('kb-glass-lit');
+    await userEvent.setup().click(tile);
+    const waiting = await screen.findByRole('button', { name: /^Fire, .*Press again to undo/u });
+    expect(waiting).toHaveAttribute('data-kb-pending');
+    expect(waiting).not.toHaveAttribute('aria-disabled');
+    expect(waiting).not.toHaveClass('kb-glass-lit');
   });
 
   test('every kind in the picker takes the lit class, and a kind already left, which is aria-disabled, does not', async () => {

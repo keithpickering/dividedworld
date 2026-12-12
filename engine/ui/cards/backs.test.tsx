@@ -190,7 +190,11 @@ describe('a caught play', () => {
     await user.keyboard('{Escape}');
     expect(within(post(2)).queryByTestId('splash')).toBeNull();
     /* The back sprang: it shows the card it was, in its place. */
-    expect(post(2).querySelector('[data-kb-back="sprung"]')).not.toBeNull();
+    const sprung = post(2).querySelector('[data-kb-back="sprung"]');
+    expect(sprung).not.toBeNull();
+    /* The card it was: lit like any landed mark, and showing that card's alignment. */
+    expect(sprung).toHaveClass('kb-glass-lit');
+    expect(sprung).toHaveAttribute('data-kb-alignment');
     /* A play that was not caught draws its effect. */
     await w.fake.playCard('blot', w.pipe, w.dudded, {}, '');
   });
