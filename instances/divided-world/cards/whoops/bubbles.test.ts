@@ -1,5 +1,5 @@
 /**
- * The bubble tile: what the acceptance pack leaves open (the builder's own tests).
+ * The bubble tile, the builder's own tests: how it holds across densities and seams, past what the acceptance pack pins.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,17 +43,19 @@ test('the tile reaches both a clear wall and a clear inside', () => {
 
 test('the seam is as busy as the rest: a bubble crosses the edge instead of being cut by it', () => {
   const t = bubbleTile(1), n = t.size;
-  let across = 0;
-  for (let j = 0; j < n; j++) {
-    const a = t.own[j * n + (n - 1)], b = t.own[j * n];
-    if (t.wall[j * n + (n - 1)]! < 0.02 && t.wall[j * n]! < 0.02 && a === b) across++;
-  }
-  assert.ok(across > 0, 'no bubble is one across the left and right edges');
-  across = 0;
-  for (let i = 0; i < n; i++) {
-    if (t.wall[(n - 1) * n + i]! < 0.02 && t.wall[i]! < 0.02 && t.own[(n - 1) * n + i] === t.own[i]) across++;
-  }
-  assert.ok(across > 0, 'no bubble is one across the top and bottom edges');
+  // Every pair of inside texels facing each other across a seam belongs to one bubble, and the seam is not all wall.
+  const seam = (a: number, b: number) => {
+    if (t.wall[a]! >= 0.02 || t.wall[b]! >= 0.02) return [0, 0] as const;
+    return [1, t.own[a] === t.own[b] ? 1 : 0] as const;
+  };
+  let inside = 0, same = 0;
+  for (let j = 0; j < n; j++) { const [x, y] = seam(j * n + (n - 1), j * n); inside += x; same += y; }
+  assert.ok(inside >= 40, `only ${inside} inside texels face each other across the left and right edges`);
+  assert.equal(same, inside, 'a bubble is cut by the left and right edges');
+  inside = 0; same = 0;
+  for (let i = 0; i < n; i++) { const [x, y] = seam((n - 1) * n + i, i); inside += x; same += y; }
+  assert.ok(inside >= 40, `only ${inside} inside texels face each other across the top and bottom edges`);
+  assert.equal(same, inside, 'a bubble is cut by the top and bottom edges');
 });
 
 test('the same module loaded afresh makes the same tile (no clock, no chance)', async () => {

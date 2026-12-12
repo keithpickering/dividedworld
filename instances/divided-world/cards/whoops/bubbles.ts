@@ -38,6 +38,7 @@ const smoothstep = (x: number): number => {
 
 /** Seeds that hold a bubble, out of every lattice point. */
 const FILLED = 0.82;
+/** Any fixed seed: the tile only has to be the same on every page, so the bubbles never shift between loads. */
 const SEED = 977;
 
 function makeTile(density: number): BubbleTile {
