@@ -1129,7 +1129,7 @@ for (const how of ['hover', 'focus'] as const) {
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
         for (const lit of await readLens(page, how, s.controls)) {
           const fills = stops(lit.fill);
-          if (fills.length === 0) { low.push(`${s.name}: "${lit.words[0]?.text ?? lit.label}" is not lit with an opaque fill`); continue; }
+          if (fills.length === 0) { low.push(`${s.name}: "${lit.words[0]?.text ?? lit.kind}" is not lit with an opaque fill`); continue; }
           judged++;
           for (const w of lit.words) {
             const ink = parseColor(w.color);
