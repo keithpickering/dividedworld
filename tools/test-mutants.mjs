@@ -360,6 +360,27 @@ try {
   fs.writeFileSync(fakeGroups, "import fs from 'node:fs';\n" + COUNT_PASS + groupPlan);
   const fakeGroupTimeout = path.join(scratch, 'fake-group-timeout.mjs');
   fs.writeFileSync(fakeGroupTimeout, "import fs from 'node:fs';\n" + COUNT_PASS + "if (process.argv[3].includes('vitest-2.dry')) { console.log('ERROR Initial test run timed out!'); process.exit(1); }\n" + groupPlan);
+  /* A stand-in whose runs are told by a table: for each run (`vitest-1`, `node`...) the statuses its report gives to four mutants of age.ts line 2 (columns 10, 20, 30, 40), or null for no report. */
+  const reportStryker = (file, table, extra = '') => {
+    fs.writeFileSync(file, "import fs from 'node:fs';\nimport path from 'node:path';\n" + COUNT_PASS + `const c = process.argv[3];\nconst name = /([a-z]+(?:-\\d)?)\\.(?:dry\\.)?conf\\.json$/.exec(c)[1];\nif (c.includes('.dry.')) {\n${extra.replace(/^/, '')}console.log('Instrumented 1 source file(s) with 100 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 1 seconds (net 500 ms, overhead 500 ms).');\nif (process.env.STRYKER_PLAN_FILE) fs.writeFileSync(process.env.STRYKER_PLAN_FILE, JSON.stringify({ tests: [{ id: 't', timeSpentMs: 1 }], perTest: { t: ['1'] }, static: [] }));\nprocess.exit(0);\n}\nconst table = ${JSON.stringify(table)};\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nif (name === 'vitest-1' && process.env.GROUP_PID_FILE) { fs.writeFileSync(process.env.GROUP_PID_FILE, String(process.pid)); await new Promise((r) => setTimeout(r, 2500)); fs.writeFileSync(process.env.GROUP_PID_FILE + '.done', 'ended'); }\nconst statuses = table[name];\nif (!statuses) process.exit(1);\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'engine/mutants/age.ts': { mutants: statuses.map((status, i) => ({ id: String(i), mutatorName: 'EqualityOperator', status, location: { start: { line: 2, column: 10 * (i + 1) } } })) } } }));\n`);
+  };
+  /* Q2: group 2's real run leaves no report. */
+  const fakeNoReport = path.join(scratch, 'fake-noreport.mjs');
+  reportStryker(fakeNoReport, { 'vitest-1': ['Killed'], 'vitest-2': null });
+  /* Q3: two vitest groups and the node run over one file with tests of both kinds: only the mutant every run saw survive is a survivor. */
+  const three = repoWith('three', 'weak.test.ts');
+  for (const n of ['a', 'b']) fs.writeFileSync(path.join(three.dir, `engine/mutants/${n}.test.tsx`), "import './age.ts';\n");
+  git(three.dir, 'add', '.');
+  git(three.dir, 'commit', '-q', '-m', 'vitest tests');
+  const fakeThree = path.join(scratch, 'fake-three.mjs');
+  reportStryker(fakeThree, { 'vitest-1': ['Survived', 'Survived', 'Survived', 'Survived'], 'vitest-2': ['Survived', 'Survived', 'Survived', 'Killed'], node: ['Killed', 'Survived', 'Killed', 'Survived'] });
+  /* Q1: group 2's real-run body throws (its config's path is a directory, made by group 1's dry run) while group 1's real run is still going. */
+  const groupPid = path.join(scratch, 'group.pid');
+  const fakeThrow = path.join(scratch, 'fake-throw.mjs');
+  reportStryker(fakeThrow, { 'vitest-1': [], 'vitest-2': [] }, "if (name === 'vitest-1') fs.mkdirSync(path.join(path.dirname(c), 'vitest-2.conf.json'));\n");
+  process.env.GROUP_PID_FILE = groupPid;
+  const pidAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
+  const groupPidNow = () => Number(fs.existsSync(groupPid) ? fs.readFileSync(groupPid, 'utf8') : 0);
   /* N2: a test that never ends, with a dry run timeout of 0.25 minutes (the count pass before it has its own cap). */
   const slow = repoWith('slow', 'weak.test.ts');
   fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
@@ -412,6 +433,9 @@ try {
     oneGroup: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 1, log: (l) => oneGroupLog.push(l) }),
     groupEstimate: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeGroups, limitMinutes: 1000, log: () => {} }),
     groupTimeout: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeGroupTimeout, log: (l) => timeoutLog.push(l) }),
+    noReport: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeNoReport, limitMinutes: 1e9, log: () => {} }),
+    threeRuns: checkMutants({ base: three.base, root: three.dir, workers: 2, stryker: fakeThree, limitMinutes: 1e9, log: () => {} }),
+    throwRun: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeThrow, limitMinutes: 1e9, log: () => {} }).then((r) => ({ ...r, groupEndedOnReturn: fs.existsSync(`${groupPid}.done`) })),
     oneAnswer: null, bothAnswers: null,
     oddRed: checkMutants({ base: odd.base, root: odd.dir, log: () => {} }),
     bailRun: checkMutants({ base: bail.base, root: bail.dir, log: () => {} }),
@@ -420,7 +444,8 @@ try {
   };
   const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
   const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
-  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, countHang: await rp.countHang, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP, twoGroups: await rp.twoGroups, oneGroup: await rp.oneGroup, groupEstimate: await rp.groupEstimate, groupTimeout: await rp.groupTimeout };
+  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, countHang: await rp.countHang, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP, twoGroups: await rp.twoGroups, oneGroup: await rp.oneGroup, groupEstimate: await rp.groupEstimate, groupTimeout: await rp.groupTimeout, noReport: await rp.noReport, threeRuns: await rp.threeRuns, throwRun: await rp.throwRun };
+  delete process.env.GROUP_PID_FILE;
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -507,6 +532,12 @@ try {
   check('poison: a group\'s dry run past its timeout is a PROBLEM that names the group (vitest 2/2) and says it timed out, and no real run starts', !done0.groupTimeout.ok && done0.groupTimeout.problems.length === 1 && /vitest 2\/2/.test(done0.groupTimeout.problems[0]) && /timed out/.test(done0.groupTimeout.problems[0]) && !timeoutLog.some((l) => /^  stryker \(/.test(l)), JSON.stringify(done0.groupTimeout) + timeoutLog.join('\n'));
   const groupWant = 10 + (2 * 100 * (1 + MUTANT_OVERHEAD_MS)) / 2 / MIN;
   check('poison: two groups with 10-minute dry runs are one phase (10 minutes of dry run, not 20) and their mutants sum over the workers', Math.abs(done0.groupEstimate.estimate - groupWant) < 0.5, JSON.stringify({ estimate: done0.groupEstimate.estimate, groupWant }));
+
+  check('poison: a group whose real run leaves no report is a PROBLEM naming that group (vitest 2/2), and the check is red, never a pass', !done0.noReport.ok && done0.noReport.problems.length === 1 && /vitest 2\/2/.test(done0.noReport.problems[0]) && /left no report/.test(done0.noReport.problems[0]), JSON.stringify(done0.noReport));
+  check('two vitest groups and the node run: a mutant survives only if it survived in all three runs (the other three were killed by one run each)', done0.threeRuns.problems.length === 0 && done0.threeRuns.survivors.map((s) => s.key).join() === 'engine/mutants/age.ts:2:20 EqualityOperator' && done0.threeRuns.survivors.length === 1, JSON.stringify(done0.threeRuns));
+  const groupPidN = groupPidNow();
+  check('poison: a group whose body throws is one problem naming it, and every other group had ended when the check returned (no Stryker is left running in a removed scratch directory)', !done0.throwRun.ok && done0.throwRun.problems.length === 1 && /vitest 2\/2/.test(done0.throwRun.problems[0]) && groupPidN > 0 && done0.throwRun.groupEndedOnReturn, JSON.stringify(done0.throwRun) + ` pid ${groupPidN}`);
+  if (pidAlive(groupPidN)) try { process.kill(groupPidN, 'SIGKILL'); } catch { /* gone */ }
 
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
