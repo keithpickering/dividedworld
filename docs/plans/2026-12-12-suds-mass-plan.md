@@ -142,12 +142,12 @@ export function shadeMass(amounts: Amounts, density: number, tile: BubbleTile | 
   `0.385 × lasts` to `1.885 × lasts`.
 - No cell is farther than `1.1 × r + 6` from the segment.
 - Over 200 washes of 160px with a seeded `rnd` and `brush` 30: at least 65% of the cells are more than half a brush
-  radius from the path's line, at most 20% are within 0.3 of one, and at least 25% lie on each side of it.
+  radius from the path's line, at most 20% are within 0.3 of a brush radius of it, and at least 25% lie on each side of it.
 - Over 200 washes with no travel: at least 60% of the cells are more than half a brush radius from the point.
 - The same `rnd` sequence gives the same cells.
 
-`pushCells`, on cells at rest, then `moveCells` for one second in steps of 1/60 (`brush` 30, a horizontal stroke 100px
-long, the cell's `x` inside the stroke's span):
+`pushCells`, with `r` the brush radius as above (never the cell's own), on cells at rest, then `moveCells` for one second
+in steps of 1/60 (`brush` 30, a horizontal stroke 100px long, the cell's `x` inside the stroke's span):
 
 | cell's distance from the path's line before | after the second |
 | --- | --- |
@@ -158,9 +158,9 @@ long, the cell's `x` inside the stroke's span):
 - A cell pushed moves along with the stroke by no more than 0.2 of the stroke's length.
 - Pushed ten times in a row by the same stroke before it moves, a cell ends no farther from the line than
   `1.25 × r + 4`.
-- A push never makes `born` later. Over 1,000 cells pushed once, between 4% and 25% have `born` made earlier, each by
+- A push never makes `born` later. Over 1,000 cells within `0.8 × r` of the line, pushed once, between 4% and 25% have `born` made earlier, each by
   `0.35 × life` seconds.
-- A stroke with no travel pushes the cells within `0.8 × r` of its point away from the point.
+- A stroke with no travel pushes the cells within `0.8 × r` of its point away from the point, and leaves the rest as they were.
 
 `moveCells`: a cell with no velocity moves down by `SAG × dt` and not sideways. A cell whose `vy` is 0 or more never
 moves up. After one second in steps of 1/60, a cell's velocity is under 1% of what it was.
@@ -415,6 +415,8 @@ Acceptance: by eye: in the PR's preview or the Whoops! Layers story and a Graffi
 - The timing reads `performance.now()`: under the end-to-end build's fixed clock
   (`docs/plans/2026-12-06-deterministic-e2e-design.md`) and the hype camera's stepped clock (`tools/hype/camera.mjs`),
   that the page neither drops to density 1 by accident nor divides by a zero-length pass.
+- `suds.acceptance.test.ts` is left out of `tsconfig.json`'s program, as `suds.ts` and `suds.test.ts` are (they need the
+  DOM's types); the design's PR added the exclusion so the pack's base type-checks.
 - The picture is `putImageData` onto a picture canvas and then drawn: that nothing reads a canvas back
   (`getImageData`), which is what made the bench's first pass slow.
 - The every-other-frame turn with several hosts: each host keeps its own turn, so two posts with lather do not starve
