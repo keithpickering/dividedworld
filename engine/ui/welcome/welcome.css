@@ -149,9 +149,9 @@
   --kb-tp-gap: 8px;
 }
 
-/* The board's label column is 170px. */
+/* The board's label column is 170px; a row of choices is a `Choice` whose legend is the label itself (not a heading in a narrower box), and a label is never squeezed under ten of its own em (the layout check), so the column is that or 170px, as Settings' is. */
 .kb-welcome-setup.kb-acct .kb-acct-row {
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: max(170px, calc(var(--kb-glass-type-lead-size) * 10)) minmax(0, 1fr);
   column-gap: var(--kb-glass-space-xl);
   padding: var(--kb-glass-space-l) 0;
 }
@@ -197,8 +197,7 @@
 /*
  * On the phone each setting is a full-width block (the board, 22-onboarding-phone.html): its label, its options wrapping whole under it, its note
  * under them. The desktop's label column above outranks the account screens' own fold, so it is undone here with the same specificity, and the
- * 170px label column and the 28px gap go with it. An option's text is never broken inside its own label (at 200% text the longest no longer
- * fits the block, so it wraps there, as the layout check requires).
+ * 170px label column and the 28px gap go with it.
  */
 :where(:root[data-kb-layout='phone']) .kb-welcome-setup.kb-acct .kb-acct-row {
   grid-template-columns: minmax(0, 1fr);
@@ -210,14 +209,6 @@
 :where(:root[data-kb-layout='phone']) .kb-welcome-setup.kb-acct {
   /* The phone's twin of the desktop's 32px above (the compound outranks a lone class): the board starts Before you start at the page's gutter. */
   padding-top: var(--kb-glass-space-m);
-}
-
-:where(:root[data-kb-layout='phone']) .kb-welcome-setup .kb-acct-seg-face > b {
-  white-space: nowrap;
-}
-
-:where(:root[data-kb-layout='phone'][data-kb-text-size='200']) .kb-welcome-setup .kb-acct-seg-face > b {
-  white-space: normal;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-welcome-setup-title {

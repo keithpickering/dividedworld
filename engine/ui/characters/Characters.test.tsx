@@ -434,7 +434,7 @@ describe('the Turn', () => {
     open(w);
     await ready();
     const dialog = await openTurn();
-    const loud = within(dialog).getByRole('group', { name: 'How loud' });
+    const loud = within(dialog).getByRole('radiogroup', { name: 'How loud' });
     const naming = within(loud).getByRole('group', { name: 'Name in the post' });
     expect(within(naming).getByRole('checkbox', { name: /^Name the old class/u })).toBeEnabled();
     expect(within(naming).getByRole('checkbox', { name: /^Name the new class/u })).toBeEnabled();
@@ -453,7 +453,7 @@ describe('the Turn', () => {
     open(w);
     await ready();
     const dialog = await openTurn();
-    const loud = within(dialog).getByRole('group', { name: 'How loud' });
+    const loud = within(dialog).getByRole('radiogroup', { name: 'How loud' });
     await userEvent.click(within(dialog).getByRole('checkbox', { name: /^Name the old class/u }));
     await userEvent.click(within(loud).getByRole('radio', { name: /^Silent/u }).closest('label')!);
     expect(within(dialog).getByRole('checkbox', { name: /^Name the old class/u })).not.toBeChecked();

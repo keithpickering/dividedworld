@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { buildWorld, renderIn } from '../test-world.tsx';
 import { SettingsScreen } from './Settings.tsx';
-import { tileColumns } from './ThemePicker.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
+import type { ThemeOption } from '../types.ts';
+import { ModeRow, ThemeRow, tileColumns } from './ThemePicker.tsx';
 
 /* The test world offers House (light and dark) and Sepia (light only), each with a preview whose banner token differs by mode. */
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-glass-key'];
@@ -43,6 +45,21 @@ describe('Settings › The board', () => {
     expect(tile(/^House/u)).toBeChecked();
   });
 
+  test('a tile keeps its miniature and its radio; its name plate is what lights (`kb-glass-lit` beside the radio, so the keys light it), and the picture stands outside the plate', async () => {
+    open(world().fake);
+    await screen.findByRole('radiogroup', { name: 'Theme' });
+    const house = tile(/^House/u);
+    const plate = house.nextElementSibling as HTMLElement;
+    expect(plate).toHaveClass('kb-tp-plate', 'kb-glass-lit');
+    expect(plate).toHaveTextContent('HouseLight and dark');
+    const thumb = house.closest('label')!.querySelector('.kb-tp-thumb')!;
+    expect(plate.contains(thumb)).toBe(false);
+    expect(thumb).toHaveAttribute('aria-hidden', 'true');
+    /* The group wears the Choice's class, which writes the lit state's key focus for a plate beside the radio. */
+    expect(tiles()).toHaveClass('kb-glass-choice', 'kb-glass-stat-row');
+    expect(house.closest('label')).not.toHaveClass('kb-glass-lit');
+  });
+
   test('arrows move between the tiles, and the choice saves as a theme alone', async () => {
     const w = world();
     await w.fake.setPreferences({ mode: 'dark' });
@@ -65,7 +82,7 @@ describe('Settings › The board', () => {
     await screen.findByRole('radiogroup', { name: 'Mode' });
     expect(mode('Follow my device')).toBeEnabled();
     expect(screen.getByText(/^The 2003 board stays 2003 whichever you choose\./u)).toBeInTheDocument();
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(mode('Light')).toBeChecked();
     /* The held mode stays reachable, checked; only the others are greyed. */
     expect(mode('Light')).toBeEnabled();
@@ -73,7 +90,7 @@ describe('Settings › The board', () => {
     expect(mode('Follow my device')).toBeDisabled();
     expect(screen.getByText('Sepia comes in light only, so the board stays light whatever your device says. Choose House for light and dark.')).toBeInTheDocument();
     /* The mode the player chose is kept: House again returns them to it. */
-    await userEvent.click(tile(/^House/u));
+    await userEvent.click(tile(/^House/u).closest('label')!);
     expect(mode('Follow my device')).toBeChecked();
     expect(mode('Dark')).toBeEnabled();
   });
@@ -85,9 +102,9 @@ describe('Settings › The board', () => {
     const preview = banner().closest<HTMLElement>('.kb-tp-big')!;
     expect(preview).toHaveAttribute('aria-hidden', 'true');
     expect(preview.style.getPropertyValue('--tp-banner')).toBe('banner-light');
-    await userEvent.click(mode('Dark'));
+    await userEvent.click(mode('Dark').closest('label')!);
     expect(preview.style.getPropertyValue('--tp-banner')).toBe('banner-dark');
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(preview.style.getPropertyValue('--tp-banner')).toBe('banner-sepia');
     expect(within(preview).getByText('Start a thread')).toBeInTheDocument();
   });
@@ -113,7 +130,7 @@ describe('Settings › The board', () => {
     expect(start).toBeInTheDocument();
     /* jsdom does not resolve var(); the rule that reads the property is read from the stylesheet. */
     expect(readFileSync(join(process.cwd(), 'engine/ui/account/account.css'), 'utf8')).toMatch(/\.kb-tp-btn \{[^}]*text-transform: var\(--tp-button-case/u);
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(preview.style.getPropertyValue('--tp-button-case')).toBe('none');
   });
 
@@ -141,7 +158,7 @@ describe('Settings › The board', () => {
     w.fake.setPreferences = async () => ({ ok: false, error: 'the theme could not be saved' });
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Theme' });
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(await screen.findByRole('alert')).toHaveTextContent('The theme could not be saved');
     expect(tile(/^House/u)).toBeChecked();
   });
@@ -151,8 +168,15 @@ describe('Settings › The board', () => {
     open(w.fake);
     await screen.findByRole('radiogroup', { name: 'Theme' });
     expect(describeViolations(await axeViolations(document.body))).toBe('');
-    await userEvent.click(tile(/^Sepia/u));
+    await userEvent.click(tile(/^Sepia/u).closest('label')!);
     expect(describeViolations(await axeViolations(document.body))).toBe('');
+  });
+});
+
+describe('the Mode row', () => {
+  test('a look with no mode stored follows the device', async () => {
+    renderIn(buildWorld(), <ModeRow value={{ theme: 'default' }} onChange={() => undefined} />, { path: '/settings?section=board' });
+    expect(within(screen.getByRole('radiogroup', { name: 'Mode' })).getByRole('radio', { name: 'Follow my device' })).toBeChecked();
   });
 });
 
@@ -186,5 +210,78 @@ describe('tileColumns: the tile row\'s column count at a width, at 120px a tile 
   test('the floor and the gap are the stylesheet\'s: three of 96px tiles with 8px gaps fit 304px', () => {
     expect(tileColumns(6, 304, 96, 8)).toBe(3);
     expect(tileColumns(6, 303, 96, 8)).toBe(2);
+  });
+});
+
+describe('the tile row\'s column count, from what the browser measures', () => {
+  /* jsdom lays nothing out, so the measure is fed exact numbers: the width of a text range is ten times its characters, the row's box is a width the test gives, and the tiles and their
+     plates carry inline padding, border and margin that are all different, so each term of a tile's floor changes the column count at a width one pixel either side of it. */
+  const TILE = { paddingLeft: 3, paddingRight: 5, borderLeftWidth: 7, borderRightWidth: 11, marginLeft: 13, marginRight: 17 };
+  const PLATE = { paddingLeft: 1, paddingRight: 2, borderLeftWidth: 4, borderRightWidth: 8, marginLeft: 16, marginRight: 32 };
+  const EDGES = 56 + 63;
+  const GAP = 12;
+
+  function Six({ names, modes, children }: { readonly names: readonly string[]; readonly modes: readonly ThemeOption['modes'][]; readonly children: React.ReactNode }) {
+    const kayfa = useKayfa();
+    const themes = names.map((name, i) => ({ ...kayfa.ui.themes[0]!, key: `t${i}`, name, modes: modes[i]! }));
+    return <KayfaProvider value={{ ...kayfa, ui: { ...kayfa.ui, themes } }}>{children}</KayfaProvider>;
+  }
+
+  /** Draws the row, lays the numbers in, and returns what the row's measure does at a width. */
+  function measured(names: readonly string[], modes: readonly ThemeOption['modes'][], gap: boolean) {
+    const watchers: Array<() => void> = [];
+    class Watcher { constructor(cb: () => void) { watchers.push(cb); } observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const range = Object.getOwnPropertyDescriptor(Range.prototype, 'getBoundingClientRect');
+    Object.defineProperty(Range.prototype, 'getBoundingClientRect', { configurable: true, writable: true, value(this: Range) { return { width: (this.commonAncestorContainer.textContent ?? '').length * 10 } as DOMRect; } });
+    renderIn(buildWorld(), <Six names={names} modes={modes}><ThemeRow value={{ theme: 'default' }} onChange={() => undefined} /></Six>, { path: '/settings?section=board' });
+    const box = document.querySelector<HTMLElement>('.kb-tp-box')!;
+    const grid = document.querySelector<HTMLElement>('.kb-tp-tiles')!;
+    const px = (e: HTMLElement, v: typeof TILE) => { for (const [k, n] of Object.entries(v)) e.style.setProperty(k.replace(/[A-Z]/gu, (c) => `-${c.toLowerCase()}`), `${n}px`); e.style.borderLeftStyle = 'solid'; e.style.borderRightStyle = 'solid'; };
+    for (const t of document.querySelectorAll<HTMLElement>('.kb-tp-tile')) { px(t, TILE); px(t.querySelector<HTMLElement>('.kb-tp-plate')!, PLATE); }
+    if (gap) grid.style.setProperty('column-gap', `${GAP}px`);
+    let width = 0;
+    box.getBoundingClientRect = () => ({ width } as DOMRect);
+    return {
+      grid,
+      at(w: number) { width = w; act(() => { for (const cb of watchers) cb(); }); return grid.getAttribute('data-cols'); },
+      restore() { vi.unstubAllGlobals(); if (range) Object.defineProperty(Range.prototype, 'getBoundingClientRect', range); else delete (Range.prototype as { getBoundingClientRect?: unknown }).getBoundingClientRect; },
+    };
+  }
+
+  test('a tile\'s floor is its widest line, its own padding, border and margin, and its plate\'s: three columns fit at exactly three floors and two gaps', () => {
+    /* The first tile's name is the widest line in the row: 20 characters, 200px, and 119px round it. Six tiles take 2, 3 or 6 columns by what fits. */
+    const row = measured(['N'.repeat(20), 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'], ['light', 'both', 'dark', 'light', 'both', 'dark'], true);
+    try {
+      expect(getComputedStyle(row.grid).columnGap).toBe(`${GAP}px`);
+      const floor = 200 + EDGES;
+      expect(row.at(0)).toBeNull();
+      expect(row.at(3 * floor + 2 * GAP)).toBe('3');
+      expect(row.at(3 * floor + 2 * GAP - 1)).toBe('2');
+      expect(row.at(2 * floor + GAP)).toBe('2');
+      expect(row.at(2 * floor + GAP - 1)).toBe('1');
+      expect(row.at(6 * floor + 5 * GAP)).toBe('6');
+      expect(row.at(6 * floor + 5 * GAP - 1)).toBe('3');
+    } finally { row.restore(); }
+  });
+
+  test('where the names are short, the tile\'s other line (its modes in words) is the widest, and the widest tile sets the floor', () => {
+    /* "Light and dark" is 14 characters, 140px, on the tiles that hold both modes; the tiles with one mode need less, so the floor is the both-modes tile's. */
+    const row = measured(['Aa', 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'], ['dark', 'both', 'light', 'dark', 'light', 'dark'], true);
+    try {
+      const floor = 140 + EDGES;
+      expect(row.at(3 * floor + 2 * GAP)).toBe('3');
+      expect(row.at(3 * floor + 2 * GAP - 1)).toBe('2');
+    } finally { row.restore(); }
+  });
+
+  test('a row with no gap in its style has none to count, and a row with no width or no words is left as it is', () => {
+    const row = measured(['N'.repeat(20), 'Bb', 'Cc', 'Dd', 'Ee', 'Ff'], ['light', 'both', 'dark', 'light', 'both', 'dark'], false);
+    try {
+      const floor = 200 + EDGES;
+      expect(row.at(3 * floor)).toBe('3');
+      expect(row.at(3 * floor - 1)).toBe('2');
+      expect(row.at(0)).toBe('2');
+    } finally { row.restore(); }
   });
 });

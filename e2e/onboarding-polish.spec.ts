@@ -105,10 +105,10 @@ test.describe('390', () => {
     await expect(rows).toHaveCount(6);
     const read = await rows.evaluateAll((els) => els.map((row) => {
       const box = row.getBoundingClientRect();
-      const label = row.querySelector('.kb-acct-row-legend')!.getBoundingClientRect();
-      const options = row.querySelector('.kb-acct-seg, .kb-tp-tiles')!.getBoundingClientRect();
+      const label = row.querySelector('.kb-acct-row-legend, .kb-glass-choice-legend')!.getBoundingClientRect();
+      const options = row.querySelector('.kb-tabs, .kb-tp-tiles')!.getBoundingClientRect();
       const note = row.querySelector('.kb-acct-row-sentence')?.getBoundingClientRect() ?? null;
-      const faces = [...row.querySelectorAll<HTMLElement>('.kb-acct-seg-face > b, .kb-tp-tile > b, .kb-tp-tile > span:last-child')].map((b) => {
+      const faces = [...row.querySelectorAll<HTMLElement>('.kb-glass-tab .kb-glass-label, .kb-tp-plate > b, .kb-tp-plate > span:last-child')].map((b) => {
         const lines = Math.round(b.getBoundingClientRect().height / parseFloat(getComputedStyle(b).lineHeight === 'normal' ? `${parseFloat(getComputedStyle(b).fontSize) * 1.2}` : getComputedStyle(b).lineHeight));
         return { text: b.textContent, lines, whiteSpace: getComputedStyle(b).whiteSpace };
       });

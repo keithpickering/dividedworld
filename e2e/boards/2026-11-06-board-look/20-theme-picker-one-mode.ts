@@ -8,7 +8,7 @@
  */
 import type { BoardManifest } from '../../board-match.ts';
 import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
-import { HOT_DEBATE_TILE, SCALES, rail, rows } from './19-theme-picker.ts';
+import { GLASS, HOT_DEBATE_TILE, SCALES, rail, rows } from './19-theme-picker.ts';
 import { houseInks } from '../../house-masthead.ts';
 
 const manifest: BoardManifest = {
@@ -35,4 +35,4 @@ const LOCKUP: Moves = {
   title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), GLASS);
