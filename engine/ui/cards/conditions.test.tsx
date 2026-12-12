@@ -327,6 +327,8 @@ describe('Who', () => {
     const dialog = await setBlot(user, w);
     const group = await openGroup(user, dialog);
     await user.click(within(group).getByRole('radio', { name: 'Only these' }).closest('label')!);
+    expect(within(group).getByRole('radio', { name: 'Only these' })).toBeChecked();
+    expect(within(group).getByRole('radio', { name: 'Anyone' })).not.toBeChecked();
     expect(within(group).getByRole('combobox', { name: 'Character' })).toBeInTheDocument();
     await addWho(user, dialog, 'Gloo', /Gloomba/u);
     await addWho(user, dialog, 'Bosh', /Boshi/u);

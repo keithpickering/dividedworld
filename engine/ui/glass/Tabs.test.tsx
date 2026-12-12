@@ -819,6 +819,35 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
   });
 
+  test('the root watch is disconnected with the row, does nothing where there is no MutationObserver, and reads the row\'s current props when the layout changes (#1612)', async () => {
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const sheetColumn = lay(":root .kb-tabs { flex-direction: column; }");
+    try {
+      /* Where the page has no MutationObserver the row still draws. */
+      vi.stubGlobal('MutationObserver', undefined);
+      const bare = renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(screen.getByRole('navigation')).toBeInTheDocument();
+      bare.unmount();
+      vi.unstubAllGlobals();
+      vi.stubGlobal('ResizeObserver', Silent);
+      /* The first render says down; the row is then told across, and the root's layout changes with no resize heard: the new direction's reading is the one used. */
+      const Host = () => { const [d, setD] = useState<'down' | 'across'>('down'); return <><button type="button" onClick={() => setD('across')}>turn</button><Tabs as="nav" list label="Sections" direction={d} items={LINKS} current="past" /></>; };
+      const view = renderInWorld(<Host />, { path: '/season?tab=past' });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'turn' }));
+      g.scrollTo.mockClear();
+      g.at.left = 0;
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenCalled());
+      const before = disconnect.mock.calls.length;
+      view.unmount();
+      expect(disconnect.mock.calls.length, 'the watch ends with the row').toBeGreaterThan(before);
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); sheetColumn(); disconnect.mockRestore(); g.restore(); }
+  });
+
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {
     const g = laidOut();
     /* Both laid as columns, so only the prop says the turned row is across. */

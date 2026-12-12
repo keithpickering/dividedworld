@@ -186,6 +186,10 @@ describe('the point picker of a rewind card', () => {
     const radios = within(group).getAllByRole('radio');
     expect(radios.map((r) => (r as HTMLInputElement).labels![0]!.textContent)).toEqual([expect.stringMatching(/^As first posted, /u), expect.stringMatching(/^Edit of /u)]);
     expect(group).toHaveTextContent('The first words.');
+    /* A point with words is described by them; one with none has no description at all, not an empty one. */
+    const described = radios.map((r) => r.getAttribute('aria-describedby'));
+    expect(described.filter((d) => d !== null).length).toBeGreaterThan(0);
+    for (const d of described) if (d !== null) expect(document.getElementById(d)!.textContent).not.toBe('');
     const play = within(dialog).getByRole('button', { name: /^Play as / });
     expect(play).toBeDisabled();
     await userEvent.click(radios[0]!.closest('label')!);
@@ -338,6 +342,17 @@ describe('RewindPoints on its own', () => {
     store.add(read.plays);
     renderIn(fake, <RewindPoints post={post!} plays={store} id="t" config={undefined} onChange={() => {}} />, { path: '/', instance: lk, cards });
     expect(await screen.findAllByRole('radio')).toHaveLength(1);
+  });
+
+  test('a point whose words are not shown is offered with no description at all, not an empty one', async () => {
+    const w = await world(false, false, ['late']);
+    const held = await prior(w);
+    const history = await w.fake.history(w.opener);
+    vi.spyOn(w.fake, 'history').mockResolvedValue(history.map((v) => ({ ...v, payloadHidden: true })));
+    await host(w, held);
+    const radio = await screen.findByRole('radio');
+    expect(radio).not.toHaveAttribute('aria-describedby');
+    expect(radio.closest('.kb-glass-choice-option')!.querySelector('.kb-glass-choice-hint')).toBeNull();
   });
 
   test('a point is let go when it stops being offered: the pick is cleared and nothing is sent', async () => {
