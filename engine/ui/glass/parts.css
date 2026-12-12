@@ -331,7 +331,7 @@
  * A tone (the glass screens plan, Task 1; `tone` on GlassButton, `data-kb-tone`): gold is for the ready and the earned, Salty pink is for a spend, and
  * neither is the neon. `ready` is the primary's own face in gold: the same flat block with the gold in the neon's place and the gold's ink, so
  * it stands after the plain primary's rule and sets the border, the fill and the ink again. `salty` is a spend, so a primary has the
- * Salty fill at rest, with the dark ink the guard holds on it; its border-color and background are written over the primary's ring and fill. A disabled control keeps the disabled look below, so neither rule applies to one.
+ * Salty fill at rest, with the dark ink the guard holds on it; its border-color and background are written over the primary's. A disabled control keeps the disabled look below, so neither rule applies to one.
  */
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
   --kb-control-border: var(--kb-glass-line-frame);

@@ -290,16 +290,14 @@
 
 /*
  * A class's: the instance's fill and ink for the key the caller named (Tag.tsx writes the properties; the engine spells no class). A key the instance gave no
- * colors for is the outline tone's look, not a blank chip: its fill is none, its ink the text color and its ring the pane's edge, where a class that has colors
- * rings itself in its own fill (all three stops are the fill, so the ring is not seen).
+ * colors for is the outline tone's look, not a blank chip: its fill is none, its ink the text color and its ring the controls' flat hairline, where a class that has
+ * colors rings itself in its own fill (the ring is the fill, so it is not seen). Flat, as every resting control is (the glass flat controls design, section 3): the
+ * fill is a background color, which is also what the measurement reads an ink's ground from (e2e/glass-text-page.ts).
  */
 .kb-glass-tag[data-kb-tone='class'] {
   color: var(--kb-tag-ink);
-  background:
-    linear-gradient(var(--kb-tag-fill), var(--kb-tag-fill)) padding-box,
-    linear-gradient(to bottom, var(--kb-tag-ring-hi), var(--kb-tag-ring-lo) 50%, var(--kb-tag-ring-warm)) border-box;
-  /* The same fill as a color, under the gradients, which look as they did: the measurement reads the ground an ink stands on from a background color (e2e/glass-text-page.ts), not from a gradient layer. */
-  background-color: var(--kb-tag-fill);
+  border-color: var(--kb-tag-ring);
+  background: var(--kb-tag-fill);
 }
 
 /* Outline: the pane's edge and the text color. */
