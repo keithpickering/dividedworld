@@ -860,7 +860,6 @@ describe('a Lens that does not block the page', () => {
   });
 });
 
-
 describe('the tablist', () => {
   test('has a label of its own, distinct from the dialog\'s', async () => {
     width(false);
@@ -885,6 +884,41 @@ describe('the tablist', () => {
     const onTab = calls.filter(([el]) => el === tab('Card 2'));
     expect(onTab.length).toBeGreaterThan(0);
     expect(onTab[0]![1]).toEqual({ preventScroll: true });
+  });
+});
+
+describe("the Lens draws its tabs, its All button, its fold and its tiles on the glass's faces", () => {
+  test('each tab keeps its tab role and wears the tab face and the lit state, and only the open one has the bar', async () => {
+    width(false);
+    const w = world();
+    w.play('k2');
+    open(w);
+    await userEvent.click(await markOf(2, 'Card 2'));
+    const tabs = within(lens()).getAllByRole('tab');
+    expect(tabs.length).toBeGreaterThan(0);
+    for (const t of tabs) {
+      expect(t).toHaveClass('kb-glass-tab', 'kb-glass-lit', 'kb-glass-skew');
+      expect(t.querySelector('.kb-glass-tab-bar') !== null).toBe(t.getAttribute('aria-selected') === 'true');
+    }
+    expect(tab('Card 2').querySelector('.kb-glass-tab-bar')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(lens()).getByRole('tablist', { name: 'Card kinds' })).toBeInTheDocument();
+  });
+
+  test("the Who fold and a play's actions are lit", async () => {
+    width(false);
+    const w = world();
+    w.play('k2', w.spritey);
+    open(w);
+    await userEvent.click(await markOf(2, 'Card 2'));
+    expect(whoButton()).toHaveClass('kb-lens-fold', 'kb-glass-lit');
+    await userEvent.click(whoButton());
+    expect(within(lens()).getByRole('button', { name: 'Spin thread' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+  });
+
+  test('a Go to post link, where the Lens leads somewhere, is a lit tile', async () => {
+    width(false);
+    await offPageLens('/t/elsewhere?page=1#post-2');
+    expect(within(lens()).getByRole('link', { name: 'Go to post' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
   });
 });
 
@@ -1338,7 +1372,6 @@ describe('plays shown as they stood (then)', () => {
   });
 });
 
-
 /* A Move that got past a ward says so in its row, from its own public payload: the card it was played on, and the Ward it got past where there was one. */
 describe('a play that was played on a Cheap Shot', () => {
   function strip(pierce: Record<string, unknown> | undefined) {
@@ -1559,7 +1592,6 @@ describe('End this card', () => {
   });
 });
 
-
 /*
  * A visit's tab (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/01-on-a-visit.png and 02-filed-author.png): the Lens opens on the
  * visit, ahead of the card kinds. Its words are the glass's plain voice; the Mod's lines are quoted as its own.
@@ -1624,11 +1656,14 @@ describe('a visit\'s tab', () => {
     const l = visitLens();
     expect(within(l).getByRole('tab', { name: /^On a visit/u })).toHaveAttribute('aria-busy', 'true');
     expect(l.querySelector('.kb-visit')).toBeNull();
+    /* The tab shows its spinner while it is busy, inside its face's words, and none once it is not. */
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-spinner')).not.toBeNull();
     await act(async () => { release(); });
     await waitFor(() => expect(l.querySelector('.kb-visit')).not.toBeNull());
     expect(l.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy');
     expect(l.querySelector('[aria-busy="true"]')).toBeNull();
     expect(within(l).getByRole('tab', { name: /^On a visit/u })).not.toHaveAttribute('aria-busy');
+    expect(within(l).getByRole('tab', { name: /^On a visit/u }).querySelector('.kb-spinner')).toBeNull();
   });
 
   /** The Lens opened on the card's tab, the visit's tab among the others. */
@@ -1762,7 +1797,7 @@ describe('a visit\'s tab', () => {
       const group = within(l).getByRole('group', { name: /Answers to The Clerk's question/u });
       const choices = within(group).getAllByRole('button');
       expect(choices.map((c) => c.textContent)).toEqual(['Form 1-A', 'Form 0', 'Form 27-B/6']);
-      for (const c of choices) expect(c).toHaveClass('kb-visit-choice');
+      for (const c of choices) expect(c).toHaveClass('kb-visit-choice', 'kb-kit-tile', 'kb-glass-lit');
       expect(l).toHaveTextContent('One try for Pipewrench. An answer other than The Clerk\'s, and The Clerk visits Pipewrench\'s next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.');
       expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
@@ -1907,6 +1942,48 @@ describe('a visit\'s tab', () => {
       expect(l).toHaveTextContent('Pick a mask in the HUD to try.');
     });
 
+    test('a quiz\'s answers and a bribe\'s price are open to a reader with a mask, and shut to one with none; a pick marks itself alone', async () => {
+      width(false);
+      const w = visited({ challenge: QUIZ });
+      openVisit(w);
+      const l = await press(w);
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) {
+        expect(within(l).getByRole('button', { name })).not.toHaveAttribute('aria-disabled');
+        expect(within(l).getByRole('button', { name })).not.toHaveAttribute('aria-pressed');
+        expect(within(l).getByRole('button', { name })).toHaveClass('kb-glass-lit');
+      }
+      await userEvent.click(within(l).getByRole('button', { name: 'Form 1-A' }));
+      await waitFor(() => expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true'));
+      /* Once a try is spent every answer is shut, and none is lit. */
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(l).getByRole('button', { name })).not.toHaveClass('kb-glass-lit');
+      expect(within(l).getByRole('button', { name: 'Form 0' })).not.toHaveAttribute('aria-pressed');
+      expect(within(l).getByRole('button', { name: 'Form 27-B/6' })).not.toHaveAttribute('aria-pressed');
+      cleanup();
+      const lurk = visited({ challenge: QUIZ });
+      lurk.fake.signInAs(lurk.fake.seed.account('lurker'));
+      openVisit(lurk);
+      const shut = await press(lurk);
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) {
+        expect(within(shut).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+        /* A shut answer does nothing, so it is not lit: the lit state is what the next press does. */
+        expect(within(shut).getByRole('button', { name })).not.toHaveClass('kb-glass-lit');
+        expect(within(shut).getByRole('button', { name }).className).toBe('kb-kit-tile kb-visit-choice');
+      }
+      cleanup();
+      const open = visited({ challenge: { kind: 'bribe', price: 50 } });
+      openVisit(open);
+      const price = within(await press(open)).getByRole('button', { name: 'Pay 0.50 Aura' });
+      expect(price).not.toHaveAttribute('aria-disabled');
+      expect(price).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+      cleanup();
+      const none = visited({ challenge: { kind: 'bribe', price: 50 } });
+      none.fake.signInAs(none.fake.seed.account('lurker'));
+      openVisit(none);
+      const shutPay = within(await press(none)).getByRole('button', { name: 'Pay 0.50 Aura' });
+      expect(shutPay).toHaveAttribute('aria-disabled', 'true');
+      expect(shutPay).not.toHaveClass('kb-glass-lit');
+    });
+
     test('offers no Appeal: there is nothing to appeal yet', async () => {
       width(false);
       const w = visited({ challenge: QUIZ, mine: true });
@@ -2002,6 +2079,7 @@ describe('a visit\'s tab', () => {
       const l = await press(w);
       const appeal = await within(l).findByRole('button', { name: 'Appeal · 0.50 Aura' });
       expect(l).toHaveTextContent('The Clerk hears it, or whoever has taken their place. It is refunded if overturned. It may be upheld, reduced, or increased by up to 2 warn points. One appeal per filing, and your plea is public.');
+      expect(appeal).toHaveClass('kb-visit-appeal', 'kb-kit-tile', 'kb-glass-lit');
       appeal.focus();
       await userEvent.keyboard('{Enter}');
       /* The post provides AppealCtx (Task 13): the same panel moves to the Appeal form, whose tab takes the focus. */
@@ -2273,8 +2351,8 @@ describe('a visit\'s tab', () => {
 });
 
 /*
- * The Lens's frame, tabs and buttons (backfill-boards plan, Task 10; boards 28 and 29): the open tab filled in the card's ink and the others
- * outlined, one row of tabs that scrolls with the open one kept in view and a fade where more wait, a foot that fades only while more lies
+ * The Lens's frame, tabs and buttons (backfill-boards plan, Task 10; boards 28 and 29): the open tab in the card's ink with the glass's bar and the others
+ * the plain tab face, one row of tabs that scrolls with the open one kept in view and a fade where more wait, a foot that fades only while more lies
  * below, and a play's actions as one grid. What a browser measures (the dock, the sheet, the last control above the HUD) is
  * e2e/lens-frame.spec.ts's.
  */
@@ -2288,13 +2366,16 @@ const ruleOf = (selector: string): string => {
 };
 
 describe('the tabs', () => {
-  test('the open tab is filled in the card\'s ink and the others are outlined, never the other way round', () => {
-    const filled = ruleOf('.kb-lens-tab[aria-selected="true"]');
-    expect(filled).toMatch(/background:\s*var\(--kb-lens-ink\)/u);
-    expect(filled).toMatch(/color:\s*var\(--kb-glass-ink-neon\)/u);
-    const rest = ruleOf('.kb-lens-tab');
-    expect(rest).toMatch(/background:\s*transparent/u);
-    expect(rest).toMatch(/border:\s*1px solid/u);
+  test('the open tab is in the card\'s ink with the glass\'s bar, never a fill, and the others are the plain tab face', () => {
+    const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
+    expect(open).toMatch(/color:\s*var\(--kb-glass-lit-ink,\s*var\(--kb-lens-ink-text\)\)/u);
+    expect(open).not.toMatch(/background|border/u);
+    const rest = ruleOf('.kb-glass-tab.kb-lens-tab');
+    expect(rest).not.toMatch(/background|border/u);
+  });
+
+  test('the open All button says the lit ink first, so the lit state wins whichever rule the cascade reads last (the open tab\'s is held in the test above)', () => {
+    expect(ruleOf('.kb-lens-all[aria-expanded="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,/u);
   });
 
   test('the open tab says it is open, the other does not, and it moves with the choice', async () => {
@@ -2630,6 +2711,21 @@ describe('taking a back back', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull());
     /* The mark is gone with the back: focus goes to the post, not to the page's body. */
     await waitFor(() => expect(document.activeElement).toBe(document.getElementById('post-4')));
+  });
+
+  test('Take back is a lit tile that is busy while the call is out, and is not before it', async () => {
+    width(false);
+    const w = mine();
+    let release!: () => void;
+    vi.spyOn(w.fake, 'takeBack').mockImplementation(() => new Promise((resolve) => { release = () => resolve({ ok: true } as never); }));
+    open(w);
+    await openBack(4);
+    const take = takeButton()!;
+    expect(take).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+    expect(take).not.toHaveAttribute('aria-busy');
+    await userEvent.click(take);
+    expect(take).toHaveAttribute('aria-busy', 'true');
+    await act(async () => { release(); });
   });
 
   test('says the refusal in plain words, and stays open', async () => {
@@ -3490,6 +3586,8 @@ describe('a Gimmick a cutting card ended', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Card 3, 1 play/u }));
     await userEvent.click(whoButton());
     expect(lens().querySelector('[data-kb-play="cutting"] .kb-lens-compact-line')?.textContent).toContain('Ended the Card 2 here early');
+    /* A line of words with no reactions draws no chips box. */
+    expect(lens().querySelector('[data-kb-play="cutting"] .kb-lens-compact-chips')).toBeNull();
   });
 
   test("a cut play's folded row says its fate on line 2", async () => {
@@ -3599,6 +3697,11 @@ describe('ended rows', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, \d plays?/u }));
     await userEvent.click(whoButton());
     expect(rowOf('old').querySelector('.kb-lens-compact-chips')!.textContent).toBe(fireEmoji);
+    /* An ended row's compact button is lit, and each chip on it is an outline Tag. */
+    expect(rowOf('old').querySelector('.kb-lens-compact')).toHaveClass('kb-glass-lit');
+    const chip = rowOf('old').querySelector('.kb-lens-compact-chip')!;
+    expect(chip).toHaveClass('kb-glass-tag');
+    expect(chip).toHaveAttribute('data-kb-tone', 'outline');
     /* Opened, the full row's reactions hide the same total: what line 2 hid is never read below it. */
     await userEvent.click(within(rowOf('old')).getByRole('button', { expanded: false }));
     const full = rowOf('old').querySelector<HTMLElement>('.kb-reactions')!;
@@ -3755,6 +3858,17 @@ describe('the kinds grid', () => {
   };
   const allButton = () => within(lens()).queryByRole('button', { name: /^All \d+$/u });
   const entries = () => [...lens().querySelectorAll<HTMLElement>('.kb-lens-kinds li')];
+
+  test('the All button and the kinds it lists are lit', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    expect(all).toHaveClass('kb-glass-lit', 'kb-glass-skew');
+    await userEvent.click(all);
+    const kinds = [...lens().querySelectorAll<HTMLElement>('.kb-lens-kinds li > button')];
+    expect(kinds).toHaveLength(12);
+    for (const k of kinds) expect(k).toHaveClass('kb-lens-kind', 'kb-glass-lit');
+  });
 
   test('no All button while the tabs fit; "All 12" when they do not', async () => {
     const row = await opened();

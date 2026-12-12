@@ -26,6 +26,7 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The settlement's summary, on the Settlement board's moment",
+  /* The four Lens stories: what still blurs in each is `.kb-float`'s drop-shadow in --kb-float-glow (engine/ui/glass/shell.css), which Task 7c removes. The Lens's own parts (7b) are clean: with the float's glow the only fault left, these leave the list in 7c. */
   'The Lens with five kinds, its tabs one row that scrolls, in its story',
   'The Lens on Whoops!, Who unfolded, in its story',
   'The Lens on Stick Around, Who unfolded, in its story',
@@ -213,6 +214,105 @@ for (const [label, viewport] of SIZES) {
       }
     }
     expect(judged, 'there are buttons and tabs to judge').toBeGreaterThan(10);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The Lens's own controls (the glass screens plan, Task 7b): its tabs, the All button, the kinds, the Who fold, an ended row's compact button, the play's tiles and the kit. Each is read where it is
+ * (`document.elementsFromPoint` at its center and four inset corners, as the machine's are), at 1440 and on a phone, on the Lens's four stories, and carries `data-kb-over` exactly when art (a card, a
+ * pack, the instance's marked art) is under it. The Lens's tab icons are inside their faces, not under them; the Lens's controls stand on the float's own pane, so none stands over art and none says so.
+ */
+const LENS_STORIES = STORIES.filter((p) => /^(The Lens|The author's Lens)/u.test(p.name));
+const LENS_CONTROLS = '.kb-lens [role="tab"], .kb-lens .kb-lens-all, .kb-lens .kb-lens-kind, .kb-lens .kb-lens-fold, .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile';
+/** Each Lens control where it is: its words, whether it says `data-kb-over`, and whether art is under it. */
+const readLensOver = (page: Page) => page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return null;
+  const under = new Set<string>();
+  for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+    const x = r.x + r.width * a;
+    const y = r.y + r.height * b;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    const stack = document.elementsFromPoint(x, y);
+    const at = stack.indexOf(el);
+    if (at < 0) continue;
+    for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+  }
+  return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), kind: el.matches('[role="tab"]') ? 'tab' : 'control', over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+}), [LENS_CONTROLS, ART_UNDER] as const);
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the Lens's tabs, tiles and buttons stand on its pane, never over art, and carry data-kb-over exactly when art is under them`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    const seen = new Set<string>();
+    for (const story of LENS_STORIES) {
+      await open(page, story);
+      for (const f of await readLensOver(page)) {
+        if (f === null) continue;
+        seen.add(f.kind);
+        if (f.over !== f.under) wrong.push(`${story.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    }
+    expect(LENS_STORIES.length, 'the four Lens stories').toBe(4);
+    expect([...seen].sort(), 'tabs and other controls were judged').toEqual(['control', 'tab']);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The judgment can fail: with a piece of marked art laid under the Lens's first tab, it reports that tab as standing over art without saying so, and says so once the tab does. */
+test('the Lens over-art judgment finds a tab that stands over art and does not say so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, LENS_STORIES[0]!);
+  const tab = page.locator('.kb-lens [role="tab"]').first();
+  const box = (await tab.boundingBox())!;
+  await page.evaluate((b) => {
+    const art = document.createElement('div');
+    art.setAttribute('data-kb-art', '');
+    art.style.cssText = `position:fixed;left:${b.x - 4}px;top:${b.y - 4}px;width:${b.width + 8}px;height:${b.height + 8}px;z-index:-1`;
+    document.body.append(art);
+  }, box);
+  const first = async () => (await readLensOver(page)).find((f) => f !== null && f.kind === 'tab')!;
+  const bare = await first();
+  expect(bare, 'art is under the tab and the tab says nothing').toMatchObject({ over: false, under: true });
+  await tab.evaluate((el) => el.setAttribute('data-kb-over', ''));
+  expect(await first(), 'saying so makes it right').toMatchObject({ over: true, under: true });
+});
+
+/*
+ * The ghost mark and the visit's mark (Task 7b) stand in a post's date row, over the post and no art: each is read where it is, at 1440 and on a phone, and must have no art under it and no `data-kb-over`.
+ */
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the ghost mark and the visit's mark stand over the post's date row, never art, and carry no data-kb-over`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    const seen = new Set<string>();
+    for (const story of ['boards-01-marks--armed', 'boards-01-lens-a-visit--quiz']) {
+      await page.goto(`/?fixture=boards&story=${story}`);
+      await page.locator('.kb-ghost-mark, .kb-visit-mark').first().waitFor();
+      const facts = await page.evaluate((art) => [...document.querySelectorAll<HTMLElement>('.kb-ghost-mark, .kb-visit-mark')].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) if (e.matches(art)) under.add(e.localName);
+        }
+        return { kind: el.matches('.kb-ghost-mark') ? 'ghost' : 'visit', over: el.hasAttribute('data-kb-over'), art: under.size > 0 };
+      }), ART_UNDER);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.kind);
+        if (f.art) wrong.push(`${story}: a ${f.kind} mark stands over art`);
+        if (f.over) wrong.push(`${story}: a ${f.kind} mark says data-kb-over`);
+      }
+    }
+    expect([...seen].sort(), 'both marks were judged').toEqual(['ghost', 'visit']);
     expect(wrong).toEqual([]);
   });
 }

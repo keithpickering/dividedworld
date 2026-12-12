@@ -620,7 +620,8 @@ describe('a visit\'s mark', () => {
     const mark = await within(post).findByRole('button', { name: /Opens the visit\.$/u });
     expect(mark).toHaveAccessibleName(label);
     expect(mark).toHaveAttribute('data-kb-visit', outcome);
-    expect(mark).toHaveClass('kb-meta-tile');
+    expect(mark).toHaveClass('kb-meta-tile', 'kb-glass-lit');
+    expect(mark).toHaveAttribute('data-kb-on', 'answer');
     expect(mark.querySelector('svg')).toHaveAttribute('data-kb-icon', outcome === 'filed' ? 'bang' : 'slash');
     expect(within(post).queryByText(/found in violation/u)).toBeNull();
     await userEvent.click(mark);
@@ -632,6 +633,8 @@ describe('a visit\'s mark', () => {
     open(w);
     const mark = await visitMark();
     await userEvent.click(mark);
+    expect(mark).toHaveClass('kb-glass-lit');
+    expect(mark).not.toHaveAttribute('data-kb-on');
     expect(mark).toHaveAttribute('aria-expanded', 'true');
     const lens = screen.getByRole('dialog', { name: 'Visit to this post' });
     expect(within(lens).getByRole('tab', { name: 'On a visit' })).toHaveAttribute('aria-selected', 'true');

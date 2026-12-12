@@ -1,5 +1,5 @@
 /*
- * The kit's tiles (Kit.tsx): glass tiles at the glass's floor. They name the glass's face and size tokens rather than
+ * The kit's tiles (Kit.tsx): glass tiles at the glass's floor, lit by the glass's lit state. They name the glass's face and size tokens rather than
  * inheriting them, because a kit is drawn into the Lens, not into the glass itself, and would
  * otherwise take the 2003 board's body face. A card's color arrives as `--kb-tag`; with none, the glass's sweet.
  */
@@ -35,7 +35,12 @@
 }
 
 .kb-kit-tile {
-  --kb-tile: color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
+  /*
+   * A tile's line is the glass's edge at rest and its own color once it is pressed (below). Its width is the frame's either way, so a press
+   * moves nothing; the lit state's fill (parts.css) covers that width.
+   */
+  --kb-tile: var(--kb-glass-edge-hi);
+  --kb-control-border: var(--kb-glass-line-frame);
   position: relative;
   display: inline-flex;
   align-items: center;
@@ -44,7 +49,7 @@
   min-height: 44px;
   padding: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
   transform: skewX(var(--kb-glass-skew));
-  border: 2px solid var(--kb-tile);
+  border: var(--kb-glass-line-frame) solid var(--kb-tile);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-body);
@@ -57,7 +62,6 @@
   cursor: pointer;
   user-select: none;
   -webkit-touch-callout: none;
-  transition: border-color 0.18s ease-out, box-shadow 0.18s ease-out, background-color 0.18s ease-out;
 }
 
 .kb-kit-tile-label {
@@ -65,36 +69,43 @@
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 
-.kb-kit-tile:hover {
-  --kb-tile: color-mix(in srgb, var(--kb-glass-text) 70%, transparent);
-  color: var(--kb-glass-text);
-}
-
+/*
+ * The tile is lit by the glass's lit state (`.kb-glass-lit`, Kit.tsx; parts.css): the pointer, the keys and a press are that state's, and the
+ * tile writes no hover rule. A pressed tile (or the hold's, which says `data-kb-lit` while it is the card's own control) is a frame in the
+ * tile's color, the card's own where it has one: never a fill and never a glow. Its ink says `--kb-glass-lit-ink` first, so the lit state's
+ * ink wins whichever of the two rules the cascade reads last.
+ */
 .kb-kit-tile[data-kb-lit],
 .kb-kit-tile[aria-pressed="true"] {
   --kb-tile: var(--kb-tag, var(--kb-glass-sweet));
-  background: color-mix(in srgb, var(--kb-tile) 14%, var(--kb-glass-field));
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-tile) 55%, transparent);
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
-.kb-kit-tile[aria-pressed]::before {
+/*
+ * The mark of a toggle or a choice's option: a small box before the label, filled when pressed. It is the label's ::before and not the
+ * tile's, since the lit state's fill is the tile's ::before. It stands at the tile's own skew (the label is upright), so it is the
+ * parallelogram it always was.
+ */
+.kb-kit-tile[aria-pressed] .kb-kit-tile-label::before {
   content: '';
-  flex: none;
+  display: inline-block;
+  box-sizing: border-box;
   width: 0.7rem;
   height: 0.7rem;
-  box-sizing: border-box;
-  border: 2px solid var(--kb-glass-text-2);
+  margin-inline-end: var(--kb-glass-space-xs);
+  vertical-align: -0.05em;
+  transform: skewX(var(--kb-glass-skew));
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
-.kb-kit-tile[aria-pressed="true"]::before {
-  border-color: var(--kb-tile);
-  background: var(--kb-tile);
-  box-shadow: inset 0 0 0 2px var(--kb-glass-ground);
+.kb-kit-tile[aria-pressed="true"] .kb-kit-tile-label::before {
+  border-color: var(--kb-glass-lit-ink, var(--kb-tile));
+  background: var(--kb-glass-lit-ink, var(--kb-tile));
+  box-shadow: inset 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-ground);
 }
 
 .kb-kit-tile:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -103,14 +114,10 @@
   touch-action: none;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .kb-kit-tile { transition: none; }
-}
-
-/* Forced colors drop the glow and the fills: a tile is outlined in a system color, a lit or pressed one in Highlight. */
+/* Forced colors drop the fills: a tile is outlined in a system color, a lit or pressed one in Highlight. */
 @media (forced-colors: active) {
   .kb-kit-tile {
-    outline: 2px solid ButtonText;
+    outline: var(--kb-glass-line-frame) solid ButtonText;
     outline-offset: 1px;
   }
 
@@ -121,11 +128,11 @@
   }
 
   /* The pressed square keeps its fill, so on or off is a shape as well as a color. */
-  .kb-kit-tile[aria-pressed]::before {
+  .kb-kit-tile[aria-pressed] .kb-kit-tile-label::before {
     border-color: ButtonText;
   }
 
-  .kb-kit-tile[aria-pressed="true"]::before {
+  .kb-kit-tile[aria-pressed="true"] .kb-kit-tile-label::before {
     background: Highlight;
     forced-color-adjust: none;
   }
