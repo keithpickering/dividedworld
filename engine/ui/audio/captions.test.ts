@@ -520,6 +520,9 @@ describe('the caption store\'s level and kinds', () => {
     c.hold('a', N);
     c.setLevel('important');
     assert.deepEqual(texts(c), []);
+    c.setLevel('all');
+    assert.deepEqual(shape(c), ['Tape lifts (held) x1']);
+    c.setLevel('important');
     c.release('a');
     c.setLevel('all');
     assert.deepEqual(texts(c), []);
@@ -565,8 +568,54 @@ describe('the caption store\'s level and kinds', () => {
     c.subscribe(() => { heard += 1; });
     c.setLevel('important');
     assert.equal(heard, 0);
+    c.hold('a', N);
     c.setLevel('all');
     assert.equal(heard, 1);
+  });
+
+  test('a change among hidden holds only, or a level change that shows and hides nothing, makes no new lines and tells no subscriber', () => {
+    const c = createCaptions();
+    const before = c.lines();
+    let heard = 0;
+    c.subscribe(() => { heard += 1; });
+    c.hold('a', N);
+    c.release('a');
+    c.setLevel('all');
+    c.setLevel('off');
+    assert.equal(heard, 0);
+    assert.equal(c.lines(), before);
+  });
+
+  test('re-holding the same words and ink with another kind keeps the line\'s id and place', () => {
+    const c = createCaptions();
+    c.setLevel('all');
+    c.hold('a', I);
+    c.hold('b', { text: 'Other', kind: 'important' });
+    const id = lines(c)[0]!.id;
+    c.hold('a', { ...I, kind: 'incidental' });
+    assert.deepEqual(texts(c), ['Audience laughs', 'Other']);
+    assert.equal(lines(c)[0]!.id, id);
+    c.setLevel('important');
+    c.hold('a', I);
+    assert.equal(lines(c).find((l) => l.text === 'Audience laughs')!.id, id);
+  });
+
+  test('reset clears hidden holds', () => {
+    const c = createCaptions();
+    c.hold('a', N);
+    c.reset();
+    c.setLevel('all');
+    assert.deepEqual(texts(c), []);
+  });
+
+  test('at all, a say folds into a held line: no line, no count, its words announced once', () => {
+    const c = createCaptions();
+    c.setLevel('all');
+    c.hold('a', N);
+    c.say({ ...N, ms: 3000 });
+    c.say({ ...N, ms: 3000 });
+    assert.deepEqual(shape(c), ['Tape lifts (held) x1']);
+    assert.deepEqual(said(c), ['Tape lifts']);
   });
 
   test('reset keeps the level', () => {

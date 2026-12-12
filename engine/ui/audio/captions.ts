@@ -14,7 +14,7 @@
  * shown at `all`; `important` is shown at `important`; nothing is shown at `off`. A say whose kind is not shown is dropped: no line, no count,
  * no announcement, and it never appears later. A hold whose kind is not shown is kept but hidden: it is in no line, counts toward no limit and
  * announces nothing, and its way out is the same as any hold's, its release (the level can show it again at any time). A say folds only into a
- * line that is shown, and a line any important say or hold has joined is important. Lowering the level removes the lines it no longer shows at
+ * line that is shown; a said line is important once any important say has joined it, and a held line is important while any of its holds is. Lowering the level removes the lines it no longer shows at
  * once, and their timers, without announcing a total; raising it shows the hidden holds, in the order they were first held, announcing
  * nothing. `reset` leaves the level as it is.
  *
@@ -146,7 +146,13 @@ export function createCaptions(): Captions {
   const removeHeld = (e: Entry) => {
     entries = entries.filter((x) => x !== e);
     hidden = hidden.filter((x) => x !== e);
-    linesDirty = true;
+  };
+  /* What the lines show, as far as a hold, a release or a level can change it; hidden holds are not in it. */
+  const shownKey = () => entries.map((e) => `${e.id}${e.important ? 'i' : 'n'}`).join(',');
+  const track = (change: () => void) => {
+    const before = shownKey();
+    change();
+    if (shownKey() !== before) linesDirty = true;
   };
   const refreshImportant = (e: Entry) => { e.important = [...e.holders.values()].includes('important'); };
   const newEntry = (text: string, ink: string | undefined, held: boolean, important: boolean, end: number): Entry =>
@@ -210,29 +216,38 @@ export function createCaptions(): Captions {
     hold(id, { text, ink, kind }) {
       const old = holds.get(id);
       if (old && same(old, text, ink, true) && old.holders.get(id) === kind) return;
-      if (old) {
-        old.holders.delete(id);
-        holds.delete(id);
-        if (old.holders.size === 0) removeHeld(old);
-        else { refreshImportant(old); settle(old); }
-      }
-      let target = [...entries, ...hidden].find((e) => same(e, text, ink, true));
-      if (!target) target = newEntry(text, ink, true, false, 0);
-      target.holders.set(id, kind);
-      refreshImportant(target);
-      holds.set(id, target);
-      settle(target);
-      linesDirty = true;
+      track(() => {
+        if (old && same(old, text, ink, true)) {
+          /* The same words and ink with another kind: the entry stays where it is. */
+          old.holders.set(id, kind);
+          refreshImportant(old);
+          settle(old);
+          return;
+        }
+        if (old) {
+          old.holders.delete(id);
+          holds.delete(id);
+          if (old.holders.size === 0) removeHeld(old);
+          else { refreshImportant(old); settle(old); }
+        }
+        let target = [...entries, ...hidden].find((e) => same(e, text, ink, true));
+        if (!target) target = newEntry(text, ink, true, false, 0);
+        target.holders.set(id, kind);
+        refreshImportant(target);
+        holds.set(id, target);
+        settle(target);
+      });
       commit();
     },
     release(id) {
       const e = holds.get(id);
       if (!e) return;
       holds.delete(id);
-      e.holders.delete(id);
-      if (e.holders.size === 0) removeHeld(e);
-      else { refreshImportant(e); settle(e); }
-      linesDirty = true;
+      track(() => {
+        e.holders.delete(id);
+        if (e.holders.size === 0) removeHeld(e);
+        else { refreshImportant(e); settle(e); }
+      });
       commit();
     },
     reset() {
@@ -253,17 +268,18 @@ export function createCaptions(): Captions {
     setLevel(next) {
       if (next === level) return;
       level = next;
-      /* A lowered level takes lines off silently (not as a leave, which announces a total); a raised one shows the hidden holds. */
-      for (const e of [...entries]) {
-        if (shows(e.important)) continue;
-        clearTimers(e);
-        entries = entries.filter((x) => x !== e);
-        if (e.held) hidden.push(e);
-      }
-      const reveal = hidden.filter((e) => shows(e.important)).sort((a, b) => a.id - b.id);
-      hidden = hidden.filter((e) => !reveal.includes(e));
-      entries.push(...reveal);
-      linesDirty = true;
+      track(() => {
+        /* A lowered level takes lines off silently (not as a leave, which announces a total); a raised one shows the hidden holds. */
+        for (const e of [...entries]) {
+          if (shows(e.important)) continue;
+          clearTimers(e);
+          entries = entries.filter((x) => x !== e);
+          if (e.held) hidden.push(e);
+        }
+        const reveal = hidden.filter((e) => shows(e.important)).sort((a, b) => a.id - b.id);
+        hidden = hidden.filter((e) => !reveal.includes(e));
+        entries.push(...reveal);
+      });
       commit();
     },
     subscribe(listener) {
