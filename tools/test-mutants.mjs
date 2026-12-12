@@ -350,7 +350,7 @@ try {
   fs.writeFileSync(path.join(both.dir, 'engine/mutants/age.test.ts'), fs.readFileSync(path.join(here, 'tools/fixtures/mutants/weak.test.ts'), 'utf8'));
   git(both.dir, 'add', '.');
   git(both.dir, 'commit', '-q', '-m', 'node too');
-  /* N2: a test that never ends, with a dry run timeout of 0.1 minutes. */
+  /* N2: a test that never ends, with a dry run timeout of 0.25 minutes: the cap also bounds the real count pass that runs first, so it leaves that pass room on a busy runner. */
   const slow = repoWith('slow', 'weak.test.ts');
   fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
   git(slow.dir, 'commit', '-q', '-am', 'slow');
@@ -384,7 +384,7 @@ try {
     halfRun: checkMutants({ base: both.base, root: both.dir, stryker: fakeHalf, log: () => {} }),
     /* Its own deadline: if the cap stopped reaching Stryker, the dry run would run to 12 or 45 minutes; fail at 120 s instead. */
     slowRun: Promise.race([
-      checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.1, log: () => {} }),
+      checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.25, log: () => {} }),
       new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the dry-run cap did not reach Stryker: still running after 120 s'] }), 120_000).unref()),
     ]),
     countHang: Promise.race([
@@ -482,7 +482,7 @@ try {
   const hungCount = Number(fs.existsSync(countHangPid) ? fs.readFileSync(countHangPid, 'utf8') : 0);
   const aliveCount = (() => { try { process.kill(hungCount, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${hungCount}/stat`, 'utf8')); } catch { return false; } })();
   check('poison: a count pass past the dry run cap is killed and is one PROBLEM that says it timed out and names the cap; no other run starts', !done0.countHang.ok && done0.countHang.problems.length === 1 && /count pass timed out.*0\.01 minutes/.test(done0.countHang.problems[0]) && fs.readFileSync(countHangRuns, 'utf8') === 'debug\n' && hungCount > 0 && !aliveCount, JSON.stringify(done0.countHang) + ` pid ${hungCount} alive ${aliveCount}`);
-  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.1 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
+  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.25 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));

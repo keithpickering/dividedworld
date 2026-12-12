@@ -21,24 +21,24 @@
  * own time is outside the estimate below: it instruments and runs no test, and it is bounded by that cap.
  *
  * The tests for a changed file with mutants are (a) the test files that import it directly (a relative import that
- * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from the same diff:
- * the acceptance tests and the builder's own) whose imports reach the file, transitively. Other tests are not followed
- * through other modules. That is the owner's decision: each changed line gets a test close to it. The first version took
- * every test that reached the file transitively; a hub file (engine/ui/modal.tsx, engine/ui/cards/tails.ts) is reached by
- * the whole UI suite, and the initial test run alone took 20 to 36 minutes. The second gave every changed file all of the
- * PR's tests, which on a PR of 2,766 changed lines put 59 test files behind each of 5,279 mutants (final review F9); the
- * owner chose to hold a PR's tests to the files they reach (the PR's tests are few, so the walk is cheap). Stryker is given
- * the files (`testFiles` for the vitest run, the command's argv for the node run), so it runs only those. The node
- * command runs them one at a time, joined with `&&`, so a killed mutant stops at the first file that fails.
+ * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from
+ * the same diff: the acceptance tests and the builder's own) whose imports reach the file, transitively. Other tests
+ * are not followed through other modules. That is the owner's decision: each changed line gets a test close to it. The
+ * first version took every test that reached the file transitively; a hub file (engine/ui/modal.tsx,
+ * engine/ui/cards/tails.ts) is reached by the whole UI suite, and the initial test run alone took 20 to 36 minutes. The
+ * second gave every changed file all of the PR's tests, which on a PR of 2,766 changed lines put 59 test files behind
+ * each of 5,279 mutants (final review F9); the owner chose to hold a PR's tests to the files they reach (the PR's tests
+ * are few, so the walk is cheap). Stryker is given the files (`testFiles` for the vitest run, the command's argv for
+ * the node run), so it runs only those. The node command runs them one at a time, joined with `&&`, so a killed mutant
+ * stops at the first file that fails.
  *
  * The cost is bounded before it is spent (`estimateMinutes`): after the count pass, each run first goes through
- * Stryker's `dryRunOnly`. What is
- * bounded is the whole wall time of the check, in minutes, summed over the runners: the first pass (its dry run, already
- * spent), the dry run Stryker repeats at the start of the real run, and the mutants' time spread over the workers. Over
- * `ESTIMATE_LIMIT_MINUTES` (40) nothing runs: the check fails with one PROBLEM line, which names the files with the
- * most mutants from the count pass, and the owner decides (split the PR,
- * or accept, which is a merge with this check red, and the owner's alone; `--limit-minutes N` runs it locally with a
- * higher limit). The 40 is compared with like quantities: it is minutes of the whole check, against the job's 75
+ * Stryker's `dryRunOnly`. What is bounded is the whole wall time of the check, in minutes, summed over the runners: the
+ * first pass (its dry run, already spent), the dry run Stryker repeats at the start of the real run, and the mutants'
+ * time spread over the workers. Over `ESTIMATE_LIMIT_MINUTES` (40) nothing runs: the check fails with one PROBLEM line,
+ * which names the files with the most mutants from the count pass, and the owner decides (split the PR, or accept,
+ * which is a merge with this check red, and the owner's alone; `--limit-minutes N` runs it locally with a higher
+ * limit). The 40 is compared with like quantities: it is minutes of the whole check, against the job's 75
  * (mutation.yml's timeout-minutes) and, for any one Stryker run, RUN_TIMEOUT_MS (60). The 40 already holds the first
  * pass; what the job can spend before the bound is read is that pass's dry runs, each capped at DRY_RUN_TIMEOUT_MINUTES
  * (12), so 2 × 12 + 40 counts them twice, on the safe side, and leaves 11 of the 75 for checkout, install and the
