@@ -512,7 +512,8 @@ describe('from the quality review of Task 10', () => {
     expect(toast.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
     expect(toast.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
     /* Its name is still its line, and it is still an article. */
-    expect(toast).toHaveAccessibleName(/./u);
+    expect(toast.tagName).toBe('ARTICLE');
+    expect(toast).toHaveAccessibleName(toast.querySelector('.kb-toast-line')!.textContent!);
     expect(within(toast).getByRole('button', { name: 'Dismiss' })).toHaveClass('kb-glass-lit');
     const more = screen.getByRole('link', { name: '+1 more alerts' });
     expect([more.classList.contains('kb-glass-button'), more.getAttribute('data-kb-kind'), more.hasAttribute('data-kb-over')]).toEqual([true, 'secondary', true]);

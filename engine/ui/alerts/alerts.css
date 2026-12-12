@@ -172,16 +172,17 @@
   color: var(--kb-glass-over);
 }
 
-/* The character a row concerns is a Tag (Alerts.tsx, the outline tone); a row that is no one's has the quieter ink. */
+/* The character a row concerns is a Tag (Alerts.tsx, the outline tone); a row that is no one's has the quieter ink. The
+   selectors name the outline tone, so they outrank the part's own outline ink (tabs.css) by weight and not by import order. */
 .kb-alerts-who {
   justify-self: start;
 }
 
-.kb-glass-tag.kb-alerts-who {
+.kb-glass-tag[data-kb-tone='outline'].kb-alerts-who {
   color: var(--kb-glass-pale);
 }
 
-.kb-glass-tag.kb-alerts-who.kb-alerts-who-all {
+.kb-glass-tag[data-kb-tone='outline'].kb-alerts-who.kb-alerts-who-all {
   color: var(--kb-glass-text-2);
 }
 
