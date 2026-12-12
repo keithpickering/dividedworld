@@ -230,7 +230,8 @@ mutant each, `a.ts` line 1 column 1, `StringLiteral`):
 - With `workers: 1`, a node run and two static runs, no two of the second stage's Stryker runs overlap in time, and the
   node run's pass one starts after every group's pass one has ended.
 - The returned `estimate` is `estimateMinutes` over the planned runs, the groups with `phase: 'vitest'` and the static
-  runs and the node run with `phase: 'second'`.
+  runs and the node run with `phase: 'second'`, and `concurrency` the `workers` option (not the pool).
+- A static run's own plan prices that run and nothing else: its static ids start no further runs.
 
 Acceptance: tools/check-mutants-static.acceptance.test.ts
 
