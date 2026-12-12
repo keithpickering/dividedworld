@@ -206,6 +206,10 @@ describe('the settlement\'s summary', () => {
     expect(within(rank).getByText('Rank down')).toHaveClass('kb-settled-card-label');
     expect(within(rank).getByText('Midcarder')).toHaveClass('kb-settled-rank-was');
     expect(within(rank).getByText('Jobber')).toHaveClass('kb-settled-rank-now');
+    /* The earned bloom is for a rank that rose (the owner's answer on #1644): a fall shows the new rank plainly. */
+    expect(within(rank).getByText('Jobber')).not.toHaveClass('kb-glass-earned');
+    expect(rank.querySelector(".kb-settled-pip[data-kb-pip='new']")).not.toBeNull();
+    expect(rank.querySelectorAll('.kb-glass-earned')).toHaveLength(0);
   });
 
   test('a Turn announced ahead, when it was asked, reads its announcement at the landing: the thread and the old class', async () => {

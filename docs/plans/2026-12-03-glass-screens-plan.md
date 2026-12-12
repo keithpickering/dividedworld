@@ -351,19 +351,20 @@ Model: sonnet
 | `.kb-settled-line` (a label, an amount) | `Stats` |
 | The Settlement's `.kb-glass-cut-dialog`, the alerts' and the log's panels | `Pane` |
 | A toast (`toasts.css`, a cut of its own over the board) | `Pane solid`: it stands over the board, not the air |
-| **Earned:** `.kb-settled-rank-now` (the new rank), `.kb-settled-pip[data-kb-pip='new']` (the new pip), `.kb-settled-turn-now` (the Turn's new class) | `.kb-glass-earned`: one gold bloom each. The Turn's name keeps its class's color as ink; its bloom is gold, as the owner's answer says |
+| **Earned:** `.kb-settled-rank-now` (the new rank), `.kb-settled-pip[data-kb-pip='new']` (the new pip), each when the rank rose; `.kb-settled-turn-now` (the Turn's new class) | `.kb-glass-earned`: one gold bloom each. The Turn's name keeps its class's color as ink; its bloom is gold, as the owner's answer says |
 | **Atmosphere:** `.kb-settled-now`'s halo, `.kb-settled-rank::after`'s 50px inset wash, `.kb-settled-pip[data-kb-pip='full']`'s glow, `.kb-settled-turn`'s 34px glow | Gone. A full pip is gold paint; the Turn's box is a `Pane` with its class's color as a frame |
 | `.kb-alerts-row[data-kb-new] .kb-alerts-line::before` (a glowing dot) | The dot, in its ink, without the glow |
 
 **Tests first, red:** the three filters' tests are pointed at `Tabs`' `toggles` and fail; `Settlement.test.tsx`: the
-new rank, a new pip and the Turn's class each carry `.kb-glass-earned`, and a full pip and the old rank do not.
+new rank, a new pip and the Turn's class each carry `.kb-glass-earned`, and a full pip and the old rank do not; a
+rank that fell carries none.
 `e2e/glass-rest.spec.ts` on the Settlement's story is the rendered half: its three earned blooms pass and nothing
 else on the screen blurs. Then the five stylesheets leave `LOOK_PENDING` and the screens `REST_PENDING`, red first.
 
 **What the build chose (Task 5, 2026-12-12).**
 - **The filters keep main's navigation.** Each of the Log's, Alerts' and Settlement's filter rows is still a `nav` of the same name ("Whose log", "Whose alerts", "Your characters"), with `Tabs as="toggles"` inside it as a `group` named "Characters"; the buttons keep `aria-pressed`. A `toggles` row is a `group` and cannot be a landmark, and no ARIA role of main's changes. The Log's own scrolling row (`.kb-log-tabs`, its `scrollIntoView` effect and its phone rules) goes: the row that scrolls on the phone and keeps its current filter in view is `Tabs`' (`e2e/glass-tabs.spec.ts`, at 320 wide).
 - **The reasons are `Stats`, so their list becomes a group of a `dl`.** The Settlement's "Why, in plain words" was a `ul` named by its heading; `.kb-settled-line` to `Stats` is the plan's own row, and a `dl` is what `Stats` is. The group carries the heading's words as its name. A reason is a sentence, so its term is drawn in the body's words and not the part's capitals (`settlement.css`).
-- **A rank that fell blooms too, for now.** `.kb-glass-earned` sits on the new rank's name and its pip whichever way the rank moved, as the plan's letter and main's old glow had it (`Settlement.tsx`). Whether a demotion should bloom is asked of the owner in #1644; the answer is built here, test first, if it comes before this task merges.
+- **A rank that fell does not bloom.** The owner's answer on #1644 (2026-12-12): "Only when the rank rose." `.kb-glass-earned` sits on the new rank's name and its pip when the rank rose; a fall shows the new rank and its pip plainly (`Settlement.tsx`, and the Rank down test in `Settlement.test.tsx`).
 - **The rank card's chamfer test moved with it.** `e2e/chamfer-borders.spec.ts` checked the rank card as a cut piece; it is a `Pane` now, so the test checks it among the pane cases (the dialog cut, 40px, a 1px edge).
 - **Another chip became a `Tag`.** Alerts' "who" chip (`.kb-alerts-who`, the character a row concerns) is an outline `Tag`, by "a chip of its own", with the quieter ink for a row that is no one's.
 - **Earned is three things.** The new rank's name, the new pip and the Turn's new class wear `.kb-glass-earned`; the rank's name takes `width: fit-content` so its bloom stands behind the words and not across the card, which moves that landmark's box on the Settlement board (recorded in `e2e/boards/09-settlement.ts`). The rank card is a `Pane` on the air, cut as a dialog, its edge the gold; the Turn's box is a square `Pane` framed in the new class's color at the edge's weight.
