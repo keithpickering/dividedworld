@@ -772,6 +772,28 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     } finally { vi.unstubAllGlobals(); column?.(); g.restore(); }
   });
 
+  test('a row turned to a column and back to a row brings its current tab in again, as when it first came to overflow', () => {
+    const watches: Array<{ readonly cb: () => void; readonly on: Element[] }> = [];
+    class Watcher { private readonly mine: { readonly cb: () => void; readonly on: Element[] }; constructor(cb: () => void) { this.mine = { cb, on: [] }; watches.push(this.mine); } observe(el: Element) { this.mine.on.push(el); } unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Watcher);
+    const g = laidOut();
+    let sheet = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      const nav = screen.getByRole('navigation');
+      const rowWatch = () => act(() => { for (const w of watches) if (w.on.includes(nav)) w.cb(); });
+      /* The desk: a column. */
+      sheet(); sheet = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+      rowWatch();
+      g.scrollTo.mockClear();
+      g.at.left = 0;
+      /* The phone again: the row overflows anew, and its current tab is brought in. */
+      sheet(); sheet = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      rowWatch();
+      expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' });
+    } finally { vi.unstubAllGlobals(); sheet(); g.restore(); }
+  });
+
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {
     const g = laidOut();
     /* Both laid as columns, so only the prop says the turned row is across. */

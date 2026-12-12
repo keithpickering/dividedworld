@@ -111,7 +111,9 @@ async function clipped(page: Page): Promise<string[]> {
       const rects = [...range.getClientRects()].filter((r) => r.width !== 0);
       if (row) {
         /* Inside the row a word is judged against the boxes between it and the row (a tab that hides its own overflow); the row's own box once, against the window and what clips it. */
-        const inner = rects.some((r) => cutBy(r, el, row));
+        /* The row itself shows what lies past its sides by scrolling, not what it hides at its top and bottom. */
+        const rb = row.getBoundingClientRect();
+        const inner = rects.some((r) => cutBy(r, el, row) || r.top < rb.top - 0.5 || r.bottom > rb.bottom + 0.5);
         if (inner) { out.push(`${text.slice(0, 40)}: cut by a box that clips it`); continue; }
         if (judged.has(row)) continue;
         judged.add(row);
@@ -397,6 +399,16 @@ test.describe('the clipped-text check and the menu\'s tab strip', () => {
     /* The second tab's own box is narrower than its words and hides the rest: they are cut, whatever the row does. */
     await page.evaluate(() => { const tab = document.querySelectorAll<HTMLElement>('[data-planted] .kb-tabs > span')[1]!; tab.style.cssText += ';width:40px;overflow:hidden'; });
     expect(await planted(page)).toEqual(['Second planted: cut by a box that clips it']);
+  });
+
+  test('a tab row that scrolls sideways but is too short for its words cuts them at its top and bottom, and that is reported', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await prefer(page, '/settings', {});
+    await expect(ready(page, true)).toBeVisible();
+    /* Only words past the row's sides are reached by scrolling; a row 8px high hides the rest of every line, which no scroll shows. */
+    await plantRow(page, 'width:300px;height:8px;overflow-x:auto;overflow-y:hidden');
+    expect((await planted(page)).length).toBeGreaterThan(0);
+    expect((await planted(page)).every((l) => l.endsWith('cut by a box that clips it'))).toBe(true);
   });
 
   test('a one-column strip that scrolls on its own, wider than the window, reports nothing', async ({ page }) => {
