@@ -58,6 +58,7 @@ beforeEach(() => {
     return { text: slot.caption, kind: slot.captionKind, ...(slot.ink ? { ink: slot.ink } : {}) };
   };
   captions.reset();
+  captions.setLevel('important');
 });
 afterEach(() => { vi.useRealTimers(); });
 
