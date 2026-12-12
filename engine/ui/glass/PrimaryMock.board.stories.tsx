@@ -6,7 +6,7 @@
  * at the top to a violet foot, over a translucent fill) and the primary is flat, so each of B and C is shown three ways: the primary given
  * the secondary's depth in cyan, the secondary made flat like the primary, and both meeting in the middle.
  *
- * The Hud stories put the four the owner kept (B1, C1, B3, C3), and the current face, on the front door's HUD (Sign in beside Register).
+ * The Hud stories put the four the owner kept (B1, C1, B3, C3), the two between B1 and C1 (BC1, BC2) and the current face on the front door's HUD (Sign in beside Register).
  * The variant's name is written on the root element, so the styles reach the HUD wherever the frame draws it.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -133,14 +133,32 @@ const DEPTH = [
     css: `${P('b-mid')} { ${midPrimary(22, 12)} } ${S('b-mid')} { ${MID_SECONDARY} }` },
   { id: 'c-mid', name: 'C3. Deep, in the middle', note: 'The same shared recipe on the deep fill (38% to 24%).',
     css: `${P('c-mid')} { ${midPrimary(38, 24)} } ${S('c-mid')} { ${MID_SECONDARY} }` },
+  { id: 'bc-even', name: 'BC1. Between, even', note: 'Halfway between B1 and C1: the cyan ring over a fill from 32% at the top to 16% at the foot.',
+    css: `${P('bc-even')} { border-color: transparent; background: ${cyanFill(32, 16)}, ${CYAN_RING}; color: var(--kb-glass-text-hi); }` },
+  { id: 'bc-steep', name: 'BC2. Between, steep', note: 'C1\'s top over B1\'s foot: the fill falls from 40% to 10%, so the top is as bright as C1 and the whole is nearly as dark as B1.',
+    css: `${P('bc-steep')} { border-color: transparent; background: ${cyanFill(40, 10)}, ${CYAN_RING}; color: var(--kb-glass-text-hi); }` },
 ] as const;
+
+/** Round four: B1 and C1 with the two faces between them. */
+const BETWEEN = ['b-up', 'bc-even', 'bc-steep', 'c-up'];
+function Between() {
+  const shown = DEPTH.filter((v) => BETWEEN.includes(v.id)).sort((a, b) => BETWEEN.indexOf(a.id) - BETWEEN.indexOf(b.id));
+  return (
+    <Page surface="characters">
+      <style>{CSS + shown.map((v) => v.css).join('\n')}</style>
+      <div className="mock-grid">
+        {shown.map((v) => <Variant key={v.id} id={v.id} name={v.name} note={v.note} />)}
+      </div>
+    </Page>
+  );
+}
 
 function Depth() {
   return (
     <Page surface="characters">
       <style>{CSS + DEPTH.map((v) => v.css).join('\n')}</style>
       <div className="mock-grid">
-        {DEPTH.map((v) => <Variant key={v.id} id={v.id} name={v.name} note={v.note} />)}
+        {DEPTH.filter((v) => !v.id.startsWith('bc-')).map((v) => <Variant key={v.id} id={v.id} name={v.name} note={v.note} />)}
       </div>
     </Page>
   );
@@ -167,6 +185,8 @@ export default meta;
 export const Main: StoryObj<typeof PrimaryMock> = {};
 /** Round two: B and C with the secondary's depth, without it, and met in the middle. */
 export const DepthRound: StoryObj<typeof PrimaryMock> = { name: 'Depth', render: () => <Depth /> };
+/** Round four: between B1 and C1. */
+export const BetweenRound: StoryObj<typeof PrimaryMock> = { name: 'Between B1 and C1', render: () => <Between /> };
 
 const door = (id: string, name: string): StoryObj<typeof PrimaryMock> => ({ name, parameters: { world: visitor, path: '/' }, render: () => <HudMock id={id} /> });
 export const HudCurrent = door('current', 'HUD: current');
@@ -174,3 +194,5 @@ export const HudB1 = door('b-up', 'HUD: B1 React, raised');
 export const HudC1 = door('c-up', 'HUD: C1 Deep, raised');
 export const HudB3 = door('b-mid', 'HUD: B3 React, in the middle');
 export const HudC3 = door('c-mid', 'HUD: C3 Deep, in the middle');
+export const HudBC1 = door('bc-even', 'HUD: BC1 Between, even');
+export const HudBC2 = door('bc-steep', 'HUD: BC2 Between, steep');
