@@ -50,14 +50,17 @@ function ruleBody(css: string, selector: RegExp): string {
 /** A color value with its var()s and color-mix(in srgb, X N%, Y) resolved to rgb and alpha; Y is transparent or an opaque color. */
 export function resolveColor(value: string, vars: Vars): { r: number; g: number; b: number; a: number } {
   const v = value.replace(/var\((--[\w-]+)\)/g, (_, n: string) => vars[n] ?? 'NOPE').trim();
-  const mix = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%,\s*transparent\)$/.exec(v);
-  if (mix) { const c = resolveColor(mix[1]!, vars); return { ...c, a: c.a * Number(mix[2]) / 100 }; }
-  const two = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%\s*,\s*(\S.*?)\s*\)$/.exec(v);
-  if (two) {
-    const [, x, n, y] = two;
+  const mix = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%\s*,\s*(\S.*?)\s*\)$/.exec(v);
+  if (mix) {
+    const [, x, n, y] = mix;
     const p = Number(n);
-    if (p > 100 || /[,]|color-mix/.test(x! + y!)) throw new Error(`cannot resolve ${v}`);
-    const [a, b] = [resolveColor(x!, vars), resolveColor(y!, vars)];
+    if (!(p <= 100) || /,|color-mix/.test(x! + y!)) throw new Error(`cannot resolve ${v}`);
+    const read = (s: string) => {
+      try { return resolveColor(s, vars); } catch { throw new Error(`cannot resolve ${v}`); }
+    };
+    const a = read(x!);
+    if (y === 'transparent') return { ...a, a: a.a * p / 100 };
+    const b = read(y!);
     if (a.a < 1 || b.a < 1) throw new Error(`cannot resolve ${v}`);
     const m = (s: number, t: number) => (s * p + t * (100 - p)) / 100;
     return { r: m(a.r, b.r), g: m(a.g, b.g), b: m(a.b, b.b), a: 1 };

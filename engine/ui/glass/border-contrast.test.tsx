@@ -97,12 +97,14 @@ describe('resolveColor reads a two-color mix and no other shape of it', () => {
     'color-mix(in srgb, #ffffff 50%, rgb(0, 0, 0))',
     'color-mix(in srgb, color-mix(in srgb, #ffffff 50%, #000000) 50%, #000000)',
     'color-mix(in srgb, #ffffff 50%, color-mix(in srgb, #ffffff 50%, #000000))',
+    'color-mix(in srgb, rgb(255, 255, 255) 50%, transparent)',
+    'color-mix(in srgb, color-mix(in srgb, #ffffff 50%, #000000) 50%, transparent)',
     'currentColor',
     'inherit',
     '',
   ])('%j throws an error that names it', (value) => {
     expect(() => resolveColor(value, VARS)).toThrow(/cannot resolve|not read/u);
-    if (value.trim()) expect(() => resolveColor(value, VARS)).toThrow(value.endsWith('#000000 50%)') ? '#000000 50%' : value);
+    if (value.trim()) expect(() => resolveColor(value, VARS)).toThrow(value);
   });
 });
 
