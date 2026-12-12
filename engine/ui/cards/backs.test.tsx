@@ -181,7 +181,8 @@ describe('a caught play', () => {
     const heading = lens.querySelector('.kb-lens-state .kb-lens-line')!.textContent!;
     expect(heading).toBe('Caught, did nothing');
     expect(wordsProblems('state', heading)).toEqual([]);
-    /* The row is ended, so it is folded: its second line says it. */
+    /* The play has ended, so Who starts folded: pressed, its row is folded and its second line says it. */
+    await user.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
     /* The spring says it caught, and Spritey is a player: the card went to them (read once the row is drawn). */
     await waitFor(() => expect(lens.querySelector('.kb-lens-compact-line')).toHaveTextContent('Caught by a Snare. It did nothing, and its card went to Spritey.'));
     await user.keyboard('{Escape}');

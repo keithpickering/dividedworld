@@ -69,6 +69,8 @@ describe('the Lens on a lockout back', () => {
 
   test('once its lockout is past, the sprung back is an ended row', async () => {
     const { dialog } = await lens(false, false, 400 * 86_400_000);
+    /* Every play of the kind has ended, so Who starts folded. */
+    await userEvent.click(within(dialog).getByRole('button', { name: /^\d+ plays? · / }));
     expect(dialog).toHaveTextContent(/Ended · 1/u);
     expect(dialog.querySelector('button.kb-lens-compact')).not.toBeNull();
   });

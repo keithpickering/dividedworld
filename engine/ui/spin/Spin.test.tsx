@@ -523,9 +523,6 @@ describe('the ORIGIN box', () => {
     w.fake.clock.advance(60_000);
     w.fake.seed.card(w.spritey, w.ids[1]!, 'stick-around', { message: 'late' });
     const spun = await spinFrom(w, w.ids[1]!);
-    /* jsdom lays nothing out, so Who would open by itself; the body scrolls, so it starts folded. */
-    for (const [name, value] of [['scrollHeight', 900], ['clientHeight', 300]] as const) Object.defineProperty(HTMLElement.prototype, name, { configurable: true, get(this: HTMLElement) { return this.getAttribute('role') === 'tabpanel' ? value : 0; } });
-    onTestFinished(() => { delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight; delete (HTMLElement.prototype as unknown as Record<string, unknown>).clientHeight; });
     const react = vi.spyOn(w.fake, 'react');
     openSpun(w, spun);
     const box = await origin();
@@ -545,8 +542,11 @@ describe('the ORIGIN box', () => {
     const mine = within(lens).getByRole('tab', { selected: true });
     expect(mine).toHaveTextContent('Whoops!');
     const who = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-    expect(who).toHaveAttribute('aria-expanded', 'false');
+    /* The play is up now, so Who opens by itself; Enter folds it and Enter opens it again. */
+    expect(who).toHaveAttribute('aria-expanded', 'true');
     who.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(who).toHaveAttribute('aria-expanded', 'false');
     await userEvent.keyboard('{Enter}');
     expect(who).toHaveAttribute('aria-expanded', 'true');
     const row = lens.querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!;

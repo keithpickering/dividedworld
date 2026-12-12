@@ -78,8 +78,10 @@ const lensText = async (post: string, mark: RegExp) => {
   const article = await screen.findByRole('article', { name: new RegExp(`^Post ${post} `, 'u') });
   await userEvent.click(await within(article).findByRole('button', { name: mark }));
   const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-  /* Who opens by itself where it fits, and jsdom's body never scrolls. */
-  expect(within(lens).getByRole('button', { name: /^\d+ plays? · / }).getAttribute('aria-expanded')).toBe('true');
+  /* A kind with a play up now opens Who by itself; a kind whose plays have all ended starts folded, and is opened here. */
+  const who = within(lens).getByRole('button', { name: /^\d+ plays? · / });
+  if (who.getAttribute('aria-expanded') === 'false') await userEvent.click(who);
+  expect(who.getAttribute('aria-expanded')).toBe('true');
   return lens.textContent ?? '';
 };
 
