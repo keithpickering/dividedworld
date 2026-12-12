@@ -752,39 +752,41 @@
 }
 
 /*
- * Back to the board in the board theme's Chrome button (docs/plans/2026-12-12-themed-back-design.md). The face, edge, ink, glow, font, case, radius and slant are the active
- * theme's (--kb-button-*), and so is its size: the board's own button, small in the bar, so leaving the glass looks like pressing a button
- * on the board. Two classes, so these win over the glass's Back rules above whatever the order the sheets load in.
+ * Back to the board in the board theme's Chrome button (docs/plans/2026-12-12-themed-back-design.md). The link is the bar's target, as tall
+ * as a tab (52px, 48px on the phone), so the bar keeps its height and Back its large target; the face inside it is a board button, its face,
+ * edge, ink, glow, font, case, radius, slant and size the active theme's (--kb-button-*, base.css's .kb-button). The link draws nothing of
+ * its own: no edge, no fill under the pointer, no ring. Its hover and its focus are drawn on the face, as a board button draws them.
  */
-.kb-glass-menu-back.kb-button[data-kb-face='board'] {
-  min-height: 1.9em;
-  padding: var(--kb-button-pad);
-  font: var(--kb-button-style) var(--kb-button-weight) var(--kb-size-small) / 1.2 var(--kb-button-font);
-  letter-spacing: var(--kb-button-tracking);
-  text-transform: var(--kb-button-case);
-  color: var(--kb-button-fg);
-  background: var(--kb-button-bg);
-  border: var(--kb-button-edge-width) solid;
-  border-color: var(--kb-button-edge);
+.kb-glass-menu-back[data-kb-face='board'] {
+  padding: 0;
+  border: 0;
 }
 
-.kb-glass-menu-back.kb-button[data-kb-face='board']:hover {
+.kb-glass-menu-back[data-kb-face='board']:hover {
+  background: none;
+}
+
+.kb-glass-menu-back[data-kb-face='board']:hover > .kb-button {
   color: var(--kb-button-hover-fg);
   background: var(--kb-button-hover-bg);
 }
 
-.kb-glass-menu-back.kb-button[data-kb-face='board'] .kb-button-label {
+.kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible {
+  outline: none;
+}
+
+.kb-glass .kb-glass-menu-back[data-kb-face='board']:focus-visible > .kb-button {
+  outline: var(--kb-glass-focus);
+  outline-offset: 3px;
+}
+
+.kb-glass-menu-back[data-kb-face='board'] .kb-button-label {
   display: inline-flex;
   align-items: center;
 }
 
-/* On the Main board's layout the button is shorter than the bar's row, so it stands in the row's middle; on the phone it keeps the left of its own row. */
-:where(:root[data-kb-layout='main']) .kb-glass-menu-back.kb-button[data-kb-face='board'] {
-  align-self: center;
-}
-
-/* The key cap takes the button's own ink, so it reads on any theme's face. */
-.kb-glass-menu-back.kb-button[data-kb-face='board'] .kb-glass-menu-key::before {
+/* The key cap takes the button's own ink, at a size that sits inside the small button, so it reads on any theme's face. */
+.kb-glass-menu-back[data-kb-face='board'] .kb-glass-menu-key::before {
   margin-right: 0.5em;
   padding: 0 0.3em;
   font-size: 0.85em;

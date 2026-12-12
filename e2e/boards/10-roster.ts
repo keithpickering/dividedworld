@@ -34,7 +34,7 @@
  * both are held by their words (`buildName`).
  */
 import type { BoardManifest } from '../board-match.ts';
-import { TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '10-roster',
@@ -44,7 +44,7 @@ const manifest: BoardManifest = {
     /* The menu bar, My characters current. */
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     /* The board writes the key cap into the link's name; the build hides it (MenuBar.tsx). */
-    { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+    themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
     /*
      * REVISED by the alerts design (docs/plans/2026-11-02-alerts-design.md, sections 4, 6 and 7; the menu as docs/research/2026-11-02-alerts/02-alerts.html draws it):
      * the tabs are now Alerts, Vending Machine, My characters, Season, My log, Updates and Settings after Back, and Rankings is the Season

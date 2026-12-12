@@ -21,9 +21,17 @@ Weighed: the primary face, which reads as "the one action on this form" and is l
 new accent family (`docs/plans/2026-12-06-button-accents.md`) for Back alone, which a theme would have to fill in before
 it looked like anything. The ordinary face needs nothing from a theme.
 
-**The board button's own size.** Its type is `--kb-size-small` and its height `1.9em`, as on the board, so Back is
+**The board button's own size.** Its type is `--kb-size-small` and its height `1.9em`, as on the board, so Back's face is
 smaller than the tabs beside it. Weighed and drawn: the bar's own size (52px tall, the bar's body type), which made a
 board button look blown up. The owner chose the board's size.
+
+**The link is the bar's target; the button is a face inside it.** Drawn first as the link itself, the small button
+shortened the phone's Back row by 20px, which moved every phone page up under it, and shrank Back's target from a tab's
+height to the button's. So the link keeps the bar's target (52px on the Main board's layout, 48px on the phone, as a tab)
+and draws nothing of its own, and the board button is a `kb-button` span inside it. The press, the hover and the focus
+ring are the link's, drawn on the face: a pointer anywhere on the target lights the face as a board button lights, and
+the focus ring is drawn around the face, not the target. Weighed: the link as the button, which is simpler and moves the
+phone's pages.
 
 **The theme's slant, not the glass's.** Back no longer wears `kb-glass-skew`; a theme that slants its buttons
 (`--kb-button-skew`) slants Back, and one that does not leaves it upright, as the board does.
@@ -36,8 +44,8 @@ is decoration: the link's name stays its words alone.
 in the button's own ink at a size that sits inside the small button, so it reads on every theme's face. On the phone,
 as before, the cap is hidden and the `‹` arrow shows.
 
-**Where it stands.** On the Main board's layout the button is shorter than the bar's row, so it stands in the row's
-middle. On the phone it keeps the left of its own row, above the strip of tabs.
+**Where it stands.** The face stands in the middle of its target, level with the tabs. On the phone it keeps the left
+of its own row, above the strip of tabs.
 
 **Everything else about Back is unchanged.** Its words and name ("Back to the board"), Esc, its place in the tab order,
 the place it returns to (`engine/ui/glass/back.ts`), its pending mark and the corner's spinner, and a modified click.
@@ -46,8 +54,8 @@ the place it returns to (`engine/ui/glass/back.ts`), its pending mark and the co
 
 - **Accessibility** (CLAUDE.md, "An accessible path costs what the obstacle costs": the forum meets the usual
   standards). The label's contrast on its face is already held for every theme by `engine/ui/contrast.ts`
-  (`--kb-button-fg` on `--kb-button-bg`, and the hover pair). The target is the board button's, at least 24px
-  (WCAG 2.5.8; measured 28px in House and 30px in Hot Debate at the phone's width). Forced colors draw it as any Chrome
+  (`--kb-button-fg` on `--kb-button-bg`, and the hover pair). The target is the bar's, as tall as a tab (52px, 48px on the
+  phone), wider than the face it holds. Forced colors draw it as any Chrome
   button (base.css's forced-colors rules). Focus is the page's ring.
 - **The layers.** Engine only. The engine already owns `kb-button` and its glyphs; no instance's name is read.
 - **The masks.** Nothing is read or sent.
@@ -56,7 +64,8 @@ the place it returns to (`engine/ui/glass/back.ts`), its pending mark and the co
 ## 3. What is open
 
 - **Departures from the reference boards.** The glass boards (`docs/research/`) draw Back in the glass look, and the
-  board match (`e2e/boards.spec.ts`) compares Back's box and type against them. Back's size and face now differ from the
-  boards by decision; each manifest says so where it holds Back, as manifests record other decisions.
+  board match (`e2e/boards.spec.ts`) compares Back's box and type against them. Back's box is still the boards' (the target), and
+  its lettering is the theme's by decision: each manifest holds Back's box and gives its type to
+  `e2e/glass-back-face.spec.ts`, through one helper (`themedBack`, `e2e/board-moves.ts`).
 - **The other Back to the board controls** (the glass's "This screen didn't load" page, `engine/ui/glass/Unavailable.tsx`;
   the settlement page and the welcome page) keep the glass look. Whether they follow is a later question for the owner.

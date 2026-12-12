@@ -23,7 +23,7 @@
  * Phone: board 21 is the picker at 390 by 844 (its own manifest); board 20 is this page with Hot Rod chosen.
  */
 import type { BoardManifest, Landmark } from '../../board-match.ts';
-import { TEXT_HI, withMoves, type Moves } from '../../board-moves.ts';
+import { TEXT_HI, withMoves, type Moves, themedBack } from '../../board-moves.ts';
 import { houseInks } from '../../house-masthead.ts';
 
 /** A GlassButton, 48px tall where the board's `.btn` is 54. */
@@ -34,7 +34,7 @@ export const inSection = (id: string, role: string, name: string, more: Partial<
 
 export const rail = (current: string): Landmark[] => [
   { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-  { id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' },
+  themedBack({ id: 'menu-back', role: 'link', name: 'ESC BACK TO THE BOARD', buildName: 'Back to the board', within: 'menu', box: 'height' }),
   { id: 'title', role: 'heading', name: 'SETTINGS', nth: 0 },
   { id: 'sections', role: 'navigation', name: 'Settings sections', box: 'across', type: false },
   { id: 'section-account', role: 'link', name: 'ACCOUNT', within: 'sections', origin: 'sections', box: 'height', type: false, buildShift: BUTTON },
