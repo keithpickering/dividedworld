@@ -752,13 +752,12 @@
 }
 
 /*
- * Prototype: Back to the board in the board theme's Chrome button. The face, edge, ink, glow, font, case, radius and slant are the active
+ * Back to the board in the board theme's Chrome button (docs/plans/2026-12-12-themed-back-design.md). The face, edge, ink, glow, font, case, radius and slant are the active
  * theme's (--kb-button-*), and so is its size: the board's own button, small in the bar, so leaving the glass looks like pressing a button
  * on the board. Two classes, so these win over the glass's Back rules above whatever the order the sheets load in.
  */
 .kb-glass-menu-back.kb-button[data-kb-face='board'] {
   min-height: 1.9em;
-  align-self: center;
   padding: var(--kb-button-pad);
   font: var(--kb-button-style) var(--kb-button-weight) var(--kb-size-small) / 1.2 var(--kb-button-font);
   letter-spacing: var(--kb-button-tracking);
@@ -777,6 +776,11 @@
 .kb-glass-menu-back.kb-button[data-kb-face='board'] .kb-button-label {
   display: inline-flex;
   align-items: center;
+}
+
+/* On the Main board's layout the button is shorter than the bar's row, so it stands in the row's middle; on the phone it keeps the left of its own row. */
+:where(:root[data-kb-layout='main']) .kb-glass-menu-back.kb-button[data-kb-face='board'] {
+  align-self: center;
 }
 
 /* The key cap takes the button's own ink, so it reads on any theme's face. */

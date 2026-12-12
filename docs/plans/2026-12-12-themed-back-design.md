@@ -1,0 +1,62 @@
+Record, written 2026-12-12.
+
+# Back to the board wears the board's button: design
+
+The glass menu bar's first control, Back to the board, is drawn today in the glass's own look: an outlined white box,
+skewed like the tabs, with an ESC key cap before its words (`engine/ui/glass/MenuBar.tsx`, `engine/ui/glass/shell.css`).
+It looks the same whichever board theme a player chose. This design draws it as the active board theme's Chrome button
+(`engine/ui/button/BoardButton.tsx`, base.css's `.kb-button`), so the one control that leaves the glass is a piece of
+the board the player is going back to.
+
+The owner asked for it as a concept ("what if the Back to the board button took on the style of a button from the
+active Board theme?"). A prototype was drawn at the bar's size and then at the board button's own size, across all six
+of Divided World's themes, and the owner chose the board button's own size: "Boards own size looks perfect".
+
+## 1. What was decided
+
+**The face is the theme's ordinary Chrome button.** Back takes `kb-button` and every `--kb-button-*` token the active
+theme sets: face, edge, ink, glow, font, letter case, tracking, radius, shadow, slant and hover. The theme's stylesheet
+is the page's on glass pages as on the board (`applyAppearance`, `engine/ui/appearance.ts`), so nothing new carries it.
+Weighed: the primary face, which reads as "the one action on this form" and is louder than a way out should be; and a
+new accent family (`docs/plans/2026-12-06-button-accents.md`) for Back alone, which a theme would have to fill in before
+it looked like anything. The ordinary face needs nothing from a theme.
+
+**The board button's own size.** Its type is `--kb-size-small` and its height `1.9em`, as on the board, so Back is
+smaller than the tabs beside it. Weighed and drawn: the bar's own size (52px tall, the bar's body type), which made a
+board button look blown up. The owner chose the board's size.
+
+**The theme's slant, not the glass's.** Back no longer wears `kb-glass-skew`; a theme that slants its buttons
+(`--kb-button-skew`) slants Back, and one that does not leaves it upright, as the board does.
+
+**The glyph is the board's "boards" glyph.** Where a theme draws a glyph on its buttons (`--kb-button-glyph`), Back
+shows `GLYPHS.boards` (Phosphor's squares-four) in the theme's disc. Where a theme draws none, Back has none. The glyph
+is decoration: the link's name stays its words alone.
+
+**The ESC key cap stays, in the button's ink.** On the Main board's layout the cap still stands before the words, drawn
+in the button's own ink at a size that sits inside the small button, so it reads on every theme's face. On the phone,
+as before, the cap is hidden and the `‹` arrow shows.
+
+**Where it stands.** On the Main board's layout the button is shorter than the bar's row, so it stands in the row's
+middle. On the phone it keeps the left of its own row, above the strip of tabs.
+
+**Everything else about Back is unchanged.** Its words and name ("Back to the board"), Esc, its place in the tab order,
+the place it returns to (`engine/ui/glass/back.ts`), its pending mark and the corner's spinner, and a modified click.
+
+## 2. The rules it meets
+
+- **Accessibility** (CLAUDE.md, "An accessible path costs what the obstacle costs": the forum meets the usual
+  standards). The label's contrast on its face is already held for every theme by `engine/ui/contrast.ts`
+  (`--kb-button-fg` on `--kb-button-bg`, and the hover pair). The target is the board button's, at least 24px
+  (WCAG 2.5.8; measured 28px in House and 30px in Hot Debate at the phone's width). Forced colors draw it as any Chrome
+  button (base.css's forced-colors rules). Focus is the page's ring.
+- **The layers.** Engine only. The engine already owns `kb-button` and its glyphs; no instance's name is read.
+- **The masks.** Nothing is read or sent.
+- **Ways out.** No state is added; Back is the way out it was.
+
+## 3. What is open
+
+- **Departures from the reference boards.** The glass boards (`docs/research/`) draw Back in the glass look, and the
+  board match (`e2e/boards.spec.ts`) compares Back's box and type against them. Back's size and face now differ from the
+  boards by decision; each manifest says so where it holds Back, as manifests record other decisions.
+- **The other Back to the board controls** (the glass's "This screen didn't load" page, `engine/ui/glass/Unavailable.tsx`;
+  the settlement page and the welcome page) keep the glass look. Whether they follow is a later question for the owner.
