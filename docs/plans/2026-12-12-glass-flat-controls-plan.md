@@ -124,6 +124,16 @@ element without the mark, changes nothing.
 
 Nothing but the control is written: not the root, not the target where it differs from the control.
 
+**What the spec does not list** (the owner's answer of 2026-12-12, to the twelve cases the test-writer reported): a case
+this spec does not list follows from its rules as written, and an input that cannot occur gets no test. So: a host that
+is `aria-disabled` starts nothing, since the host is the control; a control is judged disabled by itself, never by the
+input beside it; a `keydown` with no `repeat` is not a repeat; a key press inside a `.kb-glass-lit-host` marks its plate
+at the center, by rule 3; a root mark that is neither `full` nor `reduce` leaves it to the media; the media is asked
+with exactly `(prefers-reduced-motion: reduce)`; an `animationend` that reaches the window from a child of a marked
+control is the child's, and changes nothing on the control; a hold after the last release listens again. A press with
+no place, a throwing `matchMedia` and two inks on one window are not tested. These cases beyond the pack are the
+builder's to test where its code touches them.
+
 The builder's tests, each driven red first: `ink` makes its window's ink at the first hold and not before (importing the
 module adds no listener); `useInk` holds on mount and releases on unmount; `KayfaProvider` holds the page's ink.
 
