@@ -255,6 +255,8 @@ describe('useSponge', () => {
 
   describe("the sponge's one caption", () => {
     const held = () => captions.lines().filter((l) => l.held);
+    /* The sponge's loops are incidental (captions at All only; Task 4), so its one line shows only with the level at All. */
+    beforeEach(() => { captions.setLevel('all'); });
 
     test('a scrub back and forth, its loops, shows exactly one line, "Sponge scrubs", throughout', () => {
       sounds.route.on = true;

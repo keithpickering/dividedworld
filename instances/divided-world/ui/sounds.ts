@@ -1,10 +1,12 @@
 /**
  * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
+ * Each sound says whether its caption is important or incidental (docs/plans/2026-12-11-caption-levels-design.md, section 2): an Important reader hears and reads only the important ones.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
  */
 import type { SoundsUi, SoundSlot } from '../../../engine/ui/audio/types.ts';
+import type { CaptionKind } from '../../../engine/ui/audio/captions.ts';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 import laugh1 from './sounds/laugh-1.mp3?url';
 import laugh2 from './sounds/laugh-2.mp3?url';
@@ -89,18 +91,17 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-const slot = (key: string, file: string, src: string, caption: string, ink: string, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
+const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
-  /* TEMPORARY (caption levels, Task 2): every slot is important until Task 4 names each sound's kind. */
-  return Object.freeze({ key, src, bus, caption, captionKind: 'important', ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
+  return Object.freeze({ key, src, bus, caption, captionKind, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
 };
 
 /*
  * Tune It Out's sounds are made in the page (tune-it-out/audio.ts), so they have no file, no manifest entry and no measured loudness: `level` is the gain they are mixed at, set by ear
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
-const made = (key: string, bytes: () => ArrayBuffer, caption: string, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, captionKind: 'important', ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
+const made = (key: string, bytes: () => ArrayBuffer, caption: string, captionKind: CaptionKind, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, captionKind, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
 
 /**
  * The pick-up, at every peek's start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
@@ -150,76 +151,76 @@ const BANNER_TOY_COIN_LEVEL = 0.324;
 
 export const sounds: SoundsUi = Object.freeze({
   slots: Object.freeze([
-    slot('laugh-track.laugh-1', 'laugh-1.mp3', laugh1, LAUGH, 'var(--kb-pepperoni)'),
-    slot('laugh-track.laugh-2', 'laugh-2.mp3', laugh2, LAUGH, 'var(--kb-pepperoni)'),
-    slot('laugh-track.laugh-3', 'laugh-3.mp3', laugh3, LAUGH, 'var(--kb-pepperoni)'),
-    slot('laugh-track.cheer-1', 'cheer-1.mp3', cheer1, CHEER, 'var(--kb-sweet)'),
-    slot('laugh-track.cheer-2', 'cheer-2.mp3', cheer2, CHEER, 'var(--kb-sweet)'),
-    slot('laugh-track.cheer-3', 'cheer-3.mp3', cheer3, CHEER, 'var(--kb-sweet)'),
-    slot('laugh-track.boo-1', 'boo-1.mp3', boo1, BOO, 'var(--kb-salty)'),
-    slot('laugh-track.boo-2', 'boo-2.mp3', boo2, BOO, 'var(--kb-salty)'),
-    slot('laugh-track.boo-3', 'boo-3.mp3', boo3, BOO, 'var(--kb-salty)'),
-    slot('laugh-track.titter', 'titter.mp3', titter, 'The audience titters', 'var(--kb-pepperoni)', { loop: true }),
-    slot('laugh-track.ooh', 'ooh.mp3', ooh, 'The audience goes “ooh”', 'var(--kb-sweet)', { loop: true }),
-    slot('laugh-track.grumble', 'grumble.mp3', grumble, 'A grumble rises', 'var(--kb-salty)', { loop: true }),
+    slot('laugh-track.laugh-1', 'laugh-1.mp3', laugh1, LAUGH, 'var(--kb-pepperoni)', 'important'),
+    slot('laugh-track.laugh-2', 'laugh-2.mp3', laugh2, LAUGH, 'var(--kb-pepperoni)', 'important'),
+    slot('laugh-track.laugh-3', 'laugh-3.mp3', laugh3, LAUGH, 'var(--kb-pepperoni)', 'important'),
+    slot('laugh-track.cheer-1', 'cheer-1.mp3', cheer1, CHEER, 'var(--kb-sweet)', 'important'),
+    slot('laugh-track.cheer-2', 'cheer-2.mp3', cheer2, CHEER, 'var(--kb-sweet)', 'important'),
+    slot('laugh-track.cheer-3', 'cheer-3.mp3', cheer3, CHEER, 'var(--kb-sweet)', 'important'),
+    slot('laugh-track.boo-1', 'boo-1.mp3', boo1, BOO, 'var(--kb-salty)', 'important'),
+    slot('laugh-track.boo-2', 'boo-2.mp3', boo2, BOO, 'var(--kb-salty)', 'important'),
+    slot('laugh-track.boo-3', 'boo-3.mp3', boo3, BOO, 'var(--kb-salty)', 'important'),
+    slot('laugh-track.titter', 'titter.mp3', titter, 'The audience titters', 'var(--kb-pepperoni)', 'incidental', { loop: true }),
+    slot('laugh-track.ooh', 'ooh.mp3', ooh, 'The audience goes “ooh”', 'var(--kb-sweet)', 'incidental', { loop: true }),
+    slot('laugh-track.grumble', 'grumble.mp3', grumble, 'A grumble rises', 'var(--kb-salty)', 'incidental', { loop: true }),
     /* The chip crowd (laugh-track/Effect.tsx's terminal) is written by sounds/chip/make.mjs and measured like the files; `level` mixes the murmur under the hits. */
-    slot('laugh-track.chip-murmur', 'chip/chip-murmur.wav', chipMurmur, 'The audience murmurs', 'var(--kb-salty)', { loop: true, level: 0.6 }),
-    slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)'),
-    slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', { level: 0.8 }),
-    slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', { level: 0.8 }),
-    slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)'),
-    slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.settle-3', 'steel-chair-settle-3.mp3', steelChairSettle3, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.settle-4', 'steel-chair-settle-4.mp3', steelChairSettle4, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.can-settle-1', 'steel-chair-can-settle-1.mp3', steelChairCanSettle1, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.can-settle-2', 'steel-chair-can-settle-2.mp3', steelChairCanSettle2, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.ladder-settle-1', 'steel-chair-ladder-settle-1.mp3', steelChairLadderSettle1, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.ladder-settle-2', 'steel-chair-ladder-settle-2.mp3', steelChairLadderSettle2, CLATTER, 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-hit', 'steel-chair-extinguisher-hit.mp3', steelChairExtinguisherHit, 'Extinguisher thunks', 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-settle-1', 'steel-chair-extinguisher-settle-1.mp3', steelChairExtinguisherSettle1, CLUNK, 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-settle-2', 'steel-chair-extinguisher-settle-2.mp3', steelChairExtinguisherSettle2, CLUNK, 'var(--kb-salty)'),
-    slot('steel-chair.extinguisher-hiss', 'steel-chair-extinguisher-hiss.mp3', steelChairExtinguisherHiss, 'Extinguisher hisses', 'var(--kb-salty)'),
-    slot('its-curtains.drumroll', 'its-curtains-drumroll.mp3', itsCurtainsDrumroll, 'Drumroll', 'var(--kb-pepperoni)', { loop: true, level: 0.8 }),
-    slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)'),
-    slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes', 'var(--kb-pepperoni)', { level: 0.9 }),
-    slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', { level: 0.9 }),
-    slot('present-for-you.rattle', 'present-rattle-loop.mp3', presentRattleLoop, 'Box rattling', 'var(--kb-pepperoni)', { loop: true }),
-    slot('present-for-you.pop', 'present-pop.mp3', presentPop, 'Box pops open', 'var(--kb-pepperoni)'),
-    slot('present-for-you.fizzle', 'present-fizzle.mp3', presentFizzle, 'Box fizzles', 'var(--kb-pepperoni)'),
-    slot('kick-me.thud', 'kick-me-thud.mp3', kickMeThud, 'Sign kicked', 'var(--kb-pepperoni)'),
-    slot('kick-me.rip', 'kick-me-rip.mp3', kickMeRip, 'Tape tears', 'var(--kb-pepperoni)'),
-    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)'),
-    slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)'),
-    slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)'),
-    slot('autocorrect.peek-start', 'autocorrect-peek-start.mp3', autocorrectPeekStart, 'Tape lifts', 'var(--kb-pepperoni)', { level: AUTOCORRECT_START_LEVEL }),
-    slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)'),
-    slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)'),
-    slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),
-    slot('autocorrect.settle', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape sticks back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_SETTLE_LEVEL }),
-    slot('autocorrect.corner', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Corner lifts', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_CORNER_LEVEL }),
-    slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'Corner lifts', 'var(--kb-pepperoni)'),
-    slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', { loop: true }),
-    slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
+    slot('laugh-track.chip-murmur', 'chip/chip-murmur.wav', chipMurmur, 'The audience murmurs', 'var(--kb-salty)', 'incidental', { loop: true, level: 0.6 }),
+    slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)', 'important'),
+    slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', 'important', { level: 0.8 }),
+    slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', 'important', { level: 0.8 }),
+    slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.settle-3', 'steel-chair-settle-3.mp3', steelChairSettle3, CLATTER, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.settle-4', 'steel-chair-settle-4.mp3', steelChairSettle4, CLATTER, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.can-settle-1', 'steel-chair-can-settle-1.mp3', steelChairCanSettle1, CLATTER, 'var(--kb-salty)', 'important'),
+    slot('steel-chair.can-settle-2', 'steel-chair-can-settle-2.mp3', steelChairCanSettle2, CLATTER, 'var(--kb-salty)', 'important'),
+    slot('steel-chair.ladder-settle-1', 'steel-chair-ladder-settle-1.mp3', steelChairLadderSettle1, CLATTER, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.ladder-settle-2', 'steel-chair-ladder-settle-2.mp3', steelChairLadderSettle2, CLATTER, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.extinguisher-hit', 'steel-chair-extinguisher-hit.mp3', steelChairExtinguisherHit, 'Extinguisher thunks', 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.extinguisher-settle-1', 'steel-chair-extinguisher-settle-1.mp3', steelChairExtinguisherSettle1, CLUNK, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.extinguisher-settle-2', 'steel-chair-extinguisher-settle-2.mp3', steelChairExtinguisherSettle2, CLUNK, 'var(--kb-salty)', 'incidental'),
+    slot('steel-chair.extinguisher-hiss', 'steel-chair-extinguisher-hiss.mp3', steelChairExtinguisherHiss, 'Extinguisher hisses', 'var(--kb-salty)', 'incidental'),
+    slot('its-curtains.drumroll', 'its-curtains-drumroll.mp3', itsCurtainsDrumroll, 'Drumroll', 'var(--kb-pepperoni)', 'important', { loop: true, level: 0.8 }),
+    slot('its-curtains.crash', 'its-curtains-crash.mp3', itsCurtainsCrash, 'Cymbal crash', 'var(--kb-pepperoni)', 'important'),
+    slot('its-curtains.whoosh', 'its-curtains-whoosh.mp3', itsCurtainsWhoosh, 'Curtain whooshes', 'var(--kb-pepperoni)', 'incidental', { level: 0.9 }),
+    slot('its-curtains.tada', 'its-curtains-tada.mp3', itsCurtainsTada, 'Ta-da!', 'var(--kb-pepperoni)', 'important', { level: 0.9 }),
+    slot('present-for-you.rattle', 'present-rattle-loop.mp3', presentRattleLoop, 'Box rattling', 'var(--kb-pepperoni)', 'important', { loop: true }),
+    slot('present-for-you.pop', 'present-pop.mp3', presentPop, 'Box pops open', 'var(--kb-pepperoni)', 'incidental'),
+    slot('present-for-you.fizzle', 'present-fizzle.mp3', presentFizzle, 'Box fizzles', 'var(--kb-pepperoni)', 'incidental'),
+    slot('kick-me.thud', 'kick-me-thud.mp3', kickMeThud, 'Sign kicked', 'var(--kb-pepperoni)', 'incidental'),
+    slot('kick-me.rip', 'kick-me-rip.mp3', kickMeRip, 'Tape tears', 'var(--kb-pepperoni)', 'incidental'),
+    slot('below-the-fold.open', 'below-the-fold-open.mp3', belowTheFoldOpen, 'Door creaks open', 'var(--kb-salty)', 'incidental'),
+    slot('below-the-fold.close', 'below-the-fold-close.mp3', belowTheFoldClose, SLAMS, 'var(--kb-salty)', 'incidental'),
+    slot('below-the-fold.slam', 'below-the-fold-slam.mp3', belowTheFoldSlam, SLAMS, 'var(--kb-salty)', 'incidental'),
+    slot('autocorrect.peek-start', 'autocorrect-peek-start.mp3', autocorrectPeekStart, 'Tape lifts', 'var(--kb-pepperoni)', 'incidental', { level: AUTOCORRECT_START_LEVEL }),
+    slot('autocorrect.peek-fast-1', 'autocorrect-peek-fast-1.mp3', autocorrectPeekFast1, 'Tape lifts', 'var(--kb-pepperoni)', 'incidental'),
+    slot('autocorrect.peek-fast-2', 'autocorrect-peek-fast-2.mp3', autocorrectPeekFast2, 'Tape lifts', 'var(--kb-pepperoni)', 'incidental'),
+    slot('autocorrect.peek', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape lifts', 'var(--kb-pepperoni)', 'incidental', { loop: true, level: AUTOCORRECT_PEEK_LEVEL }),
+    slot('autocorrect.settle', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Tape sticks back down', 'var(--kb-pepperoni)', 'incidental', { loop: true, level: AUTOCORRECT_SETTLE_LEVEL }),
+    slot('autocorrect.corner', 'autocorrect-peek-slow-loop.mp3', autocorrectPeekSlowLoop, 'Corner lifts', 'var(--kb-pepperoni)', 'incidental', { loop: true, level: AUTOCORRECT_CORNER_LEVEL }),
+    slot('autocorrect.pick', 'autocorrect-pick.mp3', autocorrectPick, 'Corner lifts', 'var(--kb-pepperoni)', 'incidental'),
+    slot('autocorrect.peel', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape peels away', 'var(--kb-pepperoni)', 'incidental', { loop: true }),
+    slot('autocorrect.unroll', 'autocorrect-roll-loop.mp3', autocorrectRollLoop, 'Tape presses back down', 'var(--kb-pepperoni)', 'incidental', { loop: true, level: AUTOCORRECT_UNROLL_LEVEL }),
     /* A tear is an early pop: the owner's paper flick (2026-11-30), since the recorded tear was too massive. */
-    slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)'),
-    slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)'),
-    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRAG_LEVEL, tone: true, glideMs: SPONGE_DRAG_GLIDE_MS, resonance: SPONGE_DRAG_RESONANCE }),
-    slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_POPS_LEVEL }),
-    slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', { loop: true, level: SPONGE_DRIPS_LEVEL }),
-    slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', { loop: true, level: WHOOPS_GOOP_LEVEL }),
-    slot('whoops.splat', 'whoops-splat.mp3', whoopsSplat, 'Ink splats', 'var(--kb-salty)', { level: WHOOPS_SPLAT_LEVEL }),
-    slot('banner-toy.jump', 'banner-toy-jump.mp3', bannerToyJump, 'Mushroom jumps', 'var(--kb-sweet)', { bus: 'interface' }),
-    slot('banner-toy.bump', 'banner-toy-bump.mp3', bannerToyBump, 'Block bumps', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_BUMP_LEVEL }),
-    slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', { bus: 'interface' }),
-    slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
-    slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', { bus: 'interface' }),
+    slot('autocorrect.tear', 'autocorrect-pop.mp3', autocorrectPop, 'Tape tears', 'var(--kb-pepperoni)', 'incidental'),
+    slot('autocorrect.pop', 'autocorrect-pop.mp3', autocorrectPop, 'Tape pops off', 'var(--kb-pepperoni)', 'incidental'),
+    slot('sponge.drag', 'sponge-drag-loop.mp3', spongeDrag, SCRUB, 'var(--kb-salty)', 'incidental', { loop: true, level: SPONGE_DRAG_LEVEL, tone: true, glideMs: SPONGE_DRAG_GLIDE_MS, resonance: SPONGE_DRAG_RESONANCE }),
+    slot('sponge.pops', 'sponge-pops-loop.mp3', spongePops, SCRUB, 'var(--kb-salty)', 'incidental', { loop: true, level: SPONGE_POPS_LEVEL }),
+    slot('sponge.drips', 'sponge-drips-loop.mp3', spongeDrips, SCRUB, 'var(--kb-salty)', 'incidental', { loop: true, level: SPONGE_DRIPS_LEVEL }),
+    slot('whoops.goop', 'whoops-goop-loop.mp3', whoopsGoop, 'Ink squelches', 'var(--kb-salty)', 'incidental', { loop: true, level: WHOOPS_GOOP_LEVEL }),
+    slot('whoops.splat', 'whoops-splat.mp3', whoopsSplat, 'Ink splats', 'var(--kb-salty)', 'incidental', { level: WHOOPS_SPLAT_LEVEL }),
+    slot('banner-toy.jump', 'banner-toy-jump.mp3', bannerToyJump, 'Mushroom jumps', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
+    slot('banner-toy.bump', 'banner-toy-bump.mp3', bannerToyBump, 'Block bumps', 'var(--kb-sweet)', 'incidental', { bus: 'interface', level: BANNER_TOY_BUMP_LEVEL }),
+    slot('banner-toy.rise', 'banner-toy-rise.mp3', bannerToyRise, 'Mushroom rises', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
+    slot('banner-toy.coin', 'banner-toy-coin.mp3', bannerToyCoin, 'Coin chimes', 'var(--kb-sweet)', 'incidental', { bus: 'interface', level: BANNER_TOY_COIN_LEVEL }),
+    slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
-    slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', { bus: 'interface', level: 0.8 }),
-    made('tuneItOut.hiss', hissBytes, '[static hiss]', 0.5),
-    made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 0.35),
-    made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 0.3),
-    made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 0.35),
+    slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
+    made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
+    made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),
+    made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 'important', 0.3),
+    made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 'important', 0.35),
   ]),
   preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'banner-toy.coin' }),
 });

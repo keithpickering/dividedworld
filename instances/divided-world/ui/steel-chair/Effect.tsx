@@ -72,7 +72,8 @@
  * Sound. Every animated run plays a hit on each hit and one settle sound on each body's first floor contact, in the group `steel-chair`, whether it
  * started from a scroll, from Throw again or from a new play landing; a reduced draw does not sound. The chair, the can and the ladder all hit with
  * the chair's `steel-chair.hit`; the chair and the can land with one of the chair's four settles, the ladder with one of its own two, and the
- * extinguisher has its own hit and two settles (and its hiss). The can's own `can-settle` takes are its lid landing out of sight: one of the two is
+ * extinguisher has its own hit and two settles (and its hiss). The can's own `can-settle` takes are its lid landing out of sight, and they are the
+ * important ones of the chair's sounds (their captions show at Important; the rest are incidental): one of the two is
  * played LID_LANDS_MS (900 ms) after the lid's launch, at the slot's own normalized gain, and not at all if the run is cleared first; the lid has
  * no sound of its own beyond that. (The owner's tuning of 2026-11-25: the can-hit and ladder-hit takes were struck.) Three limits keep a thread from being a wall of clangs: the group's cap of `VOICES` sounds at once across the page (a newer clang
  * fades out the oldest past it), the limiter the engine puts on every sound, and the 300 ms a post must be in view before a run starts. A
