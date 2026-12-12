@@ -790,6 +790,9 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, `:where(.kb-glass-lit-host${K} .kb-glass-lit:not(.kb-glass-button, .kb-glass-tab))`)).toEqual(tile);
     expect(tile['outline']).toBe('var(--kb-glass-line-edge) solid var(--kb-lit-edge, var(--kb-glass-neon))');
     expect(tile['outline-offset']).toBe('calc(var(--kb-glass-line-edge) * -1)');
+    /* A Choice's face lit by its radio under the keys is a lit tile as any other: the same two shapes the lit rules name. */
+    expect(declsOf(css, ':where(.kb-glass-lit:has(> input:focus-visible):not(.kb-glass-button, .kb-glass-tab))')).toEqual(tile);
+    expect(declsOf(css, ':where(.kb-glass-choice input:focus-visible + .kb-glass-lit:not(.kb-glass-button, .kb-glass-tab))')).toEqual(tile);
   });
 
   test('a disabled or busy control is never lit, and disabled takes no fill and keeps its dashed edge', () => {

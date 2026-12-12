@@ -417,7 +417,9 @@
 
 /* An element that draws no border of its own (a `.kb-glass-lit` tile) takes the edge as an inset outline, so no box changes size when lit. Under `:where`, so a focus ring outranks it and is never replaced by it. */
 :where(.kb-glass-lit:not(.kb-glass-button, .kb-glass-tab):is(:focus-visible, :active)),
-:where(.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:not(.kb-glass-button, .kb-glass-tab)) {
+:where(.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit:not(.kb-glass-button, .kb-glass-tab)),
+:where(.kb-glass-lit:has(> input:focus-visible):not(.kb-glass-button, .kb-glass-tab)),
+:where(.kb-glass-choice input:focus-visible + .kb-glass-lit:not(.kb-glass-button, .kb-glass-tab)) {
   outline: var(--kb-glass-line-edge) solid var(--kb-lit-edge, var(--kb-glass-neon));
   outline-offset: calc(var(--kb-glass-line-edge) * -1);
 }
