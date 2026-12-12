@@ -255,6 +255,48 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * The play form's and the callout's glass buttons and tabs (the glass screens plan, Task 7a). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four
+ * inset corners, at 1440 and on a phone: in the play form (Play, Cancel, "Only when", and the faces of How to play it, which stand on the form's own pane) and in the first-time callout (Got it, in
+ * a solid pane hung from a mark) no control stands over art (`[data-kb-art]`, a card, a pack), so none carries `data-kb-over`; a control that moved onto art is judged here. The controls found
+ * over art on these screens: none.
+ */
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the play form's and the callout's glass buttons and tabs stand over a pane or the air, never art, and carry no data-kb-over`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const seen = new Set<string>();
+    const wrong: string[] = [];
+    const read = async (where: string, sel: string) => {
+      const facts = await page.evaluate(([scope, art]) => [...document.querySelectorAll<HTMLElement>(scope!)].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), [sel, ART_UNDER] as const);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.who);
+        if (f.over !== f.under) wrong.push(`${where}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    };
+    await open(page, FIXTURE_OVERLAYS.find((p) => p.name.startsWith('The play form'))!);
+    await read('the play form', '.kb-play-dialog .kb-glass-button, .kb-play-dialog .kb-glass-tab');
+    await page.goto('/?fixture=boards&story=boards-01-cards-beyond-a-post--character-first-time-phone');
+    await page.locator('.kb-callout .kb-callout-got').first().waitFor();
+    await read('the callout', '.kb-callout .kb-glass-button');
+    for (const name of ['Cancel', 'Got it']) expect([...seen], `the test judged "${name}"`).toContain(name);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
  * The phone hand's sheet scrolls (overflow auto) and its Pane's face is absolute over the first screenful, so at large text a row below the fold stood on bare board
  * (the Task 8 review). Measured: the face does scroll away, but the sheet element itself (`.kb-glass`) carries the glass's ground, which does not scroll, at 90%. At 390 by 500 and 200% text the sheet is scrolled to its foot, and the point behind its last row is read.
  */
