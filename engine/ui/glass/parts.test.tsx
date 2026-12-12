@@ -739,6 +739,12 @@ describe('a control at rest and lit', () => {
   });
 
   describe('the ink', () => {
+    test('every read of the ink radius has a fallback, so a browser without @property loses the ink and never the tint', () => {
+      const sheets = [css, fs.readFileSync(path.join(here, '..', 'rankings', 'rankings.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')].join('\n');
+      const reads = [...sheets.matchAll(/var\(--kb-(?:row-)?ink-r\b[^)]*\)/gu)].map((r) => r[0]);
+      expect(reads.length).toBeGreaterThanOrEqual(5);
+      for (const r of reads) expect(r, r).toMatch(/^var\(--kb-(?:row-)?ink-r, 0px\)$/u);
+    });
     const ink = declsOf(css, '[data-kb-ink]::after');
     test('is one disc over the control\'s border box, drawn as a hard-edged gradient at the press, in the mark\'s own rule, and the control is not clipped', () => {
       expect(ink['content']).toBe("''");
@@ -760,7 +766,7 @@ describe('a control at rest and lit', () => {
     test('the radius is a registered length the keyframes animate, to one that covers the widest control from any press', () => {
       const base = sheet('base.css');
       expect(base).toMatch(/@property --kb-ink-r\s*\{[^}]*syntax:\s*'<length>'[^}]*inherits:\s*false[^}]*initial-value:\s*0px/u);
-      expect(ink['background']).toBe('radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r), transparent var(--kb-ink-r))');
+      expect(ink['background']).toBe('radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px))');
       /* A press at one edge of a control 1100px wide reaches 1100px to the far edge: the disc ends at a radius past that (the widest control the glass draws is a tile in a wide pane, under 1000px). */
       const widest = 1100;
       for (const n of ['kb-ink-a', 'kb-ink-b']) {
@@ -775,7 +781,7 @@ describe('a control at rest and lit', () => {
       for (const sel of names) expect(sel, sel).toMatch(/^\[data-kb-ink(?:='b')?\]::after$/u);
     });
     test('its color: the high text color at the dense strength on a primary, the tone\'s (the neon\'s where it has none) at the strong strength elsewhere', () => {
-      const disc = (c: string, step: string) => `radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(${c}) var(--kb-glass-strength-${step}), transparent) var(--kb-ink-r), transparent var(--kb-ink-r))`;
+      const disc = (c: string, step: string) => `radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(${c}) var(--kb-glass-strength-${step}), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px))`;
       expect(ink['background']).toBe(disc('--kb-glass-neon', 'strong'));
       expect(declsOf(css, "[data-kb-ink]:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after")['background']).toBe(disc('--kb-tone-fill', 'strong'));
       expect(declsOf(css, "[data-kb-ink][data-kb-kind='primary']::after")['background']).toBe(disc('--kb-glass-text-hi', 'dense'));

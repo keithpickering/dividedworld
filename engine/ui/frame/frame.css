@@ -1158,7 +1158,7 @@ button.kb-hud-secret:hover {
   border: var(--kb-glass-line-edge) solid currentColor;
 }
 
-/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit fill is its own box. */
+/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit tint is its own box, and its words keep their own color on it. */
 .kb-hud-hand {
   --kb-control-border: 0px;
   width: 170px;

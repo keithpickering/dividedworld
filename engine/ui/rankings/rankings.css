@@ -215,7 +215,7 @@
   z-index: -2;
   clip-path: polygon(14px 0, 100% 0, calc(100% - 14px) 100%, 0 100%);
   /* The ink's ring is written here, not on the row: the animation that moves its radius is this pseudo-element's, and a property that reads it is read where it is written. */
-  --kb-row-disc: var(--kb-row-lit) radial-gradient(circle at calc(var(--kb-ink-x, 50%) + var(--kb-rankings-reach)) var(--kb-ink-y, 50%), transparent calc(var(--kb-row-ink-r) - var(--kb-glass-space-3xl)), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) calc(var(--kb-row-ink-r) - var(--kb-glass-space-3xl)), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-row-ink-r), transparent var(--kb-row-ink-r));
+  --kb-row-disc: var(--kb-row-lit) radial-gradient(circle at calc(var(--kb-ink-x, 50%) + var(--kb-rankings-reach)) var(--kb-ink-y, 50%), transparent calc(var(--kb-row-ink-r, 0px) - var(--kb-glass-space-3xl)), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) calc(var(--kb-row-ink-r, 0px) - var(--kb-glass-space-3xl)), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-row-ink-r, 0px), transparent var(--kb-row-ink-r, 0px));
   background: var(--kb-row-disc), var(--kb-row-fill);
 }
 
@@ -422,7 +422,7 @@
 }
 
 :where(:root[data-kb-layout='phone']) .kb-rankings-table tbody tr[data-kb-own] > .kb-rankings-place {
-  /* The own band stands along every line of the row, from the row's top padding to its foot (the row's `::before` is the lit fill's), so the place cell spans the three. */
+  /* The own band stands along every line of the row, from the row's top padding to its foot (the row's `::after` is the lit tint), so the place cell spans the three. */
   grid-row: 1 / span 3;
 }
 

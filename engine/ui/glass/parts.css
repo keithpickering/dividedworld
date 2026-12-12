@@ -537,17 +537,17 @@
   inset: calc(var(--kb-control-border, 1px) * -1);
   z-index: -1;
   pointer-events: none;
-  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r), transparent var(--kb-ink-r));
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
   animation: kb-ink-a var(--kb-motion-enter, 380ms) var(--kb-motion-ease, ease-out) both;
 }
 [data-kb-ink='b']::after {
   animation-name: kb-ink-b;
 }
 [data-kb-ink]:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after {
-  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r), transparent var(--kb-ink-r));
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
 }
 [data-kb-ink][data-kb-kind='primary']::after {
-  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent) var(--kb-ink-r), transparent var(--kb-ink-r));
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
 }
 :root[data-kb-contrast='high'] [data-kb-ink]::after,
 :root[data-kb-motion='reduce'] [data-kb-ink]::after {

@@ -44,7 +44,7 @@
 
 /* world: glass */
 
-/* The stopwatch and its dot are the visit's ink at rest and the lit state's ink while the mark is lit (parts.css), so they stay seen on the lit fill. */
+/* The stopwatch and its dot are the visit's ink, at rest and lit: the words on a lit tint keep their own color (parts.css), so they stay seen on it. */
 .kb-visit-watch {
   stroke: var(--kb-visit-watch-ink);
 }
