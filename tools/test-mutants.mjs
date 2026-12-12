@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
 import { PlanWriter } from './stryker-plan-reporter.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, mutantCounts, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parsePerFile, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, DRY_RUN_TIMEOUT_MINUTES, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, mutantCounts, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, DRY_RUN_TIMEOUT_MINUTES, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -179,7 +179,6 @@ check('the limit leaves room under the 60-minute run kill and the 75-minute job'
 const dryText = ['11:00:00 (1) INFO Instrumenter Instrumented 2 source file(s) with 9 mutant(s)', '11:00:00 (1) DEBUG Instrumenter Instrumented engine/a.ts (4 mutant(s))', '11:00:00 (1) DEBUG Instrumenter Instrumented web/[id] x.tsx (5 mutant(s))', '11:00:05 (1) INFO DryRunExecutor Initial test run succeeded. Ran 3 tests in 5 seconds (net 3.88 ms, overhead 1200.5 ms).'].join('\n');
 const pd = parseDryRun(dryText);
 check('parseDryRun reads the mutant count, the test count and the gross time (net and overhead may be fractions)', pd?.mutants === 9 && pd.tests === 3 && Math.abs(pd.dryRunMs - 1204.38) < 0.001, JSON.stringify(pd));
-check('parsePerFile reads each file\'s mutant count, and a path may hold spaces', JSON.stringify(parsePerFile(dryText)) === '{"engine/a.ts":4,"web/[id] x.tsx":5}', JSON.stringify(parsePerFile(dryText)));
 check('poison: parseDryRun of a log with no initial test run is null, and one with no tests is null', parseDryRun('nothing') === null && parseDryRun(dryText.replace('Ran 3 tests', 'x')) === null);
 check('poison: a log with the count line but no initial test run, or the reverse, or only garbage, is null (never 0 mutants)', parseDryRun('Instrumented 2 source file(s) with 9 mutant(s)') === null && parseDryRun('Initial test run succeeded. Ran 3 tests in 5 seconds (net 4 ms, overhead 1 ms).') === null && parseDryRun('\u001b[31m???\u001b[39m') === null);
 check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === ESTIMATE_LIMIT_MINUTES);
@@ -351,7 +350,7 @@ try {
   fs.writeFileSync(path.join(both.dir, 'engine/mutants/age.test.ts'), fs.readFileSync(path.join(here, 'tools/fixtures/mutants/weak.test.ts'), 'utf8'));
   git(both.dir, 'add', '.');
   git(both.dir, 'commit', '-q', '-m', 'node too');
-  /* N2: a test that never ends, with a dry run timeout of 0.01 minutes. */
+  /* N2: a test that never ends, with a dry run timeout of 0.1 minutes. */
   const slow = repoWith('slow', 'weak.test.ts');
   fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
   git(slow.dir, 'commit', '-q', '-am', 'slow');
@@ -361,6 +360,11 @@ try {
   git(bail.dir, 'commit', '-q', '-m', 'marker');
   const marker = path.join(scratch, 'bail.marker');
   process.env.MUTANTS_MARKER = marker;
+  /* Q2: a count pass that never ends, under a dry run cap of 0.01 minutes: it is killed, with its process group, and no other run starts. */
+  const countHangPid = path.join(scratch, 'counthang.pid');
+  const countHangRuns = path.join(scratch, 'counthang.runs');
+  const fakeCountHang = path.join(scratch, 'fake-counthang.mjs');
+  fs.writeFileSync(fakeCountHang, `import fs from 'node:fs';\nconst conf = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nfs.appendFileSync(${JSON.stringify(countHangRuns)}, conf.logLevel + '\\n');\nif (conf.logLevel === 'debug') { fs.writeFileSync(${JSON.stringify(countHangPid)}, String(process.pid)); setInterval(() => {}, 1000); } else process.exit(0);\n`);
   const fakeStryker = path.join(scratch, 'fake-stryker.mjs');
   fs.writeFileSync(fakeStryker, "console.log('Stryker says nothing a reader could count');\n");
   const want = 'engine/mutants/age.ts:2:10 EqualityOperator';
@@ -380,8 +384,12 @@ try {
     halfRun: checkMutants({ base: both.base, root: both.dir, stryker: fakeHalf, log: () => {} }),
     /* Its own deadline: if the cap stopped reaching Stryker, the dry run would run to 12 or 45 minutes; fail at 120 s instead. */
     slowRun: Promise.race([
-      checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.01, log: () => {} }),
+      checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.1, log: () => {} }),
       new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the dry-run cap did not reach Stryker: still running after 120 s'] }), 120_000).unref()),
+    ]),
+    countHang: Promise.race([
+      checkMutants({ base: weak.base, root: weak.dir, stryker: fakeCountHang, dryRunTimeoutMinutes: 0.01, log: () => {} }),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the count pass was not bounded: still running after 120 s'] }), 120_000).unref()),
     ]),
     noPlanRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: noPlan, log: () => {} }),
     globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: noPlan, log: () => {} }),
@@ -395,7 +403,7 @@ try {
   };
   const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
   const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
-  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
+  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, countHang: await rp.countHang, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -459,7 +467,7 @@ try {
   }
 
   /* Over the limit: the long run is not started, the PROBLEM names the count, the estimate, the limit and the biggest files; the CLI exits 1. */
-  check('poison: a Stryker that prints no count is a PROBLEM and a red check, never an estimate of 0 and a pass', !done0.garbled.ok && done0.garbled.problems.length === 1 && /count pass.*no lines? .*total|count pass/.test(done0.garbled.problems[0]) && !garbledLog.some((l) => /estimate:|^  stryker \(|survivor /.test(l)), JSON.stringify(done0.garbled) + garbledLog.join('\n'));
+  check('poison: a Stryker that prints no count is a PROBLEM and a red check, never an estimate of 0 and a pass', !done0.garbled.ok && done0.garbled.problems.length === 1 && /count pass.*0 lines that give the total/.test(done0.garbled.problems[0]) && !garbledLog.some((l) => /estimate:|^  stryker \(|survivor /.test(l)), JSON.stringify(done0.garbled) + garbledLog.join('\n'));
   const marks = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').split('\n').filter(Boolean).length : -1;
   check('the node command stops at the first failing file: the second file ran only in the two dry runs, never for a killed mutant', done0.bailRun.ok && marks === 2, `${marks} runs of the second file; ${JSON.stringify(done0.bailRun)}`);
   check('poison: --limit-minutes= (empty) is refused with a PROBLEM line and no run', done0.cliBad.status === 2 && /PROBLEM .*--limit-minutes/.test(done0.cliBad.stdout) && !/estimate:/.test(done0.cliBad.stdout), JSON.stringify(done0.cliBad));
@@ -471,7 +479,10 @@ try {
   check('the vitest estimate is made from the plan\'s price (about 10 minutes of dry run and the plan\'s mutants), not from 100 mutants x the dry run (which is about 260)', Math.abs(done0.planRun.estimate - planWant) < 0.5, JSON.stringify({ estimate: done0.planRun.estimate, planWant }));
   const halfMarks = fs.existsSync(halfMarker) ? fs.readFileSync(halfMarker, 'utf8') : '';
   check('poison: when one runner\'s dry run has no count and the other\'s has, neither real run starts (no marker is written) and the check is red', !done0.halfRun.ok && done0.halfRun.problems.length === 1 && halfMarks === '', JSON.stringify(done0.halfRun) + halfMarks);
-  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.01 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
+  const hungCount = Number(fs.existsSync(countHangPid) ? fs.readFileSync(countHangPid, 'utf8') : 0);
+  const aliveCount = (() => { try { process.kill(hungCount, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${hungCount}/stat`, 'utf8')); } catch { return false; } })();
+  check('poison: a count pass past the dry run cap is killed and is one PROBLEM that says it timed out and names the cap; no other run starts', !done0.countHang.ok && done0.countHang.problems.length === 1 && /count pass timed out.*0\.01 minutes/.test(done0.countHang.problems[0]) && fs.readFileSync(countHangRuns, 'utf8') === 'debug\n' && hungCount > 0 && !aliveCount, JSON.stringify(done0.countHang) + ` pid ${hungCount} alive ${aliveCount}`);
+  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.1 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));

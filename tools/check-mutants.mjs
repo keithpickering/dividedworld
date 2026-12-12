@@ -13,13 +13,15 @@
  *            coverageAnalysis perTest
  *   node     every other `.test.ts`: Stryker's command runner, `node --experimental-strip-types --test <the files>`
  *
- * Before any test is chosen, one instrumenting run counts the mutants of every changed range (`mutantCounts`, from Stryker's
- * debug log; it has ended before another run starts). A file with none (a change that is only a type or an interface) is
- * left out and logged with its `0 mutants`: no test is asked for it, and it adds nothing to either run. When every file has none, nothing
- * else runs. A count pass whose log cannot be read is one PROBLEM and no other run, never a guess.
+ * Before any test is chosen, one instrumenting run counts the mutants of every changed range (`mutantCounts`, from
+ * Stryker's debug log; it has ended before another run starts). A file with none (a change that is only a type or an
+ * interface) is left out and logged with its `0 mutants`: no test is asked for it, and it adds nothing to either run.
+ * When every file has none, nothing else runs. A count pass whose log cannot be read is one PROBLEM and no other run,
+ * never a guess; so is one that outlasts DRY_RUN_TIMEOUT_MINUTES, the cap it shares with the first pass's dry runs. Its
+ * own time is outside the estimate below: it instruments and runs no test, and it is bounded by that cap.
  *
- * The tests for a changed file with mutants are (a) the test files that import it directly (a relative import that resolves to the
- * file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from the same diff:
+ * The tests for a changed file with mutants are (a) the test files that import it directly (a relative import that
+ * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from the same diff:
  * the acceptance tests and the builder's own) whose imports reach the file, transitively. Other tests are not followed
  * through other modules. That is the owner's decision: each changed line gets a test close to it. The first version took
  * every test that reached the file transitively; a hub file (engine/ui/modal.tsx, engine/ui/cards/tails.ts) is reached by
@@ -29,10 +31,12 @@
  * the files (`testFiles` for the vitest run, the command's argv for the node run), so it runs only those. The node
  * command runs them one at a time, joined with `&&`, so a killed mutant stops at the first file that fails.
  *
- * The cost is bounded before it is spent (`estimateMinutes`): after the count pass, each run first goes through Stryker's `dryRunOnly`. What is
+ * The cost is bounded before it is spent (`estimateMinutes`): after the count pass, each run first goes through
+ * Stryker's `dryRunOnly`. What is
  * bounded is the whole wall time of the check, in minutes, summed over the runners: the first pass (its dry run, already
  * spent), the dry run Stryker repeats at the start of the real run, and the mutants' time spread over the workers. Over
- * `ESTIMATE_LIMIT_MINUTES` (40) nothing runs: the check fails with one PROBLEM line, which names the files with the most mutants from the count pass, and the owner decides (split the PR,
+ * `ESTIMATE_LIMIT_MINUTES` (40) nothing runs: the check fails with one PROBLEM line, which names the files with the
+ * most mutants from the count pass, and the owner decides (split the PR,
  * or accept, which is a merge with this check red, and the owner's alone; `--limit-minutes N` runs it locally with a
  * higher limit). The 40 is compared with like quantities: it is minutes of the whole check, against the job's 75
  * (mutation.yml's timeout-minutes) and, for any one Stryker run, RUN_TIMEOUT_MS (60). The 40 already holds the first
@@ -424,13 +428,6 @@ export function parseDryRun(log) {
   return { mutants: Number(total[1]), tests: Number(dry[1]), dryRunMs: Number(dry[2]) + Number(dry[3]) };
 }
 
-/** Each file's mutant count, from a debug-level Stryker log (`Instrumented <path> (<n> mutant(s))`; the path may hold spaces). */
-export function parsePerFile(log) {
-  const perFile = {};
-  for (const m of plain(log).matchAll(/Instrumented (.+?) \((\d+) mutant\(s\)\)$/gm)) perFile[m[1]] = Number(m[2]);
-  return perFile;
-}
-
 /**
  * Each of `files`' mutant counts, from the log of a debug-level Stryker run (stdout and stderr together; ANSI colors are
  * ignored). The log holds one `Instrumented <path> (<n> mutant(s))` line for each file Stryker instrumented, 0 included,
@@ -555,9 +552,10 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     const countPath = path.join(scratch, 'count.conf.json');
     const countMutate = changed.flatMap((c) => c.ranges.map(([s, e]) => mutateEntry(c.file, s, e)));
     fs.writeFileSync(countPath, JSON.stringify({ ...strykerConfig({ runner: 'node', mutate: countMutate, tests: [], scratch, name: 'count', dryRunTimeoutMinutes }), dryRunOnly: true, logLevel: 'debug' }, null, 2));
-    const c = await run(process.execPath, [strykerBin, 'run', countPath], root);
+    const c = await run(process.execPath, [strykerBin, 'run', countPath], root, {}, dryRunTimeoutMinutes * 60_000);
     const counted = mutantCounts(`${c.stdout}\n${c.stderr}`, changed.map((f) => f.file));
-    if ('problem' in counted) throw new Error(`stryker count pass (${c.error ? c.error.message : `exit ${c.status ?? c.signal}`}): ${counted.problem}${why(c) ? `: ${why(c)}` : ''}`);
+    if (c.error && /^killed after/.test(c.error.message)) throw new Error(`stryker count pass timed out: it ran past ${dryRunTimeoutMinutes} minutes (dryRunTimeoutMinutes), the cap of a first-pass run; the mutation run was not started`);
+    if ('problem' in counted) throw new Error(`stryker count pass (${c.error ? c.error.message : `exit ${c.status ?? c.signal}`}): ${counted.problem}${why(c) ? `: ${why(c)}` : ''}; the mutation run was not started`);
     const counts = counted.counts;
     const plural = (n) => `${n} mutant${n === 1 ? '' : 's'}`;
     for (const f of changed) {
