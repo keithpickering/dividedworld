@@ -924,18 +924,23 @@ describe('the crossing', () => {
     await userEvent.click(menu);
     await screen.findByRole('navigation', { name: 'Menu' });
     await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 3000 });
+    /* The glass is watched from before the press, and every style it is given is kept: the exit is a spring in time, and a slow run (the mutation
+       job's first, unmutated pass) can finish it, and take the world away, before any read made after the press. */
+    const leaving = worlds()[0]!;
+    const styles: string[] = [];
+    const keep = (records: MutationRecord[]) => { for (const r of records) styles.push(r.oldValue ?? ''); styles.push(leaving.getAttribute('style') ?? ''); };
+    const watch = new MutationObserver(keep);
+    watch.observe(leaving, { attributes: true, attributeFilter: ['style'], attributeOldValue: true });
     Object.defineProperty(window, 'scrollY', { value: 300, configurable: true, writable: true });
-    await press(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
-    const leaving = worlds().find((w) => w.dataset.kbWorld === 'glass')!;
-    expect(leaving, 'the press lands as the glass leaves').toBeDefined();
-    expect(leaving.style.top).toBe('-300px');
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
+    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board']), { timeout: 3000 });
+    keep(watch.takeRecords());
+    watch.disconnect();
+    expect(leaving.isConnected, 'the glass that was watched is the one that left').toBe(false);
+    expect(styles.some((st) => /(^|;)\s*top:\s*-300px/u.test(st)), 'the leaving glass was pinned 300px up').toBe(true);
     /* The scroll reaches the exit itself: the clip closes into the HUD's rect in the window's coordinates, 300px lower than the pinned world's own
        (the window's foot less 72 is where the rect stands with no HUD to read, 696px; scrolled it is 996px), so the clip passes the unscrolled end. */
-    let deepest = 0;
-    const watch = new MutationObserver(() => { deepest = Math.max(deepest, Number(/^inset\((-?[\d.]+)px/u.exec(leaving.style.clipPath)?.[1] ?? 0)); });
-    watch.observe(leaving, { attributes: true, attributeFilter: ['style'] });
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board']), { timeout: 3000 });
-    watch.disconnect();
+    const deepest = Math.max(0, ...styles.map((st) => Number(/clip-path:\s*inset\((-?[\d.]+)px/u.exec(st)?.[1] ?? 0)));
     expect(deepest).toBeGreaterThan(window.innerHeight - 72);
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
   });
