@@ -262,3 +262,19 @@ test.describe('a reaction tile that is a button', () => {
     expect(focused.ratio, `outline ${focused.outline} on the post's ground`).toBeGreaterThanOrEqual(3);
   });
 });
+
+/* A lit mark (the visit's) draws the lit state's one bloom: its resting glow, the landed mark's, goes while the pointer is on it, and is back when it leaves. */
+test('a hovered visit mark has one bloom: its resting glow is gone under the pointer and back after', async ({ page }) => {
+  await page.goto('/?fixture=boards&story=boards-01-lens-a-visit--quiz');
+  const mark = page.locator('.kb-visit-mark').first();
+  await expect(mark).toBeVisible();
+  const glow = () => mark.evaluate((el) => getComputedStyle(el).boxShadow);
+  await page.mouse.move(0, 0);
+  const rest = await glow();
+  expect(rest, 'a landed mark glows at rest').not.toBe('none');
+  const box = (await mark.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await expect.poll(glow).toBe('none');
+  await page.mouse.move(0, 0);
+  await expect.poll(glow).toBe(rest);
+});

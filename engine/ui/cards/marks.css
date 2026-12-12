@@ -55,6 +55,17 @@
   box-shadow: 0 0 8px color-mix(in srgb, var(--kb-meta-line) 55%, transparent);
 }
 
+/* A mark that takes the lit state (the visit's) has its resting glow go while it is lit: the lit state draws the one bloom, and the focus ring's ink layer stays. */
+@media (hover: hover) {
+  .kb-mark.kb-meta-tile.kb-glass-lit:hover:not(:focus-visible) {
+    box-shadow: none;
+  }
+}
+
+.kb-mark.kb-meta-tile.kb-glass-lit:active:not(:focus-visible) {
+  box-shadow: none;
+}
+
 /* A mark keeps its card's color on a hover: its own line brightened, not the glass's white. */
 .kb-mark.kb-meta-tile:hover:not([aria-disabled="true"]) {
   border-color: color-mix(in srgb, var(--kb-meta-line) 60%, var(--kb-glass-text-hi));
@@ -126,7 +137,7 @@
 .kb-mark.kb-ghost-mark {
   --kb-mark-line: var(--kb-mark-color, var(--kb-glass-sweet));
   border-style: dashed;
-  color: var(--kb-glass-text-hi);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
   background: color-mix(in srgb, var(--kb-mark-line) 28%, var(--kb-glass-field));
 }
 

@@ -35,7 +35,10 @@
 }
 
 .kb-kit-tile {
-  /* A tile's line is the glass's edge at rest and its own color once it is pressed (below). Its width is the frame's either way, so a press moves nothing; the lit state's fill (parts.css) covers that width. */
+  /*
+   * A tile's line is the glass's edge at rest and its own color once it is pressed (below). Its width is the frame's either way, so a press
+   * moves nothing; the lit state's fill (parts.css) covers that width.
+   */
   --kb-tile: var(--kb-glass-edge-hi);
   --kb-control-border: var(--kb-glass-line-frame);
   position: relative;
@@ -67,18 +70,21 @@
 }
 
 /*
- * The tile is lit by the glass's lit state (`.kb-glass-lit`, Kit.tsx; parts.css): the pointer, the keys and a press are that state's, and the tile writes no hover rule.
- * A pressed tile (or the hold's, which says `data-kb-lit` while it is the card's own control) is a frame in the tile's color, the card's own where it has one: never a fill and never a glow.
+ * The tile is lit by the glass's lit state (`.kb-glass-lit`, Kit.tsx; parts.css): the pointer, the keys and a press are that state's, and the
+ * tile writes no hover rule. A pressed tile (or the hold's, which says `data-kb-lit` while it is the card's own control) is a frame in the
+ * tile's color, the card's own where it has one: never a fill and never a glow. Its ink says `--kb-glass-lit-ink` first, so the lit state's
+ * ink wins whichever of the two rules the cascade reads last.
  */
 .kb-kit-tile[data-kb-lit],
 .kb-kit-tile[aria-pressed="true"] {
   --kb-tile: var(--kb-tag, var(--kb-glass-sweet));
-  color: var(--kb-glass-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
 /*
- * The mark of a toggle or a choice's option: a small box before the label, filled when pressed. It is the label's ::before and not the tile's, since the lit state's fill is the tile's ::before.
- * It stands at the tile's own skew (the label is upright), so it is the parallelogram it always was.
+ * The mark of a toggle or a choice's option: a small box before the label, filled when pressed. It is the label's ::before and not the
+ * tile's, since the lit state's fill is the tile's ::before. It stands at the tile's own skew (the label is upright), so it is the
+ * parallelogram it always was.
  */
 .kb-kit-tile[aria-pressed] .kb-kit-tile-label::before {
   content: '';

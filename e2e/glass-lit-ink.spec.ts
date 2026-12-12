@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { OVERLAYS, PAGES, open, type Probe } from './glass-screens.ts';
+import { OVERLAYS, PAGES, STORIES, open, type Probe } from './glass-screens.ts';
 import { luminance, parseColor } from './glass-text.ts';
 
 /**
@@ -271,4 +271,120 @@ test.describe('a touch screen', () => {
     expect(read.lit, 'no lit fill is drawn where the device does not hover').not.toBe('""');
     expect(ratio(parseColor(read.color)!, parseColor(read.ground)!), `the class word ${read.color} on ${read.ground}`).toBeGreaterThanOrEqual(4.5);
   });
+});
+
+/**
+ * The Lens's and the ghost mark's lit controls (the glass screens plan, Task 7b): the open tab (and its bar, which is its words' color), the open All button, a held tile (`data-kb-lit`),
+ * a pressed tile and the ghost mark each carry a color of their own at rest, and under the pointer, the keys or a press the lit state's ink (`--kb-glass-lit-ink`) must win over it. A
+ * rule of the control's own at the lit state's specificity, later in the cascade, kept the light words on the neon fill. Every word inside one, and the tab's bar, is held to 4.5:1 against
+ * the opaque stops of the fill, with the pointer on it, and again with the keys on it.
+ */
+const LENS_CONTROLS_LIT = '.kb-lens [role="tab"][aria-selected="true"], .kb-lens .kb-lens-all[aria-expanded], .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile[data-kb-lit], .kb-lens .kb-kit-tile[aria-pressed="true"], .kb-ghost-mark';
+const LENS_SCREENS = [
+  { name: 'The Lens with five kinds, its tabs one row that scrolls, in its story' },
+  { name: 'The Lens on Whoops!, Who unfolded, in its story' },
+  { name: "The author's Lens on Whoops!, in its story" },
+  { name: 'The armed ghost mark, in its story', path: '/?fixture=boards&story=boards-01-marks--armed' },
+] as const;
+const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mode]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => el.matches(mode === 'hover' ? ':hover' : ':focus-visible')).map((el) => {
+  const words: { text: string; color: string; where: string }[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = (n.textContent ?? '').trim();
+    const p = n.parentElement;
+    if (!text || !p || p.closest('.kb-visually-hidden, script, style')) continue;
+    const r = p.getBoundingClientRect();
+    if (r.width < 1 || r.height < 1 || getComputedStyle(p).visibility === 'hidden') continue;
+    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
+  }
+  for (const bar of el.querySelectorAll<HTMLElement>('.kb-glass-tab-bar')) words.push({ text: 'the bar', color: getComputedStyle(bar).backgroundColor, where: 'span.kb-glass-tab-bar' });
+  const kind = el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
+  return { kind, fill: getComputedStyle(el, '::before').backgroundImage, words };
+}), [LENS_CONTROLS_LIT, how] as const);
+
+for (const how of ['hover', 'focus'] as const) {
+  test(`the Lens's open tab, open All, held and pressed tiles and the ghost mark read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const seen = new Set<string>();
+    const low: string[] = [];
+    for (const s of LENS_SCREENS) {
+      await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+      /* The five-kinds story opens All once its tabs overflow; press it so the open state is read. */
+      const all = page.locator('.kb-lens .kb-lens-all');
+      if (s.name.includes('five kinds') && (await all.count())) await all.first().click();
+      const controls = page.locator(LENS_CONTROLS_LIT);
+      const total = await controls.count();
+      for (let i = 0; i < total; i++) {
+        const c = controls.nth(i);
+        if (!(await c.isVisible())) continue;
+        await c.scrollIntoViewIfNeeded();
+        if (how === 'hover') {
+          const box = (await c.boundingBox())!;
+          await page.mouse.move(0, 0);
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        } else {
+          await page.mouse.move(0, 0);
+          /* A key first, so the focus that follows is the keys' (:focus-visible). */
+          await page.keyboard.press('Shift');
+          await c.evaluate((el) => (el as HTMLElement).focus());
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        for (const lit of await readLens(page, how)) {
+          const fills = stops(lit.fill);
+          expect(fills.length, `${lit.kind} is lit with an opaque fill`).toBeGreaterThan(0);
+          seen.add(lit.kind);
+          for (const w of lit.words) {
+            const ink = parseColor(w.color);
+            if (!ink) continue;
+            const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+            if (worst < 4.5) low.push(`${lit.kind} ${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+          }
+        }
+      }
+    }
+    expect([...new Set(low)]).toEqual([]);
+    expect([...seen].sort(), 'each kind of control was lit and read').toEqual(expect.arrayContaining(['all', 'ghost', 'held', 'pressed', 'tab']));
+  });
+}
+
+/*
+ * The open tab is the card's ink at rest, its bar the same color, and the lit ink when it has the keys; a kit tile that is pressed does not move under the press. Read by computed style
+ * on the Lens's own story: the tab's words and its bar are the Lens's ink text token (`--kb-lens-ink-text`) at rest and `--kb-glass-lit-ink` focused, and the tile's box is the same before
+ * the mouse goes down on it, while it is down and after it is up.
+ */
+test("the Lens's open tab and its bar are the card's ink at rest and the lit ink when focused, and a press moves no tile", async ({ page }) => {
+  test.setTimeout(90_000);
+  await open(page, STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!);
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const tab = page.locator('.kb-lens [role="tab"][aria-selected="true"]');
+  await expect(tab).toBeVisible();
+  const colors = () => tab.evaluate((el) => {
+    const probe = (name: string, host: Element) => { const s = document.createElement('span'); s.style.color = `var(${name})`; host.append(s); const c = getComputedStyle(s).color; s.remove(); return c; };
+    return { words: getComputedStyle(el).color, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor, ink: probe('--kb-lens-ink-text', el.closest('.kb-lens')!), lit: probe('--kb-glass-ink-neon', el) };
+  });
+  await page.mouse.move(0, 0);
+  /* The open tab holds the focus when the Lens opens; at rest it is not focused. */
+  await tab.evaluate((el) => (el as HTMLElement).blur());
+  const rest = await colors();
+  expect(rest.words, 'the open tab is the card\'s ink text at rest').toBe(rest.ink);
+  expect(rest.bar, 'its bar is the same color').toBe(rest.ink);
+  await page.keyboard.press('Shift');
+  await tab.focus();
+  const lit = await colors();
+  expect(lit.words, 'focused, its words are the lit ink').toBe(lit.lit);
+  expect(lit.bar, 'and its bar is too').toBe(lit.lit);
+
+  const tile = page.locator('.kb-lens .kb-kit-tile[aria-pressed="true"]').first();
+  await expect(tile).toBeVisible();
+  await tile.scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  const before = await tile.boundingBox();
+  const at = { x: before!.x + before!.width / 2, y: before!.y + before!.height / 2 };
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+  expect(await tile.boundingBox(), 'the box does not move while pressed').toEqual(before);
+  await page.mouse.up();
+  await page.mouse.move(0, 0);
+  expect(await tile.boundingBox(), 'nor after').toEqual(before);
 });

@@ -65,7 +65,7 @@
 }
 
 .kb-visit-time {
-  color: var(--kb-glass-text-hi);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--kb-glass-control-spacing);
   white-space: nowrap;

@@ -126,7 +126,7 @@
 }
 
 .kb-lens-tab[aria-selected="true"] {
-  color: var(--kb-lens-ink-text);
+  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
 }
 
 /*
@@ -569,6 +569,11 @@
   outline-offset: -3px;
 }
 
+/* A lit control's fill covers its box, so an inset ring would stand on the neon: its ring stands outside it, as the glass's own does (base.css), in the room the tab row, the body's sides and the kit keep for it. */
+.kb-lens .kb-glass-lit:focus-visible {
+  outline-offset: 3px;
+}
+
 @media (forced-colors: active) {
   .kb-lens-fade,
   .kb-lens-fade-top { display: none; }
@@ -806,7 +811,6 @@
   min-height: 52px;
   margin: 0 0 0 var(--kb-glass-space-xs);
   padding: 0 var(--kb-glass-space-m);
-  --kb-control-border: var(--kb-glass-line-edge);
   border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
   background: transparent;
   color: var(--kb-glass-text);
@@ -822,7 +826,7 @@
 
 .kb-lens-all[aria-expanded="true"] {
   border-color: var(--kb-glass-sweet);
-  color: var(--kb-glass-sweet);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-sweet));
 }
 
 /* Every kind of card: two columns at the dock's width, one under 40em; each an outlined chamfer in the neutral line an unselected tab has (ink is the selected tab's and the rows'), its count at the right. */

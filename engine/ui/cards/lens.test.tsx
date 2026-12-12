@@ -860,7 +860,6 @@ describe('a Lens that does not block the page', () => {
   });
 });
 
-
 describe('the tablist', () => {
   test('has a label of its own, distinct from the dialog\'s', async () => {
     width(false);
@@ -1373,7 +1372,6 @@ describe('plays shown as they stood (then)', () => {
   });
 });
 
-
 /* A Move that got past a ward says so in its row, from its own public payload: the card it was played on, and the Ward it got past where there was one. */
 describe('a play that was played on a Cheap Shot', () => {
   function strip(pierce: Record<string, unknown> | undefined) {
@@ -1593,7 +1591,6 @@ describe('End this card', () => {
     expect(screen.getByRole('dialog', { name: 'End this card?' })).toBeInTheDocument();
   });
 });
-
 
 /*
  * A visit's tab (the Mod Bots design, section 9; docs/research/2026-11-06-mod-bots/01-on-a-visit.png and 02-filed-author.png): the Lens opens on the
@@ -2365,6 +2362,11 @@ describe('the tabs', () => {
     expect(open).not.toMatch(/background|border/u);
     const rest = ruleOf('.kb-glass-tab.kb-lens-tab');
     expect(rest).not.toMatch(/background|border/u);
+  });
+
+  test('the open tab and the open All button say the lit ink first, so the lit state wins whichever rule the cascade reads last', () => {
+    expect(ruleOf('.kb-lens-tab[aria-selected="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,\s*var\(--kb-lens-ink-text\)\)/u);
+    expect(ruleOf('.kb-lens-all[aria-expanded="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,/u);
   });
 
   test('the open tab says it is open, the other does not, and it moves with the choice', async () => {
@@ -3858,7 +3860,6 @@ describe('the kinds grid', () => {
     expect(kinds).toHaveLength(12);
     for (const k of kinds) expect(k).toHaveClass('kb-lens-kind', 'kb-glass-lit');
   });
-
 
   test('no All button while the tabs fit; "All 12" when they do not', async () => {
     const row = await opened();

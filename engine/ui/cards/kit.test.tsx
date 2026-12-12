@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { act, fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
@@ -291,6 +292,17 @@ describe('the other controls', () => {
     expect(pressed).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Reveal' })).toHaveClass('kb-glass-lit');
     expect(screen.getByRole('button', { name: 'Reveal' })).not.toHaveAttribute('aria-pressed');
+  });
+
+  test('a pressed or held tile and the ghost mark say the lit ink first, so the lit state wins whichever rule the cascade reads last', () => {
+    const rule = (file: string, selector: string) => {
+      const css = readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+      const at = css.indexOf(`${selector} {`);
+      expect(at, `${file} has ${selector}`).toBeGreaterThanOrEqual(0);
+      return css.slice(at, css.indexOf('}', at));
+    };
+    expect(rule('./kit.css', '.kb-kit-tile[aria-pressed="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,/u);
+    expect(rule('./marks.css', '.kb-mark.kb-ghost-mark')).toMatch(/color:\s*var\(--kb-glass-lit-ink,/u);
   });
 
   test('a hold tile and a go link wear the lit state too', () => {

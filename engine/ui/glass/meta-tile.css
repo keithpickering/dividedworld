@@ -1,9 +1,10 @@
 /*
  * The meta tile (docs/plans/2026-11-06-meta-acts-design.md, sections 1 and 5): the one small glass tile every control beside a post's
  * words is drawn as, a mark above all. One height, one skew, one border in the tile's line color (`--kb-meta-line`, set by whatever
- * wears it), and the shared states written once here: a focus ring, a disabled tile and forced colors. A tile that is a control to press and says `.kb-glass-lit` (the ghost mark, the visit's mark) is
- * lit by the glass's lit state (parts.css), which outranks the hover below. The hover stays for the tiles that do not say it yet (a landed mark, a reaction tile, whose stylesheets and
- * components are not this file's), and goes with the last of them.
+ * wears it), and the shared states written once here: a focus ring, a disabled tile and forced colors. A tile that is a control to press and says `.kb-glass-lit` (the ghost mark, the visit's mark)
+ * is lit by the glass's lit state (parts.css): that state's fill (its ::before) is drawn over the tile's own background, and its ink and its clearing of the shadow are written on
+ * the tile, so the hover below, which is the more specific rule, draws only a border color the fill covers. The hover stays for the tiles that do not say `.kb-glass-lit` yet
+ * (a landed mark in Marks.tsx, a reaction tile in reactions, which Task 7c converts); the glass screens plan's Task 11 removes it once both are lit.
  */
 /* world: glass */
 
@@ -57,7 +58,10 @@
 
 /* world: board */
 
-/* The doubling ring is the post's own ink, a board token: the tile stands on the board's post. A lit tile's state clears every shadow (parts.css), so the second selector holds the ring over it. */
+/*
+ * The doubling ring is the post's own ink, a board token: the tile stands on the board's post. A lit tile's state clears every shadow (parts.css),
+ * so the second selector holds the ring over it.
+ */
 .kb-meta-tile:focus-visible,
 .kb-meta-tile.kb-glass-lit:focus-visible {
   box-shadow: 0 0 0 5px var(--kb-fg);

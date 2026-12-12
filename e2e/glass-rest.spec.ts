@@ -261,6 +261,43 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * The ghost mark and the visit's mark (Task 7b) stand in a post's date row, over the post and no art: each is read where it is, at 1440 and on a phone, and must have no art under it and no `data-kb-over`.
+ */
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the ghost mark and the visit's mark stand over the post's date row, never art, and carry no data-kb-over`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    const seen = new Set<string>();
+    for (const story of ['boards-01-marks--armed', 'boards-01-lens-a-visit--quiz']) {
+      await page.goto(`/?fixture=boards&story=${story}`);
+      await page.locator('.kb-ghost-mark, .kb-visit-mark').first().waitFor();
+      const facts = await page.evaluate((art) => [...document.querySelectorAll<HTMLElement>('.kb-ghost-mark, .kb-visit-mark')].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) if (e.matches(art)) under.add(e.localName);
+        }
+        return { kind: el.matches('.kb-ghost-mark') ? 'ghost' : 'visit', over: el.hasAttribute('data-kb-over'), art: under.size > 0 };
+      }), ART_UNDER);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.kind);
+        if (f.art) wrong.push(`${story}: a ${f.kind} mark stands over art`);
+        if (f.over) wrong.push(`${story}: a ${f.kind} mark says data-kb-over`);
+      }
+    }
+    expect([...seen].sort(), 'both marks were judged').toEqual(['ghost', 'visit']);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
  * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were
  * listed as possibly standing over art). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at 1440 and on a phone: the front
  * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Close and Vending Machine link stand over the sheet's pane,
