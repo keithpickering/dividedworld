@@ -284,6 +284,21 @@ describe('the other controls', () => {
     expect(set).toHaveBeenCalledWith(false);
   });
 
+  test('every tile wears the glass lit state, and a pressed one says so with aria-pressed', () => {
+    draw([{ kind: 'toggle', label: 'Write in ink', on: true, set: vi.fn() }, { kind: 'press', label: 'Reveal', run: vi.fn() }]);
+    const pressed = screen.getByRole('button', { name: 'Write in ink' });
+    expect(pressed).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+    expect(pressed).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: 'Reveal' })).toHaveClass('kb-glass-lit');
+    expect(screen.getByRole('button', { name: 'Reveal' })).not.toHaveAttribute('aria-pressed');
+  });
+
+  test('a hold tile and a go link wear the lit state too', () => {
+    draw([hold(), { kind: 'go', label: 'Open the vending machine', to: '/vending' }]);
+    expect(screen.getByRole('button', { name: 'Hold to scrub' })).toHaveClass('kb-glass-lit');
+    expect(screen.getByRole('link', { name: 'Open the vending machine' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+  });
+
   test('a toggle that is off sets true', () => {
     const set = vi.fn();
     draw([{ kind: 'toggle', label: 'Write in ink', on: false, set }]);

@@ -61,6 +61,7 @@ import { ReportLink, type ReportTo } from '../conduct/Report.tsx';
 import { APPEAL_KIND, AppealForm, REPORT_KIND, ReportForm, formTabName, useAppealRead, useReportRead, type LensForm } from './Forms.tsx';
 import { PREPARED_FAILED, usePrepared, useRest } from '../glass/prepared.ts';
 import { Spinner } from '../glass/Spinner.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { VISIT_KIND, tabName, visitState } from './visit.ts';
 import './lens.css';
 import './visit.css';
@@ -432,7 +433,7 @@ function ReturnToPresent({ play }: { readonly play: Id }) {
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.present() === play, () => false);
   return (
-    <button type="button" className="kb-kit-tile kb-lens-action" aria-pressed={pressed} onClick={() => store.showPresent(pressed ? null : play)}>
+    <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} onClick={() => store.showPresent(pressed ? null : play)}>
       <span className="kb-kit-tile-label">{PRESENT_TILE}</span>
     </button>
   );
@@ -477,7 +478,7 @@ function AsItLanded({ play }: { readonly play: Id }) {
   };
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} onClick={press} {...rest}>
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} aria-busy={read.busy ? 'true' : undefined} onClick={press} {...rest}>
         <span className="kb-kit-tile-label">As it landed</span>{read.busy && <Spinner />}
       </button>
       {/* refusal-line: the screen's own sentence, never server text */}
@@ -540,7 +541,7 @@ function EndCard({ play, end, card, caster, store }: { readonly play: Id; /** Wh
   const close = () => setAsking(false);
   return (
     <>
-      <button ref={opener} type="button" className="kb-kit-tile kb-lens-action" aria-haspopup="dialog" onClick={() => setAsking(true)}><span className="kb-kit-tile-label">End this card</span></button>
+      <button ref={opener} type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-haspopup="dialog" onClick={() => setAsking(true)}><span className="kb-kit-tile-label">End this card</span></button>
       <Layers>
       {asking && (
         <EndCardDialog
@@ -593,7 +594,7 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
   };
   return (
     <>
-      <button type="button" className="kb-kit-tile kb-lens-action" aria-describedby={said} aria-busy={busy ? 'true' : undefined} onClick={() => void press()}>
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-describedby={said} aria-busy={busy ? 'true' : undefined} onClick={() => void press()}>
         <span className="kb-kit-tile-label">Take back</span>{busy && <Spinner />}
       </button>
       <p id={said} className="kb-lens-note">Take this card back into your hand. The card back leaves the post.</p>
@@ -688,12 +689,12 @@ function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, mome
         <div className="kb-lens-actions">
           {past || staged ? null : hosted
             ? <p className="kb-lens-note">Spin a thread from this play once you are free of the hold.</p>
-            : <button type="button" className="kb-kit-tile kb-lens-action" onClick={() => onSpin(play, name)}><span className="kb-kit-tile-label">Spin thread</span></button>}
+            : <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" onClick={() => onSpin(play, name)}><span className="kb-kit-tile-label">Spin thread</span></button>}
           {!past && moments && !play.reach && <AsItLanded play={play.id} />}
           {!past && moments && !play.reach && rewinds && <ReturnToPresent play={play.id} />}
           {!past && backTakeable && <TakeBack play={play} store={store} />}
           {!past && admin && endable(play, now, instance.cards.find((c) => c.key === play.card)?.keeps === true, lockout) && <EndCard play={play.id} end={lockout ? play.revealed!.spring : play.id} card={card} caster={caster} store={store} />}
-          {to && <Link className="kb-kit-tile kb-lens-action" to={to}><span className="kb-kit-tile-label">Go to post</span></Link>}
+          {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to}><span className="kb-kit-tile-label">Go to post</span></Link>}
         </div>
       </div>
       {!staged && !past && <Spun play={play.id} />}
@@ -737,7 +738,7 @@ function EndedRow({ open, onToggle, ...props }: RowProps & { readonly open: bool
   const line = Boolean(shownWords) || shown.length > 0;
   return (
     <li className="kb-lens-row" data-kb-play={play.id} data-kb-ended="" style={inkStyle(ink)}>
-      <button type="button" className="kb-lens-compact" aria-expanded={open} aria-controls={id} onClick={onToggle}>
+      <button type="button" className="kb-lens-compact kb-glass-lit" aria-expanded={open} aria-controls={id} onClick={onToggle}>
         <span className="kb-lens-fold-sign" aria-hidden="true" />
         <span className="kb-lens-compact-head">
           <Avatar className="kb-lens-row-avatar" src={face} name={caster} />
@@ -747,7 +748,7 @@ function EndedRow({ open, onToggle, ...props }: RowProps & { readonly open: bool
         {line && (
           <span className="kb-lens-compact-line">
             {shownWords && <span className="kb-lens-compact-words">{shownWords}</span>}
-            {shown.length > 0 && <span className="kb-lens-compact-chips">{shown.map((c) => <span key={c.key} className="kb-lens-compact-chip">{c.emoji}{c.count === null ? '' : ` ${c.count}`}</span>)}</span>}
+            {shown.length > 0 && <span className="kb-lens-compact-chips">{shown.map((c) => <Tag key={c.key} tone="outline" className="kb-lens-compact-chip">{c.emoji}{c.count === null ? '' : ` ${c.count}`}</Tag>)}</span>}
           </span>
         )}
       </button>
@@ -774,7 +775,7 @@ function KindsGrid({ kinds, labelOf, artOf, billed, counts, now, keeping, onChoo
         const total = isBack(kind) ? ofKind.length : counts.get(kind)?.all ?? ofKind.length;
         return (
           <li key={kind}>
-            <button type="button" className="kb-lens-kind" data-kb-card={kind} onClick={() => onChoose(kind)}>
+            <button type="button" className="kb-lens-kind kb-glass-lit" data-kb-card={kind} onClick={() => onChoose(kind)}>
               <TabIcon art={artOf(kind)} />
               <span className="kb-lens-kind-name">{labelOf(kind)}</span>
               {kind !== VISIT_KIND && <><span className="kb-lens-kind-count" aria-hidden="true">{total}</span><span className="kb-visually-hidden">{playsPhrase(total)}</span></>}
@@ -834,7 +835,7 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
   const rowOf = (p: CardPlay) => <PlayRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} />;
   return (
     <div className="kb-lens-section kb-lens-who-section">
-      <button type="button" className="kb-lens-fold" aria-expanded={unfolded} aria-controls={id} onClick={onToggle}>
+      <button type="button" className="kb-lens-fold kb-glass-lit" aria-expanded={unfolded} aria-controls={id} onClick={onToggle}>
         <span className="kb-lens-fold-sign" aria-hidden="true" />
         <span className="kb-lens-faces" aria-hidden="true">
           {firsts.slice(0, NAMES_SHOWN).map((p) => {
@@ -957,7 +958,7 @@ export interface LensProps {
 /** A card's icon on its tab and on its entry in the kinds grid (spent-marks design, section 5): the mark in its own colors, a swatch where the art has no mark, nothing where there is no art. Decoration: the tab's name is its label. */
 function TabIcon({ art }: { readonly art: CardUi['art'] | undefined }) {
   if (art === undefined) return null;
-  if (art.mark) return <img className="kb-lens-tab-icon" src={art.mark} alt="" draggable={false} />;
+  if (art.mark) return <img className="kb-lens-tab-icon kb-glass-keyline" src={art.mark} alt="" draggable={false} />;
   return <span className="kb-lens-tab-icon kb-lens-tab-swatch" style={{ background: art.color }} aria-hidden="true" />;
 }
 
@@ -970,9 +971,12 @@ const PreparedTab = forwardRef<HTMLButtonElement, {
   const busy = read?.busy === true;
   return (
     <button
-      ref={ref} type="button" role="tab" id={id} className="kb-lens-tab kb-glass-skew" aria-selected={selected} aria-controls={controls} aria-busy={busy ? 'true' : undefined}
+      ref={ref} type="button" role="tab" id={id} className="kb-lens-tab kb-glass-tab kb-glass-lit kb-glass-skew" aria-selected={selected} aria-controls={controls} aria-busy={busy ? 'true' : undefined}
       tabIndex={selected ? 0 : -1} data-kb-card={kind} onClick={() => { if (!busy) onChoose(); }} {...rest}
-    ><span className="kb-glass-upright">{children}{busy && <Spinner />}</span></button>
+    >
+      <span className="kb-glass-upright">{children}{busy && <Spinner />}</span>
+      {selected ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
+    </button>
   );
 });
 
@@ -1217,7 +1221,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         </div>
         </div>
         {showAll && (
-          <button ref={allButton} type="button" id={allId} className="kb-lens-all kb-glass-skew" aria-expanded={gridOn} aria-controls={panelId} onClick={() => (gridOn ? closeGrid() : setGrid(true))}>
+          <button ref={allButton} type="button" id={allId} className="kb-lens-all kb-glass-skew kb-glass-lit" aria-expanded={gridOn} aria-controls={panelId} onClick={() => (gridOn ? closeGrid() : setGrid(true))}>
             <span className="kb-glass-upright">All {kinds.length}</span>
           </button>
         )}

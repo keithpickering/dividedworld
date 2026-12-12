@@ -73,7 +73,7 @@ export const VisitMark = memo(function VisitMark({ visit, mod, pronouns, expande
   const now = useMinute(state === 'open' ? visit.endsAt : null);
   return (
     <button
-      type="button" className="kb-mark kb-visit-mark kb-meta-tile" data-kb-card={VISIT_KIND} data-kb-visit={state} data-kb-on={on === 'answer' ? 'answer' : undefined}
+      type="button" className="kb-mark kb-visit-mark kb-meta-tile kb-glass-lit" data-kb-card={VISIT_KIND} data-kb-visit={state} data-kb-on={on === 'answer' ? 'answer' : undefined}
       aria-label={markLabel(mod, pronouns, state, visit.endsAt, now, on)} aria-haspopup="dialog" aria-expanded={expanded}
       onClick={(e) => onOpen(VISIT_KIND, e.currentTarget)}
     >
@@ -169,8 +169,8 @@ function HowRow({ row, name, role, tallies, mine, onSpin }: {
       <div className="kb-lens-row-foot">
         <Reactions act={target} author={by} authorName={by === null ? 'the visit' : name(by)} subject={row.label} tallies={tallies} mine={mine} />
         <div className="kb-lens-actions">
-          <button type="button" className="kb-kit-tile kb-lens-action" onClick={() => onSpin(target, row.label)}><span className="kb-kit-tile-label">Spin thread</span></button>
-          {to && <Link className="kb-kit-tile kb-lens-action" to={to}><span className="kb-kit-tile-label">Go to post</span></Link>}
+          <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" onClick={() => onSpin(target, row.label)}><span className="kb-kit-tile-label">Spin thread</span></button>
+          {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to}><span className="kb-kit-tile-label">Go to post</span></Link>}
         </div>
       </div>
     </li>
@@ -237,7 +237,7 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
           <p className="kb-visit-ask"><span className="kb-lens-who kb-glass-display">{mod}</span> asks: <span className="kb-visit-said">“{c.question}”</span></p>
           <div role="group" aria-label={`Answers to ${mod}'s question`} className="kb-visit-choices">
             {c.choices.map((choice) => (
-              <button key={choice} type="button" className="kb-kit-tile kb-visit-choice" aria-disabled={spent || mask === null ? 'true' : undefined} aria-pressed={picked === choice ? 'true' : undefined} onClick={() => turn(choice)}>
+              <button key={choice} type="button" className="kb-kit-tile kb-visit-choice kb-glass-lit" aria-disabled={spent || mask === null ? 'true' : undefined} aria-pressed={picked === choice ? 'true' : undefined} onClick={() => turn(choice)}>
                 <span className="kb-kit-tile-label">{choice}</span>
               </button>
             ))}
@@ -248,7 +248,7 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
       {c.kind === 'bribe' && (
         <>
           <p className="kb-visit-terms">{mod} will go for a price, and the price goes nowhere. One try for {who}.</p>
-          <button type="button" className="kb-kit-tile kb-visit-choice" aria-disabled={spent || mask === null ? 'true' : undefined} onClick={() => turn(null)}>
+          <button type="button" className="kb-kit-tile kb-visit-choice kb-glass-lit" aria-disabled={spent || mask === null ? 'true' : undefined} onClick={() => turn(null)}>
             <span className="kb-kit-tile-label">Pay {auraWords(c.price)}</span>
           </button>
         </>
@@ -405,7 +405,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
       <p role="status" className="kb-visit-result">{result || (state === 'open' ? earlier : '')}</p>
       {appealable && inf && (
         <div className="kb-lens-section kb-visit-appeal-section">
-          <button type="button" className="kb-kit-tile kb-visit-appeal" onClick={(e) => openAppeal?.(inf.act, e.currentTarget)}>
+          <button type="button" className="kb-kit-tile kb-visit-appeal kb-glass-lit" onClick={(e) => openAppeal?.(inf.act, e.currentTarget)}>
             <span className="kb-kit-tile-label">Appeal · {auraWords(instance.settings.modBots.appealPrice)}</span>
           </button>
           <p className="kb-visit-terms">{appealTerms(mod, modPronouns, inf)}</p>
@@ -415,7 +415,7 @@ export function VisitPanel({ visit, thread, author, nameOf, modPronouns, tallies
       {failed && <p className="kb-visit-terms" role="alert">How it went could not be read. Close this and open it again.</p>}
       {rows.length > 0 && (
         <div className="kb-lens-section kb-lens-who-section">
-          <button type="button" className="kb-lens-fold" aria-expanded={unfolded} aria-controls={foldId} onClick={() => setUnfolded((u) => !u)}>
+          <button type="button" className="kb-lens-fold kb-glass-lit" aria-expanded={unfolded} aria-controls={foldId} onClick={() => setUnfolded((u) => !u)}>
             <span className="kb-lens-fold-sign" aria-hidden="true" />
             How it went · {rows.length} {rows.length === 1 ? 'act' : 'acts'}
           </button>

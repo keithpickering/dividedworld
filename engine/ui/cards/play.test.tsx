@@ -141,7 +141,7 @@ describe('where the ghost mark stands', () => {
     expect(here(2)).toBeNull();
     await arm(user);
     const ghost = here(2)!;
-    expect(ghost).toHaveClass('kb-ghost-mark');
+    expect(ghost).toHaveClass('kb-ghost-mark', 'kb-glass-lit');
     expect(ghost).toHaveTextContent('+');
     expect(ghost.closest('.kb-act-meta')).not.toBeNull();
     expect(ghost.closest('.kb-act-links, .kb-act-main')).toBeNull();

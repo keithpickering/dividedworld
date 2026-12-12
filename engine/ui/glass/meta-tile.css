@@ -1,7 +1,8 @@
 /*
  * The meta tile (docs/plans/2026-11-06-meta-acts-design.md, sections 1 and 5): the one small glass tile every control beside a post's
  * words is drawn as, a mark above all. One height, one skew, one border in the tile's line color (`--kb-meta-line`, set by whatever
- * wears it), and the shared states written once here: a hover, a focus ring, a disabled tile and forced colors.
+ * wears it), and the shared states written once here: a focus ring, a disabled tile and forced colors. A tile that is a control to press (the ghost mark, the visit's mark) is
+ * lit by the glass's lit state (`.kb-glass-lit`, parts.css), and the shared rules write no hover of their own.
  */
 /* world: glass */
 
@@ -20,7 +21,8 @@
   margin: 0;
   padding: 0 var(--kb-glass-space-xs);
   transform: skewX(var(--kb-glass-skew));
-  border: 2px solid var(--kb-meta-line);
+  --kb-control-border: var(--kb-glass-line-frame);
+  border: var(--kb-glass-line-frame) solid var(--kb-meta-line);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
@@ -40,14 +42,9 @@
   transform: skewX(calc(var(--kb-glass-skew) * -1));
 }
 
-.kb-meta-tile:hover:not([aria-disabled="true"]) {
-  border-color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-meta-line) 18%, var(--kb-glass-field));
-}
-
 /* On the post's ground the glass's white ring would vanish on a white post: the ring is doubled by the post's own ink. */
 .kb-meta-tile:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -68,10 +65,6 @@
   .kb-meta-tile {
     border-color: ButtonText;
     box-shadow: none;
-  }
-
-  .kb-meta-tile:hover:not([aria-disabled="true"]) {
-    border-color: Highlight;
   }
 
   .kb-meta-tile:focus-visible {

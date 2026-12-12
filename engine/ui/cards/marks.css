@@ -135,11 +135,6 @@
   background: color-mix(in srgb, var(--kb-meta-line) 34%, var(--kb-glass-field));
 }
 
-/* A hover lifts the ghost's own tint rather than replacing it. */
-.kb-mark.kb-ghost-mark.kb-meta-tile:hover:not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--kb-mark-line) 40%, var(--kb-glass-field));
-}
-
 .kb-mark-plus {
   font-size: 1.1em;
 }

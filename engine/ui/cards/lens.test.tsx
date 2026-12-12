@@ -888,6 +888,41 @@ describe('the tablist', () => {
   });
 });
 
+describe("the Lens draws its tabs, its All button, its fold and its tiles on the glass's faces", () => {
+  test('each tab keeps its tab role and wears the tab face and the lit state, and only the open one has the bar', async () => {
+    width(false);
+    const w = world();
+    w.play('k2');
+    open(w);
+    await userEvent.click(await markOf(2, 'Card 2'));
+    const tabs = within(lens()).getAllByRole('tab');
+    expect(tabs.length).toBeGreaterThan(0);
+    for (const t of tabs) {
+      expect(t).toHaveClass('kb-glass-tab', 'kb-glass-lit', 'kb-glass-skew');
+      expect(t.querySelector('.kb-glass-tab-bar') !== null).toBe(t.getAttribute('aria-selected') === 'true');
+    }
+    expect(tab('Card 2').querySelector('.kb-glass-tab-bar')).toHaveAttribute('aria-hidden', 'true');
+    expect(within(lens()).getByRole('tablist', { name: 'Card kinds' })).toBeInTheDocument();
+  });
+
+  test("the Who fold and a play's actions are lit", async () => {
+    width(false);
+    const w = world();
+    w.play('k2', w.spritey);
+    open(w);
+    await userEvent.click(await markOf(2, 'Card 2'));
+    expect(whoButton()).toHaveClass('kb-lens-fold', 'kb-glass-lit');
+    await userEvent.click(whoButton());
+    expect(within(lens()).getByRole('button', { name: 'Spin thread' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+  });
+
+  test('a Go to post link, where the Lens leads somewhere, is a lit tile', async () => {
+    width(false);
+    await offPageLens('/t/elsewhere?page=1#post-2');
+    expect(within(lens()).getByRole('link', { name: 'Go to post' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
+  });
+});
+
 describe('Who across tabs', () => {
   test('stays unfolded when the tab changes, and is folded again by the next Lens', async () => {
     width(false);
@@ -1762,7 +1797,7 @@ describe('a visit\'s tab', () => {
       const group = within(l).getByRole('group', { name: /Answers to The Clerk's question/u });
       const choices = within(group).getAllByRole('button');
       expect(choices.map((c) => c.textContent)).toEqual(['Form 1-A', 'Form 0', 'Form 27-B/6']);
-      for (const c of choices) expect(c).toHaveClass('kb-visit-choice');
+      for (const c of choices) expect(c).toHaveClass('kb-visit-choice', 'kb-kit-tile', 'kb-glass-lit');
       expect(l).toHaveTextContent('One try for Pipewrench. An answer other than The Clerk\'s, and The Clerk visits Pipewrench\'s next post within 24 hours, charging Obstruction (minor, 2 warn points). There is no timer.');
       expect(within(l).getByRole('status')).toBeEmptyDOMElement();
     });
@@ -2002,6 +2037,7 @@ describe('a visit\'s tab', () => {
       const l = await press(w);
       const appeal = await within(l).findByRole('button', { name: 'Appeal · 0.50 Aura' });
       expect(l).toHaveTextContent('The Clerk hears it, or whoever has taken their place. It is refunded if overturned. It may be upheld, reduced, or increased by up to 2 warn points. One appeal per filing, and your plea is public.');
+      expect(appeal).toHaveClass('kb-visit-appeal', 'kb-kit-tile', 'kb-glass-lit');
       appeal.focus();
       await userEvent.keyboard('{Enter}');
       /* The post provides AppealCtx (Task 13): the same panel moves to the Appeal form, whose tab takes the focus. */
@@ -2273,8 +2309,8 @@ describe('a visit\'s tab', () => {
 });
 
 /*
- * The Lens's frame, tabs and buttons (backfill-boards plan, Task 10; boards 28 and 29): the open tab filled in the card's ink and the others
- * outlined, one row of tabs that scrolls with the open one kept in view and a fade where more wait, a foot that fades only while more lies
+ * The Lens's frame, tabs and buttons (backfill-boards plan, Task 10; boards 28 and 29): the open tab in the card's ink with the glass's bar and the others
+ * the plain tab face, one row of tabs that scrolls with the open one kept in view and a fade where more wait, a foot that fades only while more lies
  * below, and a play's actions as one grid. What a browser measures (the dock, the sheet, the last control above the HUD) is
  * e2e/lens-frame.spec.ts's.
  */
@@ -2288,13 +2324,12 @@ const ruleOf = (selector: string): string => {
 };
 
 describe('the tabs', () => {
-  test('the open tab is filled in the card\'s ink and the others are outlined, never the other way round', () => {
-    const filled = ruleOf('.kb-lens-tab[aria-selected="true"]');
-    expect(filled).toMatch(/background:\s*var\(--kb-lens-ink\)/u);
-    expect(filled).toMatch(/color:\s*var\(--kb-glass-ink-neon\)/u);
+  test('the open tab is in the card\'s ink with the glass\'s bar, never a fill, and the others are the plain tab face', () => {
+    const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
+    expect(open).toMatch(/color:\s*var\(--kb-lens-ink-text\)/u);
+    expect(open).not.toMatch(/background|border/u);
     const rest = ruleOf('.kb-lens-tab');
-    expect(rest).toMatch(/background:\s*transparent/u);
-    expect(rest).toMatch(/border:\s*1px solid/u);
+    expect(rest).not.toMatch(/background|border/u);
   });
 
   test('the open tab says it is open, the other does not, and it moves with the choice', async () => {
@@ -3599,6 +3634,11 @@ describe('ended rows', () => {
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, \d plays?/u }));
     await userEvent.click(whoButton());
     expect(rowOf('old').querySelector('.kb-lens-compact-chips')!.textContent).toBe(fireEmoji);
+    /* An ended row's compact button is lit, and each chip on it is an outline Tag. */
+    expect(rowOf('old').querySelector('.kb-lens-compact')).toHaveClass('kb-glass-lit');
+    const chip = rowOf('old').querySelector('.kb-lens-compact-chip')!;
+    expect(chip).toHaveClass('kb-glass-tag');
+    expect(chip).toHaveAttribute('data-kb-tone', 'outline');
     /* Opened, the full row's reactions hide the same total: what line 2 hid is never read below it. */
     await userEvent.click(within(rowOf('old')).getByRole('button', { expanded: false }));
     const full = rowOf('old').querySelector<HTMLElement>('.kb-reactions')!;
@@ -3755,6 +3795,18 @@ describe('the kinds grid', () => {
   };
   const allButton = () => within(lens()).queryByRole('button', { name: /^All \d+$/u });
   const entries = () => [...lens().querySelectorAll<HTMLElement>('.kb-lens-kinds li')];
+
+  test('the All button and the kinds it lists are lit', async () => {
+    const row = await opened();
+    overflow(row, true);
+    const all = await within(lens()).findByRole('button', { name: 'All 12' });
+    expect(all).toHaveClass('kb-glass-lit', 'kb-glass-skew');
+    await userEvent.click(all);
+    const kinds = [...lens().querySelectorAll<HTMLElement>('.kb-lens-kinds li > button')];
+    expect(kinds).toHaveLength(12);
+    for (const k of kinds) expect(k).toHaveClass('kb-lens-kind', 'kb-glass-lit');
+  });
+
 
   test('no All button while the tabs fit; "All 12" when they do not', async () => {
     const row = await opened();

@@ -75,7 +75,7 @@ export function GhostMark({ act }: { readonly act: Act }) {
     if (!casts) return null;
     return (
       <button
-        type="button" className="kb-mark kb-meta-tile kb-ghost-mark" aria-label={ghostName(rules.name, how, act.seq)} data-kb-card={rules.key} data-kb-alignment={rules.alignment}
+        type="button" className="kb-mark kb-meta-tile kb-ghost-mark kb-glass-lit" aria-label={ghostName(rules.name, how, act.seq)} data-kb-card={rules.key} data-kb-alignment={rules.alignment}
         aria-pressed={play.compose?.card === rules.key && play.compose.target.post?.id === act.id}
         style={{ '--kb-mark-color': face.art.color } as CSSProperties}
         onClick={() => play.openCompose(rules.key, target)}
@@ -89,7 +89,7 @@ export function GhostMark({ act }: { readonly act: Act }) {
   }
   return (
     <button
-      type="button" className="kb-mark kb-meta-tile kb-ghost-mark" aria-label={ghostName(rules.name, down ? 'set' : how, act.seq)} data-kb-card={rules.key} data-kb-alignment={rules.alignment}
+      type="button" className="kb-mark kb-meta-tile kb-ghost-mark kb-glass-lit" aria-label={ghostName(rules.name, down ? 'set' : how, act.seq)} data-kb-card={rules.key} data-kb-alignment={rules.alignment}
       style={{ '--kb-mark-color': face.art.color } as CSSProperties}
       aria-busy={play.opening(rules.key, target) ? 'true' : undefined}
       onClick={() => { if (how === 'cast' && own) play.choose(down); play.openForm(rules.key, target); }}
@@ -171,7 +171,7 @@ export function ReachGhost({ at }: { readonly at: ReachAt }) {
   const target: PlayTarget = { post: at.fromPost, reach: { reach: at.reach, target: at.target, name: at.name, ...(at.pronouns ? { pronouns: at.pronouns } : {}), above }, title: at.title, author: at.name, to: at.to, plays: at.plays, know: at.know, ...(at.knowAgain ? { knowAgain: at.knowAgain } : {}), focusBack: at.focusBack };
   return (
     <button
-      type="button" className="kb-mark kb-meta-tile kb-ghost-mark" aria-label={reachGhostName(rules.name, how, at.name)} data-kb-card={rules.key} data-kb-alignment={rules.alignment} data-kb-reach={at.reach}
+      type="button" className="kb-mark kb-meta-tile kb-ghost-mark kb-glass-lit" aria-label={reachGhostName(rules.name, how, at.name)} data-kb-card={rules.key} data-kb-alignment={rules.alignment} data-kb-reach={at.reach}
       style={{ '--kb-mark-color': face.art.color } as CSSProperties}
       aria-busy={play.opening(rules.key, target) ? 'true' : undefined}
       onClick={() => play.openForm(rules.key, target)}
