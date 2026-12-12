@@ -794,6 +794,31 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     } finally { vi.unstubAllGlobals(); sheet(); g.restore(); }
   });
 
+  test('a column the phone layout turns into a row, with no resize heard, is placed and faded when the root says the layout changed (#1612)', async () => {
+    /* A browser that does not call the observer for the change (its box keeps its size): only the root's `data-kb-layout` tells the row. */
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    let row: (() => void) | null = null;
+    try {
+      const view = renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+      column();
+      row = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' }));
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+      /* The watch ends with the row: a later change places nothing. */
+      view.unmount();
+      g.scrollTo.mockClear();
+      document.documentElement.setAttribute('data-kb-layout', 'main');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(g.scrollTo).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
+  });
+
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {
     const g = laidOut();
     /* Both laid as columns, so only the prop says the turned row is across. */

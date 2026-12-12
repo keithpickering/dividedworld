@@ -198,6 +198,13 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     const next: Fade = before && after ? 'both' : before ? 'start' : after ? 'end' : 'none';
     setFade((was) => (was === next ? was : next));
   }, [sideways, place]);
+  /* The layout attribute on the root is what turns a phone's column into a row (the sheets key on it). The first placement can run before the root has it, and a browser may not call the observer below for the change (the box keeps its size), so the root's attribute is watched too and the row read again when it changes (#1612). */
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return undefined;
+    const watch = new MutationObserver(() => { place('auto'); read(); });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-layout'] });
+    return () => watch.disconnect();
+  }, [place, read]);
   useEffect(() => {
     const el = row.current;
     if (!el) return undefined;
