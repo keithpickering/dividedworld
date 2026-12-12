@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { borderContrast } from './border-contrast.ts';
+import { borderContrast, labelContrast, resolveColor } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -62,5 +62,141 @@ describe('borderContrast reads a rule\'s border', () => {
     const half = of('border: color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);');
     expect(half).toBeGreaterThan(1);
     expect(half).toBeLessThan(21);
+  });
+});
+
+const RING = '--kb-ring-top: #ffffff; --kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;';
+const label = (body: string, vars = VARS) => labelContrast(`.x {${body}}`, SEL, vars);
+const FILL = '--kb-fill-top: #000000; --kb-fill-foot: #000000;';
+
+describe('resolveColor reads a two-color mix and no other shape of it', () => {
+  test('each channel is N% of A plus the rest of B, whatever the spacing', () => {
+    expect(resolveColor('color-mix(in srgb, #ffffff 50%, #000000)', VARS)).toEqual({ r: 127.5, g: 127.5, b: 127.5, a: 1 });
+    expect(resolveColor('color-mix(in srgb,#ffffff 12.5%,#000000)', VARS).r).toBeCloseTo(31.875, 9);
+    expect(resolveColor('color-mix(in srgb,  #ffffff  25% ,  #000000 )', VARS).r).toBeCloseTo(63.75, 9);
+    expect(resolveColor('color-mix(in srgb, rgb(255 0 0) 100%, #0000ff)', VARS)).toEqual({ r: 255, g: 0, b: 0, a: 1 });
+    expect(resolveColor('color-mix(in srgb, #ffffff 0%, #000000)', VARS).r).toBe(0);
+  });
+
+  test('a mix into transparent is still the color with its alpha scaled', () => {
+    expect(resolveColor('color-mix(in srgb, #ffffff 50%, transparent)', VARS)).toEqual({ r: 255, g: 255, b: 255, a: 0.5 });
+  });
+
+  test('a color with alpha, on either side, is not mixed', () => {
+    expect(() => resolveColor('color-mix(in srgb, #ffffff 50%, rgb(0 0 0 / 0.5))', VARS)).toThrow(/cannot resolve/u);
+    expect(() => resolveColor('color-mix(in srgb, rgb(255 255 255 / 0.5) 50%, #000000)', VARS)).toThrow(/cannot resolve/u);
+  });
+
+  test.each([
+    'color-mix(in oklab, #ffffff 50%, #000000)',
+    'color-mix(in srgb, #ffffff 50%, #000000 50%)',
+    'color-mix(in srgb, #ffffff, #000000)',
+    'color-mix(in srgb, #ffffff 50%, )',
+    'color-mix(in srgb, #ffffff 150%, #000000)',
+    'color-mix(in srgb, rgb(255, 255, 255) 50%, #000000)',
+    'color-mix(in srgb, #ffffff 50%, rgb(0, 0, 0))',
+    'color-mix(in srgb, color-mix(in srgb, #ffffff 50%, #000000) 50%, #000000)',
+    'color-mix(in srgb, #ffffff 50%, color-mix(in srgb, #ffffff 50%, #000000))',
+    'currentColor',
+    'inherit',
+    '',
+  ])('%j throws an error that names it', (value) => {
+    expect(() => resolveColor(value, VARS)).toThrow(/cannot resolve|not read/u);
+    if (value.trim()) expect(() => resolveColor(value, VARS)).toThrow(value.endsWith('#000000 50%)') ? '#000000 50%' : value);
+  });
+});
+
+describe('borderContrast reads a ring of three stops', () => {
+  test('the lowest of the three, each over the pixel, in place of the border', () => {
+    expect(of(`${RING} border-color: transparent;`)).toBeCloseTo(21, 5);
+    expect(of(`border-color: #000000; ${RING}`)).toBeCloseTo(21, 5);
+    for (const [t, m, f] of [['#fff', '#000', '#fff'], ['#000', '#fff', '#fff'], ['#fff', '#fff', '#000']]) {
+      expect(of(`--kb-ring-top: ${t}; --kb-ring-mid: ${m}; --kb-ring-foot: ${f};`)).toBeCloseTo(1, 5);
+    }
+  });
+
+  test('a stop with alpha is mixed over the pixel, as a border is', () => {
+    const half = of(`--kb-ring-top: color-mix(in srgb, #ffffff 50%, transparent); --kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;`);
+    expect(half).toBeGreaterThan(1);
+    expect(half).toBeLessThan(21);
+    const mixed = of('--kb-ring-top: color-mix(in srgb, #ffffff 50%, #000000); --kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;');
+    expect(mixed).toBeGreaterThan(1);
+    expect(mixed).toBeLessThan(21);
+  });
+
+  test('a stop is resolved from the variables', () => {
+    expect(of('--kb-ring-top: var(--kb-glass-dark); --kb-ring-mid: var(--kb-glass-neon); --kb-ring-foot: var(--kb-glass-neon);')).toBeCloseTo(1, 5);
+  });
+
+  test('all three are needed once one is declared', () => {
+    expect(() => of('--kb-ring-top: #ffffff; --kb-ring-mid: #ffffff;')).toThrow(/ring/u);
+    expect(() => of('--kb-ring-mid: #ffffff; --kb-ring-foot: #ffffff;')).toThrow(/ring/u);
+    expect(() => of('--kb-ring-top: #ffffff; --kb-ring-foot: #ffffff;')).toThrow(/ring/u);
+    expect(() => of('--kb-ring-foot: #ffffff; border: #ffffff;')).toThrow(/ring/u);
+  });
+
+  test('a name that only contains a stop name is not a stop', () => {
+    expect(of('--kb-ring-top-x: #000000; border: #ffffff;')).toBeCloseTo(21, 5);
+    expect(of('--x-kb-ring-top: #000000; border: #ffffff;')).toBeCloseTo(21, 5);
+    expect(of(`--kb-ring-top-x: #000000; ${RING}`)).toBeCloseTo(21, 5);
+  });
+
+  test('the stops may follow a semicolon, white space or the start of the rule', () => {
+    expect(of('--kb-ring-top: #fff;--kb-ring-mid: #fff;\n--kb-ring-foot: #fff;')).toBeCloseTo(21, 5);
+  });
+
+  test('a shape of declaration it does not read throws, naming the declaration', () => {
+    expect(() => of('--kb-ring-top: #000000 !important; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top: #000000 !important/u);
+    expect(() => of('--KB-RING-TOP: #000000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--KB-RING-TOP/u);
+    expect(() => of('--kb-ring-top: #fff; --kb-ring-top: #000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top.*more than once/u);
+    expect(() => of('--kb-ring-top: ; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top.*empty/u);
+    expect(() => of('--kb-ring-top: currentColor; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/currentColor/u);
+    expect(() => of('--kb-ring-top: inherit; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/inherit/u);
+  });
+});
+
+describe('labelContrast holds a rule\'s color against both ends of its fill', () => {
+  test('the lower of the two', () => {
+    expect(label(`color: #ffffff; ${FILL}`)).toBeCloseTo(21, 5);
+    expect(label('color: #ffffff; --kb-fill-top: #000000; --kb-fill-foot: #ffffff;')).toBeCloseTo(1, 5);
+    expect(label('color: #ffffff; --kb-fill-top: #ffffff; --kb-fill-foot: #000000;')).toBeCloseTo(1, 5);
+  });
+
+  test('a variable and a two-color mix are resolved', () => {
+    const c = label('color: var(--kb-glass-neon); --kb-fill-top: color-mix(in srgb, var(--kb-glass-neon) 10%, var(--kb-glass-dark)); --kb-fill-foot: var(--kb-glass-dark);');
+    /* White on 25.5 gray, whose luminance is 0.1 of the way up the curve, about 0.01: 1.05 / 0.06. */
+    expect(c).toBeCloseTo(17.5, 0);
+    expect(c).toBeLessThan(21);
+  });
+
+  test('only a property named exactly `color` is the label', () => {
+    expect(() => label(`background-color: #ffffff; ${FILL}`)).toThrow(/no color/u);
+    expect(() => label(`--x-color: #ffffff; ${FILL}`)).toThrow(/no color/u);
+    expect(() => label(`border-color: #ffffff; ${FILL}`)).toThrow(/no color/u);
+    expect(label(`background-color: #000000; color: #ffffff; ${FILL}`)).toBeCloseTo(21, 5);
+    expect(label(`\n  color: #ffffff;${FILL}`)).toBeCloseTo(21, 5);
+  });
+
+  test('a rule or a fill that is not there says so', () => {
+    expect(() => labelContrast('.y {color: #fff;}', SEL, VARS)).toThrow(/no rule/u);
+    expect(() => label('color: #ffffff; --kb-fill-top: #000000;')).toThrow(/fill/u);
+    expect(() => label('color: #ffffff; --kb-fill-foot: #000000;')).toThrow(/fill/u);
+    expect(() => label('color: #ffffff;')).toThrow(/fill/u);
+  });
+
+  test('a label or a fill with alpha is not read', () => {
+    expect(() => label('color: #ffffff; --kb-fill-top: color-mix(in srgb, #000000 50%, transparent); --kb-fill-foot: #000000;')).toThrow(/opaque/u);
+    expect(() => label('color: #ffffff; --kb-fill-top: #000000; --kb-fill-foot: color-mix(in srgb, #000000 50%, transparent);')).toThrow(/opaque/u);
+    expect(() => label(`color: color-mix(in srgb, #ffffff 50%, transparent); ${FILL}`)).toThrow(/opaque/u);
+  });
+
+  test('a shape of declaration it does not read throws, naming the declaration', () => {
+    expect(() => label(`color: #ffffff !important; ${FILL}`)).toThrow(/color: #ffffff !important/u);
+    expect(() => label(`COLOR: #ffffff; ${FILL}`)).toThrow(/COLOR/u);
+    expect(() => label(`color: #ffffff; color: #000000; ${FILL}`)).toThrow(/color.*more than once/u);
+    expect(() => label(`color: ; ${FILL}`)).toThrow(/color.*empty/u);
+    expect(() => label(`color: currentColor; ${FILL}`)).toThrow(/currentColor/u);
+    expect(() => label(`color: #ffffff; --kb-fill-top: inherit; --kb-fill-foot: #000000;`)).toThrow(/inherit/u);
+    expect(() => label('color: #ffffff; --kb-fill-top: #000000; --kb-fill-top: #000000; --kb-fill-foot: #000000;')).toThrow(/--kb-fill-top.*more than once/u);
   });
 });
