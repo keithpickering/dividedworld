@@ -1,7 +1,7 @@
 /**
  * Divided World's sounds: Fan Site's banner toy's (on the interface bus), the audience's laugh track, Steel Chair's (the chair's and its other objects'), It's Curtains', Below the Fold's, Autocorrect's, the sponge's (Whoops!'s and Graffiti's) and Whoops!'s ink's, each with its caption and the ink of its dot.
  * The files are in `sounds/`, listed in `sounds/sounds.json` (tools/check-sounds.mjs holds the two to each other); Tune It Out's four are made in the page and have none.
- * Each sound says whether its caption is important or incidental (docs/plans/2026-12-11-caption-levels-design.md, section 2): an Important reader hears and reads only the important ones.
+ * Each sound says whether its caption is important or incidental (docs/plans/2026-12-11-caption-levels-design.md, section 2): at the Captions setting's Important level, only the important ones are shown.
  * The engine plays them on the game bus (engine/ui/audio/types.ts), each with the `gain` that brings its measured
  * loudness (the manifest's `lufs` and `peak`, written by tools/measure-sounds.mjs) to the same level.
  */
