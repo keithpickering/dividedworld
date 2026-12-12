@@ -2358,7 +2358,7 @@ const ruleOf = (selector: string): string => {
 describe('the tabs', () => {
   test('the open tab is in the card\'s ink with the glass\'s bar, never a fill, and the others are the plain tab face', () => {
     const open = ruleOf('.kb-lens-tab[aria-selected="true"]');
-    expect(open).toMatch(/color:\s*var\(--kb-lens-ink-text\)/u);
+    expect(open).toMatch(/color:\s*var\(--kb-glass-lit-ink,\s*var\(--kb-lens-ink-text\)\)/u);
     expect(open).not.toMatch(/background|border/u);
     const rest = ruleOf('.kb-glass-tab.kb-lens-tab');
     expect(rest).not.toMatch(/background|border/u);
