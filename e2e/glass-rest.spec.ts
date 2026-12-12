@@ -26,6 +26,7 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The settlement's summary, on the Settlement board's moment",
+  /* The four Lens stories: what still blurs in each is `.kb-float`'s drop-shadow in --kb-float-glow (engine/ui/glass/shell.css), which Task 7c removes. The Lens's own parts (7b) are clean: with the float's glow the only fault left, these leave the list in 7c. */
   'The Lens with five kinds, its tabs one row that scrolls, in its story',
   'The Lens on Whoops!, Who unfolded, in its story',
   'The Lens on Stick Around, Who unfolded, in its story',
@@ -213,6 +214,48 @@ for (const [label, viewport] of SIZES) {
       }
     }
     expect(judged, 'there are buttons and tabs to judge').toBeGreaterThan(10);
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The Lens's own controls (the glass screens plan, Task 7b): its tabs, the All button, the kinds, the Who fold, an ended row's compact button, the play's tiles and the kit. Each is read where it is
+ * (`document.elementsFromPoint` at its center and four inset corners, as the machine's are), at 1440 and on a phone, on the Lens's four stories, and carries `data-kb-over` exactly when art (a card, a
+ * pack, the instance's marked art) is under it. The Lens's tab icons are inside their faces, not under them; the Lens's controls stand on the float's own pane, so none stands over art and none says so.
+ */
+const LENS_STORIES = STORIES.filter((p) => /^(The Lens|The author's Lens)/u.test(p.name));
+const LENS_CONTROLS = '.kb-lens [role="tab"], .kb-lens .kb-lens-all, .kb-lens .kb-lens-kind, .kb-lens .kb-lens-fold, .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile';
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the Lens's tabs, tiles and buttons stand on its pane, never over art, and carry data-kb-over exactly when art is under them`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    const seen = new Set<string>();
+    for (const story of LENS_STORIES) {
+      await open(page, story);
+      const facts = await page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+        const r = el.getBoundingClientRect();
+        if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const x = r.x + r.width * a;
+          const y = r.y + r.height * b;
+          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+          const stack = document.elementsFromPoint(x, y);
+          const at = stack.indexOf(el);
+          if (at < 0) continue;
+          for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+        }
+        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), kind: el.matches('[role="tab"]') ? 'tab' : 'control', over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+      }), [LENS_CONTROLS, ART_UNDER] as const);
+      for (const f of facts) {
+        if (f === null) continue;
+        seen.add(f.kind);
+        if (f.over !== f.under) wrong.push(`${story.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    }
+    expect(LENS_STORIES.length, 'the four Lens stories').toBe(4);
+    expect([...seen].sort(), 'tabs and other controls were judged').toEqual(['control', 'tab']);
     expect(wrong).toEqual([]);
   });
 }
