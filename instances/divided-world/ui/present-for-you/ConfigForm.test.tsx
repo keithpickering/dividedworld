@@ -221,7 +221,7 @@ describe('Present For You\'s play form', () => {
     expect(row.tagName).toBe('FIELDSET');
     expect(within(row).getAllByRole('radio')).toHaveLength(2);
     expect(tile('Whoops!').closest('label')).toHaveClass('dw-present-tile', 'kb-glass-lit');
-    expect(tile('Whoops!').closest('label')).toHaveAttribute('data-kb-chosen');
+    expect(tile('Whoops!').closest('label')).toHaveAttribute('data-kb-chosen', '');
     expect(within(screen.getByRole('group', { name: 'Paper' })).getAllByRole('radio')[0]!.closest('label')).not.toHaveClass('kb-glass-lit');
   });
 
