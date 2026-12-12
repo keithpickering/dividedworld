@@ -32,8 +32,8 @@ function fakeDeps(refuse = false): MixerDeps {
 }
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 
-const gameSlot = { key: 'thud', src: '/thud.mp3', bus: 'game' as const, caption: 'A thud' };
-const interfaceSlot = { key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime' };
+const gameSlot = { key: 'thud', src: '/thud.mp3', bus: 'game' as const, caption: 'A thud', captionKind: 'important' as const };
+const interfaceSlot = { key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime', captionKind: 'important' as const };
 const art = { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' };
 /* 'whoops' is the card the test instance's front door stages a play of. */
 const withSounds: CardUi = { key: 'whoops', Effect: ({ children }: { children?: ReactNode }) => <div>{children}</div>, describe: () => 'A test card.', art, sounds: ['thud'] } as unknown as CardUi;
