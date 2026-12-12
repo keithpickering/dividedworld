@@ -45,12 +45,16 @@
  * area less the chairs' room where that leaves at least LEAST_ZONE, else the whole area. So its box is never larger than that and never leaves
  * the area, and the marked area is at least a full dent and the room tall (steel-chair.css), so a one-line post's box grows to hold a dent.
  *
- * When. A run starts once the host's middle (`watchInView`, margin `-20% 0px -20% 0px`, as Glitter Bomb arms its burst) has been in view
- * for 300 ms, and is cleared when the post has wholly left the view, so coming back starts a new one. While a run is up a second observer,
- * without a margin, watches for that departure, and a size observer watches the box; out of view a post holds only the arming observer. A
- * play that lands while the run stands is thrown alone into the standing world, and one that ends (`useAt`) loses its chair and dent while
- * the others stay where they lie. Reduced motion has no flight, no shake and no wait (there is nothing to time): the world is built, run to
- * rest and drawn at once, without sound.
+ * When. A run starts once the post is framed and has stayed framed for 300 ms, and is cleared when the post has wholly left the view, so
+ * coming back starts a new one. Framed is the engine's (`engine/ui/cards/framed.ts`, `watchFramed`), judged on the content area the chairs
+ * land in (the post's body, or the ORIGIN box's area): 85% of the area is in the clear view, or the part in the clear view is 85% of the clear
+ * view. A tall post therefore does not wait for its floor: once it fills the screen the chairs are thrown, and the reader hears them land and
+ * scrolls down to see them, which the owner wants as a gag. A post that only creeps in from a screen edge starts nothing, and one scrolled out
+ * of frame inside the 300 ms starts the wait again. While a run is up a second observer, without a margin, watches for the departure, and a size
+ * observer watches the box; out of view a post holds only the arming watch. A play that lands while the run stands is thrown alone into the
+ * standing world, and one that ends (`useAt`) loses its chair and dent while the others stay where they lie. Reduced motion has no flight, no
+ * shake and no wait (there is nothing to time): the world is built, run to rest and drawn at once, without sound, and on any sight of the content
+ * area (plain `watchInView`, no margin), so the pile is not seen popping in while the reader looks.
  *
  * Frames. The loop runs on `requestAnimationFrame` only while a body is awake, a dent is growing or a throw is still due, runs at most 4
  * steps a frame (a slow frame or a tab coming back drops the rest of the time it owes), and sets each chair's and each piece's style straight on the DOM nodes
@@ -99,6 +103,7 @@ import { endsWords } from '../../../../engine/ui/cards/marks.ts';
 import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
+import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import {
   addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
@@ -141,11 +146,7 @@ const ROOM_VAR = '--dw-chair-room';
 const SHAKE_MARK = 'data-dw-chair-shake';
 /** The most chairs one post draws (the card's stack). */
 const MOST = 3;
-/**
- * The middle of the view the post must be in for a run to start (the top and bottom fifths do not count), and how long it stays there
- * first.
- */
-const ARM_ZONE = '-20% 0px -20% 0px';
+/** How long the post stays framed before a run starts. */
 const ARM_MS = 300;
 /** How long a dent takes to reach its full depth (wall time). */
 const GROW_MS = 90;
@@ -318,7 +319,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
   const host = useRef<HTMLDivElement>(null);
   /*
    * It says it is settling (`EffectProps.settling`) while it moves the post's layout or its words, for two reasons that may hold together: `room`, from the commit that draws it until the floor's room is
-   * made on the content area, and `run`, from the moment a throw is due (the post is in the middle of the view and the arming wait is running) until every body is asleep and nothing else is due,
+   * made on the content area, and `run`, from the moment a throw is due (the post is framed and the arming wait is running) until every body is asleep and nothing else is due,
    * growing or in flight. A post that is not in view, is covered, or has no box to throw in moves nothing and says so; every way a run ends (asleep, left the view, a curtain, the post going away) says it.
    */
   const why = useRef(new Set<'room' | 'run'>());
@@ -818,17 +819,35 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       },
     };
 
-    /* A post, live or in a moment, waits for its middle to be in view. */
-    const stopArm = watchInView(el, (showing) => {
+    /* A post, live or in a moment, waits to be framed (reduced motion: to be seen at all, as it has no wait to time). */
+    const arm = (framed: boolean): void => {
       clearTimeout(armTimer);
       armTimer = undefined;
-      /* A post that left the view before its box got a size waits for nothing: the arming observer starts it again. */
-      if (!showing && !running) { size?.disconnect(); size = null; say('run', false); }
-      if (!showing || running) return;
+      /* A post that left the frame before its box got a size waits for nothing: the arming watch starts it again. */
+      if (!framed && !running) { size?.disconnect(); size = null; say('run', false); }
+      if (!framed || running) return;
       if (reduced) startRun(); else { say('run', true); armTimer = setTimeout(startRun, ARM_MS); }
-    }, { rootMargin: ARM_ZONE });
+    };
+    const watchArm = (on: HTMLElement): (() => void) => (reduced ? watchInView(on, arm) : watchFramed(on, arm));
+    let armOn: HTMLElement = bodyOf(el) ?? el;
+    let stopArm = watchArm(armOn);
+    /* A host moved under another content area is followed here as the room effect follows it (above): a host removed and put back changes its
+       size and so wakes this observer, whose one `closest` lookup finds the area again. An area the host left is detached and never reports
+       framed, so a watch left on it would never start a run. The watch is made again on the new area, and a wait that was timing the old one is
+       dropped as a not-framed report drops it; a run that stands is left to its own leave watch, which is on the host. */
+    const follow = typeof ResizeObserver === 'function' ? new ResizeObserver(() => {
+      const next = bodyOf(el) ?? el;
+      if (next === armOn) return;
+      stopArm();
+      clearTimeout(armTimer);
+      armTimer = undefined;
+      armOn = next;
+      stopArm = watchArm(armOn);
+    }) : null;
+    follow?.observe(el);
 
     return () => {
+      follow?.disconnect();
       stopArm();
       clearTimeout(armTimer);
       /* The drawn chairs and dents go with the run that drew them: kept through a re-arm (reduced motion or the moment changing), an old
