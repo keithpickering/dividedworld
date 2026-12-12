@@ -840,6 +840,25 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
   });
 
+  test('a change and a same-value write the observer hears in one batch still place the row: one changed record is enough (#1612)', async () => {
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    let row: (() => void) | null = null;
+    document.documentElement.setAttribute('data-kb-layout', 'main');
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      column();
+      row = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      g.scrollTo.mockClear();
+      /* Two writes before the observer runs: main to phone, then the board's scale writing phone again. The batch's last record is no change; its first is. */
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' }));
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
+  });
+
   test('the root watch is disconnected with the row, does nothing where there is no MutationObserver, and reads the row\'s current props when the layout changes (#1612)', async () => {
     class Silent { observe() {} unobserve() {} disconnect() {} }
     vi.stubGlobal('ResizeObserver', Silent);
