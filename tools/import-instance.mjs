@@ -160,6 +160,7 @@ async function load(db, dir, manifest) {
   select schedule_mail();
   select schedule_conceal();
   select schedule_search_rebuild();
+  select schedule_trade_expiry();
   commit;\n`);
   if (!exited) child.stdin.end();
   const code = await done;

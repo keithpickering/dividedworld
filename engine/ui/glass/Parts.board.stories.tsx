@@ -4,7 +4,7 @@
  * lead goes under its title, and what is lit (hover, focus or press a control) and a control over art. Each is shown on the Main layout and, at 390 wide, on the Phone one;
  * narrow the canvas to watch the row break between controls and the lead drop under the title.
  *
- * What the parts gained (the glass screens plan, Task 1): a `ready` and a `salty` tone on a primary, toggles and a Choice, a solid pane over art, what was
+ * The stepper (the Trading Post look plan, Task 5) is at the foot. What the parts gained (the glass screens plan, Task 1): a `ready` and a `salty` tone on a primary, toggles and a Choice, a solid pane over art, what was
  * just earned (`.kb-glass-earned`), an icon's keyline, a scrim that blurs, and a row of a label and its control.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -16,6 +16,7 @@ import { Page } from './Page.tsx';
 import { Pane } from './Pane.tsx';
 import { PageHead } from './PageHead.tsx';
 import { Stat, Stats } from './Stat.tsx';
+import { Stepper } from './Stepper.tsx';
 import { Tabs, tabsPanelId, tabsTabId, type TabItem } from './Tabs.tsx';
 import { Tag } from './Tag.tsx';
 
@@ -97,6 +98,28 @@ function Gains() {
   );
 }
 
+/**
+ * The stepper: in a row, at a bound, and in a tile's width, where its three parts share the width so the count stands in the middle. A tray tile is drawn in a dialog, outside the
+ * Main board's scaled column, so the tile here is its least width as the window draws it (108px over the board's scale): in the column, at the scale just above the switch, 108px
+ * would be drawn about 87px wide, too narrow for three 24px targets.
+ */
+function Steppers() {
+  const [a, setA] = useState('2');
+  const [b, setB] = useState('0');
+  const [c, setC] = useState('1');
+  return (
+    <>
+      <ButtonRow>
+        <div style={{ inlineSize: 'calc(var(--kb-glass-space-3xl) + var(--kb-glass-space-xl))' }}><Stepper value={a} onChange={setA} min={0} max={3} label="Whoops!" fewer="One fewer Whoops!" more="One more Whoops!" /></div>
+        <div style={{ inlineSize: 'calc(var(--kb-glass-space-3xl) + var(--kb-glass-space-xl))' }}><Stepper value={b} onChange={setB} min={0} max={3} label="Hot Box" fewer="One fewer Hot Box" more="One more Hot Box" /></div>
+      </ButtonRow>
+      <div style={{ inlineSize: 'calc((var(--kb-glass-space-4xl) + var(--kb-glass-space-s)) / var(--kb-board-scale, 1))', padding: 'var(--kb-glass-space-xs)', border: 'var(--kb-glass-line-frame) solid var(--kb-glass-edge-lo)', boxSizing: 'border-box' }}>
+        <Stepper value={c} onChange={setC} min={0} max={1} label="Kick Me" fewer="One fewer Kick Me" more="One more Kick Me" />
+      </div>
+    </>
+  );
+}
+
 function Parts() {
   return (
     <Page surface="settings">
@@ -133,6 +156,7 @@ function Parts() {
       </ButtonRow>
       <TabsAndTags />
       <Gains />
+      <Steppers />
     </Page>
   );
 }

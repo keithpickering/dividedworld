@@ -67,6 +67,10 @@ export interface Player {
   readonly buyCard: (slot: Slot) => Promise<Answer<Bought>>;
   /** Buy a pack from its slot, the same way: the wallet and the hand are read again, and the cards it gave come back in pull order. */
   readonly buyPack: (slot: Slot) => Promise<Answer<Opened>>;
+  /** Post, take or withdraw a Trading Post offer; the hand is read again after, since a post sets cards aside and a take or a withdrawal moves them. */
+  readonly postOffer: KayfaApi['postOffer'];
+  readonly takeOffer: KayfaApi['takeOffer'];
+  readonly withdrawOffer: KayfaApi['withdrawOffer'];
   readonly loaded: boolean;
 }
 
@@ -344,6 +348,11 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
     return opened;
   }, [api, refresh]);
 
+  /* A lost answer may have moved the cards, so the rows are read again whatever came back, as a purchase's are. */
+  const postOffer = useCallback<Player['postOffer']>(async (give, want) => { const a = await api.postOffer(give, want); if (a.ok || a.uncertain) await refresh(); return a; }, [api, refresh]);
+  const takeOffer = useCallback<Player['takeOffer']>(async (offer, picks) => { const a = await api.takeOffer(offer, picks); if (a.ok || a.uncertain) await refresh(); return a; }, [api, refresh]);
+  const withdrawOffer = useCallback<Player['withdrawOffer']>(async (offer) => { const a = await api.withdrawOffer(offer); if (a.ok || a.uncertain) await refresh(); return a; }, [api, refresh]);
+
   const actingCharacters = useMemo(() => characters.filter(canAct), [characters]);
   const writingCharacters = useMemo(() => characters.filter((c) => c.debutedAt !== null), [characters]);
   const hudCharacter = actingCharacters.find((c) => c.id === chosen) ?? actingCharacters[0] ?? null;
@@ -368,8 +377,8 @@ export function PlayerProvider({ api, initial, children }: { readonly api: Kayfa
 
   const value = useMemo<Player>(() => ({
     session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen,
-    pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, loaded,
-  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, loaded]);
+    pending, estimate, cards, reactionLanded: ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded,
+  }), [session, sessionKnown, characters, actingCharacters, writingCharacters, hudCharacter, setHudCharacter, wallet, walletSeen, markWalletSeen, pending, estimate, cards, ask, refresh, charactersFailed, buyCard, buyPack, postOffer, takeOffer, withdrawOffer, loaded]);
 
   return <PlayerContext.Provider value={value}>{children}</PlayerContext.Provider>;
 }

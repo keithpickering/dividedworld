@@ -446,3 +446,53 @@ test('an apology may name a board by its slug, or leave it to the server', () =>
   assert.equal(refusal({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B', board: 'Off Topic!' }), 'board: is not a board');
   assert.equal(refusal({ action: 'apologize', move: other, character: id, title: 'Sorry', body: 'B', board: 7 }), 'board: is not a board');
 });
+
+// The Trading Post's three moves (docs/plans/2026-11-21-trading-post-plan.md, Task 6): written by the service for the caller, shape-checked in Task 1's words before any call.
+const tradeInstance: Instance = { ...instance, gear: [{ key: 'stache', name: 'Fake Stache', line: 'x', rarity: 'common' }], packs: [{ key: 'starter', contents: ['splat'] }] };
+const trades = (request: unknown) => { const d = decide(request, tradeInstance); return d.ok ? null : `${d.field}: ${d.why}`; };
+
+test('an offer is posted, taken and withdrawn by the service for the caller, who is never the request\'s', () => {
+  const give = [{ item: 'card', card: 'splat', n: 2 }, { item: 'pack', pack: other }];
+  const want = [{ exact: { item: 'gear', gear: 'stache' }, n: 1 }, { group: { item: 'card', rarity: 'rare' }, n: 3 }];
+  assert.deepEqual(decide({ action: 'postOffer', give, want, who: other }, tradeInstance), { ok: true, rpc: 'post_offer', args: { give, want }, asService: true });
+  const picks = [[{ item: 'gear', gear: 'stache', n: 1 }], [{ item: 'card', card: 'splat', n: 3 }]];
+  assert.deepEqual(decide({ action: 'takeOffer', offer: other, picks, who: other }, tradeInstance), { ok: true, rpc: 'take_offer', args: { offer: other, picks }, asService: true });
+  assert.deepEqual(decide({ action: 'withdrawOffer', offer: other, who: other }, tradeInstance), { ok: true, rpc: 'withdraw_offer', args: { offer: other }, asService: true });
+});
+
+test('a bad offer is refused before any call, in offerProblem\'s words with the instance\'s names', () => {
+  const ok = [{ exact: { item: 'gear', gear: 'stache' }, n: 1 }];
+  assert.equal(trades({ action: 'postOffer', give: [], want: ok }), 'offer: Add at least one thing to give.');
+  assert.equal(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat', n: 1 }], want: [] }), 'offer: Ask for at least one thing.');
+  assert.equal(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat', n: 0 }], want: ok }), 'offer: Each count is a whole number, 1 or more.');
+  assert.equal(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat' }], want: ok }), 'offer: Each count is a whole number, 1 or more.');
+  assert.equal(trades({ action: 'postOffer', give: [{ item: 'card', card: 'nope', n: 1 }], want: ok }), 'offer: There\'s no card called "nope".');
+  assert.equal(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat', n: 1 }, { item: 'card', card: 'splat', n: 1 }], want: ok }), 'offer: "Splat" is on two give lines; use one line.');
+  assert.equal(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat', n: 61 }], want: ok }), 'offer: You can give at most 60 copies; this has 61.');
+  assert.match(trades({ action: 'postOffer', give: 'splat', want: ok }) ?? '', /^offer: /);
+  assert.match(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat', n: 1 }], want: [{ nothing: 1 }] }) ?? '', /^offer: /);
+  assert.match(trades({ action: 'postOffer', give: [{ item: 'pack', pack: 'not-an-id' }], want: ok }) ?? '', /^offer: /);
+  assert.match(trades({ action: 'postOffer', give: [{ item: 'card', card: 'splat', n: 1 }], want: [{ group: { item: 'card', play: 'keep' }, n: 1 }] }) ?? '', /^offer: Keep cards/);
+});
+
+test('picks are refused before any call when they are not lines of copies, and an offer is named by its id', () => {
+  const pick = { item: 'card', card: 'splat', n: 1 };
+  assert.match(trades({ action: 'takeOffer', offer: 'nope', picks: [[pick]] }) ?? '', /^offer: /);
+  assert.match(trades({ action: 'takeOffer', offer: other, picks: 'splat' }) ?? '', /^picks: /);
+  assert.match(trades({ action: 'takeOffer', offer: other, picks: [pick] }) ?? '', /^picks: /);
+  assert.equal(trades({ action: 'takeOffer', offer: other, picks: [[{ ...pick, n: 0 }]] }), 'picks: Each pick is a whole number of copies, 1 or more.');
+  assert.equal(trades({ action: 'takeOffer', offer: other, picks: [[{ item: 'pack', pack: id, n: 2 }]] }), 'picks: A pack is picked as one copy.');
+  assert.match(trades({ action: 'takeOffer', offer: other, picks: [[{ item: 'pack', pack: 'x', n: 1 }]] }) ?? '', /^picks: /);
+  assert.match(trades({ action: 'takeOffer', offer: other, picks: [[{ item: 'thing', n: 1 }]] }) ?? '', /^picks: /);
+  assert.match(trades({ action: 'withdrawOffer', offer: 'nope' }) ?? '', /^offer: /);
+});
+
+test('the action and picksProblem share one shape check for a pick, so their words cannot drift', async () => {
+  const { pickShapeProblem, picksProblem } = await import('./trades.ts');
+  const bad = { item: 'card' as const, card: 'splat', n: 0 };
+  assert.equal(pickShapeProblem(bad), 'Each pick is a whole number of copies, 1 or more.');
+  assert.equal(pickShapeProblem({ item: 'pack', pack: id, n: 2 }), 'A pack is picked as one copy.');
+  assert.equal(pickShapeProblem({ item: 'card', card: 'splat', n: 1 }), null);
+  const held = { cards: [], gear: [], packs: [] };
+  assert.equal(picksProblem([{ exact: { item: 'card', card: 'splat' }, n: 1 }], [[{ item: 'card', card: 'splat', n: 0 }]], held), pickShapeProblem(bad));
+});

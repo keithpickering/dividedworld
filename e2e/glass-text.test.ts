@@ -30,7 +30,7 @@ const glass = JSON.parse(readFileSync(new URL('../instances/divided-world/ui/gla
  * committed file's.
  */
 const AUDIT: Readonly<Record<string, readonly [number, number?]>> = {
-  hud: [0.2161, 0.2492], hand: [0.1933, 0.2108], play: [0.1933, 0.2108], react: [0.0875], turn: [0.1167], effect: [0.1032], vending: [0.2297],
+  hud: [0.2161, 0.2492], hand: [0.1933, 0.2108], play: [0.1933, 0.2108], react: [0.0875], turn: [0.1167], effect: [0.1032], vending: [0.2297], trading: [0.231],
   characters: [0.196], rankings: [0.231], log: [0.231], settings: [0.231], account: [0.231], settlement: [0.2454],
 };
 const committed = (JSON.parse(readFileSync(new URL('./glass-ceilings.json', import.meta.url), 'utf8')) as CeilingsFile)['divided-world']!.surfaces;

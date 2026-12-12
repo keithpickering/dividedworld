@@ -1,4 +1,4 @@
--- The account's two cue lists (supabase/migrations/0483_effect_cues.sql; effect-cues plan, Task 1): close_cue and
+-- The account's two cue lists (supabase/migrations/0487_effect_cues.sql; effect-cues plan, Task 1): close_cue and
 -- follow_cue keep a card's key in cues_closed and cues_followed, replacing meet_card and cards_met. A key is added once
 -- to its own list, a malformed one or a 65th is refused by its words, one account never writes or reads another's, a
 -- visitor cannot call either function, meet_card is gone, and restore_tips empties both lists alone.
