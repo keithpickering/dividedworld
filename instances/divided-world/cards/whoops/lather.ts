@@ -114,6 +114,11 @@ const FAINT = 0.01;
 const SPARE = 2;
 let allBuf = new Float32Array(1), inkBuf = new Float32Array(1);
 
+/**
+ * The lather's amounts, one to a CSS px over only the box it takes: the pass's cost follows the lather, never the post.
+ * The arrays are this module's own and the next call writes over them, so a caller shades one host's amounts before
+ * asking for another's.
+ */
 export function amountsOf(cells: readonly Cell[], now: number, clip: Box): Amounts | null {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const c of cells) {
@@ -169,11 +174,15 @@ const DOME = 0.42;
 const EDGE = 0.07;
 const SHADOW = [150, 172, 200] as const;
 
-/** Two pictures' bytes, taken in turns: the picture before last may be drawn over, the last is left alone. */
+/** Two pictures' bytes, taken in turns: a picture is left alone by the next call and drawn over by the one after, so a caller puts each picture before shading a third. */
 const outBufs = [new Uint8ClampedArray(4), new Uint8ClampedArray(4)];
 let turn = 0;
 let colI = new Int32Array(1), colF = new Float32Array(1), slopeX = new Float32Array(1), slopeY = new Float32Array(1);
 
+/**
+ * The lather as one lit body of bubbles, a picture to put on a canvas. Its cost is its px (about 0.2 ms a thousand),
+ * which is why `suds.ts` holds the density at 2 and drops it to 1 on a page whose passes run slow.
+ */
 export function shadeMass(amounts: Amounts, density: number, tile: BubbleTile | null, look: MassLook): Picture | null {
   const { w: lw, h: lh, all: den, ink: tin } = amounts;
   const bx = Math.round(amounts.x * density), by = Math.round(amounts.y * density);

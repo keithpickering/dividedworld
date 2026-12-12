@@ -105,3 +105,10 @@ test('shadeMass: a full amount is opaque foam and the picture reaches FULL of la
   assert.ok(p.data[o + 3]! >= 210);
   assert.ok(p.data[o]! >= 235 && p.data[o + 1]! >= 235 && p.data[o + 2]! >= 235);
 });
+
+test('shadeMass at a density between whole numbers: the box is rounded at its corner and floored in size, and every px is read', () => {
+  const w = 30, h = 20, all = new Float32Array(w * h).fill(1.5);
+  const p = shadeMass({ x: 3, y: 5, w, h, all, ink: new Float32Array(w * h) }, 1.5, bubbleTile(1.5), { ...LOOK, lace: 0 })!;
+  assert.deepEqual([p.x, p.y, p.width, p.height], [5, 8, 45, 30]);
+  for (let i = 0; i < p.width * p.height; i++) assert.ok(p.data[i * 4 + 3]! >= 250, `px ${i} is foam`);
+});
