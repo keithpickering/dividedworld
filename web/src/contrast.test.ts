@@ -151,7 +151,9 @@ function words(selector: string, vars: Record<string, string>, ...names: string[
 }
 /**
  * The same, on the tint with the sheen's peak over it: the `::before` sheen is a radial gradient from `--kb-glass-lit-shine` (white at the shine's alpha at its
- * peak) to transparent, so the worst pixel under any word is the tint with that color composited over it (the owner's answer of 2026-12-12).
+ * peak) to transparent, so the worst pixel under any word is the tint with that color composited over it (the owner's answer of 2026-12-12). It is held on the
+ * soft tint (hover and keys) alone: the mid tint is the transient state while a press is held, exempt from the sheen's term as the hurt and the ban words are from
+ * the mid tint (the owner's answer of 2026-12-12, "0.12, exempt the press"). The words on the bare mid tint are still held above.
  */
 function wordsOnSheen(selector: string, vars: Record<string, string>, ...names: string[]): number {
   const bg = declsOf(lit, selector)['background'];
@@ -195,16 +197,14 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
       for (const sel of [LIT_NP, LIT_PRESS]) for (const n of SCREEN_WORDS) expect(words(sel, vars, n), `${n} on ${sel}`).toBeGreaterThanOrEqual(4.5);
       for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_NP, vars, n), `${n} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
     });
-    test(`${label}: every word the tint holds also reaches 4.5:1 with the sheen's peak over the tint, soft and mid (the hurt and the ban on the soft)`, () => {
-      for (const sel of [LIT_NP, LIT_PRESS]) for (const n of [...WORDS, ...SCREEN_WORDS]) expect(wordsOnSheen(sel, vars, n), `${n} on ${sel} + sheen`).toBeGreaterThanOrEqual(4.5);
-      for (const n of MID_EXEMPT) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+    test(`${label}: every word the tint holds also reaches 4.5:1 with the sheen's peak over the soft tint (the press is exempt from the sheen)`, () => {
+      for (const n of [...WORDS, ...SCREEN_WORDS, ...MID_EXEMPT]) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
     });
     for (const tone of TONES) {
-      test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} tint with the sheen's peak over it, soft and mid`, () => {
+      test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} soft tint with the sheen's peak over it`, () => {
         const soft = { ...vars, '--kb-tone-fill': vars[`--kb-glass-${tone}`]! };
-        for (const sel of [`.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)`, `.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):active`]) {
-          expect(wordsOnSheen(sel, soft, TONE_TEXT[tone]), sel).toBeGreaterThanOrEqual(4.5);
-        }
+        const sel = `.kb-glass-lit:is([data-kb-tone='ready'], [data-kb-tone='salty']):is(:focus-visible, :active)`;
+        expect(wordsOnSheen(sel, soft, TONE_TEXT[tone]), sel).toBeGreaterThanOrEqual(4.5);
       });
     }
     for (const tone of TONES) {
