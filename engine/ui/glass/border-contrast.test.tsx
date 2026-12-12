@@ -121,6 +121,24 @@ describe('resolveColor reads a two-color mix and no other shape of it', () => {
   });
 });
 
+describe('a var that names a var, and a border-color beside a border', () => {
+  test('a chain of vars resolves eight deep, and no deeper', () => {
+    const chain = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`--v${i}`, i === n - 1 ? '#ffffff' : `var(--v${i + 1})`]));
+    expect(resolveColor('var(--v0)', chain(8))).toEqual({ r: 255, g: 255, b: 255, a: 1 });
+    expect(() => resolveColor('var(--v0)', chain(9))).toThrow(/cannot resolve var\(--v8\)/u);
+  });
+
+  test('a var that names itself is not resolved', () => {
+    expect(() => resolveColor('var(--a)', { '--a': 'var(--a)' })).toThrow('cannot resolve var(--a)');
+  });
+
+  test('a border-color is read over a border, and a custom property that only ends in border-color is not it', () => {
+    expect(of('border: 1px solid #000000; border-color: #ffffff;')).toBeCloseTo(21, 5);
+    expect(of('--x-border-color: #000000; border-color: #ffffff;')).toBeCloseTo(21, 5);
+    expect(of('--x-border-color: #000000; border: 1px solid #ffffff;')).toBeCloseTo(21, 5);
+  });
+});
+
 describe('borderContrast reads a ring of three stops', () => {
   test('the lowest of the three, each over the pixel, in place of the border', () => {
     expect(of(`${RING} border-color: transparent;`)).toBeCloseTo(21, 5);

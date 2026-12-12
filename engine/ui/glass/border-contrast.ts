@@ -58,7 +58,7 @@ function ruleBody(css: string, selector: RegExp): string {
 export function resolveColor(value: string, vars: Vars): { r: number; g: number; b: number; a: number } {
   /* A var whose value names another var (the hairline's, which mixes the text color at a strength) resolves in passes, to a depth no sheet reaches. */
   let v = value.trim();
-  for (let pass = 0; pass < 8 && /var\(--/.test(v); pass++) v = v.replace(/var\((--[\w-]+)\)/g, (m, n: string) => vars[n] ?? m);
+  for (let pass = 0; pass < 8; pass++) v = v.replace(/var\((--[\w-]+)\)/g, (m, n: string) => vars[n] ?? m);
   const mix = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%\s*,\s*(\S.*?)\s*\)$/.exec(v);
   if (mix) {
     const [, x, n, y] = mix;
