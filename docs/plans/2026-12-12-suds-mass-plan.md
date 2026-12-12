@@ -299,7 +299,8 @@ picture's canvas comes from the module's one `make`), in which case its `why` sa
 What changes in `suds.ts`:
 
 - **The pool.** Lather is cells (`lather.ts`'s `Cell`), each its own, held to `MAX_LATHER` across the page with the
-  oldest dropped first. Bubbles, rings and spray are held to `MAX_PARTS` as today. Drips and beads are `water.ts`'s.
+  oldest dropped first. Bubbles, rings, spray, drips and beads are `MAX_PARTS` together, as today's pool held its
+  runs, the oldest dropped first. Drips and beads are `water.ts`'s.
   `kind: 'foam'` and `kind: 'run'` go.
 - **`wash`.** Bubbles as today. `pushCells` on the host's cells, then `layCells` (with `LATHER_S`). `layWater` (with
   `DRIPS`). The wet sheen's stroke as today. `puff` stays a short wash over ink.
@@ -334,7 +335,7 @@ export function unregister(host: object): void;
 export function wash(host: object, from: { x: number; y: number }, to: { x: number; y: number }, overInk: boolean, rnd: () => number): void;
 export function puff(host: object, at: { x: number; y: number }, rnd: () => number): void;
 
-/** The most lather cells and the most other particles (bubbles, rings, spray) the page holds. */
+/** The most lather cells and the most other particles (bubbles, rings, spray, drips and beads together) the page holds. */
 export const MAX_LATHER = 2400;
 export const MAX_PARTS = 900;
 /** The mass is drawn at the host's density, at most MASS_DENSITY; at 1 once the first MASS_SAMPLES passes average over MASS_BUDGET_MS. */
@@ -366,7 +367,8 @@ height)` with the bytes copied in where it does not. "A pass" below is one `putI
 
 - A wash of 160px over ink puts lather cells, bubbles and, over enough washes, drips and beads in the pool
   (`probe.count`).
-- Lather never passes `MAX_LATHER`; at the cap a new wash's cells replace the oldest.
+- Lather never passes `MAX_LATHER`, and bubbles, rings, spray, drips and beads together never pass `MAX_PARTS`; at the
+  cap a new wash's cells replace the oldest.
 - On the frame after a host's first wash there is one pass. Over the next ten frames, with a wash before each, there
   are five passes (four to six), and on every one of the ten the picture canvas is drawn onto the host's canvas once.
 - The picture lands where the wash was: for a host registered with `top` 1000 and a wash at `y` 1100, the picture is
