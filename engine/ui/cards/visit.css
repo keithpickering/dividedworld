@@ -37,19 +37,25 @@
 }
 
 .kb-visit-watch {
-  stroke: var(--kb-visit-ink);
+  --kb-visit-watch-ink: var(--kb-visit-ink);
 }
 
-/* The "!" stopwatch's dot, filled in the visit's ink like the hand above it. */
-.kb-visit-dot {
-  fill: var(--kb-visit-ink);
-}
+/* The "!" stopwatch's dot is filled in the same ink as the hand above it (`.kb-visit-dot`, below). */
 
 /* world: glass */
 
+/* The stopwatch and its dot are the visit's ink at rest and the lit state's ink while the mark is lit (parts.css), so they stay seen on the lit fill. */
+.kb-visit-watch {
+  stroke: var(--kb-glass-lit-ink, var(--kb-visit-watch-ink));
+}
+
+.kb-visit-dot {
+  fill: var(--kb-glass-lit-ink, var(--kb-visit-watch-ink));
+}
+
 /* What marks an ended visit over its stopwatch (the slash, the teeth), in the glass's bright text so it reads against the ink. */
 .kb-visit-over {
-  stroke: var(--kb-glass-text-hi);
+  stroke: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
   stroke-width: 2;
 }
 
@@ -60,12 +66,12 @@
 
 /* The stopped stopwatch's square, solid in the glass's bright text. */
 .kb-visit-stop {
-  fill: var(--kb-glass-text-hi);
+  fill: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
   stroke: none;
 }
 
 .kb-visit-time {
-  color: var(--kb-glass-text-hi);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
   font-variant-numeric: tabular-nums;
   letter-spacing: var(--kb-glass-control-spacing);
   white-space: nowrap;

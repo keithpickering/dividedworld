@@ -253,10 +253,10 @@ describe('an effect is given redrawn while a redrawer holds the post (EffectProp
 
 describe('a card names the sounds its effect may play', () => {
   afterEach(() => { resetSound(); });
-  const slot = (key: string): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'game', caption: key });
+  const slot = (key: string): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'game', caption: key, captionKind: 'incidental' });
   const setup = (sounds?: readonly string[]) => {
     const { fetched } = fakeSound();
-    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 });
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
     let open!: () => void;
     const gate = new Promise<void>((resolve) => { open = resolve; });
     const Effect = lazy(async () => { await gate; return { default: wrap('late') }; });

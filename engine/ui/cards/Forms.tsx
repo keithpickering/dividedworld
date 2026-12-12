@@ -99,7 +99,7 @@ export type SpinAnswer = (answer: Id, label: string, opener: HTMLElement) => voi
 function SpinAnswerButton({ answer, label, onSpin }: { readonly answer: Id; readonly label: string; readonly onSpin: SpinAnswer }) {
   return (
     <div className="kb-lens-actions">
-      <button type="button" className="kb-kit-tile kb-lens-action" aria-label={`Spin thread from ${label}`} onClick={(e) => onSpin(answer, label, e.currentTarget)}>
+      <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-label={`Spin thread from ${label}`} onClick={(e) => onSpin(answer, label, e.currentTarget)}>
         <span className="kb-kit-tile-label" aria-hidden="true">Spin thread</span>
       </button>
     </div>

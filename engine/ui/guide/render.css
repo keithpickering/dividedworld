@@ -1,0 +1,27 @@
+/*
+ * A prose icon (`{{icon:<name>}}`, render.tsx): the instance's picture, sized in em by the instance, set on the words' line. A list item
+ * that opens with one wears it where its bullet was, hanging in the list's indent with a little air before the words, and the items set a little apart.
+ */
+/* world: glass */
+
+.kb-prose-icon {
+  display: inline-flex;
+  vertical-align: -0.2em;
+  line-height: var(--kb-glass-leading-solid);
+}
+
+.kb-prose-icon-item {
+  list-style: none;
+  position: relative;
+  padding-inline-start: 0.4em;
+}
+
+.kb-prose-icon-item + .kb-prose-icon-item {
+  margin-top: 0.4em;
+}
+
+.kb-prose-icon-item > .kb-prose-icon:first-child {
+  position: absolute;
+  inset-inline-start: -1.25em;
+  top: 0.15em;
+}

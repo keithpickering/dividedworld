@@ -794,6 +794,112 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
     } finally { vi.unstubAllGlobals(); sheet(); g.restore(); }
   });
 
+  test('a column the phone layout turns into a row, with no resize heard, is placed and faded when the root says the layout changed (#1612)', async () => {
+    /* A browser that does not call the observer for the change (its box keeps its size): only the root's `data-kb-layout` tells the row. */
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    let row: (() => void) | null = null;
+    try {
+      const view = renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'none');
+      column();
+      row = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' }));
+      expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
+      /* The watch ends with the row: a later change places nothing. */
+      view.unmount();
+      g.scrollTo.mockClear();
+      document.documentElement.setAttribute('data-kb-layout', 'main');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(g.scrollTo).not.toHaveBeenCalled();
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
+  });
+
+  test('a same-value write of the root\'s layout (the board\'s scale moving) places nothing, and a changed value still does (#1612)', async () => {
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    let row: (() => void) | null = null;
+    document.documentElement.setAttribute('data-kb-layout', 'main');
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      column();
+      row = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      g.scrollTo.mockClear();
+      /* The board's scale writes the same layout on every resize frame: a row the reader scrolled by hand is not snapped back to its tab. */
+      document.documentElement.setAttribute('data-kb-layout', 'main');
+      await new Promise((r) => setTimeout(r, 0));
+      expect(g.scrollTo, 'the same value is no change').not.toHaveBeenCalled();
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' }));
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
+  });
+
+  test('a change and a same-value write the observer hears in one batch still place the row: one changed record is enough (#1612)', async () => {
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    const column = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: column; }");
+    let row: (() => void) | null = null;
+    document.documentElement.setAttribute('data-kb-layout', 'main');
+    try {
+      renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      column();
+      row = lay(":root .kb-tabs[data-kb-direction='down'] { flex-direction: row; }");
+      g.scrollTo.mockClear();
+      /* Two writes before the observer runs: main to phone, then the board's scale writing phone again. The batch's last record is no change; its first is. */
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenLastCalledWith({ left: 130, behavior: 'auto' }));
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); row?.(); g.restore(); }
+  });
+
+  test('the root watch is disconnected with the row, does nothing where there is no MutationObserver, and reads the row\'s current props when the layout changes (#1612)', async () => {
+    class Silent { observe() {} unobserve() {} disconnect() {} }
+    vi.stubGlobal('ResizeObserver', Silent);
+    const g = laidOut();
+    /* Tabs' own watch is the observer whose observe() targets the root with `data-kb-layout` in its filter; the test's own waitFor observers are not it. */
+    const watches = new Set<MutationObserver>();
+    const disconnected = new Set<MutationObserver>();
+    const realObserve = MutationObserver.prototype.observe;
+    const realDisconnect = MutationObserver.prototype.disconnect;
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe').mockImplementation(function (this: MutationObserver, target: Node, options?: MutationObserverInit) {
+      if (target === document.documentElement && options?.attributeFilter?.includes('data-kb-layout')) watches.add(this);
+      return realObserve.call(this, target, options);
+    });
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect').mockImplementation(function (this: MutationObserver) { disconnected.add(this); return realDisconnect.call(this); });
+    const sheetColumn = lay(":root .kb-tabs { flex-direction: column; }");
+    try {
+      /* Where the page has no MutationObserver the row still draws. */
+      vi.stubGlobal('MutationObserver', undefined);
+      const bare = renderInWorld(<Tabs as="nav" list label="Sections" direction="down" items={LINKS} current="past" />, { path: '/season?tab=past' });
+      expect(screen.getByRole('navigation')).toBeInTheDocument();
+      bare.unmount();
+      vi.unstubAllGlobals();
+      vi.stubGlobal('ResizeObserver', Silent);
+      /* The first render says down; the row is then told across, and the root's layout changes with no resize heard: the new direction's reading is the one used. */
+      const Host = () => { const [d, setD] = useState<'down' | 'across'>('down'); return <><button type="button" onClick={() => setD('across')}>turn</button><Tabs as="nav" list label="Sections" direction={d} items={LINKS} current="past" /></>; };
+      const view = renderInWorld(<Host />, { path: '/season?tab=past' });
+      expect(g.scrollTo).not.toHaveBeenCalled();
+      fireEvent.click(screen.getByRole('button', { name: 'turn' }));
+      g.scrollTo.mockClear();
+      g.at.left = 0;
+      document.documentElement.setAttribute('data-kb-layout', 'phone');
+      await waitFor(() => expect(g.scrollTo).toHaveBeenCalled());
+      /* The watch is set again when the row's direction turns; the one in place is the last, and it stays until the row goes. */
+      expect(watches.size, 'the row watches the root').toBeGreaterThan(0);
+      const live = [...watches].filter((w) => !disconnected.has(w));
+      expect(live.length, 'one watch is in place while the row stands').toBe(1);
+      view.unmount();
+      expect(disconnected.has(live[0]!), 'the watch ends with the row').toBe(true);
+    } finally { vi.unstubAllGlobals(); document.documentElement.removeAttribute('data-kb-layout'); sheetColumn(); observe.mockRestore(); disconnect.mockRestore(); g.restore(); }
+  });
+
   test('a row that is turned from down to across reads its fade again, with its new direction', () => {
     const g = laidOut();
     /* Both laid as columns, so only the prop says the turned row is across. */

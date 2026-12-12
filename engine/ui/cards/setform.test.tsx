@@ -151,7 +151,17 @@ describe('a Move on one\'s own post', () => {
     await open(w);
     const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
     const group = within(dialog).getByRole('group', { name: 'How to play it' });
+    /* The glass's Choice, which keeps main's role: a plain group of two radios, each drawn as a tab's face. */
+    expect(group).toHaveClass('kb-glass-choice');
+    expect(within(dialog).queryByRole('radiogroup', { name: 'How to play it' })).toBeNull();
+    expect(within(group).getByRole('radio', { name: 'Set face down' }).closest('label')!.querySelector('.kb-glass-tab')).not.toBeNull();
     expect(within(group).getByRole('radio', { name: 'Play it now' })).toBeChecked();
+    /* Play is a spend: the glass button in Salty, with no face of its own. */
+    const play = within(dialog).getByRole('button', { name: 'Play as Pipewrench' });
+    expect(play).toHaveClass('kb-glass-button');
+    expect(play).toHaveAttribute('data-kb-kind', 'primary');
+    expect(play).toHaveAttribute('data-kb-tone', 'salty');
+    expect(play).not.toHaveAttribute('data-kb-own-face');
     expect(within(group).getByRole('radio', { name: 'Set face down' })).not.toBeChecked();
     expect(within(dialog).getByRole('button', { name: 'Play as Pipewrench' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
@@ -180,12 +190,12 @@ describe('a Move on one\'s own post', () => {
     await open(w);
     const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
     expect(within(dialog).getByLabelText('Your message')).toBeInTheDocument();
-    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     expect(within(dialog).queryByLabelText('Your message')).toBeNull();
     expect(within(dialog).queryByText('To pay now')).toBeNull();
     expect(dialog.querySelector('[data-kb-sets]')).toHaveTextContent('Springs when someone quotes this post, and lands on the quoting post.');
     expect(dialog.querySelector('[data-kb-ends]')).toHaveTextContent('Ends by itself in 7 days.');
-    await user.click(within(dialog).getByRole('radio', { name: 'Magenta' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Magenta' }).closest('label')!);
     await user.click(within(dialog).getByRole('button', { name: 'Set face down as Pipewrench' }));
     await waitFor(() => expect(setCard).toHaveBeenCalledWith('blot', w.pipe, expect.any(String), { color: 'm' }));
     expect(playCard).not.toHaveBeenCalled();
@@ -199,7 +209,7 @@ describe('a Move on one\'s own post', () => {
     const playCard = vi.spyOn(w.fake, 'playCard');
     await open(w);
     const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
-    await user.click(within(dialog).getByRole('radio', { name: 'Magenta' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Magenta' }).closest('label')!);
     await user.click(within(dialog).getByRole('button', { name: 'Play as Pipewrench' }));
     await waitFor(() => expect(playCard).toHaveBeenCalled());
     expect(setCard).not.toHaveBeenCalled();
@@ -222,7 +232,7 @@ describe('a Move on one\'s own post', () => {
     const w = world();
     await open(w);
     const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
-    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     await user.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     const mark = await within(post(3)).findByRole('button', { name: 'Set Blot face down on post 3' });
     expect(within(post(2)).getByRole('button', { name: 'Play Blot on post 2' })).toBeInTheDocument();
@@ -264,7 +274,7 @@ describe('the choice is asked only where both ways can happen', () => {
     await screen.findByRole('button', { name: /^Hand, \d+ postcards?/u });
     const dialog = await armAndOpen(user, 'Blot', 'Play Blot on post 3', 3);
     expect(seen.at(-1)).toBe('can');
-    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     expect(seen.at(-1)).toBe('will');
     await user.keyboard('{Escape}');
     await user.click(await within(post(2)).findByRole('button', { name: 'Play Blot on post 2' }));
@@ -308,7 +318,7 @@ describe('a set card', () => {
     const hint = document.getElementById(button.getAttribute('aria-describedby')!)!;
     expect(hint).toHaveTextContent('Choose the card\'s settings above to set it.');
     expect(hint).toHaveAttribute('role', 'status');
-    await user.click(within(dialog).getByRole('radio', { name: 'Blot' }));
+    await user.click(within(dialog).getByRole('radio', { name: 'Blot' }).closest('label')!);
     expect(button).toBeEnabled();
     expect(button.getAttribute('aria-describedby')).toBeNull();
     await user.click(button);

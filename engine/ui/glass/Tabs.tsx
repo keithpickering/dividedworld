@@ -198,6 +198,18 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     const next: Fade = before && after ? 'both' : before ? 'start' : after ? 'end' : 'none';
     setFade((was) => (was === next ? was : next));
   }, [sideways, place]);
+  /* The layout attribute on the root is what turns a phone's column into a row (the sheets key on it). The first placement can run before the root has it, and a browser may not call the observer below for the change (the box keeps its size), so the root's attribute is watched too and the row read again when it changes (#1612). */
+  useEffect(() => {
+    if (typeof MutationObserver === 'undefined') return undefined;
+    /* The board's scale rewrites the attribute with the same value on every resize frame, and a write is a record whether it changed anything or not: the row is placed only when the value differs from what it was, so a row the reader scrolled by hand is not snapped back to its tab by a resize. */
+    const watch = new MutationObserver((records) => {
+      const now = document.documentElement.getAttribute('data-kb-layout');
+      if (!records.some((r) => r.oldValue !== now)) return;
+      place('auto'); read();
+    });
+    watch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-kb-layout'], attributeOldValue: true });
+    return () => watch.disconnect();
+  }, [place, read]);
   useEffect(() => {
     const el = row.current;
     if (!el) return undefined;

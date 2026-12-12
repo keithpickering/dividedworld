@@ -31,8 +31,9 @@ jobs:
     if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
     # The check refuses a run it estimates over 40 minutes in all, dry runs included (ESTIMATE_LIMIT_MINUTES in
-    # tools/check-mutants.mjs), after a first pass whose dry runs are capped at 12 minutes each; two of those and the 40
-    # leave 11 of the 75 for checkout and npm ci, so the limit ends a hang and never a run that was working.
+    # tools/check-mutants.mjs), after a first pass of two stages: the vitest groups' dry runs at once, then the node
+    # run's, each capped at 12 minutes, after a count pass capped at 3 (COUNT_TIMEOUT_MINUTES). The 3, two 12s and the
+    # 40 leave 8 of the 75 for checkout and npm ci, so the limit ends a hang and never a run that was working.
     # A refused run's way out: split the PR, or the owner merges it with this check red.
     timeout-minutes: 75
     steps:

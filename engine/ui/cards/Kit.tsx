@@ -45,7 +45,7 @@ const isActivation = (e: KeyboardEvent) => e.key === ' ' || e.key === 'Enter';
 type TileProps = ButtonHTMLAttributes<HTMLButtonElement> & { readonly 'data-kb-lit'?: ''; readonly 'data-kb-hold'?: '' };
 
 function Tile({ children, ...rest }: TileProps) {
-  return <button type="button" className="kb-kit-tile" {...rest}><span className="kb-kit-tile-label">{children}</span></button>;
+  return <button type="button" className="kb-kit-tile kb-glass-lit" {...rest}><span className="kb-kit-tile-label">{children}</span></button>;
 }
 
 function Hold({ control }: { readonly control: Extract<KitControl, { kind: 'hold' }> }) {
@@ -108,7 +108,7 @@ function One({ control }: { readonly control: KitControl }) {
     case 'toggle': return <Tile aria-pressed={control.on} onClick={() => control.set(!control.on)}>{control.label}</Tile>;
     /* A choice's options stand in the kit's one row with the controls beside them; its label stands over the whole row (Kit). */
     case 'choose': return <>{control.options.map((o) => <Tile key={o.value} aria-pressed={o.value === control.value} onClick={() => control.choose(o.value)}>{o.label}</Tile>)}</>;
-    case 'go': return <Link to={control.to} className="kb-kit-tile"><span className="kb-kit-tile-label">{control.label}</span></Link>;
+    case 'go': return <Link to={control.to} className="kb-kit-tile kb-glass-lit"><span className="kb-kit-tile-label">{control.label}</span></Link>;
   }
 }
 

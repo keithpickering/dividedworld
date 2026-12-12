@@ -7,7 +7,7 @@
  * Everything here a player reads out of character is plain and true ("The fiction may lie; the
  * log never does"). The System's in-character words are the rules' `Copy`.
  */
-import type { ComponentType } from 'react';
+import type { ComponentType, ReactNode } from 'react';
 import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
@@ -729,6 +729,12 @@ export interface InstanceUi {
    * Without it the engine draws its own globe and ring.
    */
   readonly throbber?: { readonly strip: string; readonly frames: number };
+  /**
+   * The pictures the instance's prose names with `{{icon:<name>}}` (engine/ui/guide/markdown.ts), each an element the instance draws,
+   * sized in `em` so it follows the words around it. The engine wraps one hidden from a screen reader, since an icon is decoration
+   * beside words that say the same thing. A name its prose uses and this lacks is an instance fault (`instanceUiProblems`).
+   */
+  readonly proseIcons?: Readonly<Record<string, ReactNode>>;
   /** The instance's onboarding words, in its developer persona's voice (docs/plans/2026-11-02-onboarding-plan.md, Task 4). */
   readonly onboarding: OnboardingUi;
   /** The instance's Strategy Guide: its prose, and Gabe's hint for each class (docs/plans/2026-11-02-onboarding-plan.md, Task 8). */

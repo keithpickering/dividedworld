@@ -8,7 +8,7 @@
  * what a reader does inside it is their own screen's, nothing is broadcast, and the log is unchanged.
  *
  * Shown over a live post (As it landed, with Reset and Back to now) it is glass laid on a board post, in plain words and never in character: a chamfered ring in the play's ink
- * (`inkOf`), or its card's alignment's color, with its glow, which is also a mask: what the moment draws is cut to it, chamfers and all (the owner, 2026-11-21); a tag at the
+ * (`inkOf`), or its card's alignment's color, with no glow, and also a mask: what the moment draws is cut to it, chamfers and all (the owner, 2026-11-21); a tag at the
  * ring's top ("As it landed · Reset · Back to now", in sentence case, the time being the Lens's); and, as a strip first in the post's foot, under the content area and out of
  * it, what no mark says (design, section 7): what became of the play, the plays on the post then, and that nothing done here is saved (the owner, 2026-11-21: it "interferes
  * with the post content area" drawn inside it). A drawn card has no line: its mark names it, its

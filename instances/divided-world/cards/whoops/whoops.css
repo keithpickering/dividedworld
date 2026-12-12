@@ -81,9 +81,9 @@
   cursor: pointer;
 }
 
-/* The chosen swatch is ringed in the ground and in white, and glows in its own ink, as the board draws it. */
+/* The chosen swatch is ringed in the ground and in white: a chosen thing is a frame, never a glow (the glass screens plan, "The conversion, once"). */
 .kb-whoops-swatch input:checked {
-  box-shadow: 0 0 0 3px var(--kb-glass-ground), 0 0 0 5px var(--kb-glass-text-hi), 0 0 18px var(--kb-ink);
+  box-shadow: 0 0 0 3px var(--kb-glass-ground), 0 0 0 5px var(--kb-glass-text-hi);
 }
 
 .kb-whoops-swatch input:focus-visible {

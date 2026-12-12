@@ -375,7 +375,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
             <div className="kb-play-fields"><p id={askId}>{leaving.ask}</p></div>
             <ButtonRow>
               {/* Stay is first, so focus starts on it: the way that loses nothing. */}
-              <GlassButton kind="primary" data-kb-own-face="" onClick={() => setLeaving(null)}>Stay</GlassButton>
+              <GlassButton kind="primary" onClick={() => setLeaving(null)}>Stay</GlassButton>
               <GlassButton onClick={() => { const then = leaving.then; setLeaving(null); then(); }}>Leave</GlassButton>
             </ButtonRow>
           </div>

@@ -1,6 +1,6 @@
 /*
  * A play's moment on its post (Moment.tsx): a chamfered glass ring in the play's ink (`--kb-moment-ink`, inline) or its card's
- * alignment's color, as the Lens's border is (lens.css), with its glow. In the thread the ring is the post body's own edge: Moment.tsx
+ * alignment's color, as the Lens's border is (lens.css), with no glow (the glass draws one bloom, on a lit control). In the thread the ring is the post body's own edge: Moment.tsx
  * places it, inline, over the whole of the content area (`[data-kb-content-area]`: a post's body, thread.css; measured by engine/ui/cards/body.ts), bar to bar, as a card's effect
  * paints it (the owner, 2026-11-06: the frame "should extend all the way to the edges accordingly, so it can show the effect
  * accurately"). Elsewhere (a post-spun ORIGIN box, or Stick Around's view, which moves the words out of the body) the ring is the
@@ -32,7 +32,7 @@
   padding: 0;
 }
 
-/* The ring: the moment's own box until placed (and wherever there is no post body), the ink cut along the chamfer and hollowed one border in (an even-odd polygon, outer edge then inner), the glow its filter's. */
+/* The ring: the moment's own box until placed (and wherever there is no post body), the ink cut along the chamfer and hollowed one border in (an even-odd polygon, outer edge then inner). */
 .kb-moment-ring {
   --kb-cut: var(--kb-glass-chamfer-1);
   --kb-border: 2px;
@@ -41,7 +41,6 @@
   z-index: 3;
   inset: 0;
   pointer-events: none;
-  filter: drop-shadow(0 0 8px color-mix(in srgb, var(--kb-moment-ink) 55%, transparent));
 }
 
 .kb-moment-ring::before {
@@ -73,8 +72,8 @@
   margin: 0 0 var(--kb-glass-space-xs);
   padding: 1px var(--kb-glass-space-xs);
   /* The glass's panel and text, whose contrast the glass's check holds, edged in the ink: a card's own ink is never a ground for words. */
-  border: 2px solid var(--kb-moment-ink);
-  background: var(--kb-glass-panel-strong);
+  border: var(--kb-glass-line-frame) solid var(--kb-moment-ink);
+  background: var(--kb-glass-pane-solid);
   color: var(--kb-glass-text);
   /*
    * In the glass's body face and in sentence case (the owner, 2026-11-21: the heading "is a bit overwhelming in its all caps"): the label
@@ -99,7 +98,7 @@
  */
 .kb-moment-tag[data-kb-hung] {
   position: absolute;
-  background: linear-gradient(var(--kb-glass-panel-strong), var(--kb-glass-panel-strong)), var(--kb-glass-ground);
+  background: linear-gradient(var(--kb-glass-pane-solid), var(--kb-glass-pane-solid)), var(--kb-glass-ground);
   box-sizing: border-box;
   min-height: calc(var(--kb-meta-tile) - 0.4rem);
   display: flex;
@@ -159,7 +158,7 @@
   max-width: min(100%, 36em);
   margin-top: var(--kb-glass-space-2xs);
   padding: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
-  background: var(--kb-glass-panel-strong);
+  background: var(--kb-glass-pane-solid);
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-label-size);

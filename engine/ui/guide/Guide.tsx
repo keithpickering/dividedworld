@@ -42,6 +42,7 @@ export function Guide() {
   const fill: Fill = {
     settings,
     path,
+    icon: (name) => ui.proseIcons?.[name],
     marker: (name: string): ReactNode => {
       switch (name as MarkerName) {
         case 'letter': return <Letter fill={fill} />;

@@ -228,7 +228,7 @@ describe('instanceUiProblems', () => {
   test('refuses a card that names a sound the instance\'s sounds do not have, naming both (CardUi.sounds)', () => {
     const withSounds = (sounds: readonly string[]) => ({
       ...ui(good), cards: [{ key: 'whoops', status: 'Ink on this post' }, { key: 'feelin-fab', status: 'Rainbowed', sounds }] as unknown as readonly CardUi[],
-      sounds: { slots: [{ key: 'x.one', src: '/x1.mp3', bus: 'game' as const, caption: 'One' }, { key: 'x.two', src: '/x2.mp3', bus: 'game' as const, caption: 'Two' }] },
+      sounds: { slots: [{ key: 'x.one', src: '/x1.mp3', bus: 'game' as const, caption: 'One', captionKind: 'incidental' as const }, { key: 'x.two', src: '/x2.mp3', bus: 'game' as const, caption: 'Two', captionKind: 'incidental' as const }] },
     });
     assert.deepEqual(instanceUiProblems(withSounds(['x.one', 'x.two']), rules), [], 'every sound it names is one the instance has');
     assert.deepEqual(instanceUiProblems(withSounds(['x.one', 'x.nope']), rules), ['the card "feelin-fab" names the sound "x.nope", which the instance\'s sounds do not have']);
@@ -273,6 +273,19 @@ describe('instanceUiProblems', () => {
     assert.deepEqual(instanceUiProblems(ui(undefined), rules), ['the instance UI has no onboarding']);
   });
 
+  test('reports an icon in the front door\'s note that the instance\'s prose icons do not have, and passes one they do', () => {
+    const noted = (proseIcons: InstanceUi['proseIcons']) => instanceUiProblems({ ...ui(good, { ...goodDoor(), note: '- {{icon:mask}} One.\n- {{icon:ghost}} Two.' }), ...(proseIcons === undefined ? {} : { proseIcons }) }, rules);
+    assert.deepEqual(noted({ mask: 'M', ghost: 'G' }), []);
+    assert.deepEqual(noted({ mask: 'M' }), ['the front door\'s note names the icon "ghost", which the instance\'s proseIcons do not have']);
+    assert.deepEqual(noted(undefined), [
+      'the front door\'s note names the icon "mask", which the instance\'s proseIcons do not have',
+      'the front door\'s note names the icon "ghost", which the instance\'s proseIcons do not have',
+    ]);
+  });
+  test('reports an icon in the Strategy Guide that the instance\'s prose icons do not have', () => {
+    const guided = { ...ui(good), guide: { markdown: '## A\n\n- {{icon:mask}} One.\n- {{icon:ghost}} Two.', hints: {} }, proseIcons: { mask: 'M' } };
+    assert.deepEqual(instanceUiProblems(guided, rules), ['the Strategy Guide names the icon "ghost", which the instance\'s proseIcons do not have']);
+  });
   test('passes a front door whose every name is the instance\'s', () => {
     assert.deepEqual(door(() => {}), []);
   });

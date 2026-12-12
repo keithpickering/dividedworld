@@ -458,6 +458,7 @@ describe('Spin thread on a form\'s answer', () => {
     await userEvent.type(within(form).getByRole('textbox'), 'rude');
     await userEvent.click(within(form).getByRole('button', { name: /^Report ·/u }));
     const spin = await within(form).findByRole('button', { name: 'Spin thread from the verdict' });
+    expect(spin).toHaveClass('kb-kit-tile', 'kb-glass-lit');
     expect(spin).toHaveTextContent('Spin thread');
     const verdict = (await w.fake.log()).reports[0]!;
     await userEvent.click(spin);

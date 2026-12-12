@@ -633,17 +633,25 @@ describe('a control at rest and lit', () => {
     }
   });
 
-  test('a control that owns its face (gold, Salty) is skipped by the lit rules and draws its own', () => {
+  test('a control that owns its face (the pack opening\'s gold) is skipped by the lit rules and draws its own', () => {
     expect(LIT).toContain('[data-kb-own-face]');
     expect(css).toMatch(/\bdata-kb-own-face\b/);
-    /* Each owner says so in its markup, and the engine's hook is the one attribute. (The Vending Machine's Buy is a Salty primary now: the tone draws it, Task 9 of the glass screens plan.) */
+    /* Each owner says so in its markup, and the engine's hook is the one attribute. (The Vending Machine's Buy and the play form's Play are Salty primaries now: the tone draws them, Tasks 9 and 7a of the glass screens plan; the Leave? dialog's Stay is a plain primary, so it is lit by the rules and is held below not to say `data-kb-own-face`.) */
     const root = path.resolve(here, '..');
-    for (const [file, cls] of [['vending/PackOpening.tsx', 'kb-opening-gold'], ['cards/PlayForm.tsx', 'type="submit"'], ['cards/play.tsx', 'Stay']] as const) {
+    for (const [file, cls] of [['vending/PackOpening.tsx', 'kb-opening-gold']] as const) {
       const src = fs.readFileSync(path.join(root, file), 'utf8');
       const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes(cls));
       expect(line, `${file} draws the ${cls} button`).toBeDefined();
       expect(line, `${file}'s ${cls} button owns its face`).toContain('data-kb-own-face');
     }
+  });
+
+  test('the Leave? dialog\'s Stay is a plain primary that the lit rules light: it does not say it owns its face', () => {
+    const src = fs.readFileSync(path.resolve(here, '..', 'cards/play.tsx'), 'utf8');
+    const line = src.split('\n').find((l) => l.includes('<GlassButton') && l.includes('>Stay<'));
+    expect(line, 'play.tsx draws the Stay button').toBeDefined();
+    expect(line).toContain('kind="primary"');
+    expect(line, 'no stylesheet draws a Stay face, so owning one leaves it with no fill, hover, focus or press').not.toContain('data-kb-own-face');
   });
 
   test('an element that says `.kb-glass-lit` is a stacking context, so its fill and bloom never go behind the pane it stands in', () => {

@@ -168,7 +168,7 @@ describe('Laugh Track\'s play form', () => {
     expect(fieldset.tagName).toBe('FIELDSET');
     expect(fieldset.querySelector('legend')).toHaveTextContent('Your audience\'s cues');
     expect(copy()).toHaveTextContent(BODY);
-    expect(copy().closest('.kb-glass-cut-panel')).not.toBeNull();
+    expect(copy().closest('.kb-glass-pane[data-kb-solid]')).not.toBeNull();
     const remove = screen.getByRole('button', { name: 'Remove cue 2' });
     expect(remove).toHaveTextContent('Remove');
     expect(remove).toHaveAttribute('data-kb-kind', 'quiet');

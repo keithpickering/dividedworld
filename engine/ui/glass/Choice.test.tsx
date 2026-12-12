@@ -38,6 +38,14 @@ describe('Choice', () => {
     expect(screen.getByRole('radiogroup', { name: 'Headed' }).tagName).toBe('FIELDSET');
   });
 
+  test('a group that is not a radiogroup keeps its role: `role="group"` draws the same fieldset as a group of radios, named by its legend', () => {
+    renderInWorld(<Choice label="How" role="group" options={OPTIONS} value="all" onChange={() => {}} />);
+    const group = screen.getByRole('group', { name: 'How' });
+    expect(group.tagName).toBe('FIELDSET');
+    expect(screen.queryByRole('radiogroup')).toBeNull();
+    expect(within(group).getAllByRole('radio')).toHaveLength(3);
+  });
+
   test('a legend heading level puts the label in the legend as a heading of that level, which still names the group', () => {
     for (const level of [2, 3, 4] as const) {
       const { unmount } = renderInWorld(<Choice label="Show" legendLevel={level} options={OPTIONS} value="all" onChange={() => {}} />);

@@ -196,6 +196,9 @@
   letter-spacing: 0;
   text-transform: none;
   color: var(--kb-glass-text-2);
+  /* A hint with no break in it (a URL, the rewind points' 80-character preview of a post's first words) wraps inside the form rather than running past it. */
+  overflow-wrap: anywhere;
+  min-width: 0;
 }
 
 /* A link tab that waits: the label gives way to the spinner at the tab's own width, as a button's does (parts.css). */

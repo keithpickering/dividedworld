@@ -7,6 +7,7 @@ import { renderInWorld } from '../../../engine/ui/test-world.tsx';
 import { instance } from '../index.ts';
 import { cardsUi } from './cards.ts';
 import { instanceUi } from './index.ts';
+import { parse, type Block } from '../../../engine/ui/guide/markdown.ts';
 
 /** The engine's frame, given the instance's own rules, cards, front door and settings. */
 function RealDoor() {
@@ -15,6 +16,13 @@ function RealDoor() {
 }
 
 describe('the Divided World front door', () => {
+  test('the note\'s one list has four lines, and each opens with a prose icon the instance draws', () => {
+    const lists = parse(instanceUi.frontDoor.note).filter((b): b is Extract<Block, { t: 'ul' | 'ol' }> => b.t === 'ul');
+    expect(lists).toHaveLength(1);
+    const items = lists[0]!.items;
+    expect(items.map((item) => item[0]?.t === 'icon' ? item[0].name : null)).toEqual(['masks', 'megaphone', 'cards', 'robot']);
+    for (const item of items) expect(instanceUi.proseIcons?.[(item[0] as { name: string }).name]).toBeTruthy();
+  });
   test('post #9 wears Below the Fold as a bar over its row, not as a bar in its words', () => {
     renderInWorld(<RealDoor />, { cards: cardsUi, instance });
     const post = document.getElementById('front-door-post-9')!;

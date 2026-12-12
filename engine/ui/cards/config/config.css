@@ -1,6 +1,6 @@
 /*
  * What a card's settings add to the play form's own look (play.css), and nothing the form already draws: the label's line, which holds a label
- * and a quiet action at its far end, and the range. The form's classes (kb-play-label, kb-play-input, kb-play-fine, kb-play-why, kb-play-choice)
+ * and a quiet action at its far end, and the range. The form's classes (kb-play-label, kb-play-input, kb-play-fine, kb-play-why)
  * are drawn by play.css; every color here is a glass token.
  */
 /* world: glass */
@@ -54,7 +54,7 @@
 }
 
 .kb-play-range:focus-visible {
-  outline: 3px solid var(--kb-glass-ready-text);
+  outline: var(--kb-glass-line-mark) solid var(--kb-glass-ready-text);
   outline-offset: 2px;
 }
 
@@ -80,7 +80,7 @@
   flex-direction: column;
   gap: var(--kb-glass-space-xs);
   padding-top: var(--kb-glass-space-s);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text-hi) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* A button beside a live total: wraps, never clips. */
@@ -89,28 +89,4 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--kb-glass-space-s);
-}
-
-/* A choice in a card's settings wraps at large text or a narrow phone instead of running past its box (the play form's own two-way choice has
-   room and keeps its single row). Each option holds a basis that is not text-sized, so two or three fit a row when they can and the rest wrap;
-   because a wrapped row would lose the segment's shared edge, every option keeps its own, overlapping its neighbor's by one pixel. */
-.kb-play-config-choice-row {
-  flex-wrap: wrap;
-  gap: var(--kb-glass-space-xs) 0;
-  padding-inline-end: 1px;
-}
-
-.kb-play-config-choice-row .kb-play-choice-opt {
-  flex: 1 1 80px;
-  min-width: min-content;
-  margin-inline-end: -1px;
-}
-
-.kb-play-config-choice-row .kb-play-choice-opt + .kb-play-choice-opt span {
-  border-inline-start-width: 1px;
-}
-
-.kb-play-config-choice-row .kb-play-choice-opt:has(input:checked) {
-  position: relative;
-  z-index: 1;
 }

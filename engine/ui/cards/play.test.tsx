@@ -141,7 +141,7 @@ describe('where the ghost mark stands', () => {
     expect(here(2)).toBeNull();
     await arm(user);
     const ghost = here(2)!;
-    expect(ghost).toHaveClass('kb-ghost-mark');
+    expect(ghost).toHaveClass('kb-ghost-mark', 'kb-glass-lit');
     expect(ghost).toHaveTextContent('+');
     expect(ghost.closest('.kb-act-meta')).not.toBeNull();
     expect(ghost.closest('.kb-act-links, .kb-act-main')).toBeNull();
@@ -221,9 +221,9 @@ describe('with a pierce up', () => {
     await user.click(await within(post(3)).findByRole('button', { name: 'Play Whoops! on post 3' }));
     const form = await screen.findByRole('dialog', { name: /Whoops!/u });
     expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
-    await user.click(within(form).getByRole('radio', { name: 'Set face down' }));
+    await user.click(within(form).getByRole('radio', { name: 'Set face down' }).closest('label')!);
     expect(within(form).queryByText(/uses up your/u)).toBeNull();
-    await user.click(within(form).getByRole('radio', { name: 'Play it now' }));
+    await user.click(within(form).getByRole('radio', { name: 'Play it now' }).closest('label')!);
     expect(within(form).getByText('This Move uses up your Cheap Shot.')).toBeInTheDocument();
   });
   test('every ghost mark on the page shares one read of the acting character\'s plays', async () => {
@@ -621,7 +621,7 @@ describe('the play form', () => {
     const w = world();
     await open(w);
     const form = await playHere(user, 2);
-    await user.click(within(form).getByRole('radio', { name: 'Cyan' }));
+    await user.click(within(form).getByRole('radio', { name: 'Cyan' }).closest('label')!);
     await user.type(within(form).getByRole('textbox', { name: 'Your message' }), 'you dropped your ink');
     await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
@@ -1611,6 +1611,18 @@ describe('the play form of a card that replies', () => {
     await user.click(within(post(3)).getByRole('button', { name: 'Play Whoops! on post 3' }));
     const asked = await screen.findByRole('dialog', { name: 'Whoops!' });
     expect(within(asked).getByRole('radio', { name: 'Set face down' })).toBeInTheDocument();
+  });
+
+  test('a card that may be set face down on one\'s own post names its ghost for the choice the form keeps: set face down once chosen, played again once it is switched back', async () => {
+    const user = userEvent.setup();
+    await setup();
+    await arm(user);
+    await user.click(within(post(3)).getByRole('button', { name: 'Play Whoops! on post 3' }));
+    const asked = await screen.findByRole('dialog', { name: 'Whoops!' });
+    await user.click(within(asked).getByRole('radio', { name: 'Set face down' }).closest('label')!);
+    await user.click(within(asked).getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Whoops!' })).toBeNull());
+    expect(within(post(3)).getByRole('button', { name: 'Set Whoops! face down on post 3' })).toBeInTheDocument();
   });
 
   test('an answer lost after the play went through: the look finds the play, the form closes, and the thread draws the reply under its post though no broadcast came', async () => {

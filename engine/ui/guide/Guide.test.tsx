@@ -14,6 +14,7 @@ import type { ScreenSettings } from '../data/api.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
 import type { ClassLook, GuideUi } from '../types.ts';
 import { Guide, GuideScreen } from './Guide.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { vi.unstubAllGlobals(); vi.restoreAllMocks(); });
@@ -181,6 +182,18 @@ describe('the contents and the sections', () => {
 });
 
 describe('the Markdown', () => {
+  test('a {{icon:<name>}} is the instance\'s prose icon, and an instance with no prose icons draws none and still draws the words', () => {
+    function Iconed() {
+      const k = useKayfa();
+      return <KayfaProvider value={{ ...k, ui: { ...k.ui, proseIcons: { mask: <svg data-testid="guide-mask" /> } } }}><Guide /></KayfaProvider>;
+    }
+    const md = '## One\n\n- {{icon:mask}} Masked.';
+    renderInWorld(<Iconed />, { path: '/guide', instance, guide: guide(md) });
+    expect(screen.getByText(/Masked\./).closest('li')).toContainElement(screen.getByTestId('guide-mask'));
+    cleanup();
+    page(md);
+    expect(screen.getByText(/Masked\./).closest('li')!.querySelector('.kb-prose-icon')).toBeNull();
+  });
   test('is drawn as elements: bold, italic, a list, a table and a link are real ones', () => {
     page('## One\n\nA **bold** and *soft* word with [a link](/vending).\n\n- first\n- second\n\n| A | B |\n| --- | --- |\n| 1 | 2 |');
     const one = sectionOf('One');

@@ -50,3 +50,25 @@ for (const path of ['/welcome', '/settings', '/settings?section=sound', '/settin
     expect(out).toEqual([]);
   });
 }
+
+/**
+ * A Choice option's hint (the rewind points' preview of a post's first words, up to 80 characters) with no break in it wraps inside the form: it is not wider than its fieldset and does not
+ * scroll the page sideways (the final review of the glass screens' Task 7a, where the preview lost its `overflow-wrap`).
+ */
+test('an 80-character unbroken hint under a Choice face wraps inside its fieldset at 390px', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/settings');
+  await settled(page);
+  const read = await page.evaluate(() => {
+    const set = document.querySelector('fieldset.kb-glass-choice')!;
+    const option = set.querySelector('.kb-glass-choice-option')!;
+    const hint = document.createElement('span');
+    hint.className = 'kb-glass-choice-hint';
+    hint.textContent = 'W'.repeat(80);
+    option.append(hint);
+    const box = set.getBoundingClientRect();
+    return { hintRight: hint.getBoundingClientRect().right, setRight: box.right, page: document.documentElement.scrollWidth - document.documentElement.clientWidth };
+  });
+  expect(read.hintRight, 'the hint ends inside its fieldset').toBeLessThanOrEqual(read.setRight + 0.5);
+  expect(read.page, 'the page does not scroll sideways').toBeLessThanOrEqual(0);
+});

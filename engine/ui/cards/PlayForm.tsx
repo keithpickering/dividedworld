@@ -31,6 +31,7 @@ import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftH
 import { useKayfa } from '../context.tsx';
 import type { Act, Id, PostPlaysRead } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { Choice } from '../glass/Choice.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
 import { Editor } from '../composer/Editor.tsx';
 import { framingArgs } from '../composer/text.ts';
@@ -452,19 +453,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       <form className="kb-play" data-kb-alignment={face.alignment} data-kb-setting={setting ? 'true' : undefined} style={{ '--kb-card-color': face.art.color } as React.CSSProperties} onSubmit={(e) => void submit(e)} noValidate>
         <div className="kb-play-fields">
           {choosing && (
-            <fieldset className="kb-play-choice">
-              <legend className="kb-play-label">How to play it</legend>
-              <div className="kb-play-choice-row">
-                <label className="kb-play-choice-opt">
-                  <input type="radio" name={`${id}-how`} className="kb-visually-hidden" checked={!down} onChange={() => pick(false)} />
-                  <span>Play it now</span>
-                </label>
-                <label className="kb-play-choice-opt">
-                  <input type="radio" name={`${id}-how`} className="kb-visually-hidden" checked={down} onChange={() => pick(true)} />
-                  <span>Set face down</span>
-                </label>
-              </div>
-            </fieldset>
+            <Choice role="group" label="How to play it" options={[{ value: 'now', label: 'Play it now' }, { value: 'down', label: 'Set face down' }]} value={down ? 'down' : 'now'} onChange={(v) => pick(v === 'down')} />
           )}
           <p className="kb-play-target">
             {beyond || !post
@@ -482,7 +471,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
           )}
           {ownBoth && !setting && <p className="kb-play-both">You play both. It costs the same; your log will say so.</p>}
           {setting && <p className="kb-play-sets" data-kb-sets>{springs}</p>}
-          {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} id={id} config={config} onChange={setConfig} />}
+          {rules.rewind !== undefined && post && !beyond && <RewindPoints post={post} plays={target.plays} config={config} onChange={setConfig} />}
           {rules.rewind === undefined && Config && post && <div><Config config={config} onChange={setConfig} post={post} id={id} castable={castable} faceDown={setting ? 'will' : choosing ? 'can' : 'no'} {...(gimmicks ? { gimmicks } : {})} {...(wrap ? { wrap } : {})} /></div>}
           {conditional && post && (
             <SetConditions id={id} open={whenOpen} onToggle={() => setWhenOpen((o) => !o)} draft={draft} onChange={(next) => { setPlaced(null); setDraft(next); }} lockedSays={lockedSays} words={watched!.text} count={countOf(when)} problems={shown} />
@@ -539,7 +528,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
         </div>
         {refusal && <RefusalLine className="kb-notice" data-kb-tone="refusal">{refusal}</RefusalLine>}
         <ButtonRow>
-          <GlassButton type="submit" kind="primary" data-kb-own-face="" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
+          <GlassButton type="submit" kind="primary" tone="salty" disabled={blocked} {...(waitsOnThread || unsettled ? { 'aria-describedby': [waitsOnThread ? `${id}-thread` : '', unsettled ? `${id}-unsettled` : ''].filter(Boolean).join(' ') } : {})}>{again ? `${verb} again anyway` : setting ? (named ? `Set face down as ${named.name}` : 'Set face down') : hud ? `${verb} as ${hud.name}` : verb}</GlassButton>
           <GlassButton onClick={onClose}>Cancel</GlassButton>
         </ButtonRow>
       </form>

@@ -182,7 +182,6 @@ export function ConfigForm({ config, onChange, post, id, faceDown }: ConfigFormP
               ) : undefined}
             />
             <ConfigChoice
-              name={`${id}-sound-${key}`}
               label={`Sound for cue ${i + 1}`}
               hideLegend
               options={SOUNDS}

@@ -356,7 +356,7 @@
  * written for those two and again, with the same body, for the hovering device.
  *
  * A control that owns its face and its lit form (gold, which is for the ready and the earned) says
- * `data-kb-own-face` and is skipped by every rule here: it draws its own lit state in its own colors (play.css, opening.css; a Salty spend is a tone, not an own face), since the
+ * `data-kb-own-face` and is skipped by every rule here: it draws its own lit state in its own colors (opening.css; a Salty spend is a tone, not an own face, and the play form's Stay is a plain primary), since the
  * neon fill is the lit state of an ordinary control and would paint over the color that says what the control is.
  *
  * A lit host (`.kb-glass-lit-host`; the glass screens plan, Task 1, the owner's answer on #1554, 2026-12-11) is a focusable thing that holds a lit plate: a roster card's

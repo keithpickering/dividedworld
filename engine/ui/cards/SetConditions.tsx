@@ -16,6 +16,8 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import { SET_PHRASE_MOST, SET_WHO_MOST, type SetConditions as Conditions } from '../../rules/cards.ts';
 import { useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
+import { Choice } from '../glass/Choice.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { GlassButton } from '../glass/Button.tsx';
 import { GlassCombobox } from '../glass/GlassCombobox.tsx';
 import { charactersSource } from '../search/suggest.ts';
@@ -214,24 +216,20 @@ export function SetConditions({ id, open, onToggle, draft, onChange, lockedSays,
             <PostWords words={words} within={root} onSpill={setSpill} onSelect={pick} />
           </div>
 
-          <fieldset className="kb-play-choice kb-play-when-field">
-            <legend className="kb-play-label">Who</legend>
-            <div className="kb-play-choice-row kb-play-who-row">
-              {([['anyone', 'Anyone'], ['only', 'Only these'], ['except', 'Anyone but these']] as const).map(([value, label]) => (
-                <label key={value} className="kb-play-choice-opt">
-                  <input type="radio" name={`${id}-who`} className="kb-visually-hidden" checked={draft.mode === value} onChange={() => set({ mode: value })} />
-                  <span className="kb-play-choice-face"><span className="kb-glass-upright">{label}</span></span>
-                </label>
-              ))}
-            </div>
+          <Choice
+            role="group" className="kb-play-when-field" label="Who" value={draft.mode} onChange={(mode) => set({ mode: mode as ConditionsDraft['mode'] })}
+            options={[{ value: 'anyone', label: 'Anyone' }, { value: 'only', label: 'Only these' }, { value: 'except', label: 'Anyone but these' }]}
+          >
             {draft.mode !== 'anyone' && (
               <div className="kb-play-who">
                 {draft.who.length > 0 && (
                   <ul className="kb-play-chips" aria-label="Chosen characters">
                     {draft.who.map((c, at) => (
-                      <li key={c.id} className="kb-play-chip kb-glass-cut-panel">
-                        <span className="kb-play-chip-name">{c.name}</span>
-                        <button type="button" className="kb-play-chip-remove" data-kb-remove={c.id} aria-label={`Remove ${c.name}`} onClick={() => remove(at)}><span aria-hidden="true">×</span></button>
+                      <li key={c.id} className="kb-play-chip">
+                        <Tag tone="outline">
+                          <span className="kb-play-chip-name">{c.name}</span>
+                          <button type="button" className="kb-play-chip-remove kb-glass-lit" data-kb-remove={c.id} aria-label={`Remove ${c.name}`} onClick={() => remove(at)}><span aria-hidden="true">×</span></button>
+                        </Tag>
                       </li>
                     ))}
                   </ul>
@@ -245,7 +243,7 @@ export function SetConditions({ id, open, onToggle, draft, onChange, lockedSays,
               </div>
             )}
             <p id={why('who')} className="kb-play-why" role="status">{problems.who ?? ''}</p>
-          </fieldset>
+          </Choice>
         </fieldset>
       )}
     </div>

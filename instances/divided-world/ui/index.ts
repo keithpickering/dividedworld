@@ -49,6 +49,7 @@ import { hintWords } from './hint-words.ts';
 import { trapStruckWords } from './trap-words.ts';
 import { onboarding } from './onboarding.ts';
 import { frontDoor } from './front-door.ts';
+import { proseIcons } from './prose-icons/icons.tsx';
 import strategyGuide from '../guide/strategy-guide.md?raw';
 import { hints } from '../guide/hints.ts';
 import { conduct } from './conduct.ts';
@@ -347,6 +348,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   throbber: { strip: throbberStrip, frames: 10 },
   onboarding,
   frontDoor,
+  /* The pictures the note and the guide name with {{icon:<name>}}; instanceUiProblems refuses a name missing here. */
+  proseIcons,
   /* The Strategy Guide's Markdown and Gabe's hint for each class (guide/); tools/check-guide.mjs holds both to the instance. */
   guide: Object.freeze({ markdown: strategyGuide, hints }),
   /* The code of conduct (conduct.ts), version 1: the words are the instance's, the page at /conduct the glass's. */
