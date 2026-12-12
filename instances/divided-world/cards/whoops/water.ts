@@ -1,4 +1,9 @@
-/** The water a wash leaves: drips that run down the post and beads that sit where the brush went. Pure; `rnd` is the only chance. */
+/**
+ * The water a wash leaves: drips that run down the post and beads that sit where the brush went
+ * (`docs/plans/2026-12-12-suds-mass-design.md`, section 4; the arithmetic is the bench's `washMass` and `stepStage`).
+ * Pure; `rnd` is the only chance. `stepWater` changes its lists in place because `suds.ts` holds them in its pool and
+ * steps them every frame: a copy a frame would be garbage at the page's cap. It does not bound them; the pool does.
+ */
 
 /** A drop of dirty water running down the post. `born` is ms; `life` seconds; `v` px a second; `acc` px a second a second. */
 export interface Drip { x: number; y: number; v: number; readonly acc: number; r: number; readonly born: number; life: number; readonly ph: number; readonly ph2: number }
@@ -59,6 +64,7 @@ export function stepWater(drips: Drip[], beads: Bead[], now: number, dt: number,
     if (pace < 0.35 && rnd() < 2.4 * dt) beads.push({ x: d.x, y: d.y - d.r, r: d.r * (0.45 + 0.3 * rnd()), born: now, life: 1.6 + rnd() * 2 });
     for (let j = beads.length - 1; j >= 0; j--) {
       const b = beads[j]!;
+      // Only a bead below the drip is in its path: a drip runs down, and the bead it just left sits above it.
       if (b.y > d.y && Math.hypot(b.x - d.x, b.y - d.y) < b.r + d.r) {
         d.r = Math.min(MOST * DROP, Math.sqrt(d.r * d.r + b.r * b.r)); d.v += 10; d.life += 0.4; beads.splice(j, 1);
       }
