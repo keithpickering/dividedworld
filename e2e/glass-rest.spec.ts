@@ -585,11 +585,11 @@ test('a toast on the phone is the smaller one: the s step of padding and gap, an
     const probe = document.createElement('div');
     probe.style.cssText = 'position:absolute;width:var(--kb-glass-space-s);height:var(--kb-glass-space-m)';
     toast.append(probe);
-    const steps = [probe.getBoundingClientRect().width, probe.getBoundingClientRect().height];
+    const steps = probe.getBoundingClientRect();
     probe.remove();
     const cs = getComputedStyle(toast);
     const ico = toast.querySelector<HTMLElement>('.kb-toast-ico')!.getBoundingClientRect();
-    return { s: steps[0], m: steps[1], padding: parseFloat(cs.paddingTop), gap: parseFloat(cs.columnGap), column: parseFloat(cs.gridTemplateColumns.split(' ')[0]!), ico: [ico.width, ico.height] };
+    return { s: steps.width, m: steps.height, padding: parseFloat(cs.paddingTop), gap: parseFloat(cs.columnGap), column: parseFloat(cs.gridTemplateColumns.split(' ')[0]!), ico: [ico.width, ico.height] };
   });
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/?fixture=boards&moment=01-board-toasts');
