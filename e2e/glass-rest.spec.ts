@@ -567,7 +567,39 @@ test('the toasts\' over-the-board judgment finds a control that stands over the 
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/?fixture=boards&moment=01-board-toasts');
   await page.locator('.kb-toasts-more').waitFor();
+  await page.evaluate(() => document.querySelector('.kb-toasts-more')!.removeAttribute('data-kb-over'));
+  const alone = (await readToastOver(page)).filter((f) => f !== null && f.under && !f.over).map((f) => f!.who);
+  expect(alone, '"+N more" alone is reported').toEqual([expect.stringMatching(/more alerts/u)]);
   await page.evaluate(() => document.querySelectorAll('.kb-toasts [data-kb-over]').forEach((e) => e.removeAttribute('data-kb-over')));
   const facts = (await readToastOver(page)).filter((f) => f !== null);
   expect(facts.filter((f) => f.under && !f.over).length, 'the toasts, their buttons and "+N more" are reported').toBeGreaterThanOrEqual(7);
+});
+
+/*
+ * On the phone a toast is the board's smaller one (toasts.css): the s step of padding and gap, a 32px icon in a 32px column. The toast became a solid Pane (Task 5), and
+ * the phone's rule must still outweigh the pane's own toast rule; at 1440 the same toast keeps the m step and the 40px column, so the reading can tell the two apart.
+ */
+test('a toast on the phone is the smaller one: the s step of padding and gap, and a 32px icon in a 32px column; at 1440 it is not', async ({ page }) => {
+  const read = () => page.evaluate(() => {
+    const toast = document.querySelector<HTMLElement>('.kb-toasts .kb-toast')!;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:var(--kb-glass-space-s);height:var(--kb-glass-space-m)';
+    toast.append(probe);
+    const steps = [probe.getBoundingClientRect().width, probe.getBoundingClientRect().height];
+    probe.remove();
+    const cs = getComputedStyle(toast);
+    const ico = toast.querySelector<HTMLElement>('.kb-toast-ico')!.getBoundingClientRect();
+    return { s: steps[0], m: steps[1], padding: parseFloat(cs.paddingTop), gap: parseFloat(cs.columnGap), column: parseFloat(cs.gridTemplateColumns.split(' ')[0]!), ico: [ico.width, ico.height] };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts .kb-toast').first().waitFor();
+  const phone = await read();
+  expect(phone.s, 'the s and m steps differ').toBeLessThan(phone.m);
+  expect([phone.padding, phone.gap, phone.column, ...phone.ico]).toEqual([phone.s, phone.s, 32, 32, 32]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts .kb-toast').first().waitFor();
+  const wide = await read();
+  expect([wide.padding, wide.gap, wide.column]).toEqual([wide.m, wide.m, 40]);
 });

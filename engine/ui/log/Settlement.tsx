@@ -74,6 +74,8 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
   const event = settlementEvent && crowdEvent ? { balanceAfter: crowdEvent.balanceAfter, change: settlementEvent.change + crowdEvent.change } : settlementEvent ?? crowdEvent;
   const cls = scoredAs(lines, instance);
   const rank = (rankChanges(data, instance).get(s.id) ?? []).find((r) => r.character === current?.id);
+  /* A rank change is a row only where the rank moved (`rankChanges`), so it rose or it fell; the earned bloom is for a rise (the owner's answer on #1644). */
+  const rose = rank !== undefined && rank.rankNow > rank.rankWas;
   const turn = (turnsTaken(data, instance).get(s.id) ?? []).find((t) => t.character === current?.id);
   const held = heldBack(settlementEvent, settings.walletCap);
   const className = (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key;
@@ -134,14 +136,13 @@ export function Summary({ data, tab, onTab }: { readonly data: LogData; readonly
         </section>
 
         <div className="kb-settled-cards">
-          {/* The new rank and its pip bloom as earned only when the rank rose (the owner's answer on #1644); a fall shows them plainly. */}
           {rank && (
-            <Pane as="section" cut="dialog" aria-label={rank.rankNow > rank.rankWas ? 'Rank up' : 'Rank down'} className="kb-settled-rank">
-              <div className="kb-settled-card-label">{rank.rankNow > rank.rankWas ? 'New rank' : 'Rank down'}</div>
+            <Pane as="section" cut="dialog" aria-label={rose ? 'Rank up' : 'Rank down'} className="kb-settled-rank">
+              <div className="kb-settled-card-label">{rose ? 'New rank' : 'Rank down'}</div>
               <div className="kb-settled-rank-was">{instance.ranks[rank.rankWas]?.name}</div>
-              <div className={rank.rankNow > rank.rankWas ? 'kb-settled-rank-now kb-glass-display kb-glass-earned' : 'kb-settled-rank-now kb-glass-display'}>{instance.ranks[rank.rankNow]?.name}</div>
+              <div className={rose ? 'kb-settled-rank-now kb-glass-display kb-glass-earned' : 'kb-settled-rank-now kb-glass-display'}>{instance.ranks[rank.rankNow]?.name}</div>
               <div className="kb-settled-pips" role="img" aria-label={`Rank: ${rank.rankNow + 1} of ${instance.ranks.length} pips`}>
-                {instance.ranks.map((_, i) => <span key={i} className={i === rank.rankNow && rank.rankNow > rank.rankWas ? 'kb-settled-pip kb-glass-earned' : 'kb-settled-pip'} data-kb-pip={i < rank.rankNow ? 'full' : i === rank.rankNow ? 'new' : 'empty'} />)}
+                {instance.ranks.map((_, i) => <span key={i} className={i === rank.rankNow && rose ? 'kb-settled-pip kb-glass-earned' : 'kb-settled-pip'} data-kb-pip={i < rank.rankNow ? 'full' : i === rank.rankNow ? 'new' : 'empty'} />)}
               </div>
               <p className="kb-settled-card-words">Season standing {plain(rank.before)} → {plain(rank.after)}. Every post of {current?.name}'s now shows the new rank.</p>
             </Pane>

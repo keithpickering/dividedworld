@@ -277,5 +277,22 @@ test.describe('the log\'s filters on a narrow phone', () => {
     expect(facts.right, 'and at its end').toBeGreaterThanOrEqual(0);
     expect(facts.page, 'the page does not scroll sideways').toBeLessThanOrEqual(facts.view);
     expect(facts.scrollY, 'and the scroll into view did not move the page').toBe(0);
+    /* The pressed filter above stood in view unscrolled; the last one does not, so pressing it shows the row moving it into view and clear of the edge's fade. */
+    const last = row.locator('.kb-glass-tab').last();
+    expect(await row.evaluate((el) => el.scrollLeft), 'the row starts unscrolled').toBe(0);
+    expect(await last.evaluate((t) => t.getBoundingClientRect().right > t.parentElement!.closest('.kb-tabs')!.getBoundingClientRect().right), 'the last filter starts out of view').toBe(true);
+    /* Pressed by the DOM's click, which scrolls nothing (Playwright's click would scroll the target into view itself and prove nothing of the row). */
+    await last.evaluate((b: HTMLElement) => b.click());
+    await expect(last).toHaveAttribute('aria-pressed', 'true');
+    await frames(page, 30);
+    const after = await row.evaluate((el) => {
+      const t = el.querySelector('[aria-pressed="true"]')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const fade = parseFloat(getComputedStyle(el).getPropertyValue('--kb-tabs-fade'));
+      const ends = el.getAttribute('data-kb-fade') ?? '';
+      return { scrolled: el.scrollLeft, left: t.left - r.left, right: r.right - t.right, fadeStart: /start|both/u.test(ends) ? fade : 0, fadeEnd: /end|both/u.test(ends) ? fade : 0 };
+    });
+    expect(after.scrolled, 'the row scrolled to the pressed filter').toBeGreaterThan(0);
+    expect(after.left, 'the pressed filter stands clear of the start fade').toBeGreaterThanOrEqual(after.fadeStart - 1);
+    expect(after.right, 'and of the end fade').toBeGreaterThanOrEqual(after.fadeEnd - 1);
   });
 });

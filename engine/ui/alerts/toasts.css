@@ -163,8 +163,9 @@
   outline-offset: 3px;
 }
 
-/* On the phone the toast is the board's smaller one: the icon, the line and the button on one row; the time beside the button. */
-:where(:root[data-kb-layout='phone']) .kb-toast {
+/* On the phone the toast is the board's smaller one: the icon, the line and the button on one row; the time beside the button.
+   It names the pane as the toast's own rule does, so it outweighs that rule (e2e/glass-rest.spec.ts reads it at 390 and 1440). */
+:where(:root[data-kb-layout='phone']) .kb-glass-pane.kb-toast {
   grid-template-columns: 32px minmax(0, 1fr) auto;
   gap: var(--kb-glass-space-s);
   padding: var(--kb-glass-space-s);
