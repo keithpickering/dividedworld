@@ -128,6 +128,40 @@ describe('createInk on a window', () => {
     expect(rect).toHaveBeenCalledTimes(1);
   });
 
+  test('a card\'s plate is its .kb-glass-lit alone, not a button or tab before it', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const card = document.createElement('div');
+    card.className = 'kb-glass-lit-host';
+    card.innerHTML = '<button class="kb-glass-button">b</button><span class="kb-glass-tab">t</span><p class="plain">x</p><div class="kb-glass-lit">plate</div>';
+    document.body.appendChild(card);
+    w.fire('pointerdown', { target: card.querySelector('.plain'), button: 0, clientX: 1, clientY: 1 });
+    expect(card.querySelector('.kb-glass-lit')!.getAttribute('data-kb-ink')).toBe('a');
+    expect(card.querySelector('.kb-glass-button')!.hasAttribute('data-kb-ink')).toBe(false);
+    expect(card.querySelector('.kb-glass-tab')!.hasAttribute('data-kb-ink')).toBe(false);
+    const bare = document.createElement('div');
+    bare.className = 'kb-glass-lit-host';
+    bare.innerHTML = '<button class="kb-glass-button">b</button><p class="plain">x</p>';
+    document.body.appendChild(bare);
+    w.fire('pointerdown', { target: bare.querySelector('.plain'), button: 0, clientX: 1, clientY: 1 });
+    expect(bare.querySelector('.kb-glass-button')!.hasAttribute('data-kb-ink')).toBe(false);
+    card.remove(); bare.remove();
+  });
+
+  test('an SVG control\'s mark ends as an HTML one\'s does', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('class', 'kb-glass-lit');
+    document.body.appendChild(svg);
+    w.fire('pointerdown', { target: svg, button: 0, clientX: 1, clientY: 1 });
+    expect(svg.getAttribute('data-kb-ink')).toBe('a');
+    w.fire('animationend', { target: svg, animationName: 'kb-ink-a' });
+    expect(svg.hasAttribute('data-kb-ink')).toBe(false);
+    expect(svg.style.getPropertyValue('--kb-ink-x')).toBe('');
+    svg.remove();
+  });
+
   test('a control that leaves the page before its animation ends is marked once and left as it is', () => {
     const w = win(document.documentElement);
     createInk(w).hold();

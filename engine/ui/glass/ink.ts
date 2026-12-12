@@ -32,6 +32,8 @@ const MARK = 'data-kb-ink';
 const X = '--kb-ink-x';
 const Y = '--kb-ink-y';
 const CARD = '.kb-glass-lit-host';
+/** A card's plate: its lit surface, never a button or tab it also holds. */
+const PLATE = '.kb-glass-lit';
 const OFF = ':disabled, [aria-disabled="true"], [aria-busy="true"]';
 const REDUCE = '(prefers-reduced-motion: reduce)';
 
@@ -47,7 +49,7 @@ function find(target: Element): Found | null {
   if (host) return { control: host as HTMLElement, placed: true };
   const control = target.closest(LIT_SELECTOR);
   if (control) return { control: control as HTMLElement, placed: true };
-  const plate = target.closest(CARD)?.querySelector(LIT_SELECTOR);
+  const plate = target.closest(CARD)?.querySelector(PLATE);
   return plate ? { control: plate as HTMLElement, placed: false } : null;
 }
 
@@ -109,10 +111,11 @@ export function createInk(win: InkWindow): Ink {
   const onAnimationEnd: EventListener = (event) => {
     const e = event as AnimationEvent;
     const t = e.target;
-    if (!(t instanceof HTMLElement) || !t.hasAttribute(MARK) || !e.animationName.startsWith('kb-ink')) return;
+    if (!(t instanceof Element) || !t.hasAttribute(MARK) || !e.animationName.startsWith('kb-ink')) return;
     t.removeAttribute(MARK);
-    t.style.removeProperty(X);
-    t.style.removeProperty(Y);
+    /* An HTML or an SVG control: both carry an inline style, as the press that marked it wrote. */
+    (t as HTMLElement).style.removeProperty(X);
+    (t as HTMLElement).style.removeProperty(Y);
   };
 
   const listeners: ReadonlyArray<readonly [string, EventListener]> = [
