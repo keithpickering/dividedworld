@@ -338,6 +338,22 @@ describe('a disabled tab and a compact row', () => {
     tabs()[0]!.focus();
     await userEvent.keyboard('{ArrowRight}{End}{Home}');
     expect(onSelect).not.toHaveBeenCalled();
+    /* No key moves focus, either. */
+    expect(tabs()[0]).toHaveFocus();
+  });
+
+  test('a disabled link tab is no link to follow: a press neither goes to it nor tells the caller', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={[{ id: 'a', label: 'Alpha', to: '/season?tab=a', disabled: true }, { id: 'b', label: 'Beta', to: '/season?tab=b' }]} current="b" onSelect={onSelect} />, { path: '/season?tab=b' });
+    await userEvent.click(screen.getAllByRole('tab')[0]!);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('?tab=b');
+  });
+
+  test('a press on a tab of a row with no listener is harmless', async () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" />);
+    await userEvent.click(screen.getAllByRole('tab')[0]!);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
   });
 
   test('`compact` is the row\'s own mark, and tabs.css narrows the tabs under it and dims a disabled one', () => {
