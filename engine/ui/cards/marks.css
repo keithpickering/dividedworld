@@ -281,6 +281,17 @@
   filter: grayscale(1);
   opacity: 0.6;
 }
+/* A spent mark under the pointer, the keys or a press is lit, and a gray icon at 60% would be 1.4:1 on the lit fill: its art is drawn as a plain dark mark in the lit ink's place, whole, so it holds 3:1 (e2e/glass-lit-ink.spec.ts). */
+.kb-mark[data-kb-spent='true']:is(:focus-visible, :active) :is(.kb-mark-icon, .kb-mark-swatch) {
+  filter: brightness(0);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .kb-mark[data-kb-spent='true']:hover :is(.kb-mark-icon, .kb-mark-swatch) {
+    filter: brightness(0);
+    opacity: 1;
+  }
+}
 /* A spent mark's Lens open: a faint fill, as the ground lifted toward the text. */
 .kb-mark.kb-meta-tile[data-kb-spent='true'][aria-expanded="true"] {
   background: color-mix(in srgb, var(--kb-glass-text) 18%, var(--kb-glass-ground));

@@ -233,10 +233,14 @@ test.describe('forced colors', () => {
       if (!(await el.isVisible())) continue;
       const box = (await el.boundingBox())!;
       await page.mouse.move(0, 0);
+      /* Canvas and CanvasText are also what a control is at rest in forced colors, so only the frame tells lit from rest: it is read at rest first. */
+      const rest = await el.evaluate((e) => `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}`);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color, frame: getComputedStyle(e).outlineColor }));
+      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color, frame: getComputedStyle(e).outlineColor, lit: `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}` }));
       if (!got.hover) continue;
       seen.push(sel);
+      expect(got.lit, `${sel} has a 3px solid frame when lit`).toBe('solid 3px');
+      expect(rest, `${sel} has no such frame at rest`).not.toBe(got.lit);
       expect(got.bg, `${sel} fills with Canvas`).toBe(sys.canvas);
       expect(got.color, `${sel} is inked CanvasText`).toBe(sys.text);
       expect(got.frame, `${sel} is framed in Highlight`).toBe(sys.highlight);
@@ -394,13 +398,18 @@ const OVER_LIT = [
   { name: 'The React picker, from a post', sel: '.kb-picker-kind.kb-glass-lit', want: 'picker' },
   { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react', sel: 'button.kb-reaction.kb-glass-lit', want: 'reaction' },
   { name: 'the landed marks', path: '/?fixture=boards&moment=01-main', sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', want: 'mark' },
+  /* Named, not sampled: the "+N" mark and a spent mark, which the first dozen of a page may not reach. */
+  { name: 'the "+N" mark', path: '/?fixture=boards&story=boards-01-marks--six-kinds', sel: '.kb-mark-more.kb-glass-lit', want: 'mark' },
+  { name: 'a spent mark', path: '/?fixture=boards&story=boards-01-marks--spent', sel: '.kb-mark[data-kb-spent="true"].kb-glass-lit', want: 'mark' },
 ] as const;
 for (const how of ['hover', 'focus'] as const) {
   test(`the picker's kinds, the reaction tiles and the landed marks read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
     test.setTimeout(150_000);
     const seen = new Set<string>();
     const low: string[] = [];
+    const named: string[] = [];
     let words = 0;
+    let spentIcons = 0;
     for (const s of OVER_LIT) {
       await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
@@ -425,6 +434,17 @@ for (const how of ['hover', 'focus'] as const) {
           const fills = stops(lit.fill);
           expect(fills.length, `${lit.kind} is lit with an opaque fill`).toBeGreaterThan(0);
           seen.add(lit.kind);
+          if (s.name === 'a spent mark' || s.name === 'the "+N" mark') {
+            if (!named.includes(s.name)) named.push(s.name);
+            /* A spent mark's icon is drawn gray and faint (marks.css), on the lit fill: it is a graphic that carries a meaning, so it is held to 3:1 by pixels. */
+            const icon = c.locator('.kb-mark-icon, .kb-mark-swatch').first();
+            if (s.name === 'a spent mark' && (await icon.count()) > 0) {
+              const r = (await icon.boundingBox())!;
+              const read = await clipContrast(page, { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) });
+              if (read.ratio < ICON_RATIO) low.push(`spent mark icon ${read.ratio.toFixed(2)}:1`);
+              spentIcons++;
+            }
+          }
           for (const w of lit.words) {
             const ink = parseColor(w.color);
             if (!ink) continue;
@@ -445,6 +465,8 @@ for (const how of ['hover', 'focus'] as const) {
     expect([...new Set(low)]).toEqual([]);
     expect(words, 'the tiles and marks hold words').toBeGreaterThan(0);
     expect([...seen].sort(), 'each kind of control was lit and read').toEqual(['mark', 'picker', 'reaction']);
+    expect(named.sort(), 'the "+N" mark and a spent mark were each lit and read').toEqual(['a spent mark', 'the "+N" mark']);
+    expect(spentIcons, 'the spent mark\'s icon was measured').toBeGreaterThan(0);
   });
 }
 
@@ -601,16 +623,24 @@ test("an ended row's compact button keeps its content clear of its inside ring, 
  * this reads pixels: each word's rectangle is photographed with the control lit by the pointer and again by the keys, the ground is the commonest pixel in it, and the word is the pixel
  * farthest from the ground in luminance; the pair is held to 4.5:1. A blank block (the word drawn in its ground's own color) is one flat color and reads 1:1.
  */
-const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; readonly sel: string; readonly host?: string }[] = [
+const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; readonly sel: string; readonly host?: string; readonly min?: number; readonly glyphs?: string }[] = [
   { name: 'a roster plate on My characters', probe: find('My characters'), sel: '.kb-roster-plate.kb-glass-lit', host: '.kb-roster-card' },
   { name: "the Lens's open tab", probe: STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!, sel: '.kb-lens [role="tab"][aria-selected="true"]' },
   { name: "the Lens's All button", probe: STORIES.find((p) => p.name === 'The Lens on Whoops!, Who unfolded, in its story')!, sel: '.kb-lens .kb-lens-all' },
+  { name: 'a picker kind', probe: OVERLAYS.find((p) => p.name === 'The React picker, from a post')!, sel: '.kb-picker-kind.kb-glass-lit', glyphs: ':scope > span', min: 2 },
+  { name: 'a reaction tile', probe: { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react' }, sel: 'button.kb-reaction.kb-glass-lit', glyphs: '.kb-reaction-emoji, .kb-reaction-count', min: 2 },
+  { name: 'a landed mark', probe: { name: 'the landed marks', path: '/?fixture=boards&moment=01-main' }, sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', glyphs: '.kb-mark-icon, .kb-mark-swatch, .kb-mark-count', min: 1.5 },
 ];
 
-const wordRects = (page: Page, sel: string) => page.evaluate((s) => {
-  const el = document.querySelector<HTMLElement>(s)!;
+const wordRects = (page: Page, sel: string, glyphs?: string) => page.evaluate(([s, g]) => {
+  const el = document.querySelector<HTMLElement>(s!)!;
   el.scrollIntoView({ block: 'center' });
   const out: { text: string; x: number; y: number; w: number; h: number }[] = [];
+  /* A control whose face is hidden from a screen reader (an emoji, a count, an icon) is read by the box of each glyph it draws. */
+  if (g) {
+    for (const part of el.querySelectorAll<HTMLElement>(g)) { const r = part.getBoundingClientRect(); if (r.width >= 4 && r.height >= 4) out.push({ text: (part.textContent ?? part.className).trim().slice(0, 24) || 'icon', x: r.x, y: r.y, w: r.width, h: r.height }); }
+    return out;
+  }
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     const text = (n.textContent ?? '').trim();
@@ -621,7 +651,7 @@ const wordRects = (page: Page, sel: string) => page.evaluate((s) => {
     for (const r of range.getClientRects()) if (r.width >= 4 && r.height >= 4) out.push({ text: text.slice(0, 24), x: r.x, y: r.y, w: r.width, h: r.height });
   }
   return out;
-}, sel);
+}, [sel, glyphs] as const);
 
 /** The contrast of the farthest pixel from the commonest one in a clip of the page. */
 const clipContrast = async (page: Page, whole: { x: number; y: number; width: number; height: number }) => {
@@ -647,6 +677,14 @@ const clipContrast = async (page: Page, whole: { x: number; y: number; width: nu
   }, png.toString('base64'));
 };
 
+/* The pixel read can fail and can pass: a flat block (a word drawn in its ground's own color) reads 1:1, and a word in CanvasText on Canvas reads far above 4.5:1. */
+test('the pixel read reports a flat block as 1:1 and a readable word above 4.5:1', async ({ page }) => {
+  await page.setContent('<body style="margin:0;background:#fff"><div id="flat" style="position:absolute;left:10px;top:10px;width:60px;height:30px;background:#fff;color:#fff;font:20px sans-serif">Blank</div><div id="word" style="position:absolute;left:10px;top:60px;width:60px;height:30px;background:#fff;color:#000;font:20px sans-serif">Word</div></body>');
+  const rect = (id: string) => page.locator(`#${id}`).boundingBox().then((b) => ({ x: b!.x, y: b!.y, width: b!.width, height: b!.height }));
+  expect((await clipContrast(page, await rect('flat'))).ratio, 'a flat block').toBeCloseTo(1, 1);
+  expect((await clipContrast(page, await rect('word'))).ratio, 'a readable word').toBeGreaterThan(4.5);
+});
+
 test.describe('forced colors, the words', () => {
   test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
   for (const how of ['the pointer', 'the keys'] as const) {
@@ -669,12 +707,12 @@ test.describe('forced colors, the words', () => {
           expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible')), 'the keys are on it').toBe(true);
         }
         await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-        const rects = await wordRects(page, c.sel);
+        const rects = await wordRects(page, c.sel, c.glyphs);
         expect(rects.length, 'the control has words').toBeGreaterThan(0);
         const bad: string[] = [];
         for (const r of rects) {
           const read = await clipContrast(page, { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.ceil(r.w), height: Math.ceil(r.h) });
-          if (read.ratio < 4.5) bad.push(`"${r.text}" ${read.ratio.toFixed(2)}:1 on ${read.ground}`);
+          if (read.ratio < (c.min ?? 4.5)) bad.push(`"${r.text}" ${read.ratio.toFixed(2)}:1 on ${read.ground}`);
         }
         expect(bad, 'each lit word is drawn against its ground').toEqual([]);
       });

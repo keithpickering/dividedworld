@@ -121,9 +121,14 @@ test('in forced colors a lit current tab keeps its bar, in the highlight on Canv
   await pointerAway(page);
   const tab = currentOf(season(page));
   await expect(tab.locator('.kb-glass-tab-bar'), 'the current tab has a bar').toHaveCount(1, { timeout: 2000 });
+  const frameOf = () => tab.evaluate((el) => `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}`);
+  const rest = await frameOf();
   const box = (await tab.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await frames(page, 2);
+  /* Canvas is the tab's color at rest too: the frame is what says lit. */
+  expect(await frameOf(), 'a lit tab has a 3px solid frame').toBe('solid 3px');
+  expect(rest, 'and has none at rest').not.toBe('solid 3px');
   const system = (name: string) => page.evaluate((n) => { const p = document.createElement('i'); p.style.backgroundColor = n; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; }, name);
   const lit = await tab.evaluate((el) => ({ fill: getComputedStyle(el).backgroundColor, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
   expect(lit.fill, 'the tab is lit: Canvas under its CanvasText words, in a Highlight frame (#1631)').toBe(await system('Canvas'));

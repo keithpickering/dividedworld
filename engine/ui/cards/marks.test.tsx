@@ -417,6 +417,8 @@ describe('a spent mark', () => {
   test('a kind whose only play timed out is spent, and a kind whose play is still up is not', async () => {
     const past = await strip([{ id: 'a', ends: 'past' }]);
     expect(past.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+    /* A spent mark is still a button that opens the Lens, so it is lit like any landed mark (#1630). */
+    expect(past.marks()[0]).toHaveClass('kb-glass-lit');
     expect(past.marks()[0]).not.toHaveAttribute('data-kb-caught');
     const up = await strip([{ id: 'a', ends: 'future' }]);
     expect(up.marks()[0]).not.toHaveAttribute('data-kb-spent');
@@ -824,14 +826,14 @@ describe('a face-down back\'s mark', () => {
 
 /* The landed marks are controls on the glass's lit state (#1630): lit by the pointer and the keys, with no hover of their own (glass/meta-tile.css, marks.css). */
 describe('a landed mark is lit', () => {
-  test('a kind\'s mark, a spent one and the "+N" mark each take the lit class', async () => {
+  test('a kind\'s mark and the "+N" mark each take the lit class', async () => {
     const w = world();
     w.play('k1'); w.play('k2'); w.play('k3'); w.play('k4'); w.play('k5'); w.play('k6');
     open(w);
     const post = await article(2);
     await waitFor(() => expect(marks(post).length).toBeGreaterThan(1));
     for (const m of marks(post)) expect(m, m.getAttribute('aria-label')!).toHaveClass('kb-glass-lit');
-    expect(within(post).getByRole('button', { name: /^\+\d/u }) ?? null).toHaveClass('kb-glass-lit');
+    expect(within(post).getByRole('button', { name: /^\+\d/u })).toHaveClass('kb-glass-lit');
   });
 
   test('a face-down back, whose own cloud is the tile\'s fill, is not lit', async () => {

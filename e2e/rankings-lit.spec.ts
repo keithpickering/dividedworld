@@ -144,8 +144,11 @@ test.describe('a lit row under forced colors always draws Canvas and CanvasText 
       await page.emulateMedia({ forcedColors: 'active' });
       await opened(page);
       await page.evaluate((k) => { if (k === 'high') document.documentElement.setAttribute('data-kb-contrast', 'high'); }, key);
+      const restRow = await row(page, 3).evaluate((tr) => `${getComputedStyle(tr, '::after').borderTopStyle} ${getComputedStyle(tr, '::after').backgroundColor}`);
       await keysOn(page, 3);
       const system = await HIGHLIGHT(page);
+      /* At rest the row draws no frame and no fill; lit it draws both. */
+      expect(restRow, 'at rest: no frame, a clear fill').toMatch(/^none rgba\(\d+, \d+, \d+, 0\)$/u);
       const got = await row(page, 3).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundColor, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color, frame: getComputedStyle(tr, '::after').borderTopColor }));
       expect(got.fill).toBe(system.fill);
       expect(got.ink).toBe(system.ink);
@@ -156,7 +159,14 @@ test.describe('a lit row under forced colors always draws Canvas and CanvasText 
       await page.emulateMedia({ forcedColors: 'active' });
       await opened(page);
       await page.evaluate((k) => { if (k === 'high') document.documentElement.setAttribute('data-kb-contrast', 'high'); }, key);
-      await keysOn(page, 3);
+      const frameOf = () => link(page, 3).evaluate((a) => getComputedStyle(a).outlineColor);
+      const restFrame = await frameOf();
+      /* The pointer, not the keys: the keys' own focus ring is a Highlight line too, so only the pointer shows the lit frame alone. */
+      await link(page, 3).hover();
+      /* Canvas and CanvasText are the link's colors at rest too: the frame, Highlight, is what says lit. */
+      const highlight = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'Highlight'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+      expect(await frameOf()).toBe(highlight);
+      expect(restFrame).not.toBe(highlight);
       /* The name is a lit control: Canvas and CanvasText in a Highlight frame (#1631, parts.css). */
       const system = await page.evaluate(() => { const p = document.createElement('div'); p.style.cssText = 'background-color: Canvas; color: CanvasText;'; document.body.append(p); const s = getComputedStyle(p); const out = { fill: s.backgroundColor, ink: s.color, frame: s.borderTopColor }; p.remove(); return out; });
       const got = await link(page, 3).evaluate((a) => ({ fill: getComputedStyle(a).backgroundColor, ink: getComputedStyle(a).color }));
