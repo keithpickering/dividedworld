@@ -79,6 +79,8 @@ export async function checkMutants(o: {
 | total `with 9 mutant(s)`; lines `engine/a.ts (7 mutant(s))`, `engine/b.ts (0 mutant(s))` | `['engine/a.ts', 'engine/b.ts']` | a `problem` that holds `7` and `9` |
 | lines `engine/a.ts (7 mutant(s))`, no total line | `['engine/a.ts']` | a `problem` |
 | total `with 4 mutant(s)`; `engine/a.ts (2 mutant(s))` twice | `['engine/a.ts']` | a `problem` that holds `engine/a.ts` |
+| total `with 2 mutant(s)`; line `engine/a.tsx (2 mutant(s))` | `['engine/a.ts']` | a `problem` that holds `engine/a.ts` (a path matches only itself) |
+| two total lines, each `with 2 mutant(s)`; line `engine/a.ts (2 mutant(s))` | `['engine/a.ts']` | a `problem` |
 
 `counts` holds exactly the keys of `files`. The sum compared with the total is over every per-file line in the log,
 including files not in `files`. A line is `Instrumented <path> (<n> mutant(s))` at the end of a log line, after any log
@@ -86,9 +88,12 @@ prefix (`11:00:00 (1) DEBUG Instrumenter `); the total is `Instrumented <N> sour
 
 `checkMutants`, with a stand-in Stryker on a scratch git repository whose diff against `base` changes the files named:
 
-- The first Stryker run is the count pass, every time there are changed lines.
+- The first Stryker run is the count pass, every time there are changed lines, and it has ended before any other
+  Stryker run starts.
 - A changed file the count pass gives 0 mutants appears in no later run's `mutate`, and a test file that imports only it
-  appears in no later run's `testFiles` or command. The log has a line that holds the file's path and `0 mutants`.
+  appears in no later run's `testFiles` or command. The log has a line that holds the file's path and `0 mutants` (the
+  rest of its wording is the build's). A test file that imports both that file and a changed file with mutants stays in
+  the run.
 - When every changed file has 0 mutants, the count pass is the only Stryker run, `ok` is true, `problems` is empty, and
   an answer in `answersText` is returned in `stale`.
 - When the count pass's log fails `mutantCounts` (a changed file with no line), `ok` is false, `problems` has one line,
@@ -154,6 +159,8 @@ export async function checkMutants(o: { /* Task 1's options */ workers?: number 
 | `vitestGroups(['b', 'a', 'a'], 1)` | `[['a', 'b']]` |
 | `vitestGroups(['a', 'b', 'c'], 0)` | `[['a', 'b', 'c']]` |
 | `vitestGroups(['web/a.test.tsx', 'web/Z.test.tsx', 'engine/x.test.tsx'], 3)` | `[['engine/x.test.tsx'], ['web/Z.test.tsx'], ['web/a.test.tsx']]` |
+| `vitestGroups(['a', 'b', 'c'], 2.7)` | `[['a', 'c'], ['b']]` |
+| `vitestGroups(['a', 'b', 'c'], -3)` | `[['a', 'b', 'c']]` |
 
 `estimateMinutes` (M is 60,000 ms):
 
@@ -170,7 +177,12 @@ export async function checkMutants(o: { /* Task 1's options */ workers?: number 
 - With `workers: 2` and a changed file with mutants that five vitest test files import, pass one starts two vitest
   `dryRunOnly` runs, whose `testFiles` are `vitestGroups` of the five (escaped) and whose `mutate` lists are equal, and
   those two runs are running at the same time (each stand-in run records its start and end; the intervals overlap).
-  The real run then starts two vitest runs with the same `testFiles` and `mutate`.
+  The real run then starts two vitest runs with the same `testFiles` and `mutate`, and those two run at the same time
+  too.
+- Group i, in `stryker (vitest <i>/<n>)` and wherever a group is named, is the i-th list `vitestGroups` returns,
+  counting from 1.
+- The returned `estimate` is `estimateMinutes` over the planned runs, the vitest groups with `phase: 'vitest'`, each
+  run's `spentMs` the wall time of its own pass-one run, and `concurrency` the `workers` option.
 - With `workers: 4` and two such test files, there are two groups, not four.
 - A mutant (`path:line:column mutator`) that one group's report gives `Survived` and another's `Killed` is not in
   `survivors`; one that every group's report gives `Survived` or `NoCoverage` is, and `ok` is false while it has no answer.
