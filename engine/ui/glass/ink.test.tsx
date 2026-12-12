@@ -118,6 +118,25 @@ describe('createInk on a window', () => {
     expect(rect).not.toHaveBeenCalled();
   });
 
+  test('the motion setting is asked only once a live control is found', () => {
+    const asked = vi.fn(() => ({ matches: false }));
+    const w = { ...win(document.documentElement), matchMedia: asked };
+    createInk(w).hold();
+    const plain = document.createElement('div');
+    w.fire('pointerdown', { target: plain, button: 0, clientX: 1, clientY: 1 });
+    w.fire('keydown', { target: plain, key: ' ', repeat: false });
+    const off = document.createElement('button');
+    off.className = 'kb-glass-button';
+    off.disabled = true;
+    w.fire('pointerdown', { target: off, button: 0, clientX: 1, clientY: 1 });
+    w.fire('keydown', { target: off, key: 'Enter', repeat: false });
+    expect(asked).not.toHaveBeenCalled();
+    const live = document.createElement('button');
+    live.className = 'kb-glass-button';
+    w.fire('pointerdown', { target: live, button: 0, clientX: 1, clientY: 1 });
+    expect(asked).toHaveBeenCalledTimes(1);
+  });
+
   test('the pointer handler reads layout once for a control', () => {
     const w = win(document.documentElement);
     createInk(w).hold();

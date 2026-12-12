@@ -6,8 +6,8 @@
  * The module writes only those three, and only on the control. The styles end the mark by their animation, and `animationend` removes it.
  *
  * The page has three listeners of this module's on the window while at least one hold is out, and none otherwise. The press handler runs
- * on every press anywhere on the page, a post included, so it looks for a control with one `closest` chain and returns where there is
- * none; layout is read only once a control is found. A press that navigates or closes may take the control off the page before its
+ * on every press anywhere on the page, a post included, so it looks for a control with a few `closest` calls and returns where there is
+ * none; the motion setting and layout are read only once a live control is found. A press that navigates or closes may take the control off the page before its
  * `animationend`, so nothing here depends on the end: a mark left on a removed node is harmless, and a node React reuses with a stale
  * mark is restarted by the next press (`a` to `b`), never replayed by this module.
  *
@@ -114,8 +114,9 @@ export function createInk(win: InkWindow): Ink {
     if (!(t instanceof Element) || !t.hasAttribute(MARK) || !e.animationName.startsWith('kb-ink')) return;
     t.removeAttribute(MARK);
     /* An HTML or an SVG control: both carry an inline style, as the press that marked it wrote. */
-    (t as HTMLElement).style.removeProperty(X);
-    (t as HTMLElement).style.removeProperty(Y);
+    const { style } = t as HTMLElement | SVGElement;
+    style.removeProperty(X);
+    style.removeProperty(Y);
   };
 
   const listeners: ReadonlyArray<readonly [string, EventListener]> = [
