@@ -485,11 +485,11 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
                   : `${r.name}, ${n}. React${as ? ` as ${as.name}` : ''}`;
             /* A tile is a control on the lit state while a press does something: not once shut (your own kind, or no reaction left), and not while its grace ring, which is the tile's ::after, is running. */
             const shut = waits === null && (yours || left === 0);
-            const lit = !shut && waits === null;
+            const lit = waits === null && !shut;
             return (
               <li key={r.key}>
                 <button
-                  type="button" className={`kb-meta-tile kb-reaction${lit ? ' kb-glass-lit' : ''}`} {...common} aria-label={name} aria-disabled={waits === null && (yours || left === 0) ? 'true' : undefined}
+                  type="button" className={`kb-meta-tile kb-reaction${lit ? ' kb-glass-lit' : ''}`} {...common} aria-label={name} aria-disabled={shut ? 'true' : undefined}
                   data-kb-stop={r.key} tabIndex={current === r.key ? 0 : -1} onClick={(e) => pressed(r.key, e.currentTarget)}
                   data-kb-landed={stamp} data-kb-pending={waits === null ? undefined : ''}
                   data-kb-sending={waits !== null && busy && waits.due <= Date.now() ? '' : undefined} style={style}

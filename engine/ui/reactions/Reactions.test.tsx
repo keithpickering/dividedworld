@@ -870,6 +870,20 @@ describe('the lit state on reactions', () => {
     expect(within(list).getByRole('button', { name: /^Tea, 1, including yours/u }).getAttribute('class')).toBe('kb-meta-tile kb-reaction');
   });
 
+  test('a free kind with the cap reached is shut and not lit, and a kind waiting at the cap is neither shut nor lit', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.tallies.merge(w.theirs, { fire: 2, tea: 1, tomato: 1 }); v.mine.add({ act: w.theirs, kind: 'tomato', character: w.pipe }); v.mine.add({ act: w.theirs, kind: 'zzz', character: w.hooligan }); });
+    /* One slot left: press it, and the cap is reached by a kind that is still waiting. */
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' }));
+    const waiting = await screen.findByRole('button', { name: /^Fire, .*Press again to undo/u });
+    expect(waiting).not.toHaveAttribute('aria-disabled');
+    expect(waiting).not.toHaveClass('kb-glass-lit');
+    const capped = screen.getByRole('button', { name: 'Tea, 1. You have left all 3 of your reactions on this post' });
+    expect(capped).toHaveAttribute('aria-disabled', 'true');
+    expect(capped.getAttribute('class')).toBe('kb-meta-tile kb-reaction');
+  });
+
   test('a tile waiting out its grace is not lit, since its ring is the tile\'s ::after, and it is lit again once sent', async () => {
     const w = world();
     const v = show(w, w.theirs, w.spritey);
