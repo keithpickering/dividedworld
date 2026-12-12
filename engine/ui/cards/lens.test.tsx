@@ -1967,6 +1967,7 @@ describe('a visit\'s tab', () => {
         expect(within(shut).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
         /* A shut answer does nothing, so it is not lit: the lit state is what the next press does. */
         expect(within(shut).getByRole('button', { name })).not.toHaveClass('kb-glass-lit');
+        expect(within(shut).getByRole('button', { name }).className).toBe('kb-kit-tile kb-visit-choice');
       }
       cleanup();
       const open = visited({ challenge: { kind: 'bribe', price: 50 } });
