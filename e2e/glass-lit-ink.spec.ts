@@ -866,7 +866,7 @@ test.describe('forced colors, lit apart from expanded, own and chosen', () => {
 
 /*
  * A label that wraps its hidden radio (#1636): the keys are on the radio inside the label, not on the label, and the glass's lit rules wrote only the label's own `:focus-visible`. A class card, a wardrobe
- * facing swatch (read as a shape in Wardrobe.test.tsx: no story draws its row) and a Present For You tile each wear `kb-glass-lit` and wrap a radio; with the keys on the radio each is drawn lit (the fill, the lit ink on every word), as a pointer on it draws it.
+ * facing swatch (read in its own story below: press Mustache in Worn now and the Facing row is drawn) and a Present For You tile each wear `kb-glass-lit` and wrap a radio; with the keys on the radio each is drawn lit (the fill, the lit ink on every word), as a pointer on it draws it.
  */
 async function openPresentForm(page: Page): Promise<void> {
   await page.addInitScript(() => {
@@ -1051,3 +1051,38 @@ test('a lit face-down back shows the lit fill over its cloud', async ({ page }) 
   /* Relative, so the exact brightness of the cloud and of the fill may move: lit is the neon fill, well above the cloud it stands over. */
   expect(lit - rest, `lit (${lit.toFixed(0)}) is the neon fill, well above the cloud (${rest.toFixed(0)} at rest)`).toBeGreaterThan(60);
 });
+
+
+/*
+ * The wardrobe's facing swatches (#1636; the second delta review of #1637): press Mustache in Worn now on the wardrobe's story and the Facing row is drawn. With the keys on a swatch's radio the swatch is lit (its fill and bloom) and
+ * shows the part's one ring, inside its edge, plainly and under forced colors; after a pointer press it shows no ring at all (the old `:focus-within` ring drew a 2px one outside on a press).
+ */
+for (const forced of [false, true] as const) {
+  test(`a wardrobe facing swatch is lit with one ring under the keys and has no ring after a pointer press${forced ? ', in forced colors' : ''}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ forcedColors: forced ? 'active' : 'none' });
+    await page.goto('/?fixture=boards&story=boards-00-wardrobe--arranging');
+    await page.getByRole('button', { name: /Mustache/u }).first().click();
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const faces = page.locator('.kb-wardrobe-face');
+    await expect(faces.first()).toBeVisible();
+    const face = faces.nth(1);
+    const ring = (l: import('@playwright/test').Locator) => l.evaluate((el) => ({ style: getComputedStyle(el).outlineStyle, width: getComputedStyle(el).outlineWidth, offset: getComputedStyle(el).outlineOffset, fill: getComputedStyle(el, '::before').content, bloom: getComputedStyle(el, '::after').content }));
+    /* A pointer press: no ring (the radio is focused, but not by the keys). */
+    await page.mouse.move(0, 0);
+    const b = (await face.boundingBox())!;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    /* The press may re-draw the row; the radio holds the focus either way, as a pointer's (not the keys'). */
+    await faces.nth(1).locator('> input').focus();
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect((await ring(faces.nth(1))).style, 'a pointer press leaves no ring').toBe('none');
+    /* The keys: lit, with the part's one inside ring. */
+    await page.keyboard.press('Shift');
+    await faces.nth(2).locator('> input').focus();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect(await faces.nth(2).locator('> input').evaluate((el) => el.matches(':focus-visible')), 'the keys are on the radio').toBe(true);
+    const keyed = await ring(faces.nth(2));
+    expect(keyed, 'lit, with one 3px ring inside its edge').toMatchObject({ style: 'solid', width: '3px', offset: '-3px', fill: '""', bloom: '""' });
+  });
+}

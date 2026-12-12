@@ -414,7 +414,7 @@ describe('a disabled tab and a compact row', () => {
     expect(onSelect).not.toHaveBeenCalled();
   });
 
-  test('a disabled nav link has no href, so it is no link and no tab stop, and says aria-disabled; its neighbors are links as before', async () => {
+  test('a disabled nav link has no href and is no tab stop, and is read as a link that is disabled (role link, aria-disabled); its neighbors are links as before', async () => {
     const onSelect = vi.fn();
     renderInWorld(<Tabs as="nav" label="Sections" items={[{ id: 'a', label: 'Alpha', to: '/season?tab=a', disabled: true }, { id: 'b', label: 'Beta', to: '/season?tab=b' }]} current="b" onSelect={onSelect} />, { path: '/season?tab=b' });
     /* No href, so no link to follow and no tab stop; it is read as a link that is disabled (role="link" with aria-disabled, the APG's pattern), not as plain text. */

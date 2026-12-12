@@ -18,7 +18,7 @@
  * a tab stop and no key is the row's, so the keys are the browser's: it is what a filter of characters is. Its items are buttons, whatever `to` they carry.
  * With `list` the buttons are a list's items (a `ul` of `li` inside the group, which keeps its name): a group whose items a reader counts and moves through as a list, as the wardrobe's Worn now is (the owner's answer on #1554, 2026-12-11). A nav takes it too, its links a list's items, as Settings' rail is (the owner's answer on #1594, 2026-12-11); a tab list does not.
  *
- * An item may be `disabled`, in every form: it says `aria-disabled="true"`, takes no lit state, and a press on it selects nothing. What it does to the tab order: in a tab list the row keeps its one tab stop, on the current tab (even if that is the disabled one, which aria-disabled allows), else on the first tab that is not disabled, else on the first, and the arrow keys, Home and End step over a disabled tab; a toggle that is disabled is no tab stop; a nav link that is disabled has no `href`, so it is no link and no tab stop. `compact` narrows the row's tabs so that two fit a narrow panel.
+ * An item may be `disabled`, in every form: it says `aria-disabled="true"`, takes no lit state, and a press on it selects nothing. What it does to the tab order: in a tab list the row keeps its one tab stop, on the current tab (even if that is the disabled one, which aria-disabled allows), else on the first tab that is not disabled, else on the first, and the arrow keys, Home and End step over a disabled tab; a toggle that is disabled is no tab stop; a nav link that is disabled has no `href` (and says `role="link"` with `aria-disabled`, so it is read as a link that is disabled), and is no tab stop. `compact` narrows the row's tabs so that two fit a narrow panel.
  *
  * A tab is the `control` pane's face, skewed, its label upright (tabs.css); the current one takes the neon text color and a bar, never a
  * fill. The bar is an element of its own in the tab (`kb-glass-tab-bar`, in the tab's own ink), not a shadow: a shadow is dropped by forced
@@ -119,7 +119,6 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
       {current ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}
     </>
   );
-  /* A disabled nav link is no link: no `href`, so no navigation, no tab stop, and a press does nothing. */
   /* Read as a link that is disabled (the APG's pattern); in a tab list it stays a tab and keeps the row's roving stop, in a nav it is no tab stop. */
   if (to !== undefined && item.disabled) return <a {...marks} {...(tab ? {} : { role: 'link' as const, tabIndex: -1 })}>{face}</a>;
   if (to !== undefined) {
