@@ -350,6 +350,16 @@ try {
   fs.writeFileSync(path.join(both.dir, 'engine/mutants/age.test.ts'), fs.readFileSync(path.join(here, 'tools/fixtures/mutants/weak.test.ts'), 'utf8'));
   git(both.dir, 'add', '.');
   git(both.dir, 'commit', '-q', '-m', 'node too');
+  /* G: two vitest test files (the strong one sorts first, the weak one second) over the one module, so two groups; and stand-ins that answer both groups' first pass with a plan. */
+  const vtwo = vitestRepoWith('vtwo', 'weak.vitest.test.tsx');
+  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/strong.vitest.test.tsx'), path.join(vtwo.dir, 'web/age.strong.test.tsx'));
+  git(vtwo.dir, 'add', '.');
+  git(vtwo.dir, 'commit', '-q', '-m', 'second test');
+  const groupPlan = "console.log('Instrumented 1 source file(s) with 100 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 600 seconds (net 300000 ms, overhead 300000 ms).');\nfs.writeFileSync(process.env.STRYKER_PLAN_FILE, JSON.stringify({ tests: [{ id: 't', timeSpentMs: 1 }], perTest: { t: Array.from({ length: 100 }, (_, i) => String(i)) }, static: [] }));\n";
+  const fakeGroups = path.join(scratch, 'fake-groups.mjs');
+  fs.writeFileSync(fakeGroups, "import fs from 'node:fs';\n" + COUNT_PASS + groupPlan);
+  const fakeGroupTimeout = path.join(scratch, 'fake-group-timeout.mjs');
+  fs.writeFileSync(fakeGroupTimeout, "import fs from 'node:fs';\n" + COUNT_PASS + "if (process.argv[3].includes('vitest-2.dry')) { console.log('ERROR Initial test run timed out!'); process.exit(1); }\n" + groupPlan);
   /* N2: a test that never ends, with a dry run timeout of 0.25 minutes: the cap also bounds the real count pass that runs first, so it leaves that pass room on a busy runner. */
   const slow = repoWith('slow', 'weak.test.ts');
   fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
@@ -374,6 +384,9 @@ try {
   const quiet = [];
   const over = [];
   const garbledLog = [];
+  const groupLog = [];
+  const oneGroupLog = [];
+  const timeoutLog = [];
   const rp = {
     red: checkMutants({ base: weak.base, root: weak.dir, log: (l) => lines.push(l) }),
     green: checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99:1 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) }),
@@ -395,6 +408,10 @@ try {
     globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: noPlan, log: () => {} }),
     vgreen: checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} }),
     bandRed: checkMutants({ base: band.base, root: band.dir, log: () => {} }),
+    twoGroups: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, log: (l) => groupLog.push(l) }),
+    oneGroup: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 1, log: (l) => oneGroupLog.push(l) }),
+    groupEstimate: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeGroups, limitMinutes: 1000, log: () => {} }),
+    groupTimeout: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeGroupTimeout, log: (l) => timeoutLog.push(l) }),
     oneAnswer: null, bothAnswers: null,
     oddRed: checkMutants({ base: odd.base, root: odd.dir, log: () => {} }),
     bailRun: checkMutants({ base: bail.base, root: bail.dir, log: () => {} }),
@@ -403,7 +420,7 @@ try {
   };
   const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
   const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
-  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, countHang: await rp.countHang, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP };
+  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, countHang: await rp.countHang, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP, twoGroups: await rp.twoGroups, oneGroup: await rp.oneGroup, groupEstimate: await rp.groupEstimate, groupTimeout: await rp.groupTimeout };
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -483,6 +500,14 @@ try {
   const aliveCount = (() => { try { process.kill(hungCount, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${hungCount}/stat`, 'utf8')); } catch { return false; } })();
   check('poison: a count pass past the dry run cap is killed and is one PROBLEM that says it timed out and names the cap; no other run starts', !done0.countHang.ok && done0.countHang.problems.length === 1 && /count pass timed out.*0\.01 minutes/.test(done0.countHang.problems[0]) && fs.readFileSync(countHangRuns, 'utf8') === 'debug\n' && hungCount > 0 && !aliveCount, JSON.stringify(done0.countHang) + ` pid ${hungCount} alive ${aliveCount}`);
   check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.25 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
+  /* The vitest run in groups: the real Stryker, two test files (strong, weak), one group for each file, or both in one. */
+  const groupLines = (log) => log.filter((l) => /^  stryker \(vitest \d+\/\d+\)/.test(l));
+  check('groups: workers 2 over two vitest test files runs two groups, and workers 1 runs one', groupLines(groupLog).length === 2 && /vitest 1\/2/.test(groupLines(groupLog)[0] + groupLines(groupLog)[1]) && /vitest 2\/2/.test(groupLines(groupLog).join()) && groupLines(oneGroupLog).length === 1 && /vitest 1\/1/.test(groupLines(oneGroupLog)[0]), groupLog.join('\n') + '\n--\n' + oneGroupLog.join('\n'));
+  check('groups: the survivors of two groups are the survivors of one run (the weak file\'s group leaves a survivor the strong file\'s group kills, so there is none), and none is a problem', JSON.stringify(done0.twoGroups.survivors) === JSON.stringify(done0.oneGroup.survivors) && done0.twoGroups.survivors.length === 0 && done0.twoGroups.ok && done0.oneGroup.ok && done0.twoGroups.problems.length === 0, JSON.stringify(done0.twoGroups) + JSON.stringify(done0.oneGroup));
+  check('poison: a group\'s dry run past its timeout is a PROBLEM that names the group (vitest 2/2) and says it timed out, and no real run starts', !done0.groupTimeout.ok && done0.groupTimeout.problems.length === 1 && /vitest 2\/2/.test(done0.groupTimeout.problems[0]) && /timed out/.test(done0.groupTimeout.problems[0]) && !timeoutLog.some((l) => /^  stryker \(/.test(l)), JSON.stringify(done0.groupTimeout) + timeoutLog.join('\n'));
+  const groupWant = 10 + (2 * 100 * (1 + MUTANT_OVERHEAD_MS)) / 2 / MIN;
+  check('poison: two groups with 10-minute dry runs are one phase (10 minutes of dry run, not 20) and their mutants sum over the workers', Math.abs(done0.groupEstimate.estimate - groupWant) < 0.5, JSON.stringify({ estimate: done0.groupEstimate.estimate, groupWant }));
+
   const overRun = done0.overRun;
   const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
   check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));
