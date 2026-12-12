@@ -46,11 +46,14 @@ The glass's checks are told the face is the board's: `BOARD` in `e2e/glass-text.
 `e2e/glass-rest.spec.ts` gain `.kb-glass-menu-back[data-kb-face="board"] > .kb-button`, each with its reason.
 
 `gather` in `e2e/glass-text-page.ts` passes over a line under any visible element that sticks and does not hold it (a
-dialog's title row, the Lens's top fade), as main's gatherer already passes over a line under the sticky menu bar and the
+dialog's title row, the Lens's top fade), in the box the line scrolls in (a board's sticky toolbar behind a dialog covers
+nothing in it), as main's gatherer already passes over a line under the sticky menu bar and the
 HUD, and `measure` in `e2e/glass-text.spec.ts` steps the window by the band between the sticky bar and the HUD (an
 overlay's height less its dialog's title row), less `OVERLAP`. Its poison, beside the menu bar's: a line fixed under a
 white row that sticks, as a dialog's title row does, is named as cut off, not read over the row; red without the check
-("its brightest pixel, luminance 1.0000").
+("its brightest pixel, luminance 1.0000"). A second poison holds the scroller: a line in a box that scrolls of its own,
+over a page's sticky row, is read, not named as cut off; red when the scroller is not compared, as Stick Around's title
+was on the phone in CI.
 
 Acceptance: by eye: Back in each of the six themes, light and dark where a theme has both, on the Main board's layout
 and the phone, at rest, under the pointer and focused, is the board's button for that theme, at the board's size, and
