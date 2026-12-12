@@ -28,40 +28,41 @@ export interface Ink {
   hold(): () => void;
 }
 
-const MARK = 'data-kb-ink';
-const X = '--kb-ink-x';
-const Y = '--kb-ink-y';
-const CARD = '.kb-glass-lit-host';
-/** A card's plate: its lit surface, never a button or tab it also holds. */
-const PLATE = '.kb-glass-lit';
-const OFF = ':disabled, [aria-disabled="true"], [aria-busy="true"]';
-const REDUCE = '(prefers-reduced-motion: reduce)';
-
 /** The control a press lands on, and whether the press has a place of its own (a card's plate has none). */
 interface Found {
   readonly control: HTMLElement;
   readonly placed: boolean;
 }
 
-/** Rules 1 to 3 of the plan, from an element: a host, else a control, else the plate of a card. */
-function find(target: Element): Found | null {
-  const host = target.closest(LIT_HOST);
-  if (host) return { control: host as HTMLElement, placed: true };
-  const control = target.closest(LIT_SELECTOR);
-  if (control) return { control: control as HTMLElement, placed: true };
-  const plate = target.closest(CARD)?.querySelector(PLATE);
-  return plate ? { control: plate as HTMLElement, placed: false } : null;
-}
-
-/** The control a key press lands on: an input's own face is its next sibling, else a lit label around it; any other target as a press. */
-function findForKey(target: Element, isInput: boolean): Found | null {
-  if (!isInput) return find(target);
-  const next = target.nextElementSibling;
-  const control = next?.matches(LIT_SELECTOR) ? next : target.closest(LIT_SELECTOR);
-  return control ? { control: control as HTMLElement, placed: false } : null;
-}
-
 export function createInk(win: InkWindow): Ink {
+  /* The names and selectors the ink alone reads. */
+  const MARK = 'data-kb-ink';
+  const X = '--kb-ink-x';
+  const Y = '--kb-ink-y';
+  const CARD = '.kb-glass-lit-host';
+  /** A card's plate: its lit surface, never a button or tab it also holds. */
+  const PLATE = '.kb-glass-lit';
+  const OFF = ':disabled, [aria-disabled="true"], [aria-busy="true"]';
+  const REDUCE = '(prefers-reduced-motion: reduce)';
+
+  /** Rules 1 to 3 of the plan, from an element: a host, else a control, else the plate of a card. */
+  function find(target: Element): Found | null {
+    const host = target.closest(LIT_HOST);
+    if (host) return { control: host as HTMLElement, placed: true };
+    const control = target.closest(LIT_SELECTOR);
+    if (control) return { control: control as HTMLElement, placed: true };
+    const plate = target.closest(CARD)?.querySelector(PLATE);
+    return plate ? { control: plate as HTMLElement, placed: false } : null;
+  }
+
+  /** The control a key press lands on: an input's own face is its next sibling, else a lit label around it; any other target as a press. */
+  function findForKey(target: Element, isInput: boolean): Found | null {
+    if (!isInput) return find(target);
+    const next = target.nextElementSibling;
+    const control = next?.matches(LIT_SELECTOR) ? next : target.closest(LIT_SELECTOR);
+    return control ? { control: control as HTMLElement, placed: false } : null;
+  }
+
   const root = win.document.documentElement;
   let holds = 0;
 
