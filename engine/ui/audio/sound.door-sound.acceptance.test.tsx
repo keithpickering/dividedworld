@@ -26,10 +26,10 @@ function fakeDeps(resumes: ('resolve' | 'reject')[] = []): MixerDeps {
 }
 const settle = () => new Promise<void>((r) => setTimeout(r, 0));
 const gesture = () => document.dispatchEvent(new Event('pointerdown'));
-const gameSlot = { key: 'g', src: '/g.mp3', bus: 'game' as const, caption: 'A game sound' };
-const interfaceSlot = { key: 'i', src: '/i.mp3', bus: 'interface' as const, caption: 'An interface sound' };
+const gameSlot = { key: 'g', src: '/g.mp3', bus: 'game' as const, caption: 'A game sound', captionKind: 'important' as const };
+const interfaceSlot = { key: 'i', src: '/i.mp3', bus: 'interface' as const, caption: 'An interface sound', captionKind: 'important' as const };
 const heard = async (page: SoundPage, slot: typeof gameSlot | typeof interfaceSlot) => (await page.mixer.play(slot)) !== null;
-const pref = (extra: Partial<SoundPreference> = {}): SoundPreference => ({ gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, ...extra });
+const pref = (extra: Partial<SoundPreference> = {}): SoundPreference => ({ gameSound: 'off', gameVolume: 80, interfaceSound: 'off', interfaceVolume: 80, captions: 'important', ...extra });
 
 /** A page armed and unlocked by one gesture, the way a visitor's first press does it. */
 async function unlocked(page: SoundPage) {

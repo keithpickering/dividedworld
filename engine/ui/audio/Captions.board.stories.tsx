@@ -51,11 +51,11 @@ function Story({ words, held }: { readonly words: CaptionWords; readonly held?: 
   );
 }
 
-const SHORT: CaptionWords = { text: 'Crowd laughs', ink: 'var(--kb-glass-salty)' };
-const LONG: CaptionWords = { text: 'Studio audience laughs, then groans, then a single slow clap from the back of the room that nobody asked for', ink: 'var(--kb-glass-sweet)' };
-const BUILD: CaptionWords = { text: 'Crowd murmuring, building', ink: 'var(--kb-glass-ready)' };
+const SHORT: CaptionWords = { text: 'Crowd laughs', ink: 'var(--kb-glass-salty)', kind: 'important' };
+const LONG: CaptionWords = { text: 'Studio audience laughs, then groans, then a single slow clap from the back of the room that nobody asked for', ink: 'var(--kb-glass-sweet)', kind: 'important' };
+const BUILD: CaptionWords = { text: 'Crowd murmuring, building', ink: 'var(--kb-glass-ready)', kind: 'important' };
 
-const LONG_ISH: CaptionWords = { text: 'A chair clatters to the floor', ink: 'var(--kb-glass-sweet)' };
+const LONG_ISH: CaptionWords = { text: 'A chair clatters to the floor', ink: 'var(--kb-glass-sweet)', kind: 'important' };
 
 const meta: Meta<typeof Story> = {
   title: 'Boards/Captions',

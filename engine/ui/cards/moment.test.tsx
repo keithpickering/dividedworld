@@ -256,7 +256,7 @@ describe('a moment draws still', () => {
 
   test('MomentEffect warms the card\'s sounds', () => {
     const { fetched } = fakeSound();
-    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100 });
+    setSoundPreference({ gameSound: 'on', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
     cards[0] = ui('smear', { sounds: ['x.one'] });
     try {
       const api = buildWorld({}, instance);
