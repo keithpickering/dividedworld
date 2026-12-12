@@ -82,14 +82,14 @@ const open = async (o: Parameters<typeof world>[0] = {}) => { const w = world(o)
 const go = (name: string) => userEvent.click(tab(name));
 
 describe('who opens while a play is live', () => {
-  test('[holds] a card tab first shown with a play of its kind up now has Who unfolded with no press, rows and all', async () => {
+  test('a card tab first shown with a play of its kind up now has Who unfolded with no press, rows and all', async () => {
     heights = FITS;
     await open({ mixed: ['k1'] });
     expect(who()).toHaveAttribute('aria-expanded', 'true');
     expect(playRows().length).toBe(2);
   });
 
-  test('a card tab first shown whose plays have all ended has Who folded, with no play row drawn', async () => {
+  test('[holds] a card tab first shown whose plays have all ended has Who folded, with no play row drawn', async () => {
     heights = FITS;
     await open({ ended: ['k1'] });
     expect(who()).toHaveAttribute('aria-expanded', 'false');
@@ -107,7 +107,7 @@ describe('who opens while a play is live', () => {
     expect(playRows()).toHaveLength(0);
   });
 
-  test('[holds] the default is set once: a live play arriving does not unfold a folded tab, and a redraw does not fold an unfolded one', async () => {
+  test('the default is set once: a live play arriving does not unfold a folded tab, and a redraw does not fold an unfolded one', async () => {
     const w = await open({ ended: ['k2'] });
     expect(who()).toHaveAttribute('aria-expanded', 'true');
     heights = SCROLLS;
@@ -146,7 +146,7 @@ describe('who opens while a play is live', () => {
     expect(who()).toHaveAttribute('aria-expanded', 'false');
   });
 
-  test('[holds] a new Lens sets the defaults again: closed with Esc on a tab the reader folded, the same mark opens Who unfolded while its play is up now', async () => {
+  test('a new Lens sets the defaults again: closed with Esc on a tab the reader folded, the same mark opens Who unfolded while its play is up now', async () => {
     await open();
     expect(who()).toHaveAttribute('aria-expanded', 'true');
     await userEvent.click(who());
