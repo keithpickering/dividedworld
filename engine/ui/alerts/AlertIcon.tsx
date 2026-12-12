@@ -1,6 +1,6 @@
 /**
  * The icon of an alert's kind, in the kind's ink (set by the caller's `color`): the shapes Alerts' rows and the toasts both draw. Followed threads,
- * quotes and mentions in the neon, cards, traps and rulings in the salty, settlements, gifts and hints in the ready, news and the code of conduct in the pale (alerts.css, toasts.css).
+ * quotes and mentions in the neon, cards, traps and rulings in the salty, settlements, gifts, trades and hints in the ready, news and the code of conduct in the pale (alerts.css, toasts.css).
  */
 import type { ReactNode } from 'react';
 import type { AlertKind } from '../../rules/alerts.ts';
@@ -23,6 +23,12 @@ export const SHAPES: Readonly<Record<AlertKind, ReactNode>> = {
   beltLost: <><rect x="4" y="11" width="24" height="10" rx="2" fill="none" strokeWidth="2.2" /><path d="M13 12v8h6v-8z" fill="none" strokeWidth="2" strokeLinejoin="round" /><path d="M5 27L27 5" strokeWidth="2.2" strokeLinecap="round" /></>,
   /* A wrapped box with a ribbon: a gift reached the character. */
   gift: <><rect x="5" y="13" width="22" height="14" fill="none" strokeWidth="2.2" /><path d="M4 9h24v4H4zM16 9v18" fill="none" strokeWidth="2.2" /><path d="M16 9c-2-5-8-4-6 0M16 9c2-5 8-4 6 0" fill="none" strokeWidth="2" strokeLinecap="round" /></>,
+  /* Two arrows passing each other: an offer of the player's was taken. */
+  tradeTaken: <path d="M5 11h19M19 6l5 5-5 5M27 21H8M13 16l-5 5 5 5" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />,
+  /* The same arrows with a clock's face under them: an offer ran out its time. */
+  tradeExpired: <><path d="M5 9h15M16 4l5 5-5 5" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><circle cx="16" cy="22" r="6" fill="none" strokeWidth="2.2" /><path d="M16 19v3l2.5 1.5" fill="none" strokeWidth="2" strokeLinecap="round" /></>,
+  /* The arrows struck through: an admin closed the offer. */
+  tradeClosed: <><path d="M5 11h19M19 6l5 5-5 5M27 21H8M13 16l-5 5 5 5" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /><path d="M5 27L27 5" strokeWidth="2.2" strokeLinecap="round" /></>,
   /* A page with a check: real moderation of a post, out of the fiction. */
   conduct: <><path d="M8 4h12l4 4v20H8z" fill="none" strokeWidth="2.2" strokeLinejoin="round" /><path d="M12 17l3 3 6-7" fill="none" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></>,
   hint: <path d="M16 4c1 5 7 7 7 14a7 7 0 0 1-14 0c0-4 2-6 3-8 1 3 2 4 4 4-1-4-1-7 0-10z" fill="none" strokeWidth="2.2" strokeLinejoin="round" />,

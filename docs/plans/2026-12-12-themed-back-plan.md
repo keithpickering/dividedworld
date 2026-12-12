@@ -45,11 +45,12 @@ not drawn.
 The glass's checks are told the face is the board's: `BOARD` in `e2e/glass-text.ts` and `OBJECTS` in
 `e2e/glass-rest.spec.ts` gain `.kb-glass-menu-back[data-kb-face="board"] > .kb-button`, each with its reason.
 
-`gather` in `e2e/glass-text-page.ts` passes over a line under any visible element that sticks and does not hold it (the
-menu bar, a dialog's title row, the Lens's top fade), as it passes over a line under the HUD, and `measure` in
-`e2e/glass-text.spec.ts` steps the window by the band between the sticky bar and the HUD (an overlay's height less its
-dialog's title row), less `OVERLAP`. Its poison, beside the HUD's: a line fixed under the menu bar, the bar drawn white, is
-named as cut off, not read over the bar; red on the old gatherer.
+`gather` in `e2e/glass-text-page.ts` passes over a line under any visible element that sticks and does not hold it (a
+dialog's title row, the Lens's top fade), as main's gatherer already passes over a line under the sticky menu bar and the
+HUD, and `measure` in `e2e/glass-text.spec.ts` steps the window by the band between the sticky bar and the HUD (an
+overlay's height less its dialog's title row), less `OVERLAP`. Its poison, beside the menu bar's: a line fixed under a
+white row that sticks, as a dialog's title row does, is named as cut off, not read over the row; red without the check
+("its brightest pixel, luminance 1.0000").
 
 Acceptance: by eye: Back in each of the six themes, light and dark where a theme has both, on the Main board's layout
 and the phone, at rest, under the pointer and focused, is the board's button for that theme, at the board's size, and

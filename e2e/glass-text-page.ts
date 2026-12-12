@@ -351,13 +351,16 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
   const overlays = [...document.querySelectorAll('.kb-glass-overlay')];
   const overlay = panelEl ?? overlays.at(-1) ?? null;
   const view: Box = { x: 0, y: 0, width: innerWidth, height: innerHeight };
+  const menuEl = document.querySelector('nav.kb-glass-menu');
+  /* The bar covers the window's head only while it sticks there: a bar that is not sticky scrolls away with the page and covers nothing. */
+  const menuFoot = menuEl && getComputedStyle(menuEl).position === 'sticky' ? Math.max(0, menuEl.getBoundingClientRect().bottom) : 0;
   const hudEl = document.querySelector('[aria-label="Game HUD"]');
   /* An open modal hand: the HUD's inert parts are the page behind it, dimmed (frame.css), and are passed over. */
   const handModal = !!hudEl && (hudEl.hasAttribute('data-kb-hand-open') || document.querySelector('.kb-hand-drawer[aria-modal="true"]:not([hidden])') !== null);
   const hud = hudEl && getComputedStyle(hudEl).position === 'fixed' ? Object.assign(hudEl.getBoundingClientRect(), { contains: (n: Node) => hudEl.contains(n) }) : null;
   /*
-   * What sticks (the menu bar at the window's top, a dialog's title row at its scroll's top, the Lens's top fade: shell.css, lens.css) stays put
-   * while what is behind it scrolls under it, on its own ground: a line that lies under one is hidden by it there, and is read in a window where it is clear.
+   * What else sticks (a dialog's title row at its scroll's top, the Lens's top fade: shell.css, lens.css) stays put while what is behind it scrolls under it, on its own
+   * ground: a line that lies under one is hidden by it there, and is read in a window where it is clear. The menu bar is read as the window's head, below.
    */
   const covers = [...document.querySelectorAll<HTMLElement>('body *')].filter((c) => { const cs = getComputedStyle(c); return cs.position === 'sticky' && cs.visibility === 'visible' && parseFloat(cs.opacity) > 0; }).map((c) => ({ el: c, box: toBox(c.getBoundingClientRect()) }));
   /* Each region's rect in its smoke, found once for the page as it stands (Calm.tsx gives the rect a pointer back to its region). */
@@ -387,6 +390,11 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
     range.selectNodeContents(n);
     const lines = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
     if (lines.length === 0) continue;
+    /*
+     * A node none of whose lines is drawn (each clipped to under 2px either way, as a visually hidden label is) is not read, so its
+     * face is not asked for: a face only text the player never sees would use need not be loaded. The ink band below narrows a drawn line further.
+     */
+    if (lines.every((line) => { const b = visiblePart(toBox(line), el); return !b || b.width < 2 || b.height < 2; })) continue;
     const fill = parseColor(s.getPropertyValue('-webkit-text-fill-color')) ?? parseColor(s.color);
     if (!fill) throw new Error(`The color of ${nameOf(n.data, el)} cannot be read: ${s.color}`);
     const color: Rgba = [fill[0], fill[1], fill[2], fill[3] * opacity];
@@ -419,8 +427,11 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
       })();
       const cutByDialog = (box.height < full.height - 0.5 && el.closest('.kb-glass-dialog') !== null) || box.y + box.height > bandTop + 0.5;
       /* The HUD is docked over the window's foot: a line of the page lying behind it is read in a later window, where it is clear. An open overlay stands above the HUD, so its lines are not behind it. */
-      const seen = hud && hud.top > 0 && hud.top < view.height && !hud.contains(el) && !overlay?.contains(el) ? { ...view, height: hud.top } : view;
-      /* A line under something that sticks, and not in it, is hidden by it: never read against the cover's own ground and controls. */
+      const seenFoot = hud && hud.top > 0 && hud.top < view.height && !hud.contains(el) && !overlay?.contains(el) ? hud.top : view.height;
+      /* The sticky menu bar lies over the window's head (Page.tsx's bar, with its strip on a group's pages): a line of the page behind it is read in a later window, where it is clear. */
+      const seenHead = menuFoot > 0 && !menuEl!.contains(el) && !overlay?.contains(el) ? menuFoot : 0;
+      const seen = { ...view, y: seenHead, height: seenFoot - seenHead };
+      /* Anything else that sticks over a line and does not hold it (a dialog's title row, the Lens's top fade) hides it too: never read against the cover's own ground and controls. */
       const covered = covers.some((c) => !c.el.contains(el) && (intersect(box, c.box)?.height ?? 0) > 0.5 && (intersect(box, c.box)?.width ?? 0) > 0.5);
       const inView = !cutByDialog && !covered && intersect(box, seen)?.width === box.width && intersect(box, seen)?.height === box.height;
       out.push({

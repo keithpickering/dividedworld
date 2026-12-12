@@ -686,6 +686,10 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
   const calm = glass.calm;
   if (!calm || !(calm.opacity > 0 && calm.opacity <= 1) || !(calm.feather >= 0)) fault('calm', 'needs an opacity above 0 and at most 1, and a feather of 0 or more');
 
+  /* The dim: what a control that is off, or a drawing that is not yet anything, is drawn at (`--kb-glass-dim-opacity`). It is exempt from contrast, but it must still be seen and still differ from one that works. */
+  const dim = glass.dim;
+  if (!dim || !(typeof dim.opacity === 'number' && dim.opacity > 0 && dim.opacity < 1)) fault('dim', 'needs an opacity above 0 and under 1: at 0 a dimmed control vanishes, and at 1 it looks like one that works');
+
   /* The field: the shapes every recipe is a window onto, capped, each layer drifting, lit by two lights. */
   const field = glass.smoke?.field;
   const top = field?.lights?.top;

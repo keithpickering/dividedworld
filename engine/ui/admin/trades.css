@@ -1,0 +1,107 @@
+/*
+ * The trades admin page (Trades.tsx; the Trading Post plan, Task 8): the lead, the admin pages' strip, then one table of the open offers, a Close in each row that asks in the row.
+ * Sizes are the glass's tokens, never px (engine/ui/glass/board.test.tsx reads this file); every color is a glass token.
+ */
+/* world: glass */
+
+.kb-trades {
+  padding-top: var(--kb-glass-space-xl);
+  padding-bottom: var(--kb-glass-space-2xl);
+}
+
+.kb-trades-lead,
+.kb-trades-note {
+  max-width: 900px;
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-trades-calm {
+  margin-top: var(--kb-glass-space-xl);
+}
+
+.kb-trades-table {
+  width: 100%;
+  border-collapse: collapse;
+  color: var(--kb-glass-text);
+}
+
+.kb-trades-table thead th {
+  padding-bottom: var(--kb-glass-space-s);
+  text-align: left;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-trades-table tbody tr {
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+}
+
+.kb-trades-table td {
+  padding: var(--kb-glass-space-s) var(--kb-glass-space-s) var(--kb-glass-space-s) 0;
+  text-align: left;
+  vertical-align: top;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-regular);
+  line-height: var(--kb-glass-leading-open);
+}
+
+.kb-trades-ask {
+  margin: 0 0 var(--kb-glass-space-xs);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-trades-failure {
+  margin: 0 0 var(--kb-glass-space-xs);
+}
+
+/* The column names a narrow screen needs where the header row is gone. */
+.kb-trades-col {
+  display: none;
+}
+
+/* The phone's layout: each row a plate, its cells stacked, each cell carrying its column's name to a reader who goes cell by cell. */
+:where(:root[data-kb-layout='phone']) .kb-trades-table thead {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-trades-table tbody tr {
+  display: grid;
+  gap: var(--kb-glass-space-3xs);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-trades-table tbody tr > * {
+  padding: var(--kb-glass-space-2xs) 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-trades-col {
+  display: inline;
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* The status line: empty until a close is said; focus lands on it after one. */
+.kb-trades-status {
+  margin: var(--kb-glass-space-xs) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text-2);
+}
+
+/* The Close cell: the button, or the question that replaces it. */
+.kb-trades-act {
+  min-width: 0;
+}

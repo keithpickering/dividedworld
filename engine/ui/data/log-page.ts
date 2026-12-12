@@ -31,7 +31,7 @@
  * and even then it is that player's own rows at that instant, never more than their whole history.
  */
 import { lineKey } from '../../rules/settle.ts';
-import type { LogBallot, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, WalletEvent, WrittenOnMine } from './api.ts';
+import type { LogBallot, LogPollClose, LogThreadMoved, CardEnded, CardEvent, CaughtPlay, CrowdPaid, EffectSaved, FaceDownEnd, Log, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogLine, LogReport, LogSettlement, LogShare, PackEvent, PlayOnMine, ScoredAs, SurfaceLogRow, TradeLogRow, WalletEvent, WrittenOnMine } from './api.ts';
 
 /** The most rows a page reads from each source. */
 export const LOG_ROWS = 200;
@@ -90,6 +90,8 @@ export interface LogRead {
   readonly reports: readonly LogReport[];
   readonly appeals: readonly LogAppeal[];
   readonly cosmetics: readonly LogCosmetic[];
+  /** The caller's own trades (`my_trade_log_rows`); a backend or an older payload that has none leaves it out (the older pages' views read none). */
+  readonly trades?: readonly TradeLogRow[];
 }
 
 /**
@@ -129,6 +131,7 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     ...reached(read.reports, () => read.reports[read.reports.length - 1]!.at),
     ...reached(read.appeals, () => read.appeals[read.appeals.length - 1]!.at),
     ...reached(read.cosmetics, () => read.cosmetics[read.cosmetics.length - 1]!.at),
+    ...reached(read.trades ?? [], () => read.trades![read.trades!.length - 1]!.at),
   ];
   /* The newest of the times a full source reached, as that source wrote it, so the next read starts exactly there. */
   const after = edges.length === 0 ? null : edges.reduce((a, b) => (micros(b) > micros(a) ? b : a));
@@ -189,6 +192,7 @@ export function cutLog(read: LogRead, limit: number = LOG_ROWS): Log {
     reports: read.reports.filter((e) => keep(e.at)),
     appeals: read.appeals.filter((e) => keep(e.at)),
     cosmetics: read.cosmetics.filter((e) => keep(e.at)),
+    ...(read.trades === undefined ? {} : { trades: read.trades.filter((e) => keep(e.at)) }),
     before: after,
   };
 }

@@ -26,7 +26,7 @@ import { settled } from './settled.ts';
 test.use({ bypassCSP: true });
 
 /* A glass page is ready when its menu bar is; a board page when its Game HUD is. */
-const GLASS = new Set(['/characters', '/characters/new', '/characters/edit', '/settings', '/settings?section=board', '/invites', '/sign-in', '/register', '/season?tab=rankings&season=1', '/season?tab=news', '/alerts', '/updates', '/guide', '/contact', '/vending', '/admin/queue']);
+const GLASS = new Set(['/characters', '/characters/new', '/characters/edit', '/settings', '/settings?section=board', '/invites', '/sign-in', '/register', '/season?tab=rankings&season=1', '/season?tab=news', '/alerts', '/updates', '/guide', '/contact', '/vending', '/trading', '/admin/queue']);
 const ready = (page: import('@playwright/test').Page, path: string) => (GLASS.has(path)
   ? page.getByRole('navigation', { name: 'Menu' })
   : page.getByRole('region', { name: 'Game HUD' }));
@@ -86,7 +86,7 @@ const ABOVE_SWITCH = SWITCH + 8;
 const BELOW_SWITCH = SWITCH - 8;
 
 const PAGES: readonly [string, string][] = [
-  ['index', '/'], ['board', '/b/general'], ['characters', '/characters'], ['season rankings', '/season?tab=rankings&season=1'], ['season news', '/season?tab=news'], ['alerts', '/alerts'], ['updates', '/updates'], ['guide', '/guide'], ['contact', '/contact'], ['vending', '/vending'], ['settings', '/settings'], ['settings board', '/settings?section=board'], ['invites', '/invites'], ['admin queue', '/admin/queue'],
+  ['index', '/'], ['board', '/b/general'], ['characters', '/characters'], ['season rankings', '/season?tab=rankings&season=1'], ['season news', '/season?tab=news'], ['alerts', '/alerts'], ['updates', '/updates'], ['guide', '/guide'], ['contact', '/contact'], ['vending', '/vending'], ['trading post', '/trading'], ['settings', '/settings'], ['settings board', '/settings?section=board'], ['invites', '/invites'], ['admin queue', '/admin/queue'],
 ];
 
 /** Opens a page; the admin queue is the demo player made an admin in the app (a load starts the demo over), then moved to. */
@@ -99,6 +99,39 @@ async function visit(page: Page, path: string) {
   await page.waitForFunction(() => '__kbFake' in globalThis);
   await page.evaluate(() => { const w = globalThis as typeof globalThis & { readonly __kbFake: Fake; readonly __kbDemo: Demo }; w.__kbFake.seed.admin(w.__kbDemo.me, true); });
   await page.evaluate(() => { history.pushState(null, '', '/admin/queue'); window.dispatchEvent(new PopStateEvent('popstate')); });
+}
+
+
+/**
+ * What a glass page draws outside the window's width, or off-center in it: every element of the page's content whose box runs past either side of the window, not counting what sits inside a row
+ * that scrolls sideways on purpose (a phone's tab row, a table's wrapper), and the page column's left and right insets, which must match. A page-level "does not scroll sideways" check passes while a clipped
+ * `overflow-x: hidden` ancestor hides the overrun, so this reads every box.
+ */
+async function clippedBoxes(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const width = document.documentElement.clientWidth;
+    const content = document.querySelector('.kb-glass-content');
+    if (!content) return [];
+    const out: string[] = [];
+    const scrolls = (el: Element) => { const o = getComputedStyle(el).overflowX; return (o === 'auto' || o === 'scroll') && el !== content; };
+    for (const el of content.querySelectorAll('*')) {
+      const r = el.getBoundingClientRect();
+      if (r.width === 0 || r.height === 0 || getComputedStyle(el).visibility === 'hidden') continue;
+      let inside = false;
+      for (let a = el.parentElement; a && a !== content; a = a.parentElement) if (scrolls(a)) { inside = true; break; }
+      if (scrolls(el) && !(r.left < -0.5 || r.right > width + 0.5)) continue;
+      if (inside) continue;
+      /* The glass's panes draw their faces and edges past the box on purpose (a bleed the light sits in), and the page head's title slab runs off the column's edge by design. */
+      if (el.closest('.kb-visually-hidden, .kb-glass-pane, .kb-page-head-lockup')) continue;
+      /* An element that paints nothing of its own and holds nothing (a hit area such as the roster's `.kb-roster-hit`, a plate's reach over its card) draws nothing past the window. */
+      const cs = getComputedStyle(el);
+      const paints = cs.backgroundColor !== 'rgba(0, 0, 0, 0)' || cs.backgroundImage !== 'none' || cs.boxShadow !== 'none' || cs.outlineStyle !== 'none'
+        || ['Top', 'Right', 'Bottom', 'Left'].some((s) => cs.getPropertyValue(`border-${s.toLowerCase()}-style`) !== 'none' && parseFloat(cs.getPropertyValue(`border-${s.toLowerCase()}-width`)) > 0);
+      if (!paints && el.childNodes.length === 0) continue;
+      if (r.left < -0.5 || r.right > width + 0.5) out.push(`${el.tagName.toLowerCase()}.${String(el.getAttribute('class') ?? '').split(' ')[0]} ${Math.round(r.left)}..${Math.round(r.right)} of ${width}`);
+    }
+    return out.slice(0, 8);
+  });
 }
 
 /* Every story the route serves, the test-only ones of e2e/ included (e2e/board-stories.ts says who reads them). */
@@ -138,6 +171,12 @@ for (const scheme of ['light', 'dark'] as const) {
           await visit(page, path);
           await expect(ready(page, path)).toBeVisible();
           expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+        });
+        if (GLASS.has(path)) test(`${label} draws nothing past the window's sides`, async ({ page }) => {
+          await visit(page, path);
+          await expect(ready(page, path)).toBeVisible();
+          await settled(page, { loops: true });
+          expect(await clippedBoxes(page)).toEqual([]);
         });
         if (!GLASS.has(path)) test(`${label}'s Game HUD holds all it shows inside its glass and the window`, async ({ page }) => {
           await visit(page, path);
@@ -442,6 +481,50 @@ test.describe('between the boards\' widths', () => {
   });
 
   /*
+   * The strip under the Market tab (engine/ui/glass/MenuBar.tsx) holds what the tabs hold: a focus ring that is drawn and lies inside the strip's visible box
+   * (its ring room is the strip's own padding), and words at 4.5:1 against what is behind them, the current link's cyan ink included. The bar's ground is
+   * opaque and the link's tint is laid on it, so the contrast is read from the two colors, as axe cannot read it over the smoke.
+   */
+  for (const [path, width] of [['/vending', MAIN_BOARD_WIDTH], ['/trading', MAIN_BOARD_WIDTH], ['/vending', 390], ['/trading', 390]] as const) {
+    test(`at ${width}px the strip on ${path} keeps a focus ring inside its box and its words at 4.5:1`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto(path);
+      await expect(ready(page, path)).toBeVisible();
+      await settled(page, { loops: true });
+      const links = page.locator('nav[aria-label="Market"] a');
+      await expect(links).toHaveCount(2);
+      for (const i of [0, 1]) {
+        await links.nth(i).focus();
+        await page.keyboard.press('Shift+Tab');
+        await page.keyboard.press('Tab');
+        const got = await page.evaluate(() => {
+          const link = document.activeElement as HTMLElement;
+          const cs = getComputedStyle(link);
+          const reach = parseFloat(cs.outlineWidth) + parseFloat(cs.outlineOffset);
+          const r = link.getBoundingClientRect();
+          const box = link.closest('.kb-glass-menu-strip-row')!.getBoundingClientRect();
+          const pixel = (layers: readonly string[]) => {
+            const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!;
+            c.canvas.width = c.canvas.height = 1;
+            for (const color of layers) { c.fillStyle = color; c.fillRect(0, 0, 1, 1); }
+            return [...c.getImageData(0, 0, 1, 1).data.slice(0, 3)];
+          };
+          const root = getComputedStyle(document.documentElement);
+          const probe = (v: string) => { const p = document.createElement('i'); p.style.color = v; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+          const back = pixel([probe(root.getPropertyValue('--kb-glass-ground')), cs.backgroundColor]);
+          const ink = pixel([cs.color]);
+          const lum = (c: number[]) => { const [r, g, b] = c.map((v) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }) as [number, number, number]; return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+          const [hi, lo] = [Math.max(lum(back), lum(ink)), Math.min(lum(back), lum(ink))];
+          return { style: cs.outlineStyle, top: r.top - reach - box.top, bottom: box.bottom - (r.bottom + reach), left: r.left - reach - box.left, right: box.right - (r.right + reach), ratio: (hi + 0.05) / (lo + 0.05) };
+        });
+        expect(got.style, `link ${i}`).not.toBe('none');
+        expect(Math.min(got.top, got.bottom, got.left, got.right), `link ${i}'s ring inside the strip`).toBeGreaterThanOrEqual(0);
+        expect(got.ratio, `link ${i}'s words`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+
+  /*
    * A text block's backing once reached 32px past its words, wider than the phone's 16px gutter, so a restyled
    * glass page whose text runs to the column's edge would push the page sideways. The page shell
    * contains it for every glass page (shell.css), so no page has to remember to. Read on the
@@ -507,3 +590,117 @@ test('the Guide\'s cards table is still a table when it is stacked on a phone', 
   expect(await table.locator('tbody tr').first().evaluate((el) => getComputedStyle(el).display)).toBe('grid');
   expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe('table');
 });
+
+/**
+ * The Trading Post with offers on it, at the phone's width, the wide one and at 200% text (which is the phone's one column at any width): the rows, their corners, the rail and the switch stay inside the window, and the
+ * column's two insets match; and each part's controls are reached by the keys (the filter, the toggle, Take, Withdraw, Post an offer, and on the phone the switch and the part it chose).
+ */
+const TRADING_LOOKS = [['390px', 390, 100], ['1440px', 1440, 100], ['1440px at 200% text', 1440, 200]] as const;
+async function seedTrading(page: Page, tab: string, textSize: number): Promise<void> {
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(async (size) => {
+    const w = globalThis as unknown as { __kbFake: Fake; __kbDemo: Demo };
+    const f = w.__kbFake;
+    f.seed.cards(w.__kbDemo.me, { whoops: 12, 'stick-around': 5 });
+    f.seed.cards(w.__kbDemo.other, { whoops: 9, 'stick-around': 7 });
+    f.signInAs(w.__kbDemo.other);
+    await f.postOffer([{ item: 'card', card: 'whoops', n: 3 }], [{ group: { item: 'card', alignment: 'sweet' }, n: 2 }]);
+    await f.postOffer([{ item: 'card', card: 'stick-around', n: 2 }], [{ exact: { item: 'card', card: 'whoops' }, n: 2 }]);
+    f.signInAs(w.__kbDemo.me);
+    await f.postOffer([{ item: 'card', card: 'whoops', n: 2 }], [{ exact: { item: 'card', card: 'stick-around' }, n: 1 }]);
+    if (size !== 100) await f.setPreferences({ textSize: size as 200 });
+  }, textSize);
+  await page.evaluate((t) => { history.pushState(null, '', `/trading${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, tab);
+  await expect(page.locator('.kb-trade-main, .kb-trade-pane').first()).toBeVisible();
+  await page.waitForTimeout(500);
+  await settled(page, { loops: true });
+}
+/**
+ * An offer posted and an offer taken with the keyboard alone, at the wide width (the Trading Post look plan, Task 5): Tab and Shift+Tab to a control, Enter or Space to press it, the arrow keys in a stepper and a picker.
+ * Nothing here calls `.focus()` or `selectOption`; a control that cannot be reached by the keys leaves the loop without it and the case fails.
+ */
+async function keyTo(page: Page, want: (label: string) => boolean, direction: 'Tab' | 'Shift+Tab' = 'Tab'): Promise<string> {
+  for (let i = 0; i < 160; i++) {
+    const label = await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el === null || el === document.body ? '' : (el.getAttribute('aria-label') ?? (el as HTMLInputElement).labels?.[0]?.textContent ?? el.textContent ?? '').trim().replace(/\s+/gu, ' '); });
+    if (label !== '' && want(label)) return label;
+    await page.keyboard.press(direction);
+  }
+  throw new Error('the keys never reached the control');
+}
+test.describe('the Trading Post by the keyboard alone at 1440px', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+  test('an offer is posted with Tab, Shift+Tab, Space, the arrow keys and Enter, and another is taken with Tab and Enter', async ({ page }) => {
+    await seedTrading(page, '', 100);
+    await page.locator('body').click({ position: { x: 1, y: 1 } });
+    await keyTo(page, (l) => l === 'Post an offer');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Post an offer' });
+    await expect(dialog).toBeVisible();
+    /* A count by Space on its plus and by the arrow keys in its field, reached backward by Shift+Tab. */
+    await keyTo(page, (l) => l === 'One more Whoops!');
+    await page.keyboard.press('Space');
+    await keyTo(page, (l) => l === 'Whoops!', 'Shift+Tab');
+    await page.keyboard.press('ArrowUp');
+    await expect(dialog.getByRole('textbox', { name: 'Whoops!' })).toHaveValue('2');
+    /* A picker by an arrow key, shut by Enter, which leaves the line as its name. */
+    await keyTo(page, (l) => l === 'Item, line 1');
+    await page.keyboard.press('ArrowDown');
+    const picked = await page.evaluate(() => (document.activeElement as HTMLSelectElement).selectedOptions[0]!.textContent!);
+    expect(picked).not.toBe('Choose an item');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('combobox', { name: 'Item, line 1' })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: `${picked}, change`, exact: true })).toBeVisible();
+    await keyTo(page, (l) => l === 'Post offer');
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/^Posted\. It stays open until /u)).toBeVisible();
+    await expect(dialog).toHaveCount(0);
+    /* Take: the offer's button by Tab, the dialog's Take by Tab, both by Enter. */
+    await keyTo(page, (l) => l.startsWith('Take:'));
+    await page.keyboard.press('Enter');
+    const take = page.getByRole('dialog', { name: 'Take this offer' });
+    await expect(take).toBeVisible();
+    await keyTo(page, (l) => l === 'Take');
+    await expect(take.getByRole('button', { name: 'Take', exact: true })).not.toHaveAttribute('aria-disabled', 'true');
+    await page.keyboard.press('Enter');
+    await expect(take).toHaveCount(0);
+  });
+});
+for (const [name, width, textSize] of TRADING_LOOKS) {
+  test.describe(`the Trading Post holds its content inside the window at ${name}`, () => {
+    test.use({ viewport: { width, height: 900 } });
+    for (const tab of ['', '?tab=mine', '?tab=recent']) {
+      test(`tab ${tab || 'open'}`, async ({ page }) => {
+        await seedTrading(page, tab, textSize);
+        expect(await clippedBoxes(page)).toEqual([]);
+        const insets = await page.evaluate(() => { const r = document.querySelector('.kb-trading')!.getBoundingClientRect(); return [Math.round(r.left), Math.round(document.documentElement.clientWidth - r.right)]; });
+        expect(insets[0]).toBe(insets[1]);
+      });
+    }
+    test('every part\'s controls are reached by the keys', async ({ page }) => {
+      await seedTrading(page, '', textSize);
+      const phone = await page.evaluate(() => document.documentElement.getAttribute('data-kb-layout') === 'phone');
+      const reached = async (): Promise<string[]> => {
+        const seen: string[] = [];
+        await page.locator('body').click({ position: { x: 1, y: 1 } });
+        for (let i = 0; i < 80; i++) {
+          await page.keyboard.press('Tab');
+          const label = await page.evaluate(() => { const el = document.activeElement as HTMLElement | null; return el === null || el === document.body ? '' : (el.getAttribute('aria-label') ?? (el as HTMLInputElement).labels?.[0]?.textContent ?? el.textContent ?? '').trim().replace(/\s+/gu, ' '); });
+          if (label !== '') seen.push(label);
+        }
+        return seen;
+      };
+      const open = await reached();
+      expect(open).toContain('Post an offer');
+      expect(open).toContain('Only ones I can fill');
+      expect(open.some((l) => l.startsWith('Take: 3 Whoops!'))).toBe(true);
+      if (!phone) {
+        expect(open.some((l) => l.startsWith('Withdraw: 2 Whoops!'))).toBe(true);
+        return;
+      }
+      expect(open).not.toContainEqual(expect.stringMatching(/^Withdraw:/u));
+      await page.getByRole('tab', { name: /^Yours/u }).click();
+      expect((await reached()).some((l) => l.startsWith('Withdraw: 2 Whoops!'))).toBe(true);
+    });
+  });
+}

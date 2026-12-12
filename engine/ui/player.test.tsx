@@ -61,6 +61,9 @@ function Probe() {
       <span data-testid="hand">{p.cards.map((c) => `${c.card}×${c.held}`).join(',')}</span>
       <button onClick={() => void p.buyCard(WHOOPS).then((a) => { bought = a; })}>buy</button>
       <button onClick={() => void p.buyPack(BOOSTER).then((a) => { bought = a; })}>open</button>
+      <button onClick={() => void p.postOffer([{ item: 'card', card: 'whoops', n: 1 }], [{ exact: { item: 'card', card: 'dud' }, n: 1 }]).then((a) => { bought = a; })}>post</button>
+      <button onClick={() => void p.takeOffer('o-1', [[{ item: 'card', card: 'dud', n: 1 }]]).then((a) => { bought = a; })}>take</button>
+      <button onClick={() => void p.withdrawOffer('o-1').then((a) => { bought = a; })}>withdraw</button>
     </div>
   );
 }
@@ -111,6 +114,25 @@ describe('a purchase from the Vending Machine', () => {
     expect(screen.getByTestId('wallet').textContent).toBe('262');
     expect(buyPack).toHaveBeenCalledWith(BOOSTER);
     expect(bought).toEqual({ ok: true, value: { pack: 'p-1', contents: ['whoops', 'whoops', 'whoops', 'whoops', 'whoops'], balance: 262 } });
+  });
+
+  test('posting, taking and withdrawing an offer read the hand again, whatever the answer, so the hand shows what was set aside or came back', async () => {
+    const { api } = shop();
+    let held = 2;
+    const calls: string[] = [];
+    const moved = { ...api, myCards: async () => [{ card: 'whoops', held }],
+      postOffer: async () => { calls.push('post'); held = 1; return { ok: true as const, value: { offer: 'o-1', endsAt: 't' } }; },
+      takeOffer: async () => { calls.push('take'); held = 5; return { ok: true as const, value: { offer: 'o-1', got: [], gave: [] } }; },
+      withdrawOffer: async () => { calls.push('withdraw'); held = 2; return { ok: false as const, error: 'lost', uncertain: true as const }; } };
+    render(<PlayerProvider api={moved}><Probe /></PlayerProvider>);
+    await waitFor(() => expect(screen.getByTestId('hand').textContent).toBe('whoops×2'));
+    act(() => screen.getByText('post').click());
+    await waitFor(() => expect(screen.getByTestId('hand').textContent).toBe('whoops×1'));
+    act(() => screen.getByText('take').click());
+    await waitFor(() => expect(screen.getByTestId('hand').textContent).toBe('whoops×5'));
+    act(() => screen.getByText('withdraw').click());
+    await waitFor(() => expect(screen.getByTestId('hand').textContent).toBe('whoops×2'));
+    expect(calls).toEqual(['post', 'take', 'withdraw']);
   });
 
   test('a refused purchase changes nothing and says why in the server\'s words', async () => {

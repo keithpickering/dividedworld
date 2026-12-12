@@ -213,6 +213,11 @@ export const defaults: Settings = deepFreeze<Settings>({
       eventRarity: { common: 80, uncommon: 15, rare: 4, legendary: 1 },
     },
   },
+  /**
+   * The Trading Post (`docs/plans/2026-11-21-trading-post-design.md`): an offer stays open a week, an account holds five open at once, and an offer is at most
+   * eight lines and sixty copies on each side.
+   */
+  trading: { offerHours: 168, openMost: 5, linesMost: 8, copiesMost: 60 },
   /** A board's name is at most 60 characters, whoever proposes it. */
   boardNameMaxLength: 60,
   /** A starting point: no move runs longer than six weeks. */
@@ -250,6 +255,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     'kayfabb-settle': 30,
     'kayfabb-staff': 15,
     'kayfabb-system-tick': 10,
+    'kayfabb-trade-expiry': 15,
     'kayfabb-view-counts': 30,
     'kayfabb-write': 10,
   },
@@ -263,7 +269,7 @@ export const defaults: Settings = deepFreeze<Settings>({
    * What toasts until a player chooses (the alerts design's section 8): news about their own characters and the rulings and updates that
    * concern them. Followed threads, hints and season news are the quieter kinds, and wait in Alerts unless a player turns them on.
    */
-  toastDefaults: ['quote', 'mention', 'cardOnYours', 'cardEnded', 'trapStruck', 'trapSprang', 'ruling', 'settlement', 'update', 'trophy', 'beltLost', 'beltBack'],
+  toastDefaults: ['quote', 'mention', 'cardOnYours', 'cardEnded', 'trapStruck', 'trapSprang', 'ruling', 'settlement', 'update', 'trophy', 'beltLost', 'beltBack', 'tradeTaken', 'tradeExpired', 'tradeClosed'],
   /**
    * The numbers a card gives the screens: a Whoops! layer is washed clean at 95%, the last specks not being worth chasing across a phone.
    * Autocorrect's tape: `pace` is how fast a strip peels, in pixels a second; `pickMs` how long the author holds a press still at an

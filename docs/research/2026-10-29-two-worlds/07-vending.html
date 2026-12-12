@@ -1,4 +1,5 @@
 <!doctype html>
+<!-- Its menu was redrawn on 2026-12-11 for the shared Market tab, and the strip of the Market pages added under it, by docs/plans/2026-12-11-trading-post-look-plan.md. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -34,18 +35,26 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffffff;outline-offset:3p
 </style>
 </head>
 <body>
-<div style="width: 1440px; height: 1080px; position: relative; overflow: hidden; background: #07050d; color: #f1ecff; font-family: 'Barlow Condensed', sans-serif">
+<div style="width: 1440px; height: 1148px; position: relative; overflow: hidden; background: #07050d; color: #f1ecff; font-family: 'Barlow Condensed', sans-serif">
 
   <!-- the menu bar every glass page shares, in place of the board's header -->
-  <nav aria-label="Menu" style="position: absolute; left: 0; right: 0; top: 0; height: 84px; z-index: 5; display: flex; align-items: center; gap: 8px; padding: 0 40px; background: rgba(7,5,13,.9); border-bottom: 1px solid rgba(201,248,255,.5); box-shadow: 0 1px 16px rgba(25,227,255,.35)">
+  <nav aria-label="Menu" style="position: absolute; left: 0; right: 0; top: 0; z-index: 5">
+    <div style="height: 84px; display: flex; align-items: center; gap: 8px; padding: 0 40px; background: rgba(7,5,13,.9); border-bottom: 1px solid rgba(201,248,255,.5)">
     <a href="#" class="tab" aria-keyshortcuts="Escape" style="border: 1px solid #ffffff; color: #ffffff; margin-right: 18px"><b><kbd style="display: inline-block; margin-right: 10px; padding: 0 6px; border: 1px solid #ffffff; font: 800 20px/1.25 'Barlow Condensed', sans-serif; letter-spacing: 1px">ESC</kbd>BACK TO THE BOARD</b></a>
-    <a href="#" class="tab" aria-current="page" style="background: rgba(25,227,255,.16); box-shadow: inset 0 -3px 0 #19e3ff; color: #ffffff"><b>VENDING MACHINE</b></a>
+    <a href="#" class="tab" aria-current="page" style="background: rgba(25,227,255,.16); box-shadow: inset 0 -3px 0 #19e3ff; color: #ffffff"><b>MARKET</b></a>
     <a href="#" class="tab"><b>MY CHARACTERS</b></a>
     <a href="#" class="tab"><b>RANKINGS</b></a>
     <a href="#" class="tab"><b>MY LOG</b></a>
     <a href="#" class="tab"><b>SETTINGS</b></a>
+    </div>
+    <nav aria-label="Market" style="box-sizing: border-box; height: 68px; display: flex; align-items: center; gap: 12px; padding: 0 32px 0 349.4px; background: rgba(7,5,13,.9); border-bottom: 1px solid rgba(201,248,255,.5); box-shadow: 0 1px 16px rgba(25,227,255,.35)">
+      <a href="#" aria-current="page" style="display: flex; align-items: center; min-height: 36px; padding: 0 16px; transform: skewX(-10deg); text-decoration: none; font: 800 20px 'Barlow Condensed', sans-serif; letter-spacing: 1.8px; background: rgba(25,227,255,.08); box-shadow: inset 0 -3px 0 #19e3ff; color: #9ef4ff"><b style="display: inline-block; transform: skewX(10deg); font-weight: 800">VENDING MACHINE</b></a>
+      <a href="#" style="display: flex; align-items: center; min-height: 36px; padding: 0 16px; transform: skewX(-10deg); text-decoration: none; font: 800 20px 'Barlow Condensed', sans-serif; letter-spacing: 1.8px; background: rgba(25,227,255,.08); color: #e4def7"><b style="display: inline-block; transform: skewX(10deg); font-weight: 800">TRADING POST</b></a>
+    </nav>
   </nav>
 
+  <!-- everything below the bar and its strip, moved down by the strip's height -->
+  <div style="position: absolute; left: 0; top: 68px; width: 1440px; height: 1080px">
   <!-- smoke, weighted away from the text: the wallet column and the plain list sit in calms; the machine
        is opaque and needs none -->
   <svg aria-hidden="true" width="1440" height="1080" style="position: absolute; left: 0; top: 0">
@@ -191,6 +200,7 @@ a:focus-visible,button:focus-visible{outline:3px solid #ffffff;outline-offset:3p
       </li>
     </ul>
   </section>
+  </div>
 </div>
 </body>
 </html>

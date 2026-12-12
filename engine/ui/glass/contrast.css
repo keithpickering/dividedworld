@@ -16,9 +16,14 @@
 /* world: glass */
 
 :root[data-kb-contrast='high'] .kb-glass-content,
-:root[data-kb-contrast='high'] .kb-glass-menu {
+:root[data-kb-contrast='high'] .kb-glass-menu-top {
   background: var(--kb-glass-ground);
   background-clip: content-box;
+}
+
+/* The bar's own ground is the tab row's alone under the high key (its padding shows the smoke, as it did when the bar held the padding itself); the strip's pane is the opaque ground. */
+:root[data-kb-contrast='high'] .kb-glass-menu {
+  background: none;
 }
 
 :root[data-kb-contrast='high'] .kb-smoke-layers,

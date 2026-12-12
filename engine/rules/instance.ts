@@ -273,6 +273,20 @@ function apologyRule(v: unknown): string | null {
   return null;
 }
 
+/** The Trading Post's settings (`Settings.trading`): offerHours 1 to 720, openMost 1 to 50, linesMost 1 to 20, copiesMost 1 to 500, each a whole number. Mirrors the `trading` branch of `settings_held`. */
+const TRADING_BOUNDS = { offerHours: [1, 720], openMost: [1, 50], linesMost: [1, 20], copiesMost: [1, 500] } as const;
+function tradingRule(v: unknown): string | null {
+  const shape = 'an object giving offerHours (how long an offer stays open, 1 to 720), openMost (the most offers one account holds open, 1 to 50), linesMost (the most lines on a side, 1 to 20) and copiesMost (the most copies on a side, 1 to 500), each a whole number';
+  if (typeof v !== 'object' || v === null || Array.isArray(v)) return shape;
+  const extra = strayAt(v as Record<string, unknown>, 'trading');
+  if (extra !== undefined) return `${shape}; "${extra}" is not one of its fields`;
+  for (const [k, [least, most]] of Object.entries(TRADING_BOUNDS)) {
+    const n = (v as Record<string, unknown>)[k];
+    if (!isWhole(n, least) || n > most) return `${shape}; "${k}" is not`;
+  }
+  return null;
+}
+
 /** The owed lines' settings (`Settings.owedLines`): graceMinutes 1 to 1440, perDay 0 to 10000, perRun 1 to 200, each a whole number. Mirrors the `owedLines` branch of `settings_held`. */
 const OWED_LINES_BOUNDS = { graceMinutes: [1, 1440], perDay: [0, 10000], perRun: [1, 200] } as const;
 function owedLinesRule(v: unknown): string | null {
@@ -396,6 +410,7 @@ export const SETTING_FIELDS: { readonly [path: string]: readonly string[] } = {
   owedLines: Object.keys(OWED_LINES_BOUNDS),
   staffRequests: STAFF_REQUESTS_KEYS,
   conduct: CONDUCT_KEYS,
+  trading: Object.keys(TRADING_BOUNDS),
   cosmetics: ['gear', 'trophies', 'events'],
   'cosmetics.gear': ['wornMost', 'reach'],
   'cosmetics.trophies': ['shownMost'],
@@ -546,6 +561,7 @@ const SETTINGS: { readonly [K in keyof Settings]-?: (v: unknown) => string | nul
   },
   recap: recapRule,
   cosmetics: cosmeticsRule,
+  trading: tradingRule,
 };
 
 /**
