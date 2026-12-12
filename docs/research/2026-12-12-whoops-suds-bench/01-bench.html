@@ -103,7 +103,7 @@ blockquote { margin: 0 0 .9em 1.5em; padding: .4em .7em; border: 1px solid var(-
   </fieldset>
   <fieldset>
     <legend>Tuning the water</legend>
-    <div class="slider"><label for="bead">Drop size</label><input type="range" id="bead" min="1" max="3" step="0.1" value="1.4"><output id="beadOut"></output></div>
+    <div class="slider"><label for="bead">Drop size</label><input type="range" id="bead" min="1" max="3" step="0.1" value="1"><output id="beadOut"></output></div>
     <div class="slider"><label for="lens">Lens strength</label><input type="range" id="lens" min="0" max="3" step="0.1" value="1"><output id="lensOut"></output></div>
     <div class="slider"><label for="drips">Drips</label><input type="range" id="drips" min="0" max="4" step="0.1" value="2"><output id="dripsOut"></output></div>
   </fieldset>
@@ -180,7 +180,7 @@ blockquote { margin: 0 0 .9em 1.5em; padding: .4em .7em; border: 1px solid var(-
   const S = {
     seed: 61828, ink: '#dc143c', tall: false, reduce: reduceQuery.matches,
     merge: true, push: true, tex: true, water: true, refract: false,
-    relief: 8, cell: 7, lace: 0.7, lather: 2.2, sharp: true, half: true, bead: 1.4, lens: 1, drips: 2,
+    relief: 8, cell: 7, lace: 0.7, lather: 2.2, sharp: true, half: true, bead: 1, lens: 1, drips: 2,
   };
   const $ = (id) => document.getElementById(id);
   const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
