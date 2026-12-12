@@ -156,15 +156,18 @@ Model: sonnet
   every current tab: cyan ink and a bar. And its `nav` form takes `mark="page" | "location"`, the value of
   `aria-current` on the current link (`page` as step 2a has it; `location` for a link to a section of the page).
 - **`Tabs` toggles take `list`** (the owner's answer on #1554, 2026-12-11): the buttons are the items of a `ul` of `li`
-  inside the group, which keeps its name and `aria-pressed`. The wardrobe's "Worn now" uses it.
+  inside the group, which keeps its name and `aria-pressed`. The wardrobe's "Worn now" uses it. A `nav` takes `list` too
+  (the owner's answer on #1594, 2026-12-11): its links are the items of a `ul` of `li` inside the `nav`, as Settings'
+  rail was on main, so a reader hears how many there are. A tab list takes none.
 - **`.kb-glass-lit-host`** (`parts.css`, `base.css`; the owner's answer on #1554, 2026-12-11): a focusable thing that holds a
   lit plate (the roster card) lights its descendant `.kb-glass-lit` when it is `:focus-visible` or `:active`, in the tones,
   the high key and forced colors, with `--kb-glass-lit-ink`; the pointer stays the plate's own.
 - **`Choice` holds no art** (the owner's answer on #1554, 2026-12-11): a picture radio card, the wardrobe's gear and facing
   swatches and the class cards, stays a radio card that lights as a whole under "a control with a shape of its own".
-- **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" />`, a
-  `fieldset` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside the input). Chosen is
-  the current tab's drawing. The keys are the radios' own.
+- **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" legendLevel? />`, a
+  `fieldset` drawn as `role="radiogroup"` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside
+  the input). It takes an optional legend heading level (`legendLevel`): with it the legend holds `<hN>label</hN>`, so a
+  screen whose row labels are headings keeps them. Chosen is the current tab's drawing. The keys are the radios' own.
 - **`GlassButton` gains `tone`** (`"salty"` or `"ready"`; none is the neon). `ready` is cyan's model in gold: at rest
   a `primary` is a gold border and gold ink, and lit it is the gold fill with `--kb-glass-ink-ready` and
   `--kb-glass-bloom-ready`. `salty` is a spend: a `primary` is the Salty fill with `--kb-glass-ink-salty` at rest, and
@@ -315,6 +318,12 @@ page, so a search in the page, a link to a section and the keys work as they do 
 section in view (an `IntersectionObserver` in `Settings.tsx`, no scroll listener). On the phone layout the column is
 a row that scrolls sideways under the page head. Turning the sections into separate views is not done here: it would
 hide four fifths of the page behind a press.
+
+**What the build found (the owner's answer on #1587, 2026-12-11):** main already had the Settings rail and its
+`?section=` views, so the conversion kept them: the rail became `Tabs` nav with `mark="page"`, each section a `Pane`,
+and there is no single page of all five sections and no `IntersectionObserver`. The paragraph above describes the plan
+as first written, not the build. The rows of choices keep their heading and `radiogroup` semantics: `ChoiceRow` passes
+`Choice` a legend heading level (3 under Settings' sections, 4 under the welcome page's Before you start, as on main).
 
 **Tests first, red:** `Settings.test.tsx`: the page has a navigation of five links, each to a section's id, and all five
 sections are in the document at once; `appearanceRows`' tests for the radios' roles are pointed at `Choice`'s markup

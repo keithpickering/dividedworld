@@ -12,7 +12,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { useKayfa } from '../context.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
-import { PageTitle } from '../title.ts';
+import { PageHead } from '../glass/PageHead.tsx';
 import './account.css';
 
 /** The moment as the email names it ("November 12, 2026 at 14:00 UTC", 0237_conduct_mail.sql), and as the server's refusal does: UTC, so the screen and the email name the same moment. */
@@ -29,8 +29,9 @@ export const barHolds = <B extends { readonly until: string | null }>(bar: B | n
 export function Barred({ until, signedIn = true, onLeave }: { readonly until: string | null | undefined; readonly signedIn?: boolean; readonly onLeave?: () => void }) {
   const { api } = useKayfa();
   const [busy, setBusy] = useState(false);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  const page = useRef<HTMLDivElement>(null);
+  /* The page's heading takes the focus on arrival: it is the lockup's own h1, so it is found in the page and made focusable here. */
+  useEffect(() => { const heading = page.current?.querySelector<HTMLElement>('h1'); heading?.setAttribute('tabindex', '-1'); heading?.focus(); }, []);
   const leave = async () => {
     if (busy) return;
     setBusy(true);
@@ -39,11 +40,10 @@ export function Barred({ until, signedIn = true, onLeave }: { readonly until: st
   const lead = until === undefined ? 'This account is locked.' : until === null ? 'This account is banned.' : `This account is suspended until ${dateOf(until)}.`;
   const title = until === undefined ? 'This account is locked' : until === null ? 'This account is banned' : 'This account is suspended';
   return (
-    <div className="kb-acct">
+    <div className="kb-acct" ref={page}>
+      <PageHead title={title} />
       <CalmRegion className="kb-acct-panel">
-        <section aria-labelledby="kb-barred-title">
-          <PageTitle page={title} />
-          <h1 id="kb-barred-title" ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display">{title}</h1>
+        <section aria-label={title}>
           <p className="kb-acct-text">{lead} An admin may have emailed you the details. To appeal, reply to that email, or reach a person through Contact.</p>
           <ButtonRow><ReachAPerson /><GlassButton busy={busy} onClick={() => void leave()}>{signedIn ? 'Sign out' : 'Use another address'}</GlassButton></ButtonRow>
         </section>

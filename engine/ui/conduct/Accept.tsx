@@ -13,14 +13,15 @@ import '../account/account.css';
 import './conduct.css';
 import { ConductSections } from './Conduct.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
-import { PageTitle } from '../title.ts';
+import { PageHead } from '../glass/PageHead.tsx';
 
 export function Accept() {
   const { api, ui } = useKayfa();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
-  const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  const page = useRef<HTMLDivElement>(null);
+  /* The page's heading takes the focus on arrival: it is the lockup's own h1, so it is found in the page and made focusable here. */
+  useEffect(() => { const heading = page.current?.querySelector<HTMLElement>('h1'); heading?.setAttribute('tabindex', '-1'); heading?.focus(); }, []);
 
   const agree = async () => {
     if (busy) return;
@@ -43,11 +44,10 @@ export function Accept() {
   };
 
   return (
-    <div className="kb-acct kb-conduct">
+    <div className="kb-acct kb-conduct" ref={page}>
+      <PageHead title="Code of conduct" />
       <CalmRegion className="kb-acct-panel">
-        <section aria-labelledby="kb-accept-title">
-          <PageTitle page="Code of conduct" />
-          <h1 id="kb-accept-title" ref={heading} tabIndex={-1} className="kb-acct-section-title kb-glass-display">Code of conduct</h1>
+        <section aria-label="Code of conduct">
           <p className="kb-acct-lead">Before you play on, read the code everyone here plays by and agree to it.</p>
           <ConductSections />
           {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}

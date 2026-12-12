@@ -34,7 +34,7 @@
  * row) where the board's follows Read-outs, so it is held by its words and type, not its place.
  */
 import type { BoardManifest, Landmark } from '../board-match.ts';
-import { NEON_INK, NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
+import { NEON_TEXT, TEXT_HI, withMoves, type Moves } from '../board-moves.ts';
 
 /**
  * A row of choices: its label, its radiogroup, each choice's face by its words, and its sentence. The radiogroup is found by its role and name
@@ -130,14 +130,14 @@ const SCALES: Moves = {
   'text-size-200-': { x: 24.7 },
 };
 
-/** What stands in the dark ink on a cyan fill, #00080a where the board draws #03141a: the glass look's contrast fix to `--kb-glass-ink-neon` (e2e/board-moves.ts's NEON_INK; docs/plans/2026-12-03-glass-language-design.md section 12). */
+/** The chosen face of a row of choices is a `Choice`'s (the glass screens plan, Task 4): the neon's text color, #9ef4ff, with the bar that marks it, where the board draws the dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md sections 8 and 9). */
 const INK: Moves = {
-  /* A primary button at rest is the neon border and the neon text color, with no fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+  /* The current section's tab is a link tab, inked as every row of tabs inks its current tab (tabs.css): the neon's text color with its bar, where the board draws the dark ink on a cyan fill. */
   'section-accessibility': { color: NEON_TEXT },
-  'motion-follow-my-device': { color: NEON_INK },
-  'smoke-full': { color: NEON_INK },
-  'contrast-standard': { color: NEON_INK },
-  'text-size-100-': { color: NEON_INK },
+  'motion-follow-my-device': { color: NEON_TEXT },
+  'smoke-full': { color: NEON_TEXT },
+  'contrast-standard': { color: NEON_TEXT },
+  'text-size-100-': { color: NEON_TEXT },
 };
 
 /**
@@ -151,4 +151,31 @@ const LOCKUP: Moves = {
   title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/**
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 4; docs/plans/2026-12-03-glass-language-design.md sections 5, 8 and 9). Each move below is the distance of this board's landmark from the build's, measured with
+ * Settings on the parts, and is added to the shift a landmark already has (e2e/board-moves.ts).
+ *  - Each section is a `Pane` (section 5), so the section's box starts 40px further in (the pane's 32px padding and the 8px the page's column had) and is 64px narrower (a padding each side); its sentences are as much narrower and, being narrower, the first one runs a line more (31.5px).
+ *  - A row of choices is a `Choice` (section 9): its words are a tab face's, whose face is taller than the board's skewed segment, so each row after the first stands lower by what the rows above gained (the label of Smoke 27.5px lower than the board and its shifts, Contrast 21.5px, Text size 47px; the
+ *    faces 26.5px, 20.5px and 46px, and each sentence 21.5px, 15.5px and 41px).
+ */
+const GLASS: Moves = {
+  accessibility: { x: 40, width: -64 },
+  'motion-sentence': { width: -64, height: 31.5 },
+  'smoke-label': { y: 27.5 },
+  'smoke-full': { y: 26.5 },
+  'smoke-low': { y: 26.5 },
+  'smoke-off': { y: 26.5 },
+  'smoke-sentence': { y: 21.5 },
+  'contrast-label': { y: 21.5 },
+  'contrast-standard': { y: 20.5 },
+  'contrast-high': { y: 20.5 },
+  'contrast-sentence': { y: 15.5 },
+  'text-size-label': { y: 47 },
+  'text-size-100-': { y: 46 },
+  'text-size-125-': { y: 46 },
+  'text-size-150-': { y: 46 },
+  'text-size-200-': { y: 46 },
+  'text-size-sentence': { y: 41 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS);

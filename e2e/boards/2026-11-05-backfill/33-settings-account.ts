@@ -112,7 +112,19 @@ const LOCKUP: Moves = {
   title: { y: -12, width: 19.7, height: -6, color: TEXT_HI },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/**
+ * The glass's screens (docs/plans/2026-12-03-glass-screens-plan.md, Task 4; docs/plans/2026-12-03-glass-language-design.md sections 5 and 8). Each move below is the distance of this board's landmark from the build's, measured with Settings on the parts, and is added to
+ * the shift a landmark already has (e2e/board-moves.ts).
+ *  - The sections' navigation is a column of tabs (`Tabs`, section 8): its fourth tab and Reach a person stand 16px lower, the tabs' pitch being a step more than the buttons'.
+ *  - The section is a `Pane` (section 5): its box starts 40px further in (the pane's padding and the page column's own 8px) and is 64px narrower.
+ */
+const GLASS: Moves = {
+  'section-notifications': { y: 16 },
+  reach: { y: 16 },
+  account: { x: 40, width: -64 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), GLASS);
 
 /*
  * Board 36's first screen, Account on a phone (docs/research/2026-11-05-backfill/36-account-phone.html): three phone screens at 390 by 844 side by side on one

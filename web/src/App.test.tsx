@@ -563,7 +563,8 @@ describe('the welcome', () => {
     await screen.findByRole('heading', { level: 2, name: 'You are signed in, with no account yet' });
     await fake.openAccount(code);
     const before = await screen.findByRole('region', { name: 'Before you start' });
-    await userEvent.click(await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' }));
+    /* The radio's face takes the press, as a pointer reaches it (the radio itself is under the face). */
+    await userEvent.click((await within(await within(before).findByRole('radiogroup', { name: 'Motion' })).findByRole('radio', { name: 'Off' })).closest('label')!);
     await waitFor(async () => expect((await fake.preferences()).motion).toBe('reduce'));
     await userEvent.click(screen.getByRole('link', { name: 'Make your first character' }));
     expect(await screen.findByRole('textbox', { name: /name/iu })).toBeInTheDocument();

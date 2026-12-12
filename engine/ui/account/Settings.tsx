@@ -33,6 +33,8 @@ import { ALERT_KINDS, type AlertKind } from '../../rules/alerts.ts';
 import { toastDefaultKinds } from '../alerts/toast-kinds.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
 import { ScreenBody } from '../glass/ScreenBody.tsx';
 import { ReachAPerson } from '../contact/Contact.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
@@ -40,7 +42,7 @@ import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { settingsSection, type AccountDoc } from '../glass-docs.ts';
 import { useBoot } from '../boot.tsx';
 import { GlassLink } from '../glass/Link.tsx';
-import { Choice, EffectsRow, MotionRow, SoundRow, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
+import { ChoiceRow, EffectsRow, MotionRow, SoundRow, Switch, TextSizeRow, TiltRow, TitleBarRow, type Option } from './appearanceRows.tsx';
 import { ModeRow, ThemeRow } from './ThemePicker.tsx';
 import { Invites } from './Invites.tsx';
 import { usePreferenceSaves, type TipsChange } from './preferences.ts';
@@ -101,7 +103,7 @@ const sectionHref = (s: Section) => (s === 'accessibility' ? '/settings' : `/set
 /** One of the board's rows: its label in the 230px column, and what it holds with its sentence under it. */
 function Row({ label, children, sentence }: { readonly label: string; readonly children: ReactNode; readonly sentence?: ReactNode }) {
   return (
-    <div className="kb-acct-row">
+    <div className="kb-acct-row kb-glass-stat-row">
       <h3 className="kb-acct-row-label">{label}</h3>
       <div className="kb-acct-row-body">
         {children}
@@ -117,13 +119,10 @@ function ToastSwitch({ title, sentence, byDefault, on, onChange }: {
 }) {
   const id = useId();
   return (
-    <div className="kb-acct-row">
+    <div className="kb-acct-row kb-glass-stat-row">
       <h3 id={`${id}-name`} className="kb-acct-row-label">{title}</h3>
       <div className="kb-acct-row-body">
-        <label className="kb-acct-seg-option">
-          <input type="checkbox" role="switch" checked={on} onChange={(e) => onChange(e.target.checked)} aria-labelledby={`${id}-name`} aria-describedby={`${id}-says`} />
-          <span className="kb-acct-seg-face kb-glass-skew" aria-hidden="true"><b className="kb-glass-upright">{on ? 'Toasts' : 'Quiet'}</b></span>
-        </label>
+        <Switch on={on} onChange={onChange} words={['Toasts', 'Quiet']} labelledBy={`${id}-name`} describedBy={`${id}-says`} />
         <p id={`${id}-says`} className="kb-acct-row-sentence">{sentence} {byDefault ? 'Toasts by default.' : 'Quiet by default.'}</p>
       </div>
     </div>
@@ -137,13 +136,10 @@ function ToastSwitch({ title, sentence, byDefault, on, onChange }: {
 function TipsRow({ on, change }: { readonly on: boolean; readonly change: (how: TipsChange) => void }) {
   const id = useId();
   return (
-    <div className="kb-acct-row">
+    <div className="kb-acct-row kb-glass-stat-row">
       <h3 id={`${id}-name`} className="kb-acct-row-label">Tips</h3>
       <div className="kb-acct-row-body">
-        <label className="kb-acct-seg-option">
-          <input type="checkbox" role="switch" checked={on} onChange={(e) => change(e.target.checked ? 'resume' : 'skip')} aria-labelledby={`${id}-name`} aria-describedby={`${id}-says`} />
-          <span className="kb-acct-seg-face kb-glass-skew" aria-hidden="true"><b className="kb-glass-upright">{on ? 'On' : 'Off'}</b></span>
-        </label>
+        <Switch on={on} onChange={(next) => change(next ? 'resume' : 'skip')} words={['On', 'Off']} labelledBy={`${id}-name`} describedBy={`${id}-says`} />
         <p id={`${id}-says`} className="kb-acct-row-sentence">
           Tips are the small notes that explain the board as you meet it: the HUD tour, the reaction grid, the ghost on your orbs and each card's marks. Off hides every tip and card note. On shows the ones you have not read yet.
           Show tips again also brings back the ones you have read, and turns tips on. Replay the HUD tour shows the tour again and turns tips on.
@@ -165,15 +161,7 @@ function Frame({ section, children }: { readonly section: Section | null; readon
       <div className="kb-settings-body">
         {section && (
           <div className="kb-settings-rail">
-            <CalmRegion as="nav" className="kb-settings-nav" aria-label="Settings sections">
-              <ul>
-                {SECTIONS.map((s) => (
-                  <li key={s.key}>
-                    <GlassButton to={sectionHref(s.key)} kind={s.key === section ? 'primary' : 'secondary'} aria-current={s.key === section ? 'page' : undefined}>{s.label}</GlassButton>
-                  </li>
-                ))}
-              </ul>
-            </CalmRegion>
+            <Tabs as="nav" list direction="down" label="Settings sections" className="kb-settings-nav" current={section} items={SECTIONS.map((x) => ({ id: x.key, label: x.label, to: sectionHref(x.key) }))} />
             {/* Every screen of Settings says how to reach a person, under the sections, ruled off (board 33): /contact is readable signed out too. */}
             <CalmRegion as="p" className="kb-settings-rail-reach"><ReachAPerson /></CalmRegion>
           </div>
@@ -207,7 +195,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
     return <Frame section={null}><CalmRegion as="p" className="kb-acct-lead"><GlassLink to="/sign-in">Sign in</GlassLink> to change your settings.</CalmRegion></Frame>;
   }
   if (prefs === null) {
-    return <Frame section={section}><CalmRegion className="kb-settings-section" aria-busy="true">{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</CalmRegion></Frame>;
+    return <Frame section={section}><Pane className="kb-settings-section" aria-busy="true">{refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}</Pane></Frame>;
   }
 
   const signOut = async () => {
@@ -230,7 +218,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   if (section === 'account') {
     return (
       <Frame section={section}>
-        <CalmRegion as="section" className="kb-settings-section" aria-labelledby="kb-settings-account">
+        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-account">
           <h2 id="kb-settings-account" className="kb-acct-section-title kb-glass-display">Account</h2>
           <p className="kb-acct-lead">Out of character: what you sign in with, and who you bring in.</p>
           <Row label="Sign-in address" sentence="The address the code and the link come to. It is not shown to anyone else.">
@@ -242,7 +230,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           <Row label="Sign out" sentence="Ends this session on this device. Your characters and settings stay with your account.">
             <ButtonRow><GlassButton onClick={() => void signOut()}>Sign out</GlassButton></ButtonRow>
           </Row>
-        </CalmRegion>
+        </Pane>
       </Frame>
     );
   }
@@ -253,7 +241,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
     const flip = (kind: AlertKind, on: boolean) => change({ toasts: ALERT_KINDS.filter((k) => (k === kind ? on : keptOn.includes(k))) });
     return (
       <Frame section={section}>
-        <CalmRegion as="section" className="kb-settings-section" aria-labelledby="kb-settings-notifications">
+        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-notifications">
           <h2 id="kb-settings-notifications" className="kb-acct-section-title kb-glass-display">Notifications</h2>
           <p className="kb-acct-lead">Every alert still counts and waits in Alerts. These switches choose which kinds also pop up as a toast while you read.</p>
           <div role="group" aria-label="Which alerts toast">
@@ -266,7 +254,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           </Row>
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
-        </CalmRegion>
+        </Pane>
       </Frame>
     );
   }
@@ -274,13 +262,13 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   if (section === 'sound') {
     return (
       <Frame section={section}>
-        <CalmRegion as="section" className="kb-settings-section" aria-labelledby="kb-settings-sound">
+        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-sound">
           <h2 id="kb-settings-sound" className="kb-acct-section-title kb-glass-display">Sound</h2>
           <SoundRow bus="game" value={prefs.gameSound} volume={prefs.gameVolume} onChange={(v) => change({ gameSound: v })} onVolume={(v) => change({ gameVolume: v })} />
           <SoundRow bus="interface" value={prefs.interfaceSound} volume={prefs.interfaceVolume} onChange={(v) => change({ interfaceSound: v })} onVolume={(v) => change({ interfaceVolume: v })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
-        </CalmRegion>
+        </Pane>
       </Frame>
     );
   }
@@ -288,7 +276,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   if (section === 'board') {
     return (
       <Frame section={section}>
-        <CalmRegion as="section" className="kb-settings-section" aria-labelledby="kb-settings-board">
+        <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-board">
           <h2 id="kb-settings-board" className="kb-acct-section-title kb-glass-display">The board</h2>
           {/* A theme alone and a mode alone, each its own save: choosing a theme keeps the player's mode, so the house theme returns them to it. */}
           <ThemeRow previewed value={prefs} onChange={(theme) => change({ theme })} />
@@ -296,30 +284,30 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
           <TitleBarRow start={prefs.titlebarFrom} end={prefs.titlebarTo} onFrom={(v) => change({ titlebarFrom: v })} onTo={(v) => change({ titlebarTo: v })} onDefault={() => change({ titlebarDefault: true })} />
           {said}
           <p className="kb-acct-foot">Changes save as you make them.</p>
-        </CalmRegion>
+        </Pane>
       </Frame>
     );
   }
 
   return (
     <Frame section={section}>
-      <CalmRegion as="section" className="kb-settings-section" aria-labelledby="kb-settings-accessibility">
+      <Pane as="section" className="kb-settings-section" aria-labelledby="kb-settings-accessibility">
         <h2 id="kb-settings-accessibility" className="kb-acct-section-title kb-glass-display">Accessibility</h2>
         <p className="kb-acct-lead">These change how the board and the glass look, read and move. They never change how hard a card is to get through.</p>
         <MotionRow value={prefs.motion} onChange={(v) => change({ motion: v })} />
-        <Choice legend="Smoke" options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
+        <ChoiceRow legend="Smoke" level={3} options={SMOKE} value={prefs.smoke} onChange={(v) => change({ smoke: v })}
           sentence="How much cloud sits behind the glass. Text is readable at every setting." />
-        <Choice legend="Contrast" options={CONTRAST} value={prefs.contrast} onChange={(v) => change({ contrast: v })}
+        <ChoiceRow legend="Contrast" level={3} options={CONTRAST} value={prefs.contrast} onChange={(v) => change({ contrast: v })}
           sentence="High puts solid black behind every line of text on the glass and lifts it all to at least 7:1." />
         <TextSizeRow value={prefs.textSize} onChange={(v) => change({ textSize: v })} />
         <EffectsRow value={prefs.effects} onChange={(v) => change({ effects: v })} />
         <TiltRow value={prefs.tilt} onChange={(v) => change({ tilt: v })} />
-        <Choice legend="Posts" options={POSTBIT} value={prefs.postbit} onChange={(v) => change({ postbit: v })}
+        <ChoiceRow legend="Posts" level={3} options={POSTBIT} value={prefs.postbit} onChange={(v) => change({ postbit: v })}
           sentence="Side by side puts the character beside each post, as on a classic forum. Stacked puts it above each post, for narrow screens." />
         <TipsRow on={prefs.tips === 'on'} change={changeTips} />
         {said}
         <p className="kb-acct-foot">Changes save as you make them.</p>
-      </CalmRegion>
+      </Pane>
     </Frame>
   );
 }

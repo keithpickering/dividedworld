@@ -28,3 +28,18 @@ describe('the stylesheets the app and Storybook load', () => {
     expect(storybook).toEqual(app);
   });
 });
+
+/* The account's old skewed segment (`.kb-acct-seg`, before the glass screens plan's Task 4) is gone from the engine; an instance's stylesheet that still named it would style nothing. Read here, in the composition root, since the engine never reads an instance (engine/ui/account/Settings.test.tsx holds the engine's own sheets). */
+describe('the instances\' stylesheets', () => {
+  test('name none of the old skewed segment\'s classes', () => {
+    const sheets = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
+      const at = path.join(dir, e.name);
+      if (e.isDirectory()) return e.name === 'node_modules' ? [] : sheets(at);
+      return e.name.endsWith('.css') ? [at] : [];
+    });
+    const all = sheets(path.join(root, 'instances'));
+    expect(all.length).toBeGreaterThan(5);
+    const naming = all.filter((f) => /\.kb-acct-seg/u.test(fs.readFileSync(f, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '')));
+    expect(naming.map((f) => path.relative(root, f))).toEqual([]);
+  });
+});
