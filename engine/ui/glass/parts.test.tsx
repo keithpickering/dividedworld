@@ -487,10 +487,10 @@ describe('a control at rest and lit', () => {
     expect(Object.keys(p)).toEqual(['--kb-control-border', '--kb-ring-top', '--kb-ring-mid', '--kb-ring-foot', '--kb-fill-top', '--kb-fill-foot', 'border-color', 'background', '-webkit-backdrop-filter', 'backdrop-filter', 'color']);
     expect(p['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
     expect(p['--kb-ring-top']).toBe('var(--kb-glass-pale)');
-    expect(p['--kb-ring-mid']).toBe('color-mix(in srgb, var(--kb-glass-neon) 65%, var(--kb-glass-field))');
-    expect(p['--kb-ring-foot']).toBe('color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-violet))');
-    expect(p['--kb-fill-top']).toBe('color-mix(in srgb, var(--kb-glass-neon) 40%, var(--kb-glass-field))');
-    expect(p['--kb-fill-foot']).toBe('color-mix(in srgb, var(--kb-glass-neon) 10%, var(--kb-glass-field))');
+    expect(p['--kb-ring-mid']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-dense), var(--kb-glass-field))');
+    expect(p['--kb-ring-foot']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet))');
+    expect(p['--kb-fill-top']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field))');
+    expect(p['--kb-fill-foot']).toBe('color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-faint), var(--kb-glass-field))');
     expect(p['border-color']).toBe('transparent');
     expect(p['background']).toBe('linear-gradient(to bottom, var(--kb-fill-top), var(--kb-fill-foot)) padding-box, linear-gradient(to bottom, var(--kb-ring-top), var(--kb-ring-mid) 50%, var(--kb-ring-foot)) border-box');
     expect(p['-webkit-backdrop-filter']).toBe('none');
@@ -1032,10 +1032,10 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
     expect(ready).toEqual({
       '--kb-control-border': 'var(--kb-glass-line-frame)',
       '--kb-ring-top': 'var(--kb-glass-ready-text)',
-      '--kb-ring-mid': 'color-mix(in srgb, var(--kb-glass-ready) 65%, var(--kb-glass-field))',
-      '--kb-ring-foot': 'color-mix(in srgb, var(--kb-glass-ready) 55%, var(--kb-glass-violet))',
-      '--kb-fill-top': 'color-mix(in srgb, var(--kb-glass-ready) 40%, var(--kb-glass-field))',
-      '--kb-fill-foot': 'color-mix(in srgb, var(--kb-glass-ready) 10%, var(--kb-glass-field))',
+      '--kb-ring-mid': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-dense), var(--kb-glass-field))',
+      '--kb-ring-foot': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-strong), var(--kb-glass-violet))',
+      '--kb-fill-top': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-mid), var(--kb-glass-field))',
+      '--kb-fill-foot': 'color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-faint), var(--kb-glass-field))',
       'color': 'var(--kb-glass-text-hi)',
     });
   });

@@ -314,7 +314,8 @@
 /*
  * Primary: a ring and a fill, in the neon (the glass primary button design, sections 1 and 2). The ring is a three-stop gradient on the border box (the pale
  * at the top, the neon mixed into the field at the middle, the neon mixed into the violet at the foot) behind a transparent 2px border, and the fill is the
- * neon mixed into the field, stronger at the top than at the foot, on the padding box. Each stop is a property of its own, so the contrast reader
+ * neon mixed into the field, stronger at the top than at the foot, on the padding box. Every mix is at one of the glass's strengths (the mock's 65, 55, 40
+ * and 10% snapped to dense, strong, mid and faint: the owner's answer of 2026-12-12). Each stop is a property of its own, so the contrast reader
  * (border-contrast.ts) holds each one: the ring's lowest stop to 3:1 on the control pane's worst pixel, the label to 4.5:1 on both ends of the fill. The fill
  * is opaque, so it needs no blur and takes none (the white label reads on it, never on what is behind it). No glow at rest.
  *
@@ -326,10 +327,10 @@
 .kb-glass-button[data-kb-kind='primary'] {
   --kb-control-border: var(--kb-glass-line-frame);
   --kb-ring-top: var(--kb-glass-pale);
-  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-neon) 65%, var(--kb-glass-field));
-  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-violet));
-  --kb-fill-top: color-mix(in srgb, var(--kb-glass-neon) 40%, var(--kb-glass-field));
-  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-neon) 10%, var(--kb-glass-field));
+  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-dense), var(--kb-glass-field));
+  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), var(--kb-glass-violet));
+  --kb-fill-top: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field));
+  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-faint), var(--kb-glass-field));
   border-color: transparent;
   background:
     linear-gradient(to bottom, var(--kb-fill-top), var(--kb-fill-foot)) padding-box,
@@ -348,10 +349,10 @@
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
   --kb-control-border: var(--kb-glass-line-frame);
   --kb-ring-top: var(--kb-glass-ready-text);
-  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-ready) 65%, var(--kb-glass-field));
-  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-ready) 55%, var(--kb-glass-violet));
-  --kb-fill-top: color-mix(in srgb, var(--kb-glass-ready) 40%, var(--kb-glass-field));
-  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-ready) 10%, var(--kb-glass-field));
+  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-dense), var(--kb-glass-field));
+  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-strong), var(--kb-glass-violet));
+  --kb-fill-top: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-mid), var(--kb-glass-field));
+  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-ready) var(--kb-glass-strength-faint), var(--kb-glass-field));
   color: var(--kb-glass-text-hi);
 }
 

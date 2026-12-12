@@ -20,14 +20,27 @@ const smoke = Math.max(...Object.values(ceilings).flatMap((i) => Object.values(i
 const parts = strip(read('engine', 'ui', 'glass', 'parts.css'));
 const defaults = tokenDefaults(strip(read('engine', 'ui', 'glass', 'tokens.css')));
 
+/** An instance key's tokens over the defaults: its colors, and the strengths its glass.json sets for every key. */
+const varsOf = (glass: { strengths?: Record<string, number> }, tokens: Record<string, { value: string }>): Record<string, string> => ({
+  ...defaults,
+  ...Object.fromEntries(Object.entries(glass.strengths ?? {}).map(([step, pct]) => [`--kb-glass-strength-${step}`, `${pct}%`])),
+  ...Object.fromEntries(Object.entries(tokens).map(([a, b]) => [a, b.value])),
+});
+
 const instances = fs.readdirSync(path.join(root, 'instances')).filter((n) => fs.existsSync(path.join(root, 'instances', n, 'ui', 'glass.json')));
 
 describe("a glass button's ring and label in each instance's keys", () => {
   test('finds an instance', () => expect(instances.length).toBeGreaterThan(0));
   for (const name of instances) {
-    const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>> };
+    const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number> };
     for (const [key, tokens] of Object.entries(glass.keys)) {
-      const vars = { ...defaults, ...Object.fromEntries(Object.entries(tokens).map(([a, b]) => [a, b.value])) };
+      const vars = varsOf(glass, tokens);
+      /* The primary's ring and fill mix at the glass's strengths, which the instance sets beside its keys (apply.ts). */
+      test(`${name}'s ${key} key: the ring and fill mix at ${name}'s own strengths, not the defaults`, () => {
+        for (const [step, pct] of Object.entries(glass.strengths ?? {})) expect(vars[`--kb-glass-strength-${step}`]).toBe(`${pct}%`);
+        const odd = { ...glass, strengths: { ...glass.strengths, dense: 1 } };
+        expect(varsOf(odd, tokens)['--kb-glass-strength-dense']).toBe('1%');
+      });
       for (const [kind, sel] of BORDER_RULES) {
         test(`${name}'s ${key} key: the ${kind} border reaches 3:1 on the control pane's worst pixel`, () => {
           expect(borderContrast(parts, sel, vars, smoke)).toBeGreaterThanOrEqual(3);
@@ -52,9 +65,15 @@ const spentLine = /\.kb-mark\.kb-meta-tile\[data-kb-spent='true'\]\s*\{[^}]*--kb
 describe("a spent mark's border in each instance's keys", () => {
   test('finds the spent mark\'s border', () => expect(spentLine).toBeDefined());
   for (const name of instances) {
-    const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>> };
+    const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number> };
     for (const [key, tokens] of Object.entries(glass.keys)) {
-      const vars = { ...defaults, ...Object.fromEntries(Object.entries(tokens).map(([a, b]) => [a, b.value])) };
+      const vars = varsOf(glass, tokens);
+      /* The primary's ring and fill mix at the glass's strengths, which the instance sets beside its keys (apply.ts). */
+      test(`${name}'s ${key} key: the ring and fill mix at ${name}'s own strengths, not the defaults`, () => {
+        for (const [step, pct] of Object.entries(glass.strengths ?? {})) expect(vars[`--kb-glass-strength-${step}`]).toBe(`${pct}%`);
+        const odd = { ...glass, strengths: { ...glass.strengths, dense: 1 } };
+        expect(varsOf(odd, tokens)['--kb-glass-strength-dense']).toBe('1%');
+      });
       test(`${name}'s ${key} key: the spent border reaches 3:1 on the ground`, () => {
         const line = resolveColor(spentLine!, vars);
         const ground = resolveColor(vars['--kb-glass-ground']!, vars);
