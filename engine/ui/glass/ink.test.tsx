@@ -1,0 +1,141 @@
+/**
+ * The ink's module, the builder's part (the glass flat controls plan, Task 1): the page's one `ink` is made on the real window at its
+ * first hold and not before, `useInk` holds while a component is mounted, and `KayfaProvider` holds the page's ink. `createInk` itself
+ * is the acceptance pack's (`ink.acceptance.test.tsx`).
+ */
+import { render } from '@testing-library/react';
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { createInk, ink, useInk, type Ink, type InkWindow } from './ink.ts';
+
+afterEach(() => vi.restoreAllMocks());
+
+function counted() {
+  const add = vi.spyOn(window, 'addEventListener');
+  const remove = vi.spyOn(window, 'removeEventListener');
+  const types = (spy: typeof add) => spy.mock.calls.map((c) => c[0]).filter((t) => ['pointerdown', 'keydown', 'animationend'].includes(t)).sort();
+  return { added: () => types(add), removed: () => types(remove) };
+}
+
+describe('ink, the page\'s one', () => {
+  test('importing the module added no listener, and a hold makes it on the real window', () => {
+    const c = counted();
+    expect(c.added()).toEqual([]);
+    const release = ink.hold();
+    expect(c.added()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    const button = document.createElement('button');
+    button.className = 'kb-glass-button';
+    document.body.appendChild(button);
+    button.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0 }));
+    expect(button.getAttribute('data-kb-ink')).toBe('a');
+    button.remove();
+    release();
+    expect(c.removed()).toEqual(['animationend', 'keydown', 'pointerdown']);
+  });
+
+  test('a second hold on the page\'s ink is the same ink: nothing is added again', () => {
+    const c = counted();
+    const a = ink.hold();
+    const b = ink.hold();
+    expect(c.added()).toHaveLength(3);
+    a();
+    expect(c.removed()).toEqual([]);
+    b();
+    expect(c.removed()).toHaveLength(3);
+  });
+});
+
+describe('useInk', () => {
+  function Holder({ source }: { source?: Ink }) {
+    useInk(source);
+    return null;
+  }
+
+  function fake() {
+    const holds: Array<{ released: number }> = [];
+    const source: Ink = { hold() { const h = { released: 0 }; holds.push(h); return () => { h.released += 1; }; } };
+    return { source, holds };
+  }
+
+  test('holds on mount and releases on unmount', () => {
+    const { source, holds } = fake();
+    const view = render(<Holder source={source} />);
+    expect(holds).toHaveLength(1);
+    expect(holds[0]!.released).toBe(0);
+    view.unmount();
+    expect(holds[0]!.released).toBe(1);
+    expect(holds).toHaveLength(1);
+  });
+
+  test('a rerender with the same source holds once; a new source moves the hold', () => {
+    const one = fake();
+    const two = fake();
+    const view = render(<Holder source={one.source} />);
+    view.rerender(<Holder source={one.source} />);
+    expect(one.holds).toHaveLength(1);
+    view.rerender(<Holder source={two.source} />);
+    expect(one.holds[0]!.released).toBe(1);
+    expect(two.holds).toHaveLength(1);
+  });
+
+  test('with no source it holds the page\'s ink', () => {
+    const c = counted();
+    const view = render(<Holder />);
+    expect(c.added()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    view.unmount();
+    expect(c.removed()).toEqual(['animationend', 'keydown', 'pointerdown']);
+  });
+});
+
+describe('KayfaProvider', () => {
+  test('holds the page\'s ink while mounted', () => {
+    const c = counted();
+    const view = render(<KayfaProvider value={{} as unknown as Kayfa}>x</KayfaProvider>);
+    expect(c.added()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.removed()).toEqual([]);
+    view.unmount();
+    expect(c.removed()).toEqual(['animationend', 'keydown', 'pointerdown']);
+  });
+});
+
+describe('createInk on a window', () => {
+  function win(root: Element): InkWindow & { fire(type: string, e: unknown): void } {
+    const map = new Map<string, EventListener>();
+    return {
+      document: { documentElement: root },
+      addEventListener: (t, l) => { map.set(t, l); },
+      removeEventListener: (t) => { map.delete(t); },
+      fire: (t, e) => map.get(t)?.(e as Event),
+    };
+  }
+
+  test('the pointer handler reads no layout when no control is under the press', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const plain = document.createElement('div');
+    const rect = vi.spyOn(plain, 'getBoundingClientRect');
+    w.fire('pointerdown', { target: plain, button: 0, clientX: 1, clientY: 1 });
+    expect(rect).not.toHaveBeenCalled();
+  });
+
+  test('the pointer handler reads layout once for a control', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const b = document.createElement('button');
+    b.className = 'kb-glass-button';
+    const rect = vi.spyOn(b, 'getBoundingClientRect');
+    w.fire('pointerdown', { target: b, button: 0, clientX: 1, clientY: 1 });
+    expect(rect).toHaveBeenCalledTimes(1);
+  });
+
+  test('a control that leaves the page before its animation ends is marked once and left as it is', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const b = document.createElement('button');
+    b.className = 'kb-glass-button';
+    document.body.appendChild(b);
+    w.fire('pointerdown', { target: b, button: 0, clientX: 1, clientY: 1 });
+    b.remove();
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
+  });
+});

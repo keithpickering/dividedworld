@@ -1,7 +1,20 @@
 /**
- * Stub, laid by the acceptance pack of docs/plans/2026-12-12-glass-flat-controls-plan.md (Task 1).
- * The build replaces it.
+ * The ink (the glass flat controls plan, Task 1; design section 5): where and when a press inks a lit control. A lit control (a glass
+ * button, a tab, a `.kb-glass-lit` surface, or a `data-kb-lit-host` that stands for its own lit children) answers a press with one pulse
+ * drawn by the styles from two properties and one mark: `--kb-ink-x` and `--kb-ink-y` (the press's place in the control's own box) and
+ * `data-kb-ink`, which alternates `a` and `b` so a second press before the first has ended changes the animation's name and restarts it.
+ * The module writes only those three, and only on the control. The styles end the mark by their animation, and `animationend` removes it.
+ *
+ * The page has three listeners of this module's on the window while at least one hold is out, and none otherwise. The press handler runs
+ * on every press anywhere on the page, a post included, so it looks for a control with one `closest` chain and returns where there is
+ * none; layout is read only once a control is found. A press that navigates or closes may take the control off the page before its
+ * `animationend`, so nothing here depends on the end: a mark left on a removed node is harmless, and a node React reuses with a stale
+ * mark is restarted by the next press (`a` to `b`), never replayed by this module.
+ *
+ * `createInk(win)` takes the window so a test can count every listener; the page's one `ink` is made on the real window at its first hold.
  */
+import { useEffect } from 'react';
+import { LIT_HOST, LIT_SELECTOR } from './light.ts';
 
 /** What the ink reads of a window. */
 export interface InkWindow {
@@ -15,23 +28,117 @@ export interface Ink {
   hold(): () => void;
 }
 
+const MARK = 'data-kb-ink';
+const X = '--kb-ink-x';
+const Y = '--kb-ink-y';
+const CARD = '.kb-glass-lit-host';
+const OFF = ':disabled, [aria-disabled="true"], [aria-busy="true"]';
+const REDUCE = '(prefers-reduced-motion: reduce)';
+
+/** The control a press lands on, and whether the press has a place of its own (a card's plate has none). */
+interface Found {
+  readonly control: HTMLElement;
+  readonly placed: boolean;
+}
+
+/** Rules 1 to 3 of the plan, from an element: a host, else a control, else the plate of a card. */
+function find(target: Element): Found | null {
+  const host = target.closest(LIT_HOST);
+  if (host) return { control: host as HTMLElement, placed: true };
+  const control = target.closest(LIT_SELECTOR);
+  if (control) return { control: control as HTMLElement, placed: true };
+  const plate = target.closest(CARD)?.querySelector(LIT_SELECTOR);
+  return plate ? { control: plate as HTMLElement, placed: false } : null;
+}
+
+/** The control a key press lands on: an input's own face is its next sibling, else a lit label around it; any other target as a press. */
+function findForKey(target: Element, isInput: boolean): Found | null {
+  if (!isInput) return find(target);
+  const next = target.nextElementSibling;
+  const control = next?.matches(LIT_SELECTOR) ? next : target.closest(LIT_SELECTOR);
+  return control ? { control: control as HTMLElement, placed: false } : null;
+}
+
 export function createInk(win: InkWindow): Ink {
-  void win;
+  const root = win.document.documentElement;
+  let holds = 0;
+
+  /** Motion is read at each press: the root's mark wins, and the device's setting speaks where the mark is neither `full` nor `reduce`. */
+  const motionOff = (): boolean => {
+    const mark = root.getAttribute('data-kb-motion');
+    if (mark === 'reduce') return true;
+    if (mark === 'full') return false;
+    return win.matchMedia?.(REDUCE).matches === true;
+  };
+
+  const start = (control: HTMLElement, at: [number, number] | null): void => {
+    if (at) {
+      control.style.setProperty(X, `${at[0]}px`);
+      control.style.setProperty(Y, `${at[1]}px`);
+    } else {
+      control.style.removeProperty(X);
+      control.style.removeProperty(Y);
+    }
+    control.setAttribute(MARK, control.getAttribute(MARK) === 'a' ? 'b' : 'a');
+  };
+
+  const onPointerDown: EventListener = (event) => {
+    const e = event as PointerEvent;
+    if (e.button !== 0 || !(e.target instanceof Element)) return;
+    const found = find(e.target);
+    if (!found || found.control.matches(OFF) || motionOff()) return;
+    const { control, placed } = found;
+    if (placed) {
+      const r = control.getBoundingClientRect();
+      start(control, [e.clientX - r.left, e.clientY - r.top]);
+    } else {
+      start(control, null);
+    }
+  };
+
+  const onKeyDown: EventListener = (event) => {
+    const e = event as KeyboardEvent;
+    if (e.repeat || !(e.target instanceof Element)) return;
+    const isInput = e.target.localName === 'input';
+    if (e.key !== ' ' && (e.key !== 'Enter' || isInput)) return;
+    const found = findForKey(e.target, isInput);
+    if (!found || found.control.matches(OFF) || motionOff()) return;
+    start(found.control, null);
+  };
+
+  const onAnimationEnd: EventListener = (event) => {
+    const e = event as AnimationEvent;
+    const t = e.target;
+    if (!(t instanceof HTMLElement) || !t.hasAttribute(MARK) || !e.animationName.startsWith('kb-ink')) return;
+    t.removeAttribute(MARK);
+    t.style.removeProperty(X);
+    t.style.removeProperty(Y);
+  };
+
+  const listeners: ReadonlyArray<readonly [string, EventListener]> = [
+    ['pointerdown', onPointerDown],
+    ['keydown', onKeyDown],
+    ['animationend', onAnimationEnd],
+  ];
+
   return {
     hold() {
-      return () => {};
+      if (holds++ === 0) for (const [type, fn] of listeners) win.addEventListener(type, fn);
+      let released = false;
+      return () => {
+        if (released) return;
+        released = true;
+        if (--holds === 0) for (const [type, fn] of listeners) win.removeEventListener(type, fn);
+      };
     },
   };
 }
 
+let page: Ink | undefined;
 /** The page's one ink, made on the real window at the first hold. */
-export const ink: Ink = {
-  hold() {
-    return () => {};
-  },
-};
+export const ink: Ink = { hold: () => (page ??= createInk(window)).hold() };
 
 /** Holds `source` (the page's ink by default) while the component is mounted. */
-export function useInk(source?: Ink): void {
-  void source;
+export function useInk(source: Ink = ink): void {
+  useEffect(() => source.hold(), [source]);
 }
