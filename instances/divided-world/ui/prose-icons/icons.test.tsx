@@ -22,6 +22,9 @@ describe('the prose icons', () => {
   });
   test('/license credits Phosphor for them, under the MIT License', () => {
     expect(credits).toContainEqual({ ...PROSE_ICONS_CREDIT });
-    expect(PROSE_ICONS_CREDIT).toMatchObject({ maker: 'Phosphor Icons', terms: 'MIT License', termsUrl: 'https://github.com/phosphor-icons/core/blob/main/LICENSE' });
+    expect(PROSE_ICONS_CREDIT).toEqual({
+      work: 'Prose icons (mask, megaphone, cards, robot)', maker: 'Phosphor Icons', terms: 'MIT License',
+      termsUrl: 'https://github.com/phosphor-icons/react/blob/HEAD/LICENSE', source: 'https://phosphoricons.com',
+    });
   });
 });

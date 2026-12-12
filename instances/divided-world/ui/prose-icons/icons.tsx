@@ -17,7 +17,7 @@ export const PROSE_ICONS_CREDIT = Object.freeze({
   work: 'Prose icons (mask, megaphone, cards, robot)',
   maker: 'Phosphor Icons',
   terms: 'MIT License',
-  termsUrl: 'https://github.com/phosphor-icons/core/blob/main/LICENSE',
+  termsUrl: 'https://github.com/phosphor-icons/react/blob/HEAD/LICENSE',
   source: 'https://phosphoricons.com',
 });
 
