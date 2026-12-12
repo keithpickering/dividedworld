@@ -184,7 +184,7 @@ Spec:
 - Ended rows (`button.kb-lens-compact`) start folded (`aria-expanded="false"`) whenever Who is unfolded.
 - `[holds]` pressing Who's button flips its `aria-expanded`.
 
-Acceptance: `engine/ui/cards/lens-fit.acceptance.test.tsx`, as amended (`amendments/01-lens-fit.acceptance.test.tsx`
+Acceptance: `engine/ui/cards/lens-fit.acceptance.test.tsx`, as amended (amendments/01-lens-fit.acceptance.test.tsx
 in the pack); and by eye: in the Lens board stories the owner opens a post with a live play (Who open) and one whose
 plays have all ended (Who folded), docked and as a sheet, and checks nothing jumps after the first paint.
 
