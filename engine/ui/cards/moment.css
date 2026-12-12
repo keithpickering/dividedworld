@@ -124,24 +124,25 @@
   position: absolute;
 }
 
-/* Reset and Back to now are the glass's small quiet buttons (Moment.tsx), a step lighter than the label; they take the tag's own line. */
+.kb-moment-back,
 .kb-moment-reset,
-.kb-moment-back {
-  vertical-align: baseline;
+.kb-moment-retry {
+  margin: 0;
+  padding: 0 var(--kb-glass-space-3xs);
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  font-weight: var(--kb-glass-weight-quiet);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
 }
 
 /* world: board */
 
 .kb-moment-retry {
   display: block;
-  margin: 0;
-  padding: 0 0.15em;
-  border: 0;
-  background: transparent;
-  font: inherit;
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  cursor: pointer;
   margin-top: 6px;
   color: var(--kb-link);
   font-family: var(--kb-font-body);

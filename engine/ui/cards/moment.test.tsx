@@ -4,9 +4,7 @@
  * the order PostEffects wraps them; every other play on the post then, and every play above it, named in words. The cards are the
  * engine's own test cards, never an instance's.
  */
-import { fireEvent, render as renderBare, screen, waitFor } from '@testing-library/react';
-import type { ReactElement } from 'react';
-import { RouterProvider } from '../router.tsx';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useState } from 'react';
 import { LensProvider, useLensStore } from './Lens.tsx';
@@ -26,9 +24,6 @@ import type { CardPlay } from './types.ts';
 import { MomentEffects, momentParts, momentStore, momentTime, playsInMoment } from './Effects.tsx';
 import { createPlays } from './plays.ts';
 import { useRef } from 'react';
-
-/** The glass's buttons stand in the router (a link's load is theirs to wait out), as the moment does in the app. */
-const render = (element: ReactElement) => renderBare(element, { wrapper: RouterProvider });
 import { useKayfa } from '../context.tsx';
 import { FoldedRow } from '../thread/fold.tsx';
 import { usePostRow } from '../thread/row.tsx';
@@ -372,18 +367,6 @@ describe('Reset over a post', () => {
     const tag = document.querySelector<HTMLElement>('.kb-moment-tag')!;
     expect(tag).toHaveAttribute('data-kb-over-ink');
     for (const name of ['Reset', 'Back to now']) expect(liftedOver(screen.getByRole('button', { name }), document.body)).toBe(true);
-  });
-
-  test('Reset and Back to now are the glass\'s buttons, in the small quiet form that keeps the tag one line', async () => {
-    const api = buildWorld({}, instance);
-    vi.spyOn(api, 'playMoment').mockResolvedValue(moment([{ act: card('k1', 'smear', 1), state: saved }]));
-    over(api);
-    for (const name of ['Reset', 'Back to now']) {
-      const b = await screen.findByRole('button', { name });
-      expect(b).toHaveClass('kb-glass-button');
-      expect(b).toHaveAttribute('data-kb-kind', 'quiet');
-      expect(b).toHaveAttribute('data-kb-size', 's');
-    }
   });
 
   test('Reset remounts the moment\'s effect from the same states, keeps the moment shown, keeps focus on Reset, and says the status', async () => {
