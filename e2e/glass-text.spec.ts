@@ -466,6 +466,25 @@ for (const [label, viewport, size] of [['390x844', { width: 390, height: 844 }, 
   });
 }
 
+/*
+ * A Choice's words stand inside their face: the Turn's two loudness tabs share a column, and at 200% text on a phone "Announced." is wider than half of it. A tab's own `max-width: 100%` lets
+ * it shrink below its words (a percentage max-width clamps a flex item's automatic minimum), so the word ran out of the tab and over its slanted hairline, and the hairline's pale pixels
+ * stood under the word. Each option now asks for the room of its words, and the two stack where they do not fit side by side.
+ */
+test('the Turn\'s loudness tabs hold their words inside their faces at 200% text on a phone', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await chooseTextSize(page, '200');
+  await open(page, [...PAGES, ...OVERLAYS].find((p) => p.name === 'The Turn modal, from My characters')!);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-turn-loud-row .kb-glass-choice-option .kb-glass-tab')].map((tab) => {
+    const label = tab.querySelector<HTMLElement>('.kb-glass-label')!;
+    const cs = getComputedStyle(tab);
+    return { text: label.textContent, label: label.offsetWidth, room: tab.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2 * parseFloat(cs.borderLeftWidth) };
+  }));
+  expect(tabs.length, 'the Turn has its two loudness tabs').toBe(2);
+  for (const t of tabs) expect(t.label, `"${t.text}" (${t.label}px) fits the room inside its tab (${t.room}px)`).toBeLessThanOrEqual(t.room + 0.5);
+});
+
 for (const [size, widths] of TEXT_SIZES) {
   test.describe(`at ${size}% text`, () => {
     for (const [label, viewport] of widths) {
