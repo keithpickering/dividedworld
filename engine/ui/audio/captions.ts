@@ -14,9 +14,9 @@
  * shown at `all`; `important` is shown at `important`; nothing is shown at `off`. A say whose kind is not shown is dropped: no line, no count,
  * no announcement, and it never appears later. A hold whose kind is not shown is kept but hidden: it is in no line, counts toward no limit and
  * announces nothing, and its way out is the same as any hold's, its release (the level can show it again at any time). A say folds only into a
- * line that is shown; a said line is important once any important say has joined it, and a held line is important while any of its holds is. Lowering the level removes the lines it no longer shows at
- * once, and their timers, without announcing a total; raising it shows the hidden holds, in the order they were first held, announcing
- * nothing. `reset` leaves the level as it is.
+ * line that is shown; a said line is important once any important say has joined it, and a held line is important while any of its holds
+ * is. Lowering the level removes the lines it no longer shows at once, and their timers, without announcing a total; raising it shows the
+ * hidden holds, in the order they were first held, announcing nothing. `reset` leaves the level as it is.
  *
  * A hold that arrives after a said line with the same words is a line of its own; later says fold into the held one, and the older said line
  * is left to end by itself.
