@@ -233,22 +233,11 @@ test.describe('a touch screen', () => {
 });
 
 /*
- * A control that owns its face (`data-kb-own-face`) is not given the neon fill: gold is for the ready and earned, and Salty pink is for a
+ * A control that owns its face (`data-kb-own-face`; the pack opening's gold button now) is not given the neon fill: gold is for the ready and earned, and Salty pink is for a
  * press that costs (the design's section 8), so the cyan fill (the lit state of an ordinary control) would paint over the color that says so. The
  * control's own CSS gives it a brighter form when lit.
  */
 const OWN_FACE: readonly { name: string; open: (page: Page) => Promise<void>; control: string }[] = [
-  {
-    name: 'the play form\'s Play',
-    open: async (page) => {
-      await page.goto('/?fixture=boards&moment=05-cards');
-      await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
-      await armCard(page, /^Whoops!, Salty\b/);
-      await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).last().click();
-      await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
-    },
-    control: '.kb-play-dialog .kb-glass-button[data-kb-kind="primary"]',
-  },
   {
     name: 'the pack opening\'s gold button',
     open: async (page) => {
@@ -279,6 +268,35 @@ for (const c of OWN_FACE) {
     expect(`${lit.color}|${lit.shadow}`, 'it still answers the pointer, in its own colors').not.toBe(`${rest.color}|${rest.shadow}`);
   });
 }
+
+/*
+ * The play form's Play (the glass screens plan, Task 7a) is a Salty spend, the part's own tone and no face of its own: filled at rest, and lit it takes the light's shine in Salty and
+ * the Salty bloom, never the neon.
+ */
+test('the play form\'s Play lights in Salty, filled at rest, not in the neon', async ({ page }) => {
+  await page.goto('/?fixture=boards&moment=05-cards');
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await armCard(page, /^Whoops!, Salty\b/);
+  await page.getByRole('button', { name: /^Play Whoops! on post \d+$/u }).last().click();
+  await expect(page.getByRole('dialog', { name: 'Whoops!' })).toBeVisible();
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const play = page.locator('.kb-play-dialog .kb-glass-button[data-kb-kind="primary"]').first();
+  await expect(play).toBeEnabled({ timeout: 15_000 });
+  await expect(play).toHaveAttribute('data-kb-tone', 'salty');
+  await play.scrollIntoViewIfNeeded();
+  await unhovered(page);
+  const read = () => play.evaluate((el) => ({ fill: getComputedStyle(el, '::before').backgroundImage, background: getComputedStyle(el).backgroundColor }));
+  const rest = await read();
+  expect(rest.background, 'a spend is filled at rest').not.toMatch(/rgba\(0, 0, 0, 0\)/u);
+  const box = (await play.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const lit = await read();
+  expect(lit.fill).not.toBe(rest.fill);
+  expect(lit.fill).not.toBe('none');
+  const salty = await page.evaluate(() => { const probe = document.createElement('span'); probe.style.color = 'var(--kb-glass-lit-salty-hi)'; document.body.append(probe); const c = getComputedStyle(probe).color; probe.remove(); return c; });
+  expect(lit.fill, 'the fill is Salty\'s').toContain(salty);
+});
 
 /*
  * The Vending Machine (the glass screens plan, Task 9): Buy is a Salty primary, filled at rest (a spend stays filled), and lit it takes the light's shine in Salty and the
