@@ -106,7 +106,7 @@ test('hovering a primary changes its fill and its ink', async ({ page }) => {
   expect(after.fill).not.toBe('none');
 });
 
-/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary is a gold border and gold ink at rest, and under the pointer the gold fill with its dark ink. */
+/* A tone is lit in its own color (the glass screens plan, Task 1): a `ready` primary at rest is the gold ring and fill (its fill is the button's own background), and under the pointer the gold lit fill (its `::before`) with its dark ink. */
 test('hovering a ready primary changes its fill', async ({ page }) => {
   await openParts(page);
   await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });

@@ -1,5 +1,5 @@
 /**
- * A glass primary button's neon border on the control pane's worst pixel, in each instance's own keys. The engine's test
+ * A glass primary button's ring and label on the control pane's worst pixel, in each instance's own keys. The engine's test
  * (engine/ui/glass/parts.test.tsx) holds the tokens' defaults to 3:1; an instance's glass.json sets
  * the real colors, and the engine may not read it, so the composition side does. The secondary's outline and the disabled edge
  * are not held (the owner's answer of 2026-12-05; engine/ui/glass/border-contrast.ts).
@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { BORDER_RULES, borderContrast, resolveColor, tokenDefaults } from '../../engine/ui/glass/border-contrast.ts';
+import { BORDER_RULES, LABEL_RULES, borderContrast, labelContrast, resolveColor, tokenDefaults } from '../../engine/ui/glass/border-contrast.ts';
 import { contrastRatio } from '../../tools/check-glass-contrast.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -22,7 +22,7 @@ const defaults = tokenDefaults(strip(read('engine', 'ui', 'glass', 'tokens.css')
 
 const instances = fs.readdirSync(path.join(root, 'instances')).filter((n) => fs.existsSync(path.join(root, 'instances', n, 'ui', 'glass.json')));
 
-describe("a glass button's border in each instance's keys", () => {
+describe("a glass button's ring and label in each instance's keys", () => {
   test('finds an instance', () => expect(instances.length).toBeGreaterThan(0));
   for (const name of instances) {
     const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>> };
@@ -31,6 +31,11 @@ describe("a glass button's border in each instance's keys", () => {
       for (const [kind, sel] of BORDER_RULES) {
         test(`${name}'s ${key} key: the ${kind} border reaches 3:1 on the control pane's worst pixel`, () => {
           expect(borderContrast(parts, sel, vars, smoke)).toBeGreaterThanOrEqual(3);
+        });
+      }
+      for (const [kind, sel] of LABEL_RULES) {
+        test(`${name}'s ${key} key: the ${kind} label reaches 4.5:1 on its fill`, () => {
+          expect(labelContrast(parts, sel, vars)).toBeGreaterThanOrEqual(4.5);
         });
       }
     }

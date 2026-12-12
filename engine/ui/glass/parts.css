@@ -311,22 +311,48 @@
   color: var(--kb-glass-text);
 }
 
-/* Primary: the neon as a 2px border in place of the ring, and the neon text color. It has no fill and no glow; it is not lit at rest. */
+/*
+ * Primary: a ring and a fill, in the neon (the glass primary button design, sections 1 and 2). The ring is a three-stop gradient on the border box (the pale
+ * at the top, the neon mixed into the field at the middle, the neon mixed into the violet at the foot) behind a transparent 2px border, and the fill is the
+ * neon mixed into the field, stronger at the top than at the foot, on the padding box. Each stop is a property of its own, so the contrast reader
+ * (border-contrast.ts) holds each one: the ring's lowest stop to 3:1 on the control pane's worst pixel, the label to 4.5:1 on both ends of the fill. The fill
+ * is opaque, so it needs no blur and takes none (the white label reads on it, never on what is behind it). No glow at rest.
+ *
+ * The cascade this face stands on: this rule is after the resting face's rules above (the frosted face, the solid face over art, under `data-kb-pane-solid`
+ * and under the high key), none more specific, so the primary's face wins over art and in the high key. The lit rules and the disabled rule are after it at the
+ * same specificity: a lit primary takes the lit fill, whose ::before reaches `calc(var(--kb-control-border) * -1)` past the padding box and covers the
+ * transparent border, and a disabled one takes the dashed edge with no fill. A tone's rules below are more specific and are written over it.
+ */
 .kb-glass-button[data-kb-kind='primary'] {
   --kb-control-border: var(--kb-glass-line-frame);
-  border-color: var(--kb-glass-neon);
-  color: var(--kb-glass-neon-text);
+  --kb-ring-top: var(--kb-glass-pale);
+  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-neon) 65%, var(--kb-glass-field));
+  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-neon) 55%, var(--kb-glass-violet));
+  --kb-fill-top: color-mix(in srgb, var(--kb-glass-neon) 40%, var(--kb-glass-field));
+  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-neon) 10%, var(--kb-glass-field));
+  border-color: transparent;
+  background:
+    linear-gradient(to bottom, var(--kb-fill-top), var(--kb-fill-foot)) padding-box,
+    linear-gradient(to bottom, var(--kb-ring-top), var(--kb-ring-mid) 50%, var(--kb-ring-foot)) border-box;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  color: var(--kb-glass-text-hi);
 }
 
 /*
  * A tone (the glass screens plan, Task 1; `tone` on GlassButton, `data-kb-tone`): gold is for the ready and the earned, Salty pink is for a spend, and
- * neither is the neon. `ready` is the primary's own model in gold: at rest a gold border and gold ink, no fill. `salty` is a spend, so a primary has the
- * Salty fill at rest, with the dark ink the guard holds on it. A disabled control keeps the disabled look below, so neither rule applies to one.
+ * neither is the neon. `ready` is the primary's own face in gold: the same ring and fill with the gold in the neon's place and the same white label, so
+ * it stands after the plain primary's rule and sets the five stops and the ink again (the contrast reader reads a rule's own body). `salty` is a spend, so a primary has the
+ * Salty fill at rest, with the dark ink the guard holds on it; its border-color and background are written over the primary's ring and fill. A disabled control keeps the disabled look below, so neither rule applies to one.
  */
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) {
   --kb-control-border: var(--kb-glass-line-frame);
-  border-color: var(--kb-glass-ready);
-  color: var(--kb-glass-ready-text);
+  --kb-ring-top: var(--kb-glass-ready-text);
+  --kb-ring-mid: color-mix(in srgb, var(--kb-glass-ready) 65%, var(--kb-glass-field));
+  --kb-ring-foot: color-mix(in srgb, var(--kb-glass-ready) 55%, var(--kb-glass-violet));
+  --kb-fill-top: color-mix(in srgb, var(--kb-glass-ready) 40%, var(--kb-glass-field));
+  --kb-fill-foot: color-mix(in srgb, var(--kb-glass-ready) 10%, var(--kb-glass-field));
+  color: var(--kb-glass-text-hi);
 }
 
 .kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) {

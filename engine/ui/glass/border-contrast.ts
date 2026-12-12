@@ -108,7 +108,11 @@ export function labelContrast(css: string, selector: RegExp, vars: Vars): number
   return Math.min(...ends.map((f) => contrastRatio(label!, f)));
 }
 
-/** The one rule held to 3:1: the primary kind's neon border. */
+/** The rules held to 3:1: the primary's ring, in the neon and in gold. */
 export const BORDER_RULES = [
   ['primary', /\.kb-glass-button\[data-kb-kind='primary'\]/],
+  ['ready', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='ready'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\)\)/],
 ] as const;
+
+/** The rules whose label is held to 4.5:1 on its fill: the same two. */
+export const LABEL_RULES = BORDER_RULES;
