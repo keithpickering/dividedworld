@@ -164,7 +164,7 @@ const says: boolean[] = [];
 /** Stable, as the engine's own is for the pair (EffectProps.settling): the effect lists it in its dependencies. */
 const tellSettling = (busy: boolean): void => { says.push(busy); };
 const busyNow = () => says.at(-1);
-const made = { show: vi.fn<(view: CardView | null) => void>(), met: vi.fn(), save: vi.fn(), release: vi.fn() };
+const made = { show: vi.fn<(view: CardView | null) => void>(), followed: vi.fn(), save: vi.fn(), release: vi.fn() };
 function Host({ o }: { o: Options }) {
   const [plays, setPlays] = useState(o.plays ?? [play(1)]);
   hub.setPlays = setPlays;
@@ -173,7 +173,7 @@ function Host({ o }: { o: Options }) {
   const props: EffectProps = {
     covered, settling: tellSettling, obscure: () => {},
     post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
-    show: made.show, met: made.met, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show: made.show, followed: made.followed, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
   };
   const inner = <SteelChairEffect {...props} />;
@@ -305,7 +305,7 @@ beforeEach(() => {
   hub.hits = []; hub.built = [];
   hub.set = vi.fn();
   hub.sound = { play: vi.fn(async () => null), loop: vi.fn(), caption: vi.fn() };
-  made.show.mockClear(); made.met.mockClear(); made.save.mockClear(); made.release.mockClear();
+  made.show.mockClear(); made.followed.mockClear(); made.save.mockClear(); made.release.mockClear();
 });
 afterEach(() => {
   cleanup();
@@ -1194,15 +1194,13 @@ describe('when a run starts and ends', () => {
     expect(dents()).toHaveLength(1);
   });
 
-  test('met is said once, when the first run starts', () => {
+  test('followed is never said, however often a run starts: the card has no cue', () => {
     mount();
     see(true);
-    expect(made.met).not.toHaveBeenCalled();
     arm();
-    expect(made.met).toHaveBeenCalledTimes(1);
     settled();
     see(false); aim(false); see(true); arm(); settled();
-    expect(made.met).toHaveBeenCalledTimes(1);
+    expect(made.followed).not.toHaveBeenCalled();
   });
 
   test('leaving the view clears the run, and coming back runs again with a different target', () => {
@@ -1256,7 +1254,7 @@ describe('when a run starts and ends', () => {
     expect(document.querySelector('.dw-chair')).toBeNull();
   });
 
-  test('under StrictMode (effects run, are cleaned up and run again) there is still one run: one chair, one hit sound, one met', () => {
+  test('under StrictMode (effects run, are cleaned up and run again) there is still one run: one chair, one hit sound', () => {
     pin(PINNED_SEED);
     renderInWorld(<StrictMode><Host o={{ plays: [play(1), play(2), play(3)] }} /></StrictMode>, { chance: chair });
     run();
@@ -1265,7 +1263,6 @@ describe('when a run starts and ends', () => {
     const keys = (hub.sound.play.mock.calls as unknown as [string][]).map((c) => c[0]);
     expect(keys.filter((k) => k === 'steel-chair.hit'), 'one hit sound per chair').toHaveLength(3);
     expect(keys.filter((k) => k.startsWith('steel-chair.settle-')), 'one settle sound per chair').toHaveLength(3);
-    expect(made.met).toHaveBeenCalledTimes(1);
     expect(watched(), 'one arming and one leaving observer, not a pair left by the first effect').toBe(2);
   });
 
@@ -1814,12 +1811,11 @@ describe('each object is drawn as itself, in the room it needs', () => {
   });
 });
 
-describe('sound and met across the effect coming and going inside one mount', () => {
-  test('after the last play ends and a new one lands, the new run sounds and the card is not met again', () => {
+describe('sound across the effect coming and going inside one mount', () => {
+  test('after the last play ends and a new one lands, the new run sounds', () => {
     mount({ plays: [play(1)] });
     run();
     expect(hub.sound.play).toHaveBeenCalled();
-    expect(made.met).toHaveBeenCalledTimes(1);
     /* The play goes: the chairs component unmounts, the words are bare. A new play lands: it mounts again, inside the same mount of the effect. */
     act(() => { hub.setPlays([]); });
     expect(host()).toBeNull();
@@ -1830,7 +1826,6 @@ describe('sound and met across the effect coming and going inside one mount', ()
     expect(hub.sound.play).toHaveBeenCalled();
     expect((hub.sound.play.mock.calls as unknown as [string, { group?: string; voices?: number; lateMs?: number }][]).every((c) => c[1].group === 'steel-chair' && typeof c[1].voices === 'number' && c[1].voices === VOICES && c[1].lateMs === LATE_MS), 'the new run\'s plays carry the group, its voices and lateMs').toBe(true);
     expect(hub.sound.play).toHaveBeenCalledWith('steel-chair.hit', { group: 'steel-chair', voices: VOICES, lateMs: LATE_MS });
-    expect(made.met).toHaveBeenCalledTimes(1);
   });
 
   test('a run abandoned by the post scrolling out of view before its hit makes no further sound', () => {
@@ -2009,11 +2004,11 @@ describe('a moment', () => {
     expect(dents()).toHaveLength(1);
   });
 
-  test('met is never called, and nothing is saved or released', () => {
+  test('followed is never called, and nothing is saved or released', () => {
     mount({ plays: [play(1), play(2)], moment: AT });
     run();
     expect(groups()).toHaveLength(2);
-    expect(made.met).not.toHaveBeenCalled();
+    expect(made.followed).not.toHaveBeenCalled();
     expect(made.save).not.toHaveBeenCalled();
     expect(made.release).not.toHaveBeenCalled();
   });

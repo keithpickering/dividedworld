@@ -27,7 +27,7 @@ describe('its entry', () => {
     expect(ui.ConfigForm).toBe(ConfigForm);
     expect(ui.sounds).toEqual(['its-curtains.drumroll', 'its-curtains.crash', 'its-curtains.whoosh', 'its-curtains.tada']);
     expect(ui.summary).toBe('Hangs a curtain over a post, author and all. Each reader opens it with a press, to a drumroll.');
-    expect(ui.hint).toBe('Press the curtain to see the post.');
+    expect(ui.cue).toEqual({ words: 'Open the curtain!', gesture: 'tap' });
   });
 
   test('its status counts a stack, and its status and tagline fit the Lens\'s and the plate\'s limits', () => {

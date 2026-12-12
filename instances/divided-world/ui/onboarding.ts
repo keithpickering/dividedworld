@@ -1,6 +1,6 @@
 /**
- * Divided World's onboarding words, in Gabe's voice (the developer persona, `instance.developer`): the tips the spotlight and the card callouts
- * show, and the welcome letter. The voice is instances/divided-world/voice/gabe.md; the letter is the first half of the owner's intro post (docs/plans/2026-11-21-gabes-voice-design.md, section 3).
+ * Divided World's onboarding words, in Gabe's voice (the developer persona, `instance.developer`): the tips the spotlight
+ * shows, and the welcome letter. The voice is instances/divided-world/voice/gabe.md; the letter is the first half of the owner's intro post (docs/plans/2026-11-21-gabes-voice-design.md, section 3).
  *
  * The glass may joke where it describes the game, and it never bluffs and never reveals what is hidden (CLAUDE.md, "The fiction may lie;
  * the log never does"). The Starter Pack's lines are this design's (docs/plans/2026-11-18-starter-pack-design.md), and no setting is retyped as a
@@ -30,10 +30,6 @@ export const onboarding: OnboardingUi = Object.freeze({
     ghost: {
       title: 'Ghost means estimate',
       line: 'The hatched fill is a ghost: my estimate of where the reactions so far are taking your Aura. It\'s a guess until the settlement, which is when it becomes real.',
-    },
-    'first-card': {
-      title: 'That is a card',
-      line: 'Press a card\'s mark to open the Lens. It says what the card is doing to the post and how it ends.',
     },
     staff: {
       title: 'The Staff',

@@ -19,11 +19,11 @@
  *
  * State: a tip shows only while the account's tips are on and its key is not among those seen. `see` and `skip` update this at once
  * and tell the account through the handlers; a write that fails leaves the account unchanged, so the tip shows again on the next
- * load. Skipping ends every tip: the queue, the active one and the callouts (`calloutOpen`).
+ * load. Skipping ends every tip: the queue, the active one and the cues (`cueOpen`).
  *
- * The callouts (engine/ui/cards/Callout.tsx) share the budget: they show only while the tips are on, only when no spotlight is
- * active or able to show (a spotlight first), and the first callout shown spends the budget as the group `callout`, which no
- * spotlight shares. A store with no provider is `open` and gates nothing.
+ * The cards' cues (engine/ui/cards/Cue.tsx) share the budget: they show only while the tips are on, only when no spotlight is
+ * active or able to show (a spotlight first) and no game effect holds the screen, and the first cue shown spends the budget as the group `cue`,
+ * which no spotlight shares. A store with no provider is `open` and gates nothing.
  */
 import { modalOpen, topModalHolds } from '../modal.tsx';
 import type { TipKey } from './keys.ts';
@@ -58,21 +58,16 @@ export interface TipsStore {
   subscribe(listener: () => void): () => void;
   /** The tip showing now, if any: a new object only when it changes. */
   active(): ActiveTip | null;
+  /** The account's state is being read (a signed-in page with no boot): no cue shows until `load` answers, so tips that are off are known first. A failed read never calls `load`, so no cue shows then. */
+  wait(): void;
   /** What the account says: null while it is not read, or for a visitor (nothing shows). */
   load(state: { readonly tips: 'on' | 'off'; readonly seen: readonly string[]; readonly welcomedAt?: string | null } | null): void;
   /** Whether the account has seen the welcome (the HUD tour waits for it); false while the account is not read. */
   welcomed(): boolean;
   /** Ask to show a tip this load; the returned function withdraws the request. */
   want(request: TipRequest): () => void;
-  /**
-   * Whether the account's tips are on and `key`'s line is still to be carried: it is not among those seen, or it was noted this
-   * load and not yet `done`, so a callout that moves to another mark keeps the line. False while the account is not read.
-   */
+  /** Whether the account's tips are on and `key` is not among those seen. False while the account is not read. */
   unseen(key: TipKey): boolean;
-  /** `key`'s line went out with a callout: it is seen (the account is told) and carried by whichever callout shows until `done`. */
-  note(key: TipKey): void;
-  /** The callout carrying `key`'s line was dismissed: no later callout this load carries it. */
-  done(key: TipKey): void;
   /** Whether a game effect holds the screen now. */
   holding(): boolean;
   /** A game effect holds the screen (Stick Around's view) or lets it go; `who` names the effect. */
@@ -81,10 +76,10 @@ export interface TipsStore {
   isOpen(key: TipKey): boolean;
   /** Got it: the active tip is seen. */
   see(): void;
-  /** Skip all tips: every tip, and every callout, is over until the account restores them. */
+  /** Skip all tips: every tip, and every cue, is over until the account restores them. */
   skip(): void;
-  /** Whether a card callout may show now, and `spend` records that one did. */
-  calloutOpen(): boolean;
+  /** Whether a card's cue may show now, and `spend` records that one did. */
+  cueOpen(): boolean;
   spend(group: string): void;
 }
 
@@ -100,14 +95,13 @@ interface Entry { readonly id: number; readonly request: TipRequest; readonly gr
 
 export function createTipsStore(handlers: TipsHandlers, options: { readonly ungated?: boolean } = {}): TipsStore {
   const listeners = new Set<() => void>();
+  /** Set while a signed-in page waits for the account's tips; cleared by `load`. */
+  let reading = false;
   let prefs: { tips: 'on' | 'off'; seen: Set<string>; welcomed: boolean } | null = null;
   const queue: Entry[] = [];
   /* Keys decided this load, shown or dropped: asked again, they are not shown again before the next load. */
   const settled = new Set<string>();
   const holders = new Set<string>();
-  /* Lines noted this load and not yet dismissed with Got it: the callout showing them may move to another mark, and a callout closed
-     another way (its card opened or played) leaves the line to the next callout this load, so it is read once before it goes. */
-  const carried = new Set<string>();
   let current: { readonly entry: Entry; readonly view: ActiveTip } | null = null;
   let spent: string | null = null;
   let seq = 0;
@@ -140,7 +134,9 @@ export function createTipsStore(handlers: TipsHandlers, options: { readonly unga
     subscribe(l) { listeners.add(l); return () => { listeners.delete(l); }; },
     /* A hold that begins while a tip is up hides it, unseen, until the hold lets go: no tip over a held screen, and none lost to one. */
     active: () => (holders.size > 0 ? null : current?.view ?? null),
+    wait() { reading = true; change(); },
     load(state) {
+      reading = false;
       prefs = state === null ? null : { tips: state.tips, seen: new Set(state.seen), welcomed: Boolean(state.welcomedAt) };
       change();
     },
@@ -158,16 +154,7 @@ export function createTipsStore(handlers: TipsHandlers, options: { readonly unga
       };
     },
     welcomed: () => prefs?.welcomed ?? false,
-    unseen: (key) => prefs !== null && prefs.tips === 'on' && (!prefs.seen.has(key) || carried.has(key)),
-    note(key) {
-      if (prefs === null || prefs.tips === 'off' || prefs.seen.has(key)) return;
-      prefs.seen.add(key);
-      carried.add(key);
-      void Promise.resolve(handlers.see(key)).catch(() => {});
-      /* No subscriber reads a seen key, but a queued request for it is now ineligible, and deciding drops it. */
-      decide();
-    },
-    done(key) { carried.delete(key); },
+    unseen: (key) => prefs !== null && prefs.tips === 'on' && !prefs.seen.has(key),
     isOpen: (key) => current?.view.key === key,
     holding: () => holders.size > 0,
     hold(who, held) {
@@ -190,11 +177,12 @@ export function createTipsStore(handlers: TipsHandlers, options: { readonly unga
       void Promise.resolve(handlers.skip()).catch(() => {});
       notify();
     },
-    calloutOpen() {
+    cueOpen() {
       if (options.ungated) return true;
-      if (prefs === null || prefs.tips === 'off') return false;
-      if (current) return false;
-      if (spent !== null && spent !== 'callout') return false;
+      /* A visitor (the front door) has no account and so no preference to switch off: the page's own memory (cards/cues.ts) says what it has learned. */
+      if (reading || (prefs !== null && prefs.tips === 'off')) return false;
+      if (current || holders.size > 0) return false;
+      if (spent !== null && spent !== 'cue') return false;
       /* A spotlight that can show comes first. */
       return !queue.some((e) => eligible(e) && !blocked(false, e.request.target()));
     },

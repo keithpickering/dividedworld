@@ -37,7 +37,7 @@ export const ui: CardUi = {
   art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
   summary: 'Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
   status: 'A wall anyone can tag',
-  hint: 'Press Draw to tag this wall. Scrub it away on your screen any time.',
+  cue: { words: 'Tag the wall, or scrub it!', gesture: 'scrub' },
   describe: (settings: Settings) =>
     `A Pepperoni card, ${graffiti.rarity}. It turns a post into a wall. Any character can tag it with spray cans, drawing freehand or placing a stencil, and the wall holds up to ${settings.cardSettings['graffiti.limit'] ?? 40}% of the post, counting each tag's own paint. A reader can scrub the paint off on their own screen, which lasts until they leave the page. The post's author can wash it off for everyone, and anyone can tag it again. A Whoops! splat on the same post always covers the wall. It costs nothing more to play.`,
 };

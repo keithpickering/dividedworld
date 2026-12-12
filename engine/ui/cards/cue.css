@@ -1,0 +1,282 @@
+/* world: glass */
+/*
+ * The cue (Cue.tsx): the glass tooltip's panel (glass/tooltip.css) with a gesture, the words, a thin rule and a ✕. Its tail is a square
+ * turned 45 degrees in the same border, pointing right at the mark (data-kb-side="left", the default) or down at it (data-kb-side="above").
+ * The gestures are the drawings in gestures.tsx: each loops every 1.6s, fades in, acts from about 10% to 60% of the loop, holds its last
+ * frame and fades out from 88%. A part's own style is its last frame and its animation plays up to it, so under reduced motion and Motion
+ * Off the animation is none and the last frame stands.
+ */
+
+.kb-cue {
+  position: relative;
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-xs);
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--kb-glass-space-s));
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-3xs) var(--kb-glass-space-3xs) var(--kb-glass-space-xs);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-sweet);
+  background: var(--kb-glass-field);
+  color: var(--kb-glass-text-hi);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  line-height: var(--kb-glass-leading-snug);
+}
+
+.kb-cue-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kb-cue-rule {
+  align-self: stretch;
+  width: var(--kb-glass-line-edge);
+  background: color-mix(in srgb, var(--kb-glass-sweet) var(--kb-glass-strength-mid), transparent);
+}
+
+.kb-cue-close {
+  flex: none;
+  display: grid;
+  place-items: center;
+  min-width: 24px;
+  min-height: 24px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--kb-glass-text-hi);
+  font: inherit;
+  line-height: var(--kb-glass-leading-solid);
+  cursor: pointer;
+}
+
+.kb-cue-tail {
+  position: absolute;
+  box-sizing: border-box;
+  width: 10px;
+  height: 10px;
+  background: var(--kb-glass-field);
+  border: 0 solid var(--kb-glass-sweet);
+  rotate: 45deg;
+  pointer-events: none;
+}
+
+/* Beside the mark: the tail on the right edge, its point right. */
+.kb-cue .kb-cue-tail,
+.kb-cue[data-kb-side='left'] .kb-cue-tail {
+  top: 50%;
+  right: -7px;
+  translate: 0 -50%;
+  border-width: var(--kb-glass-line-frame) var(--kb-glass-line-frame) 0 0;
+}
+
+/* Above the mark: the tail on the bottom edge, its point down. */
+.kb-cue[data-kb-side='above'] .kb-cue-tail {
+  top: auto;
+  right: auto;
+  bottom: -7px;
+  left: var(--kb-cue-tail, 50%);
+  translate: -50% 0;
+  border-width: 0 var(--kb-glass-line-frame) var(--kb-glass-line-frame) 0;
+}
+
+/* The gesture: 24 by 24, in the accent. */
+.kb-g {
+  display: block;
+  flex: none;
+  width: 24px;
+  height: 24px;
+  overflow: visible;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2px;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  color: var(--kb-glass-sweet);
+  animation: kb-g-root 1.6s linear infinite;
+}
+
+.kb-g * {
+  animation-duration: 1.6s;
+  animation-iteration-count: infinite;
+  animation-timing-function: linear;
+}
+
+.kb-g .kb-g-f { fill: currentColor; stroke: none; }
+.kb-g .kb-g-d { stroke-dasharray: 1 2; }
+.kb-g .kb-g-pc { transform-box: fill-box; transform-origin: center; }
+.kb-g .kb-g-al { offset-rotate: 0deg; offset-distance: 100%; }
+
+@media (forced-colors: active) {
+  .kb-cue {
+    border-color: CanvasText;
+    background: Canvas;
+    color: CanvasText;
+  }
+  .kb-cue-close { color: CanvasText; }
+  .kb-cue-rule { background: CanvasText; }
+  .kb-cue-tail {
+    background: Canvas;
+    border-color: CanvasText;
+  }
+  .kb-g { color: CanvasText; }
+}
+
+/* Still: the device asks for less motion and the player has not chosen full motion, or the player chose reduced. The last frame stands. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-g,
+  :root:not([data-kb-motion='full']) .kb-g * {
+    animation: none;
+  }
+}
+
+:root[data-kb-motion='reduce'] .kb-g,
+:root[data-kb-motion='reduce'] .kb-g * {
+  animation: none;
+}
+
+@keyframes kb-g-root { 0% { opacity: 0; } 6%, 88% { opacity: 1; } 97%, 100% { opacity: 0; } }
+@keyframes kb-g-d1060 { 0%, 10% { stroke-dashoffset: 1.01; animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); } 60%, 100% { stroke-dashoffset: 0; } }
+@keyframes kb-g-a1060 { 0%, 10% { offset-distance: 0%; animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); } 60%, 100% { offset-distance: 100%; } }
+@keyframes kb-g-d1040 { 0%, 10% { stroke-dashoffset: 1.01; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } 40%, 100% { stroke-dashoffset: 0; } }
+@keyframes kb-g-d2050 { 0%, 20% { stroke-dashoffset: 1.01; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } 50%, 100% { stroke-dashoffset: 0; } }
+@keyframes kb-g-d3060 { 0%, 30% { stroke-dashoffset: 1.01; animation-timing-function: cubic-bezier(0.3, 0, 0.2, 1); } 60%, 100% { stroke-dashoffset: 0; } }
+
+/* scrub */
+.kb-g .kb-g-sa-p { animation-name: kb-g-d1060; }
+.kb-g .kb-g-sa-dot { animation-name: kb-g-a1060; }
+
+/* peel */
+.kb-g .kb-g-pa-r { transform: rotate(-34deg); animation-name: kb-g-pa; }
+@keyframes kb-g-pa { 0%, 12% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.5, 0, 0.2, 1); } 60%, 100% { transform: rotate(-34deg); } }
+
+/* tap */
+.kb-g .kb-g-t-dot { animation-name: kb-g-press; }
+@keyframes kb-g-press { 0%, 10% { transform: scale(1); } 15% { transform: scale(0.55); animation-timing-function: cubic-bezier(0.3, 1.6, 0.5, 1); } 26%, 100% { transform: scale(1); } }
+.kb-g .kb-g-tb-r1 { animation-name: kb-g-ta-ring; }
+@keyframes kb-g-ta-ring { 0%, 15% { transform: scale(0.3); opacity: 0; } 17% { transform: scale(0.3); opacity: 1; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); } 55%, 100% { transform: scale(1); opacity: 1; } }
+.kb-g .kb-g-tb-r2 { opacity: 0.5; animation-name: kb-g-tb-r2; }
+@keyframes kb-g-tb-r2 { 0%, 24% { transform: scale(0.3); opacity: 0; } 26% { transform: scale(0.3); opacity: 0.5; animation-timing-function: cubic-bezier(0.2, 0.7, 0.2, 1); } 64%, 100% { transform: scale(1); opacity: 0.5; } }
+
+/* sweep */
+.kb-g .kb-g-wc-1 { animation-name: kb-g-d1040; }
+.kb-g .kb-g-wc-2 { animation-name: kb-g-d2050; }
+.kb-g .kb-g-wc-3 { animation-name: kb-g-d3060; }
+
+/* turn */
+.kb-g .kb-g-uc-n { transform-origin: 12px 14.5px; transform: rotate(55deg); animation-name: kb-g-uc-n; }
+@keyframes kb-g-uc-n { 0%, 18% { transform: rotate(-55deg); animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1); } 28%, 40% { transform: rotate(0deg); animation-timing-function: cubic-bezier(0.3, 1.5, 0.5, 1); } 50%, 100% { transform: rotate(55deg); } }
+.kb-g .kb-g-uc-1 { opacity: 0.35; animation-name: kb-g-uc-1; }
+.kb-g .kb-g-uc-2 { opacity: 0.35; animation-name: kb-g-uc-2; }
+.kb-g .kb-g-uc-3 { animation-name: kb-g-uc-3; }
+@keyframes kb-g-uc-1 { 0%, 20% { opacity: 1; } 26%, 100% { opacity: 0.35; } }
+@keyframes kb-g-uc-2 { 0%, 22% { opacity: 0.35; } 28%, 42% { opacity: 1; } 48%, 100% { opacity: 0.35; } }
+@keyframes kb-g-uc-3 { 0%, 44% { opacity: 0.35; } 50%, 100% { opacity: 1; } }
+
+/* type */
+.kb-g .kb-g-ya-k { fill: currentColor; fill-opacity: 0; }
+.kb-g .kb-g-ya-1 { animation-name: kb-g-ya-1; }
+.kb-g .kb-g-ya-2 { animation-name: kb-g-ya-2; }
+.kb-g .kb-g-ya-3 { fill-opacity: 1; transform: translateY(1.5px); animation-name: kb-g-ya-3; }
+@keyframes kb-g-ya-1 { 0%, 12% { fill-opacity: 0; transform: none; } 15%, 24% { fill-opacity: 1; transform: translateY(1.5px); } 28%, 100% { fill-opacity: 0; transform: none; } }
+@keyframes kb-g-ya-2 { 0%, 28% { fill-opacity: 0; transform: none; } 31%, 40% { fill-opacity: 1; transform: translateY(1.5px); } 44%, 100% { fill-opacity: 0; transform: none; } }
+@keyframes kb-g-ya-3 { 0%, 44% { fill-opacity: 0; transform: none; } 47%, 100% { fill-opacity: 1; transform: translateY(1.5px); } }
+
+/* catch */
+.kb-g .kb-g-c-dot { animation-name: kb-g-c-dot; }
+@keyframes kb-g-c-dot { 0%, 8% { offset-distance: 0%; animation-timing-function: cubic-bezier(0.3, 0, 0.6, 1); } 52%, 100% { offset-distance: 100%; } }
+.kb-g .kb-g-c-t1 { opacity: 0.45; animation-name: kb-g-c-t1; }
+.kb-g .kb-g-c-t2 { opacity: 0.6; animation-name: kb-g-c-t2; }
+.kb-g .kb-g-c-t3 { opacity: 0.8; animation-name: kb-g-c-t3; }
+@keyframes kb-g-c-t1 { 0%, 18% { opacity: 0; } 24%, 100% { opacity: 0.45; } }
+@keyframes kb-g-c-t2 { 0%, 28% { opacity: 0; } 34%, 100% { opacity: 0.6; } }
+@keyframes kb-g-c-t3 { 0%, 38% { opacity: 0; } 44%, 100% { opacity: 0.8; } }
+.kb-g .kb-g-ca-ring { animation-name: kb-g-ca-ring; }
+@keyframes kb-g-ca-ring { 0%, 40% { transform: scale(1.6); opacity: 0; animation-timing-function: cubic-bezier(0.5, 0, 0.3, 1.5); } 46% { opacity: 1; } 60%, 100% { transform: scale(1); opacity: 1; } }
+
+/*
+ * The entrance (effect-cues plan, Task 5). The cue unrolls from behind its mark: its opening grows from the right edge (from the bottom edge where it stands above)
+ * over 250ms on the glass's easing, the opening's other sides pushed out past the box so the tail is not cut. It is a mask and never a clip: a clipped
+ * box is not hit-tested where it is clipped, so the ✕ would not take a press for the first 230ms, though it is laid out and in view. A mask only paints,
+ * so the ✕ is pressable from the cue's first frame. The gesture waits for the cue to land and
+ * then loops. Reduced motion is a 150ms fade and no unrolling, and Motion Off none; nothing moves in the page, since the cue is out of its flow.
+ */
+.kb-cue {
+  mask-image: linear-gradient(currentColor, currentColor);
+  mask-repeat: no-repeat;
+  mask-clip: no-clip;
+  mask-position: right -12px bottom -12px;
+  mask-size: calc(100% + 24px) calc(100% + 24px);
+  animation: kb-cue-in 250ms var(--kb-motion-ease, cubic-bezier(0.22, 1, 0.36, 1)) backwards;
+}
+
+.kb-cue[data-kb-side='above'] {
+  mask-position: right -12px top -12px;
+  animation-name: kb-cue-up;
+}
+
+.kb-cue .kb-g,
+.kb-cue .kb-g * {
+  animation-delay: 250ms;
+  animation-fill-mode: backwards;
+}
+
+@keyframes kb-cue-in {
+  from { mask-size: 0 calc(100% + 24px); }
+  to { mask-size: calc(100% + 24px) calc(100% + 24px); }
+}
+
+@keyframes kb-cue-up {
+  from { mask-size: calc(100% + 24px) 0; }
+  to { mask-size: calc(100% + 24px) calc(100% + 24px); }
+}
+
+@keyframes kb-cue-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .kb-cue,
+  :root:not([data-kb-motion='full']) .kb-cue[data-kb-side='above'] {
+    animation: kb-cue-fade 150ms linear backwards;
+  }
+
+  :root:not([data-kb-motion='full']) .kb-cue .kb-g,
+  :root:not([data-kb-motion='full']) .kb-cue .kb-g * {
+    animation-delay: 0s;
+  }
+}
+
+:root[data-kb-motion='reduce'] .kb-cue,
+:root[data-kb-motion='reduce'] .kb-cue[data-kb-side='above'] {
+  animation: none;
+}
+
+/*
+ * Over a cover (effect-cues plan, section 6). A cover that paints over the mark leaves it hidden as the effect draws it; the cue alone stands over the cover, where it would be
+ * if the mark showed, with no tail (Cue.tsx draws none while it is over). The cue is drawn into a slot that has no box of its own (so the row's and the strip's rules for
+ * their children, such as `.kb-act-grid > *`, give it nothing), which Cue.tsx moves into the post's row then: the cue is placed from the row's corner by `--kb-cue-left` and
+ * `--kb-cue-top`, at a level one over the row's topmost child (`--kb-cue-z`, measured: a cover or a layer of any rank is under it), in the row's own stacking context. The row's
+ * cells are inert under a shut cover, so the slot is not one of them (thread/cover.tsx): its ✕ takes presses from the first frame. It adds 0px to the row (it is absolute),
+ * and the cover's own press and gesture work everywhere the cue is not.
+ */
+[data-kb-cue-slot] {
+  display: contents;
+}
+
+[data-kb-post-row] > [data-kb-cue-slot] > .kb-cue[data-kb-over] {
+  position: absolute;
+  left: var(--kb-cue-left, 0);
+  top: var(--kb-cue-top, 0);
+  z-index: var(--kb-cue-z, 1);
+}
+
+/* Once the entrance has played, a move of the cue (into the row or back) does not play it again. */
+:root .kb-cue[data-kb-shown][data-kb-side] {
+  animation-name: none;
+}

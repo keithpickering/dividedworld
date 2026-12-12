@@ -297,13 +297,13 @@ begin
   if why is null or why not like '23514%card_kinds_outcome_set%' then raise exception 'an outcome on a visit trap was let in the catalog: %', why; end if;
 end $$;
 
--- ---- A key that opens with a digit can be met (the catalog's check and meet_card agree) ----
+-- ---- A key that opens with a digit can be followed (the catalog's check and follow_cue agree) ----
 do $$
 declare ann uuid := tests.account('pa-m-ann'); said jsonb; why text;
 begin
   perform tests.become(ann);
-  said := meet_card('4d-chess');
-  if said -> 'cards_met' is distinct from '["4d-chess"]'::jsonb then raise exception 'a card whose key opens with a digit was not kept as met: %', said; end if;
-  why := pg_temp.coded($q$select meet_card('-chess')$q$);
+  said := follow_cue('4d-chess');
+  if said -> 'cues_followed' is distinct from '["4d-chess"]'::jsonb then raise exception 'a card whose key opens with a digit was not kept as followed: %', said; end if;
+  why := pg_temp.coded($q$select follow_cue('-chess')$q$);
   if why is distinct from '22023 a card is named in lowercase words joined by hyphens' then raise exception 'a key opening with a hyphen: %', why; end if;
 end $$;

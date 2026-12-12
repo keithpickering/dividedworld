@@ -23,7 +23,6 @@ export const ui: CardUi = {
   art: { color: '#d24a2c', ink: '#0d0301', canvas: presentCanvas, mark: presentMark, credit: presentArt.credit, tagline: "Shhh, it's a surprise!" },
   summary: "Wraps a card or a piece of gear in a box on a post. Only the post's author can open it.",
   status: 'A present waiting',
-  hint: "A present for this post's author. Only they can open it, and once they do, everyone can see what was inside.",
   Effect: PresentEffect,
   lingers: presentLingers,
   /* Every sound the unwrap plays, warmed before the box is opened so each sounds on its beat: a cold file would sound late, or after the one it should follow. */

@@ -50,8 +50,8 @@ begin
   if (select toasts from account_preferences) is distinct from array['update', 'quote', 'hint'] then raise exception 'a refused call changed the choice'; end if;
 
   -- The other two functions that answer the preferences carry it, as do the marks.
-  said := meet_card('whoops');
-  if said -> 'toasts' is distinct from '["update", "quote", "hint"]'::jsonb then raise exception 'meet_card answered without the toasts: %', said; end if;
+  said := close_cue('whoops');
+  if said -> 'toasts' is distinct from '["update", "quote", "hint"]'::jsonb then raise exception 'close_cue answered without the toasts: %', said; end if;
   said := restore_tips();
   if said -> 'toasts' is distinct from '["update", "quote", "hint"]'::jsonb then raise exception 'restore_tips answered without the toasts: %', said; end if;
 
@@ -62,8 +62,8 @@ begin
   -- A row that never had a choice answers null on every path.
   perform tests.unbecome();
   perform tests.become(bob);
-  said := meet_card('whoops');
-  if not said ? 'toasts' or said -> 'toasts' is distinct from 'null'::jsonb then raise exception 'meet_card answers a null choice: %', said; end if;
+  said := close_cue('whoops');
+  if not said ? 'toasts' or said -> 'toasts' is distinct from 'null'::jsonb then raise exception 'close_cue answers a null choice: %', said; end if;
 
   -- Another account reads none of the first's choice and moves only its own.
   if (select count(*) from account_preferences where toasts is not null) is distinct from 0 then raise exception 'another account read a choice of the first''s'; end if;

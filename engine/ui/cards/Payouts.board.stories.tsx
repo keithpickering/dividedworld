@@ -40,7 +40,7 @@ function useSeeded(scene: Scene, thread: string | null): string | null {
     done.current = true;
     let live = true;
     void storyWork((async () => {
-      for (const c of instance.cards) await api.meetCard(c.key);
+      for (const c of instance.cards) await api.closeCue(c.key);
       if (scene.endsWith('Form')) { if (live) setShown(thread); return; }
       const fake = api as Fake;
       const pipe = (await api.myCharacters()).find((c) => c.name === 'Pipewrench');

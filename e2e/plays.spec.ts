@@ -193,14 +193,6 @@ test.describe('the Lens\'s size and rows at 1920', () => {
     for (let i = 1; i < boxes.length; i++) expect(boxes[i]!.top - boxes[i - 1]!.bottom, 'a gap between plates').toBeGreaterThanOrEqual(8);
     for (const y of await rows.evaluateAll((els) => els.map((el) => [el.querySelector('.kb-lens-note')!.getBoundingClientRect().top, el.querySelector('.kb-lens-by')!.getBoundingClientRect().top]))) expect(y[0]).toBeLessThan(y[1]!);
   });
-
-  test('the first-time callout stands aside while the Lens is open on its post', async ({ page }) => {
-    await page.goto('/?fixture=boards&story=boards-01-lens--lens-whoops');
-    await expect(page.getByRole('dialog', { name: 'Cards on this post' })).toBeVisible();
-    await expect(page.locator('#post-41 [role="note"]')).toHaveCount(0);
-    await page.keyboard.press('Escape');
-    await expect(page.locator('#post-41 [role="note"]')).toHaveCount(1);
-  });
 });
 
 for (const [name, story] of [['Whoops!', 'boards-01-lens--lens-whoops-who'], ['Stick Around', 'boards-01-lens--lens-stick-around-who'], ['the author\'s Whoops!', 'boards-01-lens--lens-author-whoops-who']] as const) {

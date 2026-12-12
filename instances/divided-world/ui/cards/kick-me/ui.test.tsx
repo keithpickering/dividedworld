@@ -43,7 +43,7 @@ function Host({ o }: { o: Options }) {
   const props: EffectProps = {
     covered: false,
     post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: false, moment: null,
-    show: () => {}, settling: () => {}, obscure: () => {}, met: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: vi.fn(), release: vi.fn(), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <p data-kb-words>The words of the post.</p>,
   };
   const inner = <KickMeEffect {...props} />;

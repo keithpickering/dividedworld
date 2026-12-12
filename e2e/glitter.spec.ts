@@ -296,7 +296,7 @@ test('under reduced motion a fling lands nothing', async ({ page }) => {
 
 /**
  * What hangs out of a cell that glitter has landed on (the cell is positioned and isolated, engine/ui/thread/thread.css): the marks
- * strip and its first-time callout still paint above the body, and the things that open from a post (a mark's dialog, the Report
+ * strip and its cue still paint above the body, and the things that open from a post (a mark's dialog, the Report
  * dialog; the postbit has no hover card in this codebase, engine/ui/postbit/Postbit.tsx, so there is none to check) are neither clipped nor behind the next post. Every cell of the bombed post carries `data-kb-landed`,
  * which is what the engine sets and all the CSS reads, after glitter has really landed on the thread.
  */
@@ -314,7 +314,7 @@ const onTop = (loc: Locator): Promise<string[]> => loc.evaluate((el) => {
   return bad;
 });
 
-test('with glitter landed on its cells, a post\'s marks, callout and dialogs are not covered or clipped', async ({ page }) => {
+test('with glitter landed on its cells, a post\'s marks, cue and dialogs are not covered or clipped', async ({ page }) => {
   await seeded(page, 'light');
   await flingUntilLanded(page);
   const post = page.locator(HOST).first().locator('xpath=ancestor::article[1]');
@@ -324,12 +324,12 @@ test('with glitter landed on its cells, a post\'s marks, callout and dialogs are
   await post.scrollIntoViewIfNeeded();
   await page.evaluate(() => { window.scrollBy(0, -200); });
   await page.waitForTimeout(300);
-  /* (a) The marks strip, and the callout hung under it, over the body. */
+  /* (a) The marks strip, and the cue hung under it, over the body. */
   const marks = post.locator('.kb-marks').first();
   expect(await onTop(marks)).toEqual([]);
-  const callout = post.locator('.kb-callout').first();
-  await expect(callout).toBeVisible();
-  expect(await onTop(callout)).toEqual([]);
+  const cue = post.locator('.kb-cue').first();
+  await expect(cue).toBeVisible();
+  expect(await onTop(cue)).toEqual([]);
   /* (b) A mark's dialog, the Report dialog. */
   const opened: Array<[string, () => Promise<unknown>, Locator]> = [
     ['a mark\'s dialog', () => post.locator('.kb-mark').first().click(), page.locator('[role="dialog"]:visible, [popover]:popover-open').first()],
