@@ -279,13 +279,20 @@ test.describe('a touch screen', () => {
  * rule of the control's own at the lit state's specificity, later in the cascade, kept the light words on the neon fill. Every word inside one, and the tab's bar, is held to 4.5:1 against
  * the opaque stops of the fill, with the pointer on it, and again with the keys on it.
  */
-const LENS_CONTROLS_LIT = '.kb-lens [role="tab"][aria-selected="true"], .kb-lens .kb-lens-all[aria-expanded], .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile[data-kb-lit], .kb-lens .kb-kit-tile[aria-pressed="true"], .kb-ghost-mark';
+const LENS_CONTROLS_LIT = '.kb-lens [role="tab"][aria-selected="true"], .kb-lens .kb-lens-all[aria-expanded], .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile[data-kb-lit], .kb-lens .kb-kit-tile[aria-pressed="true"], .kb-lens .kb-lens-kind, .kb-ghost-mark, .kb-visit-mark';
 const LENS_SCREENS = [
   { name: 'The Lens with five kinds, its tabs one row that scrolls, in its story' },
   { name: 'The Lens on Whoops!, Who unfolded, in its story' },
   { name: "The author's Lens on Whoops!, in its story" },
   { name: 'The armed ghost mark, in its story', path: '/?fixture=boards&story=boards-01-marks--armed' },
+  { name: "Stick Around's ended play, in its story", path: '/?fixture=boards&story=boards-01-lens--ended-row' },
+  { name: "A visit's mark, live", path: '/?fixture=boards&story=boards-01-lens-a-visit--quiz' },
+  { name: "A visit's mark, filed", path: '/?fixture=boards&story=boards-01-lens-a-visit--filed' },
+  { name: "A visit's mark, talked down", path: '/?fixture=boards&story=boards-01-lens-a-visit--talked-down' },
+  { name: "A visit's mark, trapped", path: '/?fixture=boards&story=boards-01-lens-a-visit--trapped' },
 ] as const;
+/** What the visit's mark draws that is not a word: its stopwatch's strokes and fills, and the kinds' up-now square. A graphic that carries a meaning is held to 3:1 (non-text), a word to 4.5:1. */
+const ICON_RATIO = 3;
 const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mode]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => el.matches(mode === 'hover' ? ':hover' : ':focus-visible')).map((el) => {
   const words: { text: string; color: string; where: string }[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
@@ -298,8 +305,16 @@ const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mo
     words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
   }
   for (const bar of el.querySelectorAll<HTMLElement>('.kb-glass-tab-bar')) words.push({ text: 'the bar', color: getComputedStyle(bar).backgroundColor, where: 'span.kb-glass-tab-bar' });
-  const kind = el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
-  return { kind, fill: getComputedStyle(el, '::before').backgroundImage, words };
+  const icons: { color: string; where: string }[] = [];
+  for (const part of el.querySelectorAll<SVGElement>('svg *')) {
+    const cs = getComputedStyle(part);
+    const where = `${part.localName}.${part.getAttribute('class') ?? ''}`;
+    if (cs.stroke !== 'none') icons.push({ color: cs.stroke, where: `${where} stroke` });
+    if (cs.fill !== 'none') icons.push({ color: cs.fill, where: `${where} fill` });
+  }
+  for (const up of el.querySelectorAll<HTMLElement>('.kb-lens-kind-up')) icons.push({ color: getComputedStyle(up).backgroundColor, where: 'span.kb-lens-kind-up' });
+  const kind = el.matches('.kb-visit-mark') ? 'visit' : el.matches('.kb-lens-kind') ? 'kind' : el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
+  return { kind, fill: getComputedStyle(el, '::before').backgroundImage, words, icons };
 }), [LENS_CONTROLS_LIT, how] as const);
 
 for (const how of ['hover', 'focus'] as const) {
@@ -307,12 +322,15 @@ for (const how of ['hover', 'focus'] as const) {
     test.setTimeout(150_000);
     const seen = new Set<string>();
     const low: string[] = [];
+    let icons = 0;
     for (const s of LENS_SCREENS) {
       await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
       /* The five-kinds story opens All once its tabs overflow; press it so the open state is read. */
       const all = page.locator('.kb-lens .kb-lens-all');
       if (s.name.includes('five kinds') && (await all.count())) await all.first().click();
+      /* A visit story opens its Lens on its own; it is closed so the mark in the post's row can be reached. */
+      if (s.name.startsWith("A visit")) await page.keyboard.press('Escape');
       const controls = page.locator(LENS_CONTROLS_LIT);
       const total = await controls.count();
       for (let i = 0; i < total; i++) {
@@ -340,11 +358,19 @@ for (const how of ['hover', 'focus'] as const) {
             const worst = Math.min(...fills.map((f) => ratio(ink, f)));
             if (worst < 4.5) low.push(`${lit.kind} ${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
           }
+          for (const i of lit.icons) {
+            const ink = parseColor(i.color);
+            if (!ink || ink[3] === 0) continue;
+            icons++;
+            const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+            if (worst < ICON_RATIO) low.push(`${lit.kind} ${i.where} ${worst.toFixed(2)}:1`);
+          }
         }
       }
     }
     expect([...new Set(low)]).toEqual([]);
-    expect([...seen].sort(), 'each kind of control was lit and read').toEqual(expect.arrayContaining(['all', 'ghost', 'held', 'pressed', 'tab']));
+    expect(icons, 'the lit marks and kinds hold graphics').toBeGreaterThan(8);
+    expect([...seen].sort(), 'each kind of control was lit and read').toEqual(expect.arrayContaining(['all', 'compact', 'ghost', 'held', 'kind', 'pressed', 'tab', 'visit']));
   });
 }
 
@@ -387,4 +413,70 @@ test("the Lens's open tab and its bar are the card's ink at rest and the lit ink
   await page.mouse.up();
   await page.mouse.move(0, 0);
   expect(await tile.boundingBox(), 'nor after').toEqual(before);
+});
+
+/*
+ * A control cut by `clip-path` (a kind in the kinds grid, an ended row's compact button, which stands in a cut row) clips its own outline, so a ring offset outward is never painted.
+ * Their ring stands inside the box (a negative offset), in the lit ink on the fill, and is still a solid line of the focus ring's width.
+ */
+for (const [name, story, open_, selector] of [
+  ['a kind in the kinds grid', 'boards-01-lens--five-kinds', async (p: Page) => { await p.locator('.kb-lens .kb-lens-all').click(); }, '.kb-lens .kb-lens-kind'],
+  ["an ended row's compact button", 'boards-01-lens--ended-row', async () => {}, '.kb-lens .kb-lens-compact'],
+] as const) {
+  test(`${name} has its focus ring inside its cut, solid and dark on the lit fill`, async ({ page }) => {
+    await page.goto(`/?fixture=boards&story=${story}`);
+    await page.getByRole('dialog', { name: 'Cards on this post' }).waitFor();
+    await page.waitForLoadState('networkidle');
+    await open_(page);
+    const target = page.locator(selector).first();
+    await expect(target).toBeVisible();
+    await target.scrollIntoViewIfNeeded();
+    await page.keyboard.press('Shift');
+    await target.focus();
+    const ring = await target.evaluate((el) => { const cs = getComputedStyle(el); return { style: cs.outlineStyle, width: parseFloat(cs.outlineWidth), offset: parseFloat(cs.outlineOffset), color: cs.outlineColor }; });
+    expect(ring.style).toBe('solid');
+    expect(ring.width).toBeGreaterThanOrEqual(3);
+    expect(ring.offset, 'the ring stands inside the clipped box').toBeLessThan(0);
+    expect(Math.abs(ring.offset), 'and its whole width inside').toBeGreaterThanOrEqual(ring.width);
+    const ink = await page.evaluate(() => { const s = document.createElement('span'); s.style.color = 'var(--kb-glass-ink-neon)'; document.body.append(s); const c = getComputedStyle(s).color; s.remove(); return c; });
+    expect(ring.color, 'the ring is the lit ink, dark on the neon').toBe(ink);
+    const box = (await target.boundingBox())!;
+    await page.screenshot({ path: `test-results/ring-${selector.split('-').pop()}.png`, clip: { x: box.x - 12, y: box.y - 12, width: box.width + 24, height: box.height + 24 } });
+  });
+}
+
+/*
+ * Forced colors: a pressed toggle tile says on or off by its square. Computed style does not report the forced paint, so this reads the pixels: the tile is photographed at rest and lit,
+ * and the square's center is sampled against the tile's own fill beside it. On, the square is a different color from its tile (at rest and lit alike); off, it is an outline over the fill.
+ */
+test.describe('forced colors', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1 });
+  test('a pressed kit toggle shows on against off at rest and lit', async ({ page }) => {
+    await open(page, STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!);
+    const on = page.locator('.kb-lens .kb-kit-tile[aria-pressed="true"]').first();
+    await expect(on).toBeVisible();
+    await on.scrollIntoViewIfNeeded();
+    const sample = async () => {
+      const square = (await on.locator('.kb-kit-tile-label').evaluate((el) => { const r = el.getBoundingClientRect(); const cs = getComputedStyle(el, '::before'); return { x: r.left + parseFloat(cs.width) / 2, y: r.top + r.height / 2 }; }));
+      const box = (await on.boundingBox())!;
+      const png = await page.screenshot({ clip: { x: box.x, y: box.y, width: box.width, height: box.height } });
+      return page.evaluate(async ([b64, sx, sy, bx, by]) => {
+        const img = new Image();
+        img.src = `data:image/png;base64,${b64}`;
+        await img.decode();
+        const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+        const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+        const at = (x: number, y: number) => [...g.getImageData(Math.round(x - bx!), Math.round(y - by!), 1, 1).data.slice(0, 3)];
+        return { square: at(sx!, sy!), beside: at(bx! + 4, sy!) };
+      }, [png.toString('base64'), square.x, square.y, box.x, box.y] as const);
+    };
+    await page.mouse.move(0, 0);
+    await on.evaluate((el) => (el as HTMLElement).blur());
+    const rest = await sample();
+    expect(rest.square, 'at rest the on square is not the tile beside it').not.toEqual(rest.beside);
+    await page.keyboard.press('Shift');
+    await on.focus();
+    const lit = await sample();
+    expect(lit.square, `lit, the on square (${lit.square}) is not the lit fill (${lit.beside})`).not.toEqual(lit.beside);
+  });
 });

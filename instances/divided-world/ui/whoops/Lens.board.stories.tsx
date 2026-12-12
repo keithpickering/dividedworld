@@ -58,7 +58,7 @@ const PARTLY = Array.from({ length: ROWS * PASSES }, (_, n) => {
  * Hand a post its plays and their reactions, and sign in who is to read it, then say it is ready. `post` is the number the plays
  * go on, `cards` which kinds (Stick Around, as a third, is the caster with the long name's).
  */
-function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAround: boolean, clean = false, five = false): boolean {
+function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAround: boolean, clean = false, five = false, ended = false): boolean {
   const { api, instance } = useKayfa();
   const [ready, setReady] = useState(false);
   /* Looked up in render, so a key the instance lacks fails the story there and is not swallowed by the seeder's catch. */
@@ -114,7 +114,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
         const account = fake.seed.account('story-long-name');
         const long = fake.seed.character(account, LONG_NAME, instance.classes[0]!.key);
         fake.clock.advance(MINUTE);
-        fake.seed.card(long, target.id, hold, { message: 'required reading' });
+        fake.seed.card(long, target.id, hold, { message: 'required reading', ...(ended ? { ends: new Date(fake.clock.now() - 60 * MINUTE).toISOString() } : {}) });
       }
       /* The top layer is partly washed, by the post's author, as they would save it; or, for `clean`, every layer washed clean since. */
       if (target.character && viewer !== 'as-is') {
@@ -132,7 +132,7 @@ function useSeeded(thread: string | null, viewer: Viewer, post: number, stickAro
       /* A seed refused leaves the story loading (aria-busy), and says why, rather than drawing a state its name does not. */
     })()).catch((e: unknown) => { console.error('the Lens story could not be seeded', e); });
     return () => { live = false; };
-  }, [api, instance, thread, viewer, post, stickAround, clean, five, whoops, hold, others]);
+  }, [api, instance, thread, viewer, post, stickAround, clean, five, ended, whoops, hold, others]);
   return ready;
 }
 
@@ -167,12 +167,12 @@ function Look({ post, open, who, landed = false }: { readonly post: number; read
   return null;
 }
 
-interface Props { readonly viewer: Viewer; readonly open: Open; readonly who: boolean; readonly landed?: boolean; readonly five?: boolean }
+interface Props { readonly viewer: Viewer; readonly open: Open; readonly who: boolean; readonly landed?: boolean; readonly five?: boolean; readonly ended?: boolean }
 
-function Post({ viewer, open, who, landed = false, five = false }: Props) {
+function Post({ viewer, open, who, landed = false, five = false, ended = false }: Props) {
   const { instance } = useKayfa();
   const thread = /^\/t\/([^/]+)/u.exec(useLocation().path)?.[1] ?? null;
-  const ready = useSeeded(thread, viewer, 41, true, landed, five);
+  const ready = useSeeded(thread, viewer, 41, true, landed, five, ended);
   const card = open === 'none' ? null : cardOf(instance.cards, open === 'whoops' ? WHOOPS : STICK_AROUND).key;
   const stage: HoldStageValue = { mode: 'thread' };
   return (
@@ -244,6 +244,8 @@ export const LensAuthorWhoopsWho: Story = { args: { viewer: 'author', open: 'who
 /** Five kinds of card on #41 (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field), the Lens on Whoops! with Who unfolded: the tab strip scrolls (board 28). */
 export const FiveKinds: Story = { args: { viewer: 'reader', open: 'whoops', who: true, five: true } };
 /** Stick Around's view with Whoops! played under it, and its Lens opened inside the hold (the mockup's `held.png`). */
+/** Stick Around's only play has run its time: its row is the ended row's compact button, under "Ended". */
+export const EndedRow: Story = { args: { viewer: 'reader', open: 'stick-around', who: true, ended: true } };
 export const HeldInside: StoryObj<typeof Held> = { render: () => <Held />, parameters: { moment: '08-hold' } };
 
 export const RestPhone: Story = { args: { viewer: 'reader', open: 'none', who: false }, ...phone };

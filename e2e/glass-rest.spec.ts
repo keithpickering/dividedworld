@@ -225,6 +225,22 @@ for (const [label, viewport] of SIZES) {
  */
 const LENS_STORIES = STORIES.filter((p) => /^(The Lens|The author's Lens)/u.test(p.name));
 const LENS_CONTROLS = '.kb-lens [role="tab"], .kb-lens .kb-lens-all, .kb-lens .kb-lens-kind, .kb-lens .kb-lens-fold, .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile';
+/** Each Lens control where it is: its words, whether it says `data-kb-over`, and whether art is under it. */
+const readLensOver = (page: Page) => page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return null;
+  const under = new Set<string>();
+  for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+    const x = r.x + r.width * a;
+    const y = r.y + r.height * b;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    const stack = document.elementsFromPoint(x, y);
+    const at = stack.indexOf(el);
+    if (at < 0) continue;
+    for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+  }
+  return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), kind: el.matches('[role="tab"]') ? 'tab' : 'control', over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+}), [LENS_CONTROLS, ART_UNDER] as const);
 for (const [label, viewport] of SIZES) {
   test(`at ${label} the Lens's tabs, tiles and buttons stand on its pane, never over art, and carry data-kb-over exactly when art is under them`, async ({ page }) => {
     test.setTimeout(120_000);
@@ -233,22 +249,7 @@ for (const [label, viewport] of SIZES) {
     const seen = new Set<string>();
     for (const story of LENS_STORIES) {
       await open(page, story);
-      const facts = await page.evaluate(([sel, art]) => [...document.querySelectorAll<HTMLElement>(sel!)].map((el) => {
-        const r = el.getBoundingClientRect();
-        if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return null;
-        const under = new Set<string>();
-        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
-          const x = r.x + r.width * a;
-          const y = r.y + r.height * b;
-          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
-          const stack = document.elementsFromPoint(x, y);
-          const at = stack.indexOf(el);
-          if (at < 0) continue;
-          for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
-        }
-        return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), kind: el.matches('[role="tab"]') ? 'tab' : 'control', over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
-      }), [LENS_CONTROLS, ART_UNDER] as const);
-      for (const f of facts) {
+      for (const f of await readLensOver(page)) {
         if (f === null) continue;
         seen.add(f.kind);
         if (f.over !== f.under) wrong.push(`${story.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
@@ -259,6 +260,25 @@ for (const [label, viewport] of SIZES) {
     expect(wrong).toEqual([]);
   });
 }
+
+/* The judgment can fail: with a piece of marked art laid under the Lens's first tab, it reports that tab as standing over art without saying so, and says so once the tab does. */
+test('the Lens over-art judgment finds a tab that stands over art and does not say so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, LENS_STORIES[0]!);
+  const tab = page.locator('.kb-lens [role="tab"]').first();
+  const box = (await tab.boundingBox())!;
+  await page.evaluate((b) => {
+    const art = document.createElement('div');
+    art.setAttribute('data-kb-art', '');
+    art.style.cssText = `position:fixed;left:${b.x - 4}px;top:${b.y - 4}px;width:${b.width + 8}px;height:${b.height + 8}px;z-index:-1`;
+    document.body.append(art);
+  }, box);
+  const first = async () => (await readLensOver(page)).find((f) => f !== null && f.kind === 'tab')!;
+  const bare = await first();
+  expect(bare, 'art is under the tab and the tab says nothing').toMatchObject({ over: false, under: true });
+  await tab.evaluate((el) => el.setAttribute('data-kb-over', ''));
+  expect(await first(), 'saying so makes it right').toMatchObject({ over: true, under: true });
+});
 
 /*
  * The ghost mark and the visit's mark (Task 7b) stand in a post's date row, over the post and no art: each is read where it is, at 1440 and on a phone, and must have no art under it and no `data-kb-over`.

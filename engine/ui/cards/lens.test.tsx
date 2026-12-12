@@ -1950,9 +1950,12 @@ describe('a visit\'s tab', () => {
       for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) {
         expect(within(l).getByRole('button', { name })).not.toHaveAttribute('aria-disabled');
         expect(within(l).getByRole('button', { name })).not.toHaveAttribute('aria-pressed');
+        expect(within(l).getByRole('button', { name })).toHaveClass('kb-glass-lit');
       }
       await userEvent.click(within(l).getByRole('button', { name: 'Form 1-A' }));
       await waitFor(() => expect(within(l).getByRole('button', { name: 'Form 1-A' })).toHaveAttribute('aria-pressed', 'true'));
+      /* Once a try is spent every answer is shut, and none is lit. */
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(l).getByRole('button', { name })).not.toHaveClass('kb-glass-lit');
       expect(within(l).getByRole('button', { name: 'Form 0' })).not.toHaveAttribute('aria-pressed');
       expect(within(l).getByRole('button', { name: 'Form 27-B/6' })).not.toHaveAttribute('aria-pressed');
       cleanup();
@@ -1960,7 +1963,11 @@ describe('a visit\'s tab', () => {
       lurk.fake.signInAs(lurk.fake.seed.account('lurker'));
       openVisit(lurk);
       const shut = await press(lurk);
-      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) expect(within(shut).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+      for (const name of ['Form 1-A', 'Form 0', 'Form 27-B/6']) {
+        expect(within(shut).getByRole('button', { name })).toHaveAttribute('aria-disabled', 'true');
+        /* A shut answer does nothing, so it is not lit: the lit state is what the next press does. */
+        expect(within(shut).getByRole('button', { name })).not.toHaveClass('kb-glass-lit');
+      }
       cleanup();
       const open = visited({ challenge: { kind: 'bribe', price: 50 } });
       openVisit(open);
@@ -1971,7 +1978,9 @@ describe('a visit\'s tab', () => {
       const none = visited({ challenge: { kind: 'bribe', price: 50 } });
       none.fake.signInAs(none.fake.seed.account('lurker'));
       openVisit(none);
-      expect(within(await press(none)).getByRole('button', { name: 'Pay 0.50 Aura' })).toHaveAttribute('aria-disabled', 'true');
+      const shutPay = within(await press(none)).getByRole('button', { name: 'Pay 0.50 Aura' });
+      expect(shutPay).toHaveAttribute('aria-disabled', 'true');
+      expect(shutPay).not.toHaveClass('kb-glass-lit');
     });
 
     test('offers no Appeal: there is nothing to appeal yet', async () => {
@@ -2364,8 +2373,7 @@ describe('the tabs', () => {
     expect(rest).not.toMatch(/background|border/u);
   });
 
-  test('the open tab and the open All button say the lit ink first, so the lit state wins whichever rule the cascade reads last', () => {
-    expect(ruleOf('.kb-lens-tab[aria-selected="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,\s*var\(--kb-lens-ink-text\)\)/u);
+  test('the open All button says the lit ink first, so the lit state wins whichever rule the cascade reads last (the open tab\'s is held below)', () => {
     expect(ruleOf('.kb-lens-all[aria-expanded="true"]')).toMatch(/color:\s*var\(--kb-glass-lit-ink,/u);
   });
 

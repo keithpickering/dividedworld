@@ -225,6 +225,9 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
   const turn = (answer: string | null) => { if (!busy && !tried) onTry(answer); };
   /* A try spent keeps its buttons where they are, marked, so focus stays on the one pressed (a button that vanished would drop it). */
   const spent = busy || tried;
+  /* A shut answer does nothing, so it is not lit (the lit state is what the next press does); its focus ring is the tile's own. */
+  const shut = spent || mask === null;
+  const tile = `kb-kit-tile kb-visit-choice${shut ? '' : ' kb-glass-lit'}`;
   const who = mask?.name ?? 'your mask';
   return (
     <div className="kb-lens-section kb-visit-talk">
@@ -237,7 +240,7 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
           <p className="kb-visit-ask"><span className="kb-lens-who kb-glass-display">{mod}</span> asks: <span className="kb-visit-said">“{c.question}”</span></p>
           <div role="group" aria-label={`Answers to ${mod}'s question`} className="kb-visit-choices">
             {c.choices.map((choice) => (
-              <button key={choice} type="button" className="kb-kit-tile kb-visit-choice kb-glass-lit" aria-disabled={spent || mask === null ? 'true' : undefined} aria-pressed={picked === choice ? 'true' : undefined} onClick={() => turn(choice)}>
+              <button key={choice} type="button" className={tile} aria-disabled={shut ? 'true' : undefined} aria-pressed={picked === choice ? 'true' : undefined} onClick={() => turn(choice)}>
                 <span className="kb-kit-tile-label">{choice}</span>
               </button>
             ))}
@@ -248,7 +251,7 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
       {c.kind === 'bribe' && (
         <>
           <p className="kb-visit-terms">{mod} will go for a price, and the price goes nowhere. One try for {who}.</p>
-          <button type="button" className="kb-kit-tile kb-visit-choice kb-glass-lit" aria-disabled={spent || mask === null ? 'true' : undefined} onClick={() => turn(null)}>
+          <button type="button" className={tile} aria-disabled={shut ? 'true' : undefined} onClick={() => turn(null)}>
             <span className="kb-kit-tile-label">Pay {auraWords(c.price)}</span>
           </button>
         </>

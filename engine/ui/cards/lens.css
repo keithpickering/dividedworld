@@ -393,7 +393,7 @@
 
 .kb-lens-row-avatar .kb-avatar-none {
   font-size: var(--kb-glass-type-label-size);
-  color: var(--kb-lens-ink-text);
+  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
 }
 
 /*
@@ -466,7 +466,7 @@
 
 .kb-lens-face .kb-avatar-none {
   font-size: var(--kb-glass-type-label-size);
-  color: var(--kb-lens-ink-text);
+  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
 }
 
 .kb-lens-by {
@@ -572,6 +572,13 @@
 /* A lit control's fill covers its box, so an inset ring would stand on the neon: its ring stands outside it, as the glass's own does (base.css), in the room the tab row, the body's sides and the kit keep for it. */
 .kb-lens .kb-glass-lit:focus-visible {
   outline-offset: 3px;
+}
+
+/* A kind (cut by its own clip-path) and an ended row's compact button (in a cut row) have an outward ring clipped away: theirs stands inside the box, in the lit ink on the fill. */
+.kb-lens .kb-lens-kind.kb-glass-lit:focus-visible,
+.kb-lens .kb-lens-compact.kb-glass-lit:focus-visible {
+  outline-color: var(--kb-glass-ink-neon);
+  outline-offset: -3px;
 }
 
 @media (forced-colors: active) {
@@ -908,7 +915,7 @@
   flex: none;
   width: 10px;
   height: 10px;
-  background: var(--kb-glass-ready);
+  background: var(--kb-glass-lit-ink, var(--kb-glass-ready));
 }
 
 @media (forced-colors: active) {
