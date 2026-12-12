@@ -191,6 +191,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
     );
   };
 
+  /* The row's two ways show the gift's way: choosing another card that goes both ways clears the gift in the same press (`choose`), so the gift this row sees is this card's or none. */
   const detail = (item: Item) => (
     <div className="dw-present-detail">
       {item.tab === 'hand' && item.spring && item.give
@@ -200,7 +201,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
             <Choice
               label={item.name} role="group" direction="down" hideLegend className="dw-present-way"
               options={[{ value: 'spring', label: PLAY_IT }, { value: 'give', label: giveIt(author) }]}
-              value={gift?.kind === 'card' && gift.card === item.card.key ? gift.how : null}
+              value={gift?.kind === 'card' ? gift.how : null}
               onChange={(how) => way(item.card.key, how as 'spring' | 'give')}
             />
           </div>
