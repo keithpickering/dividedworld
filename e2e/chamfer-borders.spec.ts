@@ -5,7 +5,7 @@ import { OVERLAYS, PANES, open, type E2eWindow, type Probe } from './glass-scree
  * A chamfered piece draws its border along the cut (docs/plans/2026-11-05-backfill-boards-design.md section 4;
  * tools/check-chamfer-borders.mjs holds the stylesheets to it). The glass cut (engine/ui/glass/base.css) makes the element the
  * border's color, cut, and its ::after the panel one border in, cut by the same line moved in. So, in the browser, on each of
- * the six pieces that were once clipped under an outline or a border (the season's podium is a solid pane now, held to the pane model below):
+ * the five pieces that were once clipped under an outline or a border (the season's podium and the settled rank card are panes now, held to the pane model below):
  *  - the ::after has a polygon clip-path, the element is painted (the border's color), it has no outline for the clip to cut,
  *    and its own --kb-cut wins over the class's;
  *  - on the welcome letter, the pixels say so: just inside the diagonal is the edge's color, and just inside that the ground;
@@ -20,7 +20,6 @@ const PIECES: readonly Piece[] = [
   { name: 'the Updates post', screen: { name: 'Updates', path: '/?fixture=boards&story=boards-03-updates--newest' }, selector: '.kb-updates-post', cut: '24px' },
   { name: 'the guide article', screen: { name: 'Strategy Guide', path: '/guide' }, selector: '.kb-guide-article', cut: '24px' },
   { name: "Gabe's note on the front door", screen: { name: 'Front door', path: '/', signedOut: true }, selector: '.kb-front-door-note', cut: '24px' },
-  { name: 'the settled rank card', screen: { name: 'Settlement', path: '/?fixture=boards&moment=09-settlement' }, selector: '.kb-settled-rank', cut: '40px' },
   { name: 'the orbs board state', screen: { name: 'Orbs', path: '/?fixture=boards&story=boards-04-orbs--board' }, selector: '.kb-orbs-board-state', cut: '26px' },
 ];
 
@@ -55,6 +54,7 @@ const PANE = '.kb-glass-pane[data-kb-cut="panel"][data-kb-pane="pane"]';
 /* The panes held to that model: the glass story's pane, and a season's podium place, a solid pane (a nearly opaque face, no blur) cut small. */
 const PANE_CASES = [
   { name: 'a pane', screen: PANES, selector: PANE, cut: '24px', border: '1.5px', solid: false },
+  { name: 'the settled rank card (a dialog-cut pane, Task 5)', screen: { name: 'Settlement', path: '/?fixture=boards&moment=09-settlement' }, selector: '.kb-glass-pane.kb-settled-rank[data-kb-cut="dialog"][data-kb-pane="pane"]', cut: '40px', border: '1px', solid: false },
   { name: "a season's podium place", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium.kb-glass-pane[data-kb-solid]', cut: '12px', border: null, solid: true },
 ] as const;
 

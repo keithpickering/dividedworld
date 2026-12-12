@@ -173,4 +173,12 @@ const LOCKUP: Moves = {
   back: { y: 16 },
 };
 
-export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
+/**
+ * The earned bloom (the glass screens plan, Task 5; docs/plans/2026-12-03-glass-language-design.md section 8): the new rank's name wears `.kb-glass-earned`, so its one bloom is drawn behind the words and not behind the card's whole width,
+ * and its box is the words' (`width: fit-content`, engine/ui/log/settlement.css), 234.4px where the board's is the card's inside width, 550px. Nothing else of it moves.
+ */
+const EARNED: Moves = {
+  'rank-now': { width: -315.6 },
+};
+
+export default withMoves(withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP), EARNED);
