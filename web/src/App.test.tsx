@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReadFailure } from '../../engine/ui/data/api.ts';
@@ -863,11 +863,16 @@ describe('the crossing', () => {
 
   test('Back mid-crossing brings the board back, present again and not remounted', async () => {
     const { menu } = await open('full');
-    await userEvent.click(menu);
-    await screen.findByRole('navigation', { name: 'Menu' });
+    /* The menu and Back are pressed in one task, with no frame or timer between them: the crossing is a spring in time with a stall limit
+     * (App.tsx), so a press made after an await lands after the glass has opened whenever the run is slow (the mutation run's first pass was). */
+    /* `act` lets the menu's route settle on microtasks alone: no frame and no timer runs inside it. */
+    await act(async () => { fireEvent.click(menu); });
     const board = worlds()[0]!;
     const page = board.querySelector('main');
-    await userEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
+    expect(worlds().map((w) => w.dataset.kbWorld), 'the press lands mid-crossing').toEqual(['board', 'glass']);
+    expect(board).toHaveAttribute('inert');
+    const back = within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' });
+    await act(async () => { fireEvent.click(back); });
     /* At once the glass is the one that is held: hidden and inert, and the board it came from is present. */
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
     expect(screen.getAllByRole('main')).toHaveLength(1);
