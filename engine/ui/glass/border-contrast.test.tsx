@@ -83,6 +83,12 @@ describe('resolveColor reads a two-color mix and no other shape of it', () => {
     expect(() => resolveColor('color-mix(in srgb, var(--nope) 50%, #000000)', VARS)).toThrow('cannot resolve color-mix(in srgb, var(--nope) 50%, #000000)');
   });
 
+  test('a value is read whole: white space around it is not part of it, and nothing may stand before or after the mix', () => {
+    expect(resolveColor('  color-mix(in srgb, #ffffff 50%, #000000)  ', VARS)).toEqual({ r: 127.5, g: 127.5, b: 127.5, a: 1 });
+    expect(() => resolveColor('x color-mix(in srgb, #ffffff 50%, #000000)', VARS)).toThrow('cannot resolve x color-mix');
+    expect(() => resolveColor('color-mix(in srgb, #ffffff 50%, #000000) x', VARS)).toThrow('cannot resolve color-mix(in srgb, #ffffff 50%, #000000) x');
+  });
+
   test('a mix into transparent is still the color with its alpha scaled', () => {
     expect(resolveColor('color-mix(in srgb, #ffffff 50%, transparent)', VARS)).toEqual({ r: 255, g: 255, b: 255, a: 0.5 });
   });
@@ -171,6 +177,8 @@ describe('borderContrast reads a ring of three stops', () => {
     expect(() => of('--kb-ring-top: #000000 !IMPORTANT; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top: #000000 !IMPORTANT is not read/u);
     expect(() => of('--KB-RING-TOP: #000000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--KB-RING-TOP is not read: write --kb-ring-top in lower case/u);
     expect(() => of('--kb-ring-top: #fff; --kb-ring-top: #000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top.*more than once/u);
+    expect(() => of('  --kb-ring-top: #fff; --kb-ring-top: #000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;  ')).toThrow('--kb-ring-top is declared more than once in --kb-ring-top: #fff; --kb-ring-top: #000; --kb-ring-mid: #fff; --kb-ring-foot: #fff;');
+    expect(() => of('--kb-ring-top: #000000 !important ; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow('--kb-ring-top: #000000 !important is not read');
     expect(() => of('--kb-ring-top: ; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/--kb-ring-top.*empty/u);
     expect(() => of('--kb-ring-top: currentColor; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/currentColor/u);
     expect(() => of('--kb-ring-top: inherit; --kb-ring-mid: #fff; --kb-ring-foot: #fff;')).toThrow(/inherit/u);
@@ -210,6 +218,7 @@ describe('labelContrast holds a rule\'s color against both ends of its fill', ()
     expect(() => label('color: #ffffff; --kb-fill-top: color-mix(in srgb, #000000 50%, transparent); --kb-fill-foot: #000000;')).toThrow(/opaque/u);
     expect(() => label('color: #ffffff; --kb-fill-top: #000000; --kb-fill-foot: color-mix(in srgb, #000000 50%, transparent);')).toThrow(/opaque/u);
     expect(() => label(`color: color-mix(in srgb, #ffffff 50%, transparent); ${FILL}`)).toThrow(/opaque/u);
+    expect(() => label(`color: color-mix(in srgb, #ffffff 50%, transparent) ; ${FILL}`)).toThrow('color-mix(in srgb, #ffffff 50%, transparent) is not opaque');
   });
 
   test('a shape of declaration it does not read throws, naming the declaration', () => {
