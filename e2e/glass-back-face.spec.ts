@@ -20,6 +20,12 @@ async function wear(page: Page, name: string, key: string) {
   await page.keyboard.press('Space');
   await expect(radio).toBeChecked();
   await page.waitForFunction((k) => document.documentElement.dataset.kbTheme === k, key);
+  /* The root names the theme as soon as its link's href is swapped (engine/ui/appearance.ts), before the stylesheet has
+     loaded, so a read made then sees the theme before. The link's sheet is the new one only once it has loaded. */
+  await page.waitForFunction(() => {
+    const link = document.querySelector<HTMLLinkElement>('link#kb-theme');
+    return !!link && link.sheet !== null && link.sheet.href === link.href;
+  });
   await page.evaluate(async () => { window.scrollTo(0, 0); await document.fonts.ready; });
 }
 
