@@ -118,3 +118,29 @@ the border is held today.
 ## 5. Open
 
 Nothing.
+
+## 6. Amended in the build: the recipe snaps to the glass's strengths
+
+The build found that `tools/check-ui-tokens.mjs` holds every `color-mix()` in the engine to one of the glass's five
+strengths (`--kb-glass-strength-*`: faint 8%, soft 14%, mid 35%, strong 55%, dense 80%), never a literal, so the
+recipe's percentages in section 1 cannot stand as written. The owner's answer of 2026-12-12: snap to the fixed steps,
+with no new step and nothing added to the check's exemptions. The mock's 65, 55, 40 and 10% became:
+
+| Part | Was | Now |
+|---|---|---|
+| Ring, middle (into the field) | 65% | dense (80%) |
+| Ring, foot (into the violet) | 55% | strong (55%) |
+| Fill, top (into the field) | 40% | mid (35%) |
+| Fill, foot (into the field) | 10% | faint (8%) |
+
+The ring's middle is brighter than the mock's and the fill's top a little darker; the owner judges the look by eye from
+the before and after pictures in the build's PR. An instance that sets its own strengths in `glass.json` moves the
+recipe with them, and the composition side's contrast test reads those strengths beside each key. Measured by the build
+against the same control pane as section 2:
+
+| What | Needs | Cyan | Gold |
+|---|---|---|---|
+| Ring, weakest stop | 3:1 | 5.34 | 6.01 |
+| White on the fill, weaker end | 4.5:1 | 7.82 | 7.22 |
+| Ring, weakest stop, the tokens' plain defaults | 3:1 | 8.15 | 8.15 |
+| White on the fill, weaker end, the tokens' plain defaults | 4.5:1 | 5.89 | 5.89 |
