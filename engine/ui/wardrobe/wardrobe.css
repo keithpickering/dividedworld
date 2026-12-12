@@ -317,11 +317,6 @@
   box-shadow: inset 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-neon);
 }
 
-.kb-wardrobe-face:focus-within {
-  outline: var(--kb-glass-focus);
-  outline-offset: 2px;
-}
-
 .kb-wardrobe-facing:disabled .kb-wardrobe-face {
   opacity: 0.55;
   cursor: default;

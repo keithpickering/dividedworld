@@ -1,5 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { OVERLAYS, PAGES, STORIES, open, type Probe } from './glass-screens.ts';
+import { armCard } from './focus.ts';
+import { openWithBack } from './back-world.ts';
 import { luminance, parseColor } from './glass-text.ts';
 
 /**
@@ -24,7 +26,7 @@ const ratio = (a: readonly number[], b: readonly number[]) => {
 interface Word { readonly text: string; readonly color: string; readonly ground: string | null; readonly where: string }
 interface Lit { readonly label: string; readonly fill: string; readonly words: Word[] }
 
-const readLit = (page: Page) => page.evaluate((sel) => [...document.querySelectorAll<HTMLElement>(sel)].filter((el) => el.matches(':hover')).map((el): Lit => {
+const readLit = (page: Page, which: string = LIT, mode: 'hover' | 'any' = 'hover') => page.evaluate(([sel, how]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => how === 'any' || el.matches(':hover')).map((el): Lit => {
   const words: Word[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -42,7 +44,7 @@ const readLit = (page: Page) => page.evaluate((sel) => [...document.querySelecto
     words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
   }
   return { label: `${el.className}`, fill: getComputedStyle(el, '::before').backgroundImage, words };
-}), LIT);
+}), [which, mode] as const);
 
 /** The opaque colors a fill's gradient layers name. */
 const stops = (image: string): number[][] => [...image.matchAll(/rgba?\([^)]*\)/gu)].map((m) => parseColor(m[0])).filter((c): c is NonNullable<typeof c> => c !== null && c[3] >= 1).map((c) => [...c]);
@@ -213,18 +215,19 @@ for (const [label, viewport, name] of [
 }
 
 /**
- * Forced colors (the Task 8 review): the HUD's lit controls (Menu, Alerts, Hand, the orbs' link, the Turn's lit tag) take the system highlight under the pointer, with HighlightText ink, by the base lit rules
- * (parts.css) alone: hovered, each one's computed background is `Highlight` and its color `HighlightText`.
+ * Forced colors (the Task 8 review): the HUD's lit controls (Menu, Alerts, Hand, the orbs' link, the Turn's lit tag) are drawn in Canvas and CanvasText under the pointer, with a Highlight frame, by the base lit
+ * rules (parts.css) alone (#1631: Chromium's text backplate is Canvas, so HighlightText on Highlight was a blank block): hovered, each one's computed background is `Canvas`, its color `CanvasText` and its outline `Highlight`.
+ * What a player can read is held by the pixel reads below.
  */
 test.describe('forced colors', () => {
   test.use({ forcedColors: 'active', viewport: { width: 1440, height: 900 } });
-  test('the HUD\'s lit controls take Highlight and HighlightText under the pointer', async ({ page }) => {
+  test('the HUD\'s lit controls are Canvas and CanvasText with a Highlight frame under the pointer', async ({ page }) => {
     test.setTimeout(120_000);
     await open(page, find("The HUD, on the Main board's moment"));
     await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
     const sys = await page.evaluate(() => {
       const probe = (prop: 'color' | 'backgroundColor', v: string) => { const el = document.createElement('i'); el.style[prop] = v; document.body.append(el); const c = getComputedStyle(el)[prop]; el.remove(); return c; };
-      return { highlight: probe('backgroundColor', 'Highlight'), text: probe('color', 'HighlightText') };
+      return { highlight: probe('color', 'Highlight'), canvas: probe('backgroundColor', 'Canvas'), text: probe('color', 'CanvasText') };
     });
     const seen: string[] = [];
     for (const sel of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts', '.kb-hud-orbs', '.kb-hud-turn .kb-glass-lit']) {
@@ -232,12 +235,17 @@ test.describe('forced colors', () => {
       if (!(await el.isVisible())) continue;
       const box = (await el.boundingBox())!;
       await page.mouse.move(0, 0);
+      /* Canvas and CanvasText are also what a control is at rest in forced colors, so only the frame tells lit from rest: it is read at rest first. */
+      const rest = await el.evaluate((e) => `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}`);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color }));
+      const got = await el.evaluate((e) => ({ hover: e.matches(':hover'), bg: getComputedStyle(e).backgroundColor, color: getComputedStyle(e).color, frame: getComputedStyle(e).outlineColor, lit: `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}` }));
       if (!got.hover) continue;
       seen.push(sel);
-      expect(got.bg, `${sel} fills with Highlight`).toBe(sys.highlight);
-      expect(got.color, `${sel} is inked HighlightText`).toBe(sys.text);
+      expect(got.lit, `${sel} has a 3px solid frame when lit`).toBe('solid 3px');
+      expect(rest, `${sel} has no such frame at rest`).not.toBe(got.lit);
+      expect(got.bg, `${sel} fills with Canvas`).toBe(sys.canvas);
+      expect(got.color, `${sel} is inked CanvasText`).toBe(sys.text);
+      expect(got.frame, `${sel} is framed in Highlight`).toBe(sys.highlight);
     }
     expect(seen.length, `lit controls read: ${seen.join(', ')}`).toBeGreaterThanOrEqual(3);
     expect(seen, 'the Turn tag was read').toContain('.kb-hud-turn .kb-glass-lit');
@@ -293,7 +301,7 @@ const LENS_SCREENS = [
 ] as const;
 /** What the visit's mark draws that is not a word: its stopwatch's strokes and fills, and the kinds' up-now square. A graphic that carries a meaning is held to 3:1 (non-text), a word to 4.5:1. */
 const ICON_RATIO = 3;
-const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mode]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => el.matches(mode === 'hover' ? ':hover' : ':focus-visible')).map((el) => {
+const readLens = (page: Page, how: 'hover' | 'focus', controls: string = LENS_CONTROLS_LIT) => page.evaluate(([sel, mode]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => el.matches(mode === 'hover' ? ':hover' : ':focus-visible')).map((el) => {
   const words: { text: string; color: string; ground: string | null; where: string }[] = [];
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -319,9 +327,12 @@ const readLens = (page: Page, how: 'hover' | 'focus') => page.evaluate(([sel, mo
     if (cs.fill !== 'none') icons.push({ color: cs.fill, where: `${where} fill` });
   }
   for (const up of el.querySelectorAll<HTMLElement>('.kb-lens-kind-up')) icons.push({ color: getComputedStyle(up).backgroundColor, where: 'span.kb-lens-kind-up' });
-  const kind = el.matches('.kb-lens-fold') ? 'fold' : el.matches('.kb-visit-mark') ? 'visit' : el.matches('.kb-lens-kind') ? 'kind' : el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
+  /* A landed mark's notch and corner sign are squares and triangles of ink on the tile; its edge is a gradient whose first stop is the ink. */
+  for (const part of el.querySelectorAll<HTMLElement>('.kb-mark-notch, .kb-mark-sign')) icons.push({ color: getComputedStyle(part).backgroundColor, where: `span.${part.className}` });
+  for (const edge of el.querySelectorAll<HTMLElement>('.kb-mark-edge')) icons.push({ color: /rgba?\([^)]*\)|color\([^)]*\)/u.exec(getComputedStyle(edge).backgroundImage)?.[0] ?? 'transparent', where: 'span.kb-mark-edge' });
+  const kind = el.matches('.kb-picker-kind') ? 'picker' : el.matches('.kb-reaction') ? 'reaction' : el.matches('.kb-mark:not(.kb-ghost-mark):not(.kb-visit-mark)') ? 'mark' : el.matches('.kb-lens-fold') ? 'fold' : el.matches('.kb-visit-mark') ? 'visit' : el.matches('.kb-lens-kind') ? 'kind' : el.matches('[role="tab"]') ? 'tab' : el.matches('.kb-lens-all') ? 'all' : el.matches('.kb-lens-compact') ? 'compact' : el.matches('.kb-ghost-mark') ? 'ghost' : el.hasAttribute('data-kb-lit') ? 'held' : 'pressed';
   return { kind, fill: getComputedStyle(el, '::before').backgroundImage, words, icons };
-}), [LENS_CONTROLS_LIT, how] as const);
+}), [controls, how] as const);
 
 for (const how of ['hover', 'focus'] as const) {
   test(`the Lens's open tab, open All, held and pressed tiles and the ghost mark read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
@@ -378,6 +389,97 @@ for (const how of ['hover', 'focus'] as const) {
     expect([...new Set(low)]).toEqual([]);
     expect(icons, 'the lit marks and kinds hold graphics').toBeGreaterThan(8);
     expect([...seen].sort(), 'each kind of control was lit and read').toEqual(expect.arrayContaining(['all', 'compact', 'fold', 'ghost', 'held', 'kind', 'pressed', 'tab', 'visit']));
+  });
+}
+
+/*
+ * The reaction picker's kinds, the reaction tiles and the landed marks (Task 7c; #1630): each is lit by the pointer and by the keys, and what it draws on the lit fill is read against it, words at 4.5:1
+ * and the notch, the corner sign and the edge at 3:1. The kinds' emoji are glyphs with their own colors and are not read; the words are the count of a tile and a mark.
+ */
+/** A free reaction tile pressed, so it waits out its grace (5 s of real time: the reads below take well under that): its count, its seconds (shown under reduced motion, which this file sets) and their divider are read on the lit fill. */
+async function openPendingTile(page: Page): Promise<void> {
+  await page.goto('/?fixture=boards&moment=03-react');
+  const tile = page.locator('#post-41 button.kb-reaction:not([aria-disabled="true"]):not(.kb-react-button)').first();
+  await tile.waitFor();
+  await tile.click();
+  await expect(page.locator('#post-41 button.kb-reaction[data-kb-pending]')).toHaveCount(1);
+}
+const OVER_LIT = [
+  { name: 'The React picker, from a post', sel: '.kb-picker-kind.kb-glass-lit', want: 'picker' },
+  { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react', sel: 'button.kb-reaction.kb-glass-lit', want: 'reaction' },
+  { name: 'the landed marks', path: '/?fixture=boards&moment=01-main', sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', want: 'mark' },
+  /* Named, not sampled: the "+N" mark and a spent mark, which the first dozen of a page may not reach. */
+  { name: 'the "+N" mark', path: '/?fixture=boards&story=boards-01-marks--six-kinds', sel: '.kb-mark-more.kb-glass-lit', want: 'mark' },
+  { name: 'a pending reaction tile', open: openPendingTile, sel: 'button.kb-reaction[data-kb-pending].kb-glass-lit', want: 'reaction' },
+  { name: 'a face-down back', open: openWithBack, sel: '.kb-mark[data-kb-back="down"].kb-glass-lit', want: 'mark' },
+  { name: 'a spent mark', path: '/?fixture=boards&story=boards-01-marks--spent', sel: '.kb-mark[data-kb-spent="true"].kb-glass-lit', want: 'mark' },
+] as const;
+for (const how of ['hover', 'focus'] as const) {
+  test(`the picker's kinds, the reaction tiles and the landed marks read on the lit fill under the ${how === 'hover' ? 'pointer' : 'keys'}`, async ({ page }) => {
+    test.setTimeout(150_000);
+    const seen = new Set<string>();
+    const low: string[] = [];
+    const named: string[] = [];
+    let words = 0;
+    let spentIcons = 0;
+    for (const s of OVER_LIT) {
+      if ('open' in s) await s.open(page);
+      else await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+      const controls = page.locator(s.sel);
+      const total = await controls.count();
+      expect(total, `${s.want}s are lit controls on their screen`).toBeGreaterThan(0);
+      for (let i = 0; i < Math.min(total, 12); i++) {
+        const c = controls.nth(i);
+        if (!(await c.isVisible())) continue;
+        await c.scrollIntoViewIfNeeded();
+        if (how === 'hover') {
+          const box = (await c.boundingBox())!;
+          await page.mouse.move(0, 0);
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+        } else {
+          await page.mouse.move(0, 0);
+          await page.keyboard.press('Shift');
+          await c.evaluate((el) => (el as HTMLElement).focus());
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        for (const lit of await readLens(page, how, s.sel)) {
+          const fills = stops(lit.fill);
+          expect(fills.length, `${lit.kind} is lit with an opaque fill`).toBeGreaterThan(0);
+          seen.add(lit.kind);
+          if (s.name === 'a spent mark' || s.name === 'the "+N" mark' || s.name === 'a face-down back' || s.name === 'a pending reaction tile') {
+            if (!named.includes(s.name)) named.push(s.name);
+            /* A spent mark's icon is drawn gray and faint (marks.css), on the lit fill: it is a graphic that carries a meaning, so it is held to 3:1 by pixels. */
+            const icon = c.locator('.kb-mark-icon, .kb-mark-swatch').first();
+            if (s.name === 'a spent mark' && (await icon.count()) > 0) {
+              const r = (await icon.boundingBox())!;
+              const read = await clipContrast(page, { x: Math.floor(r.x), y: Math.floor(r.y), width: Math.ceil(r.width), height: Math.ceil(r.height) });
+              if (read.ratio < ICON_RATIO) low.push(`spent mark icon ${read.ratio.toFixed(2)}:1`);
+              spentIcons++;
+            }
+          }
+          for (const w of lit.words) {
+            const ink = parseColor(w.color);
+            if (!ink) continue;
+            words++;
+            const own = w.ground === null ? null : parseColor(w.ground);
+            const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+            if (worst < 4.5) low.push(`${lit.kind} ${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+          }
+          for (const i of lit.icons) {
+            const ink = parseColor(i.color);
+            if (!ink || ink[3] === 0) continue;
+            const worst = Math.min(...fills.map((f) => ratio(ink, f)));
+            if (worst < ICON_RATIO) low.push(`${lit.kind} ${i.where} ${worst.toFixed(2)}:1`);
+          }
+        }
+      }
+    }
+    expect([...new Set(low)]).toEqual([]);
+    expect(words, 'the tiles and marks hold words').toBeGreaterThan(0);
+    expect([...seen].sort(), 'each kind of control was lit and read').toEqual(['mark', 'picker', 'reaction']);
+    expect(named.sort(), 'the "+N" mark and a spent mark were each lit and read').toEqual(['a face-down back', 'a pending reaction tile', 'a spent mark', 'the "+N" mark']);
+    expect(spentIcons, 'the spent mark\'s icon was measured').toBeGreaterThan(0);
   });
 }
 
@@ -528,3 +630,459 @@ test("an ended row's compact button keeps its content clear of its inside ring, 
     expect(m.height, 'two lines stay under 64px').toBeLessThan(64);
   }
 });
+
+/*
+ * Forced colors, the words (#1631): under `forcedColors: 'active'` a lit control's words must still be drawn against their ground. Computed style does not report the forced paint, so
+ * this reads pixels: each word's rectangle is photographed with the control lit by the pointer and again by the keys, the ground is the commonest pixel in it, and the word is the pixel
+ * farthest from the ground in luminance; the pair is held to 4.5:1. A blank block (the word drawn in its ground's own color) is one flat color and reads 1:1.
+ */
+const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; readonly sel: string; readonly host?: string; readonly min?: number; readonly glyphs?: string; readonly frame?: boolean }[] = [
+  { name: 'a roster plate on My characters', probe: find('My characters'), sel: '.kb-roster-plate.kb-glass-lit', host: '.kb-roster-card' },
+  { name: "the Lens's open tab", probe: STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!, sel: '.kb-lens [role="tab"][aria-selected="true"]' },
+  { name: "the Lens's All button", probe: STORIES.find((p) => p.name === 'The Lens on Whoops!, Who unfolded, in its story')!, sel: '.kb-lens .kb-lens-all' },
+  { name: 'a class card', probe: find('The Turn modal, from My characters'), sel: '.kb-class-card.kb-glass-lit', host: '.kb-class-card > input', frame: true },
+  { name: 'a picker kind', probe: OVERLAYS.find((p) => p.name === 'The React picker, from a post')!, sel: '.kb-picker-kind.kb-glass-lit', glyphs: ':scope > span', min: 2 },
+  { name: 'a reaction tile', probe: { name: 'the reaction tiles', path: '/?fixture=boards&moment=03-react' }, sel: 'button.kb-reaction.kb-glass-lit', glyphs: '.kb-reaction-emoji, .kb-reaction-count', min: 2 },
+  { name: 'a landed mark', probe: { name: 'the landed marks', path: '/?fixture=boards&moment=01-main' }, sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', glyphs: '.kb-mark-icon, .kb-mark-swatch, .kb-mark-count', min: 1.5 },
+];
+
+const wordRects = (page: Page, sel: string, glyphs?: string) => page.evaluate(([s, g]) => {
+  const el = document.querySelector<HTMLElement>(s!)!;
+  el.scrollIntoView({ block: 'center' });
+  const out: { text: string; x: number; y: number; w: number; h: number }[] = [];
+  /* A control whose face is hidden from a screen reader (an emoji, a count, an icon) is read by the box of each glyph it draws. */
+  if (g) {
+    for (const part of el.querySelectorAll<HTMLElement>(g)) { const r = part.getBoundingClientRect(); if (r.width >= 4 && r.height >= 4) out.push({ text: (part.textContent ?? part.className).trim().slice(0, 24) || 'icon', x: r.x, y: r.y, w: r.width, h: r.height }); }
+    return out;
+  }
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    const text = (n.textContent ?? '').trim();
+    const p = n.parentElement;
+    if (!text || !p || p.closest('[aria-hidden="true"], script, style')) continue;
+    const range = document.createRange();
+    range.selectNodeContents(n);
+    for (const r of range.getClientRects()) if (r.width >= 4 && r.height >= 4) out.push({ text: text.slice(0, 24), x: r.x, y: r.y, w: r.width, h: r.height });
+  }
+  return out;
+}, [sel, glyphs] as const);
+
+/** The contrast of the farthest pixel from the commonest one in a clip of the page. */
+const clipContrast = async (page: Page, whole: { x: number; y: number; width: number; height: number }) => {
+  /* Two pixels in from the word's box on each side, so the edge of a backplate or a frame beside it is not read as the word. */
+  const inset = whole.width > 10 && whole.height > 10 ? 2 : 0;
+  const clip = { x: whole.x + inset, y: whole.y + inset, width: whole.width - 2 * inset, height: whole.height - 2 * inset };
+  const png = await page.screenshot({ clip });
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+    const g = c.getContext('2d')!; g.drawImage(img, 0, 0);
+    const d = g.getImageData(0, 0, img.width, img.height).data;
+    const lum = (r: number, gg: number, b: number) => { const f = (v: number) => { const s = v / 255; return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(gg) + 0.0722 * f(b); };
+    const count = new Map<string, number>();
+    for (let i = 0; i < d.length; i += 4) { const k = `${d[i]},${d[i + 1]},${d[i + 2]}`; count.set(k, (count.get(k) ?? 0) + 1); }
+    const [ground] = [...count.entries()].sort((a, b) => b[1] - a[1])[0]!;
+    const gl = lum(...(ground.split(',').map(Number) as [number, number, number]));
+    /* The contrast the top 3% of the pixels reach: a word or a glyph covers more than that, and a stray pixel does not make a flat block read. */
+    const ratios: number[] = [];
+    for (const [k, n] of count) { const [r, gg, b] = k.split(',').map(Number) as [number, number, number]; const l = lum(r, gg, b); const q = (Math.max(l, gl) + 0.05) / (Math.min(l, gl) + 0.05); for (let i = 0; i < n; i++) ratios.push(q); }
+    ratios.sort((x, y) => y - x);
+    return { ground, ratio: ratios[Math.max(0, Math.ceil(ratios.length * 0.03) - 1)] ?? 1 };
+  }, png.toString('base64'));
+};
+
+/* The pixel read can fail and can pass: a flat block (a word drawn in its ground's own color) reads 1:1, and a word in CanvasText on Canvas reads far above 4.5:1. */
+test('the pixel read reports a flat block, or a flat block with one stray pixel, as 1:1 and a readable word above 4.5:1', async ({ page }) => {
+  await page.setContent('<body style="margin:0;background:#fff"><div id="flat" style="position:absolute;left:10px;top:10px;width:60px;height:30px;background:#fff;color:#fff;font:20px sans-serif">Blank</div><div id="speck" style="position:absolute;left:10px;top:100px;width:60px;height:30px;background:#fff"><i style="position:absolute;left:5px;top:5px;width:1px;height:1px;background:#000"></i></div><div id="word" style="position:absolute;left:10px;top:60px;width:60px;height:30px;background:#fff;color:#000;font:20px sans-serif">Word</div></body>');
+  const rect = (id: string) => page.locator(`#${id}`).boundingBox().then((b) => ({ x: b!.x, y: b!.y, width: b!.width, height: b!.height }));
+  expect((await clipContrast(page, await rect('flat'))).ratio, 'a flat block').toBeCloseTo(1, 1);
+  expect((await clipContrast(page, await rect('word'))).ratio, 'a readable word').toBeGreaterThan(4.5);
+  /* One contrasting pixel in a flat block is no word. */
+  expect((await clipContrast(page, await rect('speck'))).ratio, 'a single stray pixel').toBeCloseTo(1, 1);
+});
+
+test.describe('forced colors, the words', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
+  for (const how of ['the pointer', 'the keys'] as const) {
+    for (const c of FORCED_LIT) {
+      test(`${c.name} reads under ${how}`, async ({ page }) => {
+        test.setTimeout(120_000);
+        await open(page, c.probe);
+        await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+        const el = page.locator(c.sel).first();
+        await expect(el).toBeVisible();
+        await el.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        if (how === 'the pointer') {
+          const box = (await el.boundingBox())!;
+          await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+          expect(await el.evaluate((e) => e.matches(':hover')), 'the pointer is on it').toBe(true);
+        } else {
+          await page.keyboard.press('Shift');
+          await (c.host ? page.locator(c.host).first() : el).focus();
+          expect(await page.evaluate(() => document.activeElement?.matches(':focus-visible')), 'the keys are on it').toBe(true);
+        }
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        /* A control the keys light through a radio inside it is drawn in the lit frame (Canvas, CanvasText, a 3px Highlight outline), which its words alone would not show. */
+        if (c.frame) expect(await el.evaluate((e) => `${getComputedStyle(e).outlineStyle} ${getComputedStyle(e).outlineWidth}`), 'the control is framed as lit').toBe('solid 3px');
+        const rects = await wordRects(page, c.sel, c.glyphs);
+        expect(rects.length, 'the control has words').toBeGreaterThan(0);
+        const bad: string[] = [];
+        for (const r of rects) {
+          const read = await clipContrast(page, { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.ceil(r.w), height: Math.ceil(r.h) });
+          if (read.ratio < (c.min ?? 4.5)) bad.push(`"${r.text}" ${read.ratio.toFixed(2)}:1 on ${read.ground}`);
+        }
+        expect(bad, 'each lit word is drawn against its ground').toEqual([]);
+      });
+    }
+  }
+});
+
+/*
+ * Forced colors, the Rankings row and the `yours` tag (#1631's other two Highlight/HighlightText pairs): a resting `yours` tag's words (green on the old code, so tabs.css's rule is untouched), and a lit row's words with the row's own `Yours` tag inside it, are each
+ * read by pixels against their ground, as above, with the row lit by the pointer and by the keys. A lit row and an unlit one stay told apart (the lit row's fill has a Highlight frame), and
+ */
+const RANKINGS: Probe = { name: "Rankings, on the Rankings board's moment", path: '/?fixture=boards&moment=13-rankings' };
+test.describe('forced colors, the rankings', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 2000 } });
+  const prepare = async (page: Page) => {
+    await open(page, RANKINGS);
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    await expect(page.locator('.kb-rankings-table [data-kb-tone="yours"]').first()).toBeVisible();
+    await page.mouse.move(0, 0);
+  };
+  const reads = async (page: Page, sel: string) => {
+    const bad: string[] = [];
+    const rects = await wordRects(page, sel);
+    expect(rects.length, 'there are words').toBeGreaterThan(0);
+    for (const r of rects) {
+      const read = await clipContrast(page, { x: Math.max(0, Math.floor(r.x)), y: Math.max(0, Math.floor(r.y)), width: Math.ceil(r.w), height: Math.ceil(r.h) });
+      if (read.ratio < 4.5) bad.push(`"${r.text}" ${read.ratio.toFixed(2)}:1 on ${read.ground}`);
+    }
+    return bad;
+  };
+  const YOURS = '.kb-rankings-table .kb-glass-tag[data-kb-tone="yours"]';
+
+  test('a resting yours tag reads', async ({ page }) => {
+    await prepare(page);
+    expect(await reads(page, YOURS)).toEqual([]);
+  });
+
+  for (const how of ['the pointer', 'the keys'] as const) {
+    test(`a row lit by ${how} reads, with its yours tag, and stands apart from an unlit row`, async ({ page }) => {
+      await prepare(page);
+      const yoursRow = page.locator('.kb-rankings-table tbody > tr', { has: page.locator('[data-kb-tone="yours"]') }).first();
+      const at = await yoursRow.evaluate((tr) => [...tr.parentElement!.children].indexOf(tr));
+      const sel = `.kb-rankings-table tbody > tr:nth-child(${at + 1})`;
+      await yoursRow.scrollIntoViewIfNeeded();
+      const frame = () => yoursRow.evaluate((tr) => getComputedStyle(tr, '::after').borderTopStyle);
+      const restFrame = await frame();
+      if (how === 'the pointer') {
+        const box = (await yoursRow.boundingBox())!;
+        await page.mouse.move(box.x + box.width * 0.3, box.y + box.height / 2);
+      } else {
+        await page.keyboard.press('Shift');
+        await yoursRow.locator('a.kb-rankings-link').focus();
+      }
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      expect(await reads(page, sel), 'each word of the lit row is drawn against its ground').toEqual([]);
+      expect(await frame(), 'the lit row has a frame the unlit row does not').not.toBe(restFrame);
+    });
+  }
+});
+
+/*
+ * Forced colors, states that must not look like lit (the quality review of 7c): lit is a single solid 3px Highlight outline, flush against the control. The states drawn near it, an open Lens's mark, your own reaction and the chosen
+ * Present For You tile, each say what they are with a double line (a double border or a double outline), which lit never uses. A border and an outline are drawn as they compute, forced colors included (it is the text, not
+ * the lines, that Chromium repaints), so each is read from the page; a pixel read of the strip across a control's edge was tried first and is too noisy on these pages' grounds to hold a count of lines.
+ */
+const lines = (el: import('@playwright/test').Locator) => el.evaluate((e) => { const c = getComputedStyle(e); return { outline: `${c.outlineStyle} ${c.outlineWidth}`, border: c.borderTopStyle }; });
+const litLines = async (page: Page, el: import('@playwright/test').Locator) => {
+  await el.scrollIntoViewIfNeeded();
+  const box = (await el.boundingBox())!;
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const now = await lines(el);
+  await page.mouse.move(0, 0);
+  return now;
+};
+test.describe('forced colors, lit apart from expanded, own and chosen', () => {
+  test.use({ forcedColors: 'active', deviceScaleFactor: 1, viewport: { width: 1440, height: 1400 } });
+  const still = (page: Page) => page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+
+  test('an open Lens\'s mark and your own reaction are double lines where a lit control is one solid outline', async ({ page }) => {
+    await page.goto('/?fixture=boards&story=boards-01-marks-a-famous-post--lens-first');
+    await still(page);
+    const open = page.locator('.kb-mark[aria-expanded="true"]').first();
+    const other = page.locator('.kb-mark[aria-expanded="false"]').first();
+    await expect(open).toBeVisible();
+    await expect(other).toBeVisible();
+    await page.mouse.move(0, 0);
+    expect(await litLines(page, other), 'a lit mark is a solid 3px outline on a plain border').toEqual({ outline: 'solid 3px', border: 'solid' });
+    expect((await lines(open)).border, 'an open mark has a double border').toBe('double');
+    await page.goto('/?fixture=boards&moment=03-react');
+    await still(page);
+    const own = page.locator('#post-42 button.kb-reaction[data-kb-own]');
+    const free = page.locator('#post-41 button.kb-reaction.kb-glass-lit').first();
+    await page.mouse.move(0, 0);
+    expect((await litLines(page, free)).outline, 'a lit tile is a solid 3px outline').toBe('solid 3px');
+    expect((await lines(own)).outline.split(' ')[0], 'your own reaction has a double outline').toBe('double');
+  });
+
+  test('the chosen Present For You tile has a double border where a lit one has a solid outline', async ({ page }) => {
+    await page.addInitScript(() => {
+      let demo: unknown;
+      Object.defineProperty(globalThis, '__kbDemo', { configurable: true, get: () => demo, set(v: { me: string }) {
+        demo = v;
+        const fake = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbFake;
+        fake.seed.cards(v.me, { 'present-for-you': 1, whoops: 1 });
+        fake.seed.gear(v.me, { 'baseball-cap': 1 });
+        fake.seed.wallet(v.me, 900);
+        for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.closeCue(card);
+      } });
+    });
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(() => { const t = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await page.locator('article').first().waitFor();
+    await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+    await armCard(page, /^Present For You\b/);
+    await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+    const dialog = page.getByRole('dialog', { name: 'Present For You' });
+    await dialog.waitFor();
+    await still(page);
+    await dialog.getByRole('radio', { name: 'Whoops!' }).check({ force: true });
+    const chosen = dialog.locator('.dw-present-tile[data-kb-chosen]').first();
+    await page.mouse.move(0, 0);
+    expect((await lines(chosen)).border, 'the chosen tile has a double border').toBe('double');
+    await dialog.getByRole('tab', { name: /^Your wardrobe/u }).click();
+    const gear = dialog.locator('.dw-present-tile').first();
+    expect((await litLines(page, gear)).outline, 'a lit tile is a solid 3px outline').toBe('solid 3px');
+  });
+});
+
+
+/*
+ * A label that wraps its hidden radio (#1636): the keys are on the radio inside the label, not on the label, and the glass's lit rules wrote only the label's own `:focus-visible`. A class card, a wardrobe
+ * facing swatch (read in its own story below: press Mustache in Worn now and the Facing row is drawn) and a Present For You tile each wear `kb-glass-lit` and wrap a radio; with the keys on the radio each is drawn lit (the fill, the lit ink on every word), as a pointer on it draws it.
+ */
+async function openPresentForm(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    let demo: unknown;
+    Object.defineProperty(globalThis, '__kbDemo', { configurable: true, get: () => demo, set(v: { me: string }) {
+      demo = v;
+      const fake = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbFake;
+      fake.seed.cards(v.me, { 'present-for-you': 1, whoops: 1 });
+      fake.seed.gear(v.me, { 'baseball-cap': 1 });
+      fake.seed.wallet(v.me, 900);
+      for (const card of ['present-for-you', 'whoops', 'stick-around']) void fake.closeCue(card);
+    } });
+  });
+  await page.goto('/b/general');
+  await page.waitForFunction(() => '__kbFake' in globalThis);
+  await page.evaluate(() => { const t = (globalThis as unknown as import('./glass-screens.ts').E2eWindow).__kbDemo.thread; history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); });
+  await page.locator('article').first().waitFor();
+  await page.getByRole('button', { name: /^Hand, \d+ postcards?$/ }).click();
+  await armCard(page, /^Present For You\b/);
+  await page.getByRole('button', { name: /^Play Present For You on post \d+$/u }).last().click();
+  await page.getByRole('dialog', { name: 'Present For You' }).waitFor();
+}
+
+test.describe('a label that wraps a hidden radio lights under the keys', () => {
+  const CASES = [
+    { name: 'a class card', probe: find('The Turn modal, from My characters'), sel: '.kb-class-card.kb-glass-lit' },
+  ] as const;
+  const keysOnRadio = async (page: Page, label: import('@playwright/test').Locator) => {
+    await label.scrollIntoViewIfNeeded();
+    await page.mouse.move(0, 0);
+    await page.keyboard.press('Shift');
+    await label.locator('> input').focus();
+    expect(await label.locator('> input').evaluate((el) => el.matches(':focus-visible')), 'the keys are on the radio').toBe(true);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  };
+  const litRead = async (page: Page, label: import('@playwright/test').Locator, tag: string) => {
+    const fill = await label.evaluate((el) => ({ content: getComputedStyle(el, '::before').content, image: getComputedStyle(el, '::before').backgroundImage, own: getComputedStyle(el).backgroundImage, bloom: getComputedStyle(el, '::after').content }));
+    expect(fill.content, `${tag} is drawn lit: its fill is the ::before`).toBe('""');
+    expect(fill.bloom, `${tag} has the one bloom`).toBe('""');
+    const id = await label.evaluate((el) => { el.setAttribute('data-kb-reading', ''); return true; });
+    expect(id).toBe(true);
+    const lit = (await readLit(page, '[data-kb-reading]', 'any'))[0]!;
+    const fills = stops(lit.fill);
+    expect(fills.length, `${tag} is lit with an opaque fill`).toBeGreaterThan(0);
+    const low: string[] = [];
+    for (const w of lit.words) {
+      const ink = parseColor(w.color);
+      if (!ink) continue;
+      const own = w.ground === null ? null : parseColor(w.ground);
+      const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+      if (worst < 4.5) low.push(`${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+    }
+    await label.evaluate((el) => el.removeAttribute('data-kb-reading'));
+    expect(low, `${tag}'s words read on the lit fill`).toEqual([]);
+  };
+  for (const c of CASES) {
+    test(`${c.name} is lit when the keys are on its radio`, async ({ page }) => {
+      test.setTimeout(120_000);
+      await open(page, c.probe);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+      const label = page.locator(c.sel).first();
+      await expect(label).toBeVisible();
+      await keysOnRadio(page, label);
+      await litRead(page, label, c.name);
+      expect(await label.evaluate((el) => `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}`), `${c.name} shows the focus ring`).toBe('solid 3px');
+    });
+  }
+  test('a Present For You tile is lit when the keys are on its radio, and shows one focus ring', async ({ page }) => {
+    test.setTimeout(120_000);
+    await openPresentForm(page);
+    const dialog = page.getByRole('dialog', { name: 'Present For You' });
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const label = dialog.locator('.dw-present-tile').first();
+    await keysOnRadio(page, label);
+    await litRead(page, label, 'a Present For You tile');
+    /* One ring: the part's, on the label; Present's own outline for the tile is gone. */
+    const ring = await label.evaluate((el) => ({ own: `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth} ${getComputedStyle(el).outlineOffset}`, before: getComputedStyle(el, '::before').outlineStyle, after: getComputedStyle(el, '::after').outlineStyle }));
+    expect(ring, 'one inside ring of 3px, drawn on the label alone').toEqual({ own: 'solid 3px -3px', before: 'none', after: 'none' });
+  });
+});
+
+
+/*
+ * The picker's last row (the final review of 7c): the lit frame (3px, flush) and the focus ring (3px at an offset) of every kind stand inside what clips them. The picker is opened from a post's React button at 1440 x 900, and each kind's line (its width and
+ * its offset past the kind's box) must lie inside the client box of every ancestor that clips (an overflow that is not visible, or a clip-path). Two ways of reaching the kinds, both at the scroller's edge where the kind is brought into view:
+ * the pointer's, which brings each kind in with the page's own scroll (Playwright's `scrollIntoViewIfNeeded`, which honors `scroll-margin`); and the keys', the picker's own path (Picker.tsx: an arrow key calls `focus()` on the next kind, and the browser's scroll to it is what
+ * the kind's `scroll-margin` is for), with no scroll of the test's own. The keys' half goes back from the last kind to the first with the arrow keys.
+ */
+const cutBy = (k: import('@playwright/test').Locator) => k.evaluate((el) => {
+  const c = getComputedStyle(el);
+  const reach = c.outlineStyle === 'none' ? 0 : (parseFloat(c.outlineWidth) || 0) + Math.max(0, parseFloat(c.outlineOffset) || 0);
+  const r = el.getBoundingClientRect();
+  const box = { l: r.left - reach, t: r.top - reach, r: r.right + reach, b: r.bottom + reach };
+  const out: string[] = [];
+  for (let a = el.parentElement; a; a = a.parentElement) {
+    const s = getComputedStyle(a);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible' && s.clipPath === 'none') continue;
+    const q = a.getBoundingClientRect();
+    const bl = parseFloat(s.borderLeftWidth);
+    const bt = parseFloat(s.borderTopWidth);
+    const inner = { l: q.left + bl, t: q.top + bt, r: q.left + bl + a.clientWidth, b: q.top + bt + a.clientHeight };
+    const side = { left: inner.l - box.l, top: inner.t - box.t, right: box.r - inner.r, bottom: box.b - inner.b };
+    for (const [name, v] of Object.entries(side)) if (v > 0.5) out.push(`${name} ${v.toFixed(1)}px by ${a.className.toString().slice(0, 30)}`);
+  }
+  return out;
+});
+for (const forced of [false, true] as const) {
+  test.describe(`the picker's kinds keep their line whole, ${forced ? 'forced colors' : 'plain'}`, () => {
+    test.use({ forcedColors: forced ? 'active' : 'none', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
+    const openPicker = async (page: Page) => {
+      await page.goto('/?fixture=boards&moment=03-react');
+      await page.locator('.kb-react-button').first().click();
+      await page.locator('.kb-picker-kind').first().waitFor();
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    };
+    test("the pointer's line round each kind, brought into view by the page, ends inside what clips it", async ({ page }) => {
+      test.setTimeout(150_000);
+      await openPicker(page);
+      const kinds = page.locator('.kb-picker-kind');
+      const total = await kinds.count();
+      expect(total).toBeGreaterThan(8);
+      const cut: string[] = [];
+      for (let i = 0; i < total; i++) {
+        const k = kinds.nth(i);
+        await k.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        const b = (await k.boundingBox())!;
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const over = await cutBy(k);
+        if (over.length) cut.push(`kind ${i}: ${over.join('; ')}`);
+      }
+      expect(cut, 'no kind has its line cut').toEqual([]);
+    });
+    test("the keys' ring round each kind, reached by the arrow keys with no scroll of the test's own, ends inside what clips it", async ({ page }) => {
+      test.setTimeout(150_000);
+      await openPicker(page);
+      const kinds = page.locator('.kb-picker-kind');
+      const total = await kinds.count();
+      expect(total).toBeGreaterThan(8);
+      await page.mouse.move(0, 0);
+      await page.keyboard.press('Shift');
+      await kinds.first().focus();
+      await page.keyboard.press('End');
+      const cut: string[] = [];
+      const seen = new Set<number>();
+      /* A serpentine over the grid as it is drawn: along a row with Left, up with Up, back along the next with Right, until every kind has had the keys. */
+      let way: 'ArrowLeft' | 'ArrowRight' = 'ArrowLeft';
+      for (let step = 0; step < 80 && seen.size < total; step++) {
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const at = await page.evaluate(() => [...document.querySelectorAll('.kb-picker-kind')].indexOf(document.activeElement as Element));
+        expect(at, 'the arrow keys keep focus on the kinds').toBeGreaterThanOrEqual(0);
+        if (!seen.has(at)) { seen.add(at); const over = await cutBy(kinds.nth(at)); if (over.length) cut.push(`kind ${at}: ${over.join('; ')}`); }
+        const before = at;
+        await page.keyboard.press(way);
+        const after = await page.evaluate(() => [...document.querySelectorAll('.kb-picker-kind')].indexOf(document.activeElement as Element));
+        if (after === before) { await page.keyboard.press('ArrowUp'); way = way === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft'; }
+      }
+      expect(seen.size, 'every kind had the keys').toBe(total);
+      expect(cut, 'no kind has its ring cut').toEqual([]);
+    });
+  });
+}
+
+/*
+ * A lit face-down back shows the lit fill, not its cloud (#1633): the cloud is under the lit fill and bloom (marks.css z-index -3). A pixel inside the tile, off its icon and its count, is read lit: it is the neon fill (bright, a lot of green and
+ * blue) and not the dark cloud. With the cloud's z-index taken away the cloud paints over the fill and this reads dark.
+ */
+test('a lit face-down back shows the lit fill over its cloud', async ({ page }) => {
+  test.setTimeout(120_000);
+  await openWithBack(page);
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const back = page.locator('.kb-mark[data-kb-back="down"]').first();
+  await back.scrollIntoViewIfNeeded();
+  await page.mouse.move(0, 0);
+  const at = async () => { const r = (await back.boundingBox())!; const x = Math.round(r.x + r.width / 2); const y = Math.round(r.y + 5); const png = await page.screenshot({ clip: { x: x - 3, y, width: 7, height: 1 } }); return page.evaluate(async (b64) => { const img = new Image(); img.src = `data:image/png;base64,${b64}`; await img.decode(); const c = document.createElement('canvas'); c.width = img.width; c.height = 1; const g = c.getContext('2d')!; g.drawImage(img, 0, 0); const d = g.getImageData(0, 0, img.width, 1).data; let l = 0; for (let i = 0; i < img.width; i++) l += 0.2126 * d[i * 4]! + 0.7152 * d[i * 4 + 1]! + 0.0722 * d[i * 4 + 2]!; return l / img.width; }, png.toString('base64')); };
+  const rest = await at();
+  const b = (await back.boundingBox())!;
+  await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+  await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  const lit = await at();
+  /* Relative, so the exact brightness of the cloud and of the fill may move: lit is the neon fill, well above the cloud it stands over. */
+  expect(lit - rest, `lit (${lit.toFixed(0)}) is the neon fill, well above the cloud (${rest.toFixed(0)} at rest)`).toBeGreaterThan(60);
+});
+
+
+/*
+ * The wardrobe's facing swatches (#1636; the second delta review of #1637): press Mustache in Worn now on the wardrobe's story and the Facing row is drawn. With the keys on a swatch's radio the swatch is lit (its fill and bloom) and
+ * shows the part's one ring, inside its edge, plainly and under forced colors; after a pointer press it shows no ring at all (the old `:focus-within` ring drew a 2px one outside on a press).
+ */
+for (const forced of [false, true] as const) {
+  test(`a wardrobe facing swatch is lit with one ring under the keys and has no ring after a pointer press${forced ? ', in forced colors' : ''}`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.emulateMedia({ forcedColors: forced ? 'active' : 'none' });
+    await page.goto('/?fixture=boards&story=boards-00-wardrobe--arranging');
+    await page.getByRole('button', { name: /Mustache/u }).first().click();
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const faces = page.locator('.kb-wardrobe-face');
+    await expect(faces.first()).toBeVisible();
+    const face = faces.nth(1);
+    const ring = (l: import('@playwright/test').Locator) => l.evaluate((el) => ({ style: getComputedStyle(el).outlineStyle, width: getComputedStyle(el).outlineWidth, offset: getComputedStyle(el).outlineOffset, fill: getComputedStyle(el, '::before').content, bloom: getComputedStyle(el, '::after').content }));
+    /* A pointer press: no ring (the radio is focused, but not by the keys). */
+    await page.mouse.move(0, 0);
+    const b = (await face.boundingBox())!;
+    await page.mouse.click(b.x + b.width / 2, b.y + b.height / 2);
+    /* The press may re-draw the row; the radio holds the focus either way, as a pointer's (not the keys'). */
+    await faces.nth(1).locator('> input').focus();
+    await page.mouse.move(0, 0);
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect((await ring(faces.nth(1))).style, 'a pointer press leaves no ring').toBe('none');
+    /* The keys: lit, with the part's one inside ring. */
+    await page.keyboard.press('Shift');
+    await faces.nth(2).locator('> input').focus();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect(await faces.nth(2).locator('> input').evaluate((el) => el.matches(':focus-visible')), 'the keys are on the radio').toBe(true);
+    const keyed = await ring(faces.nth(2));
+    expect(keyed, 'lit, with one 3px ring inside its edge').toMatchObject({ style: 'solid', width: '3px', offset: '-3px', fill: '""', bloom: '""' });
+  });
+}

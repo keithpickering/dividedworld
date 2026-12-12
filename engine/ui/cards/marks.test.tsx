@@ -5,7 +5,7 @@
  * kinds end in a "+N" mark. The ghost mark (an armed card's) is tested with the rest of playing a card (play.test.tsx).
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -417,6 +417,8 @@ describe('a spent mark', () => {
   test('a kind whose only play timed out is spent, and a kind whose play is still up is not', async () => {
     const past = await strip([{ id: 'a', ends: 'past' }]);
     expect(past.marks()[0]).toHaveAttribute('data-kb-spent', 'true');
+    /* A spent mark is still a button that opens the Lens, so it is lit like any landed mark (#1630). */
+    expect(past.marks()[0]).toHaveClass('kb-glass-lit');
     expect(past.marks()[0]).not.toHaveAttribute('data-kb-caught');
     const up = await strip([{ id: 'a', ends: 'future' }]);
     expect(up.marks()[0]).not.toHaveAttribute('data-kb-spent');
@@ -819,5 +821,55 @@ describe('a face-down back\'s mark', () => {
     w.fake.clock.advance(HOUR + 2);
     act(() => { for (const fn of woke) fn(); });
     await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(0));
+  });
+});
+
+/* The landed marks are controls on the glass's lit state (#1630): lit by the pointer and the keys, with no hover of their own (glass/meta-tile.css, marks.css). */
+describe('a landed mark is lit', () => {
+  test('a kind\'s mark and the "+N" mark each take the lit class', async () => {
+    const w = world();
+    w.play('k1'); w.play('k2'); w.play('k3'); w.play('k4'); w.play('k5'); w.play('k6');
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post).length).toBeGreaterThan(1));
+    for (const m of marks(post)) expect(m, m.getAttribute('aria-label')!).toHaveClass('kb-glass-lit');
+    expect(within(post).getByRole('button', { name: /^\+\d/u })).toHaveClass('kb-glass-lit');
+  });
+
+  test('a mark shows its card\'s alignment, and a card the instance has no rules for shows none and is still a mark', async () => {
+    const w = world();
+    w.play('k1');
+    open(w);
+    const post = await article(2);
+    await waitFor(() => expect(marks(post)).toHaveLength(1));
+    expect(marks(post)[0]).toHaveAttribute('data-kb-alignment', instance.cards[0]!.alignment);
+    cleanup();
+    renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance: { ...instance, cards: [] }, cards: [] });
+    const bare = await article(2);
+    await waitFor(() => expect(marks(bare)).toHaveLength(1));
+    expect(marks(bare)[0]).not.toHaveAttribute('data-kb-alignment');
+  });
+
+  test('a face-down back is lit like any mark, and draws its cloud on an element of its own', async () => {
+    const { MarkStrip } = await import('./Marks.tsx');
+    const { createTallies } = await import('../thread/tallies.ts');
+    const { createPlays } = await import('./plays.ts');
+    const w = world();
+    const [on] = await w.fake.acts(w.thread, 2, 2);
+    const plays = createPlays();
+    plays.add([{
+      id: 'back1', character: w.spritey, kind: 'set', thread: w.thread, targetActId: on!.id, seq: null, createdAt: new Date(w.fake.clock.now()).toISOString(),
+      payload: { card: 'k1', config: {} }, currentPayload: {}, editedAt: null, shownEditedAt: null, endsAt: new Date(w.fake.clock.now() + 3_600_000).toISOString(),
+    } as unknown as Act]);
+    plays.setBilling(on!.id, ['back1']);
+    const view = renderIn(w.fake, <MarkStrip post={on!.id} plays={plays} tallies={createTallies()} onOpen={() => {}} />, { instance, cards });
+    await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(1));
+    const back = view.container.querySelector('.kb-mark')!;
+    expect(back).toHaveAttribute('data-kb-back', 'down');
+    /* It is lit like any landed mark (#1633): its cloud is an element of its own, so the lit state keeps the tile's ::before and ::after. */
+    expect(back.getAttribute('class')).toBe('kb-mark kb-meta-tile kb-glass-lit');
+    expect(back.querySelector(':scope > .kb-mark-cloud')).toHaveAttribute('aria-hidden', 'true');
+    /* A face-down back has no card's alignment to show. */
+    expect(back).not.toHaveAttribute('data-kb-alignment');
   });
 });

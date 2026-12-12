@@ -291,6 +291,148 @@ function laidOut(widthOf: (row: Element) => number = () => 600) {
   return { at, scrollTo, scrollIntoView, restore: () => { for (const r of restores.reverse()) r(); } };
 }
 
+/* #1632: a tab may be disabled, as Present For You's wardrobe tab is while it is read or empty; `compact` narrows the tabs so two fit a narrow panel. */
+describe('a disabled tab and a compact row', () => {
+  const FOUR: readonly TabItem[] = [{ id: 'a', label: 'Alpha', disabled: true }, { id: 'b', label: 'Beta' }, { id: 'c', label: 'Gamma', disabled: true }, { id: 'd', label: 'Delta' }];
+  const tabs = () => screen.getAllByRole('tab');
+
+  test('a disabled tab says aria-disabled, is not lit, is no tab stop, and a press on it selects nothing', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current="b" onSelect={onSelect} />);
+    expect(tabs().map((t) => t.getAttribute('aria-disabled'))).toEqual(['true', null, 'true', null]);
+    expect(tabs()[0]).not.toHaveClass('kb-glass-lit');
+    expect(tabs()[1]).toHaveClass('kb-glass-lit');
+    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+    await userEvent.click(tabs()[0]!);
+    expect(onSelect).not.toHaveBeenCalled();
+    await userEvent.click(tabs()[3]!);
+    expect(onSelect).toHaveBeenCalledWith('d');
+  });
+
+  test('where no tab is current, the first tab that is not disabled is the tab stop', () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current={null} onSelect={() => {}} />);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([-1, 0, -1, -1]);
+  });
+
+  test('the arrow keys, Home and End skip a disabled tab, and wrap past it', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current="b" onSelect={onSelect} />);
+    tabs()[1]!.focus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+    expect(tabs()[3]).toHaveFocus();
+    await userEvent.keyboard('{ArrowRight}');
+    expect(onSelect).toHaveBeenLastCalledWith('b');
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+    await userEvent.keyboard('{Home}');
+    expect(onSelect).toHaveBeenLastCalledWith('b');
+    expect(tabs()[1]).toHaveFocus();
+    await userEvent.keyboard('{End}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+  });
+
+  test('Home with only the last tab enabled, and End with only the first, step all the way round to it', async () => {
+    const onSelect = vi.fn();
+    const only = (at: number) => FOUR.map((i, k) => ({ ...i, disabled: k !== at }));
+    const { unmount } = renderInWorld(<Tabs as="tablist" label="Pick" items={only(3)} current="a" onSelect={onSelect} />);
+    tabs()[0]!.focus();
+    await userEvent.keyboard('{Home}');
+    expect(onSelect).toHaveBeenLastCalledWith('d');
+    expect(tabs()[3]).toHaveFocus();
+    unmount();
+    onSelect.mockClear();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={only(0)} current="c" onSelect={onSelect} />);
+    tabs()[2]!.focus();
+    await userEvent.keyboard('{End}');
+    expect(onSelect).toHaveBeenLastCalledWith('a');
+    expect(tabs()[0]).toHaveFocus();
+  });
+
+  test('a row of nothing but disabled tabs has no key to move', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR.map((i) => ({ ...i, disabled: true }))} current={null} onSelect={onSelect} />);
+    tabs()[0]!.focus();
+    await userEvent.keyboard('{ArrowRight}{End}{Home}');
+    expect(onSelect).not.toHaveBeenCalled();
+    /* No key moves focus, either. */
+    expect(tabs()[0]).toHaveFocus();
+  });
+
+  test('a disabled link tab is no link to follow: a press neither goes to it nor tells the caller', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={[{ id: 'a', label: 'Alpha', to: '/season?tab=a', disabled: true }, { id: 'b', label: 'Beta', to: '/season?tab=b' }]} current="b" onSelect={onSelect} />, { path: '/season?tab=b' });
+    await userEvent.click(screen.getAllByRole('tab')[0]!);
+    expect(onSelect).not.toHaveBeenCalled();
+    expect(window.location.search).toBe('?tab=b');
+  });
+
+  test('in a tab list of links the roving tab stop holds when the current tab, or every tab, is a disabled link', () => {
+    const links = (off: (i: number) => boolean) => FOUR.map((i, k) => ({ ...i, to: `/season?tab=${i.id}`, disabled: off(k) }));
+    const { unmount } = renderInWorld(<Tabs as="tablist" label="Pick" items={links((k) => k === 0)} current="a" onSelect={() => {}} />, { path: '/season?tab=a' });
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+    expect(tabs()[0]).toHaveAttribute('role', 'tab');
+    unmount();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={links(() => true)} current={null} onSelect={() => {}} />, { path: '/season?tab=a' });
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  test('a press on a tab of a row with no listener is harmless', async () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" />);
+    await userEvent.click(screen.getAllByRole('tab')[0]!);
+    expect(screen.getAllByRole('tab')).toHaveLength(3);
+  });
+
+  test('`compact` is the row\'s own mark, and tabs.css narrows the tabs under it and dims a disabled one', () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" onSelect={() => {}} compact />);
+    expect(screen.getByRole('tablist')).toHaveAttribute('data-kb-compact', '');
+    const css = sheet('tabs.css');
+    expect(declsOf(css, ".kb-tabs[data-kb-compact] > .kb-glass-tab")).toMatchObject({ flex: '1 1 0', 'min-width': '0', 'min-height': '44px', 'white-space': 'normal' });
+    /* The compact rule outranks the phone's nowrap row on its own: no second rule for the phone. */
+    expect(css).not.toMatch(/data-kb-layout='phone'\][^{]*data-kb-compact/u);
+    expect(declsOf(css, ".kb-glass-tab[aria-disabled='true']")).toMatchObject({ opacity: '0.55', cursor: 'default' });
+  });
+
+  /* #1632's review: `disabled` holds in every form, and what it does to the tab order is stated: a tab list keeps its one tab stop (on the current tab, even if that is disabled, which aria-disabled allows, else the first tab that is not); a toggle or a nav item that is disabled is no tab stop. */
+  test('the tab stop stays on the current tab even if it is disabled, and a row of nothing but disabled tabs still has one stop, on its first', () => {
+    const { unmount } = renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR} current="a" onSelect={() => {}} />);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+    unmount();
+    renderInWorld(<Tabs as="tablist" label="Pick" items={FOUR.map((i) => ({ ...i, disabled: true }))} current={null} onSelect={() => {}} />);
+    expect(tabs().map((t) => t.tabIndex)).toEqual([0, -1, -1, -1]);
+  });
+
+  test('a disabled toggle says aria-disabled, is not lit, is no tab stop, and a press on it selects nothing', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="toggles" label="Filter" items={[{ id: 'a', label: 'Alpha', disabled: true }, { id: 'b', label: 'Beta' }]} current="b" onSelect={onSelect} />);
+    const [a, b] = screen.getAllByRole('button') as [HTMLElement, HTMLElement];
+    expect(a).toHaveAttribute('aria-disabled', 'true');
+    expect(a).not.toHaveClass('kb-glass-lit');
+    expect(a.tabIndex).toBe(-1);
+    expect(b.tabIndex).toBe(0);
+    await userEvent.click(a);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test('a disabled nav link has no href and is no tab stop, and is read as a link that is disabled (role link, aria-disabled); its neighbors are links as before', async () => {
+    const onSelect = vi.fn();
+    renderInWorld(<Tabs as="nav" label="Sections" items={[{ id: 'a', label: 'Alpha', to: '/season?tab=a', disabled: true }, { id: 'b', label: 'Beta', to: '/season?tab=b' }]} current="b" onSelect={onSelect} />, { path: '/season?tab=b' });
+    /* No href, so no link to follow and no tab stop; it is read as a link that is disabled (role="link" with aria-disabled, the APG's pattern), not as plain text. */
+    const off = screen.getByRole('link', { name: 'Alpha' });
+    expect(off).not.toHaveAttribute('href');
+    expect(off).toHaveAttribute('aria-disabled', 'true');
+    expect(off.tabIndex).toBe(-1);
+    expect(screen.getByRole('link', { name: 'Beta' })).toHaveAttribute('href', '/season?tab=b');
+    await userEvent.click(off);
+    expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  test('a row that is not compact carries no mark', () => {
+    renderInWorld(<Tabs as="tablist" label="Pick" items={ITEMS} current="news" onSelect={() => {}} />);
+    expect(screen.getByRole('tablist')).not.toHaveAttribute('data-kb-compact');
+  });
+});
+
 describe('Tabs on a row that does not fit', () => {
   test('the current tab is scrolled into view by the row alone, never by the page, and a row that fits is not scrolled', () => {
     const g = laidOut();

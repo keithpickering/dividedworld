@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
 import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
 import { armCard } from './focus.ts';
+import { openWithBack } from './back-world.ts';
 
 /**
  * The glass at rest (docs/plans/2026-12-03-glass-screens-plan.md, Task 2; the design's section 8): on every glass screen of
@@ -26,11 +27,6 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
   "The settlement's summary, on the Settlement board's moment",
-  /* The four Lens stories: what still blurs in each is `.kb-float`'s drop-shadow in --kb-float-glow (engine/ui/glass/shell.css), which Task 7c removes. The Lens's own parts (7b) are clean: with the float's glow the only fault left, these leave the list in 7c. */
-  'The Lens with five kinds, its tabs one row that scrolls, in its story',
-  'The Lens on Whoops!, Who unfolded, in its story',
-  'The Lens on Stick Around, Who unfolded, in its story',
-  "The author's Lens on Whoops!, in its story",
 ]);
 
 const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width: 390, height: 844 }]] as const;
@@ -316,6 +312,67 @@ for (const [label, viewport] of SIZES) {
     expect(wrong).toEqual([]);
   });
 }
+
+/*
+ * The reaction picker's kinds, the reaction tiles and the landed marks (Task 7c; the coordinator's answer on #1630): each is read where it is, at 1440 and on a phone, and carries `data-kb-over` exactly
+ * when art is under it. The kinds stand on the picker's pane, the tiles and marks on a post's reactions row and its date row, over the post and no art, so none says so.
+ */
+const OVER_THEM = [
+  { name: 'the picker\'s kinds', sel: '.kb-picker-kind', screen: 'The React picker, from a post' },
+  { name: 'the reaction tiles', sel: '.kb-reaction', path: '/?fixture=boards&moment=03-react' },
+  { name: 'the landed marks', sel: '.kb-mark:not(.kb-ghost-mark):not(.kb-visit-mark)', path: '/?fixture=boards&moment=01-main' },
+  { name: 'a face-down back', sel: '.kb-mark[data-kb-back="down"]', open: openWithBack },
+] as const;
+const readOver = (page: Page, sel: string) => page.evaluate(([s, art]) => [...document.querySelectorAll<HTMLElement>(s!)].map((el) => {
+  el.scrollIntoView({ block: 'center', inline: 'center' });
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return null;
+  const under = new Set<string>();
+  for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+    const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+    const at = stack.indexOf(el);
+    if (at < 0) continue;
+    for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+  }
+  return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+}), [sel, ART_UNDER] as const);
+const openOver = async (page: Page, c: (typeof OVER_THEM)[number]) => {
+  if ('open' in c) await c.open(page);
+  else if ('screen' in c) await open(page, [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === c.screen)!);
+  else { await page.goto(c.path); await page.locator(c.sel).first().waitFor(); }
+};
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the picker's kinds, the reaction tiles and the landed marks carry data-kb-over exactly when art is under them`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    for (const c of OVER_THEM) {
+      await openOver(page, c);
+      const facts = (await readOver(page, c.sel)).filter((f) => f !== null);
+      expect(facts.length, `${c.name} were read`).toBeGreaterThan(0);
+      for (const f of facts) if (f.over !== f.under) wrong.push(`${c.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The judgment can fail: with a piece of marked art laid under the picker's first kind, it reports the kind as over art without saying so. */
+test('the picker over-art judgment finds a kind that stands over art and does not say so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openOver(page, OVER_THEM[0]);
+  const kind = page.locator('.kb-picker-kind').first();
+  const box = (await kind.boundingBox())!;
+  await page.evaluate((b) => {
+    const art = document.createElement('div');
+    art.setAttribute('data-kb-art', '');
+    art.style.cssText = `position:fixed;left:${b.x - 4}px;top:${b.y - 4}px;width:${b.width + 8}px;height:${b.height + 8}px;z-index:-1`;
+    document.body.append(art);
+  }, box);
+  const first = async () => (await readOver(page, '.kb-picker-kind')).find((f) => f !== null)!;
+  expect(await first(), 'art is under the kind and it says nothing').toMatchObject({ over: false, under: true });
+  await kind.evaluate((el) => el.setAttribute('data-kb-over', ''));
+  expect(await first(), 'saying so makes it right').toMatchObject({ over: true, under: true });
+});
 
 /*
  * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were

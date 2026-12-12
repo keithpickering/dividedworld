@@ -86,6 +86,15 @@ test('the check finds an outline that is transparent or the color of the page', 
   expect(bare.some((b) => b.includes('Index'))).toBe(true);
 });
 
+/* A control that wears a face (`data-kb-face`, the themed Back) draws its ring on the face inside it and leaves its own outline off (shell.css), so the check reads the face: no ring on either is a fault, a ring on the face is none. */
+test('the check reads the face of a control that wears one, and finds the face with its ring taken away', async ({ page }) => {
+  await page.goto('/characters');
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+  expect((await controlsWithoutFocusIndicator(page)).filter((b) => b.includes('menu-back'))).toEqual([]);
+  await page.addStyleTag({ content: '.kb-glass-menu-back[data-kb-face] > * { outline: none !important; box-shadow: none !important; }' });
+  expect((await controlsWithoutFocusIndicator(page)).some((b) => b.includes('menu-back'))).toBe(true);
+});
+
 test('the check does not count a box-shadow the control always has', async ({ page }) => {
   await page.goto('/b/general');
   await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();

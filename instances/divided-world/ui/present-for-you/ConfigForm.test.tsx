@@ -3,6 +3,9 @@
  * "Your hand (n)" and "Your wardrobe (n)", each a grid of tiles (one native radio set, its arrow keys the grid's own), one detail row under it for the chosen item, and a filter by name over a tab of more
  * than twenty. The chosen card's own form for this post, and what the giver pays and loses, are said before anything is paid (#1274). The gift goes to the play form through `wrap.onGift`, apart from the box's `config`.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
 import { cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -164,16 +167,40 @@ describe('Present For You\'s play form', () => {
     expect(hand).toHaveFocus();
   });
 
+  test('the tabs are the engine\'s compact Tabs: glass tab faces, the current one marked, a disabled one aria-disabled and not lit, and each tab named for the panel', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
+    const list = screen.getByRole('tablist', { name: 'What to wrap' });
+    expect(list).toHaveClass('kb-tabs');
+    expect(list).toHaveAttribute('data-kb-compact', '');
+    const [hand, wardrobe] = within(list).getAllByRole('tab') as [HTMLElement, HTMLElement];
+    expect(hand).toHaveClass('kb-glass-tab', 'kb-glass-lit');
+    expect(wardrobe).toHaveClass('kb-glass-tab');
+    expect(wardrobe).not.toHaveClass('kb-glass-lit');
+    expect(hand).toHaveAttribute('aria-controls', 'play-panel');
+    expect(panel()).toHaveAttribute('id', 'play-panel');
+  });
+
+  test('a click on the disabled wardrobe tab opens nothing, and the arrow keys stay on the hand', () => {
+    form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
+    const [hand, wardrobe] = screen.getAllByRole('tab') as [HTMLElement, HTMLElement];
+    fireEvent.click(wardrobe);
+    expect(hand).toHaveAttribute('aria-selected', 'true');
+    hand.focus();
+    fireEvent.keyDown(hand, { key: 'ArrowRight' });
+    expect(hand).toHaveAttribute('aria-selected', 'true');
+    expect(hand).toHaveFocus();
+  });
+
   test('the wardrobe opens first when the hand holds nothing a present can hold and the wardrobe does', () => {
     form(vi.fn(), [], undefined, { wardrobe: CAPS });
     expect(screen.getByRole('tab', { name: 'Your wardrobe (2)' })).toHaveAttribute('aria-selected', 'true');
-    expect(screen.getByRole('tab', { name: 'Your hand (0)' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your hand (0)' })).toHaveAttribute('aria-disabled', 'true');
   });
 
   test('while the wardrobe is read its tab has no count and cannot open, and the form says so; a read that failed says how to try again; neither says nothing is free', () => {
     const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: 'reading' });
     expect(screen.getByText('Reading your wardrobe…')).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: 'Your wardrobe' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your wardrobe' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.queryByText('You hold nothing a present can hold.')).toBeNull();
     unmount();
     form(vi.fn(), [], undefined, { wardrobe: 'failed' });
@@ -191,7 +218,7 @@ describe('Present For You\'s play form', () => {
 
   test('gear held but all worn is not listed, and the form says why; no gear held at all says nothing about worn gear', () => {
     const { unmount } = form(vi.fn(), HAND, undefined, { wardrobe: [], heldGear: true });
-    expect(screen.getByRole('tab', { name: 'Your wardrobe (0)' })).toBeDisabled();
+    expect(screen.getByRole('tab', { name: 'Your wardrobe (0)' })).toHaveAttribute('aria-disabled', 'true');
     expect(screen.getByText("Gear your masks wear can't be wrapped: take it off on the dress-up page first.")).toBeInTheDocument();
     unmount();
     form(vi.fn(), HAND, undefined, { wardrobe: [], heldGear: false });
@@ -211,6 +238,42 @@ describe('Present For You\'s play form', () => {
     fireEvent.click(tile('Hot Box'));
     expect(screen.queryByRole('group', { name: 'Whoops!' })).toBeNull();
     expect(screen.getAllByRole('group', { name: 'Hot Box' })).toHaveLength(1);
+  });
+
+  test('the two ways are the engine\'s Choice (a group named by the card, native radios drawn as tab faces); a tile is a lit radio card, and a swatch is no lit plate', () => {
+    form();
+    fireEvent.click(tile('Whoops!'));
+    const row = screen.getByRole('group', { name: 'Whoops!' });
+    expect(row).toHaveClass('kb-glass-choice');
+    expect(row.tagName).toBe('FIELDSET');
+    /* A column: an across row scrolls sideways on a phone with no cue, and "Give it to ..." could sit off the edge. */
+    expect(row).toHaveAttribute('data-kb-direction', 'down');
+    expect(within(row).getAllByRole('radio')).toHaveLength(2);
+    expect(tile('Whoops!').closest('label')).toHaveClass('dw-present-tile', 'kb-glass-lit');
+    expect(tile('Whoops!').closest('label')).toHaveAttribute('data-kb-chosen', '');
+    expect(tile('Hot Box').closest('label')).not.toHaveAttribute('data-kb-chosen');
+    expect(within(screen.getByRole('group', { name: 'Paper' })).getAllByRole('radio')[0]!.closest('label')).not.toHaveClass('kb-glass-lit');
+  });
+
+  /* present.css is read as the rules it holds: the chosen tile and swatch are a frame, never a wash or a glow, and a swatch (not lit, since its color is its ground) keeps a hover that does not recolor it. */
+  test('the chosen tile and swatch are a neon frame with no shadow, and a swatch hovers in an edge token', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'present.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (sel: string) => css.match(new RegExp(`${sel.replace(/[[\]().]/g, '\\$&')}\\s*\\{([^}]*)\\}`, 'u'))?.[1] ?? '';
+    expect(rule('.dw-present-tile[data-kb-chosen]')).toContain('border: var(--kb-glass-line-frame) solid var(--kb-glass-neon)');
+    expect(rule('.dw-present-tile[data-kb-chosen]')).not.toMatch(/shadow|background/u);
+    expect(rule('.dw-present-swatch[data-kb-chosen]')).not.toMatch(/shadow/u);
+    expect(rule('.dw-present-swatch:hover')).toContain('border-color: var(--kb-glass-edge-hi)');
+    expect(css).not.toContain('.dw-present-detail-name { grid-column');
+  });
+
+  test('the ways of one card show no choice of another: with Whoops! given, Hot Box\'s two ways are both unchecked', () => {
+    form();
+    fireEvent.click(tile('Whoops!'));
+    fireEvent.click(way('Whoops!', /^Give it to/u));
+    expect(way('Whoops!', /^Give it to/u)).toBeChecked();
+    fireEvent.click(tile('Hot Box'));
+    const row = screen.getByRole('group', { name: 'Hot Box' });
+    expect(within(row).getAllByRole('radio').map((r) => (r as HTMLInputElement).checked)).toEqual([false, false]);
   });
 
   test('choosing to give a card sends it with how give and no form of its own', () => {

@@ -263,18 +263,32 @@ test.describe('a reaction tile that is a button', () => {
   });
 });
 
-/* A lit mark (the visit's) draws the lit state's one bloom: its resting glow, the landed mark's, goes while the pointer is on it, and is back when it leaves. */
-test('a hovered visit mark has one bloom: its resting glow is gone under the pointer and back after', async ({ page }) => {
-  await page.goto('/?fixture=boards&story=boards-01-lens-a-visit--quiz');
-  const mark = page.locator('.kb-visit-mark').first();
-  await expect(mark).toBeVisible();
-  const glow = () => mark.evaluate((el) => getComputedStyle(el).boxShadow);
-  await page.mouse.move(0, 0);
-  const rest = await glow();
-  expect(rest, 'a landed mark glows at rest').not.toBe('none');
-  const box = (await mark.boundingBox())!;
-  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-  await expect.poll(glow).toBe('none');
-  await page.mouse.move(0, 0);
-  await expect.poll(glow).toBe(rest);
-});
+/*
+ * A landed mark and a visit's mark are lit controls (#1630): at rest neither glows (the glass draws one bloom, on the lit control), and under the pointer the lit state's bloom is the ::after, its
+ * fill the ::before, with no shadow of the tile's own and no hover of its own to change a border color.
+ */
+for (const [label, story, sel] of [
+  ['a landed mark', '/?fixture=boards&moment=01-main', '.kb-mark.kb-glass-lit:not(.kb-ghost-mark)'],
+  ['a visit\'s mark', '/?fixture=boards&story=boards-01-lens-a-visit--quiz', '.kb-visit-mark'],
+] as const) {
+  test(`${label} has no glow at rest and one bloom, the lit state's, under the pointer`, async ({ page }) => {
+    await page.goto(story);
+    const mark = page.locator(sel).first();
+    await expect(mark).toBeVisible();
+    await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    const look = () => mark.evaluate((el) => ({ glow: getComputedStyle(el).boxShadow, border: getComputedStyle(el).borderTopColor, fill: getComputedStyle(el, '::before').content, bloom: getComputedStyle(el, '::after').content }));
+    await page.mouse.move(0, 0);
+    const rest = await look();
+    expect(rest.glow, 'no resting glow').toBe('none');
+    expect(rest.fill, 'no lit fill at rest').toBe('none');
+    const box = (await mark.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await expect.poll(async () => (await look()).fill).toBe('""');
+    const lit = await look();
+    expect(lit.bloom, 'the lit state draws the one bloom').toBe('""');
+    expect(lit.glow, 'and the tile adds no shadow of its own').toBe('none');
+    expect(lit.border, 'and no hover recolors its border').toBe(rest.border);
+    await page.mouse.move(0, 0);
+    await expect.poll(async () => (await look()).fill).toBe('none');
+  });
+}

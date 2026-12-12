@@ -143,14 +143,16 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
     if (cardUi?.cue) cue.hide();
     onOpen(kind, e.currentTarget);
   };
+  /* A landed mark is a control on the glass's lit state (#1630, #1633), a face-down back too: its cloud is an element of its own (`.kb-mark-cloud`), so the tile's ::before and ::after are the lit state's. */
   return (
     <>
     <button
-      ref={button} type="button" className="kb-mark kb-meta-tile" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
+      ref={button} type="button" className="kb-mark kb-meta-tile kb-glass-lit" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
       data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-spent={spent ? 'true' : undefined}
       aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={cueId ?? undefined} data-kb-cued={cueId ? '' : undefined}
       style={style} onClick={press}
     >
+      {back && !revealed && <span className="kb-mark-cloud" aria-hidden="true" />}
       <span className="kb-meta-tile-in" aria-hidden="true">
         {/* A back is the face-down card itself, its cloud drawn by the tile (marks.css), and the same for every reader, its setter too, whose card the Lens names (the card template design's amendment of 2026-11-07). */}
         {back && !revealed ? <span className="kb-card-back" /> : icon ? <img className="kb-mark-icon" src={icon} alt="" draggable={false} /> : <span className="kb-mark-swatch" />}
@@ -169,7 +171,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
 function More({ hidden, first, expanded, onOpen }: { readonly hidden: number; readonly first: string; readonly expanded: boolean; readonly onOpen: Open }) {
   return (
     <button
-      type="button" className="kb-mark kb-meta-tile kb-mark-more" aria-label={moreName(hidden)} aria-haspopup="dialog" aria-expanded={expanded}
+      type="button" className="kb-mark kb-meta-tile kb-mark-more kb-glass-lit" aria-label={moreName(hidden)} aria-haspopup="dialog" aria-expanded={expanded}
       onClick={(e) => onOpen(first, e.currentTarget)}
     >
       <span className="kb-meta-tile-in" aria-hidden="true"><span className="kb-mark-count">+{hidden}</span></span>

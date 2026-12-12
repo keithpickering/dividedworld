@@ -483,15 +483,18 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
               : yours ? `${r.name}, ${n}, including yours, can't be taken back`
                 : left === 0 ? `${r.name}, ${n}. You have left all ${cap} of your reactions on this post`
                   : `${r.name}, ${n}. React${as ? ` as ${as.name}` : ''}`;
+            /* A tile is a control on the lit state while a press does something: not once shut (your own kind, or no reaction left). A tile waiting out its grace is lit, and a press on it undoes it; its ring is its own child element (reactions.css), so the lit state's pseudo-elements are free. */
+            const shut = waits === null && (yours || left === 0);
             return (
               <li key={r.key}>
                 <button
-                  type="button" className="kb-meta-tile kb-reaction" {...common} aria-label={name} aria-disabled={waits === null && (yours || left === 0) ? 'true' : undefined}
+                  type="button" className={`kb-meta-tile kb-reaction${shut ? '' : ' kb-glass-lit'}`} {...common} aria-label={name} aria-disabled={shut ? 'true' : undefined}
                   data-kb-stop={r.key} tabIndex={current === r.key ? 0 : -1} onClick={(e) => pressed(r.key, e.currentTarget)}
                   data-kb-landed={stamp} data-kb-pending={waits === null ? undefined : ''}
                   data-kb-sending={waits !== null && busy && waits.due <= Date.now() ? '' : undefined} style={style}
                 >
                   {face}
+                  {waits !== null && <span className="kb-reaction-ring" aria-hidden="true" />}
                   {stamp !== undefined && !reduced && (
                     <span className="kb-reaction-stamp" aria-hidden="true">
                       <span className="kb-reaction-seal" />
@@ -509,7 +512,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
       )}
       {canReact && (
         <button
-          ref={button} type="button" className="kb-meta-tile kb-reaction kb-react-button" aria-haspopup="dialog" aria-expanded={row.picker.isOpen}
+          ref={button} type="button" className="kb-meta-tile kb-reaction kb-react-button kb-glass-lit" aria-haspopup="dialog" aria-expanded={row.picker.isOpen}
           data-kb-stop={REACT_STOP} tabIndex={current === REACT_STOP ? 0 : -1} onClick={() => { row.clearRefusal(); if (row.picker.isOpen) row.picker.close(); else row.picker.openFor(pickerAt === 'button' ? button : rowEl, button); }}
         >
           <span className="kb-meta-tile-in"><span aria-hidden="true">+ </span>React</span>

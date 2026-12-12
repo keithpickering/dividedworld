@@ -814,13 +814,10 @@ export const LOOK_PENDING = [
   'engine/ui/front-door/front-door.css',
   'engine/ui/glass/gem.css',
   'engine/ui/glass/glass-search.css',
-  /* Converted but for `.kb-float`'s drop-shadow in --kb-float-glow, which is Task 7's (the floats). */
-  'engine/ui/glass/shell.css',
   'engine/ui/glass/tooltip.css',
   'engine/ui/guide/guide.css',
   'engine/ui/log/log.css',
   'engine/ui/log/settlement.css',
-  'engine/ui/reactions/reactions.css',
   'engine/ui/tips/tips.css',
   'engine/ui/updates/persona.css',
   'engine/ui/updates/updates.css',

@@ -67,8 +67,6 @@ export interface FloatProps {
   readonly className?: string;
   /** The dialog's own style over its smoke's (the Lens sets its tab's ink). */
   readonly style?: CSSProperties;
-  /** The wrapper's style: what the glow is drawn from. */
-  readonly wrapStyle?: CSSProperties;
   /** The dialog's own data attributes, by their names after `data-`. */
   readonly data?: Readonly<Record<string, string | undefined>>;
 }
@@ -165,7 +163,7 @@ function withdrawRoom(): void {
   root.removeAttribute('data-kb-float');
 }
 
-export function Float({ label, surface, onClose, children, anchor, keep, sheet, low = false, host, returnFocusTo, onPlace, onKeyDown, className, style, wrapStyle, data }: FloatProps) {
+export function Float({ label, surface, onClose, children, anchor, keep, sheet, low = false, host, returnFocusTo, onPlace, onKeyDown, className, style, data }: FloatProps) {
   const wrap = useRef<HTMLDivElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const calm = useSurfaceStyle(surface);
@@ -286,7 +284,7 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
   const lifted = useLayer({ box, kind: 'overlay', anchor, overrides: ui.glass.motion, rootOnly: true });
 
   return createPortal(
-    <div ref={wrap} className="kb-glass kb-float" style={wrapStyle} {...lifted.root}>
+    <div ref={wrap} className="kb-glass kb-float" {...lifted.root}>
       <Pane
         as={motion.div} kind="pane" cut="dialog"
         ref={box} className={`${FRAME} kb-float-box${className ? ` ${className}` : ''}`} role="dialog" aria-modal="false" aria-label={label} tabIndex={-1} onFocus={toFrameScroll} onKeyDown={onKeyDown}

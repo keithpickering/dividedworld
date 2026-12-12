@@ -855,6 +855,68 @@ describe('from the Task 6 quality review', () => {
   });
 });
 
+/* The reaction tiles and the picker's kinds are controls on the glass's lit state (Task 7c): lit by the pointer and the keys, with no hover of their own. A shut or waiting one is not lit. */
+describe('the lit state on reactions', () => {
+  test('a free tile and the React button take the lit class; a tile of your own kind, shut, does not', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.tallies.merge(w.theirs, { fire: 2, tea: 1 }); v.mine.add({ act: w.theirs, kind: 'tea', character: w.pipe }); });
+    await screen.findByRole('button', { name: 'React' });
+    const list = screen.getByRole('list', { name: 'Reactions' });
+    expect(within(list).getByRole('button', { name: /^Fire, 2/u })).toHaveClass('kb-glass-lit');
+    expect(within(list).getByRole('button', { name: /^Tea, 1, including yours/u })).not.toHaveClass('kb-glass-lit');
+    expect(screen.getByRole('button', { name: 'React' })).toHaveClass('kb-glass-lit');
+    /* A shut tile is only a tile: nothing else is added to its class. */
+    expect(within(list).getByRole('button', { name: /^Tea, 1, including yours/u }).getAttribute('class')).toBe('kb-meta-tile kb-reaction');
+  });
+
+  test('a free kind with the cap reached is shut and not lit, and a kind waiting at the cap is neither shut nor unlit', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.tallies.merge(w.theirs, { fire: 2, tea: 1, tomato: 1 }); v.mine.add({ act: w.theirs, kind: 'tomato', character: w.pipe }); v.mine.add({ act: w.theirs, kind: 'zzz', character: w.hooligan }); });
+    /* One slot left: press it, and the cap is reached by a kind that is still waiting. */
+    await userEvent.setup().click(await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' }));
+    const waiting = await screen.findByRole('button', { name: /^Fire, .*Press again to undo/u });
+    expect(waiting).not.toHaveAttribute('aria-disabled');
+    expect(waiting).toHaveClass('kb-glass-lit');
+    const capped = screen.getByRole('button', { name: 'Tea, 1. You have left all 3 of your reactions on this post' });
+    expect(capped).toHaveAttribute('aria-disabled', 'true');
+    expect(capped.getAttribute('class')).toBe('kb-meta-tile kb-reaction');
+  });
+
+  test('a tile waiting out its grace stays lit, its ring being a child of the tile, and is lit and ringless once it is undone', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.tallies.merge(w.theirs, { fire: 2 }); });
+    const tile = await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' });
+    expect(tile).toHaveClass('kb-glass-lit');
+    expect(tile.querySelector('.kb-reaction-ring')).toBeNull();
+    await userEvent.setup().click(tile);
+    const waiting = await screen.findByRole('button', { name: /^Fire, .*Press again to undo/u });
+    expect(waiting).toHaveAttribute('data-kb-pending');
+    expect(waiting).not.toHaveAttribute('aria-disabled');
+    /* The press does not snap the fill off under the pointer: the tile is still a lit control, and the ring is its own element. */
+    expect(waiting).toHaveClass('kb-glass-lit');
+    expect(waiting.querySelector(':scope > .kb-reaction-ring')).toHaveAttribute('aria-hidden', 'true');
+    /* Pressed again, it is undone: the ring goes and the tile is lit as before. */
+    await userEvent.setup().click(waiting);
+    const again = await screen.findByRole('button', { name: 'Fire, 2. React as Mrs. Hooligan' });
+    expect(again).toHaveClass('kb-glass-lit');
+    expect(again.querySelector('.kb-reaction-ring')).toBeNull();
+  });
+
+  test('every kind in the picker takes the lit class, and a kind already left, which is aria-disabled, does not', async () => {
+    const w = world();
+    const v = show(w, w.theirs, w.spritey);
+    act(() => { v.mine.add({ act: w.theirs, kind: 'fire', character: w.pipe }); });
+    const p = await open();
+    expect(p.getByRole('button', { name: /^Fire, Hype/u })).toHaveAttribute('aria-disabled', 'true');
+    expect(p.getByRole('button', { name: /^Fire, Hype/u })).not.toHaveClass('kb-glass-lit');
+    expect(p.getByRole('button', { name: 'Tomato, Heat' })).toHaveClass('kb-picker-kind', 'kb-glass-lit');
+    expect(p.getByRole('button', { name: 'Zzz, Groan' })).toHaveClass('kb-glass-lit');
+  });
+});
+
 /* Glass Task 2.1: the picker as the React board draws it, a glass overlay (docs/research/2026-10-29-two-worlds/03-react.html). */
 describe('in the glass', () => {
   test('opens as a glass overlay named as the board names it, on the react smoke, with the page behind inert and focus inside', async () => {
@@ -1218,7 +1280,7 @@ describe('the grace', () => {
 
   test('the ring\'s duration is a property set from the constant: reactions.css holds no second literal for it', () => {
     const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'reactions.css'), 'utf8');
-    const ring = /\.kb-reaction\[data-kb-pending\]::after\s*\{[^}]*\}/u.exec(css)?.[0] ?? '';
+    const ring = /\.kb-reaction-ring\s*\{[^}]*\}/u.exec(css)?.[0] ?? '';
     expect(ring).not.toBe('');
     expect(ring).toMatch(/animation:[^;]*var\(--kb-grace-ms\)/u);
     expect(ring).not.toMatch(/\b5000\b|\b5s\b/u);

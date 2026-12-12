@@ -60,8 +60,8 @@ for (const [label, viewport, story] of [
       expect(box.x, 'the Lens starts inside the window').toBeGreaterThanOrEqual(0);
       expect(box.x + box.width, 'and ends inside it').toBeLessThanOrEqual(viewport.width + 1);
       expect(box.y + box.height, 'and stays above the window\'s foot').toBeLessThanOrEqual(viewport.height + 1);
-      /* The glow is a drop shadow on the unclipped wrapper, in the open tab's ink. */
-      expect(await lens.evaluate((el) => getComputedStyle(el.parentElement!).filter)).toContain('drop-shadow');
+      /* The float draws no glow (the glass screens plan, Task 7): its wrapper has no filter, and the pane's edge is what parts it from the board. */
+      expect(await lens.evaluate((el) => getComputedStyle(el.parentElement!).filter)).toBe('none');
       /* The page stays in use: a press on the post's words leaves it open. */
       await post.locator('.kb-act-main').click({ position: { x: 4, y: 4 } });
       await expect(lens).toBeVisible();

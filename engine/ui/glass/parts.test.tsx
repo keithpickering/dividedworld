@@ -536,11 +536,11 @@ describe('a control at rest and lit', () => {
     expect(declsOf(css, LIT_ANY_HOVER)['--kb-glass-lit-ink']).toBe('var(--kb-glass-ink-neon)');
   });
 
-  /* Forced colors paints the lit fill as Highlight, so the ink handed down must be HighlightText, or an opted-in descendant keeps the neon ink on Highlight. */
-  test('under forced colors a lit element hands HighlightText down as --kb-glass-lit-ink, for the keys, the pointer and a Choice face', () => {
+  /* Forced colors draws a lit control in Canvas and CanvasText (#1631), so the ink handed down must be CanvasText, or an opted-in descendant keeps the neon ink on Canvas. */
+  test('under forced colors a lit element hands CanvasText down as --kb-glass-lit-ink, for the keys, the pointer and a Choice face', () => {
     const forced = FORCED.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
     for (const sel of ['.kb-glass-lit:is(:focus-visible, :active)', '.kb-glass-choice input:focus-visible + .kb-glass-lit', '.kb-glass-lit:is(:hover)']) {
-      expect(declsOf(forced, sel)['--kb-glass-lit-ink'], sel).toBe('HighlightText');
+      expect(declsOf(forced, sel)['--kb-glass-lit-ink'], sel).toBe('CanvasText');
     }
   });
 
@@ -552,6 +552,18 @@ describe('a control at rest and lit', () => {
   });
 
   /* A Choice's key focus is on its hidden input, so the lit state the keys give a face is written for the face beside the focused input (Choice.tsx). */
+  /* #1636: a label that wraps its hidden radio and wears `.kb-glass-lit` is lit by the keys through every rule a Choice's face is, in each key the lit state is drawn in. */
+  test('every rule that lights a Choice\'s face under the keys lights a lit label that wraps its radio, in the same lists', () => {
+    const raw = sheet('parts.css');
+    const lists = [...raw.matchAll(/([^{}]+)\{/g)].map((m) => m[1]!.replace(/\s+/g, ' ').trim()).filter((l) => l.includes('.kb-glass-choice input:focus-visible + .kb-glass-lit'));
+    expect(lists.length, 'the lit state has rules for a Choice\'s face').toBeGreaterThanOrEqual(7);
+    for (const l of lists) {
+      const suffix = /\.kb-glass-lit(::before|::after)?(,|$)/u.exec(l.slice(l.indexOf('+ .kb-glass-lit')))?.[1] ?? '';
+      expect(l, l).toContain(`.kb-glass-lit:has(> input:focus-visible)${suffix}`);
+    }
+    expect(declsOf(raw, '.kb-glass-lit:has(> input:focus-visible)')).toMatchObject({ outline: 'var(--kb-glass-focus)', 'outline-offset': 'calc(var(--kb-glass-line-mark) * -1)' });
+  });
+
   test('a Choice face is lit under the keys by the input that holds the focus, in every key the lit state is drawn in', () => {
     const FOCUS = '.kb-glass-choice input:focus-visible + .kb-glass-lit';
     expect(declsOf(css, FOCUS)['color']).toBe('var(--kb-glass-ink-neon)');
@@ -559,8 +571,7 @@ describe('a control at rest and lit', () => {
     expect(declsOf(sheet('base.css'), `${FOCUS}::after`)['filter']).toBe('blur(12px)');
     expect(declsOf(css, `:root[data-kb-contrast='high'] ${FOCUS}`)['background']).toBe('var(--kb-glass-neon)');
     expect(css).toMatch(/:root\[data-kb-contrast='high'\] \.kb-glass-choice input:focus-visible \+ \.kb-glass-lit::after\s*\{[^}]*display:\s*none/u);
-    expect(FORCED.join('\n')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-lit\s*\{[^}]*background: Highlight !important/u);
-    expect(FORCED.join('\n')).toContain(`${FOCUS} > .kb-glass-tab-bar`);
+    expect(FORCED.join('\n')).toMatch(/\.kb-glass-choice input:focus-visible \+ \.kb-glass-lit\s*\{[^}]*background: Canvas !important/u);
   });
 
   /*
@@ -595,11 +606,12 @@ describe('a control at rest and lit', () => {
       for (const pseudo of ['::before', '::after']) expect(declsOf(css, `:root[data-kb-contrast='high'] ${HOST}${pseudo}`)['display']).toBe('none');
       expect(declsOf(css, `:root[data-kb-contrast='high'] .kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit${TONED}`)['background']).toBe('var(--kb-tone-fill)');
     });
-    test('under forced colors the plate is the system highlight with HighlightText handed down', () => {
+    test('under forced colors the plate is Canvas with CanvasText handed down and a Highlight frame', () => {
       const forced = FORCED.join('\n').replace(/\/\*[\s\S]*?\*\//g, '');
       const d = declsOf(forced, HOST);
-      expect(d['background']).toBe('Highlight !important');
-      expect(d['--kb-glass-lit-ink']).toBe('HighlightText');
+      expect(d['background']).toBe('Canvas !important');
+      expect(d['--kb-glass-lit-ink']).toBe('CanvasText');
+      expect(d['outline-color']).toBe('Highlight !important');
       for (const pseudo of ['::before', '::after']) expect(declsOf(forced, `${HOST}${pseudo}`)['display']).toBe('none');
     });
   });
@@ -702,10 +714,12 @@ describe('a control at rest and lit', () => {
     expect(css).toMatch(/:root\[data-kb-contrast='high'\][^{]*::after[^{]*\{[^}]*display:\s*none/);
   });
 
-  test('under forced colors lit is the system\'s highlight with no shine and no bloom', () => {
+  test('under forced colors lit is Canvas and CanvasText in a Highlight frame, with no shine and no bloom', () => {
     const block = FORCED.join('\n');
-    expect(block).toContain('background: Highlight');
-    expect(block).toContain('color: HighlightText');
+    expect(block).toContain('background: Canvas !important');
+    expect(block).toContain('color: CanvasText !important');
+    expect(block).toContain('outline-color: Highlight !important');
+    expect(block).not.toContain('HighlightText');
     expect(block).toMatch(/::after[^{]*\{[^}]*display:\s*none/);
   });
 
