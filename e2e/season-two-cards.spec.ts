@@ -1063,8 +1063,10 @@ test.describe('Present For You, what it holds', () => {
     await presentMark(page).click();
     const lens = page.getByRole('dialog');
     await expect(lens).toBeVisible();
-    /* The plays are folded under the Who row; the opened box's words are on its row. */
-    await lens.locator('.kb-lens-fold').first().click();
+    /* The plays are under the Who row, which opens by itself when the tab fits and starts folded when it scrolls; the opened box's words are on its row, so it is opened only if shut. */
+    const who = lens.locator('.kb-lens-fold').first();
+    if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
+    await expect(who).toHaveAttribute('aria-expanded', 'true');
     return lens;
   };
 

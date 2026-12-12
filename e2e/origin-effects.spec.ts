@@ -629,7 +629,10 @@ test('8. the box stands above the opening post\'s effects, and its presses are i
   expect(points.mark, 'the box has a mark').not.toBeNull();
   await page.mouse.click(points.mark!.x, points.mark!.y);
   const lens = page.getByRole('dialog').filter({ has: page.locator('.kb-lens-body') });
-  await lens.getByRole('button', { name: /^\d+ plays? ·/u }).click();
+  /* Who opens by itself where the Lens's body does not scroll with it open; press it only where the layout left it folded. */
+  const who = lens.getByRole('button', { name: /^\d+ plays? ·/u });
+  if ((await who.getAttribute('aria-expanded')) === 'false') await who.click();
+  await expect(who).toHaveAttribute('aria-expanded', 'true');
   const go = lens.getByRole('link', { name: 'Go to post' });
   await expect(go, "the mark's Lens has Go to post").toBeVisible();
   /* The story's page answers to its own address, so the move is read where the router makes it: the address it pushes. */

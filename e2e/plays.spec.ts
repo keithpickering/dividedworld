@@ -362,7 +362,8 @@ test.describe('glass in the 2003 board, reduced motion', () => {
     await expect(page.locator('#post-41 .kb-mark[data-kb-card="whoops"]:not(.kb-ghost-mark)')).toHaveAttribute('aria-label', /Yours to act on/u);
     await expect(lens.getByRole('group', { name: 'Your tools, as the author' })).toBeVisible();
     for (const name of ['Wash', 'Write in ink']) await expect(lens.getByRole('button', { name })).toHaveAttribute('aria-pressed', /^(true|false)$/u);
-    await expect(lens.locator('.kb-kit-tile')).toHaveCount(3);
+    /* The tools are three tiles. The plays under Who open by themselves when the tab fits, and each play's React and Spin thread are tiles too, so Who's section is left out of the count. */
+    await expect(lens.locator('.kb-kit-tile:not(.kb-lens-who-section *)')).toHaveCount(3);
   });
 
 
@@ -376,7 +377,8 @@ test.describe('glass in the 2003 board, reduced motion', () => {
     await mark.click();
     const lens = page.getByRole('dialog', { name: 'Cards on this post' });
     await expect(lens.getByRole('button', { name: 'Hold to scrub' })).toBeVisible();
-    await expect(lens.locator('.kb-kit-tile')).toHaveCount(1);
+    /* The hold is the one tool tile; Who opens by itself when the tab fits, and each play's React and Spin thread tiles are in Who's section. */
+    await expect(lens.locator('.kb-kit-tile:not(.kb-lens-who-section *)')).toHaveCount(1);
     await expect(lens.getByRole('group', { name: 'Your tools, as the author' })).toHaveCount(0);
   });
 
