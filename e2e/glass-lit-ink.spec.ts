@@ -601,11 +601,11 @@ test("an ended row's compact button keeps its content clear of its inside ring, 
  * this reads pixels: each word's rectangle is photographed with the control lit by the pointer and again by the keys, the ground is the commonest pixel in it, and the word is the pixel
  * farthest from the ground in luminance; the pair is held to 4.5:1. A blank block (the word drawn in its ground's own color) is one flat color and reads 1:1.
  */
-const FORCED_LIT = [
+const FORCED_LIT: readonly { readonly name: string; readonly probe: Probe; readonly sel: string; readonly host?: string }[] = [
   { name: 'a roster plate on My characters', probe: find('My characters'), sel: '.kb-roster-plate.kb-glass-lit', host: '.kb-roster-card' },
   { name: "the Lens's open tab", probe: STORIES.find((p) => p.name === "The author's Lens on Whoops!, in its story")!, sel: '.kb-lens [role="tab"][aria-selected="true"]' },
   { name: "the Lens's All button", probe: STORIES.find((p) => p.name === 'The Lens on Whoops!, Who unfolded, in its story')!, sel: '.kb-lens .kb-lens-all' },
-] as const;
+];
 
 const wordRects = (page: Page, sel: string) => page.evaluate((s) => {
   const el = document.querySelector<HTMLElement>(s)!;
