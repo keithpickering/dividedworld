@@ -57,24 +57,25 @@ test.describe('1440', () => {
     const [r, g, b] = read.edge.match(/\d+/g)!.map(Number) as [number, number, number];
     expect(b > r && r > g && b - g > 40, `the edge ${read.edge} is a violet`).toBe(true);
     expect(read.cut, 'the tip is drawn on the glass\'s cut').toBe(true);
-    const dim = await page.locator('.kb-tips-dim').evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(dim, 'the page behind is blurred by 5px').toContain('blur(5px)');
+    const dim = await page.locator('.kb-tips-dim').evaluate((el) => ({ filter: getComputedStyle(el).backdropFilter, scrim: el.classList.contains('kb-glass-scrim') }));
+    expect(dim.scrim, 'the dim is the glass\'s scrim').toBe(true);
+    expect(dim.filter, 'the page behind is blurred by 5px').toContain('blur(5px)');
   });
 
   test('the dim\'s blur is off where the platform asks for reduced transparency', async ({ page }) => {
     await signInUnseasonedOnBoard(page);
-    /* The condition is read from the sheet itself: a browser that does not know the query (or cannot be made to match it here) never applies it. */
+    /* The condition is read from the sheet itself: a browser that does not know the query (or cannot be made to match it here) never applies it. The dim's blur is the glass's scrim (`.kb-glass-scrim`, base.css), whose rule it is. */
     const off = await page.evaluate(() => {
       const found: string[] = [];
       for (const sheet of document.styleSheets) {
         for (const rule of sheet.cssRules) {
           if (!(rule instanceof CSSMediaRule) || !rule.conditionText.includes('prefers-reduced-transparency: reduce')) continue;
-          for (const inner of rule.cssRules) if (inner instanceof CSSStyleRule && inner.selectorText === '.kb-tips-dim') found.push(inner.style.backdropFilter);
+          for (const inner of rule.cssRules) if (inner instanceof CSSStyleRule && inner.selectorText === '.kb-glass-scrim') found.push(inner.style.backdropFilter);
         }
       }
       return found;
     });
-    expect(off, 'a reduced-transparency rule for the dim that turns the blur off').toEqual(['none']);
+    expect(off, 'a reduced-transparency rule for the scrim that turns the blur off').toEqual(['none']);
   });
 
   test('the arrow meets the tip\'s edge: no gap between the tip\'s box and the arrow\'s', async ({ page }) => {

@@ -156,7 +156,7 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
       animate={{ opacity: 1 }}
       transition={{ duration: feel ? feel.enter / 1000 : 0, ease: bezier(feel?.ease ?? 'cubic-bezier(0.22, 1, 0.36, 1)') }}
     >
-      <div className="kb-tips-dim" aria-hidden="true" style={{ clipPath: `path(evenodd, 'M0 0H${vw}V${vh}H0Z M${x} ${y}H${x + w}V${y + h}H${x}Z')` }} />
+      <div className="kb-tips-dim kb-glass-scrim" aria-hidden="true" style={{ clipPath: `path(evenodd, 'M0 0H${vw}V${vh}H0Z M${x} ${y}H${x + w}V${y + h}H${x}Z')` }} />
       <div className="kb-tips-ring" aria-hidden="true" style={{ left: x, top: y, width: w, height: h }} />
       <div ref={box} className="kb-tips-panel kb-glass-cut-dialog" role="dialog" aria-modal="true" aria-labelledby={heading} aria-describedby={words} tabIndex={-1} style={place}>
         <Fragment key={tipKey}>
