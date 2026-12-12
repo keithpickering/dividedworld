@@ -836,7 +836,7 @@ describe('a landed mark is lit', () => {
     expect(within(post).getByRole('button', { name: /^\+\d/u })).toHaveClass('kb-glass-lit');
   });
 
-  test('a face-down back, whose own cloud is the tile\'s fill, is not lit', async () => {
+  test('a face-down back is lit like any mark, and draws its cloud on an element of its own', async () => {
     const { MarkStrip } = await import('./Marks.tsx');
     const { createTallies } = await import('../thread/tallies.ts');
     const { createPlays } = await import('./plays.ts');
@@ -852,7 +852,9 @@ describe('a landed mark is lit', () => {
     await waitFor(() => expect(view.container.querySelectorAll('.kb-mark')).toHaveLength(1));
     const back = view.container.querySelector('.kb-mark')!;
     expect(back).toHaveAttribute('data-kb-back', 'down');
-    expect(back.getAttribute('class')).toBe('kb-mark kb-meta-tile');
+    /* It is lit like any landed mark (#1633): its cloud is an element of its own, so the lit state keeps the tile's ::before and ::after. */
+    expect(back.getAttribute('class')).toBe('kb-mark kb-meta-tile kb-glass-lit');
+    expect(back.querySelector(':scope > .kb-mark-cloud')).toHaveAttribute('aria-hidden', 'true');
     /* A face-down back has no card's alignment to show. */
     expect(back).not.toHaveAttribute('data-kb-alignment');
   });

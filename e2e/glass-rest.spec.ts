@@ -2,6 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
 import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
 import { armCard } from './focus.ts';
+import { openWithBack } from './back-world.ts';
 
 /**
  * The glass at rest (docs/plans/2026-12-03-glass-screens-plan.md, Task 2; the design's section 8): on every glass screen of
@@ -320,6 +321,7 @@ const OVER_THEM = [
   { name: 'the picker\'s kinds', sel: '.kb-picker-kind', screen: 'The React picker, from a post' },
   { name: 'the reaction tiles', sel: '.kb-reaction', path: '/?fixture=boards&moment=03-react' },
   { name: 'the landed marks', sel: '.kb-mark:not(.kb-ghost-mark):not(.kb-visit-mark)', path: '/?fixture=boards&moment=01-main' },
+  { name: 'a face-down back', sel: '.kb-mark[data-kb-back="down"]', open: openWithBack },
 ] as const;
 const readOver = (page: Page, sel: string) => page.evaluate(([s, art]) => [...document.querySelectorAll<HTMLElement>(s!)].map((el) => {
   el.scrollIntoView({ block: 'center', inline: 'center' });
@@ -335,7 +337,8 @@ const readOver = (page: Page, sel: string) => page.evaluate(([s, art]) => [...do
   return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
 }), [sel, ART_UNDER] as const);
 const openOver = async (page: Page, c: (typeof OVER_THEM)[number]) => {
-  if ('screen' in c) await open(page, [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === c.screen)!);
+  if ('open' in c) await c.open(page);
+  else if ('screen' in c) await open(page, [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === c.screen)!);
   else { await page.goto(c.path); await page.locator(c.sel).first().waitFor(); }
 };
 for (const [label, viewport] of SIZES) {

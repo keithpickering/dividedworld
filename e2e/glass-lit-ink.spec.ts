@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { OVERLAYS, PAGES, STORIES, open, type Probe } from './glass-screens.ts';
 import { armCard } from './focus.ts';
+import { openWithBack } from './back-world.ts';
 import { luminance, parseColor } from './glass-text.ts';
 
 /**
@@ -401,6 +402,7 @@ const OVER_LIT = [
   { name: 'the landed marks', path: '/?fixture=boards&moment=01-main', sel: '.kb-mark.kb-glass-lit:not(.kb-ghost-mark):not(.kb-visit-mark)', want: 'mark' },
   /* Named, not sampled: the "+N" mark and a spent mark, which the first dozen of a page may not reach. */
   { name: 'the "+N" mark', path: '/?fixture=boards&story=boards-01-marks--six-kinds', sel: '.kb-mark-more.kb-glass-lit', want: 'mark' },
+  { name: 'a face-down back', open: openWithBack, sel: '.kb-mark[data-kb-back="down"].kb-glass-lit', want: 'mark' },
   { name: 'a spent mark', path: '/?fixture=boards&story=boards-01-marks--spent', sel: '.kb-mark[data-kb-spent="true"].kb-glass-lit', want: 'mark' },
 ] as const;
 for (const how of ['hover', 'focus'] as const) {
@@ -412,7 +414,8 @@ for (const how of ['hover', 'focus'] as const) {
     let words = 0;
     let spentIcons = 0;
     for (const s of OVER_LIT) {
-      await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
+      if ('open' in s) await s.open(page);
+      else await open(page, 'path' in s ? { name: s.name, path: s.path } : [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === s.name)!);
       await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
       const controls = page.locator(s.sel);
       const total = await controls.count();
@@ -435,7 +438,7 @@ for (const how of ['hover', 'focus'] as const) {
           const fills = stops(lit.fill);
           expect(fills.length, `${lit.kind} is lit with an opaque fill`).toBeGreaterThan(0);
           seen.add(lit.kind);
-          if (s.name === 'a spent mark' || s.name === 'the "+N" mark') {
+          if (s.name === 'a spent mark' || s.name === 'the "+N" mark' || s.name === 'a face-down back') {
             if (!named.includes(s.name)) named.push(s.name);
             /* A spent mark's icon is drawn gray and faint (marks.css), on the lit fill: it is a graphic that carries a meaning, so it is held to 3:1 by pixels. */
             const icon = c.locator('.kb-mark-icon, .kb-mark-swatch').first();
@@ -466,7 +469,7 @@ for (const how of ['hover', 'focus'] as const) {
     expect([...new Set(low)]).toEqual([]);
     expect(words, 'the tiles and marks hold words').toBeGreaterThan(0);
     expect([...seen].sort(), 'each kind of control was lit and read').toEqual(['mark', 'picker', 'reaction']);
-    expect(named.sort(), 'the "+N" mark and a spent mark were each lit and read').toEqual(['a spent mark', 'the "+N" mark']);
+    expect(named.sort(), 'the "+N" mark and a spent mark were each lit and read').toEqual(['a face-down back', 'a spent mark', 'the "+N" mark']);
     expect(spentIcons, 'the spent mark\'s icon was measured').toBeGreaterThan(0);
   });
 }
