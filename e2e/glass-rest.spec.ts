@@ -37,8 +37,13 @@ const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width:
 
 /** What stands where the light is drawn on purpose: a pane's face, a calm, a seam's bloom, an earned bloom, a keyline, a scrim. */
 const LIGHT = '.kb-glass-pane-face, .kb-smoke-calm, .kb-glass-seam-bloom, .kb-glass-earned, .kb-glass-keyline, .kb-glass-scrim';
-/** The roots of the drawn objects (the design's section 11) and what the instance marks as its art. A thing inside one is its own world. */
-const OBJECTS = '[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp';
+/**
+ * The board's own button Back to the board is drawn as (glass/MenuBar.tsx, docs/plans/2026-12-12-themed-back-design.md): a piece of the board in
+ * the bar, in the board theme's face, glow and shadow, as a card is in its own. The link around it is the glass's control and is read as one.
+ */
+const BOARD_BUTTON = '.kb-glass-menu-back[data-kb-face="board"] > .kb-button';
+/** The roots of the drawn objects (the design's section 11), the board's button in the bar, and what the instance marks as its art. A thing inside one is its own world. */
+const OBJECTS = `[data-kb-art], .kb-postcard, .kb-pack, .kb-opening, .kb-orb, .kb-orbs, .kb-mark, .kb-ban-stamp, ${BOARD_BUTTON}`;
 /** The glass's own roots, as e2e/glass-hover.spec.ts reads them: a glass page, an overlay, a float, the HUD and the hand's drawer. The board behind an overlay is the board's world and is not read. */
 const GLASS = '.kb-glass, .kb-glass-overlay, .kb-float, .kb-hud, .kb-hand-drawer';
 /**

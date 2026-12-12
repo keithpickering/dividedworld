@@ -21,7 +21,7 @@ database, bucket or connector is touched.
 Model: inline
 
 **Files:** `engine/ui/glass/MenuBar.tsx`, `engine/ui/glass/shell.css`, `e2e/glass-back-face.spec.ts` (new, the
-builder's own).
+builder's own), `e2e/glass-text.ts`, `e2e/glass-text-page.ts`, `e2e/glass-text.spec.ts`, `e2e/glass-rest.spec.ts`.
 
 Test first: `e2e/glass-back-face.spec.ts` chooses a theme in Settings › The board as a player does, then puts a bare
 `kb-button` into the glass page and holds Back's face (the `kb-button` inside the link; the link itself where it holds
@@ -38,7 +38,18 @@ key cap before its words") says it is the theme's Chrome button, a face inside t
 In `shell.css`, one block after the glass's Back rules, keyed on `.kb-glass-menu-back[data-kb-face='board']`: the link
 keeps the bar's target and draws no padding, edge or fill of its own; its hover draws the button's hover face
 (`--kb-button-hover-*`) on the face, and its `:focus-visible` ring (`--kb-glass-focus`) is drawn on the face, not the
-link. The key cap is drawn in `currentColor` at a size that sits inside the button.
+link. The key cap is drawn in `currentColor` at a size that sits inside the button. The link and the face never grow past
+their row and the words wrap within the face (`white-space: normal`, `max-width: 100%`), and on the phone the glyph is
+not drawn.
+
+The glass's checks are told the face is the board's: `BOARD` in `e2e/glass-text.ts` and `OBJECTS` in
+`e2e/glass-rest.spec.ts` gain `.kb-glass-menu-back[data-kb-face="board"] > .kb-button`, each with its reason.
+
+`gather` in `e2e/glass-text-page.ts` passes over a line under any visible element that sticks and does not hold it (the
+menu bar, a dialog's title row, the Lens's top fade), as it passes over a line under the HUD, and `measure` in
+`e2e/glass-text.spec.ts` steps the window by the band between the sticky bar and the HUD (an overlay's height less its
+dialog's title row), less `OVERLAP`. Its poison, beside the HUD's: a line fixed under the menu bar, the bar drawn white, is
+named as cut off, not read over the bar; red on the old gatherer.
 
 Acceptance: by eye: Back in each of the six themes, light and dark where a theme has both, on the Main board's layout
 and the phone, at rest, under the pointer and focused, is the board's button for that theme, at the board's size, and

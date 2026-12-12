@@ -758,8 +758,11 @@
  * its own: no edge, no fill under the pointer, no ring. Its hover and its focus are drawn on the face, as a board button draws them.
  */
 .kb-glass-menu-back[data-kb-face='board'] {
+  max-width: 100%;
   padding: 0;
   border: 0;
+  /* At large text on a phone the words would run past the window on one line: the face wraps them, as a board button does. */
+  white-space: normal;
 }
 
 .kb-glass-menu-back[data-kb-face='board']:hover {
@@ -787,9 +790,19 @@
   background: var(--kb-button-hover-bg);
 }
 
+.kb-glass-menu-back[data-kb-face='board'] > .kb-button {
+  max-width: 100%;
+}
+
+/* On the phone Back is marked by its ‹ arrow, as before, and the glyph's room goes to the words, which at large text wrap within it. */
+:where(:root[data-kb-layout='phone']) .kb-glass-menu-back[data-kb-face='board'] .kb-button-glyph {
+  display: none;
+}
+
 .kb-glass-menu-back[data-kb-face='board'] .kb-button-label {
   display: inline-flex;
   align-items: center;
+  min-width: 0;
 }
 
 .kb-glass-menu-back[data-kb-face='board'] .kb-glass-menu-key::before {

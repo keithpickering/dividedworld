@@ -38,7 +38,13 @@ phone's pages.
 
 **The glyph is the board's "boards" glyph.** Where a theme draws a glyph on its buttons (`--kb-button-glyph`), Back
 shows `GLYPHS.boards` (Phosphor's squares-four) in the theme's disc. Where a theme draws none, Back has none. The glyph
-is decoration: the link's name stays its words alone.
+is decoration: the link's name stays its words alone. On the phone the glyph is not drawn: Back is marked there by its
+`‹` arrow, as before, and the glyph's room goes to the words.
+
+**At large text the words wrap.** The old glass Back fit a phone at 200% text on one line in its condensed face; the
+board button's face does not, so its words wrap within the face, which never grows past its row. With the glyph's room
+given to them, the wrapped words are at least ten times their type size wide in each of the six themes (the glass's
+layout rule, `e2e/glass-layout.ts`). The bar is 19px taller there than it was (169px against 150px).
 
 **The ESC key cap stays, in the button's ink.** On the Main board's layout the cap still stands before the words, drawn
 in the button's own ink at a size that sits inside the small button, so it reads on every theme's face. On the phone,
@@ -60,6 +66,18 @@ the place it returns to (`engine/ui/glass/back.ts`), its pending mark and the co
 - **The layers.** Engine only. The engine already owns `kb-button` and its glyphs; no instance's name is read.
 - **The masks.** Nothing is read or sent.
 - **Ways out.** No state is added; Back is the way out it was.
+
+**The glass's own checks read the face as the board's.** The face is the board's drawing in the glass, as a card is:
+`e2e/glass-text.ts` lists it with the board pieces the glass shows (`BOARD`), whose type and ground the board's rules and
+axe hold, and `e2e/glass-rest.spec.ts` lists it with the drawn objects, whose own glow and shadow are theirs. The link
+around it is the glass's control and is still read as one.
+
+**A line under something sticky is not read against it.** The glass text check read a line wherever it lay, and so read
+a line scrolled under the sticky menu bar, or under a dialog's sticky title row, against the bar's own pixels. On the
+glass's dark bar that passed by chance; under a theme's light button it fails, and at large text the taller bar moved
+where the windows landed. The check now passes over a line under anything that sticks and reads it in a window where it
+is clear (as it already did for the HUD at the foot), and it moves the window by the band left clear between the bar and
+the HUD, or under a dialog's title row, so every line has such a window.
 
 ## 3. What is open
 

@@ -57,7 +57,7 @@ type Bundled = typeof globalThis & { kbGlassText: typeof Gatherer };
  */
 const LENS_SCROLLER = '.kb-glass-dialog .kb-lens-body, .kb-glass-dialog-scroll';
 
-/** How far the window moves between reads: less than its height by more than any line is tall. */
+/** How far the window moves between reads: less than its clear band (below) by more than any line is tall. */
 const OVERLAP = 240;
 
 /**
@@ -122,7 +122,21 @@ async function measure(page: Page, panel?: string, planted?: Readonly<Record<str
       fresh.forEach((l, i) => facts.set(l.key, { ...l, ...stats[i]! }));
     }
   };
-  for (let y = 0; ; y += height - OVERLAP) {
+  /*
+   * The window's clear band: under the sticky menu bar, over the HUD docked at the foot, which hide the lines behind them (glass-text-page.ts reads a line
+   * there in a later window). The page moves by that band, less OVERLAP, so every line lies wholly in some window's band. An overlay's scroller starts
+   * under the bar's foot (shell.css), so its band is its own height, less the title row of a dialog in it, which sticks at its top.
+   */
+  const step = await page.evaluate((overlap) => {
+    const overlay = document.querySelector('.kb-glass-overlay');
+    if (overlay) return Math.max(60, overlay.clientHeight - (overlay.querySelector('.kb-glass-dialog-bar')?.getBoundingClientRect().height ?? 0) - overlap);
+    const bar = document.querySelector('nav.kb-glass-menu');
+    const top = bar && getComputedStyle(bar).position === 'sticky' ? Math.max(0, bar.getBoundingClientRect().bottom) : 0;
+    const hud = document.querySelector('[aria-label="Game HUD"]');
+    const foot = hud && getComputedStyle(hud).position === 'fixed' ? Math.min(innerHeight, hud.getBoundingClientRect().top) : innerHeight;
+    return Math.max(60, foot - top - overlap);
+  }, OVERLAP);
+  for (let y = 0; ; y += step) {
     const at = await page.evaluate((top) => {
       const scroller = document.querySelector('.kb-glass-overlay') ?? document.scrollingElement!;
       scroller.scrollTop = top;
@@ -850,6 +864,21 @@ test.describe('the poisons, planted in a real page', () => {
       glassPage.append(p);
     });
     expect(await measure(page)).toContainEqual('"A line the HUD always covers" in div.kb-glass > p.kb-planted: never lies wholly in the window, so it is cut off');
+  });
+
+  test('a line always under the sticky menu bar is named as cut off, not read over the bar', async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 1080 });
+    await open(page, rankings);
+    /* The bar drawn white, as a board theme's light button in it is, so a line read under it is read over the wrong pixels. */
+    await plant(page, 'nav.kb-glass-menu { background: #ffffff !important; }');
+    await page.locator('.kb-glass-page').evaluate((glassPage) => {
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'position: fixed; left: 400px; top: 20px; margin: 0; z-index: 1';
+      p.textContent = 'A line the bar always covers';
+      glassPage.append(p);
+    });
+    expect(await measure(page)).toContainEqual('"A line the bar always covers" in div.kb-glass > p.kb-planted: never lies wholly in the window, so it is cut off');
   });
 
   test('a line behind the fixed HUD at one scroll position is read at another, where it is clear', async ({ page }) => {
