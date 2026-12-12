@@ -119,6 +119,11 @@ the solid neon block. In A that block is a primary at rest.
 - The words a lit element shows (the neon text color, and the two body text colors a screen keeps inside a tile) are
   held to 4.5:1 on the opaque tint, soft and mid.
 
+**Amended in the build (the owner's word of 2026-12-12, "Lighten the default").** With the tokens' plain defaults, the
+second text color (`#ddd`) read 4.34:1 on a pressed control's tint (the white neon at mid into the `#111` field). The
+engine's default `--kb-glass-text-2` became `#e6e6e6`, which reads 4.72:1 there. Divided World sets its own value, which
+does not change.
+
 ## 8. What leaves
 
 - The primary's ring and graded fill, and `BORDER_RULES`' two entries for them.

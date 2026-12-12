@@ -242,6 +242,8 @@ The builder's tests, each driven red first:
   3:1 on the control pane's worst pixel; `--kb-glass-neon-text`, `--kb-glass-text` and `--kb-glass-text-2` each reach
   4.5:1 on the tint at soft and at mid, and each tone's text color on its tone's tint. Poisons: `--kb-glass-neon` set to
   `#202020` for the edge; `--kb-glass-field` set to `#ffffff` for the words;
+  (amended in the build, the owner's word of 2026-12-12: the defaults' `--kb-glass-text-2` read 4.34:1 on the mid
+  tint, so the engine's default became `#e6e6e6`, 4.72:1; the design's section 7 records it);
 - the ink's rule is on `[data-kb-ink]` alone, names both keyframes, and is not drawn in the high key, in forced colors
   or with motion off;
 - `e2e/glass-hover.spec.ts`: hovering a secondary, a tab and a `.kb-glass-lit` tile changes its border color and its

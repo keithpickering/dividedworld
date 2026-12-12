@@ -22,8 +22,9 @@
   --kb-glass-caption-ink: #fff;
 
   /* Text. */
+  /* The second text color is #e6e6e6 so it reads at 4.5:1 on a pressed control's tint (the neon at mid into the field): the owner's word of 2026-12-12 (the glass flat controls design, section 7). */
   --kb-glass-text: #eee;
-  --kb-glass-text-2: #ddd;
+  --kb-glass-text-2: #e6e6e6;
   --kb-glass-text-hi: #fff;
   --kb-glass-pale: #eee;
   /* The edge of the persona's tour tip and its arrow (the spotlight, engine/ui/tips/tips.css): a non-text boundary, so it carries no contrast tag. */
