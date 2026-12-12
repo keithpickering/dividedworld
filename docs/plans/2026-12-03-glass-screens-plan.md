@@ -166,7 +166,7 @@ Model: sonnet
   swatches and the class cards, stays a radio card that lights as a whole under "a control with a shape of its own".
 - **`Choice`**: `<Choice label options={[{ value, label, hint? }]} value onChange direction="across" | "down" legendLevel? />`, a
   `fieldset` drawn as `role="radiogroup"` of native radios, each drawn as a tab's face (`.kb-glass-tab` on the face beside
-  the input). It takes an optional legend heading level (`legendLevel`): with it the legend holds `<hN>label</hN>`, so a
+  the input). It takes a `role` (`radiogroup` by default, or `group` where main's group of radios is a plain group, as the play form's "How to play it" is; added in Task 7, since a role change is a defect) and an optional legend heading level (`legendLevel`): with it the legend holds `<hN>label</hN>`, so a
   screen whose row labels are headings keeps them. Chosen is the current tab's drawing. The keys are the radios' own.
 - **`GlassButton` gains `tone`** (`"salty"` or `"ready"`; none is the neon). `ready` is cyan's model in gold: at rest
   a `primary` is a gold border and gold ink, and lit it is the gold fill with `--kb-glass-ink-ready` and
