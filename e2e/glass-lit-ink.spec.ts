@@ -64,12 +64,22 @@ for (const s of SCREENS) {
       await card.scrollIntoViewIfNeeded();
       const box = (await card.boundingBox())!;
       await page.mouse.move(0, 0);
+      await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      /* Each word's color at rest, before the pointer lights the card: the lit state hands down no ink, so lit it must be the same. */
+      const cardColor = () => card.evaluate((el) => getComputedStyle(el).color);
+      const restCard = await cardColor();
+      const resting = new Map<string, string>();
+      for (const r of (await readLit(page, LIT, 'any'))[i]?.words ?? []) resting.set(`${r.where}|${r.text}`, r.color);
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+      const litCard = await cardColor();
       for (const lit of await readLit(page)) {
         const fills = stops(lit.fill);
         expect(fills.length, `${lit.label} is lit with an opaque fill`).toBeGreaterThan(0);
         for (const w of lit.words) {
+          const was = resting.get(`${w.where}|${w.text}`);
+          /* A word with a color of its own keeps it; a word that takes the card's color takes the lit card's neon words with it (one whose own color equals the card's at rest may do either). */
+          if (was !== undefined) expect(was === restCard ? [was, litCard] : [was], `${w.where} "${w.text}" keeps its resting color when lit, or takes the card's`).toContain(w.color);
           const ink = parseColor(w.color);
           if (!ink) continue;
           judged++;
@@ -280,9 +290,8 @@ test.describe('a touch screen', () => {
 
 /**
  * The Lens's and the ghost mark's lit controls (the glass screens plan, Task 7b): the open tab (and its bar, which is its words' color), the open All button, a held tile (`data-kb-lit`),
- * a pressed tile and the ghost mark each carry a color of their own at rest, and under the pointer, the keys or a press the lit state's ink (`--kb-glass-lit-ink`) must win over it. A
- * rule of the control's own at the lit state's specificity, later in the cascade, kept the light words on the neon fill. Every word inside one, and the tab's bar, is held to 4.5:1 against
- * the opaque stops of the fill, with the pointer on it, and again with the keys on it.
+ * a pressed tile and the ghost mark each carry a color of their own at rest, and under the pointer, the keys or a press they keep it: the lit state hands down no ink, so the words stay their own
+ * colors on the tint. Every word inside one, and the tab's bar, is held to 4.5:1 against the opaque stops of the fill, with the pointer on it, and again with the keys on it.
  */
 const LENS_CONTROLS_LIT = '.kb-lens [role="tab"][aria-selected="true"], .kb-lens .kb-lens-all[aria-expanded], .kb-lens .kb-lens-fold, .kb-lens .kb-lens-compact, .kb-lens .kb-kit-tile[data-kb-lit], .kb-lens .kb-kit-tile[aria-pressed="true"], .kb-lens .kb-lens-kind, .kb-ghost-mark, .kb-visit-mark';
 const LENS_SCREENS = [
