@@ -178,6 +178,7 @@ export function shadeMass(amounts: Amounts, density: number, tile: BubbleTile | 
   const { w: lw, h: lh, all: den, ink: tin } = amounts;
   const bx = Math.round(amounts.x * density), by = Math.round(amounts.y * density);
   const bw = Math.floor(lw * density), bh = Math.floor(lh * density);
+  /* Amounts under 2px a side are never made (`amountsOf` returns null for them), and reading between px middles needs two. */
   if (bw < 1 || bh < 1 || lw < 2 || lh < 2) return null;
   const n = bw * bh;
   turn ^= 1;
@@ -243,5 +244,6 @@ export function shadeMass(amounts: Amounts, density: number, tile: BubbleTile | 
       out[o + 3] = cov * (0.74 + 0.26 * thick) * 255;
     }
   }
-  return { x: bx, y: by, width: bw, height: bh, data: out };
+  /* Exactly the picture's bytes: `new ImageData(data, width, height)` throws on any other length. */
+  return { x: bx, y: by, width: bw, height: bh, data: out.subarray(0, n * 4) };
 }

@@ -91,9 +91,10 @@ test('shadeMass reuses its bytes across calls, and a px with no lather is all ze
   const a = shadeMass(field(64, 64, 1.5), 1, tile, LOOK)!;
   const bigData = a.data;
   const mid = shadeMass(field(40, 40, 1.5), 1, tile, LOOK)!;
-  assert.notEqual(mid.data, bigData, 'the last picture is left alone by the next');
+  assert.notEqual(mid.data.buffer, bigData.buffer, 'the last picture is left alone by the next');
   const b = shadeMass(field(40, 40, 0), 1, tile, LOOK)!;
-  assert.equal(b.data, bigData, 'the one before last is used again');
+  assert.equal(b.data.buffer, bigData.buffer, 'the one before last is used again');
+  assert.equal(b.data.length, b.width * b.height * 4, 'a smaller picture after a larger one is exactly its own bytes, as ImageData wants');
   for (let i = 0; i < b.width * b.height * 4; i++) assert.equal(b.data[i], 0, `byte ${i}`);
 });
 
