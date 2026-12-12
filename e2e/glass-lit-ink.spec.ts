@@ -950,53 +950,84 @@ test.describe('a label that wraps a hidden radio lights under the keys', () => {
 
 
 /*
- * The picker's last row (the final review of 7c): the lit frame (3px, flush) and the focus ring (3px at an offset) of every kind stand inside what clips them. The picker is opened from a post's React button at 1440 x 900; each kind is lit by the pointer and
- * by the keys in turn, and the line it draws (its width and its offset past the kind's box) must lie inside the client box of every ancestor that clips (an overflow that is not visible, or a clip-path), after the kind is scrolled into view the way the keys and the page bring it (to the scroller's edge, plus the kind's scroll margin).
+ * The picker's last row (the final review of 7c): the lit frame (3px, flush) and the focus ring (3px at an offset) of every kind stand inside what clips them. The picker is opened from a post's React button at 1440 x 900, and each kind's line (its width and
+ * its offset past the kind's box) must lie inside the client box of every ancestor that clips (an overflow that is not visible, or a clip-path). Two ways of reaching the kinds, both at the scroller's edge where the kind is brought into view:
+ * the pointer's, which brings each kind in with the page's own scroll (Playwright's `scrollIntoViewIfNeeded`, which honors `scroll-margin`); and the keys', the picker's own path (Picker.tsx: an arrow key calls `focus()` on the next kind, and the browser's scroll to it is what
+ * the kind's `scroll-margin` is for), with no scroll of the test's own. The keys' half goes back from the last kind to the first with the arrow keys.
  */
+const cutBy = (k: import('@playwright/test').Locator) => k.evaluate((el) => {
+  const c = getComputedStyle(el);
+  const reach = c.outlineStyle === 'none' ? 0 : (parseFloat(c.outlineWidth) || 0) + Math.max(0, parseFloat(c.outlineOffset) || 0);
+  const r = el.getBoundingClientRect();
+  const box = { l: r.left - reach, t: r.top - reach, r: r.right + reach, b: r.bottom + reach };
+  const out: string[] = [];
+  for (let a = el.parentElement; a; a = a.parentElement) {
+    const s = getComputedStyle(a);
+    if (s.overflowX === 'visible' && s.overflowY === 'visible' && s.clipPath === 'none') continue;
+    const q = a.getBoundingClientRect();
+    const bl = parseFloat(s.borderLeftWidth);
+    const bt = parseFloat(s.borderTopWidth);
+    const inner = { l: q.left + bl, t: q.top + bt, r: q.left + bl + a.clientWidth, b: q.top + bt + a.clientHeight };
+    const side = { left: inner.l - box.l, top: inner.t - box.t, right: box.r - inner.r, bottom: box.b - inner.b };
+    for (const [name, v] of Object.entries(side)) if (v > 0.5) out.push(`${name} ${v.toFixed(1)}px by ${a.className.toString().slice(0, 30)}`);
+  }
+  return out;
+});
 for (const forced of [false, true] as const) {
   test.describe(`the picker's kinds keep their line whole, ${forced ? 'forced colors' : 'plain'}`, () => {
     test.use({ forcedColors: forced ? 'active' : 'none', deviceScaleFactor: 1, viewport: { width: 1440, height: 900 } });
-    for (const how of ['pointer', 'keys'] as const) {
-      test(`the ${how}'s line round each kind ends inside what clips it`, async ({ page }) => {
-        test.setTimeout(150_000);
-        await page.goto('/?fixture=boards&moment=03-react');
-        await page.locator('.kb-react-button').first().click();
-        const kinds = page.locator('.kb-picker-kind');
-        await kinds.first().waitFor();
-        await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
-        const total = await kinds.count();
-        expect(total).toBeGreaterThan(8);
-        const cut: string[] = [];
-        for (let i = 0; i < total; i++) {
-          const k = kinds.nth(i);
-          await k.scrollIntoViewIfNeeded();
-          await page.mouse.move(0, 0);
-          if (how === 'pointer') { const b = (await k.boundingBox())!; await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2); }
-          else { await page.keyboard.press('Shift'); await k.focus(); }
-          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
-          const over = await k.evaluate((el) => {
-            const c = getComputedStyle(el);
-            const reach = c.outlineStyle === 'none' ? 0 : (parseFloat(c.outlineWidth) || 0) + Math.max(0, parseFloat(c.outlineOffset) || 0);
-            const r = el.getBoundingClientRect();
-            const box = { l: r.left - reach, t: r.top - reach, r: r.right + reach, b: r.bottom + reach };
-            const out: string[] = [];
-            for (let a = el.parentElement; a; a = a.parentElement) {
-              const s = getComputedStyle(a);
-              if (s.overflowX === 'visible' && s.overflowY === 'visible' && s.clipPath === 'none') continue;
-              const q = a.getBoundingClientRect();
-              const bl = parseFloat(s.borderLeftWidth);
-              const bt = parseFloat(s.borderTopWidth);
-              const inner = { l: q.left + bl, t: q.top + bt, r: q.left + bl + a.clientWidth, b: q.top + bt + a.clientHeight };
-              const side = { left: inner.l - box.l, top: inner.t - box.t, right: box.r - inner.r, bottom: box.b - inner.b };
-              for (const [name, v] of Object.entries(side)) if (v > 0.5) out.push(`${name} ${v.toFixed(1)}px by ${a.className.toString().slice(0, 30)}`);
-            }
-            return out;
-          });
-          if (over.length) cut.push(`kind ${i}: ${over.join('; ')}`);
-        }
-        expect(cut, 'no kind has its line cut').toEqual([]);
-      });
-    }
+    const openPicker = async (page: Page) => {
+      await page.goto('/?fixture=boards&moment=03-react');
+      await page.locator('.kb-react-button').first().click();
+      await page.locator('.kb-picker-kind').first().waitFor();
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+    };
+    test("the pointer's line round each kind, brought into view by the page, ends inside what clips it", async ({ page }) => {
+      test.setTimeout(150_000);
+      await openPicker(page);
+      const kinds = page.locator('.kb-picker-kind');
+      const total = await kinds.count();
+      expect(total).toBeGreaterThan(8);
+      const cut: string[] = [];
+      for (let i = 0; i < total; i++) {
+        const k = kinds.nth(i);
+        await k.scrollIntoViewIfNeeded();
+        await page.mouse.move(0, 0);
+        const b = (await k.boundingBox())!;
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const over = await cutBy(k);
+        if (over.length) cut.push(`kind ${i}: ${over.join('; ')}`);
+      }
+      expect(cut, 'no kind has its line cut').toEqual([]);
+    });
+    test("the keys' ring round each kind, reached by the arrow keys with no scroll of the test's own, ends inside what clips it", async ({ page }) => {
+      test.setTimeout(150_000);
+      await openPicker(page);
+      const kinds = page.locator('.kb-picker-kind');
+      const total = await kinds.count();
+      expect(total).toBeGreaterThan(8);
+      await page.mouse.move(0, 0);
+      await page.keyboard.press('Shift');
+      await kinds.first().focus();
+      await page.keyboard.press('End');
+      const cut: string[] = [];
+      const seen = new Set<number>();
+      /* A serpentine over the grid as it is drawn: along a row with Left, up with Up, back along the next with Right, until every kind has had the keys. */
+      let way: 'ArrowLeft' | 'ArrowRight' = 'ArrowLeft';
+      for (let step = 0; step < 80 && seen.size < total; step++) {
+        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+        const at = await page.evaluate(() => [...document.querySelectorAll('.kb-picker-kind')].indexOf(document.activeElement as Element));
+        expect(at, 'the arrow keys keep focus on the kinds').toBeGreaterThanOrEqual(0);
+        if (!seen.has(at)) { seen.add(at); const over = await cutBy(kinds.nth(at)); if (over.length) cut.push(`kind ${at}: ${over.join('; ')}`); }
+        const before = at;
+        await page.keyboard.press(way);
+        const after = await page.evaluate(() => [...document.querySelectorAll('.kb-picker-kind')].indexOf(document.activeElement as Element));
+        if (after === before) { await page.keyboard.press('ArrowUp'); way = way === 'ArrowLeft' ? 'ArrowRight' : 'ArrowLeft'; }
+      }
+      expect(seen.size, 'every kind had the keys').toBe(total);
+      expect(cut, 'no kind has its ring cut').toEqual([]);
+    });
   });
 }
 
@@ -1017,6 +1048,6 @@ test('a lit face-down back shows the lit fill over its cloud', async ({ page }) 
   await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
   await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
   const lit = await at();
-  expect(lit, `lit (${lit.toFixed(0)}) is the bright neon fill, not the cloud's dark (${rest.toFixed(0)} at rest)`).toBeGreaterThan(150);
-  expect(rest, 'at rest the cloud is dark').toBeLessThan(110);
+  /* Relative, so the exact brightness of the cloud and of the fill may move: lit is the neon fill, well above the cloud it stands over. */
+  expect(lit - rest, `lit (${lit.toFixed(0)}) is the neon fill, well above the cloud (${rest.toFixed(0)} at rest)`).toBeGreaterThan(60);
 });

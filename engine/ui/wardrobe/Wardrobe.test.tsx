@@ -57,6 +57,14 @@ const said = () => screen.getByRole('status', { name: 'Outfit messages' });
 beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); });
 
+/* The facing swatches are lit labels that wrap their radio (parts.css, #1636): the part draws the one focus ring, on the label, so the stylesheet draws none of its own. */
+describe('the facing swatch\'s focus ring', () => {
+  test('is the part\'s alone: wardrobe.css has no :focus-within ring on a face', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'wardrobe.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/\.kb-wardrobe-face:focus-within/u);
+  });
+});
+
 describe('the Facing row', () => {
   const FACES = ['Side, facing left', 'Three-quarter, facing left', 'Front', 'Three-quarter, facing right', 'Side, facing right'];
   async function withVisor() {

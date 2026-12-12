@@ -191,7 +191,7 @@ export function ConfigForm({ post, id, wrap, castable, gimmicks, config, onChang
     );
   };
 
-  /* The row's two ways show the gift's way: choosing another card that goes both ways clears the gift in the same press (`choose`), so the gift this row sees is this card's or none. */
+  /* The row's two ways show the gift's way: the row shows only the card the form has chosen (`selected = keyOf(gift) ?? pending`), so the gift this row sees is this card's or none. */
   const detail = (item: Item) => (
     <div className="dw-present-detail">
       {item.tab === 'hand' && item.spring && item.give
