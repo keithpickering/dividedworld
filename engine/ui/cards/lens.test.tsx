@@ -101,10 +101,16 @@ const lensProblems = (dialog: HTMLElement) => {
 };
 const tab = (name: string) => within(lens()).getByRole('tab', { name });
 const whoButton = () => within(lens()).getByRole('button', { name: /^\d+ plays? · / });
-/** Opens Who where it starts folded (a kind whose plays have all ended), and leaves it open where it opened by itself. */
-const openWho = async () => { if (whoButton().getAttribute('aria-expanded') === 'false') await userEvent.click(whoButton()); };
-/** Unfolds an ended play's compact row (an ended play is one button until it is pressed), opening Who first where every play of the kind has ended. */
-const unfold = async (id: Id) => { await openWho(); await userEvent.click(lens().querySelector<HTMLElement>(`[data-kb-play="${id}"] button.kb-lens-compact`)!); };
+/** Opens Who where it starts folded (a kind whose plays have all ended), asserting that it did start folded: a fold over a live play must not pass for the start. */
+const openWho = async () => {
+  expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(whoButton());
+  expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+};
+/** Asserts Who started open by itself (a kind with a play up now), pressing nothing. */
+const whoStartsOpen = () => expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+/** Unfolds an ended play's compact row (an ended play is one button until it is pressed). Who starts folded where every play of the kind has ended (`live` false, and it is opened here), and starts open where a play is up now (`live` true, and also where Who is already open from an earlier unfold). */
+const unfold = async (id: Id, live = false) => { if (live) whoStartsOpen(); else await openWho(); await userEvent.click(lens().querySelector<HTMLElement>(`[data-kb-play="${id}"] button.kb-lens-compact`)!); };
 /** Reads the kind's older plays, page after page, until the Lens has every one (the page holds a kind's plays in force and its newest and most-drawn). */
 const pageAll = async () => {
   const button = () => within(lens()).queryByRole('button', { name: /^(Show older plays|Couldn\u2019t load older plays)/u });
@@ -343,6 +349,7 @@ describe('what the Lens says and offers', () => {
     const w = world();
     const early = w.ended('k2', w.spritey);
     const late = w.ended('k2', w.gloomba);
+    /* The page holds a kind's newest play and its most drawn; the reaction makes the older play the most drawn, so both are on the page. */
     w.fake.seed.react(w.me, w.pipe, early, 'fire');
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
@@ -2607,7 +2614,7 @@ describe('a play that did not take', () => {
     await openW();
     /* The folded row says it on its second line; opened, the full row carries the reactions and no End. */
     expect(within(row(lost)).getByText("Didn't take. Its text never arrived, so it is not in effect on this post.")).toBeInTheDocument();
-    await unfold(lost);
+    await unfold(lost, true);
     expect(within(row(lost)).queryByRole('button', { name: 'End this card' })).toBeNull();
     expect(within(row(live)).getByRole('button', { name: 'End this card' })).toBeInTheDocument();
     expect(within(row(live)).queryByText(/Didn't take/u)).toBeNull();
@@ -3354,7 +3361,7 @@ describe('a spent kind', () => {
     await openMark();
     expect(heading()).toBe('Over');
     await unfold('o');
-    await unfold('r');
+    await unfold('r', true);
     expect(rowOf('o').textContent).toContain(openedWords());
     expect(rowOf('o').textContent).not.toContain(endedWords());
     expect(rowOf('r').textContent).toContain(endedWords());
@@ -3408,7 +3415,7 @@ describe('a spent kind', () => {
     const { at } = strip([{ id: 'gone', ends: 'past' }, { id: 'live', ends: 'ahead' }], { view: true });
     await openMark();
     expect(heading()).toBe('Smoke over the words');
-    await unfold('gone');
+    await unfold('gone', true);
     expect(within(rowOf('gone')).getByText(`Ended ${dayAndTime(at.past)}.`)).toBeInTheDocument();
     expect(within(rowOf('live')).queryByText(/^Ended /u)).toBeNull();
     expect(problems()).toEqual([]);
@@ -3552,7 +3559,8 @@ describe('a Gimmick a cutting card ended', () => {
   }
   const rowLines = async (name: RegExp, compact = true) => {
     await userEvent.click(await screen.findByRole('button', { name }));
-    await openWho();
+    /* A compact row is an ended play, and Who starts folded over it; a play in force opens Who by itself. */
+    if (compact) await openWho(); else whoStartsOpen();
     /* The one play of this tab is an ended row: compact, and it fails here if it is not. */
     const folded = lens().querySelector<HTMLElement>('button.kb-lens-compact');
     expect(folded !== null).toBe(compact);

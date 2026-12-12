@@ -74,13 +74,14 @@ const showThread = async (w: World, as: string) => {
   await screen.findAllByRole('article');
 };
 const signs = () => document.querySelectorAll('[role="img"][aria-label^="Kick Me sign"]');
-const lensText = async (post: string, mark: RegExp) => {
+/** The Lens's text after Who is shown. `live` says whether a play of the pressed kind is up now (Who then starts open and is not pressed) or every play has ended (Who then starts folded and is pressed here). */
+const lensText = async (post: string, mark: RegExp, live: boolean) => {
   const article = await screen.findByRole('article', { name: new RegExp(`^Post ${post} `, 'u') });
   await userEvent.click(await within(article).findByRole('button', { name: mark }));
   const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-  /* A kind with a play up now opens Who by itself; a kind whose plays have all ended starts folded, and is opened here. */
   const who = within(lens).getByRole('button', { name: /^\d+ plays? · / });
-  if (who.getAttribute('aria-expanded') === 'false') await userEvent.click(who);
+  expect(who.getAttribute('aria-expanded')).toBe(live ? 'true' : 'false');
+  if (!live) await userEvent.click(who);
   expect(who.getAttribute('aria-expanded')).toBe('true');
   return lens.textContent ?? '';
 };
@@ -129,10 +130,10 @@ describe('a Buzzkill ends a Gimmick early, and an admin can bring it back', () =
     // The sign is gone; the Lens rows say what ended what.
     await showThread(w, ana);
     expect(signs()).toHaveLength(0);
-    expect(await lensText('2', /^Kick Me, \d plays?/u)).toContain('Ended early by a Buzzkill');
+    expect(await lensText('2', /^Kick Me, \d plays?/u, false)).toContain('Ended early by a Buzzkill');
     cleanup();
     await showThread(w, ana);
-    expect(await lensText('2', /^Buzzkill, \d plays?/u)).toContain('Ended the Kick Me here early');
+    expect(await lensText('2', /^Buzzkill, \d plays?/u, false)).toContain('Ended the Kick Me here early');
     cleanup();
 
     // A's log says what it ended; B's says what ended it, at the Buzzkill's time and not the Kick Me's own.
