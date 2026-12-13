@@ -1829,6 +1829,33 @@ describe('where each card lands, as the screens ask it', () => {
   });
 });
 
+describe('Overreaction\'s status names what it added', () => {
+  const card = instanceUi.cards.find((c) => c.key === 'overreaction')!;
+  const status = card.status as (p: readonly CardPlay[]) => string;
+  const playsOf = (...configs: Record<string, unknown>[]): CardPlay[] =>
+    configs.map((config, i) => ({ id: `play-${i}`, card: 'overreaction', layer: i + 1, caster: null, message: '', config, playedAt: '2026-12-13T00:00:00.000Z', post: 'p' }));
+
+  test('one emoji, with how it scores', () => {
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }))).toBe('Added \u{1F996} (Hype)');
+  });
+
+  test('two join with "and", three with commas and no serial comma, in the order they were played', () => {
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, { emoji: '\u{1F355}', quadrant: 'calmPositive' }))).toBe('Added \u{1F996} (Hype) and \u{1F355} (Calm)');
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, { emoji: '\u{1F355}', quadrant: 'calmPositive' }, { emoji: '\u{1FAE0}', quadrant: 'boredNegative' })))
+      .toBe('Added \u{1F996} (Hype), \u{1F355} (Calm) and \u{1FAE0} (Groan)');
+  });
+
+  test('a play whose configuration cannot be read is counted, never named', () => {
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, {}))).toBe('Added \u{1F996} (Hype) and 1 more');
+    expect(status(playsOf({}, {}))).toBe('2 of 3 added');
+  });
+
+  test('every form of it is a short status', () => {
+    const three = playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, { emoji: '\u{1F355}', quadrant: 'calmPositive' }, { emoji: '\u{1FAE0}', quadrant: 'boredNegative' });
+    expect(wordsProblems('status', status(three))).toEqual([]);
+  });
+});
+
 describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
   const chair = instanceUi.cards.find((c) => c.key === 'steel-chair')!;
   /* Known play ids and the objects they roll (ui/steel-chair/objects.ts): play-0 a chair, play-6 a can, play-2 a ladder, play-93 an extinguisher. */
