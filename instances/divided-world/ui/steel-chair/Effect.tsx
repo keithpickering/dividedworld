@@ -218,7 +218,7 @@ interface Cache {
 }
 
 /** A can's lid in flight (or just spent): its own group on the chairs' layer, the nodes it took from the can's group, and where they go back. */
-interface Lid { group: HTMLElement; nodes: HTMLElement[]; list: readonly Piece[]; home: HTMLElement; arc: LidArc; m0: number[]; age: number; shades: string[]; done: boolean; pose: { x: number; y: number; matrix: number[]; opacity: number } | null }
+interface Lid { group: HTMLElement; nodes: HTMLElement[]; list: readonly Piece[]; home: HTMLElement; arc: LidArc; m0: number[]; age: number; shades: string[]; pose: { x: number; y: number; matrix: number[]; opacity: number } | null }
 
 /** How far a dent's circle (center in the content area's px, `radius`) reaches past the box's borders, in px: 0 where it lies inside. */
 const overshoot = (d: { x: number; y: number }, radius: number, b: BodyBox): number =>
@@ -771,7 +771,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       /* The lid stands LID_TOP up the can's own y axis, turned as the can is: the arc starts there. */
       const at = { x: e.at.x + INSET + m0[4]! * LID_TOP, y: e.at.y - HIT_LIFT + m0[5]! * LID_TOP };
       const arc = lidArcOf(lidRand, at, { width: box.w, height: box.h });
-      lids.set(play, { group, nodes, list, home, arc, m0, age: 0, shades: [], done: false, pose: null });
+      lids.set(play, { group, nodes, list, home, arc, m0, age: 0, shades: [], pose: null });
       if (loud) {
         /* The lid lands where nobody sees it, a beat later: one of the can-settle takes (the pick has a generator of its own, so no other draw moves). */
         const take = 1 + Math.floor(rng(seedOfIds([String(lidSeed), play, 'lid-lands']))() * LID_TAKES);

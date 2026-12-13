@@ -20,9 +20,10 @@ import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { seededChance } from '../../../../engine/ui/chance.ts';
 import { bodies, cornersOf, DEPTH, HALF, STEP } from './body.ts';
 import { MOST_FRAME_S } from './clock.ts';
-import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, piecesFor, project, roomHeightOf, Z_FRONT } from './chair.ts';
+import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, Z_FRONT } from './chair.ts';
 import { objectOf } from './objects.ts';
-import { forcePieces } from './solid.ts';
+import { coverOf } from './placing.ts';
+import { forcePieces, type SolidBody } from './solid.ts';
 import { DENT_SCALE, FULL_DENT } from './dent.ts';
 import { LATE_MS, SteelChairEffect, VOICES } from './Effect.tsx';
 import { LID_SECONDS } from './lid.ts';
@@ -41,6 +42,8 @@ const hub = vi.hoisted(() => ({
   world: null as import('./body.ts').World | null,
   /** Puts every body to sleep after each step (a world that is quiet whatever was thrown), for the test that a due throw keeps the loop going. */
   sleepAll: false,
+  /** Puts every body to sleep in the step that reports a hit (a world whose bodies are asleep from their first contact), so a dent or a lid is still moving when no body is. */
+  sleepOnHit: false,
   /** What the mocked `dentImages` calls (a spy made in `beforeEach`, so the effect's arguments can be read): fixed addresses from the play's id. */
   images: undefined as unknown as import('vitest').Mock<(play: string, ...rest: unknown[]) => { bend: string; shade: string; light: string }>,
   /** The puffs the effect mounted (Puff.tsx is drawn by its own test): the props each was given, in order. */
@@ -52,6 +55,8 @@ const hub = vi.hoisted(() => ({
   /** How often the solids' painter asked for a body's rig (mesh.ts `rigOf`) and for what a body covers (placing.ts `coverOf`). */
   rigs: 0,
   covers: 0,
+  /** What every body covers where a test says (placing.ts `coverOf` is otherwise the real one): a rectangle of the content area's px. */
+  cover: null as { left: number; top: number; right: number; bottom: number } | null,
 }));
 vi.mock('./mesh.ts', async (original) => {
   const actual = await original<typeof import('./mesh.ts')>();
@@ -59,7 +64,7 @@ vi.mock('./mesh.ts', async (original) => {
 });
 vi.mock('./placing.ts', async (original) => {
   const actual = await original<typeof import('./placing.ts')>();
-  return { ...actual, coverOf: (...a: Parameters<typeof actual.coverOf>) => { hub.covers++; return actual.coverOf(...a); } };
+  return { ...actual, coverOf: (...a: Parameters<typeof actual.coverOf>) => { hub.covers++; return hub.cover ?? actual.coverOf(...a); } };
 });
 vi.mock('./chair.ts', async (original) => {
   const actual = await original<typeof import('./chair.ts')>();
@@ -112,7 +117,7 @@ vi.mock('./body.ts', async (original) => {
       hub.steps++;
       const events = actual.step(...a);
       for (const e of events) if (e.kind === 'hit') hub.hits.push({ id: e.id, at: { ...e.at } });
-      if (hub.sleepAll) for (const b of a[0].list) b.asleep = true;
+      if (hub.sleepAll || (hub.sleepOnHit && events.some((e) => e.kind === 'hit'))) for (const b of a[0].list) b.asleep = true;
       return events;
     },
     createWorld: (...a: Parameters<typeof actual.createWorld>) => { hub.world = actual.createWorld(...a); return hub.world; },
@@ -315,10 +320,10 @@ const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
   hub.puffs = [];
-  solid.gpu = 'none'; solid.art = 'loading'; solid.software = false; solid.pieces = false; solid.started = false; hub.rigs = 0; hub.covers = 0; solid.told.clear(); solid.toldSoftware.clear(); solid.draw = vi.fn();
+  solid.gpu = 'none'; solid.art = 'loading'; solid.software = false; solid.pieces = false; solid.started = false; hub.rigs = 0; hub.covers = 0; hub.cover = null; solid.told.clear(); solid.toldSoftware.clear(); solid.draw = vi.fn();
   says.length = 0;
   vi.useFakeTimers();
-  queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaTop = 0; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
+  queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaTop = 0; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false; hub.sleepOnHit = false;
   (Range.prototype as unknown as { getClientRects: (this: Range) => unknown }).getClientRects = function (this: Range) {
     if (textRects === null) return [];
     return this.startContainer.nodeType === Node.TEXT_NODE ? textRects.map((r) => rect(r.left, r.top, r.width, r.height)) : [rect(10, 8, 280, size.h - 16 - ROOM_HEIGHT)];
@@ -2807,5 +2812,459 @@ describe('the solids: which drawing a post has, written as one decision', () => 
       expect(draws.length, 'a tile the bodies do not reach is skipped').toBeLessThan(tiles);
     }
     expect(drew, 'some frame drew').toBeGreaterThan(0);
+  });
+
+  /* ---- What the painter hands the renderer, read closely. ---- */
+  interface Handed { worldFloor: number; rect: { left: number; top: number; right: number; bottom: number }; floorY: number; list: SolidBody[]; views: ReturnType<typeof bodies>; lid: { x: number; y: number; opacity: number; matrix: number[] } | null; clock: number }
+  /** Every draw the page's renderer is asked for, as it stood at the call (the bodies' own places are the world's live objects, so they are copied), with the world's bodies and the lid group's style at that moment. */
+  const handed = (): Handed[] => {
+    const calls: Handed[] = [];
+    solid.draw = vi.fn((_ctx: unknown, rect: unknown, _density: unknown, list: unknown, floorY: unknown) => {
+      const group = document.querySelector<HTMLElement>('.dw-chair-lid');
+      const at = group ? /translate3d\(([-\d.]+)px, ([-\d.]+)px, 0px\) matrix3d\(([^)]*)\)/u.exec(group.style.transform) : null;
+      calls.push({
+        rect: { ...(rect as Handed['rect']) }, floorY: floorY as number, clock, worldFloor: hub.world?.floorY ?? NaN,
+        list: (list as SolidBody[]).map((b) => ({ ...b, position: { ...b.position }, rotation: [...b.rotation], parts: b.parts.map((p) => ({ part: p.part, matrix: [...p.matrix] })) })),
+        views: hub.world ? bodies(hub.world) : [],
+        lid: at ? { x: Number(at[1]), y: Number(at[2]) + LID_TOP, opacity: Number(group!.style.opacity), matrix: at[3]!.split(',').map(Number) } : null,
+      });
+    });
+    return calls;
+  };
+  /** A unit quaternion's turn as a column-major matrix, worked out here from the quaternion (the oracle for the effect's own). */
+  const turnOf = (q: { w: number; x: number; y: number; z: number }): number[] => {
+    const { w, x, y, z } = q;
+    return [1 - 2 * (y * y + z * z), 2 * (x * y + z * w), 2 * (x * z - y * w), 0, 2 * (x * y - z * w), 1 - 2 * (x * x + z * z), 2 * (y * z + x * w), 0, 2 * (x * z + y * w), 2 * (y * z - x * w), 1 - 2 * (x * x + y * y), 0, 0, 0, 0, 1];
+  };
+  const IDENTITY_MATRIX = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+  const near = (got: readonly number[], want: readonly number[], tolerance: number, what: string) => {
+    expect(got.length, `${what}: its length`).toBe(want.length);
+    expect(got.every((n, i) => Math.abs(n - want[i]!) <= tolerance), `${what}: ${JSON.stringify(got)} against ${JSON.stringify(want)}`).toBe(true);
+  };
+  /** The rig's names, by object, as mesh.ts draws it; and the piece of the pieces list that moves each (null: the object's own frame). */
+  const RIG: Record<string, readonly (readonly [string, string | null])[]> = {
+    chair: [['chair-back', null], ['chair-seat', 'seat'], ['chair-rear', 'rear']],
+    ladder: [['ladder-front', null], ['ladder-tread', 'tread-0'], ['ladder-tread', 'tread-1'], ['ladder-tread', 'tread-2'], ['ladder-tread', 'tread-3'], ['ladder-rear', 'rear'], ['ladder-spreader', 'spreader']],
+    can: [['can-body', null]],
+    extinguisher: [['ext-body', null]],
+  };
+  /** How far a lid's picture is taken to reach from its middle (the lid's radius, its handle and the rim's antialiasing), and how much nearer than any body it is drawn: the lid's own figures. */
+  const LID_BOX = 44;
+  const LID_FRONT = 50;
+  const union = (boxes: { left: number; top: number; right: number; bottom: number }[]) => ({
+    left: Math.min(...boxes.map((b) => b.left)), top: Math.min(...boxes.map((b) => b.top)), right: Math.max(...boxes.map((b) => b.right)), bottom: Math.max(...boxes.map((b) => b.bottom)),
+  });
+
+  test('every body is drawn as the world has it, from its pieces at the fold it has, and the rectangle is what the bodies and a lid in flight cover', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    const objects = ['chair', 'ladder', 'can'] as const;
+    /* The tile layer reports a painter that throws with console.error and carries on, so a painter that breaks shows only there. */
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mount({ plays: [play(1), { ...play(2), id: 'play-2' }, { ...play(3), id: 'play-6' }] });
+    see(true); arm();
+    const calls = handed();
+    rest();
+    expect(reported, 'the painter broke nothing').not.toHaveBeenCalled();
+    reported.mockRestore();
+    expect(calls.length).toBeGreaterThan(5);
+    let withLid = 0, withLidless = 0, folding = false;
+    for (const c of calls) {
+      const bodiesDrawn = c.list.filter((b) => !b.parts.every((p) => p.part === 'can-lid'));
+      expect(bodiesDrawn.length, 'a body whose chair is not in the page yet is not drawn').toBeLessThanOrEqual(c.views.length);
+      bodiesDrawn.forEach((b, k) => {
+        const v = c.views[k]!;
+        expect(b.object).toBe(objects[k]);
+        expect(b.scale).toBe(v.scale);
+        expect(b.position).toEqual(v.position);
+        near(b.rotation, turnOf(v.quaternion), 1e-9, `the turn of ${b.object}`);
+        expect(b.opacity).toBe(1);
+        expect(b.shadow, 'a body that has hit casts its shadow, one in flight does not').toBe(v.phase === 'tumbling');
+        const lidOn = b.parts.some((p) => p.part === 'can-lid');
+        if (b.object === 'can') { if (lidOn) withLid++; else withLidless++; }
+        const pieces = piecesFor(b.object, v.fold, lidOn);
+        const rig = lidOn ? [...RIG.can!, ['can-lid', null] as const] : RIG[b.object]!;
+        expect(b.parts.map((p) => p.part)).toEqual(rig.map(([part]) => part));
+        b.parts.forEach((p, i) => {
+          const piece = rig[i]![1];
+          if (piece === null) { expect(p.matrix, `${p.part} is in the object's own frame`).toEqual(IDENTITY_MATRIX); return; }
+          if (v.fold < 0.99) folding = true;
+          near(p.matrix, pieces.find((x) => x.name === piece)!.matrix, 0.5, `${p.part}'s matrix`);
+        });
+      });
+      const lids = c.list.filter((b) => b.parts.length === 1 && b.parts[0]!.part === 'can-lid');
+      expect(lids.length, 'a lid in flight is drawn once, and only while its group stands').toBe(c.lid ? 1 : 0);
+      const boxes = bodiesDrawn.map((b, k) => coverOf(c.views[k]!, b.object, c.floorY));
+      if (lids.length === 1) {
+        const lid = lids[0]!, at = c.lid!;
+        expect(lid.object).toBe('can');
+        expect(lid.parts).toEqual([{ part: 'can-lid', matrix: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -LID_TOP, 0, 1] }]);
+        expect(lid.scale).toBe(1);
+        expect(lid.shadow).toBe(false);
+        expect(lid.opacity).toBeCloseTo(at.opacity, 2);
+        near(lid.rotation, at.matrix, 1e-4, 'the lid\'s turn is the one its group has');
+        expect(lid.position.x, 'the lid is in the world (the content area less INSET)').toBeCloseTo(at.x - INSET, 1);
+        expect(lid.position.y, 'with the lift of the oblique view taken out').toBeCloseTo(at.y - K * LID_FRONT, 1);
+        expect(lid.position.z, 'and nearer than any body').toBe(Z_FRONT + LID_FRONT);
+        boxes.push({ left: Math.floor(at.x - LID_BOX), top: Math.floor(at.y - LID_BOX), right: Math.ceil(at.x + LID_BOX), bottom: Math.ceil(at.y + LID_BOX) });
+      }
+      const u = union(boxes);
+      const want = { left: Math.max(0, u.left), top: Math.max(0, u.top), right: Math.min(300, u.right), bottom: Math.min(c.rect.bottom, u.bottom) };
+      near([c.rect.left, c.rect.top, c.rect.right, c.rect.bottom], [want.left, want.top, want.right, want.bottom], 1, 'the rectangle drawn');
+    }
+    expect(withLid, 'the can was drawn with its lid on').toBeGreaterThan(0);
+    expect(withLidless, 'and without it').toBeGreaterThan(0);
+    expect(folding, 'a hinged object was drawn partly folded').toBe(true);
+    expect(calls.some((c) => c.lid !== null), 'a lid was in flight at a draw').toBe(true);
+  });
+
+  test('with several tiles held, every tile of a frame is handed the one list, and each rectangle is the bodies\' cover cut to that tile', () => {
+    size = { h: 1800 };
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount({ plays: [play(1), play(2)] });
+    see(true); arm();
+    const calls = handed();
+    rest();
+    const frames = new Map<number, Handed[]>();
+    for (const c of calls) frames.set(c.clock, [...(frames.get(c.clock) ?? []), c]);
+    let several = 0;
+    for (const same of frames.values()) {
+      for (const c of same) {
+        expect(c.list.length, 'both chairs, once their pieces are in the page').toBeGreaterThan(0);
+        const u = union(c.list.map((b, k) => coverOf(c.views[k]!, b.object, c.floorY)));
+        /* The tile it is for: 512 px each, the last what is left of the box. */
+        const cut = [0, 1, 2, 3].map((t) => ({ left: Math.max(0, u.left), top: Math.max(512 * t, u.top), right: Math.min(300, u.right), bottom: Math.min(Math.min(512 * (t + 1), 1800), u.bottom) }));
+        expect(cut.some((r) => r.left === c.rect.left && r.top === c.rect.top && r.right === c.rect.right && r.bottom === c.rect.bottom), `${JSON.stringify(c.rect)} is the cover ${JSON.stringify(u)} cut to one tile`).toBe(true);
+      }
+      if (same.length > 1) {
+        several++;
+        for (const c of same) expect(c.list, 'the frame\'s list is made once and handed to each tile').toEqual(same[0]!.list);
+      }
+    }
+    expect(several, 'a frame drew in more than one tile').toBeGreaterThan(0);
+  });
+
+  test('the same list object is handed to every tile of a frame, not one made for each', () => {
+    size = { h: 1800 };
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount();
+    see(true); arm();
+    const lists = new Map<number, unknown[]>();
+    solid.draw = vi.fn((_ctx: unknown, _rect: unknown, _density: unknown, list: unknown) => { lists.set(clock, [...(lists.get(clock) ?? []), list]); });
+    rest();
+    const several = [...lists.values()].filter((l) => l.length > 1);
+    expect(several.length, 'a frame drew in more than one tile').toBeGreaterThan(0);
+    for (const l of several) for (const x of l) expect(x).toBe(l[0]);
+  });
+
+  test('a chair keeps its parts for the whole run, a can makes them again once, when its lid has gone, and the extinguisher and a can at rest are not made again by a redraw', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount({ plays: [{ ...play(1), id: 'play-93' }] });
+    see(true); arm();
+    handed();
+    hub.rigs = 0;
+    rest();
+    expect(hub.rigs, 'one rig for the extinguisher, however many frames and tiles').toBe(1);
+    cleanup();
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    see(true); arm();
+    handed();
+    hub.rigs = 0;
+    rest();
+    expect(hub.rigs, 'a can: its parts with the lid on, and again without it').toBe(2);
+    /* The rest is painted once more where the post comes back: the parts it already has are kept. */
+    see(false); aim(false); see(true); arm();
+    hub.rigs = 0;
+    settled();
+    expect(hub.rigs, 'a new run has its own parts').toBeLessThanOrEqual(2);
+  });
+
+  test('every piece of every object, drawn as pieces, has its matrix from the first frame, and a can\'s lid pieces leave with the lid', () => {
+    pin(PINNED_SEED);
+    mount({ plays: [play(1), { ...play(2), id: 'play-2' }, { ...play(3), id: 'play-6' }, ] });
+    run();
+    const views = bodies(hub.world!);
+    expect(views).toHaveLength(3);
+    groups().forEach((g, k) => {
+      const v = views[k]!;
+      const nodes = [...g.querySelectorAll<HTMLElement>('.dw-chair-piece')];
+      const pieces = piecesFor(['chair', 'ladder', 'can'][k] as 'chair', v.fold, false);
+      expect(nodes.length, `object ${k} has its nodes`).toBeGreaterThanOrEqual(pieces.length);
+      pieces.forEach((piece, i) => {
+        const at = /^matrix3d\(([^)]*)\)$/u.exec(nodes[i]!.style.transform);
+        expect(at, `${piece.name} of object ${k} has a matrix`).not.toBeNull();
+        near(at![1]!.split(',').map(Number), piece.matrix, 0.5, `${piece.name} of object ${k}`);
+      });
+    });
+  });
+
+  test('a lid in flight is shaded as pieces, each piece by the way it faces as the lid turns, a frame at a time', () => {
+    areaWidth = 1200; size = { h: 1500 };
+    solid.gpu = 'none'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    see(true); arm();
+    const lidNodes = () => [...document.querySelectorAll<HTMLElement>('.dw-chair-lid .dw-chair-piece')];
+    for (let i = 0; i < 600 && lidNodes().length === 0; i++) frame();
+    expect(lidNodes().length, 'a lid is in flight').toBeGreaterThan(0);
+    const lidPieces = canPiecesOf(true).filter((p) => p.lid);
+    expect(lidPieces.length).toBe(lidNodes().length);
+    /* What a style holds once a color is written to it, as the page reads it back. */
+    const probe = document.createElement('div');
+    const written = (css: string, property: 'background' | 'borderColor'): string => { probe.style[property] = css; return probe.style[property]; };
+    const seen = new Set<string>();
+    let checked = 0;
+    for (let i = 0; i < 40 && lidNodes().length > 0; i++) {
+      frame();
+      const group = document.querySelector<HTMLElement>('.dw-chair-lid');
+      const turn = group ? /matrix3d\(([^)]*)\)/u.exec(group.style.transform) : null;
+      if (!turn) continue;
+      const m = turn[1]!.split(',').map(Number);
+      /* The pose's matrix is written to five places; the shade is of the matrix itself, so it is read from the style within that rounding. */
+      lidNodes().forEach((n, k) => {
+        const piece = lidPieces[k]!;
+        const normal: [number, number, number] = [m[0]! * piece.normal[0] + m[4]! * piece.normal[1] + m[8]! * piece.normal[2], m[1]! * piece.normal[0] + m[5]! * piece.normal[1] + m[9]! * piece.normal[2], m[2]! * piece.normal[0] + m[6]! * piece.normal[1] + m[10]! * piece.normal[2]];
+        const want = written(shadeOf(normal, piece.color), piece.kind === 'frame' ? 'borderColor' : 'background');
+        if (piece.kind === 'frame') { expect(n.style.background, `${piece.name} has no background shade`).toBe(''); expect(n.style.borderColor, piece.name).toBe(want); }
+        else { expect(n.style.borderColor, `${piece.name} has no border shade`).toBe(''); expect(n.style.background, `${piece.name} is shaded by the way it faces now`).toBe(want); }
+        seen.add(n.style.background);
+        checked++;
+      });
+    }
+    expect(checked, 'the lid was checked over several frames').toBeGreaterThan(lidPieces.length * 3);
+    expect(seen.size, 'the shade follows the lid as it turns').toBeGreaterThan(1);
+  });
+
+  test('a lid in flight keeps the loop going when every body is asleep, until it is spent', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    hub.sleepOnHit = true;
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    see(true); arm();
+    for (let i = 0; i < 400 && !document.querySelector('.dw-chair-lid'); i++) frame();
+    expect(document.querySelector('.dw-chair-lid'), 'the can hit and its lid is in flight').not.toBeNull();
+    expect(bodies(hub.world!).every((b) => b.asleep), 'the can is asleep').toBe(true);
+    for (let i = 0; i < 1500 && queue.size > 0; i++) frame();
+    expect(queue.size, 'the loop ended').toBe(0);
+    expect(document.querySelector('.dw-chair-lid'), 'the lid flew until it was spent').toBeNull();
+  });
+
+  test('a dent still growing keeps the loop going when the body that made it is asleep', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    hub.sleepOnHit = true;
+    mount();
+    see(true); arm();
+    const slope = () => Number(document.querySelector('feComponentTransfer feFuncR')?.getAttribute('slope'));
+    for (let i = 0; i < 400 && dents().length === 0; i++) frame();
+    expect(dents(), 'the chair hit').toHaveLength(1);
+    expect(bodies(hub.world!).every((b) => b.asleep)).toBe(true);
+    for (let i = 0; i < 1500 && queue.size > 0; i++) frame();
+    expect(slope(), 'the dent reached full depth').toBe(1);
+  });
+
+  test('a size change wakes a standing loop without asking for a second frame', () => {
+    mount();
+    see(true); arm();
+    for (let i = 0; i < 3; i++) frame();
+    expect(queue.size, 'one frame is asked for').toBe(1);
+    size = { h: 220 };
+    act(() => { for (const r of sized) r.cb(); });
+    expect(queue.size, 'a loop that is running is not asked again').toBe(1);
+  });
+
+  describe('a resize under reduced motion', () => {
+    beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+    afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); });
+
+    test('settles the pile in the new box at once and draws it, with no frame asked for, as pieces', () => {
+      mount({ plays: [play(1), play(2)] });
+      see(true); aim(true);
+      const before = groups().map((g) => g.style.transform);
+      size = { h: 400 };
+      act(() => { for (const r of sized) r.cb(); });
+      expect(requested, 'no frame').toBe(0);
+      const after = groups().map((g) => g.style.transform);
+      expect(after, 'the chairs are drawn where the taller box has them').not.toEqual(before);
+      for (const g of groups()) expectOnFloor(g, 400);
+    });
+
+    test('draws the solids again in the new box', () => {
+      solid.gpu = 'ready'; solid.art = 'ready';
+      mount({ plays: [play(1)] });
+      see(true); aim(true);
+      const calls = handed();
+      for (let i = 0; i < 3; i++) frame();
+      expect(calls.length, 'the rest is drawn').toBeGreaterThan(0);
+      const drawn = calls.length, floor = calls.at(-1)!.floorY;
+      size = { h: 400 };
+      act(() => { for (const r of sized) r.cb(); });
+      for (let i = 0; i < 3; i++) frame();
+      expect(calls.length, 'the tile was drawn again').toBeGreaterThan(drawn);
+      const last = calls.at(-1)!;
+      expect(last.floorY, 'on the taller box\'s floor').toBeCloseTo(hub.world!.floorY, 6);
+      expect(last.floorY).toBeGreaterThan(floor);
+      expect(last.list[0]!.position).toEqual(last.views[0]!.position);
+    });
+  });
+
+  test('a frame that finds the renderer gone (the page lost its context and has not said so yet) draws nothing and breaks nothing, and so does one whose drawing has changed to pieces', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount();
+    see(true); arm();
+    const calls = handed();
+    for (let i = 0; i < 400 && calls.length === 0; i++) frame();
+    expect(calls.length, 'drawing while the renderer is there').toBeGreaterThan(0);
+    const before = calls.length;
+    solid.gpu = 'none';
+    for (let i = 0; i < 3; i++) frame();
+    expect(calls.length, 'nothing is drawn with no renderer').toBe(before);
+    solid.gpu = 'ready';
+    for (let i = 0; i < 2; i++) frame();
+    expect(calls.length, 'and drawing goes on once there is one').toBeGreaterThan(before);
+    /* A render (any one) that finds the pieces forced draws them before the page has said so: the solids are not drawn over them. */
+    solid.pieces = true;
+    act(() => { hub.setPlays([play(1)]); });
+    const forced = calls.length;
+    for (let i = 0; i < 3; i++) frame();
+    expect(calls.length, 'no solid is drawn while the drawing is the pieces').toBe(forced);
+  });
+
+  test('a body whose cover has no width or no height, or lies off a tile, draws nothing in it; one with an area is drawn there', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    size = { h: 1800 };
+    mount();
+    see(true); arm(); settled();
+    const calls = handed();
+    let flip = false;
+    /* The cover is held where it is until something marks the rest stale: a size change wakes the loop, which does. */
+    const drawnWith = (cover: { left: number; top: number; right: number; bottom: number }) => {
+      hub.cover = cover;
+      calls.length = 0;
+      flip = !flip;
+      size = { h: flip ? 1801 : 1800 };
+      act(() => { for (const r of sized) r.cb(); });
+      rest(200);
+      return [...new Set(calls.map((c) => JSON.stringify(c.rect)))].map((j) => JSON.parse(j) as unknown);
+    };
+    expect(drawnWith({ left: 40, top: 100, right: 40, bottom: 300 }), 'no width').toEqual([]);
+    expect(drawnWith({ left: 40, top: 100, right: 90, bottom: 100 }), 'no height').toEqual([]);
+    expect(drawnWith({ left: 40, top: 512, right: 90, bottom: 700 }), 'the cover starts where the first tile ends').toEqual([{ left: 40, top: 512, right: 90, bottom: 700 }]);
+    expect(drawnWith({ left: 40, top: 100, right: 90, bottom: 512 }), 'the cover ends where the second tile starts').toEqual([{ left: 40, top: 100, right: 90, bottom: 512 }]);
+    expect(drawnWith({ left: 40, top: 100, right: 90, bottom: 300 }), 'an area').toEqual([{ left: 40, top: 100, right: 90, bottom: 300 }]);
+  });
+
+  test('before a run stands there is no tile layer, even where the drawing is solid', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    expect(solidTiles().length, 'mounted, nothing thrown').toBe(0);
+    see(true); arm(); settled();
+    expect(solidTiles().length, 'a run stands').toBeGreaterThan(0);
+  });
+
+  test('a tile layer made while the bodies are moving loops with them', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount();
+    see(true); arm();
+    const calls = handed();
+    for (let i = 0; i < 400 && calls.length === 0; i++) frame();
+    expect(calls.length, 'drawing while the bodies fly').toBeGreaterThan(0);
+    act(() => { solid.gpu = 'lost'; for (const l of [...solid.told]) l(); });
+    expect(solidTiles().length, 'the layer is gone with the context').toBe(0);
+    act(() => { solid.gpu = 'ready'; for (const l of [...solid.told]) l(); });
+    expect(solidTiles().length, 'and made again with it').toBeGreaterThan(0);
+    const drawsAt: number[] = [];
+    for (let i = 0; i < 6 && queue.size > 0; i++) { const n = calls.length; frame(); drawsAt.push(calls.length - n); }
+    expect(drawsAt.length, 'the bodies are still moving').toBeGreaterThanOrEqual(4);
+    expect(drawsAt.filter((n) => n > 0).length, `the layer draws in the frames the bodies move in: ${drawsAt}`).toBeGreaterThanOrEqual(drawsAt.length - 1);
+  });
+
+  test('the page\'s notice that the drawing changed is carried out in the turn it is given: the layer\'s word, the tiles and the pieces\' shades are there before React has rendered', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    expect(drawing()).toBe('solid');
+    expect(solidTiles().length).toBeGreaterThan(0);
+    act(() => {
+      solid.gpu = 'lost';
+      for (const l of [...solid.told]) l();
+      expect(drawing(), 'the layer says so at once').toBe('pieces');
+      expect(solidTiles().length, 'the tiles are gone').toBe(0);
+      expect(shaded(), 'and the pieces are shaded').toBe(true);
+    });
+  });
+
+  test('a draw made outside a frame (the box changed size) is of the bodies and the floor as they are then, each time', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount({ plays: [play(1), play(2)] });
+    see(true); arm(); settled();
+    const calls = handed();
+    for (const h of [260, 330, 400]) {
+      size = { h };
+      act(() => { for (const r of sized) r.cb(); });
+    }
+    expect(calls.length, 'the box was drawn outside a frame').toBeGreaterThan(1);
+    for (const c of calls) {
+      const u = union(c.list.map((b, k) => coverOf(c.views[k]!, b.object, c.floorY)));
+      near([c.rect.left, c.rect.top, c.rect.right, c.rect.bottom], [Math.max(0, u.left), Math.max(0, u.top), Math.min(300, u.right), Math.min(c.rect.bottom, u.bottom)], 1, 'the rectangle drawn');
+      expect(c.floorY, 'the floor the draw is given is the world\'s then').toBeCloseTo(c.worldFloor, 6);
+    }
+    expect(new Set(calls.map((c) => c.floorY)).size, 'each size has its own floor').toBeGreaterThan(1);
+  });
+
+  test('a lid in flight widens the rectangle drawn to its own box, on whichever side it reaches beyond the can', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    areaWidth = 1200; size = { h: 1500 };
+    /* The can covers a small place in the middle of the box (a cover the test gives it), so that the lid's box is what decides each side. */
+    const can = { left: 600, top: 400, right: 601, bottom: 401 };
+    const reached = { left: 0, top: 0, right: 0, bottom: 0 };
+    for (const seed of Array.from({ length: 16 }, (_, i) => i + 1)) {
+      cleanup(); pin(seed);
+      hub.cover = can;
+      /* The words on the right half of the box for half the seeds, so that the lid flies right as well as left. */
+      textRects = seed % 2 === 0 ? [{ left: 800, top: 300, width: 300, height: 60 }] : null;
+      mount({ plays: [{ ...play(1), id: 'play-6' }] });
+      see(true); arm();
+      const calls = handed();
+      rest();
+      for (const c of calls) {
+        if (!c.lid) continue;
+        const lid = { left: Math.floor(c.lid.x - LID_BOX), top: Math.floor(c.lid.y - LID_BOX), right: Math.ceil(c.lid.x + LID_BOX), bottom: Math.ceil(c.lid.y + LID_BOX) };
+        const u = union([can, lid]);
+        /* The box is three tiles tall (512 px each, the last what is left); the rectangle is the union cut to the tile it is drawn in. */
+        const cuts = [0, 1, 2].map((t) => [Math.max(0, u.left), Math.max(512 * t, u.top), Math.min(1200, u.right), Math.min(Math.min(512 * (t + 1), 1500), u.bottom)]);
+        expect(cuts.some((w) => [c.rect.left, c.rect.top, c.rect.right, c.rect.bottom].every((n, i) => Math.abs(n - w[i]!) <= 1)), `${JSON.stringify(c.rect)} is ${JSON.stringify(u)} cut to a tile (seed ${seed})`).toBe(true);
+        if (lid.left < can.left && lid.left >= 0) reached.left++;
+        if (lid.top < can.top && lid.top >= 0) reached.top++;
+        if (lid.right > can.right && lid.right <= 1200) reached.right++;
+        if (lid.bottom > can.bottom && lid.bottom <= 512) reached.bottom++;
+      }
+    }
+    expect(reached.left, 'left').toBeGreaterThan(0);
+    expect(reached.top, 'top').toBeGreaterThan(0);
+    expect(reached.right, 'right').toBeGreaterThan(0);
+    expect(reached.bottom, 'bottom').toBeGreaterThan(0);
+  });
+
+  test('a layer made while the bodies are at rest does not loop: nothing is asked for and nothing is drawn again', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount();
+    run();
+    expect(queue.size, 'at rest').toBe(0);
+    const calls = handed();
+    act(() => { solid.gpu = 'lost'; for (const l of [...solid.told]) l(); });
+    act(() => { solid.gpu = 'ready'; for (const l of [...solid.told]) l(); });
+    expect(solidTiles().length, 'the layer is made again').toBeGreaterThan(0);
+    rest(100);
+    expect(calls.length, 'it drew the rest').toBeGreaterThan(0);
+    const drawn = calls.length;
+    for (let i = 0; i < 6; i++) frame();
+    expect(calls.length, 'and holds it').toBe(drawn);
+    expect(queue.size, 'no frame is asked for').toBe(0);
   });
 });
