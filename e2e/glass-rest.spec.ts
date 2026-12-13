@@ -20,10 +20,6 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
 /** The screens that still fail at rest, by name (e2e/glass-screens.ts). */
 const REST_PENDING: ReadonlySet<string> = new Set<string>([
-  'Strategy Guide',
-  'Welcome',
-  /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
-  'The HUD, signed out',
   /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
 ]);

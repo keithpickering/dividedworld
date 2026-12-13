@@ -20,6 +20,7 @@ import { facesOf, priceWords, rarityName, withCardEconomy } from '../cards/faces
 import { useMachine } from '../cards/machine.ts';
 import { classVars } from '../characters/ClassChip.tsx';
 import { Marks } from '../characters/ClassCards.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { readable } from '../reactions/Reactions.tsx';
 import type { Quadrant } from '../../rules/types.ts';
 import '../characters/characters.css';
@@ -90,7 +91,7 @@ export function Classes() {
           <div key={c.key} className="kb-guide-class" role="group" aria-labelledby={name} data-kb-class={c.key} style={classVars(c.key) as CSSProperties}>
             {look?.marks ? <Marks marks={look.marks} id={`${group}-${c.key}-marks`} /> : <span />}
             <div className="kb-guide-class-words">
-              <h3 id={name} className="kb-guide-class-name"><span className="kb-class-chip kb-glass-skew"><span className="kb-glass-upright">{c.name}</span></span></h3>
+              <h3 id={name} className="kb-guide-class-name"><Tag tone={{ class: c.key }}>{c.name}</Tag></h3>
               {look?.description && <p>{look.description(economy, settings.settlementLength)} {look.hurtsBy(economy, settings.settlementLength)}</p>}
               {hint && <p className="kb-guide-hint"><span className="kb-guide-hint-label">{hintLabel}</span>{' '}<span>{hint}</span></p>}
             </div>

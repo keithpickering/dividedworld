@@ -30,21 +30,16 @@
   grid-row: 1;
 }
 
-.kb-glass-cut-dialog.kb-welcome-post {
+.kb-glass-pane.kb-welcome-post {
   grid-column: 2;
   grid-row: 1;
   min-width: 0;
   /* The post's top is held below the lede's top by its own margin, the l step (24px, where it was 20px). */
   margin-top: var(--kb-glass-space-l);
   padding: var(--kb-glass-space-xl) var(--kb-glass-space-2xl) var(--kb-glass-space-2xl);
+  /* A Pane cut as a dialog (Welcome.tsx): the cut and the edge's weight are the post's own, the pane's face and edge are the glass's. */
   --kb-cut: var(--kb-glass-chamfer-3);
-  --kb-border: 1px;
-  background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
-}
-
-/* The panel, one border in; the element above is the border's color (glass/base.css). */
-.kb-glass-cut-dialog.kb-welcome-post::after {
-  background: var(--kb-glass-ground);
+  --kb-border: var(--kb-glass-line-edge);
 }
 
 .kb-welcome-empty {
@@ -73,7 +68,7 @@
 
 .kb-welcome-next li {
   padding: var(--kb-glass-space-m) 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
@@ -96,7 +91,6 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
-  text-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
 }
 
 .kb-welcome-prose p {
@@ -120,7 +114,7 @@
 .kb-welcome-setup {
   /* 26px above the rule as the board has it, and the signature's 16px under it (the signature has no margin of its own): 42px, where the 2xl step is 48px. */
   margin-top: var(--kb-glass-space-2xl);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 /* The rule's 30px above the title is the section's own padding, which outranks the account screens' 27px; the xl step is 32px. */
@@ -162,22 +156,22 @@
   /* The last setting's own padding is the rest of the board's 34px: the s and xl steps are 12px and 32px for the 10px and 30px. */
   margin-top: var(--kb-glass-space-s);
   padding-top: var(--kb-glass-space-xl);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-welcome-cols {
   grid-template-columns: minmax(0, 1fr);
 }
 
-/* The post's compound is repeated on purpose: its base rule is .kb-glass-cut-dialog.kb-welcome-post, and a lone class loses to it. */
+/* The post's compound is repeated on purpose: its base rule is .kb-glass-pane.kb-welcome-post, and a lone class loses to it. */
 :where(:root[data-kb-layout='phone']) .kb-welcome-side,
-:where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-welcome-post {
+:where(:root[data-kb-layout='phone']) .kb-glass-pane.kb-welcome-post {
   grid-column: 1;
   grid-row: auto;
 }
 
-/* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-welcome-post, and a lone class loses to it. */
-:where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-welcome-post {
+/* The compound is repeated on purpose: the base rule is .kb-glass-pane.kb-welcome-post, and a lone class loses to it. */
+:where(:root[data-kb-layout='phone']) .kb-glass-pane.kb-welcome-post {
   margin-top: 0;
   padding: var(--kb-glass-space-l) var(--kb-glass-space-m) var(--kb-glass-space-l);
 }

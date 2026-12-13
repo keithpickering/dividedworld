@@ -25,6 +25,7 @@ import { useBoot } from '../boot.tsx';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { Blocks, DASH, type Fill } from '../guide/render.tsx';
 import { inlineText, parse, settingText } from '../guide/markdown.ts';
 import { SignInPrompt, useSignedIn } from '../mini.tsx';
@@ -80,7 +81,7 @@ export function Welcome() {
     <div className="kb-welcome">
       <PageHead title="Welcome" />
       <div className="kb-welcome-cols">
-        <article className="kb-glass-cut-dialog kb-welcome-post" aria-labelledby={letter.title === null ? undefined : headline}>
+        <Pane as="article" cut="dialog" className="kb-welcome-post" aria-labelledby={letter.title === null ? undefined : headline}>
           <div className="kb-updates-by">
             <PersonaMark name={persona.name} picture={picture} />
             <div>
@@ -116,7 +117,7 @@ export function Welcome() {
               <GlassButton to="/guide">Read the Strategy Guide first</GlassButton>
             </ButtonRow>
           </div>
-        </article>
+        </Pane>
         <aside className="kb-welcome-side" aria-label="What happens next">
           <CalmRegion as="p" className="kb-welcome-lede">You&apos;re in. One letter, three settings, then your first character.</CalmRegion>
           <CalmRegion as="ul" className="kb-welcome-next">

@@ -396,6 +396,16 @@ describe('the front door', () => {
     expect(screen.getByText('A note. It is by invite.')).toBeInTheDocument();
   });
 
+  test('the note is a solid Pane cut as a dialog (it stands on the board, not the air), in the glass world, and no retired cut piece', () => {
+    draw();
+    const note = screen.getByRole('heading', { level: 2, name: /^A note from / }).closest('section')!;
+    expect(note).toHaveClass('kb-glass', 'kb-glass-pane', 'kb-front-door-note');
+    expect(note).toHaveAttribute('data-kb-pane', 'pane');
+    expect(note).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(note).toHaveAttribute('data-kb-solid');
+    expect(note).not.toHaveClass('kb-glass-cut-dialog');
+  });
+
   test('an icon in the note is the instance\'s prose icon, hidden from a screen reader, and marks its list item; one the instance lacks draws nothing', () => {
     function Iconed() {
       const k = useKayfa();

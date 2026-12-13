@@ -19,6 +19,8 @@ import { watchShinyInView } from '../shine/loop.ts';
 import { allowTilt, subscribeTilt, tiltAnswered, tiltState, tiltSupported } from '../shine/tilt.ts';
 import type { Preferences } from '../data/api.ts';
 import { usePreferenceSaves } from '../account/preferences.ts';
+import { GlassButton } from '../glass/Button.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { Spotlight } from './Spotlight.tsx';
 import { createTipsStore, type TipStep, type TipsStore } from './store.ts';
@@ -131,10 +133,10 @@ export function TipsProvider({ children }: { readonly children: ReactNode }) {
       )}
       {/* The action sees the tip as it is tapped, so a refused save is said where the tip was, in the same persona's line. */}
       {tiltAsked && refusal !== null && (
-        <div className="kb-tips-refusal">
+        <Pane solid cut="none" data-kb-over="" className="kb-tips-refusal">
           <RefusalLine>{refusal}</RefusalLine>
-          <button type="button" className="kb-tips-button" onClick={() => setTiltAsked(false)}><b>Dismiss</b></button>
-        </div>
+          <GlassButton onClick={() => setTiltAsked(false)}>Dismiss</GlassButton>
+        </Pane>
       )}
     </TipsCtx.Provider>
   );

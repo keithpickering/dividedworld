@@ -13,7 +13,9 @@ import { Fragment, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { motion } from 'motion/react';
 import { useKayfaIfAny } from '../context.tsx';
+import { GlassButton } from '../glass/Button.tsx';
 import { bezier, useFeel } from '../glass/motion.ts';
+import { Pane } from '../glass/Pane.tsx';
 import { useModalLayer } from '../modal.tsx';
 import type { TipStep } from './store.ts';
 import './tips.css';
@@ -39,8 +41,8 @@ const GAP = 26;
 /** The panel's width on a wide screen, in px (it is narrower where the window is). */
 const WIDE = 580;
 const EDGE = 8;
-/** The panel's border, in px: the arrow starts this far inside the panel's edge. It is `--kb-border` of the glass's cut dialog (glass/base.css, 1.5px) and is written twice, here and there; e2e/onboarding-polish.spec.ts reads the gap, so a change in one goes red. */
-const BORDER = 1.5;
+/** The panel's border, in px: the arrow starts this far inside the panel's edge. It is the pane's `--kb-border` (`--kb-glass-line-edge`, 1px, set in tips.css) and is written twice, here and there; e2e/onboarding-polish.spec.ts reads the gap, so a change in one goes red. */
+const BORDER = 1;
 
 interface Frame { readonly x: number; readonly y: number; readonly w: number; readonly h: number; readonly vw: number; readonly vh: number }
 
@@ -158,7 +160,8 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
     >
       <div className="kb-tips-dim kb-glass-scrim" aria-hidden="true" style={{ clipPath: `path(evenodd, 'M0 0H${vw}V${vh}H0Z M${x} ${y}H${x + w}V${y + h}H${x}Z')` }} />
       <div className="kb-tips-ring" aria-hidden="true" style={{ left: x, top: y, width: w, height: h }} />
-      <div ref={box} className="kb-tips-panel kb-glass-cut-dialog" role="dialog" aria-modal="true" aria-labelledby={heading} aria-describedby={words} tabIndex={-1} style={place}>
+      {/* A solid Pane over the scrim over a page that can be white, so it is never see-through; its buttons stand on that face (data-kb-over), not on the air. */}
+      <Pane ref={box} solid cut="dialog" data-kb-over="" className="kb-tips-panel" role="dialog" aria-modal="true" aria-labelledby={heading} aria-describedby={words} tabIndex={-1} style={place}>
         <Fragment key={tipKey}>
           <div className="kb-tips-who">
             <span className="kb-tips-ava" aria-hidden="true">
@@ -178,16 +181,16 @@ export function Spotlight({ tipKey, title, line, step, target, persona, action, 
               </span>
             )}
             {/* The close button's place is Skip all tips: the layer starts focus on the first control that is not it, which is Got it. */}
-            <button ref={closeButton} type="button" className="kb-tips-button kb-glass-skew" onClick={onSkip}><b className="kb-glass-upright">Skip all tips</b></button>
-            {action && <button type="button" className="kb-tips-button kb-glass-skew" onClick={() => {
+            <GlassButton ref={closeButton} onClick={onSkip}>Skip all tips</GlassButton>
+            {action && <GlassButton onClick={() => {
               /* Seen first: the action may change the state that withdrew the tip, and the tip is seen whatever it does. Both run inside the click. */
               onGotIt();
               try { action.run(); } catch (error) { console.error('A tip action failed', error); }
-            }}><b className="kb-glass-upright">{action.label}</b></button>}
-            <button ref={gotIt} type="button" className="kb-tips-button kb-tips-go kb-glass-skew" onClick={onGotIt}><b className="kb-glass-upright">Got it</b></button>
+            }}>{action.label}</GlassButton>}
+            <GlassButton ref={gotIt} kind="primary" onClick={onGotIt}>Got it</GlassButton>
           </div>
         </Fragment>
-      </div>
+      </Pane>
       {/* The tip's foot is at `top + panelHeight` (above its target) or its head at `top` (below it); the arrow starts one border inside that edge. */}
       <div className="kb-tips-arrow" aria-hidden="true" style={{ left: centre, top: below ? top + BORDER : top + panelHeight - BORDER }} />
     </motion.div>,

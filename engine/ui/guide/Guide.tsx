@@ -15,7 +15,9 @@
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { motionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
+import { GlassButton } from '../glass/Button.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { Link, useLocation } from '../router.tsx';
 import { Classes, CardList, Letter, ReactionGrid } from './markers.tsx';
@@ -124,20 +126,20 @@ export function Guide() {
               * (PR #1133): the Phone board's button is static, so it is on screen only near the top and never shows the section a reader has scrolled to,
               * and a long section name wrapped to a second line that no window could show whole.
               */}
-            <button ref={button} type="button" className="kb-guide-menu-button" aria-expanded={open} aria-controls={list} aria-label={here ? `Contents · ${here.title}` : undefined} onClick={() => setOpen(!open)}>
+            <GlassButton ref={button} className="kb-guide-menu-button" aria-expanded={open} aria-controls={list} aria-label={here ? `Contents · ${here.title}` : undefined} onClick={() => setOpen(!open)}>
               <span>Contents</span>
               <svg aria-hidden="true" width="14" height="10" viewBox="0 0 14 10"><path d="M1 2l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2" /></svg>
-            </button>
+            </GlassButton>
             <CalmRegion as="ul" id={list} className="kb-guide-toc">
               {sections.map((s) => (
                 <li key={s.id}>
-                  <Link to={`${path}#${s.id}`} aria-current={s.id === current ? 'location' : undefined} onClick={() => choose(s.id)}>{s.title}</Link>
+                  <Link to={`${path}#${s.id}`} className="kb-glass-lit" aria-current={s.id === current ? 'location' : undefined} onClick={() => choose(s.id)}>{s.title}</Link>
                 </li>
               ))}
             </CalmRegion>
           </nav>
         </aside>
-        <article className="kb-glass-cut-dialog kb-guide-article">
+        <Pane as="article" cut="dialog" className="kb-guide-article">
           {sections.map((s) => (
             <section
               key={s.id} id={s.id} className="kb-guide-section" aria-labelledby={`${s.id}-title`}
@@ -147,7 +149,7 @@ export function Guide() {
               <div className="kb-guide-prose"><Blocks blocks={s.blocks} fill={fill} /></div>
             </section>
           ))}
-        </article>
+        </Pane>
       </div>
     </div>
   );

@@ -3,7 +3,7 @@
  * Settings board's 112px, the lede and the archive in a column of 360px at the left, and the open update at the right as a dev-blog post on a
  * chamfered panel: the persona's avatar, name and tagline, the headline in Anton, its date in the label type, the prose, a plain WHAT CHANGED
  * list, and under a rule the reactions (glass chips and the kit's tiles) with Spin a thread. The archive's current update is marked with
- * the neon along its left edge. The text stands in calms (calm.css) where it stands on the smoke, and the post is its own panel.
+ * the neon along its left edge, at the side weight, and in cyan ink; every link of it takes the lit state. The text stands in calms (calm.css) where it stands on the smoke, and the post is its own panel.
  *
  * Sizes are the glass's type roles, never under the label (20px) on the Main board's layout (engine/ui/glass/board.test.tsx
  * reads this file). On the Phone board's layout the columns stack: the lede, the archive, then the post, at the roles' phone sizes.
@@ -52,7 +52,7 @@
 }
 
 .kb-updates-archive li {
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-updates-archive a {
@@ -68,26 +68,23 @@
   font-size: var(--kb-glass-type-read-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
-  color: var(--kb-glass-text);
+  /* Each link takes the lit state (kb-glass-lit): its words take the dark ink on the lit fill and keep their own at rest. */
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
 }
 
 .kb-updates-archive a span {
   font-size: var(--kb-glass-type-label-size);
-  color: var(--kb-glass-text-2);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
 }
 
+/* The update being read: cyan ink and a bar down the left edge at the side weight (an inset shadow with no blur, under the lit fill, so it is gone when the link is lit). */
 .kb-updates-archive a[aria-current='page'] {
   padding-left: var(--kb-glass-space-m);
-  box-shadow: inset 3px 0 0 var(--kb-glass-neon);
+  box-shadow: inset var(--kb-glass-line-side) 0 0 var(--kb-glass-neon);
 }
 
 .kb-updates-archive a[aria-current='page'] b {
-  color: var(--kb-glass-neon-text);
-}
-
-.kb-updates-archive a:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
+  color: var(--kb-glass-lit-ink, var(--kb-glass-neon-text));
 }
 
 .kb-updates-more {
@@ -104,16 +101,11 @@
   margin-top: var(--kb-glass-space-m);
 }
 
-.kb-glass-cut-dialog.kb-updates-post {
+.kb-glass-pane.kb-updates-post {
   padding: var(--kb-glass-space-xl) var(--kb-glass-space-2xl) var(--kb-glass-space-xl);
+  /* A Pane cut as a dialog (UpdateArticle.tsx): the cut and the edge's weight are the post's own, the pane's face and edge are the glass's. */
   --kb-cut: var(--kb-glass-chamfer-3);
-  --kb-border: 1px;
-  background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
-}
-
-/* The panel, one border in; the element above is the border's color (glass/base.css). */
-.kb-glass-cut-dialog.kb-updates-post::after {
-  background: var(--kb-glass-ground);
+  --kb-border: var(--kb-glass-line-edge);
 }
 
 .kb-updates-headline {
@@ -122,7 +114,6 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
-  text-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
 }
 
 .kb-updates-time {
@@ -184,7 +175,7 @@
   align-items: center;
   margin-top: var(--kb-glass-space-xl);
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 25%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* The reactions are the meta tiles (reactions/reactions.css); here they sit in the row with Spin, with no margin of their own. */
@@ -210,7 +201,7 @@
 .kb-updates-spinning .kb-spin-form {
   color: var(--kb-glass-text);
   background: var(--kb-glass-field);
-  border: 1.5px solid color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-hi);
   font-size: var(--kb-glass-type-body-size);
 }
 
@@ -234,8 +225,8 @@
   margin-top: var(--kb-glass-space-xs);
 }
 
-/* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-updates-post, and a lone class loses to it. */
-:where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-updates-post {
+/* The compound is repeated on purpose: the base rule is .kb-glass-pane.kb-updates-post, and a lone class loses to it. */
+:where(:root[data-kb-layout='phone']) .kb-glass-pane.kb-updates-post {
   padding: var(--kb-glass-space-l) var(--kb-glass-space-m) var(--kb-glass-space-l);
 }
 

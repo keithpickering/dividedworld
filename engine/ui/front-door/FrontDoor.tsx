@@ -56,6 +56,7 @@ import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { PageTitle } from '../title.ts';
 
 /** The instant every staged Act and play carries: a made-up thread has no real time. */
@@ -274,7 +275,8 @@ export function FrontDoor() {
             </StagedSoundCtx.Provider>
           </CueProvider>
         </StagedCtx.Provider>
-        <section className="kb-glass kb-glass-cut-dialog kb-front-door-note" aria-labelledby={noteTitle}>
+        {/* Gabe's note stands on the board, not on the air, so its pane is solid (the glass screens plan, Task 6). */}
+        <Pane as="section" solid cut="dialog" className="kb-glass kb-front-door-note" aria-labelledby={noteTitle}>
           <h2 id={noteTitle} className="kb-visually-hidden">A note from {persona.name}</h2>
           <div className="kb-front-door-prose"><Blocks blocks={note} fill={noteFill} demote={2} /></div>
           <div className="kb-updates-by">
@@ -284,7 +286,7 @@ export function FrontDoor() {
               {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
             </div>
           </div>
-        </section>
+        </Pane>
       </section>
     </div>
   );

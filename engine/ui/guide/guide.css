@@ -59,39 +59,30 @@
 
 .kb-guide-menu-button {
   display: flex;
+  width: 100%;
+  margin-top: var(--kb-glass-space-s);
+}
+
+/* A GlassButton the width of the column, its words at the start and the chevron at the end of one line. */
+.kb-guide-menu-button.kb-glass-button.kb-glass-skew > .kb-glass-upright {
+  display: grid;
+  width: 100%;
+}
+
+.kb-guide-menu-button .kb-glass-label {
+  display: flex;
   justify-content: space-between;
   align-items: center;
   gap: var(--kb-glass-space-s);
-  box-sizing: border-box;
-  width: 100%;
-  min-height: 48px;
-  margin-top: var(--kb-glass-space-s);
-  padding: 0 var(--kb-glass-space-m);
-  font-family: var(--kb-glass-font-body);
-  font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-align: left;
-  text-transform: uppercase;
-  color: var(--kb-glass-text-hi);
-  background: var(--kb-glass-panel-strong);
-  border: 1px solid var(--kb-glass-neon);
-  cursor: pointer;
+  text-align: start;
 }
 
 .kb-guide-menu-button svg {
   flex: none;
-  color: var(--kb-glass-neon);
 }
 
 .kb-guide-menu-button[aria-expanded='true'] svg {
   transform: rotate(180deg);
-}
-
-.kb-guide-menu-button:focus-visible,
-.kb-guide-toc a:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
 }
 
 .kb-guide-toc {
@@ -101,7 +92,7 @@
 }
 
 .kb-guide-toc li {
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-guide-toc a {
@@ -114,10 +105,14 @@
   color: var(--kb-glass-text);
 }
 
+/* The section being read: cyan ink and a bar down the left edge at the side weight. Each link wears the lit state (Guide.tsx), whose dark ink on the fill the ink below must not outrank: it is written in a `:where`, one class's worth of weight under the lit state's. */
 .kb-guide-toc a[aria-current='location'] {
   padding-left: var(--kb-glass-space-m);
+  box-shadow: inset var(--kb-glass-line-side) 0 0 var(--kb-glass-neon);
+}
+
+:where(.kb-guide-toc) a[aria-current='location'] {
   color: var(--kb-glass-neon-text);
-  box-shadow: inset 3px 0 0 var(--kb-glass-neon);
 }
 
 /* The menu is the Phone board's; the Main board's contents are always open. */
@@ -127,18 +122,13 @@
 
 /* ---- the article ---- */
 
-.kb-glass-cut-dialog.kb-guide-article {
+.kb-glass-pane.kb-guide-article {
   box-sizing: border-box;
   min-width: 0;
   padding: var(--kb-glass-space-xl) var(--kb-glass-space-2xl) var(--kb-glass-space-2xl);
+  /* A Pane cut as a dialog (Guide.tsx): the cut and the edge's weight are the article's own, the pane's face and edge are the glass's. */
   --kb-cut: var(--kb-glass-chamfer-3);
-  --kb-border: 1px;
-  background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
-}
-
-/* The panel, one border in; the element above is the border's color (glass/base.css). */
-.kb-glass-cut-dialog.kb-guide-article::after {
-  background: var(--kb-glass-ground);
+  --kb-border: var(--kb-glass-line-edge);
 }
 
 /* A section scrolled to stops short of the window's top, which the contents' own top matches. */
@@ -149,7 +139,7 @@
 .kb-guide-section + .kb-guide-section {
   margin-top: var(--kb-glass-space-2xl);
   padding-top: var(--kb-glass-space-2xl);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-guide-section-title {
@@ -160,7 +150,6 @@
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-hair);
   color: var(--kb-glass-text);
-  text-shadow: 0 0 24px color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
 }
 
 /* ---- the Markdown ---- */
@@ -227,16 +216,11 @@
   text-underline-offset: 3px;
 }
 
-.kb-guide-prose a:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
-}
-
 .kb-guide-prose blockquote {
   margin: var(--kb-glass-space-m) 0 0;
   padding-left: var(--kb-glass-space-m);
   color: var(--kb-glass-text-2);
-  box-shadow: inset 3px 0 0 var(--kb-glass-neon);
+  box-shadow: inset var(--kb-glass-line-mark) 0 0 var(--kb-glass-neon);
 }
 
 .kb-guide-prose blockquote p:first-child {
@@ -246,7 +230,7 @@
 .kb-guide-prose hr {
   margin: var(--kb-glass-space-xl) 0;
   border: 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-guide-table-wrap {
@@ -254,11 +238,6 @@
   overflow-x: auto;
   /* The cards table asks its own width (below), not the window's. */
   container-type: inline-size;
-}
-
-.kb-guide-table-wrap:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
 }
 
 .kb-guide-table {
@@ -271,7 +250,7 @@
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m) var(--kb-glass-space-s) 0;
   vertical-align: top;
   text-align: left;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-guide-table thead th {
@@ -314,7 +293,7 @@
 
   .kb-guide-cards tbody tr {
     padding: var(--kb-glass-space-s) 0;
-    border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+    border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   }
 
   .kb-guide-cards tbody th,
@@ -358,7 +337,7 @@
 .kb-guide-grid td {
   min-width: 11rem;
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 .kb-guide-grid thead td {
@@ -424,7 +403,7 @@
   column-gap: var(--kb-glass-space-xl);
   margin-top: var(--kb-glass-space-l);
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-guide-class .kb-class-marks {
@@ -450,7 +429,7 @@
   font-size: var(--kb-glass-type-read-size);
 }
 
-.kb-guide-class-name .kb-class-chip {
+.kb-guide-class-name .kb-glass-tag {
   padding: 0 var(--kb-glass-space-s);
   font-size: var(--kb-glass-type-read-size);
   line-height: var(--kb-glass-leading-open);
@@ -512,8 +491,9 @@
 :where(:root[data-kb-layout='phone']) .kb-guide-toc {
   margin-top: var(--kb-glass-space-2xs);
   padding: 0 var(--kb-glass-space-m);
-  background: var(--kb-glass-panel-strong);
-  border: 1px solid color-mix(in srgb, var(--kb-glass-pale) 55%, transparent);
+  /* The open menu is a list, which holds only its items and so cannot hold a Pane's face and edge: it takes the solid pane's fill and the edge's color itself. */
+  background: var(--kb-glass-pane-solid);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-guide-toc a {
@@ -528,8 +508,8 @@
   padding-left: var(--kb-glass-space-s);
 }
 
-/* The compound is repeated on purpose: the base rule is .kb-glass-cut-dialog.kb-guide-article, and a lone class loses to it. */
-:where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-guide-article {
+/* The compound is repeated on purpose: the base rule is .kb-glass-pane.kb-guide-article, and a lone class loses to it. */
+:where(:root[data-kb-layout='phone']) .kb-glass-pane.kb-guide-article {
   padding: var(--kb-glass-space-l) var(--kb-glass-space-m);
 }
 
@@ -571,11 +551,3 @@
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
 
-.kb-guide-toc a:hover {
-  color: var(--kb-glass-text-hi);
-  box-shadow: inset 3px 0 0 var(--kb-glass-neon);
-}
-
-.kb-guide-toc a[aria-current='location']:hover {
-  color: var(--kb-glass-text-hi);
-}

@@ -1,5 +1,5 @@
 /**
- * An update as the Updates page draws it (the backfill boards plan, Task 12): the chamfered panel with the persona's mark, name and tagline, the
+ * An update as the Updates page draws it (the backfill boards plan, Task 12): the chamfered panel (a Pane cut as a dialog, the glass screens plan, Task 6) with the persona's mark, name and tagline, the
  * headline, the date, the prose and the plain "What changed" list, and under them whatever `children` the caller adds. The Updates page's open update
  * is this with its reactions and Spin a thread as children; Write an update's "What everyone will see" is this given the form's values and no
  * children, so what an admin sees there is the component the players will see, drawn from what is typed and never saved or sent.
@@ -10,6 +10,7 @@
 import { useId, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Update } from '../data/api.ts';
+import { Pane } from '../glass/Pane.tsx';
 import { PersonaMark } from './Persona.tsx';
 import { utcStamp } from './time.ts';
 import { ChangedList, Prose } from './UpdateWords.tsx';
@@ -29,7 +30,7 @@ export function UpdateArticle({ update, children, level = 2 }: { readonly update
   const picture = update.avatar === null ? undefined : ui.avatars?.[update.avatar];
   const stamp = utcStamp(update.at);
   return (
-    <article className="kb-glass-cut-dialog kb-updates-post" aria-labelledby={update.title === '' ? undefined : headline}>
+    <Pane as="article" cut="dialog" className="kb-updates-post" aria-labelledby={update.title === '' ? undefined : headline}>
       <div className="kb-updates-by">
         <PersonaMark name={update.name} picture={picture} />
         <div>
@@ -47,6 +48,6 @@ export function UpdateArticle({ update, children, level = 2 }: { readonly update
         </>
       )}
       {children}
-    </article>
+    </Pane>
   );
 }
