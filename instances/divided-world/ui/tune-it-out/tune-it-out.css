@@ -14,8 +14,8 @@
  * picture is where the post is: it becomes the post without a jump. On a phone the dials sit under the screen instead of beside it.
  */
 .dw-tune {
-  --dw-tune-panel: 7rem;
-  --dw-tune-panel-h: 6.75rem;
+  --dw-tune-panel: max(7rem, 112px); /* never narrower than the plate's picture, whatever the root font size */
+  --dw-tune-panel-h: max(6.75rem, 108px);
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -26,7 +26,7 @@
 }
 
 /* A TV needs a screen, its dials and the grille under them, whatever the post's length. */
-[data-kb-post-row][data-dw-tune-set] { min-height: 19rem; }
+[data-kb-post-row][data-dw-tune-set] { min-height: max(19rem, 266px); } /* 266: the plate to its foot (228) and a grille's cap, foot and 2px */
 
 .dw-tune-screen {
   container-type: size;
@@ -249,6 +249,7 @@
   width: 64px;
   height: 64px;
   background: url(art/pointer.webp) 0 0 / 100% 100% no-repeat;
+  pointer-events: none; /* a press on the 64px box's corners, outside the 48px slider, is not the slider's */
 }
 
 /* Two rings, so the ring holds 3 to 1 on the plate's gold, where the game's cyan alone is about 1.5 to 1: a dark ring at 31 to 33px from the dial's middle, and the cyan outline round it. */
@@ -263,6 +264,7 @@
   box-sizing: border-box;
   border: 2px solid #120b05;
   border-radius: 50%;
+  pointer-events: none;
 }
 
 /* The lamp is the plate's own unlit one, with the lit patch (the red it throws on the plate, feathered) laid over it: a 56px box centered on the lamp, faded in. */
@@ -309,7 +311,7 @@
 }
 
 @media (max-width: 600px) {
-  [data-kb-post-row][data-dw-tune-set] { min-height: 22rem; }
+  [data-kb-post-row][data-dw-tune-set] { min-height: max(22rem, 300px); }
   .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); background: url(art/wood-h.webp) 0 50% / 256px 128px repeat-x, #23180d; box-shadow: inset 0 3px 4px -1px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.5); }
   /* The plate lies on its side, centered both ways, and carries the coin itself, so there is no grille. */

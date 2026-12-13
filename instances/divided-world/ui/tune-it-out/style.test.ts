@@ -67,8 +67,8 @@ test('outside forced colors the names are not shown, as the how-to is not', () =
 
 test('the row is at least 19rem while the set is up, and 22rem at 600px and under', () => {
   const row = "[data-kb-post-row][data-dw-tune-set]";
-  assert.match(declared(row), /min-height: 19rem/u);
-  assert.match(declared(row, '(max-width: 600px)'), /min-height: 22rem/u);
+  assert.match(declared(row), /min-height: max\(19rem, 266px\)/u);
+  assert.match(declared(row, '(max-width: 600px)'), /min-height: max\(22rem, 300px\)/u);
 });
 
 test("a dial's focus ring is two: the dark one inside and the cyan outline 9px out", () => {
@@ -98,4 +98,19 @@ test('the bezel and the glass fade with the vignette at the reveal, and stay wit
   assert.match(declared(".dw-tune[data-phase='fade'] .dw-tune-glass"), /opacity: 0/u);
   assert.match(declared(".dw-tune[data-dw-crossfade='true'] .dw-tune-bezel"), /opacity: 1/u);
   assert.match(declared(".dw-tune[data-dw-crossfade='true'] .dw-tune-glass"), /opacity: 1/u);
+});
+
+test('only the 48px slider takes a press: the pointer picture, the focus ring and every picture under it let presses through', () => {
+  assert.match(declared('.dw-tune-knob'), /pointer-events: auto/u);
+  for (const sel of ['.dw-tune-knob::after', '.dw-tune-knob:focus-visible::before', '.dw-tune-glass', '.dw-tune-bezel', '.dw-tune-grille', '.dw-tune-plate', '.dw-tune-body']) {
+    const own = [declared(sel), declared('.dw-tune-bezel, .dw-tune-glass')].join(' ');
+    assert.match(sel === '.dw-tune-glass' || sel === '.dw-tune-bezel' ? own : declared(sel), /pointer-events: none/u, `${sel} takes no press`);
+  }
+});
+
+test('the set is never smaller than the art, whatever the root font size: the panel, the row and the strip have a floor in px', () => {
+  assert.match(declared('.dw-tune'), /--dw-tune-panel: max\(7rem, 112px\)/u);
+  assert.match(declared('.dw-tune'), /--dw-tune-panel-h: max\(6\.75rem, 108px\)/u);
+  assert.match(declared('[data-kb-post-row][data-dw-tune-set]'), /min-height: max\(19rem, 266px\)/u);
+  assert.match(declared('[data-kb-post-row][data-dw-tune-set]', '(max-width: 600px)'), /min-height: max\(22rem, 300px\)/u);
 });
