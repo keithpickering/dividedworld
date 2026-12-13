@@ -107,7 +107,7 @@ test('byMass: the React head last, then the heaviest first, ties by id [holds]',
   assert.deepEqual([...list].sort(byMass).map((h) => h.id), ['m', 'b', 'z', 'a', 'r']);
 });
 
-test('ORBIT: the defaults, mostStep, and the new constants have the plan\'s values [holds]', () => {
+test('ORBIT: the defaults, mostStep, and the new constants have the plan\'s values', () => {
   assert.deepEqual(ORBIT.defaults, { overMass: 2, suns: 2, mostTurns: 0.5, reelBase: 0.8, reelPerSpeed: 0.12 });
   assert.equal(ORBIT.mostStep, 0.05);
   assert.equal(ORBIT.planetHeight, 0.56);
