@@ -10,7 +10,7 @@
  *
  * Departures: the board draws a "?" mark in the mask panel and an AURA label over the sockets, and the build draws neither (the owner's door of 2026-12-12,
  * docs/plans/2026-12-12-phone-hud-tab-design.md, section 5): the prompt and the pitch are centered in the plate's block, where the board left-aligns them
- * beside the mark, and the notch's line stands where the label was (see the comment on the landmarks below). The prompt is the `title` role's 34px where the
+ * beside the mark, and the aura's sockets and line stand where they did, the label's room kept as spacing (see the comment on the landmarks below). The prompt is the `title` role's 34px where the
  * board draws 30px, and the pitch is 20px where the board draws 19, which is under the glass's smallest size (its label step), so it is compared by its place
  * and its type is the build's by decision. The line under the sockets and the note stand on the line height the build gives its labels (29px to the board's
  * 24), so their boxes are compared by place; and Sign in and Register are GlassButtons, 48px tall where the board's are 54, at the glass's own width, so each is
@@ -30,11 +30,11 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1000 },
   build: { story: 'boards-00-front-door--front-door' },
   landmarks: [
-    /* The owner's door of 2026-12-12 (docs/plans/2026-12-12-phone-hud-tab-design.md, section 5): no "?" mark, no AURA label over the sockets, the prompt (the `title` role's 34px where the board draws 30px) and the pitch centered in the plate's block where the board left-aligns them beside the mark, so each stands 91px left of the board's, the pitch on two lines 9px lower, and the notch's line 28px higher where its label was. */
+    /* The owner's door of 2026-12-12 (docs/plans/2026-12-12-phone-hud-tab-design.md, section 5): no "?" mark, no AURA label over the sockets, the prompt (the `title` role's 34px where the board draws 30px) and the pitch centered in the plate's block where the board left-aligns them beside the mark, so each stands 91px left of the board's, and the pitch on two lines 9px lower. The notch's line stands where the board draws it, level with the note, though the label over the sockets is gone: the empty aura keeps the label's room as spacing (e2e/hud-door-aura-line.spec.ts). */
     { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'across' },
     { id: 'prompt', role: 'heading', name: 'WHO WILL YOU PLAY AS?', buildName: 'WHO WILL YOU PLAY?', within: 'hud', origin: 'hud', box: 'position', buildSize: 34, buildShift: { x: -91 } },
     { id: 'pitch', role: 'text', name: 'A message board where everyone wears a mask, and everyone is someone you know.', buildName: 'Divided World: a forum and a fighting game all-in-one.', within: 'hud', origin: 'hud', box: 'position', buildSize: 20, buildShift: { x: -91, y: 9 } },
-    { id: 'notch-line', role: 'text', name: 'No mask, no Aura, no hand yet. Your first character fills them.', buildName: 'Earn reactions to fill your Aura and add effects to posts.', within: 'hud', origin: 'hud', box: 'position', buildShift: { y: -28 } },
+    { id: 'notch-line', role: 'text', name: 'No mask, no Aura, no hand yet. Your first character fills them.', buildName: 'Earn reactions to fill your Aura and add effects to posts.', within: 'hud', origin: 'hud', box: 'position' },
     /* The links stand 4px higher than the board draws them, and 6px shorter as before: the way in's top margin is the `2xl` step, 48px where it was 52px (docs/plans/2026-12-03-glass-language-design.md section 10). */
     { id: 'sign-in', role: 'link', name: 'SIGN IN', within: 'hud', origin: 'hud', box: 'height', buildShift: { y: -4, height: -6 } },
     { id: 'register', role: 'link', name: 'REGISTER WITH AN INVITE', within: 'hud', origin: 'hud', box: 'height', buildShift: { y: -4, height: -6 } },

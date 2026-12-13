@@ -898,6 +898,17 @@ button.kb-hud-secret:hover {
   margin-top: var(--kb-glass-space-s);
 }
 
+/*
+ * The signed-out door's aura has no "AURA" label, and the label's line used to hold its sockets and the line under them down: that line, set in the label role's
+ * size and the page's leading (the legend's own, so 1lh at this element once it takes that size), is what the sockets lost, and the aura's line stood level with the note under the door's buttons by it
+ * (e2e/hud-door-aura-line.spec.ts). The room is kept as room and not as a box, so no empty label is left for a reader to find. The phone's door has its own layout
+ * (the phone rule below sets this margin to nothing) and is unchanged.
+ */
+.kb-hud-aura--empty {
+  font-size: var(--kb-glass-type-label-size);
+  margin-top: calc(var(--kb-glass-space-s) + 1lh);
+}
+
 .kb-hud-aura-legend {
   display: flex;
   justify-content: space-between;
