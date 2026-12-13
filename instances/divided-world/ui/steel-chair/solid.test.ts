@@ -15,7 +15,8 @@ import { allowSoftware, makeSolids, softwareAllowed, watchSoftware, type SolidAr
 const here = (f: string) => new URL(`./art/${f}`, import.meta.url);
 const bin = readFileSync(here('meshes.bin'));
 const meshes = () => readMeshes(JSON.parse(readFileSync(here('meshes.json'), 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
-const image = { width: 64, height: 64 } as unknown as TexImageSource;
+const SIZE = { width: 64, height: 64 };
+const image = SIZE as unknown as TexImageSource;
 const art = (): SolidArt => ({ meshes: meshes(), caps: image, wear: { chair: image, can: image, ladder: image, extinguisher: image } });
 const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
 const chair = (shadow: boolean): SolidBody => ({
@@ -397,11 +398,11 @@ test('an upload that fails partway through leaves nothing made and a renderer th
 });
 
 test('a picture larger than the device can hold is a failure, not a black object that says it is ready', async () => {
-  const r = rig({ maxTexture: image.width - 1 });
+  const r = rig({ maxTexture: SIZE.width - 1 });
   const s = makeSolids(r.env);
   await flush();
   assert.equal(s.renderer!.gpu, 'none');
-  const fits = rig({ maxTexture: Math.max(image.width, image.height) });
+  const fits = rig({ maxTexture: Math.max(SIZE.width, SIZE.height) });
   const t = makeSolids(fits.env);
   await flush();
   assert.equal(t.renderer!.gpu, 'ready');

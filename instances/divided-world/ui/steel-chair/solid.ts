@@ -206,8 +206,8 @@ function release(gl: WebGLRenderingContext): void {
 function texture(gl: WebGLRenderingContext, unit: number, source: TexImageSource | { width: number; data: Uint8Array }): WebGLTexture | null {
   /* A picture past the device's largest texture is a GL error, not a throw, and would draw black while the renderer said ready. */
   const most: unknown = gl.getParameter(gl.MAX_TEXTURE_SIZE);
-  const height = 'data' in source ? 1 : (source as { height: number }).height;
-  if (typeof most === 'number' && (source.width > most || height > most)) throw new Error(`a ${source.width} by ${height} picture is past the device's ${most} px`);
+  const { width, height } = 'data' in source ? { width: source.width, height: 1 } : (source as { width: number; height: number });
+  if (typeof most === 'number' && (width > most || height > most)) throw new Error(`a ${width} by ${height} picture is past the device's ${most} px`);
   const t = gl.createTexture();
   try {
     gl.activeTexture(gl.TEXTURE0 + unit);
