@@ -22,7 +22,7 @@ function pngSize(bytes: Buffer): { width: number; height: number } | null {
 }
 
 /**
- * Problems with the pictures: a key no group has, a file that is not an 88 by 15 PNG. Under vitest a `?url` import is the file's path from
+ * Problems with the pictures: a key no group has, a file that is not a 72 by 11 PNG. Under vitest a `?url` import is the file's path from
  * the repository's root, so each picture is read from the URL the instance hands the engine, and no second list names the files.
  */
 function artProblems(art: Readonly<Record<string, string>>, bytesOf: (file: string) => Buffer): string[] {
@@ -30,7 +30,7 @@ function artProblems(art: Readonly<Record<string, string>>, bytesOf: (file: stri
   for (const [key, url] of Object.entries(art)) {
     if (!keys.has(key)) out.push(`${key} is no group's key`);
     const size = pngSize(bytesOf(url));
-    if (!size || size.width !== 88 || size.height !== 15) out.push(`${key}: ${url} is ${size ? `${size.width} by ${size.height}` : 'no PNG'}, not 88 by 15`);
+    if (!size || size.width !== 72 || size.height !== 11) out.push(`${key}: ${url} is ${size ? `${size.width} by ${size.height}` : 'no PNG'}, not 72 by 11`);
   }
   return out;
 }
@@ -51,20 +51,24 @@ function themeSheets(): [string, string][] {
 }
 
 describe("Divided World's group bars", () => {
-  test('every key the bars name a picture for is a group, and each picture is a PNG of 88 by 15', () => {
+  test('every key the bars name a picture for is a group, and each picture is a PNG of 72 by 11', () => {
     const art = instanceUi.bars?.art ?? {};
     expect(Object.keys(art)).toEqual(['personalityCores']);
     expect(art.personalityCores).toBe('/instances/divided-world/ui/group-bars/personality-cores.png');
     expect(artProblems(art, bytes)).toEqual([]);
   });
 
-  test('poisoned: a key no group has, a 90 by 15 picture, and a file that is no PNG are each a problem', () => {
+  test('poisoned: a key no group has, the old 88 by 15 picture, a 90 by 11 one, and a file that is no PNG are each a problem', () => {
     const url = instanceUi.bars!.art!.personalityCores!;
     expect(artProblems({ personalityCorez: url }, bytes)).toEqual(["personalityCorez is no group's key"]);
+    const old = Buffer.from(bytes(url));
+    old.writeUInt32BE(88, 16);
+    old.writeUInt32BE(15, 20);
+    expect(artProblems({ personalityCores: url }, () => old)).toEqual([`personalityCores: ${url} is 88 by 15, not 72 by 11`]);
     const wide = Buffer.from(bytes(url));
     wide.writeUInt32BE(90, 16);
-    expect(artProblems({ personalityCores: url }, () => wide)).toEqual([`personalityCores: ${url} is 90 by 15, not 88 by 15`]);
-    expect(artProblems({ personalityCores: url }, () => Buffer.from('GIF89a, not a png at all'))).toEqual([`personalityCores: ${url} is no PNG, not 88 by 15`]);
+    expect(artProblems({ personalityCores: url }, () => wide)).toEqual([`personalityCores: ${url} is 90 by 11, not 72 by 11`]);
+    expect(artProblems({ personalityCores: url }, () => Buffer.from('GIF89a, not a png at all'))).toEqual([`personalityCores: ${url} is no PNG, not 72 by 11`]);
   });
 
   test('each office color is #rrggbb', () => {

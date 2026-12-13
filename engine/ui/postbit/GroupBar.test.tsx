@@ -99,10 +99,10 @@ describe('the stylesheet draws the bar', () => {
     expect(css).toMatch(/@font-face\s*\{[^}]*font-family:\s*"KayfaBB Bar"[^}]*url\("\.\/bar-face\.otf"\)[^}]*font-display:\s*block/u);
   });
 
-  test('176 by 30, an edge 65% toward the halo, the lettering from the token, capitals, clipped without an ellipsis', () => {
+  test('144 by 22, an edge 65% toward the halo, the lettering from the token, capitals, clipped without an ellipsis', () => {
     const r = rule('.kb-group-bar');
-    expect(r).toMatch(/width:\s*176px/u);
-    expect(r).toMatch(/height:\s*30px/u);
+    expect(r).toMatch(/width:\s*144px/u);
+    expect(r).toMatch(/height:\s*22px/u);
     expect(r).toMatch(/max-width:\s*100%/u);
     expect(r).toMatch(/box-sizing:\s*border-box/u);
     expect(r).toMatch(/border:\s*2px solid color-mix\(in srgb, var\(--kb-group-color\) 35%, var\(--kb-group-bar-halo\) 65%\)/u);
@@ -115,9 +115,9 @@ describe('the stylesheet draws the bar', () => {
     expect(r).toMatch(/color:\s*var\(--kb-group-bar-ink\)/u);
   });
 
-  test('the capitals sit 8px under the bar top: 2px edge and 6px of padding, over a 14px cap height', () => {
+  test('the capitals sit 6px under the bar top: 2px edge and 4px of padding, over a 10px cap height', () => {
     const r = rule('.kb-group-bar');
-    expect(r).toMatch(/padding:\s*6px 0 0/u);
+    expect(r).toMatch(/padding:\s*4px 0 0/u);
   });
 
   test('the outline is eight text-shadows at 2px in the halo, with no blur', () => {
@@ -141,10 +141,10 @@ describe('the stylesheet draws the bar', () => {
     expect(css).toMatch(/\[data-kb-face="hatch"\],\s*\.kb-group-bar\[data-kb-face="stripe"\]\s*\{/u);
   });
 
-  test('the art face is the picture at 176 by 30, pixelated, with no hatch and no bevel, the edge over its outer pixel', () => {
+  test('the art face is the picture at 144 by 22, pixelated, with no hatch and no bevel, the edge over its outer pixel', () => {
     const r = rule('.kb-group-bar[data-kb-face="art"]');
     expect(r).toMatch(/background:[^;]*var\(--kb-bar-art\)/u);
-    expect(r).toMatch(/background:[^;]*0 0 \/ 176px 30px/u);
+    expect(r).toMatch(/background:[^;]*0 0 \/ 144px 22px/u);
     expect(r).toMatch(/background-origin:\s*border-box/u);
     expect(r).toMatch(/image-rendering:\s*pixelated/u);
     expect(css).toMatch(/\[data-kb-face="art"\]::before\s*\{[^}]*display:\s*none/u);

@@ -40,9 +40,9 @@
 .kb-acts {
   /* The postbit's horizontal padding a side, as a fraction of its column, which the head's cells repeat so their text sits over it. */
   --kb-postbit-pad: 0.06;
-  /* The column is never narrower than a group bar (176px, .kb-group-bar in postbit.css: a game piece drawn on an art grid, which must not
-     be cut) plus that padding on both sides, 200px. Where that exceeds the maximum, minmax takes the minimum. */
-  --kb-postbit-column: minmax(max(8em, calc(176px / (1 - 2 * var(--kb-postbit-pad)))), min(18%, 14em));
+  /* The column is never narrower than a group bar (144px, .kb-group-bar in postbit.css: a game piece drawn on an art grid, which must not
+     be cut) plus that padding on both sides, about 164px. Where that exceeds the maximum, minmax takes the minimum. */
+  --kb-postbit-column: minmax(max(8em, calc(144px / (1 - 2 * var(--kb-postbit-pad)))), min(18%, 14em));
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
   border-radius: var(--kb-radius);

@@ -1,6 +1,6 @@
 /**
  * A member group's rank bar (docs/plans/2026-12-13-group-bars-design.md): one `span` holding the group's words as text, which the stylesheet draws
- * as an 88 by 15 pixel bar (a game piece whole, so no theme restyles it). The words are the group's singular badge ("Regular") where it has one,
+ * as a 72 by 11 pixel bar (a game piece whole, so no theme restyles it). The words are the group's singular badge ("Regular") where it has one,
  * else its name; they are as the instance wrote them, and the capitals are the stylesheet's, so a screen reader reads "Regulars" and not a picture.
  *
  * The group's color is the instance's, inline as `--kb-group-color`. The face is `data-kb-face`: `art` where the instance gave the group a picture
@@ -20,7 +20,7 @@ function cssUrl(url: string): string {
   return `url("${url.replace(/[\\"()]/gu, '\\$&').replace(/\r?\n|\r|\f/gu, '\\a ')}")`;
 }
 
-/** A group's bar. `art` is the URL of the group's 88 by 15 picture, where the instance has one; an empty or blank one is none. */
+/** A group's bar. `art` is the URL of the group's 72 by 11 picture, where the instance has one; an empty or blank one is none. */
 export function GroupBar({ look, art }: { readonly look: GroupLook; readonly art?: string }): JSX.Element {
   const url = art?.trim();
   const face = url ? 'art' : look.stripe ? 'stripe' : 'hatch';
