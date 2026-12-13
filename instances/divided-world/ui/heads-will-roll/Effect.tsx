@@ -142,10 +142,10 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
 
   /* Where the heads stand still (calm), they are put in the current set-down place and painted; otherwise they are only painted where the orbit has them. */
   const place = useCallback((): void => {
-    if (calm) orbit.setDown(downN.current);
+    if (calm) orbit.setDown(still ? 0 : downN.current);
     projected.current = null;
     paint();
-  }, [calm, orbit, paint]);
+  }, [calm, still, orbit, paint]);
 
   /* The box: the content area's, found again at each measure, placed over from the host. */
   useLayoutEffect(() => {

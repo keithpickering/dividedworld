@@ -611,6 +611,25 @@ describe('Heads Will Roll: still screens and the sky', () => {
     expect(downs(), 'History\'s still never moves them again').toEqual([0]);
   });
 
+  test('a post that becomes History\'s still after set-downs under reduced motion is frozen in its first set-down', () => {
+    reduce();
+    const views: (CardView | null)[] = [];
+    const { deck } = deckOf();
+    let freeze: () => void = () => {};
+    function Host() {
+      const [still, setStill] = useState(false);
+      freeze = () => setStill(true);
+      return <HeadsWillRollEffect {...propsOf(deck, views, still, false)} />;
+    }
+    renderInWorld(<Host />);
+    see(true);
+    tick(20_001);
+    expect(downs()).toEqual([0, 1, 2]);
+    steps.downs = [];
+    act(() => freeze());
+    expect(steps.downs.at(-1), 'History\'s still is the first set-down').toBe(0);
+  });
+
   test('under reduced motion the heads are set down in the 0th place, then in one more every 10 seconds while the post is in view', () => {
     reduce();
     mount(deckOf().deck);
