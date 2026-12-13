@@ -111,7 +111,14 @@ const LOCKUP: Moves = {
   lead: { y: 8 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The strip of the admin's pages is the glass's tabs (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): a row of tabs 12px taller than the small buttons the board draws, so the To do group under it stands 12px lower.
+ */
+const TABS: Moves = {
+  'todo-head': { y: 12 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS);
 
 /*
  * Board 39, the admin screens on a phone (docs/research/2026-11-05-backfill/39-admin-phone.html): two phone screens at 390 by 844 side by side on one page,
@@ -215,8 +222,16 @@ const PHONE_LOCKUP: Moves = {
   'waiting-head': { y: 51.74 },
 };
 
+/**
+ * The strip of the admin's pages is the glass's tabs (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): on a phone it is one row that scrolls sideways, where the small buttons wrapped to a second row
+ * (the 42.3px in the first part's shift above), and a tab is 12px taller than a button, so Waiting to land stands 36px higher.
+ */
+const PHONE_TABS: Moves = {
+  'waiting-head': { y: -36 },
+};
+
 const PHONE_LOCKUP_WRITE_AN_UPDATE: Moves = {
   head: { y: 8 },
 };
 
-export const phone: BoardManifest = withMoves(phoneDrawn, PHONE_LOCKUP, {'Write an update': PHONE_LOCKUP_WRITE_AN_UPDATE});
+export const phone: BoardManifest = withMoves(withMoves(phoneDrawn, PHONE_LOCKUP, {'Write an update': PHONE_LOCKUP_WRITE_AN_UPDATE}), PHONE_TABS);

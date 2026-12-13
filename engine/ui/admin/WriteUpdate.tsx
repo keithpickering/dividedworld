@@ -25,6 +25,7 @@ import type { Update, UpdateChange } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { FieldCount } from '../glass/FieldCount.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { UpdateArticle } from '../updates/UpdateArticle.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './write-update.css';
@@ -108,7 +109,7 @@ export function WriteUpdate({ onWritten, initial }: WriteUpdateProps) {
 
   return (
     <>
-      <form className="kb-write-update kb-glass-cut-dialog kb-write-update-piece" aria-labelledby={`${id}-head`} onSubmit={(e) => void submit(e)} noValidate>
+      <Pane as="form" cut="dialog" className="kb-write-update kb-write-update-piece" aria-labelledby={`${id}-head`} onSubmit={(e) => void submit(e)} noValidate>
         <div className="kb-write-update-intro">
           <h2 id={`${id}-head`} className="kb-write-update-head kb-glass-display">Write an update</h2>
           <p className="kb-write-update-note">
@@ -147,7 +148,7 @@ export function WriteUpdate({ onWritten, initial }: WriteUpdateProps) {
         <div id={`${id}-why`} aria-live="polite" className="kb-write-update-why">{why}</div>
         <div role="status" className="kb-write-update-status">{posted ? 'Posted. Every player has it in their alerts.' : ''}</div>
         {refusal && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
-      </form>
+      </Pane>
       <CalmRegion as="section" className="kb-write-update-preview" aria-labelledby={`${id}-preview`}>
         <h3 id={`${id}-preview`} className="kb-write-update-preview-head">What everyone will see</h3>
         {previewing ? <UpdateArticle update={shown} level={4} /> : <p className="kb-write-update-note">Nothing to show yet. Write a title and some words.</p>}

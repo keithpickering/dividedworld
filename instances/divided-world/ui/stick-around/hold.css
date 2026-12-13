@@ -1,6 +1,6 @@
 /*
  * Stick Around's look (docs/research/2026-10-29-two-worlds/08-hold.html): the held post in its thread wears the game's
- * frame, a ring in the Sweet cyan with its glow; the full-screen view is glass on the `effect` smoke with the 2003 post
+ * frame, a flat ring in the Sweet cyan; the full-screen view is glass on the `effect` smoke with the 2003 post
  * still white inside it, the caster's release below the post, and the gold bar in the foot. Every color is a glass token
  * (cyan for the card, the gold of "ready" for the bar that fills toward being free); sizes are the glass's.
  */
@@ -10,7 +10,7 @@
 /* The whole post is framed, not just its words: the effect only wraps the words, so the post is found from them. */
 article:has(> .kb-act-main .kb-hold) {
   position: relative;
-  box-shadow: 0 0 0 4px var(--kb-glass-ground), 0 0 0 6px var(--kb-glass-sweet), 0 0 60px color-mix(in srgb, var(--kb-glass-sweet) 60%, transparent);
+  box-shadow: 0 0 0 4px var(--kb-glass-ground), 0 0 0 6px var(--kb-glass-sweet);
 }
 
 /* The ring that breathes out from the frame (the board's `ring`); still, and shown, under reduced motion. */
@@ -19,7 +19,7 @@ article:has(> .kb-act-main .kb-hold)::after {
   position: absolute;
   inset: -8px;
   pointer-events: none;
-  box-shadow: 0 0 0 2px var(--kb-glass-sweet), 0 0 30px color-mix(in srgb, var(--kb-glass-sweet) 80%, transparent);
+  box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-glass-sweet);
   animation: kb-hold-ring 2.6s ease-out infinite;
 }
 
@@ -110,9 +110,8 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   max-width: 60%;
   padding: 4px 16px 5px 12px;
   transform: skewX(-12deg);
-  border: 1px solid var(--kb-glass-sweet);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-sweet);
   background: var(--kb-glass-ground);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-sweet) 70%, transparent);
   color: var(--kb-glass-text);
   font-size: var(--kb-glass-type-body-size-main);
   font-weight: 600;
@@ -149,7 +148,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   background: var(--kb-bg);
   color: var(--kb-fg);
   border: 1px solid var(--kb-rule);
-  box-shadow: 0 0 0 4px var(--kb-glass-ground), 0 0 0 6px var(--kb-glass-sweet), 0 0 60px color-mix(in srgb, var(--kb-glass-sweet) 60%, transparent);
+  box-shadow: 0 0 0 4px var(--kb-glass-ground), 0 0 0 6px var(--kb-glass-sweet);
   font-family: var(--kb-font-body);
   font-size: var(--kb-size-body);
   font-weight: 400;
@@ -184,25 +183,18 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   font-weight: 600;
 }
 
-.kb-hold-check {
+.kb-glass-pane.kb-hold-check {
+  /* A Pane (HoldView.tsx) framed in the card's cyan, at the edge's weight. */
   --kb-cut: var(--kb-glass-chamfer-1);
-  --kb-border: 1px;
+  --kb-border: var(--kb-glass-line-edge);
+  --kb-edge-hi: var(--kb-glass-sweet);
+  --kb-edge-lo: var(--kb-glass-sweet);
+  --kb-edge-warm: var(--kb-glass-sweet);
   display: flex;
   align-items: flex-start;
   gap: 16px;
   padding: 18px 22px;
-  background: var(--kb-glass-sweet);
   cursor: pointer;
-}
-
-.kb-hold-check::after {
-  background: var(--kb-glass-panel);
-}
-
-.kb-hold-check > *,
-.kb-hold-check input {
-  position: relative;
-  z-index: 1;
 }
 
 .kb-hold-check input {
@@ -246,20 +238,18 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   gap: 20px;
 }
 
-.kb-hold-bar {
+.kb-glass-pane.kb-hold-bar {
+  /* A Pane (HoldView.tsx) framed in the gold of the bar that fills toward being free. */
   --kb-cut: var(--kb-glass-chamfer-1);
-  --kb-border: 1px;
+  --kb-border: var(--kb-glass-line-edge);
+  --kb-edge-hi: var(--kb-glass-ready);
+  --kb-edge-lo: var(--kb-glass-ready);
+  --kb-edge-warm: var(--kb-glass-ready);
   flex: 1 1 auto;
   min-width: 0;
   box-sizing: border-box;
   padding: 16px 22px;
-  background: color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
   color: var(--kb-glass-text-2);
-}
-
-.kb-hold-bar > * {
-  position: relative;
-  z-index: 1;
 }
 
 .kb-hold-bar-head {
@@ -276,13 +266,12 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   height: 14px;
   margin-top: 10px;
   background: var(--kb-glass-field-2);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--kb-glass-ready) 50%, transparent);
+  box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-glass-ready);
 }
 
 .kb-hold-fill {
   height: 100%;
   background: var(--kb-glass-ready);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-ready) 80%, transparent);
 }
 
 .kb-hold-hint {
@@ -293,19 +282,9 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
 }
 
 .kb-hold-button {
-  --kb-cut: var(--kb-glass-chamfer-1);
+  /* A GlassButton (HoldView.tsx), a gold primary: its look is the part's; this holds its place in the foot. */
   flex: none;
   min-width: 200px;
-  padding: 0 28px;
-  border: 0;
-  background: var(--kb-glass-ready);
-  font: inherit;
-  font-size: var(--kb-glass-type-lead-size-main);
-  font-weight: 800;
-  letter-spacing: 3px;
-  text-transform: uppercase;
-  color: var(--kb-glass-ready-text);
-  cursor: pointer;
 }
 
 .kb-hold-ways {
@@ -353,7 +332,7 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
     gap: 12px;
   }
 
-  .kb-hold-bar {
+  .kb-glass-pane.kb-hold-bar {
     padding: 12px 14px;
   }
 
@@ -368,17 +347,12 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
     font-size: var(--kb-glass-type-body-size-phone);
   }
 
-  .kb-hold-check {
+  .kb-glass-pane.kb-hold-check {
     padding: 14px;
     gap: 12px;
   }
 
   .kb-hold-check-words {
-    font-size: var(--kb-glass-type-body-size-phone);
-  }
-
-  .kb-hold-button {
-    min-height: 52px;
     font-size: var(--kb-glass-type-body-size-phone);
   }
 

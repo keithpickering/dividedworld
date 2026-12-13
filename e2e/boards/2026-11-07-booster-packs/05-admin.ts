@@ -114,4 +114,18 @@ const LOCKUP: Moves = {
   lead: { y: 4 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The strip of the admin's pages is the glass's tabs (docs/plans/2026-12-03-glass-screens-plan.md, Task 10), a row of skewed tabs with their own padding and gap where the board draws two small buttons:
+ * The machine's tab stands 39.59px to the right of where the buttons put it (the tabs before it are wider), and the table's heads, held from it, stand that far to its left, so the heads keep their place on the page.
+ */
+const TABS: Moves = {
+  machine: { x: 39.59 },
+  'head-slot': { x: -39.59 },
+  'head-order': { x: -39.59 },
+  'head-item': { x: -39.59 },
+  'head-availability': { x: -39.59 },
+  'head-price': { x: -39.59 },
+  'head-boss': { x: -39.59 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS);

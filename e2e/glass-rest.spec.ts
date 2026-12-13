@@ -18,11 +18,8 @@ import { openWithBack } from './back-world.ts';
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
-/** The screens that still fail at rest, by name (e2e/glass-screens.ts). */
-const REST_PENDING: ReadonlySet<string> = new Set<string>([
-  /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
-  "Stick Around's view, taking the reader over on the Hold board's moment",
-]);
+/** The screens that still fail at rest, by name (e2e/glass-screens.ts): none, every glass screen is converted. */
+const REST_PENDING: ReadonlySet<string> = new Set<string>();
 
 const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width: 390, height: 844 }]] as const;
 
@@ -129,10 +126,10 @@ for (const [label, viewport] of SIZES) {
       const facts = await page.evaluate(() => {
         const strip = document.querySelector('nav[aria-label="Admin pages"]');
         const rows = [...document.querySelectorAll('.kb-queue-move, .kb-reports-item')];
-        const form = document.querySelector('form[aria-label="Write an update"]');
+        const form = document.querySelector('form.kb-write-update-piece');
         return {
           retired: [...document.querySelectorAll('.kb-glass-cut-panel, .kb-glass-cut-dialog')].map((e) => e.className.toString()),
-          strip: strip === null ? null : { tabs: strip.querySelectorAll('a.kb-glass-tab').length, buttons: strip.querySelectorAll('.kb-glass-button').length, current: strip.querySelectorAll('[aria-current="page"] .kb-glass-tab-bar, [aria-current="page"].kb-glass-tab').length },
+          strip: strip === null ? null : { tabs: strip.querySelectorAll('a.kb-glass-tab').length, buttons: strip.querySelectorAll('.kb-glass-button').length, current: strip.querySelectorAll('a.kb-glass-tab[aria-current="page"]').length },
           rows: rows.length,
           rowsNotPanes: rows.filter((r) => !r.matches('.kb-glass-pane[data-kb-pane][data-kb-solid]')).length,
           form: form === null ? null : form.matches('.kb-glass-pane[data-kb-pane="pane"][data-kb-cut="dialog"]'),

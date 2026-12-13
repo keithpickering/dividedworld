@@ -81,7 +81,9 @@ describe('the machine\'s admin page', () => {
     expect(moves).toHaveAttribute('href', '/admin/queue');
     expect(moves).not.toHaveAttribute('aria-current');
     expect(here).toHaveAttribute('aria-current', 'page');
-    expect(here).toHaveAttribute('data-kb-kind', 'primary');
+    expect(here).toHaveClass('kb-glass-tab');
+    expect(here.querySelector('.kb-glass-tab-bar')).not.toBeNull();
+    expect(moves.querySelector('.kb-glass-tab-bar')).toBeNull();
   });
 
   test('a player is told plainly that it is for admins, and the machine is not asked for', async () => {
@@ -283,7 +285,6 @@ describe('taking a pack off sale', () => {
     const tag = (await rows())[1]!.querySelector('.kb-machine-tag')!;
     expect(tag).toHaveClass('kb-glass-tag', 'kb-glass-skew-tag');
     expect(tag).toHaveAttribute('data-kb-tone', 'outline');
-    expect(tag).toHaveAttribute('data-kb-move-kind', 'pullSlot');
     expect(tag.firstElementChild).toHaveClass('kb-glass-upright');
     expect(tag).toHaveTextContent(/^Pulled by the Boss · to /u);
   });

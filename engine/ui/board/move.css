@@ -1,7 +1,7 @@
 /*
  * A move in force (MoveNotice.tsx; docs/research/2026-10-30-the-system/mock-s1-move-notice.html C): the Boss's notice in the board's
  * 2003 box, and on its corner the Act's label in glass: a skewed tile in the glass's neon, the long label first and a plain
- * segment after it, divided by a rule. Every color is a board or glass token.
+ * segment after it, divided by a rule. The segment is lit by the glass's lit state (`.kb-glass-lit`), which draws what the pointer and the keys do to it. Every color is a board or glass token.
  */
 
 /*
@@ -52,7 +52,7 @@
   height: 32px;
   padding: 0 var(--kb-glass-space-s);
   transform: skewX(var(--kb-glass-skew));
-  border: 2px solid var(--kb-glass-text-2);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-text-2);
   background: var(--kb-glass-ground);
   color: var(--kb-glass-text-hi);
 }
@@ -87,9 +87,8 @@
   max-width: calc(100% - 1.6rem);
   flex-wrap: wrap;
   transform: skewX(var(--kb-glass-skew));
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-ground);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-neon) 65%, transparent);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-label-size);
   line-height: var(--kb-glass-leading-snug);
@@ -114,16 +113,12 @@
 
 .kb-move-way {
   border: 0;
-  border-left: 1px solid color-mix(in srgb, var(--kb-glass-neon) 50%, transparent);
+  border-left: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
   background: transparent;
   font: inherit;
   font-weight: var(--kb-glass-weight-strong);
   color: var(--kb-glass-text-hi);
   cursor: pointer;
-}
-
-.kb-move-way:hover {
-  background: color-mix(in srgb, var(--kb-glass-neon) 22%, transparent);
 }
 
 /* world: board */
@@ -213,7 +208,7 @@
   position: relative;
   height: 12px;
   margin: 0.6em 0;
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-field-2);
 }
 
