@@ -67,6 +67,20 @@ export function recheck(saved, answersText, head) {
   return { ok: !open && !problems.length, survivors, stale, problems };
 }
 
+/**
+ * The lines the check logs for its result: each survivor, each stale answer, each problem, then the summary. One function
+ * for tools/check-mutants.mjs and this file's command line, so the two cannot drift.
+ * @param {{ survivors: { key: string, answer: string | null }[], stale: string[], problems: string[], base: string }} r
+ * @param {(line: string) => void} log
+ */
+export function report({ survivors, stale, problems, base }, log) {
+  for (const s of survivors) log(`  survivor  ${s.key}  ${s.answer === null ? 'unanswered' : `answered: ${s.answer}`}`);
+  for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
+  for (const p of problems) log(`  PROBLEM   ${p}`);
+  const open = survivors.filter((s) => s.answer === null).length;
+  log(`mutants on ${base}: ${survivors.length} survivor(s), ${open} unanswered${stale.length ? `, ${stale.length} stale answer(s)` : ''}${problems.length ? `, ${problems.length} problem(s)` : ''}`);
+}
+
 /** `--saved <file> --answers <file> --head <sha>`. */
 function parseArgs(argv) {
   const o = { saved: null, answers: null, head: null };
@@ -91,10 +105,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     console.log(`  PROBLEM   ${e.message}`);
     process.exit(2);
   }
-  for (const s of r.survivors) console.log(`  survivor  ${s.key}  ${s.answer === null ? 'unanswered' : `answered: ${s.answer}`}`);
-  for (const s of r.stale) console.log(`  stale     ${s}  (names no survivor)`);
-  for (const p of r.problems) console.log(`  PROBLEM   ${p}`);
-  const open = r.survivors.filter((s) => s.answer === null).length;
-  console.log(`mutants on ${head} (saved result): ${r.survivors.length} survivor(s), ${open} unanswered${r.stale.length ? `, ${r.stale.length} stale answer(s)` : ''}${r.problems.length ? `, ${r.problems.length} problem(s)` : ''}`);
+  report({ ...r, base: `${head} (saved result)` }, console.log);
   process.exit(r.ok ? 0 : 1);
 }

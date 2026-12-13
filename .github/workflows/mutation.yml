@@ -14,6 +14,11 @@
 # fails if `edited` is dropped, if the body or the head reaches a `run:` line, if the answers path installs, if the
 # artifact's name lacks the head sha or its retention is not 14 days, if a body edit shares a concurrency group with full
 # runs, or if the timeout is under the cap plus 5.
+# The lookup accepts only an artifact whose producing run was on the PR's head (`.workflow_run.head_sha` is the head):
+# a fork PR may change this file and upload `mutation-survivors-<another PR's sha>` with no survivors, and the name alone
+# would let it pass that PR's answers run. A failed lookup, download or unzip leaves `found` unset and the job runs in
+# full; it never fails the job. The answers path installs nothing, caches nothing and checks out one commit. The upload
+# overwrites, so a manual re-run of a run that already uploaded does not fail with a 409.
 # The body is untrusted text: it goes into an environment variable and then a file, never into the script by
 # ${{ }}, which would let a description run a command. The head is passed by environment variable too.
 # paths-ignore docs/** as web.yml and sql.yml: a change to documents has no production line to mutate.
@@ -56,16 +61,14 @@ jobs:
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           mkdir -p "$RUNNER_TEMP/saved"
-          id=$(gh api "repos/$REPO/actions/artifacts?name=mutation-survivors-$HEAD_SHA&per_page=100" --jq '[.artifacts[] | select(.expired == false)] | sort_by(.created_at) | last | .id // empty')
-          if [ -n "$id" ]; then
-            gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip"
-            unzip -o -q "$RUNNER_TEMP/saved.zip" -d "$RUNNER_TEMP/saved"
+          id=$(gh api "repos/$REPO/actions/artifacts?name=mutation-survivors-$HEAD_SHA&per_page=100" | jq -r --arg h "$HEAD_SHA" '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $h)] | sort_by(.created_at) | last | .id // empty') || id=""
+          if [ -n "$id" ] && gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip" && unzip -o -q "$RUNNER_TEMP/saved.zip" -d "$RUNNER_TEMP/saved" && [ -f "$RUNNER_TEMP/saved/survivors.json" ]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: "${{ steps.saved.outputs.found == 'true' && 1 || 0 }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
+        with: { node-version: 22, cache: "${{ steps.saved.outputs.found != 'true' && 'npm' || '' }}" }
       - name: Install
         if: steps.saved.outputs.found != 'true'
         run: npm ci --no-audit --no-fund
@@ -95,3 +98,4 @@ jobs:
           path: ${{ runner.temp }}/survivors.json
           retention-days: 14
           if-no-files-found: ignore
+          overwrite: true

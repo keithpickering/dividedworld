@@ -16,6 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
+import * as ma from './mutation-answers.mjs';
 import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
@@ -63,7 +64,14 @@ function mutationWorkflowProblems(text) {
   for (const j of jobs) if (!/changes\.body/.test(String(j?.if))) out.push("the job's if does not reference changes.body, so a title-only edit would run it");
   const group = String(doc?.concurrency?.group);
   if (!/changes\.body/.test(group)) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
-  if (!/action == 'edited' && \(github\.event\.changes\.body == null && 'meta' \|\| 'answers'\) \|\| 'run'/.test(group)) out.push("the concurrency group does not give a body edit its own kind ('answers'), apart from a title edit ('meta') and full runs ('run')");
+  const kindOf = (action, body) => {
+    try {
+      const expr = group.replace(/\$\{\{([^}]*)\}\}/g, (_, e) => '${' + e.replace(/==/g, '===') + '}');
+      return new Function('github', 'return `' + expr + '`;')({ ref: 'R', event: { action, changes: { body } } }).replace(/^mutation-R-/, '');
+    } catch (e) { return `unevaluable: ${e.message}`; }
+  };
+  const kinds = [kindOf('edited', null), kindOf('edited', { from: 'x' }), kindOf('synchronize', null), kindOf('opened', null)];
+  if (kinds[0] === kinds[1] || kinds[1] === kinds[2] || kinds[0] === kinds[2] || kinds[2] !== kinds[3]) out.push(`the concurrency group does not give a body edit its own kind, apart from a title edit and full runs: ${kinds.join(', ')}`);
   if (doc?.concurrency?.['cancel-in-progress'] !== true) out.push('concurrency does not cancel in progress');
   for (const j of jobs) {
     if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= CHECK_LIMIT_MINUTES + 5)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under the check's ${CHECK_LIMIT_MINUTES}-minute cap plus 5 for setup`);
@@ -75,12 +83,23 @@ function mutationWorkflowProblems(text) {
           if (/\$\{\{[^}]*head/i.test(line)) out.push(`a run line interpolates the head: ${line.trim()}`);
         }
         if (/\bnpm ci\b/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`a step with npm ci runs on an answers run too (its if must hold found != 'true'): ${String(s.if)}`);
+        if (/check-mutants\.mjs/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`the full run is not skipped when the saved result was found (its if must hold found != 'true'): ${String(s.if)}`);
+        if (/artifacts\?name=/.test(s.run)) {
+          if (!/workflow_run\.head_sha\s*==\s*\$/.test(s.run)) out.push("the lookup does not require the artifact's producing run to be on the PR's head (.workflow_run.head_sha == the head)");
+          if (!/\.expired\s*==\s*false/.test(s.run)) out.push('the lookup does not skip an expired artifact');
+          if (!/\)\s*\|\|\s*id=/.test(s.run) || !/^\s*if\b[^\n]*unzip/m.test(s.run)) out.push('a failed lookup, download or unzip would fail the job instead of falling back to the full run');
+        }
       }
       if (/^actions\/upload-artifact@/.test(String(s?.uses))) {
         if (!/head\.sha/.test(String(s.with?.name))) out.push(`the artifact's name has no head sha: ${String(s.with?.name)}`);
         if (s.with?.['retention-days'] !== 14) out.push(`retention-days is ${JSON.stringify(s.with?.['retention-days'])}, not 14`);
         if (!/always\(\)/.test(String(s.if))) out.push('the upload does not run if: always()');
+        if (s.with?.overwrite !== true) out.push('the upload lacks overwrite: true, so a re-run of a run that uploaded would fail with a 409');
       }
+    }
+    for (const s of steps) {
+      if (/^actions\/checkout@/.test(String(s?.uses)) && !/found/.test(String(s.with?.['fetch-depth']))) out.push('the checkout is deep on an answers run too (fetch-depth must depend on found)');
+      if (/^actions\/setup-node@/.test(String(s?.uses)) && !/found/.test(String(s.with?.cache))) out.push('setup-node caches npm on an answers run too (cache must depend on found)');
     }
     if (!steps.some((s) => /^actions\/upload-artifact@/.test(String(s?.uses)))) out.push('no step uploads the survivors artifact');
     if (!steps.some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && /found == 'true'/.test(String(s.if)))) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
@@ -103,7 +122,37 @@ check('poison: a timeout under the cap plus 5 in mutation.yml fails the check', 
 check('poison: npm ci on the answers path fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci')).some((p) => /npm ci/.test(p)));
 check('poison: an artifact name without the head sha fails the check', mutProblems(mutationYml.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors')).some((p) => /head sha/.test(p)));
 check('poison: a retention-days other than 14 fails the check', mutProblems(mutationYml.replace('retention-days: 14', 'retention-days: 90')).some((p) => /retention-days/.test(p)));
+check('poison: no overwrite on the upload fails the check', mutProblems(mutationYml.replace('          overwrite: true\n', '')).some((p) => /overwrite/.test(p)));
+check('poison: a lookup without the head filter fails the check', mutProblems(mutationYml.replace(/ and \.workflow_run\.head_sha == \$h/, '')).some((p) => /producing run/.test(p)));
+check('poison: a lookup that can fail the job fails the check', mutProblems(mutationYml.replace(/\) \|\| id=""/, ')')).some((p) => /fall(ing)? back|would fail the job/.test(p)));
+check('poison: a deep checkout on the answers path fails the check', mutProblems(mutationYml.replace(/fetch-depth: "[^"]*"/, 'fetch-depth: 0')).some((p) => /checkout is deep/.test(p)));
+check('poison: an npm cache on the answers path fails the check', mutProblems(mutationYml.replace(/cache: "[^"]*"/, 'cache: npm')).some((p) => /caches npm/.test(p)));
+check('poison: permissions that are not read fail the check', mutProblems(mutationYml.replace('actions: read', 'actions: write')).some((p) => /permissions/.test(p)) && mutProblems(mutationYml.replace('contents: read', 'contents: write')).some((p) => /permissions/.test(p)));
+check('poison: cancel-in-progress false fails the check', mutProblems(mutationYml.replace('cancel-in-progress: true', 'cancel-in-progress: false')).some((p) => /cancel/.test(p)));
+check('poison: an upload that is not if: always() fails the check', mutProblems(mutationYml.replace('if: always() && ', 'if: ')).some((p) => /always/.test(p)));
+check('poison: found == true on the npm ci step fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", "        if: steps.saved.outputs.found == 'true'\n        run: npm ci")).some((p) => /npm ci/.test(p)));
+check('poison: found == true on the full-run step fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        env:\n          BASE_REF", "        if: steps.saved.outputs.found == 'true'\n        env:\n          BASE_REF")).some((p) => /full run/.test(p)));
+check('check-mutants and the command line write their lines with one report function', typeof ma.report === 'function' && cm.report === ma.report);
 check('poison: a stale mention of the estimate limit fails the check', mutProblems(mutationYml + '\n# ESTIMATE_LIMIT_MINUTES\n').some((p) => /ESTIMATE_LIMIT/.test(p)));
+
+/* ---- tools/mutation-answers.mjs's command line ---- */
+{
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'answers-cli-'));
+  const w = (n, t) => { const f = path.join(dir, n); fs.writeFileSync(f, t); return f; };
+  const savedF = w('saved.json', JSON.stringify({ version: 1, head: 'abc', sample: ['a.ts:1:1 X'], survivors: ['a.ts:1:1 X'] }));
+  const yes = w('yes.md', '## Equivalent mutants\n- a.ts:1:1 X: same\n');
+  const no = w('no.md', '');
+  const cli = (...args) => spawnSync(process.execPath, [path.join(here, 'tools/mutation-answers.mjs'), ...args], { encoding: 'utf8' });
+  const ok = cli('--saved', savedF, '--answers', yes, '--head', 'abc');
+  check('mutation-answers CLI: an answered survivor exits 0 and logs the check\'s lines', ok.status === 0 && /survivor  a\.ts:1:1 X  answered: same/.test(ok.stdout) && /1 survivor\(s\), 0 unanswered/.test(ok.stdout), ok.stdout);
+  const open = cli('--saved', savedF, '--answers', no, '--head', 'abc');
+  check('mutation-answers CLI: an unanswered survivor exits 1 and says so', open.status === 1 && /unanswered/.test(open.stdout), open.stdout);
+  const other = cli(`--saved=${savedF}`, `--answers=${yes}`, '--head=def');
+  check('mutation-answers CLI: the = forms read, and another head exits 1 with a PROBLEM', other.status === 1 && /PROBLEM/.test(other.stdout) && /abc/.test(other.stdout) && /def/.test(other.stdout), other.stdout);
+  check('mutation-answers CLI: a bad command line exits 2', cli('--saved', savedF).status === 2 && cli('--nope').status === 2 && cli().status === 2);
+  check('mutation-answers CLI: an unreadable file exits 2', cli('--saved', path.join(dir, 'missing.json'), '--answers', yes, '--head', 'abc').status === 2 && cli('--saved', savedF, '--answers', path.join(dir, 'missing.md'), '--head', 'abc').status === 2);
+  fs.rmSync(dir, { recursive: true, force: true });
+}
 
 /* ---- changedLines ---- */
 const hunk = (file, header, body = '+x') => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n${header}\n${body}\n`;
@@ -398,7 +447,9 @@ function vitestRepoWith(name, testFile) {
   /* and through the check: the pick no report lists is a problem that names it */
   const wrapper = path.join(scratch, 'stryker-ignores-picks.mjs');
   fs.writeFileSync(wrapper, `import fs from 'node:fs';\nconst p = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(p, 'utf8'));\ncfg.plugins = ['@stryker-mutator/*', ${JSON.stringify(ignoresAll)}];\nfs.writeFileSync(p, JSON.stringify(cfg));\nawait import(${JSON.stringify(strykerBin)});\n`);
-  const missing = await checkMutants({ base: nodeRepo.base, root: nodeRepo.dir, stryker: wrapper, log: () => {} });
+  const missingOut = path.join(scratch, 'missing-survivors.json');
+  const missing = await checkMutants({ base: nodeRepo.base, root: nodeRepo.dir, stryker: wrapper, survivorsOut: missingOut, log: () => {} });
+  check('survivorsOut: a run that ends with a problem writes nothing', !missing.ok && missing.problems.length > 0 && !fs.existsSync(missingOut), JSON.stringify(missing.problems));
   check('poison: a pick no report lists is a PROBLEM that names it, and the check is red', !missing.ok && nodePicks.every((c) => missing.problems.some((p) => p.includes(idOf(c)))), JSON.stringify(missing));
   /* the ignorer's own rule, on literals: a node's span against the picks' */
   const sampleMod = await attempt(() => import('./stryker-sample.mjs'));
@@ -470,7 +521,7 @@ try {
   const groupLog = [];
   const oneGroupLog = [];
   const rp = {
-    red: checkMutants({ base: weak.base, root: weak.dir, log: (l) => lines.push(l) }),
+    red: checkMutants({ base: weak.base, root: weak.dir, survivorsOut: path.join(scratch, 'weak-survivors.json'), log: (l) => lines.push(l) }),
     green: checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99:1 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) }),
     killed: checkMutants({ base: strong.base, root: strong.dir, log: (l) => quiet.push(l) }),
     bred: checkMutants({ base: bracket.base, root: bracket.dir, log: () => {} }),
@@ -495,6 +546,9 @@ try {
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
+  const savedFile = path.join(scratch, 'weak-survivors.json');
+  const savedJson = fs.existsSync(savedFile) ? JSON.parse(fs.readFileSync(savedFile, 'utf8')) : null;
+  check('survivorsOut: a run with no problem writes { version: 1, head, sample, survivors } (head by default git rev-parse HEAD, survivors every id sorted)', savedJson !== null && savedJson.version === 1 && savedJson.head === git(weak.dir, 'rev-parse', 'HEAD') && JSON.stringify(savedJson.sample) === JSON.stringify(red.sample) && JSON.stringify(savedJson.survivors) === JSON.stringify(red.survivors.map((x) => x.key).sort()) && red.sample.length > 0, JSON.stringify(savedJson));
   check('the check leaves nothing of its own in os.tmpdir()', leftovers().length === tmpBefore.length, leftovers().join());
 
   const green = done0.green;

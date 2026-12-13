@@ -76,7 +76,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import ts from 'typescript';
-import { answers, HEADING } from './mutation-answers.mjs';
+import { answers, HEADING, report } from './mutation-answers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -264,7 +264,7 @@ export function survivors(report) {
   return out;
 }
 
-export { answers, HEADING };
+export { answers, HEADING, report };
 
 /* ---- the run ---- */
 
@@ -718,12 +718,9 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     if (got.every((g) => g.status === 'Survived' || g.status === 'NoCoverage')) survived.push(id);
   }
   const list = survived.map((key) => ({ key, answer: given.get(key) ?? null })).sort((a, b) => a.key.localeCompare(b.key));
-  for (const s of list) log(`  survivor  ${s.key}  ${s.answer === null ? 'unanswered' : `answered: ${s.answer}`}`);
   const stale = [...given].filter(([k]) => !list.some((s) => s.key === k)).map(([k, r]) => `${k}: ${r}`);
-  for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
-  for (const p of problems) log(`  PROBLEM   ${p}`);
+  report({ survivors: list, stale, problems, base }, log);
   const open = list.filter((s) => s.answer === null).length;
-  log(`mutants on ${base}: ${list.length} survivor(s), ${open} unanswered${stale.length ? `, ${stale.length} stale answer(s)` : ''}${problems.length ? `, ${problems.length} problem(s)` : ''}`);
   if (survivorsOut && !problems.length) {
     const sha = head ?? spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
     fs.writeFileSync(survivorsOut, JSON.stringify({ version: 1, head: sha, sample, survivors: list.map((s) => s.key) }));
