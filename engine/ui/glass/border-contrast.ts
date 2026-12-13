@@ -167,18 +167,17 @@ export const FIELD_RULES = [
   ['engine/ui/frame/frame.css', ":where(:root[data-kb-layout='phone']) .kb-hud-select"],
   ['engine/ui/cards/play.css', '.kb-play-input'],
   ['engine/ui/trading/trading.css', '.kb-trade-field'],
+  ['engine/ui/cards/play.css', '.kb-play-reply .kb-editor-box'],
 ] as const;
 
 
 
 /**
- * A text field whose edge does not reach 3:1 in the standard key and has not been decided (the glass screens plan, Task 11; the fields are the owner's, not this guard's): the play form's
- * reply box (`.kb-play-reply .kb-editor-box`, the board's editor restyled in play.css) draws `--kb-glass-edge-hi`, a pane's top edge at 34%, as the play form's input did before the
- * owner's answer on #1699. The callers hold that it still measures under 3:1 in the standard key, so it moves into `FIELD_RULES` the day an edge is chosen.
+ * A text field whose edge does not reach 3:1 in the standard key and has not been decided: the fields are the owner's, not this guard's. The callers hold that each still measures
+ * under 3:1 in the standard key, so it moves into `FIELD_RULES` the day an edge is chosen. None waits now: the play form's input, the trading post's field and the play form's reply
+ * box drew `--kb-glass-edge-hi` at 2.46:1 and draw the neon (the owner's answer on #1699, 2026-12-13; the reply box by the coordinator's reading of that answer, the same form and fault).
  */
-export const FIELD_OWNER = [
-  ['engine/ui/cards/play.css', '.kb-play-reply .kb-editor-box'],
-] as const;
+export const FIELD_OWNER: ReadonlyArray<readonly [string, string]> = [];
 
 /** A rule that names a field-like selector and draws a border but is no text field, with the reason. */
 export function notTextFields(): Readonly<Record<string, string>> {

@@ -468,7 +468,8 @@
 
 .kb-play-reply .kb-editor-box {
   background: var(--kb-glass-field);
-  border-color: var(--kb-glass-edge-hi);
+  /* The neon edge the play form's input wears (the owner's answer on #1699, which the coordinator read as covering this box, the same form and fault): 3:1 against the pane (engine/ui/glass/border-contrast.ts). */
+  border-color: var(--kb-glass-neon);
   color: var(--kb-glass-text);
 }
 
