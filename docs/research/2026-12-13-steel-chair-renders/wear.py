@@ -6,7 +6,7 @@ Not a formula over every surface: each mark is put where that object takes it, a
 
   python -I wear.py <art-dir> --json <wear.json> [--sheet <contact-sheet.png>]
 
-Writes <art-dir>/wear-chair.webp, wear-can.webp, wear-ladder.webp and wear-extinguisher.webp, and <wear.json>, which models.py reads: for each part
+Writes <art-dir>/wear-chair.webp, wear-can.webp, wear-ladder.webp and wear-extinguisher.webp, and <wear.json> (--json is required, so nothing but the four pictures lands in the art folder), which models.py reads: for each part
 its object, `wrap`, `box` and `map` (where its picture is in the object's file, as fractions: left, top, width, height), the fields meshes.json
 gives the part. `--sheet` also writes a contact sheet of the four pictures (the surface a mid gray, the worn through a pale amber).
 
@@ -87,7 +87,7 @@ def edge_grime(w, h, r, depth=4.0, amount=0.22):
     return 1 - amount * np.clip(1 - inside / depth, 0, 1) * (0.5 + broad)
 
 def tint(shade, warm=0.0):
-    """A grey multiplier to RGB, a touch warm where `warm` (0 to 1) says."""
+    """A gray multiplier to RGB, a touch warm where `warm` (0 to 1) says."""
     return np.dstack([shade, shade * (1 - 0.02 * warm), shade * (1 - 0.06 * warm)])
 
 class Pic:
@@ -319,7 +319,9 @@ def contact_sheet(sheets, path):
 
 if __name__ == '__main__':
     out_dir = sys.argv[1]; opt = lambda n: sys.argv[sys.argv.index(n) + 1] if n in sys.argv else None
+    json_path = opt('--json')
+    if not json_path: sys.exit('wear.py: --json <wear.json> is required (models.py reads it); it is not written into the art folder')
     os.makedirs(out_dir, exist_ok=True)
     parts, sheets = build(out_dir)
-    json.dump({'parts': parts}, open(opt('--json') or os.path.join(out_dir, '..', 'wear.json'), 'w'), indent=1)
+    json.dump({'parts': parts}, open(json_path, 'w'), indent=1)
     if opt('--sheet'): contact_sheet(sheets, opt('--sheet'))

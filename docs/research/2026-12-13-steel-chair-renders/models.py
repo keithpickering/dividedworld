@@ -23,8 +23,10 @@ OUTDIR = argv[0]
 WEAR = json.load(open(argv[argv.index('--wear') + 1]))
 SAMPLES = argv[argv.index('--samples') + 1] if '--samples' in argv else '128'
 here = os.path.dirname(os.path.abspath(__file__))
-import tempfile
-sys.argv = [sys.argv[0], '--', tempfile.mkdtemp(), '--only', 'none', '--samples', SAMPLES, '--px', '1']
+import tempfile, shutil
+# bake.py reads its own settings from sys.argv at import, so it is driven by rewriting argv (no bake of its own: --only none, a scratch out dir)
+BAKE_TMP = tempfile.mkdtemp()
+sys.argv = [sys.argv[0], '--', BAKE_TMP, '--only', 'none', '--samples', SAMPLES, '--px', '1']
 spec = importlib.util.spec_from_file_location('bake', os.path.join(here, 'bake.py')); B = importlib.util.module_from_spec(spec); spec.loader.exec_module(B)
 sc = B.sc
 from PIL import Image
@@ -274,3 +276,4 @@ open(os.path.join(OUTDIR, 'meshes.bin'), 'wb').write(bytes(vert_bytes) + struct.
 json.dump({'version': 1, 'vertices': base, 'indices': len(idx_all), 'materials': MATS, 'under': [[MATS.index(UNDER[m][0]), UNDER[m][1]] for m in MATS], 'parts': index_parts},
           open(os.path.join(OUTDIR, 'meshes.json'), 'w'), separators=(',', ':'))
 print('triangles', total, 'vertices', base, 'bin bytes', len(vert_bytes) + 2 * len(idx_all))
+shutil.rmtree(BAKE_TMP, ignore_errors=True)

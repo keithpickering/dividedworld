@@ -41,7 +41,7 @@ export function webpSize(bytes: Uint8Array): Size | string {
 }
 
 /** Every fault of the art, as lines naming the file and the predicate; [] when all is well. `read` gives a file's bytes or null. */
-export function artFaults(read: (file: string) => Uint8Array | null): string[] {
+export function artFaults(read: (file: string) => Uint8Array | null, triangleBudget = TRIANGLES): string[] {
   const out: string[] = [];
   const bytes = new Map<string, Uint8Array>();
   let total = 0;
@@ -66,7 +66,7 @@ export function artFaults(read: (file: string) => Uint8Array | null): string[] {
   if (meshes) {
     let triangles = 0;
     for (const p of meshes.parts.values()) triangles += p.count / 3;
-    if (triangles > TRIANGLES) out.push(`the parts hold ${triangles} triangles, over ${TRIANGLES}`);
+    if (triangles > triangleBudget) out.push(`the parts hold ${triangles} triangles, over ${triangleBudget}`);
     for (const object of OBJECTS) {
       const maps: { name: string; map: readonly number[]; box: readonly number[]; wrap: string }[] = [];
       for (const lidOn of [true, false]) {
@@ -89,12 +89,15 @@ export function artFaults(read: (file: string) => Uint8Array | null): string[] {
         if (Math.abs(tall - m.box[1]! * PX) > 1) out.push(`${file}: ${m.name}'s picture is ${tall.toFixed(1)} px tall, its box says ${m.box[1]} units, ${m.box[1]! * PX} px`);
         const wide = w * size.width;
         if (m.wrap === 'flat' && Math.abs(wide - m.box[0]! * PX) > 1) out.push(`${file}: ${m.name}'s picture is ${wide.toFixed(1)} px wide, its box says ${m.box[0]} units, ${m.box[0]! * PX} px`);
+        // A round part's box width is 0 in the index (the picture's width is its radius times 2 pi, which the index does not carry), so the
+        // width of a round picture is free here: only that it is not thinner than one unit's px is checked. wear.py's `OBJECTS` sets it.
         if (m.wrap === 'round' && wide < PX) out.push(`${file}: ${m.name}'s round picture is ${wide.toFixed(1)} px wide`);
       }
       if (maps.length === 0) out.push(`${file}: no part of ${object} has a map`);
-      // the file is exactly as large as its maps reach
-      if (Math.abs(right * size.width - size.width) > 1) out.push(`${file}: its maps reach ${(right * size.width).toFixed(1)} px of ${size.width} across`);
-      if (Math.abs(bottom * size.height - size.height) > 1) out.push(`${file}: its maps reach ${(bottom * size.height).toFixed(1)} px of ${size.height} down`);
+      // the file is exactly as large as its maps reach: what they leave unused across or down is within a px
+      const unusedAcross = size.width * (1 - right), unusedDown = size.height * (1 - bottom);
+      if (Math.abs(unusedAcross) > 1) out.push(`${file}: its maps leave ${unusedAcross.toFixed(1)} px of the file's ${size.width} px across unused (negative: they reach past it)`);
+      if (Math.abs(unusedDown) > 1) out.push(`${file}: its maps leave ${unusedDown.toFixed(1)} px of the file's ${size.height} px down unused (negative: they reach past it)`);
     }
     const balls = bytes.get('matcaps.webp');
     if (balls) {
@@ -132,6 +135,29 @@ test('licenses.json declares every file, CC0, by Divided World', () => {
   }
 });
 
+test('webpSize reads a lossy, a lossless and an extended header, and refuses what is not a WebP', () => {
+  const header = (kind: string, size = 30): Uint8Array => {
+    const b = new Uint8Array(size);
+    b.set([...'RIFF'].map((c) => c.charCodeAt(0)), 0);
+    b.set([...'WEBP'].map((c) => c.charCodeAt(0)), 8);
+    b.set([...kind].map((c) => c.charCodeAt(0)), 12);
+    return b;
+  };
+  const lossy = header('VP8 ');
+  new DataView(lossy.buffer).setUint16(26, 300 | (2 << 14), true); // the top two bits are a scale, not size
+  new DataView(lossy.buffer).setUint16(28, 77 | (1 << 14), true);
+  assert.deepEqual(webpSize(lossy), { width: 300, height: 77 });
+  const lossless = header('VP8L');
+  new DataView(lossless.buffer).setUint32(21, 639 | (127 << 14), true);
+  assert.deepEqual(webpSize(lossless), { width: 640, height: 128 });
+  const extended = header('VP8X');
+  extended.set([0x2b, 0x01, 0x02], 24); // 0x02012b = 131371, plus one
+  extended.set([0x4d, 0x00, 0x01], 27); // 0x01004d = 65613, plus one
+  assert.deepEqual(webpSize(extended), { width: 131372, height: 65614 });
+  assert.equal(webpSize(header('VP8X', 29)), 'is not a WebP image');
+  assert.equal(webpSize(header('VP9 ')), 'is not a WebP image this test can read');
+});
+
 test('artFaults finds a missing file, a wrong ball strip, a wear picture of the wrong size and a folder that is too big', () => {
   const fake = (w: number, h: number): Uint8Array => {
     const b = new Uint8Array(30);
@@ -140,10 +166,31 @@ test('artFaults finds a missing file, a wrong ball strip, a wear picture of the 
     return b;
   };
   const good = readReal;
+  const text = (f: (j: { parts: Record<string, { map: number[] | null }> }) => void): Uint8Array => {
+    const j = JSON.parse(new TextDecoder().decode(good('meshes.json')!)) as { parts: Record<string, { map: number[] | null }> };
+    f(j);
+    return new TextEncoder().encode(JSON.stringify(j));
+  };
+  const swap = (file: string, bytes: Uint8Array | null) => (f: string): Uint8Array | null => (f === file ? bytes : good(f));
+  const chairSize = webpSize(good('wear-chair.webp')!) as Size;
   assert.deepEqual(artFaults(good), []);
-  assert.ok(artFaults((f) => (f === 'meshes.bin' ? null : good(f))).some((l) => l.startsWith('meshes.bin: is missing')));
-  assert.ok(artFaults((f) => (f === 'matcaps.webp' ? fake(127, 128) : good(f))).some((l) => l.startsWith('matcaps.webp: is 127 px wide')));
-  assert.ok(artFaults((f) => (f === 'wear-chair.webp' ? fake(100, 100) : good(f))).some((l) => l.startsWith('wear-chair.webp') && l.includes('px')));
-  assert.ok(artFaults((f) => (f === 'licenses.json' ? new Uint8Array(BUDGET + 1) : good(f))).some((l) => l.includes('over')));
-  assert.equal(webpSize(new Uint8Array(40)), 'is not a WebP image');
+  assert.deepEqual(artFaults(swap('meshes.bin', null)).filter((l) => l.startsWith('meshes.bin')), ['meshes.bin: is missing']);
+  assert.ok(artFaults(swap('matcaps.webp', fake(127, 128))).includes(`matcaps.webp: is 127 px wide, not ${BALL * 14} (14 materials)`));
+  assert.ok(artFaults(swap('matcaps.webp', fake(128 * 14, 100))).includes(`matcaps.webp: is 100 px tall, not ${BALL}`));
+  assert.ok(artFaults(swap('licenses.json', new Uint8Array(BUDGET + 1))).some((l) => /^the folder is \d+ bytes, over 716800$/.test(l)));
+  // a wear picture whose height is wrong: the parts' maps say it is a different px tall than their boxes
+  assert.ok(artFaults(swap('wear-chair.webp', fake(chairSize.width, chairSize.height + 20))).some((l) => l.startsWith('wear-chair.webp') && l.includes('px tall, its box says')));
+  assert.ok(artFaults(swap('wear-chair.webp', fake(chairSize.width + 20, chairSize.height))).some((l) => l.includes('px wide, its box says')));
+  // the maps reach less than the file: the rightmost chair map (rear) and the tallest (back) are cut short
+  assert.ok(artFaults(swap('meshes.json', text((j) => { j.parts['chair-rear']!.map![2] = 0.2; }))).some((l) => l.includes("px of the file's") && l.includes('across unused')));
+  assert.ok(artFaults(swap('meshes.json', text((j) => { j.parts['chair-back']!.map![3] = 0.9; }))).some((l) => l.includes("px of the file's") && l.includes('down unused')));
+  assert.ok(artFaults(swap('wear-chair.webp', new Uint8Array(40))).includes('wear-chair.webp: is not a WebP image'));
+  // the triangle budget
+  assert.ok(artFaults(good, 100).some((l) => /^the parts hold \d+ triangles, over 100$/.test(l)));
+  // a rig naming a part the meshes lack
+  assert.ok(artFaults(swap('meshes.json', text((j) => { j.parts['chair-seatX'] = j.parts['chair-seat']!; delete j.parts['chair-seat']; }))).includes('chair: the rig names chair-seat, which the art has not'));
+  // an index that does not parse
+  assert.ok(artFaults(swap('meshes.json', new TextEncoder().encode('{}'))).includes('meshes: mesh index: version is not 1'));
+  // no part has a map
+  assert.ok(artFaults(swap('meshes.json', text((j) => { for (const n of ['chair-back', 'chair-seat', 'chair-rear']) j.parts[n]!.map = null; }))).includes('wear-chair.webp: no part of chair has a map'));
 });

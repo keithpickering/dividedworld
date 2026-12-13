@@ -79,12 +79,12 @@ color: it multiplies the cream paper and the cream face. How a picture is laid o
 round about the y axis), and is the renderer's to follow. The color matters where the alpha is 0 (the finish is whole), so the files are saved
 with their color under clear pixels kept (`exact`), and a page must read them without premultiplying.
 
-**How to run them** (a scratch venv with `pip install bpy==5.3.0 pillow numpy`; every script with `python -I`; `wear.py` first):
+**How to run them** (a scratch venv with `pip install bpy==5.3.0 pillow numpy`; every script with `python -I`; `wear.py` first; `wear.py` draws text in DejaVu Sans Bold, read from `/usr/share/fonts/truetype/dejavu/`, which the Debian package `fonts-dejavu-core` gives; `wear.py` needs `--json`; `models.py` takes `--samples <n>` for the bake's samples a pixel, 128 by default, fewer for a quick look):
 
     ART=instances/divided-world/ui/steel-chair/art
     python -I docs/research/2026-12-13-steel-chair-renders/wear.py $ART --json /tmp/wear.json --sheet /tmp/wear-sheet.png
     python -I docs/research/2026-12-13-steel-chair-renders/models.py -- $ART --wear /tmp/wear.json
 
 `wear.py` takes about 2 s and is exactly repeatable (a fixed seed). `models.py` takes about 20 s on 4 cores; run twice it differs in a dozen
-bevelled vertices of the chair's seat (Blender's bevel is not exactly repeatable), which changes nothing the eye or the fit can see.
+beveled vertices of the chair's seat (Blender's bevel is not exactly repeatable), which changes nothing the eye or the fit can see.
 The art is then checked by `instances/divided-world/ui/steel-chair/art.test.ts` and `mesh.fits.acceptance.test.ts`.
