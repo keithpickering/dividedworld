@@ -164,6 +164,8 @@ export function changedTests(diff) {
 /* ---- testsFor ---- */
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]*)['"]/g;
+/** A test's stand-in for a module: `vi.mock('./x.ts', ...)` or `vi.doMock(...)`, its specifier relative. */
+const MOCK = /\bvi\.(?:do)?[mM]ock\s*\(\s*['"](\.{1,2}\/[^'"]*)['"]/g;
 const EXT_TRIES = ['', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.tsx'];
 
 /** The file a relative specifier from `from` names, among the files `read` knows; null if none. */
@@ -248,8 +250,12 @@ export function testsFor(file, testFiles, read, prTests) {
     const src = text(f);
     return src == null ? [] : [...src.matchAll(IMPORT)].map((m) => resolveImport(f, m[1], text)).filter((r) => r != null);
   };
-  const imports = (test) => importsOf(test).includes(file);
-  const reaches = (test) => reachable(test, read).has(file);
+  /* A test that hands vitest a stand-in for the file (`vi.mock` or `vi.doMock`, with a factory or without) never runs its
+     code, so it can kill no mutant there; and Stryker's vitest runner, finding no test whose graph reaches the file, stopped
+     the whole run with "No tests were executed". */
+  const mocks = (test) => { const src = text(test); return src != null && [...src.matchAll(MOCK)].some((m) => resolveImport(test, m[1], text) === file); };
+  const imports = (test) => importsOf(test).includes(file) && !mocks(test);
+  const reaches = (test) => reachable(test, read).has(file) && !mocks(test);
   const hit = [...new Set([...testFiles.filter(imports), ...prTests.filter(reaches)])].filter((f) => !needsCluster(f)).sort();
   return { vitest: hit.filter(ownedByVitest), node: hit.filter((f) => !ownedByVitest(f)) };
 }
