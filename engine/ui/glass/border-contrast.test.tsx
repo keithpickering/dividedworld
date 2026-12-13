@@ -372,3 +372,27 @@ describe('the readers of a sheet, each branch of them', () => {
     expect(ruleOf('.a ').source.endsWith('a')).toBe(true);
   });
 });
+
+describe('borderContrast reads every rule that names the selector, and the dimmest wins', () => {
+  const css = (...rules: string[]) => rules.join('\n');
+  test('a later rule that dims the edge is measured: the first rule alone passed it', () => {
+    const r = borderContrast(css('.x { border: 1px solid #ffffff; }', '.x { border-color: #101010; }'), SEL, VARS, 0);
+    expect(r).toBeLessThan(3);
+  });
+  test('a dimming override inside a media block is measured too', () => {
+    const r = borderContrast(css('.x { border: 1px solid #ffffff; }', '@media (min-width: 1px) {', '  .x { border-color: #101010; }', '}'), SEL, VARS, 0);
+    expect(r).toBeLessThan(3);
+  });
+  test('a later rule that brightens, or says nothing about the edge, leaves the dimmest as it was', () => {
+    expect(borderContrast(css('.x { border: 1px solid #101010; }', '.x { border-color: #ffffff; }'), SEL, VARS, 0)).toBeLessThan(3);
+    expect(borderContrast(css('.x { border: 1px solid #ffffff; }', '.x { color: red; padding: 0; }'), SEL, VARS, 0)).toBeCloseTo(21, 5);
+  });
+  test('a rule in forced colors is the system\'s and is not read; one rule of a list that only ends in the selector is not the selector\'s', () => {
+    expect(borderContrast(css('.x { border: 1px solid #ffffff; }', '@media (forced-colors: active) {', '  .y, .x { border-color: CanvasText; }', '}'), SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast(css('.x { border: 1px solid #ffffff; }', '.y .x { border-color: #101010; }'), SEL, VARS, 0)).toBeCloseTo(21, 5);
+  });
+  test('with no rule that sets an edge it still says so, and with no rule at all it says that', () => {
+    expect(() => borderContrast('.x { color: red; }\n.x { padding: 0; }', SEL, VARS, 0)).toThrow(/no border/u);
+    expect(() => borderContrast('.y { border: 1px solid #fff; }', SEL, VARS, 0)).toThrow(/no rule/u);
+  });
+});

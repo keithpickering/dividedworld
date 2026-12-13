@@ -55,11 +55,16 @@ function declared(body: string, name: string): string | undefined {
   return value!.trim();
 }
 
-/** The body of the rule a selector names. */
+/** The body of the first rule a selector names. */
 function ruleBody(css: string, selector: RegExp): string {
-  const rule = new RegExp(`(?:^|\\n|,)\\s*${selector.source}\\s*\\{([^}]*)\\}`).exec(css);
-  if (!rule) throw new Error(`no rule for ${selector}`);
-  return rule[1]!;
+  return ruleBodies(css, selector)[0]!;
+}
+
+/** The bodies of every rule a selector names, in order; none is an error. */
+function ruleBodies(css: string, selector: RegExp): string[] {
+  const rules = [...css.matchAll(new RegExp(`(?:^|\\n|,)\\s*${selector.source}\\s*\\{([^}]*)\\}`, 'g'))];
+  if (rules.length === 0) throw new Error(`no rule for ${selector}`);
+  return rules.map((r) => r[1]!);
 }
 
 /** A color value with its var()s and color-mix(in srgb, X N%, Y) resolved to rgb and alpha; Y is transparent or an opaque color. */
@@ -87,9 +92,12 @@ export function resolveColor(value: string, vars: Vars): { r: number; g: number;
   return c;
 }
 
-/** The contrast of the border a rule (found by its selector text) draws, over a pixel of the given luminance (the control pane's worst); a ring's lowest stop in its place. */
+/**
+ * The contrast of the border the rules named by a selector draw, over a pixel of the given luminance (the control pane's worst); a ring's lowest stop in its place. Every rule that
+ * names the selector and sets an edge is read (a later rule, or one in a media block, that dims the edge is the edge), outside forced colors, and the dimmest is the answer.
+ */
 export function borderContrast(partsCss: string, selector: RegExp, vars: Vars, smoke: number): number {
-  const body = ruleBody(partsCss, selector);
+  const bodies = ruleBodies(withoutForced(partsCss), selector);
   /* The gray of that luminance (sRGB's inverse). */
   const lin = smoke <= 0.0031308 ? smoke * 12.92 : 1.055 * smoke ** (1 / 2.4) - 0.055;
   const g = 255 * lin;
@@ -97,16 +105,20 @@ export function borderContrast(partsCss: string, selector: RegExp, vars: Vars, s
     const c = resolveColor(value, vars);
     return contrastRatio([c.r, c.g, c.b].map((x) => x * c.a + g * (1 - c.a)) as never, [g, g, g] as never);
   };
-  const ring = ['--kb-ring-top', '--kb-ring-mid', '--kb-ring-foot'].map((n) => declared(body, n));
-  if (ring.some((s) => s !== undefined)) {
-    if (ring.includes(undefined)) throw new Error(`a ring needs all three stops in ${selector}`);
-    return Math.min(...ring.map((s) => over(s!)));
-  }
-  /* A `border-color` is the edge's color, wherever a `border` shorthand (the weight and a transparent color) stands beside it. */
-  const decl = /(?:^|[;\s])border-color:\s*([^;]+);/.exec(body)
-    ?? /(?:^|[;\s])border:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/.exec(body);
-  if (!decl) throw new Error(`no border in ${selector}`);
-  return over(decl[1]!);
+  const read = (body: string): number | null => {
+    const ring = ['--kb-ring-top', '--kb-ring-mid', '--kb-ring-foot'].map((n) => declared(body, n));
+    if (ring.some((v) => v !== undefined)) {
+      if (ring.includes(undefined)) throw new Error(`a ring needs all three stops in ${selector}`);
+      return Math.min(...ring.map((v) => over(v!)));
+    }
+    /* A `border-color` is the edge's color, wherever a `border` shorthand (the weight and a transparent color) stands beside it. */
+    const decl = /(?:^|[;\s])border-color:\s*([^;]+);/.exec(body)
+      ?? /(?:^|[;\s])border:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/.exec(body);
+    return decl ? over(decl[1]!) : null;
+  };
+  const found = bodies.map(read).filter((r): r is number => r !== null);
+  if (found.length === 0) throw new Error(`no border in ${selector}`);
+  return Math.min(...found);
 }
 
 /** The lower contrast of a rule's `color` against the two fill stops it names, `--kb-fill-top` and `--kb-fill-foot`. */
