@@ -74,6 +74,9 @@ export function turnedBy(before: number, after: number, turns: number): number {
 /** A dial's knob in degrees: its value over the turns the range is. */
 export const knobDegrees = (value: number, turns: number): number => value * turns * 360;
 
+/** Which picture of the knob's strip shows a knob turned `degrees` clockwise: the strip holds `frames` pictures across one span of 360 / `flutes` degrees. */
+export const knobFrame = (_degrees: number, _flutes: number, _frames: number): number => { throw new Error('not built'); };
+
 /** Where the false stations go for a reader whose post is at `station`: each away from it, anywhere else on the plane. */
 export const placeChannels = (n: number, station: Plane, random: () => number): Plane[] => Array.from({ length: n }, () => slip({ x: random(), y: random() }, station, random));
 

@@ -26,6 +26,8 @@ export interface DialProps {
   readonly describedBy: string;
   /** Called with how far (a share of its range, signed) the reader turned it. */
   readonly onTurn: (by: number) => void;
+  /** The knob's strip, where the set has one: how many flutes the knob has and how many pictures the strip holds across one. */
+  readonly strip?: { readonly flutes: number; readonly frames: number };
 }
 
 const angleAt = (el: HTMLElement, e: { clientX: number; clientY: number }): number => {
