@@ -687,6 +687,17 @@ describe('Rankings on the parts', () => {
     for (const row of bodyRows()) expect(row).toHaveAttribute('data-kb-lit-host');
   });
 
+  test('a marked row draws no ink ring in the high key, and the comment does not say the mark is unwritten there', () => {
+    const raw = readFileSync('engine/ui/rankings/rankings.css', 'utf8');
+    const squash = (x: string) => x.replace(/\s+/gu, ' ').trim();
+    const rules = [...sheet().matchAll(/([^{}]+)\{([^{}]*)\}/gu)].map((m) => [squash(m[1]!), squash(m[2]!)] as const);
+    const highOnly = rules.filter(([sel, body]) => /^:root\[data-kb-contrast='high'\] \.kb-rankings-table tbody > tr\[data-kb-ink\]::after$/u.test(sel) && body === 'animation: none;');
+    expect(highOnly).toHaveLength(1);
+    /* After the rules that start the animation, so it wins at equal weight. */
+    expect(raw.lastIndexOf("animation: none;")).toBeGreaterThan(raw.lastIndexOf("animation-name: kb-ink-row-b;"));
+    expect(raw).not.toContain('the mark is not written then');
+  });
+
   test('a row under the pointer or the keys is lit across the row, on the link\'s own lit state, and its words keep their colors', () => {
     const css = sheet();
     const squash = (x: string) => x.replace(/\s+/gu, ' ').trim();

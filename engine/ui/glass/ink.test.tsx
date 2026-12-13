@@ -13,7 +13,7 @@ afterEach(() => vi.restoreAllMocks());
 function counted() {
   const add = vi.spyOn(window, 'addEventListener');
   const remove = vi.spyOn(window, 'removeEventListener');
-  const types = (spy: typeof add) => spy.mock.calls.map((c) => c[0]).filter((t) => ['pointerdown', 'keydown', 'animationend'].includes(t)).sort();
+  const types = (spy: typeof add) => spy.mock.calls.map((c) => c[0]).filter((t) => ['pointerdown', 'keydown', 'animationend', 'animationcancel'].includes(t)).sort();
   return { added: () => types(add), removed: () => types(remove) };
 }
 
@@ -22,7 +22,7 @@ describe('ink, the page\'s one', () => {
     const c = counted();
     expect(c.added()).toEqual([]);
     const release = ink.hold();
-    expect(c.added()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.added()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
     const button = document.createElement('button');
     button.className = 'kb-glass-button';
     document.body.appendChild(button);
@@ -30,18 +30,18 @@ describe('ink, the page\'s one', () => {
     expect(button.getAttribute('data-kb-ink')).toBe('a');
     button.remove();
     release();
-    expect(c.removed()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.removed()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
   });
 
   test('a second hold on the page\'s ink is the same ink: nothing is added again', () => {
     const c = counted();
     const a = ink.hold();
     const b = ink.hold();
-    expect(c.added()).toHaveLength(3);
+    expect(c.added()).toHaveLength(4);
     a();
     expect(c.removed()).toEqual([]);
     b();
-    expect(c.removed()).toHaveLength(3);
+    expect(c.removed()).toHaveLength(4);
   });
 });
 
@@ -81,9 +81,9 @@ describe('useInk', () => {
   test('with no source it holds the page\'s ink', () => {
     const c = counted();
     const view = render(<Holder />);
-    expect(c.added()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.added()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
     view.unmount();
-    expect(c.removed()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.removed()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
   });
 });
 
@@ -91,10 +91,10 @@ describe('KayfaProvider', () => {
   test('holds the page\'s ink while mounted', () => {
     const c = counted();
     const view = render(<KayfaProvider value={{} as unknown as Kayfa}>x</KayfaProvider>);
-    expect(c.added()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.added()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
     expect(c.removed()).toEqual([]);
     view.unmount();
-    expect(c.removed()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(c.removed()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
   });
 });
 
@@ -116,6 +116,33 @@ describe('createInk on a window', () => {
     const rect = vi.spyOn(plain, 'getBoundingClientRect');
     w.fire('pointerdown', { target: plain, button: 0, clientX: 1, clientY: 1 });
     expect(rect).not.toHaveBeenCalled();
+  });
+
+  test('a press on nothing lit runs one closest', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const plain = document.createElement('div');
+    const closest = vi.spyOn(plain, 'closest');
+    w.fire('pointerdown', { target: plain, button: 0, clientX: 1, clientY: 1 });
+    w.fire('keydown', { target: plain, key: ' ', repeat: false });
+    expect(closest).toHaveBeenCalledTimes(2);
+  });
+
+  test('a card\'s own press still finds the plate, a host its host and a control its control', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const card = document.createElement('div');
+    card.className = 'kb-glass-lit-host';
+    card.innerHTML = '<span class="kb-glass-lit"><i></i></span><b></b>';
+    const host = document.createElement('div');
+    host.setAttribute('data-kb-lit-host', '');
+    host.innerHTML = '<a class="kb-glass-button"></a>';
+    const inHost = host.firstElementChild as Element;
+    w.fire('pointerdown', { target: card.querySelector('b'), button: 0, clientX: 1, clientY: 1 });
+    expect(card.querySelector('.kb-glass-lit')?.getAttribute('data-kb-ink')).toBe('a');
+    w.fire('pointerdown', { target: inHost, button: 0, clientX: 1, clientY: 1 });
+    expect(host.hasAttribute('data-kb-ink')).toBe(true);
+    expect(inHost.hasAttribute('data-kb-ink')).toBe(false);
   });
 
   test('the motion setting is asked only once a live control is found', () => {
