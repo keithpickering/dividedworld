@@ -1,0 +1,333 @@
+"""Tune It Out's control panel, rendered: a first draft (see README.md beside this file).
+
+    python -I tune-set.py -- <out-dir> [--samples 96] [--px 2] [--only plate-v,plate-h,knob,wood] [--font <ttf>]
+
+Builds everything from nothing under Blender's Python module (`pip install bpy==5.3.0 pillow`) and writes PNG layers to
+<out-dir>; pack.py turns them into the WebP files the mock loads. One Blender unit is one CSS pixel, the camera is
+orthographic and looks straight down at the panel, and the light comes from the upper left, as a page's shadows do.
+
+The layers, and why they are split so:
+  wood.png          the cabinet's veneer, which repeats down its length (its noise is sampled round a circle), so a panel of any height is covered
+  plate-{v,h}.png   the brushed plate with its ticks, lettering, screws and the lamp unlit, over its own shadow; v stands beside the screen, h lies under it on a phone
+  lamp-{v,h}.png    the lamp lit, with the light it throws on the plate: a patch that lies exactly over the plate's lamp
+  knob-NN.png       the knob at FRAMES turns across one flute, with its shadow: the light stays put and the flutes crawl, which a turned picture cannot do
+  pointer.png       the knob's painted line alone, which the page turns: paint is flat, so it takes a turn without its light turning
+"""
+import bpy, bmesh, math, os, sys
+
+argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
+def opt(name, default):
+    return argv[argv.index(name) + 1] if name in argv else default
+OUT = argv[0] if argv and not argv[0].startswith('--') else 'out'
+SAMPLES = int(opt('--samples', '96'))
+PX = float(opt('--px', '2'))
+ONLY = set(opt('--only', 'plate-v,plate-h,knob,wood').split(','))
+FONT = opt('--font', '')
+os.makedirs(OUT, exist_ok=True)
+
+FLUTES = 12                 # the grip's flutes: the knob looks the same every 360 / 12 = 30 degrees
+FRAMES = 15                 # pictures across one flute
+KNOB_BOX = 64               # the knob's frame, in units: the knob is 46 across, and its shadow falls down and right
+LAMP_BOX = 56
+LIGHT = (-0.45, 0.55, 1.0)  # toward the light: up and to the left of the page, and out of it
+
+# where things are on each plate, in units from the plate's middle, y up. pack.py and the mock read the same numbers from layout.json
+LAYOUT = {
+    'v': {'frame': (112, 224), 'plate': (104, 212), 'knobs': [(0, 60), (0, -50)], 'labels': [(0, 21.5), (0, -88.5)], 'lamp': (0, 7), 'lamp_label': (0, -5.5),
+          'screws': [(-45, 99), (45, 99), (-45, -99), (45, -99)]},
+    'h': {'frame': (320, 108), 'plate': (304, 98), 'knobs': [(-92, 7), (92, 7)], 'labels': [(-92, -32.5), (92, -32.5)], 'lamp': (0, 12), 'lamp_label': (0, -2),
+          'screws': [(-145, 42), (145, 42), (-145, -42), (145, -42)]},
+}
+NAMES = ['FINE TUNING', 'VERTICAL HOLD']
+
+# ---------------------------------------------------------------- scene, light, camera
+def reset():
+    bpy.ops.wm.read_factory_settings(use_empty=True)
+    sc = bpy.context.scene
+    sc.render.engine = 'CYCLES'
+    sc.cycles.device = 'CPU'
+    sc.cycles.samples = SAMPLES
+    sc.cycles.use_denoising = True
+    sc.render.film_transparent = True
+    sc.render.image_settings.file_format = 'PNG'
+    sc.render.image_settings.color_mode = 'RGBA'
+    sc.view_settings.view_transform = 'Standard'
+    sc.view_settings.look = 'None'
+    # the world is a dim room with two soft boxes in it, for the metal to mirror: a broad one where the light is, a thin one opposite
+    w = bpy.data.worlds.new('room'); sc.world = w; w.use_nodes = True
+    n, l = w.node_tree.nodes, w.node_tree.links
+    tc = n.new('ShaderNodeTexCoord')
+    def box(direction, lo, hi):
+        d = n.new('ShaderNodeVectorMath'); d.operation = 'DOT_PRODUCT'; d.inputs[1].default_value = norm(direction)
+        l.new(tc.outputs['Generated'], d.inputs[0])
+        m = n.new('ShaderNodeMapRange'); m.interpolation_type = 'SMOOTHSTEP'; m.inputs['From Min'].default_value = lo; m.inputs['From Max'].default_value = hi
+        l.new(d.outputs['Value'], m.inputs['Value'])
+        return m.outputs['Result']
+    a = n.new('ShaderNodeMath'); a.operation = 'MULTIPLY'; a.inputs[1].default_value = 1.5; l.new(box((-0.5, 0.75, 0.9), 0.55, 0.9), a.inputs[0])
+    b = n.new('ShaderNodeMath'); b.operation = 'MULTIPLY'; b.inputs[1].default_value = 0.7; l.new(box((0.9, -0.6, 0.5), 0.8, 0.95), b.inputs[0])
+    s = n.new('ShaderNodeMath'); s.operation = 'ADD'; l.new(a.outputs[0], s.inputs[0]); l.new(b.outputs[0], s.inputs[1])
+    s2 = n.new('ShaderNodeMath'); s2.operation = 'ADD'; s2.inputs[1].default_value = 0.09; l.new(s.outputs[0], s2.inputs[0])
+    bg = n['Background']; bg.inputs['Color'].default_value = (1.0, 0.96, 0.9, 1); l.new(s2.outputs[0], bg.inputs['Strength'])
+    sun = bpy.data.objects.new('sun', bpy.data.lights.new('sun', 'SUN'))
+    sun.data.energy = 1.5; sun.data.angle = math.radians(14)
+    from mathutils import Vector
+    sun.rotation_euler = (-Vector(LIGHT)).to_track_quat('-Z', 'Y').to_euler()
+    sc.collection.objects.link(sun)
+    return sc
+
+def norm(v):
+    k = math.sqrt(sum(c * c for c in v))
+    return tuple(c / k for c in v)
+
+def camera(sc, cx, cy, w, h):
+    cam = bpy.data.objects.get('cam')
+    if cam is None:
+        cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
+        cam.data.type = 'ORTHO'; cam.data.clip_end = 1000
+    cam.location = (cx, cy, 300); cam.rotation_euler = (0, 0, 0)
+    cam.data.ortho_scale = max(w, h)
+    sc.render.resolution_x, sc.render.resolution_y = round(w * PX), round(h * PX)
+    sc.render.resolution_percentage = 100
+
+def render(sc, name):
+    sc.render.filepath = os.path.join(OUT, name)
+    bpy.ops.render.render(write_still=True)
+    print('wrote', name, flush=True)
+
+# ---------------------------------------------------------------- materials
+def material(name, rgb, rough=0.4, metallic=0.0, coat=0.0, aniso=0.0, radial=False, emit=0.0):
+    m = bpy.data.materials.new(name); m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    b = n['Principled BSDF']
+    b.inputs['Base Color'].default_value = (*rgb, 1); b.inputs['Roughness'].default_value = rough; b.inputs['Metallic'].default_value = metallic
+    if coat: b.inputs['Coat Weight'].default_value = coat; b.inputs['Coat Roughness'].default_value = 0.06
+    if aniso:
+        b.inputs['Anisotropic'].default_value = aniso
+        if radial:
+            t = n.new('ShaderNodeTangent'); t.direction_type = 'RADIAL'; t.axis = 'Z'; l.new(t.outputs[0], b.inputs['Tangent'])
+    if emit: b.inputs['Emission Color'].default_value = (*rgb, 1); b.inputs['Emission Strength'].default_value = emit
+    return m
+
+def brushed(name, rgb):
+    """Brushed sheet: fine lines along x, as bump and as a little roughness."""
+    m = material(name, rgb, rough=0.34, metallic=1.0, aniso=0.6)
+    n, l = m.node_tree.nodes, m.node_tree.links
+    b = n['Principled BSDF']
+    tc = n.new('ShaderNodeTexCoord'); mp = n.new('ShaderNodeMapping'); mp.inputs['Scale'].default_value = (0.012, 1.7, 1.0)
+    l.new(tc.outputs['Object'], mp.inputs['Vector'])
+    no = n.new('ShaderNodeTexNoise'); no.inputs['Scale'].default_value = 1.0; no.inputs['Detail'].default_value = 3.0
+    l.new(mp.outputs['Vector'], no.inputs['Vector'])
+    bump = n.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.3; bump.inputs['Distance'].default_value = 0.4
+    l.new(no.outputs['Fac'], bump.inputs['Height']); l.new(bump.outputs['Normal'], b.inputs['Normal'])
+    r = n.new('ShaderNodeMapRange'); r.inputs['To Min'].default_value = 0.27; r.inputs['To Max'].default_value = 0.42
+    l.new(no.outputs['Fac'], r.inputs['Value']); l.new(r.outputs['Result'], b.inputs['Roughness'])
+    t = n.new('ShaderNodeTangent'); t.direction_type = 'RADIAL'; t.axis = 'Y'; l.new(t.outputs[0], b.inputs['Tangent'])
+    return m
+
+def veneer(period):
+    """Walnut, its grain along y, repeating every `period` units of y: the noise is sampled round a circle, so its two ends meet."""
+    m = bpy.data.materials.new('veneer'); m.use_nodes = True
+    n, l = m.node_tree.nodes, m.node_tree.links
+    b = n['Principled BSDF']; b.inputs['Roughness'].default_value = 0.5; b.inputs['Coat Weight'].default_value = 0.25; b.inputs['Coat Roughness'].default_value = 0.25
+    tc = n.new('ShaderNodeTexCoord'); sep = n.new('ShaderNodeSeparateXYZ'); l.new(tc.outputs['Object'], sep.inputs[0])
+    def math_(op, a, bv=None):
+        x = n.new('ShaderNodeMath'); x.operation = op
+        if isinstance(a, float): x.inputs[0].default_value = a
+        else: l.new(a, x.inputs[0])
+        if bv is not None:
+            if isinstance(bv, float): x.inputs[1].default_value = bv
+            else: l.new(bv, x.inputs[1])
+        return x.outputs[0]
+    ang = math_('MULTIPLY', sep.outputs['Y'], math.tau / period)
+    def circle(radius, xscale):
+        c = n.new('ShaderNodeCombineXYZ')
+        l.new(math_('MULTIPLY', sep.outputs['X'], xscale), c.inputs['X'])
+        l.new(math_('MULTIPLY', math_('COSINE', ang), radius), c.inputs['Y'])
+        l.new(math_('MULTIPLY', math_('SINE', ang), radius), c.inputs['Z'])
+        return c.outputs[0]
+    def noise(vec, scale, detail):
+        x = n.new('ShaderNodeTexNoise'); x.inputs['Scale'].default_value = scale; x.inputs['Detail'].default_value = detail
+        l.new(vec, x.inputs['Vector']); return x.outputs['Fac']
+    slow = noise(circle(0.55, 0.035), 1.0, 2.0)                    # the figure: where the bands wander
+    bands = math_('SINE', math_('ADD', math_('MULTIPLY', sep.outputs['X'], 0.42), math_('MULTIPLY', slow, 9.0)))
+    fiber = noise(circle(1.3, 1.9), 1.0, 4.0)                     # the fibers: fine, long streaks
+    pores = noise(circle(6.0, 3.1), 1.0, 1.0)
+    fac = math_('ADD', math_('MULTIPLY', math_('ADD', math_('MULTIPLY', bands, 0.5), 0.5), 0.4), math_('MULTIPLY', fiber, 0.6))
+    ramp = n.new('ShaderNodeValToRGB'); e = ramp.color_ramp.elements
+    e[0].position = 0.15; e[0].color = (0.035, 0.014, 0.006, 1); e[1].position = 0.95; e[1].color = (0.20, 0.085, 0.032, 1)
+    mid = ramp.color_ramp.elements.new(0.55); mid.color = (0.105, 0.043, 0.017, 1)
+    l.new(fac, ramp.inputs['Fac'])
+    dark = n.new('ShaderNodeMix'); dark.data_type = 'RGBA'; dark.blend_type = 'MULTIPLY'
+    pr = n.new('ShaderNodeMapRange'); pr.inputs['From Min'].default_value = 0.62; pr.inputs['From Max'].default_value = 0.75; l.new(pores, pr.inputs['Value'])
+    l.new(pr.outputs['Result'], dark.inputs[0]); l.new(ramp.outputs['Color'], dark.inputs[6]); dark.inputs[7].default_value = (0.45, 0.4, 0.38, 1)
+    l.new(dark.outputs[2], b.inputs['Base Color'])
+    bump = n.new('ShaderNodeBump'); bump.inputs['Strength'].default_value = 0.08; l.new(fiber, bump.inputs['Height']); l.new(bump.outputs['Normal'], b.inputs['Normal'])
+    return m
+
+# ---------------------------------------------------------------- shapes
+def obj_from(bm, name, mat, smooth=False, split=None):
+    me = bpy.data.meshes.new(name); bm.to_mesh(me); bm.free()
+    o = bpy.data.objects.new(name, me); bpy.context.scene.collection.objects.link(o)
+    me.materials.append(mat)
+    if smooth:
+        for p in me.polygons: p.use_smooth = True
+    if split is not None:
+        mod = o.modifiers.new('split', 'EDGE_SPLIT'); mod.split_angle = math.radians(split)
+    return o
+
+def loft(name, rings, mat, seg=216, split=35):
+    """A solid of revolution whose radius may vary round it: `rings` is a list of (z, radius(theta)), bottom to top; the top is closed."""
+    bm = bmesh.new(); loops = []
+    for z, rad in rings:
+        loops.append([bm.verts.new((rad(math.tau * i / seg) * math.sin(math.tau * i / seg), rad(math.tau * i / seg) * math.cos(math.tau * i / seg), z)) for i in range(seg)])
+    for a, b in zip(loops, loops[1:]):
+        for i in range(seg):
+            bm.faces.new((a[i], a[(i + 1) % seg], b[(i + 1) % seg], b[i]))
+    bm.faces.new(loops[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from(bm, name, mat, smooth=True, split=split)
+
+def rrect(w, h, r, seg=8):
+    pts = []
+    for cx, cy, a0 in ((w / 2 - r, h / 2 - r, 0), (-w / 2 + r, h / 2 - r, 90), (-w / 2 + r, -h / 2 + r, 180), (w / 2 - r, -h / 2 + r, 270)):
+        for i in range(seg + 1):
+            a = math.radians(a0 + 90 * i / seg); pts.append((cx + r * math.cos(a), cy + r * math.sin(a)))
+    return pts
+
+def slab(name, outline, z0, z1, mat, bevel=0.0):
+    bm = bmesh.new()
+    top = bm.faces.new([bm.verts.new((x, y, z1)) for x, y in outline])
+    ext = bmesh.ops.extrude_face_region(bm, geom=[top])
+    bmesh.ops.translate(bm, vec=(0, 0, z0 - z1), verts=[v for v in ext['geom'] if isinstance(v, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    o = obj_from(bm, name, mat)
+    if bevel:
+        mod = o.modifiers.new('bevel', 'BEVEL'); mod.width = bevel; mod.segments = 3; mod.limit_method = 'ANGLE'; mod.angle_limit = math.radians(40)
+    return o
+
+def bar(name, x, y, z, w, h, angle, mat, thick=0.04):
+    """A flat mark on a surface: w across, h along, turned by `angle` (degrees, clockwise from up), its middle at (x, y)."""
+    o = slab(name, [(-w / 2, -h / 2), (w / 2, -h / 2), (w / 2, h / 2), (-w / 2, h / 2)], 0, thick, mat)
+    o.location = (x, y, z); o.rotation_euler = (0, 0, -math.radians(angle)); return o
+
+def text(body, x, y, z, size, mat, font):
+    cu = bpy.data.curves.new('t', 'FONT'); cu.body = body; cu.size = size; cu.align_x = 'CENTER'; cu.align_y = 'CENTER'; cu.space_character = 1.12
+    if font: cu.font = font
+    o = bpy.data.objects.new('label', cu); bpy.context.scene.collection.objects.link(o)
+    o.location = (x, y, z); cu.materials.append(mat); return o
+
+def group(name, objs):
+    e = bpy.data.objects.new(name, None); bpy.context.scene.collection.objects.link(e)
+    for o in objs: o.parent = e
+    return e
+
+# ---------------------------------------------------------------- the knob
+def knob(M):
+    """A fluted Bakelite knob with a skirt and a spun brass cap; its pointer is paint, and separate. 46 across, 15 tall, standing on z = 0."""
+    R, D = 19.8, 2.6
+    flute = lambda depth, r: (lambda t: r - depth * (0.5 + 0.5 * math.cos(FLUTES * t)) ** 2.2)
+    rnd = lambda r: (lambda t: r)
+    body = loft('knob', [(0, rnd(22.6)), (0.7, rnd(23.0)), (1.6, rnd(22.8)), (3.6, rnd(20.6)), (3.9, flute(D * 0.6, R)), (4.6, flute(D, R)), (12.2, flute(D, R - 0.5)),
+                         (13.4, flute(D * 0.5, R - 1.4)), (14.0, rnd(16.6)), (14.1, rnd(14.6)), (13.5, rnd(14.4))], M['bakelite'])
+    cap = loft('cap', [(13.2, rnd(14.3)), (14.3, rnd(14.3)), (14.75, rnd(13.6)), (15.0, rnd(11.0)), (15.15, rnd(6.0)), (15.2, rnd(0.01))], M['brass'], split=60)
+    # the pointer: a painted groove across the cap toward 12 o'clock, and a tooth of the same paint on the skirt below it
+    p1 = bar('pointer', 0, 8.6, 15.1, 1.9, 9.6, 0, M['ink'], thick=0.1)
+    p2 = bar('pointer', 0, 21.6, 0, 2.1, 2.6, 0, M['cream'], thick=0.1)
+    p2.location = (0, 21.75, 2.72); p2.rotation_euler = (math.atan2(-2.0, 2.2), 0, 0)
+    return group('knob-body', [body, cap]), group('knob-pointer', [p1, p2])
+
+# ---------------------------------------------------------------- a plate
+def plate(kind, M, font):
+    L = LAYOUT[kind]; pw, ph = L['plate']; objs = []
+    objs.append(slab('plate', rrect(pw, ph, 5), -1.6, 0, M['plate'], bevel=0.45))
+    for (kx, ky) in L['knobs']:
+        for i in range(36):                                               # a ring of ticks, every third one long: the dial turns past a full circle, so the ring has no ends
+            a = i * 10; long = i % 3 == 0
+            r0, r1 = 26.6, (30.6 if long else 28.9)
+            rm = (r0 + r1) / 2
+            objs.append(bar('tick', kx + rm * math.sin(math.radians(a)), ky + rm * math.cos(math.radians(a)), 0, 0.95 if long else 0.7, r1 - r0, a, M['ink']))
+        objs.append(loft('well', [(0, lambda t: 24.2), (0.05, lambda t: 24.2)], M['ink'], seg=96))   # the shade under the knob's skirt
+        objs[-1].location = (kx, ky, 0)
+    for name, (lx, ly) in zip(NAMES, L['labels']):
+        objs.append(text(name, lx, ly, 0.04, 7.6, M['ink'], font))
+    objs.append(text('TUNED', *L['lamp_label'], 0.04, 6.4, M['ink'], font))
+    for i, (sx, sy) in enumerate(L['screws']):
+        objs.append(loft('screw', [(0, lambda t: 3.3), (0.7, lambda t: 3.3), (1.05, lambda t: 2.6), (1.15, lambda t: 0.01)], M['steel'], seg=48))
+        objs[-1].location = (sx, sy, 0)
+        for turn in (0, 90):
+            objs.append(bar('slot', sx, sy, 1.1, 0.75, 4.2, 23 + 37 * i + turn, M['ink'], thick=0.06))
+    # the lamp: a chromed bezel and a faceted jewel
+    lx, ly = L['lamp']
+    bez = loft('bezel', [(0, lambda t: 7.4), (1.2, lambda t: 7.4), (2.0, lambda t: 6.6), (2.0, lambda t: 5.3), (0.6, lambda t: 5.2)], M['chrome'], seg=64)
+    bez.location = (lx, ly, 0); objs.append(bez)
+    bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=5.25)
+    bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context='VERTS')
+    jewel = obj_from(bm, 'jewel', M['jewel']); jewel.scale = (1, 1, 0.75); jewel.location = (lx, ly, 0.8); objs.append(jewel)
+    return objs, jewel
+
+def catcher(size):
+    c = slab('catcher', [(-size, -size), (size, -size), (size, size), (-size, size)], -1.7, -1.6, bpy.data.materials.new('none'))
+    c.is_shadow_catcher = True; return c
+
+def lamp_on(jewel, M, on):
+    jewel.data.materials[0] = M['jewel-on' if on else 'jewel']
+    glow = bpy.data.objects.get('glow')
+    if on and glow is None:
+        glow = bpy.data.objects.new('glow', bpy.data.lights.new('glow', 'POINT'))
+        glow.data.color = (1.0, 0.12, 0.06); glow.data.energy = 2600; glow.data.shadow_soft_size = 3
+        bpy.context.scene.collection.objects.link(glow)
+    if glow: glow.location = (jewel.location.x, jewel.location.y, 7.5); glow.hide_render = not on
+
+def materials():
+    return {
+        'plate': brushed('plate', (0.80, 0.62, 0.36)),
+        'bakelite': material('bakelite', (0.055, 0.026, 0.014), rough=0.28, coat=0.5),
+        'brass': material('brass', (0.86, 0.62, 0.26), rough=0.26, metallic=1.0, aniso=0.85, radial=True),
+        'cream': material('cream', (0.86, 0.80, 0.62), rough=0.6),
+        'ink': material('ink', (0.012, 0.010, 0.008), rough=0.65),
+        'steel': material('steel', (0.62, 0.60, 0.56), rough=0.3, metallic=1.0),
+        'chrome': material('chrome', (0.85, 0.85, 0.85), rough=0.12, metallic=1.0),
+        'jewel': material('jewel', (0.22, 0.012, 0.012), rough=0.08, coat=1.0),
+        'jewel-on': material('jewel-on', (1.0, 0.05, 0.02), rough=0.1, coat=1.0, emit=2.2),
+    }
+
+# ---------------------------------------------------------------- the renders
+for kind in ('v', 'h'):
+    if f'plate-{kind}' not in ONLY: continue
+    sc = reset(); M = materials()
+    font = bpy.data.fonts.load(FONT) if FONT else None
+    L = LAYOUT[kind]
+    objs, jewel = plate(kind, M, font)
+    catcher(400)
+    camera(sc, 0, 0, *L['frame'])
+    render(sc, f'plate-{kind}.png')
+    lamp_on(jewel, M, True)
+    camera(sc, *L['lamp'], LAMP_BOX, LAMP_BOX)
+    render(sc, f'lamp-{kind}.png')
+
+if 'knob' in ONLY:
+    sc = reset(); M = materials()
+    # the knob stands on a plate as it does on the page, so the plate is in its reflections and takes its shadow; the plate itself is not in the picture
+    floor = slab('floor', rrect(300, 300, 5), -1.6, 0, M['plate']); floor.is_shadow_catcher = True
+    body, pointer = knob(M)
+    camera(sc, 0, 0, KNOB_BOX, KNOB_BOX)
+    for o in pointer.children: o.hide_render = True
+    for k in range(FRAMES):
+        body.rotation_euler = (0, 0, -math.radians(k * 360 / FLUTES / FRAMES))
+        render(sc, f'knob-{k:02d}.png')
+    body.rotation_euler = (0, 0, 0)
+    for o in pointer.children: o.hide_render = False
+    for o in body.children: o.is_holdout = True
+    floor.hide_render = True
+    render(sc, 'pointer.png')
+
+if 'wood' in ONLY:
+    sc = reset(); sc.render.film_transparent = False
+    W, P = 128, 256
+    slab('wood', [(-W, -P), (W, -P), (W, P), (-W, P)], -1, 0, veneer(P))
+    camera(sc, 0, 0, W, P)
+    render(sc, 'wood.png')
+
+import json
+with open(os.path.join(OUT, 'layout.json'), 'w') as f:
+    json.dump({'px': PX, 'flutes': FLUTES, 'frames': FRAMES, 'knobBox': KNOB_BOX, 'lampBox': LAMP_BOX, 'plates': LAYOUT}, f, indent=1)
