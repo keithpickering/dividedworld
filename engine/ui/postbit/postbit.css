@@ -491,11 +491,12 @@
     display: none;
   }
 
-  /* Gel and flat: the edge and the outline are the halo, and the stripe, the gloss and the picture go, leaving the color. */
+  /* Gel and flat: the edge and the outline are the halo, and the stripe, the gloss (its highlight and shadow too) and the picture go, leaving the color. */
   :root:not([data-kb-bars="pixel"]) .kb-group-bar[data-kb-ground][data-kb-smooth],
   :root:not([data-kb-bars="pixel"]) .kb-group-bar[data-kb-ground] {
     border-color: var(--kb-group-bar-halo);
     background: var(--kb-group-color);
+    box-shadow: none;
     text-shadow: -1px -1px 0 var(--kb-group-bar-halo), 0 -1px 0 var(--kb-group-bar-halo), 1px -1px 0 var(--kb-group-bar-halo), -1px 0 0 var(--kb-group-bar-halo), 1px 0 0 var(--kb-group-bar-halo), -1px 1px 0 var(--kb-group-bar-halo), 0 1px 0 var(--kb-group-bar-halo), 1px 1px 0 var(--kb-group-bar-halo);
   }
 }

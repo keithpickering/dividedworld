@@ -368,6 +368,8 @@ describe('the stylesheet: three styles, one mark', () => {
     expect(block).toMatch(/background:\s*var\(--kb-group-color\)/u);
     expect(block).toMatch(/text-shadow:(?:[^;]*var\(--kb-group-bar-halo\)){8}/u);
     expect(block).not.toContain('--kb-bar-smooth');
+    // The gel bar's highlight and shadow are part of its gloss, so they go with it.
+    expect(block).toMatch(/box-shadow:\s*none/u);
   });
 
   test('forced colors: gel and flat take the system colors, no outline, no gloss, no picture', () => {
@@ -382,8 +384,7 @@ describe('the stylesheet: three styles, one mark', () => {
   });
 
   test('the gel rules do not depend on the mark being absent', () => {
-    expect(css).not.toContain(':root:not([data-kb-bars]) ');
-    for (const sel of css.split('}').flatMap((b) => selOf(b).split(','))) if (sel.includes('border-radius') || sel.includes('data-kb-ground="plain"')) expect(sel).not.toMatch(/:not\(\[data-kb-bars\]\)/u);
+    expect(css).not.toMatch(/:not\(\[data-kb-bars\]\)/u);
     expect(css).toContain(`${GELONLY}.kb-group-bar[data-kb-ground="plain"]`);
   });
 
