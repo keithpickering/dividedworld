@@ -1,0 +1,25 @@
+[
+  {
+    "files": [
+      "bezel.webp",
+      "glass.webp",
+      "grille.webp",
+      "knob.webp",
+      "lamp-h.webp",
+      "lamp-v.webp",
+      "plate-h.webp",
+      "plate-v.webp",
+      "pointer.webp",
+      "wood-h.webp",
+      "wood-v.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-13-tune-it-out-renders/tune-set.py",
+    "work": "Tune It Out's set, pre-rendered: the knob's strip and pointer, the control plate and its lamp, the grille and its coin, the screen's bezel and glass, the veneer",
+    "note": "Rendered in Blender (bpy) by tune-set.py and packed with Pillow by pack.py. The lettering is set in Barlow Condensed (SIL OFL 1.1); the font itself is not shipped."
+  }
+]

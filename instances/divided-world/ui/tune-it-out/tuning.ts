@@ -74,6 +74,17 @@ export function turnedBy(before: number, after: number, turns: number): number {
 /** A dial's knob in degrees: its value over the turns the range is. */
 export const knobDegrees = (value: number, turns: number): number => value * turns * 360;
 
+/**
+ * Which picture of the knob's strip shows a knob turned `degrees` clockwise. The knob looks the same every 360 / flutes degrees, and the
+ * strip holds `frames` pictures across one such span, the first at 0 degrees and each 360 / flutes / frames further round. The nearest
+ * picture is taken, counted round into 0 to frames - 1 from either direction (adding frames before the last remainder
+ * also leaves no -0).
+ */
+export const knobFrame = (degrees: number, flutes: number, frames: number): number => {
+  const nearest = Math.round(degrees / (360 / flutes / frames));
+  return ((nearest % frames) + frames) % frames;
+};
+
 /** Where the false stations go for a reader whose post is at `station`: each away from it, anywhere else on the plane. */
 export const placeChannels = (n: number, station: Plane, random: () => number): Plane[] => Array.from({ length: n }, () => slip({ x: random(), y: random() }, station, random));
 
