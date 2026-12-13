@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
-import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
+import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open, type E2eWindow } from './glass-screens.ts';
 import { armCard } from './focus.ts';
 import { openWithBack } from './back-world.ts';
 
@@ -188,6 +188,32 @@ test("under forced colors Stick Around's view keeps its track's edge, its fill a
   expect(facts.fillWidth, 'the fill is drawn').toBeGreaterThan(0);
   expect(facts.fillBg, 'the fill is not the track\'s own color').not.toBe(facts.trackBg);
   expect(facts.postFrame.outline, 'the held post has a frame beyond its own 1px rule').toBe(true);
+});
+
+/* The reports' state bar, read in the browser: one failed mail is seeded and the page opened, and its bar is a system color apart from the row under forced colors. */
+test('under forced colors a report row keeps its state bar', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  /* Opening as an admin starts the demo over, so the mail is seeded after, from the queue, and the reports page is moved to in the app (a screen's document is read when it is first reached). */
+  await open(page, PAGES.find((p) => p.name === 'The admin queue')!);
+  await page.evaluate(() => {
+    const w = globalThis as E2eWindow;
+    w.__kbFake.seed.failedMail({ account: w.__kbDemo.me, template: 'nudge', kind: 'failed', error: 'the provider timed out' });
+    history.pushState(null, '', '/admin/reports');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.locator('.kb-reports-item').first()).toBeVisible({ timeout: 15_000 });
+  const facts = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { canvas, bars: [...document.querySelectorAll('.kb-reports-item')].map((row) => { const cs = getComputedStyle(row, '::before'); return { color: cs.backgroundColor, width: cs.width }; }) };
+  });
+  expect(facts.bars.length, 'a failed mail is a row').toBeGreaterThan(0);
+  for (const bar of facts.bars) { expect(bar.color).not.toBe(facts.canvas); expect(bar.width).toBe('3px'); }
 });
 
 /* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
