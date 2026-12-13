@@ -471,7 +471,9 @@ describe('Autocorrect: the anchors', () => {
       expect(m.save).toHaveBeenCalledTimes(1);
       const [, state] = m.save.mock.calls[0]! as unknown as [string, { stuck: Record<string, [number, number, number][]> }];
       expect(state.stuck['0']![0]![0]).toBeGreaterThan(0.01);
-      expect(state.stuck['0']![0]![0]).toBeLessThan(0.75);
+      /* Half the piece and the pick's corner (under 30px) were peeled, and a tenth of a second of unroll took some back. */
+      const w = wide(pieces()[0]!);
+      expect(state.stuck['0']![0]![0]).toBeLessThan((w / 2 + 30) / w);
     });
 
     test('a reader\'s Backspace does nothing, and the key is not prevented', async () => {
