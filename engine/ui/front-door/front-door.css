@@ -72,6 +72,7 @@
 
 .kb-front-door-prose > :first-child {
   margin-top: 0;
+  text-align: center;
   font-size: var(--kb-glass-type-headline-size);
   margin-bottom: 0;
 }
