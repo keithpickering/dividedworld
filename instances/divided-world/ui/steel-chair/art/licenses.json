@@ -1,0 +1,21 @@
+[
+  {
+    "files": [
+      "matcaps.webp",
+      "meshes.bin",
+      "meshes.json",
+      "wear-can.webp",
+      "wear-chair.webp",
+      "wear-extinguisher.webp",
+      "wear-ladder.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-13-steel-chair-renders/models.py",
+    "work": "Steel Chair's thrown objects as solids: meshes, material balls and wear pictures",
+    "note": "Modeled and lit in Blender (bpy) by models.py (the chair, the trash can, the fire extinguisher and the step ladder as triangle meshes with baked ambient occlusion, and one lit ball of each material) and painted with Pillow by wear.py (the wear pictures; the label's lettering is set in DejaVu Sans Bold, which is not shipped)."
+  }
+]
