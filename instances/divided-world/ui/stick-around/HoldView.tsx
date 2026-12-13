@@ -25,7 +25,9 @@ import type { CardPlay, EffectProps } from '../../../../engine/ui/cards/types.ts
 import { LensHost } from '../../../../engine/ui/cards/Lens.tsx';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { Act } from '../../../../engine/ui/data/api.ts';
+import { GlassButton } from '../../../../engine/ui/glass/Button.tsx';
 import { Overlay } from '../../../../engine/ui/glass/Overlay.tsx';
+import { Pane } from '../../../../engine/ui/glass/Pane.tsx';
 import { when } from '../../../../engine/ui/thread/lines.tsx';
 import { stickAround } from '../../cards/stick-around.ts';
 import type { HoldStageValue } from './Effect.tsx';
@@ -246,18 +248,18 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
             <div ref={words} className="kb-hold-post-body" />
           </article>
           <section className="kb-hold-release" aria-label="Release">
-            <label className="kb-hold-check kb-glass-cut-panel">
+            <Pane as="label" className="kb-hold-check">
               <input type="checkbox" checked={checked} onChange={(e) => { void certify(e); }} />
               <span>
                 <span className="kb-hold-check-head">Check to be released</span>
                 <span className="kb-hold-check-words">{sentence}</span>
               </span>
-            </label>
+            </Pane>
             {refused && <RefusalLine className="kb-hold-refused">{refused}</RefusalLine>}
           </section>
         </div>
         <div className="kb-hold-foot">
-          <div className="kb-hold-bar kb-glass-cut-panel">
+          <Pane className="kb-hold-bar">
             <div className="kb-hold-bar-head"><span>Break free</span><span aria-hidden="true">{percent}%</span></div>
             <div className="kb-hold-track" role="progressbar" aria-label="Break free" aria-valuemin={0} aria-valuemax={100} aria-valuenow={announced} aria-valuetext={`${announced}%`}>
               <div className="kb-hold-fill" style={{ width: `${clamped * 100}%` }} />
@@ -265,8 +267,8 @@ export function HoldView({ post, play, stage, release, onBreakFree, marks, words
             <p className="kb-hold-hint">
               Keep scrolling away to break free for this visit. Next visit, it holds you again until you check.
             </p>
-          </div>
-          <button type="button" className="kb-hold-button kb-glass-cut-button" onClick={press} aria-describedby={why}>Break free</button>
+          </Pane>
+          <GlassButton kind="primary" tone="ready" className="kb-hold-button" onClick={press} aria-describedby={why}>Break free</GlassButton>
           <p id={why} className="kb-visually-hidden">Press it again and again to fill the bar, as fast scrolling does. The bar drains whenever you stop.</p>
         </div>
         <p className="kb-hold-ways" role="status">{said ?? ''}</p>

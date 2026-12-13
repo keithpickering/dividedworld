@@ -39,7 +39,7 @@
 }
 
 .kb-jobs-table tbody {
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-jobs-table td,
@@ -65,7 +65,7 @@
 
 .kb-jobs-why td {
   padding: 0 0 var(--kb-glass-space-s);
-  border-left: 3px solid var(--kb-glass-hurt);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-hurt);
   padding-left: var(--kb-glass-space-s);
   color: var(--kb-glass-text-2);
 }

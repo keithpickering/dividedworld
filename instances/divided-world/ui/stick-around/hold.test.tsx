@@ -444,6 +444,33 @@ describe('for a keyboard and a screen reader', () => {
     expect(within(dialog).getByRole('progressbar', { name: 'Break free' })).toHaveAttribute('aria-valuenow', '0');
   });
 
+  test('the release check is a Pane label', async () => {
+    await openView();
+    const dialog = view()!;
+    const check = within(dialog).getByRole('checkbox', { name: /Check to be released/u }).closest('label')!;
+    expect(check).toHaveClass('kb-hold-check', 'kb-glass-pane');
+    expect(check).toHaveAttribute('data-kb-pane', 'pane');
+    expect(check).not.toHaveClass('kb-glass-cut-panel');
+  });
+
+  test('the Break free bar is a Pane', async () => {
+    await openView();
+    const foot = within(view()!).getByRole('progressbar', { name: 'Break free' }).closest('.kb-glass-pane')!;
+    expect(foot).toHaveClass('kb-hold-bar');
+    expect(foot).toHaveAttribute('data-kb-pane', 'pane');
+    expect(foot).not.toHaveClass('kb-glass-cut-panel');
+  });
+
+  test('Break free is a gold primary GlassButton that keeps its name and its description', async () => {
+    await openView();
+    const button = within(view()!).getByRole('button', { name: 'Break free' });
+    expect(button).toHaveClass('kb-glass-button', 'kb-hold-button');
+    expect(button).not.toHaveClass('kb-glass-cut-button');
+    expect(button).toHaveAttribute('data-kb-kind', 'primary');
+    expect(button).toHaveAttribute('data-kb-tone', 'ready');
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')).toHaveTextContent(/Press it again and again/u);
+  });
+
   test('certifying calls the server, releases the reader, and a refusal leaves the view up with its words', async () => {
     const w = world();
     await openView(w);

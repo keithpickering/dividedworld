@@ -25,6 +25,25 @@ describe('the admin pages strip', () => {
     expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Moves', 'Reports', 'The machine', 'Trophies', 'Jobs', 'Trades']);
   });
 
+  test('is a row of tabs (Tabs as a nav), the current page a marked tab and never a button', async () => {
+    open(world());
+    const nav = await screen.findByRole('navigation', { name: 'Admin pages' });
+    const links = within(nav).getAllByRole('link');
+    expect(links.every((a) => a.classList.contains('kb-glass-tab'))).toBe(true);
+    expect(nav.querySelector('.kb-glass-button')).toBeNull();
+    const current = links.filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(current.map((a) => a.textContent)).toEqual(['Moves']);
+    expect(current[0]!.querySelector('.kb-glass-tab-bar')).not.toBeNull();
+    expect(links.map((a) => a.getAttribute('href'))).toEqual(['/admin/queue', '/admin/reports', '/admin/machine', '/admin/trophies', '/admin/jobs', '/admin/trades']);
+  });
+
+  test.each([['moves', 'Moves'], ['reports', 'Reports'], ['machine', 'The machine'], ['trophies', 'Trophies'], ['jobs', 'Jobs'], ['trades', 'Trades']] as const)('on %s, only %s is the current page', async (page, label) => {
+    renderIn(world(), <AdminPages current={page} />, { path: '/admin/queue' });
+    const nav = await screen.findByRole('navigation', { name: 'Admin pages' });
+    const current = within(nav).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(current.map((a) => a.textContent)).toEqual([label]);
+  });
+
   test('shows no line while every job is running', async () => {
     open(world());
     await screen.findByRole('navigation', { name: 'Admin pages' });

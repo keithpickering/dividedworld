@@ -1,12 +1,12 @@
 /**
  * The admin's pages, reached from each other (the booster packs design, the amendment of 2026-11-07, "the admin pages share sub-navigation"): a strip of
- * small buttons under a page's lead, Moves (the queue), Reports, The machine, Trophies, Jobs and Trades, the current one filled and marked `aria-current="page"`. While any scheduled job is stopped, a plain line over the buttons says which and since when, linking to Jobs
+ * tabs under a page's lead (`Tabs as="nav"`), Moves (the queue), Reports, The machine, Trophies, Jobs and Trades, the current one marked `aria-current="page"`. While any scheduled job is stopped, a plain line over the tabs says which and since when, linking to Jobs
  * (the job health design, section 3). The Admin tab of the menu
- * still opens the queue; a later admin page adds a button here. Plain, out-of-character text like the pages around it; the strip stands in a calm of its own, as the lead above it does, so its words are legible on the smoke at a phone.
+ * still opens the queue; a later admin page adds a tab here. Plain, out-of-character text like the pages around it; the strip stands in a calm of its own, as the lead above it does, so its words are legible on the smoke at a phone.
  */
 import { GLASS_NAV } from '../glass/nav.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
-import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
 import { JOBS, stoppedJobs } from '../../rules/jobs.ts';
 import { useKayfa } from '../context.tsx';
 import { useJobHealth } from '../jobs/useJobHealth.ts';
@@ -37,22 +37,24 @@ export function AdminPages({ current }: { readonly current: AdminPage }) {
   return (
     <>
       <StoppedLine />
-      <Buttons current={current} />
+      <Strip current={current} />
     </>
   );
 }
 
-function Buttons({ current }: { readonly current: AdminPage }) {
+function Strip({ current }: { readonly current: AdminPage }) {
+  /* The strip's tabs, in the order the pages are listed, each a link to its page. */
+  const pages = [
+    { id: 'moves', label: 'Moves', to: GLASS_NAV.admin },
+    { id: 'reports', label: 'Reports', to: GLASS_NAV.adminReports },
+    { id: 'machine', label: 'The machine', to: GLASS_NAV.adminMachine },
+    { id: 'trophies', label: 'Trophies', to: GLASS_NAV.adminTrophies },
+    { id: 'jobs', label: 'Jobs', to: GLASS_NAV.adminJobs },
+    { id: 'trades', label: 'Trades', to: GLASS_NAV.adminTrades },
+  ];
   return (
-    <CalmRegion as="nav" aria-label="Admin pages" className="kb-admin-pages">
-      <ButtonRow>
-        <GlassButton size="s" to={GLASS_NAV.admin} kind={current === 'moves' ? 'primary' : 'secondary'} aria-current={current === 'moves' ? 'page' : undefined}>Moves</GlassButton>
-        <GlassButton size="s" to={GLASS_NAV.adminReports} kind={current === 'reports' ? 'primary' : 'secondary'} aria-current={current === 'reports' ? 'page' : undefined}>Reports</GlassButton>
-        <GlassButton size="s" to={GLASS_NAV.adminMachine} kind={current === 'machine' ? 'primary' : 'secondary'} aria-current={current === 'machine' ? 'page' : undefined}>The machine</GlassButton>
-        <GlassButton size="s" to={GLASS_NAV.adminTrophies} kind={current === 'trophies' ? 'primary' : 'secondary'} aria-current={current === 'trophies' ? 'page' : undefined}>Trophies</GlassButton>
-        <GlassButton size="s" to={GLASS_NAV.adminJobs} kind={current === 'jobs' ? 'primary' : 'secondary'} aria-current={current === 'jobs' ? 'page' : undefined}>Jobs</GlassButton>
-        <GlassButton size="s" to={GLASS_NAV.adminTrades} kind={current === 'trades' ? 'primary' : 'secondary'} aria-current={current === 'trades' ? 'page' : undefined}>Trades</GlassButton>
-      </ButtonRow>
+    <CalmRegion className="kb-admin-pages">
+      <Tabs as="nav" label="Admin pages" current={current} items={pages} />
     </CalmRegion>
   );
 }

@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { LoadedReports } from '../loaded.tsx';
@@ -28,6 +29,16 @@ type World = { readonly admin: string; readonly author: string; readonly player:
 
 const region = (name: RegExp | string) => screen.findByRole('region', { name });
 
+describe('the reports screen on forced colors', () => {
+  test('the state bar of a report and of the mail notice is given a system color, as the queue\'s is', () => {
+    const css = readFileSync('engine/ui/admin/reports.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const block = /@media \(forced-colors: active\)\s*\{([\s\S]*?\})\s*\}/u.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/\.kb-reports-item::before/u);
+    expect(block).toMatch(/\.kb-reports-notice::before/u);
+    expect(block).toMatch(/background:\s*CanvasText/u);
+  });
+});
+
 describe('the reports screen', () => {
   test('lists an open report with the version\'s words, the section\'s title, the note, the author\'s account and its past decisions', async () => {
     open({
@@ -45,6 +56,35 @@ describe('the reports screen', () => {
     const past = within(open_).getByRole('list', { name: 'Past decisions' });
     expect(past).toHaveTextContent('nudge');
     expect(past).toHaveTextContent('Easy now.');
+  });
+
+  test('each report is a solid Pane with no cut, and the mail notice is a Pane of the air that keeps its name', async () => {
+    open({ build: (fake, w) => { fake.seed.conductReport({ version: w.post, section: 'hate' }); fake.seed.mailWaiting(2); } });
+    const open_ = await region(/^Open reports/u);
+    const item = open_.querySelector('.kb-reports-item')!;
+    expect(item.tagName).toBe('ARTICLE');
+    expect(item).toHaveClass('kb-glass-pane');
+    expect(item).toHaveAttribute('data-kb-cut', 'none');
+    expect(item).toHaveAttribute('data-kb-solid');
+    const notice = screen.getByRole('status', { name: 'Mail waiting' });
+    expect(notice).toHaveClass('kb-glass-pane');
+    expect(notice).toHaveAttribute('data-kb-pane', 'pane');
+    expect(notice).toHaveAttribute('data-kb-cut', 'none');
+    expect(notice).not.toHaveAttribute('data-kb-solid');
+    expect(notice.tagName).toBe('SECTION');
+    expect(document.querySelector('.kb-glass-cut-panel, .kb-glass-cut-dialog')).toBeNull();
+  });
+
+  test('each report and each edit is named by its own heading', async () => {
+    open({ build: (fake, w) => { fake.seed.conductReport({ version: w.post, section: 'hate' }); fake.seed.conductReview({ post: w.post, words: 'Better words.' }); } });
+    await region(/^Open reports/u);
+    const items = [...document.querySelectorAll<HTMLElement>('.kb-reports-item')];
+    expect(items.length).toBeGreaterThanOrEqual(2);
+    for (const item of items) {
+      const head = document.getElementById(item.getAttribute('aria-labelledby') ?? '');
+      expect(head?.tagName).toBe('H3');
+      expect(item.contains(head)).toBe(true);
+    }
   });
 
   test('a report on a staff post says there is no account behind it', async () => {

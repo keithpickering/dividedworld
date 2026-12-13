@@ -33,6 +33,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { Link } from '../router.tsx';
 import { AdminPages } from './AdminPages.tsx';
@@ -337,7 +338,7 @@ function BossMove({ slot }: { readonly slot: AdminSlot }) {
     : 'Repriced by the Boss';
   return (
     <>
-      <span className="kb-machine-tag kb-glass-skew-tag" data-kb-move-kind={m.kind}><span className="kb-glass-upright">{words}{to}</span></span>
+      <Tag tone="outline" className="kb-machine-tag">{words}{to}</Tag>
       <Link to={GLASS_NAV.admin} className="kb-machine-reverse" aria-label={`Reverse in the queue: ${words}`}>Reverse</Link>
     </>
   );

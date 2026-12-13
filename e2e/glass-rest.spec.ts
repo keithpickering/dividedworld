@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
-import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
+import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open, type E2eWindow } from './glass-screens.ts';
 import { armCard } from './focus.ts';
 import { openWithBack } from './back-world.ts';
 
@@ -18,11 +18,8 @@ import { openWithBack } from './back-world.ts';
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
-/** The screens that still fail at rest, by name (e2e/glass-screens.ts). */
-const REST_PENDING: ReadonlySet<string> = new Set<string>([
-  /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
-  "Stick Around's view, taking the reader over on the Hold board's moment",
-]);
+/** The screens that still fail at rest, by name (e2e/glass-screens.ts): none, every glass screen is converted. */
+const REST_PENDING: ReadonlySet<string> = new Set<string>();
 
 const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width: 390, height: 844 }]] as const;
 
@@ -112,6 +109,149 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
     expect(verdict, verdict ?? '').toBeNull();
   });
 }
+
+/*
+ * The admin's screens are not a second look (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): at both sizes each stands on the glass's parts. No box wears the
+ * retired cut classes, the strip of the admin's pages is a nav of tabs and never of buttons, the queue's moves and the reports' items are panes, Write an update is a pane
+ * cut as a dialog and the machine's Boss move is a Tag.
+ */
+const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the admin's screens stand on the glass's parts`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    for (const name of ADMIN_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate(() => {
+        const strip = document.querySelector('nav[aria-label="Admin pages"]');
+        const rows = [...document.querySelectorAll('.kb-queue-move, .kb-reports-item')];
+        const form = document.querySelector('form.kb-write-update-piece');
+        return {
+          retired: [...document.querySelectorAll('.kb-glass-cut-panel, .kb-glass-cut-dialog')].map((e) => e.className.toString()),
+          strip: strip === null ? null : { tabs: strip.querySelectorAll('a.kb-glass-tab').length, buttons: strip.querySelectorAll('.kb-glass-button').length, current: strip.querySelectorAll('a.kb-glass-tab[aria-current="page"]').length },
+          rows: rows.length,
+          rowsNotPanes: rows.filter((r) => !r.matches('.kb-glass-pane[data-kb-pane][data-kb-solid]')).length,
+          form: form === null ? null : form.matches('.kb-glass-pane[data-kb-pane="pane"][data-kb-cut="dialog"]'),
+          tags: [...document.querySelectorAll('.kb-machine-tag')].filter((t) => !t.matches('.kb-glass-tag[data-kb-tone]')).length,
+        };
+      });
+      if (facts.retired.length > 0) wrong.push(`${name}: retired cut classes on ${facts.retired.join(', ')}`);
+      if (name !== 'Updates, with Write an update open') {
+        if (facts.strip === null) wrong.push(`${name}: no strip of admin pages`);
+        else if (facts.strip.tabs !== 6 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not six tabs with one current and no button`);
+      }
+      if (facts.rowsNotPanes > 0) wrong.push(`${name}: ${facts.rowsNotPanes} of ${facts.rows} rows are not solid panes`);
+      if (name === 'The admin queue' && facts.rows === 0) wrong.push(`${name}: no move rows were read`);
+      if (name === 'Updates, with Write an update open' && facts.form !== true) wrong.push(`${name}: the form is not a pane cut as a dialog`);
+      if (facts.tags > 0) wrong.push(`${name}: a Boss move is not a Tag`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* Under forced colors an author's background color is replaced by Canvas, so a state bar drawn as a background would vanish into the row: the queue's bar stays a system color that is not the row's. */
+test('under forced colors the queue moves keep their state bar, a system color apart from the row', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, PAGES.find((p) => p.name === 'The admin queue')!);
+  const facts = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { canvas, bars: [...document.querySelectorAll('.kb-queue-move')].map((row) => getComputedStyle(row, '::before').backgroundColor) };
+  });
+  expect(facts.bars.length, 'there are moves to read').toBeGreaterThan(0);
+  for (const bar of facts.bars) expect(bar, `a bar of ${facts.canvas}, the row's own color, is no mark`).not.toBe(facts.canvas);
+});
+
+/* Stick Around's view under forced colors: its bar, which fills toward being free, and the held post's frame are drawn in box-shadows and backgrounds, which forced colors takes away. The track keeps an edge, the fill is not the track's own color, and the post keeps a frame. */
+test("under forced colors Stick Around's view keeps its track's edge, its fill apart from the track, and the post's frame", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, FIXTURE_OVERLAYS.find((s) => s.name.startsWith("Stick Around's view"))!);
+  /* A press fills the bar, so the fill is read while it has a width. */
+  await page.getByRole('button', { name: 'Break free' }).click();
+  await expect.poll(() => page.locator('.kb-hold-fill').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(0);
+  const facts = await page.evaluate(() => {
+    const edge = (el: Element) => { const cs = getComputedStyle(el); return { border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none', outline: parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none' }; };
+    const track = document.querySelector('.kb-hold-track')!;
+    const fill = document.querySelector('.kb-hold-fill')!;
+    const post = document.querySelector('.kb-hold-post')!;
+    return { trackEdge: edge(track), trackBg: getComputedStyle(track).backgroundColor, fillBg: getComputedStyle(fill).backgroundColor, postFrame: edge(post), fillWidth: fill.getBoundingClientRect().width };
+  });
+  expect(facts.trackEdge.border || facts.trackEdge.outline, 'the track has an edge').toBe(true);
+  expect(facts.fillWidth, 'the fill is drawn').toBeGreaterThan(0);
+  expect(facts.fillBg, 'the fill is not the track\'s own color').not.toBe(facts.trackBg);
+  expect(facts.postFrame.outline, 'the held post has a frame beyond its own 1px rule').toBe(true);
+});
+
+/*
+ * The held post in the thread (the Hold board's stories that keep it there, plain and with Whoops!'s ink under it) wears a frame and a breathing ring: box-shadows in the ordinary modes, and under forced colors, which drops a shadow, a real outline and
+ * border. A focused post keeps the base focus ring (2px at 2px) and not the frame's outline, so focus stays visible on it.
+ */
+for (const [story, forced] of [['held-in-thread', false], ['held-in-thread', true], ['whoops-under-hold', false], ['whoops-under-hold', true]] as const) {
+  test(`in the thread (${story}) a held post is framed and ringed${forced ? ', under forced colors' : ''}, and focus shows on it`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (forced) await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(`/?fixture=boards&story=boards-08-hold--${story}`);
+    await expect(page.locator('.kb-hold').first()).toBeVisible({ timeout: 15_000 });
+    const read = () => page.evaluate(() => {
+      const art = document.querySelector('.kb-hold')!.closest('article')!;
+      const cs = getComputedStyle(art);
+      const after = getComputedStyle(art, '::after');
+      return { shadow: cs.boxShadow, outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineOffset}`, ringShadow: after.boxShadow, ringBorder: after.borderTopWidth, ringContent: after.content, frameMatch: art.matches(':has(> .kb-act-grid > .kb-act-main .kb-hold)') };
+    });
+    const facts = await read();
+    expect(facts.frameMatch, 'the rules find the held post\'s own article').toBe(true);
+    if (forced) {
+      expect(facts.outline, 'the frame is an outline').toMatch(/^2px solid 4px$/u);
+      expect(facts.ringBorder, 'the ring is a border').toBe('2px');
+    } else {
+      expect(facts.shadow, 'the frame is the ground ring and the cyan ring').not.toBe('none');
+      expect(facts.ringShadow, 'the breathing ring').not.toBe('none');
+    }
+    /* The keys are on the post: its ring is the base focus ring, not the frame. */
+    /* Pages run side by side in one browser and only one is focused: this one is made to think it is, so the keys' focus ring is judged the same each time. */
+    await (await page.context().newCDPSession(page)).send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await page.keyboard.press('Shift');
+    await page.evaluate(() => (document.querySelector('.kb-hold')!.closest('article') as HTMLElement).focus({ focusVisible: true } as FocusOptions));
+    const focused = await page.evaluate(() => { const a = document.querySelector('.kb-hold')!.closest('article')!; const cs = getComputedStyle(a); return { visible: a.matches(':focus-visible'), active: document.activeElement?.tagName + '.' + document.activeElement?.className, hasFocus: document.hasFocus(), outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineOffset}` }; });
+    expect(focused.visible, JSON.stringify(focused)).toBe(true);
+    expect(focused.outline, 'the focus ring shows on a focused held post').toBe('2px solid 2px');
+  });
+}
+
+/* The reports' state bar, read in the browser: one failed mail is seeded and the page opened, and its bar is a system color apart from the row under forced colors. */
+test('under forced colors a report row keeps its state bar', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  /* Opening as an admin starts the demo over, so the mail is seeded after, from the queue, and the reports page is moved to in the app (a screen's document is read when it is first reached). */
+  await open(page, PAGES.find((p) => p.name === 'The admin queue')!);
+  await page.evaluate(() => {
+    const w = globalThis as E2eWindow;
+    w.__kbFake.seed.failedMail({ account: w.__kbDemo.me, template: 'nudge', kind: 'failed', error: 'the provider timed out' });
+    history.pushState(null, '', '/admin/reports');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.locator('.kb-reports-item').first()).toBeVisible({ timeout: 15_000 });
+  const facts = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { canvas, bars: [...document.querySelectorAll('.kb-reports-item')].map((row) => { const cs = getComputedStyle(row, '::before'); return { color: cs.backgroundColor, width: cs.width }; }) };
+  });
+  expect(facts.bars.length, 'a failed mail is a row').toBeGreaterThan(0);
+  for (const bar of facts.bars) { expect(bar.color).not.toBe(facts.canvas); expect(bar.width).toBe('3px'); }
+});
 
 /* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
 test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {

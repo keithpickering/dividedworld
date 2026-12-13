@@ -49,7 +49,7 @@
 }
 
 .kb-machine-table tbody tr {
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-machine-table td,
@@ -97,7 +97,7 @@
   display: inline-block;
   margin-top: var(--kb-glass-space-3xs);
   padding: 0 var(--kb-glass-space-xs);
-  border: 1px solid var(--kb-glass-text-2);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
   border-radius: 4px;
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-regular);
@@ -108,17 +108,12 @@
   box-sizing: border-box;
   min-height: 52px;
   padding: 0 var(--kb-glass-space-m);
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-hi);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-strong);
-}
-
-.kb-machine-field:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 2px;
 }
 
 .kb-machine-price {
@@ -135,19 +130,9 @@
   font-size: var(--kb-glass-type-label-size);
 }
 
-/* The Boss's move on a slot: a skewed tag with its words upright, and the link to reverse it in the queue. */
-.kb-machine-tag {
-  /* An inline flex box, so its upright is a flex item and stands (glass/base.css). */
-  display: inline-flex;
-  align-items: center;
-  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
-  border: 1px solid var(--kb-glass-salty-text);
-  font-size: var(--kb-glass-type-label-size);
-  font-style: italic;
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-transform: uppercase;
-  white-space: nowrap;
+/* The Boss's move on a slot: a Tag (Machine.tsx) in the outline tone, drawn in Salty's ink and ring, and the link to reverse it in the queue. */
+.kb-glass-tag.kb-machine-tag[data-kb-tone='outline'] {
+  border-color: var(--kb-glass-salty-text);
   color: var(--kb-glass-salty-text);
 }
 
@@ -162,16 +147,11 @@
   text-underline-offset: 4px;
 }
 
-.kb-machine-reverse:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
-}
-
 .kb-machine-form > .kb-button-row {
   align-items: center;
   margin-top: var(--kb-glass-space-l);
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-machine-status:not(:empty),
@@ -184,7 +164,7 @@
 
 .kb-machine-problem {
   padding-left: var(--kb-glass-space-m);
-  border-left: 3px solid var(--kb-glass-loss);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-loss);
 }
 
 /* A phone's head row is no table row (its cells never lay the table out), as the Log's: each cell is a clipped block, still read by a screen reader. */
@@ -257,7 +237,7 @@
   align-items: center;
   gap: var(--kb-glass-space-xs);
   padding: var(--kb-glass-space-xs) 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-machine-pin-title {
