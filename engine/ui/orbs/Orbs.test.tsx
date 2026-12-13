@@ -61,6 +61,18 @@ describe('the orbs', () => {
     expect(screen.getByText('+0.85 est. past the cap')).toBeInTheDocument();
     expect(screen.getByText("Spend some before the settlement, or it won't fit.")).toBeInTheDocument();
   });
+  test('the note\'s figure is out of the reading order, so the name and the way out are each said once (aria-hidden on .kb-orbs-over)', () => {
+    render(<OrbsNote settled={600} pending={85} cap={600} />);
+    expect(document.querySelector('.kb-orbs-over')).toHaveAttribute('aria-hidden', 'true');
+    expect(document.querySelector('.kb-orbs-way')).not.toHaveAttribute('aria-hidden');
+  });
+  test.each([[600, 85], [500, 140], [600, 1]])('the row\'s note and the note component are one markup, so the two copies cannot drift (%i settled, %i pending)', (settled, pending) => {
+    const { container, unmount } = render(<Orbs settled={settled} pending={pending} cap={600} />);
+    const inRow = container.querySelector('.kb-orbs-note')!.outerHTML;
+    unmount();
+    const { container: alone } = render(<OrbsNote settled={settled} pending={pending} cap={600} />);
+    expect(alone.querySelector('.kb-orbs-note')!.outerHTML).toBe(inRow);
+  });
   test('the note component draws nothing within the cap', () => {
     const { container } = render(<OrbsNote settled={500} pending={50} cap={600} />);
     expect(container.textContent).toBe('');
