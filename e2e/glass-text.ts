@@ -21,7 +21,7 @@
  *   smoke, under that token's large ceiling. Everything else stands where the worst pixel its
  *   surface can put under it is under its token's body ceiling (or waiting, for a token that has
  *   no body tag): inside its calm's interior (the backing inset by its feather, where the backing
- *   is at its full opacity), on a panel at least as solid as the calm there, or on a recipe whose
+ *   is at its full opacity), in a pane (blurred or solid), on an opaque well, or on a recipe whose
  *   full worst (the ceilings file's `worst`, and on the phone its `narrowWorst` too) is under that
  *   ceiling. That last is the owner's answer on #53 (the web plan's Task 12 and the glass plan's
  *   section 6, amended 2026-10-30): the Turn board draws its words on the turn recipe's smoke with
@@ -39,17 +39,18 @@
  *   stands on solid ground: with the text made transparent, taking the smoke away changes no pixel
  *   under it by more than a level, and its brightest pixel is under its color's 7:1 ceiling.
  *
- * "A panel at least as solid as the calm" is how this reads the plan's "an opaque panel": the guard
- * holds body text to 4.5:1 on the calmed worst, the smoke thinned by the calm's opacity, so a panel
- * of the ground's family at that opacity or more leaves the text a pixel no brighter. A panel only
- * counts between the text and the element whose smoke it stands on (the gatherer's job), since a
- * panel under the smoke is not under the text.
+ * "An opaque well" is a backing at full opacity between the text and the element whose smoke it stands
+ * on (the gatherer's job; an input's face, `--kb-glass-field`, is one): a pixel under it is the well's
+ * own, whatever the smoke is. A translucent box is no backing, however solid: the glass screens plan's
+ * Task 11 removed "a panel at least as solid as the calm" with the cut classes that drew one, so a line
+ * on a translucent box stands in a calm, in a pane (the guard holds each pane's worst pixel), or bare
+ * on a recipe dim enough, and nowhere else.
  */
 
 export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export type Rgba = readonly [number, number, number, number];
 
-/** A layer under the text that is not the smoke: a panel's background, at the opacity it is drawn. */
+/** A layer under the text that is not the smoke: a well's background, at the opacity it is drawn (the gatherer reports only those at full opacity). */
 export interface Backing { readonly box: Box; readonly opacity: number }
 
 /** A calm: its backing as drawn, its feather, `box` (the backing inset by the feather: its interior), and `element`, the calmed element's own border box. */
@@ -77,10 +78,8 @@ export interface TextFact {
   readonly ink: number;
   /** Its nearest calm, or none. */
   readonly calm: Calm | null;
-  /** The calm's opacity where the line is (the surface's recipe's or the theme's). */
-  readonly calmOpacity: number;
-  /** The panels between the line and its smoke's element, each with its box. */
-  readonly panels: readonly Backing[];
+  /** The opaque wells between the line and its smoke's element (an input's face, a fill an ink stands on), each with its box: a background drawn at full opacity, and no translucent one. */
+  readonly wells: readonly Backing[];
   /** The innermost pane (`[data-kb-pane]`, engine/ui/glass/Pane.tsx) the line's element stands in: its kind and its box; none where it stands in no pane. */
   readonly pane?: PaneFact | null;
   /** The brightest pixel's luminance under the box, with all text transparent. */
@@ -327,7 +326,7 @@ export function judge(fact: TextFact, ctx: JudgeContext): string[] {
     if (fact.smoke > 1) out.push(`${at}: under high contrast the smoke shows through under it (it changes a channel by ${fact.smoke} levels), not solid ground`);
     /* An ink stands on its fill, which the guard holds at 7:1 under the high key; it has no ceiling over a ground. */
     if (roles.some((r) => r.kind === 'ink')) {
-      if (!fact.panels.some((p) => p.opacity >= 1 && within(fact.box, p.box))) out.push(`${at}: is ink, and stands on no opaque fill`);
+      if (!fact.wells.some((p) => p.opacity >= 1 && within(fact.box, p.box))) out.push(`${at}: is ink, and stands on no opaque fill`);
       return out;
     }
     /* Solid is not enough: the ground must be dark enough for the line's color at 7:1, the high key's ratio. */
@@ -359,12 +358,12 @@ interface PaneRead extends PaneGround { readonly ceiling: number; readonly as: s
 
 /**
  * Whether the line stands where the worst pixel its surface can put under it is under its
- * ceiling: in its calm's interior, on a panel as solid as the calm, in a pane whose worst pixel is under the
+ * ceiling: in its calm's interior, on an opaque well, in a pane whose worst pixel is under the
  * ceiling, or, where `dim` is given, on a recipe whose full worst is under the ceiling (the owner's answer on #53); the fault if not.
  */
 function grounded(fact: TextFact, at: string, why: string, dim?: Dim, pane?: PaneRead): string | null {
   if (fact.calm && within(fact.box, fact.calm.box)) return null;
-  if (fact.panels.some((p) => p.opacity >= fact.calmOpacity - 1e-6 && within(fact.box, p.box))) return null;
+  if (fact.wells.some((p) => p.opacity >= 1 - 1e-6 && within(fact.box, p.box))) return null;
   if (pane) {
     if (pane.worst < pane.ceiling) return null;
     return `${at}: lies in a pane of kind ${pane.kind}, whose ${pane.solid ? 'solid worst' : 'worst'} pixel is ${pane.worst}, not under the ceiling ${pane.ceiling} for ${pane.as} ${pane.where}; ${why}`;
@@ -374,7 +373,7 @@ function grounded(fact: TextFact, at: string, why: string, dim?: Dim, pane?: Pan
   if (fact.calm) {
     return `${at}: lies outside its calm's interior (its backing inset by its ${round1(fact.calm.feather)}px feather) by ${round1(overrun(fact.box, fact.calm.box))}px${bright}; ${why}`;
   }
-  return `${at}: stands in no calm and on no panel as solid as the calm (${fact.calmOpacity})${bright}; ${why}`;
+  return `${at}: stands in no calm, in no pane and on no opaque well${bright}; ${why}`;
 }
 
 const paneRead = (ground: PaneGround | undefined, ceiling: number, as: string, where: string): PaneRead | undefined => (ground ? { ...ground, ceiling, as, where } : undefined);
@@ -386,7 +385,7 @@ function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string
   /* The most the surface's smoke can put under a line: on the phone, its narrow layers' too. */
   const worst = phone && s.narrowWorst !== undefined ? Math.max(s.worst, s.narrowWorst) : s.worst;
   if (role.kind === 'ink') {
-    return fact.panels.some((p) => p.opacity >= 1 && within(fact.box, p.box)) ? [] : [`${at}: is ink, and stands on no opaque fill`];
+    return fact.wells.some((p) => p.opacity >= 1 && within(fact.box, p.box)) ? [] : [`${at}: is ink, and stands on no opaque fill`];
   }
   let ceiling: number | undefined;
   let as: string;
