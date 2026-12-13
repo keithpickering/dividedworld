@@ -156,6 +156,14 @@ The camera (how far the disc of paths is opened for a box, the perspective) and 
 turned and tipped are the builder's, inside the laws above and by eye against the pictures: the disc is opened as far
 as the box's height allows, and the far points are spread from just past the middle out to the box's sides.
 
+Decided readings: a `period` is the head's real trip time (after it, the head is back where it began about what it
+goes round); law 9 holds a head's center before a change against its center one step after it, and skips a head new
+to the post; a middle head's offset is from the origin and a moon's from `hub()`, velocity included; `hub()` during a
+glide is not promised; equal masses go by id, as `byMass` has them, and `suns` is rounded to the nearest whole;
+"covered" is strictly inside a disc; a set-down is the same whatever changes led to its heads and settings, in place,
+size, scale, depth and rank (roll and speed are not promised); `setDown` on a post with no heads, or with an `n` that
+is not whole, is not promised.
+
 Acceptance: `instances/divided-world/ui/heads-will-roll/orbit.acceptance.test.ts`
 
 ## Task 2. The sky
