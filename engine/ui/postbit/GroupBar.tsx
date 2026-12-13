@@ -8,16 +8,22 @@
  *
  * Public: a character's group is public (characters_public), and so is its look.
  */
-import type { CSSProperties } from 'react';
+import type { CSSProperties, JSX } from 'react';
 import type { ScreenSettings } from '../data/api.ts';
 import './postbit.css';
 
 export type GroupLook = Pick<ScreenSettings['groups'][number], 'key' | 'name' | 'badge' | 'color' | 'stripe'>;
 
-export function GroupBar({ look }: { readonly look: GroupLook }) {
+/** A group's bar. `art` is the URL of the group's 88 by 15 picture, where the instance has one. */
+export function GroupBar({ look }: { readonly look: GroupLook; readonly art?: string }) {
   return (
     <span className="kb-group-bar" data-kb-stripe={look.stripe ? '' : undefined} style={{ '--kb-group-color': look.color } as CSSProperties}>
       {look.badge ?? look.name}
     </span>
   );
 }
+
+export type BarOffice = 'boss' | 'mod';
+export const OFFICE_WORDS: { readonly boss: 'Administrator'; readonly mod: 'Moderator' } = { boss: '', mod: '' } as unknown as { readonly boss: 'Administrator'; readonly mod: 'Moderator' };
+/** A staff office's bar. `color` is the instance's #rrggbb for the office, where it names one. */
+export function OfficeBar(_props: { readonly office: BarOffice; readonly color?: string }): JSX.Element { throw new Error('OfficeBar: not built'); }
