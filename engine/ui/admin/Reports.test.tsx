@@ -64,6 +64,18 @@ describe('the reports screen', () => {
     expect(document.querySelector('.kb-glass-cut-panel, .kb-glass-cut-dialog')).toBeNull();
   });
 
+  test('each report and each edit is named by its own heading', async () => {
+    open({ build: (fake, w) => { fake.seed.conductReport({ version: w.post, section: 'hate' }); fake.seed.conductReview({ post: w.post, words: 'Better words.' }); } });
+    await region(/^Open reports/u);
+    const items = [...document.querySelectorAll<HTMLElement>('.kb-reports-item')];
+    expect(items.length).toBeGreaterThanOrEqual(2);
+    for (const item of items) {
+      const head = document.getElementById(item.getAttribute('aria-labelledby') ?? '');
+      expect(head?.tagName).toBe('H3');
+      expect(item.contains(head)).toBe(true);
+    }
+  });
+
   test('a report on a staff post says there is no account behind it', async () => {
     open({
       build: (fake, w) => {

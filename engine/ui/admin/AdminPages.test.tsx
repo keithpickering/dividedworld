@@ -37,6 +37,13 @@ describe('the admin pages strip', () => {
     expect(links.map((a) => a.getAttribute('href'))).toEqual(['/admin/queue', '/admin/reports', '/admin/machine', '/admin/trophies', '/admin/jobs', '/admin/trades']);
   });
 
+  test.each([['moves', 'Moves'], ['reports', 'Reports'], ['machine', 'The machine'], ['trophies', 'Trophies'], ['jobs', 'Jobs'], ['trades', 'Trades']] as const)('on %s, only %s is the current page', async (page, label) => {
+    renderIn(world(), <AdminPages current={page} />, { path: '/admin/queue' });
+    const nav = await screen.findByRole('navigation', { name: 'Admin pages' });
+    const current = within(nav).getAllByRole('link').filter((a) => a.getAttribute('aria-current') === 'page');
+    expect(current.map((a) => a.textContent)).toEqual([label]);
+  });
+
   test('shows no line while every job is running', async () => {
     open(world());
     await screen.findByRole('navigation', { name: 'Admin pages' });
