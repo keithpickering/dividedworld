@@ -156,7 +156,7 @@
  *
  * The ink (parts.css marks the row, which is the lit host) is drawn in the row's own box too: the tint is the row's `::after`, which the ink's own rule would draw a disc on, so the
  * row says its own: a ring of the neon spreading from where the press landed, drawn as a layer of the tint (`--kb-row-ink-r` is its radius, registered so that it animates), clipped by
- * the tint's own polygon, and the animation, which ends the mark, is the row's `::after`'s. Not drawn in the high key, in forced colors or with motion off (the mark is not written then).
+ * the tint's own polygon, and the animation, which ends the mark, is the row's `::after`'s. Not drawn in the high key, in forced colors or with motion off: with motion off the ink writes no mark, and in the high key it writes none either and the row says no animation (a mark left from before the key changed is cancelled, which clears it).
  *
  * The state is one switch, `--kb-row-lit`: on the row the keys or the pointer are on it is empty, and on any other it is not set, so every property below that begins
  * with `var(--kb-row-lit)` is invalid there and the row's boxes draw nothing. The properties are written once; only the two ways to be lit name the switch. Both
@@ -251,6 +251,10 @@
 :root[data-kb-motion='reduce'] .kb-rankings-table tbody > tr[data-kb-ink='b']::after,
 :root:not([data-kb-motion='full']) .kb-rankings-table tbody > tr[data-kb-ink='b']::after {
   animation-name: kb-ink-row-b;
+}
+/* No ring in the high key, whatever the rules above say (the ink writes no mark there, and one left from before the key changed ends here). */
+:root[data-kb-contrast='high'] .kb-rankings-table tbody > tr[data-kb-ink]::after {
+  animation: none;
 }
 
 /* The link's own fill and bloom (parts.css) are the row's now: none is drawn on the name. */

@@ -400,7 +400,7 @@
     backdrop-filter: none;
     box-shadow: none;
     color: var(--kb-glass-neon-text);
-    }
+  }
 }
 
 /* Lit, a primary: its fill steps to the lit-high color, flat; the ink is the primary's own. */
@@ -412,7 +412,7 @@
   .kb-glass-button[data-kb-kind='primary']:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'])):is(:hover) {
     border-color: var(--kb-glass-lit-hi);
     background: var(--kb-glass-lit-hi);
-    }
+  }
 }
 
 /* An element that draws no border of its own (a `.kb-glass-lit` tile) takes the edge as an inset outline, so no box changes size when lit. Under `:where`, so a focus ring outranks it and is never replaced by it. */
@@ -526,15 +526,15 @@
  * The ink: a hard-edged disc that starts where a press landed, spreads and fades (ink.ts writes `data-kb-ink`, which alternates `a` and `b` so a second press
  * restarts it, and `--kb-ink-x/-y`, the press's place in the control's own box, and clears both when the animation ends). Its rule stands on the mark alone: it is drawn whether or not the
  * pointer is still over the control. The control is never clipped for it: a roster plate's `.kb-roster-hit` reaches past the plate and must stay under the pointer. So the pseudo-element covers the
- * control's border box, as the sheen does, and the disc is its background, a gradient whose one stop, `--kb-ink-r` (registered in base.css, animated by the keyframes there), is the radius; the control's own
- * box is the disc's edge. The keyframes are base.css's. A primary's disc is the high text color at the dense strength on its
- * block; any other's is the tone's color (the neon's where it has none) at the strong strength. It runs for the motion feel's enter duration.
+ * control's border box (a control that draws no border has no `--kb-control-border`, so its disc stops at its own box), and the disc is its background, a gradient whose one stop, `--kb-ink-r` (registered in base.css, animated by the keyframes there), is the radius; the control's own
+ * box is the disc's edge. The keyframes are base.css's. A primary's disc is its own ink (the tone's where it has one) at the strong strength on its
+ * bright block, so it shows (3:1 on the pressed face, web/src/contrast.test.ts); any other's is the tone's color (the neon's where it has none) at the strong strength. It runs for the motion feel's enter duration.
  * Not drawn in the high key, in forced colors or with motion off: the pressed step alone answers a press there.
  */
 [data-kb-ink]::after {
   content: '';
   position: absolute;
-  inset: calc(var(--kb-control-border, 1px) * -1);
+  inset: calc(var(--kb-control-border, 0px) * -1);
   z-index: -1;
   pointer-events: none;
   background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
@@ -547,7 +547,10 @@
   background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-tone-fill) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
 }
 [data-kb-ink][data-kb-kind='primary']::after {
-  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-glass-ink-neon) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
+}
+[data-kb-ink][data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after {
+  background: radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(--kb-tone-ink) var(--kb-glass-strength-strong), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px));
 }
 :root[data-kb-contrast='high'] [data-kb-ink]::after,
 :root[data-kb-motion='reduce'] [data-kb-ink]::after {
@@ -728,7 +731,6 @@
   color: var(--kb-tag-ink);
   background: var(--kb-tag-fill);
 }
-
 
 /* A disabled control takes the neon edge on its dash and keeps its not-allowed cursor, so it reads as waiting, not as pressable. Only where the device hovers: a touch screen keeps :hover after a tap. */
 @media (hover: hover) {

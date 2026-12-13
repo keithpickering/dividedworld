@@ -167,23 +167,62 @@ function wordsOnSheen(selector: string, vars: Record<string, string>, ...names: 
   }));
 }
 /**
- * The hurt and the ban words are held on the soft tint only (hover and keys); the mid tint is the transient state while a press is held (the owner's answer of
- * 2026-12-12). Every other word is held on both. This list is exactly those two names.
+ * The hurt and the ban words and a class's large ink are held on the soft tint only (hover and keys); the mid tint is the transient state while a press is held (the
+ * owner's answers of 2026-12-12 for the hurt and the ban, and of 2026-12-13 on #1653 for a class's large ink: "exempt the press"). Every other word is held on both.
+ * This list is exactly those three names. A class's large ink is `--kb-class-large`, set per class from the instance's glass.json `classes`
+ * (`--kb-glass-class-<key>-large`), so it is held below once for each class of each instance.
  */
-const MID_EXEMPT = ['--kb-glass-hurt', '--kb-glass-ban-text'];
+const MID_EXEMPT = ['--kb-glass-hurt', '--kb-glass-ban-text', '--kb-class-large'];
+const CLASS_LARGE = '--kb-class-large';
 const WORDS = ['--kb-glass-neon-text', '--kb-glass-text', '--kb-glass-text-2'];
 /** The word colors the screens keep inside a lit tile, plate, tab or row (the hurt and the ban words are held separately, below), which the tint's own words above do not hold (frame.css, characters.css, lens.css, reactions.css, present.css). */
 const SCREEN_WORDS = ['--kb-glass-text-hi', '--kb-glass-estimate', '--kb-glass-ready', '--kb-glass-pale', '--kb-glass-sweet'];
 const TONE_TEXT = { ready: '--kb-glass-ready-text', salty: '--kb-glass-salty-text' } as const;
 
-const litCases: Array<[string, Record<string, string>]> = [['the tokens\' defaults', defaults]];
+/** One entry per class of the instance: its large ink, as `--kb-class-large` reads it on a card or a chip. */
+const classInks = (glass: { classes?: Record<string, { large: string }> }): Array<[string, string]> => Object.entries(glass.classes ?? {}).map(([k, c]) => [k, c.large]);
+const litCases: Array<[string, Record<string, string>, Array<[string, string]>]> = [['the tokens\' defaults', defaults, []]];
 for (const name of instances) {
-  const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number> };
-  for (const [key, tokens] of Object.entries(glass.keys)) litCases.push([`${name}'s ${key} key`, varsOf(glass, tokens)]);
+  const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number>; classes?: Record<string, { large: string }> };
+  for (const [key, tokens] of Object.entries(glass.keys)) litCases.push([`${name}'s ${key} key`, varsOf(glass, tokens), classInks(glass)]);
 }
 
-describe('the lit state in the tokens\' defaults and in each instance\'s keys', () => {
+/*
+ * A primary's press disc (the flat controls follow-ups, #1655; the owner's answer of 2026-12-13, "a primary's press disc takes a dark color, so it shows on its bright face"). The disc is the
+ * primary's own ink at a strength step, drawn over the pressed face (its lit-high color at the dense strength into the high text color). It is a graphic that shows the press, so it is held to
+ * 3:1 against that face (WCAG 1.4.11, non-text), with the tokens' defaults and in each instance's keys, for the neon primary and for each tone.
+ */
+const FACE_TONES = [['neon', null], ['ready', 'ready'], ['salty', 'salty']] as const;
+const OFF_PRIMARY = ":where(:not(:disabled, [aria-disabled='true'], [aria-busy='true']))";
+/** The ratio of a primary's disc over its pressed face: the disc's own color (the ink at its strength, over the face) against the face. */
+function discOnFace(vars: Record<string, string>, tone: 'ready' | 'salty' | null): number {
+  const scoped = tone ? { ...vars, '--kb-tone-hi': vars[`--kb-glass-lit-${tone}-hi`]!, '--kb-tone-ink': vars[`--kb-glass-ink-${tone}`]! } : vars;
+  const face = declsOf(lit, tone ? `.kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty'])${OFF_PRIMARY}:active` : `.kb-glass-button[data-kb-kind='primary']${OFF_PRIMARY}:active`)['background'];
+  const rule = declsOf(lit, tone ? `[data-kb-ink][data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after` : `[data-kb-ink][data-kb-kind='primary']::after`)['background'];
+  if (face === undefined || rule === undefined) throw new Error(`no pressed face or disc for ${tone ?? 'the neon'}`);
+  const disc = /(color-mix\(in srgb, .*?, transparent\)) var\(--kb-ink-r/.exec(rule)?.[1];
+  if (!disc) throw new Error(`no disc color in ${rule}`);
+  const under = resolveColor(face, scoped);
+  const c = resolveColor(disc, scoped);
+  const mixed = [c.r, c.g, c.b].map((x, i) => x * c.a + [under.r, under.g, under.b][i]! * (1 - c.a));
+  return contrastRatio(mixed as never, [under.r, under.g, under.b] as never);
+}
+describe("a primary's press disc on its pressed face", () => {
   for (const [label, vars] of litCases) {
+    for (const [name, tone] of FACE_TONES) {
+      test(`${label}: the ${name} primary's disc reaches 3:1 on its pressed face`, () => {
+        expect(discOnFace(vars, tone)).toBeGreaterThanOrEqual(3);
+      });
+      test(`${label}: the ${name} primary's disc check fails on an ink as pale as the face (the poison)`, () => {
+        const pale = { ...vars, '--kb-glass-ink-neon': '#f0f0f0', '--kb-glass-ink-ready': '#f0f0f0', '--kb-glass-ink-salty': '#f0f0f0' };
+        expect(discOnFace(pale, tone)).toBeLessThan(3);
+      });
+    }
+  }
+});
+
+describe('the lit state in the tokens\' defaults and in each instance\'s keys', () => {
+  for (const [label, vars, classes] of litCases) {
     test(`${label}: the lit edge and both high-key edges reach 3:1 on the control pane's worst pixel`, () => {
       expect(edge(LIT_NP, vars)).toBeGreaterThanOrEqual(3);
       expect(edge(`${HIGH}${LIT_NP}`, vars)).toBeGreaterThanOrEqual(3);
@@ -198,7 +237,14 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
       for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_NP, vars, n), `${n} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
     });
     test(`${label}: every word the tint holds also reaches 4.5:1 with the sheen's peak over the soft tint (the press is exempt from the sheen)`, () => {
-      for (const n of [...WORDS, ...SCREEN_WORDS, ...MID_EXEMPT]) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+      for (const n of [...WORDS, ...SCREEN_WORDS, ...MID_EXEMPT.filter((m) => m !== CLASS_LARGE)]) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+    });
+    test(`${label}: every class's large ink reaches 4.5:1 on the soft tint, with and without the sheen's peak (the press is exempt)`, () => {
+      for (const [cls, large] of classes) {
+        const v = { ...vars, [CLASS_LARGE]: large };
+        expect(words(LIT_NP, v, CLASS_LARGE), `${cls} ${large} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
+        expect(wordsOnSheen(LIT_NP, v, CLASS_LARGE), `${cls} ${large} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+      }
     });
     for (const tone of TONES) {
       test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} soft tint with the sheen's peak over it`, () => {
@@ -218,14 +264,20 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
         }
       });
     }
-    test(`${label}: the exemption list is exactly the hurt and the ban words`, () => {
-      expect(MID_EXEMPT).toEqual(['--kb-glass-hurt', '--kb-glass-ban-text']);
+    test(`${label}: the exemption list is exactly the hurt and the ban words and a class's large ink`, () => {
+      expect(MID_EXEMPT).toEqual(['--kb-glass-hurt', '--kb-glass-ban-text', '--kb-class-large']);
     });
     test(`${label}: the checks fail on a neon of #202020 for the edge and a field of #ffffff for the words (the poisons)`, () => {
       expect(edge(LIT_NP, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
       expect(edge(`${HIGH}${LIT_NP}`, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
       expect(words(LIT_NP, { ...vars, '--kb-glass-field': '#ffffff' }, ...WORDS)).toBeLessThan(4.5);
       expect(wordsOnSheen(LIT_NP, { ...vars, '--kb-glass-lit-shine': 'rgba(255, 255, 255, 0.9)' }, ...WORDS)).toBeLessThan(4.5);
+      for (const [, large] of classes) {
+        const poisoned = { ...vars, [CLASS_LARGE]: '#303030' };
+        expect(large).not.toBe('#303030');
+        expect(words(LIT_NP, poisoned, CLASS_LARGE)).toBeLessThan(4.5);
+        expect(wordsOnSheen(LIT_NP, { ...vars, [CLASS_LARGE]: large, '--kb-glass-lit-shine': 'rgba(255, 255, 255, 0.9)' }, CLASS_LARGE)).toBeLessThan(4.5);
+      }
     });
   }
 });

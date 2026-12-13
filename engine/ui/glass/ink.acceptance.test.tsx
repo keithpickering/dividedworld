@@ -98,6 +98,10 @@ function ended(r: Rig, target: unknown, animationName: string): void {
   listener(r, 'animationend')({ target, animationName } as unknown as Event);
 }
 
+function cancelled(r: Rig, target: unknown, animationName: string): void {
+  listener(r, 'animationcancel')({ target, animationName } as unknown as Event);
+}
+
 function xy(node: Element): [string, string] {
   const s = (node as HTMLElement).style;
   return [s.getPropertyValue('--kb-ink-x'), s.getPropertyValue('--kb-ink-y')];
@@ -129,10 +133,10 @@ describe('listening', () => {
     expect(r.adds).not.toEqual([]);
   });
 
-  test('a hold adds exactly pointerdown, keydown and animationend', () => {
+  test('a hold adds exactly pointerdown, keydown, animationend and animationcancel', () => {
     const r = rig();
     createInk(r.win).hold();
-    expect(r.adds.map((a) => a.type).sort()).toEqual(['animationend', 'keydown', 'pointerdown']);
+    expect(r.adds.map((a) => a.type).sort()).toEqual(['animationcancel', 'animationend', 'keydown', 'pointerdown']);
     for (const a of r.adds) expect(a.fn).toBeTypeOf('function');
   });
 
@@ -141,7 +145,7 @@ describe('listening', () => {
     const ink = createInk(r.win);
     ink.hold();
     ink.hold();
-    expect(r.adds).toHaveLength(3);
+    expect(r.adds).toHaveLength(4);
   });
 
   test('releasing one of two holds removes nothing', () => {
@@ -149,21 +153,21 @@ describe('listening', () => {
     const ink = createInk(r.win);
     const first = ink.hold();
     ink.hold();
-    expect(r.adds).toHaveLength(3);
+    expect(r.adds).toHaveLength(4);
     first();
     expect(r.removes).toEqual([]);
-    expect(r.active.size).toBe(3);
+    expect(r.active.size).toBe(4);
   });
 
-  test('releasing the last hold removes all three by the functions that were added', () => {
+  test('releasing the last hold removes all four by the functions that were added', () => {
     const r = rig();
     const ink = createInk(r.win);
     const a = ink.hold();
     const b = ink.hold();
-    expect(r.adds).toHaveLength(3);
+    expect(r.adds).toHaveLength(4);
     a();
     b();
-    expect(r.removes).toHaveLength(3);
+    expect(r.removes).toHaveLength(4);
     for (const add of r.adds) {
       expect(r.removes.some((rm) => rm.type === add.type && rm.fn === add.fn)).toBe(true);
     }
@@ -175,33 +179,33 @@ describe('listening', () => {
     const ink = createInk(r.win);
     const a = ink.hold();
     const b = ink.hold();
-    expect(r.adds).toHaveLength(3);
+    expect(r.adds).toHaveLength(4);
     a();
     a();
     expect(r.removes).toEqual([]);
-    expect(r.active.size).toBe(3);
+    expect(r.active.size).toBe(4);
     b();
-    expect(r.removes).toHaveLength(3);
+    expect(r.removes).toHaveLength(4);
   });
 
   test('a release called twice after the last removes the listeners once', () => {
     const r = rig();
     const release = createInk(r.win).hold();
-    expect(r.adds).toHaveLength(3);
+    expect(r.adds).toHaveLength(4);
     release();
     release();
-    expect(r.removes).toHaveLength(3);
+    expect(r.removes).toHaveLength(4);
   });
 
   test('a hold after the last release listens again', () => {
     const r = rig();
     const ink = createInk(r.win);
     ink.hold()();
-    expect(r.adds).toHaveLength(3);
+    expect(r.adds).toHaveLength(4);
     expect(r.active.size).toBe(0);
     ink.hold();
-    expect(r.adds).toHaveLength(6);
-    expect(r.active.size).toBe(3);
+    expect(r.adds).toHaveLength(8);
+    expect(r.active.size).toBe(4);
   });
 });
 
@@ -768,6 +772,105 @@ describe('a key press on an input', () => {
     const face = el('button', 'kb-glass-tab', { disabled: '' }, wrap);
     key(r, input, ' ');
     expect(face.hasAttribute('data-kb-ink')).toBe(false);
+  });
+});
+
+describe('the high key', () => {
+  test('a pointer press starts nothing in the high key', () => {
+    const r = rig();
+    held(r);
+    r.root.setAttribute('data-kb-contrast', 'high');
+    const b = el('button', 'kb-glass-button');
+    box(b, 100, 50);
+    down(r, b, { clientX: 130, clientY: 60 });
+    expect(b.hasAttribute('data-kb-ink')).toBe(false);
+    expect(xy(b)).toEqual(['', '']);
+  });
+
+  test('a key press starts nothing in the high key', () => {
+    const r = rig();
+    held(r);
+    r.root.setAttribute('data-kb-contrast', 'high');
+    const b = el('button', 'kb-glass-button');
+    key(r, b, 'Enter');
+    key(r, b, ' ');
+    expect(b.hasAttribute('data-kb-ink')).toBe(false);
+  });
+
+  test('the key is read at each press: leaving it inks again', () => {
+    const r = rig();
+    held(r);
+    const b = el('button', 'kb-glass-button');
+    box(b, 0, 0);
+    r.root.setAttribute('data-kb-contrast', 'high');
+    down(r, b);
+    expect(b.hasAttribute('data-kb-ink')).toBe(false);
+    r.root.removeAttribute('data-kb-contrast');
+    down(r, b);
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
+  });
+
+  test('another contrast key does not stop the ink', () => {
+    const r = rig();
+    held(r);
+    r.root.setAttribute('data-kb-contrast', 'low');
+    const b = el('button', 'kb-glass-button');
+    box(b, 0, 0);
+    down(r, b);
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
+  });
+});
+
+describe('the cancel', () => {
+  test('an animationcancel named kb-ink-a removes the mark and both properties', () => {
+    const r = rig();
+    held(r);
+    const b = el('button', 'kb-glass-button');
+    box(b, 100, 50);
+    down(r, b, { clientX: 130, clientY: 60 });
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
+    cancelled(r, b, 'kb-ink-a');
+    expect(b.hasAttribute('data-kb-ink')).toBe(false);
+    expect(xy(b)).toEqual(['', '']);
+  });
+
+  test('an animationcancel named kb-ink-b ends a mark of b', () => {
+    const r = rig();
+    held(r);
+    const b = el('button', 'kb-glass-button');
+    box(b, 0, 0);
+    down(r, b);
+    down(r, b);
+    expect(b.getAttribute('data-kb-ink')).toBe('b');
+    cancelled(r, b, 'kb-ink-b');
+    expect(b.hasAttribute('data-kb-ink')).toBe(false);
+  });
+
+  test('another animation name, an unmarked target or a non-element changes nothing', () => {
+    const r = rig();
+    held(r);
+    const b = el('button', 'kb-glass-button');
+    const plain = el('div');
+    box(b, 0, 0);
+    down(r, b);
+    cancelled(r, b, 'kb-motion-in');
+    cancelled(r, plain, 'kb-ink-a');
+    cancelled(r, window, 'kb-ink-a');
+    cancelled(r, null, 'kb-ink-a');
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
+    expect(plain.hasAttribute('data-kb-ink')).toBe(false);
+  });
+
+  test('a press after the cancel starts at a again', () => {
+    const r = rig();
+    held(r);
+    const b = el('button', 'kb-glass-button');
+    box(b, 0, 0);
+    down(r, b);
+    down(r, b);
+    cancelled(r, b, 'kb-ink-b');
+    down(r, b);
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
   });
 });
 
