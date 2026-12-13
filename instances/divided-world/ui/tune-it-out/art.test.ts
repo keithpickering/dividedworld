@@ -91,7 +91,7 @@ test('licenses.json lists every picture, as CC0 by Divided World', () => {
 });
 
 test('the guard is red on a missing picture, a stylesheet naming one that is not there, a fractional strip, a picture of the wrong size or px, an animated picture and art that is too big', () => {
-  const good: Manifest = { px: 3, knob: { flutes: 12, frames: 15, box: 64 }, lamp: { box: 56 }, plates: { v: { frame: [112, 232] }, h: { frame: [320, 108] } }, grille: { frame: [112, 76] }, bezel: { box: 120 } };
+  const good: Manifest = { px: 3, knob: { flutes: 12, frames: 15, box: 64 }, lamp: { box: 56 }, plates: { v: { frame: [112, 232] }, h: { frame: [280, 108] } }, grille: { frame: [112, 76] }, bezel: { box: 120 } };
   const sizes = expected(good);
   const info = (name: string) => ({ width: sizes[name]![0], height: sizes[name]![1], animated: false });
   const folder: Folder = { names: [...PICTURES, 'manifest.json'], size: () => 1000, info };

@@ -1244,7 +1244,7 @@ describe('the set drawn with the art', () => {
     const panel = container.querySelector<HTMLElement>('.dw-tune-panel')!;
     const prop = (name: string) => panel.style.getPropertyValue(name);
     expect([prop('--dw-v-width'), prop('--dw-v-height'), prop('--dw-v-a'), prop('--dw-v-lamp'), prop('--dw-v-b')]).toEqual(['112px', '232px', '24px 18px', '28px 82px', '24px 138px']);
-    expect([prop('--dw-h-width'), prop('--dw-h-height'), prop('--dw-h-a'), prop('--dw-h-lamp'), prop('--dw-h-b')]).toEqual(['320px', '108px', '32px 14px', '132px -4px', '224px 14px']);
+    expect([prop('--dw-h-width'), prop('--dw-h-height'), prop('--dw-h-a'), prop('--dw-h-lamp'), prop('--dw-h-b')]).toEqual(['280px', '108px', '24px 14px', '112px -4px', '192px 14px']);
   });
 
   test('the lamp is the element it was: its data-on, and the word Tuned in the page', () => {

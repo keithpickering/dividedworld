@@ -41,9 +41,9 @@ LIGHT = (-0.45, 0.55, 1.0)  # toward the light: up and to the left of the page, 
 LAYOUT = {
     'v': {'frame': (112, 232), 'plate': (104, 224), 'knobs': [(0, 66), (0, -54)], 'labels': [(0, 22), (0, -98)], 'lamp': (0, 6), 'lamp_label': (0, -9),
           'screws': [(-45, 105), (45, 105), (-45, -105), (45, -105)]},
-    'h': {'frame': (320, 108), 'plate': (304, 100), 'knobs': [(-96, 8), (96, 8)], 'labels': [(-96, -38), (96, -38)], 'lamp': (0, 30), 'lamp_label': (0, 15),
+    'h': {'frame': (280, 108), 'plate': (264, 100), 'knobs': [(-84, 8), (84, 8)], 'labels': [(-84, -38), (84, -38)], 'lamp': (0, 30), 'lamp_label': (0, 15),
           'coin': (0, -14), 'coin_radius': 9,
-          'screws': [(-145, 43), (145, 43), (-145, -43), (145, -43)]},
+          'screws': [(-125, 43), (125, 43), (-125, -43), (125, -43)]},   # 280 wide, so the plate is whole on the narrowest panel (285 px at a 320 px viewport)
 }
 NAMES = ['FINE TUNING', 'VERTICAL HOLD']
 NAME_SIZE = 10.0            # the names' em, in units: the 10 px capitals the page set them in

@@ -1227,6 +1227,8 @@ test("26. Tune It Out: the set fills the box's row, border to border, and nothin
   await page.setViewportSize({ width: 360, height: 800 });
   await expect.poll(async () => (await borderBox(rowEl(page).locator('.dw-tune-panel'))).bottom - (await borderBox(rowEl(page).locator('.dw-tune-panel'))).top, { message: 'the panel lies under the screen at 360px' }).toBeLessThan(120);
   await insidePanel('360px', 1);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await insidePanel('320px', 1);
 });
 
 /**

@@ -37,7 +37,7 @@ CPU only), and every script runs with `python -I`.
 - **The cabinet's side is walnut veneer** (`wood-v.webp`, and `wood-h.webp` on its side for a phone). Its noise is
   sampled round a circle, so the picture repeats along the panel's length and a post of any height is covered.
 - **A brushed, champagne-gold plate** of one fixed size, middled on the veneer, over its own shadow: 104 by 212 beside
-  the screen (`plate-v.webp`), 304 by 98 under it (`plate-h.webp`). The lettering (Barlow Condensed SemiBold, from
+  the screen (`plate-v.webp`), 264 by 100 under it (`plate-h.webp`; the draft's was 304 by 98, narrowed in the build). The lettering (Barlow Condensed SemiBold, from
   `instances/divided-world/ui/fonts/`, under the SIL Open Font License), a ring of ticks round each dial, four screws and
   the unlit lamp are in the picture.
 - **A knob is two pictures.** A turned picture turns its light with it, which is what makes a knob look pasted on. So:
@@ -92,8 +92,9 @@ What changed from the drafts:
 - **3 px a unit and 160 samples**, where the drafts were 2 px and 96. The pixel filter is 1.0 wide (Blender's default is 1.5), which keeps the lettering's
   edges crisp at 10 px.
 - **The plates are the plan's.** `plate-v` is a 112 by 232 frame holding a 104 by 224 plate: knobs at (0, 66) and (0, -54), names at (0, 22) and
-  (0, -98), the lamp at (0, 6) and its name at (0, -9), screws at (+-45, +-105). `plate-h` is 320 by 108 holding 304 by 100: knobs at (-96, 8) and
-  (96, 8), names at (+-96, -38), the lamp at (0, 30), its name at (0, 15), screws at (+-145, +-43), and **the coin** (radius 9) at (0, -14). Positions are
+  (0, -98), the lamp at (0, 6) and its name at (0, -9), screws at (+-45, +-105). `plate-h` is 280 by 108 holding 264 by 100 (it was 320 by 108, wider than the
+  narrowest panel, 285 px at a 320 px viewport, so its edges were cut: issue #1701): knobs at (-84, 8) and
+  (84, 8), names at (+-84, -38), the lamp at (0, 30), its name at (0, 15), screws at (+-125, +-43), and **the coin** (radius 9) at (0, -14). Positions are
   in units from the plate's middle, y up.
 - **The names are 10 units** (the drafts' 7.6 and 6.4): Barlow Condensed SemiBold capitals, tracked as before.
 - **The grille is 112 by 76**: a cap of 26 with the coin (radius 8, centered on the cap's face), 5 rows of 8, a foot of 10. The page cuts it in three
@@ -128,5 +129,5 @@ Taken in the build (PR #1696) for the plan's two by-eye checks, with Playwright 
 - `05-build-desktop.jpg` (Task 4): a thread's set at 1440px wide at rest, a dial focused, the lamp lit and mid reveal,
   then the `TuneItOut` board story at rest and focused.
 - `06-build-phone.jpg` (Task 4): the same four states at 360px wide, then the story at 360px and a thread and the story at
-  320px, where the phone's plate is wider than the panel and its edges are cut (issue #1701).
+  320px, where the phone's plate (280 units wide since issue #1701; it was 320, wider than the panel, and its edges were cut) is whole.
 - `07-build-forced-colors.jpg` (Task 4): forced colors emulated, a thread and the story, at 1440px and 360px.
