@@ -150,8 +150,13 @@ check('a PR test is not counted for a file it does not reach, though it reaches 
 /* A test that hands vitest a stand-in for the file (vi.mock, with or without a factory) never runs the file's code, so it
    cannot kill a mutant there; counted, it made Stryker's vitest dry run find no related test and stop ("No tests were executed"). */
 const mk = { ...files, 'engine/ui/mocked.test.tsx': "vi.mock('../a.ts', () => ({ a: 2 }));\nimport { a } from '../a.ts';\n", 'engine/ui/auto.test.tsx': "vi.mock(\"../a.ts\");\nimport { a } from '../a.ts';\n", 'engine/ui/other-mock.test.tsx': "vi.mock('../z.ts', () => ({}));\nimport { a } from '../a.ts';\n", 'web/pr.test.tsx': "vi.doMock('../engine/a.ts', () => ({}));\nimport { m } from '../engine/top.ts';\n" };
+mk['engine/ui/partial.test.tsx'] = "vi.mock('../a.ts', async (orig) => ({ ...(await orig()), b: 1 }));\nimport { a } from '../a.ts';\n";
+mk['engine/ui/actual.test.tsx'] = "vi.mock('../a.ts', async () => ({ ...(await vi.importActual('../a.ts')), b: 1 }));\nimport { a } from '../a.ts';\n";
 const readMk = (f) => mk[f] ?? null;
 const mocked = testsFor('engine/a.ts', ['engine/ui/mocked.test.tsx', 'engine/ui/auto.test.tsx', 'engine/ui/other-mock.test.tsx', 'engine/ui/screen.test.tsx'], readMk, ['web/pr.test.tsx']);
+const partial = testsFor('engine/a.ts', ['engine/ui/partial.test.tsx', 'engine/ui/actual.test.tsx'], readMk, []);
+check('poison: a test whose mock of the file takes the original (importOriginal, by any name, or vi.importActual) runs its code and still counts',
+  JSON.stringify(partial.vitest) === '["engine/ui/actual.test.tsx","engine/ui/partial.test.tsx"]', JSON.stringify(partial));
 check('poison: testsFor leaves out a test that mocks the file, with a factory or without, and a PR test that mocks it; one that mocks another file still counts',
   JSON.stringify(mocked.vitest) === '["engine/ui/other-mock.test.tsx","engine/ui/screen.test.tsx"]', JSON.stringify(mocked));
 const cyc = spawnSync(process.execPath, ['--input-type=module', '-e', `import { testsFor } from ${JSON.stringify(path.join(here, 'tools/check-mutants.mjs'))}; const c = { 'engine/p.ts': "import './q.ts';", 'engine/q.ts': "import './p.ts';", 'engine/c.test.ts': "import './p.ts';" }; const r = testsFor('engine/zz.ts', [], (f) => c[f] ?? null, ['engine/c.test.ts']); process.exit(r.node.length === 0 ? 0 : 3);`], { timeout: 10_000 });
