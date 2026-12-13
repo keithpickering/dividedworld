@@ -290,7 +290,9 @@ describe('Autocorrect: the anchors', () => {
     expect(state.peeled).toEqual([]);
     expect(state.stuck['0']).toHaveLength(1);
     const [from, to, edges] = state.stuck['0']![0]!;
-    expect(from).toBeCloseTo(0.5, 1);
+    /* Half the pull at pace, and the corner the pick took before it (about 16 to 25px). */
+    expect(from).toBeGreaterThan(0.5);
+    expect(from).toBeLessThan((w / 2 + 30) / w);
     expect([to, edges]).toEqual([1, 3]);
     /* The roll waits at the peel line, and what is peeled shows its residue. */
     expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
@@ -425,7 +427,7 @@ describe('Autocorrect: the anchors', () => {
       letGo(buttons()[0]!);
       await pass(100);
       fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
-      await pass((w / 2 / PACE) * 1000 + 200);
+      await pass(((w / 2 + 30) / PACE) * 1000 + 200);
       fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
       await pass(1000);
       expect(save).toHaveBeenCalledTimes(1);
@@ -468,7 +470,7 @@ describe('Autocorrect: the anchors', () => {
       expect(m.save).toHaveBeenCalledTimes(1);
       const [, state] = m.save.mock.calls[0]! as unknown as [string, { stuck: Record<string, [number, number, number][]> }];
       expect(state.stuck['0']![0]![0]).toBeGreaterThan(0.01);
-      expect(state.stuck['0']![0]![0]).toBeLessThan(0.5);
+      expect(state.stuck['0']![0]![0]).toBeLessThan(0.75);
     });
 
     test('a reader\'s Backspace does nothing, and the key is not prevented', async () => {
@@ -1108,8 +1110,9 @@ describe('Autocorrect: the hands on a piece', () => {
     for (let i = 0; i < 30; i++) { move(piece, Math.min(w - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
     up(piece);
     const lo = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
-    expect(lo).toBeGreaterThan(20);
-    expect(lo).toBeLessThan(60);
+    /* The pick's corner (about 16 to 25px) and half a second at the pace. */
+    expect(lo).toBeGreaterThan(40);
+    expect(lo).toBeLessThan(75);
     expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
     await pass(500);
     expect(m.save).toHaveBeenCalledTimes(1);

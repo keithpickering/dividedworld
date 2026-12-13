@@ -60,11 +60,13 @@ test('either end works: a press at the far end peels from there', () => {
   const h = make([piece()]);
   assert.equal(h.press('s:0:0', 197, 1), 'pending');
   run(h, 450);
-  h.move(1, 150);
+  const took = 200 - h.view('s:0:0').stuck[0]![1];
+  assert.ok(took > 16, `the pick took its corner from the right (${took})`);
+  h.move(1, 167);
   run(h, 500);
   const [from, to, edges] = h.view('s:0:0').stuck[0]!;
   assert.equal(from, 0);
-  assert.ok(to < 200 && to > 150);
+  assert.ok(Math.abs(to - (200 - took - 30)) < 1, `the line went in by the hand's travel (${to})`);
   assert.equal(edges, 1, 'its own end at the start, a peel line at the end');
 });
 
@@ -100,7 +102,9 @@ test('a hand within give never strains, however slowly it goes', () => {
   const h = make([piece({ w: 400, stuck: [[0, 400, 0]] })]);
   h.press('s:0:0', 3, 1);
   run(h, 450);
-  follow(h, 3000, 20);
+  /* The hold's offset: the hand keeps 20px ahead of where the line stands relative to where the pick came up. */
+  const e0 = lo(h);
+  for (let t = 0; t < 3000; t += 16) { h.move(1, 3 + (lo(h) - e0) + 20); h.tick(16); }
   assert.equal(h.view('s:0:0').strain, null);
   assert.ok(lo(h) > 200);
 });
@@ -161,8 +165,10 @@ test('the keyboard picks for pickMs, then peels at pace, and cannot tear', () =>
   run(h, 400);
   assert.equal(lo(h), 0);
   run(h, 50);
+  const took = lo(h);
+  assert.ok(took > 16, `the pick took its corner (${took})`);
   run(h, 1000);
-  assert.ok(Math.abs(lo(h) - 90) < 4, `about one second at pace (${lo(h)})`);
+  assert.ok(Math.abs(lo(h) - took - 90) < 4, `about one second at pace past the take (${lo(h) - took})`);
   assert.equal(h.view('s:0:0').strain, null);
   run(h, 3000);
   assert.equal(events(h, 'torn').length, 0);
@@ -634,7 +640,7 @@ test('a move past slop on the tick the pick completes ends in exactly one outcom
   const aOut = a.drain();
   assert.equal(aOut.filter((e) => e.kind === 'picked').length, 1, 'picked once');
   assert.equal(a.view('s:0:0').lift, null, 'and not a peek');
-  assert.equal(aOut.filter((e) => e.kind === 'change').length, 0, 'no change from the move itself');
+  assert.equal(aOut.filter((e) => e.kind === 'change').length, 1, 'the pick\'s own take is the one change; the move adds none');
   /* Moved, then stepped: the move made it a peek, so the step has no pick to finish. */
   const b = make([piece({ w: 400, stuck: [[0, 400, 0]] })]);
   b.press('s:0:0', 3, 1);
@@ -725,10 +731,11 @@ test('travel: an author\'s pick then peel is peel, equal to the stretch\'s chang
   h.press('s:0:0', 3, 1);
   run(h, 450);
   h.travel();
-  follow(h, 500);
+  const e0 = lo(h);
+  for (let i = 0; i < 31; i++) { h.move(1, 3 + (lo(h) - e0) + 10); h.tick(16); }
   const t = h.travel();
-  assert.ok(lo(h) > 20);
-  assert.ok(Math.abs(t.peel - lo(h)) < 1e-6, `peel ${t.peel} is the line's move ${lo(h)}`);
+  assert.ok(lo(h) - e0 > 20);
+  assert.ok(Math.abs(t.peel - (lo(h) - e0)) < 1e-6, `peel ${t.peel} is the line's move ${lo(h) - e0}, the take not counted`);
   assert.equal(t.lift, 0);
   assert.equal(t.starts, 0);
   assert.equal(t.unroll, 0);
@@ -829,4 +836,145 @@ test('lifted: a bare press let go, and its flap laid down again, never says a st
   run(h, 100);
   h.release(1);
   for (let i = 0; i < 80; i++) { run(h, 16); assert.equal(h.lifted(), false); }
+});
+
+/* The true edge (docs/plans/2026-12-13-autocorrect-true-edge-plan.md, Task 2): a finished pick takes its corner. */
+const WHOLE = [[0, 200, 0]] as const;
+const edgeOf = (h: Hands, id = 's:0:0') => h.view(id).stuck[0]![0];
+const pickAt = (h: Hands, x = 3) => { assert.equal(h.press('s:0:0', x, 1), 'pending'); run(h, 450); };
+
+test('a finished pick takes its corner: the edge moves in, a peel line, one change, a live roll rooted at the end, no corner', () => {
+  const h = make([piece()]);
+  pickAt(h);
+  const e0 = edgeOf(h);
+  assert.ok(e0 > 16 && e0 < 25, `the take (${e0})`);
+  assert.deepEqual(kinds(h), [[1, 0]]);
+  const v = h.view('s:0:0');
+  assert.deepEqual(v.rolls, [{ x: e0, side: 'a', rolled: e0, live: true, from: 0, cut: 0 }]);
+  assert.equal(v.corner, null);
+  assert.equal(h.travel().peel, 0, 'the take is not travel');
+});
+
+test('a hand held still after the pick moves nothing, however long', () => {
+  const h = make([piece()]);
+  pickAt(h);
+  const before = h.view('s:0:0').stuck.map((s) => [...s]);
+  run(h, 2000);
+  assert.deepEqual(h.view('s:0:0').stuck.map((s) => [...s]), before);
+  assert.equal(h.view('s:0:0').strain, null);
+});
+
+test('the hold\'s offset does not outlive the hold: after letting go, a waiting roll grabbed 5px ahead comes to the hand', () => {
+  const h = make([piece()]);
+  pickAt(h);
+  h.release(1);
+  run(h, 100);
+  const e = edgeOf(h);
+  assert.equal(h.press('s:0:0', e + 5, 2), 'peeling');
+  run(h, 1000);
+  assert.ok(Math.abs(edgeOf(h) - (e + 5)) < 0.5, `the line came to the hand (${edgeOf(h)})`);
+});
+
+test('a resize mid-hold lets the hold go; a later grab has no offset', () => {
+  const h = make([piece()]);
+  pickAt(h);
+  h.move(1, 40);
+  assert.equal(h.sync([piece({ w: 300, stuck: [[0, 300, 0]] })]), true);
+  assert.equal(h.occupied(), false, 'the hand is let go');
+  h.release(1);
+  assert.equal(h.press('s:0:0', 3, 2), 'pending');
+  run(h, 450);
+  const e0 = edgeOf(h);
+  run(h, 1000);
+  assert.equal(edgeOf(h), e0, 'a still hand moves nothing on the new hold');
+});
+
+test('a sync that retakes the model mid-hold, after the hold is let go, leaves no offset on the next grab', () => {
+  const h = make([piece()]);
+  pickAt(h);
+  h.release(1);
+  h.sync([piece({ stuck: [[60, 200, 3]] })]);
+  assert.equal(h.press('s:0:0', 65, 2), 'peeling');
+  run(h, 1000);
+  assert.ok(Math.abs(edgeOf(h) - 65) < 0.5, `the grabbed line comes to the hand (${edgeOf(h)})`);
+});
+
+test('a second pointer is refused mid-hold, and a key cannot begin one', () => {
+  const h = make([piece()]);
+  pickAt(h);
+  assert.equal(h.press('s:0:0', 100, 2), 'busy');
+  assert.equal(h.keyDown('s:0', 'peel'), false);
+  h.release(1);
+  assert.equal(h.keyDown('s:0', 'peel'), true, 'the waiting roll is taken by a key with no pick or offset');
+  const e = edgeOf(h);
+  run(h, 1000);
+  assert.ok(Math.abs(edgeOf(h) - e - 90) < 4, 'at pace, from the line');
+});
+
+test('two picks on one short stretch, one at each end, still leave KEEP', () => {
+  const h = make([piece({ w: 30, stuck: [[0, 30, 0]] })]);
+  pickAt(h, 3);
+  h.release(1);
+  assert.equal(h.press('s:0:0', 28, 2), 'pending');
+  run(h, 450);
+  const [a, b] = h.view('s:0:0').stuck[0]!;
+  assert.ok(b - a >= 4 - 1e-9, `a stretch of ${b - a} is left`);
+  assert.equal(h.view('s:0:0').stuck.length, 1);
+});
+
+test('a pick on a stretch KEEP long or less takes nothing and says no change; the rest of the hold has no offset', () => {
+  const h = make([piece({ w: 4, stuck: [[0, 4, 0]] })]);
+  pickAt(h, 1);
+  assert.deepEqual(h.view('s:0:0').stuck, [[0, 4, 0]]);
+  assert.deepEqual(h.drain().filter((e) => e.kind === 'change'), []);
+});
+
+test('on a piece 20 wide the take leaves room: [[16, 20, 3]]', () => {
+  const h = make([piece({ w: 20, stuck: [[0, 20, 0]] })]);
+  pickAt(h);
+  assert.deepEqual(h.view('s:0:0').stuck, [[16, 20, 3]]);
+});
+
+test('the far end: the roll is rooted at the width, and a hand moved back past the end makes the stretch whole again', () => {
+  const h = make([piece()]);
+  assert.equal(h.press('s:0:0', 197, 1), 'pending');
+  run(h, 450);
+  const [, b] = h.view('s:0:0').stuck[0]!;
+  assert.ok(b < 184);
+  const r = h.view('s:0:0').rolls;
+  assert.equal(r.length, 1);
+  assert.deepEqual({ ...r[0]!, rolled: 0 }, { x: b, side: 'b', rolled: 0, live: true, from: 200, cut: 0 });
+  assert.ok(Math.abs(r[0]!.rolled - (200 - b)) < 1e-9);
+  h.move(1, 197 + 100);
+  run(h, 2000);
+  assert.deepEqual(h.view('s:0:0').stuck, WHOLE);
+  assert.deepEqual(h.sharesOf('s:0'), [[0, 1, 0]]);
+});
+
+test('a key\'s pick takes the corner, then the line goes on at pace', () => {
+  const h = make([piece()]);
+  assert.equal(h.keyDown('s:0', 'peel'), true);
+  run(h, 450);
+  const e0 = edgeOf(h);
+  assert.ok(e0 > 16, `the corner was taken (${e0})`);
+  run(h, 200);
+  assert.ok(edgeOf(h) > e0 && edgeOf(h) <= e0 + 22.5 + 1e-6);
+});
+
+test('a tear\'s pick reads its own outline: the roll is rooted at the drop with cut 2, and unrolls back to the tear', () => {
+  const h = make([piece({ stuck: [[50, 200, 6]], drops: [50] })]);
+  assert.equal(h.press('s:0:0', 50, 1), 'pending');
+  run(h, 450);
+  const r = h.view('s:0:0').rolls[0]!;
+  assert.equal(r.from, 50);
+  assert.equal(r.cut, 2);
+  h.move(1, -50);
+  run(h, 2000);
+  assert.deepEqual(h.view('s:0:0').stuck, [[50, 200, 6]]);
+});
+
+test('the roots: a neighbor stretch is cut 1, a drop is cut 2, the piece\'s end is cut 0', () => {
+  assert.deepEqual(make([piece({ stuck: [[0, 80, 0], [120, 200, 3]] })]).view('s:0:0').rolls, [{ x: 120, side: 'a', rolled: 40, live: false, from: 80, cut: 1 }]);
+  assert.deepEqual(make([piece({ stuck: [[100, 200, 3]], drops: [40] })]).view('s:0:0').rolls, [{ x: 100, side: 'a', rolled: 60, live: false, from: 40, cut: 2 }]);
+  assert.deepEqual(make([piece({ stuck: [[0, 150, 1]] })]).view('s:0:0').rolls, [{ x: 150, side: 'b', rolled: 50, live: false, from: 200, cut: 0 }]);
 });
