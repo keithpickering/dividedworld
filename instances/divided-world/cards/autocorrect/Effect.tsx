@@ -331,7 +331,10 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   /* Each roll as it is drawn: how its tape taken up is split between the loose tail and the cylinder (fold.ts `curlAt`), the cut mapped to the edge code `foldEnd` takes (the cut is the kind of this side's end). */
   const rolls = view.rolls.map((r) => {
     const edges = r.side === 'a' ? r.cut * 3 : r.cut;
-    const curl = curlAt(r.rolled, pickTake(foldEnd(r.side, r.from, edges, box.w, box.h, seed), box.h, Infinity));
+    /* The room the pick had: from the root to the far edge of the stretch the roll sits on, so a short stretch hands over to the pick's last frame (fold.ts `pickTake`). */
+    const s = view.stuck.find((x) => Math.abs((r.side === 'a' ? x[0] : x[1]) - r.x) < 0.5);
+    const room = s ? (r.side === 'a' ? s[1] - r.from : r.from - s[0]) : Infinity;
+    const curl = curlAt(r.rolled, pickTake(foldEnd(r.side, r.from, edges, box.w, box.h, seed), box.h, room));
     return { r, edges, curl, tail: curl.tail > 0.4, cylinder: curl.diameter >= 0.6 };
   });
   const tailed = rolls.some((x) => x.tail);

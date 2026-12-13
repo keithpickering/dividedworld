@@ -19,7 +19,8 @@ import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
 import { piecesOf } from './tape.ts';
-import { CURL, curlAt, foldEnd, pickTake } from './fold.ts';
+import { paintTail } from './foldpaint.ts';
+import { CURL, curlAt, foldEnd, KEEP, pickTake } from './fold.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect, LENS } from './Effect.tsx';
 import { GLOSS_ALPHA, GLOSS_RADIUS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
@@ -62,6 +63,12 @@ vi.mock('./tape.ts', async (original) => {
   return { ...real, piecesOf: vi.fn(real.piecesOf) };
 });
 const pieceWork = vi.mocked(piecesOf);
+/* The fold's painters, run as they are and watched: what a tail is painted with is the fold's own curl. */
+vi.mock('./foldpaint.ts', async (original) => {
+  const real = await original<typeof import('./foldpaint.ts')>();
+  return { ...real, paintTail: vi.fn(real.paintTail) };
+});
+const tails = vi.mocked(paintTail);
 
 const QUOTE_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const QUOTE = `[quote=${QUOTE_ID}]Mario in a quote[/quote]`;
@@ -1221,6 +1228,41 @@ describe('Autocorrect: the hands on a piece', () => {
     expect((m.save.mock.calls[0]![1] as { stuck: Record<string, [number, number, number][]> }).stuck['0']![0]![2]).toBe(3);
   });
 
+  test('a pick let go is saved, the roll pressed back down is saved once more after it settles, and nothing in between', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    const w = wide(piece);
+    down(piece, 3);
+    await pass(PICK + 200);
+    up(piece);
+    expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+    await pass(500);
+    expect(m.save).toHaveBeenCalledTimes(1);
+    expect((m.save.mock.calls[0]![1] as { stuck: Record<string, [number, number, number][]> }).stuck['0']![0]![0]).toBeGreaterThan(0);
+    /* Held long enough to press the whole tape back down. */
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(((w + 30) / PACE) * 1000);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    await pass(1000);
+    expect(m.save).toHaveBeenCalledTimes(2);
+    expect(m.save).toHaveBeenLastCalledWith('k1', { peeled: [] });
+  });
+
+  test('a pick followed at once by a pull, let go, is saved once, as a pull alone is', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    const w = wide(piece);
+    down(piece, 3);
+    await pass(PICK + 100);
+    for (let i = 0; i < 30; i++) { move(piece, Math.min(w - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
+    expect(m.save).not.toHaveBeenCalled();
+    up(piece);
+    await pass(1000);
+    expect(m.save).toHaveBeenCalledTimes(1);
+  });
+
   test('a press away from an end does nothing', async () => {
     vi.useFakeTimers();
     const m = mount({ author: true, body: 'Mario', plays: [playOf(1, 'mario', 'Mr. Mario Mario')] });
@@ -2340,6 +2382,25 @@ describe('the roll\'s start: the tail and the roll that grows under it', () => {
     expect(tail()).not.toBeNull();
     expect(tail()!.closest('[data-kb-ac-roll]')).toBe(roll);
     expect(css).toMatch(/\.dw-ac-tail\s*\{[^}]*pointer-events:\s*none/u);
+  });
+
+  test('a roll on a stretch shorter than the fold hands over as the pick left it: at the take its tail has all of the fold\'s shade and shadow', () => {
+    const probeView = mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.5, 1, 3]] } }) } });
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    const seed = `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`;
+    const take = pickTake(foldEnd('a', 0, 0, w, h, seed), h, Infinity);
+    probeView.unmount();
+    cleanup();
+    /* A stretch of `room` px from the root, less than the fold plus what a pick keeps; its pick took all of it but KEEP, and the roll waits there. */
+    const room = take + KEEP - 3;
+    const took = pickTake(foldEnd('a', 0, 0, w, h, seed), h, room);
+    expect(took).toBeLessThan(take);
+    tails.mockClear();
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[took / w, room / w, 3]] } }) } });
+    const painted = tails.mock.calls.at(-1)![2];
+    expect(painted.rolled).toBeCloseTo(took, 1);
+    expect(painted.curl.fold).toBeCloseTo(1, 6);
   });
 
   test('the roll\'s element is there before the take, at it, and past the curl', () => {

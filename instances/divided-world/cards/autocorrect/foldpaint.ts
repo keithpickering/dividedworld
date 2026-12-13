@@ -25,6 +25,8 @@ export interface FoldFaces {
   /** The sticky side, drawn with the picked end's own outline (fold.ts `foldEnd`): made on the first paint and again when the picked end changes. */
   under: HTMLCanvasElement | null;
   underKey: string;
+  /** Every sticky side made, by key, so tails on both ends (or a tail and a pick) do not evict each other; bounded to the few ends a piece has. */
+  readonly unders: Map<string, HTMLCanvasElement>;
   readonly ends: { left: Jag; right: Jag };
 }
 
@@ -68,7 +70,7 @@ export function makeFaces(s: FaceSpec): FoldFaces | null {
   const scratch = document.createElement('canvas');
   scratch.width = top.width;
   scratch.height = top.height;
-  return { key: facesKey(s), spec: s, top, scratch, under: null, underKey: '', ends: endJags(s.seed, s.w, s.h) };
+  return { key: facesKey(s), spec: s, top, scratch, under: null, underKey: '', unders: new Map(), ends: endJags(s.seed, s.w, s.h) };
 }
 
 export interface FoldPaint {
@@ -145,10 +147,17 @@ function stretchLength(stuck: ReadonlyArray<readonly number[]>, side: 'a' | 'b',
 /** The sticky side for the end `end` at `at`, made again only when that end changes. False where a canvas cannot be had. */
 function undersideOf(faces: FoldFaces, side: 'a' | 'b', at: number, end: Jag, w: number, h: number): boolean {
   const underKey = `${side}:${at.toFixed(1)}:${end.map(([u]) => u.toFixed(2)).join(',')}`;
-  if (faces.underKey !== underKey || !faces.under) {
-    faces.under = faceCanvas(faces.spec, (ctx) => drawUnderside(ctx as unknown as PaperContext, w, h, faces.spec.seed, { left: end, right: faces.ends.right }));
-    faces.underKey = underKey;
+  let made = faces.unders.get(underKey) ?? null;
+  if (!made) {
+    made = faceCanvas(faces.spec, (ctx) => drawUnderside(ctx as unknown as PaperContext, w, h, faces.spec.seed, { left: end, right: faces.ends.right }));
+    if (made) {
+      /* A piece has two ends and a few cuts: past a handful of keys the oldest goes. */
+      if (faces.unders.size >= 8) faces.unders.delete(faces.unders.keys().next().value!);
+      faces.unders.set(underKey, made);
+    }
   }
+  faces.under = made;
+  faces.underKey = underKey;
   return faces.under !== null;
 }
 

@@ -51,9 +51,10 @@ describe('the fold comes from the end that was picked', () => {
   });
 });
 
+const frame = (faces: NonNullable<ReturnType<typeof makeFaces>>, cv: HTMLCanvasElement, t: number, side: 'a' | 'b' = 'a') =>
+  paintFold(cv, faces, { w: W, h: H, side, at: side === 'a' ? 0 : W, t, stuck: [[0, W, 0]], dpr: 1 });
+
 describe('a frame of the pick makes no canvas', () => {
-  const frame = (faces: NonNullable<ReturnType<typeof makeFaces>>, cv: HTMLCanvasElement, t: number, side: 'a' | 'b' = 'a') =>
-    paintFold(cv, faces, { w: W, h: H, side, at: side === 'a' ? 0 : W, t, stuck: [[0, W, 0]], dpr: 1 });
 
   test('across frames of one pick the number of canvases made stays what the first frame left it at', () => {
     stub();
@@ -84,6 +85,35 @@ describe('a frame of the pick makes no canvas', () => {
     frame(faces, cv, 0.6, 'a');
     expect(faces.under).not.toBe(right);
     expect(faces.underKey).toBe(keyA);
+  });
+});
+
+describe('a frame of pull on a piece with a tail at each end, or a tail and a pick', () => {
+  const tailOf = (faces: NonNullable<ReturnType<typeof makeFaces>>, cv: HTMLCanvasElement, side: 'a' | 'b') =>
+    paintTail(cv, faces, { w: W, h: H, side, at: side === 'a' ? 0 : W, rolled: 12, curl: curlAt(12, 20), edges: 0, stuck: [[0, W, 0]], dpr: 1 });
+
+  test('the sticky sides are kept for both ends: painting them in turn makes no canvas after the first round', () => {
+    stub();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    expect(tailOf(faces, cv, 'a')).toBe(true);
+    expect(tailOf(faces, cv, 'b')).toBe(true);
+    const after = made.length;
+    const [left, right] = [faces.unders.get([...faces.unders.keys()][0]!), faces.unders.get([...faces.unders.keys()][1]!)];
+    for (let i = 0; i < 5; i++) { tailOf(faces, cv, 'a'); tailOf(faces, cv, 'b'); }
+    expect(made.length).toBe(after);
+    expect([...faces.unders.values()]).toEqual([left, right]);
+  });
+
+  test('a waiting tail on one end and a pick on the other do not evict each other either', () => {
+    stub();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    tailOf(faces, cv, 'a');
+    frame(faces, cv, 0.3, 'b');
+    const after = made.length;
+    for (const t of [0.4, 0.5, 0.6]) { tailOf(faces, cv, 'a'); frame(faces, cv, t, 'b'); }
+    expect(made.length).toBe(after);
   });
 });
 
