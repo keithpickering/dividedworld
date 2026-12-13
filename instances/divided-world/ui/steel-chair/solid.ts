@@ -267,9 +267,18 @@ export function allowSoftware(on: boolean): void {
   software = on;
   notify(softwareListeners);
 }
+let pieces = false;
+/** A story's other switch: the flat pieces whatever the browser has (a real GPU would draw solids). Told through the same listeners as `allowSoftware`. */
+export function forcePieces(on: boolean): void {
+  if (pieces === on) return;
+  pieces = on;
+  notify(softwareListeners);
+}
+/** Whether a story forces the flat pieces now: the effect then decides with no GPU. */
+export function piecesForced(): boolean { return pieces; }
 /** Whether a software renderer may draw solids now, for `drawingOf`. */
 export function softwareAllowed(): boolean { return software; }
-/** Told when `allowSoftware` changes. */
+/** Told when `allowSoftware` or `forcePieces` changes. */
 export function watchSoftware(listener: () => void): () => void {
   softwareListeners.add(listener);
   return () => { softwareListeners.delete(listener); };
@@ -439,7 +448,11 @@ async function loadArt(): Promise<SolidArt> {
 }
 
 let page: Page | null = null;
-/** The page's renderer, made on first use and shared; the art is fetched once. */
+/** What the page's solids are now, read without making them: art loading and no GPU until something has asked for `solids()`, so a render may look at it. */
+export function peekSolids(): { readonly art: Art; readonly gpu: Gpu } {
+  return page ? { art: page.art, gpu: page.renderer?.gpu ?? 'none' } : { art: 'loading', gpu: 'none' };
+}
+/** The page's renderer, made on first use and shared; the art is fetched once. Asked for from an effect, never a render. */
 export function solids(): Page {
   page ??= makeSolids({ canvas: () => document.createElement('canvas'), art: loadArt });
   return page;

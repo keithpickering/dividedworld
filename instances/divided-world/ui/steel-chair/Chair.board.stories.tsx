@@ -12,7 +12,7 @@ import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
 import { objectOf } from './objects.ts';
-import { allowSoftware } from './solid.ts';
+import { allowSoftware, forcePieces } from './solid.ts';
 import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 /** The thread the world seeded: a story's world is made before it renders. */
@@ -61,7 +61,7 @@ const worldOf = (words: string, throwers: number, fab: false | 'chair-first' | '
 
 /**
  * `drawing` is which drawing the story asks for: `solid` lets a software renderer draw the meshes (a story runs headless on SwiftShader, which a reader's page never lets,
- * solid.ts `allowSoftware`), and `pieces` forces the flat pieces whatever the browser has. A story that says neither is the page as it is.
+ * solid.ts `allowSoftware`), and `pieces` forces the flat pieces whatever the browser has (solid.ts `forcePieces`: even a real GPU draws none). A story that says neither is the page as it is.
  */
 interface Args { readonly mode: 'light' | 'dark'; readonly reduced?: boolean; readonly drawing?: 'solid' | 'pieces' }
 
@@ -69,7 +69,8 @@ function Chaired({ mode, reduced = false, drawing }: Args) {
   useLayoutEffect(() => {
     if (drawing === undefined) return;
     allowSoftware(drawing === 'solid');
-    return () => allowSoftware(false);
+    forcePieces(drawing === 'pieces');
+    return () => { allowSoftware(false); forcePieces(false); };
   }, [drawing]);
   useEffect(() => {
     const root = document.documentElement;

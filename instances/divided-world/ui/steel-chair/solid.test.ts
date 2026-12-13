@@ -10,7 +10,7 @@ import { test } from 'node:test';
 import { MAX_TILE_PIXELS } from '../../../../engine/ui/cards/tiles.ts';
 import { fakeCanvas } from '../../../../engine/ui/glass/fake-gl.ts';
 import { readMeshes } from './mesh.ts';
-import { allowSoftware, makeSolids, softwareAllowed, watchSoftware, type SolidArt, type SolidBody } from './solid.ts';
+import { allowSoftware, forcePieces, makeSolids, peekSolids, piecesForced, softwareAllowed, watchSoftware, type SolidArt, type SolidBody } from './solid.ts';
 
 const here = (f: string) => new URL(`./art/${f}`, import.meta.url);
 const bin = readFileSync(here('meshes.bin'));
@@ -406,4 +406,22 @@ test('a picture larger than the device can hold is a failure, not a black object
   const t = makeSolids(fits.env);
   await flush();
   assert.equal(t.renderer!.gpu, 'ready');
+});
+
+test('the story\'s force-off of the solids: told when it changes through the same listeners, not when it does not, and reset by a story that turns it off', () => {
+  assert.equal(piecesForced(), false);
+  const told: string[] = [];
+  const off = watchSoftware(() => { told.push(String(piecesForced())); });
+  forcePieces(true);
+  assert.equal(piecesForced(), true);
+  forcePieces(true);
+  assert.deepEqual(told, ['true']);
+  forcePieces(false);
+  assert.equal(piecesForced(), false);
+  assert.deepEqual(told, ['true', 'false']);
+  off();
+});
+
+test('looking at the page\'s solids before anything asked for them makes nothing: art loading, no WebGL', () => {
+  assert.deepEqual(peekSolids(), { art: 'loading', gpu: 'none' });
 });

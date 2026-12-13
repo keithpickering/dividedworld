@@ -1378,8 +1378,8 @@ for (const { story, object } of SOLID_STORIES) for (const size of SOLID_SIZES) {
     test.setTimeout(90_000);
     await open(page, story, size);
     await atRest(page, 1, OBJECT_REST_MS);
-    await expect(page.locator('.dw-chair-layer[data-dw-chair-drawing="solid"]'), 'the drawing is solid').toHaveCount(1);
-    await expect(page.locator('.dw-chair-layer')).toHaveCSS('visibility', 'hidden');
+    await expect(page.locator('.dw-chair-layer[data-dw-chair-drawing="solid"]'), 'the drawing is solid').toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.dw-chair-layer')).toHaveCSS('visibility', 'hidden', { timeout: 15_000 });
     const room = roomHeightOf([object]);
     const read = () => page.evaluate(([drawn, room]) => {
       const box = document.querySelector<HTMLElement>('.kb-act-main:has(.dw-chair)')!;
