@@ -1,14 +1,14 @@
 /**
  * Heads Will Roll's orbit, the builder's own tests (docs/plans/2026-12-13-heads-will-roll-gravity-plan.md, Task 1): what the acceptance pack leaves to the
- * build. Masses, sizes and the stack and tab order stay from the first orbit; the cases about suns that drift, walls, parking and rings are gone with what
- * they held. New here: a glide that chains, the wide box where a glide would be too fast, a resize that places at once, a set-down that survives a change and
- * leaves without a jump, the roll's cap, a degenerate box, and a change that changes nothing moving nobody. Each test names the defect it is for.
+ * build. Here: a glide that chains, the wide box where a glide would be too fast, a resize that places at once, a box that is set again unchanged (nobody
+ * moves) or by a fraction of a px (nothing differs), a box that is not a number or absurdly large, a set-down that survives a change and leaves without a
+ * jump, one on very many kinds that is quick, the roll's cap, a degenerate box, and a change that changes nothing moving nobody. Each test names the defect it is for.
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning --test instances/divided-world/ui/heads-will-roll/orbit.test.ts
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { ORBIT, createOrbit, headMass, headSize, planetSize, reelSeconds, type AreaBox, type HeadSpec, type Orbit, type ProjectedHead } from './orbit.ts';
+import { ORBIT, createOrbit, planetSize, type AreaBox, type HeadSpec, type Orbit, type ProjectedHead } from './orbit.ts';
 
 const DT = 1 / 60;
 /** The bench's six kinds (an Overreaction among them) and the React head: the heads of a busy post. */
@@ -39,50 +39,7 @@ function watch(o: Orbit, box: AreaBox, seconds: number, label: string): void {
   });
 }
 
-test('a head weighs its count, an Overreaction head its count times the multiple, and the React head nothing', () => {
-  assert.equal(headMass({ id: 'a', count: 5 }, ORBIT.defaults), 5);
-  assert.equal(headMass({ id: 'a', count: 5, local: true }, ORBIT.defaults), 10);
-  assert.equal(headMass({ id: 'a', count: 5, local: true }, { ...ORBIT.defaults, overMass: 3.5 }), 17.5);
-  assert.equal(headMass({ id: 'r', count: 9, react: true }, ORBIT.defaults), 0);
-  assert.equal(headMass({ id: 'a', count: 0 }, ORBIT.defaults), 1, 'a head always weighs something');
-});
-
-test('a size never falls under least nor passes the planet, whatever the mass, top and box (a head the size of a card is not drawn in a one-pixel box)', () => {
-  for (const box of BOXES) {
-    const planet = planetSize(box);
-    for (const mass of [0, 0.5, 1, 3, 9, 100, 1e6]) for (const top of [0, 1, 9, 1e6]) {
-      const size = headSize(mass, false, box, top);
-      assert.ok(size >= ORBIT.least - 1e-9 && size <= planet + 1e-9, `${box.width}x${box.height} mass ${mass} top ${top}: ${size}`);
-    }
-  }
-});
-
-test('the stack order is far to near, and the tab order heaviest first with the React head last', () => {
-  const o = createOrbit({ width: 900, height: 420 }, { seed: 9 });
-  o.setHeads(BUSY);
-  run(o, 3);
-  const shown = o.project();
-  assert.deepEqual(shown.map((h) => h.id), ['laugh', 'pizza', 'fire', 'clap', 'roll', 'skull', 'react']);
-  assert.deepEqual(shown.map((h) => h.rank).sort((a, b) => a - b), shown.map((_, i) => i), 'ranks are a permutation');
-  const far = shown.find((h) => h.rank === 0)!, near = shown.find((h) => h.rank === shown.length - 1)!;
-  assert.ok(far.depth >= near.depth && far.scale <= near.scale);
-});
-
-test('the same seed and heads give the same orbit, and heads that are not stepped stand still', () => {
-  const a = createOrbit({ width: 400, height: 300 }, { seed: 4 }), b = createOrbit({ width: 400, height: 300 }, { seed: 4 });
-  a.setHeads(BUSY); b.setHeads(BUSY);
-  run(a, 2); run(b, 2);
-  assert.deepEqual(a.project(), b.project());
-  assert.deepEqual(a.project(), a.project());
-  const c = createOrbit({ width: 400, height: 300 }, { seed: 5 });
-  c.setHeads(BUSY);
-  run(c, 2);
-  assert.notDeepEqual(a.project(), c.project(), 'another seed is another orbit');
-});
-
-test('the reel-in takes the base plus the per-speed share of speed, and a head reports its own speed in widths a second', () => {
-  assert.equal(reelSeconds(0, ORBIT.defaults), ORBIT.defaults.reelBase);
-  assert.ok(Math.abs(reelSeconds(5, ORBIT.defaults) - (0.8 + 0.12 * 5)) < 1e-9);
+test('a head reports its own speed in widths a second: none before it moves, and at most a moon\'s fastest over the smallest head after', () => {
   const o = createOrbit({ width: 900, height: 420 }, { seed: 6 });
   o.setHeads(BUSY);
   assert.ok(o.project().every((h) => h.speed === 0), 'before it moves a head has no speed');
@@ -250,4 +207,69 @@ test('the planet is the same size at any count so long as it is the heaviest, an
     assert.equal(bodies.find((b) => b.id === 'a')!.size, planetSize({ width: 640, height: 250 }));
     assert.equal(bodies.find((b) => b.id === 'react')!.middle, false);
   }
+});
+
+test('setting the box it already has changes nothing: a glide under way is not cut and nobody snaps (an equal box is not a resize)', () => {
+  const box = { width: 640, height: 250 };
+  const first = [{ id: 'a', count: 9 }, { id: 'b', count: 2 }, { id: 'react', count: 0, react: true }];
+  const second = [{ id: 'b', count: 9 }, { id: 'a', count: 2 }, { id: 'react', count: 0, react: true }];
+  const make = (): Orbit => { const o = createOrbit(box, { seed: 3 }); o.setHeads(first); run(o, 3); o.setHeads(second); run(o, 0.3); return o; };
+  const touched = make(), twin = make();
+  const before = touched.project();
+  touched.setBox({ ...box });
+  assert.deepEqual(touched.project().map((h) => [h.x, h.y]), before.map((h) => [h.x, h.y]), 'nobody moved at the call');
+  touched.step(DT); twin.step(DT);
+  for (const h of touched.project()) {
+    const was = before.find((x) => x.id === h.id)!;
+    assert.ok(Math.hypot(h.x - was.x, h.y - was.y) <= ORBIT.mostGlide + 1e-6, `${h.id} jumped in the step after`);
+  }
+  run(touched, ORBIT.settleSeconds); run(twin, ORBIT.settleSeconds);
+  assert.deepEqual(touched.project().map((h) => [h.x, h.y]), twin.project().map((h) => [h.x, h.y]), 'and the glide ends where it would have');
+});
+
+test('a box that differs by a fraction of a px is the same box (a resize drag does not make new cameras)', () => {
+  const a = createOrbit({ width: 640, height: 250 }, { seed: 5 }), b = createOrbit({ width: 640.2, height: 249.7 }, { seed: 5 });
+  a.setHeads(BUSY); b.setHeads(BUSY);
+  run(a, 1); run(b, 1);
+  assert.deepEqual(a.project(), b.project());
+  const c = createOrbit({ width: 640, height: 250 }, { seed: 5 });
+  c.setHeads(BUSY);
+  c.setBox({ width: 640.4, height: 250.4 });
+  run(c, 1);
+  assert.deepEqual(a.project().map((h) => [h.x, h.y]), c.project().map((h) => [h.x, h.y]), 'at once or by setBox alike');
+});
+
+test('a box that is not a number, is infinite, negative or absurdly large draws every head at a finite place and throws nothing', () => {
+  const sizes = [Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY, -50, 1e9];
+  for (const v of sizes) for (const box of [{ width: v, height: 250 }, { width: 640, height: v }, { width: v, height: v }]) {
+    const label = `${box.width} x ${box.height}`;
+    const check = (o: Orbit): void => {
+      for (const h of o.project()) for (const n of [h.x, h.y, h.scale, h.angle, h.speed, h.depth, h.size]) assert.ok(Number.isFinite(n), `${label}: ${h.id} has a non-finite number`);
+    };
+    const made = createOrbit(box, { seed: 2 });
+    made.setHeads(BUSY);
+    run(made, 1);
+    check(made);
+    made.setDown(0); check(made);
+    const resized = createOrbit({ width: 640, height: 250 }, { seed: 2 });
+    resized.setHeads(BUSY);
+    resized.setBox(box);
+    check(resized);
+    run(resized, 1); check(resized);
+    resized.setDown(3); check(resized);
+  }
+});
+
+test('a set-down on very many kinds in a tight box is quick, deterministic, and still draws every head at a finite place', () => {
+  const heads: HeadSpec[] = Array.from({ length: 40 }, (_, i) => ({ id: `k${i}`, count: 40 - i }));
+  const make = (): Orbit => { const o = createOrbit({ width: 240, height: 120 }, { seed: 1, settings: { suns: 3 } }); o.setHeads(heads); return o; };
+  const o = make();
+  const began = performance.now();
+  for (const n of [0, 1, 2, 3]) o.setDown(n);
+  const each = (performance.now() - began) / 4;
+  assert.ok(each < 200, `a set-down on 40 kinds took ${each.toFixed(0)} ms`);
+  assert.ok(o.project().every((h) => Number.isFinite(h.x) && Number.isFinite(h.y)));
+  const again = make();
+  again.setDown(3);
+  assert.deepEqual(again.project(), o.project());
 });

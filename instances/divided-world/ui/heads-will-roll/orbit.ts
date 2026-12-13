@@ -13,12 +13,16 @@
  *   just past the middle to the area's sides, each path turned and tipped its own way. Their periods follow one law, `period = k x a ^ 1.5`, with `k` the
  *   least that holds both `leastPeriod` and `mostSpeed`.
  * - **A change glides, a resize does not.** When the heads or settings give a head a new path, what is drawn blends from where it was toward the new path
- *   over `settleSeconds`, chained from the blend in hand if another change comes mid-glide, and never moving more than `mostGlide` px in a step (past
+ *   over `settleSeconds`, chained from the blend in hand if another change comes mid-glide, and never moving more than `mostGlide` px per 1/60 s of dt (the cap scales with dt; past
  *   that a head chases its place and arrives late: only a very wide box asks it). `bodies()` is the paths themselves; `project()` is what is drawn.
  *   `setBox` places at once.
  * - **Set-downs** (reduced motion): `setDown(n)` puts every head in its n-th still place, a function of the seed, heads, box, settings and `n` alone,
- *   chosen so no head's center is inside the disc of a nearer head and so any point is clear of the middle heads in one of four in a row.
+ *   chosen so no head's center is inside the disc of a nearer head and so any point is clear of the middle heads in one of four in a row. Where no such
+ *   place exists (a box too small for its heads) each moon takes the placement that buries fewest (`stillOf`'s fallback). The search is bounded in work, not
+ *   just in nodes, so a set-down on any number of kinds finishes at once: the heaviest few moons are searched, the rest placed greedily.
  * - **Depth** is a scale and a stack rank: the camera is tilted as far as the box's height allows, and a head is laid out once at its size.
+ *
+ * A box is whole px, finite and at most `BOX_MOST` a side: a NaN, an infinity or a negative size acts as 0, and a huge one is clamped.
  *
  * The camera and the spread of the paths are by eye (the plan leaves them to the build): what is held is the laws in the plan's Task 1.
  */
@@ -134,7 +138,10 @@ export interface Body {
   readonly Z: number;
   /** In the middle (the planet and its rivals), or a moon. */
   readonly middle: boolean;
-  /** Its path's nearest and farthest flat distance (X and Z alone) from what it goes round: the origin for a middle head, `hub()` for a moon. */
+  /**
+   * Its path's nearest and farthest flat distance (X and Z alone) from what it goes round: the origin for a middle head, `hub()` for a moon. A set-down in
+   * a box too tight for its heads may draw a moon out, so a moon may then stand past `far` (never past the space's bound).
+   */
   readonly near: number;
   readonly far: number;
   /** Its trip round, seconds. */
@@ -272,13 +279,18 @@ function largestRadius(width: number, height: number, half: number, tilt: number
   return lo;
 }
 
-const cameras = new Map<string, Camera>();
+/** The most a side of the box is, px: past it a set-down's grids would be absurd, and no content area is this large. */
+const BOX_MOST = 4096;
 
+/** A box as the orbit takes it: whole px, a non-finite or negative side as 0, a huge one clamped. */
+function cleanBox(box: AreaBox): AreaBox {
+  const side = (v: number): number => (Number.isFinite(v) ? Math.min(BOX_MOST, Math.max(0, Math.round(v))) : 0);
+  return { width: side(box.width), height: side(box.height) };
+}
+
+/** The camera for a clean box. Each orbit keeps its own last camera (nothing is shared between orbits). */
 function cameraFor(box: AreaBox): Camera {
-  const width = Math.max(0, box.width), height = Math.max(0, box.height);
-  const key = `${width}x${height}`;
-  const known = cameras.get(key);
-  if (known) return known;
+  const width = box.width, height = box.height;
   const half = planetSize({ width, height }) / 2;
   const widest = largestRadius(width, height, half, TILT_LEAST);
   let tilt = TILT_LEAST, Rb = Math.max(1, widest);
@@ -291,8 +303,6 @@ function cameraFor(box: AreaBox): Camera {
   }
   const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb;
   const camera: Camera = { width, height, cx: width / 2, cy: height / 2, sinT, cosT, Rb, Yb, dmin: -(Rb * cosT + Yb * sinT) };
-  if (cameras.size > 64) cameras.clear();
-  cameras.set(key, camera);
   return camera;
 }
 
@@ -331,8 +341,7 @@ interface PathSet {
 
 const MIDDLE_KEY = 'middle';
 
-function buildSet(specs: readonly HeadSpec[], box: AreaBox, settings: OrbitSettings, seed: number): PathSet {
-  const cam = cameraFor(box);
+function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, settings: OrbitSettings, seed: number): PathSet {
   const heads = specs.map((h) => ({ id: h.id, react: h.react === true, local: h.local === true, mass: headMass(h, settings) })).sort(byMass);
   const top = Math.max(0, ...heads.filter((h) => !h.react).map((h) => h.mass));
   const sized = heads.map((h) => ({ ...h, size: headSize(h.mass, h.react, box, top) }));
@@ -495,6 +504,12 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, settings: OrbitSetti
 // --- Set-downs -------------------------------------------------------------------------------------------------------------------------------
 
 const GRID = 8;
+/** How many of the best-scoring cycle candidates are tried for a feasible set of moons before the best-scoring is taken as it is. */
+const FEASIBLE_TRIES = 4;
+/** The moons a set-down searches with forward checking; the rest are placed greedily. */
+const SEARCHED = 8;
+/** The most work (option checks) one search of a set-down may spend: it bounds time, where a count of nodes does not. */
+const WORK_MOST = 60000;
 /** How far a disc is drawn out when a place is judged clear, px: a little over what the tests ask, so a set-down is clear by a margin. */
 const CLEAR_MARGIN = 2;
 
@@ -567,7 +582,7 @@ function groupCycle(defs: readonly Def[], cam: Camera, place: PathSet['place'], 
       scored.push({ o, score: gain * 1000 + spread });
     }
     scored.sort((a, b) => b.score - a.score);
-    const best = scored.find((x) => workable(x.o))?.o ?? scored[0]?.o ?? usable[q % usable.length]!;
+    const best = scored.slice(0, FEASIBLE_TRIES).find((x) => workable(x.o))?.o ?? scored[0]?.o ?? usable[q % usable.length]!;
     taken.add(best);
     chosen.push(best.phase);
     for (let p = 0; p < seen.length; p++) if (best.clear[p] === 1) seen[p] = 1;
@@ -613,24 +628,41 @@ function solveMoons(set: PathSet, group: number, salt: number, scales: readonly 
     return out;
   });
   type Option = (typeof options)[number][number];
-  let nodes = 0;
+  let work = 0;
   const search = (domains: readonly (readonly Option[])[], left: readonly number[]): Map<number, Option> | null => {
     if (left.length === 0) return new Map();
     let v = left[0]!;
     for (const j of left) if (domains[j]!.length < domains[v]!.length) v = j;
     const rest = left.filter((j) => j !== v);
     for (const o of domains[v]!) {
-      if (++nodes > 12000) return null;
+      work += 1 + rest.reduce((sum, j) => sum + domains[j]!.length, 0);
+      if (work > WORK_MOST) return null;
       const next = domains.map((d, j) => (rest.includes(j) ? d.filter((x) => clearAmong(x.disc, [o.disc])) : d));
       if (rest.some((j) => next[j]!.length === 0)) continue;
       const found = search(next, rest);
       if (found) { found.set(v, o); return found; }
+      if (work > WORK_MOST) return null;
     }
     return null;
   };
   const start = options.map((os) => os.filter((o) => clearAmong(o.disc, middle)));
-  const found = start.some((d) => d.length === 0) ? null : search(start, moons.map((_, i) => i));
+  if (start.some((d) => d.length === 0)) return null;
+  const head = moons.map((_, i) => i).slice(0, SEARCHED);
+  const found = search(start, head);
   if (!found) return null;
+  // The moons past the searched ones, lightest last, each take the first place clear of every head set down before it.
+  const placed: Disc[] = [...middle, ...[...found.values()].map((o) => o.disc)];
+  for (let j = head.length; j < moons.length; j++) {
+    let pick: Option | null = null;
+    for (const o of start[j]!) {
+      work += 1 + placed.length;
+      if (work > WORK_MOST) return null;
+      if (clearAmong(o.disc, placed)) { pick = o; break; }
+    }
+    if (!pick) return null;
+    found.set(j, pick);
+    placed.push(pick.disc);
+  }
   return {
     phase: new Map([[MIDDLE_KEY, group], ...moons.map((d, i) => [d.key, found.get(i)!.phase] as const)]),
     scale: new Map(moons.map((d, i) => [d.key, found.get(i)!.f] as const)),
@@ -685,10 +717,11 @@ interface HeadState { x: number; y: number; angle: number; omega: number; speed:
 
 export function createOrbit(initial: AreaBox, options: { readonly seed?: number; readonly settings?: Partial<OrbitSettings> } = {}): Orbit {
   const seed = options.seed ?? 1;
-  let box = initial;
+  let box = cleanBox(initial);
+  let cam = cameraFor(box);
   let settings: OrbitSettings = { ...ORBIT.defaults, ...options.settings };
   let specs: readonly HeadSpec[] = [];
-  let set: PathSet = buildSet(specs, box, settings, seed);
+  let set: PathSet = buildSet(specs, box, cam, settings, seed);
   let signature = '';
   let t = 0;
   let layers: Layer[] = [];
@@ -762,7 +795,7 @@ export function createOrbit(initial: AreaBox, options: { readonly seed?: number;
   }
 
   function rebuild(placeNow: boolean): void {
-    set = buildSet(specs, box, settings, seed);
+    set = buildSet(specs, box, cam, settings, seed);
     if (still !== null) { setDown(still); return; }
     if (placeNow || layers.length === 0) {
       layers = [{ at: clockAt(set), t0: t }];
@@ -844,7 +877,10 @@ export function createOrbit(initial: AreaBox, options: { readonly seed?: number;
       rebuild(false);
     },
     setBox(next) {
-      box = next;
+      const clean = cleanBox(next);
+      if (clean.width === box.width && clean.height === box.height) return;
+      box = clean;
+      cam = cameraFor(box);
       signature = signatureOf();
       rebuild(true);
     },
