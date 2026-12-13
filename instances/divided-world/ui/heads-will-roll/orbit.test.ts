@@ -558,7 +558,7 @@ function setsDownAsFresh(worn: Orbit, box: AreaBox, heads: readonly HeadSpec[], 
   }
 }
 
-test('a middle remembered in one box is not the middle of another box whose planet is the same size: resized from tall to short, the middle holds what the short box can clear (a memo that left the box out of its key kept 4 in the middle where the short box clears 2, covering 583 points through four set-downs at 1100 x 450)', () => {
+test('a middle remembered in one box is not the middle of another box whose planet is the same size: resized in height or in width, the middle holds what the new box can clear (a memo that left the box out of its key kept 4 in the middle where 1100 x 450 clears 2, covering 583 points through four set-downs)', () => {
   const heads = rivalsOf([10, 10, 9, 9]);
   /* Each pair keeps the planet's size, so only the box tells the middles apart: two pairs differ in height alone, two in width alone (a memo that kept
      the height and left out the width set a 1800 x 900 orbit down as its 1100 x 900 middle). */
@@ -573,6 +573,20 @@ test('a middle remembered in one box is not the middle of another box whose plan
       worn.setHeads(heads);
       worn.setBox(to);
       setsDownAsFresh(worn, to, heads, seed, suns, `${from.width}x${from.height} to ${to.width}x${to.height} seed ${seed} suns ${suns}`);
+    }
+  }
+});
+
+test('a middle remembered at one count is not the middle at another where every head is the least size: in a one-line post a rival\'s count changes the middle by its mass alone (a memo that left the masses out of its key set a 640 x 32 post\'s planet down 2 px from a fresh one, and a 60 x 250 post\'s 6 px)', () => {
+  const heads = (r: number): HeadSpec[] => [{ id: 'p', count: 10 }, { id: 'r', count: r }, { id: 'q', count: 1 }];
+  for (const box of [{ width: 640, height: 32 }, { width: 60, height: 250 }]) {
+    assert.equal(planetSize(box), ORBIT.least, `${box.width}x${box.height}: the planet is the least size, so the sizes cannot tell the counts apart`);
+    for (const seed of [1, 2]) {
+      const worn = createOrbit(box, { seed, settings: { suns: 2 } });
+      worn.setHeads(heads(10));
+      worn.setDown(0);
+      worn.setHeads(heads(6));
+      setsDownAsFresh(worn, box, heads(6), seed, 2, `${box.width}x${box.height} seed ${seed}: r from 10 to 6`);
     }
   }
 });
