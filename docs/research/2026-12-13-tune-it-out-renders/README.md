@@ -118,3 +118,15 @@ What changed from the drafts:
 
 The look was checked on a contact sheet (not committed): each picture on a mid gray, and `mock/index.html`, pointed at the final art, at 19rem and 30rem
 beside the screen and at 360px wide, with a dial focused and the lamp lit. The mock itself is a proof of the drafts and is left as it was.
+
+## The build's pictures, for the owner's eye
+
+Taken in the build (PR #1696) for the plan's two by-eye checks, with Playwright at twice the pixels.
+
+- `04-build-contact.jpg` (Task 1): each picture of `instances/divided-world/ui/tune-it-out/art/` on a mid gray, then the
+  mock rebuilt on the final art: the set at 19rem, on a 30rem post and on a phone, a dial focused and the lamp lit.
+- `05-build-desktop.jpg` (Task 4): a thread's set at 1440px wide at rest, a dial focused, the lamp lit and mid reveal,
+  then the `TuneItOut` board story at rest and focused.
+- `06-build-phone.jpg` (Task 4): the same four states at 360px wide, then the story at 360px and a thread and the story at
+  320px, where the phone's plate is wider than the panel and its edges are cut (issue #1701).
+- `07-build-forced-colors.jpg` (Task 4): forced colors emulated, a thread and the story, at 1440px and 360px.
