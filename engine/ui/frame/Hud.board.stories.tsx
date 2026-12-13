@@ -25,6 +25,13 @@ const seeded = (fake: Parameters<World>[0], instance: Parameters<World>[1]) => {
 };
 const full: World = (fake, instance) => { seeded(fake, instance); };
 
+/** The same player with the wallet half full and no estimate: nothing is past the cap, so the controls' row is the bar's last. */
+const within: World = (fake, instance) => {
+  const { me } = seeded(fake, instance);
+  fake.seed.settle({ wallet: { [me]: Math.floor(instance.settings.walletCap / 2) } });
+  fake.seed.estimate(me, { entries: [] });
+};
+
 /** The HUD's own mask (the first acting character, Mrs. Hooligan) banned until a fixed far date (the page clock is the real one, so a ban seeded from the fake's start would have ended): the stamp over her avatar and the picked name's (banned). */
 const banned: World = (fake, instance) => {
   const { hoolie } = seeded(fake, instance);
@@ -61,6 +68,13 @@ export const PastTheCap: Story = {};
 /** The same HUD on the Phone board's layout, at 390 by 844. */
 export const PastTheCapPhone: Story = {
   name: 'Past the cap, phone 390 × 844',
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
+/** The HUD on the Phone board's layout with the wallet within its cap, at 390 by 844: the controls' row is the bar's last, so a focus ring on them must clear the bar's cut. */
+export const WithinTheCapPhone: Story = {
+  name: 'Within the cap, phone 390 × 844',
+  parameters: { world: within },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
 

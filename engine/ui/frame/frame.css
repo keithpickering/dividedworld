@@ -1810,8 +1810,8 @@ button.kb-hud-secret:hover {
   gap: var(--kb-hud-row-gap) var(--kb-glass-space-xs);
   height: auto;
   min-height: 0;
-  /* Room under the last row, so at a larger text size its descenders are not cut at the window's foot. */
-  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) var(--kb-glass-space-2xs);
+  /* Room under the last row: the bar's cut ends at its foot, and a focus ring reaches 6px past a control (3px offset, 3px line; glass/base.css), so the foot is the step above that, `xs`; descenders at a larger text size are clear of it too. */
+  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) var(--kb-glass-space-xs);
 }
 
 /*
