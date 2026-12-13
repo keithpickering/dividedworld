@@ -1,0 +1,502 @@
+<!doctype html>
+<!--
+  Record, written 2026-12-13. The Autocorrect true-edge bench: the design session's mockup for the two lifted shapes that do
+  not show the tape's own end, the flap a peek folds back and the roll an author's peel starts. The pick's corner fold already
+  turns the end's own outline (docs/plans/2026-11-20-autocorrect-feel-design.md, section 5); this bench asks how the flap and
+  the roll's first pixels look when they do too. A standalone page: open it in a browser. It is a reference for the look, not
+  code to copy. The paper and the corner fold port the feel bench's
+  (docs/research/2026-11-20-autocorrect-feel-bench/01-bench.html) and the card's own paper.ts.
+-->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Autocorrect True-Edge Bench</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+@font-face { font-family: 'Gochi Hand'; font-weight: 400; font-style: normal; font-display: block; src: url(../../../instances/divided-world/cards/autocorrect/fonts/GochiHand-Regular.woff2) format('woff2'); }
+/* The bench chrome is the 2003 board's black on white, kept in either theme like the other benches. Each section has a light and a dark board. */
+:root { --paper: #ffffff; --ink: #000000; --rule: #000000; --muted: #555555; --font: Verdana, Geneva, sans-serif; --mono: "Courier New", Courier, monospace; color-scheme: light; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.5 var(--font); padding-block: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+main { max-width: 1040px; margin: 0 auto; }
+h1 { font-size: 18px; margin: 0 0 4px; }
+h2 { font-size: 15px; margin: 28px 0 6px; border-bottom: 1px solid var(--rule); padding-bottom: 2px; }
+p.note { margin: 4px 0 10px; color: var(--muted); font-size: 12px; max-width: 78ch; }
+.controls { display: flex; flex-wrap: wrap; gap: 8px 18px; align-items: center; font-size: 12px; margin: 6px 0 10px; }
+.controls label { display: inline-flex; gap: 6px; align-items: center; }
+.controls input[type="range"] { width: min(300px, 60vw); }
+.boards { display: grid; grid-template-columns: 1fr 1fr; gap: 0; border: 1px solid var(--rule); }
+@media (max-width: 760px) { .boards { grid-template-columns: 1fr; } }
+.board { padding: 14px; background: #fff; color: #000; min-width: 0; }
+.board[data-board="dark"] { background: #000; color: #fff; }
+.board[data-board="blue"] { background: #2230a8; color: #cfdcff; }
+.board .label { font-size: 11px; font-family: var(--mono); opacity: .7; margin-bottom: 8px; }
+.rowlabel { font-size: 11px; font-family: var(--mono); margin: 12px 0 2px; font-weight: bold; }
+.row { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: flex-end; }
+figure { margin: 0; display: grid; gap: 2px; justify-items: start; }
+figcaption { font-size: 10px; font-family: var(--mono); opacity: .75; }
+.post { font-size: 15px; line-height: 2.1; }
+.slot { position: relative; display: inline-block; isolation: isolate; }
+.slot canvas { position: absolute; left: 0; top: 0; pointer-events: none; }
+.slot .under { position: relative; z-index: 0; }
+.slot canvas.tape { z-index: 1; filter: drop-shadow(0 .6px .5px rgb(0 0 0 / .32)) drop-shadow(0 0 .4px rgb(0 0 0 / .18)); }
+.big .post { font-size: 28px; line-height: 1.7; }
+.hold { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.status { font-family: var(--mono); font-size: 12px; min-height: 1.5em; }
+button { font: inherit; font-size: 12px; padding: 2px 8px; border: 1px solid var(--rule); background: #fff; color: #000; cursor: pointer; }
+button[aria-pressed="true"] { background: #000; color: #fff; }
+</style></head>
+<body>
+<main>
+<h1>Autocorrect true-edge bench</h1>
+<p class="note">The pick's corner fold turns the tape's own torn end. Two other shapes do not: the flap a peek folds back, and the roll at the start of a peel. Each is shown as the build draws it today and with the end's own outline. The tape is the card's own paper, at the size of a headline so the edge can be seen; section 3 has it at the board's size too.</p>
+
+<h2>1. The peek's flap</h2>
+<p class="note">A reader drags an end and the tape folds back as a plane hinged at the fold, sticky side up. Today that plane is a rectangle, so its free end is a straight line. "True edge" is the same plane, at the same angles, cut from the tape's own sticky side: its free end is the torn end it lifted.</p>
+<div class="controls">
+  <label>Lift <input type="range" id="lift" min="0" max="1" step="0.005" value="0.22"> <span id="liftv" class="status"></span></label>
+  <label><input type="checkbox" id="peekRight"> Right end</label>
+</div>
+<div class="boards" id="peekBoards"></div>
+
+<h2>2. The roll's start</h2>
+<p class="note">The author holds an end until the corner is up (the slider's first half), then pulls (its second half). Today the fold vanishes when the pick is up, the tape lies flat again, and a straight 3px bar stands at the end. Two ways to carry the fold into the roll are shown. In both, the folded end is a loose tail that curls into the roll over the next few pixels, and comes back out when the roll is pushed back.</p>
+<p class="note"><b>Peel starts at the end</b> keeps the rules as they are: when the pick is up nothing is peeled yet, so the corner still drops flat at that moment, and the fold grows again as the pull starts. <b>Peel starts at the crease</b> changes one rule: a finished pick has peeled the corner it folded (about nine tenths of the tape's height), so the fold stays where it is and the roll forms under it. Pushing the roll all the way back lays that corner down again.</p>
+<div class="controls">
+  <label>Pick, then pull <input type="range" id="roll" min="0" max="2" step="0.005" value="1.12"> <span id="rollv" class="status"></span></label>
+</div>
+<div class="boards" id="rollBoards"></div>
+
+<h2>3. Try it</h2>
+<p class="note">As on the board. Drag an end to peek: it stays up 300ms, then lays down. Hold the left end still for a second until the corner is up, then pull to peel; the roll follows at the card's pace (90px a second) and never tears here. Let go and the roll waits; drag it back to stick the tape down. The lower strip is at the board's size.</p>
+<div class="controls">
+  <span>Draw it:</span>
+  <button data-style="today" aria-pressed="false">Today</button>
+  <button data-style="end" aria-pressed="false">True edge, peel starts at the end</button>
+  <button data-style="crease" aria-pressed="true">True edge, peel starts at the crease</button>
+  <button id="reset">Reset the strips</button>
+</div>
+<div class="boards" id="liveBoards"></div>
+</main>
+
+<script>
+(() => {
+  /* ---------- Seeded numbers and the paper, as the card's paper.ts draws them. ---------- */
+  const seeded = (seed) => {
+    let h = 2166136261;
+    for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    return () => { h = Math.imul(h ^ (h >>> 15), 2246822507); h = Math.imul(h ^ (h >>> 13), 3266489909); return ((h ^= h >>> 16) >>> 0) / 4294967296; };
+  };
+  const endJags = (seed, w, h) => {
+    const r = seeded(`${seed}:ends`);
+    const side = (x0, dir) => { const pts = []; const steps = Math.max(4, Math.round(h / 3)); for (let i = 0; i <= steps; i++) pts.push([x0 + dir * (r() * 3.2 + (i % 2) * 0.8), (h * i) / steps]); return pts; };
+    return { left: side(0, 1), right: side(w, -1) };
+  };
+  const crepeLines = (seed, w) => { const r = seeded(`${seed}:crepe`); const xs = []; for (let x = 0; x < w; x += 1.1 + r() * 1.7) xs.push([x, r(), r()]); return xs; };
+  const tapePath = (c, ends) => { c.beginPath(); ends.left.forEach(([x, y], i) => (i ? c.lineTo(x, y) : c.moveTo(x, y))); [...ends.right].reverse().forEach(([x, y]) => c.lineTo(x, y)); c.closePath(); };
+
+  /** The paper's face, as paper.ts draws it. `under` draws the sticky side instead: paler, smoother, the crepe faint, no fibers. */
+  function drawPaper(c, w, h, seed, under) {
+    const r = seeded(`${seed}:paper`);
+    const ends = endJags(seed, w, h);
+    c.save(); tapePath(c, ends); c.clip();
+    const g = c.createLinearGradient(0, 0, w, 0);
+    for (let i = 0; i <= 6; i++) { const l = (under ? 88 : 79) + (r() - 0.5) * 4; g.addColorStop(i / 6, `hsl(${42 + (r() - 0.5) * 3} ${(under ? 38 : 44) + (r() - 0.5) * 6}% ${l}%)`); }
+    c.fillStyle = g; c.fillRect(0, 0, w, h);
+    for (const [x, a, b] of crepeLines(seed, w)) {
+      c.strokeStyle = a > 0.62 ? `rgb(255 251 236 / ${(0.1 + b * 0.12) * (under ? 0.6 : 1)})` : `rgb(118 92 38 / ${(0.05 + b * 0.08) * (under ? 0.45 : 1)})`;
+      c.lineWidth = 0.5 + b * 0.6; c.beginPath(); c.moveTo(x + (b - 0.5) * 0.8, 0); c.quadraticCurveTo(x + (a - 0.5) * 1.2, h / 2, x - (b - 0.5) * 0.8, h); c.stroke();
+    }
+    if (!under) {
+      for (let i = 0; i < w * h * 0.035; i++) { c.fillStyle = r() > 0.5 ? 'rgb(255 250 232 / .16)' : 'rgb(110 86 34 / .09)'; c.fillRect(r() * w, r() * h, 0.6 + r() * 1.6, 0.4); }
+      c.fillStyle = 'rgb(140 110 52 / .28)'; c.fillRect(0, 0, w, 0.7); c.fillRect(0, h - 0.8, w, 0.8);
+      c.fillStyle = 'rgb(255 255 255 / .25)'; c.fillRect(0, 1, w, 0.6);
+    }
+    const eg = c.createLinearGradient(0, 0, w, 0); const e = Math.min(0.5, 6 / w);
+    eg.addColorStop(0, 'rgb(90 70 30 / .14)'); eg.addColorStop(e, 'rgb(90 70 30 / 0)'); eg.addColorStop(1 - e, 'rgb(90 70 30 / 0)'); eg.addColorStop(1, 'rgb(90 70 30 / .14)');
+    c.fillStyle = eg; c.fillRect(0, 0, w, h);
+    if (under) {
+      const s = c.createLinearGradient(0, 0, w * 0.6, h); s.addColorStop(0, 'rgb(255 255 255 / 0)'); s.addColorStop(0.45, 'rgb(255 255 255 / .38)'); s.addColorStop(0.7, 'rgb(255 255 255 / 0)');
+      c.fillStyle = s; c.fillRect(0, 0, w, h);
+    }
+    c.restore();
+    if (!under) {
+      c.strokeStyle = 'rgb(236 226 196 / .9)'; c.lineWidth = 0.45;
+      for (const [side, dir] of [[ends.left, -1], [ends.right, 1]]) for (const [x, y] of side) if (r() > 0.55) { c.beginPath(); c.moveTo(x, y); c.lineTo(x + dir * (0.8 + r() * 1.8), y + (r() - 0.5) * 1.6); c.stroke(); }
+    }
+    return ends;
+  }
+
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  /* The canvas's margin around the piece: a peek's flap stands half again as tall as the tape at its free end. */
+  const PAD = 16;
+  const smooth = (u) => { const v = Math.min(1, Math.max(0, u)); return v * v * (3 - 2 * v); };
+  /** The roll's diameter after `rolled` pixels of tape, as the card's tape.ts has it. */
+  const rollDiameter = (rolled) => Math.sqrt(9 + 0.55 * Math.max(0, rolled));
+
+  /** A canvas w by h with PAD around it, scaled and moved to the piece's own pixels. */
+  function padded(w, h) {
+    const cv = document.createElement('canvas');
+    cv.width = Math.ceil((w + 2 * PAD) * dpr); cv.height = Math.ceil((h + 2 * PAD) * dpr);
+    const c = cv.getContext('2d'); c.scale(dpr, dpr); c.translate(PAD, PAD);
+    return { cv, c };
+  }
+  /** A piece's faces, made once and kept: the paper with the marker's words, its sticky side, and today's plain flap. */
+  const kept = new Map();
+  function faces(o) {
+    const key = `${o.w}x${o.h}|${o.seed}|${o.words}|${o.px}|${document.fonts.check('1em "Gochi Hand"')}`;
+    if (kept.has(key)) return kept.get(key);
+    const top = padded(o.w, o.h);
+    const ends = drawPaper(top.c, o.w, o.h, o.seed, false);
+    top.c.save(); tapePath(top.c, ends); top.c.clip();
+    top.c.fillStyle = '#17150f'; top.c.font = `${o.px}px "Gochi Hand", "Comic Sans MS", cursive`; top.c.textBaseline = 'middle';
+    top.c.shadowColor = 'rgb(23 21 15 / .45)'; top.c.shadowBlur = 0.6;
+    top.c.fillText(o.words, Math.max(4, (o.w - top.c.measureText(o.words).width) / 2), o.h / 2 + 1);
+    top.c.restore();
+    const under = padded(o.w, o.h);
+    drawPaper(under.c, o.w, o.h, o.seed, true);
+    /* Today's flap (autocorrect.css `.dw-ac-flap`): a plain box, lighter, with a gloss. */
+    const flat = padded(o.w, o.h);
+    const g = flat.c.createLinearGradient(0, 0, 0, o.h); g.addColorStop(0, '#f6eed6'); g.addColorStop(0.55, '#ece0bd'); g.addColorStop(1, '#e7d9b2');
+    flat.c.fillStyle = g; flat.c.fillRect(0, 0, o.w, o.h);
+    const f = { top: top.cv, under: under.cv, flat: flat.cv, ends, scratch: padded(o.w, o.h).cv };
+    kept.set(key, f);
+    return f;
+  }
+
+  /** Sizes a piece's canvas and returns its context with helpers; the right end is drawn mirrored, so every drawing is the left end's. */
+  function open(cv, o, right) {
+    const cw = Math.ceil((o.w + 2 * PAD) * dpr), ch = Math.ceil((o.h + 2 * PAD) * dpr);
+    if (cv.width !== cw) cv.width = cw;
+    if (cv.height !== ch) cv.height = ch;
+    cv.style.width = `${o.w + 2 * PAD}px`; cv.style.height = `${o.h + 2 * PAD}px`; cv.style.left = `${-PAD}px`;
+    const c = cv.getContext('2d');
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height);
+    const base = (ctx) => { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); if (right) { ctx.translate(o.w + 2 * PAD, 0); ctx.scale(-1, 1); } ctx.translate(PAD, PAD); };
+    const blit = (ctx, src) => ctx.drawImage(src, -PAD, -PAD, src.width / dpr, src.height / dpr);
+    return { c, base, blit };
+  }
+
+  /**
+   * Lays the first `len` pixels of a face (from the tape's end) as a plane hinged at x = `hinge` and turned back over the tape by
+   * `theta` degrees, as CSS `perspective(P) rotateY(theta)` about the hinge does: a point d from the hinge lands -d cos(theta) from
+   * it and d sin(theta) nearer the eye, so it is drawn larger by P / (P - d sin(theta)). Drawn in columns a device pixel wide,
+   * each at its own scale. The face's own outline comes with it, so the plane's free end is the tape's end.
+   */
+  function layPlane(ctx, src, len, hinge, h, theta, P) {
+    const cos = Math.cos((theta * Math.PI) / 180), sin = Math.sin((theta * Math.PI) / 180);
+    const at = (d) => { const s = P === Infinity ? 1 : P / (P - d * sin); return [hinge - d * cos * s, s]; };
+    const step = 1 / dpr;
+    for (let x = 0; x < len; x += step) {
+      const [xa, s] = at(len - x), [xb] = at(Math.max(0, len - x - step));
+      const left = Math.min(xa, xb), wide = Math.abs(xa - xb) + 0.6 * step;
+      ctx.drawImage(src, Math.round((x + PAD) * dpr), 0, 1, src.height, left, h / 2 - (h / 2 + PAD) * s, wide, (h + 2 * PAD) * s);
+    }
+    return at(len)[0];
+  }
+
+  /**
+   * The flap or tail on the scratch, shaded, then laid on the piece with its shadow. A peek's flap darkens toward its hinge, where
+   * it turns from the light (`gloss` adds today's band of light). A tail (`fold`, 1 to 0) is shaded and shadowed as the finished
+   * pick's fold is, so the fold hands over to it with no change, and lightens as it curls in.
+   */
+  function layLifted(k, f, o, src, len, hinge, theta, P, lift, right, gloss, fold) {
+    const fc = f.scratch.getContext('2d');
+    fc.setTransform(1, 0, 0, 1, 0, 0); fc.globalCompositeOperation = 'source-over'; fc.clearRect(0, 0, f.scratch.width, f.scratch.height);
+    k.base(fc);
+    const far = layPlane(fc, src, len, hinge, o.h, theta, P);
+    fc.globalCompositeOperation = 'source-atop';
+    const g = fc.createLinearGradient(hinge, 0, Math.max(hinge + 0.5, far), 0);
+    if (fold !== undefined) { g.addColorStop(0, 'rgb(80 60 25 / .2)'); g.addColorStop(1, `rgb(80 60 25 / ${(0.2 * fold).toFixed(3)})`); }
+    else { g.addColorStop(0, 'rgb(70 55 25 / .22)'); g.addColorStop(0.45, 'rgb(70 55 25 / 0)'); }
+    if (gloss) { g.addColorStop(0.5, 'rgb(255 255 255 / 0)'); g.addColorStop(0.68, 'rgb(255 255 255 / .5)'); g.addColorStop(0.85, 'rgb(255 255 255 / 0)'); }
+    fc.fillStyle = g; fc.fillRect(-PAD, -PAD, o.w + 2 * PAD, o.h + 2 * PAD);
+    k.c.setTransform(1, 0, 0, 1, 0, 0);
+    k.c.save();
+    if (fold !== undefined) { k.c.shadowColor = 'rgb(0 0 0 / .38)'; k.c.shadowBlur = (1.5 + 3 * fold) * dpr; k.c.shadowOffsetX = (0.6 + 1.2 * fold) * dpr; k.c.shadowOffsetY = (1 + 2 * fold) * dpr; }
+    else { k.c.shadowColor = 'rgb(0 0 0 / .34)'; k.c.shadowBlur = (1.5 + 2 * lift) * dpr; k.c.shadowOffsetX = (0.5 + lift) * dpr * (right ? -1 : 1); k.c.shadowOffsetY = (1 + 1.5 * lift) * dpr; }
+    k.c.drawImage(f.scratch, 0, 0);
+    k.c.restore();
+  }
+
+  /** The tape still down from x = `from` on. */
+  function layStuck(k, f, o, from) {
+    k.base(k.c); k.c.save(); k.c.beginPath(); k.c.rect(from, -PAD, o.w - from + PAD, o.h + 2 * PAD); k.c.clip(); k.blit(k.c, f.top); k.c.restore();
+  }
+
+  /** A peek lifted `lift` pixels from an end: `today` is the build's rectangle, `true` the tape's own sticky side. */
+  function drawPeek(cv, o, lift, right, style) {
+    const f = faces(o), k = open(cv, o, right);
+    layStuck(k, f, o, lift);
+    if (lift <= 0.5) return;
+    /* tape.ts `flapOf`: 150 degrees for a small lift to 92 for a full one, in perspective. */
+    const share = Math.min(1, lift / Math.max(1, o.w));
+    layLifted(k, f, o, style === 'today' ? f.flat : f.under, lift, lift, 150 - 58 * share, Math.max(13 * o.h, 3 * lift), share, right, style === 'today');
+  }
+
+  /** The corner fold at pick `t`, as the card's foldpaint.ts paints it (the feel bench's `drawPicked`). */
+  function drawPicked(cv, o, t, right) {
+    const f = faces(o), k = open(cv, o, right), c = k.c, { w, h } = o;
+    if (t <= 0) { k.base(c); k.blit(c, f.top); return; }
+    const beta = (Math.PI / 4) * (1 - smooth(t));
+    const n = [-Math.cos(beta), -Math.sin(beta)];
+    const A = [f.ends.left[0][0] + (h * (0.34 + 0.9 * t) * (Math.cos(beta) + Math.sin(beta))) / Math.SQRT2, 0];
+    const nA = n[0] * A[0] + n[1] * A[1];
+    const q = 1 - Math.cos(((110 + 40 * t) * Math.PI) / 180);
+    const side = (ctx, corner) => {
+      const L = w + h + 4 * PAD, tx = -n[1], ty = n[0], s = corner ? 1 : -1;
+      ctx.beginPath();
+      ctx.moveTo(A[0] + tx * L, A[1] + ty * L); ctx.lineTo(A[0] - tx * L, A[1] - ty * L);
+      ctx.lineTo(A[0] - tx * L + s * n[0] * L, A[1] - ty * L + s * n[1] * L); ctx.lineTo(A[0] + tx * L + s * n[0] * L, A[1] + ty * L + s * n[1] * L);
+      ctx.closePath();
+    };
+    k.base(c); c.save(); side(c, false); c.clip(); k.blit(c, f.top); c.restore();
+    const fc = f.scratch.getContext('2d');
+    fc.setTransform(1, 0, 0, 1, 0, 0); fc.globalCompositeOperation = 'source-over'; fc.clearRect(0, 0, f.scratch.width, f.scratch.height);
+    k.base(fc);
+    fc.transform(1 - q * n[0] * n[0], -q * n[0] * n[1], -q * n[0] * n[1], 1 - q * n[1] * n[1], q * n[0] * nA, q * n[1] * nA);
+    fc.save(); side(fc, true); fc.clip(); k.blit(fc, f.under); fc.restore();
+    fc.globalCompositeOperation = 'source-atop';
+    k.base(fc);
+    const g = fc.createLinearGradient(A[0] + n[0] * h * 0.9, A[1] + n[1] * h * 0.9, A[0], A[1]);
+    g.addColorStop(0, 'rgb(255 255 255 / .1)'); g.addColorStop(0.75, 'rgb(80 60 25 / .04)'); g.addColorStop(1, 'rgb(80 60 25 / .2)');
+    fc.fillStyle = g; fc.fillRect(-2 * PAD, -2 * PAD, w + 4 * PAD, h + 4 * PAD);
+    c.setTransform(1, 0, 0, 1, 0, 0);
+    c.save();
+    c.shadowColor = 'rgb(0 0 0 / .38)'; c.shadowBlur = (1.5 + 3 * t) * dpr; c.shadowOffsetX = (0.6 + 1.2 * t) * dpr * (right ? -1 : 1); c.shadowOffsetY = (1 + 2 * t) * dpr;
+    c.drawImage(f.scratch, 0, 0);
+    c.restore();
+    k.base(c); c.save(); tapePath(c, f.ends); c.clip();
+    c.strokeStyle = 'rgb(255 250 235 / .7)'; c.lineWidth = 0.6; c.beginPath();
+    c.moveTo(A[0] + n[1] * (h + PAD), A[1] - n[0] * (h + PAD)); c.lineTo(A[0] - n[1] * (h + PAD), A[1] + n[0] * (h + PAD)); c.stroke();
+    c.restore();
+  }
+
+  /** How much tape the finished pick's fold holds: from the end to the upright crease (fold.ts `creaseAt` at t = 1). */
+  const foldLength = (h) => (h * 1.24) / Math.SQRT2;
+  /** Over how many pixels of peel the loose tail curls into the roll. */
+  const CURL = 16;
+
+  /**
+   * A peel line with `r` pixels of tape taken up from the left end. `today`: a cylinder at the line, 3px wide when it holds
+   * nothing. `true`: the first pixels taken up are the fold itself, a loose tail lying back over the tape with the end's own
+   * outline, up to the finished pick's fold; past that the tail curls into the roll over CURL pixels, standing up as it shortens,
+   * and the roll grows from nothing as it takes the tail in.
+   */
+  function drawRoll(cv, o, r, style) {
+    const f = faces(o), k = open(cv, o, false), c = k.c, { h } = o;
+    const end = f.ends.left[0][0];
+    if (style === 'today') {
+      layStuck(k, f, o, r);
+      layCylinder(k, o, r, rollDiameter(r));
+      return;
+    }
+    const L0 = foldLength(h);
+    const u = r <= L0 ? 0 : smooth((r - L0) / CURL);
+    const tail = r <= L0 ? r : L0 * (1 - u);
+    const edge = end + r;
+    layStuck(k, f, o, edge);
+    if (r <= 0.5) return;
+    if (tail > 0.4) layLifted(k, f, o, f.under, tail + end, edge, 150 - 40 * u, Infinity, 0, false, false, (1 - u) * Math.min(1, r / L0));
+    const d = r <= L0 ? 0 : rollDiameter(r) * (1 - tail / r);
+    if (d > 0.6) layCylinder(k, o, edge, d);
+    /* A thin lit line along the crease while there is no roll on it yet, as the pick's fold has. */
+    if (d <= 0.6) { k.base(c); c.strokeStyle = 'rgb(255 250 235 / .7)'; c.lineWidth = 0.6; c.beginPath(); c.moveTo(edge, 0); c.lineTo(edge, h); c.stroke(); }
+  }
+
+  /** The roll (autocorrect.css `.dw-ac-roll`): a cylinder lying across the strip at x, d wide. */
+  function layCylinder(k, o, x, d) {
+    const c = k.c, left = x - d * 0.72;
+    k.base(c);
+    c.save();
+    c.shadowColor = 'rgb(0 0 0 / .28)'; c.shadowBlur = 2.5 * dpr; c.shadowOffsetX = 1.5 * dpr; c.shadowOffsetY = 1 * dpr;
+    const g = c.createLinearGradient(left, 0, left + d, 0);
+    g.addColorStop(0, '#b9a676'); g.addColorStop(0.22, '#e2d2a6'); g.addColorStop(0.4, '#f6ecd0'); g.addColorStop(0.62, '#e6d6ab'); g.addColorStop(0.86, '#c4b080'); g.addColorStop(1, '#9f8c5c');
+    c.fillStyle = g;
+    c.beginPath(); c.roundRect(left, -1.5, d, o.h + 3, [Math.min(d * 0.45, d / 2), Math.min(3.2, d / 2)].reduce((a, b) => Math.min(a, b))); c.fill();
+    c.restore();
+  }
+
+  /* ---------- A slot in a line of a post: the covered words, and a canvas of tape over them. ---------- */
+  function slot(host, covered) {
+    const s = document.createElement('span'); s.className = 'slot';
+    const u = document.createElement('span'); u.className = 'under'; u.textContent = covered;
+    const cv = document.createElement('canvas'); cv.className = 'tape';
+    s.append(u, cv); host.append(s);
+    return { s, u, cv };
+  }
+  const sizes = new WeakMap();
+  /** A slot's piece, measured once from the covered words: the draws then set a min-width on them. */
+  function pieceOf(sl, fontPx, words, seed) {
+    if (!sizes.has(sl.u)) {
+      const m = document.createElement('canvas').getContext('2d'); m.font = `${fontPx * 1.3 * 0.86}px "Gochi Hand", cursive`;
+      sl.u.style.minWidth = '';
+      const r = sl.u.getBoundingClientRect();
+      const w = Math.round(Math.max(r.width + 6, m.measureText(words).width + 14)), h = Math.round(r.height * 0.82);
+      sl.u.style.display = 'inline-block'; sl.u.style.minWidth = `${w}px`; sl.u.style.textAlign = 'center';
+      sl.cv.style.top = `${(sl.u.getBoundingClientRect().height - h) / 2 - PAD}px`;
+      sizes.set(sl.u, { w, h, seed, words, px: fontPx * 1.3 * 0.86 });
+    }
+    return sizes.get(sl.u);
+  }
+  function figure(row, label, covered) {
+    const fig = document.createElement('figure');
+    const p = document.createElement('div'); p.className = 'post';
+    const sl = slot(p, covered);
+    const cap = document.createElement('figcaption'); cap.textContent = label;
+    fig.append(p, cap); row.append(fig);
+    return { sl, cap };
+  }
+  function boards(host, big, fill) {
+    for (const board of ['light', 'dark']) {
+      const b = document.createElement('div'); b.className = `board${big ? ' big' : ''}`; b.dataset.board = board;
+      b.innerHTML = `<div class="label">${board} board</div>`;
+      fill(b, board);
+      host.append(b);
+    }
+  }
+  const labelled = (b, text) => { const l = document.createElement('div'); l.className = 'rowlabel'; l.textContent = text; const row = document.createElement('div'); row.className = 'row'; b.append(l, row); return row; };
+
+  /* ---------- Section 1: the peek's flap. ---------- */
+  const peeks = [];
+  boards(document.getElementById('peekBoards'), true, (b) => {
+    for (const [style, name] of [['today', 'Today'], ['true', 'True edge']]) {
+      const row = labelled(b, name);
+      for (const [label, share] of [['at the slider', null], ['lift 4px', -4], ['lift 12px', -12], ['half up', 0.5], ['nearly all up', 0.9]]) peeks.push({ ...figure(row, label, 'whatever'), share, style });
+    }
+  });
+  const liftIn = document.getElementById('lift'), liftV = document.getElementById('liftv'), peekRight = document.getElementById('peekRight');
+  const drawPeeks = (all) => {
+    for (const p of peeks) {
+      if (!all && p.share !== null) continue;
+      const o = pieceOf(p.sl, 28, 'however', 'bench:peek');
+      const lift = p.share === null ? Number(liftIn.value) * o.w : p.share < 0 ? -p.share : p.share * o.w;
+      if (p.share === null) liftV.textContent = `${lift.toFixed(0)}px`;
+      drawPeek(p.sl.cv, o, lift, peekRight.checked, p.style);
+    }
+  };
+  liftIn.addEventListener('input', () => drawPeeks(false)); peekRight.addEventListener('change', () => drawPeeks(true));
+
+  /* ---------- Section 2: the roll's start. ---------- */
+  const STYLES = [['today', 'Today'], ['end', 'True edge, peel starts at the end'], ['crease', 'True edge, peel starts at the crease']];
+  const PULL = 70;
+  /** A stage of pick then pull, drawn in a style. `s` runs 0 to 1 through the pick and 1 to 2 through PULL pixels of pull. */
+  function drawStage(cv, o, s, style) {
+    if (s < 1) return drawPicked(cv, o, s, false);
+    const pulled = (s - 1) * PULL;
+    drawRoll(cv, o, style === 'crease' ? foldLength(o.h) + pulled : pulled, style === 'today' ? 'today' : 'true');
+  }
+  const rolls = [];
+  boards(document.getElementById('rollBoards'), true, (b) => {
+    for (const [style, name] of STYLES) {
+      const row = labelled(b, name);
+      for (const [label, s] of [['at the slider', null], ['pick nearly up', 0.97], ['pick up', 1], ['pulled 4px', 1 + 4 / PULL], ['pulled 12px', 1 + 12 / PULL], ['pulled 40px', 1 + 40 / PULL]]) rolls.push({ ...figure(row, label, 'whatever'), s, style });
+    }
+  });
+  const rollIn = document.getElementById('roll'), rollV = document.getElementById('rollv');
+  const drawRolls = (all) => {
+    const s = Number(rollIn.value);
+    rollV.textContent = s < 1 ? `pick ${s.toFixed(2)}` : `pick up, pulled ${((s - 1) * PULL).toFixed(0)}px`;
+    for (const r of rolls) {
+      if (!all && r.s !== null) continue;
+      drawStage(r.sl.cv, pieceOf(r.sl, 28, 'however', 'bench:roll'), r.s ?? s, r.style);
+    }
+  };
+  rollIn.addEventListener('input', () => drawRolls(false));
+
+  /* ---------- Section 3: the hands. ---------- */
+  let liveStyle = 'crease';
+  const lives = [];
+  const PICK_MS = 1000, PACE = 90, STAY = 300, SETTLE = 300;
+  boards(document.getElementById('liveBoards'), false, (b, board) => {
+    for (const [fontPx, big] of [[28, true], [15, false]]) {
+      const p = document.createElement('div'); p.className = 'post'; if (big) { p.style.fontSize = '28px'; p.style.lineHeight = '1.7'; }
+      p.append('Come fight me ya ');
+      const sl = slot(p, 'wuss');
+      sl.cv.style.pointerEvents = 'auto'; sl.cv.classList.add('hold');
+      p.append(' to your face');
+      const st = document.createElement('div'); st.className = 'status'; st.textContent = 'Drag an end, or hold the left end still.';
+      b.append(p, st);
+      lives.push(live(sl, st, fontPx, `bench:live:${board}:${fontPx}`));
+    }
+  });
+
+  /** One strip in the hands: a peek from either end, or a pick at the left end and the peel after it. `r` is the tape taken up. */
+  function live(sl, st, fontPx, seed) {
+    let state = 'idle', raf = 0, last = 0, x0 = 0, y0 = 0, t0 = 0, since = 0;
+    let lift = 0, right = false, pick = 0, r = 0, r0 = 0, want = 0, lift0 = 0;
+    const piece = () => pieceOf(sl, fontPx, 'however', seed);
+    const floor = () => 0;
+    const draw = () => {
+      const o = piece();
+      if (state === 'picking') drawPicked(sl.cv, o, pick, false);
+      else if (r > 0.01 || state === 'peel') drawRoll(sl.cv, o, r, liveStyle === 'today' ? 'today' : 'true');
+      else drawPeek(sl.cv, o, lift, right, liveStyle === 'today' ? 'today' : 'true');
+    };
+    const tick = (now) => {
+      const dt = Math.min(50, now - last); last = now;
+      const o = piece();
+      if (state === 'picking') {
+        pick = Math.min(1, (now - t0) / PICK_MS);
+        if (pick >= 1) {
+          state = 'peel'; r = liveStyle === 'crease' ? foldLength(o.h) : 0; r0 = r; want = r; x0 = lastX;
+          try { navigator.vibrate?.(8); } catch { /* not offered here */ }
+          st.textContent = 'Picked. Pull to peel.';
+        }
+      } else if (state === 'peel') {
+        const step = (PACE * dt) / 1000;
+        r = Math.min(o.w - 6, Math.max(floor(), r + Math.max(-step, Math.min(step, want - r))));
+      } else if (state === 'settle') {
+        since += dt;
+        if (since > STAY) lift = Math.max(0, lift - (SETTLE * dt) / 1000);
+        if (lift <= 0) { state = 'idle'; st.textContent = 'Laid back down.'; }
+      }
+      draw();
+      if (state === 'picking' || state === 'settle' || (state === 'peel' && Math.abs(want - r) > 0.05)) raf = requestAnimationFrame(tick);
+      else raf = 0;
+    };
+    const run = () => { if (!raf) { last = performance.now(); raf = requestAnimationFrame(tick); } };
+    let lastX = 0;
+    sl.cv.addEventListener('pointerdown', (e) => {
+      const o = piece(), box = sl.cv.getBoundingClientRect(), x = e.clientX - box.left - PAD;
+      sl.cv.setPointerCapture(e.pointerId);
+      x0 = e.clientX; y0 = e.clientY; lastX = x0;
+      if (r > 0.01) { state = 'peel'; r0 = r; want = r; st.textContent = 'The roll is in hand: pull on, or push it back.'; return; }
+      right = x > o.w / 2;
+      lift0 = state === 'settle' ? lift : 0;
+      if (!right && state !== 'settle') { state = 'picking'; t0 = performance.now(); pick = 0; st.textContent = 'Picking… hold still.'; run(); }
+      else { state = 'peek'; cancelAnimationFrame(raf); raf = 0; }
+    });
+    sl.cv.addEventListener('pointermove', (e) => {
+      lastX = e.clientX;
+      const o = piece();
+      if (state === 'picking' && Math.hypot(e.clientX - x0, e.clientY - y0) > 8) { state = 'peek'; pick = 0; cancelAnimationFrame(raf); raf = 0; st.textContent = 'Moved before the pick was up: a peek.'; }
+      if (state === 'peek') { lift = Math.min(o.w, Math.max(0, lift0 + (right ? x0 - e.clientX : e.clientX - x0))); draw(); }
+      if (state === 'peel') { want = r0 + (e.clientX - x0); run(); }
+    });
+    const up = () => {
+      if (state === 'picking') { state = 'idle'; pick = 0; st.textContent = 'Let go early: the corner drops back.'; cancelAnimationFrame(raf); raf = 0; draw(); }
+      else if (state === 'peek') { state = 'settle'; since = 0; run(); }
+      else if (state === 'peel') {
+        want = r;
+        if (r <= 0.01) { state = 'idle'; r = 0; st.textContent = 'Stuck back down.'; }
+        else { state = 'waiting'; st.textContent = 'The roll waits. Drag it to pull on or push it back.'; }
+        draw();
+      }
+    };
+    sl.cv.addEventListener('pointerup', up); sl.cv.addEventListener('pointercancel', up);
+    sl.cv.addEventListener('contextmenu', (e) => e.preventDefault());
+    return { draw, reset: () => { cancelAnimationFrame(raf); raf = 0; state = 'idle'; lift = 0; pick = 0; r = 0; st.textContent = 'Drag an end, or hold the left end still.'; draw(); } };
+  }
+  document.querySelectorAll('[data-style]').forEach((btn) => btn.addEventListener('click', () => {
+    liveStyle = btn.dataset.style;
+    document.querySelectorAll('[data-style]').forEach((o) => o.setAttribute('aria-pressed', String(o === btn)));
+    lives.forEach((l) => l.reset());
+  }));
+  document.getElementById('reset').addEventListener('click', () => lives.forEach((l) => l.reset()));
+
+  const drawAll = () => { drawPeeks(true); drawRolls(true); lives.forEach((l) => l.draw()); };
+  drawAll();
+  /* The marker's font arrives after the first draw: the pieces are measured and drawn again with it. */
+  document.fonts.load('28px "Gochi Hand"').then(() => { kept.clear(); drawAll(); }, () => {});
+})();
+</script>
+</body></html>

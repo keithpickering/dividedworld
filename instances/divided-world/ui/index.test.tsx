@@ -158,12 +158,14 @@ describe('Divided World\'s onboarding words', () => {
   test('the letter holds no conditional and no marker', () => {
     expect(instanceUi.onboarding.letter).not.toMatch(/<!--|\{\{|kayfabb/u);
   });
-  test('no tip and no line of the front door\'s note says "The System" or "Administrator"', () => {
+  /* "Administrator" was once refused here too, for matching the Boss's name elsewhere; the owner keeps it on the front door, quoted, as the
+     gag of a forum admin so robotic he is a robot (2026-12-13). */
+  test('no tip and no line of the front door\'s note says "The System"', () => {
     const lines = [
       ...Object.values(instanceUi.onboarding.tips).flatMap((t) => [t.title, t.line]),
       ...instanceUi.frontDoor.note.split('\n'),
     ];
-    for (const line of lines) expect(line, line).not.toMatch(/The System|Administrator/u);
+    for (const line of lines) expect(line, line).not.toMatch(/The System/u);
   });
   test('no tip and no line of the front door\'s note claims more privacy than the game gives (#1145): "no other player", never "only you"', () => {
     const lines = [
