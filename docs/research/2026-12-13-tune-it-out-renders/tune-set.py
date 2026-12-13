@@ -1,9 +1,10 @@
-"""Tune It Out's control panel, rendered: a first draft (see README.md beside this file).
+"""Tune It Out's set, rendered (see README.md beside this file, "The build").
 
-    python -I tune-set.py -- <out-dir> [--samples 96] [--px 2] [--only plate-v,plate-h,knob,wood] [--font <ttf>]
+    python -I tune-set.py -- <out-dir> [--samples 160] [--px 3] [--only plate-v,plate-h,knob,wood,bezel,grille,glass] [--font <ttf>]
 
-Builds everything from nothing under Blender's Python module (`pip install bpy==5.3.0 pillow`) and writes PNG layers to
-<out-dir>; pack.py turns them into the WebP files the mock loads. One Blender unit is one CSS pixel, the camera is
+Builds everything from nothing under Blender's Python module (`pip install bpy==5.3.0 pillow fonttools brotli`) and writes PNG layers and
+manifest.json to <out-dir>; pack.py turns them into the WebP files the stylesheet names, under instances/divided-world/ui/tune-it-out/art/.
+manifest.json is written from LAYOUT and its neighbors below, the one table the renders are laid out from, so the page and the pictures cannot disagree. One Blender unit is one CSS pixel, the camera is
 orthographic and looks straight down at the panel, and the light comes from the upper left, as a page's shadows do.
 
 The layers, and why they are split so:
@@ -12,6 +13,8 @@ The layers, and why they are split so:
   lamp-{v,h}.png    the lamp lit, with the light it throws on the plate: a patch that lies exactly over the plate's lamp
   knob-NN.png       the knob at FRAMES turns across one flute, with its shadow: the light stays put and the flutes crawl, which a turned picture cannot do
   pointer.png       the knob's painted line alone, which the page turns: paint is flat, so it takes a turn without its light turning
+  wood.png, bezel.png, grille.png   the veneer, the screen's bezel (cut in nine by the page) and the grille with the instance's coin on its cap (cut in three)
+  glass.png         a slightly domed black glossy sheet under the same light; pack.py turns its luminance into the shine's alpha
 """
 import bpy, bmesh, math, os, sys
 
@@ -19,28 +22,31 @@ argv = sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else []
 def opt(name, default):
     return argv[argv.index(name) + 1] if name in argv else default
 OUT = argv[0] if argv and not argv[0].startswith('--') else 'out'
-SAMPLES = int(opt('--samples', '96'))
-PX = float(opt('--px', '2'))
-ONLY = set(opt('--only', 'plate-v,plate-h,knob,wood,bezel,grille').split(','))
+SAMPLES = int(opt('--samples', '160'))
+PX = float(opt('--px', '3'))
+ONLY = set(opt('--only', 'plate-v,plate-h,knob,wood,bezel,grille,glass').split(','))
 FONT = opt('--font', '')
 os.makedirs(OUT, exist_ok=True)
 
 FLUTES = 12                 # the grip's flutes: the knob looks the same every 360 / 12 = 30 degrees
-FRAMES = 15                 # pictures across one flute
+FRAMES = 15                 # pictures across one flute, 2 degrees apart
 KNOB_BOX = 64               # the knob's frame, in units: the knob is 46 across, and its shadow falls down and right
 LAMP_BOX = 56
 BEZEL = {'box': 120, 'border': 14, 'radius': 14}     # the screen's bezel, rendered once and cut in nine: its corners keep their size, its sides stretch
-GRILLE = {'frame': (112, 80), 'plate': (104, 72), 'cap': 30, 'foot': 10, 'row': 8, 'rows': 5, 'badge': (0, 23)}   # cut in three down its length: the cap with the badge, rows of slots that repeat, the foot
+GRILLE = {'frame': (112, 76), 'plate': (104, 68), 'cap': 26, 'row': 8, 'rows': 5, 'foot': 10, 'coin': 8}   # cut in three down its length: the cap with the coin, rows of slots that repeat, the foot
+GLASS = {'box': (160, 120), 'dome': 30.0, 'peak': 0.2}   # the shine's sheet, stretched over any screen by the page; its brightest point is alpha 0.2
 LIGHT = (-0.45, 0.55, 1.0)  # toward the light: up and to the left of the page, and out of it
 
-# where things are on each plate, in units from the plate's middle, y up. pack.py and the mock read the same numbers from layout.json
+# where things are on each plate, in units from the plate's middle, y up. manifest.json carries the same numbers to the page
 LAYOUT = {
-    'v': {'frame': (112, 224), 'plate': (104, 212), 'knobs': [(0, 60), (0, -50)], 'labels': [(0, 21.5), (0, -88.5)], 'lamp': (0, 7), 'lamp_label': (0, -5.5),
-          'screws': [(-45, 99), (45, 99), (-45, -99), (45, -99)]},
-    'h': {'frame': (320, 108), 'plate': (304, 98), 'knobs': [(-92, 7), (92, 7)], 'labels': [(-92, -32.5), (92, -32.5)], 'lamp': (0, 12), 'lamp_label': (0, -2),
-          'screws': [(-145, 42), (145, 42), (-145, -42), (145, -42)]},
+    'v': {'frame': (112, 232), 'plate': (104, 224), 'knobs': [(0, 66), (0, -54)], 'labels': [(0, 22), (0, -98)], 'lamp': (0, 6), 'lamp_label': (0, -9),
+          'screws': [(-45, 105), (45, 105), (-45, -105), (45, -105)]},
+    'h': {'frame': (320, 108), 'plate': (304, 100), 'knobs': [(-96, 8), (96, 8)], 'labels': [(-96, -38), (96, -38)], 'lamp': (0, 30), 'lamp_label': (0, 15),
+          'coin': (0, -14), 'coin_radius': 9,
+          'screws': [(-145, 43), (145, 43), (-145, -43), (145, -43)]},
 }
 NAMES = ['FINE TUNING', 'VERTICAL HOLD']
+NAME_SIZE = 10.0            # the names' em, in units: the 10 px capitals the page set them in
 
 # ---------------------------------------------------------------- scene, light, camera
 def reset():
@@ -50,6 +56,7 @@ def reset():
     sc.cycles.device = 'CPU'
     sc.cycles.samples = SAMPLES
     sc.cycles.use_denoising = True
+    sc.cycles.filter_width = 1.0     # a narrow pixel filter keeps the lettering's edges crisp at 10 px
     sc.render.film_transparent = True
     sc.render.image_settings.file_format = 'PNG'
     sc.render.image_settings.color_mode = 'RGBA'
@@ -251,8 +258,8 @@ def plate(kind, M, font):
         objs.append(loft('well', [(0, lambda t: 24.2), (0.05, lambda t: 24.2)], M['ink'], seg=96))   # the shade under the knob's skirt
         objs[-1].location = (kx, ky, 0)
     for name, (lx, ly) in zip(NAMES, L['labels']):
-        objs.append(text(name, lx, ly, 0.04, 7.6, M['ink'], font))
-    objs.append(text('TUNED', *L['lamp_label'], 0.04, 6.4, M['ink'], font))
+        objs.append(text(name, lx, ly, 0.04, NAME_SIZE, M['ink'], font))
+    objs.append(text('TUNED', *L['lamp_label'], 0.04, NAME_SIZE, M['ink'], font))
     for i, (sx, sy) in enumerate(L['screws']):
         objs.append(loft('screw', [(0, lambda t: 3.3), (0.7, lambda t: 3.3), (1.05, lambda t: 2.6), (1.15, lambda t: 0.01)], M['steel'], seg=48))
         objs[-1].location = (sx, sy, 0)
@@ -265,7 +272,26 @@ def plate(kind, M, font):
     bm = bmesh.new(); bmesh.ops.create_uvsphere(bm, u_segments=10, v_segments=6, radius=5.25)
     bmesh.ops.delete(bm, geom=[v for v in bm.verts if v.co.z < -0.01], context='VERTS')
     jewel = obj_from(bm, 'jewel', M['jewel']); jewel.scale = (1, 1, 0.75); jewel.location = (lx, ly, 0.8); objs.append(jewel)
+    if 'coin' in L: objs.append(coin(L['coin_radius'], *L['coin']))
     return objs, jewel
+
+def coin(radius, x, y):
+    """The instance's coin (instances/divided-world/ui/card-back/coin.py) struck in two metals, standing on z = 0: a dark bronze rim, the board half above in bright
+    gold, the glass half below in deep bronze, a pale gold seam between them and a dot in each (dark on the gold, pale on the bronze). The two metals differ in
+    lightness as well as hue, so they stay apart at 16 units across."""
+    R = 9.0
+    rim = material('coin-rim', (0.13, 0.06, 0.025), rough=0.3, metallic=1.0)
+    gold = material('gold', (1.0, 0.64, 0.14), rough=0.2, metallic=1.0)
+    bronze = material('bronze', (0.44, 0.16, 0.045), rough=0.4, metallic=1.0)
+    pale = material('pale-gold', (1.0, 0.90, 0.58), rough=0.15, metallic=1.0)
+    half = lambda sgn: [(math.cos(a) * (R - 1.7), sgn * (0.75 + math.sin(a) * (R - 1.7))) for a in (math.pi * j / 32 for j in range(33))]
+    parts = [loft('coin', [(0, lambda t: R), (0.9, lambda t: R), (1.25, lambda t: R - 0.4), (1.25, lambda t: R - 1.1), (0.6, lambda t: R - 1.3)], rim, seg=96)]
+    parts.append(slab('board', half(1), 0.5, 1.15, gold, bevel=0.2)); parts.append(slab('glass', half(-1), 0.5, 0.95, bronze, bevel=0.2))
+    parts.append(slab('seam', rrect(2 * R - 3.0, 0.9, 0.3, 4), 0.5, 1.3, pale, bevel=0.12))
+    for dy, mat in ((R * 0.45, rim), (-R * 0.45, pale)):
+        d = loft('dot', [(0, lambda t: 1.75), (0.35, lambda t: 1.6), (0.6, lambda t: 1.0), (0.66, lambda t: 0.01)], mat, seg=40); d.location = (0, dy, 1.0 if dy > 0 else 0.8); parts.append(d)
+    g = group('badge', parts); g.location = (x, y, 0); g.scale = (radius / R, radius / R, 1)
+    return g
 
 def catcher(size):
     c = slab('catcher', [(-size, -size), (size, -size), (size, size), (-size, size)], -1.7, -1.6, bpy.data.materials.new('none'))
@@ -368,22 +394,48 @@ if 'grille' in ONLY:
     for i, (sx, sy) in enumerate([(-45, ph / 2 - 7), (45, ph / 2 - 7)]):
         sr = loft('screw', [(0, lambda t: 3.3), (0.7, lambda t: 3.3), (1.05, lambda t: 2.6), (1.15, lambda t: 0.01)], M['steel'], seg=48); sr.location = (sx, sy, 0)
         for turn in (0, 90): bar('slot', sx, sy, 1.1, 0.75, 4.2, 61 + 47 * i + turn, M['ink'], thick=0.06)
-    # the badge: the instance's coin (instances/divided-world/ui/card-back/coin.py) struck in two metals: a board half above, a glass half below, the seam between, a dot in each
-    bx, by = G['badge']; by = fh / 2 - G['cap'] / 2 - 1
-    gold = material('gold', (0.92, 0.68, 0.26), rough=0.22, metallic=1.0)
-    bronze = material('bronze', (0.36, 0.19, 0.08), rough=0.42, metallic=1.0)
-    R = 9.0
-    parts = [loft('coin', [(0, lambda t: R), (0.9, lambda t: R), (1.25, lambda t: R - 0.4), (1.25, lambda t: R - 1.1), (0.6, lambda t: R - 1.3)], gold, seg=96)]
-    half = lambda sgn: [(math.cos(a) * (R - 1.7), sgn * (0.75 + math.sin(a) * (R - 1.7))) for a in (math.pi * j / 32 for j in range(33))]
-    parts.append(slab('board', half(1), 0.5, 1.15, gold, bevel=0.2)); parts.append(slab('glass', half(-1), 0.5, 0.95, bronze, bevel=0.2))
-    parts.append(slab('seam', rrect(2 * R - 3.0, 0.9, 0.3, 4), 0.5, 1.3, gold, bevel=0.12))
-    for dy, mat in ((R * 0.45, bronze), (-R * 0.45, gold)):
-        d = loft('dot', [(0, lambda t: 1.75), (0.35, lambda t: 1.6), (0.6, lambda t: 1.0), (0.66, lambda t: 0.01)], mat, seg=40); d.location = (0, dy, 1.0 if dy > 0 else 0.8); parts.append(d)
-    coin = group('badge', parts); coin.location = (bx, by, 0)
+    coin(G['coin'], 0, fh / 2 - (4 + G['cap']) / 2)       # centered on the cap's face: the plate's top is 4 units in from the frame's
     catcher(400)
     camera(sc, 0, 0, *G['frame'])
     render(sc, 'grille.png')
 
+if 'glass' in ONLY:
+    # a slightly domed black glossy sheet the screen's shape, under the same room: the broad soft box shows in it up and to the left, the thin one faintly down and to the right.
+    # The sun is put out (its mirror image would be one white point, and the shine is the room's windows); pack.py takes the luminance as alpha and scales its peak to 0.2.
+    sc = reset(); sc.render.film_transparent = False
+    for o in bpy.data.objects:
+        if o.type == 'LIGHT': o.hide_render = True
+    for nd in sc.world.node_tree.nodes:                                       # no ambient floor: a uniform glow would haze the whole screen, and the shine is the windows alone
+        if nd.type == 'MATH' and nd.operation == 'ADD' and abs(nd.inputs[1].default_value - 0.09) < 1e-6: nd.inputs[1].default_value = 0.0
+    for nd in sc.world.node_tree.nodes:                                       # the windows, narrower than the metal's: the glass is flat enough to show the whole room otherwise
+        if nd.type == 'MAP_RANGE' and abs(nd.inputs['From Min'].default_value - 0.55) < 1e-6: nd.inputs['From Min'].default_value, nd.inputs['From Max'].default_value = 0.80, 0.97
+        if nd.type == 'MAP_RANGE' and abs(nd.inputs['From Min'].default_value - 0.8) < 1e-6 and abs(nd.inputs['From Max'].default_value - 0.95) < 1e-6: nd.inputs['From Min'].default_value, nd.inputs['From Max'].default_value = 0.80, 0.95
+        if nd.type == 'MATH' and nd.operation == 'MULTIPLY' and abs(nd.inputs[1].default_value - 0.7) < 1e-6: nd.inputs[1].default_value = 0.3   # the thin window is the fainter
+    sc.view_settings.exposure = 3.0                                           # stops: the render only needs to hold its shape in 8 bits, pack.py divides this out
+    GW, GH = GLASS['box']; H = GLASS['dome']
+    bm = bmesh.new()
+    res, m = 2, 1.15                                                          # the sheet is a seventh wider than the view, so the dome's rim is never in the picture
+    vs = [[bm.verts.new((-GW * m + 2 * GW * m * i / (GW * res), -GH * m + 2 * GH * m * j / (GH * res), 0)) for i in range(GW * res + 1)] for j in range(GH * res + 1)]
+    for j in range(GH * res):
+        for i in range(GW * res): bm.faces.new((vs[j][i], vs[j][i + 1], vs[j + 1][i + 1], vs[j + 1][i]))
+    for row in vs:
+        for v in row:
+            v.co.z = H * (1 - (v.co.x / (GW * m / 2)) ** 2) * (1 - (v.co.y / (GH * m / 2)) ** 2) if abs(v.co.x) <= GW * m / 2 and abs(v.co.y) <= GH * m / 2 else 0.0
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    sheet = obj_from(bm, 'glass', material('black-glass', (0.004, 0.004, 0.004), rough=0.04, coat=0.0), smooth=True)
+    camera(sc, 0, 0, GW, GH)
+    render(sc, 'glass.png')
+
+def num(v): return int(v) if float(v).is_integer() else v
 import json
-with open(os.path.join(OUT, 'layout.json'), 'w') as f:
-    json.dump({'px': PX, 'flutes': FLUTES, 'frames': FRAMES, 'knobBox': KNOB_BOX, 'lampBox': LAMP_BOX, 'plates': LAYOUT, 'bezel': BEZEL, 'grille': GRILLE}, f, indent=1)
+manifest = {
+    'px': num(PX),
+    'knob': {'flutes': FLUTES, 'frames': FRAMES, 'box': KNOB_BOX},
+    'lamp': {'box': LAMP_BOX},
+    'plates': {k: {'frame': list(L['frame']), 'knobs': [list(p) for p in L['knobs']], 'lamp': list(L['lamp'])} for k, L in LAYOUT.items()},
+    'grille': {'frame': list(GRILLE['frame']), 'cap': GRILLE['cap'], 'row': GRILLE['row'], 'foot': GRILLE['foot']},
+    'bezel': dict(BEZEL),
+}
+with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
+    json.dump(manifest, f, indent=2)
+    f.write('\n')

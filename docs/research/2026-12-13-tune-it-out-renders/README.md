@@ -70,3 +70,49 @@ Each of these is settled in the design.
   glass highlight are the other half of the set, and need a design of their own, since the screen grows to the whole
   row at the reveal and a bezel must leave with the panel.
 - **2 px a unit.** A phone at 3 px a CSS pixel upscales it. The build would render at 3.
+
+## The build (Task 1): `tune-set.py` and `pack.py`
+
+Written later the same day, in the same scratch venv (`pip install bpy==5.3.0 pillow fonttools brotli`; `numpy` comes with `bpy`), every script run with
+`python -I`. Their output is `instances/divided-world/ui/tune-it-out/art/`, 347 KB in all (the folder is held to 400 KB by `art.test.ts` beside it).
+
+```
+python -I -c "from fontTools.ttLib import TTFont; f = TTFont('instances/divided-world/ui/fonts/BarlowCondensed-SemiBold.woff2'); f.flavor = None; f.save('<scratch>/barlow.ttf')"
+python -I tune-set.py -- <layers> --font <scratch>/barlow.ttf          # 160 samples and 3 px a unit by default; a few minutes on 4 cores
+python -I pack.py <layers> instances/divided-world/ui/tune-it-out/art
+```
+
+Neither the venv nor the TTF is committed. `tune-set.py` takes `--only plate-v,plate-h,knob,wood,bezel,grille,glass` to redo a piece; `pack.py` wants every
+layer and `manifest.json` in the layers folder, so redo a piece into the same folder and pack again.
+
+What changed from the drafts:
+
+- **3 px a unit and 160 samples**, where the drafts were 2 px and 96. The pixel filter is 1.0 wide (Blender's default is 1.5), which keeps the lettering's
+  edges crisp at 10 px.
+- **The plates are the plan's.** `plate-v` is a 112 by 232 frame holding a 104 by 224 plate: knobs at (0, 66) and (0, -54), names at (0, 22) and
+  (0, -98), the lamp at (0, 6) and its name at (0, -9), screws at (+-45, +-105). `plate-h` is 320 by 108 holding 304 by 100: knobs at (-96, 8) and
+  (96, 8), names at (+-96, -38), the lamp at (0, 30), its name at (0, 15), screws at (+-145, +-43), and **the coin** (radius 9) at (0, -14). Positions are
+  in units from the plate's middle, y up.
+- **The names are 10 units** (the drafts' 7.6 and 6.4): Barlow Condensed SemiBold capitals, tracked as before.
+- **The grille is 112 by 76**: a cap of 26 with the coin (radius 8, centered on the cap's face), 5 rows of 8, a foot of 10. The page cuts it in three
+  (`border-image` slice 78 0 30 0 at 3 px a unit) and repeats the rows.
+- **The coin is one function** (`coin()` in `tune-set.py`), used on the grille's cap and on the phone's plate. It is the card back's coin
+  (`instances/divided-world/ui/card-back/coin.py`) struck in metal: a dark bronze rim where the card's is near black, the board half above in saturated gold
+  where the card's is white, the glass half below in deep bronze where the card's is violet, a pale gold seam where the card's is cyan, and a dot in each
+  (dark on the gold, pale on the bronze). The draft's gold rim merged with the gold half; the dark rim and a gold that is darker than the plate's champagne
+  keep the two metals apart at 16 units across (48 px at 3 px a unit).
+- **`glass.webp` is new.** `tune-set.py` renders a black, glossy sheet 160 by 120 units, domed 30 units over a seventh wider than the view (so the dome's
+  rim is never in the picture), under the same room: the broad soft box shows in it up and to the left, the thin one, dimmed, down and to the right. The sun
+  is put out and the room's ambient floor taken to zero, so the picture holds the windows alone. `pack.py` softens that render, takes its linear
+  luminance, subtracts its floor and writes white with that luminance as alpha, scaled so the brightest point is alpha 0.2 (51 of 255), as a lossless WebP.
+  The mock's two CSS gradients were the look to match.
+- **`manifest.json`** is written by `tune-set.py` from the same table the renders are laid out from (`LAYOUT`, `GRILLE`, `BEZEL` and the knob's constants),
+  where the draft wrote `layout.json`: `px`, `knob { flutes, frames, box }`, `lamp { box }`, `plates { v, h }` (each `frame`, `knobs`, `lamp`),
+  `grille { frame, cap, row, foot }`, `bezel { box, border, radius }`. `pack.py` copies it into `art/`.
+- **`licenses.json`** is written by `pack.py`: every picture, Divided World, CC0 1.0, the source `tune-set.py`, and a note that the lettering is Barlow
+  Condensed (SIL OFL 1.1) and the font is not shipped.
+- **WebP quality** is chosen to fit the budget with room to spare: 90 for the knob's strip, 92 for the plates, bezel and grille, 90 for the lamps, 82 for the
+  veneer, lossless for the glass, 92 for the pointer. Alpha is lossless throughout.
+
+The look was checked on a contact sheet (not committed): each picture on a mid gray, and `mock/index.html`, pointed at the final art, at 19rem and 30rem
+beside the screen and at 360px wide, with a dial focused and the lamp lit. The mock itself is a proof of the drafts and is left as it was.
