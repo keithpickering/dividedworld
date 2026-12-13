@@ -161,13 +161,18 @@ describe('which cards are live for a mark to register', () => {
     expect(woken).toHaveBeenCalledTimes(2);
   });
 
-  test('no card is live once two have been followed', () => {
+  test('no card is live once an account has followed two; a page has no such lesson', () => {
     const p = page();
-    p.setMemory({ kind: 'page' });
+    p.setMemory({ kind: 'account', closed: [], followed: [] });
     p.followed('whoops');
     expect(p.live('adflock')).toBe(true);
     p.followed('autocorrect');
     expect(p.live('adflock')).toBe(false);
+    const door = page();
+    door.setMemory({ kind: 'page' });
+    door.followed('whoops');
+    door.followed('autocorrect');
+    expect(door.live('adflock')).toBe(true);
   });
 });
 

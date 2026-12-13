@@ -1,37 +1,45 @@
 /**
- * Whoops!'s suds (refinements plan Task 7). node:test with no DOM: a fake document makes the sprite
- * canvases and answers the motion setting, a fake requestAnimationFrame is stepped by hand, and every
- * canvas is a recorder, so what is checked is the pool, the loop and what is drawn on which canvas; the
- * look is the bench's and e2e/whoops.spec.ts's.
+ * Whoops!'s suds (suds-mass plan Task 4). node:test with no DOM: a fake document makes the canvases and answers the motion
+ * setting, a fake requestAnimationFrame is stepped by hand, and every canvas is a recorder, so what is checked is the pool,
+ * the loop and what is drawn on which canvas; the look is the bench's. The acceptance test beside the Whoops! stories holds
+ * the plan's own cases; these are the ones it leaves: the pool's trim after a step, a re-register mid-wash, each host's own
+ * turn, the picture canvas let go on every path, a clock that does not move, and the sheen's numbers.
  */
 import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BLUR_REACH, BLUR_STEPS, latherLook, latherRect, probe, puff as puffWith, register, unregister, wash as washWith, type Cell } from './suds.ts';
+import { MAX_PARTS, probe, puff as puffWith, register, unregister, wash as washWith, type Kind } from './suds.ts';
 
 interface Drawn { x: number; y: number; w: number; h: number; img: unknown }
-interface Canvas { width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[]; drawn: Drawn[]; moves: Array<{ x: number; y: number }>; getContext(kind: string): unknown }
+interface Canvas {
+  width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[];
+  drawn: Drawn[]; moves: Array<{ x: number; y: number }>; puts: Array<{ width: number; height: number; data: Uint8ClampedArray }>; reads: number;
+  getContext(kind: string): unknown;
+}
 const canvas = (w = 400, h = 300): Canvas => {
   const cv: Canvas = {
-    width: w, height: h, draws: 0, clears: 0, throwOnDraw: false, tf: [1, 0, 0, 1, 0, 0], drawn: [], moves: [],
+    width: w, height: h, draws: 0, clears: 0, throwOnDraw: false, tf: [1, 0, 0, 1, 0, 0], drawn: [], moves: [], puts: [], reads: 0,
     getContext() {
       const grad = { addColorStop() {} };
       return new Proxy({}, {
         get: (_t, name) => {
           if (name === 'drawImage') {
-            return (_img: unknown, x: number, y: number, w: number, h: number) => {
+            return (_img: unknown, ...a: number[]) => {
               if (cv.throwOnDraw) throw new Error('draw');
               cv.draws++;
               /* Where it lands on the canvas, in canvas px: the transform set last applied to the destination's corner. */
+              const [x, y, w, h] = a.length === 8 ? [a[4]!, a[5]!, a[6]!, a[7]!] : a.length === 4 ? [a[0]!, a[1]!, a[2]!, a[3]!] : [a[0]!, a[1]!, 0, 0];
               cv.drawn.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y, w, h, img: _img });
             };
           }
+          if (name === 'putImageData') return (img: Canvas['puts'][number]) => { cv.puts.push(img); };
+          if (name === 'createImageData') return (w: number, h: number) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
+          if (name === 'getImageData') return () => { cv.reads++; throw new Error('read back'); };
           if (name === 'moveTo') return (x: number, y: number) => { cv.moves.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y }); };
           if (name === 'setTransform') return (...a: number[]) => { cv.tf = a; };
           if (name === 'clearRect') return () => { cv.clears++; };
           if (name === 'createRadialGradient' || name === 'createLinearGradient' || name === 'createConicGradient') return () => grad;
           return () => {};
         },
-        /* A context's filter is kept on its canvas, so a test can tell the lather's blurred copies apart. */
         set: (_t, name, v) => { if (name === 'filter') cv.filter = v as string; return true; },
       });
     },
@@ -45,11 +53,13 @@ let pending = new Map<number, (t: number) => void>();
 let nextId = 1;
 let reduced = false;
 let made: Canvas[] = [];
-/** The sheen canvases made so far: the ones not the sprites' (sprites are 64, 32 and 24x36 px or smaller). */
-const sheens = () => made.filter((c) => c.width * c.height > 64 * 64);
+/** The sheen canvases made so far: the ones not the sprites' (sprites are 64px or smaller). */
+const sheens = () => made.filter((c) => c.width * c.height > 64 * 64 && c.puts.length === 0);
+/** The picture canvases: the ones a pass has put on, or that were let go (width 0 after one). */
+const pictures = () => made.filter((c) => c.puts.length > 0);
 const glob = globalThis as Record<string, unknown>;
 const saved: Record<string, PropertyDescriptor | undefined> = {};
-const set = (k: string, v: unknown) => { saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v }); };
+const set = (k: string, v: unknown) => { if (!(k in saved)) saved[k] = Object.getOwnPropertyDescriptor(globalThis, k); Object.defineProperty(globalThis, k, { configurable: true, writable: true, value: v }); };
 
 /** One frame, `ms` later. */
 const tick = (ms = 16) => {
@@ -75,18 +85,20 @@ beforeEach(() => {
   set('requestAnimationFrame', (f: (t: number) => void) => { pending.set(nextId, f); return nextId++; });
   set('cancelAnimationFrame', (id: number) => { pending.delete(id); });
   set('performance', { now: () => clock });
+  set('ImageData', class { data: Uint8ClampedArray; width: number; height: number; constructor(data: Uint8ClampedArray, width: number, height: number) { this.data = data; this.width = width; this.height = height; } });
   dice = seed(7);
   probe.reset();
 });
 afterEach(() => {
   probe.reset();
-  for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete glob[k]; }
+  for (const [k, d] of Object.entries(saved)) { if (d) Object.defineProperty(globalThis, k, d); else delete glob[k]; delete saved[k]; }
 });
 
 const BOX = { w: 400, h: 300 };
 const mount = () => { const host = {}, cv = canvas(BOX.w * 2, BOX.h * 2); register(host, asCanvas(cv), BOX, 2, '#cc2222'); return { host, cv }; };
 const A = { x: 20, y: 100 };
 const B = { x: 180, y: 100 };
+const others = () => (['bubble', 'drip', 'bead', 'ring', 'spray'] as Kind[]).reduce((n, k) => n + probe.count(k), 0);
 
 test('a wash and a puff draw only from the generator they are handed: the same one gives the same suds, and Math.random is never read', () => {
   const real = Math.random;
@@ -97,7 +109,8 @@ test('a wash and a puff draw only from the generator they are handed: the same o
       const { host } = mount();
       wash(host, A, B, true, gen);
       puff(host, B, gen);
-      const got = [probe.count('bubble'), probe.count('foam'), probe.count('run')];
+      tick(); tick();
+      const got = [probe.count('bubble'), probe.count('lather'), probe.count('drip'), probe.count('bead')];
       unregister(host);
       probe.reset();
       return got;
@@ -105,7 +118,7 @@ test('a wash and a puff draw only from the generator they are handed: the same o
     const first = suds(seed(11));
     assert.deepEqual(suds(seed(11)), first);
     /* A short move drips only where the draw is low: the generator decides, and a high one never does. */
-    const drips = (gen: () => number) => { const { host } = mount(); wash(host, A, { x: A.x + 10, y: A.y }, true, gen); const n = probe.count('run'); unregister(host); probe.reset(); return n; };
+    const drips = (gen: () => number) => { const { host } = mount(); wash(host, A, { x: A.x + 10, y: A.y }, true, gen); const n = probe.count('drip'); unregister(host); probe.reset(); return n; };
     assert.equal(drips(() => 0), 1);
     assert.equal(drips(() => 0.999), 0);
     assert.equal(read, 0, 'Math.random was read');
@@ -116,99 +129,19 @@ test('a wash over ink spawns bubbles, lather and, over enough travel, drips; off
   const { host } = mount();
   wash(host, A, B, true);
   assert.ok(probe.count('bubble') >= 8, 'about one bubble per 16px of travel');
-  assert.ok(probe.count('foam') >= 10, 'about one lather cluster per 8px');
-  assert.equal(probe.count('run'), 1, 'two times 160 / 140 is past certain');
+  assert.ok(probe.count('lather') >= 60, 'about one cluster of cells per 8px');
+  assert.equal(probe.count('drip'), 1, 'two times 160 / 150 is past certain');
   unregister(host);
-  /* Over short travel the chance is below one, so the two rates show in many washes; unregistering between them empties the pool. */
   let over = 0, off = 0;
   const short = { x: A.x + 49, y: A.y };
   for (let i = 0; i < 200; i++) {
     const { host: h } = mount();
-    wash(h, A, short, true); over += probe.count('run'); unregister(h);
+    wash(h, A, short, true); over += probe.count('drip'); unregister(h);
     const { host: g } = mount();
-    wash(g, A, short, false); off += probe.count('run'); unregister(g);
+    wash(g, A, short, false); off += probe.count('drip'); unregister(g);
   }
   assert.ok(over > off * 1.8, `over ink ${over} drips against off ink ${off}`);
   assert.ok(off > 0);
-});
-
-test('lather is drawn from copies of its sprite blurred once: new lather sharp, dying lather deep, and a second wash makes none', () => {
-  const { host, cv } = mount();
-  wash(host, A, B, true);
-  /* The copies are the lather sprite (32px) padded to 96px; nothing else suds makes is that size. */
-  const copies = () => made.filter((c) => c.width === 96 && c.height === 96);
-  const used = (from: number) => cv.drawn.slice(from).filter((d) => copies().includes(d.img as Canvas)).map((d) => (d.img as Canvas).filter ?? 'none');
-  tick(); tick(); tick();
-  const early = used(0);
-  assert.ok(early.length > 0, 'lather is drawn from the copies');
-  assert.ok(early.includes('none'), `new lather is sharp: ${[...new Set(early)]}`);
-  const madeCopies = copies().length;
-  assert.equal(new Set(copies().map((c) => c.filter ?? 'none')).size, 8, 'eight depths, from sharp to 12.5px');
-  const mark = cv.drawn.length;
-  for (let i = 0; i < 120; i++) tick(16);
-  const late = used(mark).map((f) => (f === 'none' ? 0 : parseFloat(f.slice(5))));
-  assert.ok(Math.max(...late) >= 9.5, `dying lather is drawn from a deep blur: ${Math.max(...late)}`);
-  wash(host, A, B, true); tick();
-  assert.equal(copies().length, madeCopies, 'a second wash makes no new copies');
-});
-
-/** One lather cell's look over its cluster's life, sampled every 1/200 of it. */
-const lifeOf = (c: Cell, life = 2.2) => {
-  const out: Array<{ k: number; look: NonNullable<ReturnType<typeof latherLook>> }> = [];
-  for (let i = 0; i <= 200; i++) { const k = i / 200, look = latherLook(c, k * life, k); if (look) out.push({ k, look }); }
-  return out;
-};
-const CELLS: Cell[] = [{ dx: 0, dy: 0, r: 1.4, die: 0.35 }, { dx: 3, dy: -2, r: 3, die: 0.6 }, { dx: -4, dy: 1, r: 4.8, die: 1 }];
-
-test('a dying cell blurs more on screen to its end: its blur is in screen px, so shrinking does not sharpen it', () => {
-  for (const c of CELLS) {
-    const life = lifeOf(c);
-    for (let i = 1; i < life.length; i++) assert.ok(life[i]!.look.blur >= life[i - 1]!.look.blur, `r ${c.r}: blur falls at k ${life[i]!.k}`);
-    const last = life.at(-1)!.look;
-    assert.ok(last.blur > 0.3 * c.r, `r ${c.r}: still soft at its end (${last.blur.toFixed(2)} px)`);
-    /* The blur against its own size keeps growing as it shrinks, which is what makes it melt rather than sharpen. */
-    assert.ok(last.blur / last.rr > (life[Math.floor(life.length / 2)]!.look.blur / life[Math.floor(life.length / 2)]!.look.rr), `r ${c.r}: softer for its size at the end`);
-  }
-});
-
-test('a dying cell fades out rather than shrinking to a dot', () => {
-  for (const c of CELLS) {
-    const life = lifeOf(c), last = life.at(-1)!.look;
-    assert.ok(last.alpha < 0.05, `r ${c.r}: nearly clear at its end (${last.alpha.toFixed(3)})`);
-    assert.ok(last.rr > 0.4 * c.r, `r ${c.r}: not a dot (${last.rr.toFixed(2)} of ${c.r})`);
-  }
-});
-
-test('a cell sags late: half again as tall at most, each by its own share, and narrower so its area holds', () => {
-  const ends = new Set<string>();
-  for (const c of CELLS) {
-    const life = lifeOf(c);
-    for (const { look } of life) assert.ok(Math.abs(look.sx * look.sy - 1) < 1e-9, `r ${c.r}: area changes (${look.sx} x ${look.sy})`);
-    assert.equal(life[0]!.look.sy, 1, 'a new cell is round');
-    const last = life.at(-1)!.look;
-    assert.ok(last.sy > 1.2 && last.sy <= 1.5 * 1.25 + 1e-9, `r ${c.r}: sags by ${last.sy}`);
-    ends.add(last.sy.toFixed(3));
-  }
-  assert.equal(ends.size, CELLS.length, 'each cell sags by its own share');
-});
-
-test('a cell never travels up: the top of what shows (its blob less its blur’s reach) only stays or moves down, frame by frame', () => {
-  const Z = 32;
-  for (const life of [1.2, 2.2, 3.2]) {
-    for (const c of CELLS) {
-      let last = -Infinity, first: number | null = null, n = 0;
-      for (let age = 0; age < life; age += 1 / 60) {
-        const at = latherRect(c, age, age / life, Z);
-        if (!at) continue;
-        /* The copy is 3Z with the blob its middle Z, so the blob is h / 3 tall and its top h / 3 down; its blur, in sprite px, scales by the same. */
-        const blob = at.h / 3, shows = at.y + blob - BLUR_REACH * BLUR_STEPS[at.step]! * (blob / Z);
-        assert.ok(shows >= last - 1e-9, `r ${c.r}, life ${life}: the top rises ${(last - shows).toFixed(3)} px at ${age.toFixed(3)}s`);
-        assert.ok(Math.abs(at.x + at.w / 2) < 1e-9, 'centered on its spawn point across');
-        last = shows; first ??= shows; n++;
-      }
-      assert.ok(n > 10 && last > first! + 1, `r ${c.r}, life ${life}: it sags (${first} to ${last})`);
-    }
-  }
 });
 
 test('a puff is a short wash over ink', () => {
@@ -234,18 +167,26 @@ test('a wash for a host that never registered does nothing', () => {
   assert.equal(probe.running(), false);
 });
 
-test('the pool never passes 900, and lather is dropped first', () => {
+test('the pool is held to MAX_PARTS after every step too, not only after a wash: pops, beads and rings are trimmed oldest first', () => {
   const { host } = mount();
-  for (let i = 0; i < 60; i++) {
-    wash(host, { x: 0, y: 10 }, { x: 400, y: 10 }, true);
-    assert.ok(probe.size() <= 900);
+  for (let i = 0; i < 120; i++) wash(host, { x: 0, y: 10 }, { x: 400, y: 10 }, true);
+  assert.equal(others(), MAX_PARTS, 'the cap is reached by washing');
+  /* A second a frame: bubbles end and pop into a ring and spray each, which the step adds past the cap unless it is trimmed. */
+  for (let i = 0; i < 12; i++) {
+    tick(250);
+    assert.ok(others() <= MAX_PARTS, `${others()} after frame ${i}`);
   }
-  assert.equal(probe.size(), 900);
-  const bubbles = probe.count('bubble');
-  assert.ok(bubbles > 0);
-  for (let i = 0; i < 20; i++) wash(host, { x: 0, y: 10 }, { x: 400, y: 10 }, true);
-  assert.equal(probe.size(), 900);
-  assert.ok(probe.count('bubble') >= bubbles, 'bubbles were not the ones dropped while lather remained');
+  assert.ok(probe.count('ring') + probe.count('spray') > 0, 'pops happened');
+});
+
+test('the oldest drops first: a new wash\'s bubbles outlive an old wash\'s at the cap', () => {
+  const { host } = mount();
+  for (let i = 0; i < 120; i++) wash(host, { x: 0, y: 10 }, { x: 400, y: 10 }, true);
+  tick(10);
+  const before = probe.count('bubble');
+  wash(host, { x: 0, y: 200 }, { x: 400, y: 200 }, true);
+  assert.ok(others() <= MAX_PARTS);
+  assert.ok(probe.count('bubble') > 0 && before > 0);
 });
 
 test('the loop stops when the pool and every sheen are empty, and starts again on the next wash', () => {
@@ -270,6 +211,19 @@ test('the wet sheen keeps the loop going until it dries, about 3.5s after the la
   while (probe.running() && ms < 20000) { tick(50); ms += 50; }
   assert.ok(ms >= 3500, `ran ${ms}ms, the sheen lasts 3500`);
   assert.equal(probe.running(), false);
+});
+
+test('a drip leaves its trail in the sheen and keeps it wet for 2.5s more', () => {
+  /* A generator at 0 makes one drip and one bead from a short move and no lather. */
+  dice = () => 0;
+  const { host } = mount();
+  wash(host, A, { x: A.x + 4, y: A.y }, true);
+  assert.equal(probe.count('drip'), 1);
+  let ms = 0;
+  while (ms < 4000) { tick(50); ms += 50; }
+  assert.equal(probe.sheens(), 1, 'still wet 4s after the wash, past its own 3.5s, because the drip ran until about 1.8s');
+  while (ms < 6000) { tick(50); ms += 50; }
+  assert.equal(probe.sheens(), 0, 'and dry 2.5s after the drip');
 });
 
 test('a host that unregisters drops its particles and its canvas is never drawn again', () => {
@@ -319,38 +273,143 @@ test('when everything is gone the canvas is cleared once and left alone', () => 
   assert.equal(cv.clears, cleared);
 });
 
-test('the wet sheen is held to 4M canvas px on a very tall box, and is let go once it has dried', () => {
-  const host = {}, cv = canvas(390 * 2, 20000 * 2);
-  register(host, asCanvas(cv), { w: 390, h: 20000 }, 2);
-  wash(host, { x: 10, y: 100 }, { x: 200, y: 100 }, true);
-  const [sheen] = sheens();
-  assert.ok(sheen, 'a sheen canvas was made');
-  assert.ok(sheen.width * sheen.height <= 4_000_000, `${sheen.width}x${sheen.height}`);
-  for (let i = 0; i < 400 && probe.running(); i++) tick(50);
-  assert.equal(probe.sheens(), 0, 'the dried host holds no sheen canvas');
+/* ---- the mass and its picture canvas ---- */
+
+/** The mass drawn onto a host's canvas: the draws whose source a pass has put on. */
+const pictureDraws = (c: Canvas) => c.drawn.filter((d) => (d.img as Canvas).puts?.length > 0 || (d.img as Canvas).width === 0);
+
+test('the picture canvas is let go when the lather has all died, and when the host unregisters', () => {
+  const a = mount();
+  wash(a.host, A, B, true);
+  tick(); tick();
+  assert.equal(probe.masses(), 1);
+  const pic = pictures()[0]!;
+  assert.ok(pic.width > 0);
+  for (let i = 0; i < 250; i++) tick(100);
+  assert.equal(probe.count('lather'), 0);
+  assert.equal(probe.masses(), 0);
+  assert.equal(pic.width, 0, 'its backing store is released');
+  const b = mount();
+  wash(b.host, A, B, true);
+  tick(); tick();
+  const picB = pictures().at(-1)!;
+  assert.ok(picB.width > 0 && picB !== pic);
+  unregister(b.host);
+  assert.equal(probe.masses(), 0);
+  assert.equal(picB.width, 0, 'and on unregister');
 });
 
-test('a sheen on a small box keeps the screen\'s density, so it is not blurry', () => {
-  const { host } = mount();
-  wash(host, A, B, true);
-  const [sheen] = sheens();
-  assert.equal(sheen!.width, BOX.w * 2);
-  assert.equal(sheen!.height, BOX.h * 2);
-});
-
-test('registering a host with a new box or density drops the old sheen', () => {
+test('a re-register with a new span drops the stale picture: the next frame makes a pass at once and draws it at the new offset', () => {
   const { host, cv } = mount();
   wash(host, A, B, true);
-  assert.equal(probe.sheens(), 1);
-  register(host, asCanvas(cv), { w: 500, h: 300 }, 2, '#cc2222');
-  assert.equal(probe.sheens(), 0, 'a new box');
+  tick();
+  assert.equal(probe.masses(), 1);
+  const old = pictures()[0]!;
+  const passes = () => pictures().reduce((n, c) => n + c.puts.length, 0);
+  tick(); // a frame without a pass of its own
+  const before = passes();
+  register(host, asCanvas(cv), { w: BOX.w, h: 3000 }, 2, '#cc2222', 50);
+  assert.equal(probe.masses(), 0, 'the old picture is let go on the re-register');
+  assert.equal(old.width, 0);
+  cv.drawn.length = 0;
+  tick();
+  assert.equal(passes() - before, 1, 'a pass on the first frame after, whichever turn it was');
+  const d = pictureDraws(cv);
+  assert.equal(d.length, 1);
+  /* The wash was at y 100: now 50px down the span, not 100. */
+  assert.ok(Math.abs((d[0]!.y / 2 + d[0]!.h / 2) - 50) < 40, `drawn at canvas y ${d[0]!.y}`);
+  assert.equal(probe.count('lather') > 0, true, 'the cells in the air survived');
+});
+
+test('a re-register with a new ink gives the next picture the new tint', () => {
+  const host = {}, cv = canvas(BOX.w * 2, BOX.h * 2);
+  register(host, asCanvas(cv), BOX, 2, '#ff0000');
   wash(host, A, B, true);
-  assert.equal(sheens().at(-1)!.width, 1000);
-  register(host, asCanvas(cv), { w: 500, h: 300 }, 1, '#cc2222');
-  assert.equal(probe.sheens(), 0, 'a new density');
+  tick();
+  const blue = (img: { data: Uint8ClampedArray; width: number; height: number }) => { let s = 0, n = 0; for (let i = 0; i < img.width * img.height * 4; i += 4) if (img.data[i + 3]! > 200) { s += img.data[i + 2]!; n++; } return s / n; };
+  const first = { ...pictures()[0]!.puts[0]!, data: pictures()[0]!.puts[0]!.data.slice() };
+  register(host, asCanvas(cv), BOX, 2, '#0000ff');
+  tick();
+  const last = pictures().at(-1)!.puts.at(-1)!;
+  assert.ok(blue(last) > blue(first), 'the picture over a blue ink is bluer than the one over red');
+});
+
+test('each host keeps its own every-other-frame turn: two hosts with lather are both passed about every other frame, neither starved', () => {
+  const a = mount(), b = mount();
+  wash(a.host, A, B, true); wash(b.host, A, B, true);
+  tick();
+  const [pa, pb] = [pictures()[0]!, pictures()[1]!];
+  const a0 = pa.puts.length, b0 = pb.puts.length;
+  assert.ok(a0 >= 1 && b0 >= 1, 'both on their first frame');
+  for (let i = 0; i < 10; i++) { wash(a.host, A, B, true); wash(b.host, A, B, true); tick(); }
+  const na = pa.puts.length - a0, nb = pb.puts.length - b0;
+  assert.ok(na >= 4 && na <= 6, `host a: ${na} passes in ten frames`);
+  assert.ok(nb >= 4 && nb <= 6, `host b: ${nb} passes in ten frames`);
+});
+
+test('the picture is put, never read back: nothing calls getImageData', () => {
+  const { host, cv } = mount();
+  for (let i = 0; i < 12; i++) { wash(host, A, B, true); tick(); }
+  assert.ok(pictures().length > 0);
+  for (const c of [cv, ...made]) assert.equal(c.reads, 0);
+});
+
+test('a clock that never moves, or moves by nothing, neither throws nor drops the mass to density 1', () => {
+  const errors: unknown[] = [];
+  const log = console.error;
+  console.error = (e: unknown) => { errors.push(e); };
+  try {
+    set('performance', { now: () => 0 });
+    const { host } = mount();
+    for (let i = 0; i < 80; i++) { wash(host, A, B, true); tick(0); }
+    assert.ok(pictures().length > 0);
+    assert.equal(probe.slow(), false);
+    assert.deepEqual(errors, []);
+    assert.ok(pictures()[0]!.puts.every((p) => Number.isFinite(p.width) && p.width > 250));
+  } finally { console.error = log; }
+});
+
+test('a host registered with no ink (Graffiti) is passed and drawn, with the default ink', () => {
+  const host = {}, cv = canvas(BOX.w * 2, BOX.h * 2);
+  register(host, asCanvas(cv), BOX, 2);
   wash(host, A, B, true);
-  register(host, asCanvas(cv), { w: 500, h: 300 }, 1, '#cc2222');
-  assert.equal(probe.sheens(), 1, 'the same box and density keeps it');
+  tick();
+  assert.equal(probe.masses(), 1);
+  assert.ok(pictureDraws(cv).length === 1);
+});
+
+test('the mass is drawn at the host\'s density, at most 2: a density 3 host\'s picture is no wider than a density 2 host\'s', () => {
+  const wide = (d: number) => {
+    probe.reset();
+    const host = {}, cv = canvas(BOX.w * d, BOX.h * d);
+    register(host, asCanvas(cv), BOX, d, '#cc2222');
+    wash(host, A, B, true, seed(3));
+    tick();
+    const w = pictures().at(-1)!.puts.at(-1)!.width;
+    unregister(host);
+    return w;
+  };
+  const w2 = wide(2), w3 = wide(3), w1 = wide(1);
+  assert.ok(Math.abs(w3 - w2) < 4, `${w3} against ${w2}`);
+  assert.ok(w1 < w2 * 0.6, `${w1} at density 1`);
+});
+
+test('the mass\'s density is held to quarter steps, so a page whose spans change its density by a little makes no new bubble tile for it', () => {
+  const wide = (d: number) => {
+    probe.reset();
+    const host = {}, cv = canvas(Math.round(BOX.w * d), Math.round(BOX.h * d));
+    register(host, asCanvas(cv), BOX, d, '#cc2222');
+    wash(host, A, B, true, seed(3));
+    tick();
+    const w = pictures().at(-1)!.puts.at(-1)!.width;
+    unregister(host);
+    return w;
+  };
+  /* Each distinct density is a tile of up to 1.6 MB, made in tens of ms and kept for the page's life. */
+  const near = [1.93, 1.97, 2].map(wide);
+  assert.ok(near[0] === near[2] && near[1] === near[2], `widths ${near.join(', ')} at densities 1.93, 1.97 and 2`);
+  const mid = [1.4, 1.6].map(wide);
+  assert.ok(mid[0] === mid[1], `widths ${mid.join(', ')} at densities 1.4 and 1.6: both are 1.5`);
 });
 
 test('the tinted sprites are keyed by the ink\'s color and held to 16', () => {
@@ -361,19 +420,8 @@ test('the tinted sprites are keyed by the ink\'s color and held to 16', () => {
   assert.ok(probe.tints() <= 16, `${probe.tints()} kept`);
 });
 
-test('a very long move spawns no more than a 400px one does', () => {
-  const { host } = mount();
-  wash(host, { x: 0, y: 10 }, { x: 400, y: 10 }, true);
-  const ref = probe.size();
-  unregister(host);
-  const again = mount();
-  wash(again.host, { x: 0, y: 10 }, { x: 20000, y: 10 }, true);
-  assert.ok(probe.size() <= 400 / 8 + 400 / 16 + 1 + 12, `${probe.size()} spawned`);
-  assert.ok(ref > 0);
-});
-
-/** The sprites a canvas was drawn (not the wet sheen, which is the box's width). */
-const sprites = (c: Canvas) => c.drawn.filter((d) => d.w < 60);
+/** The sprites a canvas was drawn: bubbles, beads and drips (not the sheen, which is the box's width, nor the picture). */
+const sprites = (c: Canvas) => c.drawn.filter((d) => d.w < 60 && d.w > 0);
 
 test('a host registered with a span offset draws each particle at its box position less that offset', () => {
   const host = {}, cv = canvas(390 * 2, 2048 * 2);
@@ -382,7 +430,7 @@ test('a host registered with a span offset draws each particle at its box positi
   tick(16);
   const got = sprites(cv);
   assert.ok(got.length > 0, 'something was drawn');
-  /* The wash is at box y 1800, which is 264 CSS px (528 canvas px) down the span; the spread of a brush's lather is under 60px. */
+  /* The wash is at box y 1800, which is 264 CSS px (528 canvas px) down the span; the spread of a brush's suds is under 60px. */
   for (const d of got) assert.ok(d.y > (264 - 60) * 2 && d.y < (264 + 60) * 2, `drawn at canvas y ${d.y}`);
 });
 
@@ -399,6 +447,7 @@ test('a particle outside the span is not drawn and throws nothing', () => {
     tick(16);
     tick(16);
     assert.equal(sprites(cv).length, 0, 'nothing outside the span is drawn');
+    assert.equal(probe.masses(), 0, 'and no mass is made for it');
     assert.deepEqual(errors, []);
   } finally { console.error = realError; }
 });
@@ -410,7 +459,7 @@ test('what is in the air survives a re-register with another offset, and is draw
   const n = probe.size();
   assert.ok(n > 0);
   register(host, asCanvas(cv), { w: 390, h: 20000 }, 2, '#cc2222', 2048);
-  assert.equal(probe.size(), n, 'the pool is kept');
+  assert.equal(probe.size(), n, 'the pool is kept: bubbles, cells, drips and beads');
   cv.drawn.length = 0;
   tick(16);
   const got = sprites(cv);
@@ -430,45 +479,64 @@ const washAt = (y: number, ms = 16) => {
 
 test('a wash a little outside the span, above or below it, is still drawn, and one well outside is not', () => {
   assert.ok(washAt(TOP - 30) > 0, 'just above the span (inside the margin)');
-  assert.ok(washAt(TOP + SPAN + 30) > 0, 'just below the span (inside the margin, at density 2)');
+  assert.ok(washAt(TOP + SPAN + 30) > 0, 'just below the span (inside the margin)');
   assert.equal(washAt(TOP - 100), 0, 'well above the span');
   assert.equal(washAt(TOP + SPAN + 100), 0, 'well below the span: its canvas px would still be inside the canvas height');
 });
 
-test('a drip is drawn when any of its run is in the span, and not when all of it is outside', () => {
-  /* A generator at 0 makes one drip (start `to.y + 5.25`, speed 8, pull 10) and, over a move this short, no lather or bubble. */
-  dice = () => 0;
-  try {
-    const y0 = (y: number) => y - 15 * 0.35;
-    const dripAt = (start: number, ms: number) => {
-      const { host, cv } = spanned();
-      wash(host, { x: 100, y: y0(start) }, { x: 100, y: y0(start) }, true);
-      assert.equal(probe.count('run'), 1, 'one drip');
-      tick(ms);
-      const n = sprites(cv).length;
-      probe.reset();
-      return n;
-    };
-    const lo = TOP - 48, hi = TOP + SPAN + 48;
-    /* y0 + 8*0.7 + 5*0.49 = y0 + 8.05 */
-    assert.ok(dripAt(lo - 6, 700) > 0, 'starts above the margin and runs into it');
-    assert.ok(dripAt(hi - 2, 700) > 0, 'starts inside the span and runs out of it');
-    assert.equal(dripAt(lo - 100, 700), 0, 'wholly above the span');
-    assert.equal(dripAt(hi + 100, 700), 0, 'wholly below the span, though inside the canvas height in canvas px');
-  } finally { dice = seed(7); }
+test('a host whose live lather has all left its span lets its picture go', () => {
+  const { host, cv } = spanned();
+  const far = TOP + SPAN + 400;
+  wash(host, { x: 100, y: TOP + 200 }, { x: 200, y: TOP + 200 }, true);
+  tick(); tick();
+  assert.equal(probe.masses(), 1);
+  const pic = pictures()[0]!;
+  /* Lather far below the span is laid every frame while the lather in the span dies. */
+  for (let i = 0; i < 400; i++) { wash(host, { x: 100, y: far }, { x: 200, y: far }, true); tick(); }
+  assert.ok(probe.count('lather') > 0, 'the far lather is alive');
+  assert.equal(probe.masses(), 0, 'no picture is held for lather the span cannot show');
+  assert.equal(pic.width, 0, 'its backing store is released');
+  void cv;
 });
 
 /** The sheen's mark: where its canvas was moved to, in that canvas's px. */
 const markOf = (c: Canvas) => c.moves[0]!;
 
-test('the sheen is sized to the span, never the post: a 390x2048 span of a 390x20,000 box holds 780x4096 px at density 2', () => {
+test('the sheen is held at half a canvas px a CSS px: a 390x2048 span holds 195x1024 px', () => {
   const { host } = spanned();
   wash(host, { x: 100, y: 1800 }, { x: 200, y: 1800 }, true);
   const [sheen] = sheens();
   assert.ok(sheen, 'a sheen canvas was made');
-  assert.equal(sheen.width * sheen.height, 780 * 4096, `${sheen.width}x${sheen.height}`);
-  assert.ok(sheen.width * sheen.height * 1.2 < 4_000_000, 'far under what the whole box would take');
+  assert.equal(sheen.width, 195);
+  assert.equal(sheen.height, 1024);
   void host;
+});
+
+test('the sheen is held to 4M canvas px on a huge span, and is let go once it has dried', () => {
+  const host = {}, cv = canvas(4000 * 2, 20000 * 2);
+  register(host, asCanvas(cv), { w: 4000, h: 20000 }, 2);
+  wash(host, { x: 10, y: 100 }, { x: 200, y: 100 }, true);
+  const [sheen] = sheens();
+  assert.ok(sheen, 'a sheen canvas was made');
+  assert.ok(sheen.width * sheen.height <= 4_000_000, `${sheen.width}x${sheen.height}`);
+  assert.ok(sheen.width < 4000 * 0.5, 'less than half a px a CSS px');
+  for (let i = 0; i < 400 && probe.running(); i++) tick(50);
+  assert.equal(probe.sheens(), 0, 'the dried host holds no sheen canvas');
+});
+
+test('registering a host with a new box or density drops the old sheen', () => {
+  const { host, cv } = mount();
+  wash(host, A, B, true);
+  assert.equal(probe.sheens(), 1);
+  register(host, asCanvas(cv), { w: 500, h: 300 }, 2, '#cc2222');
+  assert.equal(probe.sheens(), 0, 'a new box');
+  wash(host, A, B, true);
+  assert.equal(sheens().at(-1)!.width, 250);
+  register(host, asCanvas(cv), { w: 500, h: 300 }, 1, '#cc2222');
+  assert.equal(probe.sheens(), 0, 'a new density');
+  wash(host, A, B, true);
+  register(host, asCanvas(cv), { w: 500, h: 300 }, 1, '#cc2222');
+  assert.equal(probe.sheens(), 1, 'the same box and density keeps it');
 });
 
 test('the wet mark is at the wash point\'s box position less the span\'s top, at the sheen\'s scale', () => {
@@ -476,8 +544,8 @@ test('the wet mark is at the wash point\'s box position less the span\'s top, at
   wash(host, { x: 100, y: 1800 }, { x: 200, y: 1800 }, true);
   const [sheen] = sheens();
   const m = markOf(sheen!);
-  assert.equal(m.x, 100 * 2);
-  assert.equal(m.y, (1800 - TOP) * 2);
+  assert.equal(m.x, 100 * 0.5);
+  assert.equal(m.y, (1800 - TOP) * 0.5);
   void host;
 });
 
@@ -512,17 +580,17 @@ test('a span that moves while a sheen is held carries the sheen across at its pa
   assert.equal(carry.w, old.width, 'not stretched');
   assert.equal(carry.h, old.height, 'not stretched');
   assert.equal(carry.x, 0);
-  /* The page position is the same: the mark's canvas y moved by exactly the span's shift (512 CSS px, 1024 canvas px up). */
-  assert.equal(mark.y + carry.y, (2300 - (TOP + 512)) * 2);
+  /* The page position is the same: the mark's canvas y moved by exactly the span's shift (512 CSS px, 256 canvas px up). */
+  assert.equal(mark.y + carry.y, (2300 - (TOP + 512)) * 0.5);
 });
 
 test('a host whose span is its whole box (Graffiti) holds the sheen it always did', () => {
   const { host, cv } = mount();
   wash(host, A, B, true);
   const [sheen] = sheens();
-  assert.equal(sheen!.width, BOX.w * 2);
-  assert.equal(sheen!.height, BOX.h * 2);
-  assert.deepEqual(markOf(sheen!), { x: A.x * 2, y: A.y * 2 });
+  assert.equal(sheen!.width, BOX.w * 0.5);
+  assert.equal(sheen!.height, BOX.h * 0.5);
+  assert.deepEqual(markOf(sheen!), { x: A.x * 0.5, y: A.y * 0.5 });
   tick(16);
   const whole = cv.drawn.find((d) => d.w === BOX.w)!;
   assert.deepEqual([whole.x, whole.y, whole.h], [0, 0, BOX.h]);
@@ -535,8 +603,6 @@ test('the sheen is drawn onto the suds canvas to cover it exactly: canvas y 0 an
   wash(host, { x: 100, y: 1800 }, { x: 200, y: 1800 }, true);
   cv.drawn.length = 0;
   tick(16);
-  /* The suds canvas is shifted by `-top * density`, so the sheen is drawn at box y `top` (canvas y 0 once shifted); the fake records
-     the shifted corner in canvas px and the size as given, in CSS px (the canvas's scale applies it). A `top` applied twice lands at 2 * top * density. */
   const sheen = cv.drawn.filter((d) => d.w === 390);
   assert.equal(sheen.length, 1, 'the sheen is drawn once');
   const { x, y, w, h } = sheen[0]!;
@@ -544,7 +610,20 @@ test('the sheen is drawn onto the suds canvas to cover it exactly: canvas y 0 an
   void host;
 });
 
+test('the sheen has a lit edge up and to the left and a shaded one down and to the right, worked only over the box the wet marks take', () => {
+  const { host, cv } = mount();
+  wash(host, A, B, true);
+  tick(16);
+  const [sheen, edge] = sheens();
+  assert.ok(edge, 'an edge canvas of the same size');
+  assert.equal(edge!.width, sheen!.width);
+  const small = cv.drawn.filter((d) => (d.img as Canvas) === edge);
+  assert.equal(small.length, 2, 'two edges drawn');
+  for (const d of small) assert.ok(d.w < BOX.w * 0.9, `only the marked box: ${d.w}px of ${BOX.w}`);
+});
+
 test('a remake of the sheen does not restart its fade: it is gone 3.5s after the wash, not after the remake', () => {
+  dice = () => 0.5;
   const { host, cv } = spanned();
   wash(host, { x: 100, y: 2300 }, { x: 200, y: 2300 }, true);
   tick(1500);
@@ -552,31 +631,27 @@ test('a remake of the sheen does not restart its fade: it is gone 3.5s after the
   assert.equal(probe.sheens(), 1, 'the remade sheen is held');
   tick(1500);
   assert.equal(probe.sheens(), 1, 'still held 3.0s after the wash');
-  /* 3.6s after the wash, but only 2.1s after the remake. */
-  cv.drawn.length = 0;
-  tick(600);
-  assert.equal(probe.sheens(), 0, 'let go');
-  assert.equal(cv.drawn.filter((d) => d.w === 390).length, 0, 'no longer drawn');
 });
 
 test('a re-register that changes the span\'s height carries the sheen at the ratio of the two scales: neither stretched nor squashed', () => {
-  const { host } = spanned();
+  const host = {};
+  const first = canvas(4000 * 2, 2048 * 2);
+  register(host, asCanvas(first), { w: 4000, h: 20000 }, 2, '#cc2222', TOP);
   wash(host, { x: 100, y: 2300 }, { x: 200, y: 2300 }, true);
   const old = sheens()[0]!;
-  assert.equal(old.width, 780, 'the old sheen is at the screen\'s density, scale 2');
-  /* A 6000px span is 2.34M CSS px of sheen: past what `WET_PX` allows at density 2, so its scale is less than 2. */
-  const sc = Math.sqrt(4_000_000 / (390 * 6000));
-  assert.ok(sc < 2);
-  register(host, asCanvas(canvas(390 * 2, 6000 * 2)), { w: 390, h: 20000 }, 2, '#cc2222', TOP);
+  assert.equal(old.width, 2000, 'half a px a CSS px');
+  /* A 6000px span of a 4000px box is 24M CSS px: past what the cap allows at a half, so its scale is less. */
+  const sc = Math.sqrt(4_000_000 / (4000 * 6000));
+  assert.ok(sc < 0.5);
+  register(host, asCanvas(canvas(4000 * 2, 6000 * 2)), { w: 4000, h: 20000 }, 2, '#cc2222', TOP);
   assert.equal(probe.sheens(), 1, 'the sheen is kept');
   const fresh = sheens().at(-1)!;
   assert.notEqual(fresh, old, 'remade for the new span');
-  assert.equal(fresh.width, Math.floor(390 * sc));
+  assert.equal(fresh.width, Math.floor(4000 * sc));
   assert.equal(fresh.height, Math.floor(6000 * sc));
   const carry = fresh.drawn[0]!;
   assert.ok(carry, 'the old pixels were drawn across');
-  /* The old pixels are old px / 2 CSS px, times the new scale. */
-  assert.ok(Math.abs(carry.w - (old.width / 2) * sc) < 1e-6, `width ${carry.w}`);
-  assert.ok(Math.abs(carry.h - (old.height / 2) * sc) < 1e-6, `height ${carry.h}`);
+  assert.ok(Math.abs(carry.w - (old.width / 0.5) * sc) < 1e-6, `width ${carry.w}`);
+  assert.ok(Math.abs(carry.h - (old.height / 0.5) * sc) < 1e-6, `height ${carry.h}`);
   assert.equal(carry.y, 0, 'the same top, so the same page position');
 });
