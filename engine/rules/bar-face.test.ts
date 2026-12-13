@@ -26,7 +26,7 @@ test('barProblems: 82 fits, 83 does not', () => {
   assert.deepEqual(barProblems('W'.repeat(13)), []);
   const p = barProblems('W'.repeat(14));
   assert.equal(p.length, 1);
-  assert.match(p[0]!, /83 pixels wide/);
+  assert.match(p[0]!, /83 art pixels wide/);
   assert.match(p[0]!, /82/);
 });
 
@@ -45,4 +45,37 @@ test('a lacking word too long is not also measured', () => {
   const p = barProblems('é'.repeat(40));
   assert.equal(p.length, 1);
   assert.match(p[0]!, /lacks/);
+});
+
+test('barWidth: the spec table', () => {
+  const table: [string, number | null][] = [['Regular', 34], ['Moderator', 44], ['Administrator', 57], ["Teacher's Pet", 57], ['Teacher\u2019s Pet', null]];
+  for (const [w, want] of table) assert.equal(barWidth(w), want, w);
+});
+
+test('each glyph is as wide as the spec says', () => {
+  const widths: Record<string, number> = { I: 1, T: 3, Y: 3, M: 5, V: 5, W: 5, ' ': 2, "'": 1, '.': 1, '!': 1, '?': 4, A: 4, '0': 4, '1': 3, '-': 3 };
+  for (const [ch, w] of Object.entries(widths)) assert.equal(barWidth(ch), w, ch);
+  for (const ch of Object.keys(GLYPHS)) if (!(ch in widths)) assert.equal(barWidth(ch), 4, `${ch} defaults to 4`);
+});
+
+test('the lacking sentence lists what the face has, the straight apostrophe named', () => {
+  const [p] = barProblems('é');
+  assert.match(p!, /the face has A to Z, 0 to 9, the space, the straight apostrophe ' and \. - ! \?/);
+});
+
+test('the width sentence says art pixels and the room', () => {
+  assert.match(barProblems('W'.repeat(14))[0]!, /is 83 art pixels wide; the bar has room for 82/);
+  assert.match(barProblems('W'.repeat(14), 'its badge')[0]!, /^its badge is 83 art pixels wide/);
+});
+
+test('ß measures as SS, as uppercasing makes it (pinned)', () => {
+  assert.equal(barWidth('ß'), barWidth('SS'));
+  assert.deepEqual(barProblems('ß'), []);
+});
+
+test('lacking characters are iterated by code point and quoted as JSON gives them', () => {
+  const [astral] = barProblems('\u{1F600}');
+  assert.equal(astral!.split('"\u{1F600}"').length, 2);
+  const [odd] = barProblems('"\t');
+  assert.ok(odd!.includes(JSON.stringify('"')) && odd!.includes(JSON.stringify('\t')));
 });

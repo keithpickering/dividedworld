@@ -68,14 +68,20 @@ export function barWidth(words: string): number | null {
   return total;
 }
 
-/** Problems with a bar's words, each a sentence; none when they fit. */
-export function barProblems(words: string): string[] {
+/** What the face has, as a sentence fragment for an instance author. */
+const FACE_HAS = "A to Z, 0 to 9, the space, the straight apostrophe ' and . - ! ?";
+
+/**
+ * Problems with a bar's words, each a sentence; none when they fit. `what` names the words in the sentence
+ * ("its badge", "its name (it has no badge)"); alone they are "the words".
+ */
+export function barProblems(words: string, what = 'the words'): string[] {
   const lacking: string[] = [];
   for (const ch of words) {
     if (![...ch.toUpperCase()].every((u) => Object.hasOwn(GLYPHS, u)) && !lacking.includes(ch)) lacking.push(ch);
   }
-  if (lacking.length > 0) return [`the bar's face lacks ${lacking.map((c) => JSON.stringify(c)).join(', ')}; the bar letters A to Z, 0 to 9, spaces and ' . - ! ?`];
+  if (lacking.length > 0) return [`${what} uses ${lacking.map((c) => JSON.stringify(c)).join(', ')}, which the bar's face lacks; the face has ${FACE_HAS}`];
   const width = barWidth(words)!;
-  if (width > BAR.room) return [`the words are ${width} pixels wide; the bar has room for ${BAR.room}`];
+  if (width > BAR.room) return [`${what} is ${width} art pixels wide; the bar has room for ${BAR.room}`];
   return [];
 }
