@@ -60,7 +60,7 @@ import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { Hands, type HandEvent, type HandSettings, type PieceSpec, type PieceView } from './hands.ts';
 import { drawPaper, PAPER, tearJag, type PaperContext } from './paper.ts';
 import { curlAt, foldEnd, pickTake } from './fold.ts';
-import { facesKey, FOLD_PAD, makeFaces, paintFold, paintTail, type FoldFaces } from './foldpaint.ts';
+import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail, type FoldFaces } from './foldpaint.ts';
 import { savedAfterPeel } from './peel.ts';
 import { Voice, type Loop } from './voice.ts';
 import { fibersAt, filmAlpha, filmSize, GLOSS_ALPHA, GLOSS_STOPS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
@@ -384,6 +384,22 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   } as CSSProperties;
   const flap = view.lift && view.lift.lift > 0.5 ? view.lift : null;
   const hinge = flap ? flapOf(flap.lift, box.w, box.h) : null;
+  /* The flap's underside is painted once for the end a peek lifted, and again only if the piece, its size or that end changes: a frame of the peek changes the flap's box and nothing painted. */
+  const faceCanvas = useRef<HTMLCanvasElement>(null);
+  const shapeCanvas = useRef<HTMLCanvasElement>(null);
+  const liftedAt = flap ? (flap.side === 'a' ? view.stuck[0]?.[0] ?? 0 : view.stuck[view.stuck.length - 1]?.[1] ?? box.w) : 0;
+  const flapKey = flap ? `${flap.side}:${liftedAt.toFixed(1)}:${box.w}x${box.h}:${seed}:${view.stuck.map((s) => s.join(',')).join(';')}` : '';
+  useLayoutEffect(() => {
+    const [face, shape] = [faceCanvas.current, shapeCanvas.current];
+    if (!flap || !face || !shape) return;
+    try {
+      paintFlap(face, shape, { w: box.w, h: box.h, side: flap.side, at: liftedAt, stuck: view.stuck, seed, dpr: Math.min(3, window.devicePixelRatio || 1) });
+    } catch {
+      for (const cv of [face, shape]) { try { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ } }
+    }
+    // The key says everything the paint reads; a frame of the lift is not in it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flapKey]);
   const handlers = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => onDown(e, `${strip.key}:${index}`),
     onPointerMove: (e: PointerEvent<HTMLElement>) => onMove(e, `${strip.key}:${index}`),
@@ -425,7 +441,10 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
             transform: `perspective(${hinge.perspective.toFixed(0)}px) rotateY(${(flap.side === 'a' ? hinge.theta : -hinge.theta).toFixed(1)}deg)`,
             '--dw-ac-fold': flap.side === 'a' ? '90deg' : '270deg',
           } as CSSProperties}
-        />
+        >
+          <canvas ref={faceCanvas} className="dw-ac-flap-face" style={{ width: box.w, height: box.h }} />
+          <div className="dw-ac-flap-shade"><canvas ref={shapeCanvas} className="dw-ac-flap-shape" style={{ width: box.w, height: box.h }} /></div>
+        </div>
       ) : null}
     </div>
   );

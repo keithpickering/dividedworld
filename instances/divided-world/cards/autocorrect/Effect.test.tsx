@@ -161,6 +161,8 @@ class FakeResize {
 /* A fold's paint that fails after it has cleared its canvas, and every clear and failure in order. */
 let paintFails = false;
 const clears: string[] = [];
+/* Every call a canvas context is given, and the points its paths are laid through. */
+const drawn = { calls: 0, points: [] as [number, number][] };
 const radials: { args: number[]; stops: [number, string][] }[] = [];
 const resize = () => act(() => { for (const r of resizes) r.cb(); });
 
@@ -178,6 +180,8 @@ beforeEach(() => {
   paintFails = false;
   boardOf.now = 'light';
   clears.length = 0;
+  drawn.calls = 0;
+  drawn.points.length = 0;
   document.documentElement.removeAttribute('data-kb-motion');
   resizes = [];
   vi.stubGlobal('ResizeObserver', FakeResize);
@@ -190,8 +194,16 @@ beforeEach(() => {
     /* A piece laid on the residue's canvas (five arguments) is told with the alpha it was drawn at; a film copied to the scratch is not. */
     drawImage: (...a: unknown[]) => { if (a.length === 5) laid.push(Number(ctx.globalAlpha)); if (a.length === 3 && paintFails) { clears.push('threw'); throw new Error('no canvas'); } },
     clearRect: () => { clears.push('clear'); },
+    moveTo: (x: number, y: number) => { drawn.points.push([x, y]); },
+    lineTo: (x: number, y: number) => { drawn.points.push([x, y]); },
   };
-  const canvas = new Proxy(ctx, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const canvas = new Proxy(ctx, {
+    get: (t, k) => {
+      const v = k in t ? t[k] : () => {};
+      return typeof v === 'function' ? (...a: unknown[]) => { drawn.calls++; return (v as (...b: unknown[]) => unknown).apply(t, a); } : v;
+    },
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
   vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => canvas) as never);
   measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
     if (!this.hasAttribute('data-kb-ac-seg')) return [] as unknown as DOMRectList;
@@ -1077,6 +1089,93 @@ describe('Autocorrect: the hands on a piece', () => {
     expect(m.save).not.toHaveBeenCalled();
     await pass(2000);
     expect(m.save).not.toHaveBeenCalled();
+  });
+
+  describe('the peek\'s flap is the tape\'s own sticky side', () => {
+    const outlineOf = (side: 'a' | 'b', at: number, edges: number) => {
+      const piece = pieces()[0]!;
+      return foldEnd(side, at, edges, wide(piece), Number.parseFloat(piece.style.height), `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`);
+    };
+    const hasAll = (pts: readonly (readonly number[])[]) => pts.every(([x, y]) => drawn.points.some(([a, b]) => a === x && b === y));
+
+    test('the flap holds a painted canvas of the sticky side, with a silhouette for its shade, and no gloss or plain gradient', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario' });
+      const piece = pieces()[0]!;
+      down(piece, 2);
+      move(piece, 40);
+      await pass(40);
+      const flap = document.querySelector<HTMLElement>('.dw-ac-flap')!;
+      expect(flap.querySelectorAll('canvas')).toHaveLength(2);
+      expect(flap.querySelector('canvas.dw-ac-flap-face')).not.toBeNull();
+      expect(flap.querySelector('.dw-ac-flap-shade canvas')).not.toBeNull();
+      expect(flap.hasAttribute('data-kb-ac-flap')).toBe(true);
+      expect(css).not.toMatch(/\.dw-ac-flap::after/u);
+      expect(css).not.toMatch(/\.dw-ac-flap\s*\{[^}]*(?:linear-gradient|box-shadow)/u);
+      expect(css).not.toMatch(/rgb\(255 255 255 \/ 0\.55\)/u);
+    });
+
+    test('a frame of lift repaints nothing: the flap\'s width and transform change and no canvas is drawn on', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario' });
+      const piece = pieces()[0]!;
+      down(piece, 2);
+      move(piece, 30);
+      await pass(40);
+      const flap = document.querySelector<HTMLElement>('.dw-ac-flap')!;
+      const [w0, t0] = [flap.style.width, flap.style.transform];
+      drawn.calls = 0;
+      move(piece, 38);
+      await pass(40);
+      move(piece, 44);
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).toBe(flap);
+      expect(flap.style.width).not.toBe(w0);
+      expect(flap.style.transform).not.toBe(t0);
+      expect(drawn.calls).toBe(0);
+    });
+
+    test('a strip\'s end lifted is the flap\'s free end: the painted outline is that end\'s jag, on either side', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario' });
+      const piece = pieces()[0]!;
+      const w = wide(piece);
+      const left = outlineOf('a', 0, 0);
+      drawn.points.length = 0;
+      down(piece, 2);
+      move(piece, 40);
+      await pass(40);
+      expect(left.length).toBeGreaterThan(4);
+      expect(hasAll(left)).toBe(true);
+      up(piece);
+      await pass(3000);
+      cleanup();
+      mount({ body: 'Mario' });
+      const p2 = pieces()[0]!;
+      const right = outlineOf('b', w, 0);
+      drawn.points.length = 0;
+      down(p2, w - 2);
+      move(p2, w - 40);
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).toHaveAttribute('data-kb-ac-flap', 'b');
+      expect(hasAll(right)).toBe(true);
+    });
+
+    test('a tear lifted is the flap\'s free end: the painted outline is the ragged cut, not the strip\'s own jag', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.2, 1, 6]] } }) } });
+      const piece = pieces()[0]!;
+      const w = wide(piece);
+      const at = 0.2 * w;
+      const tear = outlineOf('a', at, 6);
+      drawn.points.length = 0;
+      down(piece, at + 2);
+      move(piece, at + 14);
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+      expect(hasAll(tear)).toBe(true);
+      expect(hasAll(outlineOf('a', 0, 0))).toBe(false);
+    });
   });
 
   test('a reader pressing a piece again before it is down picks the peek up where it is', async () => {

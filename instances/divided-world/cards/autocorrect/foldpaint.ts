@@ -275,3 +275,58 @@ export function paintTail(cv: HTMLCanvasElement, faces: FoldFaces, o: TailPaint)
   if (curl.diameter < 0.6) litLine(c, faces, lens, crease);
   return true;
 }
+
+export interface FlapPaint {
+  readonly w: number;
+  readonly h: number;
+  /** The end the peek lifted from. */
+  readonly side: 'a' | 'b';
+  /** That end's edge, in the piece's pixels. */
+  readonly at: number;
+  /** The piece's stuck stretches in its pixels (`[from, to, edges]`): the flap is cut as the body is. */
+  readonly stuck: ReadonlyArray<readonly number[]>;
+  readonly seed: string;
+  readonly dpr: number;
+}
+
+/** Sizes a flap's canvas to the piece, which clears it; it is left alone when it is already that size. */
+function flapCanvas(cv: HTMLCanvasElement, o: FlapPaint): CanvasRenderingContext2D | null {
+  const [cw, ch] = [Math.ceil(o.w * o.dpr), Math.ceil(o.h * o.dpr)];
+  if (cv.width !== cw) cv.width = cw;
+  if (cv.height !== ch) cv.height = ch;
+  const c = cv.getContext('2d');
+  if (!c) return null;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, cv.width, cv.height);
+  /* The lifted end is the left of the frame: the right end's runs the other way, so one drawing serves both. */
+  c.setTransform(o.dpr, 0, 0, o.dpr, 0, 0);
+  if (o.side === 'b') { c.translate(o.w, 0); c.scale(-1, 1); }
+  /* The stuck stretches in the frame, from the lifted end into the tape: what a gap leaves open stays open. */
+  c.beginPath();
+  for (const [lo = 0, hi = 0] of o.stuck) {
+    const [u0, u1] = o.side === 'a' ? [lo - o.at, hi - o.at] : [o.at - hi, o.at - lo];
+    if (u1 > Math.max(0, u0)) c.rect(Math.max(0, u0), 0, u1 - Math.max(0, u0), o.h);
+  }
+  c.clip();
+  return c;
+}
+
+/**
+ * Paints a peek's flap once: `face` is the sticky side of the stuck tape from the lifted end into the piece, with the lifted end's own
+ * outline (`foldEnd`) for its free end, cut by the stuck stretches; `shape` is the same outline filled with the shade's color. Both are
+ * the piece's size, with the lifted end at the left (right for side b); the flap's box clips them to the lift, and a gradient masking
+ * `shape` (autocorrect.css) darkens it toward the hinge, so the shade follows the tape and not the box. A frame of the peek paints
+ * nothing: only the box's width and turn change.
+ */
+export function paintFlap(face: HTMLCanvasElement, shape: HTMLCanvasElement, o: FlapPaint): boolean {
+  const end = foldEnd(o.side, o.at, edgesAt(o.stuck, o.side, o.at), o.w, o.h, o.seed);
+  const ends = { left: end, right: endJags(o.seed, o.w, o.h).right };
+  const f = flapCanvas(face, o);
+  const s = flapCanvas(shape, o);
+  if (!f || !s) return false;
+  drawUnderside(f as unknown as PaperContext, o.w, o.h, o.seed, ends);
+  tapePath(s as unknown as PaperContext, ends);
+  s.fillStyle = 'rgb(70 55 25)';
+  s.fill();
+  return true;
+}

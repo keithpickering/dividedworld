@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CURL, creaseAt, curlAt, foldEnd, foldMatrix, KEEP, pickTake } from './fold.ts';
 import { endJags, tearJag } from './paper.ts';
-import { facesKey, FOLD_PAD, makeFaces, paintFold, paintTail } from './foldpaint.ts';
+import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail } from './foldpaint.ts';
 
 /** Every canvas made records its path points; the n-th canvas is the n-th made. */
 const made: { points: [number, number][] }[] = [];
@@ -258,5 +258,32 @@ describe('the handoff: the last frame of a pick and the first of the tail are th
     const r = both([[0, 20, 0]], 20);
     expect(r.take).toBe(20 - KEEP);
     expect(r.tailMatrix.at(-1)).toEqual(r.foldMatrixCalls.at(-1));
+  });
+});
+
+describe('paintFlap: the peek\'s flap is the tape\'s sticky side', () => {
+  const flap = (side: 'a' | 'b', at: number, stuck: number[][], noContext = false) => {
+    stub(noContext);
+    const face = document.createElement('canvas');
+    const shape = document.createElement('canvas');
+    const ok = paintFlap(face, shape, { w: W, h: H, side, at, stuck, seed: SEED, dpr: 1 });
+    return { ok, face: made[0]!.points, shape: made[1]!.points };
+  };
+
+  test('the free end is the lifted end\'s outline, a strip\'s jag or a tear\'s cut, on both canvases, and side b takes the right end\'s', () => {
+    const jag = foldEnd('a', 0, 0, W, H, SEED);
+    const a = flap('a', 0, [[0, W, 0]]);
+    expect(a.ok).toBe(true);
+    for (const pts of [a.face, a.shape]) for (const p of jag) expect(pts).toContainEqual(p);
+    const tear = foldEnd('a', 30, 6, W, H, SEED);
+    const t = flap('a', 30, [[30, W, 6]]);
+    for (const pts of [t.face, t.shape]) for (const p of tear) expect(pts).toContainEqual(p);
+    for (const p of jag) expect(t.shape).not.toContainEqual(p);
+    const b = flap('b', W, [[0, W, 0]]);
+    for (const p of foldEnd('b', W, 0, W, H, SEED)) expect(b.face).toContainEqual(p);
+  });
+
+  test('it gives false with no 2D context', () => {
+    expect(flap('a', 0, [[0, W, 0]], true).ok).toBe(false);
   });
 });
