@@ -231,13 +231,17 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(decl(at('.kb-hud-aura'), 'grid-row')).toBe('1');
     expect(decl(at('.kb-hud-aura'), 'grid-column')).toBe('1 / -1');
     expect(decl(at('.kb-hud-aura'), 'justify-self')).toBe('center');
-    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('2');
-    expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('3');
+    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 1)');
     expect(decl(at('.kb-hud-orbs-note'), 'grid-column')).toBe('1 / -1');
-    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('3');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('var(--kb-hud-buttons-row, 3)');
     expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
-    expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('4');
+    expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 2)');
     expect(big('.kb-hud-aura')).toEqual([]);
+    /* With no aura (the HUD's `data-kb-aura='none'`, #1669) the controls take the first row, and past 100% text the bell, Menu and Hand too, so the aura's row is never left empty. */
+    const none = [...bare.matchAll(/\n(:where\(:root\[data-kb-layout='phone'\]\)\s*\.kb-hud\[data-kb-aura='none'\])\s*\{([^}]*)\}/gu)] as RegExpMatchArray[];
+    expect(decl(none, '--kb-hud-controls-row')).toBe('1');
+    expect(decl(none, '--kb-hud-buttons-row')).toBe('1');
     /* The note's two sentences keep the weights they had in the orbs' row, so the figure and the way out read apart: the figure strong, the way out regular. */
     expect(decl(at('.kb-hud-orbs-note .kb-orbs-over'), 'font-weight')).toBe('var(--kb-glass-weight-strong)');
     expect(decl(at('.kb-hud-orbs-note .kb-orbs-way'), 'font-weight')).toBe('var(--kb-glass-weight-regular)');

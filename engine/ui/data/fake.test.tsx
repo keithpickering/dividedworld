@@ -1866,6 +1866,18 @@ describe('what a list row shows', () => {
     expect(await fake.acts(thread, 1, 99)).toBeInstanceOf(Array);
   });
 
+  test('stallRead: a named read fails every time, or never answers, until it is cleared; other reads are unchanged', async () => {
+    const { fake, thread } = world();
+    fake.seed.stallRead('acts', 'server');
+    for (let i = 0; i < 2; i++) expect(failureKind(await fake.acts(thread, 1, 99).catch((e: unknown) => e))).toBe('server');
+    expect(await fake.myCards()).toBeInstanceOf(Array);
+    fake.seed.stallRead('acts', 'never');
+    const outcome = await Promise.race([fake.acts(thread, 1, 99).then(() => 'answered'), new Promise((r) => setTimeout(() => r('waiting'), 20))]);
+    expect(outcome).toBe('waiting');
+    fake.seed.stallRead('acts', null);
+    expect(await fake.acts(thread, 1, 99)).toBeInstanceOf(Array);
+  });
+
   test('failNextRead does not fail a write that comes first: the write goes through and the next read fails', async () => {
     const { fake } = world();
     fake.seed.failNextRead('server');

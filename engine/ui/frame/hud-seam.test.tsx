@@ -2,7 +2,7 @@
  * The HUD's seam (the glass look plan, Task 5): one Seam along the HUD's top edge, parked on the aura tab (it registers nothing with the light), its
  * hot spot at the aura tab's middle as a share of the HUD's width, and none of the old polyline classes. Rects are mocked; jsdom draws none.
  */
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Character, KayfaApi, MyCharacter } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
@@ -12,6 +12,7 @@ import { testGlass } from '../test-world.tsx';
 import { forgetBoard } from '../glass/back.ts';
 import { light } from '../glass/light.ts';
 import { Frame } from './Frame.tsx';
+import { seamPoints } from './Hud.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 
 const mine = (id: string, name: string, cls: string): MyCharacter => ({
@@ -104,5 +105,30 @@ describe('the HUD\'s seam', () => {
     const [a, b, c, d] = ['--tab-a', '--tab-b', '--tab-c', '--tab-d'].map(px);
     const points = hud.querySelector('polyline.kb-glass-seam-line')?.getAttribute('points');
     expect(points).toBe(`0,${h + 6} ${a},${h + 6} ${b},6 ${c},6 ${d},${h + 6} 10000,${h + 6}`);
+  });
+
+  test('with no tab, the Phone board\'s seam is flat along the glass\'s top edge, and the Main board\'s keeps the tab\'s foot', () => {
+    expect(seamPoints(null, false)).toBe('0,1 10000,1');
+    expect(seamPoints(null, true)).toBe('0,30 10000,30');
+    expect(seamPoints([10, 38, 200, 228], false)).toBe('0,30 10,30 38,6 200,6 228,30 10000,30');
+  });
+
+  test('an aura that loses its width drops the tab it had, so no stale points cut the glass or draw the seam', async () => {
+    const watchers: (() => void)[] = [];
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { watchers.push(cb); } observe() {} unobserve() {} disconnect() {} });
+    let auraWidth = 100;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('section[aria-label="Game HUD"]')) return rect(0, 1000);
+      if (this.matches('.kb-hud-aura')) return rect(100, auraWidth);
+      return rect(0, 0);
+    });
+    setup();
+    await screen.findByRole('combobox', { name: 'Swap mask' });
+    const hud = screen.getByRole('region', { name: 'Game HUD' });
+    await waitFor(() => expect(hud.style.getPropertyValue('--tab-b')).not.toBe(''));
+    auraWidth = 0;
+    act(() => { for (const w of watchers) w(); });
+    await waitFor(() => expect(hud.style.getPropertyValue('--tab-b')).toBe(''));
+    expect(hud.style.getPropertyValue('--tab-h')).not.toBe('');
   });
 });

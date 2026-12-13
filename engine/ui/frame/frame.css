@@ -1857,24 +1857,24 @@ button.kb-hud-secret:hover {
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-menu {
-  grid-row: 3;
+  grid-row: var(--kb-hud-buttons-row, 3);
   grid-column: 1 / 3;
   justify-self: start;
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-alerts {
-  grid-row: 3;
+  grid-row: var(--kb-hud-buttons-row, 3);
   grid-column: 3;
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-hand {
-  grid-row: 3;
+  grid-row: var(--kb-hud-buttons-row, 3);
   grid-column: 4 / -1;
   justify-self: end;
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-orbs-note {
-  grid-row: 4;
+  grid-row: calc(var(--kb-hud-controls-row, 2) + 2);
 }
 
 /*
@@ -1906,7 +1906,7 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-avatar {
   grid-column: 1;
-  grid-row: 2;
+  grid-row: var(--kb-hud-controls-row, 2);
   /* 44px at 100% text, and it grows with the text (rem) so the placeholder's letter, which does, stays inside its border. */
   width: 2.75rem;
   height: 2.75rem;
@@ -1915,7 +1915,7 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-layout='phone']) .kb-hud-swap {
   position: static;
   grid-column: 2;
-  grid-row: 2;
+  grid-row: var(--kb-hud-controls-row, 2);
   display: block;
   min-width: 0;
   font-weight: var(--kb-glass-weight-regular);
@@ -2023,7 +2023,7 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu,
 :where(:root[data-kb-layout='phone']) .kb-hud-hand {
-  grid-row: 2;
+  grid-row: var(--kb-hud-controls-row, 2);
   width: auto;
   min-width: 60px;
   height: 48px;
@@ -2053,7 +2053,7 @@ button.kb-hud-secret:hover {
   /* The desk layout's offsets (top, right) would move a relative box off its cell. */
   top: auto;
   right: auto;
-  grid-row: 2;
+  grid-row: var(--kb-hud-controls-row, 2);
   grid-column: 3;
   width: 52px;
   height: 48px;
@@ -2078,6 +2078,27 @@ button.kb-hud-secret:hover {
   font-size: var(--kb-glass-type-body-size);
   color: inherit;
   background: none;
+}
+
+/*
+ * With no aura to stand a tab on (Hud.tsx's `data-kb-aura='none'`: the player's characters loading, or failed to load), the Phone board's HUD is a plain band
+ * (the owner's decision on #1669): the controls take the top row, the aura's, so no empty row stands above them, and a line the HUD has to say (the failed
+ * read's words) is placed under them, in the row the grid finds free. The ground and the bar are cut by the tab's points, which are not set then, so
+ * they are not cut, and the seam runs flat along the glass's top edge (Hud.tsx's `seamPoints`).
+ */
+:where(:root[data-kb-layout='phone']) .kb-hud[data-kb-aura='none'] {
+  --kb-hud-controls-row: 1;
+  /* Past 100% text the bell, Menu and Hand take a row under the picker's; with no picker (nothing to pick from) they stand in the first. */
+  --kb-hud-buttons-row: 1;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud[data-kb-aura='none'] .kb-hud-glass {
+  /* The 124px is the tab's row and the controls'; a band of the controls alone is as tall as they are. */
+  min-height: 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-failed {
+  grid-column: 1 / -1;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-aura {
@@ -2131,7 +2152,7 @@ button.kb-hud-secret:hover {
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs-note {
   grid-column: 1 / -1;
-  grid-row: 3;
+  grid-row: calc(var(--kb-hud-controls-row, 2) + 1);
   margin: 0;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-snug);

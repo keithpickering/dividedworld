@@ -403,6 +403,11 @@ export interface Seed {
   loseNextAnswer(went: boolean): void;
   /** The next read of any kind rejects with a `ReadFailure` of this kind, once. */
   failNextRead(kind: FailureKind): void;
+  /**
+   * Every later read of this api method (`myCharacters`, say) rejects with a `ReadFailure` of this kind, or never answers (`'never'`), until it is
+   * called again with `null`. A read that stays out lets a story hold a screen in its loading state, and one that stays failed in its failed state.
+   */
+  stallRead(method: keyof KayfaApi, how: FailureKind | 'never' | null): void;
   /** While on, every write answers the not-sent refusal and changes nothing, and every read rejects as offline. */
   offline(on: boolean): void;
 }
@@ -1739,6 +1744,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   let failing: FailureKind | null = null;
   /* Offline (see `Seed.offline`). */
   let off = false;
+  /* The reads held back or failed by name (see `Seed.stallRead`). */
+  const stalled = new Map<string, FailureKind | 'never'>();
   const isRefusal = (x: unknown): x is Refusal => typeof x === 'object' && x !== null && (x as Refusal).ok === false;
 
   /** The Edge Function's reading of a request: signed in, then well formed. */
@@ -6529,6 +6536,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if (off) throw new ReadFailure('offline');
         const kind = failing;
         if (kind) { failing = null; throw new ReadFailure(kind); }
+        const held = stalled.get(name);
+        if (held === 'never') return new Promise(() => {});
+        if (held) throw new ReadFailure(held);
       }
       return (f as (...a: unknown[]) => unknown)(...args);
     }]),
@@ -7210,6 +7220,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     },
     loseNextAnswer(went) { losing = { went }; },
     failNextRead(kind) { failing = kind; },
+    stallRead(method, how) { if (how === null) stalled.delete(method); else stalled.set(method, how); },
     offline(on) { off = on; },
     visit(mod, post, o) {
       const p = acts.get(post);

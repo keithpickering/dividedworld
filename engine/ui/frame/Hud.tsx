@@ -127,6 +127,23 @@ const FIT_STEPS = 20;
 const SHEET_INLINE = ['opacity', 'transform', 'transform-origin', 'filter', 'clip-path', 'mask-image', '-webkit-mask-image'] as const;
 const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.style.removeProperty(p); };
 
+/**
+ * Where the seam's line stands on a band with no tab: 1px down, so its 2px stroke lies wholly on the glass along its top edge, which is where the ground's
+ * top is (the seam's svg and the ground share their top). The tab's own line is 6px in, as the tab draws it.
+ */
+const FLAT_SEAM = 1;
+
+/**
+ * The seam's polyline. With a tab it is drawn along the tab's four points. With none, on the Phone board (no aura to stand a tab on, so the HUD is a plain
+ * band, the owner's decision on #1669) it is flat along the glass's top edge; on the Main board's, whose aura always has its legend, a tab not measured yet
+ * keeps the line at the tab's foot.
+ */
+export function seamPoints(tab: readonly [number, number, number, number] | null, wide: boolean): string {
+  if (tab) return `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}`;
+  const y = wide ? TAB + 6 : FLAT_SEAM;
+  return `0,${y} 10000,${y}`;
+}
+
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
 
@@ -318,6 +335,9 @@ export function Hud() {
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
         setTab((t) => (t && t[1] === left && t[2] === right ? t : [left - SLOPE, left, right, right + SLOPE]));
         setAcross(Math.round(s.width / zoom));
+      } else {
+        /* An aura with no width (the Phone board's, with no wallet to hold: its characters loading, or failed to load) has nothing to stand a tab on: a tab it had is dropped, so the HUD draws as a plain band. */
+        setTab(null);
       }
       /* Where the bar starts in the glass, so the bar can cut what it draws to the tab's shape (frame.css). */
       const bar = el.querySelector('.kb-hud-bar')?.getBoundingClientRect();
@@ -653,7 +673,13 @@ export function Hud() {
   /* The tab's height is written beside its four points, so the stylesheets (the bar's cut, the ground's, the sheet's foot and cut) read the one number the seam below is drawn with (tab-height.test.tsx). */
   const tabVars = { '--tab-h': `${TAB}px`, ...(tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } : {}) } as CSSProperties;
   const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
-  const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
+  const seam = seamPoints(tab, wide);
+  /*
+   * The Phone board's aura holds only the orbs (its legend is not drawn there), and the orbs are drawn once the wallet is read: with no wallet (the player's rows
+   * loading, or failed to load) the aura has no width, no tab stands on it, and the HUD is a plain band, its controls in the top row (frame.css). Read from the
+   * wallet and not from the measured tab, so the rows are right in the first frame and do not jump when the measure lands.
+   */
+  const plain = signedIn && !wide && player.wallet === null;
 
   return (
     <>
@@ -685,7 +711,7 @@ export function Hud() {
           </div>
         </div>
       )}
-      <section ref={section} className={HUD_CLASS} aria-label="Game HUD" style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
+      <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />

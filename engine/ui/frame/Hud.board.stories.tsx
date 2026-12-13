@@ -53,6 +53,18 @@ const revealed: World = (fake, instance) => {
   fake.signInAs(me);
 };
 
+/** The signed-in player whose characters are never answered: the HUD is held in its loading state, with no aura to stand a tab on. */
+const loading: World = (fake, instance) => {
+  seeded(fake, instance);
+  fake.seed.stallRead('myCharacters', 'never');
+};
+
+/** The signed-in player whose characters cannot be read: "Your characters couldn't be loaded", with its Try again, and no aura. */
+const failed: World = (fake, instance) => {
+  seeded(fake, instance);
+  fake.seed.stallRead('myCharacters', 'server');
+};
+
 function HudStory() {
   return <Frame><p /></Frame>;
 }
@@ -96,5 +108,19 @@ export const Revealed: Story = { parameters: { world: revealed } };
 export const RevealedPhone: Story = {
   name: 'Revealed, phone 390 × 844',
   parameters: { world: revealed },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
+/** The phone HUD while the player's characters load: no aura, so the controls take the top row and the seam runs flat along the band's top (the owner's decision on #1669). */
+export const LoadingPhone: Story = {
+  name: 'Loading, phone 390 × 844',
+  parameters: { world: loading },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
+/** The same when the characters could not be loaded, with the way out beside the words. */
+export const FailedPhone: Story = {
+  name: 'Characters failed, phone 390 × 844',
+  parameters: { world: failed },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
