@@ -6,8 +6,9 @@
  * A `clip-path: polygon(...)` that cuts a corner also cuts the border that runs across it: the 45 degree edge is left with
  * no line, and the piece reads as a box with a bite out of it (the welcome letter, the Updates post, the guide article, Gabe's
  * note, the season podium, the settled rank card and the orbs state were each drawn so). Nothing else notices, because every behavior test finds the element and none looks at its edge.
- * The fix is engine/ui/glass/base.css's `.kb-glass-cut-panel`, `-dialog` and `-button`: the element is the border's color,
- * cut, and its ::after is the panel one border in and cut by the line moved in by 0.5858 of the border.
+ * The fix is a Pane (engine/ui/glass/Pane.tsx), whose face is cut and whose edge is the ring between the cut and the cut moved in by one border,
+ * or, for a button, base.css's `.kb-glass-cut-button`: the element is the border's color, cut, and its ::after is the face one border in and
+ * cut by the line moved in by 0.5858 of the border (the panel and dialog classes it once named are gone, the glass screens plan, Task 11).
  *
  * An `outline` counts as a border: the pieces this guard was written for drew their edge with one, and the clip cuts it
  * the same.

@@ -153,7 +153,7 @@
 
 /* The state is a solid pane (glass/Pane.tsx); its tone is the color of its edge, which the pane's edge child draws. */
 .kb-orbs-board-state > .kb-glass-pane-edge {
-  background: var(--kb-state-edge);
+  background: linear-gradient(var(--kb-state-edge), var(--kb-state-edge));
 }
 
 .kb-orbs-board-state[data-kb-tone='ghost'] {
