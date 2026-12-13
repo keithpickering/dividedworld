@@ -65,8 +65,12 @@ function Heads({ kinds, width = 640, reduced = false, fall }: Args) {
       picker: { isOpen: false, open: () => {}, close: () => {} },
     } as unknown as ReactionDeck;
   }, [kinds, counts]);
+  /* jsdom, where the stories are swept for accessibility (web/a11y.test.tsx), has no layout and no IntersectionObserver, so every post counts as
+     in view and the heads would step forever, and the sweep never sees a settled page. There the story shows the heads at rest, in their first
+     set-down; the moving post is held in a browser by e2e/season-two-cards.spec.ts. */
+  const atRest = typeof IntersectionObserver === 'undefined';
   const props = {
-    post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
+    post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: atRest, moment: null,
     show: setView, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
     nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: false, reactions: deck, redrawn: false,
     children: WORDS.map((w, i) => <p key={i}>{w}</p>),
