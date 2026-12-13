@@ -435,7 +435,8 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
         const h = band ? parseFloat(getComputedStyle(band, '::after').height) * zoomOf(scroller) : 0;
         return scroller.getBoundingClientRect().bottom - (Number.isFinite(h) ? h : 0);
       })();
-      const cutByDialog = (box.height < full.height - 0.5 && el.closest('.kb-glass-dialog') !== null) || box.y + box.height > bandTop + 0.5;
+      /* The phone hand's sheet scrolls itself as a dialog does (frame.css), and a line its scroll or its clip cuts is read where it stands whole, never as the part it shows. */
+      const cutByDialog = (box.height < full.height - 0.5 && el.closest('.kb-glass-dialog, .kb-hand-drawer') !== null) || box.y + box.height > bandTop + 0.5;
       /* The HUD is docked over the window's foot: a line of the page lying behind it is read in a later window, where it is clear. An open overlay stands above the HUD, so its lines are not behind it. */
       const seenFoot = hud && hud.top > 0 && hud.top < view.height && !hud.contains(el) && !overlay?.contains(el) ? hud.top : view.height;
       /* The sticky menu bar lies over the window's head (Page.tsx's bar, with its strip on a group's pages): a line of the page behind it is read in a later window, where it is clear. */
