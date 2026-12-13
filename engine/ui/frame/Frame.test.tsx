@@ -238,6 +238,9 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
     expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('4');
     expect(big('.kb-hud-aura')).toEqual([]);
+    /* The note's two sentences keep the weights they had in the orbs' row, so the figure and the way out read apart: the figure strong, the way out regular. */
+    expect(decl(at('.kb-hud-orbs-note .kb-orbs-over'), 'font-weight')).toBe('var(--kb-glass-weight-strong)');
+    expect(decl(at('.kb-hud-orbs-note .kb-orbs-way'), 'font-weight')).toBe('var(--kb-glass-weight-regular)');
   });
 
   test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {

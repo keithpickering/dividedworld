@@ -2122,7 +2122,6 @@ button.kb-hud-secret:hover {
   grid-row: 3;
   margin: 0;
   font-size: var(--kb-glass-type-body-size);
-  font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   text-align: center;
   color: var(--kb-glass-estimate);
@@ -2132,11 +2131,19 @@ button.kb-hud-secret:hover {
   display: block;
 }
 
+/* The figure strong and the way out regular, as they stood in the orbs' row, so the two sentences read apart. */
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-over,
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-way {
   font-size: inherit;
-  font-weight: inherit;
   color: inherit;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-over {
+  font-weight: var(--kb-glass-weight-strong);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-way {
+  font-weight: var(--kb-glass-weight-regular);
 }
 
 /* world: board */
