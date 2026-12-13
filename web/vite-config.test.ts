@@ -8,8 +8,8 @@ import { describe, expect, test } from 'vitest';
 import { buildOptions } from './vite.config.ts';
 
 type Limit = (file: string) => boolean | undefined;
-const built = buildOptions() as { assetsInlineLimit: Limit; outDir: string; emptyOutDir: boolean };
-const limit = built.assetsInlineLimit;
+const built = () => buildOptions() as { assetsInlineLimit: Limit; outDir: string; emptyOutDir: boolean };
+const limit: Limit = (file) => built().assetsInlineLimit(file);
 
 describe('assetsInlineLimit', () => {
   test('a sound is never inlined, whatever its format', () => {
@@ -43,7 +43,7 @@ describe('assetsInlineLimit', () => {
 
 describe('the build', () => {
   test('goes to dist, emptied first', () => {
-    expect(built.outDir).toBe('dist');
-    expect(built.emptyOutDir).toBe(true);
+    expect(built().outDir).toBe('dist');
+    expect(built().emptyOutDir).toBe(true);
   });
 });
