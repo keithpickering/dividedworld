@@ -65,7 +65,7 @@ export const ORBIT = {
   tipShare: 0.05,
   /** A lone planet's loop, as a share of its size: wide enough that every place it covers comes clear once a trip, no wider (the moons need the room). */
   loopShare: 0.54,
-  /** The share of the area's half width the outermost moon's far point should reach, and the share of the space's radius a path may use. */
+  /** The share of the area's half width the outermost moon's far point should reach (what `cameraFor` opens the tilt for). */
   reachShare: 0.6,
   /** The roll's spin (turns of a rolling ball, 0.6 of them), and how fast it eases. */
   spin: 0.6,
@@ -258,16 +258,30 @@ interface Camera {
 }
 
 const TILT_LEAST = 3 * Math.PI / 180;
+/** The most the disc is tipped, chosen by eye: past it the picture reads as looking down on a plate, not at a system. */
 const TILT_MOST = 58 * Math.PI / 180;
-/** The height the cylinder allows for, as a share of its radius, with room over `tipShare` for a moon's height added to its hub's. */
+/** The share of the space's radius a path's far point may reach, the rest left for the loop's rounding and a tipped path's height (the camera is fitted at the whole radius). */
+const PATH_SHARE = 0.97;
+/** A lone planet's eccentricity. */
+const LONE_E = 0.06;
+/** The most of the widest radius the camera asks for when the box is the limit. */
+const NEAR_WIDEST = 0.93;
+/** A lone planet's path may use this share of the space's radius, so the moons keep the rest. */
+const LONE_SHARE = 0.62;
+/**
+ * The height the cylinder allows for, as a share of its radius. A head's height is at most `tipShare` times its flat distance from the origin, and a moon's
+ * height is its hub's plus its own, each at most `tipShare` times its own flat share of a path that ends within `PATH_SHARE` of the radius: so 0.97 of `tipShare`
+ * would hold (probed: law 8 also passes at 1.0 and at 0.97). The extra tenth is margin, not something law 8 needs.
+ */
 const HEIGHT_SHARE = ORBIT.tipShare * 1.1;
 
 /**
  * How far the system's middle is lifted above the area's middle, px. The nearest head is drawn at full size and the farthest smaller, so the largest head
- * has less room above the middle than below it; lifting the system by a quarter of the difference gives the top and the bottom nearer room, and the tilt can open
- * further, while the mean of what is drawn (which the paths' turns put back on the middle) is not far from it.
+ * has less room above the middle than below it; `half k / (1 + k)` is that difference (the half size nearest, less its half at the middle's depth), and the system is
+ * lifted by half of it, which gives the top and the bottom nearer room, and the tilt can open further, while the mean of what is drawn (which the paths' turns put back on the middle) is not far from it.
  */
 function liftOf(half: number, tilt: number): number {
+  // 0.5: half the difference, so the room above and below the largest head is shared evenly.
   const k = ORBIT.perspective * Math.cos(tilt);
   return 0.5 * half * k / (1 + k);
 }
@@ -312,15 +326,17 @@ function cameraFor(box: AreaBox): Camera {
   if (widest >= 1) {
     // As far open as the box's height allows while the paths still have the room a busy post's outermost moon wants: its far point at `reachShare` of the
     // half width past the middle's loop (and never under 0.93 of the widest the box could give, in a box too small to ask more).
-    const loop = ORBIT.loopShare * 2 * half * 1.06;
-    const need = Math.min(0.93 * widest, (ORBIT.reachShare * (width / 2) + loop) / 0.97);
+    // `loop` is a lone planet's far point (its size, `2 half`, times `loopShare`, times 1 + 0.06, its eccentricity); the radius needed is that, over `PATH_SHARE`.
+    // `NEAR_WIDEST` of the widest is the most asked for in a box too small to give more, which keeps the search off the edge where nothing fits.
+    const loop = ORBIT.loopShare * 2 * half * (1 + LONE_E);
+    const need = Math.min(NEAR_WIDEST * widest, (ORBIT.reachShare * (width / 2) + loop) / PATH_SHARE);
     let lo = TILT_LEAST, hi = TILT_MOST;
     if (largestRadius(width, height, half, hi) >= need) lo = hi;
     else for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (largestRadius(width, height, half, mid) >= need) lo = mid; else hi = mid; }
     tilt = lo; Rb = largestRadius(width, height, half, tilt) * 0.995;
   }
   const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb;
-  const camera: Camera = { width, height, cx: width / 2, cy: height / 2 - (widest >= 1 ? liftOf(half, tilt) : 0), sinT, cosT, Rb, Yb, dmin: -(Rb * cosT + Yb * sinT) };
+  const camera: Camera = { width, height, cx: width / 2, cy: height / 2 - (widest >= 1 ? liftOf(half, tilt) : 0) /* a degenerate box (widest < 1) drops the lift on purpose: there is no room to spend */, sinT, cosT, Rb, Yb, dmin: -(Rb * cosT + Yb * sinT) };
   return camera;
 }
 
@@ -358,6 +374,10 @@ interface PathSet {
 }
 
 const MIDDLE_KEY = 'middle';
+/** The time-mean of a Kepler path's place, as a multiple of a e from its focus (the mean of x about the focus is -3/2 a e). */
+const MEAN_OFFSET = 1.5;
+/** The turns tried for each moon's path: a ring of 48 leaves a turn within 3.75 degrees of the best, under 7% of its offset off. */
+const TURNS = 48;
 
 function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, settings: OrbitSettings, seed: number): PathSet {
   const heads = specs.map((h) => ({ id: h.id, react: h.react === true, local: h.local === true, mass: headMass(h, settings) })).sort(byMass);
@@ -394,9 +414,9 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
     let e: number, a: number;
     let rho: number[], delta: number[];
     if (k === 1) {
-      e = 0.06;
+      e = LONE_E;
       // A loop wider than the planet, so every place it covers comes clear once a trip.
-      a = Math.min(ORBIT.loopShare * first.size, 0.62 * Rb / (1 + e));
+      a = Math.min(ORBIT.loopShare * first.size, LONE_SHARE * Rb / (1 + e));
       rho = [1]; delta = [0];
     } else if (k === 2) {
       // Opposite sides of the origin, each at a distance by the other's mass: near enough to be apart, far enough that the middle itself comes clear.
@@ -420,7 +440,7 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
         }
         need = Math.max(need, ((middle[i]!.size + middle[j]!.size) / 2) * 1.03 / near);
       }
-      a = Math.min(need, 0.97 * Rb / (1 + e));
+      a = Math.min(need, PATH_SHARE * Rb / (1 + e));
     }
     const ellipse = makeEllipse(a, e, psi, sigma, c, tau);
     middle.forEach((h, i) => {
@@ -446,7 +466,8 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
 
   // The moons: far points spread from just past the middle out to the area's sides, heavier nearer, the React head last and farthest.
   if (moons.length > 0) {
-    const free = Math.max(1, 0.97 * Rb - hubReach);
+    const free = Math.max(1, PATH_SHARE * Rb - hubReach);
+    // The nearest a moon comes to the hub, never more than 0.58 of the free span (so the far points still have room beyond it).
     const inner = Math.min(rin, 0.58 * free);
     const shape = moons.map((h) => {
       const rg = rngOf(seed, 'moon', h.id);
@@ -454,6 +475,7 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
     });
     // Far points rise in even steps from `farMin` (just past the middle) to the space's edge, each one past the one before it, never a flat run of equal ones.
     // A path is rounder where its near point would be inside `inner` (never under 0.08, law 7's least), and pushed out only where even that is not enough.
+    // The first far point: 1.3 times `inner` (a path rounder than its near point needs), at least 0.55 of the free span, and never past 0.85 of it (the rest leave the later steps room).
     const farMin = Math.min(0.85 * free, Math.max(inner * 1.3, 0.55 * free));
     const step = moons.length > 1 ? (free - farMin) / (moons.length - 1) : 0;
     let far = 0;
@@ -463,9 +485,12 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
       far = Math.min(free, Math.max(spread, far + (j > 0 ? Math.min(1, step) : 0), inner * (1 + s.e) / (1 - s.e)));
       return far;
     });
-    // Each path is turned its own way, picked from a ring of turns so that the paths' mean places (each off its center by 1.5 a e, toward its far point)
+    // Each path is turned its own way, picked from a ring of turns so that the paths' mean places (the mean of a Kepler path's place over a trip is 3/2 a e from its focus, away from its far point)
     // cancel and the system stands in the middle of the area: the mean of every head's place is the origin, except for a push along Z that makes the mean
     // of what is drawn the area's middle despite the lift and the perspective (a head drawn nearer is larger and lower on the screen).
+    // This is exact only for fewer than 3 middle heads. A row of 3 or more shares one wide ellipse whose mean offset is `k` times 1.5 a e, more than the few moons can
+    // cancel (3 suns on rival kinds are up to about 9 px off across and 8 px down, 4 suns up to about 22 px), and moving the row's center instead would put a middle head
+    // outside its own near and far from the origin.
     const mids = [...defs.values()];
     let want = { x: 0, z: 0 };
     if (first) {
@@ -483,13 +508,13 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
       const push = (heads * (cam.cy - cam.height / 2) - pull) / (heads * cam.sinT * toScreen(cam, { X: 0, Y: 0, Z: 0 }).scale);
       want = { x: -(sx + moons.length * (hx / hw)), z: heads * push - (sz + moons.length * (hz / hw)) };
     }
-    const size = (j: number) => 1.5 * (fars[j]! / (1 + shape[j]!.e)) * shape[j]!.e;
+    const size = (j: number) => MEAN_OFFSET * (fars[j]! / (1 + shape[j]!.e)) * shape[j]!.e;
     const order = moons.map((_, j) => j).sort((x, y) => size(y) - size(x));
     let got = { x: 0, z: 0 };
     for (const j of order) {
       let best = shape[j]!.psi, miss = Infinity;
-      for (let r = 0; r < 48; r++) {
-        const psi = shape[j]!.psi + (r * TAU) / 48;
+      for (let r = 0; r < TURNS; r++) {
+        const psi = shape[j]!.psi + (r * TAU) / TURNS;
         const m = size(j);
         const x = got.x - m * Math.cos(psi), z = got.z - m * Math.sin(psi);
         const d = Math.hypot(want.x - x, want.z - z);

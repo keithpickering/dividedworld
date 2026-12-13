@@ -291,9 +291,9 @@ test('moons spread: far points differ from one moon to the next (by at least 3 p
 });
 
 /** What a busy post draws for three trips of the middle: the mean of every head's drawn center, and how far down the box the outermost moon (the React head) goes, as a share of what it could. */
-function lookOf(box: AreaBox, seed: number): { meanX: number; meanY: number; opened: number } {
-  const o = createOrbit(box, { seed });
-  o.setHeads(BUSY);
+function lookOf(box: AreaBox, seed: number, heads: readonly HeadSpec[] = BUSY, suns?: number): { meanX: number; meanY: number; opened: number } {
+  const o = createOrbit(box, suns === undefined ? { seed } : { seed, settings: { suns } });
+  o.setHeads(heads);
   let sx = 0, sy = 0, n = 0, lo = Infinity, hi = -Infinity, size = 0;
   run(o, 3 * ORBIT.sweepSeconds, () => {
     for (const h of o.project()) {
@@ -305,8 +305,9 @@ function lookOf(box: AreaBox, seed: number): { meanX: number; meanY: number; ope
 }
 
 test('the disc is opened: the outermost moon\'s drawn path uses a share of the height the box leaves it, as much as the planet\'s room above and below allows', () => {
-  // What the tilt takes while the planet-sized fit holds (law 8): a share of (height less the moon), by box. A flat disc (the old 0.17 to 0.24 in the short boxes) is under it.
-  const least = new Map([['320x200', 0.35], ['640x250', 0.27], ['640x360', 0.3], ['900x420', 0.27], ['1100x300', 0.24], ['640x900', 0.29], ['240x120', 0.3]]);
+  // What the tilt takes while the planet-sized fit holds (law 8): a share of (height less the moon), by box. Each is the least measured over the seeds, less a margin
+  // (not derived), and each is above what a flat disc drew (the old 0.17 to 0.24 in the short boxes; 1100x300 reached 0.24 at most).
+  const least = new Map([['320x200', 0.35], ['640x250', 0.27], ['640x360', 0.3], ['900x420', 0.27], ['1100x300', 0.25], ['640x900', 0.29], ['240x120', 0.3]]);
   for (const box of LOOK_BOXES) for (const seed of [1, 2, 3, 4]) {
     const { opened } = lookOf(box, seed);
     assert.ok(opened >= least.get(`${box.width}x${box.height}`)!, `${box.width}x${box.height} seed ${seed}: the outermost moon's path uses ${(opened * 100).toFixed(0)}% of its room`);
@@ -318,6 +319,17 @@ test('the system is centered: what is drawn averages to the box\'s middle, withi
     const { meanX, meanY } = lookOf(box, seed);
     assert.ok(Math.abs(meanX) <= 8, `${box.width}x${box.height} seed ${seed}: the mean center is ${meanX.toFixed(1)} px off across`);
     assert.ok(Math.abs(meanY) <= 6, `${box.width}x${box.height} seed ${seed}: the mean center is ${meanY.toFixed(1)} px off down`);
+  }
+});
+
+test('the system is centered with 2 suns on rival kinds too (centering is exact only for fewer than 3 middle heads: a row of 3 or more on one ellipse has a mean offset the moons cannot all cancel), within the same 8 px and 6 px', () => {
+  const rivals: readonly HeadSpec[] = [
+    { id: 'laugh', count: 9 }, { id: 'fire', count: 8 }, { id: 'clap', count: 8 }, { id: 'roll', count: 7 }, { id: 'skull', count: 6 }, { id: 'react', count: 0, react: true },
+  ];
+  for (const suns of [2]) for (const box of LOOK_BOXES) for (const seed of [1, 2, 3, 4]) {
+    const { meanX, meanY } = lookOf(box, seed, rivals, suns);
+    assert.ok(Math.abs(meanX) <= 8, `${suns} suns ${box.width}x${box.height} seed ${seed}: the mean center is ${meanX.toFixed(1)} px off across`);
+    assert.ok(Math.abs(meanY) <= 6, `${suns} suns ${box.width}x${box.height} seed ${seed}: the mean center is ${meanY.toFixed(1)} px off down`);
   }
 });
 
