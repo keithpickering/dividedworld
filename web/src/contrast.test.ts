@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { BORDER_RULES, borderContrast, resolveColor, tokenDefaults } from '../../engine/ui/glass/border-contrast.ts';
+import { BORDER_RULES, FIELD_OWNER, FIELD_RULES, PRIMARY_RULES, borderContrast, fieldSelectors, resolveColor, ruleOf, tokenDefaults } from '../../engine/ui/glass/border-contrast.ts';
 import { contrastRatio } from '../../tools/check-glass-contrast.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -48,6 +48,57 @@ describe("a resting control's hairline in each instance's keys", () => {
         });
         test(`${name}'s ${key} key: the ${kind} check fails on a hairline no brighter than the pane (the poison)`, () => {
           expect(borderContrast(kind === 'tab' ? tabs : parts, sel, { ...vars, '--kb-glass-text': '#202020' }, smoke)).toBeLessThan(3);
+        });
+      }
+    }
+  }
+});
+
+/*
+ * The primary's border in each tone and every text field's edge (the glass screens plan, Task 11), in each instance's own keys: each held to 3:1 on the worst pixel it
+ * stands on, the worst of the `pane` and `control` kinds, blurred and solid (the engine's test holds the tokens' defaults). The instance's own sheets are read whole: every
+ * text field its stylesheets draw is held, with no list to leave one off.
+ */
+const fieldSmoke = Math.max(...Object.values(ceilings).flatMap((i) => Object.values(i.surfaces).flatMap((x) => ['pane', 'control'].flatMap((k) => [x.panes?.[k]?.worst ?? 0, x.panes?.[k]?.solidWorst ?? 0]))));
+const walkCss = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walkCss(`${dir}/${e.name}`) : e.name.endsWith('.css') ? [`${dir}/${e.name}`] : []));
+
+describe("a primary's border and a text field's edge in each instance's keys", () => {
+  for (const name of instances) {
+    const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number> };
+    const own = walkCss(`instances/${name}`).flatMap((f) => fieldSelectors(read(...f.split('/')), false).map((sel) => [f, sel] as const));
+    test(`${name}'s own stylesheets draw their fields' edges where the check can read them`, () => {
+      for (const [f, sel] of own) expect(() => borderContrast(strip(read(...f.split('/'))), ruleOf(sel), defaults, fieldSmoke), `${f} ${sel}`).not.toThrow();
+    });
+    for (const [key, tokens] of Object.entries(glass.keys)) {
+      const vars = varsOf(glass, tokens);
+      const dull = { ...vars, ...Object.fromEntries(['neon', 'ready', 'salty', 'over', 'loss', 'salty-text', 'neon-text', 'edge-hi'].map((n) => [`--kb-glass-${n}`, '#202020'])) };
+      for (const [tone, sel] of PRIMARY_RULES) {
+        test(`${name}'s ${key} key: the ${tone} primary's border reaches 3:1`, () => {
+          expect(borderContrast(parts, sel, vars, fieldSmoke)).toBeGreaterThanOrEqual(3);
+        });
+        test(`${name}'s ${key} key: the ${tone} primary's check fails on a border no brighter than the pane (the poison)`, () => {
+          expect(borderContrast(parts, sel, dull, fieldSmoke)).toBeLessThan(3);
+        });
+      }
+      for (const [file, selector] of FIELD_RULES) {
+        test(`${name}'s ${key} key: ${selector} (${path.basename(file)}) reaches 3:1`, () => {
+          expect(borderContrast(strip(read(...file.split('/'))), ruleOf(selector), vars, fieldSmoke)).toBeGreaterThanOrEqual(3);
+        });
+        test(`${name}'s ${key} key: ${selector}'s check fails on an edge no brighter than the pane (the poison)`, () => {
+          expect(borderContrast(strip(read(...file.split('/'))), ruleOf(selector), dull, fieldSmoke)).toBeLessThan(3);
+        });
+      }
+      for (const [f, sel] of own) {
+        test(`${name}'s ${key} key: ${sel} (${path.basename(f)}) reaches 3:1`, () => {
+          expect(borderContrast(strip(read(...f.split('/'))), ruleOf(sel), vars, fieldSmoke)).toBeGreaterThanOrEqual(3);
+        });
+      }
+      /* The two fields with the owner: their edge is a pane's top edge at 34%, under 3:1 in the standard key. They come off FIELD_OWNER into FIELD_RULES when the owner chooses an edge, and this fails the day one does. */
+      for (const [file, selector] of FIELD_OWNER) {
+        const ratio = borderContrast(strip(read(...file.split('/'))), ruleOf(selector), vars, fieldSmoke);
+        test(`${name}'s ${key} key: ${selector} (${path.basename(file)}), with the owner, is ${key === 'standard' ? 'still under 3:1' : 'over 3:1'} (${ratio.toFixed(2)}:1)`, () => {
+          if (key === 'standard') expect(ratio, 'the owner has chosen an edge: move this field into FIELD_RULES').toBeLessThan(3);
+          else expect(ratio).toBeGreaterThanOrEqual(3);
         });
       }
     }

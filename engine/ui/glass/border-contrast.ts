@@ -23,6 +23,14 @@
  * declaration of any other shape (`!important`, a name in capitals, a property given twice, a nested mix) throws an error that names it,
  * so the check fails loudly and never passes on a guess. `labelContrast` and the ring's reading stay for #1641's laid acceptance tests alone; no sheet's rule is
  * read through them now.
+ *
+ * The primary's border and the text fields' edges (the glass screens plan, Task 11). A primary is one flat block with a border of its own color at the
+ * frame's weight, in the neon, in gold (`ready`) and in Salty pink (`salty`), and each of those three is held to 3:1 on the worst pixel it stands on,
+ * as the neon was in step 2a: `PRIMARY_RULES`. Every text field's edge, at rest and as invalid, is held the same way: `FIELD_RULES` names each rule by
+ * stylesheet and selector, `fieldSelectors` finds the rules of a stylesheet that draw a text field's edge, and the callers fail a field it finds that is in neither
+ * `FIELD_RULES` nor `NOT_TEXT_FIELDS`, so a new field cannot stand outside the check. A field stands in a pane or on the air, so its pixel is the worst of the
+ * `pane` and `control` kinds, blurred and solid (the callers read it from e2e/glass-ceilings.json). This file only reads and measures: it restyles nothing, the
+ * primary's look being #1641's and #1646's.
  */
 import { contrastRatio, parseColor } from '../../../tools/check-glass-contrast.mjs';
 
@@ -124,3 +132,92 @@ export const BORDER_RULES = [
   ['button', /\.kb-glass-button:where\(:not\(\[data-kb-kind='quiet'\]\)\)/],
   ['tab', /\.kb-glass-tab/],
 ] as const;
+
+/** The primary's border in each tone: the stylesheet's rule (parts.css) whose `border-color` is the tone's own color. */
+export const PRIMARY_RULES = [
+  ['neon', /\.kb-glass-button\[data-kb-kind='primary'\]/],
+  ['ready', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='ready'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\)\)/],
+  ['salty', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='salty'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\)\)/],
+] as const;
+
+/** The stylesheets that draw the engine's text fields, each field's rule and what it is: held to 3:1 by the callers. A path is under the repository. */
+export const FIELD_RULES = [
+  ['engine/ui/account/account.css', '.kb-acct-input'],
+  ['engine/ui/account/account.css', ".kb-acct-input[aria-invalid='true']"],
+  ['engine/ui/admin/machine.css', '.kb-machine-field'],
+  ['engine/ui/admin/queue.css', '.kb-queue-select'],
+  ['engine/ui/admin/trophies.css', '.kb-trophies-field'],
+  ['engine/ui/admin/write-update.css', '.kb-write-update-input'],
+  ['engine/ui/admin/admin-contact.css', ".kb-admin-contact-line .kb-write-update-input[aria-invalid='true']"],
+  ['engine/ui/cards/forms.css', '.kb-mod-textarea'],
+  ['engine/ui/cards/play.css', ".kb-play-input[aria-invalid='true']"],
+  ['engine/ui/characters/characters.css', '.kb-glass-select'],
+  ['engine/ui/characters/characters.css', '.kb-glass-input'],
+  ['engine/ui/characters/characters.css', ".kb-pronoun-field .kb-glass-input[aria-invalid='true']"],
+  ['engine/ui/frame/frame.css', '.kb-hud-select'],
+] as const;
+
+/**
+ * The text fields whose edge does not reach 3:1 in the standard key, found by this task and left as they are (the primary's and the fields' look are the owner's, not this
+ * guard's): `.kb-play-input` and `.kb-trade-field` draw their edge in `--kb-glass-edge-hi`, a pane's top edge at 34%, which is under 3:1 on the worst pixel. The
+ * callers hold that each still measures under 3:1, so the entry comes off this list, into `FIELD_RULES`, the day the owner has chosen an edge for them.
+ */
+export const FIELD_OWNER = [
+  ['engine/ui/cards/play.css', '.kb-play-input'],
+  ['engine/ui/trading/trading.css', '.kb-trade-field'],
+] as const;
+
+/** A rule that names a field-like selector and draws a border but is no text field, with the reason. */
+export const NOT_TEXT_FIELDS: Readonly<Record<string, string>> = {
+  '.kb-turn-toggle input': 'a checkbox: the Turn dialog\'s toggle, a control, not a text field',
+};
+
+/** The sheet's text with the `@media (forced-colors: active)` blocks taken out (their colors are the system's, which no key sets). */
+function withoutForced(css: string): string {
+  let out = '';
+  let i = 0;
+  for (;;) {
+    const at = css.indexOf('@media (forced-colors: active)', i);
+    if (at < 0) return out + css.slice(i);
+    out += css.slice(i, at);
+    let depth = 0;
+    let j = css.indexOf('{', at);
+    for (; j < css.length; j++) {
+      if (css[j] === '{') depth++;
+      else if (css[j] === '}' && --depth === 0) break;
+    }
+    i = j + 1;
+  }
+}
+
+/** The part of a stylesheet written in the glass's world (`/* world: glass *\/` to the next marker), comments taken out. */
+function glassWorld(css: string): string {
+  const parts = css.split(/\/\*\s*world:\s*(\w+)\s*\*\//);
+  let out = '';
+  for (let k = 1; k < parts.length; k += 2) if (parts[k] === 'glass') out += parts[k + 1];
+  return out.replace(/\/\*[\s\S]*?\*\//g, '');
+}
+
+const FIELD_SELECTOR = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea)(?![\w-])/;
+const NOT_A_FIELD_STATE = /:(?:checked|hover|focus|focus-visible|active|disabled|has|empty|placeholder-shown)|::|\[type=['"]?(?:color|range|file|checkbox|radio)/;
+
+/**
+ * The selectors, whitespace squashed, of the rules in a stylesheet's glass sections that draw a text field's edge: a selector that names an input, a textarea, a select or a
+ * class ending in -input, -field, -select or -textarea, in a rule with a border (or border-color) that is not 0 or none, outside forced colors and a state (checked, hover,
+ * focus, a pseudo-element, a color or range input). The engine's sheets declare their world (`marked`); an instance's sheets do not, and are all the glass's (`marked` false). The reader of `FIELD_RULES`'s completeness: a field this finds that no list names fails the callers.
+ */
+export function fieldSelectors(css: string, marked = true): string[] {
+  const out: string[] = [];
+  for (const m of withoutForced(marked ? glassWorld(css) : css.replace(/\/\*[\s\S]*?\*\//g, '')).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const edge = /(?:^|[;\s])border(?:-color)?:\s*([^;]+);/.exec(m[2]!);
+    if (!edge || /^(?:0|none)(?![\w-])/.test(edge[1]!.trim())) continue;
+    for (const raw of m[1]!.split(/,(?![^(]*\))/)) {
+      const sel = raw.replace(/\s+/g, ' ').trim();
+      if (FIELD_SELECTOR.test(sel) && !NOT_A_FIELD_STATE.test(sel)) out.push(sel);
+    }
+  }
+  return out;
+}
+
+/** The selector as the pattern `borderContrast` reads a rule by. */
+export const ruleOf = (selector: string): RegExp => new RegExp(selector.replace(/\s+/g, ' ').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));

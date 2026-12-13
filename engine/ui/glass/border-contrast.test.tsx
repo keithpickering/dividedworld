@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { borderContrast, labelContrast, resolveColor } from './border-contrast.ts';
+import { FIELD_OWNER, FIELD_RULES, NOT_TEXT_FIELDS, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -250,5 +250,66 @@ describe('labelContrast holds a rule\'s color against both ends of its fill', ()
     expect(() => label(`color: currentColor; ${FILL}`)).toThrow(/currentColor/u);
     expect(() => label(`color: #ffffff; --kb-fill-top: inherit; --kb-fill-foot: #000000;`)).toThrow(/inherit/u);
     expect(() => label('color: #ffffff; --kb-fill-top: #000000; --kb-fill-top: #000000; --kb-fill-foot: #000000;')).toThrow(/--kb-fill-top.*more than once/u);
+  });
+});
+
+describe('fieldSelectors finds the rules that draw a text field\'s edge', () => {
+  const glass = (css: string) => `/* world: glass */\n${css}`;
+  test('an input, a textarea, a select and a class named for a field, with a border or a border-color', () => {
+    expect(fieldSelectors(glass('.kb-x-input { border: 1px solid #fff; } .kb-y-field { border-color: #fff; } input { border: 1px solid #fff; } .a textarea { border: 1px solid #fff; } .b select.kb-z { border: 1px solid #fff; } .kb-w-select { border: 1px solid #fff; } .kb-v-textarea { border: 1px solid #fff; }')))
+      .toEqual(['.kb-x-input', '.kb-y-field', 'input', '.a textarea', '.b select.kb-z', '.kb-w-select', '.kb-v-textarea']);
+  });
+  test('a selector list is split, whitespace is squashed, and an invalid state is a rule of its own', () => {
+    expect(fieldSelectors(glass(".kb-a-input,\n  .kb-b-input  .kb-c-input[aria-invalid='true'] { border-color: red; }"))).toEqual(['.kb-a-input', ".kb-b-input .kb-c-input[aria-invalid='true']"]);
+  });
+  test('a rule with no border, a border of 0 or none, or a color and no edge is not a field\'s edge', () => {
+    expect(fieldSelectors(glass('.kb-a-input { color: #fff; } .kb-b-input { border: 0; } .kb-c-input { border: none; } .kb-d-input { border-radius: 4px; } .kb-e-input { outline: 1px solid #fff; }'))).toEqual([]);
+  });
+  test('a checkbox, a color or range input, a hover, a focus, a pseudo-element and a :has() are not a field\'s resting edge', () => {
+    expect(fieldSelectors(glass(".a input[type='checkbox'] { border: 1px solid #fff; } .a input[type=\"color\"] { border: 1px solid #fff; } .a input[type='range'] { border: 1px solid #fff; } .kb-a-input:hover { border: 1px solid #fff; } .kb-a-input:focus-visible { border: 1px solid #fff; } .kb-a-input::placeholder { border: 1px solid #fff; } .kb-t:has(> input:checked) { border: 1px solid #fff; } .a input:checked { border: 1px solid #fff; }"))).toEqual([]);
+  });
+  test('forced colors\' system colors are not read, and a rule after the block is', () => {
+    expect(fieldSelectors(glass('@media (forced-colors: active) { .kb-a-input { border-color: CanvasText; } @media (min-width: 1px) { .kb-b-input { border-color: CanvasText; } } } .kb-c-input { border: 1px solid #fff; }'))).toEqual(['.kb-c-input']);
+  });
+  test('only the glass\'s sections are read in a sheet that declares its worlds, and the whole of a sheet that does not', () => {
+    const css = '.kb-top-input { border: 1px solid #fff; }\n/* world: board */\n.kb-board-input { border: 1px solid #fff; }\n/* world: glass */\n.kb-glass-input { border: 1px solid #fff; }';
+    expect(fieldSelectors(css)).toEqual(['.kb-glass-input']);
+    expect(fieldSelectors('/* a comment */\n.kb-a-input { border: 1px solid #fff; }', false)).toEqual(['.kb-a-input']);
+    expect(fieldSelectors('/* world: glass */\n/* .kb-in-a-comment-input { border: 1px solid #fff; } */', true)).toEqual([]);
+  });
+  test('a name that only ends in -input or -field inside a longer word is not one', () => {
+    expect(fieldSelectors(glass('.kb-a-inputs { border: 1px solid #fff; } .kb-a-field-name { border: 1px solid #fff; } .kb-a-fieldset { border: 1px solid #fff; }'))).toEqual([]);
+  });
+});
+
+describe('ruleOf reads a selector as written', () => {
+  test('a selector with attributes, spaces and dots finds its own rule and no other', () => {
+    const css = ".a .b[x='1'] { border: 1px solid #ffffff; }\n.a .b[x='2'] { border: 1px solid #000000; }\n.kb-x { border: 1px solid #000000; }";
+    expect(borderContrast(css, ruleOf(".a .b[x='1']"), VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast(css, ruleOf(".a  .b[x='2']"), VARS, 0)).toBeCloseTo(1, 5);
+    expect(() => borderContrast(css, ruleOf('.kb'), VARS, 0)).toThrow(/no rule/u);
+    expect(() => borderContrast(css, ruleOf('.a .b'), VARS, 0)).toThrow(/no rule/u);
+  });
+});
+
+describe('the lists name what they say', () => {
+  test('the primary has three tones, each its own rule, in the neon, gold and Salty pink', () => {
+    expect(PRIMARY_RULES.map(([tone]) => tone)).toEqual(['neon', 'ready', 'salty']);
+    const parts = `.kb-glass-button[data-kb-kind='primary'] { border-color: var(--kb-glass-neon); }
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='ready']:where(:not(:disabled, [aria-disabled='true'])) { border-color: #ffffff; }
+.kb-glass-button[data-kb-kind='primary'][data-kb-tone='salty']:where(:not(:disabled, [aria-disabled='true'])) { border-color: #000000; }`;
+    const read = PRIMARY_RULES.map(([, sel]) => borderContrast(parts, sel, VARS, 0));
+    expect(read[0]).toBeCloseTo(21, 5);
+    expect(read[1]).toBeCloseTo(21, 5);
+    expect(read[2]).toBeCloseTo(1, 5);
+  });
+  test('a field is a stylesheet under engine/ui and a selector; the ones with the owner are not among the held', () => {
+    for (const [file, selector] of [...FIELD_RULES, ...FIELD_OWNER]) {
+      expect(file).toMatch(/^engine\/ui\/.*\.css$/u);
+      expect(selector).toMatch(/^\./u);
+    }
+    const held = new Set(FIELD_RULES.map(([f, s]) => `${f} ${s}`));
+    for (const [f, s] of FIELD_OWNER) expect(held.has(`${f} ${s}`)).toBe(false);
+    for (const reason of Object.values(NOT_TEXT_FIELDS)) expect(reason.length).toBeGreaterThan(10);
   });
 });
