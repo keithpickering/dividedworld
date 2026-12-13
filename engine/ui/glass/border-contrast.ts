@@ -6,7 +6,7 @@
  * - A resting control's hairline, `--kb-glass-control-edge`: `BORDER_RULES` (the resting button's and the tab's), on the `control` pane's worst pixel.
  * - A primary's border in each tone: `PRIMARY_RULES` (neon, gold `ready`, Salty pink `salty`), on the worst of the `pane` and `control` kinds, blurred and solid.
  * - Every text field's edge, at rest and invalid: `FIELD_RULES`, on the same pixel. `fieldSelectors` finds the fields the sheets draw (its comment says what it covers) and the
- *   callers fail a field it finds that is in none of `FIELD_RULES`, `FIELD_OWNER` and `notTextFields()`. `FIELD_OWNER` is a field with the owner, asserted still under 3:1.
+ *   callers fail a field it finds that is in neither `FIELD_RULES` nor `notTextFields()`.
  * - Every rule that names a held selector is measured, outside forced colors, and the dimmest is the field's.
  *
  * What is not held
@@ -175,13 +175,6 @@ export const FIELD_RULES = [
 ] as const;
 
 
-
-/**
- * A text field whose edge does not reach 3:1 in the standard key and has not been decided: the fields are the owner's, not this guard's. The callers hold that each still measures
- * under 3:1 in the standard key, so it moves into `FIELD_RULES` the day an edge is chosen. None waits now: the play form's input, the trading post's field and the play form's reply
- * box drew `--kb-glass-edge-hi` at 2.46:1 and draw the neon (the owner's answer on #1699, 2026-12-13; the reply box by the coordinator's reading of that answer, the same form and fault).
- */
-export const FIELD_OWNER: ReadonlyArray<readonly [string, string]> = [];
 
 /** A rule that names a field-like selector and draws a border but is no text field, with the reason. */
 export function notTextFields(): Readonly<Record<string, string>> {
