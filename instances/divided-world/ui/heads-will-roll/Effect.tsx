@@ -3,7 +3,7 @@
  * live reaction tiles come loose and orbit inside its content area, and to react a reader catches one. The orbit (orbit.ts) is the physics; this is the screen.
  *
  * Where. The space fills the post's content area border to border (a post's body in a thread, the ORIGIN box's area in the box: engine/ui/cards/body.ts `bodyOf`, as Feelin' Fab's
- * foil), a ground and a starfield under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer over the same box. The layer takes no pointer but its heads,
+ * foil), the sky (a ground and a starfield that drifts while the heads move) under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer over the same box. The layer takes no pointer but its heads,
  * so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits its rings to the box.
  *
  * Over ink. The heads are the post's reactions row, loose, so they stand where the row does: the engine nests this effect outside every other card's (`nestOrder`, for
@@ -15,8 +15,8 @@
  * order the orbit projects them, heaviest first (the tab order), and each frame only moves them: `transform` on the head, and the roll on its emoji (the "+" stays upright). A head's size is laid out when it changes
  * (the mass changed), never in a frame; its `z-index` is written only when its rank does. A kind that joins arrives at a count of one.
  *
- * The cost. Nothing steps while the post is off screen (`watchInView`), covered (`covered`), or still (reduced motion, or History's `still`): the heads stand in loose places, put there once
- * and again when the box or the heads change. A frame is one orbit step and one write of each head's transform.
+ * The cost. Nothing steps while the post is off screen (`watchInView`), covered (`covered`), or still (reduced motion, or History's `still`): the heads stand in set-down places, put there once
+ * and again when the box or the heads change; under reduced motion alone a timer sets them down in the next place every 10 seconds while the post is in view and uncovered, a cut that moves no focus and says nothing. A frame is one orbit step and one write of each head's transform.
  *
  * Catching. A pointer press is the deck's `press` at once (the React head's waits for its click, below). The reel-in is the way through for keys, switches and every input under reduced motion, which cost the same as a catch: Enter or Space
  * on a head, or a click the browser reports with no pointer press before it (a switch), locks onto the head and the reaction lands after `reelSeconds(speed)`, the head's own speed at the press
@@ -48,12 +48,14 @@ const REACT_ID = 'react';
 const kindId = (key: string): string => `k:${key}`;
 /** A click this soon after a pointer press is the same gesture (the press already caught it). */
 const SAME_GESTURE_MS = 800;
+/** Under reduced motion the heads are set down in a new place this often (ms); a set-down is a cut, never a slide. */
+const SET_DOWN_MS = 10_000;
 /** A head's emoji is drawn at this share of its size: the emoji is the head, so its size alone says its count. */
 const FONT_SHARE = 0.9;
 
 export const STATE_LOOSE = 'Reactions loose in this post';
 export const STATE_REELING = 'Reeling in a head';
-export const LENS_REPORT = 'The reactions on this post are loose heads. Press one to catch it and react. By keyboard or switch, focus a head and press Enter or Space to reel it in: the reaction lands when the bar under the head fills, and pressing again to cancel lets it go. With reduced motion the heads stand still and every press reels in. The React head opens the picker, which offers only kinds not yet on the post.';
+export const LENS_REPORT = 'The reactions on this post are loose heads. Press one to catch it and react. By keyboard or switch, focus a head and press Enter or Space to reel it in: the reaction lands when the bar under the head fills, and pressing again to cancel lets it go. With reduced motion the heads do not glide: they are set down in new places every 10 seconds, and every press reels in. The React head opens the picker, which offers only kinds not yet on the post.';
 
 /** One head's words: its emoji and count, then what is true of it. */
 function headLabel(emoji: string, count: number, o: { readonly local: boolean; readonly mine: boolean; readonly pending: boolean; readonly plain: boolean }): string {
@@ -70,6 +72,8 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   const { settings } = useKayfa();
   const reduced = useMotionReduced();
   const calm = still || reduced;
+  /* The n-th still place the heads stand in while calm: 0 for History's still, one more every 10 seconds under reduced motion (the timer below). */
+  const downN = useRef(0);
   const host = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
@@ -136,6 +140,13 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     }
   }, [projection]);
 
+  /* Where the heads stand still (calm), they are put in the current set-down place and painted; otherwise they are only painted where the orbit has them. */
+  const place = useCallback((): void => {
+    if (calm) orbit.setDown(downN.current);
+    projected.current = null;
+    paint();
+  }, [calm, orbit, paint]);
+
   /* The box: the content area's, found again at each measure, placed over from the host. */
   useLayoutEffect(() => {
     const el = host.current, back = ground.current, front = layer.current;
@@ -157,16 +168,15 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
       if (back) placeLayer(back, box);
       placeLayer(front!, box);
       orbit.setBox({ width: box.w, height: box.h });
-      projected.current = null;
-      paint();
+      place();
     }
     resize?.observe(el);
     measure();
     return () => { resize?.disconnect(); el.removeAttribute('data-kb-bleed'); };
-  }, [orbit, paint, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release draws the starfield, which is placed here
+  }, [orbit, place, !!redrawn]); // eslint-disable-line react-hooks/exhaustive-deps -- a release draws the starfield, which is placed here
 
   /* The heads change (a kind joined, a count moved): they are put where the orbit has them before the browser paints. */
-  useLayoutEffect(() => { projected.current = null; paint(); }, [paint, specs, orbitSettings]);
+  useLayoutEffect(() => { place(); }, [place, specs, orbitSettings]);
 
 
   useEffect(() => {
@@ -189,6 +199,21 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
   }, [calm, inView, covered, orbit, paint]);
+
+  /* Under reduced motion the heads do not glide: every 10 seconds, while the post is in view and uncovered, they are set down in the next place. It moves no focus and says nothing, and a reel running on a head keeps running. */
+  useEffect(() => {
+    if (!reduced || still || !inView || covered) return;
+    let timeout: ReturnType<typeof setTimeout>;
+    const next = (): void => {
+      timeout = setTimeout(() => {
+        downN.current += 1;
+        place();
+        next();
+      }, SET_DOWN_MS);
+    };
+    next();
+    return () => clearTimeout(timeout);
+  }, [reduced, still, inView, covered, place]);
 
   const cancelReel = useCallback((): void => {
     if (timer.current !== null) { clearTimeout(timer.current); timer.current = null; }
@@ -277,7 +302,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
 
   return (
     <div ref={host} className="dw-hwr" data-kb-hwr="">
-      {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true" />}
+      {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true" {...(!calm && inView && !covered ? { 'data-drift': '' } : {})}><div className="dw-hwr-stars" /></div>}
       <div className="dw-hwr-words">{redrawn ? <GroundLayer sparkle={stars}>{children}</GroundLayer> : children}</div>
       <div ref={layer} className="dw-hwr-heads" data-kb-over-ink="" data-kb-obstacle="">
         {deck && order.map((p) => {

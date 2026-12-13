@@ -20,7 +20,7 @@ import { liftedOver } from '../../../../engine/ui/cards/body.ts';
 import { reelSeconds } from './orbit.ts';
 
 /* The orbit is the real one; its steps are counted. */
-const steps = vi.hoisted(() => ({ n: 0, project: 0, setHeads: 0, setSettings: 0, orbit: null as null | { bodies: () => readonly { id: string; size: number; sun: string | null; pace: number }[] } }));
+const steps = vi.hoisted(() => ({ n: 0, project: 0, setHeads: 0, setSettings: 0, downs: [] as number[], orbit: null as null | { bodies: () => readonly { id: string; size: number; middle: boolean; pace: number }[] } }));
 vi.mock('./orbit.ts', async (original) => {
   const actual = await original<typeof import('./orbit.ts')>();
   return {
@@ -28,7 +28,7 @@ vi.mock('./orbit.ts', async (original) => {
     createOrbit: (...args: Parameters<typeof actual.createOrbit>) => {
       const orbit = actual.createOrbit(...args);
       steps.orbit = orbit;
-      return { ...orbit, step: (dt: number) => { steps.n++; orbit.step(dt); }, project: () => { steps.project++; return orbit.project(); }, setHeads: (h: Parameters<typeof orbit.setHeads>[0]) => { steps.setHeads++; orbit.setHeads(h); }, setSettings: (x: Parameters<typeof orbit.setSettings>[0]) => { steps.setSettings++; orbit.setSettings(x); } };
+      return { ...orbit, step: (dt: number) => { steps.n++; orbit.step(dt); }, project: () => { steps.project++; return orbit.project(); }, setHeads: (h: Parameters<typeof orbit.setHeads>[0]) => { steps.setHeads++; orbit.setHeads(h); }, setSettings: (x: Parameters<typeof orbit.setSettings>[0]) => { steps.setSettings++; orbit.setSettings(x); }, setDown: (n: number) => { steps.downs.push(n); orbit.setDown(n); } };
     },
   };
 });
@@ -82,7 +82,7 @@ const heads = () => screen.queryAllByRole('button');
 const labels = () => heads().map((b) => b.getAttribute('aria-label'));
 
 beforeEach(() => {
-  queue = new Map(); nextId = 1; observers = []; steps.n = 0; steps.project = 0; steps.setHeads = 0; steps.setSettings = 0;
+  queue = new Map(); nextId = 1; observers = []; steps.n = 0; steps.project = 0; steps.setHeads = 0; steps.setSettings = 0; steps.downs = [];
   vi.stubGlobal('requestAnimationFrame', (cb: FrameRequestCallback) => { const id = nextId++; queue.set(id, cb); return id; });
   vi.stubGlobal('cancelAnimationFrame', (id: number) => { queue.delete(id); });
   vi.stubGlobal('IntersectionObserver', FakeObserver);
@@ -188,9 +188,9 @@ describe('Heads Will Roll: the heads', () => {
       const b = bodies.find((x) => x.id === id)!;
       return reelSeconds(b.pace / b.size, { reelBase: 0.8, reelPerSpeed: 0.12 });
     };
-    const sunId = bodies.find((b) => b.sun === null && b.id !== 'react')!.id;
-    const satId = bodies.find((b) => b.sun !== null && b.id !== 'react')!.id;
-    for (const id of [sunId, satId]) {
+    const middleId = bodies.find((b) => b.middle && b.id !== 'react')!.id;
+    const moonId = bodies.find((b) => !b.middle && b.id !== 'react')!.id;
+    for (const id of [middleId, moonId]) {
       const button = document.querySelector<HTMLElement>(`[data-head="${id}"]`)!;
       const key = id.slice(2);
       press.mockClear();
@@ -594,5 +594,123 @@ describe('Heads Will Roll under a redrawn post', () => {
     const ground = document.querySelector('.dw-hwr-ground') as HTMLElement;
     expect(ground).not.toBeNull();
     expect(ground.style.width).toBe('300px');
+  });
+});
+
+describe('Heads Will Roll: still screens and the sky', () => {
+  const reduce = () => document.documentElement.setAttribute('data-kb-motion', 'reduce');
+  const downs = () => [...new Set(steps.downs)];
+  const tick = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+  const placeOf = (id: string) => document.querySelector<HTMLElement>(`[data-head="${id}"]`)!.style.transform;
+
+  test('under still the heads are set down once, at the 0th place, and painted', () => {
+    mount(deckOf().deck, { still: true });
+    see(true);
+    expect(downs()).toEqual([0]);
+    tick(60_000);
+    expect(downs(), 'History\'s still never moves them again').toEqual([0]);
+  });
+
+  test('under reduced motion the heads are set down in the 0th place, then in one more every 10 seconds while the post is in view', () => {
+    reduce();
+    mount(deckOf().deck);
+    see(true);
+    expect(downs()).toEqual([0]);
+    const first = placeOf('k:fire');
+    tick(9_999);
+    expect(downs()).toEqual([0]);
+    tick(2);
+    expect(downs()).toEqual([0, 1]);
+    expect(placeOf('k:fire'), 'a set-down moves the head, by a cut').not.toBe(first);
+    tick(10_000);
+    expect(downs()).toEqual([0, 1, 2]);
+    expect(queue.size, 'no frame loop under reduced motion').toBe(0);
+    expect(steps.n).toBe(0);
+  });
+
+  test('the set-downs stop when the post leaves the screen, and go on when it is back', () => {
+    reduce();
+    mount(deckOf().deck);
+    see(true);
+    tick(10_000);
+    expect(downs()).toEqual([0, 1]);
+    see(false);
+    tick(60_000);
+    expect(downs()).toEqual([0, 1]);
+    see(true);
+    tick(10_000);
+    expect(downs().length).toBe(3);
+    expect(downs().at(-1)).toBe(downs().at(-2)! + 1);
+  });
+
+  test('the set-downs stop while the post is covered', () => {
+    reduce();
+    mount(deckOf().deck, { covered: true });
+    see(true);
+    tick(60_000);
+    expect(steps.downs.filter((n) => n > 0)).toEqual([]);
+  });
+
+  test('a reel running when a set-down lands keeps running, and the reaction lands', () => {
+    reduce();
+    const { deck, press } = deckOf();
+    mount(deck);
+    see(true);
+    tick(9_500);
+    act(() => { fireEvent.keyDown(heads()[0]!, { key: 'Enter' }); });
+    const bar = document.querySelector('.dw-hwr-reel');
+    expect(bar).not.toBeNull();
+    tick(600);
+    expect(downs(), 'the set-down landed at 10 seconds, inside the reel').toEqual([0, 1]);
+    expect(document.querySelector('.dw-hwr-reel'), 'the same bar is still running').toBe(bar);
+    expect(press).not.toHaveBeenCalled();
+    tick(5_000);
+    expect(press).toHaveBeenCalledWith('fire');
+  });
+
+  test('a set-down moves no focus and announces nothing', () => {
+    reduce();
+    mount(deckOf().deck);
+    see(true);
+    act(() => { heads()[1]!.focus(); });
+    const note = document.querySelector('.dw-hwr-note')!;
+    tick(10_000);
+    expect(document.activeElement).toBe(heads()[1]);
+    expect(note.textContent).toBe('');
+  });
+
+  test('the ground draws the sky: a starfield child that drifts only while the heads move, in view and uncovered', () => {
+    const m = mount(deckOf().deck);
+    const ground = () => document.querySelector<HTMLElement>('.dw-hwr-ground')!;
+    expect(ground().querySelector('.dw-hwr-stars')).not.toBeNull();
+    expect(ground().hasAttribute('data-drift'), 'off screen').toBe(false);
+    see(true);
+    expect(ground().hasAttribute('data-drift')).toBe(true);
+    see(false);
+    expect(ground().hasAttribute('data-drift')).toBe(false);
+    m.unmount();
+    cleanup();
+    reduce();
+    mount(deckOf().deck);
+    see(true);
+    expect(ground().hasAttribute('data-drift'), 'calm').toBe(false);
+    cleanup();
+    mount(deckOf().deck, { covered: true });
+    see(true);
+    expect(ground().hasAttribute('data-drift'), 'covered').toBe(false);
+  });
+
+  test('the Lens says what reduced motion does to the heads', () => {
+    const m = mount(deckOf().deck);
+    expect(lastView(m).report).toContain('With reduced motion the heads do not glide: they are set down in new places every 10 seconds, and every press reels in.');
+    expect(lastView(m).report).not.toContain('stand still');
+  });
+
+  test('the stylesheet draws space.webp and stars.webp, no dot gradients, and no blend', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'heads-will-roll.css'), 'utf8');
+    expect(css).toContain('art/space.webp');
+    expect(css).toContain('art/stars.webp');
+    expect(css).not.toContain('radial-gradient(1px');
+    expect(css).not.toMatch(/mix-blend-mode/);
   });
 });
