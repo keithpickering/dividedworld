@@ -14,13 +14,16 @@ glitter.
 
 ## The draft
 
-`mock/confetti2.ts`, thrown beside the game's own in `mock/` (`02-live.html` is the same page in one file; `01-throw.jpg` is four moments of one throw).
+`mock/confetti2.ts`, thrown beside the game's own in `mock/` (`02-live.html` is the same page in one file; `01-throw.jpg` is four moments of the first draft's throw, `04-throw.jpg` eight moments of the second's, and
+`03-streamers.jpg` its streamers alone; the mock takes `?only=streamers`).
 
 - A piece is a thin sheet with a face and a paler back, tumbling about an axis in its own plane, shaded by its angle to one light.
 - About three in ten are foil: gold and silver that flash white as their face passes the light.
 - Air acts on the sheet's angle: face on it is braked, edge on it slides along itself. The throw is two cannons at the post's bottom corners, fast out and
   braked hard.
-- Slips, punched circles, and a few streamers that unroll behind a thrown end.
+- Slips, punched circles, and a few streamers. The first draft drew a streamer along where its thrown end had been, so its tail hung fixed in the air
+  and never came down (the owner's note). The second is a chain of points paid out from a thrown roll: ribbon that has left the roll is braked and
+  falls as paper, no two neighbors may be farther apart than the ribbon between them, and every point comes down and lies on the floor.
 - A piece that lands lies on the post's floor for about two seconds, then fades.
 
 Still one page-wide canvas, seeded, and none under reduced motion, as today.

@@ -192,6 +192,7 @@
   }
 
   // docs/research/2026-12-13-confetti/mock/confetti2.ts
+  var NODES = 30;
   function rng2(seed2) {
     let a = seed2 | 0;
     return () => {
@@ -207,12 +208,13 @@
     const l = Math.hypot(...v);
     return v.map((x) => x / l);
   })();
-  function makeThrow(seed2, box, colors, count = 170) {
+  function makeThrow(seed2, box, colors, count = 170, onlyStreamers = false) {
     const R = rng2(seed2);
     const H = Math.min(box.h, 900);
-    const G = 900, ps = [];
+    const G = 900, ps = [], ropes = [];
     for (let i = 0; i < count; i++) {
-      const roll = R();
+      const roll = onlyStreamers ? i < 8 ? 0 : 2 : R();
+      if (roll > 1) continue;
       const kind = roll < 0.035 ? "streamer" : roll < 0.26 ? "disc" : "slip";
       const foil = kind !== "streamer" && R() < 0.3;
       const pal = foil ? colors.foil : colors.paper;
@@ -221,6 +223,24 @@
       const x = fromCorner ? (side < 0 ? 0.04 : 0.96) * box.w : box.w * (0.15 + R() * 0.7);
       const ang = fromCorner ? -Math.PI / 2 + side * -(0.12 + R() * 0.75) : -Math.PI / 2 + (R() - 0.5) * 0.9;
       const speed = H * (1.5 + R() * 3.4) * (kind === "streamer" ? 0.75 : 1);
+      if (kind === "streamer") {
+        const v = H * (2.1 + R() * 1.5), a = -Math.PI / 2 + (x < box.w / 2 ? 1 : -1) * (0.2 + R() * 0.55);
+        ropes.push({
+          x: Array(NODES).fill(x),
+          y: Array(NODES).fill(box.h - 4),
+          vx: Array(NODES).fill(Math.cos(a) * v),
+          vy: Array(NODES).fill(Math.sin(a) * v),
+          out: 1,
+          seg: (110 + R() * 110) / NODES,
+          gone: 0,
+          face: hex(colors.paper[Math.floor(R() * colors.paper.length)]),
+          born: R() * 0.14,
+          rest: -1,
+          phase: R() * 6.28,
+          age: 0
+        });
+        continue;
+      }
       const big = R();
       ps.push({
         kind,
@@ -237,14 +257,65 @@
         face: hex(pal[Math.floor(R() * pal.length)]),
         foil,
         born: R() * 0.14,
-        rest: -1,
-        trail: [],
-        len: 60 + R() * 90
+        rest: -1
       });
     }
     let clock = 0;
+    const floor = box.h - 2;
+    function rope(r, dt) {
+      if (clock < r.born) return;
+      if (r.rest >= 0) {
+        r.rest += dt;
+        return;
+      }
+      r.age += dt;
+      const px = r.x.slice(), py = r.y.slice();
+      const left = 1 - r.out / NODES;
+      for (let i = 0; i < r.out; i++) {
+        const roll = i === 0 && r.out < NODES;
+        const drag = roll ? 1 + 0.5 * (1 - left) : 3.2, g3 = roll ? 480 : 300;
+        const down = r.y[i] >= floor;
+        r.vx[i] = r.vx[i] + (-r.vx[i] * (down ? 9 : drag) + (roll || down ? 0 : Math.sin(r.phase + i * 0.5 + r.age * 3.1) * 70)) * dt;
+        r.vy[i] = r.vy[i] + (g3 - r.vy[i] * drag) * dt;
+        r.x[i] = r.x[i] + r.vx[i] * dt;
+        r.y[i] = r.y[i] + r.vy[i] * dt;
+      }
+      while (r.out < NODES) {
+        const last3 = r.out - 1 === 0 ? -1 : r.out - 1;
+        const far = last3 < 0 ? r.age * 400 : Math.hypot(r.x[0] - r.x[last3], r.y[0] - r.y[last3]);
+        if (far < r.seg && r.y[0] < floor && r.age < 2.5) break;
+        const i = r.out;
+        r.x[i] = r.x[0];
+        r.y[i] = r.y[0];
+        r.vx[i] = r.vx[0] * 0.25;
+        r.vy[i] = r.vy[0] * 0.25;
+        px[i] = r.x[i];
+        py[i] = r.y[i];
+        r.out += 1;
+      }
+      const order = [0];
+      for (let i = r.out - 1; i >= 1; i--) order.push(i);
+      for (let pass = 0; pass < 4; pass++) for (let k = 1; k < order.length; k++) {
+        const a = order[k - 1], b = order[k], dx = r.x[b] - r.x[a], dy = r.y[b] - r.y[a], d = Math.hypot(dx, dy);
+        if (d <= r.seg || d === 0) continue;
+        const wa = a === 0 && r.out < NODES ? 0.12 : 0.5, pull = (d - r.seg) / d;
+        r.x[a] = r.x[a] + dx * pull * wa;
+        r.y[a] = r.y[a] + dy * pull * wa;
+        r.x[b] = r.x[b] - dx * pull * (1 - wa);
+        r.y[b] = r.y[b] - dy * pull * (1 - wa);
+      }
+      let lying = r.out === NODES;
+      for (let i = 0; i < r.out; i++) {
+        if (r.y[i] > floor) r.y[i] = floor;
+        r.vx[i] = (r.x[i] - px[i]) / dt;
+        r.vy[i] = (r.y[i] - py[i]) / dt;
+        if (r.y[i] < floor - 1.5) lying = false;
+      }
+      if (lying || r.age > 9) r.rest = 0;
+    }
     function step(dt) {
       clock += dt;
+      for (const r of ropes) rope(r, dt);
       for (const p of ps) {
         if (clock < p.born || p.rest >= 0) {
           if (p.rest >= 0) p.rest += dt;
@@ -259,10 +330,6 @@
         p.y += p.vy * dt;
         p.tilt += p.vtilt * dt * (0.55 + Math.min(1, speed / 240));
         p.spin += p.vspin * dt + s * c * dt * 1.5;
-        if (p.kind === "streamer") {
-          p.trail.push({ x: p.x, y: p.y, t: clock });
-          if (p.trail.length > 46) p.trail.shift();
-        }
         if (p.y >= box.h - 2 && p.vy > 0) {
           p.y = box.h - 2 - (p.kind === "streamer" ? 0 : p.x * 7 % 3);
           p.rest = 0;
@@ -304,6 +371,37 @@
     };
     function draw(g3, ox, oy) {
       let live = false;
+      g3.lineCap = "butt";
+      g3.lineJoin = "round";
+      for (const r of ropes) {
+        if (clock < r.born) {
+          live = true;
+          continue;
+        }
+        const gone = r.rest < 0 ? 1 : 1 - Math.max(0, r.rest - 1.6) / 0.5;
+        if (gone <= 0) continue;
+        live = true;
+        g3.globalAlpha = gone;
+        const order = [0];
+        for (let i = r.out - 1; i >= 1; i--) order.push(i);
+        for (let k = 1; k < order.length; k++) {
+          const a = order[k - 1], b = order[k], tw = Math.sin(order[k] * 0.62 + r.phase), k2 = 0.72 + 0.28 * Math.abs(tw), back = tw < 0 ? 0.38 : 0;
+          const c = r.face.map((v) => (v + (255 - v) * back) * k2);
+          g3.strokeStyle = `rgb(${c[0] | 0},${c[1] | 0},${c[2] | 0})`;
+          g3.lineWidth = 1.3 + 3.4 * Math.abs(tw);
+          g3.beginPath();
+          g3.moveTo(ox + r.x[a], oy + r.y[a]);
+          g3.lineTo(ox + r.x[b], oy + r.y[b]);
+          g3.stroke();
+        }
+        if (r.out < NODES) {
+          const c = r.face;
+          g3.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
+          g3.beginPath();
+          g3.arc(ox + r.x[0], oy + r.y[0], 1.5 + 3 * (1 - r.out / NODES), 0, 6.2832);
+          g3.fill();
+        }
+      }
       for (const p of ps) {
         if (clock < p.born) {
           live = true;
@@ -313,23 +411,6 @@
         if (gone <= 0) continue;
         live = true;
         g3.globalAlpha = gone;
-        if (p.kind === "streamer") {
-          const tr = p.trail;
-          for (let i = 1; i < tr.length; i++) {
-            const a = tr[i - 1], b = tr[i], tw = Math.sin(i * 0.55 + p.spin + clock * 3);
-            const curl = Math.sin(i * 0.9 + p.spin) * (tr.length - i) * 0.35;
-            const k = 0.62 + 0.38 * Math.abs(tw), back = tw < 0 ? 0.35 : 0;
-            const c = p.face.map((v) => (v + (255 - v) * back) * k);
-            g3.strokeStyle = `rgb(${c[0]},${c[1]},${c[2]})`;
-            g3.lineWidth = 1.2 + 3.2 * Math.abs(tw);
-            g3.lineCap = "butt";
-            g3.beginPath();
-            g3.moveTo(ox + a.x + curl, oy + a.y);
-            g3.lineTo(ox + b.x + Math.sin((i + 1) * 0.9 + p.spin) * (tr.length - i - 1) * 0.35, oy + b.y);
-            g3.stroke();
-          }
-          continue;
-        }
         const { rgb, flat } = shade(p);
         g3.save();
         g3.translate(ox + p.x, oy + p.y);
@@ -373,7 +454,7 @@
     const r = today.getBoundingClientRect();
     throwConfetti(today, confettiPieces(seed, { w: r.width, h: r.height }, confettiColors(light)));
     const d = draft.getBoundingClientRect();
-    run = makeThrow(seed, { w: d.width, h: d.height }, { paper: [light, light, "#ffffff", "#f4e9c8", "#e2ba00"], foil: ["#e2ba00", "#f3d24a", "#d9dde6"] });
+    run = makeThrow(seed, { w: d.width, h: d.height }, { paper: q.get("only") === "streamers" ? [light, "#e2ba00", "#ffffff"] : [light, light, "#ffffff", "#f4e9c8", "#e2ba00"], foil: ["#e2ba00", "#f3d24a", "#d9dde6"] }, 170, q.get("only") === "streamers");
     if (at >= 0) for (let t = 0; t < at; t += 1 / 120) run.step(1 / 120);
   }
   var last2 = 0;

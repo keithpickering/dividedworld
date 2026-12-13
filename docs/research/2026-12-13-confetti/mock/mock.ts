@@ -16,7 +16,7 @@ function fire(): void {
   const r = today.getBoundingClientRect();
   throwConfetti(today, confettiPieces(seed, { w: r.width, h: r.height }, confettiColors(light)));
   const d = draft.getBoundingClientRect();
-  run = makeThrow(seed, { w: d.width, h: d.height }, { paper: [light, light, '#ffffff', '#f4e9c8', '#e2ba00'], foil: ['#e2ba00', '#f3d24a', '#d9dde6'] });
+  run = makeThrow(seed, { w: d.width, h: d.height }, { paper: q.get('only') === 'streamers' ? [light, '#e2ba00', '#ffffff'] : [light, light, '#ffffff', '#f4e9c8', '#e2ba00'], foil: ['#e2ba00', '#f3d24a', '#d9dde6'] }, 170, q.get('only') === 'streamers');
   if (at >= 0) for (let t = 0; t < at; t += 1 / 120) run.step(1 / 120);
 }
 let last = 0;
