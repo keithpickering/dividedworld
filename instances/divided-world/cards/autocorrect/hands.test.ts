@@ -927,6 +927,10 @@ test('a pick on a stretch KEEP long or less takes nothing and says no change; th
   pickAt(h, 1);
   assert.deepEqual(h.view('s:0:0').stuck, [[0, 4, 0]]);
   assert.deepEqual(h.drain().filter((e) => e.kind === 'change'), []);
+  // As on main: the line comes to the hand itself, so a hand held still at x 1 draws it to 1 (an offset would hold it at 0).
+  h.move(1, 1);
+  run(h, 1000);
+  assert.ok(Math.abs(lo(h) - 1) < 0.5, `the line went to the hand (${lo(h)})`);
 });
 
 test('on a piece 20 wide the take leaves room: [[16, 20, 3]]', () => {
