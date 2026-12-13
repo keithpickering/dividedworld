@@ -480,5 +480,8 @@ describe('the mutants of round two: styleRules, the :not() pass and the side rea
     expect(borderContrast('.x { border-top: 12px dashed #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
     expect(borderContrast('.x { border-top: var(--kb-glass-line-frame) solid var(--kb-glass-neon); }', SEL, VARS, 0)).toBeCloseTo(21, 5);
     expect(() => borderContrast('.x { x-border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toThrow(/no border/u);
+    /* The width and the style are two words with any white space between them, a line break included. */
+    expect(borderContrast('.x { border-top: 1px  solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border-top: 1px\n  solid\n  #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
   });
 });
