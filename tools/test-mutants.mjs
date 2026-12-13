@@ -410,6 +410,9 @@ function vitestRepoWith(name, testFile) {
   check('the sample ignorer leaves alone a node outside every pick\'s span and a node of a file with no pick', asks(mkNode('Identifier', span(5, 0, 5, 3))) === undefined && asks(mkNode('NumericLiteral', span(2, 16, 2, 18), 'engine/mutants/other.ts')) === undefined);
   check('the sample ignorer makes an absolute filename relative to the working directory, and never throws on a node with no loc or no file', asks(mkNode('NumericLiteral', span(2, 16, 2, 18), path.join(process.cwd(), 'engine/mutants/age.ts'))) !== undefined && asks(mkNode('NumericLiteral', undefined)) === undefined && asks({ node: { type: 'NumericLiteral', loc: span(2, 16, 2, 18) } }) === undefined && asks({ node: { type: 'Program' } }) === undefined);
   check('the sample ignorer gives the module-string reason where isModuleString holds', asks({ node: { type: 'StringLiteral' }, getFunctionParent: () => null, findParent: () => null }) === cm.MODULE_STRING_REASON);
+  check('the sample ignorer reads a relative filename normalized: a leading ./ and backslashes name the same file', ['./engine/mutants/age.ts', 'engine\\mutants\\age.ts', 'engine/mutants/../mutants/age.ts'].every((n) => /not in the mutation sample/.test(asks(mkNode('NumericLiteral', span(2, 16, 2, 18), n)) ?? '')));
+  const unreadable = spawnSync(process.execPath, ['--input-type=module', '-e', `await import(${JSON.stringify(path.join(here, 'tools/stryker-sample.mjs'))});`], { encoding: 'utf8', env: { ...process.env, STRYKER_SAMPLE_FILE: '/nonexistent/sample.json' } });
+  check('the sample ignorer fails loudly when STRYKER_SAMPLE_FILE is set and unreadable, naming the variable and the path', unreadable.status !== 0 && /STRYKER_SAMPLE_FILE/.test(unreadable.stderr) && unreadable.stderr.includes('/nonexistent/sample.json'), JSON.stringify({ status: unreadable.status, stderr: unreadable.stderr.slice(0, 300) }));
   /* the config carries the sample ignorer, the plugin and the cap */
   const cfgNode = strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' });
   const cfgVitest = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v', concurrency: 3, dryRunTimeoutMinutes: 0.5 }));
@@ -558,13 +561,28 @@ try {
   const groupLines = (log) => log.filter((l) => /^  stryker \(vitest \d+\/\d+\)/.test(l));
   check('groups: workers 2 over two vitest test files runs two groups, and workers 1 runs one', groupLines(groupLog).length === 2 && /vitest 1\/2/.test(groupLines(groupLog)[0] + groupLines(groupLog)[1]) && /vitest 2\/2/.test(groupLines(groupLog).join()) && groupLines(oneGroupLog).length === 1 && /vitest 1\/1/.test(groupLines(oneGroupLog)[0]), groupLog.join('\n') + '\n--\n' + oneGroupLog.join('\n'));
   check('groups: the survivors of two groups are the survivors of one run (the weak file\'s group leaves a survivor the strong file\'s group kills, so there is none), and none is a problem', JSON.stringify(done0.twoGroups.survivors) === JSON.stringify(done0.oneGroup.survivors) && done0.twoGroups.survivors.length === 0 && done0.twoGroups.ok && done0.oneGroup.ok && done0.twoGroups.problems.length === 0, JSON.stringify(done0.twoGroups) + JSON.stringify(done0.oneGroup));
+  /* A pick that one group lists and another group, which mutated its file, omits is a problem naming the pick and that group. */
+  {
+    const vsrc2 = fs.readFileSync(path.join(vtwo.dir, 'web/age.ts'), 'utf8');
+    const lst = await cm.enumerateMutants([{ file: 'web/age.ts', ranges: [[1, vsrc2.split('\n').length - 1]] }], () => vsrc2);
+    const vp = cm.sampleMutants(/** @type {any} */ (lst).candidates, () => vsrc2);
+    const omitStryker = path.join(scratch, 'fake-omit.mjs');
+    fs.writeFileSync(omitStryker, `import fs from 'node:fs';\nconst c = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nconst picks = ${JSON.stringify(vp)};\nconst mutants = c.includes('vitest-1.') ? picks.map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status: 'Killed', location: { start: { line: p.line, column: p.column } } })) : [];\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/age.ts': { mutants } } }));\n`);
+    const omit = await checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: omitStryker, log: () => {} });
+    const ids = vp.map((c) => `web/age.ts:${c.line}:${c.column} ${c.mutatorName}`);
+    check('poison: a pick one group lists and the other omits is a PROBLEM naming the pick and the group that omitted it, never silently neither survivor nor pass', !omit.ok && ids.every((id) => omit.problems.some((p) => p.includes(id) && p.includes('vitest 2/2') && !p.includes('vitest 1/2'))), JSON.stringify(omit));
+    const noneStryker = path.join(scratch, 'fake-none.mjs');
+    fs.writeFileSync(noneStryker, "process.exit(1);\n");
+    const none2 = await checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: noneStryker, log: () => {} });
+    check('a pick every run that would have mutated it failed to report is not a problem of its own: the failed runs are the problems', none2.problems.length === 2 && none2.problems.every((p) => /left no report/.test(p)), JSON.stringify(none2));
+  }
   /* A group whose body throws: vitest-2 reports a mutant with no location (reading it throws in the run's body), while vitest-1 is still running. */
   const throwPid = path.join(scratch, 'throw.pid');
   const fakeThrow = path.join(scratch, 'fake-throw.mjs');
   fs.writeFileSync(fakeThrow, `import fs from 'node:fs';\nconst c = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nif (c.includes('vitest-1.')) { fs.writeFileSync(${JSON.stringify(throwPid)}, String(process.pid)); await new Promise((r) => setTimeout(r, 2500)); fs.writeFileSync(${JSON.stringify(throwPid + '.done')}, 'ended'); fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: {} })); }\nelse fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/age.ts': { mutants: [{ mutatorName: 'X', replacement: 'y', status: 'Killed' }] } } }));\n`);
   const throwRun = await checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeThrow, log: () => {} });
   const throwEnded = fs.existsSync(throwPid + '.done');
-  check('poison: a group whose body throws is one problem naming it, and every other group had ended when the check returned (no Stryker is left running in a removed scratch directory)', !throwRun.ok && throwRun.problems.filter((p) => /vitest 2\/2/.test(p)).length === 1 && !throwRun.problems.some((p) => /vitest 1\/2/.test(p)) && throwEnded, JSON.stringify({ throwRun, throwEnded }));
+  check('poison: a group whose body throws is one problem naming it, and every other group had ended when the check returned (no Stryker is left running in a removed scratch directory)', !throwRun.ok && throwRun.problems.filter((p) => /vitest 2\/2/.test(p)).length === 1 && !throwRun.problems.some((p) => /^stryker \(vitest 1\/2\)/.test(p)) && throwEnded, JSON.stringify({ throwRun, throwEnded }));
 
 
   /* The count pass leaves out a file with no mutants: a change that is only a type runs no dry run and passes; beside a change with mutants, it does not stop the survivors being named. */

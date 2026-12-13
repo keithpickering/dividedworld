@@ -628,6 +628,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const runs = {};
   /** pick id -> the status each run that listed it gave it (a placed mutant, whatever its mutator) */
   const seen = new Map();
+  /** the picks of each run that left a problem of its own */
+  const failed = [];
   try {
     const byRunner = { vitest: { picked: [], tests: new Set() }, node: { picked: [], tests: new Set() } };
     for (const c of changed) {
@@ -690,11 +692,11 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     const results = [...groupResults, ...(nodeEntry ? [await real(nodeEntry)] : [])];
     const ran = [...entries.filter(([, r]) => r.runner === 'vitest'), ...(nodeEntry ? [nodeEntry] : [])];
     results.forEach((r, i) => {
-      if ('problem' in r) { problems.push(r.problem); return; }
+      if ('problem' in r) { problems.push(r.problem); failed.push(ran[i][1].picked); return; }
       for (const c of ran[i][1].picked) {
         const id = pickId(c);
         if (!seen.has(id)) seen.set(id, []);
-        seen.get(id).push({ run: ran[i][0], status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
+        seen.get(id).push({ run: ran[i][1].label, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
     });
   } catch (e) {
@@ -710,8 +712,9 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   for (const c of picks) {
     const id = pickId(c);
     const got = seen.get(id);
-    if (!got) continue; /* every run that would have mutated it left a problem of its own */
-    if (got.every((g) => g.status === null)) { problems.push(`the pick ${id} is in no run's report (the enumeration and the run disagree about the mutants of its node)`); continue; }
+    if (!got) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
+    const omitted = got.filter((g) => g.status === null).map((g) => g.run);
+    if (omitted.length) { problems.push(`the pick ${id} is in no report of ${omitted.join(', ')}, which mutated its file (the enumeration and the run disagree about the mutants of its node)`); continue; }
     if (got.every((g) => g.status === 'Survived' || g.status === 'NoCoverage')) survived.push(id);
   }
   const list = survived.map((key) => ({ key, answer: given.get(key) ?? null })).sort((a, b) => a.key.localeCompare(b.key));
