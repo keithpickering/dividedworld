@@ -6,12 +6,14 @@
  * `group_now` has a case for; a kind outside it is a problem here, and a raise there.
  */
 
+import { barProblems } from './bar-face.ts';
+
 /** How a group looks wherever it is shown: a stable key, a name, a #rrggbb color and an optional stripe. */
 export interface GroupLook {
   readonly key: string;
   /** The group's name, plural ("Regulars"): the words that name the group. */
   readonly name: string;
-  /** What the rank bar says, singular ("Regular"): a member holds one. The bar falls back to `name` when absent. */
+  /** What the rank bar says, singular ("Regular"): a member holds one. The bar falls back to `name` when absent. The bar's face letters it, so it must fit the bar (`barProblems`). */
   readonly badge?: string;
   readonly color: string;
   readonly stripe?: boolean;
@@ -50,6 +52,10 @@ export function groupsProblems(content: GroupsContent): string[] {
   }
   for (const g of [...ladder, ...conferred]) {
     if (g.badge !== undefined && (typeof g.badge !== 'string' || g.badge.length < 1 || g.badge.length > 32)) out.push(`group "${g.key}" has a badge of ${typeof g.badge === 'string' ? g.badge.length : 0} characters; a badge is 1 to 32 characters`);
+  }
+  for (const g of [...ladder, ...conferred]) {
+    const words = typeof g.badge === 'string' && g.badge.length > 0 ? g.badge : g.badge === undefined && typeof g.name === 'string' && g.name.length > 0 ? g.name : undefined;
+    if (words !== undefined) for (const p of barProblems(words)) out.push(`group "${g.key}": ${p}`);
   }
   for (const c of conferred) {
     if (c.tone !== 'punishment' && c.tone !== 'favor') out.push(`conferred group "${c.key}" has tone ${JSON.stringify(c.tone)}; a tone is punishment or favor`);

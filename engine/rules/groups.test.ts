@@ -30,7 +30,7 @@ test('the condition kinds are the four SQL has a case for', () => {
 test('whole content has no problems', () => assert.deepEqual(groupsProblems(good), []));
 
 test('a badge of 1 to 32 characters, or none, is whole', () => {
-  assert.deepEqual(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'x'.repeat(32) }, ...ladder.slice(1)] }), []);
+  assert.deepEqual(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'I'.repeat(32) }, ...ladder.slice(1)] }), []);
   assert.deepEqual(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'x' }, ...ladder.slice(1)] }), []);
 });
 
@@ -61,4 +61,39 @@ test('each poison is named in words', () => {
 test('earnedGroup refuses a rung whose kind it has no case for, naming it', () => {
   const odd = [ladder[0]!, { ...ladder[1]!, when: { kind: 'sparkly' } as never }];
   assert.throws(() => earnedGroup(odd, { posts: 0, seasons: 0, staff: false }), /sparkly/);
+});
+
+const withBase = (over: Record<string, unknown>): GroupsContent => ({ ...good, ladder: [{ ...ladder[0]!, ...over } as Rung, ...ladder.slice(1)] });
+
+test('the bar fit: the badge is measured, else the name', () => {
+  assert.match(groupsProblems(withBase({ name: 'Base', badge: 'Café' })).join('\n'), /^group "base".*lacks/);
+  assert.match(groupsProblems(withBase({ name: 'Base', badge: 'W'.repeat(14) })).join('\n'), /^group "base".*pixels wide/);
+  assert.match(groupsProblems(withBase({ name: 'W'.repeat(14) })).join('\n'), /^group "base".*pixels wide/);
+  assert.match(groupsProblems({ ...good, conferred: [{ key: 'trial', name: 'Trial_', color: '#d2691e', tone: 'punishment' }] }).join('\n'), /group "trial".*lacks/);
+});
+
+test('a fitting badge excuses a name that would not fit', () => {
+  assert.deepEqual(groupsProblems(withBase({ name: 'W'.repeat(20), badge: 'Base' })), []);
+});
+
+test('a bad badge is not measured; main\'s problem stands alone', () => {
+  for (const badge of ['', 7]) {
+    const p = groupsProblems(withBase({ badge }));
+    assert.equal(p.length, 1, String(badge));
+    assert.match(p[0]!, /group "base" has a badge of/);
+  }
+});
+
+test('no badge and a bad name is not measured; main\'s name problem stands alone', () => {
+  for (const name of ['', 5]) {
+    const p = groupsProblems(withBase({ name }));
+    assert.equal(p.length, 1, String(name));
+    assert.match(p[0]!, /group "base" has a name of 0 characters/);
+  }
+});
+
+test('one group\'s several problems are several sentences', () => {
+  const p = groupsProblems(withBase({ color: '#fff', badge: 'Café' }));
+  assert.equal(p.length, 2);
+  assert.ok(p.every((s) => s.startsWith('group "base"')));
 });
