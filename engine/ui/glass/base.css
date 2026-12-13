@@ -434,9 +434,9 @@
 }
 
 /*
- * Forced colors replaces an author background with the system's, so the edge (the element's background) and the panel (its
- * ::after) would both turn Canvas and the edge would vanish. System colors are kept: the edge is CanvasText, the panel Canvas. !important, because a piece's own rule
- * (two classes) sets its colors and outranks this one.
+ * Forced colors replaces an author background with the system's. A pane's face and edge are children with a background of their own, so each is set to a system color, and the
+ * cut button (the element is its edge's color, its ::after its face) would turn both Canvas and lose its edge, so it keeps system colors too: the edge is CanvasText, the face
+ * Canvas. !important, because a piece's own rule (two classes) sets its colors and outranks this one.
  */
 @media (forced-colors: active) {
   /* A pane's face is Canvas and its edge CanvasText: the system's colors, with no filter and no light. */
