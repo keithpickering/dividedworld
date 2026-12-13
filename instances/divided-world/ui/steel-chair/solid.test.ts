@@ -59,8 +59,8 @@ function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; t
   const ctx = { drawImage: (...a: unknown[]) => { drawn.push(a); } } as unknown as CanvasRenderingContext2D;
   let asked = 0;
   const env = { canvas: () => canvas, art: () => { asked++; return (opts.art ?? (() => Promise.resolve(art())))(); } };
-  /** The arguments of each call of `name` to a uniform called `uniform`, after `from`. */
-  const uniform = (name: string, uniform: string, from = 0) => log.slice(from).filter(([n, a]) => n === name && (a[0] as { name?: string } | null)?.name === uniform).map(([, a]) => a.slice(1));
+  /** The arguments of each call of `name` to a uniform called `uniform`, after `start`. */
+  const uniform = (name: string, uniform: string, start = 0) => log.slice(start).filter(([n, a]) => n === name && (a[0] as { name?: string } | null)?.name === uniform).map(([, a]) => a.slice(1));
   return { env, canvas, fake, calls, log, returns, drawn, ctx, fail, uniform, asked: () => asked };
 }
 const defer = () => { let resolve!: (a: SolidArt) => void; const promise = new Promise<SolidArt>((r) => { resolve = r; }); return { promise, resolve }; };
@@ -208,10 +208,10 @@ test('the state a draw sets: depth test and blend on, premultiplied blend, the v
   const r = rig();
   const s = makeSolids(r.env);
   await flush();
-  const from = r.log.length;
+  const start = r.log.length;
   s.renderer!.draw(r.ctx, RECT, 2, [chair(true)], 280);
   const gl = r.fake.gl as unknown as Record<string, number>;
-  const mine = r.log.slice(from);
+  const mine = r.log.slice(start);
   const enabled = mine.filter(([n]) => n === 'enable').map(([, a]) => a[0]);
   assert.ok(enabled.includes(gl.DEPTH_TEST) && enabled.includes(gl.BLEND));
   assert.deepEqual(mine.find(([n]) => n === 'blendFunc')![1], [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
@@ -231,11 +231,11 @@ test('draw says the rectangle\'s width and height in that order, and its corner'
   const r = rig();
   const s = makeSolids(r.env);
   await flush();
-  const from = r.log.length;
+  const start = r.log.length;
   s.renderer!.draw(r.ctx, { left: 7, top: 11, right: 307, bottom: 111 }, 1, [chair(false)], 90);
-  assert.deepEqual(r.uniform('uniform2f', 'uSize', from)[0], [300, 100]);
-  assert.deepEqual(r.uniform('uniform2f', 'uOrigin', from)[0], [7, 11]);
-  assert.deepEqual(r.uniform('uniform1f', 'uFloor', from)[0], [90]);
+  assert.deepEqual(r.uniform('uniform2f', 'uSize', start)[0], [300, 100]);
+  assert.deepEqual(r.uniform('uniform2f', 'uOrigin', start)[0], [7, 11]);
+  assert.deepEqual(r.uniform('uniform1f', 'uFloor', start)[0], [90]);
 });
 
 test('a context that reports itself lost draws nothing even before its event is told', async () => {
@@ -452,9 +452,9 @@ async function frame(bodies: readonly SolidBody[], opts: Parameters<typeof rig>[
   const r = rig({ attribs: true, ...opts });
   const s = makeSolids(r.env);
   await flush();
-  const from = r.log.length;
+  const start = r.log.length;
   s.renderer!.draw(r.ctx, RECT, density, bodies, 280);
-  return { r, s, from, mine: r.log.slice(from) };
+  return { r, s, start, mine: r.log.slice(start) };
 }
 
 test('the shaders are written with real numbers, and keep apart the z of the whole world', () => {
@@ -532,9 +532,9 @@ test('the vertex and index buffers are bound and filled with the art\'s own byte
     ['bindBuffer', gl.ARRAY_BUFFER, vb], ['bufferData', gl.ARRAY_BUFFER, a.meshes.vertices, gl.STATIC_DRAW],
     ['bindBuffer', gl.ELEMENT_ARRAY_BUFFER, ib], ['bufferData', gl.ELEMENT_ARRAY_BUFFER, a.meshes.indices, gl.STATIC_DRAW],
   ]);
-  const from = r.log.length;
+  const start = r.log.length;
   s.renderer!.draw(r.ctx, RECT, 1, [chair(false)], 280);
-  assert.deepEqual(r.log.slice(from).filter(([n]) => n === 'bindBuffer').map(([, x]) => x), [[gl.ARRAY_BUFFER, vb], [gl.ELEMENT_ARRAY_BUFFER, ib]]);
+  assert.deepEqual(r.log.slice(start).filter(([n]) => n === 'bindBuffer').map(([, x]) => x), [[gl.ARRAY_BUFFER, vb], [gl.ELEMENT_ARRAY_BUFFER, ib]]);
 });
 
 test('each picture is uploaded on its own unit, unpremultiplied, with its filter and clamped edges: the balls and wear smoothed, the materials\' table not', async () => {
@@ -679,9 +679,9 @@ test('a frame that comes before the art draws nothing and does not so much as si
   const d = defer();
   const r = rig({ art: () => d.promise });
   const s = makeSolids(r.env);
-  const from = r.log.length;
+  const start = r.log.length;
   s.renderer!.draw(r.ctx, RECT, 2, [chair(true)], 280);
-  assert.equal(r.log.length, from, 'the context is not touched');
+  assert.equal(r.log.length, start, 'the context is not touched');
   assert.equal(r.drawn.length, 0);
   assert.equal(r.canvas.width, 100);
 });
@@ -690,7 +690,7 @@ test('a frame has no area, or no density, or too many pixels to count: nothing i
   const r = rig();
   const s = makeSolids(r.env);
   await flush();
-  const from = r.log.length;
+  const start = r.log.length;
   const rects: [typeof RECT, number][] = [
     [{ left: 0, top: 0, right: 100, bottom: 0 }, 1], [{ left: 0, top: 0, right: 100, bottom: -5 }, 1],
     [{ left: 0, top: 0, right: 0, bottom: 100 }, 1], [{ left: 0, top: 0, right: -5, bottom: 100 }, 1],
@@ -698,7 +698,7 @@ test('a frame has no area, or no density, or too many pixels to count: nothing i
     [{ left: 0, top: 0, right: 100, bottom: 100 }, Number.NaN], [{ left: 0, top: 0, right: 1e150, bottom: 1e150 }, 1e10],
   ];
   for (const [rect, density] of rects) s.renderer!.draw(r.ctx, rect, density, [chair(false)], 280);
-  assert.deepEqual([...new Set(r.log.slice(from).map(([n]) => n))], ['isContextLost'], 'the context is only asked whether it is lost');
+  assert.deepEqual([...new Set(r.log.slice(start).map(([n]) => n))], ['isContextLost'], 'the context is only asked whether it is lost');
   assert.equal(r.drawn.length, 0);
 });
 
@@ -745,8 +745,8 @@ test('the state a frame is drawn in: cleared to clear, depth 1, nearer wins, the
 });
 
 test('the eight shadow passes are on a spiral of the disc and each a hair nearer than the one before; the bodies are drawn after with the shadow off', async () => {
-  const { r, from } = await frame([chair(true)]);
-  const passes = r.uniform('uniform4f', 'uShadow', from);
+  const { r, start } = await frame([chair(true)]);
+  const passes = r.uniform('uniform4f', 'uShadow', start);
   assert.equal(passes.length, 9);
   passes.slice(0, 8).forEach((p, i) => {
     assert.equal(p[0], 1);
@@ -758,19 +758,19 @@ test('the eight shadow passes are on a spiral of the disc and each a hair nearer
 });
 
 test('what a body and its parts set for each draw: its turn, scale, place and opacity, and each part\'s matrix, wear map, box, wrap and indices', async () => {
-  const { r, from, mine } = await frame([custom(true)]);
+  const { r, start, mine } = await frame([custom(true)]);
   const gl = r.fake.gl;
   const all = <T>(x: T) => Array.from({ length: 9 }, () => x);
-  assert.deepEqual(r.uniform('uniformMatrix4fv', 'uRot', from), all([false, ROT]));
-  assert.deepEqual(r.uniform('uniform1f', 'uScale', from), all([1.5]));
-  assert.deepEqual(r.uniform('uniform3f', 'uBody', from), all([210, 160, 30]));
-  assert.deepEqual(r.uniform('uniform1f', 'uOpacity', from), all([0.5]));
+  assert.deepEqual(r.uniform('uniformMatrix4fv', 'uRot', start), all([false, ROT]));
+  assert.deepEqual(r.uniform('uniform1f', 'uScale', start), all([1.5]));
+  assert.deepEqual(r.uniform('uniform3f', 'uBody', start), all([210, 160, 30]));
+  assert.deepEqual(r.uniform('uniform1f', 'uOpacity', start), all([0.5]));
   const m = meshes().parts;
   const names = ['chair-back', 'chair-seat', 'chair-rear'];
-  assert.deepEqual(r.uniform('uniformMatrix4fv', 'uPart', from), Array.from({ length: 9 }, () => [[false, M1], [false, M2], [false, IDENTITY]]).flat());
-  assert.deepEqual(r.uniform('uniform4f', 'uMap', from), Array.from({ length: 9 }, () => names.map((n) => [...m.get(n)!.map!])).flat());
-  assert.deepEqual(r.uniform('uniform2f', 'uMapBox', from), Array.from({ length: 9 }, () => names.map((n) => [...m.get(n)!.box])).flat());
-  assert.deepEqual(r.uniform('uniform1f', 'uWrap', from), Array.from({ length: 9 }, () => names.map(() => [0])).flat());
+  assert.deepEqual(r.uniform('uniformMatrix4fv', 'uPart', start), Array.from({ length: 9 }, () => [[false, M1], [false, M2], [false, IDENTITY]]).flat());
+  assert.deepEqual(r.uniform('uniform4f', 'uMap', start), Array.from({ length: 9 }, () => names.map((n) => [...m.get(n)!.map!])).flat());
+  assert.deepEqual(r.uniform('uniform2f', 'uMapBox', start), Array.from({ length: 9 }, () => names.map((n) => [...m.get(n)!.box])).flat());
+  assert.deepEqual(r.uniform('uniform1f', 'uWrap', start), Array.from({ length: 9 }, () => names.map(() => [0])).flat());
   assert.deepEqual(mine.filter(([n]) => n === 'drawElements').map(([, a]) => a), Array.from({ length: 9 }, () => names.map((n) => [gl.TRIANGLES, m.get(n)!.count, gl.UNSIGNED_SHORT, m.get(n)!.first * 2])).flat());
 });
 
@@ -778,10 +778,10 @@ test('a round part wraps, a part with no map has none, and a box of 0 is read as
   const a = art();
   const parts = new Map(a.meshes.parts);
   parts.set('flat-zero', { name: 'flat-zero', first: 0, count: 3, wrap: 'flat', box: [30, 0], map: [0.1, 0.2, 0.3, 0.4] });
-  const { r, from } = await frame([canBody(false), { ...chair(false), parts: [{ part: 'flat-zero', matrix: IDENTITY }] }], { art: () => Promise.resolve({ ...a, meshes: { ...a.meshes, parts } }) });
-  assert.deepEqual(r.uniform('uniform1f', 'uWrap', from), [[1], [1], [0]]);
-  assert.deepEqual(r.uniform('uniform4f', 'uMap', from).filter((x) => x.length === 4 && x[1] !== 0 || x[0] === 0).slice(0, 3), [[0, 0, 1, 1], [0, 0, 0, 0], [0.1, 0.2, 0.3, 0.4]]);
-  assert.deepEqual(r.uniform('uniform2f', 'uMapBox', from), [[1, 84], [1, 12], [30, 1]]);
+  const { r, start } = await frame([canBody(false), { ...chair(false), parts: [{ part: 'flat-zero', matrix: IDENTITY }] }], { art: () => Promise.resolve({ ...a, meshes: { ...a.meshes, parts } }) });
+  assert.deepEqual(r.uniform('uniform1f', 'uWrap', start), [[1], [1], [0]]);
+  assert.deepEqual(r.uniform('uniform4f', 'uMap', start).filter((x) => x.length === 4 && x[1] !== 0 || x[0] === 0).slice(0, 3), [[0, 0, 1, 1], [0, 0, 0, 0], [0.1, 0.2, 0.3, 0.4]]);
+  assert.deepEqual(r.uniform('uniform2f', 'uMapBox', start), [[1, 84], [1, 12], [30, 1]]);
   assert.equal(r.drawn.length, 1);
 });
 
@@ -803,12 +803,12 @@ test('only the bodies that cast a shadow are drawn in its passes, even beside on
 test('a body\'s wear picture is bound on unit 1, with a texel the size of one of its pixels', async () => {
   const a = art();
   const wear = { chair: sized(128, 32), can: sized(0, 0), ladder: sized(8, 8), extinguisher: sized(8, 8) };
-  const { r, from, mine } = await frame([chair(false), canBody(false)], { art: () => Promise.resolve({ ...a, wear }) });
+  const { r, start, mine } = await frame([chair(false), canBody(false)], { art: () => Promise.resolve({ ...a, wear }) });
   const gl = r.fake.gl;
   const [, , chairTexture, canTexture] = r.returns.createTexture!;
   const binds = mine.map(([n, x]) => [n, ...x]).filter((x) => x[0] === 'activeTexture' || x[0] === 'bindTexture');
   assert.deepEqual(binds, [['activeTexture', gl.TEXTURE1], ['bindTexture', gl.TEXTURE_2D, chairTexture], ['activeTexture', gl.TEXTURE1], ['bindTexture', gl.TEXTURE_2D, canTexture]]);
-  assert.deepEqual(r.uniform('uniform2f', 'uTexel', from), [[1 / 128, 1 / 32], [1, 1]]);
+  assert.deepEqual(r.uniform('uniform2f', 'uTexel', start), [[1 / 128, 1 / 32], [1, 1]]);
 });
 
 /* ---- the real environment: the art read from its files, and the page's one renderer ---- */

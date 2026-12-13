@@ -214,7 +214,7 @@ interface Cache {
   /** Each piece's matrix by name, from the list as it stands (the solids' parts take theirs from it). */
   byName: Map<string, readonly number[]>;
   /** The solids' parts for this chair (each part and its matrix), kept while `byName` and `lidOn` are the ones they were made from. */
-  parts: { readonly list: SolidBody['parts']; readonly from: Map<string, readonly number[]>; readonly lidOn: boolean } | null;
+  parts: { readonly list: SolidBody['parts']; readonly pieces: Map<string, readonly number[]>; readonly lidOn: boolean } | null;
 }
 
 /** A can's lid in flight (or just spent): its own group on the chairs' layer, the nodes it took from the can's group, and where they go back. */
@@ -603,8 +603,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
      * array while its pieces' matrices and its lid are the ones it was made from.
      */
     const partsOf = (c: Cache): SolidBody['parts'] => {
-      if (!c.parts || c.parts.from !== c.byName || c.parts.lidOn !== c.lidOn) {
-        c.parts = { from: c.byName, lidOn: c.lidOn, list: rigOf(c.object, c.lidOn).map((r) => ({ part: r.part, matrix: (r.piece === null ? undefined : c.byName.get(r.piece)) ?? IDENTITY })) };
+      if (!c.parts || c.parts.pieces !== c.byName || c.parts.lidOn !== c.lidOn) {
+        c.parts = { pieces: c.byName, lidOn: c.lidOn, list: rigOf(c.object, c.lidOn).map((r) => ({ part: r.part, matrix: (r.piece === null ? undefined : c.byName.get(r.piece)) ?? IDENTITY })) };
       }
       return c.parts.list;
     };
