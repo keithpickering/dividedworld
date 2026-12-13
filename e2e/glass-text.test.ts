@@ -89,6 +89,13 @@ describe('the clean nodes pass', () => {
     expect(judged({ ...body, calm: null, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [well] })).toEqual([]);
   });
 
+  test('a well drawn at 0.9999995, which the gatherer reports as opaque, is one to the judgment too, for a body line and for ink', () => {
+    const well: Backing = { box: { x: 0, y: 0, width: 1440, height: 85 }, opacity: 1 - 5e-7 };
+    expect(judged({ ...body, calm: null, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [well] })).toEqual([]);
+    const ink: TextFact = { ...body, color: [3, 20, 26, 1], calm: null, brightest: 0.7, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [well] };
+    expect(judged(ink)).toEqual([]);
+  });
+
   test('a body line on a translucent box that is no pane fails, however solid the box is: the panel as solid as the calm is gone (the glass screens plan, Task 11)', () => {
     for (const opacity of [0.88, 0.9, 0.999]) {
       const box: Backing = { box: { x: 0, y: 0, width: 1440, height: 85 }, opacity };

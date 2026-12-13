@@ -27,7 +27,7 @@
  * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A well under the smoke (the dialog's own ground, under its smoke) is
  * not under the text, so the walk stops at the surface's element.
  */
-import { clipInset, gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
+import { OPAQUE, clipInset, gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
 
 /**
  * What a face inks is read over a string with an ascender and a descender: the design's "ascender
@@ -270,7 +270,7 @@ function wellsOf(el: Element, holder: Element): Backing[] {
     if (bg && bg[3] > 0) out.push({ box: toBox(a.getBoundingClientRect()), opacity: bg[3] * o });
   }
   /* A well is opaque: a box drawn at less than full opacity is nothing a line stands on. */
-  return out.filter((w) => w.opacity >= 1 - 1e-6);
+  return out.filter((w) => w.opacity >= OPAQUE);
 }
 
 const canvas = document.createElement('canvas');

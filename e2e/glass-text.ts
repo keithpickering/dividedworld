@@ -50,6 +50,9 @@
 export interface Box { readonly x: number; readonly y: number; readonly width: number; readonly height: number }
 export type Rgba = readonly [number, number, number, number];
 
+/** The least opacity a backing may be drawn at and be an opaque well: the gatherer reports only wells at it, and the judgment reads them by it too. */
+export const OPAQUE = 1 - 1e-6;
+
 /** A layer under the text that is not the smoke: a well's background, at the opacity it is drawn (the gatherer reports only those at full opacity). */
 export interface Backing { readonly box: Box; readonly opacity: number }
 
@@ -326,7 +329,7 @@ export function judge(fact: TextFact, ctx: JudgeContext): string[] {
     if (fact.smoke > 1) out.push(`${at}: under high contrast the smoke shows through under it (it changes a channel by ${fact.smoke} levels), not solid ground`);
     /* An ink stands on its fill, which the guard holds at 7:1 under the high key; it has no ceiling over a ground. */
     if (roles.some((r) => r.kind === 'ink')) {
-      if (!fact.wells.some((p) => p.opacity >= 1 && within(fact.box, p.box))) out.push(`${at}: is ink, and stands on no opaque fill`);
+      if (!fact.wells.some((p) => p.opacity >= OPAQUE && within(fact.box, p.box))) out.push(`${at}: is ink, and stands on no opaque fill`);
       return out;
     }
     /* Solid is not enough: the ground must be dark enough for the line's color at 7:1, the high key's ratio. */
@@ -363,7 +366,7 @@ interface PaneRead extends PaneGround { readonly ceiling: number; readonly as: s
  */
 function grounded(fact: TextFact, at: string, why: string, dim?: Dim, pane?: PaneRead): string | null {
   if (fact.calm && within(fact.box, fact.calm.box)) return null;
-  if (fact.wells.some((p) => p.opacity >= 1 - 1e-6 && within(fact.box, p.box))) return null;
+  if (fact.wells.some((p) => p.opacity >= OPAQUE && within(fact.box, p.box))) return null;
   if (pane) {
     if (pane.worst < pane.ceiling) return null;
     return `${at}: lies in a pane of kind ${pane.kind}, whose ${pane.solid ? 'solid worst' : 'worst'} pixel is ${pane.worst}, not under the ceiling ${pane.ceiling} for ${pane.as} ${pane.where}; ${why}`;
@@ -385,7 +388,7 @@ function reading(fact: TextFact, role: ColorRole, s: SurfaceCeilings, at: string
   /* The most the surface's smoke can put under a line: on the phone, its narrow layers' too. */
   const worst = phone && s.narrowWorst !== undefined ? Math.max(s.worst, s.narrowWorst) : s.worst;
   if (role.kind === 'ink') {
-    return fact.wells.some((p) => p.opacity >= 1 && within(fact.box, p.box)) ? [] : [`${at}: is ink, and stands on no opaque fill`];
+    return fact.wells.some((p) => p.opacity >= OPAQUE && within(fact.box, p.box)) ? [] : [`${at}: is ink, and stands on no opaque fill`];
   }
   let ceiling: number | undefined;
   let as: string;
