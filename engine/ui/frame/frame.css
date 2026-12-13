@@ -1816,8 +1816,8 @@ button.kb-hud-secret:hover {
   gap: var(--kb-hud-row-gap) var(--kb-glass-space-xs);
   height: auto;
   min-height: 0;
-  /* Room under the last row: the bar's cut ends at its foot, and a focus ring reaches 6px past a control (3px offset, 3px line; glass/base.css), so the foot is the step above that, `xs`; descenders at a larger text size are clear of it too. */
-  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) var(--kb-glass-space-xs);
+  /* Room under the last row: the bar's cut ends at its foot, and a focus ring reaches 6px past a control (3px offset, 3px line; glass/base.css), so the foot is the 2xs and the 3xs together, 6px (the orbs' phone gap is the same two steps), which also leaves the glass its 124px within the cap; descenders at a larger text size are clear of it too. */
+  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) calc(var(--kb-glass-space-2xs) + var(--kb-glass-space-3xs));
 }
 
 /*
