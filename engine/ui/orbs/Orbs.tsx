@@ -36,6 +36,8 @@ export interface OrbsProps {
   readonly figures?: boolean;
   /** The row's name where the page says more than the wallet as it stands (the Vending Machine's "buying Whoops! leaves 3.62"); the wallet's own name by default. */
   readonly label?: string;
+  /** `false` where the page draws the past-the-cap note itself, elsewhere (`OrbsNote`: the Phone board's HUD draws it in a row of its own); drawn by default. */
+  readonly note?: boolean;
 }
 
 /** One orb: its fill, its place in the row (0 to 5, for its gradient), and a still frame of the cascade's beat. */
@@ -81,7 +83,23 @@ export function Orb({ fill, place, beat }: OrbProps) {
   );
 }
 
-export function Orbs({ settled, pending, cap, cascadeFrom = null, figures = true, label }: OrbsProps) {
+/**
+ * What an estimate past the cap says, under the row: the figure and the way out. It is nothing within the cap. The row draws it by default;
+ * a page that draws it elsewhere leaves it out of the row (`note={false}`) and draws this where it wants it.
+ */
+export function OrbsNote({ settled, pending, cap }: Pick<OrbsProps, 'settled' | 'pending' | 'cap'>) {
+  const said = orbFills(settled, pending, cap).overflow;
+  if (said <= 0) return null;
+  return (
+    <span className="kb-orbs-note">
+      <span className="kb-orbs-over kb-num" aria-hidden="true">+{figure(said)} est. past the cap</span>
+      {' '}
+      <span className="kb-orbs-way">{WAY_OUT}</span>
+    </span>
+  );
+}
+
+export function Orbs({ settled, pending, cap, cascadeFrom = null, figures = true, label, note = true }: OrbsProps) {
   /* The first frame of a cascade is the wallet it starts from, set before paint, so the end never flashes first. */
   const [shown, setShown] = useState(() => (cascadeFrom !== null && !motionReduced() ? cascadeFrom : settled));
   const [flash, setFlash] = useState<number | null>(null);
@@ -126,13 +144,7 @@ export function Orbs({ settled, pending, cap, cascadeFrom = null, figures = true
               {pending > 0 ? `+${figure(pending)}` : `−${figure(-pending)}`} est.
             </span>
           )}
-          {said > 0 && (
-            <span className="kb-orbs-note">
-              <span className="kb-orbs-over kb-num" aria-hidden="true">+{figure(said)} est. past the cap</span>
-              {' '}
-              <span className="kb-orbs-way">{WAY_OUT}</span>
-            </span>
-          )}
+          {note && <OrbsNote settled={settled} pending={pending} cap={cap} />}
         </>
       )}
     </span>

@@ -1,6 +1,6 @@
 import { act, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { Orb, Orbs } from './Orbs.tsx';
+import { Orb, Orbs, OrbsNote } from './Orbs.tsx';
 
 const orbEls = () => [...document.querySelectorAll<HTMLElement>('.kb-orb')];
 const solid = (el: HTMLElement) => Number(el.style.getPropertyValue('--kb-solid'));
@@ -47,6 +47,23 @@ describe('the orbs', () => {
       expect(screen.queryByText('+0.85 est.')).toBeNull();
       expect(screen.queryByText('+0.85 past the cap')).toBeNull();
     });
+  });
+  test('a row told to leave the note out draws the figures and the mark, and not the note; the note is a component of its own that draws the same', () => {
+    const { container, unmount } = render(<Orbs settled={600} pending={85} cap={600} note={false} />);
+    expect(screen.getByText('6.00')).toBeInTheDocument();
+    expect(container.querySelector('.kb-orbs-note')).toBeNull();
+    expect(screen.queryByText(/past the cap/u)).toBeNull();
+    expect(screen.queryByText(/Spend some/u)).toBeNull();
+    expect(document.querySelectorAll('.kb-orb-over')).toHaveLength(1);
+    expect(screen.getByRole('img', { name: /past the cap/ })).toBeInTheDocument();
+    unmount();
+    render(<OrbsNote settled={600} pending={85} cap={600} />);
+    expect(screen.getByText('+0.85 est. past the cap')).toBeInTheDocument();
+    expect(screen.getByText("Spend some before the settlement, or it won't fit.")).toBeInTheDocument();
+  });
+  test('the note component draws nothing within the cap', () => {
+    const { container } = render(<OrbsNote settled={500} pending={50} cap={600} />);
+    expect(container.textContent).toBe('');
   });
   test('a cascade in progress does not split the figure: it is decided from the settled wallet, not the frame on show', () => {
     document.documentElement.setAttribute('data-kb-layout', 'phone');

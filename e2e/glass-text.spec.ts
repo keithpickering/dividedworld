@@ -362,7 +362,8 @@ test.describe('the HUD keeps its geometry', () => {
     await open(page, { name: 'HUD', path: '/b/general' });
     const g = await read(page);
     /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px. The mapping gives `s` for 10 (it covers 10 to 13), but `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 104, 48], orbs: [16, 88, 358, 30] });
+    /* The phone's HUD takes the desk's tab (docs/plans/2026-12-12-phone-hud-tab-plan.md, Task 1): the orbs stand in the tab's row, the first, centered over the window, and the controls one row lower. */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 60, 44, 44], select: [68, 69, 104, 48], orbs: [32, 8, 327, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {

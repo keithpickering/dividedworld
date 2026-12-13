@@ -204,6 +204,19 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(tb()).toBeLessThan(zOf(css('engine/ui/alerts/toasts.css'), '.kb-toasts'));
   });
 
+  /* The phone's HUD takes the desk's tab (the phone HUD tab plan, Task 1): the glass is cut to the tab, the seam is drawn, and nothing clips the bar to a band. */
+  test('the phone\'s HUD is cut to the tab: no ruled edge, no hidden seam, no uncut ground, no clipped glass, and the bar takes the tab\'s cut at every width', () => {
+    const bare = frame.replace(/\/\*[\s\S]*?\*\//gu, '');
+    const phone = (selector: string) => [...bare.matchAll(/(:where\(:root\[data-kb-layout='phone'\][^)]*\)[^{]*)\{([^}]*)\}/gu)].filter((m) => m[1]!.includes(selector));
+    expect(phone('.kb-hud-glass').map((m) => m[2]).join(';')).not.toMatch(/border-top|overflow/u);
+    expect(phone('.kb-hud-ground').map((m) => m[2]).join(';')).not.toMatch(/clip-path/u);
+    expect(phone('.kb-hud-seam').filter((m) => /display:\s*none/u.test(m[2]!))).toEqual([]);
+    expect(bare).not.toMatch(/:not\(\[data-kb-layout='phone'\]\)\) \.kb-hud-bar \{[^}]*clip-path/u);
+    expect(bare).toMatch(/\n\.kb-hud-bar \{[^}]*clip-path: polygon\(/u);
+    expect(bare).toMatch(/\n\.kb-hud \{[^}]*pointer-events: none/u);
+    expect(phone('.kb-hud-aura--empty').filter((m) => /display:\s*none/u.test(m[2]!))).toEqual([]);
+  });
+
   test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
     for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer.kb-glass-pane', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer.kb-glass-pane']) {
       expect(tb(), selector).toBeLessThan(zOf(frame, selector));
@@ -584,7 +597,22 @@ describe('the HUD: the glass, docked at the bottom', () => {
     await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', layout));
     await within(h).findByText('+0.85 est. past the cap');
     expect(within(h).getAllByText(/\+0\.85/u)).toHaveLength(1);
-    expect(within(h).getByText("Spend some before the settlement, or it won't fit.")).toBeInTheDocument();
+    const way = within(h).getAllByText("Spend some before the settlement, or it won't fit.");
+    /* On the phone the drawn line is a row of its own, hidden from a screen reader, and the link's name carries the way out once (visually hidden). */
+    expect(way).toHaveLength(layout === 'phone' ? 2 : 1);
+    const link = within(h).getByRole('link', { name: /^My log/u });
+    expect(link).toHaveAccessibleName(/Spend some before the settlement, or it won't fit\./u);
+    if (layout === 'phone') {
+      const drawn = within(h).getByText('+0.85 est. past the cap');
+      expect(link.contains(drawn)).toBe(false);
+      expect(drawn.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(drawn.closest('.kb-hud-aura')).toBeNull();
+      expect(drawn.closest('.kb-hud-bar')).not.toBeNull();
+      expect(link.querySelector('.kb-orbs-note')).toBeNull();
+      expect(link.querySelector('.kb-visually-hidden')?.textContent).toMatch(/My log/u);
+    } else {
+      expect(link.querySelector('.kb-orbs-note')).not.toBeNull();
+    }
   });
   test('marks the root with the board\'s layout and the scale the Main board\'s is drawn at, which the stylesheets read', async () => {
     const root = document.documentElement;

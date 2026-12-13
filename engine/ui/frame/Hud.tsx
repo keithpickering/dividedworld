@@ -5,6 +5,9 @@
  * the aura (the orbs, which open My log, and the clock to the next settlement), and Menu beside the
  * hand. Its top edge is a tab over the aura, cut by the shapes' HUD tab polygon from four points
  * the aura's own position sets (`--tab-a` to `--tab-d`), with the seam (Seam.tsx, parked on the aura tab's middle) drawn along the same points.
+ * The Phone board's HUD takes the same tab, unscaled (the phone HUD tab design, section 3): the aura is the bar's first row, centered, as wide as what it holds, so the points
+ * (measured from its box at every width) cut the glass there, and the controls stand in the row under it. The orbs' link draws no past-the-cap line of its own on the phone: it
+ * keeps the way out in its name (visually hidden), and the line is drawn in a row of its own after the controls, hidden from the accessibility tree.
  * The hand's sheet is a region of its own, beside the HUD and drawn above it (the Phone board).
  * Menu shows its key cap, ESC, for the eye and hides it from the accessibility tree, so the button's
  * name is its word alone, Menu, taken from its content and not set over it; the key is
@@ -86,8 +89,8 @@ import { useSealedPacks } from '../cards/sealed.ts';
 import { Postcard } from '../cards/Postcard.tsx';
 import { facesOf, withCardEconomy } from '../cards/faces.ts';
 import { usePlay } from '../cards/play.tsx';
-import { Orbs } from '../orbs/Orbs.tsx';
-import { cascade, CASCADE_BEAT_MS, orbFills } from '../orbs/fill.ts';
+import { Orbs, OrbsNote } from '../orbs/Orbs.tsx';
+import { cascade, CASCADE_BEAT_MS, orbFills, WAY_OUT } from '../orbs/fill.ts';
 import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
@@ -643,6 +646,8 @@ export function Hud() {
   const modal = handOpen;
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
+  /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
+  const pastCap = player.wallet !== null && orbFills(player.wallet.balance, player.pending, player.wallet.cap ?? settings.walletCap).overflow > 0;
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
@@ -770,7 +775,9 @@ export function Hud() {
                     >
                       {orbsWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       <span className="kb-visually-hidden">My log: </span>
-                      <Orbs settled={player.wallet.balance} pending={player.pending} cap={player.wallet.cap ?? settings.walletCap} cascadeFrom={player.walletSeen} />
+                      {/* On the Phone board the past-the-cap line is a row of its own under the controls (below), so the tab holds the orbs and the figures alone; the link's name keeps the way out. */}
+                      <Orbs settled={player.wallet.balance} pending={player.pending} cap={player.wallet.cap ?? settings.walletCap} cascadeFrom={player.walletSeen} note={wide} />
+                      {!wide && pastCap && <span className="kb-visually-hidden"> {WAY_OUT}</span>}
                     </Link>
                   )}
                 </CalmRegion>
@@ -867,6 +874,11 @@ export function Hud() {
                     </button>
                   </div>
                 </div>
+              )}
+              {signedIn && !wide && player.wallet && pastCap && (
+                <CalmRegion className="kb-hud-orbs-note" aria-hidden="true" inert={modal || undefined}>
+                  <OrbsNote settled={player.wallet.balance} pending={player.pending} cap={player.wallet.cap ?? settings.walletCap} />
+                </CalmRegion>
               )}
             </div>
           </Smoke>
