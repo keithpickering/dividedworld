@@ -1,5 +1,6 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { LoadedReports } from '../loaded.tsx';
@@ -27,6 +28,16 @@ function open(options: { readonly as?: 'admin' | 'player'; readonly build?: (fak
 type World = { readonly admin: string; readonly author: string; readonly player: string; readonly post: string; readonly thread: string };
 
 const region = (name: RegExp | string) => screen.findByRole('region', { name });
+
+describe('the reports screen on forced colors', () => {
+  test('the state bar of a report and of the mail notice is given a system color, as the queue\'s is', () => {
+    const css = readFileSync('engine/ui/admin/reports.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const block = /@media \(forced-colors: active\)\s*\{([\s\S]*?\})\s*\}/u.exec(css)?.[1] ?? '';
+    expect(block).toMatch(/\.kb-reports-item::before/u);
+    expect(block).toMatch(/\.kb-reports-notice::before/u);
+    expect(block).toMatch(/background:\s*CanvasText/u);
+  });
+});
 
 describe('the reports screen', () => {
   test('lists an open report with the version\'s words, the section\'s title, the note, the author\'s account and its past decisions', async () => {

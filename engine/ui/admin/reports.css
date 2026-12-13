@@ -10,7 +10,7 @@
   gap: var(--kb-glass-space-s);
   margin: 0 0 var(--kb-glass-space-m);
   padding: var(--kb-glass-space-m) var(--kb-glass-space-l);
-  --kb-queue-ink: var(--kb-glass-ready);
+  --kb-row-ink: var(--kb-glass-ready);
   --kb-border: var(--kb-glass-line-edge);
 }
 
@@ -22,8 +22,14 @@
   inset-block: 0;
   inset-inline-start: 0;
   width: var(--kb-glass-line-mark);
-  background: var(--kb-queue-ink);
+  background: var(--kb-row-ink);
   pointer-events: none;
+}
+
+/* Forced colors replaces a background with Canvas, so the bar would vanish into the row: it is the text's system color, which a border would have been. */
+@media (forced-colors: active) {
+  .kb-reports-item::before,
+  .kb-reports-notice::before { background: CanvasText; }
 }
 
 .kb-reports-item h3 {
@@ -89,7 +95,7 @@
 .kb-reports-notice {
   margin: var(--kb-glass-space-l) 0 0;
   padding: var(--kb-glass-space-m) var(--kb-glass-space-l);
-  --kb-queue-ink: var(--kb-glass-loss);
+  --kb-row-ink: var(--kb-glass-loss);
   --kb-border: var(--kb-glass-line-edge);
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-strong);

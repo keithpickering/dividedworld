@@ -150,6 +150,24 @@ for (const [label, viewport] of SIZES) {
   });
 }
 
+/* Under forced colors an author's background color is replaced by Canvas, so a state bar drawn as a background would vanish into the row: the queue's bar stays a system color that is not the row's. */
+test('under forced colors the queue moves keep their state bar, a system color apart from the row', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, PAGES.find((p) => p.name === 'The admin queue')!);
+  const facts = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { canvas, bars: [...document.querySelectorAll('.kb-queue-move')].map((row) => getComputedStyle(row, '::before').backgroundColor) };
+  });
+  expect(facts.bars.length, 'there are moves to read').toBeGreaterThan(0);
+  for (const bar of facts.bars) expect(bar, `a bar of ${facts.canvas}, the row's own color, is no mark`).not.toBe(facts.canvas);
+});
+
 /* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
 test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
