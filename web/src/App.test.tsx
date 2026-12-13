@@ -1,11 +1,12 @@
-import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { ReadFailure } from '../../engine/ui/data/api.ts';
 import { createFake, TEST_LINK } from '../../engine/ui/data/fake.ts';
 import { instance } from '../../instances/divided-world/index.ts';
 import { instanceUi } from '../../instances/divided-world/ui/index.ts';
-import { App, ESTIMATE_WAIT_MS, NO_MENU } from './App.tsx';
+import { frameData, MotionGlobalConfig, processFrame } from 'motion/react';
+import { App, BOARD_HOLD_LIMIT_MS, ESTIMATE_WAIT_MS, holdBoardFor, NO_MENU } from './App.tsx';
 import { menuEntries } from '../../engine/ui/glass/menu.ts';
 import { LOAD_LIMIT_MS } from '../../engine/ui/router.tsx';
 import { startLoad } from '../../engine/ui/log/Settlement.tsx';
@@ -842,13 +843,41 @@ describe('the crossing', () => {
     return { hud, menu: await within(hud).findByRole('button', { name: /Menu/u }) };
   };
   const worlds = () => Array.from(document.querySelectorAll<HTMLElement>('.kb-world'));
+  const kinds = () => worlds().map((w) => w.dataset.kbWorld);
+  /*
+   * The crossing is a spring in time, so these tests drive Motion's clock themselves: with `useManualTiming` Motion's own frames carry no time, and
+   * the crossing moves only when `play` hands it frames of 16ms. A read made between presses then sees the crossing where the test left it, however
+   * slow the run (the mutation job's first, unmutated pass was slow enough that the glass had opened or gone before such reads). The board's stall
+   * limit (App.tsx) is the window's clock, and it let the board go before Back in that same slow run, so here it is a minute (`holdBoardFor`), out
+   * of any test's way; the stall's own tests set it short, or leave it at its own.
+   */
+  const clock = { t: 0 };
+  beforeEach(() => {
+    MotionGlobalConfig.useManualTiming = true;
+    clock.t = Math.max(frameData.timestamp, performance.now()) + 1000;
+    processFrame(clock.t);
+    holdBoardFor(60_000);
+  });
+  afterEach(() => { MotionGlobalConfig.useManualTiming = false; holdBoardFor(undefined); });
+  /** Frames of 16ms until `done` holds, for at most `ms` of the crossing's time; whether it held is for the test to say. */
+  const play = async (done: () => boolean, ms = 3000) => {
+    for (let i = 0; i * 16 < ms && !done(); i++) await act(async () => { processFrame((clock.t += 16)); });
+  };
+  /* The menu's screen is a chunk whose first import is slower than one press; it is loaded once here, before any test of the crossing runs (alone or
+   * among the rest, as a mutation run picks them), so the menu is open when its press resolves. */
+  beforeAll(async () => {
+    const { menu } = await open('reduce');
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    cleanup();
+  });
 
   test('at full motion the board is held while the glass opens, inert and hidden from the first frame, and only the glass has a main to reach', async () => {
     const { menu } = await open('full');
     await userEvent.click(menu);
     await screen.findByRole('navigation', { name: 'Menu' });
     /* Two worlds are in the page, so this is not the single-world case. */
-    expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board', 'glass']);
+    expect(kinds()).toEqual(['board', 'glass']);
     const [board, glass] = worlds();
     expect(board).toHaveAttribute('inert');
     expect(board).toHaveAttribute('aria-hidden', 'true');
@@ -857,14 +886,41 @@ describe('the crossing', () => {
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(screen.getByRole('main')).toBe(glass!.querySelector('main'));
     /* The board leaves when its hold ends, and the glass is alone. */
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 3000 });
+    await play(() => kinds().length === 1);
+    expect(kinds()).toEqual(['glass']);
     expect(screen.getAllByRole('main')).toHaveLength(1);
+  });
+
+  /* A glass whose enter never ends (a tab in the background pauses animation frames) lets the board go at the stall limit; here no frame is played. */
+  test('a board held under a glass that never finishes opening is let go at the stall limit', async () => {
+    holdBoardFor(50);
+    const { menu } = await open('full');
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    /* Well under the stall limit's own 2s, so the test's 50ms is the one that let it go. */
+    await waitFor(() => expect(kinds()).toEqual(['glass']), { timeout: BOARD_HOLD_LIMIT_MS / 2 });
+    expect(screen.getAllByRole('main')).toHaveLength(1);
+  });
+
+  /* Unset, the stall limit is its own: the board's hold asks the window for a timer of 2s and no other length. */
+  test('the stall limit is 2s unless a test sets another', async () => {
+    holdBoardFor(undefined);
+    const timers = vi.spyOn(globalThis, 'setTimeout');
+    const { menu } = await open('full');
+    await userEvent.click(menu);
+    await screen.findByRole('navigation', { name: 'Menu' });
+    const asked = timers.mock.calls.map(([, ms]) => ms);
+    timers.mockRestore();
+    expect(BOARD_HOLD_LIMIT_MS).toBe(2000);
+    expect(asked).toContain(BOARD_HOLD_LIMIT_MS);
   });
 
   test('Back mid-crossing brings the board back, present again and not remounted', async () => {
     const { menu } = await open('full');
     await userEvent.click(menu);
     await screen.findByRole('navigation', { name: 'Menu' });
+    await play(() => false, 64);
+    expect(kinds(), 'Back is pressed mid-crossing').toEqual(['board', 'glass']);
     const board = worlds()[0]!;
     const page = board.querySelector('main');
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
@@ -872,7 +928,8 @@ describe('the crossing', () => {
     expect(screen.queryByRole('navigation', { name: 'Menu' })).toBeNull();
     expect(screen.getAllByRole('main')).toHaveLength(1);
     expect(board).not.toHaveAttribute('inert');
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board']), { timeout: 3000 });
+    await play(() => kinds().length === 1);
+    expect(kinds()).toEqual(['board']);
     expect(worlds()[0]).toBe(board);
     expect(board).not.toHaveAttribute('inert');
     expect(board.querySelector('main')).toBe(page);
@@ -882,43 +939,48 @@ describe('the crossing', () => {
     const { menu } = await open('snappy');
     await userEvent.click(menu);
     await screen.findByRole('navigation', { name: 'Menu' });
-    expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board', 'glass']);
+    expect(kinds()).toEqual(['board', 'glass']);
     expect(worlds()[1]).not.toHaveAttribute('inert');
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 4000 });
+    await play(() => kinds().length === 1, 4000);
+    expect(kinds()).toEqual(['glass']);
   });
 
   test('once the crossing has settled, the glass world and its screen carry no filter, transform or clip-path', async () => {
     const { menu } = await open('full');
     await userEvent.click(menu);
     await screen.findByRole('navigation', { name: 'Menu' });
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 3000 });
+    await play(() => kinds().length === 1);
+    expect(kinds()).toEqual(['glass']);
     const glass = worlds()[0]!;
     const content = glass.querySelector<HTMLElement>('.kb-glass-screen')!;
-    await waitFor(() => {
-      for (const el of [glass, content]) {
-        expect(['', 'none']).toContain(el.style.filter);
-        expect(['', 'none']).toContain(el.style.transform);
-        expect(['', 'none']).toContain(el.style.clipPath);
-      }
-    }, { timeout: 3000 });
+    const settled = () => [glass, content].every((el) => ['', 'none'].includes(el.style.filter) && ['', 'none'].includes(el.style.transform) && ['', 'none'].includes(el.style.clipPath));
+    await play(settled);
+    for (const el of [glass, content]) {
+      expect(['', 'none']).toContain(el.style.filter);
+      expect(['', 'none']).toContain(el.style.transform);
+      expect(['', 'none']).toContain(el.style.clipPath);
+    }
   });
 
   test('a glass world that leaves is pinned where the window was scrolled', async () => {
     const { menu } = await open('full');
     await userEvent.click(menu);
     await screen.findByRole('navigation', { name: 'Menu' });
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['glass']), { timeout: 3000 });
+    await play(() => kinds().length === 1);
+    expect(kinds()).toEqual(['glass']);
     Object.defineProperty(window, 'scrollY', { value: 300, configurable: true, writable: true });
     await userEvent.click(within(screen.getByRole('navigation', { name: 'Menu' })).getByRole('link', { name: 'Back to the board' }));
     const leaving = worlds().find((w) => w.dataset.kbWorld === 'glass')!;
+    expect(leaving, 'the glass is leaving').toBeDefined();
     expect(leaving.style.top).toBe('-300px');
     /* The scroll reaches the exit itself: the clip closes into the HUD's rect in the window's coordinates, 300px lower than the pinned world's own
        (the window's foot less 72 is where the rect stands with no HUD to read, 696px; scrolled it is 996px), so the clip passes the unscrolled end. */
     let deepest = 0;
     const watch = new MutationObserver(() => { deepest = Math.max(deepest, Number(/^inset\((-?[\d.]+)px/u.exec(leaving.style.clipPath)?.[1] ?? 0)); });
     watch.observe(leaving, { attributes: true, attributeFilter: ['style'] });
-    await waitFor(() => expect(worlds().map((w) => w.dataset.kbWorld)).toEqual(['board']), { timeout: 3000 });
+    await play(() => !kinds().includes('glass'));
     watch.disconnect();
+    expect(kinds()).toEqual(['board']);
     expect(deepest).toBeGreaterThan(window.innerHeight - 72);
     Object.defineProperty(window, 'scrollY', { value: 0, configurable: true, writable: true });
   });
@@ -945,7 +1007,8 @@ describe('the crossing', () => {
     expect(screens[0]).toHaveAttribute('aria-hidden', 'true');
     expect(screens[0]!.querySelector('h1')).not.toHaveTextContent(/Settings/u);
     expect(screen.getAllByRole('main')).toHaveLength(1);
-    await waitFor(() => expect(document.querySelectorAll('.kb-glass-screen')).toHaveLength(1), { timeout: 3000 });
+    await play(() => document.querySelectorAll('.kb-glass-screen').length === 1);
+    expect(document.querySelectorAll('.kb-glass-screen')).toHaveLength(1);
   });
 });
 

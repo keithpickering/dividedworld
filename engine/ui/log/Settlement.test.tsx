@@ -70,9 +70,29 @@ async function openSummary(fake: Fake, me: string, hud: string) {
  */
 const settled = () => act(async () => {});
 
+/** The reasons of the "Why, in plain words" list: the glass's Stats (a group around a `dl`, one `.kb-glass-stat` per reason and its amount). */
+const whyRows = (group: HTMLElement) => [...group.querySelectorAll<HTMLElement>('dl.kb-glass-stats > .kb-glass-stat')];
+
 afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
 describe('the settlement\'s summary', () => {
+  /* The filters are Tabs' toggles (the glass screens plan, Task 5): main's navigation and its pressed buttons stay, the buttons wear the tab's face. */
+  test('the character tabs are the glass\'s toggles: a group of tab faces inside the navigation, the current one pressed and barred', async () => {
+    const { fake, me, pipe } = world();
+    await openSummary(fake, me, pipe);
+    await screen.findByRole('heading', { level: 1, name: 'While you were away' });
+    const nav = screen.getByRole('navigation', { name: 'Your characters' });
+    const buttons = within(within(nav).getByRole('group', { name: 'Characters' })).getAllByRole('button');
+    expect(buttons.map((b) => b.textContent)).toEqual(['Pipewrench', 'Mrs. Hooligan']);
+    for (const b of buttons) {
+      expect(b).toHaveClass('kb-glass-tab');
+      expect(b).not.toHaveClass('kb-glass-button');
+    }
+    expect(buttons.map((b) => b.querySelector('.kb-glass-tab-bar') !== null)).toEqual([true, false]);
+    fireEvent.click(buttons[1]!);
+    expect(within(nav).getAllByRole('button').map((b) => [b.getAttribute('aria-pressed'), b.querySelector('.kb-glass-tab-bar') !== null])).toEqual([['false', false], ['true', true]]);
+  });
+
   test('says when it settled, the wallet before and after, and each reason in the log\'s words with its amount', async () => {
     const { fake, me, pipe } = world();
     await openSummary(fake, me, pipe);
@@ -88,7 +108,7 @@ describe('the settlement\'s summary', () => {
     /* The wallet is every character's together, beside one character's reasons: it says so. */
     expect(within(wallet).getByText('all your characters')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Why, in plain words · scored as a Heel' })).toBeInTheDocument();
-    const lines = within(screen.getByRole('list', { name: 'Why, in plain words · scored as a Heel' })).getAllByRole('listitem').map((li) => li.textContent);
+    const lines = whyRows(screen.getByRole('group', { name: 'Why, in plain words · scored as a Heel' })).map((li) => li.textContent);
     expect(lines).toEqual([
       "Drew heat: excited, negative reactions to the character's posts and cards+3.30",
       "Shrugged off: calm, positive reactions to the character's posts and cards−0.05",
@@ -108,8 +128,8 @@ describe('the settlement\'s summary', () => {
     });
     const errors = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await openSummary(fake, me, pipe);
-    const list = await screen.findByRole('list', { name: /^Why, in plain words/u });
-    expect(within(list).getAllByRole('listitem').filter((li) => li.querySelector('[data-kb-amount]')!.textContent === '+0.07' || li.querySelector('[data-kb-amount]')!.textContent === '+0.03')).toHaveLength(2);
+    const list = await screen.findByRole('group', { name: /^Why, in plain words/u });
+    expect(whyRows(list).filter((li) => li.querySelector('[data-kb-amount]')!.textContent === '+0.07' || li.querySelector('[data-kb-amount]')!.textContent === '+0.03')).toHaveLength(2);
     expect(errors.mock.calls.map((c) => String(c[0])).filter((m) => /same key/u.test(m))).toEqual([]);
   });
 
@@ -123,14 +143,15 @@ describe('the settlement\'s summary', () => {
       ],
     });
     await openSummary(fake, me, pipe);
-    const list = await screen.findByRole('list', { name: /^Why, in plain words/u });
-    expect(within(list).getAllByRole('listitem').map((li) => li.textContent)).toEqual(['Boost: paid more+0.06', 'Boost: took pay back−0.04']);
+    const list = await screen.findByRole('group', { name: /^Why, in plain words/u });
+    expect(whyRows(list).map((li) => li.textContent)).toEqual(['Boost: paid more+0.06', 'Boost: took pay back−0.04']);
   });
 
   test('shows the rank change and the Turn that took effect, as the log\'s lines do', async () => {
     const { fake, me, pipe } = world();
     await openSummary(fake, me, pipe);
     const rank = await screen.findByRole('region', { name: 'Rank up' });
+    expect(within(rank).getByText('New rank')).toHaveClass('kb-settled-card-label');
     expect(within(rank).getByText('Jobber')).toBeInTheDocument();
     expect(within(rank).getByText('Midcarder')).toBeInTheDocument();
     expect(within(rank).getByRole('img', { name: 'Rank: 2 of 3 pips' })).toBeInTheDocument();
@@ -139,6 +160,57 @@ describe('the settlement\'s summary', () => {
     expect(within(turn).getByText('Heel')).toBeInTheDocument();
     expect(within(turn).getByText('Face')).toBeInTheDocument();
     expect(turn.textContent).toContain('Pipewrench\'s Turn took effect. From the Oct 29 settlement she scores as a Face. It was announced in Season 1: Who Turned, with the old class.');
+  });
+
+  /* What was just earned carries the one bloom, and nothing else on the card does (the glass screens plan, Task 5). */
+  test('the new rank, the new pip and the Turn\'s new class are earned; the old rank, a full pip, an empty pip and the old class are not', async () => {
+    const { fake, me, pipe } = world();
+    await openSummary(fake, me, pipe);
+    const rank = await screen.findByRole('region', { name: 'Rank up' });
+    const earned = (el: Element | null) => el !== null && el.classList.contains('kb-glass-earned');
+    expect(earned(within(rank).getByText('Midcarder'))).toBe(true);
+    expect(earned(within(rank).getByText('Jobber'))).toBe(false);
+    const pips = [...rank.querySelectorAll('.kb-settled-pip')];
+    expect(pips.map((p) => [p.getAttribute('data-kb-pip'), earned(p)])).toEqual([['full', false], ['new', true], ['empty', false]]);
+    const turn = screen.getByRole('region', { name: 'Turn' });
+    expect(earned(turn.querySelector('.kb-settled-turn-now'))).toBe(true);
+    expect(earned(turn.querySelector('.kb-settled-turn-was'))).toBe(false);
+    /* Exactly three, and no other thing on the screen wears the class. */
+    expect(document.querySelectorAll('.kb-glass-earned')).toHaveLength(3);
+  });
+
+  /* The rank's card and the Turn's box are the glass's panes, on the air; the Turn's frame is its class's color. */
+  test('the rank\'s card and the Turn\'s box are Panes, the rank\'s chamfered as a dialog, the Turn\'s square', async () => {
+    const { fake, me, pipe } = world();
+    await openSummary(fake, me, pipe);
+    const rank = await screen.findByRole('region', { name: 'Rank up' });
+    const turn = screen.getByRole('region', { name: 'Turn' });
+    expect([rank, turn].map((p) => [p.classList.contains('kb-glass-pane'), p.getAttribute('data-kb-pane'), p.getAttribute('data-kb-solid')])).toEqual([[true, 'pane', null], [true, 'pane', null]]);
+    expect([rank, turn].map((p) => p.getAttribute('data-kb-cut'))).toEqual(['dialog', 'none']);
+    for (const p of [rank, turn]) expect(p).not.toHaveClass('kb-glass-cut-dialog');
+  });
+
+  /* A settlement that took the season's standing down is a Rank down, in those words, from the rank it was to the one it is. */
+  test('a rank that fell is named Rank down, with the old rank struck and the new one under it', async () => {
+    const fake = buildWorld();
+    const { seed } = fake;
+    seed.season({ number: 1, startsAt: new Date(at(1, 0)).toISOString() });
+    const me = seed.account('me');
+    const pipe = seed.character(me, 'Pipewrench', 'heel', { at: at(2), pronouns: PRONOUN_PRESETS.she });
+    seed.wallet(me, 290);
+    seed.settle({ at: at(28, 8, 17), ledger: [{ character: pipe, reason: 'heel.drewHeat', amount: 350 }] });
+    seed.settle({ at: at(29, 8, 17), ledger: [{ character: pipe, reason: 'heel.shrugged', amount: -100 }] });
+    fake.signInAs(me);
+    await openSummary(fake, me, pipe);
+    const rank = await screen.findByRole('region', { name: 'Rank down' });
+    expect(screen.queryByRole('region', { name: 'Rank up' })).toBeNull();
+    expect(within(rank).getByText('Rank down')).toHaveClass('kb-settled-card-label');
+    expect(within(rank).getByText('Midcarder')).toHaveClass('kb-settled-rank-was');
+    expect(within(rank).getByText('Jobber')).toHaveClass('kb-settled-rank-now');
+    /* The earned bloom is for a rank that rose (the owner's answer on #1644): a fall shows the new rank plainly. */
+    expect(within(rank).getByText('Jobber')).not.toHaveClass('kb-glass-earned');
+    expect(rank.querySelector(".kb-settled-pip[data-kb-pip='new']")).not.toBeNull();
+    expect(rank.querySelectorAll('.kb-glass-earned')).toHaveLength(0);
   });
 
   test('a Turn announced ahead, when it was asked, reads its announcement at the landing: the thread and the old class', async () => {
@@ -169,7 +241,7 @@ describe('the settlement\'s summary', () => {
   test('each line is the log\'s line for the same reason: the same name and the same amount', async () => {
     const { fake, me, pipe } = world();
     await openSummary(fake, me, pipe);
-    const lines = within(await screen.findByRole('list', { name: /^Why, in plain words/u })).getAllByRole('listitem')
+    const lines = whyRows(await screen.findByRole('group', { name: /^Why, in plain words/u }))
       .map((li) => `${li.querySelector('[data-kb-reason]')!.textContent!.split(':')[0]!.toLowerCase()} ${li.querySelector('[data-kb-amount]')!.textContent}`);
     const view = renderIn(fake, <LoadedLog />, { path: '/log', boot: await fake.boot() });
     const row = await within(view.container).findByText(/^Scored as a Heel for Oct 28/u);

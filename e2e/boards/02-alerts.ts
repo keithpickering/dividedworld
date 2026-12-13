@@ -15,7 +15,7 @@
  * held to their y and height (the board's place plus the shift, 19px down and 6px shorter), not their x or width, and the buttons' type is not compared.
  */
 import type { BoardManifest } from '../board-match.ts';
-import { TEXT_HI, withMoves, type Moves, themedBack } from '../board-moves.ts';
+import { NEON_TEXT, withMoves, type Moves, themedBack } from '../board-moves.ts';
 
 const manifest: BoardManifest = {
   board: '02-alerts',
@@ -84,9 +84,9 @@ const SCALES: Moves = {
   'row-update': { size: 24 },
 };
 
-/** What a primary button at rest is drawn in: the white of its ring and fill, where the board draws dark ink on a cyan fill (docs/plans/2026-12-12-glass-primary-button-design.md; e2e/board-moves.ts's TEXT_HI). */
+/** The pressed character filter is a `Tabs` toggle (the glass screens plan, Task 5), not a primary button: its words are the pressed tab's neon, where the board draws dark ink on a cyan fill (e2e/board-moves.ts's NEON_TEXT). */
 const INK: Moves = {
-  'filter-all': { color: TEXT_HI },
+  'filter-all': { color: NEON_TEXT },
 };
 
 /**

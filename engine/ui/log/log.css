@@ -36,7 +36,7 @@
 }
 
 .kb-log a:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -67,7 +67,7 @@
 
 /* Focus comes to the table from Show older lines' last page, and shows as every glass control's does. */
 .kb-log-table:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -86,7 +86,7 @@
   letter-spacing: var(--kb-glass-tracking-label);
   text-transform: uppercase;
   color: var(--kb-glass-neon-text);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-pale) 55%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
 .kb-log-table tbody > tr > td {
@@ -96,7 +96,7 @@
   font-weight: var(--kb-glass-weight-quiet);
   line-height: var(--kb-glass-leading-open);
   color: var(--kb-glass-text-2);
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-log-table .kb-log-when {
@@ -223,7 +223,7 @@
   grid-template-columns: minmax(0, 1fr) 140px var(--kb-log-aura) var(--kb-log-wallet);
   align-items: baseline;
   padding: var(--kb-glass-space-xs) 0 var(--kb-glass-space-xs) var(--kb-glass-space-m);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   font-size: var(--kb-glass-type-body-size);
   font-weight: var(--kb-glass-weight-regular);
   line-height: var(--kb-glass-leading-open);
@@ -274,25 +274,6 @@
 
 /* ---- the Phone board's layout: each row stacked, each part labeled ---- */
 
-/* The character tabs are one row that scrolls sideways, the current one scrolled into view (Log.tsx), where they wrapped raggedly (board 32). */
-:where(:root[data-kb-layout='phone']) .kb-log-tabs {
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-log-tabs::-webkit-scrollbar {
-  display: none;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-log-tabs > .kb-button-row {
-  flex-wrap: nowrap;
-  width: max-content;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-log-tabs .kb-glass-button {
-  flex: none;
-}
-
 :where(:root[data-kb-layout='phone']) .kb-log {
   padding-top: var(--kb-glass-space-m);
 }
@@ -341,7 +322,7 @@
     'aura wallet';
   gap: var(--kb-glass-space-2xs) var(--kb-glass-space-s);
   padding: var(--kb-glass-space-s) 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 20%, transparent);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-log-table tbody > tr > td {
@@ -384,7 +365,7 @@
 :where(:root[data-kb-layout='phone']) .kb-log-breakdown-body {
   margin-left: 0;
   padding: 0 0 0 var(--kb-glass-space-m);
-  border-left: 1px solid var(--kb-glass-neon);
+  border-left: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
 }
 
 /* The row of a log with nothing in it has no amount to label, so its Aura and Wallet cells are not drawn (the label would stand over nothing, board 32). */

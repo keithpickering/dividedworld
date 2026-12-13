@@ -26,7 +26,6 @@ const REST_PENDING: ReadonlySet<string> = new Set<string>([
   'The HUD, signed out',
   /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
   "Stick Around's view, taking the reader over on the Hold board's moment",
-  "The settlement's summary, on the Settlement board's moment",
 ]);
 
 const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width: 390, height: 844 }]] as const;
@@ -496,4 +495,111 @@ test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on 
   expect(r.faceBottom, 'the pane\'s face has scrolled off the last row').toBeLessThan(r.lastBottom);
   const m = /rgba?\(([^)]+)\)/u.exec(r.bg)!;
   expect(Number((m[1]!.split(/[\s,/]+/).filter(Boolean)[3] ?? 1)), `the sheet's own ground (${r.bg}) is the glass's 90%, not bare board`).toBeGreaterThanOrEqual(0.9);
+});
+
+/*
+ * The log's, the alerts' and the Settlement's character filters, and the toasts (the glass screens plan, Task 5). The filters stand in the page's head over the air, never over art, and say nothing of it. A toast stands over the board and not the air
+ * (the board's frame is under it, the toast is a solid Pane), so it says `data-kb-over` and so does "+N more", and the dismiss button stands in a toast that does. Each is read where it is (`document.elementsFromPoint` at the center and four inset corners),
+ * at 1440 and on a phone: a control carries `data-kb-over` (itself or what holds it) exactly when the board is under it.
+ */
+const TASK5_FILTER_PAGES = [
+  { name: 'Alerts', path: '/alerts' },
+  { name: 'My log', path: '/?fixture=boards&moment=12-log' },
+  { name: 'The settlement', path: '/?fixture=boards&moment=09-settlement' },
+] as const;
+const readToastOver = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-toasts .kb-glass-button, .kb-toasts .kb-toast-x, .kb-toasts .kb-glass-pane')].map((el) => {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return null;
+  const under = new Set<string>();
+  for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+    const x = r.x + r.width * a;
+    const y = r.y + r.height * b;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    const stack = document.elementsFromPoint(x, y);
+    const at = stack.indexOf(el);
+    if (at < 0) continue;
+    for (const e of stack.slice(at + 1)) if (e.matches('.kb-frame')) under.add(e.localName);
+  }
+  return { who: (el.getAttribute('aria-label') ?? el.className.toString()).slice(0, 30), solid: el.matches('.kb-glass-pane') ? el.hasAttribute('data-kb-solid') : null, over: el.closest('[data-kb-over]') !== null, under: under.size > 0 };
+}));
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the character filters stand on the air and say nothing of art, and a toast, its dismiss and "+N more" stand over the board and say so`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    let filters = 0;
+    for (const p of TASK5_FILTER_PAGES) {
+      await page.goto(p.path);
+      await page.locator('.kb-tabs .kb-glass-tab').first().waitFor();
+      const facts = await page.evaluate((art) => [...document.querySelectorAll<HTMLElement>('.kb-tabs .kb-glass-tab')].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          for (const e of stack.slice(stack.indexOf(el) + 1)) if (e.matches(art)) under.add(e.localName);
+        }
+        return { who: (el.textContent ?? '').trim().slice(0, 30), over: el.closest('[data-kb-over]') !== null, under: under.size > 0 };
+      }), ART_UNDER);
+      for (const f of facts) {
+        if (f === null) continue;
+        filters++;
+        if (f.over !== f.under) wrong.push(`${p.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    }
+    expect(filters, 'there are filters to judge').toBeGreaterThan(5);
+    await page.goto('/?fixture=boards&moment=01-board-toasts');
+    await page.locator('.kb-toasts-more').waitFor();
+    const toasts = (await readToastOver(page)).filter((f) => f !== null);
+    expect(toasts.filter((f) => f.solid !== null).length, 'the toasts are solid panes').toBeGreaterThanOrEqual(3);
+    expect(toasts.length, 'the toasts, their dismiss buttons and "+N more" were read').toBeGreaterThanOrEqual(7);
+    for (const f of toasts) {
+      if (f.solid === false) wrong.push(`toasts: "${f.who}" is a pane that is not solid`);
+      if (f.over !== f.under) wrong.push(`toasts: "${f.who}" ${f.under ? 'stands over the board and does not say so' : 'says data-kb-over with no board under it'}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The judgment can fail: with `data-kb-over` taken off "+N more" and off a toast, it reports each as standing over the board without saying so. */
+test('the toasts\' over-the-board judgment finds a control that stands over the board and does not say so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts-more').waitFor();
+  await page.evaluate(() => document.querySelector('.kb-toasts-more')!.removeAttribute('data-kb-over'));
+  const alone = (await readToastOver(page)).filter((f) => f !== null && f.under && !f.over).map((f) => f!.who);
+  expect(alone, '"+N more" alone is reported').toEqual([expect.stringMatching(/more alerts/u)]);
+  await page.evaluate(() => document.querySelectorAll('.kb-toasts [data-kb-over]').forEach((e) => e.removeAttribute('data-kb-over')));
+  const facts = (await readToastOver(page)).filter((f) => f !== null);
+  expect(facts.filter((f) => f.under && !f.over).length, 'the toasts, their buttons and "+N more" are reported').toBeGreaterThanOrEqual(7);
+});
+
+/*
+ * On the phone a toast is the board's smaller one (toasts.css): the s step of padding and gap, a 32px icon in a 32px column. The toast became a solid Pane (Task 5), and
+ * the phone's rule must still outweigh the pane's own toast rule; at 1440 the same toast keeps the m step and the 40px column, so the reading can tell the two apart.
+ */
+test('a toast on the phone is the smaller one: the s step of padding and gap, and a 32px icon in a 32px column; at 1440 it is not', async ({ page }) => {
+  const read = () => page.evaluate(() => {
+    const toast = document.querySelector<HTMLElement>('.kb-toasts .kb-toast')!;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:var(--kb-glass-space-s);height:var(--kb-glass-space-m)';
+    toast.append(probe);
+    const steps = probe.getBoundingClientRect();
+    probe.remove();
+    const cs = getComputedStyle(toast);
+    const ico = toast.querySelector<HTMLElement>('.kb-toast-ico')!.getBoundingClientRect();
+    return { s: steps.width, m: steps.height, padding: parseFloat(cs.paddingTop), gap: parseFloat(cs.columnGap), column: parseFloat(cs.gridTemplateColumns.split(' ')[0]!), ico: [ico.width, ico.height] };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts .kb-toast').first().waitFor();
+  const phone = await read();
+  expect(phone.s, 'the s and m steps differ').toBeLessThan(phone.m);
+  expect([phone.padding, phone.gap, phone.column, ...phone.ico]).toEqual([phone.s, phone.s, 32, 32, 32]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts .kb-toast').first().waitFor();
+  const wide = await read();
+  expect([wide.padding, wide.gap, wide.column]).toEqual([wide.m, wide.m, 40]);
 });

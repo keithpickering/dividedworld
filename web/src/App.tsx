@@ -238,7 +238,7 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
   const opened = useRef(new Set<() => void>());
   const holdBoard = useCallback((release: () => void) => {
     opened.current.add(release);
-    const stalled = setTimeout(release, BOARD_HOLD_LIMIT_MS);
+    const stalled = setTimeout(release, holdLimitMs ?? BOARD_HOLD_LIMIT_MS);
     return () => { opened.current.delete(release); clearTimeout(stalled); };
   }, []);
   /* An exit reads the window's scroll as it starts (the leaving world is pinned that far up, Held.tsx) and whether the world had come to rest (motion.ts, header). */
@@ -267,7 +267,15 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
 }
 
 /** The longest the board is held under a glass whose enter has not ended (a tab in the background pauses animation frames). */
-const BOARD_HOLD_LIMIT_MS = 2000;
+export const BOARD_HOLD_LIMIT_MS = 2000;
+let holdLimitMs: number | undefined;
+/**
+ * Sets the stall limit for the crossing's tests, which drive Motion's clock themselves and keep the window's clock out of the crossing
+ * (App.test.tsx); `undefined` is the limit's own. Nothing in the app calls it.
+ */
+export function holdBoardFor(ms: number | undefined): void {
+  holdLimitMs = ms;
+}
 
 /** The instance's glass on the page: its standard key's tokens and colors on the root, and its fonts. */
 function useGlass() {

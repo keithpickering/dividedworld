@@ -2,7 +2,7 @@
  * My log, as the Log board draws it (docs/research/2026-10-29-two-worlds/12-log.html; the web plan's
  * Task 8 with its glass amendment; the log shares plan's Task 5): a glass page under the menu bar, one
  * row per line with when (UTC), what, the details with the Act's link, the Aura moved and the wallet
- * after; a tab for All and one per character. The open window's estimate comes first, each reaction's
+ * after; a toggle for All and one per character (the glass's `Tabs` as toggles, in a navigation of the same name; the row that scrolls on the phone is the part's). The open window's estimate comes first, each reaction's
  * own amount at its own time, labeled as an estimate.
  *
  * A settlement's row carries one Show posts control (the design, section 4) that opens a breakdown
@@ -30,7 +30,8 @@ import { SignInPrompt } from '../mini.tsx';
 import { useBoot } from '../boot.tsx';
 import type { LogDoc } from '../glass-docs.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
-import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { GlassButton } from '../glass/Button.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { usePlayer } from '../player.tsx';
 import { CharactersFailed } from '../characters/CharactersFailed.tsx';
@@ -44,6 +45,9 @@ import { untilWords } from '../characters/format.ts';
 import './log.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageTitle } from '../title.ts';
+
+/** The filter toggles' ids: All, and a character by its id (`characterTab`, in Log), so no character's id can be All's. */
+const ALL = 'all';
 
 /** What a navigation into the log may carry (router.tsx's state): the tab to open, and a settlement to open on its row. */
 export interface LogOpening {
@@ -209,6 +213,9 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
   const drafts = useSpinDrafts();
   const tabs = tabsOf(data);
   const current = tabs.find((c) => c.id === tab) ?? null;
+  /* A character's toggle id. It lives in the render and not at the module's top: there, evaluated once at import, the mutation job reported its
+     mutant a survivor, though the filters' tests kill it when it is applied by hand; here it runs on every render (as Alerts' does). */
+  const characterTab = (id: Id) => `c:${id}`;
   const rows = logRows(data, words, settings.walletCap, current?.id ?? null);
   const settled = data.log.settlements.length > 0;
   /* Show older lines goes once the last page is read: focus moves to the table it filled, never to the page's top. */
@@ -217,10 +224,6 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
   const last = data.log.before === null;
   /* The lines a press adds enter; lines that arrive any other way do not. */
   const added = useEnterAdded(table, older === 'loading');
-  /* On the phone the character tabs are one row that scrolls (log.css); the current one is kept in view. */
-  const tabRow = useRef<HTMLDivElement>(null);
-  const currentId = current?.id ?? null;
-  useEffect(() => { tabRow.current?.querySelector('[aria-pressed="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [currentId, tabs.length]);
   useEffect(() => {
     if (!last || !reading.current) return;
     reading.current = false;
@@ -232,14 +235,10 @@ export function Log({ data, tab, onTab, open, onToggle, onOlder, older = 'idle' 
         title="My log"
         tabs={tabs.length > 0 && (
           <CalmRegion as="nav" aria-label="Whose log">
-            <div ref={tabRow} className="kb-log-tabs">
-              <ButtonRow>
-                <GlassButton kind={current === null ? 'primary' : 'secondary'} aria-pressed={current === null} onClick={() => onTab(null)}>All</GlassButton>
-                {tabs.map((c) => (
-                  <GlassButton key={c.id} kind={current?.id === c.id ? 'primary' : 'secondary'} aria-pressed={current?.id === c.id} onClick={() => onTab(c.id)}>{c.name}</GlassButton>
-                ))}
-              </ButtonRow>
-            </div>
+            <Tabs
+              as="toggles" label="Characters" current={current === null ? ALL : characterTab(current.id)} onSelect={(id) => onTab(tabs.find((c) => characterTab(c.id) === id)?.id ?? null)}
+              items={[{ id: ALL, label: 'All' }, ...tabs.map((c) => ({ id: characterTab(c.id), label: c.name }))]}
+            />
           </CalmRegion>
         )}
       />
