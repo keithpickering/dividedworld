@@ -404,7 +404,7 @@
   display: none;
 }
 
-/* More contrast and forced colors keep the lettering and the edge: the face's pattern goes, the words and the outline stay (more contrast: the 2px halo outline carries the lettering). */
+/* More contrast and forced colors keep the lettering and the edge: the face's pattern goes and the words stay (more contrast keeps the 2px halo outline that carries the lettering; forced colors drops the outline, and the system's colors carry the words). */
 @media (prefers-contrast: more) {
   .kb-group-bar {
     border-color: var(--kb-group-bar-halo);
@@ -436,6 +436,11 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 2px;
+}
+
+/* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. */
+.kb-postbit-group .kb-group-bar {
+  margin: 0;
 }
 
 /* The group as a chip with a small orb in the board's ink (StaffBadge.tsx's StaffGroup), for the presence boxes, whose line has no room for a bar. At the board's full contrast. */

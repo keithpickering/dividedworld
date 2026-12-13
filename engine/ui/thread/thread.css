@@ -38,7 +38,9 @@
  * post's top border are the grid lines on either side of the spacer.
  */
 .kb-acts {
-  --kb-postbit-column: minmax(8em, min(18%, 14em));
+  /* The column is never narrower than a group bar (176px, a game piece drawn on an art grid, which must not be cut) plus the postbit's 6% padding a side:
+     176px / (1 - 0.12), 200px. Where that exceeds the maximum, minmax takes the minimum. */
+  --kb-postbit-column: minmax(max(8em, calc(176px / (1 - 0.12))), min(18%, 14em));
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
   border-radius: var(--kb-radius);

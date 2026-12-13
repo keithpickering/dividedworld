@@ -45,6 +45,12 @@ describe('outside the pack: the art URL', () => {
     expect(el.getAttribute('data-kb-face')).toBe('art');
   });
 
+  test('a padded art URL is trimmed: the face is art and the variable holds the trimmed URL', () => {
+    const el = barOf(render(<GroupBar look={look} art=" /a.png " />).container);
+    expect(el.getAttribute('data-kb-face')).toBe('art');
+    expect(el.style.getPropertyValue('--kb-bar-art')).toBe('url("/a.png")');
+  });
+
   test('a plain URL is written as it is', () => {
     expect(barOf(render(<GroupBar look={look} art="/a/cores.png" />).container).style.getPropertyValue('--kb-bar-art')).toBe('url("/a/cores.png")');
   });
@@ -171,5 +177,27 @@ describe('the tokens', () => {
       expect(tokens.light[kept], kept).toBeTruthy();
     }
     expect(tokens.light['--kb-font-bar']).toContain('"KayfaBB Bar"');
+  });
+});
+
+describe('outside the pack: the bar is never cut or spread', () => {
+  const thread = readFileSync(join(process.cwd(), 'engine/ui/thread/thread.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+
+  test('the side postbit column is never narrower than the bar plus the postbit padding (6% a side)', () => {
+    const col = /--kb-postbit-column:\s*([^;]+);/u.exec(thread)![1]!;
+    const pad = Number(/\.kb-act-grid > \.kb-postbit,\s*\.kb-act-grid > \.kb-postbit-system\s*\{[^}]*padding:\s*0\.5em (\d+)%/u.exec(thread)![1]);
+    expect(pad).toBe(6);
+    const min = /^minmax\(\s*max\(\s*8em,\s*calc\(176px \/ \(1 - 0\.12\)\)\s*\),/u;
+    expect(col).toMatch(min);
+    expect(176 / (1 - (2 * pad) / 100)).toBeCloseTo(200, 0);
+  });
+
+  test('the two bars sit 2px apart: the bar has no margin inside the group column', () => {
+    expect(rule('.kb-postbit-group .kb-group-bar')).toMatch(/margin:\s*0\b/u);
+  });
+
+  test('the comment on forced colors and more contrast does not claim the outline stays in forced colors', () => {
+    const raw = readFileSync(join(process.cwd(), 'engine/ui/postbit/postbit.css'), 'utf8');
+    expect(raw).not.toMatch(/the face's pattern goes, the words and the outline stay/u);
   });
 });
