@@ -1,0 +1,84 @@
+TESTED  engine/rules/alerts.ts isForEveryone  <- engine/rules/alerts.test.ts
+TESTED  engine/rules/hints.ts hintPatterns  <- engine/rules/hints.test.ts, instances/divided-world/settings.test.ts
+TESTED  engine/rules/settle.ts applyCap  <- engine/rules/settle.test.ts
+TESTED  engine/system/read.ts markQuotes  <- engine/system/read.test.ts
+TESTED  engine/ui/a11y.ts axeViolations  <- engine/ui/a11y.selftest.test.tsx, engine/ui/account/Settings.test.tsx, engine/ui/account/ThemePicker.test.tsx, engine/ui/admin/Trophies.test.tsx, engine/ui/bbcode/Video.test.tsx, engine/ui/bbcode/render.test.tsx, engine/ui/board/Board.test.tsx, engine/ui/cards/board-card.test.tsx, engine/ui/cards/forms.test.tsx, engine/ui/cards/lens.test.tsx, engine/ui/cards/notice.test.tsx, engine/ui/characters/Characters.test.tsx, engine/ui/characters/PronounPicker.test.tsx, engine/ui/characters/TurnDialog.test.tsx, engine/ui/composer/Composer.test.tsx, engine/ui/composer/ban.test.tsx, engine/ui/composer/barred.test.tsx, engine/ui/composer/lockout.test.tsx, engine/ui/conduct/Hidden.test.tsx, engine/ui/conduct/Report.test.tsx, engine/ui/emoji/SecretEmoji.test.tsx, engine/ui/events/RandomEvent.test.tsx, engine/ui/frame/Frame.test.tsx, engine/ui/frame/Unavailable.test.tsx, engine/ui/polls/Poll.test.tsx, engine/ui/postbit/Postbit.test.tsx, engine/ui/presence/PresenceBox.test.tsx, engine/ui/profile/Profile.test.tsx, engine/ui/search/Combobox.test.tsx, engine/ui/search/SearchScreen.test.tsx, engine/ui/thread/Thread.test.tsx, engine/ui/tips/Tips.test.tsx, engine/ui/tips/inplay.test.tsx, engine/ui/tips/shine.test.tsx, engine/ui/wardrobe/Wardrobe.test.tsx, instances/divided-world/cards/jimmy-wails/Drive.test.tsx, instances/divided-world/cards/jimmy-wails/Effect.test.tsx, instances/divided-world/ui/present-for-you/ConfigForm.test.tsx, instances/divided-world/ui/present-for-you/Effect.test.tsx, instances/divided-world/ui/this/ConfigForm.test.tsx, instances/divided-world/ui/this/Effect.test.tsx, web/a11y.test.tsx
+TESTED  engine/ui/a11y.ts describeViolations  <- engine/ui/account/Settings.test.tsx, engine/ui/account/ThemePicker.test.tsx, engine/ui/admin/Trophies.test.tsx, engine/ui/bbcode/Video.test.tsx, engine/ui/bbcode/render.test.tsx, engine/ui/board/Board.test.tsx, engine/ui/cards/board-card.test.tsx, engine/ui/cards/forms.test.tsx, engine/ui/cards/lens.test.tsx, engine/ui/cards/notice.test.tsx, engine/ui/characters/Characters.test.tsx, engine/ui/characters/PronounPicker.test.tsx, engine/ui/characters/TurnDialog.test.tsx, engine/ui/composer/Composer.test.tsx, engine/ui/composer/ban.test.tsx, engine/ui/composer/barred.test.tsx, engine/ui/composer/lockout.test.tsx, engine/ui/conduct/Hidden.test.tsx, engine/ui/conduct/Report.test.tsx, engine/ui/emoji/SecretEmoji.test.tsx, engine/ui/events/RandomEvent.test.tsx, engine/ui/frame/Frame.test.tsx, engine/ui/frame/Unavailable.test.tsx, engine/ui/polls/Poll.test.tsx, engine/ui/postbit/Postbit.test.tsx, engine/ui/presence/PresenceBox.test.tsx, engine/ui/profile/Profile.test.tsx, engine/ui/search/Combobox.test.tsx, engine/ui/search/SearchScreen.test.tsx, engine/ui/thread/Thread.test.tsx, engine/ui/tips/Tips.test.tsx, engine/ui/tips/inplay.test.tsx, engine/ui/tips/shine.test.tsx, engine/ui/wardrobe/Wardrobe.test.tsx, instances/divided-world/cards/jimmy-wails/Drive.test.tsx, instances/divided-world/cards/jimmy-wails/Effect.test.tsx, web/a11y.test.tsx
+TESTED  engine/ui/ahead.ts resetReadAhead  <- engine/ui/ahead.test.ts, engine/ui/glass/prepared.test.tsx, engine/ui/router.test.tsx
+TESTED  engine/ui/audio/sound.ts resetSound  <- engine/ui/account/Settings.caption-levels.acceptance.test.tsx, engine/ui/account/Settings.test.tsx, engine/ui/audio/sound.caption-levels.acceptance.test.tsx, engine/ui/audio/sound.door-sound.acceptance.test.tsx, engine/ui/audio/sound.test.tsx, engine/ui/cards/Effects.test.tsx, engine/ui/cards/moment.test.tsx, engine/ui/front-door/FrontDoor.door-sound.acceptance.test.tsx, engine/ui/front-door/FrontDoor.test.tsx, engine/ui/welcome/Welcome.test.tsx, instances/divided-world/ui/laugh-track/Effect.test.tsx
+TESTED  engine/ui/bbcode/cover-off.fixture.tsx COVER_OFF_POOL  <- engine/ui/bbcode/render.test.tsx
+TESTED  engine/ui/bbcode/cover-off.fixture.tsx COVER_OFF_SECRET_TEXT  <- engine/ui/bbcode/render.test.tsx
+TESTED  engine/ui/bbcode/cover-off.fixture.tsx coverOffSecretRuns  <- engine/ui/bbcode/render.test.tsx
+TESTED  engine/ui/cards/cue-view-fake.ts stubViewport  <- engine/ui/cards/cue-marks.test.tsx, engine/ui/cards/cue-page-lives.test.tsx, engine/ui/tips/Tips.test.tsx, instances/divided-world/cards/graffiti/Effect.test.tsx
+TESTED  engine/ui/cards/lens-words.ts viewProblems  <- engine/ui/cards/lens-words.test.ts, engine/ui/cards/lens.test.tsx, instances/divided-world/cards/autocorrect/Effect.test.tsx, instances/divided-world/cards/whoops/Effect.test.tsx, instances/divided-world/ui/adflock/Effect.test.tsx, instances/divided-world/ui/below-the-fold/Effect.test.tsx, instances/divided-world/ui/blind-study/Effect.test.tsx, instances/divided-world/ui/console-slog/Effect.test.tsx, instances/divided-world/ui/heads-will-roll/Effect.test.tsx, instances/divided-world/ui/hot-box/Effect.test.tsx, instances/divided-world/ui/its-curtains/Effect.test.tsx, instances/divided-world/ui/laugh-track/Effect.test.tsx, instances/divided-world/ui/present-for-you/Effect.test.tsx, instances/divided-world/ui/steel-chair/Effect.test.tsx, instances/divided-world/ui/stick-around/hold.test.tsx, instances/divided-world/ui/this/Effect.test.tsx, instances/divided-world/ui/tune-it-out/Effect.test.tsx, instances/divided-world/ui/whodunnit/Effect.test.tsx
+TESTED  engine/ui/cards/marks.ts utcDate  <- engine/ui/cards/marks.test.ts
+TESTED  engine/ui/cards/tiles.ts MAX_TILE_PIXELS  <- e2e/effect-tiles.spec.ts, engine/ui/cards/tiles.layer.test.tsx, engine/ui/cards/tiles.test.tsx
+TESTED  engine/ui/cards/tiles.ts mostTiles  <- e2e/effect-tiles.spec.ts, engine/ui/cards/tiles.layer.test.tsx, engine/ui/cards/tiles.test.tsx, instances/divided-world/ui/hot-box/Effect.test.tsx
+TESTED  engine/ui/contrast.ts contrastFailures  <- engine/ui/a11y.selftest.test.tsx, engine/ui/contrast.test.tsx, web/contrast.test.tsx
+TESTED  engine/ui/contrast.ts darkBlocksDisagree  <- engine/ui/a11y.selftest.test.tsx, engine/ui/contrast.test.tsx, web/contrast.test.tsx
+TESTED  engine/ui/data/api.ts BROKE  <- supabase/functions/act/core.test.ts
+TESTED  engine/ui/data/api.ts NOT_RUN  <- supabase/functions/act/core.test.ts, web/src/data/supabase.test.tsx
+TESTED  engine/ui/frame/hud-tab.ts resetHudTabForTests  <- engine/ui/frame/hud-tab.test.tsx
+TESTED  engine/ui/frame/splash/markup.ts SPLASH_HTML  <- engine/ui/frame/splash/markup.test.ts
+TESTED  engine/ui/glass/board.ts boardLayout  <- engine/ui/glass/board.test.tsx
+TESTED  engine/ui/glass/border-contrast.ts BORDER_RULES  <- engine/ui/glass/parts.test.tsx, web/src/contrast.test.ts
+TESTED  engine/ui/glass/border-contrast.ts borderContrast  <- engine/ui/glass/MenuBar.test.tsx, engine/ui/glass/border-contrast.acceptance.test.tsx, engine/ui/glass/border-contrast.test.tsx, engine/ui/glass/parts.test.tsx, web/src/contrast.test.ts
+TESTED  engine/ui/glass/border-contrast.ts labelContrast  <- engine/ui/glass/border-contrast.acceptance.test.tsx, engine/ui/glass/border-contrast.test.tsx
+TESTED  engine/ui/glass/border-contrast.ts tokenDefaults  <- engine/ui/glass/MenuBar.test.tsx, engine/ui/glass/parts.test.tsx, web/src/contrast.test.ts
+TESTED  engine/ui/glass/motion-gl.ts bandSample  <- engine/ui/glass/motion-gl.rec.test.ts, engine/ui/glass/motion-gl.test.ts
+TESTED  engine/ui/glass/motion-gl.ts topEnvelope  <- e2e/haze-motion.spec.ts, engine/ui/glass/motion-gl.rec.test.ts, engine/ui/glass/motion-gl.test.ts
+TESTED  engine/ui/profile-edit/fixtures.ts webpBlob  <- engine/ui/admin/trophy-art.test.tsx, engine/ui/profile-edit/Cropper.test.tsx, engine/ui/profile-edit/crops.test.tsx
+TESTED  engine/ui/search/walked.ts forgetWalk  <- engine/ui/search/SearchScreen.test.tsx
+TESTED  engine/ui/shine/band.ts shineIsReadable  <- engine/ui/shine/band.test.ts, engine/ui/shine/flakes.test.ts, engine/ui/shine/foil.test.ts, instances/divided-world/cards/autocorrect/residue.test.ts
+TESTED  engine/ui/shine/flakes.ts burstProbe  <- engine/ui/shine/flakes.test.ts, instances/divided-world/ui/glitter-bomb/Effect.test.tsx
+TESTED  engine/ui/shine/flakes.ts glintsAreFew  <- engine/ui/shine/flakes.glint.test.ts, engine/ui/shine/flakes.test.ts
+TESTED  engine/ui/shine/flakes.ts sampleBurst  <- engine/ui/shine/flakes.test.ts
+TESTED  engine/ui/shine/flakes.ts sampleCling  <- engine/ui/shine/flakes.glint.test.ts, engine/ui/shine/flakes.test.ts
+TESTED  engine/ui/shine/flakes.ts sampleFlakes  <- engine/ui/shine/flakes.glint.test.ts, engine/ui/shine/flakes.test.ts
+TESTED  engine/ui/shine/foil.ts sampleFoil  <- engine/ui/shine/foil.test.ts
+TESTED  engine/ui/shine/inView.ts useInView  <- engine/ui/shine/inView.test.tsx
+TESTED  engine/ui/shine/tilt.ts resetTilt  <- engine/ui/account/Settings.test.tsx, engine/ui/account/pagePreferences.test.tsx, engine/ui/shine/tilt.test.tsx, engine/ui/tips/shine.test.tsx, web/src/App.test.tsx
+TESTED  engine/ui/spin/spun.ts primeSpun  <- engine/ui/spin/spun.test.tsx
+TESTED  engine/ui/tips/problems.ts instanceUiProblems  <- engine/ui/tips/problems.test.ts, instances/divided-world/ui/cards/buzzkill/ui.test.tsx, instances/divided-world/ui/cue-words.acceptance.test.tsx, instances/divided-world/ui/index.test.tsx, instances/divided-world/ui/themes.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx FACES  <- engine/ui/glass/parts.test.tsx, engine/ui/trading/PostOffer.test.tsx, engine/ui/trading/TakeOffer.test.tsx, engine/ui/trading/TradingPost.test.tsx, engine/ui/wardrobe/Wardrobe.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx PACKS  <- engine/ui/trading/PostOffer.test.tsx, engine/ui/trading/TakeOffer.test.tsx, engine/ui/trading/TradingPost.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx PRIVATE  <- engine/ui/trading/TradingPost.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx card1  <- engine/ui/trading/TakeOffer.test.tsx, engine/ui/trading/TradingPost.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx gear1  <- engine/ui/trading/TradingPost.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx wantAny  <- engine/ui/trading/TakeOffer.test.tsx, engine/ui/trading/TradingPost.test.tsx
+TESTED  engine/ui/trading/test-trading.tsx wantCard  <- engine/ui/trading/TakeOffer.test.tsx, engine/ui/trading/TradingPost.test.tsx
+TESTED  engine/ui/voice.ts systemStrings  <- engine/ui/voice.test.ts
+TESTED  instances/divided-world/cards/autocorrect/residue.ts FILM_PEAK  <- instances/divided-world/cards/autocorrect/residue.test.ts
+TESTED  instances/divided-world/cards/whoops/Effect.tsx heldBytes  <- instances/divided-world/cards/whoops/Effect.test.tsx
+TESTED  instances/divided-world/cards/whoops/field.ts fieldAtPoint  <- instances/divided-world/cards/whoops/field.test.ts, instances/divided-world/cards/whoops/scrub.test.ts
+TESTED  instances/divided-world/cards/whoops/field.ts penLine  <- instances/divided-world/cards/whoops/Effect.test.tsx, instances/divided-world/cards/whoops/field.test.ts
+TESTED  instances/divided-world/cards/whoops/field.ts washLine  <- instances/divided-world/cards/whoops/field.test.ts
+TESTED  instances/divided-world/cards/whoops/lather.ts cellLook  <- instances/divided-world/cards/whoops/lather.acceptance.test.ts, instances/divided-world/cards/whoops/lather.test.ts
+TESTED  instances/divided-world/cards/whoops/splat.ts fieldGrid  <- instances/divided-world/cards/whoops/field.test.ts, instances/divided-world/cards/whoops/paint.test.tsx, instances/divided-world/cards/whoops/splat.test.ts
+TESTED  instances/divided-world/system/personas/beef-coach.ts beefCoach  <- instances/divided-world/system/system.test.ts
+TESTED  instances/divided-world/ui/fan-site-toy/art.ts themeTokens  <- instances/divided-world/ui/fan-site-toy/art.test.ts
+TESTED  instances/divided-world/ui/front-door/marks.ts drawOver  <- instances/divided-world/ui/front-door/marks.test.ts, instances/divided-world/ui/index.test.tsx
+TESTED  instances/divided-world/ui/front-door/marks.ts onImage  <- instances/divided-world/ui/front-door/marks.test.ts, instances/divided-world/ui/index.test.tsx
+TESTED  instances/divided-world/ui/front-door/marks.ts scribble  <- engine/rules/cards.test.ts, instances/divided-world/cards/graffiti.test.ts, instances/divided-world/ui/front-door/marks.test.ts, supabase/functions/act/core.test.ts
+TESTED  instances/divided-world/ui/hot-box/fog.ts divergence  <- instances/divided-world/ui/hot-box/fog.test.ts
+TESTED  instances/divided-world/ui/hot-box/fog.ts fogAt  <- e2e/hot-box.spec.ts, e2e/origin-effects.spec.ts, instances/divided-world/ui/hot-box/fog.test.ts, instances/divided-world/ui/steel-chair/Puff.test.tsx
+TESTED  instances/divided-world/ui/index.ts REASON_KEYS  <- instances/divided-world/ui/index.test.tsx
+TESTED  instances/divided-world/ui/index.ts settingsRead  <- instances/divided-world/ui/index.test.tsx
+TESTED  instances/divided-world/ui/index.ts wordsRead  <- instances/divided-world/ui/index.test.tsx
+TESTED  instances/divided-world/ui/its-curtains/confetti.ts __stopConfetti  <- instances/divided-world/ui/its-curtains/Cover.test.tsx, instances/divided-world/ui/its-curtains/Curtain.test.tsx, instances/divided-world/ui/its-curtains/Effect.test.tsx, instances/divided-world/ui/its-curtains/confetti-canvas.test.tsx
+TESTED  instances/divided-world/ui/kick-me/paint.ts unpackUv  <- instances/divided-world/ui/kick-me/paint.test.ts
+TESTED  instances/divided-world/ui/kick-me/sheets.ts paintSheet  <- instances/divided-world/ui/kick-me/sheets.test.ts
+TESTED  instances/divided-world/ui/laugh-track/Effect.tsx __resetMurmur  <- instances/divided-world/ui/laugh-track/Effect.test.tsx
+TESTED  instances/divided-world/ui/laugh-track/watch.ts __inspect  <- instances/divided-world/ui/laugh-track/watch.test.ts
+TESTED  instances/divided-world/ui/present-for-you/timing.ts UNWRAP_MS  <- instances/divided-world/ui/present-for-you/Effect.test.tsx
+TESTED  instances/divided-world/ui/steel-chair/body.ts REST_RISE  <- e2e/steel-chair.spec.ts, instances/divided-world/ui/steel-chair/body.test.ts, instances/divided-world/ui/steel-chair/chair.test.ts
+TESTED  instances/divided-world/ui/steel-chair/body.ts cornersOf  <- instances/divided-world/ui/steel-chair/Effect.test.tsx, instances/divided-world/ui/steel-chair/body.test.ts, instances/divided-world/ui/steel-chair/chair.test.ts
+TESTED  instances/divided-world/ui/steel-chair/dent.ts dentsOverlap  <- instances/divided-world/ui/steel-chair/dent.test.ts
+TESTED  instances/divided-world/ui/this/ink.ts SWIPE  <- instances/divided-world/ui/this/ink.test.ts
+TESTED  supabase/functions/act/core.ts forgetHintSettings  <- supabase/functions/act/core.test.ts
+TESTED  web/src/App.tsx holdBoardFor  <- web/src/App.test.tsx
+unused  engine/system/beats.ts isRoleName
+unused  engine/system/memory.ts recentNotes
+unused  engine/system/recap.ts TOP_ACTS
+unused  engine/ui/trading/address.ts tradingAt
+unused  instances/divided-world/ui/hype/forecast.ts installForecast

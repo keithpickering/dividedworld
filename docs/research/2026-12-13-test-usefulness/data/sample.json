@@ -1,0 +1,1251 @@
+[
+ {
+  "sampled": "instances/divided-world/ui/kick-me/sheets.test.ts",
+  "mutate": [
+   "instances/divided-world/ui/kick-me/sheets.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "instances/divided-world/ui/kick-me/Effect.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/ui/kick-me/sheets.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/ui/credits.test.tsx",
+  "mutate": [
+   "instances/divided-world/ui/credits.ts",
+   "instances/divided-world/ui/jimmy-wails/plates.ts"
+  ],
+  "hubs": [
+   [
+    "instances/divided-world/ui/index.ts",
+    21
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/credits.test.tsx",
+   "instances/divided-world/ui/prose-icons/icons.test.tsx",
+   "instances/divided-world/cards/jimmy-wails/Banner.test.tsx",
+   "instances/divided-world/cards/jimmy-wails/Effect.test.tsx",
+   "instances/divided-world/ui/jimmy-wails/plates.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/cards/discipline.test.ts",
+  "mutate": [
+   "engine/ui/characters/format.ts",
+   "engine/ui/cards/discipline.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ]
+  ],
+  "vitest": [
+   "engine/ui/board/MoveNotice.test.tsx",
+   "engine/ui/cards/lens-rewind.test.tsx",
+   "engine/ui/cards/lens.test.tsx",
+   "engine/ui/composer/barred.test.tsx",
+   "engine/ui/frame/hud-ban.test.tsx",
+   "engine/ui/reactions/Reactions.test.tsx",
+   "instances/divided-world/ui/whodunnit/Effect.test.tsx"
+  ],
+  "node": [
+   "engine/ui/cards/discipline.test.ts",
+   "engine/ui/cards/lens-words.test.ts",
+   "engine/ui/cards/marks.test.ts",
+   "engine/ui/characters/footers.test.ts",
+   "engine/ui/characters/format.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/thread/gift-live.test.tsx",
+  "skipped": "every subject is a hub",
+  "hubs": [
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "engine/rules/types.ts",
+    106
+   ],
+   [
+    "engine/ui/frame/Frame.tsx",
+    30
+   ]
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/ui/whodunnit/Effect.test.tsx",
+  "mutate": [
+   "engine/ui/cards/marks.ts",
+   "engine/ui/characters/format.ts",
+   "engine/ui/thread/context.ts",
+   "instances/divided-world/ui/whodunnit/Effect.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/cards/lens-words.ts",
+    25
+   ],
+   [
+    "engine/ui/cards/claims.ts",
+    26
+   ],
+   [
+    "engine/ui/context.tsx",
+    58
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/whodunnit/Effect.test.tsx",
+   "engine/ui/cards/lens.test.tsx",
+   "engine/ui/cards/marks.test.tsx",
+   "instances/divided-world/ui/blind-study/Effect.test.tsx",
+   "instances/divided-world/ui/hot-box/Effect.test.tsx",
+   "engine/ui/board/MoveNotice.test.tsx",
+   "engine/ui/cards/lens-rewind.test.tsx",
+   "engine/ui/composer/barred.test.tsx",
+   "engine/ui/frame/hud-ban.test.tsx",
+   "engine/ui/reactions/Reactions.test.tsx",
+   "engine/ui/cards/tails.test.tsx",
+   "engine/ui/thread/cover.test.tsx",
+   "instances/divided-world/ui/present-for-you/Effect.test.tsx"
+  ],
+  "node": [
+   "engine/ui/cards/lens-words.test.ts",
+   "engine/ui/cards/marks.test.ts",
+   "engine/ui/cards/discipline.test.ts",
+   "engine/ui/characters/footers.test.ts",
+   "engine/ui/characters/format.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/cards/you-were-saying/Effect.test.tsx",
+  "mutate": [
+   "engine/ui/bbcode/layers.tsx",
+   "instances/divided-world/cards/you-were-saying/Effect.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/contrast.ts",
+    24
+   ],
+   [
+    "engine/ui/cards/claims.ts",
+    26
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/cards/you-were-saying/Effect.test.tsx",
+   "engine/ui/bbcode/layers.test.tsx",
+   "engine/ui/bbcode/render.test.tsx",
+   "instances/divided-world/cards/autocorrect/Effect.test.tsx",
+   "instances/divided-world/ui/console-slog/Effect.test.tsx",
+   "instances/divided-world/ui/console-slog/forms.test.tsx",
+   "instances/divided-world/ui/laugh-track/Effect.test.tsx",
+   "instances/divided-world/ui/this/Effect.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/frame/splash/remember.test.tsx",
+  "mutate": [
+   "engine/ui/frame/splash/remember.ts",
+   "engine/ui/frame/splash/stored.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/frame/splash/remember.test.tsx",
+   "engine/ui/appearance.acceptance.test.tsx",
+   "engine/ui/appearance.test.tsx",
+   "engine/ui/frame/Toolbar.test.tsx",
+   "engine/ui/frame/splash/boot.test.tsx",
+   "web/src/App.test.tsx"
+  ],
+  "node": [
+   "engine/ui/frame/splash/stored.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/cards/off-day.test.ts",
+  "mutate": [
+   "instances/divided-world/cards/off-day.ts"
+  ],
+  "hubs": [
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "instances/divided-world/cards/test-kit.ts",
+    35
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/cards/off-day/ConfigForm.test.tsx",
+   "instances/divided-world/ui/index.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/cards/off-day.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/frame/meter.test.tsx",
+  "mutate": [
+   "engine/ui/frame/address.ts",
+   "engine/ui/frame/Toolbar.tsx",
+   "engine/ui/frame/meter.ts",
+   "engine/ui/frame/splash/handoff.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/contrast.ts",
+    24
+   ],
+   [
+    "engine/ui/context.tsx",
+    58
+   ],
+   [
+    "engine/ui/router.tsx",
+    42
+   ]
+  ],
+  "vitest": [
+   "engine/ui/frame/meter.test.tsx",
+   "engine/ui/frame/Toolbar.test.tsx",
+   "engine/ui/frame/splash/handoff.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "supabase/functions/_shared/settings.test.ts",
+  "mutate": [
+   "supabase/functions/_shared/settings.ts"
+  ],
+  "hubs": [
+   [
+    "supabase/functions/_shared/instance.ts",
+    26
+   ],
+   [
+    "supabase/functions/_shared/rpc.ts",
+    28
+   ]
+  ],
+  "vitest": [],
+  "node": [
+   "supabase/functions/_shared/settings.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/ui/cards/cheap-shot/ui.test.tsx",
+  "mutate": [
+   "engine/ui/cards/land.ts",
+   "engine/ui/log/lines.ts",
+   "instances/divided-world/cards/cheap-shot.ts",
+   "instances/divided-world/ui/cards/cheap-shot/ui.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "engine/ui/cards/lens-words.ts",
+    25
+   ],
+   [
+    "engine/ui/cards/plays.ts",
+    31
+   ],
+   [
+    "instances/divided-world/index.ts",
+    62
+   ],
+   [
+    "instances/divided-world/ui/index.ts",
+    21
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/cards/cheap-shot/ui.test.tsx",
+   "engine/ui/cards/land.test.tsx",
+   "engine/ui/cards/room.test.tsx",
+   "engine/ui/cards/setform.test.tsx",
+   "engine/ui/data/fake.test.tsx",
+   "instances/divided-world/cards/graffiti/Compose.test.tsx",
+   "instances/divided-world/ui/cards/buzzkill/end-to-end.test.tsx",
+   "instances/divided-world/ui/cards/pop-steal/ui.test.tsx",
+   "instances/divided-world/ui/cards/rope-break/ui.test.tsx",
+   "instances/divided-world/ui/cards/whoopee-cushion/ui.test.tsx",
+   "instances/divided-world/ui/index.test.tsx",
+   "engine/ui/admin/Trades.test.tsx",
+   "engine/ui/log/Log.test.tsx",
+   "engine/ui/log/lines.test.tsx",
+   "instances/divided-world/ui/cards/kick-me/ui.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/cards/cheap-shot.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/glass/BanStamp.test.tsx",
+  "mutate": [
+   "engine/ui/glass/BanStamp.tsx",
+   "engine/ui/glass/stamp-seen.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/glass/BanStamp.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/glass/field.test.tsx",
+  "mutate": [
+   "engine/ui/glass/field.ts",
+   "engine/ui/glass/haze-classes.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/types.ts",
+    21
+   ]
+  ],
+  "vitest": [
+   "engine/ui/glass/field.test.tsx",
+   "engine/ui/glass/Smoke.test.tsx",
+   "engine/ui/glass/haze-motion-react.test.tsx"
+  ],
+  "node": [
+   "engine/ui/glass/haze-classes.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/glass/border-contrast.acceptance.test.tsx",
+  "mutate": [
+   "engine/ui/glass/border-contrast.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/glass/border-contrast.acceptance.test.tsx",
+   "engine/ui/glass/MenuBar.test.tsx",
+   "engine/ui/glass/border-contrast.test.tsx",
+   "engine/ui/glass/parts.test.tsx",
+   "web/src/contrast.test.ts"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/rules/surface.test.ts",
+  "mutate": [
+   "engine/rules/surface.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/data/fake.test.tsx",
+   "engine/ui/front-door/FrontDoor.test.tsx",
+   "instances/divided-world/cards/graffiti/spray.test.tsx"
+  ],
+  "node": [
+   "engine/rules/surface.test.ts",
+   "engine/rules/cards.test.ts",
+   "engine/ui/tips/problems.test.ts",
+   "instances/divided-world/cards/graffiti.test.ts",
+   "instances/divided-world/cards/graffiti/draft.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/polls/store.test.tsx",
+  "mutate": [
+   "engine/ui/polls/store.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/data/api.ts",
+    145
+   ]
+  ],
+  "vitest": [
+   "engine/ui/polls/store.test.tsx",
+   "engine/ui/spin/poll-origin.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "instances/divided-world/cards/4d-chess/ConfigForm.test.tsx",
+  "mutate": [
+   "engine/ui/cards/faces.ts",
+   "instances/divided-world/cards/index.ts",
+   "instances/divided-world/ui/cards.ts",
+   "instances/divided-world/cards/4d-chess.ts",
+   "instances/divided-world/cards/4d-chess/ConfigForm.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "engine/ui/context.tsx",
+    58
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "instances/divided-world/ui/index.ts",
+    21
+   ],
+   [
+    "instances/divided-world/index.ts",
+    62
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/cards/4d-chess/ConfigForm.test.tsx",
+   "engine/ui/cards/Hand.test.tsx",
+   "engine/ui/cards/arc.test.tsx",
+   "engine/ui/cards/faces.test.tsx",
+   "engine/ui/cards/postcard.test.tsx",
+   "engine/ui/cards/sealed-hand.test.tsx",
+   "engine/ui/events/RandomEvent.test.tsx",
+   "engine/ui/vending/PackOpening.animations.test.tsx",
+   "engine/ui/vending/PackOpening.phone.test.tsx",
+   "engine/ui/vending/PackOpening.test.tsx",
+   "instances/divided-world/cards/card-collector/ConfigForm.test.tsx",
+   "instances/divided-world/ui/index.test.tsx",
+   "instances/divided-world/ui/jimmy-wails/plates.test.tsx",
+   "instances/divided-world/cards/buzzkill/ConfigForm.test.tsx",
+   "instances/divided-world/ui/cards/buzzkill/ui.test.tsx",
+   "instances/divided-world/ui/front-door.test.tsx",
+   "instances/divided-world/ui/hot-box/nesting.test.tsx",
+   "instances/divided-world/ui/present-for-you/ConfigForm.test.tsx",
+   "instances/divided-world/ui/present-for-you/Effect.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/cards/buzzkill.test.ts",
+   "instances/divided-world/cards/cards.test.ts",
+   "instances/divided-world/cards/console-slog.test.ts",
+   "instances/divided-world/cards/hot-box.test.ts",
+   "instances/divided-world/cards/kick-me.test.ts",
+   "instances/divided-world/cards/pay-it-forward.test.ts",
+   "instances/divided-world/cards/pop-steal.test.ts",
+   "instances/divided-world/cards/required-reading.test.ts",
+   "instances/divided-world/cards/rope-break.test.ts",
+   "instances/divided-world/cards/so-very-happy.test.ts",
+   "instances/divided-world/cards/steel-chair.test.ts",
+   "instances/divided-world/cards/time-machine.test.ts",
+   "instances/divided-world/cards/tune-it-out.test.ts",
+   "instances/divided-world/cards/whoopee-cushion.test.ts",
+   "instances/divided-world/machine.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/cards/autocorrect/tape.test.ts",
+  "mutate": [
+   "instances/divided-world/cards/autocorrect/tape.ts",
+   "instances/divided-world/cards/autocorrect.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "instances/divided-world/cards/autocorrect/Effect.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/cards/autocorrect/tape.test.ts",
+   "instances/divided-world/cards/autocorrect.test.ts",
+   "instances/divided-world/cards/autocorrect/hands.test.ts",
+   "instances/divided-world/cards/cards.test.ts",
+   "supabase/functions/chatter/core.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/ui/sounds.caption-levels.acceptance.test.ts",
+  "mutate": [
+   "instances/divided-world/ui/sounds.ts",
+   "instances/divided-world/ui/cards/laugh-track/ui.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "instances/divided-world/cards/sponge/useSponge.test.tsx",
+   "instances/divided-world/ui/cards/tune-it-out/ui.test.tsx",
+   "instances/divided-world/ui/hot-box/nesting.test.tsx",
+   "instances/divided-world/ui/index.test.tsx",
+   "instances/divided-world/ui/laugh-track/Effect.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/ui/sounds.caption-levels.acceptance.test.ts",
+   "instances/divided-world/ui/sounds.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/cards/whoops/bubbles.test.ts",
+  "mutate": [
+   "instances/divided-world/cards/whoops/bubbles.ts"
+  ],
+  "hubs": [],
+  "vitest": [],
+  "node": [
+   "instances/divided-world/cards/whoops/bubbles.test.ts",
+   "instances/divided-world/cards/whoops/bubbles.acceptance.test.ts",
+   "instances/divided-world/cards/whoops/lather.acceptance.test.ts",
+   "instances/divided-world/cards/whoops/lather.test.ts"
+  ]
+ },
+ {
+  "sampled": "supabase/functions/account/core.test.ts",
+  "mutate": [
+   "supabase/functions/account/core.ts",
+   "supabase/functions/act/core.ts"
+  ],
+  "hubs": [
+   [
+    "supabase/functions/_shared/rpc.ts",
+    28
+   ]
+  ],
+  "vitest": [],
+  "node": [
+   "supabase/functions/account/core.test.ts",
+   "supabase/functions/act/core.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/glass/haze-classes.test.ts",
+  "mutate": [
+   "engine/ui/glass/haze-classes.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/glass/field.test.tsx"
+  ],
+  "node": [
+   "engine/ui/glass/haze-classes.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/tips/problems.test.ts",
+  "mutate": [
+   "engine/ui/tips/problems.ts",
+   "engine/ui/tips/keys.ts",
+   "engine/rules/emoji.ts",
+   "engine/rules/surface.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/types.ts",
+    21
+   ],
+   [
+    "engine/rules/cards.ts",
+    97
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/cards/buzzkill/ui.test.tsx",
+   "instances/divided-world/ui/cue-words.acceptance.test.tsx",
+   "instances/divided-world/ui/index.test.tsx",
+   "instances/divided-world/ui/themes.test.tsx",
+   "engine/ui/data/fake.test.tsx",
+   "engine/ui/tips/Tips.test.tsx",
+   "engine/ui/tips/staff.test.tsx",
+   "engine/ui/bbcode/layers.test.tsx",
+   "engine/ui/bbcode/render.test.tsx",
+   "engine/ui/board/MoveNotice.test.tsx",
+   "engine/ui/cards/plays.test.tsx",
+   "engine/ui/emoji/SecretEmoji.test.tsx",
+   "engine/ui/reactions/Reactions.test.tsx",
+   "engine/ui/thread/SelectionQuote.test.tsx",
+   "engine/ui/front-door/FrontDoor.test.tsx",
+   "instances/divided-world/cards/graffiti/spray.test.tsx"
+  ],
+  "node": [
+   "engine/ui/tips/problems.test.ts",
+   "engine/ui/tips/keys.test.ts",
+   "engine/rules/emoji.test.ts",
+   "instances/divided-world/cards/cards.test.ts",
+   "instances/divided-world/emoji-quadrants.test.ts",
+   "engine/rules/cards.test.ts",
+   "engine/rules/surface.test.ts",
+   "instances/divided-world/cards/graffiti.test.ts",
+   "instances/divided-world/cards/graffiti/draft.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/ui/tune-it-out/Effect.test.tsx",
+  "mutate": [
+   "instances/divided-world/ui/tune-it-out/Effect.tsx",
+   "instances/divided-world/ui/tune-it-out/status.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/cards/lens-words.ts",
+    25
+   ],
+   [
+    "engine/ui/cards/claims.ts",
+    26
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/tune-it-out/Effect.test.tsx",
+   "instances/divided-world/ui/tune-it-out/Cover.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "instances/divided-world/ui/hot-box/nesting.test.tsx",
+  "mutate": [
+   "engine/ui/cards/play.tsx",
+   "engine/ui/thread/fold.tsx",
+   "engine/ui/thread/row.tsx",
+   "engine/ui/cards/Effects.tsx",
+   "instances/divided-world/ui/cards.ts",
+   "instances/divided-world/ui/sounds.ts",
+   "instances/divided-world/ui/hot-box/Effect.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/ui/context.tsx",
+    58
+   ],
+   [
+    "engine/ui/cards/plays.ts",
+    31
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "instances/divided-world/index.ts",
+    62
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/hot-box/nesting.test.tsx",
+   "engine/ui/cards/Effects.test.tsx",
+   "engine/ui/cards/board-card.test.tsx",
+   "engine/ui/cards/lockout-play.test.tsx",
+   "engine/ui/cards/play-set-board.test.tsx",
+   "engine/ui/cards/play.test.tsx",
+   "engine/ui/cards/rewind.test.tsx",
+   "engine/ui/frame/hand-modal.test.tsx",
+   "engine/ui/cards/moment.test.tsx",
+   "engine/ui/thread/row.test.tsx",
+   "instances/divided-world/ui/tune-it-out/Cover.test.tsx",
+   "engine/ui/cards/copy.test.tsx",
+   "engine/ui/cards/drive.test.tsx",
+   "engine/ui/cards/ink.test.tsx",
+   "engine/ui/cards/kept.test.tsx",
+   "engine/ui/cards/lazy.test.tsx",
+   "engine/ui/cards/reach.test.tsx",
+   "engine/ui/cards/tails.test.tsx",
+   "engine/ui/cards/view.test.tsx",
+   "engine/ui/data/fake.test.tsx",
+   "instances/divided-world/ui/console-slog/Effect.test.tsx",
+   "instances/divided-world/ui/moment.test.tsx",
+   "instances/divided-world/cards/4d-chess/ConfigForm.test.tsx",
+   "instances/divided-world/cards/buzzkill/ConfigForm.test.tsx",
+   "instances/divided-world/cards/card-collector/ConfigForm.test.tsx",
+   "instances/divided-world/ui/cards/buzzkill/ui.test.tsx",
+   "instances/divided-world/ui/front-door.test.tsx",
+   "instances/divided-world/ui/index.test.tsx",
+   "instances/divided-world/ui/present-for-you/ConfigForm.test.tsx",
+   "instances/divided-world/ui/present-for-you/Effect.test.tsx",
+   "instances/divided-world/cards/sponge/useSponge.test.tsx",
+   "instances/divided-world/ui/cards/tune-it-out/ui.test.tsx",
+   "instances/divided-world/ui/laugh-track/Effect.test.tsx",
+   "instances/divided-world/ui/hot-box/Effect.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/ui/sounds.caption-levels.acceptance.test.ts",
+   "instances/divided-world/ui/sounds.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/profile-edit/frames.test.tsx",
+  "mutate": [
+   "engine/ui/profile-edit/frames.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/profile-edit/frames.test.tsx",
+   "engine/ui/profile-edit/crops.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/admin/Machine.test.tsx",
+  "mutate": [
+   "engine/ui/admin/Machine.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/rules/types.ts",
+    106
+   ]
+  ],
+  "vitest": [
+   "engine/ui/admin/Machine.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/cards/template.test.tsx",
+  "mutate": [
+   "engine/ui/cards/template.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/cards/template.test.tsx",
+   "engine/ui/cards/Hand.test.tsx",
+   "engine/ui/cards/postcard.test.tsx",
+   "instances/divided-world/ui/index.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/cards/board-card.test.tsx",
+  "mutate": [
+   "engine/ui/cards/play.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/ui/frame/Frame.tsx",
+    30
+   ],
+   [
+    "engine/ui/player.tsx",
+    44
+   ],
+   [
+    "engine/ui/cards/plays.ts",
+    31
+   ]
+  ],
+  "vitest": [
+   "engine/ui/cards/board-card.test.tsx",
+   "engine/ui/cards/Effects.test.tsx",
+   "engine/ui/cards/lockout-play.test.tsx",
+   "engine/ui/cards/play-set-board.test.tsx",
+   "engine/ui/cards/play.test.tsx",
+   "engine/ui/cards/rewind.test.tsx",
+   "engine/ui/frame/hand-modal.test.tsx",
+   "instances/divided-world/ui/hot-box/nesting.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/vending/PackOpening.phone.test.tsx",
+  "mutate": [
+   "engine/ui/cards/faces.ts",
+   "engine/ui/glass/layer.tsx",
+   "engine/ui/vending/PackOpening.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ]
+  ],
+  "vitest": [
+   "engine/ui/vending/PackOpening.phone.test.tsx",
+   "engine/ui/cards/Hand.test.tsx",
+   "engine/ui/cards/arc.test.tsx",
+   "engine/ui/cards/faces.test.tsx",
+   "engine/ui/cards/postcard.test.tsx",
+   "engine/ui/cards/sealed-hand.test.tsx",
+   "engine/ui/events/RandomEvent.test.tsx",
+   "engine/ui/vending/PackOpening.animations.test.tsx",
+   "engine/ui/vending/PackOpening.test.tsx",
+   "instances/divided-world/cards/4d-chess/ConfigForm.test.tsx",
+   "instances/divided-world/cards/card-collector/ConfigForm.test.tsx",
+   "instances/divided-world/ui/index.test.tsx",
+   "engine/ui/glass/layer.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/thread/Thread.test.tsx",
+  "mutate": [
+   "engine/ui/thread/pages.ts",
+   "engine/ui/thread/tallies.ts",
+   "engine/ui/thread/Thread.tsx",
+   "engine/ui/thread/locate.tsx",
+   "engine/ui/glass/back.ts",
+   "engine/ui/spin/spun.ts",
+   "engine/ui/screen-docs.ts",
+   "engine/ui/shine/band.ts",
+   "engine/ui/shine/flakes.ts",
+   "engine/ui/shine/landing.ts",
+   "engine/ui/bbcode/render.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ],
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "engine/rules/types.ts",
+    106
+   ],
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "engine/ui/router.tsx",
+    42
+   ],
+   [
+    "engine/ui/frame/Frame.tsx",
+    30
+   ],
+   [
+    "engine/ui/contrast.ts",
+    24
+   ],
+   [
+    "engine/ui/player.tsx",
+    44
+   ],
+   [
+    "engine/ui/cards/plays.ts",
+    31
+   ],
+   [
+    "engine/bbcode/parse.ts",
+    27
+   ]
+  ],
+  "vitest": [
+   "engine/ui/thread/Thread.test.tsx",
+   "engine/ui/profile/Profile.test.tsx",
+   "engine/ui/profile/Record.test.tsx",
+   "engine/ui/profile/Staff.test.tsx",
+   "engine/ui/spin/Spin.test.tsx",
+   "engine/ui/thread/pages.test.tsx",
+   "engine/ui/board/hydrate.test.tsx",
+   "engine/ui/cards/Effects.test.tsx",
+   "engine/ui/cards/kept.test.tsx",
+   "engine/ui/cards/lens.test.tsx",
+   "engine/ui/cards/marks.test.tsx",
+   "engine/ui/reactions/Reactions.test.tsx",
+   "engine/ui/reactions/send.test.tsx",
+   "engine/ui/spin/poll-origin.test.tsx",
+   "engine/ui/thread/loose.test.tsx",
+   "engine/ui/cards/backs.test.tsx",
+   "engine/ui/cards/play.test.tsx",
+   "engine/ui/cards/reach.test.tsx",
+   "engine/ui/reveal/Reveal.test.tsx",
+   "engine/ui/thread/Follow.test.tsx",
+   "engine/ui/thread/Staff.test.tsx",
+   "engine/ui/thread/reach-live.test.tsx",
+   "engine/ui/tips/Tips.test.tsx",
+   "engine/ui/tips/inplay.test.tsx",
+   "engine/ui/updates/Updates.test.tsx",
+   "instances/divided-world/ui/stick-around/hold.test.tsx",
+   "engine/ui/frame/Frame.test.tsx",
+   "engine/ui/frame/hand-modal.test.tsx",
+   "engine/ui/frame/hud-ban.test.tsx",
+   "engine/ui/frame/hud-recast.test.tsx",
+   "engine/ui/frame/hud-sealed.test.tsx",
+   "engine/ui/frame/hud-seam.test.tsx",
+   "engine/ui/glass/MenuBar.test.tsx",
+   "engine/ui/glass/back.test.tsx",
+   "engine/ui/spin/spun.test.tsx",
+   "engine/ui/account/Settings.test.tsx",
+   "engine/ui/board/Board.test.tsx",
+   "engine/ui/glass-docs.test.tsx",
+   "engine/ui/index/Index.test.tsx",
+   "engine/ui/log/Log.test.tsx",
+   "engine/ui/rankings/Rankings.test.tsx",
+   "engine/ui/season/Season.test.tsx",
+   "engine/ui/shine/flakes.test.tsx",
+   "engine/ui/shine/foilClient.test.tsx",
+   "engine/ui/shine/landing.test.tsx",
+   "instances/divided-world/cards/autocorrect/Effect.test.tsx",
+   "instances/divided-world/ui/feelin-fab/Effect.test.tsx",
+   "instances/divided-world/ui/glitter-bomb/Effect.test.tsx",
+   "instances/divided-world/ui/moment.test.tsx",
+   "engine/ui/bbcode/Video.test.tsx",
+   "engine/ui/bbcode/layers.test.tsx",
+   "engine/ui/bbcode/render.test.tsx",
+   "engine/ui/cards/copy.test.tsx",
+   "engine/ui/cards/tails.test.tsx",
+   "engine/ui/conduct/Hidden.test.tsx",
+   "engine/ui/emoji/SecretEmoji.test.tsx",
+   "engine/ui/thread/SelectionQuote.test.tsx",
+   "instances/divided-world/cards/graffiti/Compose.test.tsx",
+   "instances/divided-world/cards/graffiti/Effect.test.tsx",
+   "instances/divided-world/ui/laugh-track/Effect.test.tsx",
+   "instances/divided-world/ui/this/Effect.test.tsx"
+  ],
+  "node": [
+   "engine/system/roster.test.ts",
+   "engine/ui/shine/band.test.ts",
+   "engine/ui/shine/flakes.glint.test.ts",
+   "engine/ui/shine/flakes.test.ts",
+   "engine/ui/shine/foil.test.ts",
+   "engine/ui/shine/foilServe.test.ts",
+   "engine/ui/shine/relief.test.ts",
+   "instances/divided-world/cards/autocorrect/residue.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/cards/rewind.test.tsx",
+  "mutate": [
+   "engine/ui/cards/Effects.tsx",
+   "engine/ui/cards/play.tsx"
+  ],
+  "hubs": [
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "engine/rules/types.ts",
+    106
+   ],
+   [
+    "engine/ui/context.tsx",
+    58
+   ],
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "engine/ui/player.tsx",
+    44
+   ],
+   [
+    "engine/ui/cards/plays.ts",
+    31
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ]
+  ],
+  "vitest": [
+   "engine/ui/cards/rewind.test.tsx",
+   "engine/ui/cards/Effects.test.tsx",
+   "engine/ui/cards/copy.test.tsx",
+   "engine/ui/cards/drive.test.tsx",
+   "engine/ui/cards/ink.test.tsx",
+   "engine/ui/cards/kept.test.tsx",
+   "engine/ui/cards/lazy.test.tsx",
+   "engine/ui/cards/moment.test.tsx",
+   "engine/ui/cards/reach.test.tsx",
+   "engine/ui/cards/tails.test.tsx",
+   "engine/ui/cards/view.test.tsx",
+   "engine/ui/data/fake.test.tsx",
+   "instances/divided-world/ui/console-slog/Effect.test.tsx",
+   "instances/divided-world/ui/hot-box/nesting.test.tsx",
+   "instances/divided-world/ui/moment.test.tsx",
+   "instances/divided-world/ui/tune-it-out/Cover.test.tsx",
+   "engine/ui/cards/board-card.test.tsx",
+   "engine/ui/cards/lockout-play.test.tsx",
+   "engine/ui/cards/play-set-board.test.tsx",
+   "engine/ui/cards/play.test.tsx",
+   "engine/ui/frame/hand-modal.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/glass/smoke-hold.test.tsx",
+  "mutate": [
+   "engine/ui/modal.tsx",
+   "engine/ui/glass/Overlay.tsx",
+   "engine/ui/glass/smoke-hold.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/glass/smoke-hold.test.tsx",
+   "engine/ui/frame/window-active.test.tsx",
+   "engine/ui/glass/Overlay.test.tsx",
+   "engine/ui/glass/layer.test.tsx",
+   "engine/ui/modal.test.tsx",
+   "engine/ui/tips/Tips.test.tsx",
+   "engine/ui/tips/store.test.tsx",
+   "engine/ui/glass/calm.test.tsx",
+   "engine/ui/glass/frame.test.tsx",
+   "engine/ui/characters/RevealOverlay.test.tsx",
+   "engine/ui/frame/hand-modal.test.tsx",
+   "engine/ui/glass/Smoke.test.tsx",
+   "engine/ui/vending/PackOpening.test.tsx"
+  ],
+  "node": [
+   "engine/ui/glass/haze-motion.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/ui/themes.test.tsx",
+  "mutate": [
+   "engine/ui/account/Settings.tsx",
+   "engine/ui/tips/problems.ts"
+  ],
+  "hubs": [
+   [
+    "engine/ui/context.tsx",
+    58
+   ],
+   [
+    "engine/ui/contrast.ts",
+    24
+   ],
+   [
+    "instances/divided-world/index.ts",
+    62
+   ],
+   [
+    "instances/divided-world/ui/index.ts",
+    21
+   ]
+  ],
+  "vitest": [
+   "instances/divided-world/ui/themes.test.tsx",
+   "engine/ui/account/Settings.test.tsx",
+   "engine/ui/account/ThemePicker.test.tsx",
+   "instances/divided-world/ui/cards/buzzkill/ui.test.tsx",
+   "instances/divided-world/ui/cue-words.acceptance.test.tsx",
+   "instances/divided-world/ui/index.test.tsx"
+  ],
+  "node": [
+   "engine/ui/tips/problems.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/audio/Captions.test.tsx",
+  "mutate": [
+   "engine/ui/audio/Captions.tsx",
+   "engine/ui/audio/captions.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/audio/Captions.test.tsx",
+   "engine/ui/account/Settings.caption-levels.acceptance.test.tsx",
+   "engine/ui/account/Settings.test.tsx",
+   "engine/ui/audio/sound.caption-levels.acceptance.test.tsx",
+   "engine/ui/audio/sound.test.tsx",
+   "engine/ui/welcome/Welcome.test.tsx",
+   "instances/divided-world/cards/sponge/useSponge.test.tsx",
+   "instances/divided-world/ui/laugh-track/Effect.test.tsx"
+  ],
+  "node": [
+   "engine/ui/audio/captions.levels.acceptance.test.ts",
+   "engine/ui/audio/captions.test.ts"
+  ]
+ },
+ {
+  "sampled": "instances/divided-world/cards/graffiti/words.test.ts",
+  "mutate": [
+   "instances/divided-world/cards/graffiti.ts",
+   "instances/divided-world/cards/graffiti/stencils.ts",
+   "instances/divided-world/cards/graffiti/words.ts"
+  ],
+  "hubs": [],
+  "vitest": [
+   "instances/divided-world/cards/graffiti/Compose.test.tsx",
+   "instances/divided-world/cards/graffiti/Effect.test.tsx",
+   "instances/divided-world/cards/graffiti/Toolbar.test.tsx",
+   "instances/divided-world/cards/graffiti/spray.test.tsx",
+   "instances/divided-world/ui/index.test.tsx"
+  ],
+  "node": [
+   "instances/divided-world/cards/graffiti/words.test.ts",
+   "instances/divided-world/cards/cards.test.ts",
+   "instances/divided-world/cards/graffiti.test.ts",
+   "instances/divided-world/cards/graffiti/draft.test.ts",
+   "instances/divided-world/ui/front-door/marks.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/board/move-words.test.ts",
+  "mutate": [
+   "engine/ui/board/move-words.ts",
+   "engine/system/moves.ts"
+  ],
+  "hubs": [],
+  "vitest": [],
+  "node": [
+   "engine/ui/board/move-words.test.ts",
+   "engine/system/meeting.test.ts",
+   "engine/system/moves.test.ts",
+   "supabase/functions/_shared/seed.test.ts"
+  ]
+ },
+ {
+  "sampled": "engine/ui/cards/cue-marks.test.tsx",
+  "mutate": [
+   "engine/ui/tips/Tips.tsx",
+   "engine/ui/cards/cues.ts",
+   "engine/ui/cards/cue-view-fake.ts"
+  ],
+  "hubs": [
+   [
+    "engine/rules/cards.ts",
+    97
+   ],
+   [
+    "engine/ui/data/api.ts",
+    145
+   ],
+   [
+    "engine/ui/cards/types.ts",
+    101
+   ]
+  ],
+  "vitest": [
+   "engine/ui/cards/cue-marks.test.tsx",
+   "engine/ui/account/pagePreferences.test.tsx",
+   "engine/ui/cards/cue-page-lives.test.tsx",
+   "engine/ui/tips/Tips.test.tsx",
+   "engine/ui/tips/inplay.test.tsx",
+   "engine/ui/tips/shine.test.tsx",
+   "engine/ui/tips/staff.test.tsx",
+   "instances/divided-world/ui/stick-around/hold.test.tsx",
+   "engine/ui/cards/cues.acceptance.test.tsx",
+   "engine/ui/cards/cues.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/glass/layer.test.tsx",
+  "mutate": [
+   "engine/ui/modal.tsx",
+   "engine/ui/glass/Float.tsx",
+   "engine/ui/glass/layer.tsx",
+   "engine/ui/glass/Overlay.tsx"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/glass/layer.test.tsx",
+   "engine/ui/frame/window-active.test.tsx",
+   "engine/ui/glass/Overlay.test.tsx",
+   "engine/ui/glass/smoke-hold.test.tsx",
+   "engine/ui/modal.test.tsx",
+   "engine/ui/tips/Tips.test.tsx",
+   "engine/ui/tips/store.test.tsx",
+   "engine/ui/glass/Float.test.tsx",
+   "engine/ui/glass/frame.test.tsx",
+   "engine/ui/vending/PackOpening.animations.test.tsx",
+   "engine/ui/vending/PackOpening.phone.test.tsx",
+   "engine/ui/vending/PackOpening.test.tsx",
+   "engine/ui/glass/calm.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "engine/ui/board/Icons.test.tsx",
+  "mutate": [
+   "engine/ui/board/Icons.tsx"
+  ],
+  "hubs": [],
+  "vitest": [
+   "engine/ui/board/Icons.test.tsx"
+  ],
+  "node": []
+ },
+ {
+  "sampled": "supabase/functions/staff/appeal.test.ts",
+  "mutate": [
+   "supabase/functions/staff/appeal.ts",
+   "instances/divided-world/system/fixtures/index.ts",
+   "supabase/functions/_shared/models/index.ts",
+   "engine/system/chatter.ts",
+   "engine/system/model.ts"
+  ],
+  "hubs": [
+   [
+    "supabase/functions/_shared/rpc.ts",
+    28
+   ],
+   [
+    "supabase/functions/_shared/instance.ts",
+    26
+   ],
+   [
+    "engine/rules/types.ts",
+    106
+   ]
+  ],
+  "vitest": [],
+  "node": [
+   "supabase/functions/staff/appeal.test.ts",
+   "instances/divided-world/system/fixtures/fixtures.test.ts",
+   "instances/divided-world/system/system.test.ts",
+   "supabase/functions/chatter/core.test.ts",
+   "supabase/functions/meet/core.test.ts",
+   "supabase/functions/meet/recaps.test.ts",
+   "supabase/functions/meet/telephone.test.ts",
+   "supabase/functions/staff/apology.test.ts",
+   "supabase/functions/staff/banlist.test.ts",
+   "supabase/functions/staff/concession.test.ts",
+   "supabase/functions/staff/core.test.ts",
+   "supabase/functions/staff/owed.test.ts",
+   "supabase/functions/staff/patrol.test.ts",
+   "supabase/functions/staff/quiz.test.ts",
+   "supabase/functions/staff/report.test.ts",
+   "supabase/functions/_shared/models/index.test.ts",
+   "supabase/functions/settle/core.test.ts",
+   "supabase/functions/write/core.test.ts",
+   "engine/rehearsal/stub.test.ts",
+   "engine/system/chatter.test.ts",
+   "engine/system/memory.test.ts",
+   "supabase/functions/_shared/instance.test.ts",
+   "engine/rehearsal/cassette.test.ts",
+   "engine/system/scrub.test.ts"
+  ]
+ }
+]

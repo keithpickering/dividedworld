@@ -1,0 +1,66 @@
+e2e/board-stories.test.ts:102	boards-25-effect-budget--budget	
+WAS engine/system/chatter.test.ts:573	Your stance, from	858250459 2026-12-04 Boss word task 3 (in progress): the cause, the word and its answer
+WAS engine/system/chatter.test.ts:648	You are starting a thread	1c20acc8e 2026-11-23 Task 5: the week's pool thread start is a spin
+engine/system/digest.test.ts:296	Request 2 	
+engine/system/judgment.test.ts:1073	"Odyssey. Odyssey."	
+engine/system/meeting.test.ts:377	wheelhouse: speedruns	
+WAS engine/system/meeting.test.ts:908	minus.	66028d616 2026-11-28 Owner's copy pass: AdFlock, static, and two taglines
+engine/system/meeting.test.ts:2028	If you play split today	
+WAS engine/system/meeting.test.ts:2173	its stance, who it is needling	858250459 2026-12-04 Boss word task 3 (in progress): the cause, the word and its answer
+WAS engine/system/recap.test.ts:452	one Act you were shown	85bdb7dbc 2026-12-04 Staff recap task 6: spec review fixes (the season's start pivotal, ab
+engine/system/roster.test.ts:59	"type":"b"	
+engine/ui/audio/captions.test.ts:493	Tape lifts, 2 times	
+engine/ui/audio/captions.test.ts:495	Tape lifts, 2 times	
+engine/ui/cards/Cue.test.tsx:64	vector-effect	
+WAS engine/ui/cards/forms.test.tsx:308	Reading the punishment	5a6a9f2fc 2026-11-07 Glass load, Task 14: overlays open whole
+engine/ui/cards/kept.test.tsx:284	plays:live+	
+engine/ui/cards/kept.test.tsx:285	plays:mask	
+engine/ui/cards/kept.test.tsx:301	plays:live+	
+engine/ui/cards/kept.test.tsx:302	plays:mask	
+engine/ui/cards/lens.test.tsx:3725	k2 by	
+engine/ui/cards/tails.test.tsx:334	now tail	
+engine/ui/cards/wrap-form.test.tsx:255	wrap given	
+WAS engine/ui/characters/TurnDialog.test.tsx:74	It will be posted in this thread.	a3f8b8f73 2026-11-25 Task 3: quality fixes
+engine/ui/composer/Safety.test.tsx:120	New post by Pipewrench	
+WAS engine/ui/composer/ban.test.tsx:54	Reading the ban.	5a6a9f2fc 2026-11-07 Glass load, Task 14: overlays open whole
+engine/ui/front-door/FrontDoor.test.tsx:302	listitem	
+WAS engine/ui/glass/parts.test.tsx:92	.kb-page-head[data-kb-size	281478114 2026-12-04 The glass's scales (step 1 of the glass language) (#1419)
+WAS engine/ui/glass/parts.test.tsx:454	LABEL_RULES =	f355c8003 2026-12-12 The glass's controls, flat: solid primaries, a hairline, line-and-tin
+WAS engine/ui/log/Log.test.tsx:254	Nothing has settled for you yet. Your first settlement is the first line here.	e80fc0320 2026-11-06 Task 10: the Lens and My log
+engine/ui/orbs/Orbs.test.tsx:48	+0.85 past the cap	
+engine/ui/orbs/Orbs.test.tsx:165	+0.30 est.	
+engine/ui/postbit/Postbit.test.tsx:66	Oct 1,	
+engine/ui/presence/PresenceBox.test.tsx:105	Pipewrench Test Cores	
+engine/ui/presence/PresenceBox.test.tsx:106	Spritey Test Cores	
+WAS engine/ui/profile/Profile.test.tsx:194	Has Turned since	435494fa2 2026-11-25 Task 2: a finished season's final class clears when a Turn follows it
+WAS engine/ui/profile/Profile.test.tsx:207	Has Turned since	435494fa2 2026-11-25 Task 2: a finished season's final class clears when a Turn follows it
+WAS engine/ui/rankings/Rankings.test.tsx:128	Has Turned since	435494fa2 2026-11-25 Task 2: a finished season's final class clears when a Turn follows it
+WAS engine/ui/rankings/Rankings.test.tsx:698	the mark is not written then	c561c27cc 2026-12-12 The flat controls' follow-ups: a cancelled ink clears, a primary's di
+WAS engine/ui/reveal/Reveal.test.tsx:74	Oct 1 	20c768fa9 2026-11-03 An announced Turn carries no since (#23)
+engine/ui/router.test.tsx:360	index@/t/a	
+engine/ui/spin/Spin.test.tsx:1631	glint view	
+engine/ui/spin/Spin.test.tsx:1645	glint view	
+WAS engine/ui/spin/Spin.test.tsx:300	the rest are in	3e4e191e1 2026-12-12 Caption levels, Task 4: Divided World's sounds say their kind
+engine/ui/spin/Spin.test.tsx:317	More than 20 cards	
+engine/ui/spin/Spin.test.tsx:640	More than 20 cards	
+WAS engine/ui/thread/Thread.test.tsx:545	Loading the origin	30c9a2f5b 2026-11-14 The ORIGIN box draws from the page: no reads of its own, never "Loadi
+WAS engine/ui/wardrobe/Wardrobe.test.tsx:730	--kb-glass-lit-ink	f355c8003 2026-12-12 The glass's controls, flat: solid primaries, a hairline, line-and-tin
+WAS instances/divided-world/cards/sponge/useSponge.test.tsx:90	sponge.swipe	7c9d0f18a 2026-11-30 The sponge's slots: one drag loop with tone, glide and a plate ring; 
+WAS instances/divided-world/cards/sponge/useSponge.test.tsx:98	sponge.swipe	7c9d0f18a 2026-11-30 The sponge's slots: one drag loop with tone, glide and a plate ring; 
+WAS instances/divided-world/ui/hot-box/Effect.test.tsx:1991	dw-hotbox-wave	e653fc5e6 2026-11-16 Hot Box fog: the effect paints the fog through the tiled layer; the i
+WAS instances/divided-world/ui/index.test.tsx:228	The other Cores are **Mod Bots**.	46d9eed80 2026-11-29 Guide: the Mod Bots are under the Boss, and how to tell them apart
+WAS instances/divided-world/ui/index.test.tsx:885	An edit that brings the phrase back	5a28d6117 2026-11-28 Copy pass, task 2: card descriptions prepare the player
+WAS instances/divided-world/ui/index.test.tsx:1261	It never stops a card set face down.	532513541 2026-11-14 Each card's screen entry in its own module, with the shared words bes
+WAS instances/divided-world/ui/index.test.tsx:1325	as likely	eee5acb4a 2026-11-24 0028: re-record every budget under the used-bytes count of the cache 
+WAS instances/divided-world/ui/index.test.tsx:2150	and the tile shows the wait	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/index.test.tsx:2153	a summary opens by itself	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/index.test.tsx:2159	every place it can land lights up	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/index.test.tsx:2168	the form tells you how short	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/index.test.tsx:2171	Punctuation at the very ends of your phrase	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/index.test.tsx:2174	through code, a link or an image	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/index.test.tsx:2177	if you used Only these	c882a2fc2 2026-11-28 Copy pass, task 3: cut the Strategy Guide's research
+WAS instances/divided-world/ui/moment.test.tsx:218	all along	b740aa380 2026-11-12 Whodunnit?, Blind Study and Overreaction: their words, effects and Ov
+WAS instances/divided-world/ui/present-for-you/ConfigForm.test.tsx:266	.dw-present-detail-name { grid-column	c6f5e8f7f 2026-12-12 The glass's screens, Task 7c: the picker, reaction tiles, landed mark
+WAS instances/divided-world/ui/stick-around/hold.test.tsx:966	until you check	9fda5d772 2026-11-06 Task 9: the Lens's words
+supabase/functions/chatter/core.test.ts:817	Poster1:	
+supabase/functions/staff/core.test.ts:404	Poster1:	
