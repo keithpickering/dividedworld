@@ -28,6 +28,7 @@ for kind in ('v', 'h'):
     mask = mask.filter(ImageFilter.GaussianBlur(w * 0.06))
     lamp.putalpha(ImageChops.multiply(lamp.getchannel('A'), mask))
     save(lamp, f'lamp-{kind}.webp', 90)
+for name in ('bezel', 'grille'): save(load(f'{name}.png'), f'{name}.webp', 90)
 wood = load('wood.png').convert('RGB')
 wood.save(os.path.join(out, 'wood-v.webp'), 'WEBP', quality=82, method=6)
 wood.rotate(90, expand=True).save(os.path.join(out, 'wood-h.webp'), 'WEBP', quality=82, method=6)

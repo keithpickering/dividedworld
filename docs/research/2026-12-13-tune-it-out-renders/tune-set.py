@@ -21,7 +21,7 @@ def opt(name, default):
 OUT = argv[0] if argv and not argv[0].startswith('--') else 'out'
 SAMPLES = int(opt('--samples', '96'))
 PX = float(opt('--px', '2'))
-ONLY = set(opt('--only', 'plate-v,plate-h,knob,wood').split(','))
+ONLY = set(opt('--only', 'plate-v,plate-h,knob,wood,bezel,grille').split(','))
 FONT = opt('--font', '')
 os.makedirs(OUT, exist_ok=True)
 
@@ -29,6 +29,8 @@ FLUTES = 12                 # the grip's flutes: the knob looks the same every 3
 FRAMES = 15                 # pictures across one flute
 KNOB_BOX = 64               # the knob's frame, in units: the knob is 46 across, and its shadow falls down and right
 LAMP_BOX = 56
+BEZEL = {'box': 120, 'border': 14, 'radius': 14}     # the screen's bezel, rendered once and cut in nine: its corners keep their size, its sides stretch
+GRILLE = {'frame': (112, 80), 'plate': (104, 72), 'cap': 30, 'foot': 10, 'row': 8, 'rows': 5, 'badge': (0, 23)}   # cut in three down its length: the cap with the badge, rows of slots that repeat, the foot
 LIGHT = (-0.45, 0.55, 1.0)  # toward the light: up and to the left of the page, and out of it
 
 # where things are on each plate, in units from the plate's middle, y up. pack.py and the mock read the same numbers from layout.json
@@ -328,6 +330,60 @@ if 'wood' in ONLY:
     camera(sc, 0, 0, W, P)
     render(sc, 'wood.png')
 
+def frame(name, loops, mat):
+    """A ring-shaped solid from outlines of one vertex count, each (points, z), bridged in order."""
+    bm = bmesh.new(); rings = [[bm.verts.new((x, y, z)) for x, y in pts] for pts, z in loops]
+    n = len(rings[0])
+    for a, b in zip(rings, rings[1:]):
+        for i in range(n): bm.faces.new((a[i], a[(i + 1) % n], b[(i + 1) % n], b[i]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    return obj_from(bm, name, mat, smooth=True, split=30)
+
+if 'bezel' in ONLY:
+    sc = reset(); M = materials()
+    S, B, RI = BEZEL['box'], BEZEL['border'], BEZEL['radius']
+    at = lambda d, sq=False: rrect(S - 2 * d, S - 2 * d, 0.01 if sq else RI + B - d, 12)
+    mask = material('mask', (0.018, 0.017, 0.016), rough=0.33, coat=0.25)
+    frame('bezel', [(at(0, True), -1), (at(0, True), 5), (at(2.0), 5), (at(2.0), 5), (at(4.4), 5), (at(5.2), 4.5), (at(13.0), 1.3), (at(14.0), 0.9), (at(14.0), -1)], mask)
+    frame('bead', [(at(2.1), 5), (at(2.3), 5.55), (at(3.1), 5.7), (at(3.9), 5.55), (at(4.1), 5)], M['brass'])   # a gold bead round the mask, the plate's metal
+    glass = slab('glass', [(-S, -S), (S, -S), (S, S), (-S, S)], -1.1, -1, bpy.data.materials.new('none')); glass.is_shadow_catcher = True
+    camera(sc, 0, 0, S, S)
+    render(sc, 'bezel.png')
+
+if 'grille' in ONLY:
+    sc = reset(); M = materials()
+    G = GRILLE; pw, ph = G['plate']; fh = G['frame'][1]
+    pl = slab('plate', rrect(pw, ph, 5), -1.6, 0, M['plate'])
+    top = fh / 2 - G['cap']                                             # the top of the first row of slots
+    cut = bmesh.new()
+    for k in range(G['rows']):
+        y = top - G['row'] * (k + 0.5)
+        face = cut.faces.new([cut.verts.new((x, y + dy, 1)) for x, dy in rrect(66, 3.2, 1.55, 6)])
+        ext = bmesh.ops.extrude_face_region(cut, geom=[face]); bmesh.ops.translate(cut, vec=(0, 0, -4), verts=[v for v in ext['geom'] if isinstance(v, bmesh.types.BMVert)])
+    bmesh.ops.recalc_face_normals(cut, faces=cut.faces)
+    cutter = obj_from(cut, 'cutter', M['ink']); cutter.hide_render = True; cutter.display_type = 'WIRE'
+    bo = pl.modifiers.new('slots', 'BOOLEAN'); bo.operation = 'DIFFERENCE'; bo.object = cutter
+    bv = pl.modifiers.new('bevel', 'BEVEL'); bv.width = 0.4; bv.segments = 3; bv.limit_method = 'ANGLE'; bv.angle_limit = math.radians(40)
+    slab('cloth', rrect(pw - 6, ph - 6, 3), -1.5, -1.3, material('cloth', (0.02, 0.014, 0.01), rough=0.95))
+    for i, (sx, sy) in enumerate([(-45, ph / 2 - 7), (45, ph / 2 - 7)]):
+        sr = loft('screw', [(0, lambda t: 3.3), (0.7, lambda t: 3.3), (1.05, lambda t: 2.6), (1.15, lambda t: 0.01)], M['steel'], seg=48); sr.location = (sx, sy, 0)
+        for turn in (0, 90): bar('slot', sx, sy, 1.1, 0.75, 4.2, 61 + 47 * i + turn, M['ink'], thick=0.06)
+    # the badge: the instance's coin (instances/divided-world/ui/card-back/coin.py) struck in two metals: a board half above, a glass half below, the seam between, a dot in each
+    bx, by = G['badge']; by = fh / 2 - G['cap'] / 2 - 1
+    gold = material('gold', (0.92, 0.68, 0.26), rough=0.22, metallic=1.0)
+    bronze = material('bronze', (0.36, 0.19, 0.08), rough=0.42, metallic=1.0)
+    R = 9.0
+    parts = [loft('coin', [(0, lambda t: R), (0.9, lambda t: R), (1.25, lambda t: R - 0.4), (1.25, lambda t: R - 1.1), (0.6, lambda t: R - 1.3)], gold, seg=96)]
+    half = lambda sgn: [(math.cos(a) * (R - 1.7), sgn * (0.75 + math.sin(a) * (R - 1.7))) for a in (math.pi * j / 32 for j in range(33))]
+    parts.append(slab('board', half(1), 0.5, 1.15, gold, bevel=0.2)); parts.append(slab('glass', half(-1), 0.5, 0.95, bronze, bevel=0.2))
+    parts.append(slab('seam', rrect(2 * R - 3.0, 0.9, 0.3, 4), 0.5, 1.3, gold, bevel=0.12))
+    for dy, mat in ((R * 0.45, bronze), (-R * 0.45, gold)):
+        d = loft('dot', [(0, lambda t: 1.75), (0.35, lambda t: 1.6), (0.6, lambda t: 1.0), (0.66, lambda t: 0.01)], mat, seg=40); d.location = (0, dy, 1.0 if dy > 0 else 0.8); parts.append(d)
+    coin = group('badge', parts); coin.location = (bx, by, 0)
+    catcher(400)
+    camera(sc, 0, 0, *G['frame'])
+    render(sc, 'grille.png')
+
 import json
 with open(os.path.join(OUT, 'layout.json'), 'w') as f:
-    json.dump({'px': PX, 'flutes': FLUTES, 'frames': FRAMES, 'knobBox': KNOB_BOX, 'lampBox': LAMP_BOX, 'plates': LAYOUT}, f, indent=1)
+    json.dump({'px': PX, 'flutes': FLUTES, 'frames': FRAMES, 'knobBox': KNOB_BOX, 'lampBox': LAMP_BOX, 'plates': LAYOUT, 'bezel': BEZEL, 'grille': GRILLE}, f, indent=1)

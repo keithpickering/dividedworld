@@ -13,7 +13,8 @@
   h2 { font-size: 13px; margin: 18px 0 6px; }
   .row { position: relative; width: 760px; max-width: 100%; height: 14rem; border: 1px solid #5b6b7c; }
   .row.phone { width: 360px; height: 22rem; }
-  .row.tall { height: 26rem; }
+  .row.mid { height: 19rem; }
+  .row.tall { height: 30rem; }
 
   /* the set, as the product's CSS has it */
   .dw-tune { --dw-tune-panel: 7rem; --dw-tune-panel-h: 6.75rem; position: absolute; inset: 0; overflow: hidden; box-sizing: border-box; background: #23180d; color: #e9d9b8; }
@@ -50,6 +51,18 @@
   .rendered .dw-tune-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .rendered .dw-tune-lamp { position: absolute; width: 56px; height: 56px; margin: -28px 0 0 -28px; border-radius: 0; background: url(art/lamp-v.webp) 0 0 / 100% 100% no-repeat; box-shadow: none; opacity: 0; transition: opacity 0.12s ease-out; }
   .rendered.phone .dw-tune-lamp { background-image: url(art/lamp-h.webp); }
+  /* The screen: a bezel cut in nine (its corners keep their size, its sides stretch) with the shadow it throws on the glass, and the glass's own shine, in plain alpha. */
+  .dw-tune-bezel, .dw-tune-glass { display: none; }
+  .rendered .dw-tune-bezel { display: block; position: absolute; inset: 0; pointer-events: none; border-image: url(art/bezel.webp) 56 / 28px / 0 stretch; }
+  .rendered .dw-tune-glass { display: block; position: absolute; inset: 12px; border-radius: 16px; pointer-events: none; background: radial-gradient(ellipse 55% 42% at 20% 8%, rgba(255, 255, 255, 0.16), rgba(255, 255, 255, 0) 70%), radial-gradient(ellipse 30% 22% at 86% 94%, rgba(255, 255, 255, 0.05), rgba(255, 255, 255, 0) 70%); }
+  .rendered .dw-tune-vignette { box-shadow: inset 0 0 50px 14px rgba(0, 0, 0, 0.6); }
+  /* The grille, with the coin on its cap: cut in three down its length, the rows of slots repeating. It is there once the panel has the room for it, and the plate then stands at the panel's top. */
+  .dw-tune-grille { display: none; }
+  .rendered .dw-tune-panel { container-type: size; }
+  @container (min-height: 296px) {
+    .rendered:not(.phone) .dw-tune-plate { top: 0; margin-top: 0; }
+    .rendered:not(.phone) .dw-tune-grille { display: block; position: absolute; left: 50%; width: 112px; margin-left: -56px; top: 216px; bottom: 2px; border-image: url(art/grille.webp) 60 0 20 0 fill / 30px 0 10px 0 / 0 stretch round; }
+  }
   .rendered [data-on='true'] .dw-tune-lamp { background-color: transparent; box-shadow: none; opacity: 1; }
 </style>
 
@@ -57,7 +70,9 @@
 <div class="row"><div class="dw-tune" data-set></div></div>
 <h2>Rendered</h2>
 <div class="row"><div class="dw-tune rendered" data-set></div></div>
-<h2>Rendered, on a long post (the veneer repeats; the plate stays its size)</h2>
+<h2>Rendered, at 19rem: the grille and the coin have room</h2>
+<div class="row mid"><div class="dw-tune rendered" data-set></div></div>
+<h2>Rendered, on a long post: the grille's rows repeat</h2>
 <div class="row tall"><div class="dw-tune rendered" data-set></div></div>
 <h2>Today, on a phone</h2>
 <div class="row phone"><div class="dw-tune phone" data-set></div></div>
@@ -76,12 +91,12 @@ for (const [n, set] of [...document.querySelectorAll('[data-set]')].entries()) {
   const plate = L.plates[set.classList.contains('phone') ? 'h' : 'v'];
   const values = [Number(start.get('a') ?? 0.31), Number(start.get('b') ?? 0.72)];
   set.innerHTML = `
-    <div class="dw-tune-screen" aria-hidden="true"><canvas width="160" height="120"></canvas><div class="dw-tune-vignette"></div></div>
+    <div class="dw-tune-screen" aria-hidden="true"><canvas width="160" height="120"></canvas><div class="dw-tune-vignette"></div><div class="dw-tune-glass"></div><div class="dw-tune-bezel"></div></div>
     <div class="dw-tune-panel">${rendered ? '<div class="dw-tune-plate">' : ''}
       <div class="dw-tune-dial"><div class="dw-tune-knob" role="slider" tabindex="0" aria-label="Fine tuning"></div><span class="dw-tune-name" aria-hidden="true">Fine tuning</span></div>
       <div class="dw-tune-dial" data-lamp><span class="dw-tune-lamp" aria-hidden="true"></span><span class="dw-tune-name">Tuned</span></div>
       <div class="dw-tune-dial"><div class="dw-tune-knob" role="slider" tabindex="0" aria-label="Vertical hold"></div><span class="dw-tune-name" aria-hidden="true">Vertical hold</span></div>
-    ${rendered ? '</div>' : ''}</div>
+    ${rendered ? '</div><div class="dw-tune-grille"></div>' : ''}</div>
     <div class="dw-tune-cap" role="status">Static</div>`;
   const g = set.querySelector('canvas').getContext('2d');
   const im = g.createImageData(160, 120);
