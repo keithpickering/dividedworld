@@ -1028,10 +1028,14 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check('the scratch card stylesheet with the name plate renamed differs from the real one', noPlate !== realCard);
   const unplated = run(make({ glass: real, cardCss: noPlate }));
   check('the script refuses a postcard.css whose name plate rule is missing, naming the plate', unplated.status === 1 && /plate name/.test(unplated.stderr) && /cannot find/.test(unplated.stderr), unplated.stderr.slice(0, 400));
+  /* The text plate is drawn in a token of its own here, since the plates and the panes share the solid pane's fill and thinning that one fills the child's output with the panes' faults, which a loaded machine may cut short. */
+  const thinCard = realCard.replace(/(\.kb-postcard-line \{[^}]*?background: )var\(--kb-glass-pane-solid\)/, '$1var(--kb-glass-thin)');
+  check('the scratch card stylesheet with the text plate in its own token differs from the real one', thinCard !== realCard);
   const thinPlate = fresh();
-  thinPlate.keys.standard['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
-  const thin = run(make({ glass: thinPlate }));
-  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-pane-solid/.test(thin.stderr), thin.stderr.slice(0, 400));
+  thinPlate.keys.standard['--kb-glass-thin'] = { value: 'rgb(0 0 0 / 0.3)', tags: [] };
+  thinPlate.keys.high['--kb-glass-thin'] = { value: '#000000', tags: [] };
+  const thin = run(make({ glass: thinPlate, cardCss: thinCard }));
+  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-thin/.test(thin.stderr), thin.stderr.slice(0, 400));
 
   const missing = run(make({ glass: real }));
   check('a missing ceilings file exits 1, naming --write', missing.status === 1 && /does not exist/.test(missing.stderr) && /--write/.test(missing.stderr), missing.stderr);
