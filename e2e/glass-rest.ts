@@ -94,11 +94,7 @@ export function glassRestFaults(facts: readonly RestFact[]): string[] {
   return out;
 }
 
-/**
- * What a screen's result says, given REST_PENDING: null when it is as it should be. A screen outside the list must be clean; a screen in
- * it may fail, but one that passes has been converted, so it fails until it is taken off the list.
- */
-export function restVerdict(name: string, faults: readonly string[], pending: ReadonlySet<string>): string | null {
-  if (pending.has(name)) return faults.length === 0 ? `REST_PENDING names "${name}", which passes at rest with no fault left; remove it from the list` : null;
+/** What a screen's result says: null when it is as it should be. Every glass screen must be clean, with no list of screens to hide in (the glass screens plan, Task 11). */
+export function restVerdict(name: string, faults: readonly string[]): string | null {
   return faults.length === 0 ? null : `${name} at rest:\n  ${faults.join('\n  ')}`;
 }

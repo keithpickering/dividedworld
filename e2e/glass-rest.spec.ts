@@ -13,13 +13,9 @@ import { openWithBack } from './back-world.ts';
  * plain data); this spec gathers each element's facts in the page and hands them over, a pseudo-element (`::before`, `::after`) that draws
  * something read as its element's.
  *
- * The screens not yet moved onto the look are named in REST_PENDING until their task converts them (docs/plans/2026-12-03-glass-screens-plan.md,
- * Tasks 3 to 10); a screen in the list that passes fails the run, so the list cannot hold a converted screen, and Task 11 removes it.
+ * Every glass screen is held to it, with no list of screens not yet converted (the glass screens plan, Task 11 removed it).
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
-
-/** The screens that still fail at rest, by name (e2e/glass-screens.ts): none, every glass screen is converted. */
-const REST_PENDING: ReadonlySet<string> = new Set<string>();
 
 const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width: 390, height: 844 }]] as const;
 
@@ -105,7 +101,7 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
       await open(page, s);
       faults.push(...glassRestFaults(await gather(page)).map((f) => `at ${label}: ${f}`));
     }
-    const verdict = restVerdict(s.name, faults, REST_PENDING);
+    const verdict = restVerdict(s.name, faults);
     expect(verdict, verdict ?? '').toBeNull();
   });
 }
