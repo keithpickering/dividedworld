@@ -28,10 +28,22 @@ export interface ReelSettings { readonly reelBase: number; readonly reelPerSpeed
 export const ORBIT = {
   /** The settings' defaults (as in `settings.ts`'s `cardSettings`). */
   defaults: { overMass: 2, suns: 2, mostTurns: 0.5, reelBase: 0.8, reelPerSpeed: 0.12 } as OrbitSettings & ReelSettings,
-  least: 26,
+  least: 18,
   perRoot: 11,
   share: 0.34,
-  reactSize: 36,
+  reactSize: 26,
+  planetHeight: 0.56,
+  planetWidth: 0.3,
+  planetMost: 240,
+  fall: 0.8,
+  rival: 0.6,
+  sweepSeconds: 32,
+  settleSeconds: 1.2,
+  mostGlide: 16,
+  mostSpeed: 240,
+  leastPeriod: 6,
+  mostTip: 0.21,
+  tolerance: 0.03,
   /** A sun's drift, in px a second in the space. */
   drift: 26,
   /** How hard a sun steers home; the bench's 0.8. */
@@ -69,8 +81,16 @@ export function headMass(head: HeadSpec, settings: Pick<OrbitSettings, 'overMass
   return Math.max(1, head.count) * (head.local === true ? settings.overMass : 1);
 }
 
+/** The planet's size. */
+export function planetSize(_box: AreaBox): number {
+  throw new Error('not built');
+}
+
 /** A head's size in px, before perspective: `least + perRoot x sqrt(mass)`, at most a share of the area's width; the React head is mid-sized. */
-export function headSize(mass: number, react: boolean, width: number): number {
+export function headSize(mass: number, react: boolean, box: AreaBox | number, top?: number): number {
+  if (typeof box !== 'number') throw new Error('not built');
+  const width = box;
+  void top;
   const cap = ORBIT.share * Math.max(0, width);
   return Math.min(cap, react ? ORBIT.reactSize : ORBIT.least + ORBIT.perRoot * Math.sqrt(Math.max(0, mass)));
 }
@@ -115,6 +135,10 @@ export interface Body {
   readonly Z: number;
   /** The id of the sun it orbits, or null for a sun. */
   readonly sun: string | null;
+  readonly middle: boolean;
+  readonly near: number;
+  readonly far: number;
+  readonly period: number;
   /** Its fitted ring's radius in the space (0 for a sun). */
   readonly ring: number;
   /** How fast it moves as `step()` moves it, in px a second in the space: a sun's drift, a satellite's travel along its ring about its sun. */
@@ -134,6 +158,8 @@ export interface Orbit {
   project(): readonly ProjectedHead[];
   /** The space itself, in the same order as `project()`. */
   bodies(): readonly Body[];
+  hub(): { readonly X: number; readonly Y: number; readonly Z: number };
+  setDown(n: number): void;
 }
 
 /** A small seeded generator, so a test and a replay are the same orbit. */
@@ -421,6 +447,14 @@ export function createOrbit(initial: AreaBox, options: { readonly seed?: number;
     setSettings(next) { settings = { ...settings, ...next }; for (const s of sims) { s.mass = headMass({ id: s.id, count: s.count, local: s.local, react: s.react }, settings); s.size = headSize(s.mass, s.react, box.width); } layout(); },
     step,
     project: () => tabOrder().map((s) => ({ id: s.id, mass: s.mass, react: s.react, local: s.local, size: s.size, x: s.sx, y: s.sy, scale: s.scale, depth: s.depth, rank: s.rank, angle: s.angle, speed: s.speed })),
-    bodies: () => tabOrder().map((s) => ({ id: s.id, mass: s.mass, size: s.size, X: s.X, Y: s.Y, Z: s.Z, sun: s.sun?.id ?? null, ring: s.fitR, pace: paceOf(s) })),
+    bodies: () => tabOrder().map((s) => ({
+      id: s.id, mass: s.mass, size: s.size, X: s.X, Y: s.Y, Z: s.Z, sun: s.sun?.id ?? null, ring: s.fitR, pace: paceOf(s),
+      get middle(): boolean { throw new Error('not built'); },
+      get near(): number { throw new Error('not built'); },
+      get far(): number { throw new Error('not built'); },
+      get period(): number { throw new Error('not built'); },
+    })),
+    hub() { throw new Error('not built'); },
+    setDown() { throw new Error('not built'); },
   };
 }
