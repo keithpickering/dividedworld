@@ -208,6 +208,24 @@ describe('createInk on a window', () => {
     svg.remove();
   });
 
+  test('a second press cancels the first pulse, and that cancel leaves the second pulse\'s mark', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const b = document.createElement('button');
+    b.className = 'kb-glass-button';
+    document.body.appendChild(b);
+    w.fire('pointerdown', { target: b, button: 0, clientX: 1, clientY: 1 });
+    w.fire('pointerdown', { target: b, button: 0, clientX: 1, clientY: 1 });
+    expect(b.getAttribute('data-kb-ink')).toBe('b');
+    /* Renaming the animation from a to b cancels a: that cancel is the first pulse's, not the second's. */
+    w.fire('animationcancel', { target: b, animationName: 'kb-ink-a' });
+    w.fire('animationcancel', { target: b, animationName: 'kb-ink-row-a' });
+    expect(b.getAttribute('data-kb-ink')).toBe('b');
+    w.fire('animationcancel', { target: b, animationName: 'kb-ink-row-b' });
+    expect(b.hasAttribute('data-kb-ink')).toBe(false);
+    b.remove();
+  });
+
   test('a control that leaves the page before its animation ends is marked once and left as it is', () => {
     const w = win(document.documentElement);
     createInk(w).hold();

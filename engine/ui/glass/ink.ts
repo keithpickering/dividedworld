@@ -117,23 +117,31 @@ export function createInk(win: InkWindow): Ink {
     start(control, null);
   };
 
-  /** An ink ends by its animation ending or by the browser cancelling it (its `::after` hidden mid-pulse): either clears the mark. */
-  const onAnimationDone: EventListener = (event) => {
+  /**
+   * An ink ends by its animation ending, whatever kb-ink animation it was, or by the browser cancelling it (its `::after` hidden mid-pulse). A cancel
+   * clears the mark only for the pulse the mark names: a second press renames the animation from a to b, which cancels a, and that cancel is the first
+   * pulse's, which must leave the second's mark.
+   */
+  const clear = (event: Event, cancelled: boolean): void => {
     const e = event as AnimationEvent;
     const t = e.target;
-    if (!(t instanceof Element) || !t.hasAttribute(MARK) || !e.animationName.startsWith('kb-ink')) return;
+    if (!(t instanceof Element) || !e.animationName.startsWith('kb-ink')) return;
+    const mark = t.getAttribute(MARK);
+    if (mark === null || (cancelled && !e.animationName.endsWith(`-${mark}`))) return;
     t.removeAttribute(MARK);
     /* An HTML or an SVG control: both carry an inline style, as the press that marked it wrote. */
     const { style } = t as HTMLElement | SVGElement;
     style.removeProperty(X);
     style.removeProperty(Y);
   };
+  const onEnd: EventListener = (event) => clear(event, false);
+  const onCancel: EventListener = (event) => clear(event, true);
 
   const listeners: ReadonlyArray<readonly [string, EventListener]> = [
     ['pointerdown', onPointerDown],
     ['keydown', onKeyDown],
-    ['animationend', onAnimationDone],
-    ['animationcancel', onAnimationDone],
+    ['animationend', onEnd],
+    ['animationcancel', onCancel],
   ];
 
   return {
