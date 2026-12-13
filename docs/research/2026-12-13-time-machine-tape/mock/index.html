@@ -1,0 +1,37 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Time Machine's tape: the proof</title>
+<style>
+  @font-face { font-family: VT; src: url(vt323.woff2); }
+  body { margin: 16px; background: #dfe6ee; font: 13px Verdana, sans-serif; }
+  body.dark { background: #10141c; }
+  p.cap { margin: 12px 0 4px; font-size: 12px; } .dark p.cap { color: #cdd; }
+  .post { position: relative; width: var(--w, 860px); min-height: 150px; border: 1px solid #7a8aa0; background: #f5f8fc; color: #1a2230; padding: 8px; box-sizing: border-box; line-height: 1.5; }
+  .dark .post { background: #1b2230; color: #e6ecf5; border-color: #3a4660; }
+  .layer { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+  .scan { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgba(0,0,0,.05) 0 1px, transparent 1px 3px); }
+  /* today */
+  .old .track { position: absolute; left: 0; right: 0; top: 33%; height: 7px; background: linear-gradient(90deg, transparent, rgba(0,0,0,.12), rgba(255,255,255,.7), rgba(0,0,0,.12), transparent); filter: blur(1px); }
+  .old .readout { position: absolute; top: 4px; right: 6px; font: bold 13px Courier, 'Courier New', monospace; color: #0b7a5e; }
+  /* the tape */
+  .new .grain { position: absolute; inset: 0; background: url(art/grain.webp) 0 0 / 128px 128px; animation: grain .5s steps(4) infinite; }
+  .new .track { position: absolute; left: 0; right: 0; top: 33%; height: 28px; background: url(art/noise-band.webp) 0 0 / 512px 28px repeat-x; animation: tear .24s steps(3) infinite, drift 9s linear infinite; }
+  .new .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: url(art/noise-foot.webp) 0 0 / 512px 9px repeat-x; animation: tear .2s steps(4) infinite; }
+  .new .osd { position: absolute; top: 8px; right: 10px; font: 20px/1 VT, monospace; letter-spacing: 1px; color: #fff; display: flex; gap: 0; }
+  .new .osd span { background: #000; padding: 2px 5px 1px; }
+  .new .osd .gap { background: none; width: 6px; padding: 0; }
+  @keyframes grain { to { background-position: 64px 96px; } }
+  @keyframes tear { to { background-position-x: 173px; } }
+  @keyframes drift { from { top: -28px; } to { top: 100%; } }
+  .still * { animation: none !important; }
+</style>
+<body>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.style.setProperty('--w', (q.get('w') ?? 860) + 'px');
+  if (q.get('dark')) document.body.classList.add('dark');
+  if (q.get('still') !== '0') document.body.classList.add('still');
+  const words = '<p style="margin:0 0 1em">The physics in the original engine were never the problem, and I will say so again.</p><p style="margin:0 0 1em">I played forty of the contest entries last weekend, and the ones that felt good all used the default settings.</p><p style="margin:0">Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions.</p>';
+  document.body.insertAdjacentHTML('beforeend', `<p class="cap">Today</p><div class="post old">${words}<div class="layer"><div class="scan"></div><div class="track"></div><div class="readout">◀◀ PLAY NOV 14 9:02PM</div></div></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<p class="cap">The tape</p><div class="post new">${words}<div class="layer"><div class="scan"></div><div class="grain"></div><div class="track"></div><div class="foot"></div><div class="osd"><span>◀◀ PLAY</span><span class="gap"></span><span>NOV 14  9:02PM</span></div></div></div>`);
+</script>

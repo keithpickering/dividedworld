@@ -1,0 +1,26 @@
+# Time Machine's tape: the proofs
+
+Record, written 2026-12-13. What was tried in the design session that asks whether Time Machine's tape should look
+more like one (the card's design is `docs/plans/2026-11-21-time-machine-design.md`, section 4.6; the owner's audit of
+the post effects' art named it a smaller opportunity: a screen effect, not an object).
+
+## What is here
+
+- `tape.py`: makes three small pictures in plain alpha from numbers alone (numpy and pillow, no render):
+  the tracking band's torn streaks, the head-switching noise along a played tape's bottom edge, and a tile of fine
+  snow. `python -I tape.py mock/art`.
+- `mock/index.html`: today's tape above the draft, on a light and (`?dark=1`) a dark board. It is held still for the
+  photograph; `?still=0` lets it move.
+- `mock/vt323.woff2`: VT323, the face the draft's read-out is set in (SIL OFL 1.1, `mock/vt323-LICENSE.txt`), from
+  the npm package `@fontsource/vt323`.
+- `01-draft.jpg`: today and the draft, light and dark.
+
+## The draft
+
+The soft tracking line becomes a band of torn white and dark streaks. A strip of noise sits along the area's bottom
+edge. Fine snow lies over the area at a few percent. The read-out is white on black boxes, as a VCR's on-screen
+display is, so it reads on any theme. Nothing blends, and every part takes no pointer.
+
+## What the draft does not show
+
+The rewind's first streaks, reduced motion, and the ORIGIN box.
