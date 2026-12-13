@@ -730,6 +730,33 @@ describe('the hand on the Phone board', () => {
     for (const p of ['opacity', 'transform', 'filter', 'clip-path']) expect(drawer.style.getPropertyValue(p), p).toBe('');
   });
 
+  test('the drawer carries the HUD\'s four tab points, since it is a sibling of the HUD\'s section and inherits nothing from it', async () => {
+    phone();
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const rect = (left: number, width: number) => ({ x: left, y: 0, left, top: 0, right: left + width, bottom: 40, width, height: 40, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('section[aria-label="Game HUD"]')) return rect(0, 390);
+      if (this.matches('.kb-hud-aura')) return rect(100, 100);
+      return rect(0, 0);
+    });
+    setup();
+    await userEvent.click(await handButton());
+    const hud = screen.getByRole('region', { name: 'Game HUD' });
+    const drawer = document.querySelector('.kb-hand-drawer') as HTMLElement;
+    await waitFor(() => expect(hud.style.getPropertyValue('--tab-b')).not.toBe(''));
+    for (const v of ['--tab-a', '--tab-b', '--tab-c', '--tab-d']) expect(drawer.style.getPropertyValue(v), v).toBe(hud.style.getPropertyValue(v));
+  });
+
+  test('the sheet\'s rule: its foot is the shoulder line, cut along the tab and padded by the tab and the glass\'s medium space', () => {
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
+    const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer\.kb-glass-pane \{[^}]*\}/u)?.[0] ?? '';
+    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-measured, 124px\) - 24px\)/u);
+    expect(rule).toMatch(/clip-path:\s*polygon\(/u);
+    expect(rule).toMatch(/var\(--tab-a\)/u);
+    expect(rule).toMatch(/var\(--tab-d\)/u);
+    expect(rule).toMatch(/padding-bottom:\s*calc\(var\(--kb-glass-space-l\) \+ var\(--kb-glass-space-m\)\)/u);
+  });
+
   test('while a compose is open the hand button says Playing, and pressing it puts the card back', async () => {
     phone();
     setup(<OpenCompose />);

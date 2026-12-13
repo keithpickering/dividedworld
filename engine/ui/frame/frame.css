@@ -1640,14 +1640,25 @@ button.kb-hud-secret:hover {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--kb-hud-measured, 124px);
+  /*
+   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the HUD's top less the tab's 24px, so no
+   * strip of the page shows under it beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
+   * on the drawer too, since the drawer is a sibling of the HUD's section and inherits nothing from it): the sheet keeps the two shoulders and gives up the
+   * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
+   * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
+   */
+  bottom: calc(var(--kb-hud-measured, 124px) - 24px);
   z-index: 31;
   isolation: isolate;
   box-sizing: content-box;
-  /* As tall as its parts, never taller than the room above the HUD (less 48px); past that, as at large text, it scrolls. */
+  padding-bottom: calc(var(--kb-glass-space-l) + var(--kb-glass-space-m));
+  /* As tall as its parts, never taller than the room above the tab's top (less 48px, and less the foot's room, which the padding adds); past that, as at large text, it scrolls. */
   height: auto;
-  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px);
+  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
+  clip-path: polygon(
+    0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - 24px), var(--tab-b) calc(100% - 24px), var(--tab-a) 100%, 0 100%
+  );
   /* The sheet's top edge, where the phone has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
