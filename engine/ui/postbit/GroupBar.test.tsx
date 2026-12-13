@@ -204,3 +204,13 @@ describe('outside the pack: the bar is never cut or spread', () => {
     expect(raw).not.toMatch(/the face's pattern goes, the words and the outline stay/u);
   });
 });
+
+describe("outside the pack: the profile preview's postbit holds the bar whole", () => {
+  test('its side column is at least the bar plus the side padding', () => {
+    const css = readFileSync(join(process.cwd(), 'engine/ui/profile-edit/profile-edit.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const col = Number(/\.kb-profile-preview-post\s*\{[^}]*grid-template-columns:\s*(\d+)px/u.exec(css)![1]);
+    const pad = Number(/\.kb-profile-preview-side\s*\{[^}]*padding:\s*\d+px (\d+)px/u.exec(css)![1]);
+    const bar = Number(/(?:^|;)\s*width:\s*(\d+)px/u.exec(rule('.kb-group-bar'))![1]);
+    expect(col).toBeGreaterThanOrEqual(bar + 2 * pad);
+  });
+});

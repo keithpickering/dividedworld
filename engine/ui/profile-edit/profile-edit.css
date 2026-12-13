@@ -262,9 +262,11 @@
 
 /* world: board */
 
+/* The side column holds a group bar whole (176px, .kb-group-bar in postbit.css, a game piece on an art grid that must not be cut) and the
+   side's 10px padding either side. */
 .kb-glass .kb-profile-preview-post {
   display: grid;
-  grid-template-columns: 170px minmax(0, 1fr);
+  grid-template-columns: 196px minmax(0, 1fr);
   min-height: 160px;
   background: var(--kb-bg);
   color: var(--kb-fg);
