@@ -609,7 +609,7 @@ describe('the pictures', () => {
       groups().forEach((g, i) => {
         const uses = [...g.querySelectorAll('use')];
         expect(uses).toHaveLength(2);
-        const [stroke, fill] = uses as [Element, Element];
+        const stroke = uses[0]!; const fill = uses[1]!;
         const path = document.getElementById(idOfHref(stroke.getAttribute('href')))!;
         expect(path.tagName.toLowerCase()).toBe('path');
         expect(path.getAttribute('d')).toBe(art.trim);
