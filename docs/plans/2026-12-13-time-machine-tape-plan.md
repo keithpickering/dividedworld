@@ -48,6 +48,8 @@ export function osdOf(iso: string | undefined, rewinding: boolean): Osd | null;
 | a time | `true` | `{ mark: 'rew', word: 'REW', date: null }` |
 | a time | `false` | `{ mark: 'play', word: 'PLAY', date: readOut(iso) }` |
 
+Decided readings: a result holds exactly these three fields; whether two calls return the same object is not promised.
+
 Acceptance: `instances/divided-world/ui/time-machine/readout.acceptance.test.ts`
 
 ## Task 2. The noise
