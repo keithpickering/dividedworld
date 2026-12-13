@@ -217,15 +217,16 @@ function glassWorld(css: string): string {
  * The style rules of a stylesheet, as `{ selector, body }`, in order, with an at-rule's block (a media query, a supports query) read through. A style rule inside a style rule (CSS
  * nesting: `&`, or a selector written under its parent) is not read, and is an error that names it, so nothing is read as a selector it was not written with.
  */
-function styleRules(css: string): { selector: string; body: string }[] {
+export function styleRules(css: string): { selector: string; body: string }[] {
   const out: { selector: string; body: string }[] = [];
   const open: { at: boolean; selector: string; body: string }[] = [];
   let prelude = '';
   for (const ch of css) {
     if (ch === '{') {
-      const at = prelude.trim().startsWith('@');
-      if (open.length > 0 && !open.at(-1)!.at && !at) throw new Error(`nested rule ${prelude.trim()} inside ${open.at(-1)!.selector}: write it flat, nesting is not read`);
-      open.push({ at, selector: prelude.trim(), body: '' });
+      const selector = prelude.trim();
+      const at = selector.startsWith('@');
+      if (open.length > 0 && !open.at(-1)!.at && !at) throw new Error(`nested rule ${selector} inside ${open.at(-1)!.selector}: write it flat, nesting is not read`);
+      open.push({ at, selector, body: '' });
       prelude = '';
     } else if (ch === '}') {
       const rule = open.pop();

@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { FIELD_OWNER, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
+import { FIELD_OWNER, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, styleRules, withoutForced } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -441,5 +441,44 @@ describe('fieldSelectors, the gaps it closes (the glass screens plan, Task 11)',
     expect(borderContrast('.x { border: 0; border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
     expect(borderContrast('.x { border: none; border-bottom: 1px solid #101010; }', SEL, VARS, 0)).toBeLessThan(3);
     expect(() => borderContrast('.x { border: 0; }', SEL, VARS, 0)).toThrow(/no border/u);
+  });
+});
+
+describe('the mutants of round two: styleRules, the :not() pass and the side readers', () => {
+  const only = (css: string) => fieldSelectors(`/* world: glass */\n${css}`);
+
+  test('styleRules gives each style rule its trimmed selector and its own body, reads an at-rule\'s block through, and gives the at-rule no rule of its own', () => {
+    expect(styleRules('\n  .a ,\n .b  { x: 1; }\n@media (min-width: 1px) {\n  .c { y: 2; }\n}\n@supports (a: b) { @media (c: d) { .e { z: 3; } } }')).toEqual([
+      { selector: '.a ,\n .b', body: ' x: 1; ' },
+      { selector: '.c', body: ' y: 2; ' },
+      { selector: '.e', body: ' z: 3; ' },
+    ]);
+    expect(styleRules('')).toEqual([]);
+  });
+  test('a stray closing brace is tolerated, and costs nothing', () => {
+    expect(styleRules('} .a { x: 1; }')).toEqual([{ selector: '.a', body: ' x: 1; ' }]);
+    expect(only('} } .kb-a-input { border: 1px solid #fff; }')).toEqual(['.kb-a-input']);
+  });
+  test('the nested rule\'s message names it as written, after a declaration, and the rule it is inside', () => {
+    expect(() => only('.kb-a { & .kb-a-input { border: 1px solid #fff; } }')).toThrow('nested rule & .kb-a-input inside .kb-a: write it flat, nesting is not read');
+    expect(() => only('.kb-a { color: red; margin: 0; .kb-a-input { border: 1px solid #fff; } }')).toThrow('nested rule .kb-a-input inside .kb-a: write it flat, nesting is not read');
+  });
+  test(':not() inside :not() is taken out whole, however deep, and what is left of it is no state', () => {
+    expect(only('.kb-a-input:not(:hover:not(.x)) { border: 1px solid #fff; }')).toEqual(['.kb-a-input:not(:hover:not(.x))']);
+    expect(only('.kb-a-input:not(:not(:not(:hover))) { border: 1px solid #fff; }')).toEqual(['.kb-a-input:not(:not(:not(:hover)))']);
+  });
+  test('a border of 0px is an edge to the reader, and 0 or none, whatever follows, is not', () => {
+    expect(borderContrast('.x { border: 0px solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border: 0 solid #101010; border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border: none solid #101010; border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(() => borderContrast('.x { border: 0; }', SEL, VARS, 0)).toThrow(/no border/u);
+    expect(() => borderContrast('.x { border: none; }', SEL, VARS, 0)).toThrow(/no border/u);
+  });
+  test('a side\'s edge is read at the start of a rule, with no space after the colon, with a wide width or a width token, and not as part of another property', () => {
+    expect(borderContrast('.x {border-bottom: 1px solid #ffffff;}', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border-bottom:#ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border-top: 12px dashed #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border-top: var(--kb-glass-line-frame) solid var(--kb-glass-neon); }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(() => borderContrast('.x { x-border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toThrow(/no border/u);
   });
 });
