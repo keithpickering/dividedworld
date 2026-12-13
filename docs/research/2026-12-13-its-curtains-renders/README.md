@@ -10,11 +10,17 @@ art named this one second, after Steel Chair).
   with `python -I drape.py -- mock/art`). It models twelve pleats of hung cloth (a fan of small gathers at the heading,
   a run, a hem with its stitch line over a lip of floor) and six swags with a rope braid and a rail, renders them in a
   neutral gray velvet, and splits each render into two pictures that are alpha alone: `-shade` (black) and `-light`
-  (white). It also renders one gold bead.
+  (white). It also renders the fringe, one gold bead and one tassel.
 - `mock/`: a page that draws today's curtain (the game's own `curtains.css` and `drawing.ts`, bundled by
   `npx esbuild mock/mock.ts --bundle --format=iife --outfile=mock/mock.js`) above the rendered one. Serve the folder
   and open `index.html?fabric=red&w=1078&h=420`; `show=new` draws the rendered one alone. A press opens a curtain.
 - `01-draft-red.jpg`, `02-draft-fabrics.jpg`, `03-draft-short.jpg`: the first draft as the owner was shown it.
+- `04-trim.jpg`, `05-trim-close.jpg`: the trim two ways, beads on the braid (upper) and a fringe with a tassel at each
+  join (lower; `trim=fringe` on the page). The owner chose the fringe and tassels.
+- `06-strength.jpg`: the folds at three strengths in red and black (`--shade` and `--light` of 0.6 and 0.5, 0.85 and
+  0.8, 1 and 1). The owner chose the first, the top row. The pictures in `mock/art/` are the middle one.
+
+The design that came of it is `docs/plans/2026-12-13-its-curtains-renders-design.md`.
 
 ## How the draft is drawn
 
