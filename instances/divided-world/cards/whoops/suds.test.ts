@@ -394,6 +394,24 @@ test('the mass is drawn at the host\'s density, at most 2: a density 3 host\'s p
   assert.ok(w1 < w2 * 0.6, `${w1} at density 1`);
 });
 
+test('the mass\'s density is held to quarter steps, so a page whose spans change its density by a little makes no new bubble tile for it', () => {
+  const wide = (d: number) => {
+    probe.reset();
+    const host = {}, cv = canvas(Math.round(BOX.w * d), Math.round(BOX.h * d));
+    register(host, asCanvas(cv), BOX, d, '#cc2222');
+    wash(host, A, B, true, seed(3));
+    tick();
+    const w = pictures().at(-1)!.puts.at(-1)!.width;
+    unregister(host);
+    return w;
+  };
+  /* Each distinct density is a tile of up to 1.6 MB, made in tens of ms and kept for the page's life. */
+  const near = [1.93, 1.97, 2].map(wide);
+  assert.ok(near[0] === near[2] && near[1] === near[2], `widths ${near.join(', ')} at densities 1.93, 1.97 and 2`);
+  const mid = [1.4, 1.6].map(wide);
+  assert.ok(mid[0] === mid[1], `widths ${mid.join(', ')} at densities 1.4 and 1.6: both are 1.5`);
+});
+
 test('the tinted sprites are keyed by the ink\'s color and held to 16', () => {
   const { host } = mount();
   for (const ink of ['#CC2222', '#cc2222', '#c22']) { register(host, asCanvas(canvas()), BOX, 2, ink); wash(host, A, B, true); }

@@ -39,7 +39,7 @@ import { layWater, stepWater, type Bead, type Drip } from './water.ts';
 /** The most lather cells the page holds, and the most other particles (bubbles, rings, spray, drips and beads together). */
 export const MAX_LATHER = 2400;
 export const MAX_PARTS = 900;
-/** The mass is drawn at the host's density, at most MASS_DENSITY; at 1 once the first MASS_SAMPLES passes average over MASS_BUDGET_MS. */
+/** The mass is drawn at the host's density to the nearest quarter, at most MASS_DENSITY; at 1 once the first MASS_SAMPLES passes average over MASS_BUDGET_MS. */
 export const MASS_DENSITY = 2;
 export const MASS_BUDGET_MS = 6;
 export const MASS_SAMPLES = 30;
@@ -312,7 +312,9 @@ function popAt(host: object, x: number, y: number, r: number, t: number, rnd: ()
 
 /** One pass of the mass for a host: amounts, shading and the put, in that order and nothing held after (the buffers are the page's). */
 function pass(reg: Reg, t: number): void {
-  const md = slowMass ? 1 : Math.min(reg.density, MASS_DENSITY);
+  /* The mass's density in quarter steps: each density is a bubble tile made once and kept (bubbles.ts), and a host's
+     density moves by a little with its span, so taken as it comes it would make a tile for every span a reader scrubs. */
+  const md = slowMass ? 1 : Math.max(0.25, Math.round(Math.min(reg.density, MASS_DENSITY) * 4) / 4);
   /* The tile is made on first use, which is not the pass's cost to be judged. */
   const tile = bubbleTile(md);
   const timed = !judged, t0 = timed ? now() : 0;
