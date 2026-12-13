@@ -1,5 +1,5 @@
 /*
- * The two error screens' panel (Unavailable.tsx): the cut panel's own edge and fill come from base.css; this gives its
+ * The two error screens' panel (Unavailable.tsx): a Pane, whose edge, fill and cut are the part's (base.css); this gives its
  * content the room a glass panel's content has elsewhere (the invite panel's measure, account.css), and no more.
  */
 /* world: glass */
