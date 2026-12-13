@@ -23,6 +23,8 @@ type Fabric = 'red' | 'royal-blue' | 'gold';
 const curtain = (page: Page) => page.locator('.kb-row-cover .dw-curtain-button');
 const words = (page: Page) => page.locator('.kb-act-main', { hasText: 'THE-WORDS-UNDER-THE-CURTAIN' });
 const NAME = 'Mrs. Hooligan';
+/** The curtain's pictures (instances/divided-world/ui/its-curtains/art), as the build names them: the name, a hash, `.webp`. */
+const ART = /\/(drape|swag|tassel)[^/]*\.webp(\?|$)/u;
 /** A held caption (a loop's) is on the visible stack, not in the live region, which only announces what is said once. */
 const held = (page: Page) => page.locator('.kb-captions-text').first();
 const region = (page: Page) => page.getByRole('status', { name: 'Sound captions' });
@@ -210,6 +212,32 @@ test('keyboard alone: Tab to the curtain, then Enter opens it', async ({ page })
   await opened(page);
 });
 
+test("with the pictures' requests blocked: the curtain still hides the words and still opens", async ({ page }) => {
+  /* A reader whose pictures never arrive: a pleat is the fabric's mid color with its nap, and the swags are the cloth and the glint, never see-through. */
+  const aborted: string[] = [];
+  await page.route(ART, (route) => { aborted.push(route.request().url()); return route.abort(); });
+  await openInApp(page);
+  expect(await topAtMiddle(page)).toMatchObject({ curtain: true, inPost: false });
+  const color = await curtain(page).locator('.dw-curtain-pleat').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(color).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(words(page).first()).toHaveAttribute('inert', '');
+  await curtain(page).click();
+  await opened(page);
+  /* The run's two strips and the tassel are small enough that the build inlines them as data: they are never a request, so they cannot be refused. */
+  for (const part of ['drape-top-shade', 'drape-hem-shade', 'swag-shade', 'swag-trim']) expect(aborted.some((u) => u.includes(part)), `${part} was asked for, and refused`).toBe(true);
+});
+
+test('in forced colors the curtain is a solid panel and no picture of it is asked for', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (ART.test(r.url())) asked.push(r.url()); });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openInApp(page);
+  await expect(curtain(page).locator('.dw-curtain-label')).toBeVisible();
+  expect(asked).toEqual([]);
+  await curtain(page).click();
+  await opened(page);
+});
+
 test.describe('with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
   test('one press opens it, and no confetti canvas is ever made', async ({ page }) => {
@@ -368,3 +396,70 @@ test("As it landed for a play under a curtain shows the curtain at row level, an
   if (process.env.KB_POISON === 'origin-row') await post.evaluate((el) => el.querySelector('.kb-postbit')!.removeAttribute('data-test-live'));
   await expect(post.locator('.kb-act-grid[data-test-live] > .kb-postbit[data-test-live]'), "the live row's cells are the ones from before").toHaveCount(1);
 });
+
+/**
+ * The cloth's seam (issue #1698): the pleat lays three pictures (heading, run, hem), and when the box's height or its page offset is fractional the browser must still draw
+ * them edge to edge. This runs the real curtain in the app, lifts its row cover to a fixed box of a fractional height at a fractional offset (so the real Curtain, its real
+ * `measure` and its real CSS are what is drawn), screenshots the viewport, and reads each device row's mean green over the left half's pleats (the cloth is smooth from row
+ * to row, so a row that is not the mean of its two neighbors is a line: a gap shows the bare mid color, an overlap a double shade). Measured on the unfixed cloth the
+ * seam's row is 8 to 10 (of 255) off its neighbors' mean, and every row within 3 of the seam but that one is under 1; the tolerance is 2.
+ *
+ * Two drawings: as shipped (the halves have `will-change: transform`, so Chrome keeps each on a layer of its own and snaps it whole, which hides the line), and with the
+ * halves drawn on the page's own layer (`will-change: auto`, as a browser that does not promote them, or one that has dropped the layer, draws them), where the unfixed
+ * cloth shows the line at DPR 1, 1.5 and 2 alike.
+ */
+const SEAM_TOLERANCE = 2;
+for (const layer of ['as shipped', 'on the page layer'] as const) {
+  for (const dpr of [1, 1.5, 2]) {
+    test.describe(`cloth seams ${layer} at a device pixel ratio of ${dpr}`, () => {
+      test.use({ deviceScaleFactor: dpr });
+      for (const [height, offset] of [[300.4, 0.3], [413.6, 0.7]] as const) {
+        test(`no row at the hem's seam differs from its neighbors, nor is there a sliver under the hem, in a box ${height} tall at ${offset} down`, async ({ page }) => {
+          await openInApp(page, { size: { width: 800, height: 700 } });
+          if (layer === 'on the page layer') await page.addStyleTag({ content: '.dw-curtain-half { will-change: auto !important; }' });
+          await page.evaluate(([h, y]) => {
+            /* Nothing but the cover is drawn, on black, so the rows under the box are known. */
+            document.documentElement.style.background = '#000';
+            document.body.style.cssText += '; background: #000; visibility: hidden';
+            const cover = document.querySelector<HTMLElement>('.kb-row-cover')!;
+            Object.assign(cover.style, { position: 'fixed', left: '20px', top: `${40 + y!}px`, right: 'auto', bottom: 'auto', width: '600px', height: `${h}px`, zIndex: '99999', visibility: 'visible' });
+          }, [height, offset] as const);
+          await page.waitForFunction((h) => {
+            const el = document.querySelector<HTMLElement>('.dw-curtain');
+            return el !== null && el.style.getPropertyValue('--dw-drape-hem') !== '' && Math.abs(el.getBoundingClientRect().height - h) < 0.01;
+          }, height);
+          await page.evaluate(() => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r()))));
+          const hem = await page.evaluate(() => parseFloat(document.querySelector<HTMLElement>('.dw-curtain')!.style.getPropertyValue('--dw-drape-hem')));
+          const shot = await page.screenshot();
+          const rows = await page.evaluate(async ([b64, by, bh, ratio]) => {
+            const img = await createImageBitmap(await (await fetch(`data:image/png;base64,${b64}`)).blob());
+            const c = new OffscreenCanvas(img.width, img.height);
+            const g = c.getContext('2d')!;
+            g.drawImage(img, 0, 0);
+            /* The left half's pleats (the box is 600 wide from x 20), clear of the overlap at the middle. */
+            const x0 = Math.round(50 * ratio!), w = Math.round(240 * ratio!);
+            const y0 = Math.round(by! * ratio!), n = Math.round(bh! * ratio!) + 4;
+            const d = g.getImageData(x0, y0, w, n).data;
+            const out: number[] = [];
+            for (let y = 0; y < n; y++) { let s = 0; for (let x = 0; x < w; x++) s += d[(y * w + x) * 4 + 1]!; out.push(s / w); }
+            return { out };
+          }, [shot.toString('base64'), 40 + offset, height, dpr] as const);
+          /* The box's last row is the last one that is not the black backdrop behind it. */
+          let last = rows.out.length - 1;
+          while (last > 0 && rows.out[last]! < 2) last--;
+          const seam = Math.round((height - hem) * dpr);
+          const v = rows.out;
+          const spikes: string[] = [];
+          for (let y = seam - 3; y <= seam + 3; y++) {
+            const off = v[y]! - (v[y - 1]! + v[y + 1]!) / 2;
+            if (Math.abs(off) > SEAM_TOLERANCE) spikes.push(`row ${y}: ${off.toFixed(1)}`);
+          }
+          expect(spikes, `rows within 3 of the hem's top edge (row ${seam}) that are not between their neighbors; mean green of rows ${seam - 4} to ${seam + 4}: ${v.slice(seam - 4, seam + 5).map((x) => x.toFixed(1)).join(' ')}`).toEqual([]);
+          /* The box's foot is the hem's own foot (a green of 5 to 6) to its last row: a sliver of the bare mid color (44 to 52) under the hem would show in the last rows. */
+          const foot = v.slice(last - 3, last + 1);
+          expect(Math.max(...foot), `the box's last four rows (mean green ${foot.map((x) => x.toFixed(1)).join(' ')}) are the hem's foot`).toBeLessThanOrEqual(8);
+        });
+      }
+    });
+  }
+}

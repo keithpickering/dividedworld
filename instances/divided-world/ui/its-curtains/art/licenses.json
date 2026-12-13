@@ -1,0 +1,25 @@
+[
+  {
+    "files": [
+      "drape-hem-light.webp",
+      "drape-hem-shade.webp",
+      "drape-run-light.webp",
+      "drape-run-shade.webp",
+      "drape-top-light.webp",
+      "drape-top-shade.webp",
+      "swag-light.webp",
+      "swag-shade.webp",
+      "swag-shape.webp",
+      "swag-trim.webp",
+      "tassel.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-13-its-curtains-renders/drape.py",
+    "work": "It's Curtains, rendered curtain halves, swags, trim and tassel",
+    "note": "Rendered in Blender (bpy) by drape.py in a neutral gray velvet and gold. The drape and swag pictures are shade (black) and light (white), alpha alone, that the page lays over a fabric's colors; the trim and the tassel are in color. Drawn for a pleat 100 px wide and a swag 200 px wide, at twice that density."
+  }
+]

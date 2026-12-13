@@ -1,7 +1,7 @@
 """
 It's Curtains, rendered: the two halves' velvet as light and shade to lay over a fabric's color, the swags the same way, and their gold.
 
-  python -I drape.py -- <out-dir> [--samples 64] [--px 2]
+  python -I drape.py -- <out-dir> [--samples 64] [--px 2] [--shade 0.6] [--light 0.5] [--only drape,swag,tassel]
 
 1 unit is 1 CSS px at the size the pictures are drawn for (a pleat 100 px wide, a swag 200 by 64); x is right, y is up, z is toward the reader.
 The cloth is rendered in a neutral gray and split into two pictures, each alpha alone: `-shade` (black, how much darker than the cloth's flat
@@ -18,14 +18,15 @@ def opt(name, default):
 OUT = argv[0] if argv and not argv[0].startswith('--') else 'out'
 SAMPLES = int(opt('--samples', '64'))
 PX = float(opt('--px', '2'))
-ONLY = set(opt('--only', 'drape,swag,bead,tassel').split(','))
-SHADE, LIGHT = float(opt('--shade', '0.85')), float(opt('--light', '0.8'))   # how much of the render's shade and light the pictures keep
+ONLY = set(opt('--only', 'drape,swag,tassel').split(','))
+SHADE, LIGHT = float(opt('--shade', '0.6')), float(opt('--light', '0.5'))   # how much of the render's shade and light the pictures keep
 TMP = tempfile.mkdtemp()
 os.makedirs(OUT, exist_ok=True)
 rng = np.random.default_rng(11)
 
 PLEAT, PLEATS = 100, 12
-TOP, BODY, HEM, FLOOR = 170, 60, 120, 14     # heights, px: the heading's fan, the run that stretches, the hem, and the floor under it
+TOP, BODY, HEM, FLOOR = 170, 60, 120, 12     # heights, px: the heading's fan, the run that stretches, the hem, and the floor lip under it
+CUT_TOP, CUT_HEM = 168, 136                  # the pictures' heights as the page draws them (DRAPE.top and DRAPE.hem): the heading, and the hem with its floor lip
 TILT = math.radians(8)                       # the reader looks a little down, so the hem's wave and a lip of floor show
 
 def reset(transparent):
@@ -111,6 +112,10 @@ def alpha_png(a, rgb, path, mask=None):
 
 sizes = {}
 
+def save_color(a, path, quality):
+    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), 'RGBA').save(path, quality=quality, method=6)
+    print('wrote', os.path.basename(path), os.path.getsize(path), flush=True)
+
 # ---------------------------------------------------------------- the halves
 def ss(a, b, x):
     t = np.clip((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t)
@@ -146,31 +151,31 @@ if 'drape' in ONLY:
     a = shoot(sc, 'drape', W, full_h, W / 2, (H - FLOOR) / 2 * math.cos(TILT), TILT)
     L = lum(a)
     hpx = L.shape[0]
-    # rows of the picture, from its top: the heading's fan, the run, the hem with the floor
+    top_px, hem_px = round(CUT_TOP * PX), round(CUT_HEM * PX)       # the cuts are exactly the rows the page draws, not where the camera's tilt would put them
     cut = lambda px: round(px * PX * math.cos(TILT))
-    r_top = cut(TOP); r_body = cut(TOP + BODY)
+    assert hpx > top_px + hem_px, 'the render is shorter than its two cuts'
     ref = float(np.median(L[cut(TOP + 10):cut(TOP + BODY - 10)]))
     hi = float(np.percentile(L, 99.7)) / ref
     shade, light = split(L, ref, hi)
-    print('drape ref', ref, 'hi', hi, 'rows', hpx, r_top, r_body, flush=True)
+    print('drape ref', ref, 'hi', hi, 'rows', hpx, top_px, hem_px, flush=True)
     run = slice(cut(TOP + 20), cut(TOP + 40))
-    parts = {'top': (slice(0, r_top), None), 'run': (None, None), 'hem': (slice(r_body, hpx), None)}
-    for nm, (rows, _) in parts.items():
+    ramp = round(28 * PX)
+    for nm in ('top', 'run', 'hem'):
         if nm == 'run':
             s = np.repeat(shade[run].mean(0, keepdims=True), 4, 0); l = np.repeat(light[run].mean(0, keepdims=True), 4, 0)
         else:
+            rows = slice(0, top_px) if nm == 'top' else slice(hpx - hem_px, hpx)
             s, l = shade[rows].copy(), light[rows].copy()
             prof_s, prof_l = shade[run].mean(0), light[run].mean(0)
-            n = s.shape[0]; ramp = round(28 * PX)
-            if nm == 'top':      # its last rows meet the run exactly
-                wgt = np.clip((np.arange(n) - (n - ramp)) / ramp, 0, 1)[:, None]
-            else:                # its first rows meet the run exactly
-                wgt = np.clip(1 - np.arange(n) / ramp, 0, 1)[:, None]
+            n = s.shape[0]
+            if nm == 'top':      # its last row is the run's profile exactly
+                wgt = np.clip((np.arange(n) - (n - ramp)) / (ramp - 1), 0, 1)[:, None]
+            else:                # its first row is
+                wgt = np.clip(1 - np.arange(n) / (ramp - 1), 0, 1)[:, None]
             s = s * (1 - wgt) + prof_s[None] * wgt; l = l * (1 - wgt) + prof_l[None] * wgt
         alpha_png(s, (0, 0, 0), os.path.join(OUT, f'drape-{nm}-shade.webp'))
         alpha_png(l, (255, 255, 255), os.path.join(OUT, f'drape-{nm}-light.webp'))
-        sizes[f'drape-{nm}'] = [W, s.shape[0] / PX]
-    Image.fromarray((np.clip(a, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'drape-gray.png'))
+        sizes[f'drape-{nm}'] = [s.shape[1], s.shape[0]]
 
 # ---------------------------------------------------------------- the swags
 SW, SH, SWAGS, RAIL = 200.0, 64.0, 6, 4.5
@@ -192,7 +197,7 @@ if 'swag' in ONLY:
     lamp(sc, 'fill', 0.5, (-10, 40, 0), 60)
     E = edge()
     vm, gm, rope = velvet(), gold('gold'), gold('rope', bump=0.9, scale=26.0)
-    golds = []; fringes = []
+    golds = []
     for i in range(SWAGS):
         x0 = i * SW
         u = np.linspace(0, 1, 201); v = np.linspace(0, 1, 60)
@@ -220,17 +225,15 @@ if 'swag' in ONLY:
         ln = 9.5 + rng.uniform(-0.8, 0.8, len(fine))
         FXg = np.repeat(fx[:, None], 6, 1); FYg = fy[:, None] - 1.5 - ln[:, None] * drop[None]
         FZg = fz[:, None] - 1 + 1.1 * np.sin(2 * np.pi * fine / 2.3)[:, None] + 0 * drop[None]
-        fringes.append(grid(f'fringe{i}', FXg, FYg, FZg, gm, sc))
+        golds.append(grid(f'fringe{i}', FXg, FYg, FZg, gm, sc))
     W = SW * SWAGS
     RX, RA = np.meshgrid(np.array([0.0, W]), np.linspace(0, np.pi, 9))
     golds.append(grid('rail', RX, -RAIL / 2 + RAIL / 2 * np.cos(RA), 12 + RAIL * 0.8 * np.sin(RA), gm, sc))
     art_h = SH + 14
-    for o in fringes: o.hide_render = True
     def take(name, cloth_seen, gold_seen):
         for o in bpy.data.objects:
             if o.type != 'MESH': continue
-            is_gold = o in golds
-            o.visible_camera = gold_seen if is_gold else cloth_seen
+            o.visible_camera = gold_seen if o in golds else cloth_seen
         return shoot(sc, name, W, art_h, W / 2, -art_h / 2)
     a = take('swag-cloth', True, False)
     L = lum(a) / np.maximum(a[..., 3], 1e-4)
@@ -241,26 +244,9 @@ if 'swag' in ONLY:
     alpha_png(a[..., 3], (255, 255, 255), os.path.join(OUT, 'swag-shape.webp'))
     alpha_png(shade, (0, 0, 0), os.path.join(OUT, 'swag-shade.webp'), a[..., 3])
     alpha_png(light, (255, 255, 255), os.path.join(OUT, 'swag-light.webp'), a[..., 3])
-    g = take('swag-gold', False, True)
-    Image.fromarray((np.clip(g, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'swag-gold.webp'), quality=90, method=6)
-    for o in bpy.data.objects:
-        if o.type == 'MESH': o.hide_render = o not in fringes; o.visible_camera = True
-    f = shoot(sc, 'swag-fringe', W, art_h, W / 2, -art_h / 2)
-    Image.fromarray((np.clip(f, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'swag-fringe.webp'), quality=90, method=6)
-    sizes['swag'] = [W, art_h]
-
-# ---------------------------------------------------------------- a bead
-if 'bead' in ONLY:
-    sc = reset(True)
-    lamp(sc, 'key', 3.2, (-38, -16, 0), 14)
-    lamp(sc, 'fill', 0.8, (-10, 40, 0), 60)
-    sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.5
-    bpy.ops.mesh.primitive_uv_sphere_add(radius=10, segments=48, ring_count=24, location=(0, 0, 0))
-    o = bpy.context.object; o.data.materials.append(gold('bead')); bpy.ops.object.shade_smooth()
-    old = PX; PX = 2.0
-    b = shoot(sc, 'bead', 24, 24, 0, 0); PX = old
-    Image.fromarray((np.clip(b, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'bead.webp'), quality=92, method=6)
-    sizes['bead'] = [24, 24]
+    g = take('swag-trim', False, True)       # the braid, the fringe and the rail, in gold, together
+    save_color(g, os.path.join(OUT, 'swag-trim.webp'), 90)
+    sizes['swag'] = [g.shape[1], g.shape[0]]
 
 if 'tassel' in ONLY:
     sc = reset(True)
@@ -276,7 +262,7 @@ if 'tassel' in ONLY:
     grid('tassel', (rr[:, None] * cords) * np.cos(th)[None], np.repeat(yy[:, None], 97, 1), (rr[:, None] * cords) * np.sin(th)[None], gold('tg'), sc)
     old = PX; PX = 3.0
     b = shoot(sc, 'tassel', 16, 32, 0, -15); PX = old
-    Image.fromarray((np.clip(b, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'tassel.webp'), quality=92, method=6)
-    sizes['tassel'] = [16, 32]
+    save_color(b, os.path.join(OUT, 'tassel.webp'), 92)
+    sizes['tassel'] = [b.shape[1], b.shape[0]]
 
-json.dump(sizes, open(os.path.join(OUT, 'sizes.json'), 'w'), indent=1)
+print('sizes (px)', json.dumps(sizes), flush=True)       # printed, not written: the art folder holds pictures and licenses.json alone
