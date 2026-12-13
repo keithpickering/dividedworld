@@ -31,7 +31,7 @@ export const SquareInTheTallSlot: Story = { args: { person: person({}, { avatarP
 export const NoAvatar: Story = { args: { person: person({}, { avatarSquare: null, avatarPortrait: null }), layout: 'side' } };
 export const ClassRevealed: Story = { args: { person: person({ revealed: { class: 'heel', at: '2026-10-03T12:00:00Z' } }), layout: 'side' } };
 
-/* A staff character at each of the three offices a postbit shows: the staff rung's bar at every office, the office's title beside it for the Boss and a mod. */
+/* A staff character at each of the three offices a postbit shows: the staff rung's bar at every office, the office's bar under it for the Boss and a mod. */
 const staffPerson = (c: Partial<Character>): PostbitPerson => person({ standing: null }, { avatarPortrait: null, ...c });
 export const StaffBoss: Story = { args: { person: staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' }), layout: 'side' } };
 export const StaffMod: Story = { args: { person: staffPerson({ name: 'Hall Monitor', title: 'Hall monitor', staff: 'hall-monitor', office: 'mod', group: 'personalityCores' }), layout: 'side' } };
@@ -43,7 +43,7 @@ export const WarnMeterStacked: Story = { args: { person: person({}, { warnPoints
 export const FullBar: Story = { args: { person: person({}, { warnPoints: 10 }), layout: 'side' } };
 export const Banned: Story = { args: { person: person({}, { bannedUntil: '2099-01-01T00:00:00Z' }), layout: 'side' } };
 
-/* The group bar under the name, for a member, a Trial Member (striped) and a staff character (the staff rung's bar with the office title beside it). */
+/* The group bar under the name, for a member, a Trial Member (striped) and a staff character (the staff rung's bar with the office bar under it). */
 export const Member: Story = { args: { person: person({}, { group: 'members' }), layout: 'side' } };
 export const TrialMember: Story = { args: { person: person({}, { group: 'trialMembers', warnPoints: 6 }), layout: 'side' } };
 export const Staff: Story = { args: { person: staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' }), layout: 'side' } };

@@ -19,6 +19,50 @@ PR. No database, bucket or connector is touched.
 own colors. The references are `docs/research/2026-12-13-group-bars/02-face.html` and `03-cores.html`, whose canvases
 draw every bar pixel for pixel at 88 by 15.
 
+**Amended 2026-12-13, after the build: the smaller bar** (the design's section 6; the owner chose it on PR #1661). The
+build session that owns PR #1661 carries this out on its branch. Everything below stands except where this amendment
+gives a new number; where a task says 88 by 15, 176 by 30, seven rows, the old widths, 82 or
+`bar-face-glyphs.json`, read this instead.
+
+- **Task 1.** `GLYPHS` is `docs/research/2026-12-13-group-bars/bar-face-small-glyphs.json`: the same 42 characters, each
+  5 rows. Glyph widths: 3, except `I`, `'`, `.` and `!` 1; `N` 4; `M` and `W` 5; the space 2. `BAR` is
+  `{ width: 72, height: 11, room: 66 }` (72, less the edge, the bevel and the outline each side). `barWidth`,
+  `barProblems` and `groupsProblems` behave as specified, with the room 66:
+
+  | words | `barWidth` |
+  | --- | --- |
+  | `''` | 0 |
+  | `'I'` | 1 |
+  | `'A B'` | 10 |
+  | `'Member'` and `'member'` | 27 |
+  | `'Regular'` | 27 |
+  | `'Moderator'` | 37 |
+  | `"Teacher's Pet"` | 48 |
+  | `'Administrator'` | 50 |
+  | `'Personality Core'` | 61 |
+  | `'WWWWWWWWWWNI'` | 66 (fits) |
+  | `'AAAAAAAAAAAAAAAAA'` (17) | 67 (one problem, `/pixels wide/`, holding `67` and `66`) |
+  | `'Café'`, `'Teacher’s Pet'`, `'A_B'` | null |
+
+  The pack's amendment `02-bar-face.acceptance.test.ts` is `engine/rules/bar-face.acceptance.test.ts`'s new text. The
+  other two acceptance tests stand: fourteen W's are still too wide, and `GroupBar`'s contract does not change.
+- **Task 2.** The font is rebuilt from the new table: still 100 units to an art pixel, 800 to the em and a `font-size` of
+  16px; the baseline is under the fifth row; ascender 500, descender -100. `bar-face.otf` is committed again and the
+  check holds it to the new table.
+- **Task 3.** The bar is 144 by 22. Its lettering sits with the capitals' top three art pixels under the bar's top. The
+  art face draws `var(--kb-bar-art)` at 144 by 22. The edge, bevel, hatch, stripe and outline keep their art-pixel
+  sizes.
+- **Task 4.** The phone postbit's heights are measured again with the 22px bar, and the old, built and new numbers are in
+  the PR.
+- **Task 5.** `instances/divided-world/ui/group-bars/personality-cores.png` is replaced by
+  `docs/research/2026-12-13-group-bars/personality-cores-small.png`, copied unchanged; the instance's test holds each
+  picture to 72 by 11 (poison: the old 88 by 15 file); the license row's note names `05-small-cores.html`.
+- Every builder's test, story, comment and e2e number written for the 88 by 15 bar is brought to the new one.
+
+Acceptance of the amendment, by eye, beside the tasks' own lines: on a phone-width thread and on the front door's sample
+thread, each bar's capitals are no taller than the name's, the lettering is crisp, and the Boss's two bars look as
+`docs/research/2026-12-13-group-bars/05-small-cores.png` shows them.
+
 ## Task 1. The face's measure, and the fit check on an instance's groups
 
 Model: sonnet

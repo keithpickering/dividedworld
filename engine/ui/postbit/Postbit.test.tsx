@@ -223,10 +223,10 @@ describe('dates', () => {
 });
 
 describe('a staff character\'s postbit', () => {
-  test('a Boss wears an ADMINISTRATOR badge and its title, and shows no rank, pips or class (a staff character is not scored)', () => {
+  test('a Boss wears an Administrator bar and its title, and shows no rank, pips or class (a staff character is not scored)', () => {
     show(person({ standing: null }, { name: 'The Director', title: 'Head of Board Operations', staff: 'director', office: 'boss' }));
     const bit = screen.getByRole('group', { name: 'About The Director' });
-    expect(within(bit).getByText('ADMINISTRATOR')).toBeInTheDocument();
+    expect(within(bit).getByText('Administrator')).toBeInTheDocument();
     expect(bit).toHaveTextContent('Head of Board Operations');
     expect(bit).toHaveTextContent('Posts: 212');
     expect(within(bit).queryByRole('img', { name: /^Rank / })).toBeNull();
@@ -241,30 +241,30 @@ describe('a staff character\'s postbit', () => {
     expect(bit.querySelector('.kb-pip')).toBeNull();
     expect(bit.querySelector('.kb-postbit-rank-name')).toBeNull();
     expect(within(bit).getByRole('link', { name: 'The Director' })).toBeInTheDocument();
-    expect(within(bit).getByText('ADMINISTRATOR')).toBeInTheDocument();
+    expect(within(bit).getByText('Administrator')).toBeInTheDocument();
     expect(bit).toHaveTextContent('Head of Board Operations');
     expect(bit.querySelector('.kb-postbit-avatar')).not.toBeNull();
     expect(bit).toHaveTextContent('Posts: 212');
     expect(bit).toHaveTextContent('Joined Oct 2026');
   });
 
-  test('a Mod Bot wears MODERATOR', () => {
+  test('a Mod Bot wears a Moderator bar', () => {
     show(person({}, { name: 'Hall Monitor', staff: 'hall-monitor', office: 'mod' }));
     const bit = screen.getByRole('group', { name: 'About Hall Monitor' });
-    expect(within(bit).getByText('MODERATOR')).toBeInTheDocument();
-    expect(within(bit).queryByText('ADMINISTRATOR')).toBeNull();
+    expect(within(bit).getByText('Moderator')).toBeInTheDocument();
+    expect(within(bit).queryByText('Administrator')).toBeNull();
   });
 
   test('a member or a benched persona wears no badge', () => {
     show(person({}, { name: 'Retired Boss', staff: 'retired-boss', office: 'member' }));
-    expect(screen.queryByText('MODERATOR')).toBeNull();
-    expect(screen.queryByText('ADMINISTRATOR')).toBeNull();
+    expect(screen.queryByText('Moderator')).toBeNull();
+    expect(screen.queryByText('Administrator')).toBeNull();
   });
 
   test('an ordinary character wears no badge', () => {
     show(person());
-    expect(screen.queryByText('ADMINISTRATOR')).toBeNull();
-    expect(screen.queryByText('MODERATOR')).toBeNull();
+    expect(screen.queryByText('Administrator')).toBeNull();
+    expect(screen.queryByText('Moderator')).toBeNull();
   });
 });
 
@@ -360,7 +360,7 @@ describe('the stand-in (card notes, Part 3)', () => {
     const bit = screen.getByRole('group', { name: 'About Nobody' });
     expect(within(bit).getByText('Nobody')).toBeInTheDocument();
     expect(within(bit).getByText('Could be anyone.')).toBeInTheDocument();
-    expect(bit.querySelector('.kb-staff-badge')).toBeNull();
+    expect(bit.querySelector('[data-kb-office]')).toBeNull();
     expect(within(bit).queryByRole('img', { name: /^Warnings/u })).toBeNull();
     expect(bit.querySelector('.kb-group-bar')).toBeNull();
     expect(bit.querySelector('.kb-postbit-group')).toBeNull();
@@ -553,7 +553,7 @@ describe('the group bar on the postbit', () => {
     const bit = screen.getByRole('group', { name: 'About Pipewrench' });
     const bar = within(bit).getByText('Member');
     expect(bar.className).toContain('kb-group-bar');
-    expect(bar).not.toHaveAttribute('data-kb-stripe');
+    expect(bar).toHaveAttribute('data-kb-face', 'hatch');
     expect(before(within(bit).getByRole('link', { name: 'Pipewrench' }), bar)).toBe(true);
     expect(before(bar, within(bit).getByText('Professional Wrench'))).toBe(true);
     expect(before(within(bit).getByText('Professional Wrench'), bit.querySelector('.kb-pips')!)).toBe(true);
@@ -566,19 +566,73 @@ describe('the group bar on the postbit', () => {
     const bit = screen.getByRole('group', { name: 'About Pipewrench' });
     const bar = within(bit).getByText('Trial Member');
     expect(within(bit).queryByText('Trial Members')).toBeNull();
-    expect(bar).toHaveAttribute('data-kb-stripe', '');
+    expect(bar).toHaveAttribute('data-kb-face', 'stripe');
     expect(before(bar, within(bit).getByText('BANNED'))).toBe(true);
   });
 
-  test('a staff postbit shows the staff rung\'s bar with the office title beside it, and the badge is the title alone', () => {
+  test('a staff postbit shows the staff rung\'s bar with the office bar under it, and the office is a bar, not a chip', () => {
     show(person({ standing: null }, { name: 'The Director', title: 'Head of Board Operations', staff: 'director', office: 'boss', group: 'cores' }));
     const bit = screen.getByRole('group', { name: 'About The Director' });
     const bar = within(bit).getByText('Test Cores');
-    const office = within(bit).getByText('ADMINISTRATOR');
+    const office = within(bit).getByText('Administrator');
     expect(bar.className).toContain('kb-group-bar');
     expect(bar.closest('.kb-postbit-group')).toBe(office.closest('.kb-postbit-group'));
     expect(bit.querySelector('.kb-staff-group')).toBeNull();
+    expect(office.className).toContain('kb-group-bar');
     expect(before(bar, within(bit).getByText('Head of Board Operations'))).toBe(true);
+  });
+
+  test('a Boss\'s postbit holds two bars in order, the group\'s then the office\'s, and a Mod\'s the same', () => {
+    show(person({ standing: null }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' }));
+    const barsOf = (name: string) => [...screen.getByRole('group', { name: `About ${name}` }).querySelectorAll('.kb-group-bar')];
+    const boss = barsOf('The Director');
+    expect(boss.map((b) => b.textContent)).toEqual(['Test Cores', 'Administrator']);
+    expect(boss[0]).not.toHaveAttribute('data-kb-office');
+    expect(boss[1]).toHaveAttribute('data-kb-office', 'boss');
+    document.body.innerHTML = '';
+    show(person({ standing: null }, { name: 'Hall Monitor', staff: 'hall-monitor', office: 'mod', group: 'cores' }));
+    const mod = barsOf('Hall Monitor');
+    expect(mod.map((b) => b.textContent)).toEqual(['Test Cores', 'Moderator']);
+    expect(mod[1]).toHaveAttribute('data-kb-office', 'mod');
+  });
+
+  test('a member persona, a benched one and the developer persona hold the group\'s bar alone; the stand-in holds none', () => {
+    for (const office of ['member', 'benched', 'developer'] as const) {
+      show(person({ standing: null }, { name: 'Backup', staff: 'backup', office, group: 'cores' }));
+      const bars = [...screen.getByRole('group', { name: 'About Backup' }).querySelectorAll('.kb-group-bar')];
+      expect(bars.map((b) => b.textContent), office).toEqual(['Test Cores']);
+      document.body.innerHTML = '';
+    }
+    show(person({ standing: null }, { name: 'Nobody', office: 'anonymous', group: 'cores' }));
+    expect(document.querySelectorAll('.kb-group-bar')).toHaveLength(0);
+  });
+
+  test('the instance\'s color for an office is the office bar\'s inline color, and the group\'s bar is not touched by it', () => {
+    renderInWorld(<Postbit person={person({ standing: null }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' })} layout="side" />, { settings: { groups: GROUPS }, bars: { offices: { boss: '#b3261e' } } });
+    const [group, office] = [...document.querySelectorAll<HTMLElement>('.kb-group-bar')];
+    expect(office!.style.getPropertyValue('--kb-group-color')).toBe('#b3261e');
+    expect(group!.style.getPropertyValue('--kb-group-color')).toBe('#d4a017');
+  });
+
+  test('a group\'s art by key makes its bar the picture\'s, on the postbit', () => {
+    renderInWorld(<Postbit person={person({}, { group: 'members' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { members: 'https://example.com/m.png' } } });
+    const bar = document.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-face', 'art');
+    expect(bar.style.getPropertyValue('--kb-bar-art')).toContain('https://example.com/m.png');
+  });
+
+  test('passes axe with a Boss\'s two bars and a member\'s art bar', async () => {
+    renderInWorld(<Postbit person={person({ standing: null }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { cores: 'https://example.com/c.png' } } });
+    const bad = await axeViolations(screen.getByRole('group', { name: 'About The Director' }));
+    expect(bad, describeViolations(bad)).toEqual([]);
+  });
+
+  test('the two bars stack in a column with a 2px gap, on every postbit', () => {
+    const css = readFileSync('engine/ui/postbit/postbit.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const rule = [...css.matchAll(/(?:^|\})\s*\.kb-postbit-group\s*\{([^{}]*)\}/gu)].map((m) => m[1]).join('');
+    expect(rule).toMatch(/flex-direction:\s*column/u);
+    expect(rule).toMatch(/gap:\s*2px/u);
+    expect(css).not.toMatch(/kb-staff-badge|kb-staff-office/u);
   });
 
   test('a character whose group the settings do not list gets no bar rather than a wrong one', () => {

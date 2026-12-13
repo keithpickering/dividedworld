@@ -34,10 +34,11 @@ class FakeObserver {
 const see = (el: Element, isIntersecting: boolean) => act(() => {
   for (const o of observers) if (o.seen.has(el)) o.cb([{ target: el, isIntersecting, intersectionRatio: isIntersecting ? 1 : 0 } as unknown as IntersectionObserverEntry], o as unknown as IntersectionObserver);
 });
-const bars = () => [...document.querySelectorAll<HTMLElement>('.kb-postbit-group')];
-/** The group span of the post whose words are `words`. */
-const barOf = (words: string) => screen.getByText(words).closest('article')!.querySelector<HTMLElement>('.kb-postbit-group')!;
-const watchedBars = () => watched.filter((el) => el.classList.contains('kb-postbit-group'));
+/** The office bars (the Administrator or Moderator bar under a Core's group bar): the tip's anchor, where the Core holds an office. */
+const bars = () => [...document.querySelectorAll<HTMLElement>('[data-kb-office]')];
+/** The office bar of the post whose words are `words`. */
+const barOf = (words: string) => screen.getByText(words).closest('article')!.querySelector<HTMLElement>('[data-kb-office]')!;
+const watchedBars = () => watched.filter((el) => el.classList.contains('kb-group-bar') || el.classList.contains('kb-postbit-group'));
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 25)); });
 const staffDialog = () => screen.queryByRole('dialog', { name: 'Title of staff' });
 
@@ -50,7 +51,7 @@ beforeEach(() => {
 afterEach(() => { document.documentElement.style.removeProperty('--kb-hud-measured'); cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** A thread with a player's post, then `staffPosts` Cores' posts (a Boss, then a Mod Bot), for an account that saw the welcome and the tour. */
-async function world(options: { staffPosts?: number; office?: 'boss' | 'mod' | 'anonymous'; seen?: boolean; off?: boolean } = {}) {
+async function world(options: { staffPosts?: number; office?: 'boss' | 'mod' | 'member' | 'anonymous'; seen?: boolean; off?: boolean } = {}) {
   const { staffPosts = 1, office = 'boss' } = options;
   const fake = buildWorld();
   const me = fake.seed.account('me');
@@ -61,7 +62,7 @@ async function world(options: { staffPosts?: number; office?: 'boss' | 'mod' | '
   if (staffPosts > 0) {
     const boss = fake.seed.staff('the-boss', 'The Boss', 'boss');
     const mod = fake.seed.staff('a-mod', 'A Mod', 'mod');
-    if (office === 'anonymous') fake.seed.setOffice('the-boss', 'anonymous' as never);
+    if (office === 'anonymous' || office === 'member') fake.seed.setOffice('the-boss', office as never);
     fake.seed.staffPost(boss, thread, 'Boss words.');
     if (staffPosts > 1) fake.seed.staffPost(mod, thread, 'Mod words.');
   }
@@ -77,12 +78,12 @@ const open = (w: { fake: Fake; thread: string }, settings: { systemEnabled: bool
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) }) as DOMRect;
 
 describe('the staff tip', () => {
-  test('shows on the badge: a dialog, with the spotlight on the staff post\'s group span', async () => {
+  test('shows on the office bar: a dialog, with the spotlight on the staff post\'s Administrator bar', async () => {
     const real = Element.prototype.getBoundingClientRect;
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
-      /* The staff post's span alone stands at this rect; the player's post's group span (a group bar shows for ordinary groups too) stands elsewhere, so the ring proves which span is the target. */
-      if (!this.classList.contains('kb-postbit-group')) return real.call(this);
-      return this.closest('article')?.textContent?.includes('Boss words.') ? rect(100, 200, 300, 40) : rect(500, 600, 20, 10);
+      /* The staff post's office bar alone stands at this rect; every other bar (the player's post's group bar, the staff post's own group bar and its span) stands elsewhere, so the ring proves which element is the target. */
+      if (!this.classList.contains('kb-group-bar') && !this.classList.contains('kb-postbit-group')) return real.call(this);
+      return this.hasAttribute('data-kb-office') ? rect(100, 200, 300, 40) : rect(500, 600, 20, 10);
     });
     open(await world());
     await screen.findByText('Boss words.');
@@ -92,6 +93,15 @@ describe('the staff tip', () => {
     const tip = await screen.findByRole('dialog', { name: 'Title of staff' });
     expect(tip).toHaveTextContent('The line of staff.');
     expect(document.querySelector<HTMLElement>('.kb-tips-ring')).toHaveStyle({ left: '94px', top: '194px', width: '312px', height: '52px' });
+  });
+
+  test('a Core who holds no office has no office bar, so its group span is the anchor', async () => {
+    open(await world({ office: 'member' }));
+    await screen.findByText('Boss words.');
+    const span = screen.getByText('Boss words.').closest('article')!.querySelector<HTMLElement>('.kb-postbit-group')!;
+    expect(span.querySelector('[data-kb-office]')).toBeNull();
+    await see(span, true);
+    expect(await screen.findByRole('dialog', { name: 'Title of staff' })).toBeInTheDocument();
   });
 
   test('waits for view: none out of view, the dialog once it is reported in view', async () => {

@@ -118,3 +118,30 @@ gradient. The face is capitals only, seven art pixels (14 screen pixels) tall.
 
 - Pictures for other groups: the owner's to add when he likes.
 - The Personality Cores picture is a draft; the owner may redraw it.
+
+## 6. After the build: a smaller bar (amended 2026-12-13)
+
+The owner, on the build (PR #1661), with a phone screenshot of the front door's sample thread: "I think these turned out
+a touch large. At 2x the text is larger than any of the surrounding text (username, etc)." The built bar's capitals are
+14 screen pixels tall; the name's are about 11.
+
+**Decided (the owner chose A):** the bar keeps its grid of two screen pixels to one art pixel and gets a smaller face and
+a smaller bar. The face is five pixels tall and three wide (M and W five; N four; I one), with the same 42 characters,
+`docs/research/2026-12-13-group-bars/bar-face-small-glyphs.json`. The bar is 72 by 11 art pixels, 144 by 22 on screen,
+with capitals 10 screen pixels tall, just under the name's. It replaces the seven-pixel face and the 88 by 15 bar
+everywhere; the engine holds one face. The lettering has 66 art pixels of room; "Personality Core" is 61. Every art
+pixel is still a whole number of screen pixels, so the bar stays crisp on any screen. The mockup is `04-smaller.html`.
+
+The session told the owner the cost: at five pixels tall the black outline is as heavy as the strokes, so the lettering
+reads as white on a black band more than as outlined letters.
+
+The Personality Cores picture is redrawn to 72 by 11, the same test chamber
+(`docs/research/2026-12-13-group-bars/personality-cores-small.png`, shown in `05-small-cores.html`). The owner has not
+seen it on a postbit before the build; it is a draft, as the first was.
+
+Weighed: the built bar at one and a half screen pixels to one (B), which keeps the approved face and is crisp only where
+a screen has exactly two device pixels to one; the built bar at one to one (C), capitals 7 screen pixels tall, which the
+owner passed on in section 1.
+
+Sections 1, 2 and 4 stand except for these numbers: where they say 88 by 15, 176 by 30, seven pixels tall, four wide, 82
+pixels of room and 72 for "Personality Core", the bar is as this section says.

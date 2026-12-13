@@ -38,6 +38,7 @@ import cardBackCanvas from './card-back/art.webp?url';
 import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
+import personalityCoresBar from './group-bars/personality-cores.png?url';
 import gabe from './avatars/gabe.png?url';
 import fangameSquare from './avatars/fangame-square.webp?url';
 import fangamePortrait from './avatars/fangame-portrait.webp?url';
@@ -323,6 +324,12 @@ export const instanceUi: InstanceUi = Object.freeze({
     alerts: Object.freeze({ hint: hintWords, trapStruck: trapStruckWords }),
   }),
   pips: Object.freeze({ default: { full: pipFull, empty: pipEmpty } }),
+  /* The group bars (docs/plans/2026-12-13-group-bars-design.md): the offices' colors, the boards' red Administrator and green Moderator,
+     and the Personality Cores' test chamber picture, which replaces the hatch on their bar. */
+  bars: Object.freeze({
+    offices: Object.freeze({ boss: '#b3261e', mod: '#2e7d4f' }),
+    art: Object.freeze({ personalityCores: personalityCoresBar }),
+  }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),
   /* The staff personas' pictures, by roster key: FanGaME, the first Boss, then ONTOPIC 5.0 and QC-1000, the first staff. */

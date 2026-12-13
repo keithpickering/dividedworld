@@ -676,6 +676,11 @@ export interface InstanceUi {
    * its spoken `name`, and its picture's address (`art`). A codeword in a post's plain words, and a reaction's chip or picker button for one, is drawn as its picture. Absent means none.
    */
   readonly secretEmoji?: readonly { readonly hash: string; readonly name: string; readonly art: string }[];
+  /**
+   * The group bars' looks (docs/plans/2026-12-13-group-bars-design.md): `offices` is the color of the Administrator bar (`boss`) and the Moderator bar (`mod`), each a #rrggbb,
+   * where the instance names one; `art` is the URL of a group's own 72 by 11 picture, by the group's key. A group with none is drawn hatched, or striped where it is a striped group.
+   */
+  readonly bars?: { readonly offices?: Partial<Record<'boss' | 'mod', string>>; readonly art?: Readonly<Record<string, string>> };
   /** Each class's look, by the class's key. */
   readonly classLooks: Readonly<Record<string, ClassLook>>;
   /**

@@ -91,7 +91,7 @@ describe('a card back', () => {
     expect(trap.getAttribute('aria-label')).toBe(dud.getAttribute('aria-label'));
     expect(trap.getAttribute('aria-label')).toBe('A card set face down by Spritey, 1 play. Opens the cards on this post.');
     expect(trap.innerHTML).toBe(dud.innerHTML);
-    expect(post(2).querySelector('[data-kb-face]')).toBeNull();
+    expect(post(2).querySelector('[data-kb-face]:not(.kb-group-bar)')).toBeNull();
     const user = userEvent.setup();
     await user.click(trap);
     const lensOf = async () => {
@@ -145,7 +145,7 @@ describe('a card back', () => {
     await user.click(within(lens).getByRole('button', { name: /^1 play/u }));
     await waitFor(() => expect(lens.textContent).toContain('Yours: Snare, which no other player can see.'));
     expect(back(2)!.innerHTML).toBe(seen);
-    expect(post(2).querySelector('[data-kb-face]')).toBeNull();
+    expect(post(2).querySelector('[data-kb-face]:not(.kb-group-bar)')).toBeNull();
   });
 });
 
