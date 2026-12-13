@@ -6,15 +6,27 @@ import { tokensOf } from '../contrast.ts';
 import { GroupBar, OFFICE_WORDS, OfficeBar } from './GroupBar.tsx';
 
 const tokensCss = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
-const css = readFileSync(join(process.cwd(), 'engine/ui/postbit/postbit.css'), 'utf8');
+/** The stylesheet with its comments gone, so a rule commented out is no rule. */
+const css = readFileSync(join(process.cwd(), 'engine/ui/postbit/postbit.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 const tokens = tokensOf(tokensCss);
 
 const look = { key: 'regulars', name: 'Regulars', color: '#2f6fb0', stripe: false, staff: false };
+/** The body of the `@media (query)` block, nested rules included. */
+function media(query: string): string {
+  const start = css.indexOf(`@media (${query}) {`);
+  if (start < 0) throw new Error(`no @media (${query})`);
+  let depth = 0;
+  for (let i = css.indexOf('{', start); i < css.length; i++) {
+    if (css[i] === '{') depth++;
+    else if (css[i] === '}' && --depth === 0) return css.slice(css.indexOf('{', start) + 1, i);
+  }
+  throw new Error(`unclosed @media (${query})`);
+}
 const barOf = (container: HTMLElement): HTMLElement => container.firstElementChild as HTMLElement;
 /** The declarations of the first rule whose selector is exactly `selector`. */
 function rule(selector: string): string {
   const esc = selector.replace(/[.[\]()*+?^$|\\]/gu, '\\$&');
-  const m = new RegExp(`(?:^|[}/])\\s*${esc}\\s*\\{([^}]*)\\}`, 'u').exec(css);
+  const m = new RegExp(`(?:^|\\})\\s*${esc}\\s*\\{([^}]*)\\}`, 'u').exec(css);
   if (!m) throw new Error(`no rule ${selector}`);
   return m[1]!;
 }
@@ -37,9 +49,19 @@ describe('outside the pack: the art URL', () => {
     expect(barOf(render(<GroupBar look={look} art="/a/cores.png" />).container).style.getPropertyValue('--kb-bar-art')).toBe('url("/a/cores.png")');
   });
 
-  test('a newline in the URL cannot end the string', () => {
-    const v = barOf(render(<GroupBar look={look} art={'/a/x\n.png'} />).container).style.getPropertyValue('--kb-bar-art');
-    expect(v).not.toContain('\n');
+  test.each([
+    ['a newline', '/a/x\n.png', 'url("/a/x\\a .png")'],
+    ['a carriage return and newline, as one break', '/a/x\r\n.png', 'url("/a/x\\a .png")'],
+    ['a form feed', '/a/x\f.png', 'url("/a/x\\a .png")'],
+    ['a close parenthesis', '/a/x).png', 'url("/a/x\\).png")'],
+  ])('%s in the URL cannot end the string', (_n, art, want) => {
+    expect(barOf(render(<GroupBar look={look} art={art} />).container).style.getPropertyValue('--kb-bar-art')).toBe(want);
+  });
+
+  test('an art of only whitespace is no art: the hatch face, nothing set', () => {
+    const el = barOf(render(<GroupBar look={look} art="   " />).container);
+    expect(el.getAttribute('data-kb-face')).toBe('hatch');
+    expect(el.style.getPropertyValue('--kb-bar-art')).toBe('');
   });
 });
 
@@ -58,9 +80,11 @@ describe('the office bar', () => {
     expect(rule('.kb-group-bar[data-kb-office]')).toMatch(/--kb-group-color:\s*var\(--kb-office-bar-color\)/u);
   });
 
-  test('an inline color wins over the office default', () => {
-    // the default sits on the element's own rule, and an inline custom property beats any rule
-    expect(rule('.kb-group-bar[data-kb-office]')).toContain('--kb-group-color');
+  test('an inline color wins over the office default: the default is not !important, and the inline one is set', () => {
+    expect(rule('.kb-group-bar[data-kb-office]')).not.toContain('!important');
+    const el = barOf(render(<OfficeBar office="mod" color="#2e7d4f" />).container);
+    expect(el.style.getPropertyValue('--kb-group-color')).toBe('#2e7d4f');
+    expect(el.style.getPropertyPriority('--kb-group-color')).toBe('');
   });
 });
 
@@ -121,11 +145,22 @@ describe('the stylesheet draws the bar', () => {
     expect(r).not.toContain('linear-gradient');
   });
 
-  test('more contrast and forced colors keep the lettering and the edge', () => {
-    expect(css).toMatch(/@media \(prefers-contrast: more\)\s*\{[^@]*\.kb-group-bar/u);
-    const forced = /@media \(forced-colors: active\)\s*\{([\s\S]*?)\n\}/u.exec(css.slice(css.indexOf('.kb-group-bar')));
-    expect(forced?.[1]).toContain('.kb-group-bar');
-    expect(forced?.[1]).toMatch(/border-color:\s*(?:CanvasText|ButtonText)/u);
+  test('more contrast: the edge goes to the halo and the pattern goes, the outlined lettering stays', () => {
+    const m = media('prefers-contrast: more');
+    expect(m).toMatch(/\.kb-group-bar\s*\{[^}]*border-color:\s*var\(--kb-group-bar-halo\)/u);
+    expect(m).toMatch(/\.kb-group-bar::before\s*\{[^}]*display:\s*none/u);
+    expect(m).not.toContain('text-shadow');
+  });
+
+  test('forced colors: system colors for the edge, the lettering and the ground, no outline, no pattern', () => {
+    const m = media('forced-colors: active');
+    const bar = /\.kb-group-bar\[data-kb-face\]\s*\{([^}]*)\}/u.exec(m)?.[1] ?? '';
+    expect(bar).toMatch(/forced-color-adjust:\s*none/u);
+    expect(bar).toMatch(/border-color:\s*CanvasText/u);
+    expect(bar).toMatch(/(?:^|[\s;])color:\s*CanvasText/u);
+    expect(bar).toMatch(/background:\s*Canvas\s*;/u);
+    expect(bar).toMatch(/text-shadow:\s*none/u);
+    expect(m).toMatch(/\.kb-group-bar::before\s*\{[^}]*display:\s*none/u);
   });
 });
 

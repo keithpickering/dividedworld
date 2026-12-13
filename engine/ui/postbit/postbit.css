@@ -404,10 +404,14 @@
   display: none;
 }
 
-/* More contrast and forced colors keep the lettering and the edge: the face's pattern may go, the words and the outline stay. */
+/* More contrast and forced colors keep the lettering and the edge: the face's pattern goes, the words and the outline stay (more contrast: the 2px halo outline carries the lettering). */
 @media (prefers-contrast: more) {
   .kb-group-bar {
     border-color: var(--kb-group-bar-halo);
+  }
+
+  .kb-group-bar::before {
+    display: none;
   }
 }
 

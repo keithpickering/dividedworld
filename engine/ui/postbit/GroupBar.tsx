@@ -20,10 +20,11 @@ function cssUrl(url: string): string {
   return `url("${url.replace(/[\\"()]/gu, '\\$&').replace(/\r?\n|\r|\f/gu, '\\a ')}")`;
 }
 
-/** A group's bar. `art` is the URL of the group's 88 by 15 picture, where the instance has one; an empty one is none. */
+/** A group's bar. `art` is the URL of the group's 88 by 15 picture, where the instance has one; an empty or blank one is none. */
 export function GroupBar({ look, art }: { readonly look: GroupLook; readonly art?: string }): JSX.Element {
-  const face = art ? 'art' : look.stripe ? 'stripe' : 'hatch';
-  const style = { '--kb-group-color': look.color, ...(art ? { '--kb-bar-art': cssUrl(art) } : {}) } as CSSProperties;
+  const url = art?.trim();
+  const face = url ? 'art' : look.stripe ? 'stripe' : 'hatch';
+  const style = { '--kb-group-color': look.color, ...(url ? { '--kb-bar-art': cssUrl(url) } : {}) } as CSSProperties;
   return (
     <span className="kb-group-bar" data-kb-face={face} style={style}>
       {look.badge ?? look.name}
