@@ -290,9 +290,12 @@ describe('the title lockup (the glass language design, section 3; the glass look
     });
 
     test('a head in a panel, which asks for `inset`, neither bleeds nor takes the panel\'s padding', () => {
-      const host = tree(inset, (h) => `<section class="kb-glass-cut-panel kb-glass-unavailable-panel">${h}</section>`);
+      const host = tree(inset, (h) => `<section class="kb-glass-pane kb-glass-unavailable-panel">${h}</section>`);
       expect(hits(host, bleed, '.kb-page-head')).toBe(false);
-      expect(hits(host, flush, '.kb-glass-cut-panel')).toBe(false);
+      /* The same wrapper with a head that does not ask for `inset` is the one the rule opens, so the assertion below can be true of something. */
+      const open = tree(plain, (h) => `<section class="kb-roster kb-glass-unavailable-panel">${h}</section>`);
+      expect(hits(open, flush, '.kb-roster')).toBe(true);
+      expect(hits(tree(inset, (h) => `<section class="kb-roster kb-glass-unavailable-panel">${h}</section>`), flush, '.kb-roster')).toBe(false);
     });
 
     test('a head deeper in the page than its wrapper\'s first child, or after something else, is an ordinary one', () => {
