@@ -803,17 +803,6 @@ export const SCRIPT_SKIP = {
  * @type {ReadonlyArray<string>}
  */
 export const LOOK_PENDING = [
-  'engine/ui/admin/admin-contact.css',
-  'engine/ui/admin/jobs.css',
-  'engine/ui/admin/machine.css',
-  'engine/ui/admin/queue.css',
-  'engine/ui/admin/reports.css',
-  'engine/ui/admin/trophies.css',
-  'engine/ui/admin/write-update.css',
-  'engine/ui/board/move.css',
-  'engine/ui/glass/gem.css',
-  'engine/ui/glass/glass-search.css',
-  'engine/ui/glass/tooltip.css',
 ];
 
 /** The five strengths a color is mixed at, and the four line weights an edge is drawn at (engine/ui/glass/tokens.css; glass.json's `strengths` and `lines`). */

@@ -47,6 +47,23 @@ describe('the reports screen', () => {
     expect(past).toHaveTextContent('Easy now.');
   });
 
+  test('each report is a solid Pane with no cut, and the mail notice is a Pane of the air that keeps its name', async () => {
+    open({ build: (fake, w) => { fake.seed.conductReport({ version: w.post, section: 'hate' }); fake.seed.mailWaiting(2); } });
+    const open_ = await region(/^Open reports/u);
+    const item = open_.querySelector('.kb-reports-item')!;
+    expect(item.tagName).toBe('ARTICLE');
+    expect(item).toHaveClass('kb-glass-pane');
+    expect(item).toHaveAttribute('data-kb-cut', 'none');
+    expect(item).toHaveAttribute('data-kb-solid');
+    const notice = screen.getByRole('status', { name: 'Mail waiting' });
+    expect(notice).toHaveClass('kb-glass-pane');
+    expect(notice).toHaveAttribute('data-kb-pane', 'pane');
+    expect(notice).toHaveAttribute('data-kb-cut', 'none');
+    expect(notice).not.toHaveAttribute('data-kb-solid');
+    expect(notice.tagName).toBe('SECTION');
+    expect(document.querySelector('.kb-glass-cut-panel, .kb-glass-cut-dialog')).toBeNull();
+  });
+
   test('a report on a staff post says there is no account behind it', async () => {
     open({
       build: (fake, w) => {

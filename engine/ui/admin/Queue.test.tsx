@@ -43,6 +43,24 @@ describe('the admin queue', () => {
     expect(contact.querySelector('h2')).toHaveTextContent('How players reach you');
   });
 
+  test('each move is a solid Pane with no cut, in its group, and no row wears the retired panel fill', async () => {
+    open();
+    const waiting = await group(/^Waiting to land/u);
+    const inForce = await group(/^In force/u);
+    for (const g of [waiting, inForce]) {
+      const rows = g.querySelectorAll('.kb-queue-move');
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.tagName).toBe('ARTICLE');
+        expect(row).toHaveClass('kb-glass-pane');
+        expect(row).toHaveAttribute('data-kb-pane', 'pane');
+        expect(row).toHaveAttribute('data-kb-cut', 'none');
+        expect(row).toHaveAttribute('data-kb-solid');
+      }
+    }
+    expect(document.querySelector('.kb-glass-cut-panel, .kb-glass-cut-dialog')).toBeNull();
+  });
+
   test('HOLD is on a move that waits and nowhere else; REVERSE is on a move in force and nowhere else', async () => {
     open();
     await group(/^Waiting to land/u);

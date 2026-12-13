@@ -113,6 +113,46 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
   });
 }
 
+/*
+ * The admin's screens are not a second look (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): at both sizes each stands on the glass's parts. No box wears the
+ * retired cut classes, the strip of the admin's pages is a nav of tabs and never of buttons, the queue's moves and the reports' items are panes, Write an update is a pane
+ * cut as a dialog and the machine's Boss move is a Tag.
+ */
+const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the admin's screens stand on the glass's parts`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    for (const name of ADMIN_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate(() => {
+        const strip = document.querySelector('nav[aria-label="Admin pages"]');
+        const rows = [...document.querySelectorAll('.kb-queue-move, .kb-reports-item')];
+        const form = document.querySelector('form[aria-label="Write an update"]');
+        return {
+          retired: [...document.querySelectorAll('.kb-glass-cut-panel, .kb-glass-cut-dialog')].map((e) => e.className.toString()),
+          strip: strip === null ? null : { tabs: strip.querySelectorAll('a.kb-glass-tab').length, buttons: strip.querySelectorAll('.kb-glass-button').length, current: strip.querySelectorAll('[aria-current="page"] .kb-glass-tab-bar, [aria-current="page"].kb-glass-tab').length },
+          rows: rows.length,
+          rowsNotPanes: rows.filter((r) => !r.matches('.kb-glass-pane[data-kb-pane][data-kb-solid]')).length,
+          form: form === null ? null : form.matches('.kb-glass-pane[data-kb-pane="pane"][data-kb-cut="dialog"]'),
+          tags: [...document.querySelectorAll('.kb-machine-tag')].filter((t) => !t.matches('.kb-glass-tag[data-kb-tone]')).length,
+        };
+      });
+      if (facts.retired.length > 0) wrong.push(`${name}: retired cut classes on ${facts.retired.join(', ')}`);
+      if (name !== 'Updates, with Write an update open') {
+        if (facts.strip === null) wrong.push(`${name}: no strip of admin pages`);
+        else if (facts.strip.tabs !== 6 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not six tabs with one current and no button`);
+      }
+      if (facts.rowsNotPanes > 0) wrong.push(`${name}: ${facts.rowsNotPanes} of ${facts.rows} rows are not solid panes`);
+      if (name === 'The admin queue' && facts.rows === 0) wrong.push(`${name}: no move rows were read`);
+      if (name === 'Updates, with Write an update open' && facts.form !== true) wrong.push(`${name}: the form is not a pane cut as a dialog`);
+      if (facts.tags > 0) wrong.push(`${name}: a Boss move is not a Tag`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
 /* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
 test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
