@@ -260,17 +260,24 @@ test('a box that is not a number, is infinite, negative or absurdly large draws 
   }
 });
 
-test('a set-down on very many kinds in a tight box is quick, deterministic, and still draws every head at a finite place', () => {
-  const heads: HeadSpec[] = Array.from({ length: 40 }, (_, i) => ({ id: `k${i}`, count: 40 - i }));
-  const make = (): Orbit => { const o = createOrbit({ width: 240, height: 120 }, { seed: 1, settings: { suns: 3 } }); o.setHeads(heads); return o; };
-  const o = make();
-  const began = performance.now();
-  for (const n of [0, 1, 2, 3]) o.setDown(n);
-  const each = (performance.now() - began) / 4;
-  assert.ok(each < 200, `a set-down on 40 kinds took ${each.toFixed(0)} ms`);
+test('a set-down on very many kinds in a tight box costs about what one on a few kinds does, is deterministic, and draws every head at a finite place', () => {
+  /* Timed against the same set-down on 8 kinds on the same machine, not against a wall-clock limit, so an instrumented or loaded run (the mutation
+     check's) slows both alike. Bounded, 40 kinds cost about 4 times 8; unbounded, the search grew past 30 times. */
+  const make = (kinds: number): Orbit => {
+    const o = createOrbit({ width: 240, height: 120 }, { seed: 1, settings: { suns: 3 } });
+    o.setHeads(Array.from({ length: kinds }, (_, i) => ({ id: `k${i}`, count: 40 - i })));
+    o.setDown(0);
+    return o;
+  };
+  const timed = (o: Orbit): number => { const began = performance.now(); for (const n of [1, 2, 3, 4]) o.setDown(n); return (performance.now() - began) / 4; };
+  timed(make(8));
+  const few = timed(make(8));
+  const o = make(40);
+  const many = timed(o);
+  assert.ok(many < 10 * few + 5, `a set-down on 40 kinds took ${many.toFixed(1)} ms against ${few.toFixed(1)} ms on 8`);
   assert.ok(o.project().every((h) => Number.isFinite(h.x) && Number.isFinite(h.y)));
-  const again = make();
-  again.setDown(3);
+  const again = make(40);
+  again.setDown(4);
   assert.deepEqual(again.project(), o.project());
 });
 
