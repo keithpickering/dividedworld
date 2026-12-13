@@ -114,6 +114,9 @@ export function readNothing(files) {
   return !Object.keys(files).some((f) => f.endsWith('.css'));
 }
 
+/** What a failure ends with: the part that draws a cut with its edge on it, or the comment that says a rule already does. */
+export const ADVICE = '  Take a Pane (engine/ui/glass/Pane.tsx), or for a button .kb-glass-cut-button (engine/ui/glass/base.css), or where the border already runs on the cut, say so above the rule: /* chamfer: border drawn on the cut by <how> */';
+
 function main() {
   const files = treeFiles();
   if (readNothing(files)) {
@@ -124,7 +127,7 @@ function main() {
   if (faults.length) {
     console.error(`  chamfer-borders: ${faults.length} rule(s) with a border under a polygon clip-path:`);
     for (const f of faults) console.error(`    ${f.file}:${f.line}  ${f.selector}  (${f.why})`);
-    console.error('  Take the glass cut (.kb-glass-cut-panel, -dialog or -button in engine/ui/glass/base.css), or where the border already runs on the cut, say so above the rule: /* chamfer: border drawn on the cut by <how> */');
+    console.error(ADVICE);
     process.exit(1);
   }
   console.log(`  chamfer-borders: ${Object.keys(files).length} file(s), every polygon-cut rule with a border draws it on the cut`);
