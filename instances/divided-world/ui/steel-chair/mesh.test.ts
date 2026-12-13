@@ -49,6 +49,19 @@ describe('readMeshes', () => {
     new DataView(mat).setUint8(9, 3);
     fails(file().index, mat, 'material');
   });
+  test('a count that is not a whole number of vertices or indices is a length error, even where the bytes add up to it', () => {
+    /* 1.5 vertices * 12 + 3 indices * 2 = 24 bytes; 1 vertex * 12 + 1.5 indices * 2 = 15 bytes */
+    fails(file({ vertices: 1.5 }, new ArrayBuffer(24)).index, new ArrayBuffer(24), 'length');
+    fails(file({ indices: 1.5 }, new ArrayBuffer(15)).index, new ArrayBuffer(15), 'length');
+    fails(file({ vertices: -1, indices: 6 }, new ArrayBuffer(0)).index, new ArrayBuffer(0), 'length');
+  });
+  test('a box or a map holds finite numbers only', () => {
+    const { bytes } = file();
+    fails(file({ parts: { p: { first: 0, count: 3, wrap: 'flat', box: [Infinity, 2], map: null } } }).index, bytes, 'part');
+    fails(file({ parts: { p: { first: 0, count: 3, wrap: 'flat', box: [1, NaN], map: null } } }).index, bytes, 'part');
+    fails(file({ parts: { p: { first: 0, count: 3, wrap: 'flat', box: ['1', 2], map: null } } }).index, bytes, 'part');
+    fails(file({ parts: { p: { first: 0, count: 3, wrap: 'flat', box: [1, 2], map: [0, 0, 1, Infinity] } } }).index, bytes, 'part');
+  });
   test('a part of count 0 at the end of indices is good', () => {
     const { index, bytes } = file({ parts: { p: { first: 3, count: 0, wrap: 'round', box: [0, 2], map: [0, 0, 1, 1] } } });
     assert.equal(readMeshes(index, bytes).parts.get('p')!.count, 0);
@@ -57,6 +70,10 @@ describe('readMeshes', () => {
     const m = readMeshes(file().index, file().bytes);
     assert.throws(() => positionOf(m, 1), RangeError);
     assert.throws(() => positionOf(m, 0.5), RangeError);
+    assert.throws(() => positionOf(m, -1), RangeError);
+    assert.throws(() => positionOf(m, 1), (e: Error) => e instanceof RangeError && e.message === 'no vertex 1');
+    assert.throws(() => positionOf(m, -1), (e: Error) => e.message === 'no vertex -1');
+    assert.doesNotThrow(() => positionOf(m, 0));
   });
 });
 

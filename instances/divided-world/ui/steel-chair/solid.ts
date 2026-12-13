@@ -422,7 +422,7 @@ export function makeSolids(env: SolidEnv): Page {
 
 /* ---- the real environment: Vite's ?url imports, fetch, createImageBitmap without premultiplying ---- */
 
-const files = {
+const FILES = {
   index: () => import('./art/meshes.json?url'),
   bytes: () => import('./art/meshes.bin?url'),
   caps: () => import('./art/matcaps.webp?url'),
@@ -432,8 +432,12 @@ const files = {
   extinguisher: () => import('./art/wear-extinguisher.webp?url'),
 } as const;
 
-async function loadArt(): Promise<SolidArt> {
-  const urls = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, load]) => [k, (await load()).default as string] as const))) as Record<keyof typeof files, string>;
+/** The art's files, each a module whose default export is its URL (Vite's `?url`): a test hands in its own. */
+export type ArtFiles = { readonly [K in keyof typeof FILES]: () => Promise<{ readonly default: unknown }> };
+
+/** Reads the art: fetches each file, decodes the pictures without premultiplying, and reads the meshes (strictly: a file that is not right rejects). */
+export async function loadArt(files: ArtFiles = FILES): Promise<SolidArt> {
+  const urls = Object.fromEntries(await Promise.all(Object.entries(files).map(async ([k, load]) => [k, (await load()).default as string] as const))) as Record<keyof typeof FILES, string>;
   const get = async (url: string): Promise<Response> => {
     const r = await fetch(url);
     if (!r.ok) throw new Error(`${url}: ${r.status}`);
