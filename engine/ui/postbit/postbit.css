@@ -435,7 +435,7 @@
 /* Gel: rounded, a highlight inside the top edge and a shadow under the bar, over the four-stop gloss. */
 :root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar {
   border-radius: 3px;
-  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--kb-group-bar-ink) 45%, transparent), 0 1px 1px color-mix(in srgb, var(--kb-group-bar-halo) 25%, transparent);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--kb-group-bar-ink) 45%, transparent), 0 1px 0 color-mix(in srgb, var(--kb-group-bar-halo) 25%, transparent);
 }
 
 :root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="plain"] {

@@ -315,7 +315,9 @@ describe('the stylesheet: three styles, one mark', () => {
   test('gel: corners, a highlight under the top edge and a shadow under the bar; flat has none of the three', () => {
     const gel = rule(`${GELONLY}.kb-group-bar`);
     expect(gel).toMatch(/border-radius:\s*3px/u);
-    expect(gel).toMatch(/box-shadow:\s*inset 0 1px 0 color-mix\([^)]*var\(--kb-group-bar-ink\)[^)]*transparent\),\s*0 1px 1px color-mix\([^)]*var\(--kb-group-bar-halo\)[^)]*transparent\)/u);
+    expect(gel).toMatch(/box-shadow:\s*inset 0 1px 0 color-mix\([^)]*var\(--kb-group-bar-ink\)[^)]*transparent\),\s*0 1px 0 color-mix\([^)]*var\(--kb-group-bar-halo\)[^)]*transparent\)/u);
+    // A hard shadow, with no blur: a bar drawn on the glass (the profile editor) may not blur at rest (e2e/glass-rest.ts).
+    expect(gel).not.toMatch(/box-shadow:[^;]*\s0 1px [1-9]/u);
     const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar');
     expect(flat).not.toMatch(/border-radius:\s*[1-9]/u);
     expect(flat).not.toMatch(/box-shadow:(?!\s*none)/u);
