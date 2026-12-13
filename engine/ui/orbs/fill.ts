@@ -37,6 +37,9 @@ export function orbFills(settled: number, pending: number, cap: number): { reado
   return { orbs, overflow: Math.max(0, s + pending - cap) };
 }
 
+/** Whether an estimate runs over the cap from the settled wallet: the one reading the HUD's tab, the orbs' note and their screen-reader name share. */
+export const pastTheCap = (settled: number, pending: number, cap: number): boolean => orbFills(settled, pending, cap).overflow > 0;
+
 const orbs = (h: number) => (h / ORB).toFixed(2);
 
 /** What a player can do about an estimate that will not fit: the orbs' own words (Orbs.board.stories.tsx), the glass's, plain and true. */

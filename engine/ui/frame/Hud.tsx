@@ -90,7 +90,7 @@ import { Postcard } from '../cards/Postcard.tsx';
 import { facesOf, withCardEconomy } from '../cards/faces.ts';
 import { usePlay } from '../cards/play.tsx';
 import { Orbs, OrbsNote } from '../orbs/Orbs.tsx';
-import { cascade, CASCADE_BEAT_MS, orbFills, WAY_OUT } from '../orbs/fill.ts';
+import { cascade, CASCADE_BEAT_MS, orbFills, pastTheCap, WAY_OUT } from '../orbs/fill.ts';
 import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
@@ -647,7 +647,7 @@ export function Hud() {
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
-  const pastCap = player.wallet !== null && orbFills(player.wallet.balance, player.pending, player.wallet.cap ?? settings.walletCap).overflow > 0;
+  const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, player.wallet.cap ?? settings.walletCap);
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
   const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
   const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
