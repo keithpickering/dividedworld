@@ -77,7 +77,8 @@ what is still needed to reach the bezel's width plus the inset, never less than 
 So where the area is the terminal's own box (`{ left: 0, top: 0, w: host.w, h: host.h }`, a moment) the pads are 22,
 26, 38 and 26 (top, right, bottom, left), and where the area's own padding is already wider than the bezel and the
 inset on a side, that side's pad is 0. A gap below 0 (the terminal reaching past the area) adds to the pad. The four
-are rounded to two places.
+are rounded to two places. Both functions are asked only for finite numbers and a host of no negative size; nothing is
+promised outside those, nor about how an exact half rounds.
 
 `driveLit(pressAt, now, reduced)`: false when `pressAt` is null. Otherwise with `age = now - pressAt`: true when
 `0 <= age < 90`, or under `reduced` when `0 <= age < 400`; false for any other age, a negative one included.
