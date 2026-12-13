@@ -757,7 +757,7 @@ describe('the hand on the Phone board', () => {
     /* The top stays at 47: the foot's padding (the tab and the medium space) is taken off the room above the tab's top. */
     expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
     expect(rule.replace(/\s+/gu, ' ')).toContain(
-      'clip-path: polygon( 0 0, 100% 0, 100% 100%, min(100%, var(--tab-d)) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), max(0px, var(--tab-a)) 100%, 0 100% );',
+      'clip-path: polygon( 0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100% );',
     );
     /* A focused control scrolled into view stops above the tab, not under its cut. */
     expect(rule).toMatch(/scroll-padding-bottom:\s*calc\(var\(--tab-h\) \+ var\(--kb-glass-space-m\)\);/u);

@@ -12,13 +12,10 @@ const rules = (file: string) => [...strip(fs.readFileSync(file, 'utf8')).matchAl
 const PHONE_SHEET = ":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane";
 
 describe('the tab\'s height in the stylesheets', () => {
-  test('the notch\'s outer points are clamped to the shape\'s own width, so a narrow HUD (320px) never folds the polygon over itself', () => {
+  test('the tab\'s outer points are not clamped: where the slope leaves the window it shows as a cut corner, on the seam\'s line (the design, "Too narrow for shoulders")', () => {
     const drawn = FILES.flatMap((file) => rules(file).flatMap((r) => r.decls.filter((d) => /var\(--tab-[ad]\)/u.test(d)).map((d) => ({ at: `${file} ${r.selector}`, d: d.replace(/\s+/g, ' ') }))));
     expect(drawn.length).toBeGreaterThanOrEqual(3);
-    for (const { at, d } of drawn) {
-      expect(d, `${at}: --tab-a is at least 0`).toMatch(/max\(0px, (?:calc\()?var\(--tab-a\)/u);
-      expect(d, `${at}: --tab-d is at most the width`).toMatch(/min\(100%, (?:calc\()?var\(--tab-d\)/u);
-    }
+    for (const { at, d } of drawn) expect(d, `${at}: no corner is clamped to its own side`).not.toMatch(/\b(?:min|max)\(/u);
   });
   test('no declaration that draws from the tab\'s points carries a literal height: it reads --tab-h', () => {
     const drawn = FILES.flatMap((file) => rules(file).flatMap((r) => r.decls.filter((d) => /var\(--tab-[a-d]\)/u.test(d)).map((d) => ({ file, selector: r.selector, d }))));

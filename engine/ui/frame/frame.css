@@ -631,8 +631,8 @@ html[data-kb-float='sheet'] .kb-frame {
 .kb-hud-bar {
   --kb-hud-cut: var(--kb-hud-bar-shift, 0px);
   clip-path: polygon(
-    0 var(--tab-h), max(0px, calc(var(--tab-a) - var(--kb-hud-cut))) var(--tab-h), calc(var(--tab-b) - var(--kb-hud-cut)) 0,
-    calc(var(--tab-c) - var(--kb-hud-cut)) 0, min(100%, calc(var(--tab-d) - var(--kb-hud-cut))) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%
+    0 var(--tab-h), calc(var(--tab-a) - var(--kb-hud-cut)) var(--tab-h), calc(var(--tab-b) - var(--kb-hud-cut)) 0,
+    calc(var(--tab-c) - var(--kb-hud-cut)) 0, calc(var(--tab-d) - var(--kb-hud-cut)) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%
   );
 }
 
@@ -1661,7 +1661,7 @@ button.kb-hud-secret:hover {
   overflow: auto;
   /* chamfer: border drawn on the cut by none needed: the sheet's one border is its top edge, and this polygon cuts only its foot, where the HUD's tab stands in front of the notch with its own seam */
   clip-path: polygon(
-    0 0, 100% 0, 100% 100%, min(100%, var(--tab-d)) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), max(0px, var(--tab-a)) 100%, 0 100%
+    0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100%
   );
   /* The sheet's top edge, where the phone has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);

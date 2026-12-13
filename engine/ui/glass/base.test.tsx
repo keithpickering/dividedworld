@@ -93,7 +93,7 @@ describe('the cuts', () => {
 describe('the HUD tab', () => {
   it('is the plan\'s polygon, its four points set by the aura block\'s position', () => {
     expect(decl('.kb-glass-hud-tab', 'clip-path')).toBe(
-      'polygon(0 var(--tab-h), max(0px, var(--tab-a)) var(--tab-h), var(--tab-b) 0, var(--tab-c) 0, min(100%, var(--tab-d)) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%)',
+      'polygon(0 var(--tab-h), var(--tab-a) var(--tab-h), var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%)',
     );
   });
 
