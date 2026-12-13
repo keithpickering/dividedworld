@@ -35,7 +35,7 @@ const names = (lines) => lines.length > 0 && lines.every((l) => l.includes('node
 
 check('the real table and the committed font agree', barFaceFaults({ glyphs: GLYPHS, fontPath }).length === 0, barFaceFaults({ glyphs: GLYPHS, fontPath }).join(' | '));
 
-const changed = { ...GLYPHS, E: ['####', '#...', '#...', '###.', '#...', '#...', '###.'] };
+const changed = { ...GLYPHS, E: ['###', '#..', '##.', '#..', '##.'] };
 const a = barFaceFaults({ glyphs: changed, fontPath });
 check('a glyph changed in a copy of the table is a fault that names the make command', names(a), a.join(' | '));
 
@@ -51,7 +51,7 @@ try {
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
-for (const [what, rows] of /** @type {[string, string[]][]} */ ([['six rows', ['####', '#...', '#...', '###.', '#...', '####']], ['a ragged row', ['####', '#...', '#...', '###', '#...', '#...', '####']]])) {
+for (const [what, rows] of /** @type {[string, string[]][]} */ ([['four rows', ['###', '#..', '##.', '###']], ['six rows', ['###', '#..', '##.', '#..', '###', '###']], ['seven rows (the old face)', ['####', '#...', '#...', '###.', '#...', '#...', '####']], ['a ragged row', ['###', '#..', '##', '#..', '###']]])) {
   let threw = '';
   try { buildBarFace({ ...GLYPHS, E: rows }); } catch (e) { threw = String(e); }
   check(`a glyph with ${what} is refused, naming the character`, threw.includes('"E"'), threw || 'built a font');

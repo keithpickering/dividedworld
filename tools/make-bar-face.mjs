@@ -7,7 +7,7 @@
  * engine/ui/postbit/bar-face.otf from them, and tools/check-bar-face.mjs fails the build when the committed file is not what this
  * would write. Family "KayfaBB Bar", 800 font units to the em and 100 to an art pixel, so a `font-size` of 16px draws an art pixel
  * as two screen pixels. Each run of ink in a row is one rectangle; a glyph's advance is its width plus one pixel. Every glyph is
- * mapped at its capital, and each letter also at its lowercase code point. The baseline is under the seventh row (ascender 700,
+ * mapped at its capital, and each letter also at its lowercase code point. The baseline is under the fifth row (ascender 500,
  * descender -100, no line gap). The file's dates are fixed, so two runs write the same bytes.
  *
  * `buildBarFace(glyphs)` is the one builder, shared with the check, and returns the file's bytes. It reads only what it is handed.
@@ -24,18 +24,20 @@ const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'
 export const FONT_FILE = 'engine/ui/postbit/bar-face.otf';
 export { GLYPHS };
 const PIXEL = 100;
-const ROWS = 7;
+const ROWS = 5;
+/** Font units to the em: 800, so a `font-size` of 16px draws an art pixel as two screen pixels. */
+const EM = 800;
 /** 2020-01-01T00:00:00Z, seconds since the Unix epoch: the one date the file carries. */
 const FIXED_DATE = 1577836800;
 
 /**
- * The font's bytes for a table of glyphs ({ character: 7 rows of '#' and '.' }).
+ * The font's bytes for a table of glyphs ({ character: 5 rows of '#' and '.' }).
  * @param {Readonly<Record<string, readonly string[]>>} glyphs
  * @returns {Buffer}
  */
 export function buildBarFace(glyphs) {
   const notdef = new opentype.Path();
-  for (const [x0, y0, x1, y1] of [[100, 0, 500, 700], [200, 100, 400, 600]]) {
+  for (const [x0, y0, x1, y1] of [[PIXEL, 0, 5 * PIXEL, ROWS * PIXEL], [2 * PIXEL, PIXEL, 4 * PIXEL, (ROWS - 1) * PIXEL]]) {
     const outer = x0 === 100;
     // Outer clockwise, inner counter-clockwise, so the frame is a ring.
     const pts = outer ? [[x0, y0], [x0, y1], [x1, y1], [x1, y0]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
@@ -74,7 +76,7 @@ export function buildBarFace(glyphs) {
   const font = new opentype.Font({
     familyName: 'KayfaBB Bar',
     styleName: 'Regular',
-    unitsPerEm: ROWS * PIXEL + PIXEL,
+    unitsPerEm: EM,
     ascender: ROWS * PIXEL,
     descender: -PIXEL,
     createdTimestamp: FIXED_DATE,

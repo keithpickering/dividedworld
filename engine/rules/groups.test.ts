@@ -74,9 +74,9 @@ test('the bar fit: the badge is measured, else the name', () => {
 
 test('the bar problem names what was measured', () => {
   const badge = groupsProblems(withBase({ name: 'Base', badge: 'W'.repeat(14) }));
-  assert.deepEqual(badge, ['group "base": its badge is 83 art pixels wide; the bar has room for 82']);
+  assert.deepEqual(badge, ['group "base": its badge is 83 art pixels wide; the bar has room for 66']);
   const name = groupsProblems(withBase({ name: 'W'.repeat(14) }));
-  assert.deepEqual(name, ['group "base": its name (it has no badge) is 83 art pixels wide; the bar has room for 82']);
+  assert.deepEqual(name, ['group "base": its name (it has no badge) is 83 art pixels wide; the bar has room for 66']);
 });
 
 test('a fitting badge excuses a name that would not fit', () => {
