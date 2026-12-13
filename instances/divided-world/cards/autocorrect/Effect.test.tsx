@@ -2477,6 +2477,49 @@ describe('the roll\'s start: the tail and the roll that grows under it', () => {
     expect(painted.curl.fold).toBeCloseTo(1, 6);
   });
 
+  test('a render with nothing changed for the tail paints nothing: a waiting roll is painted on load and not again', () => {
+    tails.mockClear();
+    const m = mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.3, 1, 3]] } }) } });
+    expect(document.querySelector('[data-kb-ac-tail]')).not.toBeNull();
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    tails.mockClear();
+    m.rerender();
+    m.rerender();
+    expect(tails).not.toHaveBeenCalled();
+  });
+
+  test('a waiting tail is painted once and its faces are let go; the roll pressed on again paints with faces made anew', async () => {
+    vi.useFakeTimers();
+    const real = await vi.importActual<typeof import('./foldpaint.ts')>('./foldpaint.ts');
+    const live: number[] = [];
+    tails.mockImplementation((cv, faces, o) => { live.push(faces.top.width); return real.paintTail(cv, faces, o); });
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK + 200);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(100);
+    expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    /* Painted with faces that were alive, then let go: a waiting roll holds no piece-sized canvases. */
+    const faces = tails.mock.calls.at(-1)![1];
+    expect(live.at(-1)).toBeGreaterThan(0);
+    expect(faces.top.width).toBe(0);
+    expect(faces.scratch.width).toBe(0);
+    expect(faces.unders.size).toBe(0);
+    /* Pressing the roll down again is a hand on it: it paints, with faces made again. */
+    tails.mockClear();
+    live.length = 0;
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(200);
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    expect(live.every((n) => n > 0)).toBe(true);
+    expect(tails.mock.calls.at(-1)![1]).not.toBe(faces);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    m.unmount();
+    tails.mockImplementation(real.paintTail);
+  });
+
   test('the roll\'s element is there before the take, at it, and past the curl', () => {
     for (const at of [(t: number) => t * 0.5, (t: number) => t, (t: number) => t + CURL + 20]) {
       const { roll } = waiting(at);

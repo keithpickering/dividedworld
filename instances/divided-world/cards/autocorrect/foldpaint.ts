@@ -144,7 +144,7 @@ function stretchLength(stuck: ReadonlyArray<readonly number[]>, side: 'a' | 'b',
   return s ? s[1]! - s[0]! : Infinity;
 }
 
-/** The sticky side for the end `end` at `at`, made again only when that end changes. False where a canvas cannot be had. */
+/** The sticky side for the end `end` at `at`: kept in `faces.unders` by its key, so it is made once per end and not again while the piece keeps its faces. False where a canvas cannot be had. */
 function undersideOf(faces: FoldFaces, side: 'a' | 'b', at: number, end: Jag, w: number, h: number): boolean {
   const underKey = `${side}:${at.toFixed(1)}:${end.map(([u]) => u.toFixed(2)).join(',')}`;
   let made = faces.unders.get(underKey) ?? null;
@@ -238,7 +238,7 @@ export interface TailPaint extends Placed {
  * own outline for its free end, hinged at the peel line (`rolled` from the root) and turned back over the stuck tape by `curl.angle`
  * as the finished pick's fold turns about its crease, so that at `rolled` equal to the take the two are the same picture. It
  * shortens, stands up and loses shade and shadow as the roll takes it in. Where no cylinder is drawn the fold's thin lit line runs along
- * the peel line. It uses the faces a pick made, which are kept while a tail shows.
+ * the peel line, clipped to the stuck stretch it lies on so it never covers the post's words. It uses the faces a pick made, which are kept while a hand is on the piece and let go (`releaseFaces`) once a waiting tail is painted.
  */
 export function paintTail(cv: HTMLCanvasElement, faces: FoldFaces, o: TailPaint): boolean {
   const c = cv.getContext('2d');
@@ -280,9 +280,34 @@ export function paintTail(cv: HTMLCanvasElement, faces: FoldFaces, o: TailPaint)
   g.addColorStop(1, `rgb(80 60 25 / ${0.2 * curl.fold})`);
   fc.fillStyle = g;
   fc.fillRect(-2 * P, -2 * P, w + 4 * P, h + 4 * P);
+  /* The tail lies over the tape still stuck, never over the post's words: the fold folds back past the peel line, so on a short stretch it would hang over what is uncovered. Clipped to the stuck stretch it lies on, from the roll's side to that stretch's far edge. */
+  const far = farEdge(o);
+  c.save();
+  if (far !== null) {
+    c.beginPath();
+    if (side === 'a') c.rect(-P, -P, far + P, h + 2 * P);
+    else c.rect(far, -P, w + P - far, h + 2 * P);
+    c.clip();
+  }
   lay(c, f, dpr, side, curl.fold);
+  c.restore();
   if (curl.diameter < 0.6) litLine(c, faces, lens, crease);
   return true;
+}
+
+/** The far edge, in the piece's pixels, of the stuck stretch the peel line (`rolled` from the root) sits at the near end of; null where no stretch is there. */
+function farEdge(o: TailPaint): number | null {
+  const peel = o.side === 'a' ? o.at + o.rolled : o.at - o.rolled;
+  const s = o.stuck.find((x) => (o.side === 'a' ? x[0]! - 0.5 <= peel && peel < x[1]! : x[0]! < peel && peel <= x[1]! + 0.5));
+  return s ? (o.side === 'a' ? s[1]! : s[0]!) : null;
+}
+
+/** Lets go of a piece's faces: their canvases are emptied, which frees their pixels, and the sticky sides kept are forgotten. Painted canvases are not touched; the faces are made again when a paint needs them. */
+export function releaseFaces(faces: FoldFaces): void {
+  for (const cv of [faces.top, faces.scratch, ...faces.unders.values()]) { cv.width = 0; cv.height = 0; }
+  faces.unders.clear();
+  faces.under = null;
+  faces.underKey = '';
 }
 
 export interface FlapPaint {

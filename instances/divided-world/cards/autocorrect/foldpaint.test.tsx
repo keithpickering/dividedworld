@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { CURL, creaseAt, curlAt, foldEnd, foldMatrix, KEEP, pickTake } from './fold.ts';
 import { endJags, tearJag } from './paper.ts';
-import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail } from './foldpaint.ts';
+import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail, releaseFaces } from './foldpaint.ts';
 
 /** Every canvas made records its path points; the n-th canvas is the n-th made. */
 const made: { points: [number, number][]; rects: number[][]; calls: [string, number[]][] }[] = [];
@@ -267,35 +267,120 @@ describe('paintTail: the roll\'s loose tail', () => {
 });
 
 describe('the handoff: the last frame of a pick and the first of the tail are the same picture', () => {
-  const both = (stuck: number[][], room: number) => {
+  /** A stretch on `side` whose picked edge is `at`, `room` px long, as the pick sees it, with the edge code `edges` (start kind * 3 + end kind). */
+  const stretch = (side: 'a' | 'b', at: number, room: number, edges: number) => (side === 'a' ? [[at, at + room, edges]] : [[at - room, at, edges]]);
+  const alphaOf = (c: unknown) => Number(/\/\s*([\d.]+)\)/u.exec(String(c))?.[1]);
+  const both = (side: 'a' | 'b', at: number, kind: 0 | 1 | 2, room: number) => {
+    const edges = side === 'a' ? kind * 3 : kind;
+    const stuck = stretch(side, at, room, edges);
     record();
     const faces = makeFaces(spec)!;
     const scratch = rec[1]!;
     const pick = document.createElement('canvas');
     const pickRec = rec.at(-1)!;
-    expect(paintFold(pick, faces, { w: W, h: H, side: 'a', at: 0, t: 1, stuck, dpr: 1 })).toBe(true);
-    const foldMatrixCalls = callsOf(scratch, 'transform').map((a) => [...a]);
-    const foldSets = setOf(pickRec, 'shadowBlur').concat(setOf(pickRec, 'shadowOffsetX'), setOf(pickRec, 'shadowOffsetY'));
+    expect(paintFold(pick, faces, { w: W, h: H, side, at, t: 1, stuck, dpr: 1 })).toBe(true);
+    const take = pickTake(foldEnd(side, at, edges, W, H, SEED), H, room);
+    const shadowOf = (r: Rec) => setOf(r, 'shadowBlur').concat(setOf(r, 'shadowOffsetX'), setOf(r, 'shadowOffsetY'));
+    const seen = (r: Rec) => ({
+      matrix: callsOf(scratch, 'transform').at(-1)!.map(Number),
+      polygon: scratch.points.map(([x, y]) => [x, y]),
+      flipped: callsOf(scratch, 'scale').some(([x]) => x === -1),
+      stops: scratch.calls.filter(([k]) => k === 'addColorStop').map(([, a]) => a as [number, string]),
+      fill: callsOf(scratch, 'fillRect').at(-1),
+      shadow: shadowOf(r),
+    });
+    const fold = seen(pickRec);
     const foldUnder = faces.underKey;
-    scratch.calls.length = 0;
+    const mark = scratch.calls.length, points = scratch.points.length;
+    scratch.calls.splice(0, mark);
+    scratch.points.splice(0, points);
     const tail = document.createElement('canvas');
     const tailRec = rec.at(-1)!;
-    const take = pickTake(foldEnd('a', 0, 0, W, H, SEED), H, room);
-    expect(paintTail(tail, faces, { w: W, h: H, side: 'a', at: 0, rolled: take, curl: curlAt(take, take), edges: 0, stuck, dpr: 1 })).toBe(true);
-    return { foldMatrixCalls, tailMatrix: callsOf(scratch, 'transform').map((a) => [...a]), foldSets, tailSets: setOf(tailRec, 'shadowBlur').concat(setOf(tailRec, 'shadowOffsetX'), setOf(tailRec, 'shadowOffsetY')), foldUnder, tailUnder: faces.underKey, take };
+    /* The stretch the tail lies on starts at the peel line, `take` from the root. */
+    const tailStuck = side === 'a' ? [[at + take, at + room, edges]] : [[at - room, at - take, edges]];
+    expect(paintTail(tail, faces, { w: W, h: H, side, at, rolled: take, curl: curlAt(take, take), edges, stuck: tailStuck, dpr: 1 })).toBe(true);
+    return { fold, foldUnder, tail: seen(tailRec), tailUnder: faces.underKey, take, scratch, tailRec };
   };
+  const cases = [
+    ...(['a', 'b'] as const).flatMap((side) => [0, 1, 2].map((kind) => [side, side === 'a' ? 0 : W, kind] as const)),
+    ...(['a', 'b'] as const).flatMap((side) => [1, 2].map((kind) => [side, side === 'a' ? 40 : W - 40, kind] as const)),
+  ];
 
-  test('the same crease, outline, shadow and shade', () => {
-    const r = both([[0, W, 0]], Infinity);
-    expect(r.tailMatrix.at(-1)).toEqual(r.foldMatrixCalls.at(-1));
-    expect(r.tailSets).toEqual(r.foldSets);
+  test.each(cases)('side %s, root at %s, kind %s: the same crease, outline, sticky side, shade, shadow and columns', (side, at, kind) => {
+    const r = both(side, at, kind as 0 | 1 | 2, 50);
+    expect(r.tail.matrix).toEqual(r.fold.matrix);
+    expect(r.tail.polygon).toEqual(r.fold.polygon);
+    expect(r.tail.flipped).toBe(r.fold.flipped);
+    expect(r.fold.flipped).toBe(side === 'b');
+    expect(r.tail.shadow).toEqual(r.fold.shadow);
     expect(r.tailUnder).toBe(r.foldUnder);
+    /* The shade: the pick's gradient runs to the crease's color and holds it over the fold; the tail's, at the full fold, is that one color the whole way. */
+    const crease = alphaOf(r.fold.stops.at(-1)![1]);
+    expect(r.tail.stops.map(([, c]) => alphaOf(c))).toEqual([crease, crease]);
+    expect(r.tail.fill).toEqual(r.fold.fill);
+    /* The tail's columns run from the root's end to the peel line, take px. */
+    expect(callsOf(r.scratch, 'rect').some(([x, , w]) => x === 0 && w === r.take)).toBe(true);
   });
 
   test('a stretch shorter than the fold hands over the same way: the pick\'s crease stops KEEP short of its far end', () => {
-    const r = both([[0, 20, 0]], 20);
-    expect(r.take).toBe(20 - KEEP);
-    expect(r.tailMatrix.at(-1)).toEqual(r.foldMatrixCalls.at(-1));
+    for (const [side, at] of [['a', 0], ['b', W]] as const) {
+      const r = both(side, at, 0, 20);
+      expect(r.take).toBe(20 - KEEP);
+      expect(r.tail.matrix).toEqual(r.fold.matrix);
+      expect(r.tail.shadow).toEqual(r.fold.shadow);
+    }
+  });
+});
+
+describe('paintTail: the tail lies over the stuck tape, never over the post\'s words', () => {
+  const tailAt = (side: 'a' | 'b', at: number, stuck: number[][], rolled: number) => {
+    record();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    const cvRec = rec.at(-1)!;
+    const edges = 0;
+    const take = pickTake(foldEnd(side, at, edges, W, H, SEED), H, Infinity);
+    expect(paintTail(cv, faces, { w: W, h: H, side, at, rolled, curl: curlAt(rolled, take), edges, stuck, dpr: 1 })).toBe(true);
+    /* What was clipped to before the fold was laid on the canvas (its drawImage); the lit line's own clip comes after. */
+    const before = cvRec.calls.slice(0, cvRec.calls.findIndex(([k]) => k === 'drawImage'));
+    return { rects: before.filter(([k]) => k === 'rect').map(([, a]) => a), clipped: before.some(([k]) => k === 'clip') };
+  };
+  const P = FOLD_PAD;
+
+  test.each([
+    ['a', 0, [[16, 24, 3]], 16, 24],
+    ['b', W, [[W - 24, W - 16, 0]], 16, W - 24],
+  ] as const)('side %s on a short stretch: the clip on the canvas stops at the stretch\'s far edge, %s', (side, at, stuck, rolled, far) => {
+    const r = tailAt(side, at, stuck.map((s) => [...s]), rolled);
+    const [x, , w] = r.rects[0] ?? [];
+    /* In the piece's pixels, from the roll's side out to the far edge and no farther. */
+    if (side === 'a') expect((x as number) + (w as number)).toBe(far);
+    else expect(x).toBe(far);
+    expect(r.clipped).toBe(true);
+  });
+
+  test('on a long stretch the clip does not bite: it reaches past the folded-back tail', () => {
+    const r = tailAt('a', 0, [[16, W, 3]], 16);
+    const [x, , w] = r.rects[0] ?? [];
+    expect((x as number) + (w as number)).toBe(W);
+    expect(x).toBe(-P);
+  });
+});
+
+describe('releaseFaces', () => {
+  test('empties every canvas the faces hold, the sticky sides too, and a paint after it needs new faces', () => {
+    stub();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    frame(faces, cv, 0.5, 'a');
+    frame(faces, cv, 0.5, 'b');
+    const held = [faces.top, faces.scratch, ...faces.unders.values()];
+    expect(faces.unders.size).toBe(2);
+    expect(held.every((c) => c.width > 0)).toBe(true);
+    releaseFaces(faces);
+    expect(held.every((c) => c.width === 0 && c.height === 0)).toBe(true);
+    expect(faces.unders.size).toBe(0);
+    expect(faces.under).toBeNull();
   });
 });
 
