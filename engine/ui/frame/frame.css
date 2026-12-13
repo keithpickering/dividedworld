@@ -1318,6 +1318,12 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-layout='phone']) .kb-hud-door-title {
   /* The title role's phone size, a step above the subhead it was. */
   font-size: var(--kb-glass-type-title-size);
+  /*
+   * The display face's glyph box reaches a quarter em above the title's line (Anton: ascent about 1.18em), and the sockets' row stands above it a row gap
+   * away, which takes up only the first 8px of that reach: at 150% text the glyphs touch the sockets' foot and at 200% they run 5px into it. The margin gives
+   * them the rest, and is nothing where the row gap is enough (100% text).
+   */
+  margin-top: max(0px, calc(0.25em - var(--kb-hud-row-gap)));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-line,
