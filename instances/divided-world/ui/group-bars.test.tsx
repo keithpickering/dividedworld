@@ -10,12 +10,9 @@ import { instanceUi } from './index.ts';
  * `InstanceUi.bars`, and the themes, which leave the bar alone. Each check is a function, run on the instance and on a poisoned copy.
  */
 
-const read = (file: string) => readFileSync(join(process.cwd(), file), 'utf8');
+const bytes = (file: string) => readFileSync(join(process.cwd(), file));
 const all = [...groups.ladder, ...groups.conferred];
 const keys = new Set(all.map((g) => g.key));
-
-/* Each picture the instance names, by group key, as the file its URL was imported from. */
-const ART_FILES: Readonly<Record<string, string>> = { personalityCores: 'instances/divided-world/ui/group-bars/personality-cores.png' };
 
 const PNG_SIGNATURE = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
 /** A PNG's size from its header (the IHDR chunk's width and height at bytes 16 and 20), or null for a file that is no PNG. */
@@ -24,15 +21,16 @@ function pngSize(bytes: Buffer): { width: number; height: number } | null {
   return { width: bytes.readUInt32BE(16), height: bytes.readUInt32BE(20) };
 }
 
-/** Problems with the pictures: a key no group has, a key with no known file, a file that is not an 88 by 15 PNG. */
-function artProblems(art: Readonly<Record<string, string>>, files: Readonly<Record<string, string>>, bytesOf: (file: string) => Buffer): string[] {
+/**
+ * Problems with the pictures: a key no group has, a file that is not an 88 by 15 PNG. Under vitest a `?url` import is the file's path from
+ * the repository's root, so each picture is read from the URL the instance hands the engine, and no second list names the files.
+ */
+function artProblems(art: Readonly<Record<string, string>>, bytesOf: (file: string) => Buffer): string[] {
   const out: string[] = [];
-  for (const key of Object.keys(art)) {
+  for (const [key, url] of Object.entries(art)) {
     if (!keys.has(key)) out.push(`${key} is no group's key`);
-    const file = files[key];
-    if (!file) { out.push(`${key} names no file`); continue; }
-    const size = pngSize(bytesOf(file));
-    if (!size || size.width !== 88 || size.height !== 15) out.push(`${key}: ${file} is ${size ? `${size.width} by ${size.height}` : 'no PNG'}, not 88 by 15`);
+    const size = pngSize(bytesOf(url));
+    if (!size || size.width !== 88 || size.height !== 15) out.push(`${key}: ${url} is ${size ? `${size.width} by ${size.height}` : 'no PNG'}, not 88 by 15`);
   }
   return out;
 }
@@ -49,24 +47,24 @@ function themeSheets(): [string, string][] {
   for (const e of readdirSync(dir, { recursive: true, withFileTypes: true })) {
     if (e.isFile() && e.name.endsWith('.css')) files.push(join(e.parentPath, e.name));
   }
-  return files.map((f) => [f, read(f)]);
+  return files.map((f) => [f, bytes(f).toString('utf8')]);
 }
-
-const disk = (file: string) => readFileSync(join(process.cwd(), file));
 
 describe("Divided World's group bars", () => {
   test('every key the bars name a picture for is a group, and each picture is a PNG of 88 by 15', () => {
     const art = instanceUi.bars?.art ?? {};
     expect(Object.keys(art)).toEqual(['personalityCores']);
-    expect(artProblems(art, ART_FILES, disk)).toEqual([]);
+    expect(art.personalityCores).toBe('/instances/divided-world/ui/group-bars/personality-cores.png');
+    expect(artProblems(art, bytes)).toEqual([]);
   });
 
-  test('poisoned: a key no group has, and a 90 by 15 picture, are each a problem', () => {
-    expect(artProblems({ personalityCorez: '/x.png' }, { personalityCorez: ART_FILES.personalityCores! }, disk)).toEqual(['personalityCorez is no group\'s key']);
-    const wide = Buffer.from(disk(ART_FILES.personalityCores!));
+  test('poisoned: a key no group has, a 90 by 15 picture, and a file that is no PNG are each a problem', () => {
+    const url = instanceUi.bars!.art!.personalityCores!;
+    expect(artProblems({ personalityCorez: url }, bytes)).toEqual(["personalityCorez is no group's key"]);
+    const wide = Buffer.from(bytes(url));
     wide.writeUInt32BE(90, 16);
-    expect(artProblems({ personalityCores: '/x.png' }, ART_FILES, () => wide)).toEqual([`personalityCores: ${ART_FILES.personalityCores} is 90 by 15, not 88 by 15`]);
-    expect(artProblems({ personalityCores: '/x.png' }, ART_FILES, () => Buffer.from('GIF89a, not a png at all'))).toHaveLength(1);
+    expect(artProblems({ personalityCores: url }, () => wide)).toEqual([`personalityCores: ${url} is 90 by 15, not 88 by 15`]);
+    expect(artProblems({ personalityCores: url }, () => Buffer.from('GIF89a, not a png at all'))).toEqual([`personalityCores: ${url} is no PNG, not 88 by 15`]);
   });
 
   test('each office color is #rrggbb', () => {
@@ -88,5 +86,6 @@ describe("Divided World's group bars", () => {
 
   test("every group's bar words fit the bar", () => {
     for (const g of all) expect(barProblems(g.badge ?? g.name), g.key).toEqual([]);
+    expect(barProblems('Personality Cores!!!')).not.toEqual([]);
   });
 });
