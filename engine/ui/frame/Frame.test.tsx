@@ -217,6 +217,28 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(phone('.kb-hud-aura--empty').filter((m) => /display:\s*none/u.test(m[2]!))).toEqual([]);
   });
 
+  /* The phone's rows (the phone HUD tab plan, Task 1): the tab's aura first, the controls second, the past-the-cap note third, and at larger text each control and the note one row lower. */
+  test('the phone\'s bar rows: the aura in row 1 centered, the controls in row 2, the note in row 3, and each a row lower at larger text', () => {
+    const bare = frame.replace(/\/\*[\s\S]*?\*\//gu, '');
+    const rules = (head: RegExp, cls: string) => [...bare.matchAll(/\n(:where\([^{}]*\)\s*[^{}]*?)\{([^}]*)\}/gu)]
+      .filter((m) => head.test(m[1]!) && m[1]!.split(',').some((sel) => sel.trim().endsWith(cls)));
+    const decl = (ms: RegExpMatchArray[], prop: string) => ms.map((m) => new RegExp(`(?:^|[;\\s])${prop}:\\s*([^;]+)`, 'u').exec(m[2]!)?.[1]?.trim()).filter((v) => v !== undefined).at(-1);
+    const plain = /^:where\(:root\[data-kb-layout='phone'\]\)/u;
+    const larger = /data-kb-text-size\]:not\(\[data-kb-text-size='100'\]\)/u;
+    const at = (cls: string) => rules(plain, cls).filter((m) => !larger.test(m[1]!));
+    const big = (cls: string) => rules(larger, cls);
+    expect(decl(at('.kb-hud-aura'), 'grid-row')).toBe('1');
+    expect(decl(at('.kb-hud-aura'), 'grid-column')).toBe('1 / -1');
+    expect(decl(at('.kb-hud-aura'), 'justify-self')).toBe('center');
+    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('2');
+    expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('3');
+    expect(decl(at('.kb-hud-orbs-note'), 'grid-column')).toBe('1 / -1');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('3');
+    expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
+    expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('4');
+    expect(big('.kb-hud-aura')).toEqual([]);
+  });
+
   test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
     for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer.kb-glass-pane', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer.kb-glass-pane']) {
       expect(tb(), selector).toBeLessThan(zOf(frame, selector));
