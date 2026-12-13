@@ -1659,6 +1659,7 @@ button.kb-hud-secret:hover {
   height: auto;
   max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
+  /* chamfer: border drawn on the cut by none needed: the sheet's one border is its top edge, and this polygon cuts only its foot, where the HUD's tab stands in front of the notch with its own seam */
   clip-path: polygon(
     0 0, 100% 0, 100% 100%, min(100%, var(--tab-d)) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), max(0px, var(--tab-a)) 100%, 0 100%
   );
