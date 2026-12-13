@@ -65,7 +65,7 @@ test('the sky: every file licensed, each picture 1280 x 720, the clouds under th
   assert.deepEqual(await skyFaults(readFolder(), await decoder()), []);
 });
 
-test('the guard is red on an unlicensed file, a bright sky, an opaque star field and a folder over budget', async () => {
+test('the guard is red on an unlicensed file, a bright sky, an opaque star field, a folder over budget, a wrong size, a missing picture and no licenses', async () => {
   const real = readFolder();
   const decode = await decoder();
   const stray = new Map(real).set('extra.png', Buffer.alloc(10));
@@ -74,6 +74,14 @@ test('the guard is red on an unlicensed file, a bright sky, an opaque star field
   const faults = (await skyFaults(real, bright)).join('\n');
   assert.match(faults, /space\.webp: 100\.00% of pixels are brighter/u);
   assert.match(faults, /stars\.webp: only 0\.00% of pixels are clear/u);
-  const big = new Map(real).set('licenses.json', real.get('licenses.json')!).set('space.webp', Buffer.concat([real.get('space.webp')!, Buffer.alloc(BUDGET)]));
+  const big = new Map(real).set('space.webp', Buffer.concat([real.get('space.webp')!, Buffer.alloc(BUDGET)]));
   assert.match((await skyFaults(big, decode)).join('\n'), /over the 61440 budget/u);
+  const other = fs.readFileSync(path.join(art, '..', '..', 'present-for-you', 'art', 'rest-paper.webp'));
+  assert.match((await skyFaults(new Map(real).set('stars.webp', other), decode)).join('\n'), /stars\.webp: is \d+ x \d+, not 1280 x 720/u);
+  const gone = new Map(real);
+  gone.delete('space.webp');
+  assert.match((await skyFaults(gone, decode)).join('\n'), /space\.webp: is in licenses\.json but not in the folder/u);
+  const unlicensed = new Map(real);
+  unlicensed.delete('licenses.json');
+  assert.deepEqual(await skyFaults(unlicensed, decode), ['licenses.json is missing']);
 });
