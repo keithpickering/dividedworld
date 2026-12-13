@@ -20,7 +20,7 @@ const mine = (id: string, name: string, cls: string): MyCharacter => ({
   retiredAt: null, pendingTurn: null, presenceHidden: false,
 });
 
-function setup(faces: (ids: readonly string[]) => Promise<readonly Character[]> = async () => []) {
+function setup(faces: (ids: readonly string[]) => Promise<readonly Character[]> = async () => [], over: Partial<Record<keyof KayfaApi, unknown>> = {}) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
@@ -39,6 +39,7 @@ function setup(faces: (ids: readonly string[]) => Promise<readonly Character[]> 
     subscribeReach: () => () => {},
     actsById: async () => [],
     thread: async () => null,
+    ...over,
   } as unknown as KayfaApi;
   const kayfa = {
     api,
@@ -130,5 +131,47 @@ describe('the HUD\'s seam', () => {
     act(() => { for (const w of watchers) w(); });
     await waitFor(() => expect(hud.style.getPropertyValue('--tab-b')).toBe(''));
     expect(hud.style.getPropertyValue('--tab-h')).not.toBe('');
+  });
+});
+
+/*
+ * The HUD with no aura (#1669): signed in on the Phone board with no wallet read (its characters loading, or failed to load) it is a plain band, which it
+ * says as `data-kb-aura="none"` for the stylesheet to key on (frame.css). With a wallet, on the Main board, or signed out, it says nothing.
+ */
+describe('the HUD with no aura', () => {
+  /* 150% text draws the Phone board in jsdom's window, as hand-modal.test.tsx does. */
+  const phone = () => document.documentElement.setAttribute('data-kb-text-size', '150');
+  const never = () => new Promise(() => {});
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-text-size'); });
+
+  test('on the Phone board, signed in with no wallet yet, the HUD is a plain band', async () => {
+    phone();
+    setup(undefined, { myCharacters: never, wallet: never });
+    const hud = await screen.findByRole('region', { name: 'Game HUD' });
+    await waitFor(() => expect(hud).toHaveAttribute('data-kb-aura', 'none'));
+  });
+
+  test('on the Phone board with its wallet read, the HUD stands its aura in the tab', async () => {
+    phone();
+    setup();
+    const hud = await screen.findByRole('region', { name: 'Game HUD' });
+    /* The wallet is read once its orbs are drawn in the aura. */
+    await waitFor(() => expect(hud.querySelector('.kb-hud-aura .kb-orbs')).not.toBeNull());
+    expect(hud).not.toHaveAttribute('data-kb-aura');
+  });
+
+  test('on the Main board, with no wallet yet, the HUD keeps its own layout', async () => {
+    setup(undefined, { myCharacters: never, wallet: never });
+    const hud = await screen.findByRole('region', { name: 'Game HUD' });
+    await waitFor(() => expect(document.documentElement.getAttribute('data-kb-layout') ?? 'main').not.toBe('phone'));
+    expect(hud).not.toHaveAttribute('data-kb-aura');
+  });
+
+  test('on the Phone board, signed out, the HUD is the door and not a plain band', async () => {
+    phone();
+    setup(undefined, { session: async () => ({ signedIn: false, account: null }), myCharacters: never, wallet: never });
+    const hud = await screen.findByRole('region', { name: 'Game HUD' });
+    await screen.findAllByRole('link', { name: /sign in/iu });
+    expect(hud).not.toHaveAttribute('data-kb-aura');
   });
 });
