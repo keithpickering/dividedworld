@@ -55,12 +55,14 @@ export function createInk(win: InkWindow): Ink {
     return plate ? { control: plate as HTMLElement, placed: false } : null;
   }
 
-  /** The control a key press lands on: an input's own face is its next sibling, else a lit label around it; any other target as a press. */
-  function findForKey(target: Element, isInput: boolean): Found | null {
-    if (!isInput) return find(target);
+  /** The control a key press lands on: an input's own face is its next sibling, else a lit label around it; any other target as a press. A key's press has no place. */
+  function findForKey(target: Element, isInput: boolean): HTMLElement | null {
+    if (!isInput) {
+      const found = find(target);
+      return found ? found.control : null;
+    }
     const next = target.nextElementSibling;
-    const control = next?.matches(LIT_SELECTOR) ? next : target.closest(LIT_SELECTOR);
-    return control ? { control: control as HTMLElement, placed: false } : null;
+    return (next?.matches(LIT_SELECTOR) ? next : target.closest(LIT_SELECTOR)) as HTMLElement | null;
   }
 
   const root = win.document.documentElement;
@@ -104,9 +106,9 @@ export function createInk(win: InkWindow): Ink {
     if (e.repeat || !(e.target instanceof Element)) return;
     const isInput = e.target.localName === 'input';
     if (e.key !== ' ' && (e.key !== 'Enter' || isInput)) return;
-    const found = findForKey(e.target, isInput);
-    if (!found || found.control.matches(OFF) || motionOff()) return;
-    start(found.control, null);
+    const control = findForKey(e.target, isInput);
+    if (!control || control.matches(OFF) || motionOff()) return;
+    start(control, null);
   };
 
   const onAnimationEnd: EventListener = (event) => {

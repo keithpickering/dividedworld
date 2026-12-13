@@ -136,6 +136,9 @@ describe('a var that names a var, and a border-color beside a border', () => {
     expect(of('border: 1px solid #000000; border-color: #ffffff;')).toBeCloseTo(21, 5);
     expect(of('--x-border-color: #000000; border-color: #ffffff;')).toBeCloseTo(21, 5);
     expect(of('--x-border-color: #000000; border: 1px solid #ffffff;')).toBeCloseTo(21, 5);
+    /* With no space after the colon, or several, the value is the color whole. */
+    expect(of('border-color:#ffffff;')).toBeCloseTo(21, 5);
+    expect(of('border-color:   #000000;')).toBeCloseTo(1, 5);
   });
 });
 
