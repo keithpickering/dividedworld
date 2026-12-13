@@ -36,7 +36,7 @@
 import { useSyncExternalStore } from 'react';
 import { applyGlass } from './glass/apply.ts';
 import { rememberSplash } from './frame/splash/remember.ts';
-import type { BannerArt, GlassTheme, ThemeOption } from './types.ts';
+import type { BannerArt, BarStyle, GlassTheme, ThemeOption } from './types.ts';
 
 /** The account's preferences, as account_preferences holds them: "system" follows the device. */
 export interface AppearancePreference {
@@ -55,6 +55,7 @@ export interface AppearancePreference {
 }
 
 export interface Appearance {
+  readonly bars?: BarStyle;
   /** The theme shown: its key, its stylesheet, and the art it tiles across the banner, if any. */
   readonly key: string;
   readonly href: string;
@@ -78,7 +79,7 @@ export function resolveAppearance(pref: AppearancePreference, themes: readonly T
   const chosen = themes.find((t) => t.key === pref.theme && pref.theme !== 'default') ?? house;
   /* A theme with one mode fixes it; otherwise the player's own mode, which stays stored for a theme that holds both. */
   const own = pref.mode === 'light' || pref.mode === 'dark' ? pref.mode : null;
-  return { key: chosen.key, href: chosen.href, banner: chosen.banner ?? null, mode: chosen.modes === 'both' ? own : chosen.modes, motion, feel };
+  return { bars: undefined as unknown as BarStyle, key: chosen.key, href: chosen.href, banner: chosen.banner ?? null, mode: chosen.modes === 'both' ? own : chosen.modes, motion, feel };
 }
 
 /*

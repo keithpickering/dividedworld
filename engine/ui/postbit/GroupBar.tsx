@@ -21,7 +21,7 @@ function cssUrl(url: string): string {
 }
 
 /** A group's bar. `art` is the URL of the group's 72 by 11 picture, where the instance has one; an empty or blank one is none. */
-export function GroupBar({ look, art }: { readonly look: GroupLook; readonly art?: string }): JSX.Element {
+export function GroupBar({ look, art }: { readonly look: GroupLook; readonly art?: string; readonly smooth?: string }): JSX.Element {
   const url = art?.trim();
   const face = url ? 'art' : look.stripe ? 'stripe' : 'hatch';
   const style = { '--kb-group-color': look.color, ...(url ? { '--kb-bar-art': cssUrl(url) } : {}) } as CSSProperties;
