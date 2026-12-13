@@ -101,8 +101,8 @@ describe('the Boss\'s notice on the board its move changed', () => {
   });
 });
 
-describe('the way-out segment is lit by the glass\'s lit state, with no hover rule of its own', () => {
-  test('the button wears .kb-glass-lit and move.css draws no :hover, glow or literal edge in its glass sections', async () => {
+describe('the way-out segment is lit by the glass\'s lit state', () => {
+  test('the button wears .kb-glass-lit, and move.css has no :hover rule on it and no box-shadow', async () => {
     open();
     expect(await segment()).toHaveClass('kb-move-way', 'kb-glass-lit');
     const css = readFileSync('engine/ui/board/move.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');

@@ -1,5 +1,5 @@
 /*
- * The strip of the admin's pages (AdminPages.tsx): two small buttons under the page's lead, as boards 05 and 37's phone draw them. Sizes are the glass's
+ * The strip of the admin's pages (AdminPages.tsx): a row of tabs (`Tabs as="nav"`) under the page's lead, six of them, where boards 05 and 37 draw two small buttons. Sizes are the glass's
  * tokens, never px (engine/ui/glass/board.test.tsx reads this file).
  */
 /* world: glass */
