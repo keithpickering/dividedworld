@@ -84,11 +84,10 @@ the bar). A group whose badge is not a string, or is empty, is reported as on ma
 
 Divided World's groups as they stand on main have no problems (`instances/divided-world/groups.ts`; `[holds]`).
 
-**Left undecided by the spec** (the test-writer's list; none is in the pack, and each waits on the owner's word before
-the builder's own tests fix it): how a lacking character is quoted in the sentence and in what order several are named;
-whether a group with no badge and an empty or non-string name is measured (the session proposes not: main's name problem
-stands alone, as for a bad badge); whether one group's several problems are one sentence or several (proposed: several,
-as on main).
+**Outside the pack** (the test-writer's list of what the spec left open, and the owner's answer of 2026-12-13): how a
+lacking character is quoted in the sentence, and in what order several are named, is the builder's to choose; a group with
+no badge and an empty or non-string name is not measured, and main's name problem stands alone, as for a bad badge; one
+group's several problems are several sentences, as on main. The builder's own tests hold each.
 
 Acceptance: `engine/rules/bar-face.acceptance.test.ts`, `engine/rules/groups.bar.acceptance.test.ts`
 
@@ -194,10 +193,10 @@ The stylesheet, which the builder's tests hold (read as text, as `GroupBar.test.
 Each mix percentage is written the way `tools/check-ui-tokens.mjs` allows on the board (the builder reads the check; if
 it refuses a literal percentage here as it does on the glass, the percentages become tokens beside the two colors).
 
-**Left undecided by the spec** (not in the pack; each waits on the owner's word): an `art` that is the empty string
-(the session proposes it is no art: the face is the hatch or the stripe); an `art` URL holding a quote or a parenthesis
-(proposed: escaped inside the `url("…")` so the declaration stays one value). The module imports `JSX` from `react` as a
-type, as the stub does.
+**Outside the pack** (the owner's answer of 2026-12-13): an `art` that is the empty string is no art, so the face is
+the hatch or the stripe; an `art` URL holding a quote, a backslash or a parenthesis is escaped inside the `url("…")`, so
+the declaration stays one value. The builder's own tests hold each. The module imports `JSX` from `react` as a type, as
+the stub does.
 
 Acceptance: `engine/ui/postbit/GroupBar.acceptance.test.tsx`
 
