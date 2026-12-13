@@ -58,29 +58,52 @@ function mutationWorkflowProblems(text) {
   try { doc = parseYaml(text); } catch (e) { return [`does not parse: ${String(e.message).split('\n')[0]}`]; }
   out.push(...pipefailProblems(doc));
   if (![doc?.on?.pull_request?.types].flat().includes('edited')) out.push('pull_request types lack edited');
+  if (doc?.permissions?.contents !== 'read' || doc?.permissions?.actions !== 'read') out.push('permissions are not contents: read and actions: read');
   const jobs = Object.values(doc?.jobs ?? {});
   for (const j of jobs) if (!/changes\.body/.test(String(j?.if))) out.push("the job's if does not reference changes.body, so a title-only edit would run it");
-  if (!/changes\.body/.test(String(doc?.concurrency?.group))) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
+  const group = String(doc?.concurrency?.group);
+  if (!/changes\.body/.test(group)) out.push('the concurrency group does not reference changes.body, so a title-only edit can cancel a running job');
+  if (!/action == 'edited' && \(github\.event\.changes\.body == null && 'meta' \|\| 'answers'\) \|\| 'run'/.test(group)) out.push("the concurrency group does not give a body edit its own kind ('answers'), apart from a title edit ('meta') and full runs ('run')");
+  if (doc?.concurrency?.['cancel-in-progress'] !== true) out.push('concurrency does not cancel in progress');
   for (const j of jobs) {
-    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= 70)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under Stryker's 60-minute run limit plus setup`);
-    for (const s of Array.isArray(j?.steps) ? j.steps : []) {
-      if (typeof s?.run !== 'string') continue;
-      for (const line of s.run.split('\n')) {
-        if (/github\.event\.pull_request\.body|\$\{\{[^}]*body/i.test(line)) out.push(`a run line interpolates the description: ${line.trim()}`);
+    if (!(typeof j?.['timeout-minutes'] === 'number' && j['timeout-minutes'] >= CHECK_LIMIT_MINUTES + 5)) out.push(`timeout-minutes is ${JSON.stringify(j?.['timeout-minutes'])}, under the check's ${CHECK_LIMIT_MINUTES}-minute cap plus 5 for setup`);
+    const steps = Array.isArray(j?.steps) ? j.steps : [];
+    for (const s of steps) {
+      if (typeof s?.run === 'string') {
+        for (const line of s.run.split('\n')) {
+          if (/github\.event\.pull_request\.body|\$\{\{[^}]*body/i.test(line)) out.push(`a run line interpolates the description: ${line.trim()}`);
+          if (/\$\{\{[^}]*head/i.test(line)) out.push(`a run line interpolates the head: ${line.trim()}`);
+        }
+        if (/\bnpm ci\b/.test(s.run) && !/found != 'true'/.test(String(s.if))) out.push(`a step with npm ci runs on an answers run too (its if must hold found != 'true'): ${String(s.if)}`);
+      }
+      if (/^actions\/upload-artifact@/.test(String(s?.uses))) {
+        if (!/head\.sha/.test(String(s.with?.name))) out.push(`the artifact's name has no head sha: ${String(s.with?.name)}`);
+        if (s.with?.['retention-days'] !== 14) out.push(`retention-days is ${JSON.stringify(s.with?.['retention-days'])}, not 14`);
+        if (!/always\(\)/.test(String(s.if))) out.push('the upload does not run if: always()');
       }
     }
+    if (!steps.some((s) => /^actions\/upload-artifact@/.test(String(s?.uses)))) out.push('no step uploads the survivors artifact');
+    if (!steps.some((s) => /node tools\/mutation-answers\.mjs\b/.test(String(s?.run)) && /found == 'true'/.test(String(s.if)))) out.push('no answers step runs mutation-answers.mjs when the saved result was found');
   }
+  if (/ESTIMATE_LIMIT_MINUTES|COUNT_TIMEOUT_MINUTES/.test(text)) out.push('the header names ESTIMATE_LIMIT_MINUTES or COUNT_TIMEOUT_MINUTES, which no longer exist');
   return out;
 }
 const mutationYml = fs.readFileSync(path.join(here, '.github/workflows/mutation.yml'), 'utf8');
-check('mutation.yml is as the plan holds it', mutationWorkflowProblems(mutationYml).length === 0, mutationWorkflowProblems(mutationYml).join('; '));
-check('poison: dropping edited from mutation.yml fails the check', mutationWorkflowProblems(mutationYml.replace(', edited]', ']')).some((p) => /edited/.test(p)));
-check('poison: the body interpolated into a run line fails the check', mutationWorkflowProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"')).some((p) => /interpolates/.test(p)));
-check('poison: any ${{ }} naming body inside a run line fails the check', mutationWorkflowProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}')).some((p) => /interpolates/.test(p)));
-check('poison: mutation.yml without pipefail fails the check', mutationWorkflowProblems(mutationYml.replace('bash -euo pipefail {0}', 'bash -e {0}')).some((p) => /pipefail/.test(p)));
-check('poison: a job if without changes.body fails the check', mutationWorkflowProblems(mutationYml.replace(" && (github.event.action != 'edited' || github.event.changes.body != null)", '')).some((p) => /job's if/.test(p)));
-check('poison: a concurrency group without changes.body fails the check', mutationWorkflowProblems(mutationYml.replace(/group: mutation-.*\n/, 'group: mutation-${{ github.ref }}\n')).some((p) => /concurrency/.test(p)));
-check('poison: a timeout under 70 minutes in mutation.yml fails the check', mutationWorkflowProblems(mutationYml.replace('timeout-minutes: 75', 'timeout-minutes: 60')).some((p) => /timeout-minutes/.test(p)));
+const mutProblems = (t) => mutationWorkflowProblems(t);
+check('mutation.yml is as the plan holds it', mutProblems(mutationYml).length === 0, mutProblems(mutationYml).join('; '));
+check('poison: dropping edited from mutation.yml fails the check', mutProblems(mutationYml.replace(', edited]', ']')).some((p) => /edited/.test(p)));
+check('poison: the body interpolated into a run line fails the check', mutProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'printf \'%s\' "${{ github.event.pull_request.body }}"')).some((p) => /interpolates the description/.test(p)));
+check('poison: any ${{ }} naming body inside a run line fails the check', mutProblems(mutationYml.replace('printf \'%s\' "$BODY"', 'echo ${{ env.BODY }}')).some((p) => /interpolates the description/.test(p)));
+check('poison: the head interpolated into a run line fails the check', mutProblems(mutationYml.replace('--head "$HEAD_SHA"', '--head "${{ github.event.pull_request.head.sha }}"')).some((p) => /interpolates the head/.test(p)));
+check('poison: mutation.yml without pipefail fails the check', mutProblems(mutationYml.replace('bash -euo pipefail {0}', 'bash -e {0}')).some((p) => /pipefail/.test(p)));
+check('poison: a job if without changes.body fails the check', mutProblems(mutationYml.replace(" && (github.event.action != 'edited' || github.event.changes.body != null)", '')).some((p) => /job's if/.test(p)));
+check('poison: a concurrency group without changes.body fails the check', mutProblems(mutationYml.replace(/group: mutation-.*\n/, 'group: mutation-${{ github.ref }}\n')).some((p) => /concurrency/.test(p)));
+check('poison: a concurrency group that puts a body edit with full runs fails the check', mutProblems(mutationYml.replace("'meta' || 'answers'", "'meta' || 'run'")).some((p) => /own kind/.test(p)));
+check('poison: a timeout under the cap plus 5 in mutation.yml fails the check', mutProblems(mutationYml.replace('timeout-minutes: 40', `timeout-minutes: ${CHECK_LIMIT_MINUTES + 4}`)).some((p) => /timeout-minutes/.test(p)));
+check('poison: npm ci on the answers path fails the check', mutProblems(mutationYml.replace("        if: steps.saved.outputs.found != 'true'\n        run: npm ci", '        run: npm ci')).some((p) => /npm ci/.test(p)));
+check('poison: an artifact name without the head sha fails the check', mutProblems(mutationYml.replace(/name: mutation-survivors-\$\{\{[^}]*\}\}/, 'name: mutation-survivors')).some((p) => /head sha/.test(p)));
+check('poison: a retention-days other than 14 fails the check', mutProblems(mutationYml.replace('retention-days: 14', 'retention-days: 90')).some((p) => /retention-days/.test(p)));
+check('poison: a stale mention of the estimate limit fails the check', mutProblems(mutationYml + '\n# ESTIMATE_LIMIT_MINUTES\n').some((p) => /ESTIMATE_LIMIT/.test(p)));
 
 /* ---- changedLines ---- */
 const hunk = (file, header, body = '+x') => `diff --git a/${file} b/${file}\nindex 1..2 100644\n--- a/${file}\n+++ b/${file}\n${header}\n${body}\n`;
@@ -179,6 +202,7 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 /* ---- the bound, checked before the long run ---- */
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
 check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === CHECK_LIMIT_MINUTES);
+check('parseArgs reads --head and --survivors-out, both forms, and defaults them to null', (() => { const a = parseArgs(['--base', 'x', '--head', 'abc', '--survivors-out', '/t/s.json']); const b = parseArgs(['--base', 'x', '--head=def', '--survivors-out=/t/o.json']); const c = parseArgs(['--base', 'x']); return a.head === 'abc' && a.survivorsOut === '/t/s.json' && b.head === 'def' && b.survivorsOut === '/t/o.json' && c.head === null && c.survivorsOut === null; })());
 check('mutation.yml names the refused run\'s way out', /split the PR, or the owner merges it with this check red/.test(mutationYml));
 
 /* ---- import.meta.glob calls are not mutated ---- */

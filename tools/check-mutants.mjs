@@ -1,7 +1,7 @@
 /**
  * Guard: a sample of the mutants of the lines a PR changes is killed by a test, or answered in the PR's description.
  *
- *   node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>]
+ *   node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]
  *   (`npm run mutate` is --base origin/main)
  *
  * "Built means the plan's tests pass" (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6; the sample,
@@ -76,9 +76,9 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { Instrumenter } from '@stryker-mutator/instrumenter';
 import ts from 'typescript';
+import { answers, HEADING } from './mutation-answers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const HEADING = '## Equivalent mutants';
 
 /* ---- changedLines ---- */
 
@@ -264,28 +264,7 @@ export function survivors(report) {
   return out;
 }
 
-/**
- * The `path:line:column mutator: reason` lines under `## Equivalent mutants` in a PR description, up to the next heading. Blank
- * lines, HTML comments and a bullet's `- ` or `* ` are skipped or stripped; any other line without a reason is refused.
- * @param {string} text
- * @returns {Map<string, string>} `path:line:column mutator` to its reason
- */
-export function answers(text) {
-  const out = new Map();
-  let inside = false;
-  for (const raw of text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (/^#{1,6}\s/.test(line)) { inside = line === HEADING; continue; }
-    if (!inside || !line) continue;
-    const m = /^(?:[-*]\s+)?`?(.+?):(\d+):(\d+) (\w+)`?(?::(.*))?$/.exec(line);
-    if (!m) throw new Error(`under "${HEADING}": "${line}" is not "path:line:column mutator: reason"`);
-    const id = `${m[1]}:${m[2]}:${m[3]} ${m[4]}`;
-    const reason = (m[5] ?? '').trim();
-    if (!reason) throw new Error(`under "${HEADING}": "${id}" has no reason`);
-    out.set(id, reason);
-  }
-  return out;
-}
+export { answers, HEADING };
 
 /* ---- the run ---- */
 
@@ -583,13 +562,15 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
  * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample }; `log` receives each line. `sample` is each pick's
  * id, `path:line:column mutatorName`, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
  * call; `stryker` is the script that runs Stryker (a test's stand-in); `workers` bounds the number of vitest groups;
- * `cores` and `memoryBytes` are the pool's inputs.
+ * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
+ * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
+ * (every survivor's id, answered or not, sorted) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
- *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number,
+ *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem() }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem() }) {
   const startedAt = Date.now();
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
@@ -740,6 +721,10 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   for (const p of problems) log(`  PROBLEM   ${p}`);
   const open = list.filter((s) => s.answer === null).length;
   log(`mutants on ${base}: ${list.length} survivor(s), ${open} unanswered${stale.length ? `, ${stale.length} stale answer(s)` : ''}${problems.length ? `, ${problems.length} problem(s)` : ''}`);
+  if (survivorsOut && !problems.length) {
+    const sha = head ?? spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    fs.writeFileSync(survivorsOut, JSON.stringify({ version: 1, head: sha, sample, survivors: list.map((s) => s.key) }));
+  }
   return { ok: !open && !problems.length, survivors: list, stale, problems, sample };
 }
 
@@ -748,12 +733,18 @@ export function parseArgs(argv) {
   let base = null;
   let answersFile = null;
   let limitMinutes = CHECK_LIMIT_MINUTES;
+  let head = null;
+  let survivorsOut = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--base') base = argv[++i] ?? null;
     else if (a.startsWith('--base=')) base = a.slice(7);
     else if (a === '--answers') answersFile = argv[++i] ?? null;
     else if (a.startsWith('--answers=')) answersFile = a.slice(10);
+    else if (a === '--head') head = argv[++i] ?? null;
+    else if (a.startsWith('--head=')) head = a.slice(7);
+    else if (a === '--survivors-out') survivorsOut = argv[++i] ?? null;
+    else if (a.startsWith('--survivors-out=')) survivorsOut = a.slice(16);
     else if (a === '--limit-minutes' || a.startsWith('--limit-minutes=')) {
       const v = a === '--limit-minutes' ? argv[++i] : a.slice(16);
       if (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v)) throw new Error(`--limit-minutes takes a number of minutes (got ${JSON.stringify(v ?? null)})`);
@@ -761,8 +752,8 @@ export function parseArgs(argv) {
     }
     else throw new Error(`unknown argument ${a}`);
   }
-  if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>]');
-  return { base, answersFile, limitMinutes };
+  if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]');
+  return { base, answersFile, limitMinutes, head, survivorsOut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -778,6 +769,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
   process.on('SIGHUP', () => leave(129));
-  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes });
+  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes, ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
   process.exit(r.ok ? 0 : 1);
 }
