@@ -197,7 +197,8 @@
 @media (forced-colors: active) {
   .kb-tips-ring { border-color: CanvasText; }
   /* The panel is Canvas inside a CanvasText edge, over a Canvas scrim: an arrow in Canvas could not be seen and would cut the edge where it joins, so it is CanvasText, one piece with the edge. */
-  .kb-tips-arrow { background: CanvasText; }
+  /* Important, as base.css's forced-colors pane rules are, so the high key's rule (a player's setting, on with the device's) cannot hand it back the ground. */
+  .kb-tips-arrow { background: CanvasText !important; }
 }
 
 /* A refused tilt save, said after the tip has closed (Tips.tsx): a solid Pane over the board, a line above the page's bottom edge; its Dismiss button ends it. */

@@ -430,9 +430,9 @@ const FACE_FLOOR = 1.5;
 
 /**
  * One rule for each `GlassOverlay`: the stylesheet it is drawn in, the rule whose `color-mix(... var(--kb-glass-ground) var(--kb-glass-strength-STEP), transparent)`
- * is its scrim (the step's name is read from the sheet and its value from glass.json's `strengths`), the token its panel's face is, the text tokens
- * it draws and its border token. The spotlight's panel (engine/ui/tips/Spotlight.tsx) is a solid pane (`Pane solid`, the glass screens plan, Task 6): its face is
- * `--kb-glass-pane-solid` at its own alpha with no filter, with the pane's light (`--kb-glass-light`) over it, over a scrim of the ground over the page, which can be white;
+ * is its scrim (the step's name is read from the sheet and its value from glass.json's `strengths`), the kind of pane its panel is and the text tokens
+ * it draws. The spotlight's panel (engine/ui/tips/Spotlight.tsx) is a solid pane (`Pane solid`, the glass screens plan, Task 6): its face is the kind's solid fill
+ * at its own alpha with no filter, with the kind's light over it, over a scrim of the ground over the page, which can be white;
  * its frame is the pane's edge, which the guard does not read (#1652): the face is held to stand apart from the scrim instead (FACE_FLOOR). A rule's `pane` is the kind of pane the
  * panel is, named here and not read from engine/ui/tips/Spotlight.tsx (that the panel is a solid pane is held by engine/ui/tips/tour.test.tsx); its face and its
  * light are that kind's own recipe in glass.json (`panes.<kind>.solid` and `.light`), as `paneOver` reads them, and under the high key the face is the ground and

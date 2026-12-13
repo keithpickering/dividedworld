@@ -244,9 +244,11 @@ test.describe('the spotlight\'s arrow, one piece with its panel', () => {
     }, png);
   };
 
-  test('under forced colors the arrow is seen against the scrim, and the panel\'s bottom edge is whole where it joins', async ({ page }) => {
+  /* Forced colors is the device's and the high key the player's, so the two can be on at once: the arrow is CanvasText under both. */
+  for (const high of [false, true]) test(`under forced colors${high ? ' with the high key on' : ''} the arrow is seen against the scrim, and it joins the panel's foot in the edge's color`, async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' });
     await signInUnseasonedOnBoard(page);
+    if (high) await page.evaluate(() => { document.documentElement.setAttribute('data-kb-contrast', 'high'); });
     await page.evaluate(() => document.fonts.ready);
     await page.waitForTimeout(400);
     const read = await page.evaluate(() => {
@@ -264,9 +266,12 @@ test.describe('the spotlight\'s arrow, one piece with its panel', () => {
     /* Inside the arrow, a little under its top: its color is the edge's, against the scrim's Canvas beside it. */
     expect(await pixel(page, read.arrowX, read.arrowTop + 6), 'the arrow is seen').toBe(read.text);
     expect(await pixel(page, read.arrowX - 20, read.arrowTop + 6), 'the scrim beside it is not the arrow\'s color').not.toBe(read.text);
-    /* The panel's bottom edge, a pixel thick on a fractional row, runs under the arrow's top: a column of the edge there holds a pixel of the edge's own color (a Canvas arrow cut it to Canvas), as the column beside the arrow does. */
-    const column = async (x: number) => Promise.all([-2, -1, 0, 1].map((d) => pixel(page, x, Math.floor(read.panelBottom) + d)));
-    expect(await column(read.arrowX), 'the edge is whole under the arrow').toContain(read.text);
+    /*
+     * The arrow starts inside the panel's foot, over its 1px edge, so where the two join the edge's color runs on into the arrow's: an arrow in Canvas painted
+     * over the edge cut it there (the bg read above holds the color). A pixel read of the edge itself cannot: it sits on a half-pixel row and reads grey.
+     */
+    expect(read.arrowTop, 'the arrow starts inside the panel\'s foot').toBeLessThan(read.panelBottom);
+    expect(read.arrowTop, 'by no more than the edge').toBeGreaterThanOrEqual(read.panelBottom - 2);
   });
 
   test('under the high key the arrow takes the face\'s fill: the ground', async ({ page }) => {
