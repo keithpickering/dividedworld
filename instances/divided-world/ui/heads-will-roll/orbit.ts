@@ -62,7 +62,11 @@ export const ORBIT = {
   /** How strongly the nearer is larger: the share of the space's radius that the scale falls by across it. */
   perspective: 0.2,
   /** The most a path is tipped in play, as height over flat distance (under `mostTip`, so the area's height is spent on the tilt). */
-  tipShare: 0.06,
+  tipShare: 0.05,
+  /** A lone planet's loop, as a share of its size: wide enough that every place it covers comes clear once a trip, no wider (the moons need the room). */
+  loopShare: 0.54,
+  /** The share of the area's half width the outermost moon's far point should reach, and the share of the space's radius a path may use. */
+  reachShare: 0.6,
   /** The roll's spin (turns of a rolling ball, 0.6 of them), and how fast it eases. */
   spin: 0.6,
   ease: 3,
@@ -254,19 +258,30 @@ interface Camera {
 }
 
 const TILT_LEAST = 3 * Math.PI / 180;
-const TILT_MOST = 42 * Math.PI / 180;
+const TILT_MOST = 58 * Math.PI / 180;
 /** The height the cylinder allows for, as a share of its radius, with room over `tipShare` for a moon's height added to its hub's. */
-const HEIGHT_SHARE = ORBIT.tipShare * 1.3;
+const HEIGHT_SHARE = ORBIT.tipShare * 1.1;
+
+/**
+ * How far the system's middle is lifted above the area's middle, px. The nearest head is drawn at full size and the farthest smaller, so the largest head
+ * has less room above the middle than below it; lifting the system by a quarter of the difference gives the top and the bottom nearer room, and the tilt can open
+ * further, while the mean of what is drawn (which the paths' turns put back on the middle) is not far from it.
+ */
+function liftOf(half: number, tilt: number): number {
+  const k = ORBIT.perspective * Math.cos(tilt);
+  return 0.5 * half * k / (1 + k);
+}
 
 function fits(width: number, height: number, half: number, tilt: number, Rb: number): boolean {
-  const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb;
+  const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb, lift = liftOf(half, tilt);
   const dmin = -(Rb * cosT + Yb * sinT);
   for (let i = 0; i < 72; i++) {
     const th = (i / 72) * TAU, X = Rb * Math.cos(th), Z = Rb * Math.sin(th);
     for (const Y of [-Yb, Yb]) {
       const depth = Z * cosT - Y * sinT, up = Y * cosT + Z * sinT;
       const s = (1 + ORBIT.perspective * dmin / Rb) / (1 + ORBIT.perspective * depth / Rb);
-      if ((Math.abs(X) + half) * s > width / 2 - 1 || (Math.abs(up) + half) * s > height / 2 - 1) return false;
+      const y = height / 2 - lift - up * s;
+      if ((Math.abs(X) + half) * s > width / 2 - 1 || y + half * s > height - 1 || y - half * s < 1) return false;
     }
   }
   return true;
@@ -295,14 +310,17 @@ function cameraFor(box: AreaBox): Camera {
   const widest = largestRadius(width, height, half, TILT_LEAST);
   let tilt = TILT_LEAST, Rb = Math.max(1, widest);
   if (widest >= 1) {
-    // As far open as the box's height allows while the paths still reach nine tenths of the width they could.
-    for (let t = TILT_MOST; t >= TILT_LEAST; t -= Math.PI / 360) {
-      const r = largestRadius(width, height, half, t);
-      if (r >= 0.9 * widest) { tilt = t; Rb = r * 0.995; break; }
-    }
+    // As far open as the box's height allows while the paths still have the room a busy post's outermost moon wants: its far point at `reachShare` of the
+    // half width past the middle's loop (and never under 0.93 of the widest the box could give, in a box too small to ask more).
+    const loop = ORBIT.loopShare * 2 * half * 1.06;
+    const need = Math.min(0.93 * widest, (ORBIT.reachShare * (width / 2) + loop) / 0.97);
+    let lo = TILT_LEAST, hi = TILT_MOST;
+    if (largestRadius(width, height, half, hi) >= need) lo = hi;
+    else for (let i = 0; i < 18; i++) { const mid = (lo + hi) / 2; if (largestRadius(width, height, half, mid) >= need) lo = mid; else hi = mid; }
+    tilt = lo; Rb = largestRadius(width, height, half, tilt) * 0.995;
   }
   const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb;
-  const camera: Camera = { width, height, cx: width / 2, cy: height / 2, sinT, cosT, Rb, Yb, dmin: -(Rb * cosT + Yb * sinT) };
+  const camera: Camera = { width, height, cx: width / 2, cy: height / 2 - (widest >= 1 ? liftOf(half, tilt) : 0), sinT, cosT, Rb, Yb, dmin: -(Rb * cosT + Yb * sinT) };
   return camera;
 }
 
@@ -376,9 +394,9 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
     let e: number, a: number;
     let rho: number[], delta: number[];
     if (k === 1) {
-      e = 0.18;
+      e = 0.06;
       // A loop wider than the planet, so every place it covers comes clear once a trip.
-      a = Math.min(0.58 * first.size, 0.62 * Rb / (1 + e));
+      a = Math.min(ORBIT.loopShare * first.size, 0.62 * Rb / (1 + e));
       rho = [1]; delta = [0];
     } else if (k === 2) {
       // Opposite sides of the origin, each at a distance by the other's mass: near enough to be apart, far enough that the middle itself comes clear.
@@ -429,19 +447,57 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
   // The moons: far points spread from just past the middle out to the area's sides, heavier nearer, the React head last and farthest.
   if (moons.length > 0) {
     const free = Math.max(1, 0.97 * Rb - hubReach);
-    const inner = Math.min(rin, 0.6 * free);
+    const inner = Math.min(rin, 0.58 * free);
     const shape = moons.map((h) => {
       const rg = rngOf(seed, 'moon', h.id);
       return { e: 0.1 + 0.16 * rg(), psi: rg() * TAU, sigma: rg() < 0.5 ? 1 : -1, c: tip * (0.5 + 0.5 * rg()), tau: rg() * TAU, M0: rg() * TAU };
     });
-    const farMin = Math.min(0.9 * free, inner * 1.44);
+    // Far points rise in even steps from `farMin` (just past the middle) to the space's edge, each one past the one before it, never a flat run of equal ones.
+    // A path is rounder where its near point would be inside `inner` (never under 0.08, law 7's least), and pushed out only where even that is not enough.
+    const farMin = Math.min(0.85 * free, Math.max(inner * 1.3, 0.55 * free));
+    const step = moons.length > 1 ? (free - farMin) / (moons.length - 1) : 0;
     let far = 0;
     const fars = moons.map((_, j) => {
-      const e = shape[j]!.e;
-      const spread = farMin + (free - farMin) * ((j + 1) / moons.length);
-      far = Math.min(free, Math.max(far, spread, inner * (1 + e) / (1 - e)));
+      const spread = farMin + step * j, s = shape[j]!;
+      s.e = Math.max(0.08, Math.min(s.e, (spread - inner) / (spread + inner)));
+      far = Math.min(free, Math.max(spread, far + (j > 0 ? Math.min(1, step) : 0), inner * (1 + s.e) / (1 - s.e)));
       return far;
     });
+    // Each path is turned its own way, picked from a ring of turns so that the paths' mean places (each off its center by 1.5 a e, toward its far point)
+    // cancel and the system stands in the middle of the area: the mean of every head's place is the origin, except for a push along Z that makes the mean
+    // of what is drawn the area's middle despite the lift and the perspective (a head drawn nearer is larger and lower on the screen).
+    const mids = [...defs.values()];
+    let want = { x: 0, z: 0 };
+    if (first) {
+      const d0 = mids[0]!, off = -1.5 * d0.ellipse.a * d0.ellipse.e;
+      let sx = 0, sz = 0, hx = 0, hz = 0, hw = 0;
+      for (const d of mids) {
+        const x = off * d0.ellipse.cp * d.rho, z = off * d0.ellipse.sp * d.rho, w = Math.max(1, d.mass);
+        sx += x; sz += z; hx += w * x; hz += w * z; hw += w;
+      }
+      // The pull: how far up the screen (from the camera's middle) a head on a flat ring of a radius is, on average; and the push on every head's mean Z that puts the mean on the area's middle.
+      const heads = mids.length + moons.length;
+      const ringUp = (r: number): number => { let sum = 0; for (let i = 0; i < 24; i++) sum += cam.cy - toScreen(cam, { X: 0, Y: 0, Z: r * Math.sin((i / 24) * TAU) }).y; return sum / 24; };
+      let pull = mids.reduce((sum, d) => sum + ringUp(d.ellipse.a * Math.abs(d.rho)), 0);
+      for (let j = 0; j < moons.length; j++) pull += ringUp(fars[j]! / (1 + shape[j]!.e));
+      const push = (heads * (cam.cy - cam.height / 2) - pull) / (heads * cam.sinT * toScreen(cam, { X: 0, Y: 0, Z: 0 }).scale);
+      want = { x: -(sx + moons.length * (hx / hw)), z: heads * push - (sz + moons.length * (hz / hw)) };
+    }
+    const size = (j: number) => 1.5 * (fars[j]! / (1 + shape[j]!.e)) * shape[j]!.e;
+    const order = moons.map((_, j) => j).sort((x, y) => size(y) - size(x));
+    let got = { x: 0, z: 0 };
+    for (const j of order) {
+      let best = shape[j]!.psi, miss = Infinity;
+      for (let r = 0; r < 48; r++) {
+        const psi = shape[j]!.psi + (r * TAU) / 48;
+        const m = size(j);
+        const x = got.x - m * Math.cos(psi), z = got.z - m * Math.sin(psi);
+        const d = Math.hypot(want.x - x, want.z - z);
+        if (d < miss - 1e-9) { miss = d; best = psi; }
+      }
+      shape[j]!.psi = best;
+      got = { x: got.x - size(j) * Math.cos(best), z: got.z - size(j) * Math.sin(best) };
+    }
     const ellipses = moons.map((_, j) => {
       const s = shape[j]!, f = fars[j]!;
       return makeEllipse(f / (1 + s.e), s.e, s.psi, s.sigma, s.c, s.tau);

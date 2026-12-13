@@ -273,3 +273,61 @@ test('a set-down on very many kinds in a tight box is quick, deterministic, and 
   again.setDown(3);
   assert.deepEqual(again.project(), o.project());
 });
+
+// --- The look of the system: spread, opening and middle -----------------------------------------------------------------------------------------
+
+/** The boxes of the look tests: the test boxes of the laws, and 640 x 360, where a 192 px planet leaves the least room for its moons. */
+const LOOK_BOXES: readonly AreaBox[] = [...BOXES, { width: 640, height: 360 }];
+
+test('moons spread: far points differ from one moon to the next (by at least 3 px), and the outermost reaches 45% of the half width, in every box (a squeezed system is one far point)', () => {
+  for (const box of LOOK_BOXES) for (const seed of [1, 2, 3, 4]) {
+    const o = createOrbit(box, { seed });
+    o.setHeads(BUSY);
+    run(o, 2);
+    const fars = o.bodies().filter((b) => !b.middle).map((b) => b.far);
+    for (let i = 0; i + 1 < fars.length; i++) assert.ok(fars[i + 1]! - fars[i]! >= 3, `${box.width}x${box.height} seed ${seed}: far ${fars[i + 1]!.toFixed(1)} follows ${fars[i]!.toFixed(1)}`);
+    assert.ok(Math.max(...fars) >= 0.45 * (box.width / 2), `${box.width}x${box.height} seed ${seed}: the outermost far ${Math.max(...fars).toFixed(1)} is under 45% of ${box.width / 2}`);
+  }
+});
+
+/** What a busy post draws for three trips of the middle: the mean of every head's drawn center, and how far down the box the outermost moon (the React head) goes, as a share of what it could. */
+function lookOf(box: AreaBox, seed: number): { meanX: number; meanY: number; opened: number } {
+  const o = createOrbit(box, { seed });
+  o.setHeads(BUSY);
+  let sx = 0, sy = 0, n = 0, lo = Infinity, hi = -Infinity, size = 0;
+  run(o, 3 * ORBIT.sweepSeconds, () => {
+    for (const h of o.project()) {
+      sx += h.x; sy += h.y; n++;
+      if (h.react) { lo = Math.min(lo, h.y); hi = Math.max(hi, h.y); size = half(h) * 2; }
+    }
+  });
+  return { meanX: sx / n - box.width / 2, meanY: sy / n - box.height / 2, opened: (hi - lo) / (box.height - size) };
+}
+
+test('the disc is opened: the outermost moon\'s drawn path uses a share of the height the box leaves it, as much as the planet\'s room above and below allows', () => {
+  // What the tilt takes while the planet-sized fit holds (law 8): a share of (height less the moon), by box. A flat disc (the old 0.17 to 0.24 in the short boxes) is under it.
+  const least = new Map([['320x200', 0.35], ['640x250', 0.27], ['640x360', 0.3], ['900x420', 0.27], ['1100x300', 0.24], ['640x900', 0.29], ['240x120', 0.3]]);
+  for (const box of LOOK_BOXES) for (const seed of [1, 2, 3, 4]) {
+    const { opened } = lookOf(box, seed);
+    assert.ok(opened >= least.get(`${box.width}x${box.height}`)!, `${box.width}x${box.height} seed ${seed}: the outermost moon's path uses ${(opened * 100).toFixed(0)}% of its room`);
+  }
+});
+
+test('the system is centered: what is drawn averages to the box\'s middle, within 8 px across and 6 px down, whatever the seed (not in a blob to one side)', () => {
+  for (const box of LOOK_BOXES) for (const seed of [1, 2, 3, 4]) {
+    const { meanX, meanY } = lookOf(box, seed);
+    assert.ok(Math.abs(meanX) <= 8, `${box.width}x${box.height} seed ${seed}: the mean center is ${meanX.toFixed(1)} px off across`);
+    assert.ok(Math.abs(meanY) <= 6, `${box.width}x${box.height} seed ${seed}: the mean center is ${meanY.toFixed(1)} px off down`);
+  }
+});
+
+test('a taller box opens the disc further: the same system draws a path more than twice as tall in 640 x 900 as in 640 x 360', () => {
+  const tallest = (box: AreaBox): number => {
+    const o = createOrbit(box, { seed: 5 });
+    o.setHeads(BUSY);
+    let lo = Infinity, hi = -Infinity;
+    run(o, 60, () => { for (const h of o.project()) { lo = Math.min(lo, h.y); hi = Math.max(hi, h.y); } });
+    return hi - lo;
+  };
+  assert.ok(tallest({ width: 640, height: 900 }) > 2 * tallest({ width: 640, height: 360 }));
+});
