@@ -290,6 +290,9 @@ test('a set-down whose search runs to its bound does a few times the work of one
     return calls / 4;
   };
   const quick = workOf(make(8, phone)), bounded = workOf(make(8, tight));
+  /* The search's own distances are most of the count: about 9180 in the quick set-down, where the rest of a set-down calls Math.hypot a few times. A
+     search that stopped using Math.hypot would leave a handful, and this says so rather than blaming the bound. */
+  assert.ok(quick > 1000, `the count measures the search: 8 kinds at 320 x 200 did only ${quick} Math.hypot calls, so the search no longer measures its distances with it, and this test must count its work another way`);
   assert.ok(bounded > 2 * quick, `the count measures the search: 8 kinds at 240 x 120 did ${bounded} against ${quick} at 320 x 200 (a count that no longer sees the search's distances proves nothing)`);
   assert.ok(bounded < 20 * quick, `a set-down on 8 kinds at 240 x 120 did ${bounded} against ${quick} at 320 x 200, whose search is over at once`);
   const many = workOf(make(40, tight));
@@ -557,9 +560,15 @@ function setsDownAsFresh(worn: Orbit, box: AreaBox, heads: readonly HeadSpec[], 
 
 test('a middle remembered in one box is not the middle of another box whose planet is the same size: resized from tall to short, the middle holds what the short box can clear (a memo that left the box out of its key kept 4 in the middle where the short box clears 2, covering 583 points through four set-downs at 1100 x 450)', () => {
   const heads = rivalsOf([10, 10, 9, 9]);
-  for (const [tall, short] of [[{ width: 1100, height: 900 }, { width: 1100, height: 450 }], [{ width: 640, height: 900 }, { width: 640, height: 330 }]] as const) {
-    assert.equal(planetSize(tall), planetSize(short), `${tall.width}: the two boxes' planets are the same size, so only the box tells their middles apart`);
-    for (const [from, to] of [[tall, short], [short, tall]] as const) for (const seed of [7, 9]) for (const suns of [3, 4]) {
+  /* Each pair keeps the planet's size, so only the box tells the middles apart: two pairs differ in height alone, two in width alone (a memo that kept
+     the height and left out the width set a 1800 x 900 orbit down as its 1100 x 900 middle). */
+  const pairs = [
+    [{ width: 1100, height: 900 }, { width: 1100, height: 450 }], [{ width: 640, height: 900 }, { width: 640, height: 330 }],
+    [{ width: 1100, height: 900 }, { width: 1800, height: 900 }], [{ width: 1100, height: 450 }, { width: 1400, height: 450 }],
+  ] as const;
+  for (const [tall, short] of pairs) {
+    assert.equal(planetSize(tall), planetSize(short), `${tall.width}x${tall.height} and ${short.width}x${short.height}: the two boxes' planets are the same size, so only the box tells their middles apart`);
+    for (const [from, to] of [[tall, short], [short, tall]] as const) for (const seed of [7, 9]) for (const suns of [2, 3, 4]) {
       const worn = createOrbit(from, { seed, settings: { suns } });
       worn.setHeads(heads);
       worn.setBox(to);
