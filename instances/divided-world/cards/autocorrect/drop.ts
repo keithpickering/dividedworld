@@ -4,7 +4,7 @@
  * drifts. Under reduced motion, or where the browser has no Web Animations, nothing falls: the roll is gone at once (section 11). The
  * caller hides the roll itself.
  *
- * What falls is a copy of the roll, fixed over the page where the roll was, hidden from screen readers and taking no pointer, removed
+ * What falls is a copy of the roll, with its loose tail's pixels (a canvas inside it), fixed over the page where the roll was, hidden from screen readers and taking no pointer, removed
  * when its animation ends. The sway is seeded by `seed`, so a roll falls the same way on every screen.
  */
 import { seeded } from '../../ui/seeded.ts';
@@ -31,6 +31,15 @@ export function dropRoll(roll: HTMLElement, o: { readonly reduced: boolean; read
   if (o.reduced || typeof roll.animate !== 'function') return;
   const box = roll.getBoundingClientRect();
   const copy = roll.cloneNode(true) as HTMLElement;
+  /* A canvas's pixels are not cloned with it: the roll's tail, if it has one, falls with its pixels. */
+  const were = roll.querySelectorAll('canvas');
+  copy.querySelectorAll('canvas').forEach((cv, i) => {
+    const src = were[i];
+    if (!src) return;
+    cv.width = src.width;
+    cv.height = src.height;
+    try { cv.getContext('2d')?.drawImage(src, 0, 0); } catch { /* a tail that cannot be copied falls as the cylinder alone */ }
+  });
   copy.removeAttribute('id');
   copy.setAttribute('aria-hidden', 'true');
   copy.setAttribute('tabindex', '-1');

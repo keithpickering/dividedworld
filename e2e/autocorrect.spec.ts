@@ -5,7 +5,8 @@ import { throttle } from './throttle.ts';
 /**
  * Autocorrect's masking tape in a real browser, which jsdom cannot lay out (docs/plans/2026-11-11-autocorrect-tape-plan.md, Task 10),
  * on its stories ("Boards/11 Autocorrect", instances/divided-world/ui/autocorrect/Autocorrect.board.stories.tsx):
- *  - a strip peeled by a held key takes at least the pick and the width at the pace, and the post's words do not move by a pixel;
+ *  - a strip peeled by a held key takes at least the pick and, past the corner the pick takes at once, the rest of its width at the pace,
+ *    and the post's words do not move by a pixel (docs/plans/2026-12-13-autocorrect-true-edge-design.md, section 3);
  *  - three short drags of a reader's, on a phone, lift a stack of three off the words under it;
  *  - a strip the author peeled before this load takes its words' own width: no room after them, and its residue stands on the words;
  *  - a strip short enough to fit a line stays on one line at every phone width from 320 to 430px (docs/plans/2026-11-27-autocorrect-whole-strip-design.md),
@@ -52,12 +53,15 @@ const pieces = (page: Page) => page.locator('[data-kb-ac-piece]').count();
 
 test.beforeEach(({ page }) => throttle(page));
 
-test('a strip peeled by the keyboard (Shift with Enter) takes the pick and its width at the pace, and no word of the post moves', async ({ page }) => {
+test('a strip peeled by the keyboard (Shift with Enter) takes the pick, its corner, and the rest of its width at the pace, and no word of the post moves', async ({ page }) => {
   await open(page, 'one-author', { width: 1440, height: 1120 });
   const before = await wordBoxes(page);
   expect(before.length).toBeGreaterThan(10);
   const count = await pieces(page);
-  const width = (await page.locator('[data-kb-ac-piece]').first().boundingBox())!.width;
+  const box = (await page.locator('[data-kb-ac-piece]').first().boundingBox())!;
+  const width = box.width;
+  /* The most a finished pick takes at once (fold.ts `pickTake`): the end's first jag point, at most a few px, and the fold's crease. */
+  const corner = 4 + (box.height * 1.24) / Math.SQRT2;
   await page.locator('[data-kb-ac-anchor]').first().focus();
   const start = Date.now();
   /* Shift with Enter is the author's peel; Enter alone only lifts it. */
@@ -67,7 +71,7 @@ test('a strip peeled by the keyboard (Shift with Enter) takes the pick and its w
   const took = Date.now() - start;
   await page.keyboard.up('Enter');
   await page.keyboard.up('Shift');
-  expect(took).toBeGreaterThanOrEqual(PICK_MS + (width / PACE) * 1000 - 50);
+  expect(took).toBeGreaterThanOrEqual(PICK_MS + (Math.max(0, width - corner) / PACE) * 1000 - 50);
   /* A half second of slack at the top: a peel that took twice as long is a hand that lagged, not the pace. */
   expect(took).toBeLessThan(PICK_MS + (width / PACE) * 1000 + 1500);
   await page.waitForTimeout(600);

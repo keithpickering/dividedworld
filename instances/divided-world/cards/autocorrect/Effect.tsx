@@ -22,8 +22,11 @@
  *
  * **The hands** (hands.ts; design sections 6 to 8). A piece takes a pointer: the author picks an end, pulls, rolls the tape up at
  * the peel line and may tear it; a reader peeks, folding the tape back from an end as a flap in perspective, and everything a
- * reader does lays back down and is never saved. The anchor takes a held key for the same (the author's cannot tear). One
- * animation-frame loop runs while anything is in hand and ticks the state machine with the frame's time; it is idle otherwise.
+ * reader does lays back down and is never saved. Every lifted shape turns the tape's own end
+ * (docs/plans/2026-12-13-autocorrect-true-edge-design.md): a pick's fold, a peek's flap (the lifted tape's sticky side, painted
+ * once per peek, `paintFlap`) and a roll's first pixels (a loose tail that lies back as the finished fold does, then curls into the
+ * roll over `CURL` px: `curlAt`, `paintTail`), so a pick hands its corner to the roll with nothing jumping. The anchor takes a held
+ * key for the same (the author's cannot tear). One animation-frame loop runs while anything is in hand and ticks the state machine with the frame's time; it is idle otherwise.
  * Only the pieces in hand are redrawn: a piece is memoized on its own mask and view, and the residue's films are kept by region and
  * masked to what is peeled as they are laid, so the host is registered once however often what is peeled changes.
  *
@@ -59,7 +62,8 @@ import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { Hands, type HandEvent, type HandSettings, type PieceSpec, type PieceView } from './hands.ts';
 import { drawPaper, PAPER, tearJag, type PaperContext } from './paper.ts';
-import { facesKey, FOLD_PAD, makeFaces, paintFold, type FoldFaces } from './foldpaint.ts';
+import { curlAt, foldEnd, pickTake } from './fold.ts';
+import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail, releaseFaces, type FoldFaces } from './foldpaint.ts';
 import { savedAfterPeel } from './peel.ts';
 import { Voice, type Loop } from './voice.ts';
 import { fibersAt, filmAlpha, filmSize, GLOSS_ALPHA, GLOSS_STOPS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
@@ -327,9 +331,23 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   const faces = useRef<FoldFaces | null>(null);
   const [folded, setFolded] = useState(false);
   const corner = view.corner;
+  /* Each roll as it is drawn: how its tape taken up is split between the loose tail and the cylinder (fold.ts `curlAt`), the cut mapped to the edge code `foldEnd` takes (the cut is the kind of this side's end). */
+  const rolls = view.rolls.map((r) => {
+    const edges = r.side === 'a' ? r.cut * 3 : r.cut;
+    /* The room the pick had: from the root to the far edge of the stretch the roll sits on, so a short stretch hands over to the pick's last frame (fold.ts `pickTake`). */
+    const s = view.stuck.find((x) => Math.abs((r.side === 'a' ? x[0] : x[1]) - r.x) < 0.5);
+    const room = s ? (r.side === 'a' ? s[1] - r.from : r.from - s[0]) : Infinity;
+    const curl = curlAt(r.rolled, pickTake(foldEnd(r.side, r.from, edges, box.w, box.h, seed), box.h, room));
+    return { r, edges, curl, tail: curl.tail > 0.4, cylinder: curl.diameter >= 0.6 };
+  });
+  const tailed = rolls.some((x) => x.tail);
+  const tailCanvases = useRef<Partial<Record<'a' | 'b', HTMLCanvasElement | null>>>({});
+  /* Faces are piece-sized canvases: they are emptied when let go, not left for the collector, and a piece unmounted with a hand on lets them go too. */
+  const dropFaces = () => { if (faces.current) releaseFaces(faces.current); faces.current = null; };
+  useEffect(() => () => dropFaces(), []); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const cv = foldCanvas.current;
-    if (!corner || !cv) { faces.current = null; setFolded(false); return; }
+    if (!corner || !cv) { if (!tailed) dropFaces(); setFolded(false); return; }
     try {
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       const spec = { w: box.w, h: box.h, seed, words, fontPx, pad, dpr, font: document.fonts?.check?.('1em "Gochi Hand"') ?? true };
@@ -345,7 +363,41 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
       try { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ }
       setFolded(false);
     }
-  }, [corner, box.w, box.h, seed, words, fontPx, pad, own]);
+  }, [corner, tailed, box.w, box.h, seed, words, fontPx, pad, own]);
+  /* The rolls' tails: painted from the faces the pick made, which are kept while a hand is on the piece (a pick, or a live roll), so a frame of pull is image draws. A waiting roll's is drawn on load, once, and its faces are let go: they are piece-sized, and a busy thread has many rolls left waiting. The tail is painted again only when something it is drawn from changes. */
+  const dprNow = Math.min(3, window.devicePixelRatio || 1);
+  const fontNow = document.fonts?.check?.('1em "Gochi Hand"') ?? true;
+  const handOn = corner !== null || rolls.some((x) => x.r.live);
+  const tailKey = tailed
+    ? `${box.w}x${box.h}@${dprNow}:${fontNow ? 'f' : 'n'}:${seed}|${own.map((s) => s.join(',')).join(';')}|${rolls.filter((x) => x.tail).map(({ r, edges, curl }) => `${r.side}:${r.from}:${r.rolled}:${edges}:${curl.tail}:${curl.angle}:${curl.fold}:${curl.diameter}`).join(';')}`
+    : '';
+  const painted = useRef('');
+  useLayoutEffect(() => {
+    if (!tailed) { painted.current = ''; if (!corner) dropFaces(); return; }
+    const dpr = dprNow;
+    const spec = { w: box.w, h: box.h, seed, words, fontPx, pad, dpr, font: fontNow };
+    try {
+      if (painted.current !== tailKey) {
+        if (faces.current?.key !== facesKey(spec)) faces.current = makeFaces(spec);
+        const [cw, ch] = [Math.ceil((box.w + 2 * FOLD_PAD) * dpr), Math.ceil((box.h + 2 * FOLD_PAD) * dpr)];
+        for (const { r, edges, curl, tail } of rolls) {
+          const cv = tailCanvases.current[r.side];
+          if (!tail || !cv || !faces.current) continue;
+          if (cv.width !== cw) cv.width = cw;
+          if (cv.height !== ch) cv.height = ch;
+          paintTail(cv, faces.current, { w: box.w, h: box.h, side: r.side, at: r.from, rolled: r.rolled, curl, edges, stuck: own, dpr });
+        }
+        painted.current = tailKey;
+      }
+    } catch {
+      painted.current = '';
+      for (const cv of Object.values(tailCanvases.current)) { try { cv?.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ } }
+    }
+    /* Nothing is in hand: the faces have done their work, and a later grab makes them again. */
+    if (!handOn) dropFaces();
+    // The key says everything the paint reads; a render that leaves it alone paints nothing.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tailKey, handOn]);
   const strain = view.strain;
   const at = strain ? (strain.side === 'a' ? (strain.at / box.w) * 100 : 100 - (strain.at / box.w) * 100) : 0;
   const body = {
@@ -356,6 +408,24 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   } as CSSProperties;
   const flap = view.lift && view.lift.lift > 0.5 ? view.lift : null;
   const hinge = flap ? flapOf(flap.lift, box.w, box.h) : null;
+  /* The flap's underside is painted once for the end a peek lifted, and again only if the piece, its size or that end changes: a frame of the peek changes the flap's box and nothing painted. */
+  const faceCanvas = useRef<HTMLCanvasElement>(null);
+  const shapeCanvas = useRef<HTMLCanvasElement>(null);
+  const liftedAt = flap ? (flap.side === 'a' ? view.stuck[0]?.[0] ?? 0 : view.stuck[view.stuck.length - 1]?.[1] ?? box.w) : 0;
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const flapKey = flap ? `${flap.side}:${liftedAt.toFixed(1)}:${box.w}x${box.h}@${dpr}:${seed}:${view.stuck.map((s) => s.join(',')).join(';')}` : '';
+  useLayoutEffect(() => {
+    const [face, shape] = [faceCanvas.current, shapeCanvas.current];
+    if (!flap || !face || !shape) return;
+    try {
+      /* False (no 2d context) leaves the flap blank: sizing the canvases cleared them, and there is nothing more to draw with. */
+      paintFlap(face, shape, { w: box.w, h: box.h, side: flap.side, at: liftedAt, stuck: view.stuck, seed, dpr });
+    } catch {
+      for (const cv of [face, shape]) { try { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ } }
+    }
+    // The key says everything the paint reads; a frame of the lift is not in it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [flapKey]);
   const handlers = {
     onPointerDown: (e: PointerEvent<HTMLElement>) => onDown(e, `${strip.key}:${index}`),
     onPointerMove: (e: PointerEvent<HTMLElement>) => onMove(e, `${strip.key}:${index}`),
@@ -375,14 +445,17 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
         const grip = Math.max(16, 0.9 * box.h), left = Math.max(0, lo - grip), right = Math.min(box.w, hi + grip);
         return <div key={k} className="dw-ac-hit" data-kb-ac-hit="" style={{ left, width: right - left }} />;
       })}
-      {view.rolls.map((r) => {
-        const d = rollDiameter(r.rolled);
+      {rolls.map(({ r, curl, tail, cylinder }) => {
+        const d = cylinder ? curl.diameter : 0;
         const shaking = r.live && shake && strain !== null && strain.amount > 0.15;
+        const left = r.side === 'a' ? r.x - d * 0.72 : r.x - d * 0.28;
         return (
           <div
-            key={r.side} className="dw-ac-roll" data-kb-ac-roll={r.live ? 'live' : 'waiting'} data-shaking={shaking ? '' : undefined}
-            style={{ left: r.side === 'a' ? r.x - d * 0.72 : r.x - d * 0.28, width: d, ...(shaking ? { '--dw-ac-shake': `${(strain.amount * 0.8).toFixed(2)}px` } : null) } as CSSProperties}
-          />
+            key={r.side} className="dw-ac-roll" data-kb-ac-roll={r.live ? 'live' : 'waiting'} data-kb-ac-bare={cylinder ? undefined : ''} data-shaking={shaking ? '' : undefined}
+            style={{ left, width: d, ...(shaking ? { '--dw-ac-shake': `${(strain.amount * 0.8).toFixed(2)}px` } : null) } as CSSProperties}
+          >
+            {tail ? <canvas ref={(el) => { tailCanvases.current[r.side] = el; }} className="dw-ac-tail" data-kb-ac-tail={r.side} style={{ left: -left - FOLD_PAD, top: 1.5 - FOLD_PAD, width: box.w + 2 * FOLD_PAD, height: box.h + 2 * FOLD_PAD }} /> : null}
+          </div>
         );
       })}
       {view.corner ? <canvas ref={foldCanvas} className="dw-ac-fold" data-kb-ac-fold="" style={{ left: -FOLD_PAD, top: -FOLD_PAD, width: box.w + 2 * FOLD_PAD, height: box.h + 2 * FOLD_PAD }} /> : null}
@@ -394,7 +467,10 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
             transform: `perspective(${hinge.perspective.toFixed(0)}px) rotateY(${(flap.side === 'a' ? hinge.theta : -hinge.theta).toFixed(1)}deg)`,
             '--dw-ac-fold': flap.side === 'a' ? '90deg' : '270deg',
           } as CSSProperties}
-        />
+        >
+          <canvas ref={faceCanvas} className="dw-ac-flap-face" style={{ width: box.w, height: box.h }} />
+          <div className="dw-ac-flap-shade"><canvas ref={shapeCanvas} className="dw-ac-flap-shape" style={{ width: box.w, height: box.h }} /></div>
+        </div>
       ) : null}
     </div>
   );
