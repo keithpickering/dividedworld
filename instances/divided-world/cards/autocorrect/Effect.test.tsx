@@ -19,6 +19,7 @@ import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
 import { piecesOf } from './tape.ts';
+import { CURL, curlAt, foldEnd, pickTake } from './fold.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect, LENS } from './Effect.tsx';
 import { GLOSS_ALPHA, GLOSS_RADIUS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
@@ -2197,5 +2198,54 @@ describe('Autocorrect: followed', () => {
     move(pieces()[0]!, 40);
     await pass(100);
     expect(followed).not.toHaveBeenCalled();
+  });
+});
+
+describe('the roll\'s start: the tail and the roll that grows under it', () => {
+  /** A strip peeled from its own left end to `rolled` px (a saved peel line), its roll waiting there, and what the curl makes of it. */
+  function waiting(rolled: (take: number) => number) {
+    const probeView = mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.5, 1, 3]] } }) } });
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    const seed = `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`;
+    const take = pickTake(foldEnd('a', 0, 0, w, h, seed), h, Infinity);
+    probeView.unmount();
+    cleanup();
+    const px = rolled(take);
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[px / w, 1, 3]] } }) } });
+    const roll = document.querySelector<HTMLElement>('[data-kb-ac-roll]')!;
+    return { roll, take, px, curl: curlAt(px, take), tail: () => document.querySelector<HTMLCanvasElement>('[data-kb-ac-tail]') };
+  }
+
+  test('the cylinder is as wide as curlAt says, past the curl, and there is no tail', () => {
+    const { roll, curl, tail } = waiting((take) => take + CURL + 6);
+    expect(curl.diameter).toBeGreaterThan(0.6);
+    expect(wide(roll)).toBeCloseTo(curl.diameter, 3);
+    expect(roll).not.toHaveAttribute('data-kb-ac-bare');
+    expect(tail()).toBeNull();
+  });
+
+  test('part way through the curl the roll has both its cylinder and a tail', () => {
+    const { roll, curl, tail } = waiting((take) => take + CURL / 2);
+    expect(curl.tail).toBeGreaterThan(0.4);
+    expect(wide(roll)).toBeCloseTo(curl.diameter, 3);
+    expect(tail()).not.toBeNull();
+  });
+
+  test('at the take there is no cylinder, a tail canvas, and the roll\'s element is still there', () => {
+    const { roll, tail } = waiting((take) => take);
+    expect(roll).toHaveAttribute('data-kb-ac-roll', 'waiting');
+    expect(roll).toHaveAttribute('data-kb-ac-bare');
+    expect(tail()).not.toBeNull();
+    expect(tail()!.closest('[data-kb-ac-roll]')).toBe(roll);
+    expect(css).toMatch(/\.dw-ac-tail\s*\{[^}]*pointer-events:\s*none/u);
+  });
+
+  test('the roll\'s element is there before the take, at it, and past the curl', () => {
+    for (const at of [(t: number) => t * 0.5, (t: number) => t, (t: number) => t + CURL + 20]) {
+      const { roll } = waiting(at);
+      expect(roll).toHaveAttribute('data-kb-ac-roll', 'waiting');
+      cleanup();
+    }
   });
 });

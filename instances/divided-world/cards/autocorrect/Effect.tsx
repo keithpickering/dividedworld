@@ -59,7 +59,8 @@ import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import { Hands, type HandEvent, type HandSettings, type PieceSpec, type PieceView } from './hands.ts';
 import { drawPaper, PAPER, tearJag, type PaperContext } from './paper.ts';
-import { facesKey, FOLD_PAD, makeFaces, paintFold, type FoldFaces } from './foldpaint.ts';
+import { curlAt, foldEnd, pickTake } from './fold.ts';
+import { facesKey, FOLD_PAD, makeFaces, paintFold, paintTail, type FoldFaces } from './foldpaint.ts';
 import { savedAfterPeel } from './peel.ts';
 import { Voice, type Loop } from './voice.ts';
 import { fibersAt, filmAlpha, filmSize, GLOSS_ALPHA, GLOSS_STOPS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
@@ -327,9 +328,17 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   const faces = useRef<FoldFaces | null>(null);
   const [folded, setFolded] = useState(false);
   const corner = view.corner;
+  /* Each roll as it is drawn: how its tape taken up is split between the loose tail and the cylinder (fold.ts `curlAt`), the cut mapped to the edge code `foldEnd` takes (the cut is the kind of this side's end). */
+  const rolls = view.rolls.map((r) => {
+    const edges = r.side === 'a' ? r.cut * 3 : r.cut;
+    const curl = curlAt(r.rolled, pickTake(foldEnd(r.side, r.from, edges, box.w, box.h, seed), box.h, Infinity));
+    return { r, edges, curl, tail: curl.tail > 0.4, cylinder: curl.diameter >= 0.6 };
+  });
+  const tailed = rolls.some((x) => x.tail);
+  const tailCanvases = useRef<Partial<Record<'a' | 'b', HTMLCanvasElement | null>>>({});
   useLayoutEffect(() => {
     const cv = foldCanvas.current;
-    if (!corner || !cv) { faces.current = null; setFolded(false); return; }
+    if (!corner || !cv) { if (!tailed) faces.current = null; setFolded(false); return; }
     try {
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       const spec = { w: box.w, h: box.h, seed, words, fontPx, pad, dpr, font: document.fonts?.check?.('1em "Gochi Hand"') ?? true };
@@ -345,7 +354,26 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
       try { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ }
       setFolded(false);
     }
-  }, [corner, box.w, box.h, seed, words, fontPx, pad, own]);
+  }, [corner, tailed, box.w, box.h, seed, words, fontPx, pad, own]);
+  /* The rolls' tails: painted from the faces the pick made, which are kept while any tail shows, so a frame of pull is image draws. A waiting roll's is drawn on load. */
+  useLayoutEffect(() => {
+    if (!tailed) { if (!corner) faces.current = null; return; }
+    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const spec = { w: box.w, h: box.h, seed, words, fontPx, pad, dpr, font: document.fonts?.check?.('1em "Gochi Hand"') ?? true };
+    try {
+      if (faces.current?.key !== facesKey(spec)) faces.current = makeFaces(spec);
+      const [cw, ch] = [Math.ceil((box.w + 2 * FOLD_PAD) * dpr), Math.ceil((box.h + 2 * FOLD_PAD) * dpr)];
+      for (const { r, edges, curl, tail } of rolls) {
+        const cv = tailCanvases.current[r.side];
+        if (!tail || !cv || !faces.current) continue;
+        if (cv.width !== cw) cv.width = cw;
+        if (cv.height !== ch) cv.height = ch;
+        paintTail(cv, faces.current, { w: box.w, h: box.h, side: r.side, at: r.from, rolled: r.rolled, curl, edges, stuck: own, dpr });
+      }
+    } catch {
+      for (const cv of Object.values(tailCanvases.current)) { try { cv?.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ } }
+    }
+  });
   const strain = view.strain;
   const at = strain ? (strain.side === 'a' ? (strain.at / box.w) * 100 : 100 - (strain.at / box.w) * 100) : 0;
   const body = {
@@ -375,14 +403,17 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
         const grip = Math.max(16, 0.9 * box.h), left = Math.max(0, lo - grip), right = Math.min(box.w, hi + grip);
         return <div key={k} className="dw-ac-hit" data-kb-ac-hit="" style={{ left, width: right - left }} />;
       })}
-      {view.rolls.map((r) => {
-        const d = rollDiameter(r.rolled);
+      {rolls.map(({ r, curl, tail, cylinder }) => {
+        const d = cylinder ? curl.diameter : 0;
         const shaking = r.live && shake && strain !== null && strain.amount > 0.15;
+        const left = r.side === 'a' ? r.x - d * 0.72 : r.x - d * 0.28;
         return (
           <div
-            key={r.side} className="dw-ac-roll" data-kb-ac-roll={r.live ? 'live' : 'waiting'} data-shaking={shaking ? '' : undefined}
-            style={{ left: r.side === 'a' ? r.x - d * 0.72 : r.x - d * 0.28, width: d, ...(shaking ? { '--dw-ac-shake': `${(strain.amount * 0.8).toFixed(2)}px` } : null) } as CSSProperties}
-          />
+            key={r.side} className="dw-ac-roll" data-kb-ac-roll={r.live ? 'live' : 'waiting'} data-kb-ac-bare={cylinder ? undefined : ''} data-shaking={shaking ? '' : undefined}
+            style={{ left, width: d, ...(shaking ? { '--dw-ac-shake': `${(strain.amount * 0.8).toFixed(2)}px` } : null) } as CSSProperties}
+          >
+            {tail ? <canvas ref={(el) => { tailCanvases.current[r.side] = el; }} className="dw-ac-tail" data-kb-ac-tail={r.side} style={{ left: -left - FOLD_PAD, top: 1.5 - FOLD_PAD, width: box.w + 2 * FOLD_PAD, height: box.h + 2 * FOLD_PAD }} /> : null}
+          </div>
         );
       })}
       {view.corner ? <canvas ref={foldCanvas} className="dw-ac-fold" data-kb-ac-fold="" style={{ left: -FOLD_PAD, top: -FOLD_PAD, width: box.w + 2 * FOLD_PAD, height: box.h + 2 * FOLD_PAD }} /> : null}

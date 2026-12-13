@@ -119,4 +119,34 @@ describe('the drop: the falling copy', () => {
     await Promise.resolve();
     expect(copy.isConnected).toBe(false);
   });
+
+  test('a roll with a tail falls with it: the copy\'s tail canvas holds the original\'s pixels', () => {
+    const el = roll();
+    const src = document.createElement('canvas');
+    src.setAttribute('data-kb-ac-tail', 'a');
+    src.width = 40;
+    src.height = 30;
+    el.append(src);
+    const draws: unknown[][] = [];
+    const ctxOf = new Map<HTMLCanvasElement, unknown>();
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+      if (!ctxOf.has(this)) ctxOf.set(this, { drawImage: (...a: unknown[]) => { draws.push([this, ...a]); } });
+      return ctxOf.get(this) as never;
+    } as never);
+    dropRoll(el, { reduced: false, seed: 'k1:0' });
+    const copy = runs[0]!.el as HTMLElement;
+    const tail = copy.querySelector<HTMLCanvasElement>('[data-kb-ac-tail]')!;
+    expect(tail).not.toBeNull();
+    expect(tail).not.toBe(src);
+    expect([tail.width, tail.height]).toEqual([40, 30]);
+    expect(draws).toEqual([[tail, src, 0, 0]]);
+  });
+
+  test('under reduced motion a roll with a tail drops nothing either', () => {
+    const el = roll();
+    el.append(document.createElement('canvas'));
+    const before = document.body.innerHTML;
+    dropRoll(el, { reduced: true, seed: 'k1:0' });
+    expect(document.body.innerHTML).toBe(before);
+  });
 });

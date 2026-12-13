@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { foldEnd } from './fold.ts';
+import { CURL, creaseAt, curlAt, foldEnd, foldMatrix, KEEP, pickTake } from './fold.ts';
 import { endJags, tearJag } from './paper.ts';
-import { facesKey, makeFaces, paintFold } from './foldpaint.ts';
+import { facesKey, FOLD_PAD, makeFaces, paintFold, paintTail } from './foldpaint.ts';
 
 /** Every canvas made records its path points; the n-th canvas is the n-th made. */
 const made: { points: [number, number][] }[] = [];
@@ -102,5 +102,161 @@ describe('where a canvas cannot be had', () => {
 
   test('faces made before the marker\'s font arrived are not the faces made after', () => {
     expect(facesKey({ ...spec, font: false })).not.toBe(facesKey(spec));
+  });
+});
+
+/** Every canvas made records its calls and its property sets; the n-th canvas is the n-th made. */
+interface Rec { calls: [string, unknown[]][]; sets: [string, unknown][]; points: [number, number][] }
+const rec: Rec[] = [];
+function record() {
+  rec.length = 0;
+  vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
+    const r: Rec = { calls: [], sets: [], points: [] };
+    rec.push(r);
+    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
+      get: (t, k) => {
+        if (typeof k === 'symbol') return t[k];
+        if (k === 'createLinearGradient') return (...a: unknown[]) => { r.calls.push([k, a]); return { addColorStop: (...s: unknown[]) => { r.calls.push(['addColorStop', s]); } }; };
+        if (k in t) return t[k];
+        return (...a: unknown[]) => { r.calls.push([k, a]); if (k === 'moveTo' || k === 'lineTo') r.points.push([a[0] as number, a[1] as number]); };
+      },
+      set: (t, k, v) => { t[k as string] = v; r.sets.push([String(k), v]); return true; },
+    });
+    return { tagName: tag, width: 0, height: 0, getContext: () => ctx } as unknown as HTMLCanvasElement;
+  }) as never);
+}
+const callsOf = (r: Rec, name: string) => r.calls.filter(([k]) => k === name).map(([, a]) => a);
+const setOf = (r: Rec, name: string) => r.sets.filter(([k]) => k === name).map(([, v]) => v);
+
+describe('paintTail: the roll\'s loose tail', () => {
+  const tailOf = (side: 'a' | 'b', at: number, rolled: number, cut: 0 | 1 | 2, stuck: number[][] = [[0, W, 0]]) => {
+    const end = foldEnd(side, at, side === 'a' ? cut * 3 : cut, W, H, SEED);
+    const take = pickTake(end, H, Infinity);
+    return { curl: curlAt(rolled(take), take), rolled: rolled(take), take, edges: side === 'a' ? cut * 3 : cut, stuck };
+  };
+  const setup = () => { record(); const faces = makeFaces(spec)!; const cv = document.createElement('canvas'); const n = rec.length; return { faces, cv, cvRec: rec[n - 1]!, scratch: rec[1]!, n }; };
+  const lay = (side: 'a' | 'b', at: number, rolled: (t: number) => number, cut: 0 | 1 | 2 = 0) => {
+    const s = setup();
+    const t = tailOf(side, at, rolled, cut);
+    expect(paintTail(s.cv, s.faces, { w: W, h: H, side, at, rolled: t.rolled, curl: t.curl, edges: t.edges, stuck: t.stuck, dpr: 1 })).toBe(true);
+    return { ...s, ...t };
+  };
+
+  test('at the take it turns about the peel line by 150 degrees, clipped to the tail\'s columns, with the fold\'s own shadow', () => {
+    const { scratch, cvRec, take, rolled } = lay('a', 0, (t) => t);
+    expect(rolled).toBe(take);
+    const m = callsOf(scratch, 'transform').at(-1)!;
+    expect(m).toEqual(foldMatrix({ ...creaseAt(1, W, H, take, take) }));
+    /* The columns of the tail: from the free end to the peel line. */
+    expect(callsOf(scratch, 'rect').some(([x, , w]) => x === 0 && w === take)).toBe(true);
+    expect(callsOf(scratch, 'clip').length).toBeGreaterThanOrEqual(2);
+    expect(setOf(cvRec, 'shadowBlur').at(-1)).toBe(1.5 + 3);
+    expect(setOf(cvRec, 'shadowOffsetX').at(-1)).toBe(0.6 + 1.2);
+    expect(setOf(cvRec, 'shadowOffsetY').at(-1)).toBe(1 + 2);
+    expect(callsOf(cvRec, 'drawImage')).toHaveLength(1);
+  });
+
+  test('past the take the tail is shorter, stands up, and has less of the fold\'s shadow; the tape taken in is not drawn', () => {
+    const { scratch, cvRec, curl, take, rolled } = lay('a', 0, (t) => t + CURL / 2);
+    expect(curl.tail).toBeLessThan(take);
+    expect(curl.fold).toBeLessThan(1);
+    const [x, , w] = callsOf(scratch, 'rect').find(([, , ww]) => (ww as number) < rolled && (ww as number) > 0)!;
+    expect(w).toBeCloseTo(curl.tail, 9);
+    expect(x).toBeCloseTo(rolled - curl.tail, 9);
+    expect(setOf(cvRec, 'shadowBlur').at(-1)).toBeCloseTo(1.5 + 3 * curl.fold, 9);
+    const m = callsOf(scratch, 'transform').at(-1)! as number[];
+    expect(m).toEqual(foldMatrix({ ...creaseAt(1, W, H, rolled, rolled), angle: (curl.angle * Math.PI) / 180 }));
+  });
+
+  test('the shade is the fold\'s darkest at the hinge and that times the fold at the free end', () => {
+    const { scratch, curl } = lay('a', 0, (t) => t + 6);
+    const stops = scratch.calls.filter(([k]) => k === 'addColorStop').map(([, a]) => a as [number, string]);
+    expect(stops[0]).toEqual([0, 'rgb(80 60 25 / .2)']);
+    expect(stops.at(-1)![0]).toBe(1);
+    expect(stops.at(-1)![1]).toBe(`rgb(80 60 25 / ${0.2 * curl.fold})`);
+  });
+
+  test('side b is side a mirrored, and a, not b, is drawn unflipped', () => {
+    const a = lay('a', 0, (t) => t);
+    const b = lay('b', W, (t) => t);
+    expect(callsOf(b.scratch, 'scale')).toContainEqual([-1, 1]);
+    expect(callsOf(a.scratch, 'scale')).not.toContainEqual([-1, 1]);
+    expect(callsOf(b.cvRec, 'setTransform').length).toBe(callsOf(a.cvRec, 'setTransform').length);
+    expect(setOf(b.cvRec, 'shadowOffsetX').at(-1)).toBe(-(setOf(a.cvRec, 'shadowOffsetX').at(-1) as number));
+  });
+
+  test('a root with cut 2 turns a tear\'s ragged cut, and cut 1 a straight one', () => {
+    const torn = lay('a', 40, (t) => t, 2);
+    const tear = foldEnd('a', 40, 6, W, H, SEED);
+    expect(tear.length).toBeGreaterThan(4);
+    const under = rec[torn.n]!.points;
+    expect(under.slice(0, tear.length).map(([u]) => u)).toEqual(tear.map(([u]) => u));
+    const cut = lay('a', 40, (t) => t, 1);
+    expect(rec[cut.n]!.points.slice(0, 2)).toEqual([[0, 0], [0, H]]);
+  });
+
+  test('the thin lit line runs along the peel line while no cylinder is drawn, and not once there is one', () => {
+    const bare = lay('a', 0, (t) => t);
+    expect(bare.curl.diameter).toBeLessThan(0.6);
+    expect(callsOf(bare.cvRec, 'stroke')).toHaveLength(1);
+    const wound = lay('a', 0, (t) => t + CURL + 4);
+    expect(wound.curl.diameter).toBeGreaterThan(0.6);
+    expect(callsOf(wound.cvRec, 'stroke')).toHaveLength(0);
+  });
+
+  test('a frame of tail makes no canvas, and the sticky side the pick made is the one the tail uses', () => {
+    record();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    expect(paintFold(cv, faces, { w: W, h: H, side: 'a', at: 0, t: 1, stuck: [[0, W, 0]], dpr: 1 })).toBe(true);
+    const under = faces.under;
+    const made = rec.length;
+    for (const extra of [0, 3, 9, CURL, CURL + 5]) {
+      const end = foldEnd('a', 0, 0, W, H, SEED);
+      const take = pickTake(end, H, Infinity);
+      expect(paintTail(cv, faces, { w: W, h: H, side: 'a', at: 0, rolled: take + extra, curl: curlAt(take + extra, take), edges: 0, stuck: [[0, W, 0]], dpr: 1 })).toBe(true);
+    }
+    expect(rec.length).toBe(made);
+    expect(faces.under).toBe(under);
+  });
+
+  test('where the canvas has no 2D context it gives false', () => {
+    stub();
+    const faces = makeFaces(spec)!;
+    stub(true);
+    expect(paintTail(document.createElement('canvas'), faces, { w: W, h: H, side: 'a', at: 0, rolled: 5, curl: curlAt(5, 19), edges: 0, stuck: [[0, W, 0]], dpr: 1 })).toBe(false);
+  });
+});
+
+describe('the handoff: the last frame of a pick and the first of the tail are the same picture', () => {
+  const both = (stuck: number[][], room: number) => {
+    record();
+    const faces = makeFaces(spec)!;
+    const scratch = rec[1]!;
+    const pick = document.createElement('canvas');
+    const pickRec = rec.at(-1)!;
+    expect(paintFold(pick, faces, { w: W, h: H, side: 'a', at: 0, t: 1, stuck, dpr: 1 })).toBe(true);
+    const foldMatrixCalls = callsOf(scratch, 'transform').map((a) => [...a]);
+    const foldSets = setOf(pickRec, 'shadowBlur').concat(setOf(pickRec, 'shadowOffsetX'), setOf(pickRec, 'shadowOffsetY'));
+    const foldUnder = faces.underKey;
+    scratch.calls.length = 0;
+    const tail = document.createElement('canvas');
+    const tailRec = rec.at(-1)!;
+    const take = pickTake(foldEnd('a', 0, 0, W, H, SEED), H, room);
+    expect(paintTail(tail, faces, { w: W, h: H, side: 'a', at: 0, rolled: take, curl: curlAt(take, take), edges: 0, stuck, dpr: 1 })).toBe(true);
+    return { foldMatrixCalls, tailMatrix: callsOf(scratch, 'transform').map((a) => [...a]), foldSets, tailSets: setOf(tailRec, 'shadowBlur').concat(setOf(tailRec, 'shadowOffsetX'), setOf(tailRec, 'shadowOffsetY')), foldUnder, tailUnder: faces.underKey, take };
+  };
+
+  test('the same crease, outline, shadow and shade', () => {
+    const r = both([[0, W, 0]], Infinity);
+    expect(r.tailMatrix.at(-1)).toEqual(r.foldMatrixCalls.at(-1));
+    expect(r.tailSets).toEqual(r.foldSets);
+    expect(r.tailUnder).toBe(r.foldUnder);
+  });
+
+  test('a stretch shorter than the fold hands over the same way: the pick\'s crease stops KEEP short of its far end', () => {
+    const r = both([[0, 20, 0]], 20);
+    expect(r.take).toBe(20 - KEEP);
+    expect(r.tailMatrix.at(-1)).toEqual(r.foldMatrixCalls.at(-1));
   });
 });

@@ -86,6 +86,16 @@
     linear-gradient(90deg, #b9a676 0%, #e2d2a6 22%, #f6ecd0 40%, #e6d6ab 62%, #c4b080 86%, #9f8c5c 100%);
   box-shadow: 1.5px 1px 2.5px rgb(0 0 0 / 0.28), -1px 0 1.5px rgb(0 0 0 / 0.12);
 }
+/* No cylinder is drawn while the tape taken up is still only a loose tail, which is a canvas inside the roll's element. */
+.dw-ac-roll[data-kb-ac-bare] {
+  background: none;
+  box-shadow: none;
+}
+/* The roll's loose tail: one canvas over the piece, PAD (foldpaint.ts) around it, taking no pointer. */
+.dw-ac-tail {
+  position: absolute;
+  pointer-events: none;
+}
 /* A strained roll shakes, by an amount that grows with the strain; reduced motion keeps it still. */
 .dw-ac-roll[data-shaking] {
   animation: dw-ac-shake 90ms linear infinite;

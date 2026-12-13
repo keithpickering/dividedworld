@@ -8,9 +8,9 @@
  * own region is left open so the post's words show through it, as they do under a peek.
  *
  * The two faces (the paper with its words, and the sticky side) are made once for a pick and kept, so a frame of the pick costs two
- * image draws and not a redrawn paper. The scratch the fold is laid on is made with them and cleared per frame, so a frame makes no canvas. Everything is seeded: the faces are the strip's own, drawn the same on every screen.
+ * image draws and not a redrawn paper. The roll's loose tail (`paintTail`) is the same fold, turned about the peel line, and uses the same faces. The scratch the fold is laid on is made with them and cleared per frame, so a frame makes no canvas. Everything is seeded: the faces are the strip's own, drawn the same on every screen.
  */
-import { creaseAt, edgesAt, foldEnd, foldMatrix } from './fold.ts';
+import { creaseAt, edgesAt, foldEnd, foldMatrix, KEEP, type Crease, type Curl } from './fold.ts';
 import { drawPaper, drawUnderside, endJags, PAPER, tapePath, type Jag, type PaperContext } from './paper.ts';
 
 /** The canvas's margin around the piece, CSS px, so the fold and its shadow are not cut off where they leave the piece. */
@@ -92,41 +92,14 @@ export function paintFold(cv: HTMLCanvasElement, faces: FoldFaces, o: FoldPaint)
   if (!c || !fc) return false;
   const { w, h, dpr, side } = o;
   const P = FOLD_PAD;
-  /* The piece's own pixels. */
-  const piece = (ctx: CanvasRenderingContext2D) => { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(P, P); };
-  /* The end being picked is the frame's left end: at `at`, the right end's frame runs the other way, so one drawing serves both. */
-  const frame = (ctx: CanvasRenderingContext2D) => {
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.translate(P + o.at, P);
-    if (side === 'b') ctx.scale(-1, 1);
-  };
-  const blit = (ctx: CanvasRenderingContext2D, src: HTMLCanvasElement) => ctx.drawImage(src, -P, -P, src.width / dpr, src.height / dpr);
   /* The fold is the picked end's own outline: the strip's end (this side's jag), a tear's ragged cut or a peel line's straight one. */
   const end = foldEnd(side, o.at, edgesAt(o.stuck, side, o.at), w, h, faces.spec.seed);
-  const underKey = `${side}:${o.at.toFixed(1)}:${end.map(([u]) => u.toFixed(2)).join(',')}`;
-  if (faces.underKey !== underKey || !faces.under) {
-    faces.under = faceCanvas(faces.spec, (ctx) => drawUnderside(ctx as unknown as PaperContext, w, h, faces.spec.seed, { left: end, right: faces.ends.right }));
-    faces.underKey = underKey;
-  }
-  if (!faces.under) return false;
-  const crease = creaseAt(o.t, w, h, end[0]?.[0] ?? 0);
+  if (!undersideOf(faces, side, o.at, end, w, h)) return false;
+  /* A pick alone never takes a strip off: on a stretch that is short, the crease stops KEEP short of the stretch's far end (fold.ts `pickTake`). */
+  const crease = creaseAt(o.t, w, h, end[0]?.[0] ?? 0, Math.max(0, stretchLength(o.stuck, side, o.at) - KEEP));
   const { n, A } = crease;
-  /** A large polygon of the crease's one side (the corner's, or the far one), in the frame's pixels. */
-  const half = (ctx: CanvasRenderingContext2D, corner: boolean) => {
-    const L = w + h + 4 * P, tx = -n[1], ty = n[0], s = corner ? 1 : -1;
-    ctx.beginPath();
-    ctx.moveTo(A[0] + tx * L, A[1] + ty * L);
-    ctx.lineTo(A[0] - tx * L, A[1] - ty * L);
-    ctx.lineTo(A[0] - tx * L + s * n[0] * L, A[1] - ty * L + s * n[1] * L);
-    ctx.lineTo(A[0] + tx * L + s * n[0] * L, A[1] + ty * L + s * n[1] * L);
-    ctx.closePath();
-  };
-  /** What is still stuck, as a clip in the piece's pixels. */
-  const stuck = (ctx: CanvasRenderingContext2D) => {
-    ctx.beginPath();
-    for (const [lo = 0, hi = 0] of o.stuck) ctx.rect(lo, -P, hi - lo, h + 2 * P);
-    ctx.clip();
-  };
+  const lens = tools(o, crease);
+  const { piece, frame, blit, half, stuck } = lens;
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.clearRect(0, 0, cv.width, cv.height);
   /* The tape still down: the far side of the crease, over what is stuck. The path is laid in the frame and clipped in the piece's. */
@@ -147,7 +120,7 @@ export function paintFold(cv: HTMLCanvasElement, faces: FoldFaces, o: FoldPaint)
   fc.save();
   half(fc, true);
   fc.clip();
-  blit(fc, faces.under);
+  blit(fc, faces.under!);
   fc.restore();
   /* It darkens toward the crease, where it turns from the light. */
   fc.globalCompositeOperation = 'source-atop';
@@ -158,15 +131,74 @@ export function paintFold(cv: HTMLCanvasElement, faces: FoldFaces, o: FoldPaint)
   g.addColorStop(1, 'rgb(80 60 25 / .2)');
   fc.fillStyle = g;
   fc.fillRect(-2 * P, -2 * P, w + 4 * P, h + 4 * P);
+  lay(c, f, dpr, side, o.t);
+  litLine(c, faces, lens, crease);
+  return true;
+}
+
+/** The length of the stretch whose picked edge is `at` on `side`: no limit where none matches. */
+function stretchLength(stuck: ReadonlyArray<readonly number[]>, side: 'a' | 'b', at: number): number {
+  const s = stuck.find((x) => Math.abs((side === 'a' ? x[0]! : x[1]!) - at) < 0.5);
+  return s ? s[1]! - s[0]! : Infinity;
+}
+
+/** The sticky side for the end `end` at `at`, made again only when that end changes. False where a canvas cannot be had. */
+function undersideOf(faces: FoldFaces, side: 'a' | 'b', at: number, end: Jag, w: number, h: number): boolean {
+  const underKey = `${side}:${at.toFixed(1)}:${end.map(([u]) => u.toFixed(2)).join(',')}`;
+  if (faces.underKey !== underKey || !faces.under) {
+    faces.under = faceCanvas(faces.spec, (ctx) => drawUnderside(ctx as unknown as PaperContext, w, h, faces.spec.seed, { left: end, right: faces.ends.right }));
+    faces.underKey = underKey;
+  }
+  return faces.under !== null;
+}
+
+interface Placed { readonly w: number; readonly h: number; readonly dpr: number; readonly side: 'a' | 'b'; readonly at: number; readonly stuck: ReadonlyArray<readonly number[]> }
+
+/** The frames a fold is drawn in, for one crease: the piece's pixels, the picked end's frame (the right end's runs the other way, so one drawing serves both), and the two sides of the crease. */
+function tools(o: Placed, { n, A }: Crease) {
+  const { w, h, dpr, side } = o;
+  const P = FOLD_PAD;
+  const piece = (ctx: CanvasRenderingContext2D) => { ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.translate(P, P); };
+  const frame = (ctx: CanvasRenderingContext2D) => {
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.translate(P + o.at, P);
+    if (side === 'b') ctx.scale(-1, 1);
+  };
+  const blit = (ctx: CanvasRenderingContext2D, src: HTMLCanvasElement) => ctx.drawImage(src, -P, -P, src.width / dpr, src.height / dpr);
+  /** A large polygon of the crease's one side (the corner's, or the far one), in the frame's pixels. */
+  const half = (ctx: CanvasRenderingContext2D, corner: boolean) => {
+    const L = w + h + 4 * P, tx = -n[1], ty = n[0], s = corner ? 1 : -1;
+    ctx.beginPath();
+    ctx.moveTo(A[0] + tx * L, A[1] + ty * L);
+    ctx.lineTo(A[0] - tx * L, A[1] - ty * L);
+    ctx.lineTo(A[0] - tx * L + s * n[0] * L, A[1] - ty * L + s * n[1] * L);
+    ctx.lineTo(A[0] + tx * L + s * n[0] * L, A[1] + ty * L + s * n[1] * L);
+    ctx.closePath();
+  };
+  /** What is still stuck, as a clip in the piece's pixels. */
+  const stuck = (ctx: CanvasRenderingContext2D) => {
+    ctx.beginPath();
+    for (const [lo = 0, hi = 0] of o.stuck) ctx.rect(lo, -P, hi - lo, h + 2 * P);
+    ctx.clip();
+  };
+  return { piece, frame, blit, half, stuck };
+}
+
+/** Lays the fold, drawn on the scratch `f`, over `c` with its shadow, which grows with `t`, the fold's pull: the shadow the fold has at `t` is the tail's at `t = curl.fold`. */
+function lay(c: CanvasRenderingContext2D, f: HTMLCanvasElement, dpr: number, side: 'a' | 'b', t: number): void {
   c.setTransform(1, 0, 0, 1, 0, 0);
   c.save();
   c.shadowColor = 'rgb(0 0 0 / .38)';
-  c.shadowBlur = (1.5 + 3 * o.t) * dpr;
-  c.shadowOffsetX = (0.6 + 1.2 * o.t) * dpr * (side === 'b' ? -1 : 1);
-  c.shadowOffsetY = (1 + 2 * o.t) * dpr;
+  c.shadowBlur = (1.5 + 3 * t) * dpr;
+  c.shadowOffsetX = (0.6 + 1.2 * t) * dpr * (side === 'b' ? -1 : 1);
+  c.shadowOffsetY = (1 + 2 * t) * dpr;
   c.drawImage(f, 0, 0);
   c.restore();
-  /* A thin lit line along the crease, on the tape. */
+}
+
+/** A thin lit line along the crease, on the tape. */
+function litLine(c: CanvasRenderingContext2D, faces: FoldFaces, { piece, frame, stuck }: ReturnType<typeof tools>, { n, A }: Crease): void {
+  const P = FOLD_PAD, h = faces.spec.h;
   c.save();
   piece(c);
   tapePath(c as unknown as PaperContext, faces.ends);
@@ -180,5 +212,66 @@ export function paintFold(cv: HTMLCanvasElement, faces: FoldFaces, o: FoldPaint)
   c.lineTo(A[0] - n[1] * (h + P), A[1] + n[0] * (h + P));
   c.stroke();
   c.restore();
+}
+
+/** `at` is the root: the edge the tape was first taken up from, where the tail's free end started. */
+export interface TailPaint extends Placed {
+  /** How much tape has been taken up from the root, px (the peel line is this far from it). */
+  readonly rolled: number;
+  /** How the roll and its tail are drawn at `rolled` (fold.ts `curlAt`). */
+  readonly curl: Curl;
+  /** The root's edge code as `foldEnd` takes it: the cut as the kind of this side's end (0, 1 or 2) times 3 on side a, itself on b. */
+  readonly edges: number;
+}
+
+/**
+ * Paints the roll's loose tail on `cv`, sized as `paintFold`'s: the first `curl.tail` pixels of the tape's sticky side, with the root's
+ * own outline for its free end, hinged at the peel line (`rolled` from the root) and turned back over the stuck tape by `curl.angle`
+ * as the finished pick's fold turns about its crease, so that at `rolled` equal to the take the two are the same picture. It
+ * shortens, stands up and loses shade and shadow as the roll takes it in. Where no cylinder is drawn the fold's thin lit line runs along
+ * the peel line. It uses the faces a pick made, which are kept while a tail shows.
+ */
+export function paintTail(cv: HTMLCanvasElement, faces: FoldFaces, o: TailPaint): boolean {
+  const c = cv.getContext('2d');
+  const f = faces.scratch;
+  const fc = f.getContext('2d');
+  if (!c || !fc) return false;
+  const { w, h, dpr, side, curl } = o;
+  const P = FOLD_PAD;
+  const end = foldEnd(side, o.at, o.edges, w, h, faces.spec.seed);
+  if (!undersideOf(faces, side, o.at, end, w, h)) return false;
+  /* The crease is upright, as the finished fold's is, at the peel line; the tape's own outline is `tail` from it. */
+  const crease: Crease = { ...creaseAt(1, w, h, o.rolled, o.rolled), angle: (curl.angle * Math.PI) / 180 };
+  const lens = tools(o, crease);
+  const { frame, blit, half } = lens;
+  const shift = o.rolled - curl.tail;
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  c.clearRect(0, 0, cv.width, cv.height);
+  fc.setTransform(1, 0, 0, 1, 0, 0);
+  fc.globalCompositeOperation = 'source-over';
+  fc.clearRect(0, 0, f.width, f.height);
+  frame(fc);
+  fc.transform(...foldMatrix(crease));
+  fc.save();
+  half(fc, true);
+  fc.clip();
+  /* Only the tail's columns, from its free end to the peel line; the rest of the tape taken up is wound in the roll. */
+  fc.beginPath();
+  fc.rect(shift, -P, curl.tail, h + 2 * P);
+  fc.clip();
+  fc.translate(shift, 0);
+  blit(fc, faces.under!);
+  fc.restore();
+  /* The fold's darkest at the hinge, that times how much of the fold is left at the free end. */
+  fc.globalCompositeOperation = 'source-atop';
+  frame(fc);
+  const reach = -Math.cos(crease.angle) * curl.tail;
+  const g = fc.createLinearGradient(crease.A[0], 0, crease.A[0] + reach, 0);
+  g.addColorStop(0, 'rgb(80 60 25 / .2)');
+  g.addColorStop(1, `rgb(80 60 25 / ${0.2 * curl.fold})`);
+  fc.fillStyle = g;
+  fc.fillRect(-2 * P, -2 * P, w + 4 * P, h + 4 * P);
+  lay(c, f, dpr, side, curl.fold);
+  if (curl.diameter < 0.6) litLine(c, faces, lens, crease);
   return true;
 }
