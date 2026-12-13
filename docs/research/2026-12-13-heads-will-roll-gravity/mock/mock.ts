@@ -58,6 +58,7 @@ function stage(title: string, note: string, make: () => Stage): (dt: number, dra
 }
 
 const box = { width: W, height: H };
+if (q.get('sky') === '1') document.body.classList.add('sky');
 const which = q.get('only');
 const stages: ((dt: number, draw: boolean) => void)[] = [];
 if (which !== 'gravity') stages.push(stage('Today', 'Suns drift in straight lines at one speed and turn at the walls; the rest go round them in circles at one speed.', () => {

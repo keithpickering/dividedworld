@@ -561,6 +561,7 @@
     };
   }
   var box = { width: W, height: H };
+  if (q.get("sky") === "1") document.body.classList.add("sky");
   var which = q.get("only");
   var stages = [];
   if (which !== "gravity") stages.push(stage("Today", "Suns drift in straight lines at one speed and turn at the walls; the rest go round them in circles at one speed.", () => {
