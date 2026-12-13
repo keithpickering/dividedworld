@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Group bars: the smooth test chamber</title>
+<style>
+body { margin: 0; padding: 28px 36px 40px; background: #ecf2f9; color: #0d1b2e; font: 15px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+h1 { font: bold 22px Verdana, "DejaVu Sans", sans-serif; margin: 0 0 4px; } h2 { font: bold 15px Verdana, "DejaVu Sans", sans-serif; margin: 22px 0 6px; }
+p { margin: 0 0 10px; max-width: 760px; font-size: 13px; }
+.row { display: flex; gap: 28px; align-items: flex-start; } .dark { background: #181c22; padding: 12px; } .light { padding: 12px; background: #ecf2f9; border: 1px solid #9bb1cd; }
+.col { display: flex; flex-direction: column; gap: 2px; }
+.bar { display: block; box-sizing: border-box; width: 144px; height: 19px; white-space: nowrap; overflow: hidden; text-align: center; text-transform: uppercase;
+  border: 1px solid color-mix(in srgb, var(--c) 45%, #000); font: bold 10px/17px Verdana, "DejaVu Sans", sans-serif; letter-spacing: 0.09em; color: #fff;
+  --e: color-mix(in srgb, var(--c) 35%, #000);
+  text-shadow: -1px -1px 0 var(--e), 0 -1px 0 var(--e), 1px -1px 0 var(--e), -1px 0 0 var(--e), 1px 0 0 var(--e), -1px 1px 0 var(--e), 0 1px 0 var(--e), 1px 1px 0 var(--e); }
+.gel { border-radius: 3px; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 1px 1px rgb(0 0 0 / 0.25);
+  background: linear-gradient(color-mix(in srgb, var(--c) 62%, #fff), color-mix(in srgb, var(--c) 92%, #fff) 48%, var(--c) 52%, color-mix(in srgb, var(--c) 80%, #000)); }
+.flat { background: var(--c); }
+.gel.pic { background: linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 48%, rgb(0 0 0 / 0.04) 52%, rgb(0 0 0 / 0.14)), url("personality-cores-smooth.svg") 0 0 / 144px 19px no-repeat; background-origin: border-box; }
+.flat.pic { background: url("personality-cores-smooth.svg") 0 0 / 144px 19px no-repeat; background-origin: border-box; }
+img { display: block; border: 1px solid #9bb1cd; image-rendering: auto; }
+</style>
+<h1>Group bars: the smooth test chamber</h1>
+<p>The picture file the gel and flat bars lay under the Personality Core's lettering, <code>personality-cores-smooth.svg</code>, 144 by 19: lab panels with their seams, a blue portal at the left end and an orange one at the right. The engine draws the edge, the gloss (gel only) and the lettering over it; the lettering's outline is the dark shade of the group's gold, as on every bar.</p>
+<h2>The picture alone, at four times its size</h2>
+<img src="personality-cores-smooth.svg" width="576" height="76" alt="">
+<h2>Gel, light and dark</h2>
+<div class="row"><div class="col light"><span class="bar gel pic" style="--c:#d4a017">Personality Core</span><span class="bar gel" style="--c:#b3261e">Administrator</span></div>
+<div class="col dark"><span class="bar gel pic" style="--c:#d4a017">Personality Core</span><span class="bar gel" style="--c:#2e7d4f">Moderator</span></div></div>
+<h2>Flat (Minimal Green)</h2>
+<div class="row"><div class="col" style="background:#041f05;padding:12px"><span class="bar flat pic" style="--c:#d4a017">Personality Core</span><span class="bar flat" style="--c:#b3261e">Administrator</span></div></div>
+</html>
