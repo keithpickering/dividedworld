@@ -526,12 +526,40 @@ describe('the pictures', () => {
     expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe(`${sections.hem}px`);
   });
 
+  test('on a short box the heading and the hem take their shares of its height', () => {
+    sizeBoxes(400, 100);
+    const { container } = mount();
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe('44px');
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe('34px');
+  });
+
+  test('the heading and the hem follow the box when it is measured again', () => {
+    let measure: (() => void) | null = null;
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { measure = cb; } observe(): void {} disconnect(): void {} });
+    sizeBoxes(400, 300);
+    const { container } = mount();
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${drapeSections(300).top}px`);
+    sizeBoxes(400, 100);
+    act(() => { measure!(); });
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe('44px');
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe('34px');
+  });
+
   test('the swags carry n + 1 tassel pictures, each with no alt text, not draggable and decoded off the main thread', () => {
     sizeBoxes(400, 300);
     mount();
     const swags = document.querySelector('.dw-curtain-button .dw-curtain-swags')!;
     const imgs = [...swags.querySelectorAll('img')];
     expect(imgs).toHaveLength(TUNING.shape.swags + 1);
+    expect(swags.querySelector('.dw-curtain-swag-cloth')).not.toBeNull();
+    expect(swags.querySelector('.dw-curtain-swag-trim')).not.toBeNull();
+    const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+    imgs.forEach((img, i) => {
+      const t = art.tassels[i]!;
+      expect([img.style.left, img.style.top, img.style.width, img.style.height]).toEqual([`${t.x}px`, `${t.y}px`, `${t.w}px`, `${t.h}px`]);
+    });
     for (const img of imgs) {
       expect(img.getAttribute('alt')).toBe('');
       expect(img.getAttribute('draggable')).toBe('false');

@@ -188,7 +188,6 @@
   pointer-events: none;
 }
 
-
 .dw-curtain-button[data-dw-opening] .dw-curtain-left {
   transform: translateX(calc(-102% - var(--dw-lagx, 0px)));
 }

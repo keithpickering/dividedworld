@@ -10,8 +10,8 @@
  * - `Reduced`: one curtain with motion reduced (`data-kb-motion="reduce"`): the press opens it at once, with no confetti, and the sounds still play.
  * - `ForcedColors`: one curtain, closed, for the spec that emulates `forced-colors: active`: a solid `CanvasText` panel with "Open the curtain" in `Canvas`.
  * - `InTheOriginBox`: a thread spun from the curtained post, whose ORIGIN box shows the post live: the curtain fills the box's content area under its band, border to border, and opens on a press.
- * - `Fabrics`: six posts in a thread, one under each fabric the curtain comes in (the folds, the swags and the fringe in each shade). `Short`: a one-line post, whose curtain is
- *   shorter than its heading and hem together. `Phone`: one curtain, closed, at 390 by 844.
+ * - `Fabrics`: six posts in a thread, one under each fabric the curtain comes in (the folds, the swags and the fringe in each shade). `Short`: a one-line post, the row as short as a post can be
+ *   (the author column still sets its height, so the heading and hem keep their full size; the short box is Curtain.test.tsx's). `Phone`: one curtain, closed, at 390 by 844.
  * - `DrumrollLoop`: one curtain, closed, and a button that loops the drumroll as the curtain does while a mouse moves over it (the plan's check that the cut loops without a click): press Loop the
  *   drumroll with Game sounds on, listen for a seam over a minute, press it again to stop.
  */

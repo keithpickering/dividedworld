@@ -23,6 +23,8 @@ type Fabric = 'red' | 'royal-blue' | 'gold';
 const curtain = (page: Page) => page.locator('.kb-row-cover .dw-curtain-button');
 const words = (page: Page) => page.locator('.kb-act-main', { hasText: 'THE-WORDS-UNDER-THE-CURTAIN' });
 const NAME = 'Mrs. Hooligan';
+/** The curtain's pictures (instances/divided-world/ui/its-curtains/art), as the build names them: the name, a hash, `.webp`. */
+const ART = /\/(drape|swag|tassel)[^/]*\.webp(\?|$)/u;
 /** A held caption (a loop's) is on the visible stack, not in the live region, which only announces what is said once. */
 const held = (page: Page) => page.locator('.kb-captions-text').first();
 const region = (page: Page) => page.getByRole('status', { name: 'Sound captions' });
@@ -212,12 +214,26 @@ test('keyboard alone: Tab to the curtain, then Enter opens it', async ({ page })
 
 test("with the pictures' requests blocked: the curtain still hides the words and still opens", async ({ page }) => {
   /* A reader whose pictures never arrive: a pleat is the fabric's mid color with its nap, and the swags are the cloth and the glint, never see-through. */
-  await page.route(/\/(drape|swag|tassel)[^/]*\.webp(\?|$)/u, (route) => route.abort());
+  const aborted: string[] = [];
+  await page.route(ART, (route) => { aborted.push(route.request().url()); return route.abort(); });
   await openInApp(page);
   expect(await topAtMiddle(page)).toMatchObject({ curtain: true, inPost: false });
   const color = await curtain(page).locator('.dw-curtain-pleat').first().evaluate((el) => getComputedStyle(el).backgroundColor);
   expect(color).not.toBe('rgba(0, 0, 0, 0)');
   await expect(words(page).first()).toHaveAttribute('inert', '');
+  await curtain(page).click();
+  await opened(page);
+  /* The run's two strips and the tassel are small enough that the build inlines them as data: they are never a request, so they cannot be refused. */
+  for (const part of ['drape-top-shade', 'drape-hem-shade', 'swag-shade', 'swag-trim']) expect(aborted.some((u) => u.includes(part)), `${part} was asked for, and refused`).toBe(true);
+});
+
+test('in forced colors the curtain is a solid panel and no picture of it is asked for', async ({ page }) => {
+  const asked: string[] = [];
+  page.on('request', (r) => { if (ART.test(r.url())) asked.push(r.url()); });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await openInApp(page);
+  await expect(curtain(page).locator('.dw-curtain-label')).toBeVisible();
+  expect(asked).toEqual([]);
   await curtain(page).click();
   await opened(page);
 });
