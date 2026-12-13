@@ -12,8 +12,6 @@
  *    Threads spun and Cards played besides), with the nav, the HUD and the crumb above it, so the name stands 199px nearer the left and 85px lower, and the
  *    title, rank and Wearing row stand in the table's value column, 348px along. What is under the table stands lower by the rows the board does not draw
  *    (the Wearing row and the page's own gaps): the case's bar, its five rows and the lineage's bar and rows are held at the shifts measured.
- *  - The group bar is 30px tall where it was 18 (docs/plans/2026-12-13-group-bars-design.md; the Group row's cell holds it), so the Wearing row and everything under it stand
- *    GROUP_BAR_GROWTH lower than they did; the title and rank, above the Group row, do not move.
  *  - The Wearing words are the row's cell, without the board's "Wearing:" and its full stop, and the board's "Posts: 212 · Joined Oct 2026" line is two rows of the table:
  *    neither is compared.
  *  - The glass's type scale (1.25 times) sets the board's 12px words at 15px and the badges' rows at 61px where the board draws 35; the bars are the house theme's light bar in
@@ -29,9 +27,6 @@ import { houseInks } from '../../house-masthead.ts';
 /** The glass's type scale, 1.25 times the board's 12px. */
 const BODY = 15;
 
-/** How much taller the group bar is (30px where it was 18), which lowers everything under the Group row. */
-const GROUP_BAR_GROWTH = 12;
-
 /** A part measured from the page's name, at the shift the first run measured (build minus board). */
 const at = (id: string, role: string, name: string, shift: { x?: number; y?: number }, more: Partial<Landmark> = {}): Landmark => ({
   id, role, name, origin: 'name', box: 'position', buildSize: BODY, buildShift: shift, ...more,
@@ -46,18 +41,18 @@ const manifest: BoardManifest = {
     { id: 'name', role: 'text', buildRole: 'heading', name: 'Pipewrench', nth: 0, buildNth: 0, box: 'position', buildSize: 22.5, buildShift: { x: -199.4, y: 104.41 } },
     at('title', 'text', 'Professional Wrench', { x: 348, y: 49.9 }, { buildRole: 'cell', type: false }),
     at('rank', 'text', 'Main Eventer', { x: 357.8, y: 68 }),
-    at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 + GROUP_BAR_GROWTH }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button', type: false }),
-    at('case', 'columnheader', 'Trophy case (5)', { x: 11.3, y: 464.4 + GROUP_BAR_GROWTH }, { buildRole: 'heading', buildName: 'Trophy case', type: false }),
-    at('belt', 'text', 'Hardcore Belt', { x: 22.3, y: 475.6 + GROUP_BAR_GROWTH }, { buildName: 'The Hardcore Belt', nth: 0, buildNth: 0 }),
-    at('sprite', 'text', 'Sprite Contest 2026', { x: 22.3, y: 502.6 + GROUP_BAR_GROWTH }, { buildName: 'Employee of the Month' }),
-    at('pet', 'text', "Boss's Pet", { x: 22.3, y: 528.6 + GROUP_BAR_GROWTH }),
-    at('demand', 'text', "Met the Boss's demand", { x: 22.3, y: 554.6 + GROUP_BAR_GROWTH }, { buildName: "Met the Boss's Demand" }),
-    at('champion', 'text', 'Season 1 Champion', { x: 22.3, y: 580.6 + GROUP_BAR_GROWTH }, { buildName: 'Season Champion' }),
-    at('on-1', 'text', 'On posts', { x: 228.3, y: 475.2 + GROUP_BAR_GROWTH }, { nth: 0, buildNth: 0, buildSize: 13.75 }),
-    at('lineage', 'columnheader', "The Hardcore Belt's lineage", { x: 11.3, y: 658.4 + GROUP_BAR_GROWTH }, { buildRole: 'heading', type: false }),
-    at('holder-1', 'text', 'Pipewrench', { x: 11.3, y: 678 + GROUP_BAR_GROWTH }, { nth: 1, buildNth: 1 }),
-    at('holder-2', 'text', 'Sock Puppet', { x: 11.3, y: 689.3 + GROUP_BAR_GROWTH }),
-    at('holder-3', 'text', 'Dr. Bones', { x: 11.3, y: 700.2 + GROUP_BAR_GROWTH }),
+    at('wearing', 'text', 'Wearing: Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button.', { x: 348, y: 393.8 }, { buildRole: 'cell', buildName: 'Baseball Cap, Mustache, "I Really Wish I Weren\'t Here" Button', type: false }),
+    at('case', 'columnheader', 'Trophy case (5)', { x: 11.3, y: 464.4 }, { buildRole: 'heading', buildName: 'Trophy case', type: false }),
+    at('belt', 'text', 'Hardcore Belt', { x: 22.3, y: 475.6 }, { buildName: 'The Hardcore Belt', nth: 0, buildNth: 0 }),
+    at('sprite', 'text', 'Sprite Contest 2026', { x: 22.3, y: 502.6 }, { buildName: 'Employee of the Month' }),
+    at('pet', 'text', "Boss's Pet", { x: 22.3, y: 528.6 }),
+    at('demand', 'text', "Met the Boss's demand", { x: 22.3, y: 554.6 }, { buildName: "Met the Boss's Demand" }),
+    at('champion', 'text', 'Season 1 Champion', { x: 22.3, y: 580.6 }, { buildName: 'Season Champion' }),
+    at('on-1', 'text', 'On posts', { x: 228.3, y: 475.2 }, { nth: 0, buildNth: 0, buildSize: 13.75 }),
+    at('lineage', 'columnheader', "The Hardcore Belt's lineage", { x: 11.3, y: 658.4 }, { buildRole: 'heading', type: false }),
+    at('holder-1', 'text', 'Pipewrench', { x: 11.3, y: 678 }, { nth: 1, buildNth: 1 }),
+    at('holder-2', 'text', 'Sock Puppet', { x: 11.3, y: 689.3 }),
+    at('holder-3', 'text', 'Dr. Bones', { x: 11.3, y: 700.2 }),
   ],
 };
 

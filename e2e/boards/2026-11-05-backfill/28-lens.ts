@@ -22,8 +22,7 @@
  *    words are the story's and the type is not compared.
  *  - The thread moves aside for the dock (the owner, 2026-11-06: "Dock, but move the post"): the page ends 492px from the window's right edge (the dock's 460px and its two 16px gaps), so
  *    at 1440 the post is 948px wide and not 1200. The panel's own parts are held from its corner and are not moved by it; what moved is the top layer's share washed, which is read off the ink's
- *    geometry (the splat covers the post's body, now narrower), so the story's note says 97% where it said 95% before the page moved. The group bars
- *    design's postbit column, never narrower than a bar (docs/plans/2026-12-13-group-bars-plan.md, its PR's plan gaps), narrows the body again: 96%.
+ *    geometry (the splat covers the post's body, now narrower), so the story's note says 97% where it said 95% before the page moved.
  *  - The glass's type scale (the polish, design section 7) and its 44px tiles set the Lens's words a step off the board's 19 to 21px: type is not compared, only places.
  *  - The board's Close is a box with a cross in it, the build's is the frame's CloseCross (52px).
  *  - Each play's row draws its caster's avatar left of the caster line (docs/plans/2026-11-07-lens-avatars-design.md), a square the board predates: the caster line
@@ -89,7 +88,7 @@ const manifest: BoardManifest = {
     part('ends', 'text', 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.', { box: 'position', buildShift: { y: ENDS_Y } }),
     part('hold', 'button', 'HOLD TO SCRUB', { buildName: 'Hold to scrub', ...under('ends'), box: 'position' }),
     part('fold', 'button', '3 plays · Gloomba, Pipewrench, Mrs. Hooligan', { ...under('hold'), box: 'position', buildShift: { y: -14 } }),
-    part('note', 'text', 'LAYER 3 OF 3, ON TOP · 41% WASHED', { buildName: 'Layer 3 of 3, on top · 96% washed', ...under('fold'), box: 'position', buildShift: { y: -11 } }),
+    part('note', 'text', 'LAYER 3 OF 3, ON TOP · 41% WASHED', { buildName: 'Layer 3 of 3, on top · 97% washed', ...under('fold'), box: 'position', buildShift: { y: -11 } }),
     part('who', 'text', 'GLOOMBA', { ...under('note'), box: 'position', buildShift: { x: 52 } }),
     part('message', 'text', '“fine, I\'ll do it myself”', { buildName: '“fine, I\'ll do it myself”', ...under('who'), box: 'position', buildShift: { x: -52 } }),
     part('react', 'button', '+ REACT', { buildName: 'React', ...under('message'), box: 'position', buildShift: { y: -6 } }),

@@ -32,8 +32,7 @@ import { PHONE_MAST, houseInks } from '../../house-masthead.ts';
 
 const SCREEN = -828;
 /** The Group row's room on the phone, in px: its label over its value. */
-/* Its bar is 30px tall where it was 18 (docs/plans/2026-12-13-group-bars-design.md), which is the 12px after the 35. */
-const GROUP_ROW = 35 + 12;
+const GROUP_ROW = 35;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/10-phone',

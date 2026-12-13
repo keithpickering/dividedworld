@@ -31,12 +31,6 @@ const NAME_SIZE = 15;
 /** The 21.4px the build's postbit stands nearer the page's left than the board's (no page or cell padding). */
 const LEFT = -21.4;
 
-/**
- * The stacked band stands 8px lower than it did: the group bar is 30px tall where it was 18 (docs/plans/2026-12-13-group-bars-design.md), and the first post's
- * column is the taller by that much, less the 4px the second post's min-height already took (engine/ui/thread/thread.css), as the match measures it.
- */
-const BAND_BAR_GROWTH = 8;
-
 /** A part of the postbit measured from its author link, at the y the first run measured against the board's. */
 const part = (id: string, origin: string, role: string, name: string, y: number, more: Partial<Landmark> = {}): Landmark => ({ id, origin, role, name, box: 'position', type: false, buildShift: { y }, ...more });
 
@@ -59,7 +53,7 @@ const manifest: BoardManifest = {
     part('a2-rank', 'a2', 'text', 'Jobber', -163.1),
     part('a2-counts', 'a2', 'text', 'Posts: 31Joined Nov 2026', 75.9, { buildName: 'Joined Nov 2026' }),
     part('t5', 'a2', 'img', "Met the Boss's demand: 12 characters post in Tomato Talk", -140.6, { buildName: "Met the Boss's Demand" }),
-    { id: 'band-name', role: 'link', name: 'Pipewrench', nth: 1, buildNth: 1, box: 'position', buildSize: NAME_SIZE, buildShift: { x: -42, y: 231.8 + BAND_BAR_GROWTH } },
+    { id: 'band-name', role: 'link', name: 'Pipewrench', nth: 1, buildNth: 1, box: 'position', buildSize: NAME_SIZE, buildShift: { x: -42, y: 231.8 } },
     { id: 'band-belt', role: 'img', name: 'Holds the Hardcore Belt', buildName: 'The Hardcore Belt', nth: 0, buildNth: 1, box: 'position', type: false, buildShift: { x: -20.1, y: 237 } },
   ],
 };
