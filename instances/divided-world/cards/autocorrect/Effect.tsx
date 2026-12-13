@@ -342,9 +342,12 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   });
   const tailed = rolls.some((x) => x.tail);
   const tailCanvases = useRef<Partial<Record<'a' | 'b', HTMLCanvasElement | null>>>({});
+  /* Faces are piece-sized canvases: they are emptied when let go, not left for the collector, and a piece unmounted with a hand on lets them go too. */
+  const dropFaces = () => { if (faces.current) releaseFaces(faces.current); faces.current = null; };
+  useEffect(() => () => dropFaces(), []); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {
     const cv = foldCanvas.current;
-    if (!corner || !cv) { if (!tailed) faces.current = null; setFolded(false); return; }
+    if (!corner || !cv) { if (!tailed) dropFaces(); setFolded(false); return; }
     try {
       const dpr = Math.min(3, window.devicePixelRatio || 1);
       const spec = { w: box.w, h: box.h, seed, words, fontPx, pad, dpr, font: document.fonts?.check?.('1em "Gochi Hand"') ?? true };
@@ -370,7 +373,7 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
     : '';
   const painted = useRef('');
   useLayoutEffect(() => {
-    if (!tailed) { painted.current = ''; if (!corner) faces.current = null; return; }
+    if (!tailed) { painted.current = ''; if (!corner) dropFaces(); return; }
     const dpr = dprNow;
     const spec = { w: box.w, h: box.h, seed, words, fontPx, pad, dpr, font: fontNow };
     try {
@@ -391,7 +394,7 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
       for (const cv of Object.values(tailCanvases.current)) { try { cv?.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ } }
     }
     /* Nothing is in hand: the faces have done their work, and a later grab makes them again. */
-    if (!handOn && faces.current) { releaseFaces(faces.current); faces.current = null; }
+    if (!handOn) dropFaces();
     // The key says everything the paint reads; a render that leaves it alone paints nothing.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tailKey, handOn]);

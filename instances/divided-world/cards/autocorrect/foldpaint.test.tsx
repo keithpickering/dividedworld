@@ -167,7 +167,7 @@ const callsOf = (r: Rec, name: string) => r.calls.filter(([k]) => k === name).ma
 const setOf = (r: Rec, name: string) => r.sets.filter(([k]) => k === name).map(([, v]) => v);
 
 describe('paintTail: the roll\'s loose tail', () => {
-  const tailOf = (side: 'a' | 'b', at: number, rolled: number, cut: 0 | 1 | 2, stuck: number[][] = [[0, W, 0]]) => {
+  const tailOf = (side: 'a' | 'b', at: number, rolled: (t: number) => number, cut: 0 | 1 | 2, stuck: number[][] = [[0, W, 0]]) => {
     const end = foldEnd(side, at, side === 'a' ? cut * 3 : cut, W, H, SEED);
     const take = pickTake(end, H, Infinity);
     return { curl: curlAt(rolled(take), take), rolled: rolled(take), take, edges: side === 'a' ? cut * 3 : cut, stuck };

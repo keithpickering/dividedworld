@@ -19,7 +19,7 @@ import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
 import { piecesOf } from './tape.ts';
-import { paintTail } from './foldpaint.ts';
+import { paintFold, paintTail } from './foldpaint.ts';
 import { CURL, curlAt, foldEnd, KEEP, pickTake } from './fold.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect, LENS } from './Effect.tsx';
@@ -66,9 +66,10 @@ const pieceWork = vi.mocked(piecesOf);
 /* The fold's painters, run as they are and watched: what a tail is painted with is the fold's own curl. */
 vi.mock('./foldpaint.ts', async (original) => {
   const real = await original<typeof import('./foldpaint.ts')>();
-  return { ...real, paintTail: vi.fn(real.paintTail) };
+  return { ...real, paintTail: vi.fn(real.paintTail), paintFold: vi.fn(real.paintFold) };
 });
 const tails = vi.mocked(paintTail);
+const folds = vi.mocked(paintFold);
 
 const QUOTE_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const QUOTE = `[quote=${QUOTE_ID}]Mario in a quote[/quote]`;
@@ -219,8 +220,8 @@ beforeEach(() => {
       const mine: [number, number][] = [];
       drawn.by.set(this, mine);
       views.set(this, new Proxy(canvas, {
-        get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { mine.push([x, y]); return (t as never as Record<string, (...a: unknown[]) => unknown>)[k](x, y); } : (t as never)[k]),
-        set: (t, k, v) => { (t as never)[k] = v; return true; },
+        get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { mine.push([x, y]); return (Reflect.get(t, k) as (...a: unknown[]) => unknown).call(t, x, y); } : Reflect.get(t, k)),
+        set: (t, k, v) => Reflect.set(t, k, v),
       }));
     }
     return views.get(this);
@@ -2453,7 +2454,7 @@ describe('the roll\'s start: the tail and the roll that grows under it', () => {
     ['side b with a strip\'s own end', 'b', 0],
     ['side a with a tear root (cut 2)', 'a', 2],
     ['side b with a tear root (cut 2)', 'b', 2],
-  ] as const)('a roll on a short stretch hands over at full fold on %s', (_name, side, cut) => {
+  ] as const)('a roll on a short stretch hands over at full fold on %s', (_name, side: 'a' | 'b', cut: 0 | 2) => {
     const probeView = mount({ body: 'Mario' });
     const piece = pieces()[0]!;
     const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
@@ -2516,6 +2517,49 @@ describe('the roll\'s start: the tail and the roll that grows under it', () => {
     expect(live.every((n) => n > 0)).toBe(true);
     expect(tails.mock.calls.at(-1)![1]).not.toBe(faces);
     fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    m.unmount();
+    tails.mockImplementation(real.paintTail);
+  });
+
+  test('a pick that ends with no tail lets its faces go: their canvases are emptied, not left to the collector', async () => {
+    vi.useFakeTimers();
+    folds.mockClear();
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK / 4);
+    expect(folds.mock.calls.length).toBeGreaterThan(0);
+    const faces = folds.mock.calls.at(-1)![1];
+    expect(faces.top.width).toBeGreaterThan(0);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(PICK);
+    expect(document.querySelector('[data-kb-ac-roll]')).toBeNull();
+    expect(faces.top.width).toBe(0);
+    expect(faces.scratch.width).toBe(0);
+    m.unmount();
+  });
+
+  test('a waiting tail whose faces were let go is painted again, with live faces, when the box width changes', async () => {
+    vi.useFakeTimers();
+    const real = await vi.importActual<typeof import('./foldpaint.ts')>('./foldpaint.ts');
+    const live: number[] = [];
+    tails.mockImplementation((cv, faces, o) => { live.push(faces.top.width); return real.paintTail(cv, faces, o); });
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK + 200);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(100);
+    const before = tails.mock.calls.at(-1)![1];
+    expect(before.top.width).toBe(0);
+    tails.mockClear();
+    live.length = 0;
+    const was = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was === 2 ? 1 : 2 });
+    try { m.rerender(); await pass(100); } finally { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was }); }
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    expect(live.every((n) => n > 0)).toBe(true);
+    expect(tails.mock.calls.at(-1)![1]).not.toBe(before);
     m.unmount();
     tails.mockImplementation(real.paintTail);
   });
