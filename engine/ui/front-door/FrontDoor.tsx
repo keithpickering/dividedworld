@@ -96,7 +96,7 @@ interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined
 interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine }
 
 const noSpin = () => {};
-/** A visitor has no account to remember on, so the page is the memory: every cue can show on each visit, and a ✕ or a follow lasts the page (cards/cues.ts). */
+/** A visitor has no account to remember on, so the page is the memory: every cue can show on each visit, a ✕ or a follow lasts the page, and no lesson ends them (cards/cues.ts). */
 const PAGE_MEMORY: CueMemory = { kind: 'page' };
 const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 

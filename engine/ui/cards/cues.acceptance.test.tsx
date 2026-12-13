@@ -70,7 +70,8 @@ describe('due', () => {
     expect(store.due('autocorrect')).toBe(true);
   });
 
-  test('page memory counts only what was closed and followed through this store', () => {
+  /* Amendment 04: page memory has no lesson (the owner's call, 2026-12-13): the front door shows each card's cue until that card is closed or followed. */
+  test('page memory counts only what was closed and followed through this store, and has no lesson', () => {
     const { store } = setup(PAGE);
     expect(store.due('whoops')).toBe(true);
     store.close('whoops');
@@ -80,7 +81,8 @@ describe('due', () => {
     expect(store.due('autocorrect')).toBe(false);
     expect(store.due('adflock')).toBe(true);
     store.followed('adflock');
-    expect(store.due('graffiti')).toBe(false);
+    expect(store.due('adflock')).toBe(false);
+    expect(store.due('graffiti')).toBe(true);
   });
 
   test('hide does not change due', () => {
