@@ -317,41 +317,113 @@
 }
 
 /*
- * The group bar (GroupBar.tsx): the group's color is inline (a game piece, the same in every theme); the shape is the theme's, through the
- * --kb-group-bar-* tokens. The shares in the gradient are the ones group-bar-face.ts measures the lettering on (GroupBar.test.tsx holds them together).
+ * The group bar (GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md): a game piece drawn whole, 88 by 15 art pixels shown at two screen
+ * pixels each (176 by 30), so no theme restyles it. Only the group's color is the instance's, inline as --kb-group-color. The lettering is
+ * the bar's own pixel face (bar-face.otf, 16px so one art pixel is two screen pixels) in capitals, outlined in the halo.
+ * Layout, in screen pixels: a 2px edge, then 6px of padding, so the capitals' top four art pixels sit under the bar's top (8px) with 14px of
+ * capitals and 8px below. The face is one of three (data-kb-face): the hatch, the stripe, or the group's own picture.
  */
+@font-face {
+  font-family: "KayfaBB Bar";
+  src: url("./bar-face.otf") format("opentype");
+  font-display: block;
+}
+
 .kb-group-bar {
+  position: relative;
+  isolation: isolate;
   display: block;
   box-sizing: border-box;
-  width: var(--kb-group-bar-width);
+  width: 176px;
   max-width: 100%;
-  height: var(--kb-group-bar-height);
+  height: 30px;
   margin: 2px 0;
-  border: 1px solid var(--kb-group-bar-edge);
-  border-radius: var(--kb-group-bar-radius);
-  background: linear-gradient(
-    color-mix(in srgb, var(--kb-group-color) 90%, var(--kb-group-bar-gloss)),
-    var(--kb-group-color) 50%,
-    color-mix(in srgb, var(--kb-group-color) 80%, var(--kb-group-bar-halo)) 51%,
-    var(--kb-group-color)
-  );
-  font: var(--kb-group-bar-font);
-  letter-spacing: 0.08em;
+  padding: 6px 0 0;
+  border: 2px solid color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%);
+  background: var(--kb-group-color);
+  font: 16px/1 var(--kb-font-bar);
   text-transform: uppercase;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
   color: var(--kb-group-bar-ink);
-  /* A crisp 1px outline (the glyph's eight neighbors), so lettering reads on a color too light for white alone; group-bar-face.ts measures it. */
+  /* The outline: the glyph's eight neighbors at one art pixel (2px), hard-edged, in the halo. */
   text-shadow:
-    -1px -1px 0 var(--kb-group-bar-halo), 0 -1px 0 var(--kb-group-bar-halo), 1px -1px 0 var(--kb-group-bar-halo),
-    -1px 0 0 var(--kb-group-bar-halo), 1px 0 0 var(--kb-group-bar-halo),
-    -1px 1px 0 var(--kb-group-bar-halo), 0 1px 0 var(--kb-group-bar-halo), 1px 1px 0 var(--kb-group-bar-halo);
+    -2px -2px 0 var(--kb-group-bar-halo), 0 -2px 0 var(--kb-group-bar-halo), 2px -2px 0 var(--kb-group-bar-halo),
+    -2px 0 0 var(--kb-group-bar-halo), 2px 0 0 var(--kb-group-bar-halo),
+    -2px 2px 0 var(--kb-group-bar-halo), 0 2px 0 var(--kb-group-bar-halo), 2px 2px 0 var(--kb-group-bar-halo);
 }
 
-.kb-group-bar[data-kb-stripe] {
-  background: repeating-linear-gradient(135deg, var(--kb-group-color) 0 8px, color-mix(in srgb, var(--kb-group-color) 70%, var(--kb-group-bar-halo)) 8px 16px);
+/* A staff office's bar takes the instance's color inline where it names one, else this neutral gray. */
+.kb-group-bar[data-kb-office] {
+  --kb-group-color: var(--kb-office-bar-color);
+}
+
+/* The hatch and the stripe: the color, a one-art-pixel bevel inside the edge (the top and left lit, the bottom and right shaded; the right and bottom over the others as drawn), and a pattern under the words. */
+.kb-group-bar[data-kb-face="hatch"],
+.kb-group-bar[data-kb-face="stripe"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%), color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%)) right top / 2px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%), color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%)) left bottom / 100% 2px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%), color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%)) left top / 2px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%), color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%)) left top / 100% 2px no-repeat,
+    var(--kb-group-color);
+}
+
+/* The pattern sits inside the bevel (from the bar's third art pixel), under the lettering. Its tile is a mask of whole pixels, so none is blended. */
+.kb-group-bar[data-kb-face="hatch"]::before,
+.kb-group-bar[data-kb-face="stripe"]::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  mask-repeat: repeat;
+  mask-position: 0 0;
+}
+
+.kb-group-bar[data-kb-face="hatch"]::before {
+  background-color: color-mix(in srgb, var(--kb-group-color) 72%, var(--kb-group-bar-ink) 28%);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 3h1v1H0zM1 2h1v1H1zM2 1h1v1H2zM3 0h1v1H3z'/%3E%3C/svg%3E");
+  mask-size: 8px 8px;
+}
+
+.kb-group-bar[data-kb-face="stripe"]::before {
+  background-color: color-mix(in srgb, var(--kb-group-color) 55%, var(--kb-group-bar-halo) 45%);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h1v1H4zM5 0h1v1H5zM6 0h1v1H6zM7 0h1v1H7zM3 1h1v1H3zM4 1h1v1H4zM5 1h1v1H5zM6 1h1v1H6zM2 2h1v1H2zM3 2h1v1H3zM4 2h1v1H4zM5 2h1v1H5zM1 3h1v1H1zM2 3h1v1H2zM3 3h1v1H3zM4 3h1v1H4zM0 4h1v1H0zM1 4h1v1H1zM2 4h1v1H2zM3 4h1v1H3zM0 5h1v1H0zM1 5h1v1H1zM2 5h1v1H2zM7 5h1v1H7zM0 6h1v1H0zM1 6h1v1H1zM6 6h1v1H6zM7 6h1v1H7zM0 7h1v1H0zM5 7h1v1H5zM6 7h1v1H6zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  mask-size: 16px 16px;
+}
+
+/* The group's picture, 88 by 15 shown at 176 by 30 from the border box; the edge is drawn over its outer pixel; no hatch and no bevel. */
+.kb-group-bar[data-kb-face="art"] {
+  background: var(--kb-bar-art) 0 0 / 176px 30px no-repeat var(--kb-group-color);
+  background-origin: border-box;
+  image-rendering: pixelated;
+}
+
+.kb-group-bar[data-kb-face="art"]::before {
+  display: none;
+}
+
+/* More contrast and forced colors keep the lettering and the edge: the face's pattern may go, the words and the outline stay. */
+@media (prefers-contrast: more) {
+  .kb-group-bar {
+    border-color: var(--kb-group-bar-halo);
+  }
+}
+
+@media (forced-colors: active) {
+  .kb-group-bar,
+  .kb-group-bar[data-kb-face] {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+    text-shadow: none;
+  }
+
+  .kb-group-bar::before {
+    display: none;
+  }
 }
 
 /* The bar and the staff office's title side by side (Postbit.tsx): the title is the badge's. */

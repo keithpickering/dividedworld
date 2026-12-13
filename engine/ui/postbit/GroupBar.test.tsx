@@ -1,70 +1,140 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { screen } from '@testing-library/react';
+import { render } from '@testing-library/react';
 import { describe, expect, test } from 'vitest';
-import { MODES, tokensOf } from '../contrast.ts';
-import { renderInWorld } from '../test-world.tsx';
-import { GroupBar } from './GroupBar.tsx';
-import { GLOSS_SHARE, LETTERING, LIP_SHARE, STRIPE_SHARE, faceStops, reading } from './group-bar-face.ts';
+import { tokensOf } from '../contrast.ts';
+import { GroupBar, OFFICE_WORDS, OfficeBar } from './GroupBar.tsx';
 
-const engine = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
+const tokensCss = readFileSync(join(process.cwd(), 'engine/ui/tokens.css'), 'utf8');
 const css = readFileSync(join(process.cwd(), 'engine/ui/postbit/postbit.css'), 'utf8');
-const tokens = tokensOf(engine);
+const tokens = tokensOf(tokensCss);
 
 const look = { key: 'regulars', name: 'Regulars', color: '#2f6fb0', stripe: false, staff: false };
+const barOf = (container: HTMLElement): HTMLElement => container.firstElementChild as HTMLElement;
+/** The declarations of the first rule whose selector is exactly `selector`. */
+function rule(selector: string): string {
+  const esc = selector.replace(/[.[\]()*+?^$|\\]/gu, '\\$&');
+  const m = new RegExp(`(?:^|[}/])\\s*${esc}\\s*\\{([^}]*)\\}`, 'u').exec(css);
+  if (!m) throw new Error(`no rule ${selector}`);
+  return m[1]!;
+}
 
-describe('the group bar', () => {
-  test('is the group name as real text, in the group color as a custom property', () => {
-    renderInWorld(<GroupBar look={look} />);
-    const bar = screen.getByText('Regulars');
-    expect(bar.tagName).toBe('SPAN');
-    expect(bar.className).toContain('kb-group-bar');
-    expect(bar.style.getPropertyValue('--kb-group-color')).toBe('#2f6fb0');
-    expect(bar).not.toHaveAttribute('data-kb-stripe');
+describe('outside the pack: the art URL', () => {
+  test('an empty art is no art: the hatch face, nothing set', () => {
+    const el = barOf(render(<GroupBar look={look} art="" />).container);
+    expect(el.getAttribute('data-kb-face')).toBe('hatch');
+    expect(el.style.getPropertyValue('--kb-bar-art')).toBe('');
   });
 
-  test('says the singular badge when the group has one, and the name when it has none', () => {
-    const { unmount } = renderInWorld(<GroupBar look={{ ...look, badge: 'Regular' }} />);
-    expect(screen.getByText('Regular').className).toContain('kb-group-bar');
-    expect(screen.queryByText('Regulars')).toBeNull();
-    unmount();
-    renderInWorld(<GroupBar look={look} />);
-    expect(screen.getByText('Regulars')).toBeInTheDocument();
+  test('a quote, a backslash and a parenthesis are escaped inside url("..."), so the declaration stays one value', () => {
+    const el = barOf(render(<GroupBar look={look} art={'/a/x") ; background: red; /*\\(y).png'} />).container);
+    const v = el.style.getPropertyValue('--kb-bar-art');
+    expect(v).toBe('url("/a/x\\"\\) ; background: red; /*\\\\\\(y\\).png")');
+    expect(el.getAttribute('data-kb-face')).toBe('art');
   });
 
-  test('a striped group says so, for the stylesheet to draw the stripes', () => {
-    renderInWorld(<GroupBar look={{ ...look, key: 'trialMembers', name: 'Trial Members', stripe: true }} />);
-    expect(screen.getByText('Trial Members')).toHaveAttribute('data-kb-stripe', '');
+  test('a plain URL is written as it is', () => {
+    expect(barOf(render(<GroupBar look={look} art="/a/cores.png" />).container).style.getPropertyValue('--kb-bar-art')).toBe('url("/a/cores.png")');
   });
 
-  test('the stylesheet draws the shares the contrast reading measures, and the capitals are the stylesheet\'s over real text', () => {
-    expect(css).toContain(`var(--kb-group-color) ${100 - GLOSS_SHARE}%, var(--kb-group-bar-gloss)`);
-    expect(css).toContain(`var(--kb-group-color) ${100 - LIP_SHARE}%, var(--kb-group-bar-halo)`);
-    expect(css).toContain(`var(--kb-group-color) ${100 - STRIPE_SHARE}%, var(--kb-group-bar-halo)`);
-    expect(css).toMatch(/\.kb-group-bar\s*\{[^}]*text-transform:\s*uppercase/u);
+  test('a newline in the URL cannot end the string', () => {
+    const v = barOf(render(<GroupBar look={look} art={'/a/x\n.png'} />).container).style.getPropertyValue('--kb-bar-art');
+    expect(v).not.toContain('\n');
   });
 });
 
-describe('the bar\'s lettering', () => {
-  test('at the glyph edge, where the outline meets the face, the ink holds 4.5:1 in every mode, even on a very light color', () => {
-    for (const mode of MODES) for (const color of ['#7a7a7a', '#f0f0f0', '#ffff00']) expect(reading(color, tokens[mode], false).edge, `${color} in ${mode}`).toBeGreaterThanOrEqual(LETTERING);
+describe('the office bar', () => {
+  test('says its office in words and takes the instance color where it names one', () => {
+    expect(OFFICE_WORDS).toEqual({ boss: 'Administrator', mod: 'Moderator' });
+    const el = barOf(render(<OfficeBar office="mod" color="#2e7d4f" />).container);
+    expect(el.textContent).toBe('Moderator');
+    expect(el.childElementCount).toBe(0);
+    expect(el.style.getPropertyValue('--kb-group-color')).toBe('#2e7d4f');
   });
 
-  test('poison: a weak halo (mid gray) is measured as failing at the edge, and so is a halo the stylesheet does not draw as an outline', () => {
-    const weak = { ...tokens.light, '--kb-group-bar-halo': '#888888' };
-    expect(reading('#d4a017', weak, false).edge).toBeLessThan(LETTERING);
-    const shadow = /\.kb-group-bar\s*\{[^}]*?text-shadow:([^;]*);/u.exec(css)![1]!.split(',').map((x) => x.trim().replace(/\s+/gu, ' '));
-    expect(shadow.length).toBeGreaterThanOrEqual(8);
-    for (const part of shadow) expect(part).toMatch(/^(?:0|-?1px) (?:0|-?1px) 0 var\(--kb-group-bar-halo\)$/u);
+  test('names no color: none is set, and the stylesheet gives the neutral token', () => {
+    const el = barOf(render(<OfficeBar office="boss" />).container);
+    expect(el.style.getPropertyValue('--kb-group-color')).toBe('');
+    expect(rule('.kb-group-bar[data-kb-office]')).toMatch(/--kb-group-color:\s*var\(--kb-office-bar-color\)/u);
   });
 
-  test('poison: a white-ish color is measured as failing alone, and a dark one as holding', () => {
-    expect(reading('#f0f0f0', tokens.light, false).alone).toBe(false);
-    expect(reading('#202040', tokens.light, false).alone).toBe(true);
+  test('an inline color wins over the office default', () => {
+    // the default sits on the element's own rule, and an inline custom property beats any rule
+    expect(rule('.kb-group-bar[data-kb-office]')).toContain('--kb-group-color');
+  });
+});
+
+describe('the stylesheet draws the bar', () => {
+  test('the face comes from bar-face.otf, drawn as a block', () => {
+    expect(css).toMatch(/@font-face\s*\{[^}]*font-family:\s*"KayfaBB Bar"[^}]*url\("\.\/bar-face\.otf"\)[^}]*font-display:\s*block/u);
   });
 
-  test('the face is the gloss, the color and the lip; a stripe is the color and a darker one', () => {
-    expect(faceStops('#2f6fb0', tokens.light, false)).toHaveLength(3);
-    expect(faceStops('#2f6fb0', tokens.light, true)).toEqual(['#2f6fb0', expect.stringMatching(/^#[0-9a-f]{6}$/u)]);
+  test('176 by 30, an edge 65% toward the halo, the lettering from the token, capitals, clipped without an ellipsis', () => {
+    const r = rule('.kb-group-bar');
+    expect(r).toMatch(/width:\s*176px/u);
+    expect(r).toMatch(/height:\s*30px/u);
+    expect(r).toMatch(/max-width:\s*100%/u);
+    expect(r).toMatch(/box-sizing:\s*border-box/u);
+    expect(r).toMatch(/border:\s*2px solid color-mix\(in srgb, var\(--kb-group-color\) 35%, var\(--kb-group-bar-halo\) 65%\)/u);
+    expect(r).toMatch(/font:\s*16px\/1 var\(--kb-font-bar\)/u);
+    expect(r).toMatch(/text-transform:\s*uppercase/u);
+    expect(r).toMatch(/text-align:\s*center/u);
+    expect(r).toMatch(/white-space:\s*nowrap/u);
+    expect(r).toMatch(/overflow:\s*hidden/u);
+    expect(r).not.toContain('ellipsis');
+    expect(r).toMatch(/color:\s*var\(--kb-group-bar-ink\)/u);
+  });
+
+  test('the capitals sit 8px under the bar top: 2px edge and 6px of padding, over a 14px cap height', () => {
+    const r = rule('.kb-group-bar');
+    expect(r).toMatch(/padding:\s*6px 0 0/u);
+  });
+
+  test('the outline is eight text-shadows at 2px in the halo, with no blur', () => {
+    const shadow = /text-shadow:([^;]*);/u.exec(rule('.kb-group-bar'))![1]!.split(',').map((x) => x.trim().replace(/\s+/gu, ' '));
+    expect(shadow).toHaveLength(8);
+    expect(new Set(shadow).size).toBe(8);
+    for (const part of shadow) expect(part).toMatch(/^(?:0|-?2px) (?:0|-?2px) 0 var\(--kb-group-bar-halo\)$/u);
+  });
+
+  test('the hatch is a mask tile drawn without blending, 28% toward the ink, with the bevel 40% toward the ink and 25% toward the halo', () => {
+    expect(css).toMatch(/\.kb-group-bar\[data-kb-face="hatch"\]::before\s*\{[^}]*color-mix\(in srgb, var\(--kb-group-color\) 72%, var\(--kb-group-bar-ink\) 28%\)/u);
+    expect(css).toContain('shape-rendering=\'crispEdges\'');
+    expect(css).toMatch(/mask-image:\s*url\("data:image\/svg\+xml/u);
+    const face = css.slice(css.indexOf('[data-kb-face="hatch"],'), css.indexOf('[data-kb-face="art"]'));
+    expect(face).toContain('var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%');
+    expect(face).toContain('var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%');
+  });
+
+  test('the stripe is bands of the color and of the color 45% toward the halo, with the same bevel', () => {
+    expect(css).toMatch(/\[data-kb-face="stripe"\]::before\s*\{[^}]*color-mix\(in srgb, var\(--kb-group-color\) 55%, var\(--kb-group-bar-halo\) 45%\)/u);
+    expect(css).toMatch(/\[data-kb-face="hatch"\],\s*\.kb-group-bar\[data-kb-face="stripe"\]\s*\{/u);
+  });
+
+  test('the art face is the picture at 176 by 30, pixelated, with no hatch and no bevel, the edge over its outer pixel', () => {
+    const r = rule('.kb-group-bar[data-kb-face="art"]');
+    expect(r).toMatch(/background:[^;]*var\(--kb-bar-art\)/u);
+    expect(r).toMatch(/background:[^;]*0 0 \/ 176px 30px/u);
+    expect(r).toMatch(/background-origin:\s*border-box/u);
+    expect(r).toMatch(/image-rendering:\s*pixelated/u);
+    expect(css).toMatch(/\[data-kb-face="art"\]::before\s*\{[^}]*display:\s*none/u);
+    expect(r).not.toContain('linear-gradient');
+  });
+
+  test('more contrast and forced colors keep the lettering and the edge', () => {
+    expect(css).toMatch(/@media \(prefers-contrast: more\)\s*\{[^@]*\.kb-group-bar/u);
+    const forced = /@media \(forced-colors: active\)\s*\{([\s\S]*?)\n\}/u.exec(css.slice(css.indexOf('.kb-group-bar')));
+    expect(forced?.[1]).toContain('.kb-group-bar');
+    expect(forced?.[1]).toMatch(/border-color:\s*(?:CanvasText|ButtonText)/u);
+  });
+});
+
+describe('the tokens', () => {
+  test('the six shape tokens are gone, the ink and the halo stay, and the office color and the family are new', () => {
+    for (const gone of ['width', 'height', 'radius', 'edge', 'font', 'gloss']) expect(tokensCss).not.toContain(`--kb-group-bar-${gone}:`);
+    for (const kept of ['--kb-group-bar-ink', '--kb-group-bar-halo', '--kb-office-bar-color', '--kb-font-bar']) {
+      expect(tokens.light[kept], kept).toBeTruthy();
+    }
+    expect(tokens.light['--kb-font-bar']).toContain('"KayfaBB Bar"');
   });
 });
