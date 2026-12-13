@@ -1213,18 +1213,20 @@ test("26. Tune It Out: the set fills the box's row, border to border, and nothin
   }
   /* The set needs room for the plate and the grille under it: the row is at least 19rem, and the plate and the grille (pictures of a fixed size) stand wholly inside the panel, on the desktop page and at 360px wide, where the panel is the strip under the screen and holds the plate alone. */
   expect(a.bottom - a.top, 'the row is at least 19rem tall while the set is up').toBeGreaterThanOrEqual(19 * 16 - 1);
-  const insidePanel = async (where: string) => {
+  const insidePanel = async (where: string, parts: number) => {
     const p = await borderBox(rowEl(page).locator('.dw-tune-panel'));
-    for (const part of await rowEl(page).locator('.dw-tune-plate, .dw-tune-grille').all()) {
-      if (!(await part.isVisible())) continue;
+    const shown = [];
+    for (const part of await rowEl(page).locator('.dw-tune-plate, .dw-tune-grille').all()) if (await part.isVisible()) shown.push(part);
+    expect(shown, `${where}: the plate${parts > 1 ? ' and the grille are' : ' is'} drawn`).toHaveLength(parts);
+    for (const part of shown) {
       const r = await borderBox(part);
       expect(r.left >= p.left - 1 && r.top >= p.top - 1 && r.right <= p.right + 1 && r.bottom <= p.bottom + 1, `${where}: the ${await part.getAttribute('class')} stands inside the panel`).toBe(true);
     }
   };
-  await insidePanel('desktop');
+  await insidePanel('desktop', 2);
   await page.setViewportSize({ width: 360, height: 800 });
   await expect.poll(async () => (await borderBox(rowEl(page).locator('.dw-tune-panel'))).bottom - (await borderBox(rowEl(page).locator('.dw-tune-panel'))).top, { message: 'the panel lies under the screen at 360px' }).toBeLessThan(120);
-  await insidePanel('360px');
+  await insidePanel('360px', 1);
 });
 
 /**

@@ -186,7 +186,7 @@
   margin-left: calc(var(--dw-v-width) / -2);
   box-sizing: border-box;
   border: 0 solid transparent;
-  border-image: url(art/grille.webp) 78 0 30 0 fill / 26px 0 10px 0 / 0 stretch round;
+  border-image: url(art/grille.webp) 78 3 30 3 fill / 26px 1px 10px 1px / 0 stretch round; /* the side cuts are not 0: they give the rows their scale (CSS Backgrounds 3) */
   pointer-events: none;
 }
 

@@ -107,6 +107,8 @@ test('the guard is red on a missing picture, a stylesheet naming one that is not
   assert.ok(wrongPx.length >= PICTURES.length - 1 && wrongPx.every((l) => / px (wide|tall), not /u.test(l)), wrongPx.join('\n'));
   const moving = artFaults('', good, { ...folder, info: (n) => ({ ...info(n), animated: n === 'knob.webp' }) });
   assert.deepEqual(moving, ['knob.webp: is animated; art is one still image']);
-  const fat = artFaults('', good, { ...folder, size: () => BUDGET });
-  assert.ok(fat.some((l) => l.includes(`over the ${BUDGET} budget`)), fat.join('\n'));
+  const share = (extra: number) => (n: string) => (n === 'knob.webp' ? BUDGET - (PICTURES.length - 1) + extra : 1);
+  assert.deepEqual(artFaults('', good, { ...folder, size: share(0) }), [], 'a folder of exactly the budget is within it');
+  const fat = artFaults('', good, { ...folder, size: share(1) });
+  assert.deepEqual(fat, [`the pictures total ${BUDGET + 1} bytes, over the ${BUDGET} budget`]);
 });

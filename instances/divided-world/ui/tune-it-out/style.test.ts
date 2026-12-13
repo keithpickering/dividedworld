@@ -83,7 +83,8 @@ test('the stylesheet names every picture in the art folder, and cuts the grille 
   const named = new Set([...css.matchAll(/art\/([\w.-]+\.webp)/gu)].map((m) => m[1]));
   for (const file of fs.readdirSync(artDir).filter((f) => f.endsWith('.webp'))) assert.ok(named.has(file), `${file} is named`);
   const { px, grille, bezel } = manifest;
-  assert.match(declared('.dw-tune-grille'), new RegExp(`art/grille\\.webp\\) ${grille.cap * px} 0 ${grille.foot * px} 0 fill / ${grille.cap}px 0 ${grille.foot}px 0`, 'u'));
+  /* The rows between the cap and the foot are scaled down the post by the factor the left and right cuts give (CSS Backgrounds 3, border-image), so those cuts are a picture's pixel and a CSS pixel's worth, never 0: a 0 there leaves the rows unscaled, three times too big. */
+  assert.match(declared('.dw-tune-grille'), new RegExp(`art/grille\\.webp\\) ${grille.cap * px} ${px} ${grille.foot * px} ${px} fill / ${grille.cap}px 1px ${grille.foot}px 1px`, 'u'));
   assert.match(declared('.dw-tune-bezel'), new RegExp(`art/bezel\\.webp\\) ${(bezel.border + bezel.radius) * px} / ${bezel.border + bezel.radius}px`, 'u'));
 });
 
