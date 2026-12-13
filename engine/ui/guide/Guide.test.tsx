@@ -240,6 +240,10 @@ describe('the numbers', () => {
     page(md);
     expect(sectionOf('Aura')).toHaveTextContent('Up to three characters, a wallet of 6.00 orbs, a Turn every 30 days.');
   });
+  test('a {{Setting:path}} opening a sentence is spelled out with a capital, whatever its size', () => {
+    page('## Aura\n\n{{Setting:charactersPerPlayer}} characters.', { settings: { charactersPerPlayer: 12 } });
+    expect(sectionOf('Aura')).toHaveTextContent('Twelve characters.');
+  });
   test('change on the page when the settings change', () => {
     page(md, { settings: { charactersPerPlayer: 12, walletCap: 850, turnCooldown: { unit: 'day', count: 7 } } });
     expect(sectionOf('Aura')).toHaveTextContent('Up to 12 characters, a wallet of 8.50 orbs, a Turn every seven days.');

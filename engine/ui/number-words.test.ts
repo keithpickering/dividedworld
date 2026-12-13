@@ -16,6 +16,12 @@ describe('numberWords', () => {
     assert.equal(numberWords(1_000_001), 'one million one');
     assert.equal(numberWords(999_999_999), 'nine hundred ninety-nine million nine hundred ninety-nine thousand nine hundred ninety-nine');
   });
+  test('has a word for every number under twenty and every ten up to ninety', () => {
+    const under20 = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+    under20.forEach((word, n) => assert.equal(numberWords(n), word));
+    const tens = ['twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+    tens.forEach((word, i) => assert.equal(numberWords((i + 2) * 10), word));
+  });
   test('says a negative number with "minus"', () => {
     assert.equal(numberWords(-3), 'minus three');
   });

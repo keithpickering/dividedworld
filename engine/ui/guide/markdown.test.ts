@@ -165,6 +165,14 @@ describe('markers and comments', () => {
       { t: 'ul', items: [[{ t: 'setting', path: 'turnCooldown' }]] },
     ]);
   });
+  test('a {{setting:path}} in lower case is said back as written', () => {
+    const tree = parse('Up to {{setting:charactersPerPlayer}}.');
+    assert.equal(inlineText((tree[0] as Extract<Block, { t: 'p' }>).children), 'Up to {{setting:charactersPerPlayer}}.');
+  });
+  test('a {{setting:}} whose path is no name, and a bare }} after words, are text', () => {
+    assert.deepEqual(parse('{{setting:two words}}'), [{ t: 'p', children: [text('{{setting:two words}}')] }]);
+    assert.deepEqual(parse('0123456789walletCap}}'), [{ t: 'p', children: [text('0123456789walletCap}}')] }]);
+  });
   test('a {{Setting:path}} with a capital opens a sentence, and is said back as written', () => {
     const tree = parse('{{Setting:charactersPerPlayer}} alts.');
     assert.deepEqual(tree, [{ t: 'p', children: [{ t: 'setting', path: 'charactersPerPlayer', opens: true }, text(' alts.')] }]);
@@ -278,6 +286,9 @@ describe('settingText', () => {
     assert.equal(settingText('crowdPayMost', settings, true), 'Ten');
     assert.equal(settingText('turnCooldown', settings, true), 'Thirty days');
     assert.equal(settingText('settlementLength', settings, true), 'One day');
+  });
+  test('a span setting that holds no span is nothing', () => {
+    assert.equal(settingText('editGrace', { ...settings, editGrace: 5 } as unknown as ScreenSettings), undefined);
   });
   test('Aura and a map\'s number stay in digits even when they open a sentence', () => {
     assert.equal(settingText('walletCap', settings, true), '6.00');
