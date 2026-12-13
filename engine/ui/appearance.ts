@@ -16,6 +16,8 @@
  * from 150 up useBoard folds the glass to the Phone board's one column). Given the instance's glass,
  * high contrast also puts its `high` key on the root, and anything else its standard key.
  *
+ * The theme's group-bar style is marked the same way, `data-kb-bars` (flat or pixel; the gel bar is no mark), for the bar's stylesheet.
+ *
  * Brighter effects is not a glass preference but the board's: `data-kb-effects` (bright) tells the
  * shine (engine/ui/shine/band.ts) to leave the readable band, so a card's effects use their full
  * colors (docs/plans/2026-11-08-brighter-effects-design.md).
@@ -55,7 +57,8 @@ export interface AppearancePreference {
 }
 
 export interface Appearance {
-  readonly bars?: BarStyle;
+  /** The group bars' style, the theme's: gel when it names none. */
+  readonly bars: BarStyle;
   /** The theme shown: its key, its stylesheet, and the art it tiles across the banner, if any. */
   readonly key: string;
   readonly href: string;
@@ -79,7 +82,7 @@ export function resolveAppearance(pref: AppearancePreference, themes: readonly T
   const chosen = themes.find((t) => t.key === pref.theme && pref.theme !== 'default') ?? house;
   /* A theme with one mode fixes it; otherwise the player's own mode, which stays stored for a theme that holds both. */
   const own = pref.mode === 'light' || pref.mode === 'dark' ? pref.mode : null;
-  return { bars: undefined as unknown as BarStyle, key: chosen.key, href: chosen.href, banner: chosen.banner ?? null, mode: chosen.modes === 'both' ? own : chosen.modes, motion, feel };
+  return { bars: chosen.bars === 'flat' || chosen.bars === 'pixel' ? chosen.bars : 'gel', key: chosen.key, href: chosen.href, banner: chosen.banner ?? null, mode: chosen.modes === 'both' ? own : chosen.modes, motion, feel };
 }
 
 /*
@@ -145,6 +148,8 @@ export function applyAppearance(
   const root = doc.documentElement;
   /* Which theme is on, for what reads it from the root (the footer's credit for its art, useThemeKey). */
   root.setAttribute('data-kb-theme', a.key);
+  /* The group bars' style, only when it is not the gel bar, which is no mark. */
+  mark(root, 'data-kb-bars', a.bars === 'gel' ? null : a.bars);
   applyBannerArt(root, a.banner);
   if (a.mode) root.setAttribute('data-kb-mode', a.mode);
   else root.removeAttribute('data-kb-mode');

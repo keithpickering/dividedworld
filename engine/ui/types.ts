@@ -21,14 +21,18 @@ import type { TipKey } from './tips/keys.ts';
  * A theme: a stylesheet that sets the `--kb-` tokens of engine/ui/tokens.css. `modes` says
  * which it holds: both (it follows the device, or the player's light or dark), or one only.
  */
-/** A group bar's style: the gel bar, the flat bar or the pixel bar. */
+/** A group bar's style (docs/plans/2026-12-13-bar-styles-design.md): the gel bar, the flat bar or the pixel bar. */
 export type BarStyle = 'gel' | 'flat' | 'pixel';
 export interface ThemeOption {
-  readonly bars?: BarStyle;
   readonly key: string;
   readonly name: string;
   readonly href: string;
   readonly modes: 'both' | 'light' | 'dark';
+  /**
+   * The style of the group bars while this theme is on: `flat` is the flat bar, `pixel` the pixel bar, and `gel` the gel bar. None is
+   * the gel bar, so a theme with no `bars` (or one holding anything else, as an instance's content is data) shows the gel bar.
+   */
+  readonly bars?: BarStyle;
   /**
    * The tokens the picker's miniature draws, per mode, read from the theme's own file at build time (the instance imports it as
    * `theme.css?preview`, tools/theme-preview.mjs), so a preview never drifts from its theme. A theme that holds one mode only fills
