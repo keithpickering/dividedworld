@@ -11,9 +11,9 @@ import { describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { Routes, type Route } from '../routes.tsx';
-import { luminance } from '../../../tools/check-glass-contrast.mjs';
+import { contrastRatio, luminance } from '../../../tools/check-glass-contrast.mjs';
 import { renderInWorld } from '../test-world.tsx';
-import { BORDER_RULES, borderContrast, tokenDefaults } from './border-contrast.ts';
+import { BORDER_RULES, borderContrast, resolveColor, tokenDefaults } from './border-contrast.ts';
 import { ButtonRow, GlassButton } from './Button.tsx';
 import { PageHead } from './PageHead.tsx';
 import { light } from './light.ts';
@@ -739,6 +739,41 @@ describe('a control at rest and lit', () => {
     expect(declsOf(sheet('base.css'), `${CHOICE}::after`)['filter']).toBeUndefined();
   });
 
+  /* The plain defaults give a lit primary a step of its own (#1655, the owner's answer of 2026-12-13): lit-high is not the rest fill, and every ink reads on both. */
+  describe('a lit primary in the tokens\' plain defaults', () => {
+    const tokens = tokenDefaults(sheet('tokens.css'));
+    const color = (name: string) => resolveColor(tokens[name]!, tokens);
+    const ratio = (a: string, b: string) => {
+      const [x, y] = [color(a), color(b)];
+      return contrastRatio([x.r, x.g, x.b] as never, [y.r, y.g, y.b] as never);
+    };
+    const FACES = [
+      ['the neon', '--kb-glass-neon', '--kb-glass-lit-hi', '--kb-glass-ink-neon'],
+      ['gold', '--kb-glass-ready', '--kb-glass-lit-ready-hi', '--kb-glass-ink-ready'],
+      ['Salty', '--kb-glass-salty', '--kb-glass-lit-salty-hi', '--kb-glass-ink-salty'],
+    ] as const;
+    for (const [name, rest, hi, ink] of FACES) {
+      test(`${name}: the lit-high color is a visible step (1.3:1 or more) from the rest fill`, () => {
+        expect(tokens[hi], hi).not.toBe(tokens[rest]);
+        expect(ratio(hi, rest), `${hi} against ${rest}`).toBeGreaterThanOrEqual(1.3);
+      });
+      test(`${name}: the primary's ink reads at 4.5:1 on its rest fill and on its lit-high color`, () => {
+        expect(ratio(ink, rest), `${ink} on ${rest}`).toBeGreaterThanOrEqual(4.5);
+        expect(ratio(ink, hi), `${ink} on ${hi}`).toBeGreaterThanOrEqual(4.5);
+      });
+      test(`${name}: the step check fails when lit-high is the rest fill (the poison)`, () => {
+        expect(ratio(rest, rest)).toBeLessThan(1.3);
+      });
+    }
+  });
+
+  test('parts.css has no doubled blank line and no rule closed deeper than it opens', () => {
+    const raw = fs.readFileSync(path.join(here, 'parts.css'), 'utf8');
+    expect(raw).not.toMatch(/\n\n\n/u);
+    /* A rule at the top of a media block closes at two spaces; four is for a rule inside two blocks. */
+    expect(raw).not.toMatch(/\n    \}\n\}/u);
+  });
+
   describe('the ink', () => {
     test('every read of the ink radius has a fallback, so a value missing outside the animation draws no ink and never makes the background invalid', () => {
       const sheets = [css, fs.readFileSync(path.join(here, '..', 'rankings', 'rankings.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '')].join('\n');
@@ -750,7 +785,8 @@ describe('a control at rest and lit', () => {
     test('is one disc over the control\'s border box, drawn as a hard-edged gradient at the press, in the mark\'s own rule, and the control is not clipped', () => {
       expect(ink['content']).toBe("''");
       expect(ink['position']).toBe('absolute');
-      expect(ink['inset']).toBe('calc(var(--kb-control-border, 1px) * -1)');
+      /* The border's width where the element says it draws one; a borderless tile (a `.kb-glass-lit` with no `--kb-control-border`) has none, so its disc stops at its own box. */
+      expect(ink['inset']).toBe('calc(var(--kb-control-border, 0px) * -1)');
       expect(ink['z-index']).toBe('-1');
       expect(ink['pointer-events']).toBe('none');
       expect(ink['animation']).toBe('kb-ink-a var(--kb-motion-enter, 380ms) var(--kb-motion-ease, ease-out) both');
@@ -781,11 +817,12 @@ describe('a control at rest and lit', () => {
       expect(names.length).toBeGreaterThanOrEqual(2);
       for (const sel of names) expect(sel, sel).toMatch(/^\[data-kb-ink(?:='b')?\]::after$/u);
     });
-    test('its color: the high text color at the dense strength on a primary, the tone\'s (the neon\'s where it has none) at the strong strength elsewhere', () => {
+    test('its color: the primary\'s own ink (the tone\'s on a toned primary) at the strong strength on a primary, the tone\'s (the neon\'s where it has none) at the strong strength elsewhere', () => {
       const disc = (c: string, step: string) => `radial-gradient(circle at var(--kb-ink-x, 50%) var(--kb-ink-y, 50%), color-mix(in srgb, var(${c}) var(--kb-glass-strength-${step}), transparent) var(--kb-ink-r, 0px), transparent var(--kb-ink-r, 0px))`;
       expect(ink['background']).toBe(disc('--kb-glass-neon', 'strong'));
       expect(declsOf(css, "[data-kb-ink]:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after")['background']).toBe(disc('--kb-tone-fill', 'strong'));
-      expect(declsOf(css, "[data-kb-ink][data-kb-kind='primary']::after")['background']).toBe(disc('--kb-glass-text-hi', 'dense'));
+      expect(declsOf(css, "[data-kb-ink][data-kb-kind='primary']::after")['background']).toBe(disc('--kb-glass-ink-neon', 'strong'));
+      expect(declsOf(css, "[data-kb-ink][data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after")['background']).toBe(disc('--kb-tone-ink', 'strong'));
     });
     test('both keyframes are written in base.css, the same pulse from nothing to the widest button, and the duration is the feel\'s enter', () => {
       const base = sheet('base.css');

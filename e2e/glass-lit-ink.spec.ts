@@ -22,7 +22,16 @@ const ratio = (a: readonly number[], b: readonly number[]) => {
   return (hi! + 0.05) / (lo! + 0.05);
 };
 
-interface Word { readonly text: string; readonly color: string; readonly ground: string | null; readonly where: string }
+interface Word {
+  readonly text: string;
+  readonly color: string;
+  readonly ground: string | null;
+  readonly where: string;
+  /** The word's color is the same all the way up to the lit element: it is shown to inherit the card's. */
+  readonly inherits: boolean;
+  /** The word is drawn in a color the contrast guard exempts from the pressed tint (web/src/contrast.test.ts, MID_EXEMPT): the hurt, the ban and a class's large ink. */
+  readonly exempt: boolean;
+}
 interface Lit { readonly label: string; readonly fill: string; readonly words: Word[] }
 
 const readLit = (page: Page, which: string = LIT, mode: 'hover' | 'any' = 'hover') => page.evaluate(([sel, how]) => [...document.querySelectorAll<HTMLElement>(sel!)].filter((el) => how === 'any' || el.matches(':hover')).map((el): Lit => {
@@ -40,7 +49,16 @@ const readLit = (page: Page, which: string = LIT, mode: 'hover' | 'any' = 'hover
       const bg = getComputedStyle(a).backgroundColor;
       if (/^rgb\(/u.test(bg) || /,\s*1\)$/u.test(bg)) { ground = bg; break; }
     }
-    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
+    const color = getComputedStyle(p).color;
+    let inherits = true;
+    for (let a: Element | null = p; a && a !== el; a = a.parentElement) if (getComputedStyle(a).color !== getComputedStyle(a.parentElement!).color) inherits = false;
+    /* The exempt colors, as the page draws them: each token written on a probe in the word's own place, so a class's large ink is the one the word's card or chip sets. */
+    const probe = document.createElement('i');
+    p.appendChild(probe);
+    const drawn = (token: string) => { probe.style.color = `var(${token}, transparent)`; return getComputedStyle(probe).color; };
+    const exempt = ['--kb-glass-hurt', '--kb-glass-ban-text', '--kb-class-large'].some((t) => drawn(t) === color);
+    probe.remove();
+    words.push({ text: text.slice(0, 30), color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}`, inherits, exempt });
   }
   return { label: `${el.className}`, fill: getComputedStyle(el).backgroundColor, words };
 }), [which, mode] as const);
@@ -68,8 +86,8 @@ for (const s of SCREENS) {
       /* Each word's color at rest, before the pointer lights the card: the lit state hands down no ink, so lit it must be the same. */
       const cardColor = () => card.evaluate((el) => getComputedStyle(el).color);
       const restCard = await cardColor();
-      const resting = new Map<string, string>();
-      for (const r of (await readLit(page, LIT, 'any'))[i]?.words ?? []) resting.set(`${r.where}|${r.text}`, r.color);
+      const resting = new Map<string, { color: string; inherits: boolean }>();
+      for (const r of (await readLit(page, LIT, 'any'))[i]?.words ?? []) resting.set(`${r.where}|${r.text}`, { color: r.color, inherits: r.inherits });
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
       const litCard = await cardColor();
@@ -78,8 +96,8 @@ for (const s of SCREENS) {
         expect(fills.length, `${lit.label} is lit with an opaque fill`).toBeGreaterThan(0);
         for (const w of lit.words) {
           const was = resting.get(`${w.where}|${w.text}`);
-          /* A word with a color of its own keeps it; a word that takes the card's color takes the lit card's neon words with it (one whose own color equals the card's at rest may do either). */
-          if (was !== undefined) expect(was === restCard ? [was, litCard] : [was], `${w.where} "${w.text}" keeps its resting color when lit, or takes the card's`).toContain(w.color);
+          /* A word with a color of its own keeps it; a word that takes the card's color takes the lit card's neon words with it (only a word shown to inherit the card's color at rest, all the way up to the card, may do either). */
+          if (was !== undefined) expect(was.inherits && was.color === restCard ? [was.color, litCard] : [was.color], `${w.where} "${w.text}" keeps its resting color when lit, or takes the card's`).toContain(w.color);
           const ink = parseColor(w.color);
           if (!ink) continue;
           judged++;
@@ -93,6 +111,52 @@ for (const s of SCREENS) {
     expect([...new Set(low)]).toEqual([]);
   });
 }
+
+/**
+ * A lit card held pressed (the mid tint; the owner's answer on #1653, 2026-12-13). The Turn dialog's class cards are held with the button down, and every word in them reads at 4.5:1 on the
+ * mid tint, except the words the contrast guard exempts there (web/src/contrast.test.ts, MID_EXEMPT: the hurt, the ban and a class's large ink, the "Now" chip's). The exemption is the press only: the
+ * same card hovered is held above, with those words included.
+ */
+test('the Turn dialog\'s class cards held pressed: every word but the exempt ones reads on the mid tint', async ({ page }) => {
+  test.setTimeout(120_000);
+  await open(page, find('The Turn modal, from My characters'));
+  await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; animation: none !important; }' });
+  const cards = page.locator('.kb-class-card.kb-glass-lit');
+  const total = await cards.count();
+  expect(total, 'the dialog has class cards').toBeGreaterThan(0);
+  const low: string[] = [];
+  let judged = 0;
+  let exempt = 0;
+  for (let i = 0; i < total; i++) {
+    const card = cards.nth(i);
+    if (!(await card.isVisible())) continue;
+    await card.scrollIntoViewIfNeeded();
+    const box = (await card.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+    expect(await card.evaluate((el) => el.matches(':active')), `class card ${i} is held pressed`).toBe(true);
+    const [lit] = await readLit(page, '.kb-class-card.kb-glass-lit', 'hover');
+    /* Away from the card before the button comes up, so the press selects nothing. */
+    await page.mouse.move(0, 0);
+    await page.mouse.up();
+    expect(lit, `class card ${i} is read`).toBeDefined();
+    const fills = stops(lit!.fill);
+    expect(fills.length, `${lit!.label} is pressed with an opaque fill`).toBeGreaterThan(0);
+    for (const w of lit!.words) {
+      const ink = parseColor(w.color);
+      if (!ink) continue;
+      if (w.exempt) { exempt++; continue; }
+      judged++;
+      const own = w.ground === null ? null : parseColor(w.ground);
+      const worst = Math.min(...(own ? [own] : fills).map((f) => ratio(ink, f)));
+      if (worst < 4.5) low.push(`${w.where} "${w.text}" ${worst.toFixed(2)}:1`);
+    }
+  }
+  expect([...new Set(low)]).toEqual([]);
+  expect(judged, 'the pressed class cards hold words').toBeGreaterThan(0);
+  expect(exempt, 'the current class card shows its "Now" chip in the exempt large ink').toBeGreaterThan(0);
+});
 
 /**
  * A lit host (`.kb-glass-lit-host`, parts.css; the owner's answer on #1554, 2026-12-11): the roster card is the focusable element and its name plate is inside it, so the
@@ -172,7 +236,7 @@ const readHud = (page: Page) => page.evaluate((sel) => [...document.querySelecto
       const bg = getComputedStyle(a).backgroundColor;
       if (/^rgb\(/u.test(bg) || /,\s*1\)$/u.test(bg)) { ground = bg; break; }
     }
-    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
+    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}`, inherits: false, exempt: false });
   }
   return { label: `${el.className}`, fill: getComputedStyle(el).backgroundColor, words };
 }), HUD_LIT);

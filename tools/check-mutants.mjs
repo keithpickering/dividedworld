@@ -164,6 +164,8 @@ export function changedTests(diff) {
 /* ---- testsFor ---- */
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]*)['"]/g;
+/** A test's mock of a module: `vi.mock('./x.ts', ...)` or `vi.doMock(...)`, its specifier relative. */
+const MOCK = /\bvi\.(?:do)?[mM]ock\s*\(\s*['"](\.{1,2}\/[^'"]*)['"]/g;
 const EXT_TRIES = ['', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.tsx'];
 
 /** The file a relative specifier from `from` names, among the files `read` knows; null if none. */
@@ -173,6 +175,23 @@ function resolveImport(from, spec, read) {
   const bases = [base, ...(/\.m?jsx?$/.test(base) ? [base.replace(/\.js$/, '.ts'), base.replace(/\.js$/, '.tsx'), base.replace(/\.mjs$/, '.mts')] : [])];
   for (const b of bases) for (const e of EXT_TRIES) if (read(b + e) != null && /\.[cm]?[jt]sx?$/.test(b + e)) return b + e;
   return null;
+}
+
+/**
+ * Whether a mock call, read from just after its specifier, stands in for the whole module: no factory (vitest's automock),
+ * or a factory that takes no argument and asks for no `importActual`. A factory that takes `importOriginal` (by whatever
+ * name; most of this repository's do, to override one export) or calls `vi.importActual` runs the real module.
+ * @param {string} src
+ * @param {number} from
+ */
+export function standsIn(src, from) {
+  const rest = src.slice(from);
+  if (/^\s*\)/.test(rest)) return true;
+  if (!/^\s*,\s*(?:async\s*)?(?:\(\s*\)\s*=>|function\s*\w*\s*\(\s*\))/.test(rest)) return false;
+  /* The factory runs to the mock call's own closing parenthesis. */
+  let depth = 1, i = 0;
+  for (; i < rest.length && depth > 0; i++) { if (rest[i] === '(') depth++; else if (rest[i] === ')') depth--; }
+  return !/\bimportActual\b|\bimportOriginal\b/.test(rest.slice(0, i));
 }
 
 /** Whether vitest, and not `node --test`, owns a test file (vitest.config.ts's includes). */
@@ -248,8 +267,15 @@ export function testsFor(file, testFiles, read, prTests) {
     const src = text(f);
     return src == null ? [] : [...src.matchAll(IMPORT)].map((m) => resolveImport(f, m[1], text)).filter((r) => r != null);
   };
-  const imports = (test) => importsOf(test).includes(file);
-  const reaches = (test) => reachable(test, read).has(file);
+  /* A test that hands vitest a whole stand-in for the file never runs its code, so it can kill no mutant there; and
+     Stryker's vitest runner, finding no test whose graph reaches the file, stopped the whole run with "No tests were
+     executed". A mock that takes the original keeps the test (`standsIn`). */
+  const mocks = (test) => {
+    const src = text(test);
+    return src != null && [...src.matchAll(MOCK)].some((m) => resolveImport(test, m[1], text) === file && standsIn(src, m.index + m[0].length));
+  };
+  const imports = (test) => importsOf(test).includes(file) && !mocks(test);
+  const reaches = (test) => reachable(test, read).has(file) && !mocks(test);
   const hit = [...new Set([...testFiles.filter(imports), ...prTests.filter(reaches)])].filter((f) => !needsCluster(f)).sort();
   return { vitest: hit.filter(ownedByVitest), node: hit.filter((f) => !ownedByVitest(f)) };
 }
