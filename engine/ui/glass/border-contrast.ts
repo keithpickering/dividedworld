@@ -168,9 +168,11 @@ export const FIELD_OWNER = [
 ] as const;
 
 /** A rule that names a field-like selector and draws a border but is no text field, with the reason. */
-export const NOT_TEXT_FIELDS: Readonly<Record<string, string>> = {
-  '.kb-turn-toggle input': 'a checkbox: the Turn dialog\'s toggle, a control, not a text field',
-};
+export function notTextFields(): Readonly<Record<string, string>> {
+  return {
+    '.kb-turn-toggle input': 'a checkbox: the Turn dialog\'s toggle, a control, not a text field',
+  };
+}
 
 /** The sheet's text with the `@media (forced-colors: active)` blocks taken out (their colors are the system's, which no key sets). */
 export function withoutForced(css: string): string {

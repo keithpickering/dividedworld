@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { FIELD_OWNER, FIELD_RULES, NOT_TEXT_FIELDS, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
+import { FIELD_OWNER, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -310,7 +310,7 @@ describe('the lists name what they say', () => {
     }
     const held = new Set(FIELD_RULES.map(([f, s]) => `${f} ${s}`));
     for (const [f, s] of FIELD_OWNER) expect(held.has(`${f} ${s}`)).toBe(false);
-    for (const reason of Object.values(NOT_TEXT_FIELDS)) expect(reason.length).toBeGreaterThan(10);
+    for (const reason of Object.values(notTextFields())) expect(reason.length).toBeGreaterThan(10);
   });
 });
 
