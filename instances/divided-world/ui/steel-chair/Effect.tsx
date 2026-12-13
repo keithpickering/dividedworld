@@ -610,18 +610,18 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     };
     const LID_PARTS: SolidBody['parts'] = [{ part: 'can-lid', matrix: LID_PART }];
     interface Framed { readonly frame: number | null; readonly cover: Cover | null; list: SolidBody[] | null }
-    let framed: Framed | null = null;
-    const framedFor = (frame: number | null): Framed | null => {
-      if (!world) return null;
-      if (frame !== null && framed?.frame === frame) return framed;
+    /* No frame has a null key that a keyed paint could match, so the first keyed paint makes its own. */
+    let framed: Framed = { frame: null, cover: null, list: null };
+    const framedFor = (frame: number | null, w: World): Framed => {
+      if (frame !== null && framed.frame === frame) return framed;
       let cover: Cover | null = null;
       const hold = (c: Cover): void => {
         cover = cover ? { left: Math.min(cover.left, c.left), top: Math.min(cover.top, c.top), right: Math.max(cover.right, c.right), bottom: Math.max(cover.bottom, c.bottom) } : c;
       };
-      for (const v of bodies(world)) {
+      for (const v of bodies(w)) {
         const play = playOfBody.get(v.id);
         const c = play === undefined ? null : cacheOf(play);
-        if (c) hold(coverOf(v, c.object, world.floorY));
+        if (c) hold(coverOf(v, c.object, w.floorY));
       }
       for (const l of lids.values()) {
         if (l.pose) hold({ left: Math.floor(l.pose.x - LID_REACH), top: Math.floor(l.pose.y - LID_REACH), right: Math.ceil(l.pose.x + LID_REACH), bottom: Math.ceil(l.pose.y + LID_REACH) });
@@ -629,10 +629,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       framed = { frame, cover, list: null };
       return framed;
     };
-    const listOf = (f: Framed): SolidBody[] => {
-      if (f.list || !world) return f.list ?? [];
+    const listOf = (f: Framed, w: World): SolidBody[] => {
+      if (f.list) return f.list;
       const list: SolidBody[] = [];
-      for (const v of bodies(world)) {
+      for (const v of bodies(w)) {
         const play = playOfBody.get(v.id);
         const c = play === undefined ? null : cacheOf(play);
         if (!c) continue;
@@ -651,12 +651,12 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     const paintSolid = (d: TileDraw): void => {
       const renderer = solids().renderer;
       if (!world || !renderer || latest.current.drawing !== 'solid') return;
-      const f = framedFor(d.frame);
-      const c = f?.cover;
-      if (!f || !c) return;
+      const f = framedFor(d.frame, world);
+      const c = f.cover;
+      if (!c) return;
       const rect: Cover = { left: Math.max(0, c.left), top: Math.max(d.top, c.top), right: Math.min(d.box.w, c.right), bottom: Math.min(d.top + d.h, c.bottom) };
       if (rect.right <= rect.left || rect.bottom <= rect.top) return;
-      const list = listOf(f);
+      const list = listOf(f, world);
       if (list.length === 0) return;
       renderer.draw(d.ctx, rect, d.density, list, world.floorY);
     };

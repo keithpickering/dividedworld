@@ -3112,6 +3112,7 @@ describe('the solids: which drawing a post has, written as one decision', () => 
   test('a frame that finds the renderer gone (the page lost its context and has not said so yet) draws nothing and breaks nothing, and so does one whose drawing has changed to pieces', () => {
     solid.gpu = 'ready'; solid.art = 'ready';
     pin(PINNED_SEED);
+    const reported = vi.spyOn(console, 'error').mockImplementation(() => {});
     mount();
     see(true); arm();
     const calls = handed();
@@ -3121,6 +3122,7 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     solid.gpu = 'none';
     for (let i = 0; i < 3; i++) frame();
     expect(calls.length, 'nothing is drawn with no renderer').toBe(before);
+    expect(reported, 'and the painter broke nothing in not drawing').not.toHaveBeenCalled();
     solid.gpu = 'ready';
     for (let i = 0; i < 2; i++) frame();
     expect(calls.length, 'and drawing goes on once there is one').toBeGreaterThan(before);
@@ -3130,6 +3132,7 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     const forced = calls.length;
     for (let i = 0; i < 3; i++) frame();
     expect(calls.length, 'no solid is drawn while the drawing is the pieces').toBe(forced);
+    reported.mockRestore();
   });
 
   test('a body whose cover has no width or no height, or lies off a tile, draws nothing in it; one with an area is drawn there', () => {
