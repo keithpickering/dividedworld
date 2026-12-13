@@ -187,6 +187,40 @@ for (const name of instances) {
   for (const [key, tokens] of Object.entries(glass.keys)) litCases.push([`${name}'s ${key} key`, varsOf(glass, tokens), classInks(glass)]);
 }
 
+/*
+ * A primary's press disc (the flat controls follow-ups, #1655; the owner's answer of 2026-12-13, "a primary's press disc takes a dark color, so it shows on its bright face"). The disc is the
+ * primary's own ink at a strength step, drawn over the pressed face (its lit-high color at the dense strength into the high text color). It is a graphic that shows the press, so it is held to
+ * 3:1 against that face (WCAG 1.4.11, non-text), with the tokens' defaults and in each instance's keys, for the neon primary and for each tone.
+ */
+const FACE_TONES = [['neon', null], ['ready', 'ready'], ['salty', 'salty']] as const;
+const OFF_PRIMARY = ":where(:not(:disabled, [aria-disabled='true'], [aria-busy='true']))";
+/** The ratio of a primary's disc over its pressed face: the disc's own color (the ink at its strength, over the face) against the face. */
+function discOnFace(vars: Record<string, string>, tone: 'ready' | 'salty' | null): number {
+  const scoped = tone ? { ...vars, '--kb-tone-hi': vars[`--kb-glass-lit-${tone}-hi`]!, '--kb-tone-ink': vars[`--kb-glass-ink-${tone}`]! } : vars;
+  const face = declsOf(lit, tone ? `.kb-glass-button[data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty'])${OFF_PRIMARY}:active` : `.kb-glass-button[data-kb-kind='primary']${OFF_PRIMARY}:active`)['background'];
+  const rule = declsOf(lit, tone ? `[data-kb-ink][data-kb-kind='primary']:is([data-kb-tone='ready'], [data-kb-tone='salty'])::after` : `[data-kb-ink][data-kb-kind='primary']::after`)['background'];
+  if (face === undefined || rule === undefined) throw new Error(`no pressed face or disc for ${tone ?? 'the neon'}`);
+  const disc = /(color-mix\(in srgb, .*?, transparent\)) var\(--kb-ink-r/.exec(rule)?.[1];
+  if (!disc) throw new Error(`no disc color in ${rule}`);
+  const under = resolveColor(face, scoped);
+  const c = resolveColor(disc, scoped);
+  const mixed = [c.r, c.g, c.b].map((x, i) => x * c.a + [under.r, under.g, under.b][i]! * (1 - c.a));
+  return contrastRatio(mixed as never, [under.r, under.g, under.b] as never);
+}
+describe("a primary's press disc on its pressed face", () => {
+  for (const [label, vars] of litCases) {
+    for (const [name, tone] of FACE_TONES) {
+      test(`${label}: the ${name} primary's disc reaches 3:1 on its pressed face`, () => {
+        expect(discOnFace(vars, tone)).toBeGreaterThanOrEqual(3);
+      });
+      test(`${label}: the ${name} primary's disc check fails on an ink as pale as the face (the poison)`, () => {
+        const pale = { ...vars, '--kb-glass-ink-neon': '#f0f0f0', '--kb-glass-ink-ready': '#f0f0f0', '--kb-glass-ink-salty': '#f0f0f0' };
+        expect(discOnFace(pale, tone)).toBeLessThan(3);
+      });
+    }
+  }
+});
+
 describe('the lit state in the tokens\' defaults and in each instance\'s keys', () => {
   for (const [label, vars, classes] of litCases) {
     test(`${label}: the lit edge and both high-key edges reach 3:1 on the control pane's worst pixel`, () => {

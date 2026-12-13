@@ -236,7 +236,7 @@ const readHud = (page: Page) => page.evaluate((sel) => [...document.querySelecto
       const bg = getComputedStyle(a).backgroundColor;
       if (/^rgb\(/u.test(bg) || /,\s*1\)$/u.test(bg)) { ground = bg; break; }
     }
-    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}` });
+    words.push({ text: text.slice(0, 30), color: getComputedStyle(p).color, ground, where: `${p.localName}.${String(p.className).trim().split(/\s+/u).join('.')}`, inherits: false, exempt: false });
   }
   return { label: `${el.className}`, fill: getComputedStyle(el).backgroundColor, words };
 }), HUD_LIT);
