@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catchRoll, knobFrame, deal, fresh, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
+import { catchRoll, deal, fresh, knobFrame, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
 
 const S: TuneSettings = { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, channelWidth: 0.08 };
 const STATION: Plane = { x: 0.6, y: 0.4 };
