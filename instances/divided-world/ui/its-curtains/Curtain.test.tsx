@@ -588,6 +588,74 @@ describe('the pictures', () => {
     expect(glint.querySelector('use[stroke]')).not.toBeNull();
   });
 
+  describe('the glint, wired up', () => {
+    const glintOf = () => document.querySelector('.dw-curtain-button .dw-curtain-swags-glint')!;
+    const groups = () => [...glintOf().querySelectorAll(':scope > g')];
+    const gradients = () => [...glintOf().querySelectorAll('defs radialGradient')];
+    const idOfUrl = (v: string | null) => /^url\(#(.+)\)$/u.exec(v ?? '')![1]!;
+    const idOfHref = (v: string | null) => v!.replace(/^#/u, '');
+
+    test('has two gradients and two groups; each group strokes the art\'s trim and fills its specks with its own gradient', () => {
+      sizeBoxes(400, 300);
+      mount();
+      const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+      const glint = glintOf();
+      expect(gradients()).toHaveLength(2);
+      expect(groups()).toHaveLength(2);
+      const ids = gradients().map((g) => g.getAttribute('id')!);
+      expect(new Set(ids).size).toBe(2);
+      const sw = Math.round(art.trimWidth * 0.7 * 100) / 100;
+      const dy = Math.round(-art.trimWidth * 0.15 * 100) / 100;
+      groups().forEach((g, i) => {
+        const uses = [...g.querySelectorAll('use')];
+        expect(uses).toHaveLength(2);
+        const [stroke, fill] = uses as [Element, Element];
+        const path = document.getElementById(idOfHref(stroke.getAttribute('href')))!;
+        expect(path.tagName.toLowerCase()).toBe('path');
+        expect(path.getAttribute('d')).toBe(art.trim);
+        expect(glint.contains(path)).toBe(true);
+        expect(idOfUrl(stroke.getAttribute('stroke'))).toBe(ids[i]);
+        expect(document.getElementById(ids[i]!)).toBe(gradients()[i]);
+        expect(stroke.getAttribute('fill')).toBe('none');
+        expect(stroke.getAttribute('stroke-width')).toBe(String(sw));
+        expect(stroke.getAttribute('transform')).toBe(`translate(0 ${dy})`);
+        const specks = document.getElementById(idOfHref(fill.getAttribute('href')))!;
+        expect(specks.tagName.toLowerCase()).toBe('g');
+        expect(specks.querySelectorAll('circle')).toHaveLength(art.specks.length);
+        art.specks.forEach((b, k) => {
+          const c = specks.querySelectorAll('circle')[k]!;
+          expect([c.getAttribute('cx'), c.getAttribute('cy'), c.getAttribute('r')]).toEqual([String(b.x), String(b.y), String(b.r)]);
+        });
+        expect(idOfUrl(fill.getAttribute('fill'))).toBe(ids[i]);
+      });
+    });
+
+    test('the spotlights move the gradients and light the groups', () => {
+      reduce();
+      sizeBoxes(400, 300);
+      mount();
+      const read = () => ({
+        grads: gradients().map((g) => g.getAttribute('gradientTransform') ?? ''),
+        ops: groups().map((g) => g.getAttribute('opacity')),
+      });
+      const dim = read();
+      fireEvent.pointerMove(label(), { clientX: 1, clientY: 1, pointerType: 'mouse' });
+      fireEvent.pointerMove(label(), { clientX: 9, clientY: 1, pointerType: 'mouse' });
+      const lit = read();
+      lit.grads.forEach((t, i) => {
+        expect(t).toMatch(/^translate\(-?[\d.]+ -?[\d.]+\) scale\([\d.]+ [\d.]+\)$/u);
+        expect(t).not.toBe(dim.grads[i]);
+      });
+      lit.ops.forEach((o, i) => {
+        expect(o).toMatch(/^\d\.\d{3}$/u);
+        expect(Number(o)).toBeGreaterThan(Number(dim.ops[i]));
+        expect(Number(o)).toBeLessThanOrEqual(1);
+      });
+      fireEvent.pointerLeave(label(), { pointerType: 'mouse' });
+      read().ops.forEach((o, i) => expect(Number(o)).toBeLessThan(Number(lit.ops[i])));
+    });
+  });
+
   test('the curtain under it is the same drawing in its own fabric, with no glint', () => {
     sizeBoxes(400, 300);
     mount({ under: 'gold' });
