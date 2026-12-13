@@ -889,11 +889,17 @@ test('a resize mid-hold lets the hold go; a later grab has no offset', () => {
   assert.equal(edgeOf(h), e0, 'a still hand moves nothing on the new hold');
 });
 
-test('a sync that retakes the model mid-hold, after the hold is let go, leaves no offset on the next grab', () => {
+test('a sync mid-hold keeps the held piece\'s own model and moves nothing; let go, the next sync retakes the spec\'s, and the next grab has no offset', () => {
   const h = make([piece()]);
   pickAt(h);
+  const held = edgeOf(h);
+  assert.ok(held > 0, 'the pick took its corner');
+  assert.equal(h.sync([piece({ stuck: [[60, 200, 3]] })]), false, 'a hand on the piece: the spec\'s model is not taken');
+  run(h, 1000);
+  assert.equal(edgeOf(h), held, 'a still hand after a mid-hold sync moves nothing');
   h.release(1);
   h.sync([piece({ stuck: [[60, 200, 3]] })]);
+  assert.equal(edgeOf(h), 60, 'let go, the spec\'s model is taken');
   assert.equal(h.press('s:0:0', 65, 2), 'peeling');
   run(h, 1000);
   assert.ok(Math.abs(edgeOf(h) - 65) < 0.5, `the grabbed line comes to the hand (${edgeOf(h)})`);
@@ -911,15 +917,32 @@ test('a second pointer is refused mid-hold, and a key cannot begin one', () => {
   assert.ok(Math.abs(edgeOf(h) - e - 90) < 4, 'at pace, from the line');
 });
 
-test('two picks on one short stretch, one at each end, still leave KEEP', () => {
-  const h = make([piece({ w: 30, stuck: [[0, 30, 0]] })]);
-  pickAt(h, 3);
+test('two picks on one short stretch, one at each end, either order, still leave KEEP and each took something', () => {
+  for (const [first, second] of [[3, 28], [28, 3]] as const) {
+    const h = make([piece({ w: 30, stuck: [[0, 30, 0]] })]);
+    pickAt(h, first);
+    h.release(1);
+    assert.equal(h.drain().filter((e) => e.kind === 'change').length, 1, `the pick at ${first} said a change`);
+    assert.equal(h.press('s:0:0', second, 2), 'pending');
+    run(h, 450);
+    const [a, b] = h.view('s:0:0').stuck[0]!;
+    assert.ok(a > 0 && b < 30, `both ends took something (${a}, ${b})`);
+    assert.ok(b - a >= 4 - 1e-9, `a stretch of ${b - a} is left`);
+    assert.equal(h.view('s:0:0').stuck.length, 1);
+  }
+});
+
+test('a picked corner let go anchors its end: a reader\'s drag near it lifts from the other end', () => {
+  const h = make([piece()]);
+  pickAt(h);
   h.release(1);
-  assert.equal(h.press('s:0:0', 28, 2), 'pending');
-  run(h, 450);
-  const [a, b] = h.view('s:0:0').stuck[0]!;
-  assert.ok(b - a >= 4 - 1e-9, `a stretch of ${b - a} is left`);
-  assert.equal(h.view('s:0:0').stuck.length, 1);
+  const e = edgeOf(h);
+  /* A piece held by its author peeks as a reader does, so the press near the corner is a peek. */
+  h.sync([piece({ held: true, stuck: h.view('s:0:0').stuck.map((s) => [s[0], s[1], s[2]] as const) })]);
+  assert.equal(h.press('s:0:0', e + 5, 1), 'peeking');
+  h.move(1, e - 15);
+  run(h, 16);
+  assert.equal(h.view('s:0:0').lift!.side, 'b', 'the end the roll waits at is anchored; the free end comes up');
 });
 
 test('a pick on a stretch KEEP long or less takes nothing and says no change; the rest of the hold has no offset', () => {

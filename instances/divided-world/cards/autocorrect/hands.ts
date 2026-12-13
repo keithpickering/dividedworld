@@ -38,8 +38,8 @@
  *   `dropsOf` gives the drops the same way, joined over the pieces' widths, rounded, in order, each once, none inside a stuck stretch.
  * - **Travel** (the sounds design, section 2.2): `travel()` says, and resets, how far tape moved since it was last asked, as `drain()`
  *   does for events: a peek lifted or lowered by a hand or a key, a let-go peek laying down (never under reduced motion), a peel line
- *   forward (a pick's take not among it), a roll pressed back, how many peeks began (a pull from 0 to above 0; picking a peek still up is no start), and how
- *   long a pick's corner lifted (from `cornerDelayMs` until the pick is up, as the drawn corner does).
+ *   forward (a pick's take not among it), a roll pressed back, how many peeks began (a pull from 0 to above 0; picking a peek still up is no
+ *   start), and how long a pick's corner lifted (from `cornerDelayMs` until the pick is up, as the drawn corner does).
  */
 import type { Stretch } from '../autocorrect.ts';
 import { foldEnd, pickTake } from './fold.ts';
