@@ -67,8 +67,8 @@ For every drip of every line: `length` is from `length[0] * em` to `length[1] * 
 line with `|x - p[0]|` at most `sway` times the line's radius and `y` equal to `p[1]` plus `drop` times the line's
 radius (to 1e-9).
 
-The same `points`, `cap` and `em` give the same drips, in the same order, on every call. Two lines whose points
-differ give different drips (the tests hold this for lines that differ in one coordinate by 0.01). Scaling: the
+The same `points`, `cap` and `em` give the same drips, in the same order, on every call. Two fat lines of 30 ems or more
+whose points differ in one coordinate by 0.01 em give drips that differ. Scaling: the
 drips of `points` scaled by `k` with `em` scaled by `k` are the first's drips with every number scaled by `k`
 (to 1e-6 of each number), so a group drawn at another size has the same drips. The points are read to a hundredth
 of an em for the seed, as the speckle's are (`seedOf(points, 100)` in `spray.ts`, on the points over `em`).
