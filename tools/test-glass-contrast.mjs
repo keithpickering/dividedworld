@@ -14,7 +14,7 @@
  * The first block pins the math to the numbers the plans give (the worst pixel of each recipe, and
  * the poisons' ratios), so a model that drifts from the audit's fails before any poison does.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -1028,14 +1028,39 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check('the scratch card stylesheet with the name plate renamed differs from the real one', noPlate !== realCard);
   const unplated = run(make({ glass: real, cardCss: noPlate }));
   check('the script refuses a postcard.css whose name plate rule is missing, naming the plate', unplated.status === 1 && /plate name/.test(unplated.stderr) && /cannot find/.test(unplated.stderr), unplated.stderr.slice(0, 400));
-  /* The text plate is drawn in a token of its own here, since the plates and the panes share the solid pane's fill and thinning that one fills the child's output with the panes' faults, which a loaded machine may cut short. */
-  const thinCard = realCard.replace(/(\.kb-postcard-line \{[^}]*?background: )var\(--kb-glass-pane-solid\)/, '$1var(--kb-glass-thin)');
-  check('the scratch card stylesheet with the text plate in its own token differs from the real one', thinCard !== realCard);
   const thinPlate = fresh();
-  thinPlate.keys.standard['--kb-glass-thin'] = { value: 'rgb(0 0 0 / 0.3)', tags: [] };
-  thinPlate.keys.high['--kb-glass-thin'] = { value: '#000000', tags: [] };
-  const thin = run(make({ glass: thinPlate, cardCss: thinCard }));
-  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-thin/.test(thin.stderr), thin.stderr.slice(0, 400));
+  thinPlate.keys.standard['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
+  const thin = run(make({ glass: thinPlate }));
+  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-pane-solid/.test(thin.stderr), thin.stderr.slice(0, 400));
+
+  /*
+   * A flake found in the build, and its cause (the glass screens plan, Task 11): the script wrote its faults with console.error and then called process.exit(1). Node writes to a pipe
+   * asynchronously once the pipe's buffer (64 KB on Linux) is full, and process.exit drops what is still queued, so a reader that is slow to drain (a loaded machine) saw the list cut
+   * short, and a long list (the solid pane fill thinned, which every pane's face and both plates read) lost its last faults, the plates'. The reader here is slow on purpose: it takes
+   * nothing for a second and a half. The script now sets process.exitCode and returns, so the whole list arrives however slowly it is read.
+   */
+  const thinSolid = fresh();
+  for (const t of ['--kb-glass-pane-solid', '--kb-glass-pane', '--kb-glass-control', '--kb-glass-bar']) thinSolid.keys.standard[t].value = 'rgb(0 0 0 / 0.3)';
+  for (const t of ['--kb-glass-text', '--kb-glass-text-2', '--kb-glass-neon-text', '--kb-glass-pale', '--kb-glass-ready-text', '--kb-glass-salty-text']) thinSolid.keys.standard[t].value = '#303030';
+  const slowDir = make({ glass: thinSolid });
+  const slow = await new Promise((done) => {
+    const c = spawn('node', [path.join(slowDir, 'tools', 'check-glass-contrast.mjs')], { cwd: slowDir, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '', code = null;
+    c.stderr.setEncoding('utf8');
+    c.stderr.on('data', (d) => { err += d; });
+    c.stderr.pause();
+    c.on('exit', (cd) => { code = cd; });
+    c.on('close', () => done({ err, code }));
+    setTimeout(() => c.stderr.resume(), 1500);
+  });
+  /* The same run with its stderr in a file, which Node writes synchronously: the whole list, whatever the reader does. */
+  const logFile = path.join(slowDir, 'stderr.log');
+  const fd = fs.openSync(logFile, 'w');
+  const whole = spawnSync('node', [path.join(slowDir, 'tools', 'check-glass-contrast.mjs')], { cwd: slowDir, stdio: ['ignore', 'ignore', fd] });
+  fs.closeSync(fd);
+  const full = fs.readFileSync(logFile, 'utf8');
+  check('the run with many thinned tokens has a fault list far longer than a pipe takes at once', whole.status === 1 && full.length > 100000 && full.endsWith('\n'), `${whole.status}, ${full.length} bytes`);
+  check('every fault reaches a reader that is slow to drain the pipe, and the script exits 1', slow.code === 1 && slow.err === full, `${slow.code}, ${slow.err.length} of ${full.length} bytes`);
 
   const missing = run(make({ glass: real }));
   check('a missing ceilings file exits 1, naming --write', missing.status === 1 && /does not exist/.test(missing.stderr) && /--write/.test(missing.stderr), missing.stderr);

@@ -1110,7 +1110,8 @@ function main() {
   /* A guard reading nothing would pass; the engine's own instance always has a glass, so an empty read is a broken read. */
   if (files.length === 0 || SURFACES.length === 0) {
     console.error(`  glass-contrast: read ${files.length} glass.json file(s) and ${SURFACES.length} engine surface(s), which cannot be right; refusing to report a pass on nothing`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   let faults = 0;
   /* The engine's list is the engine's, read once whatever the instances. */
@@ -1131,7 +1132,8 @@ function main() {
     }
     byInstance[instance] = glassCeilings(all[file]);
   }
-  if (faults) process.exit(1);
+  /* Not process.exit: stderr is a pipe in CI and in the self-test, Node writes to a full pipe asynchronously, and exiting drops what is still queued (the list's tail, the plates' faults). */
+  if (faults) { process.exitCode = 1; return; }
   const expected = ceilingsFile(byInstance);
   const target = path.join(repoRoot, CEILINGS_FILE);
   if (process.argv.includes('--write')) {
@@ -1143,7 +1145,8 @@ function main() {
   const actual = fs.existsSync(target) ? fs.readFileSync(target, 'utf8') : null;
   if (ceilingsStale(expected, actual)) {
     console.error(`  glass-contrast: ${CEILINGS_FILE} ${actual === null ? 'does not exist' : 'no longer matches the glass'}; run  node tools/check-glass-contrast.mjs --write  and commit it`);
-    process.exit(1);
+    process.exitCode = 1;
+    return;
   }
   console.log(`  glass-contrast: ${files.length} glass(es), ${Object.values(byInstance).reduce((n, c) => n + Object.keys(c.surfaces).length, 0)} surface(s), every token over its smoke at its ratio; ${CEILINGS_FILE} is current`);
 }
