@@ -501,6 +501,11 @@ describe('borderContrast reads the rules the way a browser does, wherever the se
     expect(dim('.y { color: red; } .x { border-color: #101010; }')).toBeLessThan(3);
     expect(dim('.y{a:b}.x{border-color:#101010}')).toBeLessThan(3);
   });
+  test('a selector list item written over several lines or with runs of white space is the selector a pattern with one space names', () => {
+    const css = '.a { border: 1px solid #ffffff; }\n.z,\n.a\n    .b ,\n  .y { border-color: #101010; }';
+    expect(borderContrast(css, /\.a \.b/, VARS, 0)).toBeLessThan(3);
+    expect(borderContrast('.a  \n .b { border: 1px solid #ffffff; }', /\.a \.b/, VARS, 0)).toBeCloseTo(21, 5);
+  });
   test('a rule in forced colors is still the system\'s, and a nested rule is refused by name', () => {
     expect(dim('@media (forced-colors: active) { .x, .z { border-color: CanvasText; } }')).toBeCloseTo(21, 5);
     expect(() => dim('.w { .x { border-color: #101010; } }')).toThrow(/nested rule/u);
