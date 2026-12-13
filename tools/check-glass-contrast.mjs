@@ -433,16 +433,17 @@ const FACE_FLOOR = 1.5;
  * is its scrim (the step's name is read from the sheet and its value from glass.json's `strengths`), the token its panel's face is, the text tokens
  * it draws and its border token. The spotlight's panel (engine/ui/tips/Spotlight.tsx) is a solid pane (`Pane solid`, the glass screens plan, Task 6): its face is
  * `--kb-glass-pane-solid` at its own alpha with no filter, with the pane's light (`--kb-glass-light`) over it, over a scrim of the ground over the page, which can be white;
- * its frame is the pane's edge, which the guard does not read (#1652): the face is held to stand apart from the scrim instead (FACE_FLOOR). A rule's `face` is hard-coded
- * here and not read from engine/ui/tips/Spotlight.tsx; that the panel is a solid pane is held by engine/ui/tips/tour.test.tsx. The scrim's rule is read where it is first declared, after a closing brace: a comment or a grouped selector in front of
+ * its frame is the pane's edge, which the guard does not read (#1652): the face is held to stand apart from the scrim instead (FACE_FLOOR). A rule's `pane` is the kind of pane the
+ * panel is, named here and not read from engine/ui/tips/Spotlight.tsx (that the panel is a solid pane is held by engine/ui/tips/tour.test.tsx); its face and its
+ * light are that kind's own recipe in glass.json (`panes.<kind>.solid` and `.light`), as `paneOver` reads them, and under the high key the face is the ground and
+ * there is no light, as engine/ui/glass/contrast.css draws every pane. The scrim's rule is read where it is first declared, after a closing brace: a comment or a grouped selector in front of
  * it makes the reader refuse the stylesheet by name, and a later rule that overrides the property (a phone layout's, say) is not read.
  */
 export const OVERLAY_RULES = {
   tips: {
     css: 'engine/ui/tips/tips.css',
     scrim: '.kb-tips-dim',
-    face: '--kb-glass-pane-solid',
-    light: '--kb-glass-light',
+    pane: 'pane',
     tokens: ['--kb-glass-text', '--kb-glass-text-hi', '--kb-glass-text-2', '--kb-glass-pale'],
   },
 };
@@ -510,6 +511,17 @@ export function overlayReadFaults(readings = OVERLAY_READINGS, rules = OVERLAY_R
 
 const byte = (v) => Math.min(255, Math.max(0, Math.round(v)));
 const mix = (top, a, under) => [0, 1, 2].map((i) => byte(a * top[i] + (1 - a) * under[i]));
+
+/**
+ * The tokens an overlay's panel face and light are in one key: the kind's solid and light tokens from the glass's recipe (`panes.<kind>`), or, under the high key,
+ * the ground and no light (engine/ui/glass/contrast.css paints every pane's face as the ground and turns its light off). `{ face, light }`; `face` null where the
+ * recipe names none.
+ */
+export function overlayTokens(glass, keyName, rule) {
+  if (keyName === 'high') return { face: GROUND, light: null };
+  const recipe = glass.panes?.[rule.pane];
+  return { face: typeof recipe?.solid === 'string' ? recipe.solid : null, light: typeof recipe?.light === 'string' ? recipe.light : null };
+}
 
 /**
  * The worst pixel under an overlay's panel text in one key: white (the brightest page any theme draws) under the ground at `percent` (the scrim, `scrim`),
@@ -628,19 +640,20 @@ export function overlayFaults(glass, readings = OVERLAY_READINGS, rules = OVERLA
       const key = glass.keys?.[keyName] ?? {};
       const need = keyName === 'high' ? HIGH : NEED.standard.body;
       if (!parseColor(key[GROUND]?.value)) { out.push({ where, why: `${keyName} key: ${GROUND} ${key[GROUND] ? JSON.stringify(key[GROUND].value) + ' is not a color the guard can read' : 'is missing; the overlay\'s scrim is made of it in every key'}` }); continue; }
-      const w = overlayWorst(glass, keyName, percent, rule.face, rule.light);
-      if (!w) { out.push({ where, why: `${keyName} key: ${rule.face} ${key[rule.face] ? JSON.stringify(key[rule.face].value) + ' is not a color the guard can read' : 'is missing; the overlay\'s panel face is read in every key'}` }); continue; }
+      const { face, light } = overlayTokens(glass, keyName, rule);
+      const w = face ? overlayWorst(glass, keyName, percent, face, light) : null;
+      if (!w) { out.push({ where, why: face ? `${keyName} key: ${face} ${key[face] ? JSON.stringify(key[face].value) + ' is not a color the guard can read' : 'is missing; the overlay\'s panel face is read in every key'}` : `${keyName} key: glass.json's panes.${rule.pane} names no solid token, and the overlay's panel face is that pane's` }); continue; }
       for (const t of rule.tokens) {
         const c = parseColor(key[t]?.value);
         if (!c) { out.push({ where, why: `${keyName} key: ${t} is missing or not a color, and the overlay draws it` }); continue; }
         /* A translucent text token is read as it is drawn, composited over the worst pixel, not as its color whole. */
         const shown = mix([c.r, c.g, c.b], c.a, w.rgb);
         const r = contrastRatio(shown, w.rgb);
-        if (r < need) out.push({ where, why: `${keyName} key: ${t} ${key[t].value} on the worst pixel ${rgbText(w.rgb)} (${rule.face} with its light over ${o}'s ${percent}% scrim) is ${fmt(r, need)}, needs ${need}:1` });
+        if (r < need) out.push({ where, why: `${keyName} key: ${t} ${key[t].value} on the worst pixel ${rgbText(w.rgb)} (${face}${light ? ' with its light' : ''} over ${o}'s ${percent}% scrim) is ${fmt(r, need)}, needs ${need}:1` });
       }
       /* The panel's frame is the pane's edge, so the face is what must stand apart from the scrim: a decorative floor, not a WCAG number (FACE_FLOOR). */
       const apart = contrastRatio(w.fill, w.scrim);
-      if (apart < FACE_FLOOR) out.push({ where, why: `${keyName} key: the panel's face ${rule.face} ${key[rule.face].value} (${rgbText(w.fill)} over the scrim) does not stand apart from the scrim over white ${rgbText(w.scrim)} (${percent}%): ${fmt(apart, FACE_FLOOR)}, needs ${FACE_FLOOR}:1 (a decorative floor, not a WCAG number)` });
+      if (apart < FACE_FLOOR) out.push({ where, why: `${keyName} key: the panel's face ${face} ${key[face].value} (${rgbText(w.fill)} over the scrim) does not stand apart from the scrim over white ${rgbText(w.scrim)} (${percent}%): ${fmt(apart, FACE_FLOOR)}, needs ${FACE_FLOOR}:1 (a decorative floor, not a WCAG number)` });
     }
   }
   return out;
@@ -652,7 +665,8 @@ export function overlayCeilings(glass, readings = OVERLAY_READINGS, rules = OVER
   for (const [o, reading] of Object.entries(readings)) {
     const rule = rules[o];
     const percent = rule ? scrimShare(glass, reading) : null;
-    const w = rule && percent !== null ? overlayWorst(glass, 'standard', percent, rule.face, rule.light) : null;
+    const tokens0 = rule ? overlayTokens(glass, 'standard', rule) : null;
+    const w = rule && percent !== null && tokens0?.face ? overlayWorst(glass, 'standard', percent, tokens0.face, tokens0.light) : null;
     if (!rule || !w) continue;
     const tokens = {};
     for (const t of rule.tokens) {

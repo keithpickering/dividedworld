@@ -776,7 +776,7 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
 
   check('the engine lists the tips overlay, and the guard has a rule for it', JSON.stringify(OVERLAYS) === '["tips"]' && OVERLAY_RULES.tips !== undefined, JSON.stringify(OVERLAYS));
   check('the scrim is read from tips.css as the step dense, 80% in glass.json\'s strengths', reading?.step === 'dense' && real.strengths.dense === 80, JSON.stringify(reading));
-  check('the panel is the solid pane and its light, and nothing reads a border: the frame is the pane\'s edge (#1652)', OVERLAY_RULES.tips.face === '--kb-glass-pane-solid' && OVERLAY_RULES.tips.light === '--kb-glass-light' && !('border' in OVERLAY_RULES.tips), JSON.stringify(OVERLAY_RULES.tips));
+  check('the panel is a pane of the glass\'s own recipe, and nothing reads a border: the frame is the pane\'s edge (#1652)', OVERLAY_RULES.tips.pane === 'pane' && !('face' in OVERLAY_RULES.tips) && !('light' in OVERLAY_RULES.tips) && !('border' in OVERLAY_RULES.tips), JSON.stringify(OVERLAY_RULES.tips));
   check('readScrim reads the .kb-tips-dim rule\'s strength step and takes its value from the strengths', readScrim(tipsCss, '.kb-tips-dim', real.strengths) === 80);
   check('readScrim finds no rule when the class is renamed', readScrim(tipsCss.replace('.kb-tips-dim {', '.kb-tips-veil {'), '.kb-tips-dim', real.strengths) === null);
   check('readScrim finds none when the rule no longer mixes the ground', readScrim(tipsCss.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'black var(--kb-glass-strength-dense)'), '.kb-tips-dim', real.strengths) === null);
@@ -847,12 +847,29 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const halfFaults = named(faultsOf(half, at('soft')), 'overlay tips', '--kb-glass-text-2');
   check('a face at alpha 0.2 over a thin scrim fails --kb-glass-text-2 on the worst', halfFaults.length >= 1 && /standard key/.test(halfFaults[0].why) && /needs 4\.5:1/.test(halfFaults[0].why), text(halfFaults));
   check('the 0.2 face would pass over the real scrim: it is the thin scrim under it that makes the worst bright', overlayWorst(half, 'standard', 80, '--kb-glass-pane-solid').luminance < 0.05 && overlayWorst(half, 'standard', 14, '--kb-glass-pane-solid').luminance > 0.12, '');
+  /* Under the high key the face is the ground, as contrast.css draws it (a pane is the opaque ground, no light), so the key's own pane-solid token and light are not read there. */
   const high7 = fresh();
-  high7.keys.high['--kb-glass-pane-solid'].value = 'rgba(9, 5, 18, 0.3)';
-  check('under the high key a face that is not opaque, over a thin scrim, fails text-2 at 7:1', named(faultsOf(high7, at('soft')), 'overlay tips', 'high key', '--kb-glass-text-2', 'needs 7:1').length === 1, text(faultsOf(high7, at('soft'))));
+  high7.keys.high['--kb-glass-ground'].value = 'rgba(9, 5, 18, 0.3)';
+  check('under the high key a ground that is not opaque, over a thin scrim, fails text-2 at 7:1', named(faultsOf(high7, at('soft')), 'overlay tips', 'high key', '--kb-glass-text-2', 'needs 7:1').length >= 1, text(faultsOf(high7, at('soft'))));
+  const highFace = fresh();
+  highFace.keys.high['--kb-glass-pane-solid'].value = 'rgba(9, 5, 18, 0.3)';
+  check('a weak pane-solid in the high key is not what is drawn there, and is no fault of the overlay', named(faultsOf(highFace, at('soft')), 'overlay tips', 'high key').length === 0, text(named(faultsOf(highFace, at('soft')), 'overlay tips')));
+  const highLight = fresh();
+  highLight.keys.high['--kb-glass-light'].value = 'rgba(255, 255, 255, 0.5)';
+  check('a light in the high key is not drawn (contrast.css: no highlight), so it is no fault of the overlay', named(faultsOf(highLight), 'overlay tips', 'high key').length === 0, text(named(faultsOf(highLight), 'overlay tips')));
+  /* The face and the light are the glass's solid pane recipe's, as paneOver reads them, not tokens the guard names. */
+  const recipe = fresh();
+  recipe.keys.standard['--kb-glass-test-solid'] = { value: 'rgba(7, 5, 13, 0.5)' };
+  recipe.panes.pane.solid = '--kb-glass-test-solid';
+  const recipeFaults = named(faultsOf(recipe), 'overlay tips', 'standard key', 'stand');
+  check('a glass whose pane recipe names another solid token is read through it: its weak face falls under the floor', recipeFaults.length === 1 && /--kb-glass-test-solid/.test(recipeFaults[0].why), text(recipeFaults));
+  const recipeLight = fresh();
+  recipeLight.keys.standard['--kb-glass-test-light'] = { value: 'rgba(255, 255, 255, 0.5)' };
+  recipeLight.panes.pane.light = '--kb-glass-test-light';
+  check('and the light is the recipe\'s too: its bright light fails text-2', named(faultsOf(recipeLight), 'overlay tips', '--kb-glass-text-2', 'standard key').length === 1, text(faultsOf(recipeLight)));
   const noFace = fresh();
-  delete noFace.keys.high['--kb-glass-pane-solid'];
-  check('a face token missing from a key is an error', named(faultsOf(noFace), 'overlay tips', '--kb-glass-pane-solid', 'high key').length >= 1, text(faultsOf(noFace)));
+  delete noFace.keys.standard['--kb-glass-pane-solid'];
+  check('a face token missing from the standard key is an error', named(faultsOf(noFace), 'overlay tips', '--kb-glass-pane-solid', 'standard key').length >= 1, text(faultsOf(noFace)));
   const noFace2 = fresh();
   noFace2.keys.standard['--kb-glass-pane-solid'].value = 'face';
   check('a face token that is not a color is an error', named(faultsOf(noFace2), 'overlay tips', '--kb-glass-pane-solid', 'standard key').length >= 1, text(faultsOf(noFace2)));
