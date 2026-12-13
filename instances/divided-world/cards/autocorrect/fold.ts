@@ -23,12 +23,33 @@ export interface Crease {
 const smoothstep = (u: number) => u * u * (3 - 2 * u);
 
 /** The crease for a pick at `t`, on a piece `w` by `h` whose left end is `endTop` from the piece's edge along its top. (`w` is the piece's width; the crease does not depend on it.) */
-export function creaseAt(t: number, w: number, h: number, endTop: number): Crease {
+export function creaseAt(t: number, w: number, h: number, endTop: number, most?: number): Crease {
   void w;
+  void most;
   const beta = (Math.PI / 4) * (1 - smoothstep(t));
   const n: [number, number] = [-Math.cos(beta), -Math.sin(beta)];
   const ax = endTop + (h * (0.34 + 0.9 * t) * (Math.cos(beta) + Math.sin(beta))) / Math.SQRT2;
   return { n, A: [ax, 0], angle: ((110 + 40 * t) * Math.PI) / 180 };
+}
+
+/** STUB (acceptance pack): not the real values, so a test of the constants fails on its assertion. */
+export const KEEP: number = 0;
+export const CURL: number = 0;
+/** STUB (acceptance pack): answers NaN, so no case about the take can pass before the build. */
+export function pickTake(end: Jag, h: number, room: number): number {
+  void end; void h; void room;
+  return Number.NaN;
+}
+export interface Curl {
+  readonly tail: number;
+  readonly angle: number;
+  readonly fold: number;
+  readonly diameter: number;
+}
+/** STUB (acceptance pack): answers NaN throughout. */
+export function curlAt(rolled: number, take: number): Curl {
+  void rolled; void take;
+  return { tail: Number.NaN, angle: Number.NaN, fold: Number.NaN, diameter: Number.NaN };
 }
 
 /** The affine `[a, b, c, d, e, f]` (canvas `transform` order) that maps p to p - q n (n.p - n.A), with q = 1 - cos(angle). */
