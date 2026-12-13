@@ -133,16 +133,16 @@ Model: sonnet
   (`supabase/tests/e2e/0001-settlement.ts` and `0020-you-were-saying.ts` read `due_broadcasts`). Each is brought to
   the `outbox` function, or reads the outbox rows itself, as fits what it tests.
 
-Boundary: supabase/functions/act/core.ts, supabase/functions/settle/core.ts
+Boundary: supabase/functions/act/core.ts, supabase/functions/settle/core.ts, supabase/functions/_shared/instance.ts
 
 Spec:
 - `handleAction({ dbs, instance, body, send, after })` (no `drain`), for a request that names an account: the work
   handed to `after`, once run, makes no `due_broadcasts`, `broadcasts_sent` or `broadcasts_release` call on either
   `dbs.player` or `dbs.service`, and calls `send` with the answer's broadcasts when there are any.
 - `runSettlement(db, instance, until, options)`, for a run that settles a window and for one with nothing to settle,
-  makes no `due_broadcasts` call on `db`.
+  makes no `due_broadcasts` call on `db`. The instance is `chooseInstance()` from `_shared/instance.ts`.
 
-Acceptance: `supabase/functions/act/drain.acceptance.test.ts`, `supabase/functions/settle/drain.acceptance.test.ts`
+Acceptance: `supabase/functions/act/act-drain.acceptance.test.ts`, `supabase/functions/settle/settle-drain.acceptance.test.ts`
 
 ## Task 4. A late or already-seen arrival does not toast
 
