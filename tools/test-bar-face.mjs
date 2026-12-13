@@ -51,7 +51,7 @@ try {
   fs.rmSync(scratch, { recursive: true, force: true });
 }
 
-for (const [what, rows] of [['six rows', ['####', '#...', '#...', '###.', '#...', '####']], ['a ragged row', ['####', '#...', '#...', '###', '#...', '#...', '####']]]) {
+for (const [what, rows] of /** @type {[string, string[]][]} */ ([['six rows', ['####', '#...', '#...', '###.', '#...', '####']], ['a ragged row', ['####', '#...', '#...', '###', '#...', '#...', '####']]])) {
   let threw = '';
   try { buildBarFace({ ...GLYPHS, E: rows }); } catch (e) { threw = String(e); }
   check(`a glyph with ${what} is refused, naming the character`, threw.includes('"E"'), threw || 'built a font');
