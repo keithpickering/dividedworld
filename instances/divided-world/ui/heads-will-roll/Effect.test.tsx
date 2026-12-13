@@ -670,6 +670,72 @@ describe('Heads Will Roll: still screens and the sky', () => {
     expect(steps.downs.filter((n) => n > 0)).toEqual([]);
   });
 
+  test('unmounting mid-run clears the set-down timer: nothing lands after the post is gone', () => {
+    reduce();
+    const idle = vi.getTimerCount();
+    const m = mount(deckOf().deck);
+    see(true);
+    tick(4_000);
+    expect(vi.getTimerCount(), 'one timer is waiting').toBe(idle + 1);
+    const before = steps.downs.length;
+    m.unmount();
+    expect(vi.getTimerCount(), 'unmounting cleared it').toBe(idle);
+    tick(60_000);
+    expect(steps.downs.length, 'no set-down after unmount').toBe(before);
+  });
+
+  test('a post that becomes covered mid-run stops being set down, and resumes when uncovered', () => {
+    reduce();
+    const idle = vi.getTimerCount();
+    const m = mountLive(CHIPS);
+    see(true);
+    tick(10_000);
+    expect(downs()).toEqual([0, 1]);
+    m.cover(true);
+    expect(vi.getTimerCount(), 'the cover cleared the timer').toBe(idle);
+    tick(60_000);
+    expect(downs(), 'nothing advances under the cover').toEqual([0, 1]);
+    m.cover(false);
+    expect(vi.getTimerCount()).toBe(idle + 1);
+    tick(10_000);
+    expect(downs().at(-1), 'it goes on from where it stood').toBe(2);
+  });
+
+  test('motion going back to full stops the set-downs and the frame loop resumes', async () => {
+    reduce();
+    const idle = vi.getTimerCount();
+    mount(deckOf().deck);
+    see(true);
+    tick(10_000);
+    expect(downs()).toEqual([0, 1]);
+    expect(queue.size, 'no frames while reduced').toBe(0);
+    await act(async () => { document.documentElement.removeAttribute('data-kb-motion'); });
+    expect(vi.getTimerCount(), 'the set-down timer is gone').toBe(idle);
+    tick(60_000);
+    expect(downs(), 'no more set-downs').toEqual([0, 1]);
+    expect(queue.size, 'the frame loop is running').toBe(1);
+    const n = steps.n;
+    act(() => flush(16));
+    act(() => flush(32));
+    expect(steps.n, 'and steps the orbit').toBeGreaterThan(n);
+  });
+
+  test('going off and on screen leaves one set-down timer, never two', () => {
+    reduce();
+    const idle = vi.getTimerCount();
+    mount(deckOf().deck);
+    see(true);
+    expect(vi.getTimerCount()).toBe(idle + 1);
+    see(false);
+    expect(vi.getTimerCount(), 'none while off screen').toBe(idle);
+    see(true);
+    expect(vi.getTimerCount()).toBe(idle + 1);
+    see(true);
+    expect(vi.getTimerCount(), 'a repeat sighting adds none').toBe(idle + 1);
+    tick(10_000);
+    expect(vi.getTimerCount(), 'a landed set-down re-arms exactly one').toBe(idle + 1);
+  });
+
   test('a reel running when a set-down lands keeps running, and the reaction lands', () => {
     reduce();
     const { deck, press } = deckOf();
@@ -731,5 +797,12 @@ describe('Heads Will Roll: still screens and the sky', () => {
     expect(css).toContain('art/stars.webp');
     expect(css).not.toContain('radial-gradient(1px');
     expect(css).not.toMatch(/mix-blend-mode/);
+    const ground = css.match(/\.dw-hwr-ground\s*\{[^}]*\}/)![0];
+    expect(ground, 'the ground is a size container, so the stars are measured in its height').toContain('container-type: size');
+    const stars = css.match(/\.dw-hwr-stars\s*\{[^}]*\}/)![0];
+    const wider = Number(/width:\s*calc\(100%\s*\+\s*([\d.]+)cqh\)/.exec(stars)?.[1]);
+    const slide = Number(/@keyframes dw-hwr-drift\s*\{[^@]*?to\s*\{\s*transform:\s*translateX\(-([\d.]+)cqh\)/.exec(css)?.[1]);
+    expect(wider, 'the stars are wider than the ground by a cqh term').toBeGreaterThan(0);
+    expect(slide, 'and slide by exactly that much, so the loop is seamless').toBe(wider);
   });
 });

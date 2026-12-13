@@ -82,7 +82,7 @@ function Heads({ kinds, width = 640, reduced = false, fall }: Args) {
 }
 
 const meta: Meta<typeof Heads> = {
-  title: 'Boards/Heads Will Roll',
+  title: 'Boards/31 Heads Will Roll',
   component: Heads,
   parameters: { world: () => {}, layout: 'fullscreen' },
   args: { kinds: BUSY },
