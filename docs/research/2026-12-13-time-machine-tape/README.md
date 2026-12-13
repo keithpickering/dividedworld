@@ -11,9 +11,9 @@ the post effects' art named it a smaller opportunity: a screen effect, not an ob
   snow. `python -I tape.py mock/art`.
 - `mock/index.html`: today's tape above the draft, on a light and (`?dark=1`) a dark board. It is held still for the
   photograph; `?still=0` lets it move.
-- `mock/vt323.woff2`: VT323, the face the draft's read-out is set in (SIL OFL 1.1, `mock/vt323-LICENSE.txt`), from
-  the npm package `@fontsource/vt323`.
-- `01-draft.jpg`: today and the draft, light and dark.
+- `01-draft.jpg`: today and the first draft, light and dark. Its read-out was set in VT323 and lay over the words.
+- `02-readout.jpg`: the read-out as the owner then chose it: REW while the rewind runs (`?rew=1`), then PLAY and the
+  date, in Silkscreen, a face the instance already ships, on a strip of its own above the words.
 
 ## The draft
 

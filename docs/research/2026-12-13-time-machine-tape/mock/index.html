@@ -2,7 +2,7 @@
 <meta charset="utf-8">
 <title>Time Machine's tape: the proof</title>
 <style>
-  @font-face { font-family: VT; src: url(vt323.woff2); }
+  @font-face { font-family: Silk; src: url(../../../../instances/divided-world/ui/fonts/Silkscreen-Regular.woff2); }
   body { margin: 16px; background: #dfe6ee; font: 13px Verdana, sans-serif; }
   body.dark { background: #10141c; }
   p.cap { margin: 12px 0 4px; font-size: 12px; } .dark p.cap { color: #cdd; }
@@ -17,8 +17,10 @@
   .new .grain { position: absolute; inset: 0; background: url(art/grain.webp) 0 0 / 128px 128px; animation: grain .5s steps(4) infinite; }
   .new .track { position: absolute; left: 0; right: 0; top: 33%; height: 28px; background: url(art/noise-band.webp) 0 0 / 512px 28px repeat-x; animation: tear .24s steps(3) infinite, drift 9s linear infinite; }
   .new .foot { position: absolute; left: 0; right: 0; bottom: 0; height: 9px; background: url(art/noise-foot.webp) 0 0 / 512px 9px repeat-x; animation: tear .2s steps(4) infinite; }
-  .new .osd { position: absolute; top: 8px; right: 10px; font: 20px/1 VT, monospace; letter-spacing: 1px; color: #fff; display: flex; gap: 0; }
-  .new .osd span { background: #000; padding: 2px 5px 1px; }
+  .new { padding-top: 34px; }
+  .new .osd { position: absolute; top: 7px; right: 8px; font: 12px/1 Silk, monospace; letter-spacing: 1px; color: #fff; display: flex; gap: 0; align-items: stretch; }
+  .new .osd span { background: #000; padding: 4px 6px 4px; display: flex; align-items: center; gap: 5px; }
+  .new .osd svg { width: 9px; height: 10px; fill: #fff; }
   .new .osd .gap { background: none; width: 6px; padding: 0; }
   @keyframes grain { to { background-position: 64px 96px; } }
   @keyframes tear { to { background-position-x: 173px; } }
@@ -33,5 +35,5 @@
   if (q.get('still') !== '0') document.body.classList.add('still');
   const words = '<p style="margin:0 0 1em">The physics in the original engine were never the problem, and I will say so again.</p><p style="margin:0 0 1em">I played forty of the contest entries last weekend, and the ones that felt good all used the default settings.</p><p style="margin:0">Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions.</p>';
   document.body.insertAdjacentHTML('beforeend', `<p class="cap">Today</p><div class="post old">${words}<div class="layer"><div class="scan"></div><div class="track"></div><div class="readout">◀◀ PLAY NOV 14 9:02PM</div></div></div>`);
-  document.body.insertAdjacentHTML('beforeend', `<p class="cap">The tape</p><div class="post new">${words}<div class="layer"><div class="scan"></div><div class="grain"></div><div class="track"></div><div class="foot"></div><div class="osd"><span>◀◀ PLAY</span><span class="gap"></span><span>NOV 14  9:02PM</span></div></div></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<p class="cap">The tape</p><div class="post new">${words}<div class="layer"><div class="scan"></div><div class="grain"></div><div class="track"></div><div class="foot"></div><div class="osd">${q.get('rew') ? '<span><svg viewBox="0 0 18 10" style="width:16px"><path d="M9 0v10L0 5zM18 0v10L9 5z"/></svg>REW</span>' : '<span><svg viewBox="0 0 9 10"><path d="M0 0l9 5-9 5z"/></svg>PLAY</span><span class="gap"></span><span>NOV 14 9:02PM</span>'}</div></div></div>`);
 </script>
