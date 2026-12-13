@@ -5,10 +5,10 @@ import { OVERLAYS, PANES, open, type E2eWindow, type Probe } from './glass-scree
  * A chamfered piece draws its border along the cut (docs/plans/2026-11-05-backfill-boards-design.md section 4;
  * tools/check-chamfer-borders.mjs holds the stylesheets to it). The glass cut (engine/ui/glass/base.css) makes the element the
  * border's color, cut, and its ::after the panel one border in, cut by the same line moved in. So, in the browser, on each of
- * the five pieces that were once clipped under an outline or a border (the season's podium and the settled rank card are panes now, held to the pane model below):
+ * the pieces that were once clipped under an outline or a border (the season's podium, the settled rank card and the pages of words' posts (the welcome letter, the Updates post, the guide's article, Gabe's note on the front door) are panes now, held to the pane model below):
  *  - the ::after has a polygon clip-path, the element is painted (the border's color), it has no outline for the clip to cut,
  *    and its own --kb-cut wins over the class's;
- *  - on the welcome letter, the pixels say so: just inside the diagonal is the edge's color, and just inside that the ground;
+ *  - on the welcome letter (a pane), the pixels say so: just inside the diagonal is the edge, brighter than the face inside it;
  *  - under forced colors, where an author background is replaced by a system color, the edge is still a different color from
  *    the panel inside it.
  */
@@ -16,10 +16,6 @@ test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
 
 interface Piece { readonly name: string; readonly screen: Probe; readonly selector: string; readonly cut: string }
 const PIECES: readonly Piece[] = [
-  { name: 'the welcome letter', screen: { name: 'Welcome', path: '/welcome' }, selector: '.kb-welcome-post', cut: '24px' },
-  { name: 'the Updates post', screen: { name: 'Updates', path: '/?fixture=boards&story=boards-03-updates--newest' }, selector: '.kb-updates-post', cut: '24px' },
-  { name: 'the guide article', screen: { name: 'Strategy Guide', path: '/guide' }, selector: '.kb-guide-article', cut: '24px' },
-  { name: "Gabe's note on the front door", screen: { name: 'Front door', path: '/', signedOut: true }, selector: '.kb-front-door-note', cut: '24px' },
   { name: 'the orbs board state', screen: { name: 'Orbs', path: '/?fixture=boards&story=boards-04-orbs--board' }, selector: '.kb-orbs-board-state', cut: '26px' },
 ];
 
@@ -52,7 +48,13 @@ for (const { name, screen, selector, cut } of PIECES) {
 const PANE = '.kb-glass-pane[data-kb-cut="panel"][data-kb-pane="pane"]';
 
 /* The panes held to that model: the glass story's pane, and a season's podium place, a solid pane (a nearly opaque face, no blur) cut small. */
+const WELCOME: Probe = { name: 'Welcome', path: '/welcome' };
 const PANE_CASES = [
+  /* The pages of words (Task 6): the welcome letter, the Updates post and the guide's article are dialog-cut panes on the air, Gabe's note on the front door a solid one on the board. */
+  { name: 'the welcome letter (a dialog-cut pane, Task 6)', screen: WELCOME, selector: '.kb-glass-pane.kb-welcome-post[data-kb-cut="dialog"][data-kb-pane="pane"]', cut: '24px', border: '1px', solid: false },
+  { name: 'the Updates post (a dialog-cut pane, Task 6)', screen: { name: 'Updates', path: '/?fixture=boards&story=boards-03-updates--newest' }, selector: '.kb-glass-pane.kb-updates-post[data-kb-cut="dialog"][data-kb-pane="pane"]', cut: '24px', border: '1px', solid: false },
+  { name: 'the guide article (a dialog-cut pane, Task 6)', screen: { name: 'Strategy Guide', path: '/guide' }, selector: '.kb-glass-pane.kb-guide-article[data-kb-cut="dialog"][data-kb-pane="pane"]', cut: '24px', border: '1px', solid: false },
+  { name: "Gabe's note on the front door (a solid dialog-cut pane, Task 6)", screen: { name: 'Front door', path: '/', signedOut: true }, selector: '.kb-glass-pane.kb-front-door-note[data-kb-cut="dialog"][data-kb-solid]', cut: '24px', border: '1px', solid: true },
   { name: 'a pane', screen: PANES, selector: PANE, cut: '24px', border: '1.5px', solid: false },
   { name: 'the settled rank card (a dialog-cut pane, Task 5)', screen: { name: 'Settlement', path: '/?fixture=boards&moment=09-settlement' }, selector: '.kb-glass-pane.kb-settled-rank[data-kb-cut="dialog"][data-kb-pane="pane"]', cut: '40px', border: '1px', solid: false },
   { name: "a season's podium place", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium.kb-glass-pane[data-kb-solid]', cut: '12px', border: null, solid: true },
@@ -112,13 +114,12 @@ test.describe('the pixels', () => {
     }, { png, w: box.width, cut, distances });
   }
 
-  test('the welcome letter: just inside the diagonal is the edge, and just inside that the ground', async ({ page }) => {
+  test('the welcome letter: just inside the diagonal is the edge, brighter than the face inside it', async ({ page }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await open(page, PIECES[0]!.screen);
-    /* The 1px edge is 4 device pixels thick, measured along the diagonal's normal; the ground is black. */
-    const [edge, ground] = await pixelsInside(page, '.kb-welcome-post', 24, [2, 12]);
-    expect(edge, 'the diagonal has an edge').toBeGreaterThan(150);
-    expect(ground, 'one border in is the ground').toBeLessThan(45);
+    await open(page, WELCOME);
+    /* The 1px edge is 4 device pixels thick, measured along the diagonal's normal; the letter is a pane, so the face inside it is the pane's dark fill. */
+    const [edge, face] = await pixelsInside(page, '.kb-welcome-post', 24, [2, 40]);
+    expect(edge!, 'the diagonal has an edge, brighter than the face inside it').toBeGreaterThan(face! + 30);
   });
 });
 
@@ -163,12 +164,12 @@ test.describe('forced colors', () => {
     expect(read.edge, 'the edge is a different color from the face inside it').not.toBe(read.face);
   });
 
-  test('the welcome letter keeps an edge that is not the panel\'s color', async ({ page }) => {
+  test('the welcome letter (a pane) keeps an edge that is not its face\'s color', async ({ page }) => {
     await page.emulateMedia({ forcedColors: 'active' });
     await page.setViewportSize({ width: 1440, height: 900 });
-    await open(page, PIECES[0]!.screen);
-    const read = await page.locator('.kb-welcome-post').evaluate((el) => ({ edge: getComputedStyle(el).backgroundColor, panel: getComputedStyle(el, '::after').backgroundColor }));
-    expect(read.edge, 'the edge is a different color from the panel inside it').not.toBe(read.panel);
+    await open(page, WELCOME);
+    const read = await page.locator('.kb-welcome-post').evaluate((el) => ({ edge: getComputedStyle(el.querySelector('.kb-glass-pane-edge')!).backgroundColor, face: getComputedStyle(el.querySelector('.kb-glass-pane-face')!).backgroundColor }));
+    expect(read.edge, 'the edge is a different color from the face inside it').not.toBe(read.face);
   });
 
   /*

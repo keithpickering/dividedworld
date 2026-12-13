@@ -8,20 +8,10 @@ import { signInUnseasonedOnBoard, TOUR_TITLES } from './onboarding.ts';
  *  - the welcome letter's heading and the guide's section headings are set as the instance writes them, not in capitals (the board match finds a
  *    heading by its words without case, so only the computed style sees it), while a page title keeps its capitals;
  *  - on the phone, each of Before you start's settings is a full-width block, its options whole;
- *  - the tour's tip stands on the glass's ground with a violet edge, the page behind it blurred as well as dimmed, and its arrow meets its edge;
+ *  - the tour's tip is a solid pane cut as a dialog, the page behind it blurred as well as dimmed, and its arrow meets its edge;
  *  - the tour's first step on the phone has a cut-out round the plate, not a stray square at the window's corner;
  *  - the phone HUD's mask name is whole.
  */
-
-/** The color of a glass token as the browser computes it, `rgb(r, g, b)`. */
-const resolved = (page: Page, token: string) => page.evaluate((name) => {
-  const probe = document.createElement('i');
-  probe.style.color = `var(${name})`;
-  document.body.append(probe);
-  const color = getComputedStyle(probe).color;
-  probe.remove();
-  return color;
-}, token);
 
 test.describe('1440', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -46,17 +36,18 @@ test.describe('1440', () => {
     expect(await page.getByRole('heading', { level: 1, name: 'Strategy Guide' }).evaluate((el) => getComputedStyle(el).textTransform), 'the page title').toBe('uppercase');
   });
 
-  test('the tour\'s tip stands on the glass\'s ground with a violet edge, drawn on its cut; the page behind is blurred as well as dimmed', async ({ page }) => {
+  test('the tour\'s tip is a solid pane cut as a dialog, with an edge that is not its face\'s color; the page behind is blurred as well as dimmed', async ({ page }) => {
     await signInUnseasonedOnBoard(page);
     const tip = page.getByRole('dialog', { name: TOUR_TITLES[0] });
-    const ground = await resolved(page, '--kb-glass-ground');
-    const pale = await resolved(page, '--kb-glass-pale');
-    const read = await tip.evaluate((el) => ({ edge: getComputedStyle(el).backgroundColor, ground: getComputedStyle(el, '::after').backgroundColor, cut: el.classList.contains('kb-glass-cut-dialog') }));
-    expect(read.ground, 'the tip stands on the glass\'s ground').toBe(ground);
-    expect(read.edge, 'the edge is not the pale cyan').not.toBe(pale);
-    const [r, g, b] = read.edge.match(/\d+/g)!.map(Number) as [number, number, number];
-    expect(b > r && r > g && b - g > 40, `the edge ${read.edge} is a violet`).toBe(true);
-    expect(read.cut, 'the tip is drawn on the glass\'s cut').toBe(true);
+    const read = await tip.evaluate((el) => ({
+      pane: el.getAttribute('data-kb-pane'), cut: el.getAttribute('data-kb-cut'), solid: el.hasAttribute('data-kb-solid'),
+      edge: getComputedStyle(el.querySelector('.kb-glass-pane-edge')!).clipPath, face: getComputedStyle(el.querySelector('.kb-glass-pane-face')!).backdropFilter,
+    }));
+    expect(read.pane, 'the tip is a pane').toBe('pane');
+    expect(read.cut, 'the tip is drawn on the glass\'s dialog cut').toBe('dialog');
+    expect(read.solid, 'it stands over a scrim over a page that can be white, so it is solid').toBe(true);
+    expect(read.edge, 'its edge is the ring between the cut and the cut one border in').toContain('polygon(');
+    expect(read.face, 'a solid pane does not blur its backdrop').toBe('none');
     const dim = await page.locator('.kb-tips-dim').evaluate((el) => ({ filter: getComputedStyle(el).backdropFilter, scrim: el.classList.contains('kb-glass-scrim') }));
     expect(dim.scrim, 'the dim is the glass\'s scrim').toBe(true);
     expect(dim.filter, 'the page behind is blurred by 5px').toContain('blur(5px)');
