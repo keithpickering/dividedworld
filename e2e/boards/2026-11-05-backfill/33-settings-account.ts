@@ -202,9 +202,9 @@ export const phone: BoardManifest = {
       landmarks: [
         /* The board's screen stands at x = 840 on its page and the build's HUD is its own height: only its parts are compared, from its corner. */
         { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'none' },
-        /* The build's phone HUD has the mask's rows above the orbs where the board draws the plate and the hand; the Aura notch stands 23px lower, and is held by board 02-phone. */
-        at('figure', 'text', '6.00', { y: 23 }, { within: 'hud', origin: 'hud' }),
-        at('over', 'text', '+0.85 est. past the cap.', { y: 23 }, { within: 'hud', origin: 'hud', buildName: '+0.85 est. past the cap' }),
+        /* The build's phone HUD has the mask's rows above the orbs where the board draws the plate and the hand; the Aura notch stood 23px lower, and is held by board 02-phone. DEPARTURE (the phone HUD's tab, docs/plans/2026-12-12-phone-hud-tab-design.md, sections 3 "The tab" and "Past the cap"): the orbs and the figure now stand in the tab, above the HUD's own top, so the figure stands 44.5px further left and 80px higher than it did (57px above where the board draws it), and the past-the-cap line has a row of its own, the window's width and centered, so it stands 35.6px further right than the board's left-aligned line. The note is the same line and is held as it was. */
+        at('figure', 'text', '6.00', { x: -44.5, y: -57 }, { within: 'hud', origin: 'hud' }),
+        at('over', 'text', '+0.85 est. past the cap.', { x: 35.6, y: 23 }, { within: 'hud', origin: 'hud', buildName: '+0.85 est. past the cap' }),
         /* The board's one line is a paragraph with the figure bold in it; the build's is the note holding both (no full stop after the figure). */
         at('note', 'text', "+0.85 est. past the cap. Spend some before the settlement, or it won't fit.", { y: 23 }, { within: 'hud', origin: 'hud', buildName: "+0.85 est. past the cap Spend some before the settlement, or it won't fit." }),
       ],
