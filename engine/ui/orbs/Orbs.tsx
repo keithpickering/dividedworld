@@ -138,8 +138,8 @@ export function Orbs({ settled, pending, cap, cascadeFrom = null, figures = true
             <span className="kb-orbs-figure kb-num">{figure(clamp(settled, 0, cap))}</span>
             <span className="kb-orbs-cap kb-num">/ {figure(cap)}</span>
           </span>
-          {/* An estimate wholly past the cap is one figure, said once; one only partly past it has two that differ, and keeps both. */}
-          {pending !== 0 && said !== pending && (
+          {/* An estimate wholly past the cap is one figure, said once; one only partly past it has two that differ, and keeps both. With no estimate there is nothing over (the settled wallet is clamped), so `said` is 0 as the estimate is, and nothing is drawn. */}
+          {said !== pending && (
             <span className="kb-orbs-pending kb-num" aria-hidden="true">
               {pending > 0 ? `+${figure(pending)}` : `−${figure(-pending)}`} est.
             </span>

@@ -38,7 +38,9 @@ export function orbFills(settled: number, pending: number, cap: number): { reado
 }
 
 /** Whether an estimate runs over the cap from the settled wallet: the one reading the HUD's tab, the orbs' note and their screen-reader name share. */
-export const pastTheCap = (settled: number, pending: number, cap: number): boolean => orbFills(settled, pending, cap).overflow > 0;
+export function pastTheCap(settled: number, pending: number, cap: number): boolean {
+  return orbFills(settled, pending, cap).overflow > 0;
+}
 
 const orbs = (h: number) => (h / ORB).toFixed(2);
 

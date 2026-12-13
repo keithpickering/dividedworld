@@ -61,6 +61,10 @@ describe('the orbs', () => {
     expect(screen.getByText('+0.85 est. past the cap')).toBeInTheDocument();
     expect(screen.getByText("Spend some before the settlement, or it won't fit.")).toBeInTheDocument();
   });
+  test('the figure and the way out are two sentences with a space between, in the note\'s text', () => {
+    const { container } = render(<OrbsNote settled={600} pending={85} cap={600} />);
+    expect(container.textContent).toBe("+0.85 est. past the cap Spend some before the settlement, or it won't fit.");
+  });
   test('the note\'s figure is out of the reading order, so the name and the way out are each said once (aria-hidden on .kb-orbs-over)', () => {
     render(<OrbsNote settled={600} pending={85} cap={600} />);
     expect(document.querySelector('.kb-orbs-over')).toHaveAttribute('aria-hidden', 'true');

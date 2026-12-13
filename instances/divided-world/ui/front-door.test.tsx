@@ -7,6 +7,7 @@ import { renderInWorld } from '../../../engine/ui/test-world.tsx';
 import { instance } from '../index.ts';
 import { cardsUi } from './cards.ts';
 import { instanceUi } from './index.ts';
+import { frontDoor } from './front-door.ts';
 import { parse, type Block } from '../../../engine/ui/guide/markdown.ts';
 
 /** The engine's frame, given the instance's own rules, cards, front door and settings. */
@@ -16,6 +17,9 @@ function RealDoor() {
 }
 
 describe('the Divided World front door', () => {
+  test('the HUD\'s prompt is the owner\'s title and pitch', () => {
+    expect(frontDoor.prompt).toEqual({ title: 'Who will you play?', line: 'Divided World: a forum and a fighting game all-in-one.' });
+  });
   test('the note\'s one list has four lines, and each opens with a prose icon the instance draws', () => {
     const lists = parse(instanceUi.frontDoor.note).filter((b): b is Extract<Block, { t: 'ul' | 'ol' }> => b.t === 'ul');
     expect(lists).toHaveLength(1);
