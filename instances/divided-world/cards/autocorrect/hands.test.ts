@@ -1005,3 +1005,21 @@ test('the roots: a neighbor stretch is cut 1, a drop is cut 2, the piece\'s end 
   assert.deepEqual(make([piece({ stuck: [[100, 200, 3]], drops: [40] })]).view('s:0:0').rolls, [{ x: 100, side: 'a', rolled: 60, live: false, from: 40, cut: 2 }]);
   assert.deepEqual(make([piece({ stuck: [[0, 150, 1]] })]).view('s:0:0').rolls, [{ x: 150, side: 'b', rolled: 50, live: false, from: 200, cut: 0 }]);
 });
+
+test('a waiting roll at the far end, grabbed with no pick, comes to the hand: the line goes in from the right', () => {
+  const h = make([piece({ stuck: [[0, 120, 1]] })]);
+  assert.equal(h.press('s:0:0', 116, 1), 'peeling');
+  h.move(1, 100);
+  run(h, 2000);
+  assert.deepEqual(h.view('s:0:0').stuck, [[0, 100, 1]], 'the line stands at the hand, not torn and not past it');
+  assert.equal(h.view('s:0:0').strain, null);
+});
+
+test('a hold on a pick that took nothing shows a live roll of nothing at the picked edge, at either end', () => {
+  for (const [x, side, at] of [[1, 'a', 0], [3, 'b', 4]] as const) {
+    const h = make([piece({ w: 4, stuck: [[0, 4, 0]] })]);
+    pickAt(h, x);
+    assert.deepEqual(h.view('s:0:0').stuck, [[0, 4, 0]], 'nothing was taken');
+    assert.deepEqual(h.view('s:0:0').rolls, [{ x: at, side, rolled: 0, live: true, from: at, cut: 0 }], `the ${side} end`);
+  }
+});

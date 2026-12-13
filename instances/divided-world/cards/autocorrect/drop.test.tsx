@@ -129,7 +129,9 @@ describe('the drop: the falling copy', () => {
     el.append(src);
     const draws: unknown[][] = [];
     const ctxOf = new Map<HTMLCanvasElement, unknown>();
-    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement) {
+    const asked: unknown[] = [];
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation(function (this: HTMLCanvasElement, kind: unknown) {
+      asked.push(kind);
       if (!ctxOf.has(this)) ctxOf.set(this, { drawImage: (...a: unknown[]) => { draws.push([this, ...a]); } });
       return ctxOf.get(this) as never;
     } as never);
@@ -140,6 +142,7 @@ describe('the drop: the falling copy', () => {
     expect(tail).not.toBe(src);
     expect([tail.width, tail.height]).toEqual([40, 30]);
     expect(draws).toEqual([[tail, src, 0, 0]]);
+    expect(asked).toEqual(['2d']);
   });
 
   test('under reduced motion a roll with a tail drops nothing either', () => {
