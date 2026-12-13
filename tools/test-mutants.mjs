@@ -16,8 +16,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
-import { PlanWriter } from './stryker-plan-reporter.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, mutantCounts, globEscape, mutateEntry, VITEST_ENV, strykerConfig, estimateMinutes, defaultConcurrency, parseDryRun, parseArgs, planCostMs, MUTANT_OVERHEAD_MS, DRY_RUN_TIMEOUT_MINUTES, COUNT_TIMEOUT_MINUTES, globSpans, subtractRanges, dropGlobRanges, topFiles, ESTIMATE_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -179,65 +178,8 @@ check('the node command for one file has no &&, and for none tests nothing', !cm
 
 /* ---- the bound, checked before the long run ---- */
 check('defaultConcurrency is Stryker\'s: all cores up to 4, then one fewer', defaultConcurrency(2) === 2 && defaultConcurrency(4) === 4 && defaultConcurrency(8) === 7 && defaultConcurrency(1) === 1);
-const MIN = 60_000;
-const big = estimateMinutes([{ mutantMs: 5279 * 8000, dryRunMs: 8000, spentMs: 9000 }], 4);
-check('estimateMinutes: the size of #1237 (5,279 mutants, an 8 s command, 4 workers) is about 176 minutes, over the limit', Math.abs(big - 176.25) < 0.01 && big > ESTIMATE_LIMIT_MINUTES, String(big));
-check('estimateMinutes: a small run (20 mutants of a 3 s command, 4 workers, a 4 s first pass) is about 0.4 minutes, under the limit', Math.abs(estimateMinutes([{ mutantMs: 20 * 3000, dryRunMs: 3000, spentMs: 4000 }], 4) - (4000 + 3000 + 15000) / MIN) < 1e-9);
-check('estimateMinutes takes each run\'s mutant time as given (the command runner\'s is mutants x the whole dry run), and sums the runs', Math.abs(estimateMinutes([{ mutantMs: 600 * 6000, dryRunMs: 6000, spentMs: 0 }, { mutantMs: 60 * 1000, dryRunMs: 1000, spentMs: 0 }], 2) - (6000 + 600 * 6000 / 2 + 1000 + 60 * 1000 / 2) / MIN) < 1e-9);
-check('estimateMinutes of no runs is 0, and of a run with no mutants is its two dry runs', estimateMinutes([], 4) === 0 && estimateMinutes([{ mutantMs: 0, dryRunMs: 5000, spentMs: 7000 }], 4) === 12000 / MIN);
-const sum15 = estimateMinutes([{ mutantMs: 10 * 15 * MIN, dryRunMs: 15 * MIN, spentMs: 15 * MIN }, { mutantMs: 3 * 2 * MIN, dryRunMs: 2 * MIN, spentMs: 2 * MIN }], 4);
-check('poison: a 15-minute vitest dry run and a 2-minute node one, with 39 minutes of mutants, are over the limit (the dry runs count, the first pass and the second)', Math.abs(sum15 - 73) < 1e-9 && sum15 > ESTIMATE_LIMIT_MINUTES && 39 < ESTIMATE_LIMIT_MINUTES, String(sum15));
-check('the limit leaves room under the 60-minute run kill and the 75-minute job', ESTIMATE_LIMIT_MINUTES === 40 && ESTIMATE_LIMIT_MINUTES < 60 && ESTIMATE_LIMIT_MINUTES < Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 30);
-const dryText = ['11:00:00 (1) INFO Instrumenter Instrumented 2 source file(s) with 9 mutant(s)', '11:00:00 (1) DEBUG Instrumenter Instrumented engine/a.ts (4 mutant(s))', '11:00:00 (1) DEBUG Instrumenter Instrumented web/[id] x.tsx (5 mutant(s))', '11:00:05 (1) INFO DryRunExecutor Initial test run succeeded. Ran 3 tests in 5 seconds (net 3.88 ms, overhead 1200.5 ms).'].join('\n');
-const pd = parseDryRun(dryText);
-check('parseDryRun reads the mutant count, the test count and the gross time (net and overhead may be fractions)', pd?.mutants === 9 && pd.tests === 3 && Math.abs(pd.dryRunMs - 1204.38) < 0.001, JSON.stringify(pd));
-check('poison: parseDryRun of a log with no initial test run is null, and one with no tests is null', parseDryRun('nothing') === null && parseDryRun(dryText.replace('Ran 3 tests', 'x')) === null);
-check('poison: a log with the count line but no initial test run, or the reverse, or only garbage, is null (never 0 mutants)', parseDryRun('Instrumented 2 source file(s) with 9 mutant(s)') === null && parseDryRun('Initial test run succeeded. Ran 3 tests in 5 seconds (net 4 ms, overhead 1 ms).') === null && parseDryRun('\u001b[31m???\u001b[39m') === null);
-check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === ESTIMATE_LIMIT_MINUTES);
-check('topFiles lists the five files with the most mutants, summed over runs, largest first', topFiles([{ a: 3, b: 9, c: 1 }, { a: 4, d: 2, e: 5, f: 6, g: 7 }]).join() === 'b (9),a (7),g (7),f (6),e (5)', topFiles([{ a: 3, b: 9, c: 1 }, { a: 4, d: 2, e: 5, f: 6, g: 7 }]).join());
-
-/* ---- mutantCounts: what the count pass's log says, read as written ---- */
-const mc = (lines, files) => mutantCounts(lines.join('\n'), files);
-const mcTotal = (n, k = 2) => `11:00:00 (1) INFO Instrumenter Instrumented ${k} source file(s) with ${n} mutant(s)`;
-const mcLine = (f, n) => `11:00:00 (1) DEBUG Instrumenter Instrumented ${f} (${n} mutant(s))`;
-const mcOk = mc([mcLine('engine/a.ts', 7), mcLine('engine/b.ts', 0), mcTotal(7)], ['engine/a.ts', 'engine/b.ts']);
-check('mutantCounts reads each file\'s count, a 0 included', JSON.stringify(mcOk) === '{"counts":{"engine/a.ts":7,"engine/b.ts":0}}', JSON.stringify(mcOk));
-const mcColor = mc([mcLine('engine/a.ts', 7), mcLine('engine/b.ts', 0), mcTotal(7)].map((l) => `\u001b[34m${l}\u001b[39m`), ['engine/a.ts', 'engine/b.ts']);
-check('mutantCounts ignores ANSI colors around a line', JSON.stringify(mcColor) === JSON.stringify(mcOk), JSON.stringify(mcColor));
-check('mutantCounts reads a path with spaces and brackets', JSON.stringify(mc([mcLine('web/my dir/[id].tsx', 3), mcTotal(3, 1)], ['web/my dir/[id].tsx'])) === '{"counts":{"web/my dir/[id].tsx":3}}');
-const mcMissing = mc([mcLine('engine/a.ts', 7), mcTotal(7, 1)], ['engine/a.ts', 'engine/b.ts']);
-check('poison: mutantCounts of a file with no line is a problem naming it, never a count of 0', 'problem' in mcMissing && mcMissing.problem.includes('engine/b.ts'), JSON.stringify(mcMissing));
-const mcSum = mc([mcLine('engine/a.ts', 7), mcLine('engine/b.ts', 0), mcTotal(9)], ['engine/a.ts', 'engine/b.ts']);
-check('poison: mutantCounts of lines that add up to other than the total is a problem naming both sums', 'problem' in mcSum && /\b7\b/.test(mcSum.problem) && /\b9\b/.test(mcSum.problem), JSON.stringify(mcSum));
-check('poison: mutantCounts of a log with no total is a problem, and so is one with two', 'problem' in mc([mcLine('engine/a.ts', 7)], ['engine/a.ts']) && 'problem' in mc([mcLine('engine/a.ts', 2), mcTotal(2, 1), mcTotal(2, 1)], ['engine/a.ts']));
-const mcTwice = mc([mcLine('engine/a.ts', 2), mcLine('engine/a.ts', 2), mcTotal(4, 1)], ['engine/a.ts']);
-check('poison: mutantCounts of a file with two lines is a problem naming it, though the sum agrees', 'problem' in mcTwice && mcTwice.problem.includes('engine/a.ts'), JSON.stringify(mcTwice));
-const mcNear = mc([mcLine('engine/a.tsx', 2), mcTotal(2, 1)], ['engine/a.ts']);
-check('poison: mutantCounts matches a path only to itself (a.tsx is not a.ts)', 'problem' in mcNear && mcNear.problem.includes('engine/a.ts'), JSON.stringify(mcNear));
-check('mutantCounts counts the lines of files it was not asked about in the sum, and leaves them out of counts', JSON.stringify(mc([mcLine('engine/a.ts', 1), mcLine('engine/other.ts', 4), mcTotal(5)], ['engine/a.ts'])) === '{"counts":{"engine/a.ts":1}}');
-
-/* ---- the vitest price: Stryker's own plan (mutants/mutant-test-planner.js planMutant) ---- */
-const plan = { tests: [{ id: 't1', timeSpentMs: 100 }, { id: 't2', timeSpentMs: 300 }, { id: 't3', timeSpentMs: 50 }], perTest: { t1: ['1', '2'], t2: ['2', '4'], t3: [] }, static: ['3', '4'] };
-const pc = planCostMs(plan, 900);
-check('planCostMs: a perTest mutant costs its covering tests (1: 100; 2: 100 + 300), a static one the dry run\'s whole gross time, 900, which is more than its tests\' 450 (3 and 4, the static price winning for 4), each plus the overhead', pc?.covered === 4 && pc.mutantMs === 100 + 400 + 900 + 900 + 4 * MUTANT_OVERHEAD_MS, JSON.stringify(pc));
-check('planCostMs: a mutant no test covers (5, in no list) costs nothing, and a plan with no tests costs nothing', planCostMs({ tests: [], perTest: {}, static: [] }, 900)?.mutantMs === 0 && planCostMs({ ...plan, static: [] }, 900)?.covered === 3);
-check('poison: planCostMs of a plan that is not one is null', [null, {}, { tests: [] }, { tests: [], perTest: {} }, 'x', { tests: 1, perTest: {}, static: [] }].every((p) => planCostMs(/** @type {any} */ (p), 900) === null));
-check('the overhead per mutant is the measured upper figure, 800 ms', MUTANT_OVERHEAD_MS === 800);
-check('the count pass and the first pass are capped so the count, two dry runs and the limit fit the 75-minute job with 8 minutes to spare, and the cap is the one Stryker is given', COUNT_TIMEOUT_MINUTES < DRY_RUN_TIMEOUT_MINUTES && COUNT_TIMEOUT_MINUTES + DRY_RUN_TIMEOUT_MINUTES * 2 + ESTIMATE_LIMIT_MINUTES <= Number(/timeout-minutes: (\d+)/.exec(mutationYml)[1]) - 8 && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' })).dryRunTimeoutMinutes === DRY_RUN_TIMEOUT_MINUTES && /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n', dryRunTimeoutMinutes: 0.5 })).dryRunTimeoutMinutes === 0.5);
+check('parseArgs refuses an empty, non-numeric, negative or missing --limit-minutes', ['--limit-minutes=', '--limit-minutes=abc', '--limit-minutes=-1', '--limit-minutes=1e', '--limit-minutes= '].every((a) => throws(() => parseArgs(['--base', 'x', a]), /--limit-minutes/)) && throws(() => parseArgs(['--base', 'x', '--limit-minutes']), /--limit-minutes/) && throws(() => parseArgs(['--base', 'x', '--limit-minutes', '']), /--limit-minutes/) && parseArgs(['--base', 'x', '--limit-minutes=2.5']).limitMinutes === 2.5 && parseArgs(['--base', 'x']).limitMinutes === CHECK_LIMIT_MINUTES);
 check('mutation.yml names the refused run\'s way out', /split the PR, or the owner merges it with this check red/.test(mutationYml));
-
-/* ---- the plan-writer plugin: what it writes ---- */
-const planDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plan-writer-'));
-const planOut = path.join(planDir, 'plan.json');
-process.env.STRYKER_PLAN_FILE = planOut;
-new PlanWriter(null).onDryRunCompleted({ result: { tests: [{ id: 't1', timeSpentMs: 12, name: 'x' }, { id: 't2', timeSpentMs: 30 }], mutantCoverage: { static: { 3: 2, 9: 0 }, perTest: { t1: { 1: 3, 2: 0 }, t2: { 2: 1 } } } } });
-const written = JSON.parse(fs.readFileSync(planOut, 'utf8'));
-check('the plan writer writes each test\'s id and time, the mutants each test hit (hits above 0), and the static mutants (hits above 0)', JSON.stringify(written) === JSON.stringify({ tests: [{ id: 't1', timeSpentMs: 12 }, { id: 't2', timeSpentMs: 30 }], perTest: { t1: ['1'], t2: ['2'] }, static: ['3'] }), JSON.stringify(written));
-fs.rmSync(planOut);
-delete process.env.STRYKER_PLAN_FILE;
-new PlanWriter(null).onDryRunCompleted({ result: { tests: [], mutantCoverage: undefined } });
-check('the plan writer writes nothing when no plan file is named', !fs.existsSync(planOut));
-fs.rmSync(planDir, { recursive: true, force: true });
 
 /* ---- import.meta.glob calls are not mutated ---- */
 const globSrc = ['const a = 1;', 'export const m = import.meta.glob(', "  './x/*.ts',", '  { eager: true },', ');', 'export const n = a + 1;', 'const other = glob(1);'].join('\n');
@@ -361,6 +303,94 @@ function vitestRepoWith(name, testFile) {
     && JSON.stringify(pa) === JSON.stringify(pb.map((c) => ({ ...c, line: c.line + 1, endLine: c.endLine + 1 }))), JSON.stringify([pb, pa]));
 }
 
+/* ---- a run mutates only the sample: the real Stryker on the fixtures, with the sample ignorer ---- */
+{
+  const attempt = async (fn) => { try { return await fn(); } catch (e) { return { thrown: String(e?.message ?? e) }; } };
+  const ageSrc = fs.readFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), 'utf8');
+  const strykerBin = path.join(here, 'node_modules/@stryker-mutator/core/bin/stryker.js');
+  const apiUrl = import.meta.resolve('@stryker-mutator/api/plugin');
+  /** A sample ignorer that ignores ${what} instead of the sample's complement: a poison for the real one. */
+  const poisonPlugin = (name, body) => {
+    const p = path.join(scratch, name);
+    fs.writeFileSync(p, `import { declareValuePlugin, PluginKind } from ${JSON.stringify(apiUrl)};\nexport const strykerPlugins = [declareValuePlugin(PluginKind.Ignore, 'sample', { shouldIgnore: ${body} })];\n`);
+    return p;
+  };
+  const ignoresNothing = poisonPlugin('poison-ignores-nothing.mjs', '() => undefined');
+  const ignoresAll = poisonPlugin('poison-ignores-all.mjs', "(p) => (p.node.type === 'Program' ? undefined : 'poison: everything')");
+  const inBabel = (c) => ({ file: c.file, start: { line: c.line, column: c.column - 1 }, end: { line: c.endLine, column: c.endColumn - 1 } });
+  const idOf = (c) => `${c.file}:${c.line}:${c.column} ${c.mutatorName}`;
+  const picksIn = async (file, src) => {
+    const n = src.split('\n').length - 1;
+    const r = await cm.enumerateMutants([{ file, ranges: [[1, n]] }], () => src);
+    return cm.sampleMutants(/** @type {any} */ (r).candidates, () => src);
+  };
+  /** One real Stryker run of the picks; the report's mutants that were placed (not Ignored), each as an id with its status. */
+  const sampleRun = (dir, runner, picks, tests, name, plugin = null) => {
+    const sd = path.join(scratch, `sample-${name}`);
+    fs.mkdirSync(sd, { recursive: true });
+    const sampleFile = path.join(sd, 'sample.json');
+    fs.writeFileSync(sampleFile, JSON.stringify(picks.map(inBabel)));
+    const cfg = strykerConfig({ runner, mutate: picks.map(cm.sampleEntry), tests, scratch: sd, name, ...(runner === 'vitest' ? { concurrency: 1 } : {}) });
+    if (plugin) cfg.plugins = ['@stryker-mutator/*', plugin];
+    const conf = path.join(sd, 'stryker.conf.json');
+    fs.writeFileSync(conf, JSON.stringify(cfg));
+    const r = spawnSync(process.execPath, [strykerBin, 'run', conf], { cwd: dir, encoding: 'utf8', env: { ...process.env, STRYKER_SAMPLE_FILE: sampleFile, ...(runner === 'vitest' ? VITEST_ENV : {}) } });
+    try {
+      const report = JSON.parse(fs.readFileSync(cfg.jsonReporter.fileName, 'utf8'));
+      const placed = [];
+      for (const [file, x] of Object.entries(report.files)) for (const m of x.mutants) if (m.status !== 'Ignored') placed.push({ id: `${file}:${m.location.start.line}:${m.location.start.column} ${m.mutatorName}`, at: `${file}:${m.location.start.line}:${m.location.start.column}`, status: m.status });
+      return { placed };
+    } catch (e) {
+      return { thrown: `${e.message}: ${(r.stdout + r.stderr).slice(-400)}` };
+    }
+  };
+  const atOf = (c) => `${c.file}:${c.line}:${c.column}`;
+  const onlyPicked = (x, picks) => Array.isArray(x.placed) && x.placed.length > 0 && x.placed.every((m) => picks.some((c) => atOf(c) === m.at));
+  const survivorsOf = (x, picks) => x.placed.filter((m) => picks.some((c) => idOf(c) === m.id) && (m.status === 'Survived' || m.status === 'NoCoverage')).map((m) => m.id).sort();
+
+  const nodeRepo = repoWith('sample-node', 'weak.test.ts');
+  const nodePicks = await picksIn('engine/mutants/age.ts', ageSrc);
+  const block = nodePicks.find((c) => c.mutatorName === 'BlockStatement');
+  const compare = nodePicks.find((c) => c.mutatorName === 'EqualityOperator');
+  check('the fixture age.ts is sampled as the sample cases need: its block on line 1 and its comparison on line 2', nodePicks.length === 2 && block?.line === 1 && compare?.line === 2 && block.endLine > compare.line, JSON.stringify(nodePicks));
+  const both = await attempt(() => sampleRun(nodeRepo.dir, 'node', nodePicks, ['engine/mutants/weak.test.ts'], 'node-both'));
+  check('sample run (node): the report holds mutants on the picked nodes only, and the survivors are the picks the weak test leaves', onlyPicked(both, nodePicks) && JSON.stringify(survivorsOf(both, nodePicks)) === JSON.stringify([idOf(compare)]), JSON.stringify(both));
+  check('sample run (node): a pick on a line inside another pick\'s span (the block on line 1, the comparison on line 2) is placed, and so is the outer pick', Array.isArray(both.placed) && both.placed.some((m) => m.id === idOf(compare)) && both.placed.some((m) => m.id === idOf(block)), JSON.stringify(both));
+  const outer = await attempt(() => sampleRun(nodeRepo.dir, 'node', [block], ['engine/mutants/weak.test.ts'], 'node-outer'));
+  check('sample run (node): with only the block picked, the comparison inside its span has no mutant placed', onlyPicked(outer, [block]) && !outer.placed.some((m) => m.at === atOf(compare)), JSON.stringify(outer));
+  const nothing = await attempt(() => sampleRun(nodeRepo.dir, 'node', [block], ['engine/mutants/weak.test.ts'], 'node-nothing', ignoresNothing));
+  check('poison: a sample ignorer that ignores nothing places the comparison inside the block\'s span, and the first case fails', !onlyPicked(nothing, [block]) && nothing.placed?.some((m) => m.at === atOf(compare)), JSON.stringify(nothing));
+  const vrepo = vitestRepoWith('sample-vitest', 'weak.vitest.test.tsx');
+  const vsrc = fs.readFileSync(path.join(vrepo.dir, 'web/age.ts'), 'utf8');
+  const vpicks = await picksIn('web/age.ts', vsrc);
+  const vboth = await attempt(() => sampleRun(vrepo.dir, 'vitest', vpicks, ['web/age.test.tsx'], 'vitest-both'));
+  check('sample run (vitest): the report holds mutants on the picked nodes only, and the survivors are the picks the weak test leaves', onlyPicked(vboth, vpicks) && JSON.stringify(survivorsOf(vboth, vpicks)) === JSON.stringify(vpicks.filter((c) => c.mutatorName === 'EqualityOperator').map(idOf)) && vboth.placed.some((m) => m.id === idOf(vpicks.find((c) => c.mutatorName === 'BlockStatement'))), JSON.stringify(vboth));
+  const vouter = await attempt(() => sampleRun(vrepo.dir, 'vitest', vpicks.filter((c) => c.mutatorName === 'BlockStatement'), ['web/age.test.tsx'], 'vitest-outer'));
+  check('sample run (vitest): with only the block picked, no mutant is placed inside it', onlyPicked(vouter, vpicks.filter((c) => c.mutatorName === 'BlockStatement')) && vouter.placed.length >= 1, JSON.stringify(vouter));
+  const all = await attempt(() => sampleRun(nodeRepo.dir, 'node', nodePicks, ['engine/mutants/weak.test.ts'], 'node-all', ignoresAll));
+  check('poison: a sample ignorer that ignores the picks themselves leaves a report that lists none of them', Array.isArray(all.placed) ? !all.placed.some((m) => nodePicks.some((c) => idOf(c) === m.id)) : /left no report|ENOENT|Unexpected|thrown/.test(JSON.stringify(all)), JSON.stringify(all));
+  /* and through the check: the pick no report lists is a problem that names it */
+  const wrapper = path.join(scratch, 'stryker-ignores-picks.mjs');
+  fs.writeFileSync(wrapper, `import fs from 'node:fs';\nconst p = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(p, 'utf8'));\ncfg.plugins = ['@stryker-mutator/*', ${JSON.stringify(ignoresAll)}];\nfs.writeFileSync(p, JSON.stringify(cfg));\nawait import(${JSON.stringify(strykerBin)});\n`);
+  const missing = await checkMutants({ base: nodeRepo.base, root: nodeRepo.dir, stryker: wrapper, log: () => {} });
+  check('poison: a pick no report lists is a PROBLEM that names it, and the check is red', !missing.ok && nodePicks.every((c) => missing.problems.some((p) => p.includes(idOf(c)))), JSON.stringify(missing));
+  /* the ignorer's own rule, on literals: a node's span against the picks' */
+  const sampleMod = await attempt(() => import('./stryker-sample.mjs'));
+  const mkNode = (type, loc, filename = 'engine/mutants/age.ts') => ({ node: { type, loc }, hub: { file: { opts: { filename } } }, getFunctionParent: () => ({}), findParent: () => null });
+  const span = (l1, c1, l2, c2) => ({ start: { line: l1, column: c1 }, end: { line: l2, column: c2 } });
+  const ign = sampleMod.makeSampleIgnorer?.(new Map([['engine/mutants/age.ts', [span(1, 46, 3, 1), span(2, 9, 2, 18)]]]));
+  const asks = (n) => { try { return ign.shouldIgnore(n); } catch (e) { return `threw: ${e.message}`; } };
+  check('the sample ignorer leaves a pick (its loc equal to a pick\'s span) and an ancestor of a pick alone, and ignores any other node inside a pick\'s span', asks(mkNode('BlockStatement', span(1, 46, 3, 1))) === undefined && asks(mkNode('BinaryExpression', span(2, 9, 2, 18))) === undefined && asks(mkNode('ReturnStatement', span(2, 2, 2, 19))) === undefined && /not in the mutation sample/.test(asks(mkNode('NumericLiteral', span(2, 16, 2, 18))) ?? '') && /not in the mutation sample/.test(asks(mkNode('ExpressionStatement', span(1, 50, 1, 52))) ?? ''), JSON.stringify(sampleMod));
+  check('the sample ignorer leaves alone a node outside every pick\'s span and a node of a file with no pick', asks(mkNode('Identifier', span(5, 0, 5, 3))) === undefined && asks(mkNode('NumericLiteral', span(2, 16, 2, 18), 'engine/mutants/other.ts')) === undefined);
+  check('the sample ignorer makes an absolute filename relative to the working directory, and never throws on a node with no loc or no file', asks(mkNode('NumericLiteral', span(2, 16, 2, 18), path.join(process.cwd(), 'engine/mutants/age.ts'))) !== undefined && asks(mkNode('NumericLiteral', undefined)) === undefined && asks({ node: { type: 'NumericLiteral', loc: span(2, 16, 2, 18) } }) === undefined && asks({ node: { type: 'Program' } }) === undefined);
+  check('the sample ignorer gives the module-string reason where isModuleString holds', asks({ node: { type: 'StringLiteral' }, getFunctionParent: () => null, findParent: () => null }) === cm.MODULE_STRING_REASON);
+  /* the config carries the sample ignorer, the plugin and the cap */
+  const cfgNode = strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' });
+  const cfgVitest = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v', concurrency: 3, dryRunTimeoutMinutes: 0.5 }));
+  check('strykerConfig carries the cap (CHECK_LIMIT_MINUTES by default, or what it is given), the sample ignorer and its plugin, and a vitest run\'s concurrency', cfgNode.dryRunTimeoutMinutes === CHECK_LIMIT_MINUTES && cfgVitest.dryRunTimeoutMinutes === 0.5
+    && cfgNode.ignorers.includes('sample') && cfgVitest.ignorers.includes('sample') && cfgNode.plugins.includes(path.join(here, 'tools/stryker-sample.mjs')) && cfgVitest.concurrency === 3 && !('concurrency' in cfgNode), JSON.stringify([cfgNode, cfgVitest]));
+}
+
 const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('check-mutants-'));
 try {
   /* The runs are independent, so they start together; Stryker's start-up, twice a run now, is most of the time. */
@@ -371,60 +401,25 @@ try {
   const vstrong = vitestRepoWith('vstrong', 'strong.vitest.test.tsx');
   const band = repoWith('band', 'band.test.ts', 'band.ts', 'band.ts');
   const odd = repoWith('odd', 'weak.test.ts', 'é age.ts');
+  /* A test that loads the module and asserts nothing: every pick is covered or not, and none is killed, so each is a survivor, whichever mutant of its line the sample picked. */
+  const assertsNothing = (repo, testPath, imported, vitest = false) => {
+    fs.writeFileSync(path.join(repo.dir, testPath), vitest ? `import { test } from 'vitest';\nimport ${JSON.stringify(imported)};\ntest('loads, asserts nothing', () => {});\n` : `import test from 'node:test';\nimport ${JSON.stringify(imported)};\ntest('loads, asserts nothing', () => {});\n`);
+    git(repo.dir, 'commit', '-q', '-am', 'asserts nothing');
+  };
+  assertsNothing(bracket, 'engine/mutants/weak.test.ts', './[age].ts');
+  assertsNothing(odd, 'engine/mutants/weak.test.ts', './é age.ts');
+  assertsNothing(vweak, 'web/age.test.tsx', './age.ts', true);
   const globRepo = repoWith('glob', 'strong.test.ts');
   globRepo.base = git(globRepo.dir, 'rev-parse', 'HEAD');
   fs.writeFileSync(path.join(globRepo.dir, 'engine/mutants/g.ts'), "export const m = import.meta.glob(\n  './x/*.ts',\n);\n");
   git(globRepo.dir, 'add', '.');
   git(globRepo.dir, 'commit', '-q', '-m', 'glob');
-  /* The count pass runs first, at debug level, and every stand-in answers it as Stryker does: a line for each file in `mutate`, then the total. */
-  const COUNT_PASS = "const conf = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nif (conf.logLevel === 'debug') { const named = [...new Set(conf.mutate.map((e) => e.replace(/:\\d+-\\d+$/, '').replace(/\\[([\\[\\]*?{}!])\\]/g, '$1')))]; for (const f of named) console.log('DEBUG Instrumenter Instrumented ' + f + ' (5 mutant(s))'); console.log('INFO Instrumenter Instrumented ' + named.length + ' source file(s) with ' + 5 * named.length + ' mutant(s)'); process.exit(0); }\n";
-  const noPlan = path.join(scratch, 'fake-noplan.mjs');
-  fs.writeFileSync(noPlan, "import fs from 'node:fs';\n" + COUNT_PASS + "console.log('Instrumented 1 source file(s) with 5 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 0 seconds (net 2.5 ms, overhead 200 ms).');\n");
   const vlog = [];
-  /* B1: the vitest dry run reports 10 minutes and 100 mutants, and a plan that prices each mutant at 1 ms of test: the estimate is the plan's, not 100 x 10 minutes. */
-  const fakePlan = path.join(scratch, 'fake-plan.mjs');
-  fs.writeFileSync(fakePlan, "import fs from 'node:fs';\n" + COUNT_PASS + "console.log('Instrumented 1 source file(s) with 100 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 600 seconds (net 300000 ms, overhead 300000 ms).');\nfs.writeFileSync(process.env.STRYKER_PLAN_FILE, JSON.stringify({ tests: [{ id: 't', timeSpentMs: 1 }], perTest: { t: Array.from({ length: 100 }, (_, i) => String(i)) }, static: [] }));\n");
-  /* B3: the vitest dry run is garbled and the node one is fine; the node run's real run would write a marker. */
-  const halfMarker = path.join(scratch, 'half.marker');
-  const fakeHalf = path.join(scratch, 'fake-half.mjs');
-  fs.writeFileSync(fakeHalf, `import fs from 'node:fs';\n${COUNT_PASS}const confPath = process.argv[3];\nif (!confPath.includes('.dry.')) fs.appendFileSync(${JSON.stringify(halfMarker)}, 'real run of ' + confPath + '\\n');\nelse if (confPath.includes('node.')) { console.log('Instrumented 1 source file(s) with 5 mutant(s)'); console.log('Initial test run succeeded. Ran 1 tests in 0 seconds (net 2 ms, overhead 200 ms).'); }\nelse console.log('garbled');\n`);
-  const both = vitestRepoWith('both', 'weak.vitest.test.tsx');
-  fs.mkdirSync(path.join(both.dir, 'engine/mutants'), { recursive: true });
-  fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), path.join(both.dir, 'engine/mutants/age.ts'));
-  fs.writeFileSync(path.join(both.dir, 'engine/mutants/age.test.ts'), fs.readFileSync(path.join(here, 'tools/fixtures/mutants/weak.test.ts'), 'utf8'));
-  git(both.dir, 'add', '.');
-  git(both.dir, 'commit', '-q', '-m', 'node too');
-  /* G: two vitest test files (the strong one sorts first, the weak one second) over the one module, so two groups; and stand-ins that answer both groups' first pass with a plan. */
+  /* G: two vitest test files (the strong one sorts first, the weak one second) over the one module, so two groups. */
   const vtwo = vitestRepoWith('vtwo', 'weak.vitest.test.tsx');
   fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/strong.vitest.test.tsx'), path.join(vtwo.dir, 'web/age.strong.test.tsx'));
   git(vtwo.dir, 'add', '.');
   git(vtwo.dir, 'commit', '-q', '-m', 'second test');
-  const groupPlan = "console.log('Instrumented 1 source file(s) with 100 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 600 seconds (net 300000 ms, overhead 300000 ms).');\nfs.writeFileSync(process.env.STRYKER_PLAN_FILE, JSON.stringify({ tests: [{ id: 't', timeSpentMs: 1 }], perTest: { t: Array.from({ length: 100 }, (_, i) => String(i)) }, static: [] }));\n";
-  const fakeGroups = path.join(scratch, 'fake-groups.mjs');
-  fs.writeFileSync(fakeGroups, "import fs from 'node:fs';\n" + COUNT_PASS + groupPlan);
-  const fakeGroupTimeout = path.join(scratch, 'fake-group-timeout.mjs');
-  fs.writeFileSync(fakeGroupTimeout, "import fs from 'node:fs';\n" + COUNT_PASS + "if (process.argv[3].includes('vitest-2.dry')) { console.log('ERROR Initial test run timed out!'); process.exit(1); }\n" + groupPlan);
-  /* A stand-in whose runs are told by a table: for each run (`vitest-1`, `node`...) the statuses its report gives to four mutants of age.ts line 2 (columns 10, 20, 30, 40), or null for no report. */
-  const reportStryker = (file, table, extra = '') => {
-    fs.writeFileSync(file, "import fs from 'node:fs';\nimport path from 'node:path';\n" + COUNT_PASS + `const c = process.argv[3];\nconst name = /([a-z]+(?:-\\d)?)\\.(?:dry\\.)?conf\\.json$/.exec(c)[1];\nif (c.includes('.dry.')) {\n${extra.replace(/^/, '')}console.log('Instrumented 1 source file(s) with 100 mutant(s)');\nconsole.log('Initial test run succeeded. Ran 1 tests in 1 seconds (net 500 ms, overhead 500 ms).');\nif (process.env.STRYKER_PLAN_FILE) fs.writeFileSync(process.env.STRYKER_PLAN_FILE, JSON.stringify({ tests: [{ id: 't', timeSpentMs: 1 }], perTest: { t: ['1'] }, static: [] }));\nprocess.exit(0);\n}\nconst table = ${JSON.stringify(table)};\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nif (name === 'vitest-1' && process.env.GROUP_PID_FILE) { fs.writeFileSync(process.env.GROUP_PID_FILE, String(process.pid)); await new Promise((r) => setTimeout(r, 2500)); fs.writeFileSync(process.env.GROUP_PID_FILE + '.done', 'ended'); }\nconst statuses = table[name];\nif (!statuses) process.exit(1);\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'engine/mutants/age.ts': { mutants: statuses.map((status, i) => ({ id: String(i), mutatorName: 'EqualityOperator', status, location: { start: { line: 2, column: 10 * (i + 1) } } })) } } }));\n`);
-  };
-  /* Q2: group 2's real run leaves no report. */
-  const fakeNoReport = path.join(scratch, 'fake-noreport.mjs');
-  reportStryker(fakeNoReport, { 'vitest-1': ['Killed'], 'vitest-2': null });
-  /* Q3: two vitest groups and the node run over one file with tests of both kinds: only the mutant every run saw survive is a survivor. */
-  const three = repoWith('three', 'weak.test.ts');
-  for (const n of ['a', 'b']) fs.writeFileSync(path.join(three.dir, `engine/mutants/${n}.test.tsx`), "import './age.ts';\n");
-  git(three.dir, 'add', '.');
-  git(three.dir, 'commit', '-q', '-m', 'vitest tests');
-  const fakeThree = path.join(scratch, 'fake-three.mjs');
-  reportStryker(fakeThree, { 'vitest-1': ['Survived', 'Survived', 'Survived', 'Survived'], 'vitest-2': ['Survived', 'Survived', 'Survived', 'Killed'], node: ['Killed', 'Survived', 'Killed', 'Survived'] });
-  /* Q1: group 2's real-run body throws (its config's path is a directory, made by group 1's dry run) while group 1's real run is still going. */
-  const groupPid = path.join(scratch, 'group.pid');
-  const fakeThrow = path.join(scratch, 'fake-throw.mjs');
-  reportStryker(fakeThrow, { 'vitest-1': [], 'vitest-2': [] }, "if (name === 'vitest-1') fs.mkdirSync(path.join(path.dirname(c), 'vitest-2.conf.json'));\n");
-  process.env.GROUP_PID_FILE = groupPid;
-  const pidAlive = (pid) => { try { process.kill(pid, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${pid}/stat`, 'utf8')); } catch { return false; } };
-  const groupPidNow = () => Number(fs.existsSync(groupPid) ? fs.readFileSync(groupPid, 'utf8') : 0);
   /* N2: a test that never ends, with a dry run timeout of 0.25 minutes (the count pass before it has its own cap). */
   const slow = repoWith('slow', 'weak.test.ts');
   fs.writeFileSync(path.join(slow.dir, 'engine/mutants/weak.test.ts'), "import './age.ts';\nimport test from 'node:test';\ntest('never ends', async () => { await new Promise(() => setInterval(() => {}, 1000)); });\n");
@@ -435,11 +430,6 @@ try {
   git(bail.dir, 'commit', '-q', '-m', 'marker');
   const marker = path.join(scratch, 'bail.marker');
   process.env.MUTANTS_MARKER = marker;
-  /* Q2: a count pass that never ends, under a dry run cap of 0.01 minutes: it is killed, with its process group, and no other run starts. */
-  const countHangPid = path.join(scratch, 'counthang.pid');
-  const countHangRuns = path.join(scratch, 'counthang.runs');
-  const fakeCountHang = path.join(scratch, 'fake-counthang.mjs');
-  fs.writeFileSync(fakeCountHang, `import fs from 'node:fs';\nconst conf = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nfs.appendFileSync(${JSON.stringify(countHangRuns)}, conf.logLevel + '\\n');\nif (conf.logLevel === 'debug') { fs.writeFileSync(${JSON.stringify(countHangPid)}, String(process.pid)); setInterval(() => {}, 1000); } else process.exit(0);\n`);
   const fakeStryker = path.join(scratch, 'fake-stryker.mjs');
   fs.writeFileSync(fakeStryker, "console.log('Stryker says nothing a reader could count');\n");
   const want = 'engine/mutants/age.ts:2:10 EqualityOperator';
@@ -447,49 +437,32 @@ try {
   const lines = [];
   const answered = [];
   const quiet = [];
-  const over = [];
   const garbledLog = [];
   const groupLog = [];
   const oneGroupLog = [];
-  const timeoutLog = [];
   const rp = {
     red: checkMutants({ base: weak.base, root: weak.dir, log: (l) => lines.push(l) }),
     green: checkMutants({ base: weak.base, root: weak.dir, answersText: `## Equivalent mutants\n- ${want}: the fixture's author says so\n- engine/mutants/age.ts:99:1 StringLiteral: a stale answer\n`, log: (l) => answered.push(l) }),
     killed: checkMutants({ base: strong.base, root: strong.dir, log: (l) => quiet.push(l) }),
     bred: checkMutants({ base: bracket.base, root: bracket.dir, log: () => {} }),
     vred: checkMutants({ base: vweak.base, root: vweak.dir, log: (l) => vlog.push(l) }),
-    planRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: fakePlan, limitMinutes: 1000, log: () => {} }),
-    halfRun: checkMutants({ base: both.base, root: both.dir, stryker: fakeHalf, log: () => {} }),
-    /* Its own deadline: if the cap stopped reaching Stryker, the dry run would run to 12 or 45 minutes; fail at 120 s instead. */
+    /* Its own deadline: if the cap stopped reaching the run, a test that never ends would run to 30 minutes; fail at 120 s instead. */
     slowRun: Promise.race([
-      checkMutants({ base: slow.base, root: slow.dir, dryRunTimeoutMinutes: 0.25, log: () => {} }),
-      new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the dry-run cap did not reach Stryker: still running after 120 s'] }), 120_000).unref()),
+      checkMutants({ base: slow.base, root: slow.dir, limitMinutes: 0.25, log: () => {} }),
+      new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the cap did not reach Stryker: still running after 120 s'] }), 120_000).unref()),
     ]),
-    countHang: Promise.race([
-      checkMutants({ base: weak.base, root: weak.dir, stryker: fakeCountHang, countTimeoutMinutes: 0.01, log: () => {} }),
-      new Promise((resolve) => setTimeout(() => resolve({ ok: false, problems: ['the count pass was not bounded: still running after 120 s'] }), 120_000).unref()),
-    ]),
-    noPlanRun: checkMutants({ base: vweak.base, root: vweak.dir, stryker: noPlan, log: () => {} }),
-    globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: noPlan, log: () => {} }),
+    globOnly: checkMutants({ base: globRepo.base, root: globRepo.dir, stryker: fakeStryker, log: () => {} }),
     vgreen: checkMutants({ base: vstrong.base, root: vstrong.dir, log: () => {} }),
     bandRed: checkMutants({ base: band.base, root: band.dir, log: () => {} }),
     twoGroups: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, log: (l) => groupLog.push(l) }),
     oneGroup: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 1, log: (l) => oneGroupLog.push(l) }),
-    groupEstimate: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeGroups, limitMinutes: 1000, log: () => {} }),
-    groupTimeout: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeGroupTimeout, log: (l) => timeoutLog.push(l) }),
-    noReport: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeNoReport, limitMinutes: 1e9, log: () => {} }),
-    threeRuns: checkMutants({ base: three.base, root: three.dir, workers: 2, stryker: fakeThree, limitMinutes: 1e9, log: () => {} }),
-    throwRun: checkMutants({ base: vtwo.base, root: vtwo.dir, workers: 2, stryker: fakeThrow, limitMinutes: 1e9, log: () => {} }).then((r) => ({ ...r, groupEndedOnReturn: fs.existsSync(`${groupPid}.done`) })),
-    oneAnswer: null, bothAnswers: null,
     oddRed: checkMutants({ base: odd.base, root: odd.dir, log: () => {} }),
     bailRun: checkMutants({ base: bail.base, root: bail.dir, log: () => {} }),
     garbled: checkMutants({ base: weak.base, root: weak.dir, stryker: fakeStryker, log: (l) => garbledLog.push(l) }),
-    overRun: checkMutants({ base: weak.base, root: weak.dir, limitMinutes: 0, log: (l) => over.push(l) }),
   };
-  const cliOverP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes', '0'], { cwd: weak.dir }); let stdout = ''; let stderr = ''; c.stdout.on('data', (d) => { stdout += d; }); c.stderr.on('data', (d) => { stderr += d; }); c.on('close', (status) => r({ status, stdout, stderr })); });
   const cliBadP = new Promise((r) => { const c = spawn(process.execPath, [path.join(here, 'tools/check-mutants.mjs'), '--base', weak.base, '--limit-minutes='], { cwd: weak.dir }); let stdout = ''; c.stdout.on('data', (d) => { stdout += d; }); c.on('close', (status) => r({ status, stdout })); });
-  const done0 = { planRun: await rp.planRun, halfRun: await rp.halfRun, slowRun: await rp.slowRun, countHang: await rp.countHang, noPlanRun: await rp.noPlanRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, overRun: await rp.overRun, cliOver: await cliOverP, twoGroups: await rp.twoGroups, oneGroup: await rp.oneGroup, groupEstimate: await rp.groupEstimate, groupTimeout: await rp.groupTimeout, noReport: await rp.noReport, threeRuns: await rp.threeRuns, throwRun: await rp.throwRun };
-  delete process.env.GROUP_PID_FILE;
+  const done0 = { slowRun: await rp.slowRun, globOnly: await rp.globOnly, cliBad: await cliBadP, bailRun: await rp.bailRun, garbled: await rp.garbled, red: await rp.red, green: await rp.green, killed: await rp.killed, bred: await rp.bred, vred: await rp.vred, vgreen: await rp.vgreen, bandRed: await rp.bandRed, oddRed: await rp.oddRed, twoGroups: await rp.twoGroups, oneGroup: await rp.oneGroup };
+
   const red = done0.red;
   check('poison: the weak test leaves a survivor, and the check is red, naming it as unanswered', !red.ok && red.survivors.length === 1 && red.survivors[0].key === want && red.survivors[0].answer === null
     && lines.some((l) => l.includes(want) && l.includes('unanswered')), JSON.stringify(red) + '\n' + lines.join('\n'));
@@ -503,25 +476,21 @@ try {
   check('the strong test kills the mutant, and the check is green with no answers', killed.ok && killed.survivors.length === 0, JSON.stringify(killed) + '\n' + quiet.join('\n'));
 
   const bred = done0.bred;
-  check('a file named engine/mutants/[age].ts is mutated as itself (its glob characters escaped), and its survivor is named', !bred.ok && bred.problems.length === 0 && bred.survivors.length === 1 && bred.survivors[0].key === 'engine/mutants/[age].ts:2:10 EqualityOperator', JSON.stringify(bred));
+  check('a file named engine/mutants/[age].ts is mutated as itself (its glob characters escaped): every pick is in a report and survives a test that asserts nothing, and is named', !bred.ok && bred.problems.length === 0 && bred.sample.length === 2 && bred.sample.every((id) => id.startsWith('engine/mutants/[age].ts:')) && bred.survivors.map((s) => s.key).join() === bred.sample.join(), JSON.stringify(bred));
 
   const vred = done0.vred;
-  check('vitest: a weak .test.tsx leaves a survivor in web/age.ts, and the check is red, naming it', !vred.ok && vred.survivors.length === 1 && vred.survivors[0].key === 'web/age.ts:2:10 EqualityOperator', JSON.stringify(vred));
+  check('vitest: a .test.tsx that asserts nothing leaves every pick in web/age.ts a survivor, and the check is red, naming them', !vred.ok && vred.problems.length === 0 && vred.sample.length === 2 && vred.sample.every((id) => id.startsWith('web/age.ts:')) && vred.survivors.map((s) => s.key).join() === vred.sample.join(), JSON.stringify(vred));
   const vgreen = done0.vgreen;
   check('vitest: a strong .test.tsx kills it, and the check is green', vgreen.ok && vgreen.survivors.length === 0 && vgreen.problems.length === 0, JSON.stringify(vgreen));
 
   /* Two mutants of one mutator on one line are two survivors, so one answer cannot hide the other. */
   const bandRed = done0.bandRed;
-  const bandKeys = bandRed.survivors.map((s) => s.key);
-  check('poison: two survivors of one mutator on one line have two ids', !bandRed.ok && bandKeys.length === 2 && new Set(bandKeys).size === 2 && bandKeys.every((k) => /^engine\/mutants\/band\.ts:1:\d+ EqualityOperator$/.test(k)), JSON.stringify(bandRed));
-  const oneAnswer = await checkMutants({ base: band.base, root: band.dir, answersText: `## Equivalent mutants\n- ${bandKeys[0]}: only this one\n`, log: () => {} });
-  check('poison: answering one of the two leaves the other unanswered, and the check is red', !oneAnswer.ok && oneAnswer.survivors.filter((s) => s.answer === null).map((s) => s.key).join() === bandKeys[1], JSON.stringify(oneAnswer));
-  const bothAnswers = await checkMutants({ base: band.base, root: band.dir, answersText: `## Equivalent mutants\n${bandKeys.map((k) => `- \`${k}\`: r`).join('\n')}\n`, log: () => {} });
-  check('answering both (backticked ids) is green', bothAnswers.ok, JSON.stringify(bothAnswers));
+  /* One pick on each line, so the line's several mutants (two comparisons, a logical operator, a conditional) are one. */
+  check('a line with many mutants (band.ts: two comparisons joined by &&) has one pick, and nothing is a problem', bandRed.problems.length === 0 && bandRed.sample.length === 1 && bandRed.sample[0].startsWith('engine/mutants/band.ts:1:'), JSON.stringify(bandRed));
 
   /* A path with a space and a non-ASCII letter: git must not quote it, and the diff reader must not drop it. */
   const oddRed = done0.oddRed;
-  check('poison: a file named "é age.ts" is not skipped: its survivor is named', !oddRed.ok && oddRed.survivors.map((s) => s.key).join() === 'engine/mutants/é age.ts:2:10 EqualityOperator', JSON.stringify(oddRed));
+  check('poison: a file named "é age.ts" is not skipped: its picks are in a report and survive a test that asserts nothing', !oddRed.ok && oddRed.problems.length === 0 && oddRed.sample.length === 2 && oddRed.survivors.map((s) => s.key).join() === oddRed.sample.join(), JSON.stringify(oddRed));
 
   /* The CLI says why it failed: a refused answer line is printed, never a bare exit 1 (PR #1511's first mutation run
      failed in 0.1 s with no output, on a prose line under the heading). */
@@ -552,44 +521,18 @@ try {
     check(`${sig} leaves no child: the hanging test is dead`, hungPid > 0 && !alive(hungPid), `pid ${hungPid}`);
   }
 
-  /* Over the limit: the long run is not started, the PROBLEM names the count, the estimate, the limit and the biggest files; the CLI exits 1. */
-  check('poison: a Stryker that prints no count is a PROBLEM and a red check, never an estimate of 0 and a pass', !done0.garbled.ok && done0.garbled.problems.length === 1 && /count pass.*0 lines that give the total/.test(done0.garbled.problems[0]) && !garbledLog.some((l) => /estimate:|^  stryker \(|survivor /.test(l)), JSON.stringify(done0.garbled) + garbledLog.join('\n'));
+  /* What a run that is not a real run, or past the limit, or a pick that goes missing, says. */
+  check('poison: a Stryker that prints nothing and leaves no report is a PROBLEM that says so, and a red check, never a pass', !done0.garbled.ok && done0.garbled.problems.some((p) => /left no report/.test(p)) && !garbledLog.some((l) => /^  survivor /.test(l)), JSON.stringify(done0.garbled) + garbledLog.join('\n'));
   const marks = fs.existsSync(marker) ? fs.readFileSync(marker, 'utf8').split('\n').filter(Boolean).length : -1;
-  check('the node command stops at the first failing file: the second file ran only in the two dry runs, never for a killed mutant', done0.bailRun.ok && marks === 2, `${marks} runs of the second file; ${JSON.stringify(done0.bailRun)}`);
-  check('poison: --limit-minutes= (empty) is refused with a PROBLEM line and no run', done0.cliBad.status === 2 && /PROBLEM .*--limit-minutes/.test(done0.cliBad.stdout) && !/estimate:/.test(done0.cliBad.stdout), JSON.stringify(done0.cliBad));
-  check('poison: a vitest dry run that wrote no plan is a PROBLEM that says so, and nothing is estimated or run', !done0.noPlanRun.ok && done0.noPlanRun.problems.length === 1 && /no plan of its tests/.test(done0.noPlanRun.problems[0]), JSON.stringify(done0.noPlanRun));
+  check('the node command stops at the first failing file: the second file ran only in Stryker\'s own initial run, never for a killed mutant', done0.bailRun.ok && marks === 1, `${marks} runs of the second file; ${JSON.stringify(done0.bailRun)}`);
+  check('poison: --limit-minutes= (empty) is refused with a PROBLEM line and no run', done0.cliBad.status === 2 && /PROBLEM .*--limit-minutes/.test(done0.cliBad.stdout), JSON.stringify(done0.cliBad));
   check('a file whose only changed lines are an import.meta.glob call is left out: no Stryker, and the check passes', done0.globOnly.ok && done0.globOnly.problems.length === 0, JSON.stringify(done0.globOnly));
-  check('the vitest run is priced from the plan the plugin wrote (the estimate line is printed), and the real dry run stays green', vlog.some((l) => /estimate: 5 mutants/.test(l)), vlog.join('\n'));
-  const cores = defaultConcurrency(os.availableParallelism());
-  const planWant = 10 + (100 * (1 + MUTANT_OVERHEAD_MS)) / cores / MIN;
-  check('the vitest estimate is made from the plan\'s price (about 10 minutes of dry run and the plan\'s mutants), not from 100 mutants x the dry run (which is about 260)', Math.abs(done0.planRun.estimate - planWant) < 0.5, JSON.stringify({ estimate: done0.planRun.estimate, planWant }));
-  const halfMarks = fs.existsSync(halfMarker) ? fs.readFileSync(halfMarker, 'utf8') : '';
-  check('poison: when one runner\'s dry run has no count and the other\'s has, neither real run starts (no marker is written) and the check is red', !done0.halfRun.ok && done0.halfRun.problems.length === 1 && halfMarks === '', JSON.stringify(done0.halfRun) + halfMarks);
-  const hungCount = Number(fs.existsSync(countHangPid) ? fs.readFileSync(countHangPid, 'utf8') : 0);
-  const aliveCount = (() => { try { process.kill(hungCount, 0); } catch { return false; } try { return !/^\d+ \(.*\) Z/.test(fs.readFileSync(`/proc/${hungCount}/stat`, 'utf8')); } catch { return false; } })();
-  check('poison: a count pass past its own cap (the dry run cap left at its default) is killed and is one PROBLEM that says it timed out and names the cap; no other run starts', !done0.countHang.ok && done0.countHang.problems.length === 1 && /count pass timed out.*0\.01 minutes \(countTimeoutMinutes\)/.test(done0.countHang.problems[0]) && fs.readFileSync(countHangRuns, 'utf8') === 'debug\n' && hungCount > 0 && !aliveCount, JSON.stringify(done0.countHang) + ` pid ${hungCount} alive ${aliveCount}`);
-  check('poison: a first-pass dry run past its timeout is a PROBLEM that names the timeout and the way out', !done0.slowRun.ok && done0.slowRun.problems.length === 1 && /dry run timed out.*0\.25 minutes.*owner decides: split the PR, or merge it with this check red/.test(done0.slowRun.problems[0]), JSON.stringify(done0.slowRun));
+  check('poison: a run past the limit (a test that never ends, 0.25 minutes) is a PROBLEM that names the run and the limit', !done0.slowRun.ok && done0.slowRun.problems.some((p) => /\(node\)/.test(p) && /limit/.test(p)), JSON.stringify(done0.slowRun));
   /* The vitest run in groups: the real Stryker, two test files (strong, weak), one group for each file, or both in one. */
   const groupLines = (log) => log.filter((l) => /^  stryker \(vitest \d+\/\d+\)/.test(l));
   check('groups: workers 2 over two vitest test files runs two groups, and workers 1 runs one', groupLines(groupLog).length === 2 && /vitest 1\/2/.test(groupLines(groupLog)[0] + groupLines(groupLog)[1]) && /vitest 2\/2/.test(groupLines(groupLog).join()) && groupLines(oneGroupLog).length === 1 && /vitest 1\/1/.test(groupLines(oneGroupLog)[0]), groupLog.join('\n') + '\n--\n' + oneGroupLog.join('\n'));
   check('groups: the survivors of two groups are the survivors of one run (the weak file\'s group leaves a survivor the strong file\'s group kills, so there is none), and none is a problem', JSON.stringify(done0.twoGroups.survivors) === JSON.stringify(done0.oneGroup.survivors) && done0.twoGroups.survivors.length === 0 && done0.twoGroups.ok && done0.oneGroup.ok && done0.twoGroups.problems.length === 0, JSON.stringify(done0.twoGroups) + JSON.stringify(done0.oneGroup));
-  check('poison: a group\'s dry run past its timeout is a PROBLEM that names the group (vitest 2/2) and says it timed out, and no real run starts', !done0.groupTimeout.ok && done0.groupTimeout.problems.length === 1 && /vitest 2\/2/.test(done0.groupTimeout.problems[0]) && /timed out/.test(done0.groupTimeout.problems[0]) && !timeoutLog.some((l) => /^  stryker \(/.test(l)), JSON.stringify(done0.groupTimeout) + timeoutLog.join('\n'));
-  const groupWant = 10 + (2 * 100 * (1 + MUTANT_OVERHEAD_MS)) / 2 / MIN;
-  check('poison: two groups with 10-minute dry runs are one phase (10 minutes of dry run, not 20) and their mutants sum over the workers', Math.abs(done0.groupEstimate.estimate - groupWant) < 0.5, JSON.stringify({ estimate: done0.groupEstimate.estimate, groupWant }));
 
-  check('poison: a group whose real run leaves no report is a PROBLEM naming that group (vitest 2/2), and the check is red, never a pass', !done0.noReport.ok && done0.noReport.problems.length === 1 && /vitest 2\/2/.test(done0.noReport.problems[0]) && /left no report/.test(done0.noReport.problems[0]), JSON.stringify(done0.noReport));
-  check('two vitest groups and the node run: a mutant survives only if it survived in all three runs (the other three were killed by one run each)', done0.threeRuns.problems.length === 0 && done0.threeRuns.survivors.map((s) => s.key).join() === 'engine/mutants/age.ts:2:20 EqualityOperator' && done0.threeRuns.survivors.length === 1, JSON.stringify(done0.threeRuns));
-  const groupPidN = groupPidNow();
-  check('poison: a group whose body throws is one problem naming it, and every other group had ended when the check returned (no Stryker is left running in a removed scratch directory)', !done0.throwRun.ok && done0.throwRun.problems.length === 1 && /vitest 2\/2/.test(done0.throwRun.problems[0]) && groupPidN > 0 && done0.throwRun.groupEndedOnReturn, JSON.stringify(done0.throwRun) + ` pid ${groupPidN}`);
-  if (pidAlive(groupPidN)) try { process.kill(groupPidN, 'SIGKILL'); } catch { /* gone */ }
-
-  const overRun = done0.overRun;
-  const overLine = over.find((l) => /PROBLEM/.test(l)) ?? '';
-  check('poison: with the limit lowered, the check does not run, and the PROBLEM line names the mutants, the estimate, the limit, the biggest file and the owner', !overRun.ok && overRun.survivors.length === 0 && /\d+ mutants/.test(overLine) && /estimated \d+(\.\d+)? minutes/.test(overLine) && /limit of 0 minutes/.test(overLine) && overLine.includes('engine/mutants/age.ts (') && /owner decides/.test(overLine), over.join('\n'));
-  check('the over-limit check never started the mutation run', !over.some((l) => /^  survivor /.test(l)) && !over.some((l) => /^  stryker \(/.test(l)));
-  const cliOver = done0.cliOver;
-  check('the CLI with --limit-minutes 0 prints the PROBLEM line and exits 1', cliOver.status === 1 && /PROBLEM .*owner decides/.test(cliOver.stdout), JSON.stringify({ status: cliOver.status, stdout: cliOver.stdout.slice(-600), stderr: cliOver.stderr.slice(-300) }));
-  check('the default limit lets the fixtures through, with the estimate printed', lines.some((l) => /estimate: \d+ mutants/.test(l)), lines.join('\n'));
 
   /* The count pass leaves out a file with no mutants: a change that is only a type runs no dry run and passes; beside a change with mutants, it does not stop the survivors being named. */
   const typeOnly = repoWith('typeonly', 'strong.test.ts');
@@ -599,7 +542,7 @@ try {
   fs.writeFileSync(agePath, `${ageSrc}export interface Person {\n  readonly age: number;\n}\n`);
   const typeLog = [];
   const typeRun = await checkMutants({ base: typeOnly.base, root: typeOnly.dir, log: (l) => typeLog.push(l) });
-  check('a change that is only a type (an interface in the fixture module) runs no dry run and passes, and the log names the file with 0 mutants', typeRun.ok && typeRun.problems.length === 0 && typeRun.estimate == null && typeLog.some((l) => l.includes('engine/mutants/age.ts') && l.includes('0 mutants')) && !typeLog.some((l) => /^  (?:stryker \(|estimate:)/.test(l)), JSON.stringify(typeRun) + '\n' + typeLog.join('\n'));
+  check('a change that is only a type (an interface in the fixture module) runs nothing and passes, and the log names the file with 0 sampled', typeRun.ok && typeRun.problems.length === 0 && typeLog.some((l) => l.includes('engine/mutants/age.ts') && l.includes('0 sampled')) && !typeLog.some((l) => /^  stryker \(/.test(l)), JSON.stringify(typeRun) + '\n' + typeLog.join('\n'));
   const typeStale = await checkMutants({ base: typeOnly.base, root: typeOnly.dir, answersText: '## Equivalent mutants\n- engine/mutants/age.ts:2:10 EqualityOperator: gone\n', log: () => {} });
   check('with every changed file at 0 mutants, an answer is returned as stale', typeStale.ok && typeStale.stale.length === 1, JSON.stringify(typeStale));
   const mixed = repoWith('mixed', 'weak.test.ts');
@@ -607,7 +550,7 @@ try {
   fs.writeFileSync(path.join(mixed.dir, 'engine/mutants/age.ts'), `${ageSrc}export interface Person {\n  readonly age: number;\n}\nexport const isMinor = (age: number): boolean => age < 18;\n`);
   const mixedLog = [];
   const mixedRun = await checkMutants({ base: mixed.base, root: mixed.dir, log: (l) => mixedLog.push(l) });
-  check('a type beside a change with mutants still runs, and names its survivors', !mixedRun.ok && mixedRun.problems.length === 0 && mixedRun.survivors.length > 0 && mixedRun.survivors.every((x) => x.key.startsWith('engine/mutants/age.ts:7:')) && mixedLog.some((l) => /^  stryker \(node\)/.test(l)) && mixedLog.some((l) => /age\.ts: \d+ mutants/.test(l)), JSON.stringify(mixedRun) + '\n' + mixedLog.join('\n'));
+  check('a type beside a change with a pick still runs, and names its survivors', !mixedRun.ok && mixedRun.problems.length === 0 && mixedRun.survivors.length > 0 && mixedRun.survivors.every((x) => x.key.startsWith('engine/mutants/age.ts:7:')) && mixedLog.some((l) => /^  stryker \(node\)/.test(l)) && mixedLog.some((l) => /age\.ts: \d+ sampled/.test(l)), JSON.stringify(mixedRun) + '\n' + mixedLog.join('\n'));
 
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
