@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { FIELD_OWNER, FIELD_RULES, NOT_TEXT_FIELDS, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf } from './border-contrast.ts';
+import { FIELD_OWNER, FIELD_RULES, NOT_TEXT_FIELDS, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -311,5 +311,66 @@ describe('the lists name what they say', () => {
     const held = new Set(FIELD_RULES.map(([f, s]) => `${f} ${s}`));
     for (const [f, s] of FIELD_OWNER) expect(held.has(`${f} ${s}`)).toBe(false);
     for (const reason of Object.values(NOT_TEXT_FIELDS)) expect(reason.length).toBeGreaterThan(10);
+  });
+});
+
+describe('the readers of a sheet, each branch of them', () => {
+  const g = (css: string) => `/* world: glass */\n${css}`;
+  const only = (css: string) => fieldSelectors(g(css));
+
+  test('withoutForced takes each forced-colors block out whole, nested braces and all, and leaves the rest as it was', () => {
+    expect(withoutForced('.a{x:1}@media (forced-colors: active){.b{y:2}}.c{z:3}')).toBe('.a{x:1}.c{z:3}');
+    expect(withoutForced('@media (forced-colors: active){.b{y:2}}.c{z:3}')).toBe('.c{z:3}');
+    expect(withoutForced('.a{x:1}@media (forced-colors: active){@media (min-width:1px){.b{y:2}}.d{w:1}}.c{z:3}@media (forced-colors: active){.e{v:1}}.f{u:1}')).toBe('.a{x:1}.c{z:3}.f{u:1}');
+    expect(withoutForced('.a{x:1}')).toBe('.a{x:1}');
+  });
+  test('a forced-colors block that is never closed takes the rest of the sheet, and the reader ends', () => {
+    expect(withoutForced('.a{x:1}@media (forced-colors: active){.b{y:2}')).toBe('.a{x:1}');
+  });
+
+  test('a world marker is read with no space inside it, one space or several', () => {
+    for (const marker of ['/*world:glass*/', '/* world: glass */', '/*  world:   glass  */']) {
+      expect(fieldSelectors(`${marker}\n.kb-a-input { border: 1px solid #fff; }`), marker).toEqual(['.kb-a-input']);
+    }
+    expect(fieldSelectors('/* world: board */\n.kb-a-input { border: 1px solid #fff; }')).toEqual([]);
+    expect(fieldSelectors('/*world:board*/\n.kb-a-input { border: 1px solid #fff; }\n/*world:glass*/\n.kb-b-input { border: 1px solid #fff; }')).toEqual(['.kb-b-input']);
+  });
+
+  test('a selector names a field by its element or by a class ending in the field\'s name, and by nothing that only contains one', () => {
+    for (const sel of ["input[type='text']", 'input.kb-x', 'input', '.a > input', '.a>input', '.a + select', '.a ~ textarea', '.kb-x-field', '.dw-x-input', '.a-select', '.b-textarea']) expect(only(`${sel} { border: 1px solid #fff; }`), sel).toEqual([sel]);
+    for (const sel of ['inputs', 'myinput', '.input', '.kb-x-inputs', '.kb-x-fields', '.kb-x-input-label', '.Kb-X-input', 'a input-box']) expect(only(`${sel} { border: 1px solid #fff; }`), sel).toEqual([]);
+  });
+
+  test('each state that is no resting edge is left out, and a plain selector beside it is kept', () => {
+    for (const state of [':checked', ':hover', ':focus', ':focus-visible', ':active', ':disabled', ':has(> b)', ':empty', ':placeholder-shown', '::placeholder', '::after', "[type='color']", '[type="range"]', '[type=file]', "[type='checkbox']", '[type=radio]']) {
+      expect(only(`.kb-a-input${state} { border: 1px solid #fff; }`), state).toEqual([]);
+    }
+    expect(only('.kb-a-input:not(.x) { border: 1px solid #fff; }')).toEqual(['.kb-a-input:not(.x)']);
+  });
+
+  test('a border is read after a semicolon, at the start, after a line break, and not inside a longer property name', () => {
+    expect(only('.kb-a-input { color: red;border: 1px solid #fff; }')).toEqual(['.kb-a-input']);
+    expect(only('.kb-a-input {border:1px solid #fff;}')).toEqual(['.kb-a-input']);
+    expect(only('.kb-a-input {\n  color: red;\n  border-color:\n    #fff;\n}')).toEqual(['.kb-a-input']);
+    expect(only('.kb-a-input { --x-border: 1px solid #fff; }')).toEqual([]);
+    expect(only('.kb-a-input { box-border: 1px solid #fff; border-width: 1px; }')).toEqual([]);
+    expect(only('.kb-a-input { border: 1px solid #fff }')).toEqual([]);
+  });
+
+  test('a border of 0 or none is no edge, and 0.5px or 0px or nonexistent is', () => {
+    for (const none of ['0', 'none', '0 none', 'none !important', '0;']) expect(only(`.kb-a-input { border: ${none}; }`), none).toEqual([]);
+    for (const some of ['0.5px solid #fff', '0px solid #fff', 'nonexistent', '0-x', '1px solid none', 'thin 0', '2px dotted 0']) expect(only(`.kb-a-input { border: ${some}; }`), some).toEqual(['.kb-a-input']);
+  });
+
+  test('a selector list splits at its commas, and not at a comma inside a function', () => {
+    expect(only('.kb-a-input, .kb-b-field , .c { border: 1px solid #fff; }')).toEqual(['.kb-a-input', '.kb-b-field']);
+    expect(only('.x:is(.y, .z) input { border: 1px solid #fff; }')).toEqual(['.x:is(.y, .z) input']);
+  });
+
+  test('ruleOf takes a selector\'s outer space off, and a rule it names is the only one found', () => {
+    expect(borderContrast('.a .b { border: 1px solid #ffffff; }', ruleOf('  .a   .b  '), VARS, 0)).toBeCloseTo(21, 5);
+    expect(ruleOf('.a .b').test('.a\n.b')).toBe(true);
+    expect(ruleOf(' .a').source.startsWith('\\.a')).toBe(true);
+    expect(ruleOf('.a ').source.endsWith('a')).toBe(true);
   });
 });

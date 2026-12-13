@@ -173,7 +173,7 @@ export const NOT_TEXT_FIELDS: Readonly<Record<string, string>> = {
 };
 
 /** The sheet's text with the `@media (forced-colors: active)` blocks taken out (their colors are the system's, which no key sets). */
-function withoutForced(css: string): string {
+export function withoutForced(css: string): string {
   let out = '';
   let i = 0;
   for (;;) {
@@ -181,7 +181,7 @@ function withoutForced(css: string): string {
     if (at < 0) return out + css.slice(i);
     out += css.slice(i, at);
     let depth = 0;
-    let j = css.indexOf('{', at);
+    let j = at;
     for (; j < css.length; j++) {
       if (css[j] === '{') depth++;
       else if (css[j] === '}' && --depth === 0) break;
@@ -198,9 +198,6 @@ function glassWorld(css: string): string {
   return out.replace(/\/\*[\s\S]*?\*\//g, '');
 }
 
-const FIELD_SELECTOR = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea)(?![\w-])/;
-const NOT_A_FIELD_STATE = /:(?:checked|hover|focus|focus-visible|active|disabled|has|empty|placeholder-shown)|::|\[type=['"]?(?:color|range|file|checkbox|radio)/;
-
 /**
  * The selectors, whitespace squashed, of the rules in a stylesheet's glass sections that draw a text field's edge: a selector that names an input, a textarea, a select or a
  * class ending in -input, -field, -select or -textarea, in a rule with a border (or border-color) that is not 0 or none, outside forced colors and a state (checked, hover,
@@ -208,16 +205,21 @@ const NOT_A_FIELD_STATE = /:(?:checked|hover|focus|focus-visible|active|disabled
  */
 export function fieldSelectors(css: string, marked = true): string[] {
   const out: string[] = [];
+  /* Inside the function, so a change to either pattern is read by the tests as it is made, not once at import. */
+  const isField = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea)(?![\w-])/;
+  const isState = /:(?:checked|hover|focus|focus-visible|active|disabled|has|empty|placeholder-shown)|::|\[type=['"]?(?:color|range|file|checkbox|radio)/;
   for (const m of withoutForced(marked ? glassWorld(css) : css.replace(/\/\*[\s\S]*?\*\//g, '')).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
     const edge = /(?:^|[;\s])border(?:-color)?:\s*([^;]+);/.exec(m[2]!);
-    if (!edge || /^(?:0|none)(?![\w-])/.test(edge[1]!.trim())) continue;
+    if (!edge || /^(?:0|none)(?![\w.-])/.test(edge[1]!)) continue;
     for (const raw of m[1]!.split(/,(?![^(]*\))/)) {
       const sel = raw.replace(/\s+/g, ' ').trim();
-      if (FIELD_SELECTOR.test(sel) && !NOT_A_FIELD_STATE.test(sel)) out.push(sel);
+      if (isField.test(sel) && !isState.test(sel)) out.push(sel);
     }
   }
   return out;
 }
 
 /** The selector as the pattern `borderContrast` reads a rule by. */
-export const ruleOf = (selector: string): RegExp => new RegExp(selector.replace(/\s+/g, ' ').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+export function ruleOf(selector: string): RegExp {
+  return new RegExp(selector.replace(/\s+/g, ' ').trim().replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/ /g, '\\s+'));
+}

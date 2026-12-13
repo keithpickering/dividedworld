@@ -7,8 +7,10 @@
  */
 import type { CSSProperties } from 'react';
 
-export const classVars = (cls: string) => ({
-  '--kb-class-fill': `var(--kb-glass-class-${cls}-fill)`,
-  '--kb-class-ink': `var(--kb-glass-class-${cls}-ink)`,
-  '--kb-class-large': `var(--kb-glass-class-${cls}-large)`,
-}) as CSSProperties;
+export function classVars(cls: string): CSSProperties {
+  return {
+    '--kb-class-fill': `var(--kb-glass-class-${cls}-fill)`,
+    '--kb-class-ink': `var(--kb-glass-class-${cls}-ink)`,
+    '--kb-class-large': `var(--kb-glass-class-${cls}-large)`,
+  } as CSSProperties;
+}
