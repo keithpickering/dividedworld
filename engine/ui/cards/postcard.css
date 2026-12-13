@@ -219,7 +219,7 @@ button.kb-postcard {
   display: flex;
   align-items: center;
   transform: skewX(var(--kb-glass-skew-tag));
-  background: var(--kb-glass-panel);
+  background: var(--kb-glass-pane-solid);
   box-shadow: inset 1.2cqw 0 0 var(--kb-card-color);
   backdrop-filter: blur(3px);
   /* The display face sits high in its box: a touch more at the top centers its capitals. */
@@ -272,7 +272,7 @@ button.kb-postcard {
   overflow: hidden;
   padding: 3cqw 4cqw;
   clip-path: polygon(0 0, calc(100% - 4cqw) 0, 100% 4cqw, 100% 100%, 4cqw 100%, 0 calc(100% - 4cqw));
-  background: var(--kb-glass-panel-soft);
+  background: var(--kb-glass-pane-solid);
   backdrop-filter: blur(4px);
   color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-body);

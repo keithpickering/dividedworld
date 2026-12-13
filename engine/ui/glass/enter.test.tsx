@@ -1,5 +1,5 @@
 /**
- * A screen's entrance (enter.ts): head, then panels, then rows, in that order, at most MAX_ROWS rows however long the page, the last of them
+ * A screen's entrance (enter.ts): head, then rows, in that order, at most MAX_ROWS rows however long the page, the last of them
  * starting within the feel's screen duration; nothing under Off.
  */
 import { frame } from 'motion/react';
@@ -34,20 +34,22 @@ afterEach(() => { host?.remove(); played.length = 0; ends.length = 0; });
 
 function screenOf(rows: number): HTMLElement {
   host = document.createElement('div');
-  host.innerHTML = `<div class="kb-page-head"></div><section class="kb-glass-cut-panel"></section>
+  host.innerHTML = `<div class="kb-page-head"></div><section class="kb-glass-pane"></section>
     <table><tbody>${'<tr><td>row</td></tr>'.repeat(rows)}</tbody></table><nav><ul><li>menu</li></ul></nav>`;
   document.body.append(host);
   return host;
 }
 
 describe('a screen\'s entrance', () => {
-  test('the head first, then the panels, then the rows, and a menu\'s items are not rows', () => {
+  test('the head first, then the rows, and a menu\'s items are not rows; a pane stands where it is (the retired panel class entered, and nothing draws it now)', () => {
     const got = entrants(screenOf(3));
-    expect(got.map((e) => e.className || e.tagName)).toEqual(['kb-page-head', 'kb-glass-cut-panel', 'TR', 'TR', 'TR']);
+    expect(got.map((e) => e.className || e.tagName)).toEqual(['kb-page-head', 'TR', 'TR', 'TR']);
+    host.innerHTML = '<div class="kb-page-head"></div><section class="kb-glass-cut-panel"></section>';
+    expect(entrants(host).map((e) => e.className)).toEqual(['kb-page-head']);
   });
   test('500 rows: at most MAX_ROWS enter and the last starts within the screen duration', () => {
     const got = entrants(screenOf(500));
-    expect(got).toHaveLength(2 + MAX_ROWS);
+    expect(got).toHaveLength(1 + MAX_ROWS);
     const delays = delaysFor(feel, got.length);
     expect(Math.max(...delays) * 1000).toBeLessThanOrEqual(feel.screen);
   });
@@ -66,16 +68,16 @@ describe('a screen\'s entrance', () => {
       tr.getBoundingClientRect = () => { reads(); const top = i * 40; return { top, bottom: top + 40 } as DOMRect; };
     });
     const got = entrants(screen, 800);
-    expect(got.length).toBeLessThanOrEqual(2 + 21);
+    expect(got.length).toBeLessThanOrEqual(1 + 21);
     expect(reads.mock.calls.length).toBeLessThanOrEqual(25);
   });
-  test('a panel with its own inline transform keeps it when its entrance is stopped', () => {
+  test('a head with its own inline transform keeps it when its entrance is stopped', () => {
     const screen = screenOf(1);
-    const panel = screen.querySelector<HTMLElement>('.kb-glass-cut-panel')!;
-    panel.style.transform = 'rotate(3deg)';
+    const head = screen.querySelector<HTMLElement>('.kb-page-head')!;
+    head.style.transform = 'rotate(3deg)';
     const stop = enterScreen(feel, screen);
     stop();
-    expect(panel.style.transform).toBe('rotate(3deg)');
+    expect(head.style.transform).toBe('rotate(3deg)');
   });
 });
 

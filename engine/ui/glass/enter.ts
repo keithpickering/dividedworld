@@ -1,8 +1,8 @@
 /**
- * A screen's entrance (docs/plans/2026-11-04-glass-polish-design.md, section 9, "Entrances stagger"): its head lands, then its panels, then
- * their rows, each `feel.stagger` ms after the one before, the step shortened so the last starts within the feel's `screen` whatever the
+ * A screen's entrance (docs/plans/2026-11-04-glass-polish-design.md, section 9, "Entrances stagger"): its head lands, then its rows, each `feel.stagger` ms after the one before, the step shortened so the last starts within the feel's `screen` whatever the
  * count (motion.ts `stagger`). It lives here, in the shared parts, so every glass screen gets it from `Page` with no code of its own: the
- * parts are found by what the shared parts draw (`PageHead`'s `.kb-page-head`, a panel's `.kb-glass-cut-panel`, a table row or a list item).
+ * parts are found by what the shared parts draw (`PageHead`'s `.kb-page-head`, a table row or a list item). A panel does not enter: it was found by `.kb-glass-cut-panel`, which no
+ * screen draws since the screens moved onto `Pane` (the glass screens plan, Task 11 removed the class), and a pane's face blurs what is behind it, which a fading parent would end.
  *
  * Only what is on the page when the screen mounts enters, and only what is in the window: a row that arrives later (a response) or lies
  * below the fold appears plainly, so the entrance never depends on what a response holds or when it came, and a long log costs the rows a
@@ -18,16 +18,14 @@ import { stagger, staggerItem, useFeel, type ActiveFeel } from './motion.ts';
 export const MAX_ROWS = 60;
 
 const HEAD = '.kb-page-head';
-const PANEL = '.kb-glass-cut-panel';
 /* A table body's row or a list item that is content: not the menu bar's, not a tab list's, not a hidden breakdown. */
 const ROW = 'tbody > tr:not([hidden]), li';
 const NOT_ROW = '.kb-glass-menu *, [role="tablist"] *, nav *, [hidden] *, [data-kb-exiting] *';
 
-/** The elements of `screen` that enter, in order: the head, its panels, then the rows in view. */
+/** The elements of `screen` that enter, in order: the head, then the rows in view. */
 export function entrants(screen: HTMLElement, viewport: number = window.innerHeight): HTMLElement[] {
   const heads = Array.from(screen.querySelectorAll<HTMLElement>(HEAD)).slice(0, 1);
-  const panels = Array.from(screen.querySelectorAll<HTMLElement>(PANEL));
-  const taken = new Set<Element>([...heads, ...panels]);
+  const taken = new Set<Element>(heads);
   const rows: HTMLElement[] = [];
   for (const el of screen.querySelectorAll<HTMLElement>(ROW)) {
     if (rows.length >= MAX_ROWS) break;
@@ -38,7 +36,7 @@ export function entrants(screen: HTMLElement, viewport: number = window.innerHei
     if (r.bottom < 0) continue;
     rows.push(el);
   }
-  return [...heads, ...panels, ...rows];
+  return [...heads, ...rows];
 }
 
 /** Each entrant's delay in seconds, by place: the screen's stagger, computed once for the count. */

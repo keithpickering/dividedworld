@@ -299,8 +299,8 @@ describe('the stylesheet', () => {
 
   test('the plates\' backgrounds are single tokens, with no gradient', () => {
     const plate = (selector: string) => new RegExp(`${selector.replace(/[.]/gu, '\\.')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
-    expect(plate('.kb-postcard-plate')).toMatch(/background:\s*var\(--kb-glass-panel\);/u);
-    expect(plate('.kb-postcard-line')).toMatch(/background:\s*var\(--kb-glass-panel-soft\);/u);
+    expect(plate('.kb-postcard-plate')).toMatch(/background:\s*var\(--kb-glass-pane-solid\);/u);
+    expect(plate('.kb-postcard-line')).toMatch(/background:\s*var\(--kb-glass-pane-solid\);/u);
     expect(plate('.kb-postcard-plate') + plate('.kb-postcard-line')).not.toContain('gradient');
   });
 });

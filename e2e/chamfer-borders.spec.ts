@@ -3,42 +3,16 @@ import { OVERLAYS, PANES, open, type E2eWindow, type Probe } from './glass-scree
 
 /**
  * A chamfered piece draws its border along the cut (docs/plans/2026-11-05-backfill-boards-design.md section 4;
- * tools/check-chamfer-borders.mjs holds the stylesheets to it). The glass cut (engine/ui/glass/base.css) makes the element the
- * border's color, cut, and its ::after the panel one border in, cut by the same line moved in. So, in the browser, on each of
- * the pieces that were once clipped under an outline or a border (the season's podium, the settled rank card and the pages of words' posts (the welcome letter, the Updates post, the guide's article, Gabe's note on the front door) are panes now, held to the pane model below):
- *  - the ::after has a polygon clip-path, the element is painted (the border's color), it has no outline for the clip to cut,
- *    and its own --kb-cut wins over the class's;
- *  - on the welcome letter (a pane), the pixels say so: just inside the diagonal is the edge, brighter than the face inside it;
- *  - under forced colors, where an author background is replaced by a system color, the edge is still a different color from
- *    the panel inside it.
+ * tools/check-chamfer-borders.mjs holds the stylesheets to it). Every chamfered panel and dialog is a pane now (the glass screens plan,
+ * Task 11 removed the cut classes that were the last that were not): in the browser, each of the pieces that were once clipped under an
+ * outline or a border (the season's podium, the settled rank card, the orbs board's states and the pages of words' posts: the welcome
+ * letter, the Updates post, the guide's article, Gabe's note on the front door) is held
+ *  - to a face cut by the polygon and an edge that is the ring between the cut and the cut one border in;
+ *  - on the welcome letter and on a pane, to the pixels: just inside the diagonal is the edge, brighter than the face inside it;
+ *  - under forced colors, where an author background is replaced by a system color, to an edge that is still a different color from
+ *    the face inside it.
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
-
-interface Piece { readonly name: string; readonly screen: Probe; readonly selector: string; readonly cut: string }
-const PIECES: readonly Piece[] = [
-  { name: 'the orbs board state', screen: { name: 'Orbs', path: '/?fixture=boards&story=boards-04-orbs--board' }, selector: '.kb-orbs-board-state', cut: '26px' },
-];
-
-for (const { name, screen, selector, cut } of PIECES) {
-  test(`${name} draws its border on the cut`, async ({ page }) => {
-    await page.setViewportSize({ width: 1440, height: 900 });
-    await open(page, screen);
-    const piece = page.locator(selector).first();
-    await expect(piece).toBeVisible();
-    const read = await piece.evaluate((el) => {
-      const cs = getComputedStyle(el);
-      const a = getComputedStyle(el, '::after');
-      return { clip: cs.clipPath, background: cs.backgroundColor, outline: cs.outlineStyle, afterClip: a.clipPath, afterBackground: a.backgroundColor, afterContent: a.content, cut: cs.getPropertyValue('--kb-cut').trim() };
-    });
-    expect(read.clip, 'the element is cut').toContain('polygon(');
-    expect(read.afterClip, 'its ::after is cut by the moved-in line').toContain('polygon(');
-    expect(read.afterContent, 'the ::after is drawn').not.toBe('none');
-    expect(read.background, 'the element is the border\'s color').not.toBe('rgba(0, 0, 0, 0)');
-    expect(read.afterBackground, 'the ::after is an opaque ground, so the edge color is only at the rim').toMatch(/^rgb\(/u);
-    expect(read.cut, 'its own size, not the class\'s').toBe(cut);
-    expect(read.outline, 'no outline for the clip to cut').toBe('none');
-  });
-}
 
 /*
  * A pane (engine/ui/glass/Pane.tsx; the glass look plan, Task 3) is translucent, so it cannot draw its border as the cut pieces do (the element in
@@ -57,6 +31,7 @@ const PANE_CASES = [
   { name: "Gabe's note on the front door (a solid dialog-cut pane, Task 6)", screen: { name: 'Front door', path: '/', signedOut: true }, selector: '.kb-glass-pane.kb-front-door-note[data-kb-cut="dialog"][data-kb-solid]', cut: '24px', border: '1px', solid: true },
   { name: 'a pane', screen: PANES, selector: PANE, cut: '24px', border: '1.5px', solid: false },
   { name: 'the settled rank card (a dialog-cut pane, Task 5)', screen: { name: 'Settlement', path: '/?fixture=boards&moment=09-settlement' }, selector: '.kb-glass-pane.kb-settled-rank[data-kb-cut="dialog"][data-kb-pane="pane"]', cut: '40px', border: '1px', solid: false },
+  { name: 'the orbs board state (a solid pane, Task 11)', screen: { name: 'Orbs', path: '/?fixture=boards&story=boards-04-orbs--board' }, selector: '.kb-orbs-board-state.kb-glass-pane[data-kb-solid]', cut: '26px', border: '1px', solid: true },
   { name: "a season's podium place", screen: { name: 'Season news', path: '/?fixture=boards&story=boards-04-season-news--news' }, selector: '.kb-season-podium.kb-glass-pane[data-kb-solid]', cut: '12px', border: null, solid: true },
 ] as const;
 

@@ -8,12 +8,8 @@
  * section 4). A screen reads these and no literal; the instance's own colors never reach the engine.
  */
 :root {
-  /* Surfaces: the opaque ground the smoke is laid over, and the panels and fields on it. */
+  /* Surfaces: the opaque ground the smoke is laid over, and the fields on it (the panes' fills are below). */
   --kb-glass-ground: #000;
-  --kb-glass-panel-soft: rgb(0 0 0 / 0.72);
-  --kb-glass-panel: rgb(0 0 0 / 0.82);
-  --kb-glass-panel-strong: rgb(0 0 0 / 0.88);
-  --kb-glass-sheet: rgb(0 0 0 / 0.92);
   --kb-glass-field: #111;
   --kb-glass-field-2: #0a0a0a;
   --kb-glass-card: #050505;

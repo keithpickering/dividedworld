@@ -2,7 +2,7 @@
  * My characters, New character and the Turn dialog, on the glass: the Roster board
  * (docs/research/2026-10-29-two-worlds/10-roster.html) and the Turn board (06-turn.html). Colors
  * are the glass's tokens and the instance's class colors (`--kb-glass-class-<key>-*`, set on a card
- * or a chip as `--kb-class-fill`, `-ink`, `-large` by ClassChip.tsx); sizes are the boards' px or
+ * or a part as `--kb-class-fill`, `-ink`, `-large` by classVars.ts); sizes are the boards' px or
  * the glass's size tokens, never under the label's 20px on the Main board's layout
  * (engine/ui/glass/board.test.tsx reads this file), and the phone's tokens on the Phone board's.
  *
@@ -473,21 +473,7 @@
   stroke-width: 1.3;
 }
 
-/* ---- the class: a chip, and the class cards ---- */
-
-/* An inline flex box: a plain chip's words lay out as one line would in an inline block, and the upright a skewed chip holds (the Strategy Guide's) is a flex item and stands (glass/base.css). */
-.kb-class-chip {
-  display: inline-flex;
-  align-items: center;
-  padding: 0 var(--kb-glass-space-xs);
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  line-height: var(--kb-glass-leading-snug);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-transform: uppercase;
-  background: var(--kb-class-fill, var(--kb-glass-neon));
-  color: var(--kb-class-ink, var(--kb-glass-ink-neon));
-}
+/* ---- the class cards ---- */
 
 /* The pip style, a row of the panel: its label, and the HUD's field at the right. */
 .kb-roster-pip {

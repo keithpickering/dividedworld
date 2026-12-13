@@ -26,7 +26,7 @@ import { useId, type CSSProperties } from 'react';
 import type { Quadrant } from '../../rules/types.ts';
 import { useKayfa } from '../context.tsx';
 import { MAP, type ClassMarks } from '../types.ts';
-import { classVars } from './ClassChip.tsx';
+import { classVars } from './classVars.ts';
 import { Carousel } from '../glass/Carousel.tsx';
 import { economyNow } from '../economy.ts';
 

@@ -140,7 +140,7 @@
   gap: 20px;
 }
 
-.kb-glass-cut-panel.kb-orbs-board-state {
+.kb-orbs-board-state {
   --kb-orb-size: 42px;
   --kb-orb-gap: 8px;
   --kb-state-edge: color-mix(in srgb, var(--kb-glass-pale) 35%, transparent);
@@ -149,12 +149,11 @@
   padding: 18px 22px;
   --kb-cut: 26px;
   --kb-border: 1px;
-  background: var(--kb-state-edge);
 }
 
-/* The panel, one border in; the element above is the border's color (glass/base.css). */
-.kb-glass-cut-panel.kb-orbs-board-state::after {
-  background: var(--kb-glass-ground);
+/* The state is a solid pane (glass/Pane.tsx); its tone is the color of its edge, which the pane's edge child draws. */
+.kb-orbs-board-state > .kb-glass-pane-edge {
+  background: var(--kb-state-edge);
 }
 
 .kb-orbs-board-state[data-kb-tone='ghost'] {
@@ -212,7 +211,7 @@
   right: 64px;
   top: 620px;
   height: 240px;
-  background: var(--kb-glass-panel);
+  background: var(--kb-glass-pane-solid);
   border-top: 1px solid var(--kb-glass-pale);
   box-shadow: 0 -1px 18px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent);
 }

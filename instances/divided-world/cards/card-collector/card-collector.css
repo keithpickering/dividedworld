@@ -54,7 +54,7 @@
   height: 100%;
   padding: 8px;
   border: 1px solid color-mix(in srgb, var(--kb-card-color) 55%, transparent);
-  background: var(--kb-glass-sheet);
+  background: var(--kb-glass-pane-solid);
   color: var(--kb-glass-text);
   line-height: 1.2;
 }
@@ -103,7 +103,7 @@
 .kb-trap-face input:checked + .kb-trap-face-in {
   border-color: var(--kb-card-color);
   box-shadow: inset 0 0 0 2px var(--kb-card-color);
-  background: color-mix(in srgb, var(--kb-card-color) 16%, var(--kb-glass-sheet));
+  background: color-mix(in srgb, var(--kb-card-color) 16%, var(--kb-glass-pane-solid));
 }
 
 .kb-trap-face input:focus-visible + .kb-trap-face-in {

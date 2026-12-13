@@ -118,7 +118,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
   }, [screenKey]);
   /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
   useHeadReach(main);
-  /* The screen's head, panels and rows enter by the feel's stagger (enter.ts), once the screen has mounted, before it paints. */
+  /* The screen's head and rows enter by the feel's stagger (enter.ts), once the screen has mounted, before it paints. */
   useLayoutEffect(() => {
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
     return screenEl ? enterScreen(feel, screenEl) : undefined;
