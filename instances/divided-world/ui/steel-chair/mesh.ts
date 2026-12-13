@@ -33,7 +33,7 @@ export interface Meshes {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
 const isCount = (v: unknown): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 0;
-const isNumbers = (v: unknown, n: number, ok: (x: number) => boolean): v is number[] =>
+const isNumbers = <T extends number[]>(v: unknown, n: T['length'], ok: (x: number) => boolean): v is T =>
   Array.isArray(v) && v.length === n && v.every((x) => typeof x === 'number' && Number.isFinite(x) && ok(x));
 
 export function readMeshes(index: unknown, bytes: ArrayBuffer): Meshes {
@@ -45,7 +45,7 @@ export function readMeshes(index: unknown, bytes: ArrayBuffer): Meshes {
   const { materials, under } = index;
   if (!Array.isArray(materials) || !materials.every((m) => typeof m === 'string')) throw new Error('mesh index: materials is not an array of strings');
   if (!Array.isArray(under) || under.length !== materials.length
-    || !under.every((u) => isNumbers(u, 2, () => true) && Number.isInteger(u[0]) && u[0] >= 0 && u[0] < materials.length && u[1] >= 0 && u[1] <= 1)) {
+    || !under.every((u) => isNumbers<[number, number]>(u, 2, () => true) && Number.isInteger(u[0]) && u[0] >= 0 && u[0] < materials.length && u[1] >= 0 && u[1] <= 1)) {
     throw new Error('mesh index: under is not one [material, 0 to 1] pair a material');
   }
   const rawParts = index.parts;
@@ -55,7 +55,7 @@ export function readMeshes(index: unknown, bytes: ArrayBuffer): Meshes {
     if (!isObject(p)) throw new Error(`mesh part ${name}: not an object`);
     const { first, count, wrap, box, map } = p;
     if (!isCount(first) || !isCount(count) || count % 3 !== 0 || first + count > indices) throw new Error(`mesh part ${name}: first and count are out of range`);
-    if ((wrap !== 'flat' && wrap !== 'round') || !isNumbers(box, 2, (x) => x >= 0) || (map !== null && !isNumbers(map, 4, (x) => x >= 0 && x <= 1))) {
+    if ((wrap !== 'flat' && wrap !== 'round') || !isNumbers<[number, number]>(box, 2, (x) => x >= 0) || (map !== null && !isNumbers<[number, number, number, number]>(map, 4, (x) => x >= 0 && x <= 1))) {
       throw new Error(`mesh part ${name}: wrap, box or map is not valid`);
     }
     parts.set(name, { name, first, count, wrap, box: [box[0], box[1]], map: map === null ? null : [map[0], map[1], map[2], map[3]] });
