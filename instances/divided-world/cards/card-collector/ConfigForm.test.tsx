@@ -3,6 +3,9 @@
  * one for every card of the instance cast on a post at or below Card Collector's rarity (not only the setter's hand, and never a Gimmick or a Reversal), named, reached by the
  * arrow keys, the first chosen when untouched. Its output is what `cardCollector.validateConfig` takes.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -76,5 +79,24 @@ describe('the card it waits for', () => {
     await userEvent.click(screen.getByRole('radio', { name: new RegExp(`^${castable[0]!.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}`, 'u') }));
     const given = onChange.mock.calls.at(-1)![0];
     expect(cardCollector.validateConfig(given).ok).toBe(true);
+  });
+});
+
+/*
+ * The faces' look (the glass screens plan, Task 11). A face's fill is an opaque well, `--kb-glass-card`: "a translucent fill is no backing" for the glass's text check, and a
+ * face stands over the play form's pane, not over air. The checked face is a forced-colors state of its own: the system drops the inset ring and the border's color, so an outline in
+ * `Highlight` says which face is chosen.
+ */
+describe('the faces\' fill and checked state, in the stylesheet', () => {
+  const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'card-collector.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const forced = /@media \(forced-colors: active\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  test('a face and its checked tint are drawn over an opaque well, never the translucent pane fill', () => {
+    expect(css).not.toMatch(/--kb-glass-pane-solid|--kb-glass-sheet/);
+    expect(/\.kb-trap-face-in \{[^}]*background: var\(--kb-glass-card\);/.test(css)).toBe(true);
+    expect(css).toMatch(/input:checked \+ \.kb-trap-face-in \{[^}]*background: color-mix\(in srgb, var\(--kb-card-color\) 16%, var\(--kb-glass-card\)\);/);
+  });
+  test('under forced colors the chosen face has an outline in Highlight that an unchosen face has not', () => {
+    expect(forced).toMatch(/\.kb-trap-face input:checked \+ \.kb-trap-face-in \{[^}]*outline: 3px solid Highlight;/);
+    expect(forced.match(/\{/g)).toHaveLength(1);
   });
 });
