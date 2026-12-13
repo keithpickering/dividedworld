@@ -147,7 +147,8 @@ Everything else public on `Hands` keeps its signature.
   is 1, a peel line. The other edge and its kind are untouched. The next `drain()` holds one `change` for the strip.
   `view(id).rolls` holds one live roll: `{ x: <the new edge>, side, rolled: take, live: true, from: <the old edge's
   root>, cut }`. `view(id).corner` is null.
-- When `take` is 0 (a stretch `KEEP` long or less): the stuck model does not change and no `change` is said.
+- When `take` is 0 (a stretch `KEEP` long or less): the stuck model does not change and no `change` is said. The rest of
+  that hold is as on main, with no offset: the acceptance tests leave it to the builder's own.
 - `travel().peel` does not count the take. `travel().corner` is as on main.
 
 **The rest of that hold.** Let `x0` be the hand's `x` in the tick the pick came up and `e0` the edge just after the

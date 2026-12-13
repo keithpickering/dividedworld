@@ -1,0 +1,13 @@
+diff --git a/instances/divided-world/cards/autocorrect/hands.ts b/instances/divided-world/cards/autocorrect/hands.ts
+index 546f731c..45cc3b72 100644
+--- a/instances/divided-world/cards/autocorrect/hands.ts
++++ b/instances/divided-world/cards/autocorrect/hands.ts
+@@ -118,7 +118,7 @@ export interface PieceView {
+   /** What shows of them: the stuck stretches less the part a peek has lifted. */
+   readonly shown: readonly Stretch[];
+   /** Rolls of peeled tape at peel lines: `live` is the one in the hand. */
+-  readonly rolls: readonly { readonly x: number; readonly side: Side; readonly rolled: number; readonly live: boolean }[];
++  readonly rolls: readonly { readonly x: number; readonly side: Side; readonly rolled: number; readonly live: boolean; readonly from?: number; readonly cut?: 0 | 1 | 2 }[];
+   /** The hand is ahead of the peel line: how much the tape strains, 0 to 1, and where. */
+   readonly strain: { readonly side: Side; readonly at: number; readonly amount: number } | null;
+   /** A pick is being held: how far the corner is up, 0 to 1. */

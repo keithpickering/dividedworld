@@ -1,0 +1,13 @@
+{
+  "plan": "docs/plans/2026-12-13-autocorrect-true-edge-plan.md",
+  "boundary": {
+    "1": ["instances/divided-world/cards/autocorrect/fold.ts"],
+    "2": ["instances/divided-world/cards/autocorrect/hands.ts", "instances/divided-world/cards/autocorrect/fold.ts"]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/cards/autocorrect/fold.ts.patch", "target": "instances/divided-world/cards/autocorrect/fold.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/instances/divided-world/cards/autocorrect/fold.true-edge.acceptance.test.ts", "target": "instances/divided-world/cards/autocorrect/fold.true-edge.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/cards/autocorrect/hands.ts.patch", "target": "instances/divided-world/cards/autocorrect/hands.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/instances/divided-world/cards/autocorrect/hands.true-edge.acceptance.test.ts", "target": "instances/divided-world/cards/autocorrect/hands.true-edge.acceptance.test.ts", "task": "2", "kind": "test" }
+  ]
+}
