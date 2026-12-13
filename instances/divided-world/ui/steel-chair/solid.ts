@@ -24,7 +24,7 @@
  * every buffer, texture and program is made again. Nothing is thrown to the caller; a failure is `none`. The art is fetched once, when `solids()` is first asked
  * for, and a failure is `failed` and not tried again on that page.
  */
-import { MAX_TILE_PIXELS } from '../../../../engine/ui/cards/tiles.ts';
+import { MAX_TILE_PIXELS, tileDensity } from '../../../../engine/ui/cards/tiles.ts';
 import { isSoftwareRenderer } from '../../../../engine/ui/glass/haze-motion.ts';
 import { K, PERSPECTIVE, INSET, Z_FRONT } from './chair.ts';
 import type { Art, Gpu } from './drawing.ts';
@@ -73,17 +73,21 @@ const DISC: readonly (readonly [number, number])[] = Array.from({ length: SAMPLE
   return [r * Math.cos(a), r * Math.sin(a)] as const;
 });
 const OBJECTS: readonly ThrownObject[] = ['chair', 'can', 'ladder', 'extinguisher'];
-/** Half the world's depth, past which depth would clip: more than any body reaches, scaled up to 2.2 times. */
+/**
+ * The world's z that one unit of clip depth stands for: eight times `Z_FRONT`, the nearest z a chair at rest reaches. The depth of a point is `-z / DEPTH_SPAN` clamped
+ * to -0.99 .. 0.5, so what is kept apart is z from about -410 to +810 px, many times the world (a chair coming in at 2.2 times still lies inside), at a depth
+ * buffer's precision of far under a px.
+ */
 const DEPTH_SPAN = Z_FRONT * 8;
-/** How many materials the shader's `under` table holds. */
-const MATERIALS = 20;
+/** The most materials the file may name: a vertex holds its material in one byte, and the table of what lies under each holds one texel a material. */
+const MAX_MATERIALS = 256;
 
 const f = (n: number): string => n.toFixed(5);
 
 const VERT = `
 attribute vec3 aPos; attribute vec3 aNor; attribute float aMat; attribute float aShade;
 uniform mat4 uPart; uniform mat4 uRot; uniform float uScale; uniform vec3 uBody; uniform vec2 uSize; uniform vec2 uOrigin; uniform float uFloor;
-uniform mediump vec4 uShadow; /* on, jitter x, jitter y (unit disc), depth */
+uniform mediump vec4 uShadow; /* on, jitter x, jitter y (unit disc), depth; declared alike in the fragment shader, whose default precision may differ */
 varying vec3 vNor; varying float vMat; varying float vShade; varying float vFade; varying vec3 vAt;
 void main() {
   vAt = aPos / ${f(UNIT)};
@@ -112,16 +116,21 @@ void main() {
   gl_Position = vec4(px.x / uSize.x * 2.0 - 1.0, 1.0 - px.y / uSize.y * 2.0, depth, 1.0);
 }`;
 const FRAG = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
+precision highp float; /* the wear map's coordinates reach a few thousand texels: more than a half float holds */
+#else
 precision mediump float;
-uniform sampler2D uCaps; uniform sampler2D uWear; uniform float uCount; uniform vec4 uShadow; uniform float uInk; uniform float uOpacity;
-uniform vec2 uUnder[${MATERIALS}]; uniform vec4 uMap; uniform vec2 uMapBox; uniform vec2 uTexel; uniform float uWrap;
+#endif
+uniform sampler2D uCaps; uniform sampler2D uWear; uniform sampler2D uUnder; uniform float uCount; uniform mediump vec4 uShadow; uniform float uInk; uniform float uOpacity;
+uniform vec4 uMap; uniform vec2 uMapBox; uniform vec2 uTexel; uniform float uWrap;
 varying vec3 vNor; varying float vMat; varying float vShade; varying float vFade; varying vec3 vAt;
 vec3 cap(float m, vec3 n) { return texture2D(uCaps, vec2((m + 0.5 + n.x * 0.47) / uCount, 0.5 + n.y * 0.47)).rgb; }
 void main() {
   if (uShadow.x > 0.5) { float a = uInk * vFade; gl_FragColor = vec4(vec3(0.0784, 0.1098, 0.1725) * a, a); return; }
   vec3 n = normalize(vNor); if (n.z < 0.0) n = -n;
   float m = floor(vMat + 0.5);
-  vec2 under = vec2(0.0); for (int i = 0; i < ${MATERIALS}; i++) if (float(i) == m) under = uUnder[i];
+  vec4 row = texture2D(uUnder, vec2((m + 0.5) / uCount, 0.5)); /* R: the material under it, G: how readily it wears through */
+  vec2 under = vec2(floor(row.r * 255.0 + 0.5), row.g);
   vec4 mark = vec4(1.0, 1.0, 1.0, 0.0);
   if (uMap.z > 0.0) {
     vec2 uv = uWrap > 0.5 ? vec2(fract(atan(vAt.z, -vAt.x) / 6.2831853), vAt.y / uMapBox.y + 0.5) : vAt.xy / uMapBox + 0.5;
@@ -140,45 +149,83 @@ interface Gl {
   vertices: WebGLBuffer | null;
   indices: WebGLBuffer | null;
   caps: WebGLTexture | null;
+  under: WebGLTexture | null;
   wear: Map<ThrownObject, { texture: WebGLTexture | null; width: number; height: number }>;
   count: number;
 }
 
-const UNIFORMS = ['uPart', 'uRot', 'uScale', 'uBody', 'uSize', 'uOrigin', 'uFloor', 'uShadow', 'uCaps', 'uWear', 'uCount', 'uInk', 'uOpacity', 'uUnder[0]', 'uMap', 'uMapBox', 'uTexel', 'uWrap'];
+const UNIFORMS = ['uPart', 'uRot', 'uScale', 'uBody', 'uSize', 'uOrigin', 'uFloor', 'uShadow', 'uCaps', 'uWear', 'uCount', 'uInk', 'uOpacity', 'uUnder', 'uMap', 'uMapBox', 'uTexel', 'uWrap'];
 
 function compile(gl: WebGLRenderingContext): Gl | null {
   const program = gl.createProgram();
-  if (!program) return null;
-  for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
-    const shader = gl.createShader(type);
-    if (!shader) return null;
-    gl.shaderSource(shader, src);
-    gl.compileShader(shader);
-    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return null;
-    gl.attachShader(program, shader);
+  const shaders: WebGLShader[] = [];
+  let kept = false;
+  try {
+    if (!program) return null;
+    for (const [type, src] of [[gl.VERTEX_SHADER, VERT], [gl.FRAGMENT_SHADER, FRAG]] as const) {
+      const shader = gl.createShader(type);
+      if (!shader) return null;
+      shaders.push(shader);
+      gl.shaderSource(shader, src);
+      gl.compileShader(shader);
+      if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) return null;
+      gl.attachShader(program, shader);
+    }
+    gl.linkProgram(program);
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
+    /* A linked program keeps what it needs; the shaders are let go. */
+    for (const shader of shaders) { gl.detachShader(program, shader); gl.deleteShader(shader); }
+    gl.useProgram(program);
+    const u: Record<string, WebGLUniformLocation | null> = {};
+    for (const name of UNIFORMS) u[name] = gl.getUniformLocation(program, name);
+    const attribs = ['aPos', 'aNor', 'aMat', 'aShade'].map((n) => gl.getAttribLocation(program, n));
+    kept = true;
+    return { gl, program, u, attribs, vertices: null, indices: null, caps: null, under: null, wear: new Map(), count: 0 };
+  } finally {
+    if (!kept) {
+      try { for (const shader of shaders) gl.deleteShader(shader); if (program) gl.deleteProgram(program); } catch { /* a context that cannot delete is gone */ }
+    }
   }
-  gl.linkProgram(program);
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return null;
-  gl.useProgram(program);
-  const u: Record<string, WebGLUniformLocation | null> = {};
-  for (const name of UNIFORMS) u[name] = gl.getUniformLocation(program, name);
-  const attribs = ['aPos', 'aNor', 'aMat', 'aShade'].map((n) => gl.getAttribLocation(program, n));
-  return { gl, program, u, attribs, vertices: null, indices: null, caps: null, wear: new Map(), count: 0 };
 }
 
-function texture(gl: WebGLRenderingContext, unit: number, source: TexImageSource): WebGLTexture | null {
+/** Lets go of everything `g` made; a lost context ignores the calls. */
+function free(g: Gl): void {
+  const { gl } = g;
+  try {
+    for (const b of [g.vertices, g.indices]) if (b) gl.deleteBuffer(b);
+    for (const t of [g.caps, g.under, ...[...g.wear.values()].map((w) => w.texture)]) if (t) gl.deleteTexture(t);
+    gl.deleteProgram(g.program);
+  } catch { /* a context that cannot delete is gone */ }
+}
+
+/** Lets the context itself go (as engine/ui/glass/motion-gl.ts does): a renderer that is none holds no GPU context. */
+function release(gl: WebGLRenderingContext): void {
+  try { (gl.getExtension('WEBGL_lose_context') as { loseContext(): void } | null)?.loseContext(); } catch { /* a context that cannot be let go is gone */ }
+}
+
+function texture(gl: WebGLRenderingContext, unit: number, source: TexImageSource | { width: number; data: Uint8Array }): WebGLTexture | null {
   const t = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE0 + unit);
-  gl.bindTexture(gl.TEXTURE_2D, t);
-  gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
-  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
-  return t;
+  try {
+    gl.activeTexture(gl.TEXTURE0 + unit);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    const table = 'data' in source;
+    if (table) gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, source.width, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, source.data);
+    else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    const filter = table ? gl.NEAREST : gl.LINEAR;
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, filter], [gl.TEXTURE_MAG_FILTER, filter], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]] as const) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    return t;
+  } catch (e) {
+    gl.deleteTexture(t); /* a texture that did not upload is not left behind */
+    throw e;
+  }
 }
 
 /** Uploads the art into a made program: the vertex block and indices, the balls on unit 0 and each object's wear on its own texture. */
 function upload(g: Gl, art: SolidArt): void {
   const { gl } = g;
+  const count = art.meshes.materials.length;
+  if (count > MAX_MATERIALS) throw new Error(`the art names ${count} materials; the shader holds ${MAX_MATERIALS}`);
   g.vertices = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, g.vertices);
   gl.bufferData(gl.ARRAY_BUFFER, art.meshes.vertices, gl.STATIC_DRAW);
@@ -186,6 +233,10 @@ function upload(g: Gl, art: SolidArt): void {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, g.indices);
   gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, art.meshes.indices, gl.STATIC_DRAW);
   g.caps = texture(gl, 0, art.caps);
+  /* One texel a material: R the index of the material under it, G how readily it wears through. */
+  const under = new Uint8Array(count * 4);
+  art.meshes.under.forEach(([to, ready], i) => { under.set([to, Math.round(ready * 255), 0, 255], i * 4); });
+  g.under = texture(gl, 2, { width: count, data: under });
   g.wear.clear();
   for (const o of OBJECTS) {
     const w = art.wear[o] as unknown as { width: number; height: number };
@@ -193,41 +244,46 @@ function upload(g: Gl, art: SolidArt): void {
   }
   gl.uniform1i(g.u.uCaps ?? null, 0);
   gl.uniform1i(g.u.uWear ?? null, 1);
-  gl.uniform1f(g.u.uCount ?? null, art.meshes.materials.length);
-  const under = new Float32Array(MATERIALS * 2);
-  art.meshes.under.forEach(([to, ready], i) => { if (i < MATERIALS) { under[i * 2] = to; under[i * 2 + 1] = ready; } });
-  gl.uniform2fv(g.u['uUnder[0]'] ?? null, under);
-  g.count = art.meshes.materials.length;
+  gl.uniform1i(g.u.uUnder ?? null, 2);
+  gl.uniform1f(g.u.uCount ?? null, count);
+  g.count = count;
 }
 
 export interface Page { readonly art: Art; readonly renderer: Solids | null; watch(listener: () => void): () => void }
 
 let software = false;
-let softwareListeners: (() => void)[] = [];
+const softwareListeners = new Set<() => void>();
+/** Tells each listener, one at a time: a listener's fault is not the sender's, and does not stop the rest. */
+function notify(listeners: Iterable<() => void>): void {
+  for (const l of [...listeners]) { try { l(); } catch { /* a listener's fault is its own */ } }
+}
 /** A story's switch: a software renderer may draw solids. */
 export function allowSoftware(on: boolean): void {
   if (software === on) return;
   software = on;
-  for (const l of [...softwareListeners]) l();
+  notify(softwareListeners);
 }
 /** Whether a software renderer may draw solids now, for `drawingOf`. */
 export function softwareAllowed(): boolean { return software; }
 /** Told when `allowSoftware` changes. */
 export function watchSoftware(listener: () => void): () => void {
-  softwareListeners.push(listener);
-  return () => { softwareListeners = softwareListeners.filter((l) => l !== listener); };
+  softwareListeners.add(listener);
+  return () => { softwareListeners.delete(listener); };
 }
 
 /** The renderer on `env`, made now; the art is asked of it once. */
 export function makeSolids(env: SolidEnv): Page {
   const listeners = new Set<() => void>();
-  const tell = (): void => { for (const l of [...listeners]) { try { l(); } catch { /* a listener's fault is not the renderer's */ } } };
+  const tell = (): void => notify(listeners);
   let artState: Art = 'loading';
   let art: SolidArt | null = null;
   let gpu: Gpu = 'none';
   let g: Gl | null = null;
   let canvas: HTMLCanvasElement | null = null;
   let flavor: Gpu = 'ready';
+  let context: WebGLRenderingContext | null = null;
+  /** Set once the renderer is let go for good, so the loss it makes of its own context is not told as one. */
+  let dead = false;
 
   const build = (gl: WebGLRenderingContext): boolean => {
     try {
@@ -238,30 +294,41 @@ export function makeSolids(env: SolidEnv): Page {
       const name = ext ? String(gl.getParameter(ext.UNMASKED_RENDERER_WEBGL)) : null;
       flavor = isSoftwareRenderer(name) ? 'software' : 'ready';
       return true;
-    } catch { g = null; return false; }
+    } catch { if (g) free(g); g = null; return false; }
+  };
+  /** The renderer is none from now: what it made is deleted and the context let go. */
+  const die = (): void => {
+    dead = true;
+    if (g) free(g);
+    g = null;
+    gpu = 'none';
+    if (context) release(context);
   };
 
   try {
     canvas = env.canvas();
     const gl = canvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true, depth: true, stencil: false, failIfMajorPerformanceCaveat: false, preserveDrawingBuffer: false }) as WebGLRenderingContext | null;
+    context = gl;
     if (gl && build(gl)) {
       gpu = flavor;
-      canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); g = null; gpu = 'lost'; tell(); });
+      canvas.addEventListener('webglcontextlost', (e) => { if (dead) return; e.preventDefault(); g = null; gpu = 'lost'; tell(); });
       canvas.addEventListener('webglcontextrestored', () => {
-        gpu = build(gl) ? flavor : 'none';
+        if (dead) return;
+        if (build(gl)) gpu = flavor; else die();
         tell();
       });
-    }
+    } else if (gl) die();
   } catch { gpu = 'none'; g = null; }
 
   const draw: Solids['draw'] = (ctx, rect, density, bodies, floorY) => {
     try {
       if (!g || !canvas || !art || gpu === 'lost' || gpu === 'none') return;
       const { gl, u } = g;
+      if (gl.isContextLost()) return;
       const w = rect.right - rect.left;
       const h = rect.bottom - rect.top;
       if (!(w > 0) || !(h > 0) || !(density > 0) || !Number.isFinite(w * h * density)) return;
-      const d = Math.min(density, Math.sqrt(MAX_TILE_PIXELS / (w * h)));
+      const d = Math.min(tileDensity(w, density, density), Math.sqrt(MAX_TILE_PIXELS / (w * h)));
       const cw = Math.max(1, Math.floor(w * d));
       const ch = Math.max(1, Math.floor(h * d));
       if (canvas.width !== cw) canvas.width = cw;
@@ -329,7 +396,7 @@ export function makeSolids(env: SolidEnv): Page {
   env.art().then((loaded) => {
     art = loaded;
     artState = 'ready';
-    try { if (g && gpu !== 'lost') upload(g, loaded); } catch { /* the draw finds nothing and draws nothing */ }
+    try { if (g && gpu !== 'lost') upload(g, loaded); } catch { die(); }
     tell();
   }, () => { artState = 'failed'; tell(); });
 
