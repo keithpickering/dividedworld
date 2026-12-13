@@ -7,8 +7,9 @@
  *   so a head is quickest at its path's near point and slowest at its far point, sweeping equal areas in equal times. There are no walls: the camera is
  *   fitted so that the largest possible head is inside the area at every point of the space the paths may reach, and no clamp is left to hide a fault.
  * - **The middle.** The heaviest kind is the planet. A next kind joins it when it has at least `rival` of its mass, up to `settings.suns` heads; the
- *   middle heads go round the origin (a pair on opposite sides at distances by the other's mass, a longer row all on one ellipse, a lone planet on a loop
- *   wider than itself so every place it covers comes clear once a trip). The React head is in the middle only when it is the post's only head.
+ *   middle heads go round the origin (a pair on opposite sides at distances by the other's mass, spaced wide enough that every point between them comes
+ *   clear as drawn, a longer row all on one ellipse, a lone planet on a loop wider than itself so every place it covers comes clear once a trip). The
+ *   React head is in the middle only when it is the post's only head.
  * - **Moons.** Every other head goes round `hub()`, the middle heads' center of mass: heavier nearer, the React head farthest out, far points spread from
  *   just past the middle to the area's sides, each path turned and tipped its own way. Their periods follow one law, `period = k x a ^ 1.5`, with `k` the
  *   least that holds both `leastPeriod` and `mostSpeed`.
@@ -427,7 +428,20 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
       const widest = Math.max(...rho.map(Math.abs));
       const apart = ((middle[0]!.size + middle[1]!.size) / 2) * 1.03 / (1 - e);
       const clears = 1.7 * Math.max(total * middle[0]!.size / (2 * weight[1]!), total * middle[1]!.size / (2 * weight[0]!)) / (1 + e);
-      a = Math.min(Math.max(apart, clears), 0.9 * Rb / (widest * (1 + e)));
+      const most = 0.9 * Rb / (widest * (1 + e));
+      // `clears` is reasoned in the flat, where a point between the two heads comes clear when the pair is turned across it. As drawn, the camera squashes
+      // the paths toward a line, so there is no across: a point between them comes clear only when both drawn discs are off it at once, which asks each
+      // head's drawn reach about the origin for about the sum of the two radii. So the spacing is widened, a step at a time, until every point the pair
+      // ever covers is clear at one of the set-downs' phases as drawn (`pairClears`), and never past `most`, the space's bound.
+      a = Math.min(Math.max(apart, clears), most);
+      const pairs = (size: number): boolean => pairClears(cam, makeEllipse(size, e, psi, sigma, c, tau), M0, rho, middle.map((h) => h.size));
+      if (!pairs(a)) {
+        // The least spacing that clears, to within 1% of the way to `most` (a halving search, keeping a spacing that clears). Where even `most` does not, the
+        // box is too small for the pair to clear while it stays inside, and the pair takes `most`, the most it can.
+        let lo = a, hi = most;
+        if (pairs(hi)) for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (pairs(mid)) hi = mid; else lo = mid; }
+        a = hi;
+      }
     } else {
       // A row of heads on one ellipse, a share of a trip behind one another.
       e = 0.15;
@@ -598,6 +612,34 @@ const CLEAR_MARGIN = 2;
 
 interface Disc { readonly id: string; readonly x: number; readonly y: number; readonly r: number; readonly depth: number }
 
+/** The phases a middle is judged at, round its path: the set-downs pick from these, and the clock passes through every one in a trip. */
+const PHASES = 48;
+
+/**
+ * Whether a pair of middle heads, at `rho` times the points of `ellipse` (from `M0`) and of these sizes, clears every grid point of the area as drawn in the
+ * four set-down phases the set-downs would pick (`pickFour`, without the moons' say). The clock passes through every one of those phases in a trip, so a pair
+ * that clears here clears every point within `sweepSeconds` too. Only the grid points the pair can reach are judged (the rest are clear at every phase), so
+ * the work goes with the pair's size and not the box's.
+ */
+function pairClears(cam: Camera, ellipse: Ellipse, M0: number, rho: readonly number[], sizes: readonly number[]): boolean {
+  const at: Disc[][] = [];
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (let c = 0; c < PHASES; c++) {
+    const m = motion(ellipse, 1, M0 + (c * TAU) / PHASES);
+    at.push(rho.map((k, i) => {
+      const s = toScreen(cam, { X: k * m.x, Y: k * m.y, Z: k * m.z });
+      const d = { id: String(i), x: s.x, y: s.y, r: sizes[i]! * s.scale / 2, depth: s.depth }, r = d.r + CLEAR_MARGIN;
+      x0 = Math.min(x0, d.x - r); x1 = Math.max(x1, d.x + r); y0 = Math.min(y0, d.y - r); y1 = Math.max(y1, d.y + r);
+      return d;
+    }));
+  }
+  const full = gridOfBox(cam);
+  const i0 = Math.max(0, Math.ceil(x0 / GRID)), j0 = Math.max(0, Math.ceil(y0 / GRID));
+  const region: Region = { i0, j0, cols: Math.max(0, Math.min(full.cols - 1, Math.floor(x1 / GRID)) - i0 + 1), rows: Math.max(0, Math.min(full.rows - 1, Math.floor(y1 / GRID)) - j0 + 1) };
+  if (region.cols * region.rows === 0) return true;
+  return pickFour(phaseOptions(region, M0, (phase) => at[Math.round(((phase - M0) / TAU) * PHASES)]!), () => true).left === 0;
+}
+
 /** How many pairs have a center inside the disc of a nearer head (ranked by depth, ties by id, as `project()` ranks). */
 function buried(discs: readonly Disc[], margin = 0): number {
   const ranked = [...discs].sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
@@ -619,43 +661,49 @@ function discsOf(defs: readonly Def[], cam: Camera, at: readonly Placed[], only?
   return out;
 }
 
-/**
- * The four places the middle takes in turn in the set-downs, as phases of its path. Candidates are phases round the path; one that buries a middle head
- * under another is out; four are picked greedily so that every point of the area is clear of the middle in one of them. A window of four set-downs holds
- * each of the four once, so no place stays under a middle head through four in a row.
- */
-function groupCycle(defs: readonly Def[], cam: Camera, place: PathSet['place'], feasible: (phase: number) => boolean): readonly number[] {
-  const mids = defs.filter((d) => d.middle);
-  if (mids.length === 0) return [0, 0, 0, 0];
-  const M0 = mids[0]!.M0;
-  const cols = Math.floor(cam.width / GRID) + 1, rows = Math.floor(cam.height / GRID) + 1;
-  const COUNT = 48;
-  const options: { phase: number; valid: boolean; clear: Uint8Array }[] = [];
-  for (let c = 0; c < COUNT; c++) {
-    const phase = M0 + (c * TAU) / COUNT;
-    const placed = place(() => phase, false);
-    const discs = discsOf(defs, cam, placed.at, (d) => d.middle);
+/** A phase the middle may be set down at: whether it buries a middle head under another, and which grid points it leaves clear (by `CLEAR_MARGIN`). */
+interface PhaseOption { readonly phase: number; readonly valid: boolean; readonly clear: Uint8Array }
+
+/** A block of the grid: its first column and row, and how many of each. */
+interface Region { readonly i0: number; readonly j0: number; readonly cols: number; readonly rows: number }
+
+/** The whole area's grid. */
+function gridOfBox(cam: Camera): Region { return { i0: 0, j0: 0, cols: Math.floor(cam.width / GRID) + 1, rows: Math.floor(cam.height / GRID) + 1 }; }
+
+/** The middle's discs at each of the `PHASES` phases round its path from `M0`, as set-down candidates, judged on the grid points of `region`. */
+function phaseOptions(region: Region, M0: number, discsAt: (phase: number) => readonly Disc[]): PhaseOption[] {
+  const { cols, rows } = region;
+  const options: PhaseOption[] = [];
+  for (let c = 0; c < PHASES; c++) {
+    const phase = M0 + (c * TAU) / PHASES;
+    const discs = discsAt(phase);
     const clear = new Uint8Array(cols * rows).fill(1);
     for (const d of discs) {
       const r = d.r + CLEAR_MARGIN;
-      const i0 = Math.max(0, Math.ceil((d.x - r) / GRID)), i1 = Math.min(cols - 1, Math.floor((d.x + r) / GRID));
-      const j0 = Math.max(0, Math.ceil((d.y - r) / GRID)), j1 = Math.min(rows - 1, Math.floor((d.y + r) / GRID));
+      const i0 = Math.max(0, Math.ceil((d.x - r) / GRID) - region.i0), i1 = Math.min(cols - 1, Math.floor((d.x + r) / GRID) - region.i0);
+      const j0 = Math.max(0, Math.ceil((d.y - r) / GRID) - region.j0), j1 = Math.min(rows - 1, Math.floor((d.y + r) / GRID) - region.j0);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
-        const dx = i * GRID - d.x, dy = j * GRID - d.y;
+        const dx = (i + region.i0) * GRID - d.x, dy = (j + region.j0) * GRID - d.y;
         if (dx * dx + dy * dy < r * r) clear[j * cols + i] = 0;
       }
     }
     options.push({ phase, valid: buried(discs, 1) === 0, clear });
   }
+  return options;
+}
+
+/**
+ * Four of the options, picked greedily so that every grid point is clear in one of them: only those that bury no middle head (any, where none is such), and
+ * of the best-scoring few the first whose moons can all be set down (`workable`). `left` is how many points no pick clears.
+ */
+function pickFour(options: readonly PhaseOption[], workable: (o: PhaseOption) => boolean): { readonly chosen: readonly number[]; readonly left: number } {
   const usable = options.some((o) => o.valid) ? options.filter((o) => o.valid) : options;
-  const seen = new Uint8Array(cols * rows);
+  const seen = new Uint8Array(options[0]!.clear.length);
   const chosen: number[] = [];
-  const taken = new Set<(typeof options)[number]>();
-  const works = new Map<(typeof options)[number], boolean>();
-  const workable = (o: (typeof options)[number]): boolean => { let w = works.get(o); if (w === undefined) { w = feasible(o.phase); works.set(o, w); } return w; };
+  const taken = new Set<PhaseOption>();
   for (let q = 0; q < 4; q++) {
     // The best-scoring candidate whose moons can all be set down; failing any, the best-scoring of all.
-    const scored: { o: (typeof options)[number]; score: number }[] = [];
+    const scored: { o: PhaseOption; score: number }[] = [];
     for (const o of usable) {
       if (taken.has(o)) continue;
       let gain = 0;
@@ -670,7 +718,22 @@ function groupCycle(defs: readonly Def[], cam: Camera, place: PathSet['place'], 
     chosen.push(best.phase);
     for (let p = 0; p < seen.length; p++) if (best.clear[p] === 1) seen[p] = 1;
   }
-  return chosen;
+  let left = 0;
+  for (let p = 0; p < seen.length; p++) if (seen[p] === 0) left++;
+  return { chosen, left };
+}
+
+/**
+ * The four places the middle takes in turn in the set-downs, as phases of its path. Candidates are phases round the path; one that buries a middle head
+ * under another is out; four are picked greedily so that every point of the area is clear of the middle in one of them. A window of four set-downs holds
+ * each of the four once, so no place stays under a middle head through four in a row.
+ */
+function groupCycle(defs: readonly Def[], cam: Camera, place: PathSet['place'], feasible: (phase: number) => boolean): readonly number[] {
+  const mids = defs.filter((d) => d.middle);
+  if (mids.length === 0) return [0, 0, 0, 0];
+  const options = phaseOptions(gridOfBox(cam), mids[0]!.M0, (phase) => discsOf(defs, cam, place(() => phase, false).at, (d) => d.middle));
+  const works = new Map<PhaseOption, boolean>();
+  return pickFour(options, (o) => { let w = works.get(o); if (w === undefined) { w = feasible(o.phase); works.set(o, w); } return w; }).chosen;
 }
 
 /** Whether `disc`, placed among `placed`, buries nobody and is not buried: the lower of two heads (the farther, ties by id) must be clear of the higher one's disc. */

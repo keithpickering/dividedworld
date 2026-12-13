@@ -2,7 +2,8 @@
  * Heads Will Roll's orbit, the builder's own tests (docs/plans/2026-12-13-heads-will-roll-gravity-plan.md, Task 1): what the acceptance pack leaves to the
  * build. Here: a glide that chains, the wide box where a glide would be too fast, a resize that places at once, a box that is set again unchanged (nobody
  * moves) or by a fraction of a px (nothing differs), a box that is not a number or absurdly large, a set-down that survives a change and leaves without a
- * jump, one on very many kinds that is quick, the roll's cap, a degenerate box, and a change that changes nothing moving nobody. Each test names the defect it is for.
+ * jump, one on very many kinds that is quick, the roll's cap, a degenerate box, a change that changes nothing moving nobody, and a pair of close rivals that clears every point on the clock and
+ * through four set-downs. Each test names the defect it is for.
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning --test instances/divided-world/ui/heads-will-roll/orbit.test.ts
  */
@@ -262,7 +263,9 @@ test('a box that is not a number, is infinite, negative or absurdly large draws 
 
 test('a set-down on very many kinds in a tight box costs about what one on a few kinds does, is deterministic, and draws every head at a finite place', () => {
   /* Timed against the same set-down on 8 kinds on the same machine, not against a wall-clock limit, so an instrumented or loaded run (the mutation
-     check's) slows both alike. Bounded, 40 kinds cost about 4 times 8; unbounded, the search grew past 30 times. */
+     check's) slows both alike. Each size is timed in five trials taken in turn with the other's, and the least of each is kept: a pause from load or the
+     garbage collector lengthens a trial and never shortens one, so the least is the cost itself. Bounded, 40 kinds cost about 7 to 9 times 8 (measured as
+     the least of five); unbounded (commit 3f4cc7404's search), about 29 times. The bound, 16 times, sits between. */
   const make = (kinds: number): Orbit => {
     const o = createOrbit({ width: 240, height: 120 }, { seed: 1, settings: { suns: 3 } });
     o.setHeads(Array.from({ length: kinds }, (_, i) => ({ id: `k${i}`, count: 40 - i })));
@@ -270,11 +273,12 @@ test('a set-down on very many kinds in a tight box costs about what one on a few
     return o;
   };
   const timed = (o: Orbit): number => { const began = performance.now(); for (const n of [1, 2, 3, 4]) o.setDown(n); return (performance.now() - began) / 4; };
-  timed(make(8));
-  const few = timed(make(8));
+  timed(make(8)); timed(make(40));
+  let few = Infinity, many = Infinity;
+  for (let trial = 0; trial < 5; trial++) { few = Math.min(few, timed(make(8))); many = Math.min(many, timed(make(40))); }
+  assert.ok(many < 16 * few + 1, `a set-down on 40 kinds took ${many.toFixed(1)} ms against ${few.toFixed(1)} ms on 8 (the least of five trials each)`);
   const o = make(40);
-  const many = timed(o);
-  assert.ok(many < 10 * few + 5, `a set-down on 40 kinds took ${many.toFixed(1)} ms against ${few.toFixed(1)} ms on 8`);
+  timed(o);
   assert.ok(o.project().every((h) => Number.isFinite(h.x) && Number.isFinite(h.y)));
   const again = make(40);
   again.setDown(4);
@@ -349,4 +353,73 @@ test('a taller box opens the disc further: the same system draws a path more tha
     return hi - lo;
   };
   assert.ok(tallest({ width: 640, height: 900 }) > 2 * tallest({ width: 640, height: 360 }));
+});
+
+// --- A pair of close rivals clears every word --------------------------------------------------------------------------------------------------
+
+/** The acceptance pack's measure: an 8 px grid, and a point is covered when it is strictly inside a middle head's drawn disc. */
+const GRID = 8;
+const gridOf = (box: AreaBox) => ({ cols: Math.floor(box.width / GRID) + 1, rows: Math.floor(box.height / GRID) + 1 });
+
+function coverOf(o: Orbit, box: AreaBox, covered: Uint8Array): void {
+  const { cols, rows } = gridOf(box);
+  const mids = new Set(o.bodies().filter((b) => b.middle).map((b) => b.id));
+  covered.fill(0);
+  for (const p of o.project()) {
+    if (!mids.has(p.id)) continue;
+    const r = p.size * p.scale / 2;
+    const i0 = Math.max(0, Math.ceil((p.x - r) / GRID)), i1 = Math.min(cols - 1, Math.floor((p.x + r) / GRID));
+    const j0 = Math.max(0, Math.ceil((p.y - r) / GRID)), j1 = Math.min(rows - 1, Math.floor((p.y + r) / GRID));
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+      const dx = i * GRID - p.x, dy = j * GRID - p.y;
+      if (dx * dx + dy * dy < r * r) covered[j * cols + i] = 1;
+    }
+  }
+}
+
+/** Boxes and pairs of the sweep: a planet of 9 and a rival from 0.6 of its mass to an equal one, with the moons of a busy post. */
+const PAIR_BOXES: readonly AreaBox[] = [{ width: 320, height: 200 }, { width: 640, height: 250 }, { width: 640, height: 360 }, { width: 1100, height: 300 }, { width: 640, height: 900 }];
+const pairOf = (rival: number): HeadSpec[] => [
+  { id: 'a', count: 9 }, { id: 'b', count: rival }, { id: 'c', count: 3 }, { id: 'd', count: 2 }, { id: 'e', count: 1 }, { id: 'react', count: 0, react: true },
+];
+
+test('a pair of close rivals (a rival of 6, 7, 8 or 9 to a planet of 9) clears every point within sweepSeconds, in every box (the pair\'s spacing reasoned in the flat, not as drawn, left a strip between them covered for good)', () => {
+  for (const box of PAIR_BOXES) for (const rival of [6, 7, 8, 9]) for (const seed of [1, 3]) {
+    const { cols, rows } = gridOf(box);
+    const o = createOrbit(box, { seed, settings: { suns: 2 } });
+    o.setHeads(pairOf(rival));
+    run(o, ORBIT.settleSeconds + DT);
+    const covered = new Uint8Array(cols * rows), last = new Float64Array(cols * rows), worst = new Float64Array(cols * rows);
+    const spans = 48;
+    for (let s = 1; s <= spans * 30; s++) {
+      o.step(DT); o.step(DT);
+      coverOf(o, box, covered);
+      for (let p = 0; p < covered.length; p++) if (covered[p] === 0) { worst[p] = Math.max(worst[p]!, s / 30 - last[p]!); last[p] = s / 30; }
+    }
+    const stuck: string[] = [];
+    for (let p = 0; p < covered.length; p++) if (Math.max(worst[p]!, spans - last[p]!) > ORBIT.sweepSeconds + 1e-6) stuck.push(`${(p % cols) * GRID},${Math.floor(p / cols) * GRID}`);
+    assert.equal(stuck.length, 0, `${box.width}x${box.height} 9 and ${rival} seed ${seed}: ${stuck.length} points stay covered, e.g. ${stuck.slice(0, 3).join(' ')}`);
+  }
+});
+
+test('a pair of close rivals (6, 7, 8 or 9 to 9) leaves no point covered through four set-downs in a row, in every box', () => {
+  const ns = [0, 1, 2, 3, 4, 5, 6, 7, 40, 97];
+  for (const box of PAIR_BOXES) for (const rival of [6, 7, 8, 9]) for (const seed of [1, 3]) {
+    const { cols, rows } = gridOf(box);
+    const o = createOrbit(box, { seed, settings: { suns: 2 } });
+    o.setHeads(pairOf(rival));
+    const clear = new Map<number, Uint8Array>();
+    const covered = new Uint8Array(cols * rows);
+    const clearOf = (n: number): Uint8Array => {
+      let c = clear.get(n);
+      if (!c) { o.setDown(n); coverOf(o, box, covered); c = covered.map((v) => 1 - v); clear.set(n, c); }
+      return c;
+    };
+    let stuck = 0, first = '';
+    for (const n of ns) {
+      const four = [0, 1, 2, 3].map((k) => clearOf(n + k));
+      for (let p = 0; p < cols * rows; p++) if (!four.some((c) => c[p] === 1)) { stuck++; first ||= `${(p % cols) * GRID},${Math.floor(p / cols) * GRID} in ${n} to ${n + 3}`; }
+    }
+    assert.equal(stuck, 0, `${box.width}x${box.height} 9 and ${rival} seed ${seed}: ${stuck} point-windows covered through four set-downs, e.g. ${first}`);
+  }
 });
