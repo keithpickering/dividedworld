@@ -98,6 +98,12 @@ bytes of little-endian uint16 indices, each an index of a vertex. Integers in th
 Otherwise it returns the meshes: `parts` in the index's order, `vertices` and `indices` holding the same numbers as the
 bytes (a copy or a view; the caller's buffer may be offset-free). It never repairs: nothing here is a model's answer.
 
+What the table leaves to be read, decided: `parts` that is missing or not an object, a part that is not an object (an
+array or null is not an object, here and for `index`), and
+a part with any of its five fields missing (a missing `map` is not null) each throw `part`. "Past `indices`" is
+strictly past: a part of `count` 0 whose `first` equals `indices` is a good part, and a file of no vertices, no indices
+and no parts is a good file. Every vertex's material is checked, whether or not a triangle uses the vertex.
+
 `positionOf(meshes, v)` is the vertex's three int16 divided by 256. It throws a `RangeError` for a `v` that is not a
 whole number from 0 to `vertexCount - 1`.
 
@@ -112,8 +118,8 @@ whole number from 0 to `vertexCount - 1`.
 | `extinguisher` | `ext-body`, null |
 
 `lid` is true only for `can-lid`. `lidOn` changes nothing for the other objects. Every piece `rigOf` names is the name
-of a piece of `piecesFor(object, fold, lidOn)` (chair.ts) at every fold. The same array is returned for the same
-arguments (the frame loop calls it).
+of a piece of `piecesFor(object, fold, lidOn)` (chair.ts), with the same `lidOn`, at every fold. The same array (the
+same object, not an equal one) is returned for the same two arguments (the frame loop calls it).
 
 **The art fits the bodies** (one acceptance file reads the real art; it fails until Task 2 has made it): with
 `meshes = readMeshes(<art/meshes.json>, <art/meshes.bin>)`, every part `rigOf` names for any object is in
