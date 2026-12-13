@@ -631,8 +631,8 @@ html[data-kb-float='sheet'] .kb-frame {
 .kb-hud-bar {
   --kb-hud-cut: var(--kb-hud-bar-shift, 0px);
   clip-path: polygon(
-    0 24px, calc(var(--tab-a) - var(--kb-hud-cut)) 24px, calc(var(--tab-b) - var(--kb-hud-cut)) 0,
-    calc(var(--tab-c) - var(--kb-hud-cut)) 0, calc(var(--tab-d) - var(--kb-hud-cut)) 24px, 100% 24px, 100% 100%, 0 100%
+    0 var(--tab-h), max(0px, calc(var(--tab-a) - var(--kb-hud-cut))) var(--tab-h), calc(var(--tab-b) - var(--kb-hud-cut)) 0,
+    calc(var(--tab-c) - var(--kb-hud-cut)) 0, min(100%, calc(var(--tab-d) - var(--kb-hud-cut))) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%
   );
 }
 
@@ -1304,7 +1304,6 @@ button.kb-hud-secret:hover {
 
 .kb-hud-door-note {
   margin: 0;
-  text-align: center;
   font-size: var(--kb-glass-type-label-size);
   color: var(--kb-glass-text-2);
 }
@@ -1380,8 +1379,8 @@ button.kb-hud-secret:hover {
   grid-row: 1;
 }
 
-/* Where Register is not drawn (registration closed), Sign in is the only button and takes the row. */
-:where(:root[data-kb-layout='phone']) .kb-hud-door-in:only-of-type {
+/* Where Register is not drawn (registration closed), Sign in is the only button and takes the row: the buttons' row holds nothing else, so it is the only child. */
+:where(:root[data-kb-layout='phone']) .kb-hud-door-in:only-child {
   grid-column: 1 / -1;
 }
 
@@ -1389,6 +1388,8 @@ button.kb-hud-secret:hover {
   grid-column: 1 / -1;
   grid-row: 2;
   margin: 0;
+  /* Centered under the two buttons, on the phone alone; the desk's note stands under its buttons at their right edge. */
+  text-align: center;
 }
 
 /*
@@ -1647,17 +1648,19 @@ button.kb-hud-secret:hover {
    * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
    * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
    */
-  bottom: calc(var(--kb-hud-measured, 124px) - 24px);
+  bottom: calc(var(--kb-hud-measured, 124px) - var(--tab-h));
   z-index: 31;
   isolation: isolate;
   box-sizing: content-box;
-  padding-bottom: calc(var(--kb-glass-space-l) + var(--kb-glass-space-m));
-  /* As tall as its parts, never taller than the room above the tab's top (less 48px, and less the foot's room, which the padding adds); past that, as at large text, it scrolls. */
+  padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
+  /* A control the keyboard brings into view stops above the tab, not under its cut: the scroll leaves the tab's height and the medium space below it, the room the padding gives at the end. */
+  scroll-padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
+  /* As tall as its parts, never taller than the room above the tab's top (less 48px, and less the foot's room, which the padding adds); past that, as at large text, it scrolls. The last term offsets the foot's medium space in the padding, so the sheet's top stays at 47. */
   height: auto;
   max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
   clip-path: polygon(
-    0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - 24px), var(--tab-b) calc(100% - 24px), var(--tab-a) 100%, 0 100%
+    0 0, 100% 0, 100% 100%, min(100%, var(--tab-d)) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), max(0px, var(--tab-a)) 100%, 0 100%
   );
   /* The sheet's top edge, where the phone has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);

@@ -86,4 +86,23 @@ describe('the HUD\'s seam', () => {
     for (const old of ['.kb-glass-seam-glow', '.kb-glass-seam-core']) expect(hud.querySelector(old)).toBeNull();
     expect(hud.querySelectorAll('svg polyline')).toHaveLength(2);
   });
+
+  test('is drawn along the tab\'s own points, its height the one the HUD writes as --tab-h (the stylesheets read the same custom property)', async () => {
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('section[aria-label="Game HUD"]')) return rect(0, 1000);
+      if (this.matches('.kb-hud-aura')) return rect(100, 100);
+      return rect(0, 0);
+    });
+    setup();
+    await screen.findByRole('combobox', { name: 'Swap mask' });
+    const hud = screen.getByRole('region', { name: 'Game HUD' });
+    await waitFor(() => expect(hud.style.getPropertyValue('--tab-b')).not.toBe(''));
+    const px = (v: string) => parseFloat(hud.style.getPropertyValue(v));
+    const h = px('--tab-h');
+    expect(h).toBeGreaterThan(0);
+    const [a, b, c, d] = ['--tab-a', '--tab-b', '--tab-c', '--tab-d'].map(px);
+    const points = hud.querySelector('polyline.kb-glass-seam-line')?.getAttribute('points');
+    expect(points).toBe(`0,${h + 6} ${a},${h + 6} ${b},6 ${c},6 ${d},${h + 6} 10000,${h + 6}`);
+  });
 });

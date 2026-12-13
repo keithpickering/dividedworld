@@ -647,9 +647,11 @@ export function Hud() {
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
   /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
-  const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, player.wallet.cap ?? settings.walletCap);
+  const walletCap = player.wallet?.cap ?? settings.walletCap;
+  const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, walletCap);
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
-  const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
+  /* The tab's height is written beside its four points, so the stylesheets (the bar's cut, the ground's, the sheet's foot and cut) read the one number the seam below is drawn with (tab-height.test.tsx). */
+  const tabVars = { '--tab-h': `${TAB}px`, ...(tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } : {}) } as CSSProperties;
   const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
   const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
 
@@ -775,7 +777,7 @@ export function Hud() {
                       {orbsWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       <span className="kb-visually-hidden">My log: </span>
                       {/* On the Phone board the past-the-cap line is a row of its own under the controls (below), so the tab holds the orbs and the figures alone; the link's name keeps the way out. */}
-                      <Orbs settled={player.wallet.balance} pending={player.pending} cap={player.wallet.cap ?? settings.walletCap} cascadeFrom={player.walletSeen} note={wide} />
+                      <Orbs settled={player.wallet.balance} pending={player.pending} cap={walletCap} cascadeFrom={player.walletSeen} note={wide} />
                       {!wide && pastCap && <span className="kb-visually-hidden"> {WAY_OUT}</span>}
                     </Link>
                   )}
@@ -875,7 +877,7 @@ export function Hud() {
               )}
               {signedIn && !wide && player.wallet && pastCap && (
                 <CalmRegion className="kb-hud-orbs-note" aria-hidden="true" inert={modal || undefined}>
-                  <OrbsNote settled={player.wallet.balance} pending={player.pending} cap={player.wallet.cap ?? settings.walletCap} />
+                  <OrbsNote settled={player.wallet.balance} pending={player.pending} cap={walletCap} />
                 </CalmRegion>
               )}
             </div>

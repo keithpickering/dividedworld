@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { WAY_OUT } from '../orbs/fill.ts';
 import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -47,7 +48,7 @@ const jobRows = (): JobRow[] => {
 
 const accountListeners = new Set<AccountListener>();
 
-function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id)) {
+function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600) {
   const api = {
     now: () => Date.now(),
     session: async () => ({ signedIn, account: signedIn ? 'acc' : null }),
@@ -95,7 +96,7 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
     ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
-    settings: { walletCap: 600, registrationMode },
+    settings: { walletCap: settingsCap, registrationMode },
   } as unknown as Kayfa;
   const view = render(
     <RouterProvider onMove={keepBoardPlace(isGlass)}>
@@ -632,9 +633,29 @@ describe('the HUD: the glass, docked at the bottom', () => {
       expect(drawn.closest('.kb-hud-bar')).not.toBeNull();
       expect(link.querySelector('.kb-orbs-note')).toBeNull();
       expect(link.querySelector('.kb-visually-hidden')?.textContent).toMatch(/My log/u);
+      /* The way out is drawn inside the note's own region, which is hidden from a screen reader as a whole (the link's name says it), so it is not heard twice. */
+      const region = h.querySelector('.kb-hud-orbs-note')!;
+      const drawnWay = region.querySelector('.kb-orbs-way')!;
+      expect(drawnWay).not.toBeNull();
+      expect(drawnWay.closest('[aria-hidden="true"]')).toBe(region);
+      expect(region).toHaveAttribute('aria-hidden', 'true');
+      /* The cap's sentence, then the way out, with a space between: the link's name does not run them together. */
+      expect(link).toHaveAccessibleName(/past the cap\.? Spend/u);
+      /* The name is read by a screen reader with a space between the parts; a copy of the link's words (and a reader that joins the spans' text) needs the space itself, so the hidden span opens with one. */
+      expect(link.querySelectorAll('.kb-visually-hidden')[1]?.textContent).toBe(` ${WAY_OUT}`);
     } else {
       expect(link.querySelector('.kb-orbs-note')).not.toBeNull();
     }
+  });
+  test('the note and the way out follow the wallet\'s own cap, not the instance\'s setting, when they differ', async () => {
+    width(390);
+    /* The wallet is full at its own 600 and an estimate is on top; the instance's setting says 1200, within which nothing would be past it. */
+    setup(true, undefined, undefined, undefined, 600, undefined, 1200);
+    const h = await hud();
+    await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', 'phone'));
+    await waitFor(() => expect(h.querySelector('.kb-hud-orbs-note')).not.toBeNull());
+    expect(within(h).getByText('+0.85 est. past the cap')).toBeInTheDocument();
+    expect(within(h).getByRole('link', { name: /^My log/u })).toHaveAccessibleName(/Spend some/u);
   });
   test('on the phone within the cap there is no note row, no note in the tab and no way out in the link\'s name', async () => {
     width(390);
