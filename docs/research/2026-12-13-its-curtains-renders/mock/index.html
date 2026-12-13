@@ -1,0 +1,48 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>It's Curtains, rendered: the proof</title>
+<link rel="stylesheet" href="mock.css">
+<style>
+  body { margin: 16px; background: #dfe6ee; font: 12px Verdana, sans-serif; }
+  .wrap p { margin: 10px 0 4px; }
+  .post { position: relative; overflow: hidden; background: #f5f8fc; border: 1px solid #7a8aa0; }
+  /* The rendered halves. Each pleat shows its twelfth of the pictures: the heading's fan at its top, the hem at its foot, and the run stretched between, as shade
+     (black, by its alpha) over the fabric's mid color; its light is the fabric's light color cut by the light pictures' alpha. Nothing blends. */
+  .dw-curtain-art { container-type: size; }
+  .r-pleat {
+    --top: min(168px, 44cqh); --hem: min(136px, 34cqh);
+    --x: calc(var(--i) * 100% / 11);
+    background:
+      url(art/drape-top-shade.webp) var(--x) 0 / 1200% var(--top) no-repeat,
+      url(art/drape-hem-shade.webp) var(--x) 100% / 1200% var(--hem) no-repeat,
+      url(art/drape-run-shade.webp) var(--x) var(--top) / 1200% calc(100% - var(--top) - var(--hem)) no-repeat,
+      var(--dw-mid);
+    box-shadow: none;
+  }
+  .r-pleat::before {
+    content: ""; position: absolute; inset: 0;
+    background: color-mix(in srgb, var(--dw-light) 82%, #fff);
+    -webkit-mask:
+      url(art/drape-top-light.webp) var(--x) 0 / 1200% var(--top) no-repeat,
+      url(art/drape-hem-light.webp) var(--x) 100% / 1200% var(--hem) no-repeat,
+      url(art/drape-run-light.webp) var(--x) var(--top) / 1200% calc(100% - var(--top) - var(--hem)) no-repeat;
+    mask:
+      url(art/drape-top-light.webp) var(--x) 0 / 1200% var(--top) no-repeat,
+      url(art/drape-hem-light.webp) var(--x) 100% / 1200% var(--hem) no-repeat,
+      url(art/drape-run-light.webp) var(--x) var(--top) / 1200% calc(100% - var(--top) - var(--hem)) no-repeat;
+  }
+  .dw-curtain-right .r-pleat:first-child { box-shadow: none; }
+  .r-swags { filter: drop-shadow(0 4px 4px rgb(0 0 0 / 0.5)); }
+  .r-swag-cloth, .r-swag-gold { position: absolute; inset: 0; }
+  .r-swag-cloth {
+    background: url(art/swag-shade.webp) 0 0 / 100% 100% no-repeat, var(--dw-mid);
+    -webkit-mask: url(art/swag-shape.webp) 0 0 / 100% 100% no-repeat; mask: url(art/swag-shape.webp) 0 0 / 100% 100% no-repeat;
+  }
+  .r-swag-cloth::before {
+    content: ""; position: absolute; inset: 0; background: color-mix(in srgb, var(--dw-light) 82%, #fff);
+    -webkit-mask: url(art/swag-light.webp) 0 0 / 100% 100% no-repeat; mask: url(art/swag-light.webp) 0 0 / 100% 100% no-repeat;
+  }
+  .r-swag-gold { background: url(art/swag-gold.webp) 0 0 / 100% 100% no-repeat; }
+  .r-swags img { position: absolute; display: block; }
+</style>
+<body><script src="mock.js"></script>
