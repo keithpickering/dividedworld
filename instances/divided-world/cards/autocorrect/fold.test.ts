@@ -1,6 +1,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { creaseAt, edgesAt, foldEnd, foldMatrix } from './fold.ts';
+import { CURL, KEEP, creaseAt, curlAt, edgesAt, foldEnd, foldMatrix, pickTake } from './fold.ts';
+import { rollDiameter } from './tape.ts';
 import { endJags, tearJag } from './paper.ts';
 
 const apply = (m: readonly number[], [x, y]: readonly [number, number]): [number, number] => [m[0]! * x + m[2]! * y + m[4]!, m[1]! * x + m[3]! * y + m[5]!];
@@ -75,5 +76,56 @@ describe('the end the fold comes from', () => {
     assert.equal(edgesAt(stuck, 'a', 50), 6);
     assert.equal(edgesAt(stuck, 'b', 30), 1);
     assert.equal(edgesAt(stuck, 'a', 0), 1);
+  });
+});
+
+describe('the take, the capped crease and the curl', () => {
+  const near = (a: number, b: number) => assert.ok(Math.abs(a - b) < 1e-4, `${a} vs ${b}`);
+  const straight = [[0, 0], [0, 20]] as const;
+
+  test('the constants', () => {
+    assert.equal(KEEP, 4);
+    assert.equal(CURL, 16);
+  });
+
+  test('creaseAt caps A[0] at most and leaves the rest alone', () => {
+    const free = creaseAt(1, 0, 20, 0);
+    near(free.A[0], 17.5362);
+    assert.deepEqual(creaseAt(1, 0, 20, 0, 100), free);
+    const capped = creaseAt(1, 0, 20, 0, 5);
+    assert.equal(capped.A[0], 5);
+    assert.deepEqual(capped.n, free.n);
+    assert.equal(capped.angle, free.angle);
+  });
+
+  test('pickTake: the upright crease, never leaving less than KEEP', () => {
+    near(pickTake(straight, 20, 200), 17.5362);
+    near(pickTake([[2.5, 0], [1, 20]], 20, 200), 20.0362);
+    near(pickTake(straight, 20, 20), 16);
+    assert.equal(pickTake(straight, 20, 4), 0);
+    assert.equal(pickTake(straight, 20, 3), 0);
+    near(pickTake(straight, 20, Infinity), 17.5362);
+    near(pickTake([], 20, 200), 17.5362);
+  });
+
+  test('curlAt: the tail, the turn, the fold and the roll', () => {
+    const rows: [number, number, number, number, number, number][] = [
+      [0, 20, 0, 150, 0, 0], [-5, 20, 0, 150, 0, 0], [10, 20, 10, 150, 0.5, 0], [20, 20, 20, 150, 1, 0],
+      [28, 20, 10, 130, 0.5, 3.1755], [36, 20, 0, 110, 0, 5.3666], [100, 20, 0, 110, 0, 8],
+      [8, 0, 0, 130, 0.5, 3.6606], [16, 0, 0, 110, 0, 4.219],
+    ];
+    for (const [r, take, tail, angle, fold, diameter] of rows) {
+      const c = curlAt(r, take);
+      near(c.tail, tail); near(c.angle, angle); near(c.fold, fold); near(c.diameter, diameter);
+    }
+  });
+
+  test('curlAt is continuous, never longer than the tape, and today\'s roll past the curl', () => {
+    for (let r = 0.01; r < 80; r += 0.01) {
+      const a = curlAt(r, 20), b = curlAt(r + 0.01, 20);
+      assert.ok(Math.abs(a.tail - b.tail) <= 0.05 && Math.abs(a.diameter - b.diameter) <= 0.05, `step at ${r}`);
+      assert.ok(a.tail <= r + 1e-9);
+    }
+    near(curlAt(60, 20).diameter, rollDiameter(60));
   });
 });
