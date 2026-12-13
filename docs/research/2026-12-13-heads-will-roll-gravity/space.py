@@ -6,6 +6,8 @@ import numpy as np
 from PIL import Image, ImageFilter
 
 W, H = 1280, 720
+# The most a cloud's relative luminance may be: 4.5 to 1 under #f2f5ff (luminance 0.905) is 0.162; a little under it for the grain and the codec.
+MOST = 0.14
 rng = np.random.default_rng(1969)
 
 def fbm(octaves, base):
@@ -47,8 +49,17 @@ def main(out):
     dust *= 1 - 0.8 * dark
     sky = np.zeros((H, W, 3), np.float32)
     sky += np.array([6, 9, 26], np.float32)
-    sky += dust[..., None] * (np.array([34, 46, 120], np.float32) * (1 - warm[..., None]) + np.array([104, 40, 104], np.float32) * warm[..., None])
-    sky += (np.clip((cloud - 0.68) * 4, 0, 1) * band)[..., None] * np.array([30, 66, 84], np.float32)
+    # Color: four fields of noise each pull the dust toward one hue (blue, teal, magenta, rust), so no one color holds the sky; the densest knots glow warm.
+    hues = np.array([[30, 52, 136], [16, 104, 112], [124, 36, 96], [142, 66, 34]], np.float32)
+    pulls = np.stack([fbm(4, 3) for _ in hues], -1) ** 3
+    pulls /= pulls.sum(-1, keepdims=True)
+    sky += dust[..., None] * (pulls @ hues)
+    sky += (np.clip((cloud - 0.72) * 4, 0, 1) * band)[..., None] * np.array([70, 58, 40], np.float32)
+    # The words are drawn over this in #f2f5ff and must keep 4.5 to 1 everywhere, so the clouds' luminance is held to MOST (the stars are specks and are not).
+    lin = np.where(sky / 255 <= 0.04045, sky / 255 / 12.92, ((sky / 255 + 0.055) / 1.055) ** 2.4)
+    lum = lin @ np.array([0.2126, 0.7152, 0.0722], np.float32)
+    over = np.maximum(1, lum / MOST)[..., None] ** (1 / 2.2)
+    sky = sky / over
     faint = stars(2200, 0.12, 0.7, False)
     sky = sky * (1 - faint[..., 3:]) + faint[..., :3] * 255 * faint[..., 3:]
     sky += (rng.random((H, W, 1), dtype=np.float32) - 0.5) * 3

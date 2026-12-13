@@ -21,3 +21,14 @@ What the paths show (`01-busy-post.jpg`, `02-quiet-post.jpg`, today above and th
 The draft: every path is a Kepler ellipse worked out from the clock. The suns go round the middle they share; every other head goes round that
 middle on its own ellipse, heavier ones nearer, faster near the middle and slower far out. The camera opens the disc as far as the box's height allows.
 Nothing is steered and there are no walls, since an ellipse that fits the box at its far point always fits.
+
+## What the owner chose
+
+- One system, more spread out, with the heads far larger: "the slight unwieldy nature is the point. A "Jupiter vs. Its moons" contrast could maximize the
+  comedic effect." `04-sizes.jpg` is today's sizes, a larger set and the planet and moons, one head in the middle; `05-two-suns.jpg` is two in the middle.
+- Two heads share the middle only when they are rivals.
+- The sky: dust clouds and drifting stars, with "more varied/nebulous colors" than the first draft's purple. `space.py` makes it from seeded noise;
+  `07-sky-busy.jpg` and `08-sky-quiet.jpg` show it (`?sky=1` in the mock; 08 was taken before the clouds' brightness was capped for the words).
+
+`mock/gravity.ts` is a draft for looking at, not the build's code: it has no easing when a count changes, no places for a still screen, and a lone planet
+that barely travels. The design is `docs/plans/2026-12-13-heads-will-roll-gravity-design.md`.
