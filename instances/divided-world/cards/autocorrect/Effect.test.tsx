@@ -19,6 +19,8 @@ import * as loop from '../../../../engine/ui/shine/loop.ts';
 import { probe } from '../../../../engine/ui/shine/loop.ts';
 import css from './autocorrect.css?raw';
 import { piecesOf } from './tape.ts';
+import { FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail, releaseFaces } from './foldpaint.ts';
+import { CURL, curlAt, foldEnd, KEEP, pickTake } from './fold.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { AutocorrectEffect, LENS } from './Effect.tsx';
 import { GLOSS_ALPHA, GLOSS_RADIUS, glossAt, RESIDUE_TINT, residueInk } from './residue.ts';
@@ -61,6 +63,16 @@ vi.mock('./tape.ts', async (original) => {
   return { ...real, piecesOf: vi.fn(real.piecesOf) };
 });
 const pieceWork = vi.mocked(piecesOf);
+/* The fold's painters, run as they are and watched: what a tail is painted with is the fold's own curl. */
+vi.mock('./foldpaint.ts', async (original) => {
+  const real = await original<typeof import('./foldpaint.ts')>();
+  return { ...real, paintTail: vi.fn(real.paintTail), paintFold: vi.fn(real.paintFold), paintFlap: vi.fn(real.paintFlap), makeFaces: vi.fn(real.makeFaces), releaseFaces: vi.fn(real.releaseFaces) };
+});
+const tails = vi.mocked(paintTail);
+const folds = vi.mocked(paintFold);
+const flaps = vi.mocked(paintFlap);
+const made = vi.mocked(makeFaces);
+const released = vi.mocked(releaseFaces);
 
 const QUOTE_ID = '0f8fad5b-d9cb-469f-a165-70867728950e';
 const QUOTE = `[quote=${QUOTE_ID}]Mario in a quote[/quote]`;
@@ -160,6 +172,8 @@ class FakeResize {
 /* A fold's paint that fails after it has cleared its canvas, and every clear and failure in order. */
 let paintFails = false;
 const clears: string[] = [];
+/* Every call a canvas context is given, and the points its paths are laid through. */
+const drawn = { calls: 0, points: [] as [number, number][], by: new Map<HTMLCanvasElement, [number, number][]>() };
 const radials: { args: number[]; stops: [number, string][] }[] = [];
 const resize = () => act(() => { for (const r of resizes) r.cb(); });
 
@@ -177,6 +191,9 @@ beforeEach(() => {
   paintFails = false;
   boardOf.now = 'light';
   clears.length = 0;
+  drawn.calls = 0;
+  drawn.points.length = 0;
+  drawn.by.clear();
   document.documentElement.removeAttribute('data-kb-motion');
   resizes = [];
   vi.stubGlobal('ResizeObserver', FakeResize);
@@ -189,9 +206,29 @@ beforeEach(() => {
     /* A piece laid on the residue's canvas (five arguments) is told with the alpha it was drawn at; a film copied to the scratch is not. */
     drawImage: (...a: unknown[]) => { if (a.length === 5) laid.push(Number(ctx.globalAlpha)); if (a.length === 3 && paintFails) { clears.push('threw'); throw new Error('no canvas'); } },
     clearRect: () => { clears.push('clear'); },
+    moveTo: (x: number, y: number) => { drawn.points.push([x, y]); },
+    lineTo: (x: number, y: number) => { drawn.points.push([x, y]); },
   };
-  const canvas = new Proxy(ctx, { get: (t, k) => (k in t ? t[k] : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => canvas) as never);
+  const canvas = new Proxy(ctx, {
+    get: (t, k) => {
+      const v = k in t ? t[k] : () => {};
+      return typeof v === 'function' ? (...a: unknown[]) => { drawn.calls++; return (v as (...b: unknown[]) => unknown).apply(t, a); } : v;
+    },
+    set: (t, k, v) => { t[k] = v; return true; },
+  });
+  /* Each canvas gets its own view of the shared context, which also records the points laid on that canvas alone. */
+  const views = new Map<HTMLCanvasElement, unknown>();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((function (this: HTMLCanvasElement) {
+    if (!views.has(this)) {
+      const mine: [number, number][] = [];
+      drawn.by.set(this, mine);
+      views.set(this, new Proxy(canvas, {
+        get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { mine.push([x, y]); return (Reflect.get(t, k) as (...a: unknown[]) => unknown).call(t, x, y); } : Reflect.get(t, k)),
+        set: (t, k, v) => Reflect.set(t, k, v),
+      }));
+    }
+    return views.get(this);
+  }) as never);
   measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
     if (!this.hasAttribute('data-kb-ac-seg')) return [] as unknown as DOMRectList;
     const r = rectOf(this);
@@ -290,7 +327,9 @@ describe('Autocorrect: the anchors', () => {
     expect(state.peeled).toEqual([]);
     expect(state.stuck['0']).toHaveLength(1);
     const [from, to, edges] = state.stuck['0']![0]!;
-    expect(from).toBeCloseTo(0.5, 1);
+    /* Half the pull at pace, and the corner the pick took before it (about 16 to 25px). */
+    expect(from).toBeGreaterThan(0.5);
+    expect(from).toBeLessThan((w / 2 + 30) / w);
     expect([to, edges]).toEqual([1, 3]);
     /* The roll waits at the peel line, and what is peeled shows its residue. */
     expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
@@ -425,7 +464,7 @@ describe('Autocorrect: the anchors', () => {
       letGo(buttons()[0]!);
       await pass(100);
       fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
-      await pass((w / 2 / PACE) * 1000 + 200);
+      await pass(((w / 2 + 30) / PACE) * 1000 + 200);
       fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
       await pass(1000);
       expect(save).toHaveBeenCalledTimes(1);
@@ -468,7 +507,9 @@ describe('Autocorrect: the anchors', () => {
       expect(m.save).toHaveBeenCalledTimes(1);
       const [, state] = m.save.mock.calls[0]! as unknown as [string, { stuck: Record<string, [number, number, number][]> }];
       expect(state.stuck['0']![0]![0]).toBeGreaterThan(0.01);
-      expect(state.stuck['0']![0]![0]).toBeLessThan(0.5);
+      /* Half the piece and the pick's corner (under 30px) were peeled, and a tenth of a second of unroll took some back. */
+      const w = wide(pieces()[0]!);
+      expect(state.stuck['0']![0]![0]).toBeLessThan((w / 2 + 30) / w);
     });
 
     test('a reader\'s Backspace does nothing, and the key is not prevented', async () => {
@@ -1074,6 +1115,125 @@ describe('Autocorrect: the hands on a piece', () => {
     expect(m.save).not.toHaveBeenCalled();
   });
 
+  describe('the peek\'s flap is the tape\'s own sticky side', () => {
+    const outlineOf = (side: 'a' | 'b', at: number, edges: number) => {
+      const piece = pieces()[0]!;
+      return foldEnd(side, at, edges, wide(piece), Number.parseFloat(piece.style.height), `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`);
+    };
+    const flapPoints = () => [...document.querySelectorAll<HTMLCanvasElement>('.dw-ac-flap-face, .dw-ac-flap-shape')].flatMap((cv) => drawn.by.get(cv) ?? []);
+    /* Only what was laid on the flap's own canvases counts: the body piece paints the same jag at the same coordinates. */
+    const hasAll = (pts: readonly (readonly number[])[]) => { const own = flapPoints(); return pts.every(([x, y]) => own.some(([a, b]) => a === x && b === y)); };
+
+    test('the flap holds a painted canvas of the sticky side, with a silhouette for its shade, and no gloss or plain gradient', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario' });
+      const piece = pieces()[0]!;
+      down(piece, 2);
+      move(piece, 40);
+      await pass(40);
+      const flap = document.querySelector<HTMLElement>('.dw-ac-flap')!;
+      expect(flap.querySelectorAll('canvas')).toHaveLength(2);
+      expect(flap.querySelector('canvas.dw-ac-flap-face')).not.toBeNull();
+      expect(flap.querySelector('.dw-ac-flap-shade canvas')).not.toBeNull();
+      /* Each canvas is the piece's size at the device's pixel ratio, and something was drawn on it as the peek mounted. */
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+      for (const cv of flap.querySelectorAll('canvas')) {
+        expect(cv.width).toBe(Math.ceil(w * dpr));
+        expect(cv.height).toBe(Math.ceil(h * dpr));
+        expect(drawn.by.get(cv)!.length).toBeGreaterThan(4);
+      }
+      expect(flap.hasAttribute('data-kb-ac-flap')).toBe(true);
+      expect(css).not.toMatch(/\.dw-ac-flap::after/u);
+      expect(css).not.toMatch(/\.dw-ac-flap\s*\{[^}]*(?:linear-gradient|box-shadow)/u);
+      expect(css).not.toMatch(/rgb\(255 255 255 \/ 0\.55\)/u);
+    });
+
+    test('a frame of lift repaints nothing: the flap\'s width and transform change and no canvas is drawn on', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario' });
+      const piece = pieces()[0]!;
+      down(piece, 2);
+      move(piece, 30);
+      await pass(40);
+      const flap = document.querySelector<HTMLElement>('.dw-ac-flap')!;
+      const [w0, t0] = [flap.style.width, flap.style.transform];
+      drawn.calls = 0;
+      move(piece, 38);
+      await pass(40);
+      move(piece, 44);
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).toBe(flap);
+      expect(flap.style.width).not.toBe(w0);
+      expect(flap.style.transform).not.toBe(t0);
+      expect(drawn.calls).toBe(0);
+    });
+
+    test('a change of the device\'s pixel ratio repaints the flap at the new resolution', async () => {
+      vi.useFakeTimers();
+      const was = window.devicePixelRatio;
+      try {
+        const m = mount({ body: 'Mario' });
+        const piece = pieces()[0]!;
+        down(piece, 2);
+        move(piece, 40);
+        await pass(40);
+        const face = document.querySelector<HTMLCanvasElement>('canvas.dw-ac-flap-face')!;
+        const before = face.width;
+        drawn.calls = 0;
+        Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+        m.rerender();
+        await pass(40);
+        expect(drawn.calls).toBeGreaterThan(0);
+        expect(face.width).toBe(Math.ceil(before / Math.max(1, was || 1) * 2));
+      } finally {
+        Object.defineProperty(window, 'devicePixelRatio', { value: was, configurable: true });
+      }
+    });
+
+    test('a strip\'s end lifted is the flap\'s free end: the painted outline is that end\'s jag, on either side', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario' });
+      const piece = pieces()[0]!;
+      const w = wide(piece);
+      const left = outlineOf('a', 0, 0);
+      drawn.points.length = 0;
+      down(piece, 2);
+      move(piece, 40);
+      await pass(40);
+      expect(left.length).toBeGreaterThan(4);
+      expect(hasAll(left)).toBe(true);
+      up(piece);
+      await pass(3000);
+      cleanup();
+      mount({ body: 'Mario' });
+      const p2 = pieces()[0]!;
+      const right = outlineOf('b', w, 0);
+      drawn.points.length = 0;
+      down(p2, w - 2);
+      move(p2, w - 40);
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).toHaveAttribute('data-kb-ac-flap', 'b');
+      expect(hasAll(right)).toBe(true);
+    });
+
+    test('a tear lifted is the flap\'s free end: the painted outline is the ragged cut, not the strip\'s own jag', async () => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.2, 1, 6]] } }) } });
+      const piece = pieces()[0]!;
+      const w = wide(piece);
+      const at = 0.2 * w;
+      const tear = outlineOf('a', at, 6);
+      drawn.points.length = 0;
+      down(piece, at + 2);
+      move(piece, at + 14);
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+      expect(hasAll(tear)).toBe(true);
+      expect(hasAll(outlineOf('a', 0, 0))).toBe(false);
+    });
+  });
+
   test('a reader pressing a piece again before it is down picks the peek up where it is', async () => {
     vi.useFakeTimers();
     mount({ body: 'Mario' });
@@ -1108,12 +1268,48 @@ describe('Autocorrect: the hands on a piece', () => {
     for (let i = 0; i < 30; i++) { move(piece, Math.min(w - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
     up(piece);
     const lo = Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!);
-    expect(lo).toBeGreaterThan(20);
-    expect(lo).toBeLessThan(60);
+    /* The pick's corner (about 16 to 25px) and half a second at the pace. */
+    expect(lo).toBeGreaterThan(40);
+    expect(lo).toBeLessThan(75);
     expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
     await pass(500);
     expect(m.save).toHaveBeenCalledTimes(1);
     expect((m.save.mock.calls[0]![1] as { stuck: Record<string, [number, number, number][]> }).stuck['0']![0]![2]).toBe(3);
+  });
+
+  test('a pick let go is saved, the roll pressed back down is saved once more after it settles, and nothing in between', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    const w = wide(piece);
+    down(piece, 3);
+    await pass(PICK + 200);
+    up(piece);
+    expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+    await pass(500);
+    expect(m.save).toHaveBeenCalledTimes(1);
+    expect((m.save.mock.calls[0]![1] as { stuck: Record<string, [number, number, number][]> }).stuck['0']![0]![0]).toBeGreaterThan(0);
+    /* Held long enough to press the whole tape back down. */
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(((w + 30) / PACE) * 1000);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    await pass(1000);
+    expect(m.save).toHaveBeenCalledTimes(2);
+    expect(m.save).toHaveBeenLastCalledWith('k1', { peeled: [] });
+  });
+
+  test('a pick followed at once by a pull, let go, is saved once, as a pull alone is', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    const w = wide(piece);
+    down(piece, 3);
+    await pass(PICK + 100);
+    for (let i = 0; i < 30; i++) { move(piece, Math.min(w - 3, Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12)); await pass(16); }
+    expect(m.save).not.toHaveBeenCalled();
+    up(piece);
+    await pass(1000);
+    expect(m.save).toHaveBeenCalledTimes(1);
   });
 
   test('a press away from an end does nothing', async () => {
@@ -2194,5 +2390,645 @@ describe('Autocorrect: followed', () => {
     move(pieces()[0]!, 40);
     await pass(100);
     expect(followed).not.toHaveBeenCalled();
+  });
+});
+
+describe('the roll\'s start: the tail and the roll that grows under it', () => {
+  /** A strip peeled from its own left end to `rolled` px (a saved peel line), its roll waiting there, and what the curl makes of it. */
+  function waiting(rolled: (take: number) => number) {
+    const probeView = mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.5, 1, 3]] } }) } });
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    const seed = `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`;
+    const take = pickTake(foldEnd('a', 0, 0, w, h, seed), h, Infinity);
+    probeView.unmount();
+    cleanup();
+    const px = rolled(take);
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[px / w, 1, 3]] } }) } });
+    const roll = document.querySelector<HTMLElement>('[data-kb-ac-roll]')!;
+    return { roll, take, px, curl: curlAt(px, take), tail: () => document.querySelector<HTMLCanvasElement>('[data-kb-ac-tail]') };
+  }
+
+  test('the cylinder is as wide as curlAt says, past the curl, and there is no tail', () => {
+    const { roll, curl, tail } = waiting((take) => take + CURL + 6);
+    expect(curl.diameter).toBeGreaterThan(0.6);
+    expect(wide(roll)).toBeCloseTo(curl.diameter, 3);
+    expect(roll).not.toHaveAttribute('data-kb-ac-bare');
+    expect(tail()).toBeNull();
+  });
+
+  test('part way through the curl the roll has both its cylinder and a tail', () => {
+    const { roll, curl, tail } = waiting((take) => take + CURL / 2);
+    expect(curl.tail).toBeGreaterThan(0.4);
+    expect(wide(roll)).toBeCloseTo(curl.diameter, 3);
+    expect(tail()).not.toBeNull();
+  });
+
+  test('at the take there is no cylinder, a tail canvas, and the roll\'s element is still there', () => {
+    const { roll, tail } = waiting((take) => take);
+    expect(roll).toHaveAttribute('data-kb-ac-roll', 'waiting');
+    expect(roll).toHaveAttribute('data-kb-ac-bare');
+    expect(tail()).not.toBeNull();
+    expect(tail()!.closest('[data-kb-ac-roll]')).toBe(roll);
+    expect(css).toMatch(/\.dw-ac-tail\s*\{[^}]*pointer-events:\s*none/u);
+  });
+
+  test('a roll on a stretch shorter than the fold hands over as the pick left it: at the take its tail has all of the fold\'s shade and shadow', () => {
+    const probeView = mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.5, 1, 3]] } }) } });
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    const seed = `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`;
+    const take = pickTake(foldEnd('a', 0, 0, w, h, seed), h, Infinity);
+    probeView.unmount();
+    cleanup();
+    /* A stretch of `room` px from the root, less than the fold plus what a pick keeps; its pick took all of it but KEEP, and the roll waits there. */
+    const room = take + KEEP - 3;
+    const took = pickTake(foldEnd('a', 0, 0, w, h, seed), h, room);
+    expect(took).toBeLessThan(take);
+    tails.mockClear();
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[took / w, room / w, 3]] } }) } });
+    const painted = tails.mock.calls.at(-1)![2];
+    expect(painted.rolled).toBeCloseTo(took, 1);
+    expect(painted.curl.fold).toBeCloseTo(1, 6);
+  });
+
+  /* The same hand-over on the other side, and with a tear for the root: `cut` is how the root reads (0 a strip's own end, 2 a tear), and a tear's place is saved as a drop. */
+  test.each([
+    ['side b with a strip\'s own end', 'b', 0],
+    ['side a with a tear root (cut 2)', 'a', 2],
+    ['side b with a tear root (cut 2)', 'b', 2],
+  ] as const)('a roll on a short stretch hands over at full fold on %s', (_name, side: 'a' | 'b', cut: 0 | 2) => {
+    const probeView = mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    const seed = `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`;
+    probeView.unmount();
+    cleanup();
+    const root = cut === 2 ? (side === 'a' ? 0.2 : 0.8) * w : side === 'a' ? 0 : w;
+    const edges = side === 'a' ? cut * 3 : cut;
+    const take = pickTake(foldEnd(side, root, edges, w, h, seed), h, Infinity);
+    const room = take + KEEP - 3;
+    const took = pickTake(foldEnd(side, root, edges, w, h, seed), h, room);
+    expect(took).toBeLessThan(take);
+    /* The stretch lies `room` px from the root, the roll having taken `took` of it from the root's side and waiting at its edge. */
+    const stuck = side === 'a' ? [[(root + took) / w, (root + room) / w, 3]] : [[(root - room) / w, (root - took) / w, 1]];
+    tails.mockClear();
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: stuck }, ...(cut === 2 ? { drops: { 0: [root / w] } } : null) }) } });
+    const painted = tails.mock.calls.at(-1)![2];
+    expect(painted.side).toBe(side);
+    expect(painted.edges).toBe(edges);
+    expect(painted.rolled).toBeCloseTo(took, 1);
+    expect(painted.curl.fold).toBeCloseTo(1, 6);
+  });
+
+  test('a render with nothing changed for the tail paints nothing: a waiting roll is painted on load and not again', () => {
+    tails.mockClear();
+    const m = mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[0.3, 1, 3]] } }) } });
+    expect(document.querySelector('[data-kb-ac-tail]')).not.toBeNull();
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    tails.mockClear();
+    m.rerender();
+    m.rerender();
+    expect(tails).not.toHaveBeenCalled();
+  });
+
+  test('a waiting tail is painted once and its faces are let go; the roll pressed on again paints with faces made anew', async () => {
+    vi.useFakeTimers();
+    const real = await vi.importActual<typeof import('./foldpaint.ts')>('./foldpaint.ts');
+    const live: number[] = [];
+    tails.mockImplementation((cv, faces, o) => { live.push(faces.top.width); return real.paintTail(cv, faces, o); });
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK + 200);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(100);
+    expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    /* Painted with faces that were alive, then let go: a waiting roll holds no piece-sized canvases. */
+    const faces = tails.mock.calls.at(-1)![1];
+    expect(live.at(-1)).toBeGreaterThan(0);
+    expect(faces.top.width).toBe(0);
+    expect(faces.scratch.width).toBe(0);
+    expect(faces.unders.size).toBe(0);
+    /* Pressing the roll down again is a hand on it: it paints, with faces made again. */
+    tails.mockClear();
+    live.length = 0;
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(200);
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    expect(live.every((n) => n > 0)).toBe(true);
+    expect(tails.mock.calls.at(-1)![1]).not.toBe(faces);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    m.unmount();
+    tails.mockImplementation(real.paintTail);
+  });
+
+  test('a pick that ends with no tail lets its faces go: their canvases are emptied, not left to the collector', async () => {
+    vi.useFakeTimers();
+    folds.mockClear();
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK / 4);
+    expect(folds.mock.calls.length).toBeGreaterThan(0);
+    const faces = folds.mock.calls.at(-1)![1];
+    expect(faces.top.width).toBeGreaterThan(0);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(PICK);
+    expect(document.querySelector('[data-kb-ac-roll]')).toBeNull();
+    expect(faces.top.width).toBe(0);
+    expect(faces.scratch.width).toBe(0);
+    m.unmount();
+  });
+
+  test('a waiting tail whose faces were let go is painted again, with live faces, when the box width changes', async () => {
+    vi.useFakeTimers();
+    const real = await vi.importActual<typeof import('./foldpaint.ts')>('./foldpaint.ts');
+    const live: number[] = [];
+    tails.mockImplementation((cv, faces, o) => { live.push(faces.top.width); return real.paintTail(cv, faces, o); });
+    const m = mount({ author: true, body: 'Mario' });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK + 200);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(100);
+    const before = tails.mock.calls.at(-1)![1];
+    expect(before.top.width).toBe(0);
+    tails.mockClear();
+    live.length = 0;
+    const was = window.devicePixelRatio;
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was === 2 ? 1 : 2 });
+    try { m.rerender(); await pass(100); } finally { Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was }); }
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    expect(live.every((n) => n > 0)).toBe(true);
+    expect(tails.mock.calls.at(-1)![1]).not.toBe(before);
+    m.unmount();
+    tails.mockImplementation(real.paintTail);
+  });
+
+  test('the roll\'s element is there before the take, at it, and past the curl', () => {
+    for (const at of [(t: number) => t * 0.5, (t: number) => t, (t: number) => t + CURL + 20]) {
+      const { roll } = waiting(at);
+      expect(roll).toHaveAttribute('data-kb-ac-roll', 'waiting');
+      cleanup();
+    }
+  });
+});
+
+/* The true edge held to its lines: what a roll's element, its tail's canvas and the faces behind them are made of, and when each is made, painted and let go. */
+describe('Autocorrect: the roll, its tail and its faces', () => {
+  /** A replacement long enough that the piece is 298px by 20, so a stretch has room for a roll and its curl on either side. */
+  const LONG = [playOf(1, 'mario', 'Mr. Mario Mario Mario Mario')];
+  const W = 298;
+  const saved = (stuck: readonly (readonly number[])[], more: Partial<Options> = {}) => mount({ author: true, body: 'Mario', plays: LONG, states: { k1: savedOf({ peeled: [], stuck: { 0: stuck } }) }, ...more });
+  const geom = () => {
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    return { piece, w, h, seed: `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}` };
+  };
+  const px = (n: number) => n / W;
+
+  test('a roll past its curl is a cylinder set on its edge: its left is the edge less 0.72 of its width on side a and 0.28 on side b', () => {
+    saved([[px(208), 1, 3]]);
+    const roll = document.querySelector<HTMLElement>('[data-kb-ac-roll]')!;
+    expect(roll).not.toHaveAttribute('data-kb-ac-bare');
+    const d = wide(roll);
+    expect(d).toBeGreaterThan(5);
+    expect(Number.parseFloat(roll.style.left)).toBeCloseTo(208 - d * 0.72, 3);
+    cleanup();
+    saved([[0, px(90), 1]]);
+    const b = document.querySelector<HTMLElement>('[data-kb-ac-roll]')!;
+    expect(b).not.toHaveAttribute('data-kb-ac-bare');
+    const e = wide(b);
+    expect(e).toBeGreaterThan(5);
+    expect(Number.parseFloat(b.style.left)).toBeCloseTo(90 - e * 0.28, 3);
+  });
+
+  test('a roll with no cylinder yet is bare, the attribute set to nothing', () => {
+    saved([[px(10), 1, 3]]);
+    expect(document.querySelector('[data-kb-ac-roll]')!.getAttribute('data-kb-ac-bare')).toBe('');
+  });
+
+  test('a tail\'s canvas lies over the whole piece, the roll\'s own left taken back and the fold\'s pad around it', () => {
+    saved([[px(10), 1, 3]]);
+    const roll = document.querySelector<HTMLElement>('[data-kb-ac-roll]')!;
+    const tail = roll.querySelector<HTMLElement>('canvas.dw-ac-tail')!;
+    expect(tail).not.toBeNull();
+    const { w, h } = geom();
+    expect(Number.parseFloat(tail.style.left)).toBeCloseTo(-Number.parseFloat(roll.style.left) - FOLD_PAD, 3);
+    expect(Number.parseFloat(tail.style.top)).toBeCloseTo(1.5 - FOLD_PAD, 3);
+    expect(Number.parseFloat(tail.style.width)).toBeCloseTo(w + 2 * FOLD_PAD, 3);
+    expect(Number.parseFloat(tail.style.height)).toBeCloseTo(h + 2 * FOLD_PAD, 3);
+  });
+
+  /** The author's pick, taken and pulled on: the roll is live, the hand a few px ahead of its line, for `frames` frames. */
+  const pulling = async (frames: number) => {
+    const { piece } = geom();
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK + 200);
+    for (let i = 0; i < frames; i++) {
+      fireEvent.pointerMove(piece, { clientX: Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+      await pass(16);
+    }
+    return piece;
+  };
+
+  test('a roll in hand is live, and its faces are kept across the frames of the pull: one set, painted from again and again, never let go while the hand is on', async () => {
+    vi.useFakeTimers();
+    const m = mount({ author: true, body: 'Mario', plays: LONG });
+    made.mockClear();
+    tails.mockClear();
+    const piece = await pulling(8);
+    expect(document.querySelector('[data-kb-ac-roll="live"]')).not.toBeNull();
+    expect(tails.mock.calls.length).toBeGreaterThan(3);
+    const faces = tails.mock.calls.at(-1)![1];
+    expect(tails.mock.calls.every((c) => c[1] === faces)).toBe(true);
+    expect(made).toHaveBeenCalledTimes(1);
+    expect(faces.top.width).toBeGreaterThan(0);
+    expect(faces.scratch.width).toBeGreaterThan(0);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(100);
+    expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+    expect(faces.top.width).toBe(0);
+    m.unmount();
+  });
+
+  test('of two rolls only the one with a tail is painted a tail: the other, a plain cylinder, is not touched, and a hand on either keeps the faces', async () => {
+    vi.useFakeTimers();
+    /* What painting one tail alone does to the canvases' contexts: the same as painting it beside a roll that has none. */
+    clears.length = 0;
+    saved([[px(30), 1, 3]]).unmount();
+    cleanup();
+    const alone = [...clears];
+    tails.mockClear();
+    clears.length = 0;
+    /* Side a's roll has taken 30px, short of its curl's end: a tail. Side b's has taken 120px: a cylinder and none. */
+    const m = saved([[px(30), px(178), 4]]);
+    const rolls = [...document.querySelectorAll<HTMLElement>('[data-kb-ac-roll]')];
+    expect(rolls).toHaveLength(2);
+    expect([...document.querySelectorAll('[data-kb-ac-tail]')].map((t) => t.getAttribute('data-kb-ac-tail'))).toEqual(['a']);
+    expect(tails.mock.calls.map((c) => c[2].side)).toEqual(['a']);
+    /* Nothing failed: a paint that fails clears the canvases it left, and this one cleared none. */
+    expect(clears).not.toContain('threw');
+    expect(clears).toEqual(alone);
+    m.rerender();
+    expect(tails).toHaveBeenCalledTimes(1);
+    /* A hand on the roll with a tail, the other waiting: the faces stay with the hand. */
+    tails.mockClear();
+    fireEvent.keyDown(buttons()[0]!, { key: 'Backspace' });
+    await pass(120);
+    expect(document.querySelector('[data-kb-ac-roll="live"]')).not.toBeNull();
+    expect(document.querySelector('[data-kb-ac-roll="waiting"]')).not.toBeNull();
+    expect(tails.mock.calls.length).toBeGreaterThan(0);
+    expect(tails.mock.calls.at(-1)![1].top.width).toBeGreaterThan(0);
+    fireEvent.keyUp(buttons()[0]!, { key: 'Backspace' });
+    m.unmount();
+  });
+
+  test('a post with no hand and no tail makes no faces at all, and a tail that goes makes none either', () => {
+    made.mockClear();
+    released.mockClear();
+    mount({ body: 'Mario', plays: LONG });
+    expect(made).not.toHaveBeenCalled();
+    cleanup();
+    const m = saved([[px(30), 1, 3]]);
+    expect(made).toHaveBeenCalledTimes(1);
+    const faces = tails.mock.calls.at(-1)![1];
+    expect(faces.top.width).toBe(0);
+    made.mockClear();
+    /* The stretch is whole again: its roll and its tail are gone. The tail is painted once more on its way out, from the line as it stood; nothing is made for the gap it leaves. */
+    m.setStates({});
+    expect(document.querySelector('[data-kb-ac-roll]')).toBeNull();
+    expect(made).toHaveBeenCalledTimes(1);
+    m.unmount();
+  });
+
+  test('a pick\'s frames are all painted from one set of faces, kept from the first frame to the last, and a pick that leaves a tail makes no second set for it', async () => {
+    vi.useFakeTimers();
+    folds.mockClear();
+    made.mockClear();
+    const m = mount({ author: true, body: 'Mario', plays: LONG });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    for (let i = 0; i < 8; i++) await pass(80);
+    expect(folds.mock.calls.length).toBeGreaterThan(3);
+    const faces = folds.mock.calls[0]![1];
+    expect(folds.mock.calls.every((c) => c[1] === faces)).toBe(true);
+    expect(faces.top.width).toBeGreaterThan(0);
+    expect(made).toHaveBeenCalledTimes(1);
+    for (let i = 0; i < 5; i++) await pass(80);
+    for (let i = 0; i < 6; i++) {
+      fireEvent.pointerMove(piece, { clientX: Number.parseFloat(stuckOnPage()[0]!.split('-')[0]!) + 12, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+      await pass(16);
+    }
+    /* The pick became a roll with a tail: the pick's faces carry on, and none are made again. */
+    expect(document.querySelector('[data-kb-ac-tail]')).not.toBeNull();
+    expect(made).toHaveBeenCalledTimes(1);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+    await pass(100);
+    expect(faces.top.width).toBe(0);
+    m.unmount();
+  });
+
+  test('a pick at one end leaves the waiting tail at the other as it is painted, and keeps the faces for both while its hand is on', async () => {
+    vi.useFakeTimers();
+    const was = window.devicePixelRatio;
+    try {
+      const m = saved([[px(30), 1, 3]]);
+      const { piece } = geom();
+      tails.mockClear();
+      fireEvent.pointerDown(piece, { clientX: W - 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+      for (let i = 0; i < 8; i++) await pass(80);
+      expect(document.querySelector('[data-kb-ac-fold]')).not.toBeNull();
+      /* The hand being on the piece is no reason to paint the tail again: nothing it is painted from has changed. */
+      expect(tails).not.toHaveBeenCalled();
+      /* Something it is painted from changes, and it is painted again from faces that are still there. */
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was === 2 ? 1 : 2 });
+      m.rerender();
+      await pass(80);
+      expect(tails.mock.calls.length).toBeGreaterThan(0);
+      expect(tails.mock.calls.at(-1)![1].top.width).toBeGreaterThan(0);
+      fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+      await pass(100);
+      m.unmount();
+    } finally {
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was });
+    }
+  });
+
+  describe('the marker\'s font', () => {
+    const loaded = (check?: () => boolean) => {
+      if (check) Object.defineProperty(document, 'fonts', { configurable: true, value: { check } });
+      else delete (document as unknown as { fonts?: unknown }).fonts;
+    };
+    afterEach(() => loaded());
+
+    test('a tail\'s faces are made for the font the page says it has, the name asked for as the card sets its words, and for a page that cannot say, as loaded', () => {
+      loaded();
+      saved([[px(30), 1, 3]]);
+      expect(tails.mock.calls.at(-1)![1].spec.font).toBe(true);
+      cleanup();
+      const check = vi.fn(() => false);
+      loaded(check);
+      saved([[px(30), 1, 3]]);
+      expect(check).toHaveBeenCalledWith('1em "Gochi Hand"');
+      expect(tails.mock.calls.at(-1)![1].spec.font).toBe(false);
+      cleanup();
+      loaded(() => true);
+      saved([[px(30), 1, 3]]);
+      expect(tails.mock.calls.at(-1)![1].spec.font).toBe(true);
+    });
+
+    test('the tail is painted again, with faces made in the font, when the font arrives', () => {
+      let there = false;
+      loaded(() => there);
+      const m = saved([[px(30), 1, 3]]);
+      expect(tails.mock.calls.at(-1)![1].spec.font).toBe(false);
+      tails.mockClear();
+      m.rerender();
+      expect(tails).not.toHaveBeenCalled();
+      there = true;
+      m.rerender();
+      expect(tails).toHaveBeenCalledTimes(1);
+      expect(tails.mock.calls[0]![1].spec.font).toBe(true);
+    });
+  });
+
+  describe('what the tail is painted again for', () => {
+    const settle = (m: ReturnType<typeof mount>, st: Record<string, EffectState>) => { tails.mockClear(); m.setStates(st); };
+    const state = (stuck: readonly (readonly number[])[]) => ({ k1: savedOf({ peeled: [], stuck: { 0: stuck } }) });
+
+    test('the stuck tape elsewhere moving, and nothing else, paints it again', () => {
+      const m = mount({ body: 'Mario', plays: LONG, states: state([[px(30), px(100), 4], [px(250), 1, 3]]) });
+      expect(tails).toHaveBeenCalled();
+      settle(m, state([[px(30), px(100), 4], [px(260), 1, 3]]));
+      expect(tails).toHaveBeenCalledTimes(1);
+    });
+
+    test('the tape under a tail moving paints it as the roll now lies, in the last paint', () => {
+      const m = mount({ body: 'Mario', plays: LONG, states: state([[px(30), 1, 3]]) });
+      expect(tails.mock.calls.at(-1)![2].rolled).toBeCloseTo(30, 1);
+      settle(m, state([[px(25), 1, 3]]));
+      expect(tails.mock.calls.at(-1)![2].rolled).toBeCloseTo(25, 1);
+      expect(tails.mock.calls.at(-1)![2].at).toBeCloseTo(0, 3);
+    });
+  });
+
+  describe('the tail\'s canvas size', () => {
+    /** Every width and height a tail's canvas is given, from the first, across a window of the test. */
+    const sized = () => {
+      const sets: { width: number[]; height: number[] } = { width: [], height: [] };
+      const undo: (() => void)[] = [];
+      for (const k of ['width', 'height'] as const) {
+        const d = Object.getOwnPropertyDescriptor(HTMLCanvasElement.prototype, k)!;
+        Object.defineProperty(HTMLCanvasElement.prototype, k, {
+          configurable: true,
+          get(this: HTMLCanvasElement) { return d.get!.call(this) as number; },
+          set(this: HTMLCanvasElement, v: number) { if (this.classList.contains('dw-ac-tail')) sets[k].push(v); d.set!.call(this, v); },
+        });
+        undo.push(() => Object.defineProperty(HTMLCanvasElement.prototype, k, d));
+      }
+      return { sets, undo: () => undo.forEach((f) => f()) };
+    };
+
+    test('it is the piece and the fold\'s pad around it at the device\'s pixel ratio, set once and not again while the pull repaints it', async () => {
+      vi.useFakeTimers();
+      const was = window.devicePixelRatio;
+      Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+      const watch = sized();
+      try {
+        const m = mount({ author: true, body: 'Mario', plays: LONG });
+        const { w, h } = geom();
+        const piece = await pulling(8);
+        const tail = document.querySelector<HTMLCanvasElement>('canvas.dw-ac-tail')!;
+        expect(tails.mock.calls.length).toBeGreaterThan(3);
+        expect(tail.width).toBe(Math.ceil((w + 2 * FOLD_PAD) * 2));
+        expect(tail.height).toBe(Math.ceil((h + 2 * FOLD_PAD) * 2));
+        expect(watch.sets.width).toEqual([tail.width]);
+        expect(watch.sets.height).toEqual([tail.height]);
+        fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+        m.unmount();
+      } finally {
+        watch.undo();
+        Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: was });
+      }
+    });
+  });
+
+  describe('a paint that fails', () => {
+    /** A page whose canvases give a 2d context only when asked for one. */
+    const strictly2d = () => {
+      const gc = HTMLCanvasElement.prototype.getContext as unknown as { getMockImplementation: () => (this: HTMLCanvasElement, type: string) => unknown; mockImplementation: (f: (this: HTMLCanvasElement, type: string) => unknown) => void };
+      const was = gc.getMockImplementation();
+      gc.mockImplementation(function (this: HTMLCanvasElement, type: string) { return type === '2d' ? was.call(this, type) : null; });
+    };
+
+    test('a tail that fails leaves its canvas cleared, and is painted again when something it is painted from changes', async () => {
+      const real = await vi.importActual<typeof import('./foldpaint.ts')>('./foldpaint.ts');
+      strictly2d();
+      tails.mockImplementation(() => { throw new Error('no paint'); });
+      try {
+        clears.length = 0;
+        const m = saved([[px(30), 1, 3]]);
+        expect(tails).toHaveBeenCalled();
+        expect(clears).toEqual(['clear']);
+        tails.mockImplementation(real.paintTail);
+        tails.mockClear();
+        m.rerender();
+        expect(tails).not.toHaveBeenCalled();
+        m.setStates({ k1: savedOf({ peeled: [], stuck: { 0: [[px(32), 1, 3]] } }) });
+        expect(tails).toHaveBeenCalled();
+      } finally {
+        tails.mockImplementation(real.paintTail);
+      }
+    });
+
+    test('a flap that fails leaves both its canvases cleared', async () => {
+      vi.useFakeTimers();
+      const real = await vi.importActual<typeof import('./foldpaint.ts')>('./foldpaint.ts');
+      strictly2d();
+      flaps.mockImplementation(() => { throw new Error('no paint'); });
+      try {
+        mount({ body: 'Mario' });
+        const piece = pieces()[0]!;
+        clears.length = 0;
+        flaps.mockClear();
+        fireEvent.pointerDown(piece, { clientX: 2, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+        fireEvent.pointerMove(piece, { clientX: 40, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+        await pass(40);
+        expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+        expect(flaps).toHaveBeenCalledTimes(1);
+        /* Its two canvases, the face and the shape of its shade, are cleared, one clear for each. */
+        expect(clears).toEqual(['clear', 'clear']);
+      } finally {
+        flaps.mockImplementation(real.paintFlap);
+      }
+    });
+  });
+
+  test('a piece unmounted with a hand on it lets its faces go', async () => {
+    vi.useFakeTimers();
+    folds.mockClear();
+    const m = mount({ author: true, body: 'Mario', plays: LONG });
+    fireEvent.pointerDown(pieces()[0]!, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    for (let i = 0; i < 6; i++) await pass(80);
+    const faces = folds.mock.calls.at(-1)![1];
+    expect(faces.top.width).toBeGreaterThan(0);
+    m.unmount();
+    expect(faces.top.width).toBe(0);
+    expect(faces.scratch.width).toBe(0);
+  });
+
+  describe('the flap of a peek at a stretch that does not reach the piece\'s ends', () => {
+    const peek = async (x: number, to: number) => {
+      const piece = pieces()[0]!;
+      flaps.mockClear();
+      fireEvent.pointerDown(piece, { clientX: x, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+      fireEvent.pointerMove(piece, { clientX: to, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+      await pass(40);
+      return piece;
+    };
+    const held = { k1: savedOf({ peeled: [], stuck: { 0: [[px(60), px(240), 8]] } }) };
+
+    test.each([
+      ['a', 62, 100, 60, 'right center'],
+      ['b', 238, 200, 240, 'left center'],
+    ] as const)('lifted from side %s, it is painted at the stretch\'s own end on that side', async (side, x, to, at, origin) => {
+      vi.useFakeTimers();
+      mount({ body: 'Mario', plays: LONG, states: held });
+      await peek(x, to);
+      const flap = document.querySelector<HTMLElement>('.dw-ac-flap')!;
+      expect(flap).toHaveAttribute('data-kb-ac-flap', side);
+      expect(flap.style.transformOrigin).toBe(origin);
+      expect(flaps).toHaveBeenCalledTimes(1);
+      const o = flaps.mock.calls[0]![2];
+      expect(o.side).toBe(side);
+      expect(o.at).toBeCloseTo(at, 3);
+      expect(o.stuck).toHaveLength(1);
+      /* The two canvases are the piece's size, set in pixels as the flap's own. */
+      const { w, h } = geom();
+      for (const cv of flap.querySelectorAll<HTMLElement>('canvas')) {
+        expect(cv.style.width).toBe(`${w}px`);
+        expect(cv.style.height).toBe(`${h}px`);
+      }
+    });
+
+    test('the flap is painted again when the stretches it is cut by change, and not when the peek goes on', async () => {
+      vi.useFakeTimers();
+      const m = mount({ body: 'Mario', plays: LONG, states: { k1: savedOf({ peeled: [], stuck: { 0: [[px(60), px(100), 8], [px(200), px(240), 8]] } }) } });
+      const piece = await peek(62, 80);
+      expect(flaps).toHaveBeenCalledTimes(1);
+      fireEvent.pointerMove(piece, { clientX: 84, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+      await pass(40);
+      expect(flaps).toHaveBeenCalledTimes(1);
+      fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+      await pass(100);
+      expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+      flaps.mockClear();
+      m.setStates({ k1: savedOf({ peeled: [], stuck: { 0: [[px(60), px(100), 8], [px(200), px(250), 8]] } }) });
+      await pass(40);
+      expect(document.querySelector('.dw-ac-flap')).not.toBeNull();
+      expect(flaps).toHaveBeenCalledTimes(1);
+      expect(flaps.mock.calls[0]![2].stuck).toHaveLength(2);
+    });
+  });
+
+  test('a roll pulled on too hard shakes, the attribute set to nothing, by the strain it is under', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario', plays: LONG });
+    const piece = pieces()[0]!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    await pass(PICK + 20);
+    fireEvent.pointerMove(piece, { clientX: 90, clientY: 5, pointerId: 1, pointerType: 'mouse' });
+    for (let i = 0; i < 12 && !document.querySelector('[data-shaking]'); i++) await pass(16);
+    const roll = document.querySelector<HTMLElement>('[data-kb-ac-roll="live"]')!;
+    expect(roll).not.toBeNull();
+    expect(roll.getAttribute('data-shaking')).toBe('');
+    expect(Number.parseFloat(roll.style.getPropertyValue('--dw-ac-shake'))).toBeGreaterThan(0);
+    fireEvent.pointerUp(piece, { pointerId: 1, pointerType: 'mouse' });
+  });
+
+  test('a roll on the second stretch hands over by the room of that stretch, and not by the room of the first', () => {
+    const probe = mount({ body: 'Mario', plays: LONG });
+    const { h, seed } = geom();
+    probe.unmount();
+    cleanup();
+    /* The first stretch ends 100px in; the second starts after it, its roll rooted there, on a stretch shorter than the fold plus what a pick keeps. */
+    const root = 100;
+    const take = pickTake(foldEnd('a', root, 3, W, h, seed), h, Infinity);
+    const room = take + KEEP - 3;
+    const took = pickTake(foldEnd('a', root, 3, W, h, seed), h, room);
+    expect(took).toBeLessThan(take);
+    tails.mockClear();
+    mount({ body: 'Mario', plays: LONG, states: { k1: savedOf({ peeled: [], stuck: { 0: [[px(10), px(root), 4], [px(root + took), px(root + room), 4]] } }) } });
+    const call = tails.mock.calls.find((c) => c[2].side === 'a' && Math.abs(c[2].at - root) < 0.5);
+    expect(call).toBeDefined();
+    expect(call![2].rolled).toBeCloseTo(took, 1);
+    expect(call![2].curl.fold).toBeCloseTo(1, 6);
+  });
+
+  test('a pick whose paint fails never hides the paper, not even for a frame, after a pick before it that did', async () => {
+    vi.useFakeTimers();
+    mount({ author: true, body: 'Mario', plays: LONG });
+    const piece = pieces()[0]!;
+    const body = piece.querySelector<HTMLElement>('.dw-ac-body')!;
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 1, pointerType: 'mouse', button: 0, isPrimary: true });
+    for (let i = 0; i < 6; i++) await pass(80);
+    expect(body.style.visibility).toBe('hidden');
+    fireEvent.pointerUp(window, { pointerId: 1 });
+    await pass(50);
+    expect(body.style.visibility).toBe('');
+    paintFails = true;
+    /* Every value the paper's visibility is set to from here on, as the card sets them. */
+    const sets: string[] = [];
+    let now = body.style.visibility;
+    Object.defineProperty(body.style, 'visibility', { configurable: true, get: () => now, set: (v: string) => { sets.push(v); now = v; } });
+    fireEvent.pointerDown(piece, { clientX: 3, clientY: 5, pointerId: 2, pointerType: 'mouse', button: 0, isPrimary: true });
+    for (let i = 0; i < 6; i++) await pass(80);
+    expect(clears).toContain('threw');
+    expect(sets).not.toContain('hidden');
+    expect(now).toBe('');
+    fireEvent.pointerUp(window, { pointerId: 2 });
   });
 });
