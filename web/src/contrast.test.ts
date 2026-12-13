@@ -167,23 +167,28 @@ function wordsOnSheen(selector: string, vars: Record<string, string>, ...names: 
   }));
 }
 /**
- * The hurt and the ban words are held on the soft tint only (hover and keys); the mid tint is the transient state while a press is held (the owner's answer of
- * 2026-12-12). Every other word is held on both. This list is exactly those two names.
+ * The hurt and the ban words and a class's large ink are held on the soft tint only (hover and keys); the mid tint is the transient state while a press is held (the
+ * owner's answers of 2026-12-12 for the hurt and the ban, and of 2026-12-13 on #1653 for a class's large ink: "exempt the press"). Every other word is held on both.
+ * This list is exactly those three names. A class's large ink is `--kb-class-large`, set per class from the instance's glass.json `classes`
+ * (`--kb-glass-class-<key>-large`), so it is held below once for each class of each instance.
  */
-const MID_EXEMPT = ['--kb-glass-hurt', '--kb-glass-ban-text'];
+const MID_EXEMPT = ['--kb-glass-hurt', '--kb-glass-ban-text', '--kb-class-large'];
+const CLASS_LARGE = '--kb-class-large';
 const WORDS = ['--kb-glass-neon-text', '--kb-glass-text', '--kb-glass-text-2'];
 /** The word colors the screens keep inside a lit tile, plate, tab or row (the hurt and the ban words are held separately, below), which the tint's own words above do not hold (frame.css, characters.css, lens.css, reactions.css, present.css). */
 const SCREEN_WORDS = ['--kb-glass-text-hi', '--kb-glass-estimate', '--kb-glass-ready', '--kb-glass-pale', '--kb-glass-sweet'];
 const TONE_TEXT = { ready: '--kb-glass-ready-text', salty: '--kb-glass-salty-text' } as const;
 
-const litCases: Array<[string, Record<string, string>]> = [['the tokens\' defaults', defaults]];
+/** One entry per class of the instance: its large ink, as `--kb-class-large` reads it on a card or a chip. */
+const classInks = (glass: { classes?: Record<string, { large: string }> }): Array<[string, string]> => Object.entries(glass.classes ?? {}).map(([k, c]) => [k, c.large]);
+const litCases: Array<[string, Record<string, string>, Array<[string, string]>]> = [['the tokens\' defaults', defaults, []]];
 for (const name of instances) {
-  const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number> };
-  for (const [key, tokens] of Object.entries(glass.keys)) litCases.push([`${name}'s ${key} key`, varsOf(glass, tokens)]);
+  const glass = JSON.parse(read('instances', name, 'ui', 'glass.json')) as { keys: Record<string, Record<string, { value: string }>>; strengths?: Record<string, number>; classes?: Record<string, { large: string }> };
+  for (const [key, tokens] of Object.entries(glass.keys)) litCases.push([`${name}'s ${key} key`, varsOf(glass, tokens), classInks(glass)]);
 }
 
 describe('the lit state in the tokens\' defaults and in each instance\'s keys', () => {
-  for (const [label, vars] of litCases) {
+  for (const [label, vars, classes] of litCases) {
     test(`${label}: the lit edge and both high-key edges reach 3:1 on the control pane's worst pixel`, () => {
       expect(edge(LIT_NP, vars)).toBeGreaterThanOrEqual(3);
       expect(edge(`${HIGH}${LIT_NP}`, vars)).toBeGreaterThanOrEqual(3);
@@ -198,7 +203,14 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
       for (const n of ['--kb-glass-hurt', '--kb-glass-ban-text']) expect(words(LIT_NP, vars, n), `${n} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
     });
     test(`${label}: every word the tint holds also reaches 4.5:1 with the sheen's peak over the soft tint (the press is exempt from the sheen)`, () => {
-      for (const n of [...WORDS, ...SCREEN_WORDS, ...MID_EXEMPT]) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+      for (const n of [...WORDS, ...SCREEN_WORDS, ...MID_EXEMPT.filter((m) => m !== CLASS_LARGE)]) expect(wordsOnSheen(LIT_NP, vars, n), `${n} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+    });
+    test(`${label}: every class's large ink reaches 4.5:1 on the soft tint, with and without the sheen's peak (the press is exempt)`, () => {
+      for (const [cls, large] of classes) {
+        const v = { ...vars, [CLASS_LARGE]: large };
+        expect(words(LIT_NP, v, CLASS_LARGE), `${cls} ${large} on ${LIT_NP}`).toBeGreaterThanOrEqual(4.5);
+        expect(wordsOnSheen(LIT_NP, v, CLASS_LARGE), `${cls} ${large} on ${LIT_NP} + sheen`).toBeGreaterThanOrEqual(4.5);
+      }
     });
     for (const tone of TONES) {
       test(`${label}: the ${tone} text color reaches 4.5:1 on the ${tone} soft tint with the sheen's peak over it`, () => {
@@ -218,14 +230,20 @@ describe('the lit state in the tokens\' defaults and in each instance\'s keys', 
         }
       });
     }
-    test(`${label}: the exemption list is exactly the hurt and the ban words`, () => {
-      expect(MID_EXEMPT).toEqual(['--kb-glass-hurt', '--kb-glass-ban-text']);
+    test(`${label}: the exemption list is exactly the hurt and the ban words and a class's large ink`, () => {
+      expect(MID_EXEMPT).toEqual(['--kb-glass-hurt', '--kb-glass-ban-text', '--kb-class-large']);
     });
     test(`${label}: the checks fail on a neon of #202020 for the edge and a field of #ffffff for the words (the poisons)`, () => {
       expect(edge(LIT_NP, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
       expect(edge(`${HIGH}${LIT_NP}`, { ...vars, '--kb-glass-neon': '#202020' })).toBeLessThan(3);
       expect(words(LIT_NP, { ...vars, '--kb-glass-field': '#ffffff' }, ...WORDS)).toBeLessThan(4.5);
       expect(wordsOnSheen(LIT_NP, { ...vars, '--kb-glass-lit-shine': 'rgba(255, 255, 255, 0.9)' }, ...WORDS)).toBeLessThan(4.5);
+      for (const [, large] of classes) {
+        const poisoned = { ...vars, [CLASS_LARGE]: '#303030' };
+        expect(large).not.toBe('#303030');
+        expect(words(LIT_NP, poisoned, CLASS_LARGE)).toBeLessThan(4.5);
+        expect(wordsOnSheen(LIT_NP, { ...vars, [CLASS_LARGE]: large, '--kb-glass-lit-shine': 'rgba(255, 255, 255, 0.9)' }, CLASS_LARGE)).toBeLessThan(4.5);
+      }
     });
   }
 });
