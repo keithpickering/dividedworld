@@ -143,7 +143,12 @@ every `tilt` and `spin` from 0 to 2π in steps of 0.05, for a `face` a throw rep
 20. Foil flashes: somewhere on the grid every channel is 235 or more. And it is mostly dark: on at least half the
     grid the three channels' sum is below the face's.
 
-Decided readings: the tests read a throw only through `sheets()`, `ribbons()`, `seconds` and `over`, and step it with
+Decided readings: `sheets()` and `ribbons()` keep their order and their count for a throw's whole life, so a piece is
+followed by its place in the list. A piece's landing is the first tick it reports `landed`, and its `alpha` is 1 until
+its fade begins, which is at its landing plus 1.6 s or at 9 s, whichever is first. `over` is exactly "every `alpha` is
+0", tick by tick. A part of a tick left by an advance is kept and counts toward the next. A ribbon is `landed` exactly
+when law 14's two conditions hold. The laws about a ribbon's points and the 170 pieces hold in any box, a 1 by 1 box
+included. Uppercase hex digits in `colorsOf` are not decided. The tests read a throw only through `sheets()`, `ribbons()`, `seconds` and `over`, and step it with
 advances that are whole ticks or exact binary fractions. Whether `sheets()` returns the same array twice is not
 promised. What `shade` returns for a `face` that is not `#` and six hex digits is not promised. The percentages in 3,
 10, 11 and 13 are bounds that hold for every seed, so the build draws counts within them and does not leave them to
