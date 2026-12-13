@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Confetti: today's and a paper and foil draft</title>
+<style>
+  body { margin: 0; padding: 150px 20px 40px; background: #c9d6e6; font: 15px Verdana, sans-serif; color: #1c2430; }
+  .row { display: flex; gap: 24px; }
+  h2 { font-size: 14px; margin: 0 0 6px; }
+  .post { width: 500px; height: 260px; border: 1px solid #5c6c8c; background: #f4f7fb; box-sizing: border-box; padding: 10px 12px; line-height: 1.5; }
+  .dark .post { background: #1d2433; color: #e6ecf7; }
+  #paper { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 71; }
+  button { margin: 14px 0; font: inherit; }
+</style>
+<body>
+<div class="row">
+  <div><h2>Today</h2><div class="post" id="today">The curtain has just opened on this post. I would like to thank everyone who made this possible, and also to say that I told you so.</div></div>
+  <div><h2>Paper and foil (draft)</h2><div class="post" id="draft">The curtain has just opened on this post. I would like to thank everyone who made this possible, and also to say that I told you so.</div></div>
+</div>
+<button id="fire">Throw again</button>
+<canvas id="paper" aria-hidden="true"></canvas>
+<script src="mock.js"></script>

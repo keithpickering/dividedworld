@@ -1,0 +1,26 @@
+Record, written 2026-12-13.
+
+# Confetti: paper and foil
+
+The owner's note, after the skeuomorphism audit's plans went to build: It's Curtains and Present For You throw the same confetti
+(`instances/divided-world/ui/its-curtains/confetti.ts`), and it is "relatively standard SaaS confetti" beside Glitter Bomb's glitter, which looks like
+glitter.
+
+## Why today's reads as a web page's confetti
+
+- Every piece is a flat rectangle in one flat color. Its flip is its height scaled by a cosine, so both sides are the same color and it never catches light.
+- It sways on a sine and falls at a steady rate. Paper flutters: it brakes when it faces its fall, and slips sideways and drops when it is edge on.
+- One shape, one material, and it vanishes the moment it reaches the floor.
+
+## The draft
+
+`mock/confetti2.ts`, thrown beside the game's own in `mock/` (`02-live.html` is the same page in one file; `01-throw.jpg` is four moments of one throw).
+
+- A piece is a thin sheet with a face and a paler back, tumbling about an axis in its own plane, shaded by its angle to one light.
+- About three in ten are foil: gold and silver that flash white as their face passes the light.
+- Air acts on the sheet's angle: face on it is braked, edge on it slides along itself. The throw is two cannons at the post's bottom corners, fast out and
+  braked hard.
+- Slips, punched circles, and a few streamers that unroll behind a thrown end.
+- A piece that lands lies on the post's floor for about two seconds, then fades.
+
+Still one page-wide canvas, seeded, and none under reduced motion, as today.
