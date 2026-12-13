@@ -38,7 +38,7 @@ const FIXED_DATE = 1577836800;
 export function buildBarFace(glyphs) {
   const notdef = new opentype.Path();
   for (const [x0, y0, x1, y1] of [[PIXEL, 0, 5 * PIXEL, ROWS * PIXEL], [2 * PIXEL, PIXEL, 4 * PIXEL, (ROWS - 1) * PIXEL]]) {
-    const outer = x0 === 100;
+    const outer = x0 === PIXEL;
     // Outer clockwise, inner counter-clockwise, so the frame is a ring.
     const pts = outer ? [[x0, y0], [x0, y1], [x1, y1], [x1, y0]] : [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
     pts.forEach(([x, y], i) => (i === 0 ? notdef.moveTo(x, y) : notdef.lineTo(x, y)));
