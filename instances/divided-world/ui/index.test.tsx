@@ -1848,6 +1848,10 @@ describe('Overreaction\'s status names what it added', () => {
   test('a play whose configuration cannot be read is counted, never named', () => {
     expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, {}))).toBe('Added \u{1F996} (Hype) and 1 more');
     expect(status(playsOf({}, {}))).toBe('2 of 3 added');
+    expect(status(playsOf({ emoji: '\u{1F996}' }))).toBe('1 of 3 added');
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'sideways' }))).toBe('1 of 3 added');
+    expect(status(playsOf({ quadrant: 'excitedPositive' }))).toBe('1 of 3 added');
+    expect(status(playsOf({ emoji: 7, quadrant: 'excitedPositive' }))).toBe('1 of 3 added');
   });
 
   test('every form of it is a short status', () => {
