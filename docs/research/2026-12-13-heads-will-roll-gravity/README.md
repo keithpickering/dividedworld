@@ -32,3 +32,11 @@ Nothing is steered and there are no walls, since an ellipse that fits the box at
 
 `mock/gravity.ts` is a draft for looking at, not the build's code: it has no easing when a count changes, no places for a still screen, and a lone planet
 that barely travels. The design is `docs/plans/2026-12-13-heads-will-roll-gravity-design.md`.
+
+## The build
+
+The sky in the game is `space.py` run as it stands, into `instances/divided-world/ui/heads-will-roll/art/`
+(`docs/plans/2026-12-13-heads-will-roll-gravity-plan.md`, Task 2). In a scratch virtual environment with `pip install numpy pillow`:
+`python -I docs/research/2026-12-13-heads-will-roll-gravity/space.py instances/divided-world/ui/heads-will-roll/art`. The seed is fixed, so a run
+gives the same two pictures. `instances/divided-world/ui/heads-will-roll/art.test.ts` holds their sizes, the clouds' contrast under the words, the
+stars' clear ground and the folder's budget.
