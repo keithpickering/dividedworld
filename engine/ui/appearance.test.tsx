@@ -413,6 +413,7 @@ describe('a theme\'s bar style', () => {
     expect(bars('odd')).toBe('gel');
     expect(bars('nowhere')).toBe('gel');
     expect(resolveAppearance({ theme: 'default', motion: 'system' }, [{ ...styled[0]!, bars: 'pixel' }]).bars).toBe('pixel');
+    expect(resolveAppearance({ theme: 'nowhere', motion: 'system' }, [{ ...styled[0]!, bars: 'pixel' }, styled[2]!]).bars).toBe('pixel');
   });
   test('is marked on the root as flat or pixel, absent for gel, and replaced by a later apply', () => {
     const root = document.documentElement;
