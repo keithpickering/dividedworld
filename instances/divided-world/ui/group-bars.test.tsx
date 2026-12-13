@@ -134,7 +134,7 @@ describe("Divided World's group bars", () => {
     const svg = svgText(url);
     expect(svg).toMatch(/viewBox=["']0 0 144 19["']/u);
     expect(smoothArtProblems({ personalityCorez: url }, () => svg)).toEqual(["personalityCorez is no group's key"]);
-    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace(/viewBox=(["'])0 0 144 19\1/u, 'viewBox=$10 0 148 19$1'))).toEqual([`personalityCores: ${url} is no SVG with viewBox "0 0 144 19"`]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace(/viewBox=(["'])0 0 144 19\1/u, (_m: string, q: string) => `viewBox=${q}0 0 148 19${q}`))).toEqual([`personalityCores: ${url} is no SVG with viewBox "0 0 144 19"`]);
     expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<image href="https://example.com/x.png"/></svg>'))).toEqual([`personalityCores: ${url} holds an href`, `personalityCores: ${url} holds <image>`]);
     expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<rect style="fill:url(https://example.com/x)"/><script/><foreignObject/></svg>'))).toEqual([`personalityCores: ${url} holds a url( that is not a fragment of its own`, `personalityCores: ${url} holds <script>`, `personalityCores: ${url} holds <foreignObject>`]);
     expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<style>@import "https://example.com/x.css";</style></svg>'))).toEqual([`personalityCores: ${url} holds an @import`]);
