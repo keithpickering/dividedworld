@@ -360,3 +360,22 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
     font-size: var(--kb-size-body);
   }
 }
+
+/*
+ * Forced colors takes away a background and a shadow: the bar that fills toward being free would be a blank strip with no edge, and the held post's frame and the breathing
+ * ring, drawn in box-shadows, would not be drawn. So the track has an edge, the fill is the system's highlight, and the frame and the ring are real outlines and borders in system colors.
+ */
+@media (forced-colors: active) {
+  .kb-hold-track { box-shadow: none; outline: var(--kb-glass-line-edge) solid CanvasText; }
+  .kb-hold-fill { background: Highlight; }
+
+  article:has(> .kb-act-main .kb-hold),
+  .kb-origin .kb-hold,
+  .kb-hold-post {
+    box-shadow: none;
+    outline: var(--kb-glass-line-frame) solid CanvasText;
+    outline-offset: 2px;
+  }
+
+  article:has(> .kb-act-main .kb-hold)::after { box-shadow: none; border: var(--kb-glass-line-frame) solid Highlight; }
+}

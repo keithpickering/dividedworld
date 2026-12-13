@@ -168,6 +168,24 @@ test('under forced colors the queue moves keep their state bar, a system color a
   for (const bar of facts.bars) expect(bar, `a bar of ${facts.canvas}, the row's own color, is no mark`).not.toBe(facts.canvas);
 });
 
+/* Stick Around's view under forced colors: its bar, which fills toward being free, and the held post's frame are drawn in box-shadows and backgrounds, which forced colors takes away. The track keeps an edge, the fill is not the track's own color, and the post keeps a frame. */
+test("under forced colors Stick Around's view keeps its track's edge, its fill apart from the track, and the post's frame", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, FIXTURE_OVERLAYS.find((s) => s.name.startsWith("Stick Around's view"))!);
+  const facts = await page.evaluate(() => {
+    const edge = (el: Element) => { const cs = getComputedStyle(el); return { border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none', outline: parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none' }; };
+    const track = document.querySelector('.kb-hold-track')!;
+    const fill = document.querySelector('.kb-hold-fill')!;
+    const post = document.querySelector('.kb-hold-post')!;
+    return { trackEdge: edge(track), trackBg: getComputedStyle(track).backgroundColor, fillBg: getComputedStyle(fill).backgroundColor, postFrame: edge(post), postOutlineOffset: getComputedStyle(post).outlineWidth };
+  });
+  expect(facts.trackEdge.border || facts.trackEdge.outline, 'the track has an edge').toBe(true);
+  expect(facts.fillBg, 'the fill is not the track\'s own color').not.toBe(facts.trackBg);
+  expect(facts.postFrame.outline, 'the held post has a frame beyond its own 1px rule').toBe(true);
+});
+
 /* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
 test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
