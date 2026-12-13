@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { barFaceFaults } from './check-bar-face.mjs';
-import { FONT_FILE, GLYPHS } from './make-bar-face.mjs';
+import { FONT_FILE, GLYPHS, buildBarFace } from './make-bar-face.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const repo = path.resolve(here, '..');
@@ -43,9 +43,19 @@ const { E: _removed, ...without } = GLYPHS;
 const b = barFaceFaults({ glyphs: without, fontPath });
 check('a glyph removed from the table is a fault that names the make command', names(b), b.join(' | '));
 
-const missing = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'bar-face-')), 'bar-face.otf');
-const c = barFaceFaults({ glyphs: GLYPHS, fontPath: missing });
-check('a missing font file is a fault that names the make command', names(c) && c.some((l) => l.includes('missing')), c.join(' | '));
+const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'bar-face-'));
+try {
+  const c = barFaceFaults({ glyphs: GLYPHS, fontPath: path.join(scratch, 'bar-face.otf') });
+  check('a missing font file is a fault that names the make command', names(c) && c.some((l) => l.includes('missing')), c.join(' | '));
+} finally {
+  fs.rmSync(scratch, { recursive: true, force: true });
+}
+
+for (const [what, rows] of [['six rows', ['####', '#...', '#...', '###.', '#...', '####']], ['a ragged row', ['####', '#...', '#...', '###', '#...', '#...', '####']]]) {
+  let threw = '';
+  try { buildBarFace({ ...GLYPHS, E: rows }); } catch (e) { threw = String(e); }
+  check(`a glyph with ${what} is refused, naming the character`, threw.includes('"E"'), threw || 'built a font');
+}
 
 const run = spawnSync(process.execPath, ['--experimental-strip-types', '--no-warnings=ExperimentalWarning', path.join(here, 'check-bar-face.mjs')], { encoding: 'utf8' });
 check('the command exits 0 on the repository', run.status === 0, run.stderr);

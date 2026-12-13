@@ -44,18 +44,21 @@ export function buildBarFace(glyphs) {
   }
   const out = [new opentype.Glyph({ name: '.notdef', unicode: undefined, advanceWidth: 600, path: notdef })];
   for (const [ch, rows] of Object.entries(glyphs)) {
-    const path = new opentype.Path();
+    if (rows.length !== ROWS || rows.some((row) => row.length !== rows[0].length)) {
+      throw new Error(`glyph ${JSON.stringify(ch)} is not ${ROWS} rows of one length`);
+    }
+    const outline = new opentype.Path();
     rows.forEach((row, r) => {
       const top = (ROWS - r) * PIXEL;
       for (const m of row.matchAll(/#+/g)) {
         const x0 = m.index * PIXEL;
         const x1 = (m.index + m[0].length) * PIXEL;
         // Clockwise in a y-up outline, which is what CFF fills.
-        path.moveTo(x0, top - PIXEL);
-        path.lineTo(x0, top);
-        path.lineTo(x1, top);
-        path.lineTo(x1, top - PIXEL);
-        path.close();
+        outline.moveTo(x0, top - PIXEL);
+        outline.lineTo(x0, top);
+        outline.lineTo(x1, top);
+        outline.lineTo(x1, top - PIXEL);
+        outline.close();
       }
     });
     const points = [ch.codePointAt(0)];
@@ -65,7 +68,7 @@ export function buildBarFace(glyphs) {
       unicode: points[0],
       unicodes: points,
       advanceWidth: (rows[0].length + 1) * PIXEL,
-      path,
+      path: outline,
     }));
   }
   const font = new opentype.Font({
