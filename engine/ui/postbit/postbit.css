@@ -408,11 +408,6 @@
   display: none;
 }
 
-/* More contrast and forced colors keep the lettering and the edge: the pattern, gloss and picture go and the words stay (more contrast keeps the outline that carries the lettering; forced colors drops the outline, and the system's colors carry the words). */
-:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="art"]::before {
-  display: none;
-}
-
 /* The gel and flat bars: 144 by 19, a 1px edge, bold 10px capitals in the smooth face, outlined at 1px; the words end in an ellipsis where they overrun. */
 :root:not([data-kb-bars="pixel"]) .kb-group-bar {
   position: relative;
@@ -438,23 +433,28 @@
 }
 
 /* Gel: rounded, a highlight inside the top edge and a shadow under the bar, over the four-stop gloss. */
-:root:not([data-kb-bars]) .kb-group-bar {
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar {
   border-radius: 3px;
   box-shadow: inset 0 1px 0 color-mix(in srgb, var(--kb-group-bar-ink) 45%, transparent), 0 1px 1px color-mix(in srgb, var(--kb-group-bar-halo) 25%, transparent);
 }
 
-:root:not([data-kb-bars]) .kb-group-bar[data-kb-ground="plain"] {
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="plain"] {
   background: linear-gradient(color-mix(in srgb, var(--kb-group-color) 62%, var(--kb-group-bar-ink) 38%), color-mix(in srgb, var(--kb-group-color) 92%, var(--kb-group-bar-ink) 8%) 48%, var(--kb-group-color) 52%, color-mix(in srgb, var(--kb-group-color) 80%, var(--kb-group-bar-halo) 20%));
 }
 
 /* A striped group: 45 degree bands 7px wide, the gel gloss laid over them as a translucent overlay. */
-:root:not([data-kb-bars]) .kb-group-bar[data-kb-ground="stripe"] {
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="stripe"] {
   background: linear-gradient(color-mix(in srgb, var(--kb-group-bar-ink) 38%, transparent), color-mix(in srgb, var(--kb-group-bar-ink) 8%, transparent) 48%, transparent 52%, color-mix(in srgb, var(--kb-group-bar-halo) 20%, transparent)), repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px);
 }
 
 /* The group's picture, 144 by 19 from the border box, in place of the ground; gel lays the same overlay over it. */
-:root:not([data-kb-bars]) .kb-group-bar[data-kb-smooth] {
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-smooth] {
   background: linear-gradient(color-mix(in srgb, var(--kb-group-bar-ink) 38%, transparent), color-mix(in srgb, var(--kb-group-bar-ink) 8%, transparent) 48%, transparent 52%, color-mix(in srgb, var(--kb-group-bar-halo) 20%, transparent)), var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, var(--kb-group-color);
+  background-origin: border-box;
+}
+
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="stripe"][data-kb-smooth] {
+  background: linear-gradient(color-mix(in srgb, var(--kb-group-bar-ink) 38%, transparent), color-mix(in srgb, var(--kb-group-bar-ink) 8%, transparent) 48%, transparent 52%, color-mix(in srgb, var(--kb-group-bar-halo) 20%, transparent)), var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px), var(--kb-group-color);
   background-origin: border-box;
 }
 
@@ -474,6 +474,11 @@
 
 :root[data-kb-bars="flat"] .kb-group-bar[data-kb-smooth] {
   background: var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, var(--kb-group-color);
+  background-origin: border-box;
+}
+
+:root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="stripe"][data-kb-smooth] {
+  background: var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px), var(--kb-group-color);
   background-origin: border-box;
 }
 

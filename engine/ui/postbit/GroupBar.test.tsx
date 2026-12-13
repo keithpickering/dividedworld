@@ -25,6 +25,8 @@ function media(query: string): string {
 /** The pixel style's scope: the root's mark. */
 const PIXEL = ':root[data-kb-bars="pixel"] ';
 const GEL = ':root:not([data-kb-bars="pixel"]) ';
+/** The gel style: any root that is neither pixel nor flat, so an unknown or empty mark is still the gel bar. */
+const GELONLY = ':root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) ';
 /** The selector of a block cut at its closing brace: the text between the last two braces. */
 function selOf(block: string): string {
   const head = block.slice(0, Math.max(block.lastIndexOf('{'), 0));
@@ -311,7 +313,7 @@ describe('the stylesheet: three styles, one mark', () => {
   });
 
   test('gel: corners, a highlight under the top edge and a shadow under the bar; flat has none of the three', () => {
-    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar`);
+    const gel = rule(`${GELONLY}.kb-group-bar`);
     expect(gel).toMatch(/border-radius:\s*3px/u);
     expect(gel).toMatch(/box-shadow:\s*inset 0 1px 0 color-mix\([^)]*var\(--kb-group-bar-ink\)[^)]*transparent\),\s*0 1px 1px color-mix\([^)]*var\(--kb-group-bar-halo\)[^)]*transparent\)/u);
     const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar');
@@ -322,7 +324,7 @@ describe('the stylesheet: three styles, one mark', () => {
   });
 
   test('gel plain is the four-stop gloss; flat plain is the color', () => {
-    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar[data-kb-ground="plain"]`);
+    const gel = rule(`${GELONLY}.kb-group-bar[data-kb-ground="plain"]`);
     expect(gel).toContain('var(--kb-group-color) 62%, var(--kb-group-bar-ink) 38%');
     expect(gel).toContain('var(--kb-group-color) 92%, var(--kb-group-bar-ink) 8%) 48%');
     expect(gel).toMatch(/var\(--kb-group-color\) 52%/u);
@@ -334,7 +336,7 @@ describe('the stylesheet: three styles, one mark', () => {
     const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="stripe"]');
     expect(flat).toMatch(/repeating-linear-gradient\(135deg, var\(--kb-group-color\) 0 7px, color-mix\(in srgb, var\(--kb-group-color\) 50%, var\(--kb-group-bar-halo\) 50%\) 7px 14px\)/u);
     expect(flat).not.toContain('--kb-group-bar-ink');
-    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar[data-kb-ground="stripe"]`);
+    const gel = rule(`${GELONLY}.kb-group-bar[data-kb-ground="stripe"]`);
     expect(gel).toContain('repeating-linear-gradient(135deg');
     expect(gel).toMatch(/var\(--kb-group-bar-ink\) 38%, transparent\)/u);
     expect(gel).toMatch(/var\(--kb-group-bar-halo\) 20%, transparent\)/u);
@@ -345,7 +347,7 @@ describe('the stylesheet: three styles, one mark', () => {
     expect(flat).toMatch(/background:[^;]*var\(--kb-bar-smooth\) 0 0 \/ 144px 19px no-repeat/u);
     expect(flat).toMatch(/background-origin:\s*border-box/u);
     expect(flat).not.toContain('--kb-group-bar-ink');
-    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar[data-kb-smooth]`);
+    const gel = rule(`${GELONLY}.kb-group-bar[data-kb-smooth]`);
     expect(gel).toMatch(/background:[^;]*var\(--kb-bar-smooth\) 0 0 \/ 144px 19px no-repeat/u);
     expect(gel).toContain('var(--kb-group-bar-ink) 38%, transparent');
     expect(gel).toMatch(/background-origin:\s*border-box/u);
@@ -377,6 +379,28 @@ describe('the stylesheet: three styles, one mark', () => {
     expect(block).toMatch(/background:\s*Canvas\s*;/u);
     expect(block).toMatch(/text-shadow:\s*none/u);
     expect(block).toMatch(/box-shadow:\s*none/u);
+  });
+
+  test('the gel rules do not depend on the mark being absent', () => {
+    expect(css).not.toContain(':root:not([data-kb-bars]) ');
+    for (const sel of css.split('}').flatMap((b) => selOf(b).split(','))) if (sel.includes('border-radius') || sel.includes('data-kb-ground="plain"')) expect(sel).not.toMatch(/:not\(\[data-kb-bars\]\)/u);
+    expect(css).toContain(`${GELONLY}.kb-group-bar[data-kb-ground="plain"]`);
+  });
+
+  test('a striped group with a picture keeps its bands between the picture and the color, in gel and flat', () => {
+    const bands = 'repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px)';
+    const gel = rule(`${GELONLY}.kb-group-bar[data-kb-ground="stripe"][data-kb-smooth]`);
+    expect(gel).toMatch(/background:[^;]*var\(--kb-group-bar-ink\) 38%, transparent[\s\S]*var\(--kb-bar-smooth\) 0 0 \/ 144px 19px no-repeat,\s*repeating-linear-gradient\(135deg/u);
+    expect(gel).toContain(bands);
+    const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="stripe"][data-kb-smooth]');
+    expect(flat).toMatch(/background:\s*var\(--kb-bar-smooth\) 0 0 \/ 144px 19px no-repeat,\s*repeating-linear-gradient\(135deg/u);
+    expect(flat).toContain(bands);
+    expect(flat).toMatch(/background-origin:\s*border-box/u);
+  });
+
+  test('the art face has one ::before rule, and the dead comment is gone', () => {
+    expect(css.match(/\[data-kb-face="art"\]::before/gu)).toHaveLength(1);
+    expect(readFileSync(join(process.cwd(), 'engine/ui/postbit/postbit.css'), 'utf8')).not.toContain('More contrast and forced colors keep the lettering');
   });
 
   test('the office bar takes its color in every style: its rule is not scoped', () => {
