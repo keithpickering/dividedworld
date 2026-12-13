@@ -1,36 +1,28 @@
 /**
- * A button's border read from the stylesheet, for the tests that hold it to 3:1 on the worst pixel of the
- * `control` pane it stands on (engine/ui/glass/parts.test.tsx with the tokens' plain defaults,
- * web/src/contrast.test.ts with each instance's keys). Pure: the callers read the files.
+ * Borders read from a stylesheet and held to 3:1 on the worst pixel they stand on. Pure: the callers read the files and the tokens
+ * (engine/ui/glass/parts.test.tsx with the tokens' plain defaults, web/src/contrast.test.ts with each instance's keys).
  *
- * What is held, and what is not (the glass language design, section 17; the owner's answer of 2026-12-05, who accepted the plan's choice).
- * Only the primary's border, the neon, is held to 3:1: it is the primary's edge and its mark beside a secondary. A resting control is
- * identified by its label, which tools/check-glass-contrast.mjs holds to 4.5:1 on the control pane's worst pixel, so its outline (the
- * pane's thin edge) is not held to 3:1; the standard asks 3:1 of a boundary only where the boundary is what identifies a control. A
- * disabled control's edge is exempt, as the standard exempts a disabled control. The secondary's outline test and the disabled edge's
- * are removed with this reason; the text fields' edges stay held where they are.
+ * What is held (each has a poison in its tests)
+ * - A resting control's hairline, `--kb-glass-control-edge`: `BORDER_RULES` (the resting button's and the tab's), on the `control` pane's worst pixel.
+ * - A primary's border in each tone: `PRIMARY_RULES` (neon, gold `ready`, Salty pink `salty`), on the worst of the `pane` and `control` kinds, blurred and solid.
+ * - Every text field's edge, at rest and invalid: `FIELD_RULES`, on the same pixel. `fieldSelectors` finds the fields the sheets draw (its comment says what it covers) and the
+ *   callers fail a field it finds that is in none of `FIELD_RULES`, `FIELD_OWNER` and `notTextFields()`. `FIELD_OWNER` is a field with the owner, asserted still under 3:1.
+ * - Every rule that names a held selector is measured, outside forced colors, and the dimmest is the field's.
  *
- * The resting hairline (the glass's flat controls design, section 7; the owner's answer of 2026-12-12, which reverses the answer of 2026-12-05 above).
- * A resting control now draws one flat hairline, `--kb-glass-control-edge` (the text color at the strong strength), and the design relies on it, so it is held:
- * `BORDER_RULES` names the rules that carry it, the resting button's and the tab's, each held to 3:1 on the control pane's worst pixel with the tokens'
- * defaults and in each instance's keys. A disabled control's edge is still exempt. The primary's fill is a flat block, and its ink on it is held to 4.5:1 by
- * tools/check-glass-contrast.mjs through the ink tokens' `on` lists, so no label rule is kept here (`LABEL_RULES` is gone).
+ * What is not held
+ * - A disabled control's edge (the standard exempts a disabled control) and a secondary's outline apart from the hairline.
+ * - A primary's ink on its fill: tools/check-glass-contrast.mjs holds it to 4.5:1 through the ink tokens' `on` lists.
+ * - Nothing here restyles anything: the primary's look is #1641's and #1646's.
  *
- * The primary's ring (the glass primary button design, section 2; the owner's answer of 2026-12-12 on #1641, which the flat controls design retires). The primary's border was a ring of three
- * stops, `--kb-ring-top`, `--kb-ring-mid` and `--kb-ring-foot`, and each stop is held to 3:1 on its own: the ring is read in place of the
- * border, and the lowest of its stops is its contrast. Its label is held to 4.5:1 on both ends of its fill, `--kb-fill-top` and
- * `--kb-fill-foot`, so the lower of the two is the label's. The readers read the shapes the sheets write and no others: a value or a
- * declaration of any other shape (`!important`, a name in capitals, a property given twice, a nested mix) throws an error that names it,
- * so the check fails loudly and never passes on a guess. `labelContrast` and the ring's reading stay for #1641's laid acceptance tests alone; no sheet's rule is
- * read through them now.
+ * The owners' answers behind it (the glass language design, section 17)
+ * - 2026-12-05: only the primary's border was held, a resting control being identified by its label and a text field's edge staying held.
+ * - 2026-12-12 (the flat controls design, section 7) reverses it: the resting hairline is held too, and a primary is one flat block, so `LABEL_RULES` is gone.
+ * - The primary's ring (three stops, `--kb-ring-top`, `-mid` and `-foot`, each held on its own) is retired with the flat primary; `labelContrast` and the ring's reading stay for
+ *   #1641's laid acceptance tests alone, and no sheet's rule is read through them now.
  *
- * The primary's border and the text fields' edges (the glass screens plan, Task 11). A primary is one flat block with a border of its own color at the
- * frame's weight, in the neon, in gold (`ready`) and in Salty pink (`salty`), and each of those three is held to 3:1 on the worst pixel it stands on,
- * as the neon was in step 2a: `PRIMARY_RULES`. Every text field's edge, at rest and as invalid, is held the same way: `FIELD_RULES` names each rule by
- * stylesheet and selector, `fieldSelectors` finds the rules of a stylesheet that draw a text field's edge, and the callers fail a field it finds that is in neither
- * `FIELD_RULES` nor `NOT_TEXT_FIELDS`, so a new field cannot stand outside the check. A field stands in a pane or on the air, so its pixel is the worst of the
- * `pane` and `control` kinds, blurred and solid (the callers read it from e2e/glass-ceilings.json). This file only reads and measures: it restyles nothing, the
- * primary's look being #1641's and #1646's.
+ * How it reads
+ * - A value or a declaration of a shape it does not read (`!important`, a name in capitals, a property given twice, a nested mix) throws an error that names it, so the check
+ *   fails loudly and never passes on a guess.
  */
 import { contrastRatio, parseColor } from '../../../tools/check-glass-contrast.mjs';
 
