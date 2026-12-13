@@ -19,12 +19,12 @@ function announcements() {
 }
 
 describe('the Boss on The System\'s board', () => {
-  test('its post is a post by a character with the ADMINISTRATOR badge and its title', async () => {
+  test('its post is a post by a character with the Administrator bar and its title', async () => {
     const { fake, thread } = announcements();
     renderIn(fake, <LoadedThread thread={thread} />, { path: `/t/${thread}` });
     const post = (await screen.findByText('Good morning, everyone. Toast is non-negotiable.')).closest('article')!;
     const bit = await within(post).findByRole('group', { name: 'About The Director' });
-    expect(within(bit).getByText('ADMINISTRATOR')).toBeInTheDocument();
+    expect(within(bit).getByText('Administrator')).toBeInTheDocument();
     expect(bit).toHaveTextContent('Head of Board Operations (Toast Division)');
     expect(within(post).getByRole('link', { name: 'The Director' })).toHaveAttribute('href', expect.stringMatching(/^\/c\//u));
   });
@@ -36,7 +36,7 @@ describe('the Boss on The System\'s board', () => {
     const post = (await screen.findByText(/This board has been IMPROVED/u)).closest('article')!;
     expect(post).toHaveAttribute('data-kb-kind', 'move');
     expect(within(post).getByText('The Boss renamed this board')).toBeInTheDocument();
-    expect(await within(post).findByRole('group', { name: 'About The Director' })).toHaveTextContent('ADMINISTRATOR');
+    expect(await within(post).findByRole('group', { name: 'About The Director' })).toHaveTextContent('Administrator');
     /* Reactions are the Act's own, like any post's. */
     expect(await within(post).findByRole('button', { name: /^Fire, 9\./u })).toBeInTheDocument();
   });

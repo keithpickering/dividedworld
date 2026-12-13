@@ -430,27 +430,15 @@
   }
 }
 
-/* The bar and the staff office's title side by side (Postbit.tsx): the title is the badge's. */
+/* The group's bar and, for a Boss or a Mod Bot, the office's bar under it (Postbit.tsx): a column with a 2px gap, side by side and on a phone alike. */
 .kb-postbit-group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3em;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
-/*
- * A staff character's badge (StaffBadge.tsx): the group as a game piece, a chip with a small orb in the board's ink, and the office's title
- * beside it in capitals on the board's ink reversed. Both are at the board's full contrast (text on the chip's ground, text on reversed ink).
- */
-.kb-staff-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
-  vertical-align: middle;
-  font: bold var(--kb-size-fine) / 1.6 var(--kb-font-body);
-  letter-spacing: 0.1em;
-}
-
+/* The group as a chip with a small orb in the board's ink (StaffBadge.tsx's StaffGroup), for the presence boxes, whose line has no room for a bar. At the board's full contrast. */
 .kb-staff-group {
   display: inline-flex;
   align-items: center;
@@ -471,19 +459,6 @@
   border-radius: 50%;
   border: 1px solid var(--kb-orb-rim);
   background: radial-gradient(circle at 32% 28%, var(--kb-orb-shine), transparent 48%), var(--kb-gold);
-}
-
-.kb-staff-office {
-  padding: 0 0.4em;
-  background: var(--kb-fg);
-  color: var(--kb-bg);
-}
-
-/* A staff character's badges (the board look's Task 10): the group's chip over the office's title, each on its line, as the board draws them. */
-.kb-postbit .kb-staff-badge {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
 }
 
 /* The warn meter (WarnMeter.tsx): its words over a small thermometer, in the board's own muted words. Side by side it follows the avatar, ahead of the counts. */

@@ -1,16 +1,16 @@
 /**
- * A staff character's office title: ADMINISTRATOR for the Boss and MODERATOR for a Mod Bot, in capitals on reversed ink, drawn beside the
- * staff rung's group bar (Postbit.tsx; the staff roster design, section 10, and the member groups design). The group itself is the bar's:
- * every persona is in the staff rung at every office, and a member or a benched one has no office title, so this draws nothing for it. The
- * persona's own profile title is the postbit's, not this. A staff member is known to be staff, signed in or not (characters_public carries
- * its key and office), so this says nothing private.
+ * A staff character's office title, drawn as a bar (the group bars design, section 3): "Administrator" for the Boss and "Moderator" for a Mod Bot, the
+ * second bar under the staff rung's group bar (Postbit.tsx; the staff roster design, section 10, and the member groups design). The group itself is the
+ * group bar's: every persona is in the staff rung at every office, and a member or a benched one has no office title, so this draws nothing for it. The
+ * persona's own profile title is the postbit's, not this. A staff member is known to be staff, signed in or not (characters_public carries its key and
+ * office), so this says nothing private.
  *
- * The title is forum chrome, so it is plain text at the board's full contrast.
+ * The bar's words are real text (OFFICE_WORDS, GroupBar.tsx), at the board's full contrast like every group bar's.
  */
 import type { Character } from '../data/api.ts';
+import { useKayfa } from '../context.tsx';
+import { OfficeBar } from './GroupBar.tsx';
 import './postbit.css';
-
-export const OFFICE_TITLE = { boss: 'ADMINISTRATOR', mod: 'MODERATOR' } as const;
 
 /** The group's chip: a small orb and the group's name. Used by the presence boxes, whose line has no room for a bar. */
 export function StaffGroup({ name }: { readonly name: string }) {
@@ -24,11 +24,8 @@ export function showsStaffBadge(character: Character): boolean {
 
 /** Nothing for a character who is not staff, and none for a persona without an office title. */
 export function StaffBadge({ character }: { readonly character: Character }) {
+  const { ui } = useKayfa();
   if (!showsStaffBadge(character)) return null;
   const office = character.office as 'boss' | 'mod';
-  return (
-    <span className="kb-staff-badge" data-kb-staff={office}>
-      <span className="kb-staff-office">{OFFICE_TITLE[office]}</span>
-    </span>
-  );
+  return <OfficeBar office={office} color={ui.bars?.offices?.[office]} />;
 }

@@ -8,7 +8,7 @@
  * - `grid`: the reaction grid, the first time a picker opens.
  * - `ghost`: the ghost fill, the first time the orbs show an estimate.
  * - `shine`: the first shiny post in view on a phone that can tilt (engine/ui/shine/loop.ts), with an action: the button that turns tilt on.
- * - `staff`: the first staff post's group bar in view in a thread, while the staff are switched on (docs/plans/2026-11-29-staff-tip-design.md).
+ * - `staff`: the first staff post's office bar (its group bar, for a Core with no office) in view in a thread, while the staff are switched on (docs/plans/2026-11-29-staff-tip-design.md).
  */
 export const TIP_KEYS = ['tour-plate', 'tour-orbs', 'tour-hand', 'grid', 'ghost', 'staff', 'shine'] as const;
 export type TipKey = (typeof TIP_KEYS)[number];
