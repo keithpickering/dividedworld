@@ -104,7 +104,7 @@ test.describe('the spotlight fade, as the marker reads it', () => {
 });
 
 /*
- * The staff tip (docs/plans/2026-11-29-staff-tip-design.md): the first staff post's group bar fully in view in a thread, with the staff on, asks a
+ * The staff tip (docs/plans/2026-11-29-staff-tip-design.md): the first staff post's office bar fully in view in a thread, with the staff on, asks a
  * dialog pointed at that bar, once. The fake's settings have the staff on (the divided-world default). The thread is seeded while the page stays
  * open and reached by the board's own link, since a page load would reset the fake's world; "seen stays seen" is read by flipping the session, which makes
  * the page read the account's tips afresh and open the thread again (a reload drops the fake's account, as the file's header says).
@@ -113,7 +113,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
   test.use({ viewport: size });
   const TITLE = 'Words from the staff';
 
-  test('a staff post\'s group bar in view asks The Staff, pointed at that bar; Got it closes it, and the thread asks no more', async ({ page }) => {
+  test('a staff post\'s office bar in view asks The Staff, pointed at that bar; Got it closes it, and the thread asks no more', async ({ page }) => {
     await signInUnseasonedOnBoard(page);
     await walkTour(page);
     await page.evaluate((title) => {
@@ -128,7 +128,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     await expect(page.getByRole('dialog')).toHaveCount(0);
     await back.click();
     const post = page.getByRole('article').filter({ hasText: 'The staff has spoken.' });
-    const bar = post.locator('.kb-postbit-group');
+    const bar = post.locator('[data-kb-office]');
     await expect(bar).toBeVisible();
     const dialog = tip(page, 'The Staff');
     /* The HUD is fixed over the bottom of the window: a bar behind it is not in view to the player, so nothing is asked until the bar is above it. */
@@ -163,7 +163,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) 
     await dialog.getByRole('button', { name: 'Got it' }).click();
     await expect(page.getByRole('dialog')).toHaveCount(0);
     /* Read again, the thread draws the same post, its bar is in view again, and no dialog comes. */
-    await flipSession(page, post.locator('.kb-postbit-group'));
+    await flipSession(page, post.locator('[data-kb-office]'));
     await page.waitForTimeout(1000);
     await expect(page.getByRole('dialog')).toHaveCount(0);
   });

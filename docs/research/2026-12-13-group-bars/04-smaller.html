@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Group bars: a smaller bar</title>
+<style>
+body { margin: 0; padding: 28px 40px 48px; background: #0a0d2a; color: #c9d4ff; font: 15px/1.5 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+h1 { font: bold 22px "Courier New", monospace; margin: 0 0 4px; } h2 { font: bold 17px "Courier New", monospace; margin: 26px 0 2px; }
+p { margin: 0 0 10px; max-width: 900px; font-size: 13.75px; opacity: .85; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-start; }
+.card { width: 230px; padding: 10px 12px 12px; background: #2233a8; border: 1px solid #101a66; }
+.name { font-weight: bold; display: block; } .t { display: block; } .pips { display: block; letter-spacing: 2px; font-size: 12px; }
+canvas { display: block; image-rendering: pixelated; margin: 4px 0; }
+.spec { background: #101a66; padding: 10px; display: inline-block; }
+</style>
+<h1>Group bars: a smaller bar</h1>
+<p>The built bar beside three smaller ones, on the phone postbit's colors, with the name and title at the board's 15px for scale.</p>
+<div id="out"></div>
+<script>
+const BIG = {"0": [".##.", "#..#", "#.##", "##.#", "#..#", "#..#", ".##."], "1": [".#.", "##.", ".#.", ".#.", ".#.", ".#.", "###"], "2": [".##.", "#..#", "...#", "..#.", ".#..", "#...", "####"], "3": ["###.", "...#", "...#", ".##.", "...#", "...#", "###."], "4": ["#..#", "#..#", "#..#", "####", "...#", "...#", "...#"], "5": ["####", "#...", "#...", "###.", "...#", "...#", "###."], "6": [".##.", "#...", "#...", "###.", "#..#", "#..#", ".##."], "7": ["####", "...#", "...#", "..#.", ".#..", ".#..", ".#.."], "8": [".##.", "#..#", "#..#", ".##.", "#..#", "#..#", ".##."], "9": [".##.", "#..#", "#..#", ".###", "...#", "...#", ".##."], "A": [".##.", "#..#", "#..#", "####", "#..#", "#..#", "#..#"], "B": ["###.", "#..#", "#..#", "###.", "#..#", "#..#", "###."], "C": [".###", "#...", "#...", "#...", "#...", "#...", ".###"], "D": ["###.", "#..#", "#..#", "#..#", "#..#", "#..#", "###."], "E": ["####", "#...", "#...", "###.", "#...", "#...", "####"], "F": ["####", "#...", "#...", "###.", "#...", "#...", "#..."], "G": [".###", "#...", "#...", "#.##", "#..#", "#..#", ".###"], "H": ["#..#", "#..#", "#..#", "####", "#..#", "#..#", "#..#"], "I": ["#", "#", "#", "#", "#", "#", "#"], "J": ["...#", "...#", "...#", "...#", "#..#", "#..#", ".##."], "K": ["#..#", "#..#", "#.#.", "##..", "#.#.", "#..#", "#..#"], "L": ["#...", "#...", "#...", "#...", "#...", "#...", "####"], "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"], "N": ["#..#", "##.#", "##.#", "#.##", "#.##", "#..#", "#..#"], "O": [".##.", "#..#", "#..#", "#..#", "#..#", "#..#", ".##."], "P": ["###.", "#..#", "#..#", "###.", "#...", "#...", "#..."], "Q": [".##.", "#..#", "#..#", "#..#", "#..#", "#.#.", ".#.#"], "R": ["###.", "#..#", "#..#", "###.", "#.#.", "#..#", "#..#"], "S": [".###", "#...", "#...", ".##.", "...#", "...#", "###."], "T": ["###", ".#.", ".#.", ".#.", ".#.", ".#.", ".#."], "U": ["#..#", "#..#", "#..#", "#..#", "#..#", "#..#", ".##."], "V": ["#...#", "#...#", "#...#", "#...#", ".#.#.", ".#.#.", "..#.."], "W": ["#...#", "#...#", "#...#", "#.#.#", "#.#.#", "#.#.#", ".#.#."], "X": ["#..#", "#..#", "#..#", ".##.", "#..#", "#..#", "#..#"], "Y": ["#.#", "#.#", "#.#", ".#.", ".#.", ".#.", ".#."], "Z": ["####", "...#", "..#.", ".#..", ".#..", "#...", "####"], "'": ["#", "#", ".", ".", ".", ".", "."], ".": [".", ".", ".", ".", ".", ".", "#"], "-": ["...", "...", "...", "###", "...", "...", "..."], "!": ["#", "#", "#", "#", "#", ".", "#"], "?": ["###.", "...#", "...#", ".##.", ".#..", "....", ".#.."], " ": ["..", "..", "..", "..", "..", "..", ".."]}, SMALL = {"A": [".#.", "#.#", "###", "#.#", "#.#"], "B": ["##.", "#.#", "##.", "#.#", "##."], "C": [".##", "#..", "#..", "#..", ".##"], "D": ["##.", "#.#", "#.#", "#.#", "##."], "E": ["###", "#..", "##.", "#..", "###"], "F": ["###", "#..", "##.", "#..", "#.."], "G": [".##", "#..", "#.#", "#.#", ".##"], "H": ["#.#", "#.#", "###", "#.#", "#.#"], "I": ["#", "#", "#", "#", "#"], "J": ["..#", "..#", "..#", "#.#", ".#."], "K": ["#.#", "#.#", "##.", "#.#", "#.#"], "L": ["#..", "#..", "#..", "#..", "###"], "M": ["#...#", "##.##", "#.#.#", "#...#", "#...#"], "N": ["#..#", "##.#", "#.##", "#..#", "#..#"], "O": ["###", "#.#", "#.#", "#.#", "###"], "P": ["##.", "#.#", "##.", "#..", "#.."], "Q": ["###", "#.#", "#.#", "###", "..#"], "R": ["##.", "#.#", "##.", "#.#", "#.#"], "S": [".##", "#..", ".#.", "..#", "##."], "T": ["###", ".#.", ".#.", ".#.", ".#."], "U": ["#.#", "#.#", "#.#", "#.#", "###"], "V": ["#.#", "#.#", "#.#", "#.#", ".#."], "W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"], "X": ["#.#", "#.#", ".#.", "#.#", "#.#"], "Y": ["#.#", "#.#", ".#.", ".#.", ".#."], "Z": ["###", "..#", ".#.", "#..", "###"], "0": [".#.", "#.#", "#.#", "#.#", ".#."], "1": [".#.", "##.", ".#.", ".#.", "###"], "2": ["##.", "..#", ".#.", "#..", "###"], "3": ["##.", "..#", ".#.", "..#", "##."], "4": ["#.#", "#.#", "###", "..#", "..#"], "5": ["###", "#..", "##.", "..#", "##."], "6": [".##", "#..", "###", "#.#", "###"], "7": ["###", "..#", ".#.", ".#.", ".#."], "8": ["###", "#.#", "###", "#.#", "###"], "9": ["###", "#.#", "###", "..#", "##."], "'": ["#", "#", ".", ".", "."], ".": [".", ".", ".", ".", "#"], "-": ["...", "...", "###", "...", "..."], "!": ["#", "#", "#", ".", "#"], "?": ["##.", "..#", ".#.", "...", ".#."], " ": ["..", "..", "..", "..", ".."]};
+const FACES = { big: BIG, small: SMALL };
+const rows = (f, ch) => FACES[f][ch] ?? FACES[f]['?'];
+const width = (f, s) => [...s].reduce((w, ch) => w + rows(f, ch)[0].length + 1, -1);
+function text(x, f, s, ox, oy) { const pts = []; let cx = ox;
+  for (const ch of s) { const r = rows(f, ch); r.forEach((l, j) => [...l].forEach((p, i) => p === '#' && pts.push([cx + i, oy + j]))); cx += r[0].length + 1; }
+  x.fillStyle = '#000'; for (const [a, b] of pts) x.fillRect(a - 1, b - 1, 3, 3); x.fillStyle = '#fff'; for (const [a, b] of pts) x.fillRect(a, b, 1, 1); }
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => `rgb(${rgb(a).map((n, i) => Math.round(n * (1 - t) + rgb(b)[i] * t)).join(',')})`;
+function bar(label, c, { W, H, face, scale, kind }) {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H; cv.style.width = W * scale + 'px'; cv.style.height = H * scale + 'px'; const x = cv.getContext('2d');
+  x.fillStyle = mix(c, '#000000', .65); x.fillRect(0, 0, W, H); x.fillStyle = c; x.fillRect(1, 1, W - 2, H - 2);
+  for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) {
+    if (kind === 'stripe') { if (((i + j) % 8) < 4) { x.fillStyle = mix(c, '#000000', .45); x.fillRect(i, j, 1, 1); } }
+    else if ((i + j) % 4 === 3) { x.fillStyle = mix(c, '#ffffff', .28); x.fillRect(i, j, 1, 1); } }
+  x.fillStyle = mix(c, '#ffffff', .4); x.fillRect(1, 1, W - 2, 1); x.fillRect(1, 1, 1, H - 2);
+  x.fillStyle = mix(c, '#000000', .25); x.fillRect(1, H - 2, W - 2, 1); x.fillRect(W - 2, 1, 1, H - 2);
+  const s = label.toUpperCase(), gh = rows(face, 'A').length; text(x, face, s, Math.floor((W - width(face, s)) / 2), Math.floor((H - gh) / 2)); return cv; }
+const OPTS = [
+  ['Built: the 88 by 15 bar at 2 to 1', '176 by 30. Capitals 14px tall, taller than the name\'s.', { W: 88, H: 15, face: 'big', scale: 2 }],
+  ['A. A smaller face on the same 2 to 1 grid', 'A new face five pixels tall and three wide on a 72 by 11 bar: 144 by 22, capitals 10px tall, just under the name\'s. Still whole screen pixels, so it stays crisp everywhere.', { W: 72, H: 11, face: 'small', scale: 2 }],
+  ['B. The built bar at 1.5 to 1', '132 by 22.5, capitals 10.5px. Keeps the approved face. Crisp only where a screen has two device pixels to one; on an ordinary desktop screen and on many phones the pixels come out uneven.', { W: 88, H: 15, face: 'big', scale: 1.5 }],
+  ['C. The built bar at 1 to 1', '88 by 15, capitals 7px: the true 2007 size.', { W: 88, H: 15, face: 'big', scale: 1 }],
+];
+const out = document.getElementById('out');
+for (const [title, words, o] of OPTS) {
+  out.insertAdjacentHTML('beforeend', `<h2>${title}</h2><p>${words}</p>`); const row = document.createElement('div'); row.className = 'row'; out.append(row);
+  for (const [name, t, bars] of [['Snuckles', 'Jobber', [['Member', '#7a7a7a']]], ['Pipewrench', 'Enhancement Talent', [['Trial Member', '#d2691e', 'stripe']]], ['Gooseberry', 'Midcarder', [["Teacher's Pet", '#c2408f']]], ['Tomato Director', 'Head of Board Operations', [['Personality Core', '#d4a017'], ['Administrator', '#b3261e']]]]) {
+    const d = document.createElement('div'); d.className = 'card'; d.innerHTML = `<span class="name">${name}</span><span class="t">${t}</span><span class="pips">■□□□□□</span>`;
+    for (const [l, c, k] of bars) d.append(bar(l, c, { ...o, kind: k })); row.append(d); }
+}
+out.insertAdjacentHTML('beforeend', '<h2>The smaller face, enlarged</h2><div class="spec"><canvas id="spec"></canvas></div>');
+{ const lines = ['ABCDEFGHIJKLM', 'NOPQRSTUVWXYZ', "0123456789 '.-!?"], cv = document.getElementById('spec'); cv.width = 64; cv.height = lines.length * 8 + 1; cv.style.width = cv.width * 6 + 'px';
+  const x = cv.getContext('2d'); lines.forEach((l, i) => { let cx = 1; for (const ch of l) { const r = rows('small', ch); x.fillStyle = '#fff'; r.forEach((ln, j) => [...ln].forEach((p, k) => p === '#' && x.fillRect(cx + k, 2 + i * 8 + j, 1, 1))); cx += r[0].length + 1; } }); }
+</script></html>

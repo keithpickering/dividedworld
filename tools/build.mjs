@@ -141,6 +141,8 @@ export const STEPS = [
   'node tools/check-sounds.mjs',
   'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/test-clips.mjs',
   'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/check-clips.mjs',
+  'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/test-bar-face.mjs',
+  'node --experimental-strip-types --no-warnings=ExperimentalWarning tools/check-bar-face.mjs',
   'node tools/test-theme.mjs',
   'node tools/check-theme.mjs',
   'node tools/test-theme-preview.mjs',

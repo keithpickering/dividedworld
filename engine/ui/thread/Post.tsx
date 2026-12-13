@@ -295,7 +295,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     wasEditing.current = editing;
   }, [editing]);
   const plain = act.kind === 'unmask';
-  /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the group span of a Core's postbit, once it is fully in view,
+  /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the office bar of a Core's postbit (the Administrator or Moderator bar), or on the group span where the Core holds no office, once it is fully in view,
      while the staff are on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to
      Postbit and its memo holds); the stand-in a veil shows (office `anonymous`) draws no span, so it is left out here as well. The watch is
      registered only while all of it holds; the tip's being unseen is read from the store as it changes (preferences loaded after the post is
@@ -310,7 +310,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   useEffect(() => {
     staffRef.current = null;
     if (!isStaff || plain || !systemEnabled || !staffUnseen) return;
-    const badge = ref.current?.querySelector<HTMLElement>('.kb-postbit-group') ?? null;
+    const badge = ref.current?.querySelector<HTMLElement>('[data-kb-office]') ?? ref.current?.querySelector<HTMLElement>('.kb-postbit-group') ?? null;
     staffRef.current = badge;
     if (!badge) return;
     const watch = (h: number) => watchInView(badge, setBadgeInView, { threshold: 1, ...(h > 0 ? { rootMargin: `0px 0px -${h}px 0px` } : {}) });

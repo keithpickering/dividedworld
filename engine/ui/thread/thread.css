@@ -38,7 +38,11 @@
  * post's top border are the grid lines on either side of the spacer.
  */
 .kb-acts {
-  --kb-postbit-column: minmax(8em, min(18%, 14em));
+  /* The postbit's horizontal padding a side, as a fraction of its column, which the head's cells repeat so their text sits over it. */
+  --kb-postbit-pad: 0.06;
+  /* The column is never narrower than a group bar (144px, .kb-group-bar in postbit.css: a game piece drawn on an art grid, which must not
+     be cut) plus that padding on both sides, about 164px. Where that exceeds the maximum, minmax takes the minimum. */
+  --kb-postbit-column: minmax(max(8em, calc(144px / (1 - 2 * var(--kb-postbit-pad)))), min(18%, 14em));
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
   border-radius: var(--kb-radius);
@@ -67,8 +71,8 @@
 /* The type is on the cells, so the column's em is the posts' and the rules line up. */
 .kb-acts-head > span {
   font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
-  /* The cells' own horizontal padding below (the postbit's 6%, the words' 1%), so the head's text sits over theirs. */
-  padding: 0.45em 6%;
+  /* The cells' own horizontal padding below (the postbit's --kb-postbit-pad, the words' 1%), so the head's text sits over theirs. */
+  padding: 0.45em calc(var(--kb-postbit-pad) * 100%);
   background: var(--kb-head-bg);
   color: var(--kb-head-fg);
   text-shadow: var(--kb-head-shadow);
@@ -275,7 +279,7 @@
 .kb-act-grid > .kb-postbit,
 .kb-act-grid > .kb-postbit-system {
   grid-area: bit;
-  padding: 0.5em 6%;
+  padding: 0.5em calc(var(--kb-postbit-pad) * 100%);
 }
 
 /*

@@ -65,6 +65,9 @@ check('a fallback inside var() still fires: it is a literal a theme cannot reach
 /* ---- fonts in stylesheets ---- */
 check('a quoted family fires', fires('engine/ui/base.css', `.a { font-family: "Courier New", monospace; }`).length === 1);
 check('a generic family alone fires: it is still a family', fires('engine/ui/base.css', `.a { font-family: monospace; }`).length === 1);
+check('an @font-face names the face it declares: its family descriptor is not a use', fires('engine/ui/postbit/postbit.css', `@font-face {\n  font-family: "KayfaBB Bar";\n  src: url("./bar-face.otf") format("opentype");\n}`).length === 0);
+check('a family beside an @font-face still fires in its own rule', fires('engine/ui/postbit/postbit.css', `@font-face { font-family: "KayfaBB Bar"; }\n.a { font-family: "KayfaBB Bar"; }`).length === 1);
+check('a color inside an @font-face still fires', fires('engine/ui/postbit/postbit.css', `@font-face { font-family: "X"; color: #fff; }`).length === 1);
 check('a family in the font shorthand fires', fires('engine/ui/base.css', `.a { font: bold 12px Verdana, sans-serif; }`).length === 1);
 
 /* ---- colors and fonts in components ---- */

@@ -339,12 +339,8 @@
 /*
  * A staff character's profile (Staff.tsx; docs/research/2026-11-06-board-look/14-staff.html): Task 9's card (the .kb-about table: the avatar a cell down its left, each
  * fact a label row, the signature closing it) with the staff member's own facts, and under it the moderation log as one full-width table. The plain note stands
- * under the signature, small and muted; a staff badge is a row's words, so its two pieces keep a 6px gap.
+ * under the signature, small and muted.
  */
-.kb-staff-card .kb-staff-badge {
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
 .kb-about-note {
   margin: 6px 0 0;
