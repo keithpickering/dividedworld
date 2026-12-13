@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
-import { CURL, creaseAt, curlAt, foldEnd, foldMatrix, KEEP, pickTake } from './fold.ts';
+import { CURL, creaseAt, curlAt, edgesAt, foldEnd, foldMatrix, KEEP, pickTake } from './fold.ts';
 import { endJags, tearJag } from './paper.ts';
 import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail, releaseFaces } from './foldpaint.ts';
 
@@ -14,7 +14,7 @@ function stub(noContext = false) {
       get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { rec.points.push([x, y]); } : k === 'rect' ? (...a: number[]) => { rec.rects.push(a); } : k === 'translate' || k === 'scale' || k === 'setTransform' ? (...a: number[]) => { rec.calls.push([String(k), a]); } : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : k in t ? t[k] : () => {}),
       set: (t, k, v) => { t[k] = v; return true; },
     });
-    return { tagName: tag, width: 0, height: 0, getContext: () => (noContext ? null : ctx) } as unknown as HTMLCanvasElement;
+    return { tagName: tag, width: 0, height: 0, getContext: (kind: string) => (noContext || kind !== '2d' ? null : ctx) } as unknown as HTMLCanvasElement;
   }) as never);
 }
 afterEach(() => { vi.restoreAllMocks(); });
@@ -143,26 +143,33 @@ describe('where a canvas cannot be had', () => {
   });
 });
 
-/** Every canvas made records its calls and its property sets; the n-th canvas is the n-th made. */
-interface Rec { calls: [string, unknown[]][]; sets: [string, unknown][]; points: [number, number][] }
+/** Every canvas made records its calls and its property sets, and both in order (`ops`; a set is named `=property`); the n-th canvas is the n-th made. */
+interface Rec { calls: [string, unknown[]][]; sets: [string, unknown][]; points: [number, number][]; ops: [string, unknown[]][] }
 const rec: Rec[] = [];
+const newRec = (): Rec => ({ calls: [], sets: [], points: [], ops: [] });
+/** A 2D context that records everything done to it into `r`. */
+function ctxFor(r: Rec) {
+  return new Proxy({} as Record<string | symbol, unknown>, {
+    get: (t, k) => {
+      if (typeof k === 'symbol') return t[k];
+      if (k === 'createLinearGradient') return (...a: unknown[]) => { r.calls.push([k, a]); r.ops.push([k, a]); return { addColorStop: (...s: unknown[]) => { r.calls.push(['addColorStop', s]); r.ops.push(['addColorStop', s]); } }; };
+      if (k in t) return t[k];
+      return (...a: unknown[]) => { r.calls.push([k, a]); r.ops.push([k, a]); if (k === 'moveTo' || k === 'lineTo') r.points.push([a[0] as number, a[1] as number]); };
+    },
+    set: (t, k, v) => { t[k as string] = v; r.sets.push([String(k), v]); r.ops.push([`=${String(k)}`, [v]]); return true; },
+  });
+}
 function record() {
   rec.length = 0;
   vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
-    const r: Rec = { calls: [], sets: [], points: [] };
+    const r = newRec();
     rec.push(r);
-    const ctx = new Proxy({} as Record<string | symbol, unknown>, {
-      get: (t, k) => {
-        if (typeof k === 'symbol') return t[k];
-        if (k === 'createLinearGradient') return (...a: unknown[]) => { r.calls.push([k, a]); return { addColorStop: (...s: unknown[]) => { r.calls.push(['addColorStop', s]); } }; };
-        if (k in t) return t[k];
-        return (...a: unknown[]) => { r.calls.push([k, a]); if (k === 'moveTo' || k === 'lineTo') r.points.push([a[0] as number, a[1] as number]); };
-      },
-      set: (t, k, v) => { t[k as string] = v; r.sets.push([String(k), v]); return true; },
-    });
-    return { tagName: tag, width: 0, height: 0, getContext: () => ctx } as unknown as HTMLCanvasElement;
+    const ctx = ctxFor(r);
+    return { tagName: tag, width: 0, height: 0, getContext: (kind: string) => (kind === '2d' ? ctx : null) } as unknown as HTMLCanvasElement;
   }) as never);
 }
+/** The names of what was done, in order, a run of path points as one `pts`. */
+const seq = (r: Rec) => r.ops.map(([k]) => (k === 'moveTo' || k === 'lineTo' ? 'pts' : k)).filter((k, i, all) => !(k === 'pts' && all[i - 1] === 'pts'));
 const callsOf = (r: Rec, name: string) => r.calls.filter(([k]) => k === name).map(([, a]) => a);
 const setOf = (r: Rec, name: string) => r.sets.filter(([k]) => k === name).map(([, v]) => v);
 
@@ -423,5 +430,335 @@ describe('paintFlap: the peek\'s flap is the tape\'s sticky side', () => {
 
   test('it gives false with no 2D context', () => {
     expect(flap('a', 0, [[0, W, 0]], true).ok).toBe(false);
+  });
+});
+
+/* ---- what a frame draws, call by call ---- */
+const P = FOLD_PAD;
+const L = W + H + 4 * P;
+const spec2 = { ...spec, dpr: 2 };
+/** The four corners of the half plane `halfPlane` lays on one side of the crease through `A`, with `s` +1 on the corner's side. */
+const halfOf = (n: readonly number[], A: readonly number[], s: number) => {
+  const tx = -n[1]!, ty = n[0]!;
+  return [[A[0]! + tx * L, A[1]! + ty * L], [A[0]! - tx * L, A[1]! - ty * L], [A[0]! - tx * L + s * n[0]! * L, A[1]! - ty * L + s * n[1]! * L], [A[0]! + tx * L + s * n[0]! * L, A[1]! + ty * L + s * n[1]! * L]];
+};
+const closeTo = (got: unknown[][], want: number[][]) => {
+  expect(got).toHaveLength(want.length);
+  got.forEach((row, i) => row.forEach((v, j) => expect(v as number).toBeCloseTo(want[i]![j]!, 9)));
+};
+
+describe('paintFold: the frame, call by call', () => {
+  const T = 0.6;
+  const run = (side: 'a' | 'b', at: number, stuck: number[][]) => {
+    record();
+    const faces = makeFaces(spec2)!;
+    const cv = document.createElement('canvas');
+    const n = rec.length - 1;
+    expect(paintFold(cv, faces, { w: W, h: H, side, at, t: T, stuck, dpr: 2 })).toBe(true);
+    const end = foldEnd(side, at, edgesAt(stuck, side, at), W, H, SEED);
+    const len = stuck.find((x) => Math.abs((side === 'a' ? x[0]! : x[1]!) - at) < 0.5);
+    const crease = creaseAt(T, W, H, end[0]![0], Math.max(0, (len ? len[1]! - len[0]! : Infinity) - KEEP));
+    return { faces, cv, cvRec: rec[n]!, scratch: rec[1]!, under: rec[2]!, crease, end };
+  };
+  const flip = (side: 'a' | 'b') => (side === 'b' ? ['scale'] : []);
+
+  test.each([['a', 40, [[0, 30, 0], [40, W, 0]]], ['b', W - 40, [[0, W - 40, 0], [W - 20, W, 0]]]] as const)('side %s at %s: what is done to the canvas, in order, and with what', (side, at, st) => {
+    const stuck = st.map((x) => [...x]);
+    const r = run(side, at, stuck);
+    const frame = ['setTransform', 'translate', ...flip(side)];
+    expect(seq(r.cvRec)).toEqual([
+      'setTransform', 'clearRect', 'save', ...frame, 'beginPath', 'pts', 'closePath', 'setTransform', 'translate', 'clip', 'beginPath', 'rect', 'rect', 'clip', 'drawImage', 'restore',
+      'setTransform', 'save', '=shadowColor', '=shadowBlur', '=shadowOffsetX', '=shadowOffsetY', 'drawImage', 'restore',
+      'save', 'setTransform', 'translate', 'beginPath', 'pts', 'closePath', 'clip', 'beginPath', 'rect', 'rect', 'clip', ...frame, '=strokeStyle', '=lineWidth', 'beginPath', 'pts', 'stroke', 'restore',
+    ]);
+    expect(seq(r.scratch)).toEqual([
+      'setTransform', '=globalCompositeOperation', 'clearRect', ...frame, 'transform', 'save', 'beginPath', 'pts', 'closePath', 'clip', 'drawImage', 'restore',
+      '=globalCompositeOperation', ...frame, 'createLinearGradient', 'addColorStop', 'addColorStop', 'addColorStop', '=fillStyle', 'fillRect',
+    ]);
+    const cw = r.cvRec.calls, one = [1, 0, 0, 1, 0, 0], dpr2 = [2, 0, 0, 2, 0, 0];
+    /* The canvas is cleared whole, in device pixels; then the piece's pixels, the picked end's frame, and the piece's again. */
+    expect(callsOf(r.cvRec, 'setTransform')).toEqual([one, dpr2, dpr2, one, dpr2, dpr2]);
+    expect(callsOf(r.cvRec, 'clearRect')).toEqual([[0, 0, r.cv.width, r.cv.height]]);
+    expect(callsOf(r.cvRec, 'translate')).toEqual([[P + at, P], [P, P], [P, P], [P + at, P]]);
+    expect(callsOf(r.cvRec, 'scale')).toEqual(side === 'b' ? [[-1, 1], [-1, 1]] : []);
+    /* The tape still down is clipped to what is stuck, and nothing else is drawn through it. */
+    expect(callsOf(r.cvRec, 'rect')).toEqual([...stuck, ...stuck].map(([lo, hi]) => [lo, -P, hi! - lo!, H + 2 * P]));
+    /* The paper, blitted at its own size in CSS pixels from the padding; then the fold from the scratch, in device pixels. */
+    expect(callsOf(r.cvRec, 'drawImage')).toEqual([[r.faces.top, -P, -P, W + 2 * P, H + 2 * P], [r.faces.scratch, 0, 0]]);
+    expect(r.faces.top.width).toBe(Math.ceil((W + 2 * P) * 2));
+    /* The far half is clipped before the stuck stretches, the corner's half is the fold's. */
+    closeTo(r.cvRec.points.slice(0, 4), halfOf(r.crease.n, r.crease.A, -1));
+    closeTo(r.scratch.points.slice(0, 4), halfOf(r.crease.n, r.crease.A, 1));
+    /* The shadow grows with the pull and is drawn in device pixels, thrown away from the crease's side. */
+    expect(setOf(r.cvRec, 'shadowColor')).toEqual(['rgb(0 0 0 / .38)']);
+    expect(setOf(r.cvRec, 'shadowBlur')[0]).toBeCloseTo((1.5 + 3 * T) * 2, 9);
+    expect(setOf(r.cvRec, 'shadowOffsetX')[0]).toBeCloseTo((0.6 + 1.2 * T) * 2 * (side === 'b' ? -1 : 1), 9);
+    expect(setOf(r.cvRec, 'shadowOffsetY')[0]).toBeCloseTo((1 + 2 * T) * 2, 9);
+    /* The scratch: cleared whole, the fold laid in the frame, the sticky side drawn at its size, and shaded from the lit side to the crease. */
+    expect(setOf(r.scratch, 'globalCompositeOperation')).toEqual(['source-over', 'source-atop']);
+    expect(callsOf(r.scratch, 'clearRect')).toEqual([[0, 0, r.faces.scratch.width, r.faces.scratch.height]]);
+    expect(callsOf(r.scratch, 'drawImage')).toEqual([[r.faces.under, -P, -P, W + 2 * P, H + 2 * P]]);
+    expect(callsOf(r.scratch, 'transform')).toEqual([foldMatrix(r.crease)]);
+    const { n, A } = r.crease;
+    const g = callsOf(r.scratch, 'createLinearGradient')[0]!;
+    closeTo([g], [[A[0]! + n[0] * H * 0.9, A[1]! + n[1] * H * 0.9, A[0]!, A[1]!]]);
+    expect(callsOf(r.scratch, 'addColorStop')).toEqual([[0, 'rgb(255 255 255 / .1)'], [0.75, 'rgb(80 60 25 / .04)'], [1, 'rgb(80 60 25 / .2)']]);
+    expect(callsOf(r.scratch, 'fillRect')).toEqual([[-2 * P, -2 * P, W + 4 * P, H + 4 * P]]);
+    /* The lit line: across the tape at the crease, in the frame. */
+    expect(setOf(r.cvRec, 'strokeStyle')).toEqual(['rgb(255 250 235 / .7)']);
+    expect(setOf(r.cvRec, 'lineWidth')).toEqual([0.6]);
+    closeTo(r.cvRec.points.slice(-2), [[A[0]! + n[1] * (H + P), A[1]! - n[0] * (H + P)], [A[0]! - n[1] * (H + P), A[1]! + n[0] * (H + P)]]);
+    expect(cw.filter(([k]) => k === 'save').length).toBe(cw.filter(([k]) => k === 'restore').length);
+  });
+
+  test('the stretch the crease is held inside is the one whose picked edge is `at`, within half a pixel and not at it', () => {
+    /* A short stretch first, then the picked one: the crease is held KEEP short of the picked stretch's far end, and a stretch half a pixel off is not it. */
+    const pick = (stuck: number[][], at: number) => {
+      const r = run('a', at, stuck);
+      return { got: callsOf(r.scratch, 'transform')[0], want: foldMatrix(r.crease), natural: foldMatrix(creaseAt(T, W, H, r.end[0]![0])), r };
+    };
+    const a = pick([[0, 10, 0], [40, 90, 0]], 40);
+    expect(a.got).toEqual(a.want);
+    expect(a.got).toEqual(a.natural);
+    const short = pick([[0, 50, 0], [50, 54, 0]], 50);
+    expect(short.got).toEqual(short.want);
+    expect(short.got).not.toEqual(short.natural);
+    /* Exactly half a pixel off is not the picked edge: no stretch is held, as when none matches. */
+    const off = pick([[40.5, 48, 0]], 40);
+    expect(off.got).toEqual(off.natural);
+    const near = pick([[40.25, 44, 0]], 40);
+    expect(near.got).toEqual(near.want);
+    expect(near.got).not.toEqual(near.natural);
+  });
+
+  test('the sticky side is kept under its end\'s key: the side, the edge, and each point of the end to two decimals', () => {
+    const a = run('a', 0, [[0, W, 0]]);
+    expect(a.faces.underKey).toBe(`a:0.0:${foldEnd('a', 0, 0, W, H, SEED).map(([u]) => u.toFixed(2)).join(',')}`);
+    expect(a.end.length).toBeGreaterThan(4);
+    expect(a.faces.underKey).toContain(',');
+    const b = run('b', W, [[0, W, 0]]);
+    expect(b.faces.underKey).toBe(`b:90.0:${foldEnd('b', W, 0, W, H, SEED).map(([u]) => u.toFixed(2)).join(',')}`);
+    expect(a.faces.unders.get(a.faces.underKey)).toBe(a.faces.under);
+  });
+
+  test('a piece keeps the sticky sides of its last eight ends, and the oldest goes', () => {
+    record();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    const keys: string[] = [];
+    for (let i = 0; i < 9; i++) {
+      const at = i * 5;
+      expect(paintFold(cv, faces, { w: W, h: H, side: 'a', at, t: 0.5, stuck: [[at, W, 0]], dpr: 1 })).toBe(true);
+      keys.push(faces.underKey);
+      expect(faces.unders.size).toBe(Math.min(i + 1, 8));
+    }
+    expect([...faces.unders.keys()]).toEqual(keys.slice(1));
+  });
+
+  test('a sticky side that cannot be had is not kept, and the paint says so', () => {
+    stub();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    stub(true);
+    expect(paintFold(cv, faces, { w: W, h: H, side: 'a', at: 0, t: 0.5, stuck: [[0, W, 0]], dpr: 1 })).toBe(false);
+    expect(faces.unders.size).toBe(0);
+    expect(faces.under).toBeNull();
+    expect(paintTail(cv, faces, { w: W, h: H, side: 'a', at: 0, rolled: 5, curl: curlAt(5, 19), edges: 0, stuck: [[0, W, 0]], dpr: 1 })).toBe(false);
+    expect(faces.unders.size).toBe(0);
+  });
+
+  test('the faces start with no sticky side and no key', () => {
+    stub();
+    const faces = makeFaces(spec)!;
+    expect(faces.underKey).toBe('');
+    expect(faces.under).toBeNull();
+    expect(faces.unders.size).toBe(0);
+    releaseFaces(faces);
+    expect(faces.underKey).toBe('');
+  });
+
+  test('a face is asked for a 2D context, and for nothing else', () => {
+    const asked: string[] = [];
+    vi.spyOn(document, 'createElement').mockImplementation((() => ({ width: 0, height: 0, getContext: (k: string) => { asked.push(k); return null; } })) as never);
+    expect(makeFaces(spec)).toBeNull();
+    expect(asked).toEqual(['2d']);
+  });
+});
+
+describe('paintTail: the frame, call by call', () => {
+  const rolledOf = (take: number) => take + 3;
+  const run = (side: 'a' | 'b', at: number, stuck: number[][], over: Partial<{ rolled: number; diameter: number }> = {}) => {
+    record();
+    const faces = makeFaces(spec2)!;
+    const cv = document.createElement('canvas');
+    const n = rec.length - 1;
+    const take = pickTake(foldEnd(side, at, 0, W, H, SEED), H, Infinity);
+    const rolled = over.rolled ?? rolledOf(take);
+    const curl = { ...curlAt(rolled, take), ...(over.diameter === undefined ? {} : { diameter: over.diameter }) };
+    expect(paintTail(cv, faces, { w: W, h: H, side, at, rolled, curl, edges: 0, stuck, dpr: 2 })).toBe(true);
+    return { faces, cv, cvRec: rec[n]!, scratch: rec[1]!, take, rolled, curl };
+  };
+
+  test.each([['a', 0, [[16, 60, 0]]], ['b', W, [[30, W - 16, 0]]]] as const)('side %s: what is done to the canvas, in order, and with what', (side, at, st) => {
+    const r = run(side, at, st.map((x) => [...x]), { diameter: 0.3 });
+    const frame = ['setTransform', 'translate', ...(side === 'b' ? ['scale'] : [])];
+    expect(seq(r.scratch)).toEqual([
+      'setTransform', '=globalCompositeOperation', 'clearRect', ...frame, 'transform', 'save', 'beginPath', 'pts', 'closePath', 'clip', 'beginPath', 'rect', 'clip', 'translate', 'drawImage', 'restore',
+      '=globalCompositeOperation', ...frame, 'createLinearGradient', 'addColorStop', 'addColorStop', '=fillStyle', 'fillRect',
+    ]);
+    expect(seq(r.cvRec)).toEqual([
+      'setTransform', 'clearRect', 'save', 'beginPath', 'rect', 'clip',
+      'setTransform', 'save', '=shadowColor', '=shadowBlur', '=shadowOffsetX', '=shadowOffsetY', 'drawImage', 'restore', 'restore',
+      'save', 'setTransform', 'translate', 'beginPath', 'pts', 'closePath', 'clip', 'beginPath', 'rect', 'clip', ...frame, '=strokeStyle', '=lineWidth', 'beginPath', 'pts', 'stroke', 'restore',
+    ]);
+    const shift = r.rolled - r.curl.tail;
+    const crease = { ...creaseAt(1, W, H, r.rolled, r.rolled), angle: (r.curl.angle * Math.PI) / 180 };
+    expect(callsOf(r.scratch, 'setTransform')).toEqual([[1, 0, 0, 1, 0, 0], [2, 0, 0, 2, 0, 0], [2, 0, 0, 2, 0, 0]]);
+    expect(callsOf(r.scratch, 'clearRect')).toEqual([[0, 0, r.faces.scratch.width, r.faces.scratch.height]]);
+    expect(callsOf(r.scratch, 'translate')).toEqual([[P + at, P], [shift, 0], [P + at, P]]);
+    expect(callsOf(r.scratch, 'rect')).toEqual([[shift, -P, r.curl.tail, H + 2 * P]]);
+    expect(callsOf(r.scratch, 'drawImage')).toEqual([[r.faces.under, -P, -P, W + 2 * P, H + 2 * P]]);
+    expect(callsOf(r.scratch, 'transform')).toEqual([foldMatrix(crease)]);
+    closeTo(r.scratch.points.slice(0, 4), halfOf(crease.n, crease.A, 1));
+    expect(setOf(r.scratch, 'globalCompositeOperation')).toEqual(['source-over', 'source-atop']);
+    /* The gradient runs from the hinge along the tail, back over the tape, and is darkest at the hinge. */
+    closeTo(callsOf(r.scratch, 'createLinearGradient'), [[crease.A[0], 0, crease.A[0] - Math.cos(crease.angle) * r.curl.tail, 0]]);
+    expect(callsOf(r.scratch, 'addColorStop')).toEqual([[0, 'rgb(80 60 25 / .2)'], [1, `rgb(80 60 25 / ${0.2 * r.curl.fold})`]]);
+    expect(callsOf(r.scratch, 'fillRect')).toEqual([[-2 * P, -2 * P, W + 4 * P, H + 4 * P]]);
+    /* The shadow, in device pixels, from the fold the tail has left. */
+    const f = r.curl.fold;
+    expect(setOf(r.cvRec, 'shadowBlur')[0]).toBeCloseTo((1.5 + 3 * f) * 2, 9);
+    expect(setOf(r.cvRec, 'shadowOffsetX')[0]).toBeCloseTo((0.6 + 1.2 * f) * 2 * (side === 'b' ? -1 : 1), 9);
+    expect(setOf(r.cvRec, 'shadowOffsetY')[0]).toBeCloseTo((1 + 2 * f) * 2, 9);
+    expect(callsOf(r.cvRec, 'drawImage')).toEqual([[r.faces.scratch, 0, 0]]);
+    expect(setOf(r.cvRec, 'strokeStyle')).toEqual(['rgb(255 250 235 / .7)']);
+    expect(r.cvRec.calls.filter(([k]) => k === 'save').length).toBe(r.cvRec.calls.filter(([k]) => k === 'restore').length);
+  });
+
+  test('the lit line is drawn while the cylinder is thinner than 0.6, and not at 0.6', () => {
+    expect(callsOf(run('a', 0, [[16, 60, 0]], { diameter: 0.59 }).cvRec, 'stroke')).toHaveLength(1);
+    expect(callsOf(run('a', 0, [[16, 60, 0]], { diameter: 0.6 }).cvRec, 'stroke')).toHaveLength(0);
+  });
+
+  /** The clip a tail on `side` is cut to, read off the canvas before the fold is laid on it: null where no stretch holds the peel line. */
+  const clipOf = (side: 'a' | 'b', stuck: number[][]) => {
+    const r = run(side, side === 'a' ? 0 : W, stuck, { rolled: 16 });
+    const before = r.cvRec.calls.slice(0, r.cvRec.calls.findIndex(([k]) => k === 'drawImage'));
+    expect(before.some(([k]) => k === 'clip')).toBe(before.some(([k]) => k === 'rect'));
+    return before.filter(([k]) => k === 'rect').map(([, a]) => a);
+  };
+  const rectA = (far: number) => [[-P, -P, far + P, H + 2 * P]];
+  const rectB = (far: number) => [[far, -P, W + P - far, H + 2 * P]];
+
+  test('on side a the stretch holding the peel line is the one whose near edge is within half a pixel of it, and whose far edge is past it', () => {
+    /* The peel line is 16 px in. */
+    expect(clipOf('a', [[16.5, 60, 0]])).toEqual(rectA(60));
+    expect(clipOf('a', [[16.75, 60, 0]])).toEqual([]);
+    expect(clipOf('a', [[0, 16, 0]])).toEqual([]);
+    expect(clipOf('a', [[0, 16.25, 0]])).toEqual(rectA(16.25));
+    /* A stretch that does not hold it, first, is passed over. */
+    expect(clipOf('a', [[0, 5, 0], [10, 60, 0]])).toEqual(rectA(60));
+    expect(clipOf('a', [[30, 40, 0], [10, 60, 0]])).toEqual(rectA(60));
+  });
+
+  test('on side b the stretch holding the peel line is the one whose far edge is within half a pixel of it, and whose near edge is before it', () => {
+    /* The peel line is 74 px in (16 from the right). */
+    expect(clipOf('b', [[30, 73.5, 0]])).toEqual(rectB(30));
+    expect(clipOf('b', [[30, 73.25, 0]])).toEqual([]);
+    expect(clipOf('b', [[74, 90, 0]])).toEqual([]);
+    expect(clipOf('b', [[73.75, 90, 0]])).toEqual(rectB(73.75));
+    expect(clipOf('b', [[85, 90, 0], [30, 80, 0]])).toEqual(rectB(30));
+    expect(clipOf('b', [[10, 20, 0], [30, 80, 0]])).toEqual(rectB(30));
+  });
+
+  test('where the canvas, or the scratch, has no 2D context the tail gives false and draws nothing', () => {
+    for (const which of ['canvas', 'scratch'] as const) {
+      record();
+      const faces = makeFaces(spec)!;
+      const o = { w: W, h: H, side: 'a' as const, at: 0, rolled: 5, curl: curlAt(5, 19), edges: 0, stuck: [[0, W, 0]], dpr: 1 };
+      expect(paintTail(document.createElement('canvas'), faces, o)).toBe(true);
+      const cv = document.createElement('canvas');
+      (which === 'canvas' ? cv : faces.scratch).getContext = (() => null) as never;
+      const before = rec.map((r) => r.ops.length);
+      expect(paintTail(cv, faces, o)).toBe(false);
+      expect(rec.map((r) => r.ops.length)).toEqual(before);
+    }
+  });
+
+  test('where the canvas, or the scratch, has no 2D context the pick gives false and draws nothing', () => {
+    for (const which of ['canvas', 'scratch'] as const) {
+      record();
+      const faces = makeFaces(spec)!;
+      const o = { w: W, h: H, side: 'a' as const, at: 0, t: 0.5, stuck: [[0, W, 0]], dpr: 1 };
+      expect(paintFold(document.createElement('canvas'), faces, o)).toBe(true);
+      const cv = document.createElement('canvas');
+      (which === 'canvas' ? cv : faces.scratch).getContext = (() => null) as never;
+      const before = rec.map((r) => r.ops.length);
+      expect(paintFold(cv, faces, o)).toBe(false);
+      expect(rec.map((r) => r.ops.length)).toEqual(before);
+    }
+  });
+});
+
+describe('paintFlap: the canvases', () => {
+  /** A canvas of the given size that counts how often its size is set and records what is drawn on it, or has no context. */
+  const fake = (width = 0, height = 0, context = true) => {
+    const r = newRec();
+    const ctx = ctxFor(r);
+    const writes: string[] = [];
+    const cv = { getContext: (k: string) => (context && k === '2d' ? ctx : null) } as Record<string, unknown>;
+    let w = width, h = height;
+    Object.defineProperty(cv, 'width', { get: () => w, set: (v: number) => { writes.push('width'); w = v; } });
+    Object.defineProperty(cv, 'height', { get: () => h, set: (v: number) => { writes.push('height'); h = v; } });
+    return { cv: cv as unknown as HTMLCanvasElement, r, writes };
+  };
+  const o = (side: 'a' | 'b', at: number, stuck: number[][], dpr = 1.5) => ({ w: W, h: 25, side, at, stuck, seed: SEED, dpr });
+
+  test('each is sized to the piece in device pixels, rounded up, and one already that size is not set again', () => {
+    const f = fake(), s = fake();
+    expect(paintFlap(f.cv, s.cv, o('a', 0, [[0, W, 0]]))).toBe(true);
+    for (const c of [f, s]) { expect(c.cv.width).toBe(135); expect(c.cv.height).toBe(38); expect(c.writes).toEqual(['width', 'height']); }
+    const g = fake(135, 38), t = fake(135, 38);
+    paintFlap(g.cv, t.cv, o('a', 0, [[0, W, 0]]));
+    expect(g.writes).toEqual([]);
+    expect(t.writes).toEqual([]);
+    const w = fake(100, 38);
+    paintFlap(w.cv, fake().cv, o('a', 0, [[0, W, 0]]));
+    expect(w.writes).toEqual(['width']);
+    const hh = fake(135, 40);
+    paintFlap(fake().cv, hh.cv, o('a', 0, [[0, W, 0]]));
+    expect(hh.writes).toEqual(['height']);
+  });
+
+  test('the face is cleared, set to the piece\'s pixels, mirrored for side b, and clipped to the stuck stretches before the underside is drawn', () => {
+    const a = fake(), b = fake();
+    paintFlap(a.cv, fake().cv, o('a', 0, [[0, W, 0]]));
+    expect(seq(a.r).slice(0, 6)).toEqual(['setTransform', 'clearRect', 'setTransform', 'beginPath', 'rect', 'clip']);
+    expect(callsOf(a.r, 'setTransform').slice(0, 2)).toEqual([[1, 0, 0, 1, 0, 0], [1.5, 0, 0, 1.5, 0, 0]]);
+    expect(callsOf(a.r, 'clearRect')[0]).toEqual([0, 0, 135, 38]);
+    paintFlap(b.cv, fake().cv, o('b', W, [[0, W, 0]]));
+    expect(seq(b.r).slice(0, 8)).toEqual(['setTransform', 'clearRect', 'setTransform', 'translate', 'scale', 'beginPath', 'rect', 'clip']);
+  });
+
+  test('only a stretch with tape in front of the lifted end is a clip: one behind it, or with no width, is not', () => {
+    const a = fake();
+    paintFlap(a.cv, fake().cv, o('a', 10, [[0, 5, 0], [0, 10, 0], [12, 12, 0], [10, 30, 0]]));
+    expect(callsOf(a.r, 'rect')).toEqual([[0, 0, 20, 25]]);
+    const b = fake();
+    paintFlap(b.cv, fake().cv, o('b', 80, [[85, 90, 0], [80, 80, 0], [60, 80, 0]]));
+    expect(callsOf(b.r, 'rect')).toEqual([[0, 0, 20, 25]]);
+  });
+
+  test('the shape is the tape\'s outline filled with the shade\'s color', () => {
+    const s = fake();
+    paintFlap(fake().cv, s.cv, o('a', 0, [[0, W, 0]]));
+    expect(seq(s.r).slice(-6)).toEqual(['clip', 'beginPath', 'pts', 'closePath', '=fillStyle', 'fill']);
+    expect(setOf(s.r, 'fillStyle')).toEqual(['rgb(70 55 25)']);
+    expect(callsOf(s.r, 'fill')).toHaveLength(1);
+  });
+
+  test('it gives false when either canvas has no 2D context', () => {
+    expect(paintFlap(fake(0, 0, false).cv, fake().cv, o('a', 0, [[0, W, 0]]))).toBe(false);
+    expect(paintFlap(fake().cv, fake(0, 0, false).cv, o('a', 0, [[0, W, 0]]))).toBe(false);
   });
 });
