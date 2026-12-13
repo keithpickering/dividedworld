@@ -764,25 +764,39 @@ describe('Heads Will Roll: still screens and the sky', () => {
     expect(note.textContent).toBe('');
   });
 
-  test('the ground draws the sky: a starfield child that drifts only while the heads move, in view and uncovered', () => {
-    const m = mount(deckOf().deck);
-    const ground = () => document.querySelector<HTMLElement>('.dw-hwr-ground')!;
-    expect(ground().querySelector('.dw-hwr-stars')).not.toBeNull();
-    expect(ground().hasAttribute('data-drift'), 'off screen').toBe(false);
-    see(true);
-    expect(ground().hasAttribute('data-drift')).toBe(true);
-    see(false);
-    expect(ground().hasAttribute('data-drift')).toBe(false);
-    m.unmount();
-    cleanup();
-    reduce();
-    mount(deckOf().deck);
-    see(true);
-    expect(ground().hasAttribute('data-drift'), 'calm').toBe(false);
-    cleanup();
-    mount(deckOf().deck, { covered: true });
-    see(true);
-    expect(ground().hasAttribute('data-drift'), 'covered').toBe(false);
+  test('the ground draws the sky: a starfield child whose slide plays only while the heads move, in view and uncovered, with no mark in the markup', () => {
+    /* The slide is the stars' CSS animation, paused in the stylesheet; the effect plays and pauses it through the element's animations, so the post's
+       markup is the same live and still (the moment contract, instances/divided-world/ui/moment.test.tsx). jsdom has no animations: a fake stands in. */
+    const state = { playing: false, calls: 0 };
+    const slide = { play: () => { state.playing = true; state.calls++; }, pause: () => { state.playing = false; state.calls++; } };
+    const proto = HTMLElement.prototype as unknown as { getAnimations?: () => unknown[] };
+    const before = proto.getAnimations;
+    proto.getAnimations = function (this: HTMLElement) { return this.classList.contains('dw-hwr-stars') ? [slide] : []; };
+    try {
+      const m = mount(deckOf().deck);
+      const ground = () => document.querySelector<HTMLElement>('.dw-hwr-ground')!;
+      expect(ground().querySelector('.dw-hwr-stars')).not.toBeNull();
+      expect(state.playing, 'off screen').toBe(false);
+      see(true);
+      expect(state.playing, 'in view').toBe(true);
+      expect(ground().outerHTML, 'nothing in the markup says it drifts').not.toMatch(/drift/u);
+      see(false);
+      expect(state.playing, 'off screen again').toBe(false);
+      m.unmount();
+      cleanup();
+      reduce();
+      mount(deckOf().deck);
+      see(true);
+      expect(state.playing, 'calm').toBe(false);
+      cleanup();
+      document.documentElement.removeAttribute('data-kb-motion');
+      mount(deckOf().deck, { covered: true });
+      see(true);
+      expect(state.playing, 'covered').toBe(false);
+      expect(state.calls).toBeGreaterThan(0);
+    } finally {
+      if (before) proto.getAnimations = before; else delete proto.getAnimations;
+    }
   });
 
   test('the Lens says what reduced motion does to the heads', () => {

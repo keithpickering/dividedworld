@@ -42,10 +42,8 @@
   background-size: auto 100%;
   background-repeat: repeat-x;
   animation: dw-hwr-drift 240s linear infinite;
+  /* Paused until the effect plays it (Effect.tsx, through the element's animations): only while the heads move, in view and uncovered. */
   animation-play-state: paused;
-}
-.dw-hwr-ground[data-drift] > .dw-hwr-stars {
-  animation-play-state: running;
 }
 @keyframes dw-hwr-drift {
   from { transform: translateX(0); }

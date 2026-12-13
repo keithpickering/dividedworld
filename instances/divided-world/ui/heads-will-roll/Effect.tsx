@@ -76,6 +76,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   const downN = useRef(0);
   const host = useRef<HTMLDivElement>(null);
   const ground = useRef<HTMLDivElement>(null);
+  const starfield = useRef<HTMLDivElement>(null);
   const layer = useRef<HTMLDivElement>(null);
   const nodes = useRef(new Map<string, HTMLElement>());
   const ranks = useRef(new Map<string, number>());
@@ -200,6 +201,13 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     return () => cancelAnimationFrame(raf);
   }, [calm, inView, covered, orbit, paint]);
 
+  /* The stars' slide is their CSS animation, paused in the stylesheet: it plays only while the heads move, in view and uncovered. It is played and
+     paused through the element's animations, not by a mark on the ground, so the post's markup is the same live and still (the moment contract). */
+  const drift = !calm && inView && !covered;
+  useEffect(() => {
+    for (const a of starfield.current?.getAnimations?.() ?? []) { if (drift) a.play(); else a.pause(); }
+  }, [drift, redrawn]);
+
   /* Under reduced motion the heads do not glide: every 10 seconds, while the post is in view and uncovered, they are set down in the next place. It moves no focus and says nothing, and a reel running on a head keeps running. */
   useEffect(() => {
     if (!reduced || still || !inView || covered) return;
@@ -302,7 +310,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
 
   return (
     <div ref={host} className="dw-hwr" data-kb-hwr="">
-      {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true" {...(!calm && inView && !covered ? { 'data-drift': '' } : {})}><div className="dw-hwr-stars" /></div>}
+      {redrawn ? null : <div ref={ground} className="dw-hwr-ground" aria-hidden="true"><div ref={starfield} className="dw-hwr-stars" /></div>}
       <div className="dw-hwr-words">{redrawn ? <GroundLayer sparkle={stars}>{children}</GroundLayer> : children}</div>
       <div ref={layer} className="dw-hwr-heads" data-kb-over-ink="" data-kb-obstacle="">
         {deck && order.map((p) => {
