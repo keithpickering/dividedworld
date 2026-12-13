@@ -55,7 +55,7 @@ function themeSheets(): [string, string][] {
 /** An SVG picture's text from the URL the instance hands the engine: the bundler inlines a small SVG as a `data:image/svg+xml,` URL (Vite's asset limit; under vitest too), and a larger one is a path from the repository's root. */
 const svgText = (url: string): string => (url.startsWith('data:image/svg+xml,') ? decodeURIComponent(url.slice('data:image/svg+xml,'.length)) : bytes(url).toString('utf8'));
 
-/** Problems with the smooth pictures: a key no group has, a file that is no SVG of viewBox "0 0 144 19", or one that loads anything (an href, a url( but a fragment of its own, an image, a script, a foreignObject). */
+/** Problems with the smooth pictures: a key no group has, a file that is no SVG of viewBox "0 0 144 19", or one that loads anything (an href, an @import, a url( but a fragment of its own, an image, a script, a foreignObject). */
 function smoothArtProblems(smooth: Readonly<Record<string, string>>, textOf: (file: string) => string): string[] {
   const out: string[] = [];
   for (const [key, url] of Object.entries(smooth)) {
@@ -63,6 +63,7 @@ function smoothArtProblems(smooth: Readonly<Record<string, string>>, textOf: (fi
     const svg = textOf(url);
     if (!/^\s*<svg\b[^>]*\sviewBox=["']0 0 144 19["']/u.test(svg)) out.push(`${key}: ${url} is no SVG with viewBox "0 0 144 19"`);
     if (/href\s*=/iu.test(svg)) out.push(`${key}: ${url} holds an href`);
+    if (/@import\b/iu.test(svg)) out.push(`${key}: ${url} holds an @import`);
     if (/url\(\s*(?!['"]?#)/iu.test(svg)) out.push(`${key}: ${url} holds a url( that is not a fragment of its own`);
     for (const tag of ['image', 'script', 'foreignObject']) if (new RegExp(`<${tag}\\b`, 'iu').test(svg)) out.push(`${key}: ${url} holds <${tag}>`);
   }
@@ -131,11 +132,12 @@ describe("Divided World's group bars", () => {
   test('poisoned: a key no group has, a viewBox of 148 by 19 and an image that loads a URL are each a problem', () => {
     const url = instanceUi.bars!.smooth!.personalityCores!;
     const svg = svgText(url);
-    expect(svg).toContain('viewBox=\'0 0 144 19\'');
+    expect(svg).toMatch(/viewBox=["']0 0 144 19["']/u);
     expect(smoothArtProblems({ personalityCorez: url }, () => svg)).toEqual(["personalityCorez is no group's key"]);
-    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace("viewBox='0 0 144 19'", "viewBox='0 0 148 19'"))).toEqual([`personalityCores: ${url} is no SVG with viewBox "0 0 144 19"`]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace(/viewBox=(["'])0 0 144 19\1/u, 'viewBox=$10 0 148 19$1'))).toEqual([`personalityCores: ${url} is no SVG with viewBox "0 0 144 19"`]);
     expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<image href="https://example.com/x.png"/></svg>'))).toEqual([`personalityCores: ${url} holds an href`, `personalityCores: ${url} holds <image>`]);
     expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<rect style="fill:url(https://example.com/x)"/><script/><foreignObject/></svg>'))).toEqual([`personalityCores: ${url} holds a url( that is not a fragment of its own`, `personalityCores: ${url} holds <script>`, `personalityCores: ${url} holds <foreignObject>`]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<style>@import "https://example.com/x.css";</style></svg>'))).toEqual([`personalityCores: ${url} holds an @import`]);
   });
 
   test('each office color is #rrggbb', () => {
