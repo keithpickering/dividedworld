@@ -63,6 +63,11 @@
  * A log without its count line or dry-run line, or a vitest run without its plan, is a PROBLEM, never an estimate of
  * nothing.
  *
+ * The sample (`enumerateMutants`, `sampleMutants`): the mutants Stryker's own instrumenter places on the changed ranges
+ * are listed in this process, with a string written at module level left out (`isModuleString`), and `sampleMutants`
+ * picks one on each line, at most SAMPLE_LIMIT lines, by a hash of the line's words (`sampleRank`), so the pick does
+ * not move when a line is inserted above it. The check does not yet run on the sample.
+ *
  * Lines of a changed file that fall inside an `import.meta.glob(...)` call are left out of the ranges
  * (`dropGlobRanges`): Stryker mutates the call's string literal, and vitest then cannot parse the instrumented file.
  *
@@ -86,10 +91,12 @@
  * .github/workflows/mutation.yml. Its parts, and a real run on a fixture, are driven red by tools/test-mutants.mjs.
  */
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { Instrumenter } from '@stryker-mutator/instrumenter';
 import ts from 'typescript';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -548,13 +555,55 @@ export const MODULE_STRING_REASON =
 export const CHECK_LIMIT_MINUTES = 30;
 
 /**
- * Every mutant Stryker's instrumenter places on the changed ranges, with module-level strings left out, sorted.
+ * A string written at module level: a `StringLiteral` or `TemplateLiteral` with no function around it and no class body
+ * above it. The sample ignorer Task 2 gives every Stryker run shares this predicate, so the two cannot drift.
+ * @param {{ node: { type: string }, getFunctionParent: () => unknown, findParent: (f: (p: { isClassBody: () => boolean }) => boolean) => unknown }} path A Babel path.
+ * @returns {boolean}
+ */
+export function isModuleString(path) {
+  if (path.node.type !== 'StringLiteral' && path.node.type !== 'TemplateLiteral') return false;
+  return !path.getFunctionParent() && !path.findParent((p) => p.isClassBody());
+}
+
+/** The instrumenter's ignorer interface: a reason to leave a node's mutants out, or nothing. */
+const moduleStrings = { shouldIgnore: (path) => (isModuleString(path) ? MODULE_STRING_REASON : undefined) };
+
+/** A logger that writes nothing, for the instrumenter. */
+const silentLogger = { isDebugEnabled: () => false, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, trace() {}, isTraceEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
+
+/** The order of candidates: file (JavaScript's default string order), line, column, mutatorName, replacement. */
+const byLocation = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line || a.column - b.column
+  || (a.mutatorName < b.mutatorName ? -1 : a.mutatorName > b.mutatorName ? 1 : 0)
+  || (a.replacement < b.replacement ? -1 : a.replacement > b.replacement ? 1 : 0);
+
+/**
+ * Every mutant Stryker's instrumenter places on the changed ranges, with module-level strings left out, sorted by file,
+ * line, column, mutatorName and replacement. `ranges` are 1-based inclusive line ranges; a mutant is placed when its
+ * whole node lies inside one. Locations are in report form (line and column 1-based). Runs no test. A file that cannot
+ * be read or does not parse is a `problem` that names it.
  * @param {{ file: string, ranges: [number, number][] }[]} changed
  * @param {(file: string) => string | null} read
  * @returns {Promise<{ candidates: object[] } | { problem: string }>}
  */
 export async function enumerateMutants(changed, read) {
-  throw new Error('not built yet');
+  const instrumenter = new Instrumenter(silentLogger);
+  const candidates = [];
+  for (const { file, ranges } of changed) {
+    const content = read(file);
+    if (content == null) return { problem: `${file}: cannot be read, so its mutants cannot be listed` };
+    const mutate = ranges.map(([s, e]) => ({ start: { line: s - 1, column: 0 }, end: { line: e - 1, column: Number.MAX_SAFE_INTEGER } }));
+    let result;
+    try {
+      result = await instrumenter.instrument([{ name: file, content, mutate }], { plugins: null, excludedMutations: [], ignorers: [moduleStrings], noHeader: true });
+    } catch (e) {
+      return { problem: `${file}: cannot be parsed, so its mutants cannot be listed: ${String(e?.message ?? e).split('\n')[0]}` };
+    }
+    for (const m of result.mutants) {
+      if (m.status === 'Ignored') continue;
+      candidates.push({ file, line: m.location.start.line + 1, column: m.location.start.column + 1, endLine: m.location.end.line + 1, endColumn: m.location.end.column + 1, mutatorName: m.mutatorName, replacement: m.replacement });
+    }
+  }
+  return { candidates: candidates.sort(byLocation) };
 }
 
 /**
@@ -567,18 +616,35 @@ export async function enumerateMutants(changed, read) {
  * @returns {string}
  */
 export function sampleRank(file, lineText, mutatorName, replacement, occurrence) {
-  throw new Error('not built yet');
+  return crypto.createHash('sha256').update(JSON.stringify([file, lineText.trim(), mutatorName, replacement, occurrence])).digest('hex');
 }
 
 /**
- * One candidate on each line, at most `limit` lines: the lowest `sampleRank` on each line, then the lowest ranks overall.
+ * One candidate on each line, at most `limit` lines. A candidate's occurrence is its index among the same file's
+ * candidates (in `byLocation` order) with the same trimmed line text, mutatorName and replacement, so a rank depends on
+ * the line's words and not its number. On each line the lowest `sampleRank` is picked; when more than `limit` lines have
+ * a pick, the `limit` lowest ranks are kept. Sorted as `enumerateMutants` sorts. `limit` is floored; under 1 or NaN it is 1.
  * @param {object[]} candidates
  * @param {(file: string) => string | null} read
  * @param {number} [limit]
  * @returns {object[]}
  */
 export function sampleMutants(candidates, read, limit = SAMPLE_LIMIT) {
-  throw new Error('not built yet');
+  const keep = Number.isNaN(limit) ? 1 : Math.max(1, Math.floor(limit));
+  const lines = new Map();
+  const seen = new Map();
+  const best = new Map();
+  for (const c of [...candidates].sort(byLocation)) {
+    if (!lines.has(c.file)) lines.set(c.file, (read(c.file) ?? '').split('\n'));
+    const text = (lines.get(c.file)[c.line - 1] ?? '').trim();
+    const same = JSON.stringify([c.file, text, c.mutatorName, c.replacement]);
+    const occurrence = seen.get(same) ?? 0;
+    seen.set(same, occurrence + 1);
+    const rank = sampleRank(c.file, text, c.mutatorName, c.replacement, occurrence);
+    const at = `${c.file}\0${c.line}`;
+    if (!best.has(at) || rank < best.get(at).rank) best.set(at, { c, rank });
+  }
+  return [...best.values()].sort((a, b) => (a.rank < b.rank ? -1 : 1)).slice(0, keep).map((x) => x.c).sort(byLocation);
 }
 
 /**

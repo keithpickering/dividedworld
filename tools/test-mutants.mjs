@@ -329,6 +329,38 @@ function vitestRepoWith(name, testFile) {
   git(dir, 'commit', '-q', '-m', 'head');
   return { dir, base };
 }
+/* ---- the sample's candidates (enumerateMutants), and the rank ---- */
+{
+  /** Run `fn`; a throw is a failed check that says what it threw, not a crash that hides the checks after it. */
+  const attempt = async (fn) => { try { return await fn(); } catch (e) { return { thrown: String(e?.message ?? e) }; } };
+  const ageSrc0 = fs.readFileSync(path.join(here, 'tools/fixtures/mutants/age.ts'), 'utf8');
+  const sampleDir = path.join(scratch, 'sample');
+  fs.mkdirSync(path.join(sampleDir, 'engine/mutants'), { recursive: true });
+  fs.writeFileSync(path.join(sampleDir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
+  fs.writeFileSync(path.join(sampleDir, 'engine/mutants/age.ts'), ageSrc0);
+  const conf = path.join(sampleDir, 'stryker.conf.json');
+  fs.writeFileSync(conf, JSON.stringify(strykerConfig({ runner: 'node', mutate: ['engine/mutants/age.ts:1-3'], tests: [], scratch: sampleDir, name: 'age' })));
+  const run = spawnSync(process.execPath, [path.join(here, 'node_modules/@stryker-mutator/core/bin/stryker.js'), 'run', conf], { cwd: sampleDir, encoding: 'utf8' });
+  const reported = JSON.parse(fs.readFileSync(path.join(sampleDir, 'age.json'), 'utf8')).files['engine/mutants/age.ts'].mutants
+    .filter((m) => m.status !== 'Ignored')
+    .map((m) => `${m.location.start.line}:${m.location.start.column}-${m.location.end.line}:${m.location.end.column} ${m.mutatorName} ${m.replacement}`).sort();
+  const listed = await attempt(() => cm.enumerateMutants([{ file: 'engine/mutants/age.ts', ranges: [[1, 3]] }], () => ageSrc0));
+  const shown = listed.candidates?.map((c) => `${c.line}:${c.column}-${c.endLine}:${c.endColumn} ${c.mutatorName} ${c.replacement}`).sort();
+  check('the candidates of the fixture age.ts are what a real Stryker run of it reports: the same locations, mutators and replacements', reported.length > 0 && JSON.stringify(shown) === JSON.stringify(reported), `${JSON.stringify(listed)} vs ${JSON.stringify(reported)} ${run.stderr.slice(0, 300)}`);
+  const bad = await attempt(() => cm.enumerateMutants([{ file: 'engine/mutants/broken.ts', ranges: [[1, 1]] }], () => 'export const = ;\n'));
+  check('a file that does not parse is a problem that names it', typeof bad.problem === 'string' && bad.problem.includes('engine/mutants/broken.ts'), JSON.stringify(bad));
+  const withBlank = `\n${ageSrc0}`;
+  const lowAt = async (src, lines) => (await attempt(() => cm.enumerateMutants([{ file: 'engine/mutants/age.ts', ranges: [lines] }], () => src))).candidates;
+  const before = await lowAt(ageSrc0, [1, 3]);
+  const after = await lowAt(withBlank, [2, 4]);
+  const picksBefore = before && attempt(() => cm.sampleMutants(before, () => ageSrc0));
+  const picksAfter = after && attempt(() => cm.sampleMutants(after, () => withBlank));
+  const pb = await picksBefore;
+  const pa = await picksAfter;
+  check('the rank of a candidate does not change when a line is inserted above it: the same picks, one line lower', Array.isArray(pb) && Array.isArray(pa) && pb.length > 0
+    && JSON.stringify(pa) === JSON.stringify(pb.map((c) => ({ ...c, line: c.line + 1, endLine: c.endLine + 1 }))), JSON.stringify([pb, pa]));
+}
+
 const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('check-mutants-'));
 try {
   /* The runs are independent, so they start together; Stryker's start-up, twice a run now, is most of the time. */
