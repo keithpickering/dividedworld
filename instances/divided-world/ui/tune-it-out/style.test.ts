@@ -103,8 +103,7 @@ test('the bezel and the glass fade with the vignette at the reveal, and stay wit
 test('only the 48px slider takes a press: the pointer picture, the focus ring and every picture under it let presses through', () => {
   assert.match(declared('.dw-tune-knob'), /pointer-events: auto/u);
   for (const sel of ['.dw-tune-knob::after', '.dw-tune-knob:focus-visible::before', '.dw-tune-glass', '.dw-tune-bezel', '.dw-tune-grille', '.dw-tune-plate', '.dw-tune-body']) {
-    const own = [declared(sel), declared('.dw-tune-bezel, .dw-tune-glass')].join(' ');
-    assert.match(sel === '.dw-tune-glass' || sel === '.dw-tune-bezel' ? own : declared(sel), /pointer-events: none/u, `${sel} takes no press`);
+    assert.match(declared(sel), /pointer-events: none/u, `${sel} takes no press`);
   }
 });
 
