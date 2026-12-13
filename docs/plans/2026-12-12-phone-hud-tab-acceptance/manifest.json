@@ -1,0 +1,13 @@
+{
+  "plan": "docs/plans/2026-12-12-phone-hud-tab-plan.md",
+  "boundary": {
+    "1": ["engine/ui/frame/frame.css", "engine/ui/frame/Hud.tsx", "engine/ui/orbs/Orbs.tsx"],
+    "2": ["engine/ui/frame/frame.css", "engine/ui/frame/Hud.tsx", "instances/divided-world/ui/front-door.ts"],
+    "3": ["engine/ui/frame/frame.css", "engine/ui/frame/Hud.tsx"]
+  },
+  "files": [
+    { "source": "files/e2e/phone-hud-tab.acceptance.spec.ts", "target": "e2e/phone-hud-tab.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/e2e/phone-hud-tab-door.acceptance.spec.ts", "target": "e2e/phone-hud-tab-door.acceptance.spec.ts", "task": "2", "kind": "test" },
+    { "source": "files/e2e/phone-hud-tab-hand.acceptance.spec.ts", "target": "e2e/phone-hud-tab-hand.acceptance.spec.ts", "task": "3", "kind": "test" }
+  ]
+}
