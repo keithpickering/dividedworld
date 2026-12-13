@@ -105,11 +105,11 @@
   color: var(--kb-glass-text);
 }
 
-/* The section being read: cyan ink and a bar down the left edge at the side weight. Each link wears the lit state (Guide.tsx), which writes its dark ink as `--kb-glass-lit-ink`: the cyan is the fallback, so the lit state's ink wins on the fill (e2e/glass-lit-ink.spec.ts reads it). */
+/* The section being read: cyan ink and a bar down the left edge at the side weight. Each link wears the lit state (Guide.tsx), which lays its tint under the words and keeps their colors, so the cyan reads on it (e2e/glass-lit-ink.spec.ts reads it). */
 .kb-guide-toc a[aria-current='location'] {
   padding-left: var(--kb-glass-space-m);
   box-shadow: inset var(--kb-glass-line-side) 0 0 var(--kb-glass-neon);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-neon-text));
+  color: var(--kb-glass-neon-text);
 }
 
 /* The menu is the Phone board's; the Main board's contents are always open. */

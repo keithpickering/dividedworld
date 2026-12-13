@@ -68,13 +68,13 @@
   font-size: var(--kb-glass-type-read-size);
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
-  /* Each link takes the lit state (kb-glass-lit): its words take the dark ink on the lit fill and keep their own at rest. */
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
+  /* Each link takes the lit state (kb-glass-lit), which lays its tint under the words and keeps their colors. */
+  color: var(--kb-glass-text);
 }
 
 .kb-updates-archive a span {
   font-size: var(--kb-glass-type-label-size);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
 }
 
 /* The update being read: cyan ink and a bar down the left edge at the side weight (an inset shadow with no blur, under the lit fill, so it is gone when the link is lit). */
@@ -84,7 +84,7 @@
 }
 
 .kb-updates-archive a[aria-current='page'] b {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-neon-text));
+  color: var(--kb-glass-neon-text);
 }
 
 .kb-updates-more {

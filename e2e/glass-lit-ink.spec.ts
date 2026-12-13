@@ -1159,15 +1159,16 @@ for (const how of ['hover', 'focus'] as const) {
 }
 
 /**
- * The section being read is cyan ink at rest and the dark ink when lit (the glass screens plan, Task 6): the Guide's contents link and the Updates archive's. The current
- * mark's color must lose to the lit state's, or cyan ink stands on the cyan fill; the stylesheet says `color: var(--kb-glass-lit-ink, ...)` and this reads the cascade as drawn.
+ * The section being read is cyan ink at rest, and lit it is the lit state's line and tint with its words reading on the tint (the glass screens plan, Task 6; the
+ * glass's flat controls design, section 4): the Guide's contents link and the Updates archive's. The current mark is a color of its own, so lit it must still read
+ * on the tint the lit state lays under it; this reads the cascade as drawn.
  */
 for (const [name, path, current] of [
   ['the Guide\'s contents link', '/guide', '.kb-guide-toc a[aria-current="location"]'],
   ['the Updates archive\'s link', '/?fixture=boards&story=boards-03-updates--newest', '.kb-updates-archive a[aria-current="page"]'],
 ] as const) {
   for (const how of ['pointer', 'keys'] as const) {
-    test(`${name}, the one being read, is cyan ink at rest and the dark ink under the ${how}`, async ({ page }) => {
+    test(`${name}, the one being read, is cyan ink at rest and reads on the lit tint under the ${how}`, async ({ page }) => {
       await open(page, { name, path } as Probe);
       const link = page.locator(current).first();
       await link.scrollIntoViewIfNeeded();
@@ -1183,7 +1184,17 @@ for (const [name, path, current] of [
         await page.keyboard.press('Shift');
         await link.focus();
       }
-      expect(await ink(), 'the lit state\'s dark ink').toBe('rgb(0, 8, 10)');
+      const lit = await link.evaluate((el) => { const fill = getComputedStyle(el).backgroundColor; return { fill, lit: el.matches(':hover, :focus-visible') }; });
+      expect(lit.lit, `the link is lit by the ${how}`).toBe(true);
+      const fill = parseColor(lit.fill);
+      expect(fill && fill[3] >= 1, `the lit tint ${lit.fill} is opaque`).toBe(true);
+      const [read] = await readLit(page, current, 'any');
+      expect(read!.words.length, 'the link has words').toBeGreaterThan(0);
+      for (const w of read!.words) {
+        const c = parseColor(w.color)!;
+        const under = parseColor(w.ground ?? lit.fill)!;
+        expect(ratio(c, under), `"${w.text}" (${w.where}) ${w.color} on ${w.ground ?? lit.fill}`).toBeGreaterThanOrEqual(4.5);
+      }
     });
   }
 }
