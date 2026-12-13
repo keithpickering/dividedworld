@@ -36,3 +36,24 @@ rendered bead placed where `swagArt` puts today's circles, so they stay round at
 The spotlights, the glint on the trim, the next curtain of a stack under the first, the fabric's lag as it opens,
 forced colors, and a box on a phone drawn at its real density. At a phone's width a hairline shows where the run meets
 the hem: the two pictures' edges land on a fraction of a pixel.
+
+## The build
+
+The plan's Task 2 (`docs/plans/2026-12-13-its-curtains-renders-plan.md`) grew `drape.py` into the script that makes the
+game's pictures, `instances/divided-world/ui/its-curtains/art/`. What changed from the draft:
+
+- The defaults are the owner's choices, `--shade 0.6 --light 0.5`.
+- The pictures are cut at exactly the rows the page draws: the heading 336 px tall (`DRAPE.top` 168, doubled), the hem 272
+  (`DRAPE.hem` 136, doubled, with about 12 px of floor lip under its stitch line), the run 4 rows, all 2400 px wide (twelve
+  pleats of 100 px at twice the density). The draft cut where the camera's tilt put them. The heading's last row and the
+  hem's first row are the run's profile exactly.
+- The braid, the fringe and the rail are one render, `swag-trim.webp` (the draft wrote the fringe apart). The swags are
+  2400 by 156; the tassel 48 by 96.
+- The bead is gone, and so is the gray render: the output folder holds the eleven pictures and nothing else. The
+  sizes are printed at the end of the run.
+
+To run it: in a scratch venv, `pip install bpy==5.3.0 pillow numpy`, then
+`python -I docs/research/2026-12-13-its-curtains-renders/drape.py -- <out-dir>` (about two minutes on four cores;
+`--only drape,swag,tassel` renders part, `--samples` and `--px` are as before), and copy the `.webp` files into the art
+folder. `licenses.json` there is written by hand. `art.test.ts` beside the folder holds the sizes, that a shade is black
+and a light white, the run, the joins and the 500 KB budget.
