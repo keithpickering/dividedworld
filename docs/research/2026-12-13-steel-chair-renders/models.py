@@ -277,3 +277,4 @@ json.dump({'version': 1, 'vertices': base, 'indices': len(idx_all), 'materials':
           open(os.path.join(OUTDIR, 'meshes.json'), 'w'), separators=(',', ':'))
 print('triangles', total, 'vertices', base, 'bin bytes', len(vert_bytes) + 2 * len(idx_all))
 shutil.rmtree(BAKE_TMP, ignore_errors=True)
+shutil.rmtree(B.TMP, ignore_errors=True)  # bake.py's own scratch, where the balls are rendered
