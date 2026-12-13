@@ -174,14 +174,18 @@ test("under forced colors Stick Around's view keeps its track's edge, its fill a
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ forcedColors: 'active' });
   await open(page, FIXTURE_OVERLAYS.find((s) => s.name.startsWith("Stick Around's view"))!);
+  /* A press fills the bar, so the fill is read while it has a width. */
+  await page.getByRole('button', { name: 'Break free' }).click();
+  await expect.poll(() => page.locator('.kb-hold-fill').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(0);
   const facts = await page.evaluate(() => {
     const edge = (el: Element) => { const cs = getComputedStyle(el); return { border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none', outline: parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none' }; };
     const track = document.querySelector('.kb-hold-track')!;
     const fill = document.querySelector('.kb-hold-fill')!;
     const post = document.querySelector('.kb-hold-post')!;
-    return { trackEdge: edge(track), trackBg: getComputedStyle(track).backgroundColor, fillBg: getComputedStyle(fill).backgroundColor, postFrame: edge(post), postOutlineOffset: getComputedStyle(post).outlineWidth };
+    return { trackEdge: edge(track), trackBg: getComputedStyle(track).backgroundColor, fillBg: getComputedStyle(fill).backgroundColor, postFrame: edge(post), fillWidth: fill.getBoundingClientRect().width };
   });
   expect(facts.trackEdge.border || facts.trackEdge.outline, 'the track has an edge').toBe(true);
+  expect(facts.fillWidth, 'the fill is drawn').toBeGreaterThan(0);
   expect(facts.fillBg, 'the fill is not the track\'s own color').not.toBe(facts.trackBg);
   expect(facts.postFrame.outline, 'the held post has a frame beyond its own 1px rule').toBe(true);
 });
