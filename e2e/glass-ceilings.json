@@ -1143,8 +1143,8 @@
     },
     "overlays": {
       "tips": {
-        "scrim": 72,
-        "worst": 0.0018,
+        "scrim": 80,
+        "worst": 0.0139,
         "tokens": {
           "--kb-glass-text": {
             "body": 0.152

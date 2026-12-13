@@ -1221,3 +1221,45 @@ for (const how of ['hover', 'focus'] as const) {
     expect([...new Set(low)]).toEqual([]);
   });
 }
+
+/**
+ * The section being read is cyan ink at rest, and lit it is the lit state's line and tint with its words reading on the tint (the glass screens plan, Task 6; the
+ * glass's flat controls design, section 4): the Guide's contents link and the Updates archive's. The current mark is a color of its own, so lit it must still read
+ * on the tint the lit state lays under it; this reads the cascade as drawn.
+ */
+for (const [name, path, current] of [
+  ['the Guide\'s contents link', '/guide', '.kb-guide-toc a[aria-current="location"]'],
+  ['the Updates archive\'s link', '/?fixture=boards&story=boards-03-updates--newest', '.kb-updates-archive a[aria-current="page"]'],
+] as const) {
+  for (const how of ['pointer', 'keys'] as const) {
+    test(`${name}, the one being read, is cyan ink at rest and reads on the lit tint under the ${how}`, async ({ page }) => {
+      await open(page, { name, path } as Probe);
+      const link = page.locator(current).first();
+      await link.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      const ink = () => link.evaluate((el) => getComputedStyle(el.matches('.kb-updates-archive a') ? el.querySelector('b')! : el).color);
+      const rest = await ink();
+      const neon = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--kb-glass-neon-text)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+      expect(rest, 'cyan ink at rest').toBe(neon);
+      if (how === 'pointer') {
+        const b = (await link.boundingBox())!;
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      } else {
+        await page.keyboard.press('Shift');
+        await link.focus();
+      }
+      const lit = await link.evaluate((el) => { const cs = getComputedStyle(el); return { fill: cs.backgroundColor, bar: cs.boxShadow, lit: el.matches(':hover, :focus-visible') }; });
+      expect(lit.bar, 'the side bar stays when the link is lit').toMatch(/inset/u);
+      expect(lit.lit, `the link is lit by the ${how}`).toBe(true);
+      const fill = parseColor(lit.fill);
+      expect(fill && fill[3] >= 1, `the lit tint ${lit.fill} is opaque`).toBe(true);
+      const [read] = await readLit(page, current, 'any');
+      expect(read!.words.length, 'the link has words').toBeGreaterThan(0);
+      for (const w of read!.words) {
+        const c = parseColor(w.color)!;
+        const under = parseColor(w.ground ?? lit.fill)!;
+        expect(ratio(c, under), `"${w.text}" (${w.where}) ${w.color} on ${w.ground ?? lit.fill}`).toBeGreaterThanOrEqual(4.5);
+      }
+    });
+  }
+}

@@ -432,10 +432,67 @@ describe('the look', () => {
     expect(rule('.kb-guide-toc li')).not.toMatch(/display:\s*inline|flex:/u);
     expect(rule('.kb-guide-cols')).toMatch(/margin-top:\s*var\(--kb-glass-space-xl\)/u);
   });
-  test('the mark on the section on screen is the neon along the left edge, as the Updates archive marks its current one', () => {
-    expect(/\[aria-current='location'\][^{]*\{[^}]*inset 3px 0 0 var\(--kb-glass-neon\)/u.test(css)).toBe(true);
+  test('the mark on the section on screen is cyan ink and a side bar at the side weight along the left edge, as the Updates archive marks its current one', () => {
+    expect(/\[aria-current='location'\][^{]*\{[^}]*inset var\(--kb-glass-line-side\) 0 0 var\(--kb-glass-neon\)/u.test(css)).toBe(true);
+    expect(/\[aria-current='location'\][^{]*\{[^}]*color:\s*var\(--kb-glass-neon-text\)/u.test(css)).toBe(true);
+  });
+  test('the Contents button hides on the Main board by specificity, not by the order its sheet loads in', () => {
+    expect(css).toMatch(/\n\.kb-guide-menu-button\.kb-glass-button\s*\{[^}]*display:\s*flex/u);
+    expect(css).toMatch(/:where\(:root\[data-kb-layout='main'\]\) \.kb-guide-menu-button\.kb-glass-button\s*\{[^}]*display:\s*none/u);
+  });
+  test('no heading of the guide carries a halo', () => {
+    expect(css).not.toMatch(/text-shadow/u);
   });
   test('a section stops short of the top of the window when it is scrolled to', () => {
     expect(css).toMatch(/\.kb-guide-section\s*\{[^}]*scroll-margin-top/u);
+  });
+});
+
+describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
+  test('the title is the page head\'s lockup', () => {
+    page('## One\n\nA.');
+    expect(screen.getByRole('heading', { level: 1, name: 'Strategy Guide' }).closest('.kb-page-head')).not.toBeNull();
+  });
+
+  test('the article is a Pane cut as a dialog, and no retired cut piece', () => {
+    page('## One\n\nA.');
+    const article = document.querySelector('.kb-guide-article')!;
+    expect(article.localName).toBe('article');
+    expect(article).toHaveClass('kb-glass-pane');
+    expect(article).toHaveAttribute('data-kb-pane', 'pane');
+    expect(article).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(article).not.toHaveAttribute('data-kb-solid');
+    expect(article).not.toHaveClass('kb-glass-cut-dialog');
+  });
+
+  test('the contents button is a GlassButton and still a disclosure of the list', async () => {
+    const user = userEvent.setup();
+    page('## One\n\nA.\n\n## Two\n\nB.');
+    const button = screen.getByRole('button', { name: /Contents/u });
+    expect(button).toHaveClass('kb-glass-button', 'kb-guide-menu-button');
+    expect(button).toHaveAttribute('data-kb-kind', 'secondary');
+    expect(button).toHaveAttribute('aria-controls', document.querySelector('.kb-guide-toc')!.id);
+    expect(button).toHaveTextContent(/^Contents$/u);
+    await user.click(button);
+    expect(button).toHaveAttribute('aria-expanded', 'true');
+  });
+
+  test('each link of the contents takes the lit state, and the one being read is marked as current', () => {
+    page('## One\n\nA.\n\n## Two\n\nB.');
+    const links = within(contents()).getAllByRole('link');
+    expect(links.map((l) => l.classList.contains('kb-glass-lit'))).toEqual([true, true]);
+    expect(links[0]).toHaveAttribute('aria-current', 'location');
+  });
+
+  test('a class\'s name is a Tag in the class\'s tone, and no chip of the guide\'s own', () => {
+    page('## Classes\n\n<!-- kayfabb:classes -->');
+    const face = screen.getByRole('group', { name: 'Face' });
+    const tag = face.querySelector('.kb-glass-tag')!;
+    expect(tag).toHaveAttribute('data-kb-tone', 'class');
+    expect(tag).toHaveTextContent('Face');
+    expect(face.querySelector('.kb-class-chip')).toBeNull();
+    /* It is the class's own tone: its fill is the instance's token for this key. */
+    expect(tag.getAttribute('style')).toContain('--kb-glass-class-face-fill');
+    expect(within(face).getByRole('heading', { level: 3, name: 'Face' })).toContainElement(tag as HTMLElement);
   });
 });

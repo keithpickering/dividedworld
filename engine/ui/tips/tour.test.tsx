@@ -211,3 +211,35 @@ describe('the HUD tour', () => {
     expect(m!.transition?.duration).toBe(0);
   });
 });
+
+describe('the spotlight on the glass\'s parts (the glass screens plan, Task 6)', () => {
+  test('the panel is a solid Pane cut as a dialog, over a scrim that is the glass\'s, and the ring is a frame', async () => {
+    const fake = await world();
+    board(fake);
+    const panel = await screen.findByRole('dialog', { name: 'Title of tour-plate' });
+    expect(panel).toHaveClass('kb-glass-pane', 'kb-tips-panel');
+    expect(panel).toHaveAttribute('data-kb-pane', 'pane');
+    expect(panel).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(panel).toHaveAttribute('data-kb-solid');
+    expect(panel).not.toHaveClass('kb-glass-cut-dialog');
+    /* Its buttons stand on a solid face, over the scrim and the page, so they keep opaque faces. */
+    expect(panel).toHaveAttribute('data-kb-over');
+    /* Focus can be put on it (the layer's), but the Tab key does not stop on it. */
+    expect(panel).toHaveAttribute('tabindex', '-1');
+    expect(document.querySelector('.kb-tips-dim')).toHaveClass('kb-glass-scrim');
+    expect(document.querySelector('.kb-tips-ring')).not.toBeNull();
+  });
+
+  test('Skip all tips and Got it are GlassButtons, Got it the primary, and each keeps its name', async () => {
+    const fake = await world();
+    board(fake);
+    const panel = await screen.findByRole('dialog', { name: 'Title of tour-plate' });
+    const skip = within(panel).getByRole('button', { name: 'Skip all tips' });
+    const got = within(panel).getByRole('button', { name: 'Got it' });
+    expect(skip).toHaveClass('kb-glass-button');
+    expect(skip).toHaveAttribute('data-kb-kind', 'secondary');
+    expect(got).toHaveClass('kb-glass-button');
+    expect(got).toHaveAttribute('data-kb-kind', 'primary');
+    expect(got).toHaveFocus();
+  });
+});

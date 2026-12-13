@@ -145,9 +145,13 @@ for (const [name, path, current] of [['the Vending Machine', '/vending', 'Vendin
     expect(got.labels).toEqual(['Vending Machine', 'Trading Post']);
     expect(got.current).toEqual(current === 'Vending Machine' ? ['page', null] : [null, 'page']);
     expect(got.inside).toBe(true);
-    /* Both are skewed, so their bounding boxes reach left of their layout boxes by half their height times the skew's tangent: 4.6px on the tab, 3.2px on the link.
-       The strip is placed from a measure of the tab (MenuBar.tsx), taken a frame after the tabs change size, as when the display face lands: it is read until it has caught up. */
-    await expect.poll(async () => { const now = await strip(page); return Math.abs(now.first! - now.tab); }, { message: 'the strip\'s first link stands under the Market tab\'s left edge', timeout: 5000 }).toBeLessThan(2.5);
+    /*
+     * Both are skewed, so their bounding boxes reach left of their layout boxes by half their height times the skew's tangent: 4.6px on the tab, 3.2px on the link.
+     * The strip's spacer is measured in the frame after the tabs change size (MenuBar.tsx), and the display face swapping in narrows every tab as
+     * `document.fonts.ready` resolves: read at once, the first link can stand one frame where the tab was before the swap (a CI run read it 26.5px off,
+     * the Market tab's move). So the edge is read until it settles, and a strip that never follows the tab still fails.
+     */
+    await expect.poll(async () => { const now = await strip(page); return Math.abs(now.first! - now.tab); }).toBeLessThan(2.5);
     expect(got.stuck).toBe(got.height);
   });
 }

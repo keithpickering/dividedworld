@@ -362,6 +362,16 @@ describe('the stand-in\'s profile', () => {
     expect(screen.queryByText(STAND_IN)).toBeNull();
   });
 
+  test('a group\'s art by key makes its bar on the profile the picture\'s, and the axe check finds nothing', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    renderIn(fake, <LoadedProfile id={w.pipe} />, { path: `/c/${w.pipe}`, bars: { art: { members: 'https://example.com/m.png' } } });
+    const facts = await screen.findByRole('table', { name: 'About Pipewrench' });
+    expect(fact(facts, 'Group').querySelector('.kb-group-bar')).toHaveAttribute('data-kb-face', 'art');
+    const bad = await axeViolations(document.body);
+    expect(bad, describeViolations(bad)).toEqual([]);
+  });
+
   test('has no Group row: the stand-in is no Mod Bot and holds no rung, so its profile names no staff group (and the server answers it none)', async () => {
     const fake = buildWorld(undefined, veiling);
     const w = world(fake);

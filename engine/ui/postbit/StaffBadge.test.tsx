@@ -22,16 +22,16 @@ describe('a staff character\'s badge', () => {
     expect(container).toBeEmptyDOMElement();
   });
 
-  test('a mod shows MODERATOR and no group', () => {
+  test('a mod shows a Moderator bar and no group', () => {
     show(character({ staff: 'bot-a', office: 'mod' }));
-    expect(screen.getByText('MODERATOR')).toBeInTheDocument();
+    expect(screen.getByText('Moderator')).toBeInTheDocument();
     expect(screen.queryByText('Test Cores')).toBeNull();
-    expect(screen.queryByText('ADMINISTRATOR')).toBeNull();
+    expect(screen.queryByText('Administrator')).toBeNull();
   });
 
-  test('the Boss shows ADMINISTRATOR and no group', () => {
+  test('the Boss shows an Administrator bar and no group', () => {
     show(character({ staff: 'boss-a', office: 'boss' }));
-    expect(screen.getByText('ADMINISTRATOR')).toBeInTheDocument();
+    expect(screen.getByText('Administrator')).toBeInTheDocument();
     expect(screen.queryByText('Test Cores')).toBeNull();
   });
 
@@ -44,8 +44,8 @@ describe('a staff character\'s badge', () => {
     for (const office of ['boss', 'mod', 'member', 'benched'] as const) {
       const { container, unmount } = show(character({ office }));
       expect(container).toBeEmptyDOMElement();
-      expect(screen.queryByText('MODERATOR')).toBeNull();
-      expect(screen.queryByText('ADMINISTRATOR')).toBeNull();
+      expect(screen.queryByText('Moderator')).toBeNull();
+      expect(screen.queryByText('Administrator')).toBeNull();
       unmount();
     }
   });

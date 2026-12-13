@@ -824,7 +824,7 @@ export interface Character {
   readonly joined: string;
   /** Set only for a staff character (a persona or the developer): the instance's key for it. A staff member is known to be staff, signed in or not. */
   readonly staff?: string;
-  /** The office a staff character holds now (characters_public). The Boss is shown ADMINISTRATOR and a Mod Bot MODERATOR; a member or a benched persona has no badge, and neither has the developer persona (the Updates page's author). Set with `staff`. */
+  /** The office a staff character holds now (characters_public). The Boss is shown an Administrator bar and a Mod Bot a Moderator bar; a member or a benched persona has none, and neither has the developer persona (the Updates page's author). Set with `staff`. */
   readonly office?: Office;
   /** The key of the group it is in now (characters_public's `group`, 0128): the look is in `ScreenSettings.groups`. */
   readonly group: string;

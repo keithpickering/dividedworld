@@ -130,8 +130,8 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
       <Avatar character={c} layout={shape} />
       <div className="kb-postbit-text">
         <span className="kb-postbit-name">{link ? <Link to={`/c/${encodeURIComponent(c.id)}`}>{c.name}</Link> : c.name}{belts.length > 0 && <span className="kb-postbit-belts">{belts.map((t) => <TrophyBadge key={t.award} trophy={t} />)}</span>}</span>
-        {/* The group's bar under the name; a staff character's has its office title beside it. */}
-        {!standIn && (group || showsStaffBadge(c)) && <span className="kb-postbit-group">{group && <GroupBar look={group} />}<StaffBadge character={c} /></span>}
+        {/* The group's bar under the name; a staff character's has its office bar under it. */}
+        {!standIn && (group || showsStaffBadge(c)) && <span className="kb-postbit-group">{group && <GroupBar look={group} art={ui.bars?.art?.[group.key]} />}<StaffBadge character={c} /></span>}
         {marks && <span className="kb-postbit-marks">{marks}</span>}
         {(c.title || banned || locked) && (
           <span className="kb-postbit-title kb-small kb-muted">

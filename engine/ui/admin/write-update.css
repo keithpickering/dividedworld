@@ -149,7 +149,7 @@
 }
 
 /* The preview draws the post at the board's compact size on the Main board's layout: the article is the Updates page's own, at a smaller scale. On the Phone board's layout it is the page's own at the phone's sizes (updates.css), so none of this applies there. */
-:where(:root:not([data-kb-layout='phone'])) .kb-write-update-preview .kb-glass-cut-dialog.kb-updates-post {
+:where(:root:not([data-kb-layout='phone'])) .kb-write-update-preview .kb-glass-pane.kb-updates-post {
   padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
 }
 

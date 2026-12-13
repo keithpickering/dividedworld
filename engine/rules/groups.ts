@@ -6,12 +6,17 @@
  * `group_now` has a case for; a kind outside it is a problem here, and a raise there.
  */
 
+import { barProblems } from './bar-face.ts';
+
 /** How a group looks wherever it is shown: a stable key, a name, a #rrggbb color and an optional stripe. */
 export interface GroupLook {
   readonly key: string;
   /** The group's name, plural ("Regulars"): the words that name the group. */
   readonly name: string;
-  /** What the rank bar says, singular ("Regular"): a member holds one. The bar falls back to `name` when absent. */
+  /**
+   * What the rank bar says, singular ("Regular"): a member holds one. The bar falls back to `name` when absent.
+   * The bar's face letters it, so it must fit the bar (`barProblems`).
+   */
   readonly badge?: string;
   readonly color: string;
   readonly stripe?: boolean;
@@ -27,6 +32,16 @@ export interface GroupsContent { readonly ladder: readonly Rung[]; readonly conf
 /** The condition kinds; the one list SQL's `group_now` has a case for. */
 export const CONDITION_KINDS = ['default', 'posts', 'seasons', 'staff'] as const;
 const COLOR = /^#[0-9a-fA-F]{6}$/;
+
+/**
+ * What the rank bar says for a group, and how to name it in a problem: its badge, else its name.
+ * None where the badge or name is itself a problem.
+ */
+function barWords(g: GroupLook): { words: string; what: string } | undefined {
+  if (typeof g.badge === 'string' && g.badge.length > 0) return { words: g.badge, what: 'its badge' };
+  if (g.badge === undefined && typeof g.name === 'string' && g.name.length > 0) return { words: g.name, what: 'its name (it has no badge)' };
+  return undefined;
+}
 
 /** Problems with an instance's groups, each a sentence; none when whole. */
 export function groupsProblems(content: GroupsContent): string[] {
@@ -50,6 +65,8 @@ export function groupsProblems(content: GroupsContent): string[] {
   }
   for (const g of [...ladder, ...conferred]) {
     if (g.badge !== undefined && (typeof g.badge !== 'string' || g.badge.length < 1 || g.badge.length > 32)) out.push(`group "${g.key}" has a badge of ${typeof g.badge === 'string' ? g.badge.length : 0} characters; a badge is 1 to 32 characters`);
+    const bar = barWords(g);
+    if (bar !== undefined) for (const p of barProblems(bar.words, bar.what)) out.push(`group "${g.key}": ${p}`);
   }
   for (const c of conferred) {
     if (c.tone !== 'punishment' && c.tone !== 'favor') out.push(`conferred group "${c.key}" has tone ${JSON.stringify(c.tone)}; a tone is punishment or favor`);

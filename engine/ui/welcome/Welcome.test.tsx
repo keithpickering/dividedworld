@@ -287,3 +287,25 @@ describe('the welcome page', () => {
     expect(await screen.findByText('Saved to your account.')).toBeInTheDocument();
   });
 });
+
+describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
+  test('the title is the page head\'s lockup', async () => {
+    page();
+    expect((await screen.findByRole('heading', { level: 1, name: 'Welcome' })).closest('.kb-page-head')).not.toBeNull();
+  });
+
+  test('a letter with a heading is named by it', async () => {
+    renderInWorld(<WelcomeScreen />, { path: '/welcome', instance, avatars: { gabe: 'gabe.png' }, seed: signedIn, letter: '## Hi there\n\nWords.' });
+    const letter = await screen.findByRole('article', { name: 'Hi there' });
+    expect(letter.getAttribute('aria-labelledby')).toBe(within(letter).getByRole('heading', { level: 2 }).id);
+  });
+
+  test('the letter\'s post is a Pane cut as a dialog, and no retired cut piece', async () => {
+    page();
+    const letter = await screen.findByRole('article');
+    expect(letter).toHaveClass('kb-glass-pane', 'kb-welcome-post');
+    expect(letter).toHaveAttribute('data-kb-pane', 'pane');
+    expect(letter).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(letter).not.toHaveClass('kb-glass-cut-dialog');
+  });
+});
