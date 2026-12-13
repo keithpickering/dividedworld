@@ -225,7 +225,9 @@ function cssFaults(file, text) {
     const unquoted = d.value.replace(/(["'])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
     let literal = anyColor(unquoted);
     if (!literal && !prop.startsWith('--') && COLOR_PROP.test(prop)) literal = colorLiteral(d.value);
-    if (!literal && (prop === 'font' || prop === 'font-family')) literal = fontLiteral(prop, d.value);
+    /* An @font-face's family descriptor names the face the rule declares, not a use of one; var() is not allowed there. */
+    const declaresFace = d.block !== undefined && selectorsOf(bare, d.block)[0]?.toLowerCase() === '@font-face';
+    if (!literal && !declaresFace && (prop === 'font' || prop === 'font-family')) literal = fontLiteral(prop, d.value);
     if (literal) out.push({ file, line: lineAt(d.at), literal, why: `${prop} holds a literal; use a --kb- token from engine/ui/tokens.css` });
   }
   return out;
