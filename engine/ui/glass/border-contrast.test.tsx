@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
+import { FIELD_OWNER, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -306,8 +306,10 @@ describe('the lists name what they say', () => {
   test('a field is a stylesheet under engine/ui and a selector', () => {
     for (const [file, selector] of FIELD_RULES) {
       expect(file).toMatch(/^engine\/ui\/.*\.css$/u);
-      expect(selector).toMatch(/^\./u);
+      expect(selector).toMatch(/^[.:]/u);
     }
+    const held = new Set(FIELD_RULES.map(([f, s]) => `${f} ${s}`));
+    for (const [f, s] of FIELD_OWNER) expect(held.has(`${f} ${s}`)).toBe(false);
     for (const reason of Object.values(notTextFields())) expect(reason.length).toBeGreaterThan(10);
   });
 });
@@ -394,5 +396,50 @@ describe('borderContrast reads every rule that names the selector, and the dimme
   test('with no rule that sets an edge it still says so, and with no rule at all it says that', () => {
     expect(() => borderContrast('.x { color: red; }\n.x { padding: 0; }', SEL, VARS, 0)).toThrow(/no border/u);
     expect(() => borderContrast('.y { border: 1px solid #fff; }', SEL, VARS, 0)).toThrow(/no rule/u);
+  });
+});
+
+describe('fieldSelectors, the gaps it closes (the glass screens plan, Task 11)', () => {
+  const only = (css: string) => fieldSelectors(`/* world: glass */\n${css}`);
+
+  test(':not() is no state of the field: a field that is only styled while enabled is found, and a field in :disabled still is not', () => {
+    expect(only('.kb-a-input:where(:not(:disabled)) { border: 1px solid #fff; }')).toEqual(['.kb-a-input:where(:not(:disabled))']);
+    expect(only('.kb-a-input:not(:hover):not(:focus-visible) { border: 1px solid #fff; }')).toEqual(['.kb-a-input:not(:hover):not(:focus-visible)']);
+    expect(only('.kb-a-input:not([data-x=":a(b)"]):hover { border: 1px solid #fff; }')).toEqual([]);
+    expect(only('.kb-a-input:where(:disabled) { border: 1px solid #fff; }')).toEqual([]);
+    expect(only('.kb-a-input:is(:not(.x), :hover) { border: 1px solid #fff; }')).toEqual([]);
+  });
+
+  test('a side\'s border is an edge: top, bottom, left, right, block and inline, with their start and end and their colors', () => {
+    for (const prop of ['border-top', 'border-right', 'border-bottom', 'border-left', 'border-block', 'border-inline', 'border-block-start', 'border-inline-end', 'border-bottom-color', 'border-inline-start-color']) {
+      expect(only(`.kb-a-input { ${prop}: 1px solid #fff; }`), prop).toEqual(['.kb-a-input']);
+    }
+    for (const prop of ['border-top-width', 'border-bottom-style', 'border-radius', 'border-spacing', 'border-image', 'border-top-left-radius']) {
+      expect(only(`.kb-a-input { ${prop}: 1px; }`), prop).toEqual([]);
+    }
+    expect(only('.kb-a-input { border-bottom: 0; }')).toEqual([]);
+    expect(only('.kb-a-input { border-bottom: none; }')).toEqual([]);
+  });
+
+  test('a field named for what it is: -search, -entry and -box end a field\'s class too', () => {
+    for (const name of ['.kb-a-search', '.kb-a-entry', '.kb-a-box']) expect(only(`${name} { border: 1px solid #fff; }`), name).toEqual([name]);
+    expect(only('.kb-a-searches { border: 1px solid #fff; } .kb-a-boxes { border: 1px solid #fff; }')).toEqual([]);
+  });
+
+  test('a nested rule is refused by name, not read as the selector it would be written with', () => {
+    expect(() => only('.kb-a { & .kb-a-input { border: 1px solid #fff; } }')).toThrow(/nested rule.*& \.kb-a-input/u);
+    expect(() => only('.kb-a { .kb-a-input { border: 1px solid #fff; } }')).toThrow(/nested rule/u);
+    expect(only('@media (min-width: 1px) { .kb-a-input { border: 1px solid #fff; } }')).toEqual(['.kb-a-input']);
+    expect(only('@supports (a: b) { @media (min-width: 1px) { .kb-a-input { border: 1px solid #fff; } } }')).toEqual(['.kb-a-input']);
+  });
+
+  test('borderContrast reads a side\'s edge, and the dimmest of the sides and the whole', () => {
+    expect(borderContrast('.x { border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border: 1px solid #ffffff; border-bottom: 1px solid #101010; }', SEL, VARS, 0)).toBeLessThan(3);
+    expect(borderContrast('.x { border-color: #ffffff; border-inline-start-color: #101010; }', SEL, VARS, 0)).toBeLessThan(3);
+    expect(borderContrast('.x { border-top: 1px solid #ffffff; border-width: 1px; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border: 0; border-bottom: 1px solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+    expect(borderContrast('.x { border: none; border-bottom: 1px solid #101010; }', SEL, VARS, 0)).toBeLessThan(3);
+    expect(() => borderContrast('.x { border: 0; }', SEL, VARS, 0)).toThrow(/no border/u);
   });
 });

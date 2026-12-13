@@ -114,7 +114,12 @@ export function borderContrast(partsCss: string, selector: RegExp, vars: Vars, s
     /* A `border-color` is the edge's color, wherever a `border` shorthand (the weight and a transparent color) stands beside it. */
     const decl = /(?:^|[;\s])border-color:\s*([^;]+);/.exec(body)
       ?? /(?:^|[;\s])border:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/.exec(body);
-    return decl ? over(decl[1]!) : null;
+    /* A side's edge (a shorthand or its color) is read beside the whole's: the dimmest is the field's. */
+    const sides = [...body.matchAll(/(?:^|[;\s])border-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?(?:-color)?:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/g)].map((m) => m[1]!);
+    /* A whole border of 0 or none draws no edge (the sides beside it do). */
+    const whole = decl && !/^(?:0|none)(?![\w.-])/.test(decl[1]!) ? [decl[1]!] : [];
+    const all = [...whole, ...sides];
+    return all.length > 0 ? Math.min(...all.map(over)) : null;
   };
   const found = bodies.map(read).filter((r): r is number => r !== null);
   if (found.length === 0) throw new Error(`no border in ${selector}`);
@@ -167,11 +172,21 @@ export const FIELD_RULES = [
   ['engine/ui/characters/characters.css', '.kb-glass-input'],
   ['engine/ui/characters/characters.css', ".kb-pronoun-field .kb-glass-input[aria-invalid='true']"],
   ['engine/ui/frame/frame.css', '.kb-hud-select'],
+  ['engine/ui/frame/frame.css', ":where(:root[data-kb-layout='phone']) .kb-hud-select"],
   ['engine/ui/cards/play.css', '.kb-play-input'],
   ['engine/ui/trading/trading.css', '.kb-trade-field'],
 ] as const;
 
 
+
+/**
+ * A text field whose edge does not reach 3:1 in the standard key and has not been decided (the glass screens plan, Task 11; the fields are the owner's, not this guard's): the play form's
+ * reply box (`.kb-play-reply .kb-editor-box`, the board's editor restyled in play.css) draws `--kb-glass-edge-hi`, a pane's top edge at 34%, as the play form's input did before the
+ * owner's answer on #1699. The callers hold that it still measures under 3:1 in the standard key, so it moves into `FIELD_RULES` the day an edge is chosen.
+ */
+export const FIELD_OWNER = [
+  ['engine/ui/cards/play.css', '.kb-play-reply .kb-editor-box'],
+] as const;
 
 /** A rule that names a field-like selector and draws a border but is no text field, with the reason. */
 export function notTextFields(): Readonly<Record<string, string>> {
@@ -207,21 +222,58 @@ function glassWorld(css: string): string {
 }
 
 /**
- * The selectors, whitespace squashed, of the rules in a stylesheet's glass sections that draw a text field's edge: a selector that names an input, a textarea, a select or a
- * class ending in -input, -field, -select or -textarea, in a rule with a border (or border-color) that is not 0 or none, outside forced colors and a state (checked, hover,
- * focus, a pseudo-element, a color or range input). The engine's sheets declare their world (`marked`); an instance's sheets do not, and are all the glass's (`marked` false). The reader of `FIELD_RULES`'s completeness: a field this finds that no list names fails the callers.
+ * The style rules of a stylesheet, as `{ selector, body }`, in order, with an at-rule's block (a media query, a supports query) read through. A style rule inside a style rule (CSS
+ * nesting: `&`, or a selector written under its parent) is not read, and is an error that names it, so nothing is read as a selector it was not written with.
+ */
+function styleRules(css: string): { selector: string; body: string }[] {
+  const out: { selector: string; body: string }[] = [];
+  const open: { at: boolean; selector: string; body: string }[] = [];
+  let prelude = '';
+  for (const ch of css) {
+    if (ch === '{') {
+      const at = prelude.trim().startsWith('@');
+      if (open.length > 0 && !open.at(-1)!.at && !at) throw new Error(`nested rule ${prelude.trim()} inside ${open.at(-1)!.selector}: write it flat, nesting is not read`);
+      open.push({ at, selector: prelude.trim(), body: '' });
+      prelude = '';
+    } else if (ch === '}') {
+      const rule = open.pop();
+      if (rule && !rule.at) out.push({ selector: rule.selector, body: rule.body });
+      prelude = '';
+    } else if (open.length > 0 && !open.at(-1)!.at) {
+      /* Inside a style rule: its declarations, and where a nested rule's selector would begin after a semicolon. */
+      open.at(-1)!.body += ch;
+      prelude += ch;
+      if (ch === ';') prelude = '';
+    } else prelude += ch;
+  }
+  return out;
+}
+
+/**
+ * The selectors, whitespace squashed, of the style rules in a stylesheet's glass sections that draw a text field's edge. This is what the discovery covers, and no more:
+ * - **A field** is a selector that names an `input`, a `textarea` or a `select` element, or a class ending in -input, -field, -select, -textarea, -search, -entry or -box.
+ * - **An edge** is a `border` or `border-color`, or a side's (`border-top`, `border-bottom-color`, `border-inline`, `border-block-start`, and the other sides, with `-start`, `-end` and
+ *   `-color`), that is not 0 or none. An `outline`, a `box-shadow` ring, a background or an image drawn as an edge is not read, and a field drawn only so is not found.
+ * - **Left out on purpose:** rules in forced colors (the system's colors), a state (checked, hover, focus, active, disabled, empty, a pseudo-element, a pseudo-class that holds
+ *   `:has`, or a color, range, file, checkbox or radio input), where `:not(...)` and the selectors it holds are never a state of the field.
+ * - **Where it reads:** an engine sheet's glass sections (`/* world: glass *\/` to the next marker), or the whole of an instance's sheet (`marked` false). A rule nested in a rule is an error.
+ * - **What it does not find:** a field whose class does not end in one of those names and is not an input, a textarea or a select; an edge drawn by another property.
+ * The callers fail a field this finds that no list names, so a field outside that reach has no check and no mention.
  */
 export function fieldSelectors(css: string, marked = true): string[] {
   const out: string[] = [];
   /* Inside the function, so a change to either pattern is read by the tests as it is made, not once at import. */
-  const isField = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea)(?![\w-])/;
+  const isField = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea|-search|-entry|-box)(?![\w-])/;
   const isState = /:(?:checked|hover|focus|focus-visible|active|disabled|has|empty|placeholder-shown)|::|\[type=['"]?(?:color|range|file|checkbox|radio)/;
-  for (const m of withoutForced(marked ? glassWorld(css) : css.replace(/\/\*[\s\S]*?\*\//g, '')).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-    const edge = /(?:^|[;\s])border(?:-color)?:\s*([^;]+);/.exec(m[2]!);
-    if (!edge || /^(?:0|none)(?![\w.-])/.test(edge[1]!)) continue;
-    for (const raw of m[1]!.split(/,(?![^(]*\))/)) {
+  const edgeProp = /(?:^|[;\s])border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?:\s*([^;]+);/g;
+  for (const { selector, body } of styleRules(withoutForced(marked ? glassWorld(css) : css.replace(/\/\*[\s\S]*?\*\//g, '')))) {
+    if (![...body.matchAll(edgeProp)].some((m) => !/^(?:0|none)(?![\w.-])/.test(m[1]!))) continue;
+    for (const raw of selector.split(/,(?![^(]*\))/)) {
       const sel = raw.replace(/\s+/g, ' ').trim();
-      if (isField.test(sel) && !isState.test(sel)) out.push(sel);
+      /* What `:not()` holds is no state of the field: the selector's states are read with every `:not(...)` taken out. */
+      let kept = sel;
+      for (let again = true; again;) { const next = kept.replace(/:not\([^()]*\)/g, ''); again = next !== kept; kept = next; }
+      if (isField.test(sel) && !isState.test(kept)) out.push(sel);
     }
   }
   return out;

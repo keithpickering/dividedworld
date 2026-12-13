@@ -13,7 +13,7 @@ import { RouterProvider } from '../router.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import { contrastRatio, luminance } from '../../../tools/check-glass-contrast.mjs';
 import { renderInWorld } from '../test-world.tsx';
-import { BORDER_RULES, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, resolveColor, ruleOf, tokenDefaults } from './border-contrast.ts';
+import { BORDER_RULES, FIELD_OWNER, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, resolveColor, ruleOf, tokenDefaults } from './border-contrast.ts';
 import { ButtonRow, GlassButton } from './Button.tsx';
 import { PageHead } from './PageHead.tsx';
 import { light } from './light.ts';
@@ -507,14 +507,14 @@ describe('the primary\'s border in each tone, and the text fields\' edges', () =
   }
 
   test('every text field the engine\'s glass sheets draw is named: held, with the owner, or no text field', () => {
-    const known = new Set<string>(FIELD_RULES.map(([f, sel]) => `${f} ${sel}`));
+    const known = new Set<string>([...FIELD_RULES, ...FIELD_OWNER].map(([f, sel]) => `${f} ${sel}`));
     const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith('.css') ? [`${dir}/${e.name}`] : []));
     const unknown = walk('engine/ui').flatMap((f) => fieldSelectors(fs.readFileSync(path.join(root, f), 'utf8')).filter((sel) => !known.has(`${f} ${sel}`) && !(sel in notTextFields())).map((sel) => `${f}: ${sel}`));
     expect(unknown).toEqual([]);
   });
 
   test('every named field is a rule that is still there, and no name is listed twice', () => {
-    const all = FIELD_RULES;
+    const all = [...FIELD_RULES, ...FIELD_OWNER];
     for (const [file, selector] of all) expect(fieldSelectors(fs.readFileSync(path.join(root, file), 'utf8')), `${file} ${selector}`).toContain(selector);
     expect(new Set(all.map(([f, sel]) => `${f} ${sel}`)).size).toBe(all.length);
   });
