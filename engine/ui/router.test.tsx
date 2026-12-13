@@ -1360,8 +1360,10 @@ describe('the navigation guard', () => {
     act(() => window.history.back());
     await waitFor(() => expect(path()).toBe('/'));
     open.current = true;
+    /* The link and the back step have asked already: Forward's own ask is the next one, and its proceed is the one Leave calls. */
+    const asked = guard.mock.calls.length;
     act(() => window.history.forward());
-    await waitFor(() => expect(guard).toHaveBeenCalled());
+    await waitFor(() => expect(guard).toHaveBeenCalledTimes(asked + 1));
     await waitFor(() => expect(path()).toBe('/'));
     expect(screen.getByTestId('path').textContent).toBe('/');
     open.current = false;
