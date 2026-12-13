@@ -27,3 +27,9 @@ glitter.
 - A piece that lands lies on the post's floor for about two seconds, then fades.
 
 Still one page-wide canvas, seeded, and none under reduced motion, as today.
+
+## Where it is thrown from
+
+Today both cards throw from along the content area's bottom edge. The mock's default is two cannons at the bottom corners, aimed up and in (a stage's,
+for It's Curtains). `?from=box` fountains the throw out of a gift box's mouth instead (`05-from-the-box.jpg`, `06-live-from-the-box.html`; the red
+rectangle stands in for the box), for Present For You, whose burst today starts at the post's foot and not at the box.

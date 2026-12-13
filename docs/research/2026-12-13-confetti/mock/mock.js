@@ -208,7 +208,7 @@
     const l = Math.hypot(...v);
     return v.map((x) => x / l);
   })();
-  function makeThrow(seed2, box, colors, count = 170, onlyStreamers = false) {
+  function makeThrow(seed2, box, colors, count = 170, onlyStreamers = false, from = null) {
     const R = rng2(seed2);
     const H = Math.min(box.h, 900);
     const G = 900, ps = [], ropes = [];
@@ -220,14 +220,20 @@
       const pal = foil ? colors.foil : colors.paper;
       const side = R() < 0.5 ? -1 : 1;
       const fromCorner = R() < 0.8;
-      const x = fromCorner ? (side < 0 ? 0.04 : 0.96) * box.w : box.w * (0.15 + R() * 0.7);
-      const ang = fromCorner ? -Math.PI / 2 + side * -(0.12 + R() * 0.75) : -Math.PI / 2 + (R() - 0.5) * 0.9;
-      const speed = H * (1.5 + R() * 3.4) * (kind === "streamer" ? 0.75 : 1);
+      let x = fromCorner ? (side < 0 ? 0.04 : 0.96) * box.w : box.w * (0.15 + R() * 0.7);
+      let ang = fromCorner ? -Math.PI / 2 + side * -(0.12 + R() * 0.75) : -Math.PI / 2 + (R() - 0.5) * 0.9;
+      let y0 = box.h;
+      if (from) {
+        x = from.x + (R() - 0.5) * 30;
+        y0 = from.y;
+        ang = -Math.PI / 2 + (R() - 0.5) * 1.7;
+      }
+      const speed = (from ? Math.max(120, from.y) * 1.25 : H) * (1.5 + R() * 3.4) * (kind === "streamer" ? 0.75 : 1);
       if (kind === "streamer") {
-        const v = H * (2.1 + R() * 1.5), a = -Math.PI / 2 + (x < box.w / 2 ? 1 : -1) * (0.2 + R() * 0.55);
+        const v = (from ? Math.max(120, from.y) : H) * (2.1 + R() * 1.5), a = from ? ang : -Math.PI / 2 + (x < box.w / 2 ? 1 : -1) * (0.2 + R() * 0.55);
         ropes.push({
           x: Array(NODES).fill(x),
-          y: Array(NODES).fill(box.h - 4),
+          y: Array(NODES).fill(y0 - 4),
           vx: Array(NODES).fill(Math.cos(a) * v),
           vy: Array(NODES).fill(Math.sin(a) * v),
           out: 1,
@@ -245,7 +251,7 @@
       ps.push({
         kind,
         x,
-        y: box.h,
+        y: y0,
         vx: Math.cos(ang) * speed,
         vy: Math.sin(ang) * speed,
         w: kind === "disc" ? 6 + big * 4 : kind === "streamer" ? 4 : 4 + big * 5,
@@ -454,7 +460,8 @@
     const r = today.getBoundingClientRect();
     throwConfetti(today, confettiPieces(seed, { w: r.width, h: r.height }, confettiColors(light)));
     const d = draft.getBoundingClientRect();
-    run = makeThrow(seed, { w: d.width, h: d.height }, { paper: q.get("only") === "streamers" ? [light, "#e2ba00", "#ffffff"] : [light, light, "#ffffff", "#f4e9c8", "#e2ba00"], foil: ["#e2ba00", "#f3d24a", "#d9dde6"] }, 170, q.get("only") === "streamers");
+    run = makeThrow(seed, { w: d.width, h: d.height }, { paper: q.get("only") === "streamers" ? [light, "#e2ba00", "#ffffff"] : [light, light, "#ffffff", "#f4e9c8", "#e2ba00"], foil: ["#e2ba00", "#f3d24a", "#d9dde6"] }, 170, q.get("only") === "streamers", q.get("from") === "box" ? { x: d.width * 0.5, y: d.height - 46 } : null);
+    document.body.classList.toggle("gift", q.get("from") === "box");
     if (at >= 0) for (let t = 0; t < at; t += 1 / 120) run.step(1 / 120);
   }
   var last2 = 0;

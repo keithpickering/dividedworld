@@ -19,7 +19,7 @@ function rng(seed: number): () => number { let a = seed | 0; return () => { a = 
 const hex = (h: string): [number, number, number] => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
 const LIGHT = (() => { const v = [-0.45, -0.6, 0.66]; const l = Math.hypot(...v); return v.map((x) => x / l) as [number, number, number]; })();
 
-export function makeThrow(seed: number, box: { w: number; h: number }, colors: Kind, count = 170, onlyStreamers = false) {
+export function makeThrow(seed: number, box: { w: number; h: number }, colors: Kind, count = 170, onlyStreamers = false, from: { x: number; y: number } | null = null) {
   const R = rng(seed);
   const H = Math.min(box.h, 900);
   const G = 900, ps: P[] = [], ropes: Rope[] = [];
@@ -32,17 +32,20 @@ export function makeThrow(seed: number, box: { w: number; h: number }, colors: K
     const side = R() < 0.5 ? -1 : 1;
     // Two cannons at the bottom corners, aimed up and in, and a few pieces from along the floor.
     const fromCorner = R() < 0.8;
-    const x = fromCorner ? (side < 0 ? 0.04 : 0.96) * box.w : box.w * (0.15 + R() * 0.7);
-    const ang = fromCorner ? (-Math.PI / 2) + side * -(0.12 + R() * 0.75) : -Math.PI / 2 + (R() - 0.5) * 0.9;
-    const speed = H * (1.5 + R() * 3.4) * (kind === 'streamer' ? 0.75 : 1);
+    let x = fromCorner ? (side < 0 ? 0.04 : 0.96) * box.w : box.w * (0.15 + R() * 0.7);
+    let ang = fromCorner ? (-Math.PI / 2) + side * -(0.12 + R() * 0.75) : -Math.PI / 2 + (R() - 0.5) * 0.9;
+    /* From a gift's box: a fountain straight up out of its mouth, fanned to both sides. */
+    let y0 = box.h;
+    if (from) { x = from.x + (R() - 0.5) * 30; y0 = from.y; ang = -Math.PI / 2 + (R() - 0.5) * 1.7; }
+    const speed = (from ? Math.max(120, from.y) * 1.25 : H) * (1.5 + R() * 3.4) * (kind === 'streamer' ? 0.75 : 1);
     if (kind === 'streamer') {
-      const v = H * (2.1 + R() * 1.5), a = -Math.PI / 2 + (x < box.w / 2 ? 1 : -1) * (0.2 + R() * 0.55);
-      ropes.push({ x: Array(NODES).fill(x), y: Array(NODES).fill(box.h - 4), vx: Array(NODES).fill(Math.cos(a) * v), vy: Array(NODES).fill(Math.sin(a) * v), out: 1, seg: (110 + R() * 110) / NODES, gone: 0,
+      const v = (from ? Math.max(120, from.y) : H) * (2.1 + R() * 1.5), a = from ? ang : -Math.PI / 2 + (x < box.w / 2 ? 1 : -1) * (0.2 + R() * 0.55);
+      ropes.push({ x: Array(NODES).fill(x), y: Array(NODES).fill(y0 - 4), vx: Array(NODES).fill(Math.cos(a) * v), vy: Array(NODES).fill(Math.sin(a) * v), out: 1, seg: (110 + R() * 110) / NODES, gone: 0,
         face: hex(colors.paper[Math.floor(R() * colors.paper.length)]!), born: R() * 0.14, rest: -1, phase: R() * 6.28, age: 0 });
       continue;
     }
     const big = R();
-    ps.push({ kind, x, y: box.h, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
+    ps.push({ kind, x, y: y0, vx: Math.cos(ang) * speed, vy: Math.sin(ang) * speed,
       w: kind === 'disc' ? 6 + big * 4 : kind === 'streamer' ? 4 : 4 + big * 5, h: kind === 'disc' ? 6 + big * 4 : kind === 'streamer' ? 4 : 9 + R() * 9,
       spin: R() * 6.28, vspin: (R() - 0.5) * 5, tilt: R() * 6.28, vtilt: (6 + R() * 12) * (R() < 0.5 ? -1 : 1), face: hex(pal[Math.floor(R() * pal.length)]!), foil,
       born: R() * 0.14, rest: -1 });
