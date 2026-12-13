@@ -8,6 +8,7 @@
  * phone bar whose last row is the controls, so a focus ring on them has its own room at the foot), the HUD's mask banned, and its class made public.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { ReadFailure } from '../data/api.ts';
 import { cardOf, type World } from '../story.tsx';
 import { Frame } from './Frame.tsx';
 
@@ -56,13 +57,15 @@ const revealed: World = (fake, instance) => {
 /** The signed-in player whose characters are never answered: the HUD is held in its loading state, with no aura to stand a tab on. */
 const loading: World = (fake, instance) => {
   seeded(fake, instance);
-  fake.seed.stallRead('myCharacters', 'never');
+  /* This world's own fake, so the story alone holds the read out: it never answers, as a slow connection's would not yet. */
+  fake.myCharacters = () => new Promise(() => {});
 };
 
 /** The signed-in player whose characters cannot be read: "Your characters couldn't be loaded", with its Try again, and no aura. */
 const failed: World = (fake, instance) => {
   seeded(fake, instance);
-  fake.seed.stallRead('myCharacters', 'server');
+  /* This world's own fake, so the story alone fails the read, every time, as a server that cannot answer would. */
+  fake.myCharacters = () => Promise.reject(new ReadFailure('server'));
 };
 
 function HudStory() {
