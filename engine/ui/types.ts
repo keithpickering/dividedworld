@@ -17,12 +17,12 @@ import type { Alert } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
 
+/** A group bar's style (docs/plans/2026-12-13-bar-styles-design.md): the gel bar, the flat bar or the pixel bar. */
+export type BarStyle = 'gel' | 'flat' | 'pixel';
 /**
  * A theme: a stylesheet that sets the `--kb-` tokens of engine/ui/tokens.css. `modes` says
  * which it holds: both (it follows the device, or the player's light or dark), or one only.
  */
-/** A group bar's style (docs/plans/2026-12-13-bar-styles-design.md): the gel bar, the flat bar or the pixel bar. */
-export type BarStyle = 'gel' | 'flat' | 'pixel';
 export interface ThemeOption {
   readonly key: string;
   readonly name: string;
