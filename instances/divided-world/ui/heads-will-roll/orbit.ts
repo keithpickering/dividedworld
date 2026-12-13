@@ -1,23 +1,26 @@
 /**
- * Heads Will Roll's orbit (docs/plans/2026-11-27-season-two-cards-design.md, section 2.2): pure TypeScript with no DOM. Given a post's heads (the reaction
- * kinds on it and the React head), the content area's size and the card's settings, it steps a small solar system and projects it to the area. The screen
- * draws what `project()` returns and does nothing else to it.
+ * Heads Will Roll's orbit (docs/plans/2026-12-13-heads-will-roll-gravity-design.md, sections 2 to 7): pure TypeScript with no DOM. Given a post's heads
+ * (the reaction kinds on it and the React head), the content area's size and the card's settings, it works out where every head is from the clock and
+ * projects it to the area. The screen draws what `project()` returns and does nothing else to it.
  *
- * - **Mass and size.** A head's mass is its count, an Overreaction (`local`) head's times `overMass`, and the React head's is none. Its size is
- *   `least + perRoot x sqrt(mass)` px, at most a share of the area's width; the React head is mid-sized.
- * - **Suns and satellites.** The `suns` heaviest heads are suns (the React head only when it is alone); every other head orbits the nearest sun in a
- *   near-circle, heavier satellites on the nearer rings, at a pace that follows the sun's mass and the ring's radius. A system wider than the box draws its
- *   rings in (`fit`), so no head ever leaves it.
- * - **Suns drift** at a steady speed, steer toward the middle (more the farther out they are) and away from each other, more the closer their masses.
- *   The wall clamp never leaves negative room: a box narrower than its system parks the sun, it never flips it between two places (the bench's flicker).
- * - **They roll** by their sideways travel over their radius, eased and capped at `mostTurns` turns a second.
- * - **Depth** is a scale and a stack rank: the camera is tilted 22 degrees and a head is laid out once at its size, never re-sized each frame.
- * - **The fit.** Every corner of the space is drawn inside the area with the largest head's half to spare, taken from the space alone so the view never
- *   zooms; with the rings fitted to the space, that alone keeps each head's shown box inside the borders (no clamp is left to hide a fault).
+ * - **Every path is a Kepler ellipse, from the clock.** A head's place is solved from the time (`M = E - e sin E`, by Newton) and never stepped or steered,
+ *   so a head is quickest at its path's near point and slowest at its far point, sweeping equal areas in equal times. There are no walls: the camera is
+ *   fitted so that the largest possible head is inside the area at every point of the space the paths may reach, and no clamp is left to hide a fault.
+ * - **The middle.** The heaviest kind is the planet. A next kind joins it when it has at least `rival` of its mass, up to `settings.suns` heads; the
+ *   middle heads go round the origin (a pair on opposite sides at distances by the other's mass, a longer row all on one ellipse, a lone planet on a loop
+ *   wider than itself so every place it covers comes clear once a trip). The React head is in the middle only when it is the post's only head.
+ * - **Moons.** Every other head goes round `hub()`, the middle heads' center of mass: heavier nearer, the React head farthest out, far points spread from
+ *   just past the middle to the area's sides, each path turned and tipped its own way. Their periods follow one law, `period = k x a ^ 1.5`, with `k` the
+ *   least that holds both `leastPeriod` and `mostSpeed`.
+ * - **A change glides, a resize does not.** When the heads or settings give a head a new path, what is drawn blends from where it was toward the new path
+ *   over `settleSeconds`, chained from the blend in hand if another change comes mid-glide, and never moving more than `mostGlide` px in a step (past
+ *   that a head chases its place and arrives late: only a very wide box asks it). `bodies()` is the paths themselves; `project()` is what is drawn.
+ *   `setBox` places at once.
+ * - **Set-downs** (reduced motion): `setDown(n)` puts every head in its n-th still place, a function of the seed, heads, box, settings and `n` alone,
+ *   chosen so no head's center is inside the disc of a nearer head and so any point is clear of the middle heads in one of four in a row.
+ * - **Depth** is a scale and a stack rank: the camera is tilted as far as the box's height allows, and a head is laid out once at its size.
  *
- * The starting numbers are the bench's (docs/research/2026-11-27-heads-will-roll/01-bench.html, Space mode): drift 26, home 0.8, tilt 22 degrees, perspective
- * 0.55, orbit pace 1, ring gap 26, wobble 12 degrees, spin 0.6, least 26, per root 11, share 0.34, React head 36. They are the card's rules and the
- * physics's, not the instance's to tune; the instance's own knobs (`headsWillRoll.*`) are `OrbitSettings`.
+ * The camera and the spread of the paths are by eye (the plan leaves them to the build): what is held is the laws in the plan's Task 1.
  */
 
 /** What the card's settings give the orbit: `headsWillRoll.overMass`, `.suns` and `.mostTurns`. */
@@ -28,45 +31,37 @@ export interface ReelSettings { readonly reelBase: number; readonly reelPerSpeed
 export const ORBIT = {
   /** The settings' defaults (as in `settings.ts`'s `cardSettings`). */
   defaults: { overMass: 2, suns: 2, mostTurns: 0.5, reelBase: 0.8, reelPerSpeed: 0.12 } as OrbitSettings & ReelSettings,
-  least: 18,
-  perRoot: 11,
-  share: 0.34,
-  reactSize: 26,
+  /** The planet's size: shares of the box, and a ceiling in px. */
   planetHeight: 0.56,
   planetWidth: 0.3,
   planetMost: 240,
+  /** The power sizes fall away by, the least a head is, and the React head's size, px. */
   fall: 0.8,
+  least: 18,
+  reactSize: 26,
+  /** The share of the planet's mass that puts a head in the middle beside it. */
   rival: 0.6,
+  /** A middle head's trip round, seconds. */
   sweepSeconds: 32,
+  /** A glide to a new path is over by then, seconds; and the most a head's drawn center moves in one step of 1/60 s, px. */
   settleSeconds: 1.2,
   mostGlide: 16,
+  /** The most a moon moves about its hub, px a second in the space; and the least its trip round takes, seconds. */
   mostSpeed: 240,
   leastPeriod: 6,
+  /** The most a path is tipped out of the flat: height over flat distance. */
   mostTip: 0.21,
+  /** How far a measured law may be from its value in the tests. */
   tolerance: 0.03,
-  /** A sun's drift, in px a second in the space. */
-  drift: 26,
-  /** How hard a sun steers home; the bench's 0.8. */
-  home: 0.8,
-  tiltDegrees: 22,
-  perspective: 0.55,
-  /** The space's height as a share of the area's, and its depth as a share of its width. */
-  heightShare: 0.8,
-  depthShare: 0.9,
-  ringGap: 26,
-  wobbleDegrees: 12,
-  /** A ring's pace multiplier. */
-  pace: 1,
+  /** The most a step may be, in seconds (a tab left alone for a while must not throw the heads). */
+  mostStep: 0.05,
+  /** How strongly the nearer is larger: the share of the space's radius that the scale falls by across it. */
+  perspective: 0.2,
+  /** The most a path is tipped in play, as height over flat distance (under `mostTip`, so the area's height is spent on the tilt). */
+  tipShare: 0.06,
   /** The roll's spin (turns of a rolling ball, 0.6 of them), and how fast it eases. */
   spin: 0.6,
   ease: 3,
-  /** The most a satellite travels round its ring, px a second in the space; and the most a sun is pushed apart in one step, px. */
-  mostRingSpeed: 80,
-  mostPush: 0.8,
-  /** The most a step may be, in seconds (a tab left alone for a while must not throw the heads). */
-  mostStep: 0.05,
-  /** How far a satellite may be from its ring, as a share of the ring, in the tests: the ring's own wobble out of its plane. */
-  ringTolerance: 0.03,
 } as const;
 
 /** A head the post carries: a reaction kind's live count (an Overreaction kind is `local`), or the React head (`react`, no count). */
@@ -81,18 +76,21 @@ export function headMass(head: HeadSpec, settings: Pick<OrbitSettings, 'overMass
   return Math.max(1, head.count) * (head.local === true ? settings.overMass : 1);
 }
 
-/** The planet's size. */
-export function planetSize(_box: AreaBox): number {
-  throw new Error('not built');
+/** The planet's size: the least of a share of the height, a share of the width and a ceiling, never under `least`. */
+export function planetSize(box: AreaBox): number {
+  return Math.max(ORBIT.least, Math.min(ORBIT.planetHeight * box.height, ORBIT.planetWidth * box.width, ORBIT.planetMost));
 }
 
-/** A head's size in px, before perspective: `least + perRoot x sqrt(mass)`, at most a share of the area's width; the React head is mid-sized. */
-export function headSize(mass: number, react: boolean, box: AreaBox | number, top?: number): number {
-  if (typeof box !== 'number') throw new Error('not built');
-  const width = box;
-  void top;
-  const cap = ORBIT.share * Math.max(0, width);
-  return Math.min(cap, react ? ORBIT.reactSize : ORBIT.least + ORBIT.perRoot * Math.sqrt(Math.max(0, mass)));
+/**
+ * A head's size in px, before perspective. The React head is `reactSize`, or the planet's size where that is less. A kind is the planet's size times
+ * `(mass / top) ^ fall`, never under `least` and never over the planet's size (so a `top` of 0 or under the mass gives the planet's). `top` is the heaviest
+ * kind's mass.
+ */
+export function headSize(mass: number, react: boolean, box: AreaBox, top: number): number {
+  const planet = planetSize(box);
+  if (react) return Math.min(ORBIT.reactSize, planet);
+  const share = top > 0 && mass < top ? Math.pow(Math.max(0, mass) / top, ORBIT.fall) : 1;
+  return Math.min(planet, Math.max(ORBIT.least, planet * share));
 }
 
 /** How long a reel-in takes: `reelBase + reelPerSpeed x speed`, the speed in the head's own widths a second (design 2.3). */
@@ -125,42 +123,48 @@ export function byMass(a: { readonly id: string; readonly react: boolean; readon
   return (a.react ? 1 : 0) - (b.react ? 1 : 0) || b.mass - a.mass || (a.id < b.id ? -1 : 1);
 }
 
-/** A head in the space, for the tests and for anything that wants the orbit's own geometry. */
+/** A head's path in the space, for the tests and for anything that wants the orbit's own geometry. */
 export interface Body {
   readonly id: string;
   readonly mass: number;
   readonly size: number;
+  /** The space: X across, Y up, Z deep, px, the origin the box's middle. */
   readonly X: number;
   readonly Y: number;
   readonly Z: number;
-  /** The id of the sun it orbits, or null for a sun. */
-  readonly sun: string | null;
+  /** In the middle (the planet and its rivals), or a moon. */
   readonly middle: boolean;
+  /** Its path's nearest and farthest flat distance (X and Z alone) from what it goes round: the origin for a middle head, `hub()` for a moon. */
   readonly near: number;
   readonly far: number;
+  /** Its trip round, seconds. */
   readonly period: number;
-  /** Its fitted ring's radius in the space (0 for a sun). */
-  readonly ring: number;
-  /** How fast it moves as `step()` moves it, in px a second in the space: a sun's drift, a satellite's travel along its ring about its sun. */
+  /** Its speed about what it goes round at this moment, px a second in the space. */
   readonly pace: number;
 }
 
 export interface Orbit {
-  /** The heads the post carries now. A head already here keeps its place and ring; a new one joins at random. */
+  /** The heads the post carries now. A head already here keeps its place and glides to its new path; a new one starts on its path. */
   setHeads(heads: readonly HeadSpec[]): void;
-  /** The content area changed size. */
+  /** The content area changed size: every head is placed at once. */
   setBox(box: AreaBox): void;
   /** The card's settings changed. */
   setSettings(settings: Partial<OrbitSettings>): void;
-  /** Advance the motion by `dt` seconds (at most `ORBIT.mostStep`). */
+  /** Advance the clock by `dt` seconds (at most `ORBIT.mostStep`). */
   step(dt: number): void;
   /** Every head as drawn, heaviest first with the React head last (the tab order), as of the last step or change. */
   project(): readonly ProjectedHead[];
-  /** The space itself, in the same order as `project()`. */
+  /** The paths themselves, in the same order as `project()`. */
   bodies(): readonly Body[];
+  /** What the moons go round: the middle heads' center of mass (their masses, each at least 1). */
   hub(): { readonly X: number; readonly Y: number; readonly Z: number };
+  /** Puts every head in its n-th still place (n whole, 0 or more), the same whatever steps and changes came before. */
   setDown(n: number): void;
 }
+
+// --- Small tools ------------------------------------------------------------------------------------------------------------------------------
+
+const TAU = Math.PI * 2;
 
 /** A small seeded generator, so a test and a replay are the same orbit. */
 function mulberry32(seed: number): () => number {
@@ -174,287 +178,697 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-interface Ring { r: number; phase: number; tiltA: number; tiltB: number }
-/** How fast a satellite that has just joined a ring eases onto it, px a second in the space (radius and height together), so a change of role is never a jump. */
-const EASE = 160;
-/** How fast a sun's room for its system (its reach) opens after a count grows it, px a second: the sun is eased in from the wall and its rings drawn out as it goes, never moved in a step. */
-const EASE_REACH = 40;
-interface Sim {
-  id: string; react: boolean; local: boolean; count: number; mass: number; size: number;
-  X: number; Y: number; Z: number; vx: number; vy: number; vz: number;
-  sun: Sim | null; ring: Ring; fitR: number; base: number; dr: number; dy: number; fresh: boolean; reach: number; reachY: number; rc: number;
-  sx: number; sy: number; scale: number; depth: number; rank: number;
-  angle: number; omega: number; speed: number;
+/** A 32-bit hash of a string (FNV-1a), to give each head and each set-down a generator of its own. */
+function hash32(text: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 0x01000193); }
+  return h >>> 0;
 }
 
-const TILT = ORBIT.tiltDegrees * Math.PI / 180;
-const WOBBLE = Math.sin(ORBIT.wobbleDegrees * Math.PI / 180);
+/** A generator for a seed and some keys: the same keys give the same numbers, whatever else has happened. */
+const rngOf = (seed: number, ...keys: readonly (string | number)[]): (() => number) => mulberry32(hash32(`${seed}|${keys.join('|')}`));
+
+/** The eccentric anomaly of a mean anomaly, by Newton's method on `M = E - e sin E`. */
+function solveKepler(mean: number, e: number): number {
+  let m = mean % TAU;
+  if (m < 0) m += TAU;
+  let E = e < 0.8 ? m : Math.PI;
+  for (let i = 0; i < 16; i++) {
+    const d = (E - e * Math.sin(E) - m) / (1 - e * Math.cos(E));
+    E -= d;
+    if (Math.abs(d) < 1e-14) break;
+  }
+  return E;
+}
+
+/** An ellipse in the flat (X, Z) with its focus at the origin, turned by `psi`, and tipped: height is `tip` times the flat offset along the direction `tau`. */
+interface Ellipse { readonly a: number; readonly e: number; readonly b: number; readonly cp: number; readonly sp: number; readonly sigma: number; readonly tc: number; readonly ts: number }
+
+function makeEllipse(a: number, e: number, psi: number, sigma: number, tip: number, tau: number): Ellipse {
+  return { a, e, b: a * Math.sqrt(1 - e * e), cp: Math.cos(psi), sp: Math.sin(psi), sigma, tc: tip * Math.cos(tau), ts: tip * Math.sin(tau) };
+}
+
+interface Motion { x: number; y: number; z: number; vx: number; vy: number; vz: number }
+
+/** Where a body is on its ellipse at a mean anomaly, and how fast it moves, for a mean motion `n` (radians a second). */
+function motion(el: Ellipse, n: number, mean: number): Motion {
+  const E = solveKepler(mean, el.e);
+  const cos = Math.cos(E), sin = Math.sin(E);
+  const u = el.a * (cos - el.e), v = el.sigma * el.b * sin;
+  const rate = n / (1 - el.e * cos);
+  const du = -el.a * sin * rate, dv = el.sigma * el.b * cos * rate;
+  const x = u * el.cp - v * el.sp, z = u * el.sp + v * el.cp;
+  const vx = du * el.cp - dv * el.sp, vz = du * el.sp + dv * el.cp;
+  return { x, z, y: el.tc * x + el.ts * z, vx, vz, vy: el.tc * vx + el.ts * vz };
+}
+
+/** The fastest a body on an ellipse is, for a mean motion of 1 (so for any `n` it is `n` times this). */
+function fastestUnit(el: Ellipse): number {
+  let best = 0;
+  for (let i = 0; i < 720; i++) {
+    const m = motion(el, 1, (i / 720) * TAU);
+    best = Math.max(best, Math.hypot(m.vx, m.vy, m.vz));
+  }
+  return best;
+}
+
+// --- The camera ------------------------------------------------------------------------------------------------------------------------------
+
+/**
+ * The camera for a box: the tilt, and the radius of the cylinder (flat distance from the origin, and a height) in which every head's center stays. It is
+ * fitted so that the planet's size, the largest any head can be, is inside the area at every point of the cylinder: a head may become the planet at any
+ * change, and its center does not move when it does.
+ */
+interface Camera {
+  readonly width: number; readonly height: number; readonly cx: number; readonly cy: number;
+  readonly sinT: number; readonly cosT: number; readonly Rb: number; readonly Yb: number;
+  /** The depth of the nearest point, so that the nearest scale is 1. */
+  readonly dmin: number;
+}
+
+const TILT_LEAST = 3 * Math.PI / 180;
+const TILT_MOST = 42 * Math.PI / 180;
+/** The height the cylinder allows for, as a share of its radius, with room over `tipShare` for a moon's height added to its hub's. */
+const HEIGHT_SHARE = ORBIT.tipShare * 1.3;
+
+function fits(width: number, height: number, half: number, tilt: number, Rb: number): boolean {
+  const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb;
+  const dmin = -(Rb * cosT + Yb * sinT);
+  for (let i = 0; i < 72; i++) {
+    const th = (i / 72) * TAU, X = Rb * Math.cos(th), Z = Rb * Math.sin(th);
+    for (const Y of [-Yb, Yb]) {
+      const depth = Z * cosT - Y * sinT, up = Y * cosT + Z * sinT;
+      const s = (1 + ORBIT.perspective * dmin / Rb) / (1 + ORBIT.perspective * depth / Rb);
+      if ((Math.abs(X) + half) * s > width / 2 - 1 || (Math.abs(up) + half) * s > height / 2 - 1) return false;
+    }
+  }
+  return true;
+}
+
+function largestRadius(width: number, height: number, half: number, tilt: number): number {
+  if (!fits(width, height, half, tilt, 1)) return 0;
+  let lo = 1, hi = 4 * (width + height);
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (fits(width, height, half, tilt, mid)) lo = mid; else hi = mid; }
+  return lo;
+}
+
+const cameras = new Map<string, Camera>();
+
+function cameraFor(box: AreaBox): Camera {
+  const width = Math.max(0, box.width), height = Math.max(0, box.height);
+  const key = `${width}x${height}`;
+  const known = cameras.get(key);
+  if (known) return known;
+  const half = planetSize({ width, height }) / 2;
+  const widest = largestRadius(width, height, half, TILT_LEAST);
+  let tilt = TILT_LEAST, Rb = Math.max(1, widest);
+  if (widest >= 1) {
+    // As far open as the box's height allows while the paths still reach nine tenths of the width they could.
+    for (let t = TILT_MOST; t >= TILT_LEAST; t -= Math.PI / 360) {
+      const r = largestRadius(width, height, half, t);
+      if (r >= 0.9 * widest) { tilt = t; Rb = r * 0.995; break; }
+    }
+  }
+  const sinT = Math.sin(tilt), cosT = Math.cos(tilt), Yb = HEIGHT_SHARE * Rb;
+  const camera: Camera = { width, height, cx: width / 2, cy: height / 2, sinT, cosT, Rb, Yb, dmin: -(Rb * cosT + Yb * sinT) };
+  if (cameras.size > 64) cameras.clear();
+  cameras.set(key, camera);
+  return camera;
+}
+
+interface Vec { readonly X: number; readonly Y: number; readonly Z: number }
+interface Screen { readonly x: number; readonly y: number; readonly scale: number; readonly depth: number }
+
+function toScreen(cam: Camera, v: Vec): Screen {
+  const depth = v.Z * cam.cosT - v.Y * cam.sinT, up = v.Y * cam.cosT + v.Z * cam.sinT;
+  const scale = (1 + ORBIT.perspective * cam.dmin / cam.Rb) / (1 + ORBIT.perspective * depth / cam.Rb);
+  return { x: cam.cx + v.X * scale, y: cam.cy - up * scale, scale, depth };
+}
+
+// --- The paths -------------------------------------------------------------------------------------------------------------------------------
+
+/** One head's path: its place is `rho` times a point of `ellipse` at the mean anomaly `M0 + n t + delta`, about the origin (middle) or about the hub (moon). */
+interface Def {
+  readonly id: string; readonly react: boolean; readonly local: boolean; readonly mass: number; readonly size: number; readonly middle: boolean;
+  /** What its phase is kept by: one key for the whole middle, the id for a moon. */
+  readonly key: string;
+  readonly ellipse: Ellipse; readonly n: number; readonly M0: number; readonly delta: number; readonly rho: number;
+  readonly near: number; readonly far: number; readonly period: number;
+}
+
+interface Placed { readonly X: number; readonly Y: number; readonly Z: number; readonly pace: number }
+interface Placement { readonly at: readonly Placed[]; readonly hub: Vec }
+
+interface PathSet {
+  readonly defs: readonly Def[];
+  readonly cam: Camera;
+  readonly seed: number;
+  /** Every head placed, from a mean anomaly for each, and (in a set-down that has to) a moon's offset from the hub drawn out by a factor. */
+  place(meanOf: (def: Def) => number, withMoons?: boolean, scaleOf?: (def: Def) => number): Placement;
+  /** The four group phases of the set-downs, worked out once for the set. */
+  cycle(): readonly number[];
+}
+
+const MIDDLE_KEY = 'middle';
+
+function buildSet(specs: readonly HeadSpec[], box: AreaBox, settings: OrbitSettings, seed: number): PathSet {
+  const cam = cameraFor(box);
+  const heads = specs.map((h) => ({ id: h.id, react: h.react === true, local: h.local === true, mass: headMass(h, settings) })).sort(byMass);
+  const top = Math.max(0, ...heads.filter((h) => !h.react).map((h) => h.mass));
+  const sized = heads.map((h) => ({ ...h, size: headSize(h.mass, h.react, box, top) }));
+  const kinds = sized.filter((h) => !h.react);
+  const sunCount = Math.max(1, Math.round(settings.suns));
+  let middle: typeof sized = [];
+  if (kinds.length > 0) {
+    middle = [kinds[0]!];
+    for (const k of kinds.slice(1)) {
+      if (middle.length >= sunCount || k.mass < ORBIT.rival * kinds[0]!.mass - 1e-9) break;
+      middle.push(k);
+    }
+  } else if (sized.length === 1) middle = sized;
+  const moons = sized.filter((h) => !middle.includes(h));
+  const defs = new Map<string, Def>();
+  const Rb = cam.Rb;
+  const tip = ORBIT.tipShare;
+
+  // The middle.
+  const first = middle[0];
+  let hubReach = 0;    // the farthest the hub gets from the origin
+  let rin = 0;         // the nearest a moon should come to the hub
+  if (first) {
+    const rg = rngOf(seed, 'middle', first.id);
+    const psi = (rg() - 0.5) * 0.7 + (rg() < 0.5 ? 0 : Math.PI);
+    const sigma = rg() < 0.5 ? 1 : -1;
+    const c = tip * (0.5 + 0.5 * rg()), tau = rg() * TAU, M0 = rg() * TAU;
+    const n = TAU / ORBIT.sweepSeconds;
+    const k = middle.length;
+    const weight = middle.map((h) => Math.max(1, h.mass));
+    const total = weight.reduce((x, y) => x + y, 0);
+    let e: number, a: number;
+    let rho: number[], delta: number[];
+    if (k === 1) {
+      e = 0.18;
+      // A loop wider than the planet, so every place it covers comes clear once a trip.
+      a = Math.min(0.58 * first.size, 0.62 * Rb / (1 + e));
+      rho = [1]; delta = [0];
+    } else if (k === 2) {
+      // Opposite sides of the origin, each at a distance by the other's mass: near enough to be apart, far enough that the middle itself comes clear.
+      e = 0.1;
+      rho = [-weight[1]! / total, weight[0]! / total]; delta = [0, 0];
+      const widest = Math.max(...rho.map(Math.abs));
+      const apart = ((middle[0]!.size + middle[1]!.size) / 2) * 1.03 / (1 - e);
+      const clears = 1.7 * Math.max(total * middle[0]!.size / (2 * weight[1]!), total * middle[1]!.size / (2 * weight[0]!)) / (1 + e);
+      a = Math.min(Math.max(apart, clears), 0.9 * Rb / (widest * (1 + e)));
+    } else {
+      // A row of heads on one ellipse, a share of a trip behind one another.
+      e = 0.15;
+      rho = middle.map(() => 1); delta = middle.map((_, i) => (i * TAU) / k);
+      const unit = makeEllipse(1, e, 0, 1, 0, 0);
+      let need = 0;
+      for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+        let near = Infinity;
+        for (let s = 0; s < 360; s++) {
+          const p = motion(unit, 1, (s / 360) * TAU + delta[i]!), q = motion(unit, 1, (s / 360) * TAU + delta[j]!);
+          near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z));
+        }
+        need = Math.max(need, ((middle[i]!.size + middle[j]!.size) / 2) * 1.03 / near);
+      }
+      a = Math.min(need, 0.97 * Rb / (1 + e));
+    }
+    const ellipse = makeEllipse(a, e, psi, sigma, c, tau);
+    middle.forEach((h, i) => {
+      defs.set(h.id, {
+        id: h.id, react: h.react, local: h.local, mass: h.mass, size: h.size, middle: true, key: MIDDLE_KEY, ellipse, n, M0, delta: delta[i]!, rho: rho[i]!,
+        near: Math.abs(rho[i]!) * a * (1 - e), far: Math.abs(rho[i]!) * a * (1 + e), period: ORBIT.sweepSeconds,
+      });
+    });
+    const reach = Math.max(...middle.map((_, i) => Math.abs(rho[i]!) * a * (1 + e)));
+    if (k === 1) { hubReach = reach; rin = first.size / 2 * 1.08 + 4; }
+    else if (k === 2) { hubReach = 0; rin = Math.max(...middle.map((h, i) => Math.abs(rho[i]!) * a * (1 + e) + h.size / 2)); }
+    else {
+      let com = 0;
+      for (let s = 0; s < 180; s++) {
+        let cx = 0, cz = 0;
+        middle.forEach((_, i) => { const m = motion(ellipse, n, (s / 180) * TAU + delta[i]!); cx += weight[i]! * m.x; cz += weight[i]! * m.z; });
+        com = Math.max(com, Math.hypot(cx, cz) / total);
+      }
+      hubReach = Math.max(com, 0.4 * reach);
+      rin = reach + Math.max(...middle.map((h) => h.size)) / 2;
+    }
+  }
+
+  // The moons: far points spread from just past the middle out to the area's sides, heavier nearer, the React head last and farthest.
+  if (moons.length > 0) {
+    const free = Math.max(1, 0.97 * Rb - hubReach);
+    const inner = Math.min(rin, 0.6 * free);
+    const shape = moons.map((h) => {
+      const rg = rngOf(seed, 'moon', h.id);
+      return { e: 0.1 + 0.16 * rg(), psi: rg() * TAU, sigma: rg() < 0.5 ? 1 : -1, c: tip * (0.5 + 0.5 * rg()), tau: rg() * TAU, M0: rg() * TAU };
+    });
+    const farMin = Math.min(0.9 * free, inner * 1.44);
+    let far = 0;
+    const fars = moons.map((_, j) => {
+      const e = shape[j]!.e;
+      const spread = farMin + (free - farMin) * ((j + 1) / moons.length);
+      far = Math.min(free, Math.max(far, spread, inner * (1 + e) / (1 - e)));
+      return far;
+    });
+    const ellipses = moons.map((_, j) => {
+      const s = shape[j]!, f = fars[j]!;
+      return makeEllipse(f / (1 + s.e), s.e, s.psi, s.sigma, s.c, s.tau);
+    });
+    // One law for every period: period = k a^1.5, with k the least that holds the least period and the most speed.
+    let kk = 0;
+    ellipses.forEach((el) => {
+      const a15 = Math.pow(el.a, 1.5);
+      kk = Math.max(kk, ORBIT.leastPeriod / a15, (TAU * fastestUnit(el) * 1.001) / (ORBIT.mostSpeed * a15));
+    });
+    moons.forEach((h, j) => {
+      const el = ellipses[j]!;
+      const period = kk * Math.pow(el.a, 1.5);
+      defs.set(h.id, {
+        id: h.id, react: h.react, local: h.local, mass: h.mass, size: h.size, middle: false, key: h.id, ellipse: el, n: TAU / period, M0: shape[j]!.M0, delta: 0, rho: 1,
+        near: el.a * (1 - el.e), far: el.a * (1 + el.e), period,
+      });
+    });
+  }
+
+  const ordered = sized.map((h) => defs.get(h.id)!);
+
+  /** The pace a moon would have moving through a place `f` times as far from the hub as its path's own point `m`: the speed of its Kepler path there (vis-viva). */
+  function drawnOutPace(d: Def, m: Motion, f: number): number {
+    const r = Math.hypot(m.x, m.z), flat = Math.hypot(m.vx, m.vz);
+    const through = d.n * d.ellipse.a * Math.sqrt(Math.max(0.04, (2 * d.ellipse.a) / (f * Math.max(r, 1e-9)) - 1));
+    return through * (flat > 0 ? Math.hypot(m.vx, m.vy, m.vz) / flat : 1);
+  }
+
+  function place(meanOf: (def: Def) => number, withMoons = true, scaleOf: (def: Def) => number = () => 1): Placement {
+    const at: Placed[] = new Array(ordered.length);
+    let hx = 0, hy = 0, hz = 0, hw = 0;
+    ordered.forEach((d, i) => {
+      if (!d.middle) return;
+      const m = motion(d.ellipse, d.n, meanOf(d) + d.delta);
+      const X = d.rho * m.x, Y = d.rho * m.y, Z = d.rho * m.z, w = Math.max(1, d.mass);
+      at[i] = { X, Y, Z, pace: Math.abs(d.rho) * Math.hypot(m.vx, m.vy, m.vz) };
+      hx += w * X; hy += w * Y; hz += w * Z; hw += w;
+    });
+    const hub: Vec = hw > 0 ? { X: hx / hw, Y: hy / hw, Z: hz / hw } : { X: 0, Y: 0, Z: 0 };
+    if (withMoons) {
+      ordered.forEach((d, i) => {
+        if (d.middle) return;
+        const m = motion(d.ellipse, d.n, meanOf(d));
+        const f = scaleOf(d);
+        at[i] = { X: hub.X + f * m.x, Y: hub.Y + f * m.y, Z: hub.Z + f * m.z, pace: f === 1 ? Math.hypot(m.vx, m.vy, m.vz) : drawnOutPace(d, m, f) };
+      });
+    }
+    return { at, hub };
+  }
+
+  let cycle: readonly number[] | null = null;
+  const set: PathSet = {
+    defs: ordered, cam, seed, place,
+    cycle() { return (cycle ??= groupCycle(ordered, cam, place, (phase) => solveMoons(set, phase, 0, [1, 1.25, 1.5, 1.8]) !== null && solveMoons(set, phase, 1, [1, 1.25, 1.5, 1.8]) !== null)); },
+  };
+  return set;
+}
+
+// --- Set-downs -------------------------------------------------------------------------------------------------------------------------------
+
+const GRID = 8;
+/** How far a disc is drawn out when a place is judged clear, px: a little over what the tests ask, so a set-down is clear by a margin. */
+const CLEAR_MARGIN = 2;
+
+interface Disc { readonly id: string; readonly x: number; readonly y: number; readonly r: number; readonly depth: number }
+
+/** How many pairs have a center inside the disc of a nearer head (ranked by depth, ties by id, as `project()` ranks). */
+function buried(discs: readonly Disc[], margin = 0): number {
+  const ranked = [...discs].sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1));
+  let count = 0;
+  for (let low = 0; low < ranked.length; low++) for (let high = low + 1; high < ranked.length; high++) {
+    const a = ranked[low]!, b = ranked[high]!;
+    if (Math.hypot(a.x - b.x, a.y - b.y) < b.r + margin) count++;
+  }
+  return count;
+}
+
+function discsOf(defs: readonly Def[], cam: Camera, at: readonly Placed[], only?: (d: Def) => boolean): Disc[] {
+  const out: Disc[] = [];
+  defs.forEach((d, i) => {
+    if (only && !only(d)) return;
+    const s = toScreen(cam, at[i]!);
+    out.push({ id: d.id, x: s.x, y: s.y, r: d.size * s.scale / 2, depth: s.depth });
+  });
+  return out;
+}
+
+/**
+ * The four places the middle takes in turn in the set-downs, as phases of its path. Candidates are phases round the path; one that buries a middle head
+ * under another is out; four are picked greedily so that every point of the area is clear of the middle in one of them. A window of four set-downs holds
+ * each of the four once, so no place stays under a middle head through four in a row.
+ */
+function groupCycle(defs: readonly Def[], cam: Camera, place: PathSet['place'], feasible: (phase: number) => boolean): readonly number[] {
+  const mids = defs.filter((d) => d.middle);
+  if (mids.length === 0) return [0, 0, 0, 0];
+  const M0 = mids[0]!.M0;
+  const cols = Math.floor(cam.width / GRID) + 1, rows = Math.floor(cam.height / GRID) + 1;
+  const COUNT = 48;
+  const options: { phase: number; valid: boolean; clear: Uint8Array }[] = [];
+  for (let c = 0; c < COUNT; c++) {
+    const phase = M0 + (c * TAU) / COUNT;
+    const placed = place(() => phase, false);
+    const discs = discsOf(defs, cam, placed.at, (d) => d.middle);
+    const clear = new Uint8Array(cols * rows).fill(1);
+    for (const d of discs) {
+      const r = d.r + CLEAR_MARGIN;
+      const i0 = Math.max(0, Math.ceil((d.x - r) / GRID)), i1 = Math.min(cols - 1, Math.floor((d.x + r) / GRID));
+      const j0 = Math.max(0, Math.ceil((d.y - r) / GRID)), j1 = Math.min(rows - 1, Math.floor((d.y + r) / GRID));
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
+        const dx = i * GRID - d.x, dy = j * GRID - d.y;
+        if (dx * dx + dy * dy < r * r) clear[j * cols + i] = 0;
+      }
+    }
+    options.push({ phase, valid: buried(discs, 1) === 0, clear });
+  }
+  const usable = options.some((o) => o.valid) ? options.filter((o) => o.valid) : options;
+  const seen = new Uint8Array(cols * rows);
+  const chosen: number[] = [];
+  const taken = new Set<(typeof options)[number]>();
+  const works = new Map<(typeof options)[number], boolean>();
+  const workable = (o: (typeof options)[number]): boolean => { let w = works.get(o); if (w === undefined) { w = feasible(o.phase); works.set(o, w); } return w; };
+  for (let q = 0; q < 4; q++) {
+    // The best-scoring candidate whose moons can all be set down; failing any, the best-scoring of all.
+    const scored: { o: (typeof options)[number]; score: number }[] = [];
+    for (const o of usable) {
+      if (taken.has(o)) continue;
+      let gain = 0;
+      for (let p = 0; p < seen.length; p++) if (seen[p] === 0 && o.clear[p] === 1) gain++;
+      // Once nothing is left to clear, prefer the candidate farthest round the path from those taken, for variety.
+      const spread = chosen.length === 0 ? 0 : Math.min(...chosen.map((x) => { const d = Math.abs(((o.phase - x) % TAU + TAU) % TAU); return Math.min(d, TAU - d); }));
+      scored.push({ o, score: gain * 1000 + spread });
+    }
+    scored.sort((a, b) => b.score - a.score);
+    const best = scored.find((x) => workable(x.o))?.o ?? scored[0]?.o ?? usable[q % usable.length]!;
+    taken.add(best);
+    chosen.push(best.phase);
+    for (let p = 0; p < seen.length; p++) if (best.clear[p] === 1) seen[p] = 1;
+  }
+  return chosen;
+}
+
+/** Whether `disc`, placed among `placed`, buries nobody and is not buried: the lower of two heads (the farther, ties by id) must be clear of the higher one's disc. */
+function clearAmong(disc: Disc, placed: readonly Disc[]): boolean {
+  for (const other of placed) {
+    const [low, high] = disc.depth > other.depth || (disc.depth === other.depth && disc.id < other.id) ? [disc, other] : [other, disc];
+    if (Math.hypot(low.x - high.x, low.y - high.y) < high.r + 1) return false;
+  }
+  return true;
+}
+
+/** A set-down's moons: each key's mean anomaly, and the factor its offset from the hub is drawn out by (1 on its path). */
+interface Still { readonly phase: Map<string, number>; readonly scale: Map<string, number> }
+
+/**
+ * Every moon's place for a set-down with the middle at `group`, `salt` hashing where each moon's search starts: a search over a ring of phases for each
+ * moon, with forward checking (the moon with fewest places left goes next, and each pick takes from the others the places it would bury), for the
+ * first set in which no head's center is under a nearer head's disc. Moons are put on their paths; only a box too small for that (several moons as large as
+ * the planet) draws their offsets out, by the factors in `scales`, and never past the space's bound. Null when there is no set within a budget of tries.
+ */
+function solveMoons(set: PathSet, group: number, salt: number, scales: readonly number[] = [1]): Still | null {
+  const base = set.place((d) => (d.middle ? group : d.M0), false);
+  const middle = discsOf(set.defs, set.cam, base.at, (d) => d.middle);
+  const moons = set.defs.filter((d) => !d.middle);
+  const STEPS = 180;
+  const cam = set.cam;
+  const options = moons.map((d) => {
+    const start = TAU * rngOf(set.seed, 'down', salt, d.id)();
+    const out: { phase: number; f: number; disc: Disc }[] = [];
+    for (const f of scales) for (let i = 0; i < STEPS; i++) {
+      const phase = d.M0 + start + (i / STEPS) * TAU;
+      const m = motion(d.ellipse, d.n, phase);
+      const v = { X: base.hub.X + f * m.x, Y: base.hub.Y + f * m.y, Z: base.hub.Z + f * m.z };
+      if (f !== 1 && (Math.hypot(v.X, v.Z) > 0.985 * cam.Rb || Math.abs(v.Y) > 0.98 * cam.Yb)) continue;
+      const s = toScreen(cam, v);
+      out.push({ phase, f, disc: { id: d.id, x: s.x, y: s.y, r: d.size * s.scale / 2, depth: s.depth } });
+    }
+    return out;
+  });
+  type Option = (typeof options)[number][number];
+  let nodes = 0;
+  const search = (domains: readonly (readonly Option[])[], left: readonly number[]): Map<number, Option> | null => {
+    if (left.length === 0) return new Map();
+    let v = left[0]!;
+    for (const j of left) if (domains[j]!.length < domains[v]!.length) v = j;
+    const rest = left.filter((j) => j !== v);
+    for (const o of domains[v]!) {
+      if (++nodes > 12000) return null;
+      const next = domains.map((d, j) => (rest.includes(j) ? d.filter((x) => clearAmong(x.disc, [o.disc])) : d));
+      if (rest.some((j) => next[j]!.length === 0)) continue;
+      const found = search(next, rest);
+      if (found) { found.set(v, o); return found; }
+    }
+    return null;
+  };
+  const start = options.map((os) => os.filter((o) => clearAmong(o.disc, middle)));
+  const found = start.some((d) => d.length === 0) ? null : search(start, moons.map((_, i) => i));
+  if (!found) return null;
+  return {
+    phase: new Map([[MIDDLE_KEY, group], ...moons.map((d, i) => [d.key, found.get(i)!.phase] as const)]),
+    scale: new Map(moons.map((d, i) => [d.key, found.get(i)!.f] as const)),
+  };
+}
+
+/**
+ * The n-th set-down: the middle's phase from the cycle, and the moons' from the search, on their paths where that finds a set and drawn out where it has to.
+ * Where it finds none (a box too small for its heads) each moon takes the phase that buries fewest of those before it, so the places are still the same
+ * each time.
+ */
+function stillOf(set: PathSet, n: number): Still {
+  const group = set.cycle()[((Math.floor(n) % 4) + 4) % 4]!;
+  const found = solveMoons(set, group, n) ?? solveMoons(set, group, n, [1, 1.25, 1.5, 1.8]);
+  if (found) return found;
+  const phase = new Map<string, number>([[MIDDLE_KEY, group]]);
+  const base = set.place((d) => (d.middle ? group : d.M0), false);
+  const placed = discsOf(set.defs, set.cam, base.at, (d) => d.middle);
+  for (const d of set.defs) {
+    if (d.middle) continue;
+    let best = d.M0, bestDisc: Disc | null = null, fewest = Infinity;
+    for (let i = 0; i < 120; i++) {
+      const at = d.M0 + (i / 120) * TAU;
+      const m = motion(d.ellipse, d.n, at);
+      const s = toScreen(set.cam, { X: base.hub.X + m.x, Y: base.hub.Y + m.y, Z: base.hub.Z + m.z });
+      const disc: Disc = { id: d.id, x: s.x, y: s.y, r: d.size * s.scale / 2, depth: s.depth };
+      const count = placed.filter((p) => !clearAmong(disc, [p])).length;
+      if (count < fewest) { fewest = count; best = at; bestDisc = disc; }
+    }
+    phase.set(d.key, best);
+    placed.push(bestDisc!);
+  }
+  return { phase, scale: new Map() };
+}
+
+// --- The orbit -------------------------------------------------------------------------------------------------------------------------------
+
+/** A change of paths: what is drawn blends from the layer before toward this one's places over `settleSeconds`. */
+interface Layer { readonly at: (t: number) => Map<string, Vec>; readonly t0: number }
+
+/** How a blend's weight rises: a short ramp up, a steady rise, a short ramp down, so a glide neither starts nor ends with a jolt. */
+function ramp(u: number): number {
+  const r = 0.1;
+  if (u <= 0) return 0;
+  if (u >= 1) return 1;
+  if (u < r) return (u * u) / (2 * r * (1 - r));
+  if (u > 1 - r) return 1 - ((1 - u) * (1 - u)) / (2 * r * (1 - r));
+  return (u - r / 2) / (1 - r);
+}
+
+interface HeadState { x: number; y: number; angle: number; omega: number; speed: number }
 
 export function createOrbit(initial: AreaBox, options: { readonly seed?: number; readonly settings?: Partial<OrbitSettings> } = {}): Orbit {
-  const rand = mulberry32(options.seed ?? 1);
+  const seed = options.seed ?? 1;
   let box = initial;
   let settings: OrbitSettings = { ...ORBIT.defaults, ...options.settings };
-  let sims: Sim[] = [];
-  let fit = { fx: 1, fy: 1, F: 1 };
+  let specs: readonly HeadSpec[] = [];
+  let set: PathSet = buildSet(specs, box, settings, seed);
+  let signature = '';
+  let t = 0;
+  let layers: Layer[] = [];
+  let drawn = new Map<string, Vec>();
+  let states = new Map<string, HeadState>();
+  let shown: readonly ProjectedHead[] = [];
+  /** The set-down in force (its `n`), the phases it put each key at, and the places it put the heads in, until the next step. */
+  let still: number | null = null;
+  let stillNow: Still | null = null;
+  let stillAt: Map<string, Vec> | null = null;
 
-  /** The space: x across, y up, z deep, in px at the content area's own width. */
-  const space = () => ({ w: Math.max(1, box.width), h: Math.max(80, box.height * ORBIT.heightShare), d: Math.max(1, box.width * ORBIT.depthShare) });
+  const clockAt = (s: PathSet) => (time: number): Map<string, Vec> => {
+    const placed = s.place((d) => d.M0 + d.n * time);
+    return new Map(s.defs.map((d, i) => [d.id, placed.at[i]!]));
+  };
 
-  /** The depth of a point (away from the camera) and its height on the screen before perspective. */
-  const depthOf = (Y: number, Z: number) => Z * Math.cos(TILT) - Y * Math.sin(TILT);
-  const upOf = (Y: number, Z: number) => Y * Math.cos(TILT) + Z * Math.sin(TILT);
-
-  /** Perspective at a depth: the camera sits in front of the space, `F` away. */
-  const factorAt = (depth: number) => fit.F / (fit.F + depth);
-
-  /** Fit the whole space inside the area: from the corners alone, with the largest head's half to spare, so the view never zooms as heads move. */
-  function fitView(): void {
-    const B = space();
-    const F = Math.max(B.w, B.d) / ORBIT.perspective;
-    let fNear = 0, maxUp = 0.0001;
-    for (const y of [-B.h / 2, B.h / 2]) for (const z of [-B.d / 2, B.d / 2]) {
-      const f = F / (F + depthOf(y, z));
-      fNear = Math.max(fNear, f);
-      maxUp = Math.max(maxUp, Math.abs(upOf(y, z)) * f);
-    }
-    const fx = Math.min(1, 1 / fNear);
-    const half = Math.max(0, ...sims.map((s) => s.size)) / 2;
-    const fy = Math.max(0, Math.min(fx, (box.height / 2 - half * fNear * fx - 2) / maxUp));
-    fit = { fx, fy, F };
-  }
-
-  const stateOf = (h: HeadSpec): Pick<Sim, 'mass' | 'size'> => { const mass = headMass(h, settings); return { mass, size: headSize(mass, h.react === true, box.width) }; };
-
-  function spawn(h: HeadSpec): Sim {
-    const B = space();
-    const { mass, size } = stateOf(h);
-    const a = rand() * Math.PI * 2;
-    const dir = { x: Math.cos(a), y: (rand() - 0.5) * 0.3, z: Math.sin(a) };
-    const len = Math.hypot(dir.x, dir.y, dir.z);
-    return {
-      id: h.id, react: h.react === true, local: h.local === true, count: h.count, mass, size,
-      X: (rand() - 0.5) * Math.max(0, B.w - size) * 0.8, Y: (rand() - 0.5) * Math.max(0, B.h - size) * 0.5, Z: (rand() - 0.5) * Math.max(0, B.d - size) * 0.8,
-      vx: dir.x / len, vy: dir.y / len, vz: dir.z / len,
-      sun: null, ring: { r: 0, phase: rand() * Math.PI * 2, tiltA: (rand() - 0.5) * 2, tiltB: rand() * Math.PI * 2 }, fitR: 0, base: 0, dr: 0, dy: 0, fresh: true, reach: size / 2, reachY: size / 2, rc: size / 2,
-      sx: 0, sy: 0, scale: 1, depth: 0, rank: 0, angle: 0, omega: 0, speed: 0,
-    };
-  }
-
-
-  /** Who is a sun and who orbits whom, the rings' radii and how far they must be drawn in to fit; then every head is put where it belongs. */
-  function layout(resized = false): void {
-    const B = space();
-    const wasSun = new Set(sims.filter((s) => s.sun === null && !s.fresh));
-    sims.sort(byMass);
-    const kinds = sims.filter((s) => !s.react);
-    const sunCount = Math.min(Math.max(1, Math.round(settings.suns)), kinds.length);
-    const suns = kinds.length === 0 ? sims.slice(0, 1) : kinds.slice(0, sunCount);
-    const loads = new Map<Sim, Sim[]>(suns.map((s) => [s, []]));
-    for (const s of sims) {
-      if (suns.includes(s)) { s.sun = null; continue; }
-      // The nearest sun, each already-taken ring a little farther away (a load worth one sun's area), so that on a post with a dominant sun the lighter heads
-      // still spread over the suns rather than all crowding the nearest.
-      let best = suns[0]!, bd = Infinity;
-      for (const u of suns) {
-        const d = (u.X - s.X) ** 2 + (u.Y - s.Y) ** 2 + (u.Z - s.Z) ** 2 + loads.get(u)!.length * u.size * u.size;
-        if (d < bd) { bd = d; best = u; }
+  /** The places the layers draw at a time. */
+  function fold(time: number): Map<string, Vec> {
+    let current = layers[0]!.at(time);
+    for (let k = 1; k < layers.length; k++) {
+      const next = layers[k]!.at(time);
+      const w = ramp((time - layers[k]!.t0) / ORBIT.settleSeconds);
+      const out = new Map<string, Vec>();
+      for (const [id, to] of next) {
+        const from = current.get(id);
+        out.set(id, from && w < 1 ? { X: from.X + (to.X - from.X) * w, Y: from.Y + (to.Y - from.Y) * w, Z: from.Z + (to.Z - from.Z) * w } : to);
       }
-      loads.get(best)!.push(s);
-      s.sun = best;
+      current = out;
     }
-    // Rings, heavier nearer (the list is in mass order), each past the one inside it.
-    const limit = Math.max(1, Math.min(B.w, B.d) / 2 - 2) / (1 + 0.5 * (suns.length - 1));
-    for (const [sun, list] of loads) {
-      let r = sun.size / 2;
-      for (const s of list) { r += s.size / 2 + ORBIT.ringGap; s.ring.r = r; r += s.size / 2; }
-      // Draw the rings in until the farthest head, its own half and its wobble out of the horizontal included, is within the system's share of the box.
-      let f = 1;
-      for (const s of list) {
-        f = Math.min(f, (limit - s.size / 2) / s.ring.r, (B.h / 2 - s.size / 2) / (WOBBLE * s.ring.r));
-      }
-      f = Math.max(0, f);
-      sun.reach = sun.size / 2;
-      sun.reachY = sun.size / 2;
-      for (const s of list) {
-        s.fitR = s.ring.r * f;
-        sun.reach = Math.max(sun.reach, s.fitR + s.size / 2);
-        sun.reachY = Math.max(sun.reachY, s.fitR * WOBBLE + s.size / 2);
-      }
-      sun.reach = Math.min(sun.reach, Math.max(limit, sun.size / 2));
-    }
-    for (const s of suns) {
-      s.sun = null; s.fitR = 0;
-      // The room a sun's system takes. A sun that was one keeps what it had and opens it at `EASE_REACH` (so a count that grows its rings never clamps it in one step);
-      // a head new to the post, or a resize, takes the whole of it at once, and a satellite made a sun starts with only its own half.
-      s.rc = resized || s.fresh ? s.reach : wasSun.has(s) ? Math.min(s.rc, s.reach) : s.size / 2;
-      s.rc = Math.min(s.reach, Math.max(s.rc, s.size / 2));
-    }
-    for (const s of suns) shape(s);
-    walls(suns);
-    // A head that was somewhere stays there: a satellite joins its ring at the phase it has about its sun and eases its radius and height onto the ring over
-    // the next steps (`dr`, `dy`), so a change of role or of ring order is never a jump. A head new to the post starts on its ring.
-    for (const s of sims) {
-      const u = s.sun;
-      if (!u) { s.dr = 0; s.dy = 0; s.fresh = false; continue; }
-      if (!s.fresh) {
-        const ox = s.X - u.X, oz = s.Z - u.Z, rr = Math.hypot(ox, oz);
-        if (rr > 1e-6) s.ring.phase = Math.atan2(oz, ox);
-        s.dr = rr - s.base;
-        s.dy = s.Y - (u.Y + Math.sin(s.ring.phase + s.ring.tiltB) * WOBBLE * s.ring.tiltA * rr);
-      } else { s.dr = 0; s.dy = 0; }
-      s.fresh = false;
-    }
-    fitView();
-    place();
-    refresh();
+    return current;
   }
 
-  /** What of a sun's rings fits in the room it has now (`rc`): each satellite's radius is capped to it, and the height the system reaches follows. */
-  function shape(sun: Sim): void {
-    sun.reachY = sun.size / 2;
-    for (const s of sims) {
-      if (s.sun !== sun) continue;
-      s.base = Math.min(s.fitR, Math.max(0, sun.rc - s.size / 2));
-      sun.reachY = Math.max(sun.reachY, s.base * WOBBLE + s.size / 2);
+  /** Drop the layers a finished glide has left behind. */
+  function prune(): void {
+    for (let k = layers.length - 1; k >= 1; k--) {
+      if ((t - layers[k]!.t0) / ORBIT.settleSeconds >= 1) { layers = layers.slice(k); return; }
     }
   }
 
-  const sunsNow = () => sims.filter((s) => s.sun === null);
-
-  /** Each wall turns a sun back toward the middle; the room is never negative, so a sun that cannot fit is parked and never flipped from side to side. */
-  function walls(list: readonly Sim[]): void {
-    const B = space();
-    const room = (half: number, r: number) => Math.max(0, half - r);
-    for (const s of list) {
-      const rx = room(B.w / 2, s.rc), ry = room(B.h / 2, s.reachY), rz = room(B.d / 2, s.rc);
-      if (s.X > rx) { s.X = rx; s.vx = -Math.abs(s.vx); } else if (s.X < -rx) { s.X = -rx; s.vx = Math.abs(s.vx); }
-      if (s.Y > ry) { s.Y = ry; s.vy = -Math.abs(s.vy); } else if (s.Y < -ry) { s.Y = -ry; s.vy = Math.abs(s.vy); }
-      if (s.Z > rz) { s.Z = rz; s.vz = -Math.abs(s.vz); } else if (s.Z < -rz) { s.Z = -rz; s.vz = Math.abs(s.vz); }
-    }
-  }
-
-  /** Put every satellite on its ring about its sun's place, at its phase. */
-  function place(): void {
-    const B = space();
-    for (const s of sims) {
-      const u = s.sun;
-      if (!u) continue;
-      const R = Math.max(0, s.base + s.dr);
-      const wob = WOBBLE * s.ring.tiltA;
-      const yRoom = Math.max(0, B.h / 2 - s.size / 2);
-      s.X = u.X + Math.cos(s.ring.phase) * R;
-      s.Z = u.Z + Math.sin(s.ring.phase) * R;
-      s.Y = Math.max(-yRoom, Math.min(yRoom, u.Y + Math.sin(s.ring.phase + s.ring.tiltB) * wob * R + s.dy));
-    }
-  }
-
-  /** Project every head to the area, and rank them far to near. The fit is all that keeps a head inside the borders, and the tests hold it to that. */
   function refresh(): void {
-    for (const s of sims) {
-      const f = factorAt(depthOf(s.Y, s.Z));
-      s.depth = depthOf(s.Y, s.Z);
-      s.scale = f * fit.fx;
-      s.sx = box.width / 2 + s.X * s.scale;
-      s.sy = box.height / 2 - upOf(s.Y, s.Z) * f * fit.fy;
-    }
-    [...sims].sort((a, b) => b.depth - a.depth || (a.id < b.id ? -1 : 1)).forEach((s, i) => { s.rank = i; });
+    const ranked = set.defs.map((d) => ({ d, s: toScreen(set.cam, drawn.get(d.id)!) }));
+    const order = [...ranked].sort((a, b) => b.s.depth - a.s.depth || (a.d.id < b.d.id ? -1 : 1));
+    const rank = new Map(order.map((r, i) => [r.d.id, i]));
+    shown = ranked.map(({ d, s }) => {
+      const st = states.get(d.id)!;
+      return { id: d.id, mass: d.mass, react: d.react, local: d.local, size: d.size, x: s.x, y: s.y, scale: s.scale, depth: s.depth, rank: rank.get(d.id)!, angle: st.angle, speed: st.speed };
+    });
   }
 
-  function step(dtIn: number): void {
-    const dt = Math.max(0, Math.min(ORBIT.mostStep, dtIn));
-    if (dt === 0) return;
-    const B = space();
-    const ss = sunsNow();
-    for (const a of ss) if (a.rc < a.reach) { a.rc = Math.min(a.reach, a.rc + EASE_REACH * dt); shape(a); }
-    // Suns steer toward the middle (more the farther out they are) and away from each other (more the closer their masses); their speed stays the drift.
-    for (const a of ss) {
-      let ax = -a.X / (B.w / 2) * ORBIT.home, ay = -a.Y / (B.h / 2) * ORBIT.home, az = -a.Z / (B.d / 2) * ORBIT.home;
-      for (const b of ss) {
-        if (a === b) continue;
-        const similar = Math.min(a.mass, b.mass) / Math.max(1, a.mass, b.mass);
-        const range = (a.rc + b.rc) * (1 + similar);
-        const dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z, d = Math.hypot(dx, dy, dz) || 0.01;
-        if (d < range) { const k = (range - d) / range * 6 * (0.2 + 0.8 * similar); ax += dx / d * k; ay += dy / d * k; az += dz / d * k; }
-      }
-      a.vx += ax * dt; a.vy += ay * dt; a.vz += az * dt;
-      const v = Math.hypot(a.vx, a.vy, a.vz) || 1;
-      a.vx /= v; a.vy /= v; a.vz /= v;
-      a.X += a.vx * ORBIT.drift * dt; a.Y += a.vy * ORBIT.drift * dt; a.Z += a.vz * ORBIT.drift * dt;
+  /** Every head is drawn where it is given, with no glide: a resize, a first placement, a set-down. */
+  function placeAtOnce(places: ReadonlyMap<string, Vec>): void {
+    const old = states;
+    drawn = new Map(places);
+    states = new Map();
+    for (const d of set.defs) {
+      const s = toScreen(set.cam, drawn.get(d.id)!);
+      const was = old.get(d.id);
+      states.set(d.id, { x: s.x, y: s.y, angle: was?.angle ?? 0, omega: was?.omega ?? 0, speed: was?.speed ?? 0 });
     }
-    // Suns of a similar mass are never closer than their sizes, however they were steered, by a push that is small at each step.
-    for (let i = 0; i < ss.length; i++) for (let j = i + 1; j < ss.length; j++) {
-      const a = ss[i]!, b = ss[j]!;
-      const similar = Math.min(a.mass, b.mass) / Math.max(1, a.mass, b.mass);
-      const least = (a.size + b.size) / 2 * (1 + similar);
-      const dx = a.X - b.X, dy = a.Y - b.Y, dz = a.Z - b.Z, d = Math.hypot(dx, dy, dz) || 0.01;
-      if (d >= least) continue;
-      const push = Math.min(ORBIT.mostPush, (least - d) / 2);
-      a.X += dx / d * push; a.Y += dy / d * push; a.Z += dz / d * push;
-      b.X -= dx / d * push; b.Y -= dy / d * push; b.Z -= dz / d * push;
-    }
-    walls(ss);
-    // Satellites go round their sun at a pace that follows its mass and the ring's radius, never past a speed the eye can follow.
-    for (const s of sims) {
-      const u = s.sun;
-      if (!u || s.fitR <= 0) continue;
-      const w = ORBIT.pace * Math.sqrt(Math.max(1, u.mass) * 4e4 / Math.pow(s.ring.r, 3));
-      s.ring.phase += Math.min(w, ORBIT.mostRingSpeed / s.fitR) * dt;
-      const off = Math.hypot(s.dr, s.dy);
-      if (off > 0) { const k = Math.max(0, off - EASE * dt) / off; s.dr *= k; s.dy *= k; }
-    }
-    place();
-    const before = sims.map((s) => [s.sx, s.sy] as const);
     refresh();
-    // Roll: turned by the sideways travel on the screen over the radius, as a ball rolls along a floor; eased and capped, so a swing reads as a roll.
-    const cap = settings.mostTurns * 2 * Math.PI;
-    sims.forEach((s, i) => {
-      const [px, py] = before[i]!;
-      const dx = s.sx - px, dy = s.sy - py;
-      const shown = s.size * s.scale;
-      const want = Math.max(-cap, Math.min(cap, (dx / dt) / Math.max(6, shown / 2) * ORBIT.spin));
-      s.omega += (want - s.omega) * Math.min(1, dt * ORBIT.ease);
-      s.angle += s.omega * dt;
-      const now = Math.hypot(dx, dy) / dt / Math.max(1, shown);
-      s.speed += (now - s.speed) * Math.min(1, dt / 0.5);
-    });
   }
 
-  /** A body's pace in px a second in the space, by the same rules `step` moves it by. */
-  function paceOf(s: Sim): number {
-    const u = s.sun;
-    if (!u || s.fitR <= 0) return ORBIT.drift;
-    const w = ORBIT.pace * Math.sqrt(Math.max(1, u.mass) * 4e4 / Math.pow(s.ring.r, 3));
-    return Math.min(w, ORBIT.mostRingSpeed / s.fitR) * Math.max(0, s.base + s.dr);
+  function setDown(n: number): void {
+    still = n;
+    stillNow = stillOf(set, n);
+    const placed = set.place((d) => stillNow!.phase.get(d.key) ?? d.M0, true, (d) => stillNow!.scale.get(d.key) ?? 1);
+    const at = new Map(set.defs.map((d, i) => [d.id, placed.at[i]!] as const));
+    stillAt = at;
+    layers = [{ at: () => at, t0: t }];
+    placeAtOnce(at);
   }
 
-  function setHeads(heads: readonly HeadSpec[]): void {
-    const was = new Map(sims.map((s) => [s.id, s]));
-    sims = heads.map((h) => {
-      const old = was.get(h.id);
-      if (!old) return spawn(h);
-      const { mass, size } = stateOf(h);
-      Object.assign(old, { mass, size, count: h.count, local: h.local === true, react: h.react === true });
-      return old;
-    });
-    layout();
+  function rebuild(placeNow: boolean): void {
+    set = buildSet(specs, box, settings, seed);
+    if (still !== null) { setDown(still); return; }
+    if (placeNow || layers.length === 0) {
+      layers = [{ at: clockAt(set), t0: t }];
+      placeAtOnce(fold(t));
+      return;
+    }
+    prune();
+    layers.push({ at: clockAt(set), t0: t });
+    if (layers.length > 6) layers.splice(1, 1);
+    const now = fold(t);
+    const old = states;
+    const next = new Map<string, Vec>();
+    states = new Map();
+    for (const d of set.defs) {
+      const v = drawn.get(d.id) ?? now.get(d.id)!;
+      next.set(d.id, v);
+      const s = toScreen(set.cam, v);
+      states.set(d.id, old.get(d.id) ?? { x: s.x, y: s.y, angle: 0, omega: 0, speed: 0 });
+    }
+    drawn = next;
+    refresh();
   }
 
-  const tabOrder = () => [...sims].sort(byMass);
+  /** What is on the paths now: the clock's, or the set-down's. */
+  const placementNow = (): Placement => (still !== null ? set.place((d) => stillNow!.phase.get(d.key) ?? d.M0, true, (d) => stillNow!.scale.get(d.key) ?? 1) : set.place((d) => d.M0 + d.n * t));
+
+  function stepOne(dt: number): void {
+    if (still !== null) {
+      // Leaving a set-down: the heads glide from where they stand to the clock's places.
+      const frozen = stillAt!;
+      still = null; stillAt = null; stillNow = null;
+      layers = [{ at: () => frozen, t0: t }, { at: clockAt(set), t0: t }];
+    }
+    t += dt;
+    prune();
+    const want = fold(t);
+    const cam = set.cam;
+    const cap = ORBIT.mostGlide * Math.max(0.25, dt * 60) * 0.97;
+    const roll = settings.mostTurns * TAU;
+    const next = new Map<string, Vec>();
+    for (const d of set.defs) {
+      const target = want.get(d.id)!;
+      const prev = drawn.get(d.id) ?? target;
+      const from = toScreen(cam, prev);
+      // Never more than `mostGlide` px in a step: past that the head chases its place and arrives late.
+      let k = 1;
+      let v: Vec = target;
+      for (let i = 0; i < 5; i++) {
+        v = { X: prev.X + (target.X - prev.X) * k, Y: prev.Y + (target.Y - prev.Y) * k, Z: prev.Z + (target.Z - prev.Z) * k };
+        const s = toScreen(cam, v);
+        const moved = Math.hypot(s.x - from.x, s.y - from.y);
+        if (moved <= cap) break;
+        k *= (cap / moved) * 0.98;
+      }
+      next.set(d.id, v);
+      const s = toScreen(cam, v);
+      const st = states.get(d.id) ?? { x: s.x, y: s.y, angle: 0, omega: 0, speed: 0 };
+      const dx = s.x - st.x, dy = s.y - st.y, shownSize = d.size * s.scale;
+      // Roll: turned by the sideways travel on the screen over the radius, as a ball rolls along a floor; eased and capped, so a swing reads as a roll.
+      const wanted = Math.max(-roll, Math.min(roll, (dx / dt) / Math.max(6, shownSize / 2) * ORBIT.spin));
+      st.omega += (wanted - st.omega) * Math.min(1, dt * ORBIT.ease);
+      st.angle += st.omega * dt;
+      st.speed += (Math.hypot(dx, dy) / dt / Math.max(1, shownSize) - st.speed) * Math.min(1, dt / 0.5);
+      st.x = s.x; st.y = s.y;
+      states.set(d.id, st);
+    }
+    drawn = next;
+    refresh();
+  }
+
+  const signatureOf = (): string => JSON.stringify([specs.map((h) => [h.id, h.count, h.local === true, h.react === true]), settings.overMass, settings.suns, box.width, box.height]);
 
   return {
-    setHeads,
-    setBox(next) { box = next; for (const s of sims) s.size = headSize(s.mass, s.react, box.width); layout(true); },
-    setSettings(next) { settings = { ...settings, ...next }; for (const s of sims) { s.mass = headMass({ id: s.id, count: s.count, local: s.local, react: s.react }, settings); s.size = headSize(s.mass, s.react, box.width); } layout(); },
-    step,
-    project: () => tabOrder().map((s) => ({ id: s.id, mass: s.mass, react: s.react, local: s.local, size: s.size, x: s.sx, y: s.sy, scale: s.scale, depth: s.depth, rank: s.rank, angle: s.angle, speed: s.speed })),
-    bodies: () => tabOrder().map((s) => ({
-      id: s.id, mass: s.mass, size: s.size, X: s.X, Y: s.Y, Z: s.Z, sun: s.sun?.id ?? null, ring: s.fitR, pace: paceOf(s),
-      get middle(): boolean { throw new Error('not built'); },
-      get near(): number { throw new Error('not built'); },
-      get far(): number { throw new Error('not built'); },
-      get period(): number { throw new Error('not built'); },
-    })),
-    hub() { throw new Error('not built'); },
-    setDown() { throw new Error('not built'); },
+    setHeads(heads) {
+      specs = heads;
+      const next = signatureOf();
+      if (next === signature) return;
+      signature = next;
+      rebuild(false);
+    },
+    setBox(next) {
+      box = next;
+      signature = signatureOf();
+      rebuild(true);
+    },
+    setSettings(next) {
+      settings = { ...settings, ...next };
+      const sig = signatureOf();
+      if (sig === signature) return;
+      signature = sig;
+      rebuild(false);
+    },
+    step(dtIn) {
+      const dt = Math.max(0, Math.min(ORBIT.mostStep, dtIn));
+      if (dt === 0 || set.defs.length === 0) return;
+      stepOne(dt);
+    },
+    project: () => shown,
+    bodies() {
+      const placed = placementNow();
+      return set.defs.map((d, i) => {
+        const p = placed.at[i]!;
+        return { id: d.id, mass: d.mass, size: d.size, X: p.X, Y: p.Y, Z: p.Z, middle: d.middle, near: d.near, far: d.far, period: d.period, pace: p.pace };
+      });
+    },
+    hub() { return placementNow().hub; },
+    setDown,
   };
 }
