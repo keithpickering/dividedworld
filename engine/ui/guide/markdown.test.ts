@@ -165,6 +165,11 @@ describe('markers and comments', () => {
       { t: 'ul', items: [[{ t: 'setting', path: 'turnCooldown' }]] },
     ]);
   });
+  test('a {{Setting:path}} with a capital opens a sentence, and is said back as written', () => {
+    const tree = parse('{{Setting:charactersPerPlayer}} alts.');
+    assert.deepEqual(tree, [{ t: 'p', children: [{ t: 'setting', path: 'charactersPerPlayer', opens: true }, text(' alts.')] }]);
+    assert.equal(inlineText((tree[0] as Extract<Block, { t: 'p' }>).children), '{{Setting:charactersPerPlayer}} alts.');
+  });
 });
 
 describe('conditional passages', () => {
@@ -254,16 +259,32 @@ describe('settingText', () => {
   test('the crowd floor\'s amount is Aura', () => {
     assert.equal(settingText('crowdFloor', settings), '0.02');
   });
-  test('a count is the plain number, and a span is said as a player says it', () => {
-    assert.equal(settingText('charactersPerPlayer', settings), '6');
+  test('a count is said as prose says it, zero through nine in words and 10 up in digits; a map\'s number is the plain number', () => {
+    assert.equal(settingText('charactersPerPlayer', settings), 'six');
+    assert.equal(settingText('reactionCap', settings), 'three');
+    assert.equal(settingText('postsPerPage', settings), '20');
     assert.equal(settingText('cardEconomy.whoops.lengthStep', settings), '500');
+    assert.equal(settingText('cardEconomy.lurker.crowd', settings), '3');
     assert.equal(settingText('cardSettings.whoops.clean', settings), '95');
+  });
+  test('a span is said as a player says it, its count as prose says a count', () => {
     assert.equal(settingText('turnCooldown', settings), '30 days');
-    assert.equal(settingText('settlementLength', settings), '1 day');
-    assert.equal(settingText('editGrace', settings), '2 minutes');
+    assert.equal(settingText('settlementLength', settings), 'one day');
+    assert.equal(settingText('editGrace', settings), 'two minutes');
+  });
+  test('a setting that opens a sentence is spelled out whatever its size, with a capital', () => {
+    assert.equal(settingText('charactersPerPlayer', settings, true), 'Six');
+    assert.equal(settingText('postsPerPage', settings, true), 'Twenty');
+    assert.equal(settingText('crowdPayMost', settings, true), 'Ten');
+    assert.equal(settingText('turnCooldown', settings, true), 'Thirty days');
+    assert.equal(settingText('settlementLength', settings, true), 'One day');
+  });
+  test('Aura and a map\'s number stay in digits even when they open a sentence', () => {
+    assert.equal(settingText('walletCap', settings, true), '6.00');
+    assert.equal(settingText('cardSettings.whoops.clean', settings, true), '95');
   });
   test('the season\'s length is a span in words, and the switch is nothing a page can say', () => {
-    assert.equal(settingText('seasonLength', settings), '8 weeks');
+    assert.equal(settingText('seasonLength', settings), 'eight weeks');
     assert.equal(settingText('systemEnabled', settings), undefined);
   });
   test('a path the settings do not have, or that is not a number or a span, is nothing', () => {
