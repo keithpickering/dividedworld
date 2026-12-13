@@ -723,10 +723,11 @@ describe('the wardrobe, on the glass parts', () => {
     expect(await screen.findByRole('button', { name: 'Put it on Pipewrench' })).not.toHaveAttribute('data-kb-over');
   });
 
-  test('a card has no hover or press rule of its own: the lit ink reaches its words through the glass\'s custom property', () => {
+  test('a card has no hover or press rule of its own: its words keep their colors on the lit tint', () => {
     const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'wardrobe.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(/\.kb-wardrobe-card[^{]*:(hover|active)/u.test(css)).toBe(false);
-    for (const cls of ['kb-wardrobe-rarity', 'kb-wardrobe-name', 'kb-wardrobe-worn-line']) expect(new RegExp(`\\.${cls}\\s*\\{[^}]*color:\\s*var\\(--kb-glass-lit-ink,`, 'u').test(css)).toBe(true);
+    for (const cls of ['kb-wardrobe-rarity', 'kb-wardrobe-name', 'kb-wardrobe-worn-line']) expect(new RegExp(`\\.${cls}\\s*\\{[^}]*color:\\s*var\\(--kb-glass-(text|text-hi)\\)`, 'u').test(css)).toBe(true);
+    expect(css).not.toContain('--kb-glass-lit-ink');
   });
 });
 

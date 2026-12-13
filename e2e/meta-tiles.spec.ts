@@ -264,14 +264,14 @@ test.describe('a reaction tile that is a button', () => {
 });
 
 /*
- * A landed mark and a visit's mark are lit controls (#1630): at rest neither glows (the glass draws one bloom, on the lit control), and under the pointer the lit state's bloom is the ::after, its
- * fill the ::before, with no shadow of the tile's own and no hover of its own to change a border color.
+ * A landed mark and a visit's mark are lit controls (#1630): at rest neither glows, and under the pointer the lit state draws its sheen (the ::before), no bloom (the ::after) and no shadow of the
+ * tile's own; the lit state's neon line is what recolors its border.
  */
 for (const [label, story, sel] of [
   ['a landed mark', '/?fixture=boards&moment=01-main', '.kb-mark.kb-glass-lit:not(.kb-ghost-mark)'],
   ['a visit\'s mark', '/?fixture=boards&story=boards-01-lens-a-visit--quiz', '.kb-visit-mark'],
 ] as const) {
-  test(`${label} has no glow at rest and one bloom, the lit state's, under the pointer`, async ({ page }) => {
+  test(`${label} has no glow at rest and the lit state's sheen, with no bloom, under the pointer`, async ({ page }) => {
     await page.goto(story);
     const mark = page.locator(sel).first();
     await expect(mark).toBeVisible();
@@ -280,14 +280,14 @@ for (const [label, story, sel] of [
     await page.mouse.move(0, 0);
     const rest = await look();
     expect(rest.glow, 'no resting glow').toBe('none');
-    expect(rest.fill, 'no lit fill at rest').toBe('none');
+    expect(rest.fill, 'no sheen at rest').toBe('none');
     const box = (await mark.boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     await expect.poll(async () => (await look()).fill).toBe('""');
     const lit = await look();
-    expect(lit.bloom, 'the lit state draws the one bloom').toBe('""');
+    expect(lit.bloom, 'the lit state draws no bloom').toBe('none');
     expect(lit.glow, 'and the tile adds no shadow of its own').toBe('none');
-    expect(lit.border, 'and no hover recolors its border').toBe(rest.border);
+    expect(lit.border, 'and the lit line recolors its border').not.toBe(rest.border);
     await page.mouse.move(0, 0);
     await expect.poll(async () => (await look()).fill).toBe('none');
   });

@@ -10,8 +10,8 @@
  *   `backdrop-filter` blurs (a `blur()` above 0, a `drop-shadow()` whose radius is above 0), unless the element is exempt: a pane's face
  *   (the air's blur; a control's own backdrop blur is its `control` pane's face, drawn on the control itself), a calm (its feather), a seam's bloom, `.kb-glass-earned`, `.kb-glass-keyline` or `.kb-glass-scrim`, or one that stands
  *   inside a drawn object (the roots of the design's section 11, and `[data-kb-art]`). The spec says so in each fact's `exempt`.
- * - **No lit fill.** No control (a button, a link, a tab, a radio's face, a summary) has a background that is the neon or one of the two
- *   lit fills: that fill says "the pointer is here", and nothing is. A spend's Salty fill is not read: it says the press costs, which is
+ * - **No lit fill.** (A primary's resting face is its tone's color, so the neon on a primary is no fault; the lit-high fill still is.) No control (a button, a link, a tab, a radio's face, a summary) has a background that is the neon or the lit-high
+ *   fill: that fill says "the pointer is here", and nothing is. A spend's Salty fill is not read: it says the press costs, which is
  *   true at rest.
  *
  * A ring (`0 0 0 <width> <color>`) has no blur and is an edge, so it passes. The shadow strings are Chromium's computed ones: the color
@@ -34,8 +34,12 @@ export interface RestFact {
   readonly textShadow: string;
   readonly filter: string;
   readonly backdropFilter: string;
-  /** The computed colors of the neon and of the two lit fills (`--kb-glass-neon`, `-lit-hi`, `-lit-lo`), in the page's key. */
+  /** The computed colors of the neon and of the lit-high fill (`--kb-glass-neon`, `-lit-hi`), in the page's key. */
   readonly lit: readonly string[];
+  /** A primary button (`[data-kb-kind='primary']`): at rest its face is its tone's color, one flat block (the flat controls design, section 3). */
+  readonly primary: boolean;
+  /** The computed colors a primary rests on: the neon and the gold (`--kb-glass-neon`, `--kb-glass-ready`). Read only on a primary. */
+  readonly primaryFills: readonly string[];
 }
 
 /** A value's top-level parts, split on `sep` outside parentheses. */
@@ -83,7 +87,7 @@ export function glassRestFaults(facts: readonly RestFact[]): string[] {
       if (!(f.control && f.controlPane) && filterBlurs(f.backdropFilter)) out.push(`${f.who}: backdrop-filter ${f.backdropFilter} blurs at rest; only a pane's face, a calm and a scrim blur what is behind them`);
     }
     if (f.control) {
-      const fill = f.lit.find((c) => f.background.includes(c));
+      const fill = f.lit.find((c) => f.background.includes(c) && !(f.primary && f.primaryFills.includes(c)));
       if (fill !== undefined) out.push(`${f.who}: its background holds ${fill}, the neon or a lit fill, at rest; a control is lit only under the pointer, the keys or a press`);
     }
   }

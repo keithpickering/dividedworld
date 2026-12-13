@@ -109,8 +109,8 @@ describe('glassVars: the strengths, the lines and the blooms (the glass screens 
   const given = {
     ...glass,
     keys: {
-      standard: { ...glass.keys.standard, '--kb-glass-bloom-salty': { value: 'rgba(255, 61, 127, 0.4)' }, '--kb-glass-bloom-ready': { value: 'rgba(255, 217, 61, 0.4)' } },
-      high: { ...glass.keys.high, '--kb-glass-bloom-salty': { value: 'rgba(0, 0, 0, 0)' }, '--kb-glass-bloom-ready': { value: 'rgba(0, 0, 0, 0)' } },
+      standard: { ...glass.keys.standard, '--kb-glass-bloom-ready': { value: 'rgba(255, 217, 61, 0.4)' } },
+      high: { ...glass.keys.high, '--kb-glass-bloom-ready': { value: 'rgba(0, 0, 0, 0)' } },
     },
     strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 },
     lines: { edge: 1, frame: 2, mark: 3, side: 4 },
@@ -135,15 +135,13 @@ describe('glassVars: the strengths, the lines and the blooms (the glass screens 
     expect(v['--kb-glass-line-side']).toBe('4px');
   });
 
-  it('writes the two other blooms, each key\'s own, so eleven properties are the plan\'s and the high key\'s are transparent', () => {
+  it('writes the earned bloom, each key\'s own, so ten properties are the plan\'s and the high key\'s are transparent', () => {
     const standard = glassVars(given, 'standard');
     const high = glassVars(given, 'high');
-    expect(standard['--kb-glass-bloom-salty']).toBe('rgba(255, 61, 127, 0.4)');
     expect(standard['--kb-glass-bloom-ready']).toBe('rgba(255, 217, 61, 0.4)');
-    expect(high['--kb-glass-bloom-salty']).toBe('rgba(0, 0, 0, 0)');
     expect(high['--kb-glass-bloom-ready']).toBe('rgba(0, 0, 0, 0)');
-    const eleven = Object.keys(standard).filter((k) => /^--kb-glass-(?:strength-|line-|bloom-(?:salty|ready)$)/u.test(k));
-    expect(eleven).toHaveLength(11);
+    const ten = Object.keys(standard).filter((k) => /^--kb-glass-(?:strength-|line-|bloom-ready$)/u.test(k));
+    expect(ten).toHaveLength(10);
   });
 
   it('never writes the focus ring: tokens.css composes it from the line', () => {

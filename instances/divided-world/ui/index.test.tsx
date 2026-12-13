@@ -977,8 +977,8 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       ...Object.keys(instanceUi.glass.measures).map((m) => `--kb-glass-measure-${m}`),
     ]);
     const swap = (n: string) => swapped.has(n);
-    /* A name tokens.css composes from other tokens and no instance gives a value for (the focus ring, from the mark line and the text color; the top light's envelope and veil stops, from the ground and the curve) is declared there and never written. */
-    const composed = new Set(['--kb-glass-focus', ...[1, 2, 3, 4].flatMap((n) => [`--kb-glass-envelope-${n}`, `--kb-glass-veil-${n}`])]);
+    /* A name tokens.css composes from other tokens and no instance gives a value for (the focus ring, from the mark line and the text color; a resting control's hairline, from the text color at a strength; the top light's envelope and veil stops, from the ground and the curve) is declared there and never written. */
+    const composed = new Set(['--kb-glass-focus', '--kb-glass-control-edge', ...[1, 2, 3, 4].flatMap((n) => [`--kb-glass-envelope-${n}`, `--kb-glass-veil-${n}`])]);
     const declaredAll = [...css.matchAll(/(--kb-(?:glass|motion)-[\w-]+)\s*:/g)].map((m) => m[1]!).filter((n) => !composed.has(n)).sort();
     const declared = declaredAll.filter((n) => !swap(n));
     expect([...new Set(declaredAll.filter(swap))].sort(), 'the swapped names tokens.css declares').toEqual([...swapped].sort());
@@ -995,6 +995,23 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(written.filter((n) => !keyed.test(n)), `${key} key writes what tokens.css declares`).toEqual(declared);
       expect(written.filter((n) => keyed.test(n)), `${key} key writes each orb and class the instance gives`).toEqual(fromInstance);
     }
+  });
+  test('no sheet, instance file or glass key reads or sets a token that left (the flat controls plan, Task 5)', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+    const left = /--kb-glass-(?:lit-(?:salty-|ready-)?lo|bloom-salty)\b/u;
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|json|tsx?|mjs)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) && !/^test-/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const seen = ['engine', 'instances', 'web/src', 'e2e', 'tools'].flatMap((d) => walk(path.join(root, d)));
+    /* The walk reaches the files a token would be read or set in, so the test cannot pass on an empty list. */
+    expect(seen.map((f) => path.relative(root, f))).toEqual(expect.arrayContaining(['engine/ui/glass/tokens.css', 'instances/divided-world/ui/glass.json', 'e2e/glass-rest.ts', 'tools/check-glass-contrast.mjs']));
+    const readers = seen.filter((f) => left.test(fs.readFileSync(f, 'utf8')));
+    expect(readers.map((f) => path.relative(root, f))).toEqual([]);
+  });
+  test('no sheet or source of the instance names --kb-glass-lit-ink or data-kb-own-face (the flat controls plan, Task 4)', () => {
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|tsx?)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const seen = walk(dir);
+    expect(seen.map((f) => path.relative(dir, f))).toEqual(expect.arrayContaining(['ui/present-for-you/present.css']));
+    expect(seen.filter((f) => /--kb-glass-lit-ink|data-kb-own-face/u.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(dir, f))).toEqual([]);
   });
   test('the surfaces the glass names are the surfaces the engine lists', () => {
     expect(Object.keys(instanceUi.glass.smoke.surfaces).sort()).toEqual([...SURFACES].sort());

@@ -8,6 +8,7 @@ import type { Chance } from './chance.ts';
 import type { Instance } from '../rules/types.ts';
 import type { KayfaApi, ScreenSettings } from './data/api.ts';
 import type { InstanceUi } from './types.ts';
+import { useInk } from './glass/ink.ts';
 
 export interface Kayfa {
   readonly api: KayfaApi;
@@ -21,6 +22,7 @@ export interface Kayfa {
 const KayfaContext = createContext<Kayfa | null>(null);
 
 export function KayfaProvider({ value, children }: { readonly value: Kayfa; readonly children: ReactNode }) {
+  useInk();
   return <KayfaContext.Provider value={value}>{children}</KayfaContext.Provider>;
 }
 

@@ -348,9 +348,9 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   to { --kb-grace-sweep: 0deg; }
 }
 
-/* A pending tile is lit like any, so its words take the lit ink (var(--kb-glass-lit-ink)) and keep their own, a step down in emphasis, at rest. */
+/* A pending tile is lit like any, so its words keep their own, a step down in emphasis, on the tint. */
 .kb-reaction[data-kb-pending] .kb-reaction-count {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
 }
 
 /* The press's pop: the tile's give (above) and a swell of the emoji, which settles at once. */
@@ -367,11 +367,11 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 /* The seconds left, drawn instead of the ring where nothing moves (Reactions.tsx draws it only under Off). */
 .kb-reaction-grace {
   font-variant-numeric: tabular-nums;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
   /* Set apart from the count it follows ("2" and "4" must not read as 24). */
   margin-inline-start: 0.4em;
   padding-inline-start: 0.4em;
-  border-inline-start: var(--kb-glass-line-edge) solid var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  border-inline-start: var(--kb-glass-line-edge) solid var(--kb-glass-text-2);
 }
 
 /* Off (the device's reduced motion, unless the player chose full motion, or the player's own Off): nothing moves; the ring and count are simply there. */
@@ -569,7 +569,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   padding: 0;
   font-size: var(--kb-glass-type-subhead-size);
   line-height: var(--kb-glass-leading-solid);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  color: var(--kb-glass-text-hi);
   background: color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-faint), transparent);
   border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   cursor: pointer;

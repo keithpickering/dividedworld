@@ -113,7 +113,7 @@
   box-sizing: border-box;
   padding: 8px 4px 6px;
   border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
   text-align: center;
   cursor: pointer;
 }
@@ -122,7 +122,7 @@
   --kb-control-border: var(--kb-glass-line-frame);
   border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   padding: 7px 3px 5px;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
+  color: var(--kb-glass-text);
 }
 /* The art sits in a box of one height per tab, so the names line up across a row: a card face's 2:3, or the gear's view. */
 .dw-present-tile-art { display: flex; align-items: center; justify-content: center; height: 4.5rem; pointer-events: none; }
@@ -130,7 +130,7 @@
 .dw-present-grid[data-kb-tab='wardrobe'] .dw-present-tile-art { height: 3rem; }
 .dw-present-tile-art img { display: block; max-width: 3.5rem; max-height: 3rem; object-fit: contain; }
 .dw-present-tile-name { max-width: 100%; font-size: 0.8em; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; }
-.dw-present-tile-free { font-size: 0.75em; font-weight: 500; line-height: 1.15; color: var(--kb-glass-lit-ink, var(--kb-glass-text-2)); }
+.dw-present-tile-free { font-size: 0.75em; font-weight: 500; line-height: 1.15; color: var(--kb-glass-text-2); }
 
 /* The detail row: the chosen item's name, then its two ways (the engine's `Choice`, a column: an across row scrolls on a phone with no cue), or the one line that says how it goes. */
 .dw-present-detail { padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 25%, transparent); min-width: 0; }

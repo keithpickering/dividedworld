@@ -687,7 +687,7 @@ describe('Rankings on the parts', () => {
     for (const row of bodyRows()) expect(row).toHaveAttribute('data-kb-lit-host');
   });
 
-  test('a row under the pointer or the keys is lit across the row, on the link\'s own lit state, and its tags are inverted', () => {
+  test('a row under the pointer or the keys is lit across the row, on the link\'s own lit state, and its words keep their colors', () => {
     const css = sheet();
     const squash = (x: string) => x.replace(/\s+/gu, ' ').trim();
     const decls = (selector: string) => {
@@ -703,15 +703,19 @@ describe('Rankings on the parts', () => {
     expect(decls(keys)).toEqual(['--kb-row-lit: ;']);
     expect(css).toMatch(new RegExp(`@media \\(hover: hover\\) \\{\\s*${pointer.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&')} \\{`, 'u'));
     expect(decls(pointer)).toEqual(decls(keys));
-    /* What the switch lights is written once, on the row: the fill with the light's highlight on it, the bloom, the dark ink and the tags' inversion; each begins with the switch, so none is valid on a row that is not lit. */
+    /* What the switch lights is written once, on the row: the soft tint of the neon over the field with the light's sheen on it, the neon edge and the rule that goes; each begins with the switch, so none is valid on a row that is not lit. No gradient fill, no bloom and no ink of the row's own. */
     const lit = decls(row).join(' ');
-    expect(lit).toMatch(/--kb-row-fill: var\(--kb-row-lit\) radial-gradient\(circle at calc\(var\(--kb-light-x\) \+ var\(--kb-rankings-reach\)\) var\(--kb-light-y\), var\(--kb-glass-lit-shine\), transparent \d+px\), linear-gradient\(var\(--kb-glass-lit-hi\), var\(--kb-glass-neon\), var\(--kb-glass-lit-lo\)\)/u);
-    for (const p of ['--kb-row-bloom: var(--kb-row-lit) var(--kb-glass-bloom)', '--kb-row-ink: var(--kb-row-lit) var(--kb-glass-ink-neon)', '--kb-row-rule: var(--kb-row-lit) transparent', '--kb-row-tag: var(--kb-row-lit) var(--kb-glass-ink-neon)', '--kb-row-tag-ink: var(--kb-row-lit) var(--kb-glass-neon-text)']) expect(lit).toContain(p);
-    /* The pseudo-elements are on every row (the columns never move under the pointer, e2e/rankings-lit.spec.ts): the fill is the row's `::after`, skewed with its corners cut and reaching the reach past the row; the bloom is the row header's, which the fill's clip would otherwise cut; and the row's `::before` is nothing, which a browser would lay out as a column ahead of the others. */
-    expect(decls(`${row}::after`).join(' ')).toMatch(/inset: 0 calc\(var\(--kb-rankings-reach\) \* -1\); z-index: -1; clip-path: polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\); background: var\(--kb-row-fill\)/u);
-    expect(decls(`${row} > .kb-rankings-name::after`).join(' ')).toMatch(/inset: 12px 40px -4px; z-index: -2; background: var\(--kb-row-bloom\);/u);
-    /* The bloom's blur is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT). */
-    expect(readFileSync('engine/ui/glass/base.css', 'utf8')).toMatch(/\.kb-rankings-table tbody > tr > \.kb-rankings-name::after\s*\{\s*filter: var\(--kb-row-lit\) blur\(22px\);/u);
+    expect(lit).toMatch(/--kb-row-tint: color-mix\(in srgb, var\(--kb-glass-neon\) var\(--kb-glass-strength-soft\), var\(--kb-glass-field\)\)/u);
+    expect(lit).toMatch(/--kb-row-fill: var\(--kb-row-lit\) radial-gradient\(circle at calc\(var\(--kb-light-x\) \+ var\(--kb-rankings-reach\)\) var\(--kb-light-y\), var\(--kb-glass-lit-shine\), transparent \d+px\), linear-gradient\(var\(--kb-row-tint\), var\(--kb-row-tint\)\);/u);
+    for (const p of ['--kb-row-edge: var(--kb-row-lit) var(--kb-glass-neon)', '--kb-row-rule: var(--kb-row-lit) transparent']) expect(lit).toContain(p);
+    expect(lit).not.toMatch(/lit-hi|lit-lo|bloom|--kb-row-ink:|--kb-row-tag/u);
+    expect(css).not.toMatch(/--kb-row-bloom|--kb-row-ink\b(?!-r)|--kb-row-tag|--kb-row-frame/u);
+    /* Pressed, the tint is the mid step. */
+    expect(decls(`${row}:active`).join(' ')).toContain('--kb-row-tint: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), var(--kb-glass-field))');
+    /* The pseudo-elements are on every row (the columns never move under the pointer, e2e/rankings-lit.spec.ts): the tint is the row's `::after`, skewed with its corners cut and reaching the reach past the row; the edge is the name cell's, the same polygon with a hole; and the row's `::before` is nothing, which a browser would lay out as a column ahead of the others. */
+    expect(decls(`${row}::after`).join(' ')).toMatch(/z-index: -2; clip-path: polygon\(14px 0, 100% 0, calc\(100% - 14px\) 100%, 0 100%\);.*background: var\(--kb-row-disc\), var\(--kb-row-fill\)/u);
+    expect(decls(`${row} > .kb-rankings-name::after`).join(' ')).toMatch(/z-index: -1; clip-path: polygon\(.*\); background: var\(--kb-row-edge\);/u);
+    expect(readFileSync('engine/ui/glass/base.css', 'utf8')).not.toContain('kb-rankings');
     expect(decls(`${row}::before`)).toEqual([]);
     /* The link's own fill and bloom are not drawn; nothing is stretched over the row, so its other cells are text a reader selects (#1496). */
     expect(decls('.kb-rankings-table .kb-rankings-link.kb-glass-lit::before')).toEqual(['content: none;']);
@@ -720,9 +724,8 @@ describe('Rankings on the parts', () => {
     expect(decls('.kb-rankings-link')).toEqual([]);
     /* The row is the fill's containing block, even where the browser ignores `position` on a table row (the fill is positioned, and a row that stayed static would give it the pane's box). */
     expect(decls(row).join(' ')).toMatch(/position: relative; transform: translate\(0\)/u);
-    /* Yours is inverted (the dark ink for its fill, the neon text for its ink), a filled class tag is ringed in the dark ink, and a revealed one takes the dark ink and edge. */
-    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-row-tag, var\(--kb-glass-neon\)\); color: var\(--kb-row-tag-ink, var\(--kb-glass-ink-neon\)\)/u);
-    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='class']:not(.kb-rankings-revealed)").join(' ')).toContain('box-shadow: 0 0 0 var(--kb-glass-line-frame) var(--kb-row-tag, transparent)');
-    expect(decls(".kb-glass-tag.kb-rankings-revealed[data-kb-tone='class']").join(' ')).toMatch(/border-color: var\(--kb-row-tag, var\(--kb-tag-fill\)\); color: var\(--kb-row-ink, var\(--kb-glass-text\)\)/u);
+    /* The tags keep their own look on a lit row: no rule of theirs reads the row's state. */
+    expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-glass-neon\); color: var\(--kb-glass-ink-neon\)/u);
+    expect(decls(".kb-glass-tag.kb-rankings-revealed[data-kb-tone='class']").join(' ')).toMatch(/border-color: var\(--kb-tag-fill\); color: var\(--kb-glass-text\)/u);
   });
 });

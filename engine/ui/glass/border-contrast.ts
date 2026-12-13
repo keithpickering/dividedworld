@@ -10,12 +10,19 @@
  * disabled control's edge is exempt, as the standard exempts a disabled control. The secondary's outline test and the disabled edge's
  * are removed with this reason; the text fields' edges stay held where they are.
  *
- * The primary's face (the glass primary button design, section 2; the owner's answer of 2026-12-12). The primary's border is a ring of three
+ * The resting hairline (the glass's flat controls design, section 7; the owner's answer of 2026-12-12, which reverses the answer of 2026-12-05 above).
+ * A resting control now draws one flat hairline, `--kb-glass-control-edge` (the text color at the strong strength), and the design relies on it, so it is held:
+ * `BORDER_RULES` names the rules that carry it, the resting button's and the tab's, each held to 3:1 on the control pane's worst pixel with the tokens'
+ * defaults and in each instance's keys. A disabled control's edge is still exempt. The primary's fill is a flat block, and its ink on it is held to 4.5:1 by
+ * tools/check-glass-contrast.mjs through the ink tokens' `on` lists, so no label rule is kept here (`LABEL_RULES` is gone).
+ *
+ * The primary's ring (the glass primary button design, section 2; the owner's answer of 2026-12-12 on #1641, which the flat controls design retires). The primary's border was a ring of three
  * stops, `--kb-ring-top`, `--kb-ring-mid` and `--kb-ring-foot`, and each stop is held to 3:1 on its own: the ring is read in place of the
  * border, and the lowest of its stops is its contrast. Its label is held to 4.5:1 on both ends of its fill, `--kb-fill-top` and
  * `--kb-fill-foot`, so the lower of the two is the label's. The readers read the shapes the sheets write and no others: a value or a
  * declaration of any other shape (`!important`, a name in capitals, a property given twice, a nested mix) throws an error that names it,
- * so the check fails loudly and never passes on a guess.
+ * so the check fails loudly and never passes on a guess. `labelContrast` and the ring's reading stay for #1641's laid acceptance tests alone; no sheet's rule is
+ * read through them now.
  */
 import { contrastRatio, parseColor } from '../../../tools/check-glass-contrast.mjs';
 
@@ -49,7 +56,9 @@ function ruleBody(css: string, selector: RegExp): string {
 
 /** A color value with its var()s and color-mix(in srgb, X N%, Y) resolved to rgb and alpha; Y is transparent or an opaque color. */
 export function resolveColor(value: string, vars: Vars): { r: number; g: number; b: number; a: number } {
-  const v = value.replace(/var\((--[\w-]+)\)/g, (_, n: string) => vars[n] ?? `var(${n})`).trim();
+  /* A var whose value names another var (the hairline's, which mixes the text color at a strength) resolves in passes, to a depth no sheet reaches. */
+  let v = value.trim();
+  for (let pass = 0; pass < 8; pass++) v = v.replace(/var\((--[\w-]+)\)/g, (m, n: string) => vars[n] ?? m);
   const mix = /^color-mix\(in srgb,\s*(.+?)\s+([\d.]+)%\s*,\s*(\S.*?)\s*\)$/.exec(v);
   if (mix) {
     const [, x, n, y] = mix;
@@ -85,7 +94,9 @@ export function borderContrast(partsCss: string, selector: RegExp, vars: Vars, s
     if (ring.includes(undefined)) throw new Error(`a ring needs all three stops in ${selector}`);
     return Math.min(...ring.map((s) => over(s!)));
   }
-  const decl = /(?:^|[;\s])border(?:-color)?:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/.exec(body);
+  /* A `border-color` is the edge's color, wherever a `border` shorthand (the weight and a transparent color) stands beside it. */
+  const decl = /(?:^|[;\s])border-color:\s*([^;]+);/.exec(body)
+    ?? /(?:^|[;\s])border:\s*(?:(?:\d+px|var\(--kb-glass-line-\w+\))\s+\w+\s+)?([^;]+);/.exec(body);
   if (!decl) throw new Error(`no border in ${selector}`);
   return over(decl[1]!);
 }
@@ -108,11 +119,8 @@ export function labelContrast(css: string, selector: RegExp, vars: Vars): number
   return Math.min(...ends.map((f) => contrastRatio(label!, f)));
 }
 
-/** The rules held to 3:1: the primary's ring, in the neon and in gold. */
+/** The rules held to 3:1: the hairline's carriers, a resting button's (every kind but quiet) and a tab's, each reading `--kb-glass-control-edge`. */
 export const BORDER_RULES = [
-  ['primary', /\.kb-glass-button\[data-kb-kind='primary'\]/],
-  ['ready', /\.kb-glass-button\[data-kb-kind='primary'\]\[data-kb-tone='ready'\]:where\(:not\(:disabled, \[aria-disabled='true'\]\)\)/],
+  ['button', /\.kb-glass-button:where\(:not\(\[data-kb-kind='quiet'\]\)\)/],
+  ['tab', /\.kb-glass-tab/],
 ] as const;
-
-/** The rules whose label is held to 4.5:1 on its fill: the same two. */
-export const LABEL_RULES = BORDER_RULES;

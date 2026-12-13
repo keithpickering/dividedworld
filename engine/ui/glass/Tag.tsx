@@ -31,9 +31,7 @@ export function Tag({ tone, children, className }: { readonly tone: TagTone; rea
   const look = {
     '--kb-tag-fill': `var(${fill}, transparent)`,
     '--kb-tag-ink': `var(--kb-glass-class-${tone.class}-ink, var(--kb-glass-text))`,
-    '--kb-tag-ring-hi': `var(${fill}, var(--kb-glass-edge-hi))`,
-    '--kb-tag-ring-lo': `var(${fill}, var(--kb-glass-edge-lo))`,
-    '--kb-tag-ring-warm': `var(${fill}, var(--kb-glass-edge-warm))`,
+    '--kb-tag-ring': `var(${fill}, var(--kb-glass-control-edge))`,
   } as CSSProperties;
   return <span className={cls} data-kb-tone="class" style={look}>{face}</span>;
 }
