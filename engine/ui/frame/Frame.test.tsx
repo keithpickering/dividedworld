@@ -890,7 +890,20 @@ describe('signed out and new', () => {
     expect(within(h).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
     expect(within(h).queryByRole('img')).toBeNull();
     expect(within(h).queryByRole('button')).toBeNull();
-    expect(within(h).queryByText('?')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(within(h).queryByText('?')).toBeNull();
+    expect(h.querySelector('.kb-hud-door-mark')).toBeNull();
+  });
+  test('signed out, the empty Aura notch has no legend, and the sockets and their line stay', async () => {
+    setup(false);
+    const h = await hud();
+    await act(async () => {});
+    const notch = h.querySelector('.kb-hud-aura--empty') as HTMLElement;
+    expect(notch).not.toBeNull();
+    expect(notch.querySelector('.kb-hud-aura-legend')).toBeNull();
+    expect(within(notch).queryByText('Aura')).toBeNull();
+    expect(notch.querySelectorAll('.kb-hud-socket')).toHaveLength(6);
+    expect(h.querySelector('.kb-hud-door-words')).toContainElement(h.querySelector('.kb-hud-door-title') as HTMLElement);
+    expect(h.querySelector('.kb-hud-door-words')).toContainElement(h.querySelector('.kb-hud-door-line') as HTMLElement);
   });
   test('signed out, the HUD is the signed-in HUD\'s frame: the Aura notch with six empty sockets and its line, and Sign in and Register as one row of buttons', async () => {
     setup(false);
@@ -898,7 +911,7 @@ describe('signed out and new', () => {
     await act(async () => {});
     const notch = h.querySelector('.kb-hud-aura');
     expect(notch).not.toBeNull();
-    expect(within(notch as HTMLElement).getByText('Aura')).toBeInTheDocument();
+    expect(within(notch as HTMLElement).queryByText('Aura')).toBeNull();
     const sockets = (notch as HTMLElement).querySelectorAll('.kb-hud-socket');
     expect(sockets).toHaveLength(6);
     for (const socket of sockets) expect(socket.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -935,6 +948,13 @@ describe('signed out and new', () => {
     else expect(within(h).getByRole('link', { name: register })).toHaveAttribute('href', registerTo);
     if (line === null) expect(within(h).queryByText(/No invite|closed/)).toBeNull();
     else expect(within(h).getByText(line)).toBeInTheDocument();
+    // The row's links are the drawn buttons in the mode, and the note (when there is one) is a sibling of the row under it, inside the actions.
+    const actions = h.querySelector('.kb-hud-door-actions') as HTMLElement;
+    expect(within(actions).getAllByRole('link').map((a) => a.textContent)).toEqual(register === null ? ['Sign in'] : expect.arrayContaining(['Sign in', register]));
+    expect(h.querySelector('.kb-hud-door-join') === null).toBe(register === null);
+    expect(h.querySelector('.kb-hud-door-note') === null).toBe(line === null);
+    if (line !== null) expect(actions).toContainElement(h.querySelector('.kb-hud-door-note') as HTMLElement);
+    expect(h.querySelector('.kb-hud-door-in')?.getAttribute('data-kb-kind')).toBe(register === null ? 'primary' : 'secondary');
   });
   test('signed in, none of the front door shows in the HUD', async () => {
     setup(true);

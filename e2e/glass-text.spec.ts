@@ -789,11 +789,11 @@ test.describe('the poisons, planted in a real page', () => {
   });
 
   test('a rect pulled in on the phone\'s HUD door', async ({ page }) => {
-    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's title in the falloff, and is named. */
+    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's words in the falloff, and is named: the title stands inside the box under the tab, so the line under it is the door's first part the pulled-in rect leaves out. */
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'The HUD, signed out', path: '/b/general', signedOut: true });
     await plant(page, '.kb-smoke-calm::before { inset: 0 !important; }');
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ h2\.kb-hud-door-title\.kb-glass-display \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
+    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-hud-door-line \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
   });
 
   test('a 19px label', async ({ page }) => {

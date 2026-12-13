@@ -692,7 +692,6 @@ export function Hud() {
                 <div className="kb-hud-plate-in">
                   {!signedIn ? (
                     <CalmRegion calm={!wide} className="kb-hud-door">
-                      <span className="kb-hud-door-mark" aria-hidden="true">?</span>
                       <div className="kb-hud-door-words">
                         {/* A heading, not a bare element: the HUD is a labeled region, and its prompt is what a screen reader should find in it; it sits under the page's h1 in rank, though the HUD comes first in the document. */}
                         <h2 className="kb-hud-door-title kb-glass-display">{ui.frontDoor.prompt.title}</h2>
@@ -782,10 +781,9 @@ export function Hud() {
                   )}
                 </CalmRegion>
               )}
-              {/* Signed out, the Aura notch is the signed-in one's with its sockets empty, so the door previews the game it opens onto. */}
+              {/* Signed out, the Aura notch is the signed-in one's with its sockets empty, so the door previews the game it opens onto. Its legend is left out: the line under the sockets says what they are. */}
               {!signedIn && (
                 <CalmRegion ref={aura} className="kb-hud-aura kb-hud-aura--empty">
-                  <p className="kb-hud-aura-legend"><span>Aura</span></p>
                   <span className="kb-hud-sockets" aria-hidden="true">
                     {Array.from({ length: orbFills(0, 0, settings.walletCap).orbs.length }, (_, i) => <span key={i} className="kb-hud-socket" />)}
                   </span>
