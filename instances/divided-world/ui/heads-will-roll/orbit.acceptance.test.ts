@@ -289,22 +289,33 @@ test('the middle: a rival at exactly 0.6 of the planet is in; just under is out'
   assert.deepEqual(overMass, ['a', 'b'], 'an Overreaction head weighs 10; 6 of 10 is at 0.6');
 });
 
-test('the middle: suns 1 to 4 on a post of rivals puts that many heads in the middle, heaviest first', () => {
+/** A box tall enough that four rivals on one ellipse clear every point: the middle holds as many as `suns` asks there (#1706). */
+const BOX_TALL: AreaBox = { width: 640, height: 900 };
+
+test('the middle: suns 1 to 4 on a post of rivals puts that many heads in the middle, heaviest first, in a box where that many clear', () => {
   for (const suns of [1, 2, 3, 4]) {
-    assert.deepEqual(middleIds(build(BOX_640, QUAD, 1, withSuns(suns))), ['a', 'b', 'c', 'd'].slice(0, suns), `suns ${suns}`);
+    assert.deepEqual(middleIds(build(BOX_TALL, QUAD, 1, withSuns(suns))), ['a', 'b', 'c', 'd'].slice(0, suns), `suns ${suns}`);
+  }
+});
+
+test('the middle: holds only as many rivals as the box can clear; in 640 x 250 three or four on one ellipse leave points covered for good, so suns 3 and 4 give the heaviest two and the rest are moons (#1706)', () => {
+  for (const suns of [3, 4]) {
+    const bodies = build(BOX_640, QUAD, 1, withSuns(suns)).bodies();
+    assert.deepEqual(bodies.filter((b) => b.middle).map((b) => b.id), ['a', 'b'], `suns ${suns}`);
+    for (const id of ['c', 'd']) assert.equal(bodies.find((b) => b.id === id)!.middle, false, `suns ${suns}: ${id} is a moon`);
   }
 });
 
 test('the middle: suns is rounded and at least one', () => {
-  assert.deepEqual(middleIds(build(BOX_640, QUAD, 1, withSuns(2.4))), ['a', 'b']);
-  assert.deepEqual(middleIds(build(BOX_640, QUAD, 1, withSuns(2.6))), ['a', 'b', 'c']);
-  assert.deepEqual(middleIds(build(BOX_640, QUAD, 1, withSuns(0))), ['a']);
-  assert.deepEqual(middleIds(build(BOX_640, QUAD, 1, withSuns(0.2))), ['a']);
+  assert.deepEqual(middleIds(build(BOX_TALL, QUAD, 1, withSuns(2.4))), ['a', 'b']);
+  assert.deepEqual(middleIds(build(BOX_TALL, QUAD, 1, withSuns(2.6))), ['a', 'b', 'c']);
+  assert.deepEqual(middleIds(build(BOX_TALL, QUAD, 1, withSuns(0))), ['a']);
+  assert.deepEqual(middleIds(build(BOX_TALL, QUAD, 1, withSuns(0.2))), ['a']);
 });
 
 test('the middle: kinds of equal mass go in byMass order (by id)', () => {
   const heads = [kind('m', 5), kind('k', 5), kind('z', 5), kind('c', 5), REACT];
-  assert.deepEqual(middleIds(build(BOX_640, heads, 1, withSuns(3))), ['c', 'k', 'm']);
+  assert.deepEqual(middleIds(build(BOX_TALL, heads, 1, withSuns(3))), ['c', 'k', 'm']);
 });
 
 test('the middle: the React head is a moon on a post with kinds, and the middle head when it is the post\'s only head', () => {
@@ -325,7 +336,7 @@ test('the middle: a head that is not in the middle is a moon, and bodies() is in
 });
 
 test('the middle follows a change of heads and of suns', () => {
-  const orbit = build(BOX_640, PAIR, 1, withSuns(2));
+  const orbit = build(BOX_TALL, PAIR, 1, withSuns(2));
   assert.deepEqual(middleIds(orbit), ['a', 'b']);
   orbit.setSettings({ suns: 1 });
   assert.deepEqual(middleIds(orbit), ['a']);

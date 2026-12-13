@@ -6,10 +6,12 @@
  * - **Every path is a Kepler ellipse, from the clock.** A head's place is solved from the time (`M = E - e sin E`, by Newton) and never stepped or steered,
  *   so a head is quickest at its path's near point and slowest at its far point, sweeping equal areas in equal times. There are no walls: the camera is
  *   fitted so that the largest possible head is inside the area at every point of the space the paths may reach, and no clamp is left to hide a fault.
- * - **The middle.** The heaviest kind is the planet. A next kind joins it when it has at least `rival` of its mass, up to `settings.suns` heads; the
- *   middle heads go round the origin (a pair on opposite sides at distances by the other's mass, spaced wide enough that every point between them comes
- *   clear as drawn, a longer row all on one ellipse, a lone planet on a loop wider than itself so every place it covers comes clear once a trip). The
- *   React head is in the middle only when it is the post's only head.
+ * - **The middle.** The heaviest kind is the planet. A next kind joins it when it has at least `rival` of its mass, up to `settings.suns` heads, and
+ *   only as many as the box can clear (#1706): k heads share the middle only if some spacing inside the space clears every point as drawn, else k - 1,
+ *   down to the planet alone, and the rest are moons. The middle heads go round the origin (a pair on opposite sides at distances by the other's mass, a
+ *   longer row all on one ellipse, each spaced only as wide as clears; a lone planet on a loop wider than itself so every place it covers comes clear
+ *   once a trip). An orbit remembers the middles it has searched, so a change that leaves the middle as it was does not search again. The React head
+ *   is in the middle only when it is the post's only head.
  * - **Moons.** Every other head goes round `hub()`, the middle heads' center of mass: heavier nearer, the React head farthest out, far points spread from
  *   just past the middle to the area's sides, each path turned and tipped its own way. Their periods follow one law, `period = k x a ^ 1.5`, with `k` the
  *   least that holds both `leastPeriod` and `mostSpeed`.
@@ -382,82 +384,139 @@ const MEAN_OFFSET = 1.5;
 /** The turns tried for each moon's path: a ring of 48 leaves a turn within 3.75 degrees of the best, under 7% of its offset off. */
 const TURNS = 48;
 
-function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, settings: OrbitSettings, seed: number): PathSet {
+/** The middle's spacing: its ellipse's size `a` and eccentricity, and each middle head's factor on it (`rho`) and its share of a trip behind the planet. */
+interface MiddleShape { readonly e: number; readonly a: number; readonly rho: readonly number[]; readonly delta: readonly number[] }
+
+/** The middle's turn, tip and phase, from the planet's own generator. */
+interface MiddleTurn { readonly psi: number; readonly sigma: number; readonly c: number; readonly tau: number; readonly M0: number }
+
+/**
+ * The shape of a middle of these heads (heaviest first), or null when no spacing within the space's bound clears every point of the area as drawn
+ * (`middleClears`): then the box cannot hold this many in the middle. A lone planet's loop always clears, so a middle of one is never null.
+ *
+ * The spacing starts from the least that keeps the heads apart and that clears in the flat, and where that does not clear as drawn it is widened by a
+ * halving search toward the bound (to within 1% of the way, keeping a spacing that clears). The work: at most nine `middleClears` (the start, the bound,
+ * seven halvings) for each count tried, so at most 27 when four rivals step down to two, each a projection of the middle at 48 phases and a pass over the
+ * grid points the middle can reach.
+ */
+function middleShape(cam: Camera, middle: readonly { readonly size: number; readonly mass: number }[], turn: MiddleTurn): MiddleShape | null {
+  const k = middle.length, Rb = cam.Rb;
+  const first = middle[0]!;
+  if (k === 1) {
+    // A loop wider than the planet, so every place it covers comes clear once a trip.
+    return { e: LONE_E, a: Math.min(ORBIT.loopShare * first.size, LONE_SHARE * Rb / (1 + LONE_E)), rho: [1], delta: [0] };
+  }
+  const weight = middle.map((h) => Math.max(1, h.mass));
+  const total = weight.reduce((x, y) => x + y, 0);
+  const sizes = middle.map((h) => h.size);
+  let e: number, start: number, most: number, rho: number[], delta: number[];
+  if (k === 2) {
+    // Opposite sides of the origin, each at a distance by the other's mass: near enough to be apart, far enough that the middle itself comes clear.
+    e = 0.1;
+    rho = [-weight[1]! / total, weight[0]! / total]; delta = [0, 0];
+    const widest = Math.max(...rho.map(Math.abs));
+    const apart = ((middle[0]!.size + middle[1]!.size) / 2) * 1.03 / (1 - e);
+    const clears = 1.7 * Math.max(total * middle[0]!.size / (2 * weight[1]!), total * middle[1]!.size / (2 * weight[0]!)) / (1 + e);
+    most = 0.9 * Rb / (widest * (1 + e));
+    // `clears` is reasoned in the flat, where a point between the two heads comes clear when the pair is turned across it. As drawn, the camera squashes
+    // the paths toward a line, so there is no across: a point between them comes clear only when both drawn discs are off it at once, which asks each
+    // head's drawn reach about the origin for about the sum of the two radii. So the spacing is widened below until it clears as drawn.
+    start = Math.min(Math.max(apart, clears), most);
+  } else {
+    // A row of heads on one ellipse, a share of a trip behind one another, spaced at least so that no two meet.
+    e = 0.15;
+    rho = middle.map(() => 1); delta = middle.map((_, i) => (i * TAU) / k);
+    const unit = makeEllipse(1, e, 0, 1, 0, 0);
+    let need = 0;
+    for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
+      let near = Infinity;
+      for (let s = 0; s < 360; s++) {
+        const p = motion(unit, 1, (s / 360) * TAU + delta[i]!), q = motion(unit, 1, (s / 360) * TAU + delta[j]!);
+        near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z));
+      }
+      need = Math.max(need, ((middle[i]!.size + middle[j]!.size) / 2) * 1.03 / near);
+    }
+    most = PATH_SHARE * Rb / (1 + e);
+    // Heads that cannot be apart inside the space cannot share the middle.
+    if (need > most) return null;
+    start = need;
+  }
+  const clearsAt = (a: number): boolean => middleClears(cam, makeEllipse(a, e, turn.psi, turn.sigma, turn.c, turn.tau), turn.M0, rho, delta, sizes);
+  let a = start;
+  if (!clearsAt(a)) {
+    // The least spacing that clears, to within 1% of the way to `most`. Where even `most` does not, the box is too small for this many to clear.
+    if (!clearsAt(most)) return null;
+    let lo = a, hi = most;
+    for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (clearsAt(mid)) hi = mid; else lo = mid; }
+    a = hi;
+  }
+  return { e, a, rho, delta };
+}
+
+/** A middle's shapes already worked out, by every input `middleShape` reads (`middleKey`): kept per orbit, so nothing is shared between orbits. */
+type ShapeMemo = Map<string, MiddleShape | null>;
+/** The most shapes an orbit keeps: past it the memo starts again (a busy post's changes come back to a few middles). */
+const MEMO_MOST = 64;
+
+/** Everything `middleShape` reads: the camera (a function of the box alone), the middle heads' sizes and masses, and the turn. */
+const middleKey = (cam: Camera, middle: readonly { readonly size: number; readonly mass: number }[], turn: MiddleTurn): string =>
+  JSON.stringify([cam.width, cam.height, middle.map((h) => [h.size, h.mass]), turn.psi, turn.sigma, turn.c, turn.tau, turn.M0]);
+
+/** `middleShape`, through the orbit's memo: the same inputs give the same shape, searched once. */
+function middleShapeOnce(memo: ShapeMemo, cam: Camera, middle: readonly { readonly size: number; readonly mass: number }[], turn: MiddleTurn): MiddleShape | null {
+  const key = middleKey(cam, middle, turn);
+  if (memo.has(key)) return memo.get(key)!;
+  const shape = middleShape(cam, middle, turn);
+  if (memo.size >= MEMO_MOST) memo.clear();
+  memo.set(key, shape);
+  return shape;
+}
+
+function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, settings: OrbitSettings, seed: number, memo: ShapeMemo = new Map()): PathSet {
   const heads = specs.map((h) => ({ id: h.id, react: h.react === true, local: h.local === true, mass: headMass(h, settings) })).sort(byMass);
   const top = Math.max(0, ...heads.filter((h) => !h.react).map((h) => h.mass));
   const sized = heads.map((h) => ({ ...h, size: headSize(h.mass, h.react, box, top) }));
   const kinds = sized.filter((h) => !h.react);
   const sunCount = Math.max(1, Math.round(settings.suns));
-  let middle: typeof sized = [];
+  // The heads that may be in the middle: the heaviest kind, and each next kind in byMass order at the rival share or more, up to `suns`.
+  let rivals: typeof sized = [];
   if (kinds.length > 0) {
-    middle = [kinds[0]!];
+    rivals = [kinds[0]!];
     for (const k of kinds.slice(1)) {
-      if (middle.length >= sunCount || k.mass < ORBIT.rival * kinds[0]!.mass - 1e-9) break;
-      middle.push(k);
+      if (rivals.length >= sunCount || k.mass < ORBIT.rival * kinds[0]!.mass - 1e-9) break;
+      rivals.push(k);
     }
-  } else if (sized.length === 1) middle = sized;
-  const moons = sized.filter((h) => !middle.includes(h));
-  const defs = new Map<string, Def>();
+  } else if (sized.length === 1) rivals = sized;
   const Rb = cam.Rb;
   const tip = ORBIT.tipShare;
 
+  // The middle's shape: one ellipse, turned, tipped and phased by the planet's own generator, whoever else is in the middle.
+  let middle: typeof sized = [];
+  let shapeOf: MiddleShape | null = null;
+  const first = rivals[0];
+  const rg = rngOf(seed, 'middle', first?.id ?? '');
+  const psi = (rg() - 0.5) * 0.7 + (rg() < 0.5 ? 0 : Math.PI);
+  const sigma = rg() < 0.5 ? 1 : -1;
+  const c = tip * (0.5 + 0.5 * rg()), tau = rg() * TAU, M0 = rg() * TAU;
+  // The middle holds as many of the rivals as the box can clear (#1706): k of them only if some spacing within the space's bound leaves every point clear
+  // at one of the four set-down phases as drawn (`middleClears`), which the clock also passes through once a trip; otherwise k - 1, down to the planet
+  // alone, whose loop always clears. The heads left out are moons.
+  for (let k = rivals.length; k >= 1 && shapeOf === null; k--) {
+    shapeOf = middleShapeOnce(memo, cam, rivals.slice(0, k), { psi, sigma, c, tau, M0 });
+    if (shapeOf) middle = rivals.slice(0, k);
+  }
+  const moons = sized.filter((h) => !middle.includes(h));
+  const defs = new Map<string, Def>();
+
   // The middle.
-  const first = middle[0];
   let hubReach = 0;    // the farthest the hub gets from the origin
   let rin = 0;         // the nearest a moon should come to the hub
-  if (first) {
-    const rg = rngOf(seed, 'middle', first.id);
-    const psi = (rg() - 0.5) * 0.7 + (rg() < 0.5 ? 0 : Math.PI);
-    const sigma = rg() < 0.5 ? 1 : -1;
-    const c = tip * (0.5 + 0.5 * rg()), tau = rg() * TAU, M0 = rg() * TAU;
+  if (first && shapeOf) {
     const n = TAU / ORBIT.sweepSeconds;
     const k = middle.length;
     const weight = middle.map((h) => Math.max(1, h.mass));
     const total = weight.reduce((x, y) => x + y, 0);
-    let e: number, a: number;
-    let rho: number[], delta: number[];
-    if (k === 1) {
-      e = LONE_E;
-      // A loop wider than the planet, so every place it covers comes clear once a trip.
-      a = Math.min(ORBIT.loopShare * first.size, LONE_SHARE * Rb / (1 + e));
-      rho = [1]; delta = [0];
-    } else if (k === 2) {
-      // Opposite sides of the origin, each at a distance by the other's mass: near enough to be apart, far enough that the middle itself comes clear.
-      e = 0.1;
-      rho = [-weight[1]! / total, weight[0]! / total]; delta = [0, 0];
-      const widest = Math.max(...rho.map(Math.abs));
-      const apart = ((middle[0]!.size + middle[1]!.size) / 2) * 1.03 / (1 - e);
-      const clears = 1.7 * Math.max(total * middle[0]!.size / (2 * weight[1]!), total * middle[1]!.size / (2 * weight[0]!)) / (1 + e);
-      const most = 0.9 * Rb / (widest * (1 + e));
-      // `clears` is reasoned in the flat, where a point between the two heads comes clear when the pair is turned across it. As drawn, the camera squashes
-      // the paths toward a line, so there is no across: a point between them comes clear only when both drawn discs are off it at once, which asks each
-      // head's drawn reach about the origin for about the sum of the two radii. So the spacing is widened, a step at a time, until every point the pair
-      // ever covers is clear at one of the set-downs' phases as drawn (`pairClears`), and never past `most`, the space's bound.
-      a = Math.min(Math.max(apart, clears), most);
-      const pairs = (size: number): boolean => pairClears(cam, makeEllipse(size, e, psi, sigma, c, tau), M0, rho, middle.map((h) => h.size));
-      if (!pairs(a)) {
-        // The least spacing that clears, to within 1% of the way to `most` (a halving search, keeping a spacing that clears). Where even `most` does not, the
-        // box is too small for the pair to clear while it stays inside, and the pair takes `most`, the most it can.
-        let lo = a, hi = most;
-        if (pairs(hi)) for (let i = 0; i < 7; i++) { const mid = (lo + hi) / 2; if (pairs(mid)) hi = mid; else lo = mid; }
-        a = hi;
-      }
-    } else {
-      // A row of heads on one ellipse, a share of a trip behind one another.
-      e = 0.15;
-      rho = middle.map(() => 1); delta = middle.map((_, i) => (i * TAU) / k);
-      const unit = makeEllipse(1, e, 0, 1, 0, 0);
-      let need = 0;
-      for (let i = 0; i < k; i++) for (let j = i + 1; j < k; j++) {
-        let near = Infinity;
-        for (let s = 0; s < 360; s++) {
-          const p = motion(unit, 1, (s / 360) * TAU + delta[i]!), q = motion(unit, 1, (s / 360) * TAU + delta[j]!);
-          near = Math.min(near, Math.hypot(p.x - q.x, p.z - q.z));
-        }
-        need = Math.max(need, ((middle[i]!.size + middle[j]!.size) / 2) * 1.03 / near);
-      }
-      a = Math.min(need, PATH_SHARE * Rb / (1 + e));
-    }
+    const { e, a, rho, delta } = shapeOf;
     const ellipse = makeEllipse(a, e, psi, sigma, c, tau);
     middle.forEach((h, i) => {
       defs.set(h.id, {
@@ -505,8 +564,7 @@ function buildSet(specs: readonly HeadSpec[], box: AreaBox, cam: Camera, setting
     // cancel and the system stands in the middle of the area: the mean of every head's place is the origin, except for a push along Z that makes the mean
     // of what is drawn the area's middle despite the lift and the perspective (a head drawn nearer is larger and lower on the screen).
     // This is exact only for fewer than 3 middle heads. A row of 3 or more shares one wide ellipse whose mean offset is `k` times 1.5 a e, more than the few moons can
-    // cancel (3 suns on rival kinds are up to about 9 px off across and 8 px down, 4 suns up to about 22 px), and moving the row's center instead would put a middle head
-    // outside its own near and far from the origin.
+    // cancel, and moving the row's center instead would put a middle head outside its own near and far from the origin.
     const mids = [...defs.values()];
     let want = { x: 0, z: 0 };
     if (first) {
@@ -616,17 +674,17 @@ interface Disc { readonly id: string; readonly x: number; readonly y: number; re
 const PHASES = 48;
 
 /**
- * Whether a pair of middle heads, at `rho` times the points of `ellipse` (from `M0`) and of these sizes, clears every grid point of the area as drawn in the
- * four set-down phases the set-downs would pick (`pickFour`, without the moons' say). The clock passes through every one of those phases in a trip, so a pair
- * that clears here clears every point within `sweepSeconds` too. Only the grid points the pair can reach are judged (the rest are clear at every phase), so
- * the work goes with the pair's size and not the box's.
+ * Whether middle heads at `rho` times the points of `ellipse` (from `M0`, each `delta` behind), of these sizes, clear every grid point of the area as drawn
+ * in the four set-down phases the set-downs would pick (`pickFour`, without the moons' say). The clock passes through every one of those phases in a trip,
+ * so a middle that clears here clears every point within `sweepSeconds` too. Only the grid points the middle can reach are judged (the rest are clear at
+ * every phase), so the work goes with the middle's size and not the box's; a point no phase clears fails it before any pick is made.
  */
-function pairClears(cam: Camera, ellipse: Ellipse, M0: number, rho: readonly number[], sizes: readonly number[]): boolean {
+function middleClears(cam: Camera, ellipse: Ellipse, M0: number, rho: readonly number[], delta: readonly number[], sizes: readonly number[]): boolean {
   const at: Disc[][] = [];
   let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
   for (let c = 0; c < PHASES; c++) {
-    const m = motion(ellipse, 1, M0 + (c * TAU) / PHASES);
     at.push(rho.map((k, i) => {
+      const m = motion(ellipse, 1, M0 + (c * TAU) / PHASES + delta[i]!);
       const s = toScreen(cam, { X: k * m.x, Y: k * m.y, Z: k * m.z });
       const d = { id: String(i), x: s.x, y: s.y, r: sizes[i]! * s.scale / 2, depth: s.depth }, r = d.r + CLEAR_MARGIN;
       x0 = Math.min(x0, d.x - r); x1 = Math.max(x1, d.x + r); y0 = Math.min(y0, d.y - r); y1 = Math.max(y1, d.y + r);
@@ -637,7 +695,13 @@ function pairClears(cam: Camera, ellipse: Ellipse, M0: number, rho: readonly num
   const i0 = Math.max(0, Math.ceil(x0 / GRID)), j0 = Math.max(0, Math.ceil(y0 / GRID));
   const region: Region = { i0, j0, cols: Math.max(0, Math.min(full.cols - 1, Math.floor(x1 / GRID)) - i0 + 1), rows: Math.max(0, Math.min(full.rows - 1, Math.floor(y1 / GRID)) - j0 + 1) };
   if (region.cols * region.rows === 0) return true;
-  return pickFour(phaseOptions(region, M0, (phase) => at[Math.round(((phase - M0) / TAU) * PHASES)]!), () => true).left === 0;
+  const options = phaseOptions(region, M0, (phase) => at[Math.round(((phase - M0) / TAU) * PHASES)]!);
+  // A point that no usable phase clears cannot be cleared by any four of them.
+  const usable = options.some((o) => o.valid) ? options.filter((o) => o.valid) : options;
+  const ever = new Uint8Array(region.cols * region.rows);
+  for (const o of usable) for (let p = 0; p < ever.length; p++) ever[p]! |= o.clear[p]!;
+  if (ever.includes(0)) return false;
+  return pickFour(options, () => true).left === 0;
 }
 
 /** How many pairs have a center inside the disc of a nearer head (ranked by depth, ties by id, as `project()` ranks). */
@@ -867,7 +931,9 @@ export function createOrbit(initial: AreaBox, options: { readonly seed?: number;
   let cam = cameraFor(box);
   let settings: OrbitSettings = { ...ORBIT.defaults, ...options.settings };
   let specs: readonly HeadSpec[] = [];
-  let set: PathSet = buildSet(specs, box, cam, settings, seed);
+  /** The middle shapes this orbit has searched, so a change that leaves the middle as it was (a moon's count, a box seen before) does not search again. */
+  const memo: ShapeMemo = new Map();
+  let set: PathSet = buildSet(specs, box, cam, settings, seed, memo);
   let signature = '';
   let t = 0;
   let layers: Layer[] = [];
@@ -941,7 +1007,7 @@ export function createOrbit(initial: AreaBox, options: { readonly seed?: number;
   }
 
   function rebuild(placeNow: boolean): void {
-    set = buildSet(specs, box, cam, settings, seed);
+    set = buildSet(specs, box, cam, settings, seed, memo);
     if (still !== null) { setDown(still); return; }
     if (placeNow || layers.length === 0) {
       layers = [{ at: clockAt(set), t0: t }];
