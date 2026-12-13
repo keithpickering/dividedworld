@@ -4,7 +4,7 @@
  *
  * Where. The space fills the post's content area border to border (a post's body in a thread, the ORIGIN box's area in the box: engine/ui/cards/body.ts `bodyOf`, as Feelin' Fab's
  * foil), the sky (a ground and a starfield that drifts while the heads move) under the words, which are drawn over it in light ink with a shadow; the heads lie in a layer over the same box. The layer takes no pointer but its heads,
- * so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits its rings to the box.
+ * so whatever a reader presses in the words stays pressable. No head ever crosses the box's borders: the orbit fits every path to the box at its far point.
  *
  * Over ink. The heads are the post's reactions row, loose, so they stand where the row does: the engine nests this effect outside every other card's (`nestOrder`, for
  * `CardUi.drawsReactions`), so no card's words hold them and none that makes its words inert while they are covered (Whoops!'s ink) takes their presses, and the layer carries
