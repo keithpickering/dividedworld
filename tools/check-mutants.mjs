@@ -539,6 +539,67 @@ export function vitestGroups(tests, workers) {
   return groups;
 }
 
+/** The most mutants one check samples: one on each line, at most this many lines. */
+export const SAMPLE_LIMIT = 50;
+/** Why a string written at module level is held to no test. */
+export const MODULE_STRING_REASON =
+  'a string written at module level, outside any function: held to no test (CLAUDE.md, "Built means the plan\'s tests pass")';
+/** The cap, in minutes, on the whole check and on each Stryker run's dry run. */
+export const CHECK_LIMIT_MINUTES = 30;
+
+/**
+ * Every mutant Stryker's instrumenter places on the changed ranges, with module-level strings left out, sorted.
+ * @param {{ file: string, ranges: [number, number][] }[]} changed
+ * @param {(file: string) => string | null} read
+ * @returns {Promise<{ candidates: object[] } | { problem: string }>}
+ */
+export async function enumerateMutants(changed, read) {
+  throw new Error('not built yet');
+}
+
+/**
+ * SHA-256, as lowercase hex, of JSON.stringify([file, lineText.trim(), mutatorName, replacement, occurrence]).
+ * @param {string} file
+ * @param {string} lineText
+ * @param {string} mutatorName
+ * @param {string} replacement
+ * @param {number} occurrence
+ * @returns {string}
+ */
+export function sampleRank(file, lineText, mutatorName, replacement, occurrence) {
+  throw new Error('not built yet');
+}
+
+/**
+ * One candidate on each line, at most `limit` lines: the lowest `sampleRank` on each line, then the lowest ranks overall.
+ * @param {object[]} candidates
+ * @param {(file: string) => string | null} read
+ * @param {number} [limit]
+ * @returns {object[]}
+ */
+export function sampleMutants(candidates, read, limit = SAMPLE_LIMIT) {
+  throw new Error('not built yet');
+}
+
+/**
+ * A pick as a Stryker `mutate` entry: `path:line:column-endLine:endColumn`, columns 0-based.
+ * @param {{ file: string, line: number, column: number, endLine: number, endColumn: number }} c
+ * @returns {string}
+ */
+export function sampleEntry(c) {
+  throw new Error('not built yet');
+}
+
+/**
+ * The pool of test processes, from the cores and the memory in bytes.
+ * @param {number} cores
+ * @param {number} memoryBytes
+ * @returns {number}
+ */
+export function testProcesses(cores, memoryBytes) {
+  throw new Error('not built yet');
+}
+
 /** The five files with the most mutants over the runs, as `path (count)`, largest first. */
 export function topFiles(perFiles) {
   const sum = new Map();
