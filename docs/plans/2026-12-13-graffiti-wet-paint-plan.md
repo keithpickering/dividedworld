@@ -73,6 +73,12 @@ drips of `points` scaled by `k` with `em` scaled by `k` are the first's drips wi
 (to 1e-6 of each number), so a group drawn at another size has the same drips. The points are read to a hundredth
 of an em for the seed, as the speckle's are (`seedOf(points, 100)` in `spray.ts`, on the points over `em`).
 
+Decided readings: `em` left out is 1, and an `em` that is not a number gives `[]`; a cap is one of `CAPS_EM`'s own
+names, exactly as spelled; the difference case moves one point's x or y by `0.01 * em` across a hundredth, so the
+seed's rounding changes; the scaling rule is relative (1e-6 of each number); every number of a drip is finite. Not
+promised: which point a drip hangs from, whether two drips share a root, and whether lines that differ by less than
+a hundredth of an em share their drips.
+
 Acceptance: `instances/divided-world/cards/graffiti/drips.acceptance.test.ts`
 
 ## Task 2. The painter
