@@ -622,7 +622,7 @@ describe('the group bar on the postbit', () => {
   });
 
   test('a character with no group and no staff badge has no group slot at all, not an empty one', () => {
-    show(person({}, { group: null }));
+    show(person({}, { group: undefined }));
     expect(document.querySelector('.kb-postbit-group')).toBeNull();
   });
 
