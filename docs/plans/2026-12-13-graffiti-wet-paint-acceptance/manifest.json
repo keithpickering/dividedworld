@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-13-graffiti-wet-paint-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/cards/graffiti/drips.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/cards/graffiti/drips.ts", "target": "instances/divided-world/cards/graffiti/drips.ts", "task": "1", "kind": "stub" },
+    { "source": "files/instances/divided-world/cards/graffiti/drips.acceptance.test.ts", "target": "instances/divided-world/cards/graffiti/drips.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

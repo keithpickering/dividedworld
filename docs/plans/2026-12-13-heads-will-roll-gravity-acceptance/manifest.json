@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-13-heads-will-roll-gravity-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/heads-will-roll/orbit.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/heads-will-roll/orbit.ts.patch", "target": "instances/divided-world/ui/heads-will-roll/orbit.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/instances/divided-world/ui/heads-will-roll/orbit.acceptance.test.ts", "target": "instances/divided-world/ui/heads-will-roll/orbit.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Console Slog as a monitor: the proof</title>
+<style>
+  body { margin: 16px; background: #dfe6ee; font: 13px Verdana, sans-serif; }
+  p.cap { margin: 12px 0 4px; font-size: 12px; }
+  .post { position: relative; width: var(--w, 860px); border: 1px solid #7a8aa0; }
+  /* today's terminal, from slog.css */
+  .slog { position: relative; isolation: isolate; background: #050805; color: #33ff66; }
+  .scan { position: absolute; inset: 0; z-index: 1; pointer-events: none; background: repeating-linear-gradient(to bottom, rgba(0,0,0,0) 0 2px, rgba(0,0,0,.22) 2px 3px); }
+  .term { position: relative; min-height: 6em; padding: .4em .5em .6em; font: .95em/1.5 'Courier New', Courier, 'Liberation Mono', monospace; }
+  .bar { margin-bottom: .4em; color: #9cffb5; opacity: .85; }
+  .out { margin: 0; font: inherit; white-space: pre-wrap; overflow-wrap: anywhere; text-shadow: 0 0 4px rgba(51,255,102,.55); position: relative; z-index: 1; }
+  .cursor { display: inline-block; width: .6em; height: 1.05em; vertical-align: -.15em; background: #33ff66; }
+  /* the monitor: the case's bezel cut in nine over the area's borders, the glass's dark corners under the words and its shine over them, and room for them in the terminal */
+  .mon .term { padding: calc(16px + .7em) calc(16px + .9em) calc(30px + .9em); }
+  .mon .scan { inset: 10px 10px 24px; border-radius: 14px; }
+  .vignette, .glass, .bezel { position: absolute; pointer-events: none; }
+  .vignette { inset: 14px 14px 28px; z-index: 0; border-radius: 11px; background: radial-gradient(ellipse at center, rgba(0,0,0,0) 55%, rgba(0,0,0,.5) 100%); box-shadow: inset 0 0 22px 6px rgba(0,0,0,.65); }
+  .glow { position: absolute; inset: 14px 14px 28px; z-index: 0; border-radius: 11px; pointer-events: none; background: radial-gradient(ellipse at 50% 45%, rgba(51,255,102,.075), rgba(51,255,102,0) 70%); }
+  .glass { inset: 14px 14px 28px; z-index: 2; border-radius: 11px; background: url(art/glass.webp) 0 0 / 100% 100% no-repeat; }
+  .bezel { inset: 0; z-index: 3; border-style: solid; border-width: 40px 72px 56px; border-image: url(art/bezel.webp) 80 144 112 144 / 40px 72px 56px stretch; }
+</style>
+<body>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.style.setProperty('--w', (q.get('w') ?? 860) + 'px');
+  const words = q.get('long') ? 'I would like to formally announce that the thread is over and I have won it. Nobody may reply.\n\nAddendum: replies posted before this notice are hereby struck from the record, with the exception of the one that agreed with me, which stands. Further addenda will be issued as needed, at my sole discretion, in this post and in no other.\n\nThank you for your cooperation.' : 'I would like to formally announce that the thread is ov';
+  const term = `<div class="term"><div class="bar">C:\\DW\\POSTS&gt; type 4471.txt</div><pre class="out">${words}<span class="cursor"></span></pre></div>`;
+  const show = q.get('show') ?? 'both';
+  if (show !== 'new') document.body.insertAdjacentHTML('beforeend', `<p class="cap">Today</p><div class="post"><div class="slog">${term}<span class="scan"></span></div></div>`);
+  if (show !== 'today') document.body.insertAdjacentHTML('beforeend', `<p class="cap">As a monitor</p><div class="post"><div class="slog mon"><span class="glow"></span><span class="vignette"></span>${term}<span class="scan"></span><span class="glass"></span><span class="bezel"></span></div></div>`);
+</script>

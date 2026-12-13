@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Graffiti: today's paint</title>
+<style>
+  body { margin: 20px; background: #c9d6e6; font: 15px Verdana, sans-serif; color: #1c2430; }
+  h2 { font-size: 14px; margin: 18px 0 6px; }
+  .post { position: relative; width: 640px; height: 300px; border: 1px solid #5c6c8c; background: #f4f7fb; box-sizing: content-box; }
+  .post.dark { background: #1d2433; color: #e6ecf7; }
+  .post p { margin: 0; padding: 10px 12px; line-height: 1.5; }
+  canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+
+  .cans { display: flex; gap: 2px; padding: 6px 8px; width: 624px; background: rgba(18,24,38,.82); border-radius: 8px; margin: 8px 0 0; align-items: flex-end; }
+  .cans .old svg { width: 20px; height: 50px; display: block; margin: 0 10px; }
+  .can { position: relative; width: 44px; height: 44px; flex: none; margin: 0 -4px; }
+  .can i, .can b { position: absolute; inset: 0; background-size: 500% 500%; background-position: var(--px) var(--py); }
+  .can i { background: var(--c); -webkit-mask: url(art/can-paint.webp) var(--px) var(--py) / 500% 500%; mask: url(art/can-paint.webp) var(--px) var(--py) / 500% 500%; }
+  .can b { background-image: url(art/can-over.webp); }
+  .can.cursor { position: fixed; left: 0; top: 0; width: 72px; height: 72px; pointer-events: none; z-index: 9; }
+  .can.pinned { position: absolute; width: 72px; height: 72px; pointer-events: none; }
+  .post[data-paint="wet"] { cursor: none; }
+</style>
+<body>
+<h2>Today</h2>
+<div class="post"><p>I have said it before and I will say it again: the board was better when nobody could find the search box. You all know I am right. Look at this thread. Look at what you have done to it. I leave for one weekend and come back to find the whole place repainted, and not one of you thought to ask whether the wall was load-bearing.</p><canvas></canvas></div>
+<h2>Wet paint (draft)</h2>
+<div class="post" data-paint="wet"><p>I have said it before and I will say it again: the board was better when nobody could find the search box. You all know I am right. Look at this thread. Look at what you have done to it. I leave for one weekend and come back to find the whole place repainted, and not one of you thought to ask whether the wall was load-bearing.</p><canvas></canvas></div>
+<h2>Today, on a dark post</h2>
+<div class="post dark"><p>I have said it before and I will say it again: the board was better when nobody could find the search box. You all know I am right. Look at this thread. Look at what you have done to it. I leave for one weekend and come back to find the whole place repainted, and not one of you thought to ask whether the wall was load-bearing.</p><canvas></canvas></div>
+<h2>Wet paint (draft), on a dark post</h2>
+<div class="post dark" data-paint="wet"><p>I have said it before and I will say it again: the board was better when nobody could find the search box. You all know I am right. Look at this thread. Look at what you have done to it. I leave for one weekend and come back to find the whole place repainted, and not one of you thought to ask whether the wall was load-bearing.</p><canvas></canvas></div>
+<h2>The cans: drawn today (left), rendered (right)</h2>
+<div class="cans" id="cans"></div>
+<script src="mock.js"></script>

@@ -1,0 +1,27 @@
+{
+  "plan": "docs/plans/2026-12-13-steel-chair-solids-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/steel-chair/mesh.ts",
+      "instances/divided-world/ui/steel-chair/chair.ts",
+      "instances/divided-world/ui/steel-chair/body.ts",
+      "instances/divided-world/ui/steel-chair/objects.ts"
+    ],
+    "3": [
+      "instances/divided-world/ui/steel-chair/placing.ts",
+      "instances/divided-world/ui/steel-chair/drawing.ts",
+      "instances/divided-world/ui/steel-chair/chair.ts",
+      "instances/divided-world/ui/steel-chair/body.ts",
+      "instances/divided-world/ui/steel-chair/objects.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/steel-chair/mesh.ts", "target": "instances/divided-world/ui/steel-chair/mesh.ts", "task": "1", "kind": "stub" },
+    { "source": "files/instances/divided-world/ui/steel-chair/mesh.read.acceptance.test.ts", "target": "instances/divided-world/ui/steel-chair/mesh.read.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/steel-chair/mesh.fits.acceptance.test.ts", "target": "instances/divided-world/ui/steel-chair/mesh.fits.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/steel-chair/placing.ts", "target": "instances/divided-world/ui/steel-chair/placing.ts", "task": "3", "kind": "stub" },
+    { "source": "files/instances/divided-world/ui/steel-chair/drawing.ts", "target": "instances/divided-world/ui/steel-chair/drawing.ts", "task": "3", "kind": "stub" },
+    { "source": "files/instances/divided-world/ui/steel-chair/placing.acceptance.test.ts", "target": "instances/divided-world/ui/steel-chair/placing.acceptance.test.ts", "task": "3", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/steel-chair/drawing.acceptance.test.ts", "target": "instances/divided-world/ui/steel-chair/drawing.acceptance.test.ts", "task": "3", "kind": "test" }
+  ]
+}

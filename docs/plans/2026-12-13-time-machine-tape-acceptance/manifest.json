@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-13-time-machine-tape-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/time-machine/readout.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/time-machine/readout.ts.patch", "target": "instances/divided-world/ui/time-machine/readout.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/instances/divided-world/ui/time-machine/readout.acceptance.test.ts", "target": "instances/divided-world/ui/time-machine/readout.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

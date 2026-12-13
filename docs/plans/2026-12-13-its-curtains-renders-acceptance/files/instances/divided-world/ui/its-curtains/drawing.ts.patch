@@ -1,0 +1,24 @@
+diff --git a/instances/divided-world/ui/its-curtains/drawing.ts b/instances/divided-world/ui/its-curtains/drawing.ts
+index 0a9aa20..7e42895 100644
+--- a/instances/divided-world/ui/its-curtains/drawing.ts
++++ b/instances/divided-world/ui/its-curtains/drawing.ts
+@@ -91,6 +91,19 @@ export function swagArt(width: number, n: number, h: number): SwagArt {
+   return { width, height: h + 14, shape, trim, beads, specks, trimWidth: r2(tw), k, railHeight: r2(4.5 * k) };
+ }
+ 
++/** The halves' pictures: how many pleats they hold, and the heading's and the hem's heights, px, with the most of a curtain's height each may take. */
++export const DRAPE: { readonly pleats: 12; readonly top: 168; readonly hem: 136; readonly topShare: 0.44; readonly hemShare: 0.34 } = new Proxy({} as never, {
++  get() { throw new Error('DRAPE: not built'); },
++});
++/** The heading's and the hem's heights on a curtain `height` px tall, whole px. */
++export function drapeSections(_height: number): { readonly top: number; readonly hem: number } {
++  throw new Error('drapeSections: not built');
++}
++/** Where pleat `i` of a half (0 the leftmost of that half as drawn) finds its part of the pictures: a `background-position-x` in percent. */
++export function pleatSlice(_i: number, _right: boolean, _perHalf: number): number {
++  throw new Error('pleatSlice: not built');
++}
++
+ /* ---------- the fabric's lag ---------- */
+ 
+ /** The velvet tile: fractal noise stretched tall (a vertical nap), 96 by 192, as a lighter layer and a darker one with plain alpha. Generated once. */
