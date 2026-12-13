@@ -1142,6 +1142,28 @@ describe('Autocorrect: the hands on a piece', () => {
       expect(drawn.calls).toBe(0);
     });
 
+    test('a change of the device\'s pixel ratio repaints the flap at the new resolution', async () => {
+      vi.useFakeTimers();
+      const was = window.devicePixelRatio;
+      try {
+        const m = mount({ body: 'Mario' });
+        const piece = pieces()[0]!;
+        down(piece, 2);
+        move(piece, 40);
+        await pass(40);
+        const face = document.querySelector<HTMLCanvasElement>('canvas.dw-ac-flap-face')!;
+        const before = face.width;
+        drawn.calls = 0;
+        Object.defineProperty(window, 'devicePixelRatio', { value: 2, configurable: true });
+        m.rerender();
+        await pass(40);
+        expect(drawn.calls).toBeGreaterThan(0);
+        expect(face.width).toBe(Math.ceil(before / Math.max(1, was || 1) * 2));
+      } finally {
+        Object.defineProperty(window, 'devicePixelRatio', { value: was, configurable: true });
+      }
+    });
+
     test('a strip\'s end lifted is the flap\'s free end: the painted outline is that end\'s jag, on either side', async () => {
       vi.useFakeTimers();
       mount({ body: 'Mario' });

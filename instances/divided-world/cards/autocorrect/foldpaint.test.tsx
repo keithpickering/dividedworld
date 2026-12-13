@@ -4,14 +4,14 @@ import { endJags, tearJag } from './paper.ts';
 import { facesKey, FOLD_PAD, makeFaces, paintFlap, paintFold, paintTail } from './foldpaint.ts';
 
 /** Every canvas made records its path points; the n-th canvas is the n-th made. */
-const made: { points: [number, number][] }[] = [];
+const made: { points: [number, number][]; rects: number[][]; calls: [string, number[]][] }[] = [];
 function stub(noContext = false) {
   made.length = 0;
   vi.spyOn(document, 'createElement').mockImplementation(((tag: string) => {
-    const rec = { points: [] as [number, number][] };
+    const rec = { points: [] as [number, number][], rects: [] as number[][], calls: [] as [string, number[]][] };
     made.push(rec);
     const ctx = new Proxy({} as Record<string | symbol, unknown>, {
-      get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { rec.points.push([x, y]); } : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : k in t ? t[k] : () => {}),
+      get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { rec.points.push([x, y]); } : k === 'rect' ? (...a: number[]) => { rec.rects.push(a); } : k === 'translate' || k === 'scale' || k === 'setTransform' ? (...a: number[]) => { rec.calls.push([String(k), a]); } : k === 'createLinearGradient' ? () => ({ addColorStop: () => {} }) : k in t ? t[k] : () => {}),
       set: (t, k, v) => { t[k] = v; return true; },
     });
     return { tagName: tag, width: 0, height: 0, getContext: () => (noContext ? null : ctx) } as unknown as HTMLCanvasElement;
@@ -297,7 +297,7 @@ describe('paintFlap: the peek\'s flap is the tape\'s sticky side', () => {
     const face = document.createElement('canvas');
     const shape = document.createElement('canvas');
     const ok = paintFlap(face, shape, { w: W, h: H, side, at, stuck, seed: SEED, dpr: 1 });
-    return { ok, face: made[0]!.points, shape: made[1]!.points };
+    return { ok, face: made[0]!.points, shape: made[1]!.points, rects: made[0]!.rects, calls: made[0]!.calls };
   };
 
   test('the free end is the lifted end\'s outline, a strip\'s jag or a tear\'s cut, on both canvases, and side b takes the right end\'s', () => {
@@ -311,6 +311,21 @@ describe('paintFlap: the peek\'s flap is the tape\'s sticky side', () => {
     for (const p of jag) expect(t.shape).not.toContainEqual(p);
     const b = flap('b', W, [[0, W, 0]]);
     for (const p of foldEnd('b', W, 0, W, H, SEED)) expect(b.face).toContainEqual(p);
+  });
+
+  test('a gap peeled inside the lift is open in the flap: the clip is the stuck stretches only, on either side', () => {
+    /* Stuck 10-30 and 60-80, peeled between: in the frame from the lifted end, side a at 10 reads 0-20 and 50-70. */
+    const a = flap('a', 10, [[10, 30, 0], [60, 80, 0]]);
+    expect(a.rects.map(([x, , w]) => [x, x! + w!])).toEqual([[0, 20], [50, 70]]);
+    const b = flap('b', 80, [[10, 30, 0], [60, 80, 0]]);
+    expect(b.rects.map(([x, , w]) => [x, x! + w!])).toEqual([[50, 70], [0, 20]]);
+    for (const r of [...a.rects, ...b.rects]) expect(r[3]).toBe(H);
+  });
+
+  test('side b is drawn mirrored, translated by the width and scaled by -1 across, and side a is not', () => {
+    const mirror = (calls: [string, number[]][]) => calls.filter(([k]) => k === 'translate' || k === 'scale');
+    expect(mirror(flap('b', W, [[0, W, 0]]).calls)).toEqual([['translate', [W, 0]], ['scale', [-1, 1]]]);
+    expect(mirror(flap('a', 0, [[0, W, 0]]).calls)).toEqual([]);
   });
 
   test('it gives false with no 2D context', () => {

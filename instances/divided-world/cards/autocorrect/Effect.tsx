@@ -391,12 +391,13 @@ const Piece = memo(function Piece({ strip, index, box, words, fontPx, pad, own, 
   const faceCanvas = useRef<HTMLCanvasElement>(null);
   const shapeCanvas = useRef<HTMLCanvasElement>(null);
   const liftedAt = flap ? (flap.side === 'a' ? view.stuck[0]?.[0] ?? 0 : view.stuck[view.stuck.length - 1]?.[1] ?? box.w) : 0;
-  const flapKey = flap ? `${flap.side}:${liftedAt.toFixed(1)}:${box.w}x${box.h}:${seed}:${view.stuck.map((s) => s.join(',')).join(';')}` : '';
+  const dpr = Math.min(3, window.devicePixelRatio || 1);
+  const flapKey = flap ? `${flap.side}:${liftedAt.toFixed(1)}:${box.w}x${box.h}@${dpr}:${seed}:${view.stuck.map((s) => s.join(',')).join(';')}` : '';
   useLayoutEffect(() => {
     const [face, shape] = [faceCanvas.current, shapeCanvas.current];
     if (!flap || !face || !shape) return;
     try {
-      paintFlap(face, shape, { w: box.w, h: box.h, side: flap.side, at: liftedAt, stuck: view.stuck, seed, dpr: Math.min(3, window.devicePixelRatio || 1) });
+      paintFlap(face, shape, { w: box.w, h: box.h, side: flap.side, at: liftedAt, stuck: view.stuck, seed, dpr });
     } catch {
       for (const cv of [face, shape]) { try { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); } catch { /* nothing more to clear */ } }
     }
