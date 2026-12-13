@@ -435,6 +435,7 @@ manifest = {
     'plates': {k: {'frame': list(L['frame']), 'knobs': [list(p) for p in L['knobs']], 'lamp': list(L['lamp'])} for k, L in LAYOUT.items()},
     'grille': {'frame': list(GRILLE['frame']), 'cap': GRILLE['cap'], 'row': GRILLE['row'], 'foot': GRILLE['foot']},
     'bezel': dict(BEZEL),
+    'glass': {'peak': GLASS['peak']},
 }
 with open(os.path.join(OUT, 'manifest.json'), 'w') as f:
     json.dump(manifest, f, indent=2)

@@ -83,7 +83,9 @@ python -I pack.py <layers> instances/divided-world/ui/tune-it-out/art
 ```
 
 Neither the venv nor the TTF is committed. `tune-set.py` takes `--only plate-v,plate-h,knob,wood,bezel,grille,glass` to redo a piece; `pack.py` wants every
-layer and `manifest.json` in the layers folder, so redo a piece into the same folder and pack again.
+layer and `manifest.json` in the layers folder, so redo a piece into the same folder and pack again. Pass the same `--px` (and `--samples`) on a partial run as on the full one: `pack.py` checks every layer's size against its frame
+times the manifest's `px` and stops at a layer of another size. A rerun gives the same pictures, not the same bytes (the renderer's sampling and the
+encoder's choices are not held still), so a repacked folder shows as changed in git whatever changed in the look.
 
 What changed from the drafts:
 

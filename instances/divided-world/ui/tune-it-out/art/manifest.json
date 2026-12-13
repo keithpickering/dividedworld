@@ -63,5 +63,8 @@
     "box": 120,
     "border": 14,
     "radius": 14
+  },
+  "glass": {
+    "peak": 0.2
   }
 }
