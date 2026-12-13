@@ -20,6 +20,11 @@ describe('the Divided World front door', () => {
   test('the HUD\'s prompt is the owner\'s title and pitch', () => {
     expect(frontDoor.prompt).toEqual({ title: 'Who will you play?', line: 'Divided World: a forum and a fighting game all-in-one.' });
   });
+  test('the note opens with the owner\'s line, which the page draws as its centered headline, and his pitch under it', () => {
+    const [first, second] = parse(instanceUi.frontDoor.note);
+    expect(first).toEqual({ t: 'p', children: [{ t: 'text', text: 'UH...NO?' }] });
+    expect(second).toEqual({ t: 'p', children: [{ t: 'text', text: 'Sorry about all that. Everyone on this forum is such a Character. Want to be one too?' }] });
+  });
   test('the note\'s one list has four lines, and each opens with a prose icon the instance draws', () => {
     const lists = parse(instanceUi.frontDoor.note).filter((b): b is Extract<Block, { t: 'ul' | 'ol' }> => b.t === 'ul');
     expect(lists).toHaveLength(1);
