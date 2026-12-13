@@ -354,7 +354,7 @@ describe('the readers of a sheet, each branch of them', () => {
     expect(only('.kb-a-input {\n  color: red;\n  border-color:\n    #fff;\n}')).toEqual(['.kb-a-input']);
     expect(only('.kb-a-input { --x-border: 1px solid #fff; }')).toEqual([]);
     expect(only('.kb-a-input { box-border: 1px solid #fff; border-width: 1px; }')).toEqual([]);
-    expect(only('.kb-a-input { border: 1px solid #fff }')).toEqual([]);
+    expect(only('.kb-a-input { border: 1px solid #fff }')).toEqual(['.kb-a-input']);
   });
 
   test('a border of 0 or none is no edge, and 0.5px or 0px or nonexistent is', () => {
@@ -506,5 +506,17 @@ describe('borderContrast reads the rules the way a browser does, wherever the se
   test('a rule in forced colors is still the system\'s, and a nested rule is refused by name', () => {
     expect(dim('@media (forced-colors: active) { .x, .z { border-color: CanvasText; } }')).toBeCloseTo(21, 5);
     expect(() => dim('.w { .x { border-color: #101010; } }')).toThrow(/nested rule/u);
+  });
+});
+
+describe('fieldSelectors, an element with a pseudo-class after it, and a last declaration with no semicolon', () => {
+  const only = (css: string) => fieldSelectors(`/* world: glass */\n${css}`);
+  test('an input, a textarea or a select followed by :not(), :where() or :is() is a field; followed by a state it is not', () => {
+    for (const sel of [".kb-a input:not([type='checkbox'])", '.kb-a textarea:where(.x)', 'select:is(.y)', 'input:not(:hover)']) expect(only(`${sel} { border: 1px solid #fff; }`), sel).toEqual([sel]);
+    for (const sel of ['input:hover', 'textarea:focus', 'select:disabled', 'input:checked', 'input::placeholder', 'inputs:not(.x)', 'input-box:not(.x)']) expect(only(`${sel} { border: 1px solid #fff; }`), sel).toEqual([]);
+  });
+  test('a border that is the last declaration of its rule needs no semicolon to be an edge', () => {
+    expect(only('.kb-a-input { color: red; border-color: #fff }')).toEqual(['.kb-a-input']);
+    expect(only('.kb-a-input{border:0}')).toEqual([]);
   });
 });

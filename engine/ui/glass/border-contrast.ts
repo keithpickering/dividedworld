@@ -247,7 +247,7 @@ export function styleRules(css: string): { selector: string; body: string }[] {
 
 /**
  * The selectors, whitespace squashed, of the style rules in a stylesheet's glass sections that draw a text field's edge. This is what the discovery covers, and no more:
- * - **A field** is a selector that names an `input`, a `textarea` or a `select` element, or a class ending in -input, -field, -select, -textarea, -search, -entry or -box.
+ * - **A field** is a selector that names an `input`, a `textarea` or a `select` element (followed by an attribute, a class, a pseudo-class or the end of the selector), or a class ending in -input, -field, -select, -textarea, -search, -entry or -box.
  * - **An edge** is a `border` or `border-color`, or a side's (`border-top`, `border-bottom-color`, `border-inline`, `border-block-start`, and the other sides, with `-start`, `-end` and
  *   `-color`), that is not 0 or none. An `outline`, a `box-shadow` ring, a background or an image drawn as an edge is not read, and a field drawn only so is not found.
  * - **Left out on purpose:** rules in forced colors (the system's colors), a state (checked, hover, focus, active, disabled, empty, a pseudo-element, a pseudo-class that holds
@@ -259,11 +259,11 @@ export function styleRules(css: string): { selector: string; body: string }[] {
 export function fieldSelectors(css: string, marked = true): string[] {
   const out: string[] = [];
   /* Inside the function, so a change to either pattern is read by the tests as it is made, not once at import. */
-  const isField = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea|-search|-entry|-box)(?![\w-])/;
+  const isField = /(?:^|[\s>+~])(?:input|textarea|select)(?:\[|\.|:|$)|\.[a-z][\w-]*(?:-input|-field|-select|-textarea|-search|-entry|-box)(?![\w-])/;
   const isState = /:(?:checked|hover|focus|focus-visible|active|disabled|has|empty|placeholder-shown)|::|\[type=['"]?(?:color|range|file|checkbox|radio)/;
   const edgeProp = /(?:^|[;\s])border(?:-(?:top|right|bottom|left|block|inline)(?:-(?:start|end))?)?(?:-color)?:\s*([^;]+);/g;
   for (const { selector, body } of styleRules(withoutForced(marked ? glassWorld(css) : css.replace(/\/\*[\s\S]*?\*\//g, '')))) {
-    if (![...body.matchAll(edgeProp)].some((m) => !/^(?:0|none)(?![\w.-])/.test(m[1]!))) continue;
+    if (![...`${body};`.matchAll(edgeProp)].some((m) => !/^(?:0|none)(?![\w.-])/.test(m[1]!))) continue;
     for (const raw of selector.split(/,(?![^(]*\))/)) {
       const sel = raw.replace(/\s+/g, ' ').trim();
       /* What `:not()` holds is no state of the field: the selector's states are read with every `:not(...)` taken out. */
