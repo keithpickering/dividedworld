@@ -65,7 +65,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
   const facts: readonly Fact[] = [
     ...(badge ? [{ key: 'staff', label: 'Staff', lead: true, value: <StaffBadge character={c} /> }] : []),
     ...(c.title ? [{ key: 'title', label: 'Title', lead: true, value: c.title }] : []),
-    ...(group ? [{ key: 'group', label: 'Group', value: <GroupBar look={group} art={ui.bars?.art?.[group.key]} /> }] : []),
+    ...(group ? [{ key: 'group', label: 'Group', value: <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} /> }] : []),
     { key: 'pronouns', label: 'Pronouns', value: <span className="kb-profile-pronouns kb-muted">{pronounLabel(c.pronouns)}</span> },
     ...(data
       ? [

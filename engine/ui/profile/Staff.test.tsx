@@ -201,6 +201,34 @@ describe('a staff profile\'s bars', () => {
     expect(bad, describeViolations(bad)).toEqual([]);
   });
 
+  test('a group\'s smooth picture by key marks the Group row\'s bar smooth; with only art it has neither; axe finds nothing in any style', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { art: { staff: 'https://example.com/c.png' }, smooth: { staff: 'https://example.com/c.svg' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const bar = within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toContain('https://example.com/c.svg');
+    for (const style of [undefined, 'flat', 'pixel']) {
+      if (style) document.documentElement.setAttribute('data-kb-bars', style);
+      try {
+        const bad = await axeViolations(document.body);
+        expect(bad, `${style}: ${describeViolations(bad)}`).toEqual([]);
+      } finally { document.documentElement.removeAttribute('data-kb-bars'); }
+    }
+  });
+
+  test('a group with only art has neither data-kb-smooth nor --kb-bar-smooth on the staff profile', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { art: { staff: 'https://example.com/c.png' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const bar = within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).not.toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toBe('');
+    expect(bar).toHaveAttribute('data-kb-face', 'art');
+  });
+
   test('a persona with no office title has no Staff row', async () => {
     const fake = buildWorld();
     fake.signInAs(fake.seed.account('reader'));

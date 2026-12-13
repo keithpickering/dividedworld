@@ -199,7 +199,7 @@ for (const scheme of ['light', 'dark'] as const) {
             if (el.closest('.kb-masthead')) continue;
             /* The browser toolbar's words are on its own opaque face, which stands over the vignette (docs/plans/2026-12-06-browser-toolbar-design.md, section 8); their contrast is held by the theme contrast check (engine/ui/contrast.ts). Only the toolbar's box is left out. */
             if (el.closest('.kb-tb')) continue;
-            /* A group bar's lettering is read against its own outline, two screen pixels of the halo around every stroke on any face, not against the bar's face (docs/plans/2026-12-13-group-bars-design.md, "Accessibility"); this test hides text-shadow, which is that outline, so the bar is left out. Its ink and halo are held by engine/ui/postbit/GroupBar.test.tsx and instances/divided-world/ui/group-bars.test.tsx. */
+            /* A group bar's lettering is read against its own outline, two screen pixels of the halo around every stroke on any face, not against the bar's face, in the gel bar and the pixel bar alike (docs/plans/2026-12-13-group-bars-design.md and docs/plans/2026-12-13-bar-styles-design.md, "Accessibility"); this test hides text-shadow, which is that outline, so the bar is left out. Its ink and halo are held by engine/ui/postbit/GroupBar.test.tsx and instances/divided-world/ui/group-bars.test.tsx. */
             if (el.closest('.kb-group-bar')) continue;
             const r = el.getBoundingClientRect();
             const cs = getComputedStyle(el);
