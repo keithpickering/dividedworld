@@ -7,7 +7,9 @@ brown-ish knobs but they are pretty webby other than that. Maybe with blender we
 background for the knobs, almost more like an old VST guitar pedal or something. Thoughts? You can install and do a
 first draft if you'd like."
 
-This is that draft: renders and a mock, and no design yet. Nothing in the product is changed. It follows the pipeline of
+These are the proofs of the design session that followed: renders and a mock. Nothing in the product is changed. The
+design is `docs/plans/2026-12-13-tune-it-out-renders-design.md` and the plan
+`docs/plans/2026-12-13-tune-it-out-renders-plan.md`. It follows the pipeline of
 the present's and the Kick Me sign's renders (`docs/research/2026-12-06-kick-me-renders/README.md`): everything was made
 in the cloud, in a scratch venv with `pip install bpy==5.3.0 pillow fonttools brotli` (Blender 5.3 as a Python module,
 CPU only), and every script runs with `python -I`.
@@ -24,6 +26,11 @@ CPU only), and every script runs with `python -I`.
   `Dial.tsx` turns them: drag, wheel, arrows, Page Up and Down, Home and End. Serve the folder
   (`python3 -m http.server`) and open it; the lamp lights when both dials are near the middle.
 - `01-mock.png`: the mock, whole. `02-lit-and-focused.png`: the draft with the lamp lit and a dial focused.
+- `03-whole-set.png`: the second draft, made after the owner asked for the whole set, a grille and the coin as a
+  badge: the screen's bezel (cut in nine) and a shine on its glass (two CSS gradients, which the build renders), and
+  under the plate a grille (cut in three, its rows repeating) with the instance's coin in gold and bronze on its cap.
+  The mock is this draft. The owner chose the bezel as drafted, a set at least 19rem tall so the grille always has
+  room, and on a phone the coin on the plate with no grille.
 
 ## What is in the draft
 
@@ -43,7 +50,9 @@ CPU only), and every script runs with `python -I`.
 - **The lamp** is a faceted red jewel in a chromed bezel. `lamp-{v,h}.webp` is the same spot rendered lit, with the red
   it throws on the plate, feathered at its edge; the page fades it in over the unlit lamp.
 
-## What the draft shows, and what it leaves open
+## What the first draft showed, and left open
+
+Each of these is settled in the design.
 
 - **The slider is untouched.** It is still one focusable element that turns, 48 px on both layouts (today 44 beside the
   screen and 48 under it), so every way of turning it costs what it does now.
