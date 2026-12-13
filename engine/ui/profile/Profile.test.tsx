@@ -400,6 +400,17 @@ describe('the stand-in\'s profile', () => {
     expect(bar).toHaveAttribute('data-kb-face', 'art');
   });
 
+  test('the Group row is keyed "group" in the table, with no instance bars at all', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    renderIn(fake, <LoadedProfile id={w.pipe} />, { path: `/c/${w.pipe}` });
+    const facts = await screen.findByRole('table', { name: 'About Pipewrench' });
+    const row = facts.querySelector('tr[data-kb-fact="group"]')!;
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByRole('rowheader', { name: 'Group' })).toBeInTheDocument();
+    expect(row.querySelector('.kb-group-bar')).toHaveTextContent('Members');
+  });
+
   test('has no Group row: the stand-in is no Mod Bot and holds no rung, so its profile names no staff group (and the server answers it none)', async () => {
     const fake = buildWorld(undefined, veiling);
     const w = world(fake);
@@ -410,6 +421,15 @@ describe('the stand-in\'s profile', () => {
     const facts = await screen.findByRole('table', { name: 'About Nobody' });
     expect(within(facts).queryByRole('rowheader', { name: 'Group' })).toBeNull();
     expect(facts.querySelector('.kb-group-bar')).toBeNull();
+    /* No group means no row of any kind in its place: every fact row keeps its key and a label, and none is the group's. */
+    expect(facts.querySelector('tr[data-kb-fact="group"]')).toBeNull();
+    expect(facts).not.toHaveTextContent('Stryker');
+    const factRows = [...facts.querySelectorAll('tr')].filter((r) => r.querySelector('th.kb-about-label'));
+    expect(factRows.length).toBeGreaterThan(0);
+    for (const r of factRows) {
+      expect(r.getAttribute('data-kb-fact')).toBeTruthy();
+      expect(r.querySelector('th.kb-about-label')!.textContent).not.toBe('');
+    }
     cleanup();
     renderIn(fake, <LoadedProfile id={w.pipe} />, { path: `/c/${w.pipe}`, instance: veiling });
     expect(within(await screen.findByRole('table', { name: 'About Pipewrench' })).getByRole('rowheader', { name: 'Group' })).toBeTruthy();

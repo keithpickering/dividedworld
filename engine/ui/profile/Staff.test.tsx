@@ -240,6 +240,34 @@ describe('a staff profile\'s bars', () => {
   });
 });
 
+describe('a staff profile\'s Group row', () => {
+  test('is keyed "group" in the table, with no instance bars at all', async () => {
+    open('director');
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const row = card.querySelector('tr[data-kb-fact="group"]')!;
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByRole('rowheader', { name: 'Group' })).toBeInTheDocument();
+    expect(row.querySelector('.kb-group-bar')).not.toBeNull();
+  });
+
+  test('a persona with no group has no Group row and no stray row in its place', async () => {
+    const fake = buildWorld();
+    fake.signInAs(fake.seed.account('reader'));
+    const id = fake.seed.staff('p-nogroup', 'Groupless', 'mod', { title: 'Floater', at: fake.clock.now() - 86_400_000 });
+    renderIn(fake, <LoadedProfile id={id} />, { path: `/c/${id}`, settings: { groups: [] } });
+    const card = await screen.findByRole('table', { name: 'About Groupless' });
+    await waitFor(() => expect(card).toHaveTextContent('Joined'));
+    expect(card.querySelector('tr[data-kb-fact="group"]')).toBeNull();
+    expect(within(card).queryByRole('rowheader', { name: 'Group' })).toBeNull();
+    expect(card).not.toHaveTextContent('Stryker');
+    const factRows = [...card.querySelectorAll('tr')].filter((r) => r.querySelector('th.kb-about-label'));
+    for (const r of factRows) {
+      expect(r.getAttribute('data-kb-fact')).toBeTruthy();
+      expect(r.querySelector('th.kb-about-label')!.textContent).not.toBe('');
+    }
+  });
+});
+
 describe('a member or benched persona\'s profile', () => {
   test.each(['member', 'benched'] as const)('a %s shows the group chip and no office title', async (office) => {
     const fake = buildWorld();
