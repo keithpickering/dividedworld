@@ -856,9 +856,11 @@ function middleDiscs(orbit: Orbit): { x: number; y: number; r: number }[] {
   return orbit.project().filter((p) => mids.has(p.id)).map((p) => ({ x: p.x, y: p.y, r: p.size * p.scale / 2 }));
 }
 
-test('no word stays covered: over any sweepSeconds every point of the area has a moment when no middle head is over it', () => {
+test('no word stays covered: over any sweepSeconds every point of the area has a moment when no middle head is over it, for every suns (four rivals at suns 3 and 4 among the posts)', () => {
   const spans = 48; // seconds recorded: any window of sweepSeconds that starts in the first 16 of them is inside
-  const posts: readonly [string, readonly HeadSpec[], number][] = [['one planet', SINGLE, 2], ['a pair', PAIR, 2], ['a pair with suns 1', PAIR, 1]];
+  const posts: readonly [string, readonly HeadSpec[], number][] = [
+    ['one planet', SINGLE, 2], ['a pair', PAIR, 2], ['a pair with suns 1', PAIR, 1], ['four rivals with suns 3', QUAD, 3], ['four rivals with suns 4', QUAD, 4],
+  ];
   for (const box of BOXES) {
     const { cols, rows } = gridOf(box);
     for (const [name, heads, suns] of posts) {
@@ -955,11 +957,12 @@ test('setDown: bodies() gives each head the pace it would have moving there, mor
   for (const b of placedAt(two, 0).bodies) assert.ok(b.pace > 0, 'two heads');
 });
 
-test('setDown: for suns 1 and 2 and any n, every point is clear of the middle heads\' discs in one of set-downs n to n + 3', () => {
+test('setDown: for every suns and any n, every point is clear of the middle heads\' discs in one of set-downs n to n + 3 (one planet and a pair at suns 1 and 2, four rivals at suns 3 and 4)', () => {
   const ns = [...Array.from({ length: 12 }, (_, i) => i), 40, 41, 97, 98, 99, 100];
   for (const box of BOXES) {
     const { cols, rows } = gridOf(box);
-    for (const [name, heads] of [['SINGLE', SINGLE], ['PAIR', PAIR]] as const) for (const suns of [1, 2]) for (const seed of [1, 3]) {
+    const posts: readonly [string, readonly HeadSpec[], number][] = [['SINGLE', SINGLE, 1], ['SINGLE', SINGLE, 2], ['PAIR', PAIR, 1], ['PAIR', PAIR, 2], ['QUAD', QUAD, 3], ['QUAD', QUAD, 4]];
+    for (const [name, heads, suns] of posts) for (const seed of [1, 3]) {
       const orbit = build(box, heads, seed, withSuns(suns));
       const clear = new Map<number, Uint8Array>();
       const covered = new Uint8Array(cols * rows);

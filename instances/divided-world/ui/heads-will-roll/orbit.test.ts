@@ -4,7 +4,9 @@
  * moves) or by a fraction of a px (nothing differs), a box that is not a number or absurdly large, a set-down that survives a change and leaves without a
  * jump, one on very many kinds that is quick, the roll's cap, a degenerate box, a change that changes nothing moving nobody, a pair of close rivals that clears every point on the clock and
  * through four set-downs, three or four rivals that do the same because the middle holds only as many as the box can clear (#1706), a middle spaced
- * only as wide as clears, and a remembered middle that is the middle searched afresh. Each test names the defect it is for.
+ * only as wide as clears, a remembered middle that is the middle searched afresh (after other boxes and moon counts, in another box with the same
+ * planet size, and for a planet renamed at the same counts), and rivals that cannot be apart inside the space left out of the middle. Each test names
+ * the defect it is for.
  *
  *   node --experimental-strip-types --no-warnings=ExperimentalWarning --test instances/divided-world/ui/heads-will-roll/orbit.test.ts
  */
@@ -262,29 +264,40 @@ test('a box that is not a number, is infinite, negative or absurdly large draws 
   }
 });
 
-test('a set-down on very many kinds in a tight box costs about what one on a few kinds does, is deterministic, and draws every head at a finite place', () => {
-  /* Timed against the same set-down on 8 kinds on the same machine, not against a wall-clock limit, so an instrumented or loaded run (the mutation
-     check's) slows both alike. Each size is timed in five trials taken in turn with the other's, and the least of each is kept: a pause from load or the
-     garbage collector lengthens a trial and never shortens one, so the least is the cost itself. Bounded, 40 kinds cost about 7 to 9 times 8 (measured as
-     the least of five); unbounded (commit 3f4cc7404's search), about 29 times. The bound, 16 times, sits between. The planet is alone (suns 1): since the
-     middle holds only as many as the box can clear (#1706), this post's middle in this box is a pair at suns 2 or more, and 8 kinds round a pair set down
-     in under half a ms, a reference too quick to time against (40 kinds cost the same 17 to 18 ms either way). With a lone planet 40 kinds cost about 5
-     times 8; unbounded, 8 kinds cost 142 ms and five trials of 40 did not finish in five minutes. */
-  const make = (kinds: number): Orbit => {
-    const o = createOrbit({ width: 240, height: 120 }, { seed: 1, settings: { suns: 1 } });
+test('a set-down whose search runs to its bound does a few times the work of one whose search is over at once, one on very many kinds about what one on a few does, each is deterministic, and every head is drawn at a finite place', () => {
+  /* The work is counted, not timed, so a loaded or instrumented machine cannot move it: every distance the set-down measures between two heads' places
+     (the search's unit of work: each option it checks against another) goes through Math.hypot, so the calls to it during four set-downs, per set-down,
+     are the work. (A clock was tried and flaked: on a loaded machine a trial under a millisecond slips between the preemptions a longer one takes, and
+     the ratio of two trials drifted from 6 to 16.) The planet is alone (suns 1), so the moons are all the search has to place.
+
+     The reference is 8 kinds in a phone's box (320 x 200), where the search finds a set at once whatever its bound: about 9180 a set-down with the bound,
+     without it (WORK_MOST Infinity), at ten times it, or with commit 3f4cc7404's search (12000 nodes, every moon searched) alike. The same 8 kinds in the
+     smallest box (240 x 120) search until the bound stops them: bounded, about 75760, about 8 times the reference; at ten times the bound about 67 times;
+     unbounded, or with 3f4cc7404's search, about 167. The bound, 20 times, sits between. 40 kinds there do about 239570, about 3 times 8; without the bound a
+     set-down on them did not finish in five minutes, so they are counted only once the 8 have shown the bound holds. */
+  const make = (kinds: number, box: AreaBox): Orbit => {
+    const o = createOrbit(box, { seed: 1, settings: { suns: 1 } });
     o.setHeads(Array.from({ length: kinds }, (_, i) => ({ id: `k${i}`, count: 40 - i })));
     o.setDown(0);
     return o;
   };
-  const timed = (o: Orbit): number => { const began = performance.now(); for (const n of [1, 2, 3, 4]) o.setDown(n); return (performance.now() - began) / 4; };
-  timed(make(8)); timed(make(40));
-  let few = Infinity, many = Infinity;
-  for (let trial = 0; trial < 5; trial++) { few = Math.min(few, timed(make(8))); many = Math.min(many, timed(make(40))); }
-  assert.ok(many < 16 * few + 1, `a set-down on 40 kinds took ${many.toFixed(1)} ms against ${few.toFixed(1)} ms on 8 (the least of five trials each)`);
-  const o = make(40);
-  timed(o);
+  const tight = { width: 240, height: 120 }, phone = { width: 320, height: 200 };
+  const workOf = (o: Orbit): number => {
+    const hypot = Math.hypot;
+    let calls = 0;
+    Math.hypot = (...v: number[]): number => { calls += 1; return hypot(...v); };
+    try { for (const n of [1, 2, 3, 4]) o.setDown(n); } finally { Math.hypot = hypot; }
+    return calls / 4;
+  };
+  const quick = workOf(make(8, phone)), bounded = workOf(make(8, tight));
+  assert.ok(bounded > 2 * quick, `the count measures the search: 8 kinds at 240 x 120 did ${bounded} against ${quick} at 320 x 200 (a count that no longer sees the search's distances proves nothing)`);
+  assert.ok(bounded < 20 * quick, `a set-down on 8 kinds at 240 x 120 did ${bounded} against ${quick} at 320 x 200, whose search is over at once`);
+  const many = workOf(make(40, tight));
+  assert.ok(many < 8 * bounded, `a set-down on 40 kinds did ${many} against ${bounded} on 8`);
+  const o = make(40, tight);
+  workOf(o);
   assert.ok(o.project().every((h) => Number.isFinite(h.x) && Number.isFinite(h.y)));
-  const again = make(40);
+  const again = make(40, tight);
   again.setDown(4);
   assert.deepEqual(again.project(), o.project());
 });
@@ -526,6 +539,59 @@ test('a middle searched once and remembered is the middle searched afresh: an or
         worn.setDown(n); fresh.setDown(n);
         assert.deepEqual(worn.bodies(), fresh.bodies(), `seed ${seed} n ${n}`);
         assert.deepEqual(worn.project().map((h) => [h.id, h.x, h.y, h.size, h.scale]), fresh.project().map((h) => [h.id, h.x, h.y, h.size, h.scale]), `seed ${seed} n ${n}`);
+      }
+    }
+  }
+});
+
+/** Whether `worn` sets down as an orbit made afresh with its box and heads does, at set-downs 0 to 3. */
+function setsDownAsFresh(worn: Orbit, box: AreaBox, heads: readonly HeadSpec[], seed: number, suns: number, label: string): void {
+  const fresh = createOrbit(box, { seed, settings: { suns } });
+  fresh.setHeads(heads);
+  for (const n of [0, 1, 2, 3]) {
+    worn.setDown(n); fresh.setDown(n);
+    assert.deepEqual(worn.bodies(), fresh.bodies(), `${label} n ${n}: the bodies (${worn.bodies().filter((b) => b.middle).length} in the middle, fresh ${fresh.bodies().filter((b) => b.middle).length})`);
+    assert.deepEqual(worn.project().map((h) => [h.id, h.x, h.y, h.size, h.scale]), fresh.project().map((h) => [h.id, h.x, h.y, h.size, h.scale]), `${label} n ${n}: the places`);
+  }
+}
+
+test('a middle remembered in one box is not the middle of another box whose planet is the same size: resized from tall to short, the middle holds what the short box can clear (a memo that left the box out of its key kept 4 in the middle where the short box clears 2, covering 583 points through four set-downs at 1100 x 450)', () => {
+  const heads = rivalsOf([10, 10, 9, 9]);
+  for (const [tall, short] of [[{ width: 1100, height: 900 }, { width: 1100, height: 450 }], [{ width: 640, height: 900 }, { width: 640, height: 330 }]] as const) {
+    assert.equal(planetSize(tall), planetSize(short), `${tall.width}: the two boxes' planets are the same size, so only the box tells their middles apart`);
+    for (const [from, to] of [[tall, short], [short, tall]] as const) for (const seed of [7, 9]) for (const suns of [3, 4]) {
+      const worn = createOrbit(from, { seed, settings: { suns } });
+      worn.setHeads(heads);
+      worn.setBox(to);
+      setsDownAsFresh(worn, to, heads, seed, suns, `${from.width}x${from.height} to ${to.width}x${to.height} seed ${seed} suns ${suns}`);
+    }
+  }
+});
+
+test('a middle remembered for one planet is not the middle of another planet at the same counts: the planet renamed turns the middle anew (a memo that left the turn out of its key set the renamed planet\'s middle down as the old one\'s)', () => {
+  const named = (ids: string, counts: readonly number[]): HeadSpec[] => [
+    ...counts.map((count, i) => ({ id: ids[i]!, count })), { id: 'e', count: 2 }, { id: 'f', count: 1 }, { id: 'react', count: 0, react: true },
+  ];
+  const box = { width: 640, height: 250 };
+  for (const seed of [7, 8, 9]) for (const suns of [3, 4]) {
+    const worn = createOrbit(box, { seed, settings: { suns } });
+    worn.setHeads(named('abcd', [10, 9, 8, 7]));
+    worn.setHeads(named('wxyz', [10, 9, 8, 7]));
+    setsDownAsFresh(worn, box, named('wxyz', [10, 9, 8, 7]), seed, suns, `renamed seed ${seed} suns ${suns}`);
+  }
+});
+
+test('rivals that cannot be apart inside the space do not share the middle: in a box a few px wide, four equal rivals at suns 4 leave the planet alone in the middle and every head drawn in front of the camera with its center within 2 px of the box (a row spaced past the space\'s bound drew heads behind the camera, at negative sizes, 29 px outside a 10 px box)', () => {
+  for (const box of [{ width: 1, height: 40 }, { width: 10, height: 40 }, { width: 1, height: 120 }]) for (const seed of [1, 2]) {
+    const o = createOrbit(box, { seed, settings: { suns: 4 } });
+    o.setHeads(rivalsOf([9, 9, 9, 9]));
+    const label = `${box.width}x${box.height} seed ${seed}`;
+    assert.deepEqual(o.bodies().filter((b) => b.middle).map((b) => b.id), ['a'], `${label}: the middle`);
+    for (const n of [0, 1, 2, 3]) {
+      o.setDown(n);
+      for (const h of o.project()) {
+        assert.ok(h.scale > 0, `${label} n ${n}: ${h.id} is drawn at scale ${h.scale.toFixed(2)}`);
+        assert.ok(h.x >= -2 && h.x <= box.width + 2 && h.y >= -2 && h.y <= box.height + 2, `${label} n ${n}: ${h.id}'s center is at ${h.x.toFixed(1)}, ${h.y.toFixed(1)}, more than 2 px outside the box`);
       }
     }
   }
