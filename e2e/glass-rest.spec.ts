@@ -190,6 +190,43 @@ test("under forced colors Stick Around's view keeps its track's edge, its fill a
   expect(facts.postFrame.outline, 'the held post has a frame beyond its own 1px rule').toBe(true);
 });
 
+/*
+ * The held post in the thread (the Hold board's stories that keep it there, plain and with Whoops!'s ink under it) wears a frame and a breathing ring: box-shadows in the ordinary modes, and under forced colors, which drops a shadow, a real outline and
+ * border. A focused post keeps the base focus ring (2px at 2px) and not the frame's outline, so focus stays visible on it.
+ */
+for (const [story, forced] of [['held-in-thread', false], ['held-in-thread', true], ['whoops-under-hold', false], ['whoops-under-hold', true]] as const) {
+  test(`in the thread (${story}) a held post is framed and ringed${forced ? ', under forced colors' : ''}, and focus shows on it`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (forced) await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(`/?fixture=boards&story=boards-08-hold--${story}`);
+    await expect(page.locator('.kb-hold').first()).toBeVisible({ timeout: 15_000 });
+    const read = () => page.evaluate(() => {
+      const art = document.querySelector('.kb-hold')!.closest('article')!;
+      const cs = getComputedStyle(art);
+      const after = getComputedStyle(art, '::after');
+      return { shadow: cs.boxShadow, outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineOffset}`, ringShadow: after.boxShadow, ringBorder: after.borderTopWidth, ringContent: after.content, frameMatch: art.matches(':has(> .kb-act-grid > .kb-act-main .kb-hold)') };
+    });
+    const facts = await read();
+    expect(facts.frameMatch, 'the rules find the held post\'s own article').toBe(true);
+    if (forced) {
+      expect(facts.outline, 'the frame is an outline').toMatch(/^2px solid 4px$/u);
+      expect(facts.ringBorder, 'the ring is a border').toBe('2px');
+    } else {
+      expect(facts.shadow, 'the frame is the ground ring and the cyan ring').not.toBe('none');
+      expect(facts.ringShadow, 'the breathing ring').not.toBe('none');
+    }
+    /* The keys are on the post: its ring is the base focus ring, not the frame. */
+    /* Pages run side by side in one browser and only one is focused: this one is made to think it is, so the keys' focus ring is judged the same each time. */
+    await (await page.context().newCDPSession(page)).send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await page.keyboard.press('Shift');
+    await page.evaluate(() => (document.querySelector('.kb-hold')!.closest('article') as HTMLElement).focus({ focusVisible: true } as FocusOptions));
+    const focused = await page.evaluate(() => { const a = document.querySelector('.kb-hold')!.closest('article')!; const cs = getComputedStyle(a); return { visible: a.matches(':focus-visible'), active: document.activeElement?.tagName + '.' + document.activeElement?.className, hasFocus: document.hasFocus(), outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineOffset}` }; });
+    expect(focused.visible, JSON.stringify(focused)).toBe(true);
+    expect(focused.outline, 'the focus ring shows on a focused held post').toBe('2px solid 2px');
+  });
+}
+
 /* The reports' state bar, read in the browser: one failed mail is seeded and the page opened, and its bar is a system color apart from the row under forced colors. */
 test('under forced colors a report row keeps its state bar', async ({ page }) => {
   test.setTimeout(120_000);

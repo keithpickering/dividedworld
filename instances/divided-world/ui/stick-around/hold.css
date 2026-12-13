@@ -8,13 +8,13 @@
 /* ---- in the thread ---- */
 
 /* The whole post is framed, not just its words: the effect only wraps the words, so the post is found from them. */
-article:has(> .kb-act-main .kb-hold) {
+article:has(> .kb-act-grid > .kb-act-main .kb-hold) {
   position: relative;
   box-shadow: 0 0 0 4px var(--kb-glass-ground), 0 0 0 6px var(--kb-glass-sweet);
 }
 
 /* The ring that breathes out from the frame (the board's `ring`); still, and shown, under reduced motion. */
-article:has(> .kb-act-main .kb-hold)::after {
+article:has(> .kb-act-grid > .kb-act-main .kb-hold)::after {
   content: '';
   position: absolute;
   inset: -8px;
@@ -29,10 +29,10 @@ article:has(> .kb-act-main .kb-hold)::after {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  :root:not([data-kb-motion='full']) article:has(> .kb-act-main .kb-hold)::after { animation: none; opacity: 0.35; }
+  :root:not([data-kb-motion='full']) article:has(> .kb-act-grid > .kb-act-main .kb-hold)::after { animation: none; opacity: 0.35; }
 }
 
-:root[data-kb-motion='reduce'] article:has(> .kb-act-main .kb-hold)::after { animation: none; opacity: 0.35; }
+:root[data-kb-motion='reduce'] article:has(> .kb-act-grid > .kb-act-main .kb-hold)::after { animation: none; opacity: 0.35; }
 
 /* In the ORIGIN box there is no post article around the words; the words wear the ring themselves. */
 .kb-origin .kb-hold {
@@ -369,13 +369,14 @@ html[data-kb-float] .kb-glass-overlay:has(> .kb-hold-view) {
   .kb-hold-track { box-shadow: none; outline: var(--kb-glass-line-edge) solid CanvasText; }
   .kb-hold-fill { background: Highlight; }
 
-  article:has(> .kb-act-main .kb-hold),
+  /* The frame stands 4px off the post, where a focus ring stands 2px: a post the keys are on is left to the base ring (base.css `:focus-visible`), which this outline, more specific, would otherwise replace. */
+  article:has(> .kb-act-grid > .kb-act-main .kb-hold):not(:focus-visible),
   .kb-origin .kb-hold,
   .kb-hold-post {
     box-shadow: none;
     outline: var(--kb-glass-line-frame) solid CanvasText;
-    outline-offset: 2px;
+    outline-offset: 4px;
   }
 
-  article:has(> .kb-act-main .kb-hold)::after { box-shadow: none; border: var(--kb-glass-line-frame) solid Highlight; }
+  article:has(> .kb-act-grid > .kb-act-main .kb-hold)::after { box-shadow: none; border: var(--kb-glass-line-frame) solid Highlight; }
 }
