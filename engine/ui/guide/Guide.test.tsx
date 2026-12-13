@@ -434,7 +434,11 @@ describe('the look', () => {
   });
   test('the mark on the section on screen is cyan ink and a side bar at the side weight along the left edge, as the Updates archive marks its current one', () => {
     expect(/\[aria-current='location'\][^{]*\{[^}]*inset var\(--kb-glass-line-side\) 0 0 var\(--kb-glass-neon\)/u.test(css)).toBe(true);
-    expect(/\[aria-current='location'\][^{]*\{[^}]*color:\s*var\(--kb-glass-neon-text\)/u.test(css)).toBe(true);
+    expect(/\[aria-current='location'\][^{]*\{[^}]*color:\s*var\(--kb-glass-lit-ink, var\(--kb-glass-neon-text\)\)/u.test(css)).toBe(true);
+  });
+  test('the Contents button hides on the Main board by specificity, not by the order its sheet loads in', () => {
+    expect(css).toMatch(/\n\.kb-guide-menu-button\.kb-glass-button\s*\{[^}]*display:\s*flex/u);
+    expect(css).toMatch(/:where\(:root\[data-kb-layout='main'\]\) \.kb-guide-menu-button\.kb-glass-button\s*\{[^}]*display:\s*none/u);
   });
   test('no heading of the guide carries a halo', () => {
     expect(css).not.toMatch(/text-shadow/u);

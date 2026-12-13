@@ -1150,3 +1150,33 @@ for (const how of ['hover', 'focus'] as const) {
     expect([...new Set(low)]).toEqual([]);
   });
 }
+
+/**
+ * The section being read is cyan ink at rest and the dark ink when lit (the glass screens plan, Task 6): the Guide's contents link and the Updates archive's. The current
+ * mark's color must lose to the lit state's, or cyan ink stands on the cyan fill; the stylesheet says `color: var(--kb-glass-lit-ink, ...)` and this reads the cascade as drawn.
+ */
+for (const [name, path, current] of [
+  ['the Guide\'s contents link', '/guide', '.kb-guide-toc a[aria-current="location"]'],
+  ['the Updates archive\'s link', '/?fixture=boards&story=boards-03-updates--newest', '.kb-updates-archive a[aria-current="page"]'],
+] as const) {
+  for (const how of ['pointer', 'keys'] as const) {
+    test(`${name}, the one being read, is cyan ink at rest and the dark ink under the ${how}`, async ({ page }) => {
+      await open(page, { name, path } as Probe);
+      const link = page.locator(current).first();
+      await link.scrollIntoViewIfNeeded();
+      await page.mouse.move(0, 0);
+      const ink = () => link.evaluate((el) => getComputedStyle(el.matches('.kb-updates-archive a') ? el.querySelector('b')! : el).color);
+      const rest = await ink();
+      const neon = await page.evaluate(() => { const p = document.createElement('i'); p.style.color = 'var(--kb-glass-neon-text)'; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; });
+      expect(rest, 'cyan ink at rest').toBe(neon);
+      if (how === 'pointer') {
+        const b = (await link.boundingBox())!;
+        await page.mouse.move(b.x + b.width / 2, b.y + b.height / 2);
+      } else {
+        await page.keyboard.press('Shift');
+        await link.focus();
+      }
+      expect(await ink(), 'the lit state\'s dark ink').toBe('rgb(0, 8, 10)');
+    });
+  }
+}

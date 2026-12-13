@@ -57,7 +57,7 @@
   color: var(--kb-glass-text);
 }
 
-.kb-guide-menu-button {
+.kb-guide-menu-button.kb-glass-button {
   display: flex;
   width: 100%;
   margin-top: var(--kb-glass-space-s);
@@ -105,18 +105,15 @@
   color: var(--kb-glass-text);
 }
 
-/* The section being read: cyan ink and a bar down the left edge at the side weight. Each link wears the lit state (Guide.tsx), whose dark ink on the fill the ink below must not outrank: it is written in a `:where`, one class's worth of weight under the lit state's. */
+/* The section being read: cyan ink and a bar down the left edge at the side weight. Each link wears the lit state (Guide.tsx), which writes its dark ink as `--kb-glass-lit-ink`: the cyan is the fallback, so the lit state's ink wins on the fill (e2e/glass-lit-ink.spec.ts reads it). */
 .kb-guide-toc a[aria-current='location'] {
   padding-left: var(--kb-glass-space-m);
   box-shadow: inset var(--kb-glass-line-side) 0 0 var(--kb-glass-neon);
-}
-
-:where(.kb-guide-toc) a[aria-current='location'] {
-  color: var(--kb-glass-neon-text);
+  color: var(--kb-glass-lit-ink, var(--kb-glass-neon-text));
 }
 
 /* The menu is the Phone board's; the Main board's contents are always open. */
-:where(:root[data-kb-layout='main']) .kb-guide-menu-button {
+:where(:root[data-kb-layout='main']) .kb-guide-menu-button.kb-glass-button {
   display: none;
 }
 
