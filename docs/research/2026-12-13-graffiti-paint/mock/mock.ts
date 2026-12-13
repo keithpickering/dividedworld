@@ -1,4 +1,6 @@
 import { paint2, type Stroke } from './paint2.ts';
+import { CANS } from '../../../../instances/divided-world/cards/graffiti.ts';
+import { canMarkup, CAN_VIEWBOX } from '../../../../instances/divided-world/cards/graffiti/can.svg.ts';
 import { paintWall, wallDensity, type WallAct } from '../../../../instances/divided-world/cards/graffiti/spray.ts';
 
 const W = 640, H = 300, EM = 15;
@@ -24,4 +26,34 @@ for (const post of document.querySelectorAll<HTMLElement>('.post')) {
   const ctx = canvas.getContext('2d')!;
   if (post.dataset.paint === 'wet') paint2(ctx, W, H, q, EM, flat, { drips: q0.get('drips') !== '0', light: q0.get('light') !== '0', mist: q0.get('mist') !== '0' });
   else paintWall(ctx, { w: W, h: H }, 2, ACTS);
+}
+
+// The rendered can: one cell of the 5 by 5 sheet, its paint filled with any color through a mask. TIP is where its nozzle is in a cell.
+const N = 5, TIP = { x: 0.5, y: 0.14 };
+function can(color: string, col: number, row: number, cls = ''): HTMLElement {
+  const el = document.createElement('span'); el.className = `can ${cls}`;
+  el.style.setProperty('--c', color); el.style.setProperty('--px', `${col / (N - 1) * 100}%`); el.style.setProperty('--py', `${row / (N - 1) * 100}%`);
+  el.append(document.createElement('i'), document.createElement('b'));
+  return el;
+}
+const row = document.getElementById('cans')!;
+const colors = Object.values(CANS);
+for (const c of colors.slice(0, 5)) { const s = document.createElement('span'); s.className = 'old'; s.innerHTML = `<svg viewBox="${CAN_VIEWBOX}">${canMarkup(c)}</svg>`; row.append(s); }
+for (const c of colors) row.append(can(c, 2, 4));
+const pose = (post: HTMLElement, x: number, y: number) => { const r = post.getBoundingClientRect(); const at = (s: number) => Math.round(Math.min(1, Math.max(0, s)) * (N - 1)); return { col: at((x - r.left) / r.width), row: at((y - r.top) / r.height) }; };
+const cursor = can('#22c7f0', 2, 2, 'cursor'); cursor.hidden = true; document.body.append(cursor);
+for (const post of document.querySelectorAll<HTMLElement>('.post[data-paint="wet"]')) {
+  post.addEventListener('pointermove', (e) => {
+    const p = pose(post, e.clientX, e.clientY);
+    cursor.hidden = false;
+    cursor.style.setProperty('--px', `${p.col / (N - 1) * 100}%`); cursor.style.setProperty('--py', `${p.row / (N - 1) * 100}%`);
+    cursor.style.transform = `translate(${e.clientX - 72 * TIP.x}px, ${e.clientY - 72 * TIP.y}px)`;
+  });
+  post.addEventListener('pointerleave', () => { cursor.hidden = true; });
+  // For a still picture: ?pins=1 stands a can at nine places of the post.
+  if (q0.get('pins') === '1') for (const [u, v, c] of [[0.08, 0.15, '#e8202a'], [0.5, 0.12, '#ffd200'], [0.93, 0.15, '#7ed321'], [0.07, 0.75, '#ff3d9a'], [0.5, 0.7, '#22c7f0'], [0.93, 0.72, '#7c3aed']] as [number, number, string][]) {
+    const el = can(c, Math.round(u * (N - 1)), Math.round(v * (N - 1)), 'pinned');
+    el.style.left = `${u * W - 72 * TIP.x}px`; el.style.top = `${v * H - 72 * TIP.y}px`;
+    post.append(el);
+  }
 }

@@ -297,25 +297,25 @@
     }
     return ok({ box: { w: round(2)(b.w), h: round(2)(b.h) }, groups });
   }
-  function place(key, can, spot) {
-    const [col, row] = [spot % 3, Math.floor(spot / 3)];
+  function place(key, can2, spot) {
+    const [col, row2] = [spot % 3, Math.floor(spot / 3)];
     const em = round(2);
     return {
       box: { ...STENCIL_BOX },
       groups: [{
-        at: [tenThousandth((col + 0.5) / 3), tenThousandth((row + 0.5) / 3)],
+        at: [tenThousandth((col + 0.5) / 3), tenThousandth((row2 + 0.5) / 3)],
         anchor: { kind: "box" },
         unit: "em",
-        strokes: STENCILS[key].strokes.map((s) => ({ can, cap: s.cap, points: s.points.map(([x, y]) => [em((x - 0.5) * STENCIL_EM), em((y - 0.5) * STENCIL_EM)]) }))
+        strokes: STENCILS[key].strokes.map((s) => ({ can: can2, cap: s.cap, points: s.points.map(([x, y]) => [em((x - 0.5) * STENCIL_EM), em((y - 0.5) * STENCIL_EM)]) }))
       }]
     };
   }
   function named(input) {
-    const { stencil, can, spot } = typeof input === "object" && input !== null ? input : {};
+    const { stencil, can: can2, spot } = typeof input === "object" && input !== null ? input : {};
     if (!isStencil(stencil)) return refuse(`choose a stencil: ${STENCIL_KEYS.join(", ")}`);
-    if (!isCan(can)) return refuse(`choose a can: ${CAN_WORDS}`);
+    if (!isCan(can2)) return refuse(`choose a can: ${CAN_WORDS}`);
     if (!isSpot(spot)) return refuse("choose a spot, 0 to 8: the nine cells of a 3 by 3 grid over the post, left to right, top to bottom");
-    return ok({ stencil, can, spot });
+    return ok({ stencil, can: can2, spot });
   }
   function validateDraw(input) {
     const body = record(input) ? input : {};
@@ -402,8 +402,8 @@
     screenReads: [{ key: "graffiti.limit", whole: true, min: 1, max: 100 }],
     surface: { limitKey: "graffiti.limit", mostLive: BOUNDS.mostLive, coats: COATS, validateDraw, frameOf: declaredFrame, validateWash },
     seen: (p) => {
-      const stencil = field(p.config, "stencil"), can = field(p.config, "can");
-      const mark = typeof stencil === "string" && typeof can === "string" ? `${STENCIL_NOUNS[stencil] ?? "a drawing"} in ${can} spray paint` : null;
+      const stencil = field(p.config, "stencil"), can2 = field(p.config, "can");
+      const mark = typeof stencil === "string" && typeof can2 === "string" ? `${STENCIL_NOUNS[stencil] ?? "a drawing"} in ${can2} spray paint` : null;
       const first = mark === null ? `${who(p)} turned this post into a wall, ${p.ago}: any character can spray it, and its own character can scrub it.` : `${who(p)} sprayed ${mark} across this post, ${p.ago}; any character can add to the wall, and its own character can scrub it.`;
       const covered = p.covered;
       const share = typeof covered === "number" && Number.isFinite(covered) ? Math.min(1, Math.max(0, covered)) : null;
@@ -539,6 +539,26 @@
       px[i * 4 + 3] = A[i] * 255;
     }
     ctx.putImageData(out, 0, 0);
+  }
+
+  // instances/divided-world/cards/graffiti/can.svg.ts
+  var CAN_VIEWBOX = "0 0 24 60";
+  var INK = "#111";
+  var METAL = "#d9dde3";
+  var SHADE = "#9aa0a8";
+  var NOZZLE = "#222";
+  function canShapes(fill) {
+    return [
+      { tag: "rect", attrs: { x: 9, y: 1, width: 6, height: 5, rx: 1, fill: NOZZLE } },
+      { tag: "path", attrs: { d: "M4 14 Q4 7 12 6 Q20 7 20 14 Z", fill, stroke: INK, "stroke-width": 0.8 } },
+      { tag: "rect", attrs: { x: 3, y: 13, width: 18, height: 44, rx: 2.5, fill: METAL, stroke: INK, "stroke-width": 0.8 } },
+      { tag: "rect", attrs: { x: 3, y: 20, width: 18, height: 26, fill, stroke: INK, "stroke-width": 0.6 } },
+      { tag: "rect", attrs: { x: 5, y: 14, width: 3, height: 41, rx: 1.5, fill: "#fff", opacity: 0.55 } },
+      { tag: "rect", attrs: { x: 3, y: 52, width: 18, height: 5, rx: 1.5, fill: SHADE, stroke: INK, "stroke-width": 0.6 } }
+    ];
+  }
+  function canMarkup(fill) {
+    return canShapes(fill).map(({ tag, attrs }) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")}/>`).join("");
   }
 
   // engine/ui/cards/place.ts
@@ -1393,5 +1413,51 @@
     const ctx = canvas.getContext("2d");
     if (post.dataset.paint === "wet") paint2(ctx, W, H, q, EM, flat, { drips: q0.get("drips") !== "0", light: q0.get("light") !== "0", mist: q0.get("mist") !== "0" });
     else paintWall(ctx, { w: W, h: H }, 2, ACTS);
+  }
+  var N = 5;
+  var TIP = { x: 0.5, y: 0.14 };
+  function can(color2, col, row2, cls = "") {
+    const el = document.createElement("span");
+    el.className = `can ${cls}`;
+    el.style.setProperty("--c", color2);
+    el.style.setProperty("--px", `${col / (N - 1) * 100}%`);
+    el.style.setProperty("--py", `${row2 / (N - 1) * 100}%`);
+    el.append(document.createElement("i"), document.createElement("b"));
+    return el;
+  }
+  var row = document.getElementById("cans");
+  var colors = Object.values(CANS);
+  for (const c of colors.slice(0, 5)) {
+    const s = document.createElement("span");
+    s.className = "old";
+    s.innerHTML = `<svg viewBox="${CAN_VIEWBOX}">${canMarkup(c)}</svg>`;
+    row.append(s);
+  }
+  for (const c of colors) row.append(can(c, 2, 4));
+  var pose = (post, x, y) => {
+    const r = post.getBoundingClientRect();
+    const at = (s) => Math.round(Math.min(1, Math.max(0, s)) * (N - 1));
+    return { col: at((x - r.left) / r.width), row: at((y - r.top) / r.height) };
+  };
+  var cursor = can("#22c7f0", 2, 2, "cursor");
+  cursor.hidden = true;
+  document.body.append(cursor);
+  for (const post of document.querySelectorAll('.post[data-paint="wet"]')) {
+    post.addEventListener("pointermove", (e) => {
+      const p = pose(post, e.clientX, e.clientY);
+      cursor.hidden = false;
+      cursor.style.setProperty("--px", `${p.col / (N - 1) * 100}%`);
+      cursor.style.setProperty("--py", `${p.row / (N - 1) * 100}%`);
+      cursor.style.transform = `translate(${e.clientX - 72 * TIP.x}px, ${e.clientY - 72 * TIP.y}px)`;
+    });
+    post.addEventListener("pointerleave", () => {
+      cursor.hidden = true;
+    });
+    if (q0.get("pins") === "1") for (const [u, v, c] of [[0.08, 0.15, "#e8202a"], [0.5, 0.12, "#ffd200"], [0.93, 0.15, "#7ed321"], [0.07, 0.75, "#ff3d9a"], [0.5, 0.7, "#22c7f0"], [0.93, 0.72, "#7c3aed"]]) {
+      const el = can(c, Math.round(u * (N - 1)), Math.round(v * (N - 1)), "pinned");
+      el.style.left = `${u * W - 72 * TIP.x}px`;
+      el.style.top = `${v * H - 72 * TIP.y}px`;
+      post.append(el);
+    }
   }
 })();
