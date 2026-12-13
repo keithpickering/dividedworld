@@ -1206,3 +1206,58 @@ describe('it says when it has taken its place', () => {
     expect(last(say)).toBe(false);
   });
 });
+
+describe('the set drawn with the art', () => {
+  const dialOf = (slider: HTMLElement) => slider.closest('.dw-tune-dial') as HTMLElement;
+  const frame = (slider: HTMLElement) => dialOf(slider).style.getPropertyValue('--dw-knob-frame');
+
+  test('the glass, then the bezel, stand in the screen after the vignette, each hidden from a screen reader and out of a press\'s way', () => {
+    const { container } = show();
+    const screenBox = container.querySelector('.dw-tune-screen')!;
+    const kids = [...screenBox.children].map((c) => c.className);
+    expect(kids.slice(-3)).toEqual(['dw-tune-vignette', 'dw-tune-glass', 'dw-tune-bezel']);
+    for (const sel of ['.dw-tune-glass', '.dw-tune-bezel']) expect(container.querySelector(sel), sel).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('the plate holds both dials and the lamp, and the grille stands after it in the panel, hidden from a screen reader', () => {
+    const { container } = show();
+    const panel = container.querySelector('.dw-tune-panel')!;
+    expect([...panel.children].map((c) => c.className)).toEqual(['dw-tune-plate', 'dw-tune-grille']);
+    const plate = panel.querySelector('.dw-tune-plate')!;
+    expect(plate, 'the plate holds the sliders, so it is not hidden').not.toHaveAttribute('aria-hidden');
+    expect([...plate.children].map((c) => c.hasAttribute('data-dw-lamp') ? 'lamp' : c.querySelector('[role=slider]')?.getAttribute('aria-label'))).toEqual(['Fine tuning', 'lamp', 'Vertical hold']);
+    expect(panel.querySelector('.dw-tune-grille')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test("each dial's root names the strip's frame for its angle, and a turn changes it", () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    expect([frame(fine()), frame(hold())]).toEqual(['6', '12']);
+    fireEvent.keyDown(fine(), { key: 'ArrowRight' });
+    expect(frame(fine()), 'a step is 4.32 degrees: two more frames').toBe('8');
+    expect(frame(hold()), 'the other dial stays').toBe('12');
+    fireEvent.keyDown(hold(), { key: 'End' });
+    expect(frame(hold()), 'the end of the range, a turn and a half, is the first frame again').toBe('0');
+  });
+
+  test("the plate's places come from the art's manifest, as custom properties both layouts carry, so the stylesheet swaps them", () => {
+    const { container } = show();
+    const panel = container.querySelector<HTMLElement>('.dw-tune-panel')!;
+    const prop = (name: string) => panel.style.getPropertyValue(name);
+    expect([prop('--dw-v-width'), prop('--dw-v-height'), prop('--dw-v-a'), prop('--dw-v-lamp'), prop('--dw-v-b')]).toEqual(['112px', '232px', '24px 18px', '28px 82px', '24px 138px']);
+    expect([prop('--dw-h-width'), prop('--dw-h-height'), prop('--dw-h-a'), prop('--dw-h-lamp'), prop('--dw-h-b')]).toEqual(['320px', '108px', '32px 14px', '132px -4px', '224px 14px']);
+  });
+
+  test('the lamp is the element it was: its data-on, and the word Tuned in the page', () => {
+    show({ dials: { x: 0.3, y: 0.1 } });
+    const lamp = screen.getByText('Tuned').closest('[data-dw-lamp]')!;
+    expect(lamp).toHaveAttribute('data-on', 'false');
+    expect(lamp.querySelector('.dw-tune-lamp')).toHaveAttribute('aria-hidden', 'true');
+  });
+
+  test('nothing new can be tabbed to: the two sliders and no more', () => {
+    const { container } = show();
+    const set = container.querySelector('.dw-tune')!;
+    expect([...set.querySelectorAll('[tabindex]')].map((e) => e.getAttribute('role'))).toEqual(['slider', 'slider']);
+    expect(set.querySelectorAll('a[href], button, input, select, textarea, video[controls]')).toHaveLength(0);
+  });
+});

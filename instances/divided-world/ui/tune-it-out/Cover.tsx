@@ -29,6 +29,7 @@ import { NOISE, noiseFrames } from './noise.ts';
 import { coverCrop } from './picture.ts';
 import { dialTurned, setSetWords } from './status.ts';
 import { catchRoll, deal, fresh, nudge, placeChannels, rollText, settingsOf, signal, slip, snowText, stateWords, type Config, type Plane } from './tuning.ts';
+import art from './art/manifest.json';
 import './tune-it-out.css';
 
 /** The reveal at the lock (design section 4.2): the roll catches with a bounce, the picture gives a degauss wobble, then the frame and dials fade away. */
@@ -112,6 +113,19 @@ export function TuneItOutCover({ plays, cover, released, release, moment, settli
   if (!play) return null;
   return <TvSet key={play.id} play={play} cover={cover} released={released?.has(play.id) === true} release={release} forgets={moment === true} settling={settling} />;
 }
+
+/**
+ * Where each dial and the lamp stand on the plate, as the custom properties the stylesheet places them by (`--dw-v-*` for the plate beside the screen, `--dw-h-*` for the one under it, which the 600px query swaps in).
+ * The manifest gives a place in units from the plate's middle, y up, and units are CSS pixels; a place is written as the offset of its box's corner from the plate's, which the stylesheet's `translate` applies.
+ */
+const spot = (frame: readonly number[], [x, y]: readonly number[], box: number): string => `${frame[0]! / 2 + x! - box / 2}px ${frame[1]! / 2 - y! - box / 2}px`;
+const PLATES = Object.fromEntries((['v', 'h'] as const).flatMap((k) => {
+  const plate = art.plates[k];
+  return [
+    [`--dw-${k}-width`, `${plate.frame[0]}px`], [`--dw-${k}-height`, `${plate.frame[1]}px`],
+    [`--dw-${k}-a`, spot(plate.frame, plate.knobs[0]!, art.knob.box)], [`--dw-${k}-b`, spot(plate.frame, plate.knobs[1]!, art.knob.box)], [`--dw-${k}-lamp`, spot(plate.frame, plate.lamp, art.lamp.box)],
+  ];
+})) as CSSProperties;
 
 /**
  * The set itself, over the row's own cells (the row is `rowOf` the set's element: a thread's `.kb-act-grid`, the ORIGIN box's `.kb-origin-row`, the front door's and a moment's), at the row's width.
@@ -512,14 +526,19 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
         <canvas ref={snow} className="dw-tune-snow" width={NOISE.w} height={NOISE.h} style={{ '--dw-snow': snowShown } as CSSProperties} />
         {reduced ? <div className="dw-tune-tear" data-dw-tear="" style={{ opacity: hold > 0.04 ? 1 : 0, transform: `translateX(${(hold * 16).toFixed(1)}%)` }} /> : null}
         <div className="dw-tune-vignette" />
+        <div className="dw-tune-glass" aria-hidden="true" />
+        <div className="dw-tune-bezel" aria-hidden="true" />
       </div>
-      <div className="dw-tune-panel">
-        <Dial label="Fine tuning" text={snowText(sig)} value={kept.dials.x} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('x')} />
-        <div className="dw-tune-dial" data-dw-lamp="" data-on={lit ? 'true' : 'false'}>
-          <span className="dw-tune-lamp" aria-hidden="true" />
-          <span className="dw-tune-name">Tuned</span>
+      <div className="dw-tune-panel" style={PLATES}>
+        <div className="dw-tune-plate">
+          <Dial label="Fine tuning" text={snowText(sig)} value={kept.dials.x} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('x')} strip={art.knob} />
+          <div className="dw-tune-dial" data-dw-lamp="" data-on={lit ? 'true' : 'false'}>
+            <span className="dw-tune-lamp" aria-hidden="true" />
+            <span className="dw-tune-name">Tuned</span>
+          </div>
+          <Dial label="Vertical hold" text={rollText(sig).replace(/^p/u, 'P')} value={kept.dials.y} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('y')} strip={art.knob} />
         </div>
-        <Dial label="Vertical hold" text={rollText(sig).replace(/^p/u, 'P')} value={kept.dials.y} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('y')} />
+        <div className="dw-tune-grille" aria-hidden="true" />
       </div>
       <p className="dw-tune-how" id={`${play.id}-how`}>Fine tuning clears the snow and vertical hold steadies the picture. Arrow keys turn a dial; Page Up and Page Down turn it five steps. Line both up with the station to get to the post.</p>
       <div className="dw-tune-cap" role="status">{caption}</div>
