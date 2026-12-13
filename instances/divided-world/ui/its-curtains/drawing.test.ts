@@ -1,10 +1,10 @@
 /**
- * The curtain's drawing, as numbers (the plan's Task 6): a row of swags whose beads sit evenly along the trim, a larger bead where two swags meet, the
+ * The curtain's drawing, as numbers (the plan's Task 6): a row of swags with a tassel where two meet, how the halves' pictures are laid, the
  * fabric's lag as keyframes that are a pure function of the pleat and the open, and where a spotlight is at a moment of its lap.
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { fabricFrames, NOISE_URI, spotPose, swagArt } from './drawing.ts';
+import { DRAPE, drapeSections, fabricFrames, NOISE_URI, pleatSlice, spotPose, swagArt } from './drawing.ts';
 import { TUNING } from './tuning.ts';
 
 const close = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <= eps, `${a} is not within ${eps} of ${b}`);
@@ -12,23 +12,39 @@ const close = (a: number, b: number, eps = 1e-6) => assert.ok(Math.abs(a - b) <=
 describe('the swags', () => {
   const art = swagArt(600, TUNING.shape.swags, TUNING.shape.swagHeightPx);
 
-  test('one shape and one trim span the width, and the art is as wide as the box', () => {
+  test('one trim spans the width, and the art is as wide as the box; the swags\' fill and beads are pictures now', () => {
     assert.equal(art.width, 600);
-    assert.ok(art.shape.startsWith('M0 0H100'));
-    assert.equal(art.shape.match(/M/gu)?.length, TUNING.shape.swags);
+    assert.ok(art.trim.startsWith('M0,'));
     assert.equal(art.trim.match(/M/gu)?.length, TUNING.shape.swags);
+    assert.equal('shape' in art, false);
+    assert.equal('beads' in art, false);
   });
 
-  test('the beads are evenly spaced along each swag\'s trim, with a larger bead where two swags meet', () => {
-    const swag = swagArt(100, 1, 64);
-    const small = swag.beads[0]!.r;
-    const along = swag.beads.filter((b) => b.r === small);
-    const gaps = along.slice(1).map((b, i) => Math.hypot(b.x - along[i]!.x, b.y - along[i]!.y));
-    assert.ok(gaps.length > 3);
-    assert.ok(Math.max(...gaps) - Math.min(...gaps) < Math.min(...gaps) * 0.25);
-    const junction = art.beads.filter((b) => b.r > art.beads[0]!.r);
-    assert.equal(junction.length, TUNING.shape.swags + 1);
-    assert.equal(art.specks.length, art.beads.length);
+  test('a tassel hangs at each join and at each end, centered on it, with a speck on its head', () => {
+    const a = swagArt(600, 6, 64);
+    assert.equal(a.tassels.length, 7);
+    assert.equal(a.specks.length, 7);
+    assert.deepEqual(a.tassels[1], { x: 92, y: 11.8, w: 16, h: 32 });
+    assert.deepEqual(a.specks[2], { x: 199.1, y: 15.8, r: 1.3 });
+    assert.equal(a.tassels[0]!.x + a.tassels[0]!.w / 2, 0);
+    assert.equal(a.tassels[6]!.x + a.tassels[6]!.w / 2, 600);
+    assert.equal(a.height, 78);
+  });
+});
+
+describe('how the halves\' pictures are laid', () => {
+  test('DRAPE and the sections it allows', () => {
+    assert.deepEqual({ ...DRAPE }, { pleats: 12, top: 168, hem: 136, topShare: 0.44, hemShare: 0.34 });
+    assert.deepEqual(drapeSections(100), { top: 44, hem: 34 });
+    assert.deepEqual(drapeSections(500), { top: 168, hem: 136 });
+    assert.deepEqual(drapeSections(Number.NaN), { top: 0, hem: 0 });
+    assert.deepEqual(drapeSections(-5), { top: 0, hem: 0 });
+  });
+
+  test('each pleat finds its twelfth of the pictures', () => {
+    assert.equal(pleatSlice(0, false, 6), 0);
+    close(pleatSlice(5, true, 6), 100);
+    close(pleatSlice(0, true, 6), (6 / 11) * 100);
   });
 });
 

@@ -1,12 +1,10 @@
 /**
  * The curtain's drawing as numbers, ported from the owner's approved bench (docs/research/2026-11-23-its-curtains/bench.html, 2026-11-25) and kept free of the
- * DOM and of React so a test can hold it: the swags along the top edge, the fabric's lag as keyframes, and where a spotlight is in its lap.
+ * DOM and of React so a test can hold it: the swags along the top edge, how the halves' pictures are laid, the fabric's lag as keyframes, and where a spotlight is in its lap.
  *
- * The swag is drawn from the two curves of `curtain-draped.svg` (each swag's lower edge, a 100 by 60 box scaled to the swag's pixels); its fill, its gold
- * trim and its beads are all drawn from those same two curves, so the beads sit on the trim whatever the aspect, evenly spaced, with a larger bead where two
- * swags meet. The velvet's nap is one generated tile of fractal noise, stretched tall; it is painted with plain alpha (a lighter and a darker layer), since
- * no effect may blend with what is behind it (tools/check-effect-blend.mjs). The bench lit the trim with a screen blend, which the glint here does with a
- * gradient's alpha instead.
+ * The braid is drawn from the two curves of `curtain-draped.svg` (each swag's lower edge, a 100 by 60 box scaled to the swag's pixels); the swags' fill and
+ * the tassels' pictures are images, so the numbers here only place them. The velvet's nap is one generated tile of fractal noise, stretched tall; it is painted
+ * with plain alpha (a lighter and a darker layer), since no effect may blend with what is behind it (tools/check-effect-blend.mjs).
  *
  * Nothing here reads who played a curtain or opened one: it is a drawing.
  */
@@ -16,19 +14,20 @@ type P = readonly [number, number];
 type Cubic = readonly [P, P, P, P];
 
 export interface Bead { readonly x: number; readonly y: number; readonly r: number }
+/** A tassel's box in the swags' art, px: its left, its top, its width and its height. */
+export interface Tassel { readonly x: number; readonly y: number; readonly w: number; readonly h: number }
 export interface SwagArt {
   readonly width: number;
-  /** The art's height: the swags' and the trim's below them, with a margin for the beads. */
+  /** The art's height: the swags', with room under them for the fringe. */
   readonly height: number;
-  /** The fill of every swag, one path. */
-  readonly shape: string;
-  /** The trim along every swag's lower edge, one path. */
+  /** The braid along every swag's lower edge, one path: what the spotlights' glint is drawn along. */
   readonly trim: string;
-  readonly beads: readonly Bead[];
-  /** A bright speck on each bead, in the same order. */
+  /** A tassel where two swags meet and at each end: `n + 1` of them, left to right. */
+  readonly tassels: readonly Tassel[];
+  /** A bright speck on each tassel's head, in the same order. */
   readonly specks: readonly Bead[];
   readonly trimWidth: number;
-  /** How the swag's size scales the trim, the beads and their spacing: 1 at the default height, within 0.75 and 1.35. */
+  /** How the swag's size scales the braid and the tassels: 1 at the default height, within 0.75 and 1.35. */
   readonly k: number;
   readonly railHeight: number;
 }
@@ -36,72 +35,40 @@ export interface SwagArt {
 const r2 = (v: number): number => Math.round(v * 100) / 100;
 const pt = (p: P): string => `${r2(p[0])},${r2(p[1])}`;
 
-function cubicAt(c: Cubic, t: number): P {
-  const m = 1 - t, a = m * m * m, b = 3 * m * m * t, d = 3 * m * t * t, e = t * t * t;
-  return [a * c[0][0] + b * c[1][0] + d * c[2][0] + e * c[3][0], a * c[0][1] + b * c[1][1] + d * c[2][1] + e * c[3][1]];
-}
-
 /** One swag's lower edge as two cubics, from `curtain-draped.svg`'s 100 by 60 box scaled into this swag's pixels: left corner to the bottom, then up to the right. */
 function swagCurves(x0: number, sw: number, h: number): readonly [Cubic, Cubic] {
   const P = (X: number, Y: number): P => [x0 + (sw * X) / 100, (h * Y) / 60];
   return [[P(0, 12), P(1, 34), P(18, 58), P(50, 58)], [P(50, 58), P(82, 58), P(99, 34), P(100, 12)]];
 }
 
-/** Beads evenly spaced (by arc length) along the two curves, `off` out of the swag from the curve. */
-function beadsOn(curves: readonly [Cubic, Cubic], spacing: number, off: number): P[] {
-  const pts: P[] = [];
-  curves.forEach((c, ci) => { for (let k = ci ? 1 : 0; k <= 64; k++) pts.push(cubicAt(c, k / 64)); });
-  const len = [0];
-  for (let i = 1; i < pts.length; i++) len.push(len[i - 1]! + Math.hypot(pts[i]![0] - pts[i - 1]![0], pts[i]![1] - pts[i - 1]![1]));
-  const L = len[len.length - 1]!, n = Math.max(2, Math.round(L / spacing)), out: P[] = [];
-  let seg = 1;
-  for (let j = 1; j < n; j++) {
-    const s = (L * j) / n;
-    while (len[seg]! < s) seg++;
-    const a = pts[seg - 1]!, b = pts[seg]!, f = (s - len[seg - 1]!) / (len[seg]! - len[seg - 1]! || 1);
-    const tx = b[0] - a[0], ty = b[1] - a[1], tl = Math.hypot(tx, ty) || 1;
-    /* travelling left to right along the lower edge, (-ty, tx) points out of the swag (down at the bottom) */
-    out.push([a[0] + tx * f + (-ty / tl) * off, a[1] + ty * f + (tx / tl) * off]);
-  }
-  return out;
-}
-
-/** The swags, `n` of them across `width` px, each `h` px tall: the fill, the trim, and the beads with their specks. */
+/** The swags, `n` of them across `width` px, each `h` px tall: the braid along their lower edges, and a tassel (with its speck) at each join and each end. */
 export function swagArt(width: number, n: number, h: number): SwagArt {
   const sw = width / n;
   const k = Math.max(0.75, Math.min(1.35, h / 64));
-  const tw = 4.2 * k, br = 2.3 * k, jr = 3.6 * k;
-  let shape = '', trim = '';
-  const beads: Bead[] = [], specks: Bead[] = [];
+  let trim = '';
+  const tassels: Tassel[] = [], specks: Bead[] = [];
   for (let i = 0; i < n; i++) {
-    const x0 = i * sw, c = swagCurves(x0, sw, h);
-    shape += `M${r2(x0)} 0H${r2(x0 + sw)}V${r2(c[1][3][1])}C${pt(c[1][2])} ${pt(c[1][1])} ${pt(c[1][0])}C${pt(c[0][2])} ${pt(c[0][1])} ${pt(c[0][0])}Z`;
+    const c = swagCurves(i * sw, sw, h);
     trim += `M${pt(c[0][0])}C${pt(c[0][1])} ${pt(c[0][2])} ${pt(c[0][3])}C${pt(c[1][1])} ${pt(c[1][2])} ${pt(c[1][3])}`;
-    for (const [x, y] of beadsOn(c, 7.2 * k, tw / 2 + br * 0.55)) {
-      beads.push({ x: r2(x), y: r2(y), r: r2(br) });
-      specks.push({ x: r2(x - br * 0.3), y: r2(y - br * 0.35), r: r2(br * 0.5) });
-    }
   }
-  /* a larger bead where two swags meet */
+  /* the first and the last hang half off the art; the curtain's face cuts them */
   for (let i = 0; i <= n; i++) {
-    const x = Math.min(width - jr * 0.6, Math.max(jr * 0.6, i * sw)), y = (h * 12) / 60 + tw * 0.5 + jr * 0.5;
-    beads.push({ x: r2(x), y: r2(y), r: r2(jr) });
-    specks.push({ x: r2(x - jr * 0.3), y: r2(y - jr * 0.35), r: r2(jr * 0.5) });
+    tassels.push({ x: r2(i * sw - 8 * k), y: r2((h * 12) / 60 - k), w: r2(16 * k), h: r2(32 * k) });
+    specks.push({ x: r2(i * sw - 0.9 * k), y: r2((h * 12) / 60 + 3 * k), r: r2(1.3 * k) });
   }
-  return { width, height: h + 14, shape, trim, beads, specks, trimWidth: r2(tw), k, railHeight: r2(4.5 * k) };
+  return { width, height: h + 14, trim, tassels, specks, trimWidth: r2(4.8 * k), k, railHeight: r2(4.5 * k) };
 }
 
 /** The halves' pictures: how many pleats they hold, and the heading's and the hem's heights, px, with the most of a curtain's height each may take. */
-export const DRAPE: { readonly pleats: 12; readonly top: 168; readonly hem: 136; readonly topShare: 0.44; readonly hemShare: 0.34 } = new Proxy({} as never, {
-  get() { throw new Error('DRAPE: not built'); },
-});
+export const DRAPE = { pleats: 12, top: 168, hem: 136, topShare: 0.44, hemShare: 0.34 } as const;
 /** The heading's and the hem's heights on a curtain `height` px tall, whole px. */
-export function drapeSections(_height: number): { readonly top: number; readonly hem: number } {
-  throw new Error('drapeSections: not built');
+export function drapeSections(height: number): { readonly top: number; readonly hem: number } {
+  if (!Number.isFinite(height) || height <= 0) return { top: 0, hem: 0 };
+  return { top: Math.round(Math.min(DRAPE.top, DRAPE.topShare * height)), hem: Math.round(Math.min(DRAPE.hem, DRAPE.hemShare * height)) };
 }
 /** Where pleat `i` of a half (0 the leftmost of that half as drawn) finds its part of the pictures: a `background-position-x` in percent. */
-export function pleatSlice(_i: number, _right: boolean, _perHalf: number): number {
-  throw new Error('pleatSlice: not built');
+export function pleatSlice(i: number, right: boolean, perHalf: number): number {
+  return (((right ? perHalf : 0) + i) / (2 * perHalf - 1)) * 100;
 }
 
 /* ---------- the fabric's lag ---------- */
