@@ -4,7 +4,7 @@
  * value that is cut short, is not a border.
  */
 import { describe, expect, test } from 'vitest';
-import { FIELD_OWNER, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
+import { FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, labelContrast, resolveColor, ruleOf, withoutForced } from './border-contrast.ts';
 
 const SEL = /\.x/u;
 const VARS = { '--kb-glass-neon': '#ffffff', '--kb-glass-dark': '#000000' };
@@ -303,13 +303,11 @@ describe('the lists name what they say', () => {
     expect(read[1]).toBeCloseTo(21, 5);
     expect(read[2]).toBeCloseTo(1, 5);
   });
-  test('a field is a stylesheet under engine/ui and a selector; the ones with the owner are not among the held', () => {
-    for (const [file, selector] of [...FIELD_RULES, ...FIELD_OWNER]) {
+  test('a field is a stylesheet under engine/ui and a selector', () => {
+    for (const [file, selector] of FIELD_RULES) {
       expect(file).toMatch(/^engine\/ui\/.*\.css$/u);
       expect(selector).toMatch(/^\./u);
     }
-    const held = new Set(FIELD_RULES.map(([f, s]) => `${f} ${s}`));
-    for (const [f, s] of FIELD_OWNER) expect(held.has(`${f} ${s}`)).toBe(false);
     for (const reason of Object.values(notTextFields())) expect(reason.length).toBeGreaterThan(10);
   });
 });

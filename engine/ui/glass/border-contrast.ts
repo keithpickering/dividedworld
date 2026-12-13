@@ -155,17 +155,11 @@ export const FIELD_RULES = [
   ['engine/ui/characters/characters.css', '.kb-glass-input'],
   ['engine/ui/characters/characters.css', ".kb-pronoun-field .kb-glass-input[aria-invalid='true']"],
   ['engine/ui/frame/frame.css', '.kb-hud-select'],
-] as const;
-
-/**
- * The text fields whose edge does not reach 3:1 in the standard key, found by this task and left as they are (the primary's and the fields' look are the owner's, not this
- * guard's): `.kb-play-input` and `.kb-trade-field` draw their edge in `--kb-glass-edge-hi`, a pane's top edge at 34%, which is under 3:1 on the worst pixel. The
- * callers hold that each still measures under 3:1, so the entry comes off this list, into `FIELD_RULES`, the day the owner has chosen an edge for them.
- */
-export const FIELD_OWNER = [
   ['engine/ui/cards/play.css', '.kb-play-input'],
   ['engine/ui/trading/trading.css', '.kb-trade-field'],
 ] as const;
+
+
 
 /** A rule that names a field-like selector and draws a border but is no text field, with the reason. */
 export function notTextFields(): Readonly<Record<string, string>> {

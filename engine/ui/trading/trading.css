@@ -67,7 +67,7 @@
   font: var(--kb-glass-type-body);
   color: var(--kb-glass-text-hi);
   background: var(--kb-glass-field);
-  border: var(--kb-glass-line-frame) solid var(--kb-glass-edge-hi);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   border-radius: 0;
 }
 

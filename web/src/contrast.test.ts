@@ -8,7 +8,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'vitest';
-import { BORDER_RULES, FIELD_OWNER, FIELD_RULES, PRIMARY_RULES, borderContrast, fieldSelectors, resolveColor, ruleOf, tokenDefaults } from '../../engine/ui/glass/border-contrast.ts';
+import { BORDER_RULES, FIELD_RULES, PRIMARY_RULES, borderContrast, fieldSelectors, resolveColor, ruleOf, tokenDefaults } from '../../engine/ui/glass/border-contrast.ts';
 import { contrastRatio } from '../../tools/check-glass-contrast.mjs';
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -91,14 +91,6 @@ describe("a primary's border and a text field's edge in each instance's keys", (
       for (const [f, sel] of own) {
         test(`${name}'s ${key} key: ${sel} (${path.basename(f)}) reaches 3:1`, () => {
           expect(borderContrast(strip(read(...f.split('/'))), ruleOf(sel), vars, fieldSmoke)).toBeGreaterThanOrEqual(3);
-        });
-      }
-      /* The two fields with the owner: their edge is a pane's top edge at 34%, under 3:1 in the standard key. They come off FIELD_OWNER into FIELD_RULES when the owner chooses an edge, and this fails the day one does. */
-      for (const [file, selector] of FIELD_OWNER) {
-        const ratio = borderContrast(strip(read(...file.split('/'))), ruleOf(selector), vars, fieldSmoke);
-        test(`${name}'s ${key} key: ${selector} (${path.basename(file)}), with the owner, is ${key === 'standard' ? 'still under 3:1' : 'over 3:1'} (${ratio.toFixed(2)}:1)`, () => {
-          if (key === 'standard') expect(ratio, 'the owner has chosen an edge: move this field into FIELD_RULES').toBeLessThan(3);
-          else expect(ratio).toBeGreaterThanOrEqual(3);
         });
       }
     }
