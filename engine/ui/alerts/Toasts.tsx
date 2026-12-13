@@ -263,7 +263,7 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
       <div className="kb-toast-side">
         <time dateTime={toast.at} className="kb-num">{ago(toast.at, api.now())}</time>
         <button type="button" className="kb-toast-x kb-glass-lit" aria-label="Dismiss" aria-describedby={lineId} onClick={() => onDismiss(toast.id, el.current)}>
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
       </div>
     </>

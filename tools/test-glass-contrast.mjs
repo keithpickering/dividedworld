@@ -596,10 +596,13 @@ check('a size of 0px fires', poisoned((g) => { g.type.body.px = 0; }, 'type body
 {
   const dark = poisoned((g) => { g.keys.standard['--kb-glass-lit-salty-hi'].value = '#6b1a3a'; }, 'ink --kb-glass-ink-salty', '--kb-glass-lit-salty-hi');
   check('a lit Salty fill under 4.5:1 for its ink fires, naming the ink, the fill and the ratio', dark.length === 1 && /needs 4\.5/.test(dark[0].why), text(dark));
-  const gold = poisoned((g) => { g.keys.standard['--kb-glass-lit-ready-lo'].value = '#4a3a05'; }, 'ink --kb-glass-ink-ready', '--kb-glass-lit-ready-lo');
+  const gold = poisoned((g) => { g.keys.standard['--kb-glass-lit-ready-hi'].value = '#4a3a05'; }, 'ink --kb-glass-ink-ready', '--kb-glass-lit-ready-hi');
   check('a lit gold fill under 4.5:1 for its ink fires', gold.length === 1, text(gold));
-  const names = ['salty-hi', 'salty-lo'].every((n) => real.keys.standard['--kb-glass-ink-salty'].on.includes(`--kb-glass-lit-${n}`)) && ['ready-hi', 'ready-lo'].every((n) => real.keys.standard['--kb-glass-ink-ready'].on.includes(`--kb-glass-lit-${n}`));
-  check('the real glass holds each ink on its lit fills, in both keys', names && ['--kb-glass-ink-salty', '--kb-glass-ink-ready'].every((t) => real.keys.high[t].on.some((o) => o.includes('lit'))));
+  const names = ['salty', 'ready'].every((n) => ['standard', 'high'].every((k) => { const on = real.keys[k][`--kb-glass-ink-${n}`].on; return on.includes(`--kb-glass-${n}`) && on.includes(`--kb-glass-lit-${n}-hi`) && on.length === 2; })) && ['standard', 'high'].every((k) => { const on = real.keys[k]['--kb-glass-ink-neon'].on; return on.includes('--kb-glass-lit-hi') && !on.some((o) => o.endsWith('-lo')); });
+  check('the real glass holds each ink on its tone\'s rest color and its lit-high color, in both keys, and on no lit-low (the flat controls plan, Task 5)', names);
+  /* A token that left (the lit-low fills) still named by an ink fires: the list is closed. */
+  const left = poisoned((g) => { g.keys.standard['--kb-glass-ink-neon'].on.push('--kb-glass-lit-lo'); }, '--kb-glass-ink-neon', 'not in the key');
+  check('an ink set on a lit-low fill, a token that left, fires: not in the key', left.length === 1, text(left));
 }
 check('a token whose value is not a color fires', poisoned((g) => { g.keys.standard['--kb-glass-text'].value = 'white'; }, '--kb-glass-text', 'not a color').length > 0);
 check('a class with no fill fires', poisoned((g) => { delete g.classes.face.fill; }, 'class face', 'needs a fill').length === 1);
@@ -749,11 +752,11 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   s.keys.standard['--kb-glass-ink-neon'].value = hexOf(ink);
   /* The ink is held on the lit fills too (the glass look plan, Task 3), the darker of which this middling ink does not clear; the cyan it was chosen on is the one read. */
   check('the same ink in the standard key passes on the cyan: it asks 4.5:1', named(glassFaults(s), '--kb-glass-ink-neon', 'on --kb-glass-neon ').length === 0 && named(glassFaults(s), '--kb-glass-ink-neon', 'on --kb-glass-sweet ').length === 0);
-  check('and the ink is held on both lit fills: an ink that is too pale for the darker lit fill fires, naming it', (() => {
+  check('and the ink is held on the lit-high fill: an ink that is too pale for it fires, naming it', (() => {
     const lit = fresh();
     lit.keys.standard['--kb-glass-ink-neon'].value = '#1a8aa0';
     const r = glassFaults(lit);
-    return named(r, '--kb-glass-ink-neon', 'on --kb-glass-lit-lo').length > 0;
+    return named(r, '--kb-glass-ink-neon', 'on --kb-glass-lit-hi').length > 0;
   })(), text(glassFaults(s)).slice(0, 300));
 }
 

@@ -54,22 +54,24 @@ describe('Tag', () => {
     const { container } = renderInWorld(<Tag tone={{ class: 'zesty' }}>Zesty</Tag>);
     const tag = container.querySelector<HTMLElement>('.kb-glass-tag')!;
     expect(tag).toHaveAttribute('data-kb-tone', 'class');
-    /* Each property reads the key's own token and, where the instance wrote none for it, the outline tone's: no fill, the text color and the pane's edge for a ring. */
+    /* Each property reads the key's own token and, where the instance wrote none for it, the outline tone's: no fill, the text color and the controls' flat hairline for a ring (the glass flat controls design, section 3). */
     expect(tag.style.getPropertyValue('--kb-tag-fill')).toBe('var(--kb-glass-class-zesty-fill, transparent)');
     expect(tag.style.getPropertyValue('--kb-tag-ink')).toBe('var(--kb-glass-class-zesty-ink, var(--kb-glass-text))');
-    expect(tag.style.getPropertyValue('--kb-tag-ring-hi')).toBe('var(--kb-glass-class-zesty-fill, var(--kb-glass-edge-hi))');
-    expect(tag.style.getPropertyValue('--kb-tag-ring-lo')).toBe('var(--kb-glass-class-zesty-fill, var(--kb-glass-edge-lo))');
-    expect(tag.style.getPropertyValue('--kb-tag-ring-warm')).toBe('var(--kb-glass-class-zesty-fill, var(--kb-glass-edge-warm))');
+    expect(tag.style.getPropertyValue('--kb-tag-ring')).toBe('var(--kb-glass-class-zesty-fill, var(--kb-glass-control-edge))');
+    for (const old of ['--kb-tag-ring-hi', '--kb-tag-ring-lo', '--kb-tag-ring-warm']) expect(tag.style.getPropertyValue(old)).toBe('');
     const css = sheet('tabs.css');
     expect(declsOf(css, ".kb-glass-tag[data-kb-tone='class']")['color']).toBe('var(--kb-tag-ink)');
-    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='class']")['background']).toBe('linear-gradient(var(--kb-tag-fill), var(--kb-tag-fill)) padding-box, linear-gradient(to bottom, var(--kb-tag-ring-hi), var(--kb-tag-ring-lo) 50%, var(--kb-tag-ring-warm)) border-box');
+    /* A flat face, as every resting control's: one fill and one ring, no gradient. */
+    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='class']")['background']).toBe('var(--kb-tag-fill)');
+    expect(declsOf(css, ".kb-glass-tag[data-kb-tone='class']")['border-color']).toBe('var(--kb-tag-ring)');
+    expect(css.match(/\.kb-glass-tag\[data-kb-tone='class'\]\s*\{[^}]*\}/u)![0]).not.toMatch(/gradient/u);
     /* Neither the part nor its sheet spells a class out: only the key the caller gives. */
     expect(css).not.toMatch(/--kb-glass-class-/u);
     expect(source('Tag.tsx').replace(/\/\*[\s\S]*?\*\//g, '')).not.toMatch(/--kb-glass-class-[a-z]/u);
   });
 
-  test('a class\'s fill is also the tag\'s background color, under its gradients, so the measurement reads the ground its ink stands on (e2e/glass-text-page.ts reads a background color, not a gradient layer)', () => {
-    expect(declsOf(sheet('tabs.css'), ".kb-glass-tag[data-kb-tone='class']")['background-color']).toBe('var(--kb-tag-fill)');
+  test('a class\'s fill is the tag\'s background color, so the measurement reads the ground its ink stands on (e2e/glass-text-page.ts reads a background color, not a gradient layer)', () => {
+    expect(declsOf(sheet('tabs.css'), ".kb-glass-tag[data-kb-tone='class']")['background']).toBe('var(--kb-tag-fill)');
   });
 
   test('a key that could not name a token is the outline tone and says so in development, rather than writing a property that is never read', () => {

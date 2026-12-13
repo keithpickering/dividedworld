@@ -925,7 +925,7 @@ button.kb-hud-secret:hover {
 
 /*
  * The orbs stand on the tab's smoke, with no plate of their own, as the board draws them. The link is a lit gold plate (`.kb-glass-lit`, data-kb-tone="ready",
- * Hud.tsx): under the pointer or the keys it takes the gold fill, and the words on it take the lit ink (`--kb-glass-lit-ink`) in place of the colors they have at rest.
+ * Hud.tsx): under the pointer or the keys it takes the gold fill, and the words on it keep the colors they have at rest.
  */
 
 .kb-hud-orbs .kb-orbs {
@@ -948,7 +948,7 @@ button.kb-hud-secret:hover {
 .kb-hud-orbs .kb-orbs-figure {
   font-size: var(--kb-glass-type-heading-size);
   line-height: var(--kb-glass-leading-solid);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  color: var(--kb-glass-text-hi);
 }
 
 .kb-hud-orbs .kb-orbs-cap,
@@ -960,13 +960,13 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-orbs .kb-orbs-cap {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
 }
 
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over,
 .kb-hud-orbs .kb-orbs-way {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-estimate));
+  color: var(--kb-glass-estimate);
 }
 
 .kb-hud-orbs .kb-orbs-pending,
@@ -1074,7 +1074,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-bell {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-ready));
+  color: var(--kb-glass-ready);
 }
 
 .kb-hud-alerts-count {
@@ -1154,11 +1154,11 @@ button.kb-hud-secret:hover {
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-open);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-pale));
+  color: var(--kb-glass-pale);
   border: var(--kb-glass-line-edge) solid currentColor;
 }
 
-/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit fill is its own box. */
+/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit tint is its own box, and its words keep their own color on it. */
 .kb-hud-hand {
   --kb-control-border: 0px;
   width: 170px;
@@ -2276,7 +2276,7 @@ button.kb-hud-secret:hover {
   position: absolute;
   top: 0;
   right: 0;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  color: var(--kb-glass-text-hi);
 }
 
 .kb-hud-menu[data-kb-pending],

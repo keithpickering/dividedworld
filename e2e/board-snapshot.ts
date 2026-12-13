@@ -223,6 +223,8 @@ export async function pressControls(page: Page, controls: BoardManifest['press']
       throw new Error(`the build has no ${control.role} named "${control.name}" to press`, { cause });
     }
   }
+  /* A board is a picture at rest, so the build is read at rest: the click leaves the pointer over the last control, which would be read lit (the tint, the edge and the tone's text color, the flat controls design section 4) where the board draws it unlit. */
+  if (controls.some((control) => !('scroll' in control))) await page.mouse.move(0, 0);
 }
 
 const sameSnapshot = (a: Snapshot, b: Snapshot) => JSON.stringify(a) === JSON.stringify(b);
