@@ -24,6 +24,15 @@ function media(query: string): string {
 }
 const barOf = (container: HTMLElement): HTMLElement => container.firstElementChild as HTMLElement;
 /** The declarations of the first rule whose selector is exactly `selector`. */
+/** An OpenType font's em and its ascender and descender, read from its `head` and `hhea` tables. */
+function fontMetrics(bytes: Buffer): { unitsPerEm: number; ascender: number; descender: number } {
+  const tables = new Map<string, number>();
+  for (let i = 0, n = bytes.readUInt16BE(4); i < n; i++) tables.set(bytes.toString('latin1', 12 + i * 16, 16 + i * 16), bytes.readUInt32BE(20 + i * 16));
+  const head = tables.get('head')!;
+  const hhea = tables.get('hhea')!;
+  return { unitsPerEm: bytes.readUInt16BE(head + 18), ascender: bytes.readInt16BE(hhea + 4), descender: bytes.readInt16BE(hhea + 6) };
+}
+
 function rule(selector: string): string {
   const esc = selector.replace(/[.[\]()*+?^$|\\]/gu, '\\$&');
   const m = new RegExp(`(?:^|\\})\\s*${esc}\\s*\\{([^}]*)\\}`, 'u').exec(css);
@@ -115,10 +124,8 @@ describe('the stylesheet draws the bar', () => {
     expect(r).toMatch(/color:\s*var\(--kb-group-bar-ink\)/u);
   });
 
-  test("the capitals' top sits three art pixels (6px) under the bar's top, read from the font's own metrics", async () => {
-    const opentype = await import('opentype.js');
-    const bytes = readFileSync(join(process.cwd(), 'engine/ui/postbit/bar-face.otf'));
-    const font = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
+  test("the capitals' top sits three art pixels (6px) under the bar's top, read from the font's own metrics", () => {
+    const font = fontMetrics(readFileSync(join(process.cwd(), 'engine/ui/postbit/bar-face.otf')));
     const r = rule('.kb-group-bar');
     const [, size, lineHeight] = /font:\s*(\d+)px\/(\d+(?:\.\d+)?)\s/u.exec(r)!.map(Number);
     const edge = Number(/border:\s*(\d+)px solid/u.exec(r)![1]);
