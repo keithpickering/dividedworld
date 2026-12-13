@@ -153,6 +153,10 @@ styles, and no attribute for the gel bar. A later apply replaces or removes it. 
 | applied `steel` (pixel), then applied `default` (house, none) | `gel` | absent after the second |
 | applied `steel` (pixel), then applied `green` (flat) | `flat` | `flat` after the second |
 
+**Outside the pack** (the test-writer's list of what the pack leaves to the build): the pack's stub makes `Appearance.bars`
+optional so the base still type-checks; the build makes it required, as the spec says, and gives
+`engine/ui/frame/splash/remember.test.tsx`, which builds an `Appearance` by hand, the field.
+
 Acceptance: `engine/ui/appearance.bars.acceptance.test.tsx`
 
 ## Task 3. The bar's marks, and the three styles drawn
@@ -228,8 +232,9 @@ page is the root's `data-kb-bars`: `pixel`, `flat`, or none, which is the gel ba
 Each color is a token or a mix of tokens with the group's color, written the way `tools/check-ui-tokens.mjs` allows on
 the board; the overlay's translucent ink and halo are mixes with `transparent`.
 
-**Outside the pack:** a `smooth` URL with a line break is escaped as `art`'s is (`cssUrl`). The builder's own test holds
-it.
+**Outside the pack:** a `smooth` URL with a line break is escaped as `art`'s is (`cssUrl`), and one with spaces around
+it is trimmed as `art`'s is. The builder's own tests hold each. `ADVANCES` being frozen (Task 1) is the builder's test
+too.
 
 Acceptance: `engine/ui/postbit/GroupBar.smooth.acceptance.test.tsx`
 
