@@ -614,6 +614,29 @@ describe('the HUD: the glass, docked at the bottom', () => {
       expect(link.querySelector('.kb-orbs-note')).not.toBeNull();
     }
   });
+  test('on the phone within the cap there is no note row, no note in the tab and no way out in the link\'s name', async () => {
+    width(390);
+    setup(true, undefined, undefined, undefined, 240);
+    const h = await hud();
+    await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', 'phone'));
+    const link = await within(h).findByRole('link', { name: /^My log/u });
+    await waitFor(() => expect(within(h).getByRole('img', { name: /0\.85 pending/u })).toBeInTheDocument());
+    expect(h.querySelector('.kb-hud-orbs-note')).toBeNull();
+    expect(h.querySelector('.kb-orbs-note')).toBeNull();
+    expect(link).not.toHaveAccessibleName(/Spend some/u);
+    expect(link.querySelector('.kb-visually-hidden')?.textContent).toBe('My log: ');
+    expect(link.querySelectorAll('.kb-visually-hidden')).toHaveLength(1);
+  });
+  test('on the phone past the cap with the hand open, the note\'s row is inert with the rest of the bar behind the sheet', async () => {
+    width(390);
+    setup(true, undefined, undefined, undefined, 600);
+    const h = await hud();
+    await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', 'phone'));
+    const note = await waitFor(() => { const n = h.querySelector('.kb-hud-orbs-note'); expect(n).not.toBeNull(); return n!; });
+    expect(note).not.toHaveAttribute('inert');
+    await userEvent.click(await within(h).findByRole('button', { name: /^Hand, / }));
+    await waitFor(() => expect(h.querySelector('.kb-hud-orbs-note')).toHaveAttribute('inert'));
+  });
   test('marks the root with the board\'s layout and the scale the Main board\'s is drawn at, which the stylesheets read', async () => {
     const root = document.documentElement;
     width(1300);
