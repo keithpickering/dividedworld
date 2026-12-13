@@ -3,9 +3,10 @@
  * Pure, no React; the marks register with it and a hook reads `showing()`. Timers are `setTimeout`.
  *
  * What is due (section 5): a card's cue is due until its ✕ was pressed (closed, for good on the account) or its call to action
- * was carried out (followed, which also counts toward the lesson), and none is due once `CUE_LESSON` different cards were
- * followed. The account's lists come with the page's read (`setMemory`); a visitor's page keeps its own, so only what was
- * closed and followed through this store counts. Nothing is due while nothing is read, but a follow in that gap still counts: it is
+ * was carried out (followed, which also counts toward the lesson), and on an account none is due once `CUE_LESSON` different
+ * cards were followed. The account's lists come with the page's read (`setMemory`); a visitor's page keeps its own, so only
+ * what was closed and followed through this store counts, and it has no lesson: the front door is a demonstration, so each
+ * card's cue there shows until that card is closed or followed (the owner's call, 2026-12-13, after the design's record). Nothing is due while nothing is read, but a follow in that gap still counts: it is
  * kept on this page at once (so the card is not due once the read arrives) and remembered as pending. When the read brings account
  * memory, each pending follow is written to the account if it would have been due under that memory at that moment, taken in the
  * order followed: the card is in neither of the account's lists and the account had followed fewer than `CUE_LESSON` cards (each
@@ -56,7 +57,7 @@ export interface CueStore {
   followed(card: string): void;
   /** The Lens was opened from `card`'s mark: its cue shows no more on this page. */
   hide(card: string): void;
-  /** Whether `card`'s cue is still due: memory read, not closed, not followed, and fewer than CUE_LESSON cards followed. */
+  /** Whether `card`'s cue is still due: memory read, not closed, not followed, and on an account fewer than CUE_LESSON cards followed. */
   due(card: string): boolean;
 }
 
@@ -84,7 +85,8 @@ export function createCueStore(handlers: CueHandlers): CueStore {
   let timer: ReturnType<typeof setTimeout> | undefined;
 
   const due = (card: string): boolean => {
-    return memory !== null && !closedAll.has(card) && !followedAll.has(card) && followedAll.size < CUE_LESSON;
+    if (memory === null || closedAll.has(card) || followedAll.has(card)) return false;
+    return memory.kind === 'page' || followedAll.size < CUE_LESSON;
   };
   const notify = () => {
     /* A snapshot: a listener added now waits for the next change, and one removed meanwhile is not called. */

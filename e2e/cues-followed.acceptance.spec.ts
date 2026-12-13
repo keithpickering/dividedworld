@@ -2,8 +2,9 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 /**
  * Each cued effect says when it is followed (the effect-cues plan, Task 6), on the front door through the browser: a scrub of
- * Whoops!'s ink, a strip of Autocorrect lifted and Below the Fold's bar pressed each end that card's cue for good, and two
- * different cards followed end every cue. A case that expects a cue not to show first shows, on an untouched page, that the cue
+ * Whoops!'s ink, a strip of Autocorrect lifted and Below the Fold's bar pressed each end that card's cue for good, and the
+ * door has no lesson: two different cards followed leave every other card's cue to show (amendment 05, the owner's call of
+ * 2026-12-13). A case that expects a cue not to show first shows, on an untouched page, that the cue
  * is there to be kept away: a page with no cue at all would otherwise pass it.
  */
 test.use({ bypassCSP: true });
@@ -108,16 +109,16 @@ test('one followed is not the lesson: after Whoops! is scrubbed, It\'s Curtains 
   await expect(cue(page, CURTAIN)).toBeVisible({ timeout: 3000 });
 });
 
-test('two followed is: after Whoops! is scrubbed and Below the Fold\'s bar pressed, no other cue shows', async ({ page }) => {
-  await control(page, ['its-curtains', CURTAIN], ['autocorrect', PEEL]);
+test('two followed is no lesson on the door: after Whoops! is scrubbed and Below the Fold\'s bar pressed, It\'s Curtains and Autocorrect still show their cues', async ({ page }) => {
+  await open(page);
   await scrollIn(page, 'whoops');
   await scrub(page);
   await scrollIn(page, 'below-the-fold');
   await foldBar(page).click();
   await scrollIn(page, 'its-curtains');
-  await neverShows(page, CURTAIN, 3000);
+  await expect(cue(page, CURTAIN)).toBeVisible({ timeout: 3000 });
   await scrollIn(page, 'autocorrect');
-  await neverShows(page, PEEL, 3000);
+  await expect(cue(page, PEEL)).toBeVisible({ timeout: 3000 });
 });
 
 test('a close is not a follow: after Whoops!\'s cue is closed and Below the Fold\'s bar pressed, It\'s Curtains still shows its cue', async ({ page }) => {
