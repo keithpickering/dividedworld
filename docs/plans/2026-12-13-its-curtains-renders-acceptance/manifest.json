@@ -1,0 +1,13 @@
+{
+  "plan": "docs/plans/2026-12-13-its-curtains-renders-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/its-curtains/drawing.ts",
+      "instances/divided-world/ui/its-curtains/tuning.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/its-curtains/drawing.ts.patch", "target": "instances/divided-world/ui/its-curtains/drawing.ts", "task": "1", "kind": "stub-patch" },
+    { "source": "files/instances/divided-world/ui/its-curtains/drawing.acceptance.test.ts", "target": "instances/divided-world/ui/its-curtains/drawing.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

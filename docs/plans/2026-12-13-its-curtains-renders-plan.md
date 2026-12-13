@@ -83,6 +83,12 @@ export function pleatSlice(i: number, right: boolean, perHalf: number): number;
 - `specks` holds `n + 1`: speck `i` is `{ x: r2(i * sw - 0.9 k), y: r2(h * 12 / 60 + 3 k), r: r2(1.3 k) }`.
 - The result has no `shape` and no `beads` property.
 
+What this leaves to be read, decided: `trim` is the text today's `swagArt` writes, character for character (each swag
+`M<p0>C<p1> <p2> <p3>C<p5> <p6> <p7>`, the second cubic's start not written again, nothing between swags). `swagArt`
+is asked only for a width above 0 and a whole `n` of 1 or more (`Curtain.tsx` draws no swags until it has a width),
+and `pleatSlice` only for a whole `perHalf` of 1 or more and a whole `i` from 0 to `perHalf - 1`; nothing is promised
+outside those. `drapeSections` rounds a fractional height's sections the same way.
+
 `drapeSections(height)`: `top = round(min(DRAPE.top, DRAPE.topShare * height))` and
 `hem = round(min(DRAPE.hem, DRAPE.hemShare * height))`, each 0 for a height of 0 or less or one that is not finite.
 So both are whole numbers, `top + hem <= height` for every whole height of 0 or more, and at 400 px and taller they are
