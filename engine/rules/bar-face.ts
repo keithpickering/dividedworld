@@ -3,8 +3,7 @@
  *
  * The face was drawn for the bar in `docs/plans/2026-12-13-group-bars-design.md` (sections 2 and 6) and is the engine's
  * own; it is not taken from another font, and it replaces the seven-row face. Each glyph is 5 rows of '#' (ink) and
- * '.' (none). The bar draws capitals,
- * so words are measured uppercased. This module imports nothing but types.
+ * '.' (none). The bar draws capitals, so words are measured uppercased. This module imports nothing but types.
  */
 
 /** The bar in art pixels: its size, and the room its lettering has (72, less the edge, the bevel and the outline each side). */

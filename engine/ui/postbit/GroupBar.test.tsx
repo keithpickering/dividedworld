@@ -115,9 +115,23 @@ describe('the stylesheet draws the bar', () => {
     expect(r).toMatch(/color:\s*var\(--kb-group-bar-ink\)/u);
   });
 
-  test('the capitals sit 6px under the bar top: 2px edge and 4px of padding, over a 10px cap height', () => {
+  test("the capitals' top sits three art pixels (6px) under the bar's top, read from the font's own metrics", async () => {
+    const opentype = await import('opentype.js');
+    const bytes = readFileSync(join(process.cwd(), 'engine/ui/postbit/bar-face.otf'));
+    const font = opentype.parse(bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength));
     const r = rule('.kb-group-bar');
-    expect(r).toMatch(/padding:\s*4px 0 0/u);
+    const [, size, lineHeight] = /font:\s*(\d+)px\/(\d+(?:\.\d+)?)\s/u.exec(r)!.map(Number);
+    const edge = Number(/border:\s*(\d+)px solid/u.exec(r)![1]);
+    const padTop = Number(/padding:\s*(\d+)px/u.exec(r)![1]);
+    const scale = size! / font.unitsPerEm;
+    /* The line box is font-size × line-height; the font's content area (ascender to descender) is centered in it, and the capitals'
+       top is the ascender, since a capital is as tall as the face's rows. */
+    const halfLeading = (size! * lineHeight! - (font.ascender - font.descender) * scale) / 2;
+    const capTop = edge + padTop + halfLeading;
+    expect(capTop).toBe(6);
+    const capHeight = font.ascender * scale;
+    expect(capHeight).toBe(10);
+    expect(22 - capTop - capHeight).toBe(6);
   });
 
   test('the outline is eight text-shadows at 2px in the halo, with no blur', () => {
