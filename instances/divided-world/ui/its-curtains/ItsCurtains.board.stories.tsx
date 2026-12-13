@@ -10,6 +10,8 @@
  * - `Reduced`: one curtain with motion reduced (`data-kb-motion="reduce"`): the press opens it at once, with no confetti, and the sounds still play.
  * - `ForcedColors`: one curtain, closed, for the spec that emulates `forced-colors: active`: a solid `CanvasText` panel with "Open the curtain" in `Canvas`.
  * - `InTheOriginBox`: a thread spun from the curtained post, whose ORIGIN box shows the post live: the curtain fills the box's content area under its band, border to border, and opens on a press.
+ * - `Fabrics`: six posts in a thread, one under each fabric the curtain comes in (the folds, the swags and the fringe in each shade). `Short`: a one-line post, whose curtain is
+ *   shorter than its heading and hem together. `Phone`: one curtain, closed, at 390 by 844.
  * - `DrumrollLoop`: one curtain, closed, and a button that loops the drumroll as the curtain does while a mouse moves over it (the plan's check that the cut loops without a click): press Loop the
  *   drumroll with Game sounds on, listen for a seam over a minute, press it again to stop.
  */
@@ -23,10 +25,10 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import type { ThreadSummary } from '../../../../engine/ui/data/api.ts';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
-import type { Fabric } from '../../cards/its-curtains.ts';
+import { FABRICS, type Fabric } from '../../cards/its-curtains.ts';
 import { storyWait, storyWork } from '../../../../engine/ui/story-moves.ts';
 
-type Case = 'one' | 'three' | 'fold' | 'chair' | 'origin';
+type Case = 'one' | 'three' | 'fold' | 'chair' | 'origin' | 'fabrics' | 'short';
 
 /** The thread the world seeded: a story's world is made before it renders. */
 let thread = '';
@@ -52,11 +54,16 @@ const worldOf = (shown: Case): World => (fake, instance) => {
   const kooper = fake.seed.character(fake.seed.account('kooper'), 'Kooper Trooper', first!.key);
   const board = instance.boards.find((b) => !b.system)!.slug;
   const made = fake.seed.thread(board, kooper, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best. Number one is Double Dash.');
-  const post = fake.seed.post(made.thread, kooper, WORDS);
+  const post = fake.seed.post(made.thread, kooper, shown === 'short' ? 'Short and sweet.' : WORDS);
   const names = ['Spritey', 'Gloomba', 'Bob-omb Bill'];
   const caster = (i: number) => fake.seed.character(fake.seed.account(`caster-${i}`), names[i]!, (i % 2 === 0 ? (second ?? first) : first)!.key);
   const curtain = (i: number, fabric: Fabric) => fake.seed.card(caster(i), post, rules.key, { layer: i + 1, live: true, config: { fabric }, message: `A ${fabric} curtain` });
-  if (shown === 'three') FABRICS_THREE.forEach((fabric, i) => curtain(i, fabric));
+  if (shown === 'fabrics') {
+    (Object.keys(FABRICS) as Fabric[]).forEach((fabric, i) => {
+      const other = i === 0 ? post : fake.seed.post(made.thread, kooper, `${FABRICS[fabric].name}. ${WORDS}`);
+      fake.seed.card(caster(i % names.length), other, rules.key, { layer: 1, live: true, config: { fabric }, message: `A ${fabric} curtain` });
+    });
+  } else if (shown === 'three') FABRICS_THREE.forEach((fabric, i) => curtain(i, fabric));
   else curtain(0, 'red');
   if (shown === 'fold') fake.seed.card(caster(1), post, cardOf(instance.cards, 'below-the-fold').key, { layer: 1, live: true, config: {}, message: 'Below the fold' });
   if (shown === 'chair') fake.seed.card(caster(1), post, cardOf(instance.cards, 'steel-chair').key, { layer: 1, live: true, config: {}, message: 'Steel Chair' });
@@ -163,4 +170,7 @@ export const OverSteelChair: Story = { args: { mode: 'light' }, parameters: { wo
 export const Reduced: Story = { args: { mode: 'light', reduced: true } };
 export const ForcedColors: Story = { args: { mode: 'light' } };
 export const InTheOriginBox: Story = { args: { mode: 'light', origin: true }, parameters: { world: worldOf('origin') } };
+export const Fabrics: Story = { args: { mode: 'light' }, parameters: { world: worldOf('fabrics') } };
+export const Short: Story = { args: { mode: 'light' }, parameters: { world: worldOf('short') } };
+export const Phone: Story = { args: { mode: 'light' }, globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
 export const DrumrollLoop: Story = { args: { mode: 'light', loop: true } };

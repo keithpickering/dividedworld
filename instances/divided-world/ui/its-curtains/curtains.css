@@ -2,7 +2,8 @@
  * It's Curtains (Curtain.tsx, Cover.tsx, Effect.tsx; docs/plans/2026-11-23-its-curtains-design.md; the plan's Task 6). The curtain is a game piece in its fabric, so its
  * look is the cloth's and not the theme's: the fabric's three shades arrive as `--dw-dark`, `--dw-mid` and `--dw-light` on the curtain's face (the instance's FABRICS), and
  * the numbers of its motion as `--dw-dur`, `--dw-ease`, `--dw-swag-h`, `--dw-tex` and `--dw-half` (tuning.ts). Nothing here blends with what is behind it: the nap of the velvet
- * and the spotlights are plain alpha (tools/check-effect-blend.mjs).
+ * and the spotlights are plain alpha (tools/check-effect-blend.mjs), and the cloth is one gray render's shade and light pictures (art/,
+ * docs/plans/2026-12-13-its-curtains-renders-design.md) laid over the fabric's mid color and cut from its light one.
  *
  * Two halves of pleats (each half `--dw-half` of the box wide, the right one over the left with a soft shadow), the swags along the top edge, two spotlights, and a label
  * for a reader who does not see the cloth. The curtain fills its parent, which is positioned: the row cover the engine draws over a post's row.
@@ -80,13 +81,36 @@
   z-index: 2;
 }
 
+/* The pleat is the pictures (art/, drawn for a pleat 100 px wide): each is its twelfth of three pictures, the heading's fan at its top (`--dw-drape-top` tall), the hem at its foot
+   (`--dw-drape-hem`) and the run stretched between, as shade (black, by its alpha) over the fabric's mid color. The color is in the same declaration, so before the pictures
+   load the face is the mid color with its nap, never see-through. Nothing blends. */
 .dw-curtain-pleat {
   position: relative;
   flex: 1 1 0;
   min-width: 0;
   transform-origin: 50% 0;
-  background: linear-gradient(90deg, var(--dw-dark) 0%, var(--dw-dark) 5%, var(--dw-mid) 24%, var(--dw-light) 50%, var(--dw-mid) 75%, var(--dw-dark) 95%, var(--dw-dark) 100%);
-  box-shadow: inset -1px 0 0 rgb(0 0 0 / 0.14);
+  background:
+    url("./art/drape-top-shade.webp") var(--dw-slice, 0%) 0 / 1200% var(--dw-drape-top, 0px) no-repeat,
+    url("./art/drape-hem-shade.webp") var(--dw-slice, 0%) 100% / 1200% var(--dw-drape-hem, 0px) no-repeat,
+    url("./art/drape-run-shade.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% calc(100% - var(--dw-drape-top, 0px) - var(--dw-drape-hem, 0px)) no-repeat,
+    var(--dw-mid);
+}
+
+/* The light: the fabric's light color, cut by the light pictures' alpha the same way. */
+.dw-curtain-pleat::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: color-mix(in srgb, var(--dw-light) 82%, #fff);
+  -webkit-mask:
+    url("./art/drape-top-light.webp") var(--dw-slice, 0%) 0 / 1200% var(--dw-drape-top, 0px) no-repeat,
+    url("./art/drape-hem-light.webp") var(--dw-slice, 0%) 100% / 1200% var(--dw-drape-hem, 0px) no-repeat,
+    url("./art/drape-run-light.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% calc(100% - var(--dw-drape-top, 0px) - var(--dw-drape-hem, 0px)) no-repeat;
+  mask:
+    url("./art/drape-top-light.webp") var(--dw-slice, 0%) 0 / 1200% var(--dw-drape-top, 0px) no-repeat,
+    url("./art/drape-hem-light.webp") var(--dw-slice, 0%) 100% / 1200% var(--dw-drape-hem, 0px) no-repeat,
+    url("./art/drape-run-light.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% calc(100% - var(--dw-drape-top, 0px) - var(--dw-drape-hem, 0px)) no-repeat;
 }
 
 /* The velvet's nap: one generated tile, a lighter and a darker streak layer, laid over each pleat. */
@@ -98,10 +122,6 @@
   background-image: var(--dw-noise);
   background-size: 96px 192px;
   opacity: var(--dw-tex, 0.35);
-}
-
-.dw-curtain-right .dw-curtain-pleat:first-child {
-  box-shadow: -4px 0 8px -2px rgb(0 0 0 / 0.42), inset -1px 0 0 rgb(0 0 0 / 0.14);
 }
 
 /* The light falls from above: darker at the top and at the hem. */
@@ -123,23 +143,51 @@
   height: var(--dw-swag-h, 64px);
   transition: transform var(--dw-dur, 500ms) var(--dw-ease, ease-in-out);
   will-change: transform;
+  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.45));
 }
 
-.dw-curtain-swags svg {
+.dw-curtain-swag-cloth,
+.dw-curtain-swag-trim {
+  position: absolute;
+  inset: 0;
+}
+
+.dw-curtain-swag-cloth {
+  background: url("./art/swag-shade.webp") 0 0 / 100% 100% no-repeat, var(--dw-mid);
+  -webkit-mask: url("./art/swag-shape.webp") 0 0 / 100% 100% no-repeat;
+  mask: url("./art/swag-shape.webp") 0 0 / 100% 100% no-repeat;
+}
+
+.dw-curtain-swag-cloth::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: color-mix(in srgb, var(--dw-light) 82%, #fff);
+  -webkit-mask: url("./art/swag-light.webp") 0 0 / 100% 100% no-repeat;
+  mask: url("./art/swag-light.webp") 0 0 / 100% 100% no-repeat;
+}
+
+.dw-curtain-swag-trim {
+  background: url("./art/swag-trim.webp") 0 0 / 100% 100% no-repeat;
+}
+
+.dw-curtain-tassel {
+  position: absolute;
+  display: block;
+  max-width: none;
+  pointer-events: none;
+  user-select: none;
+}
+
+.dw-curtain-swags-glint {
   position: absolute;
   top: 0;
   left: 0;
   display: block;
   overflow: visible;
-}
-
-.dw-curtain-swags-main {
-  filter: drop-shadow(0 3px 3px rgb(0 0 0 / 0.45));
-}
-
-.dw-curtain-swags-glint {
   pointer-events: none;
 }
+
 
 .dw-curtain-button[data-dw-opening] .dw-curtain-left {
   transform: translateX(calc(-102% - var(--dw-lagx, 0px)));

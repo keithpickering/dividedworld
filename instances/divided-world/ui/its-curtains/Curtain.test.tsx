@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { __stopConfetti } from './confetti.ts';
-import { swagArt } from './drawing.ts';
+import { drapeSections, pleatSlice, swagArt } from './drawing.ts';
 import { Curtain, __resetPointer, type CurtainProps } from './Curtain.tsx';
 import { TUNING } from './tuning.ts';
 
@@ -507,6 +507,67 @@ describe('the swags', () => {
     sizeBoxes(400, 300);
     mount({ under: 'gold' });
     expect(swagArt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the pictures', () => {
+  const pleatsOf = (half: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`.dw-curtain-button .dw-curtain-${half} .dw-curtain-pleat`)];
+
+  test('each pleat is set to its own part of the pictures, and the root to the heading and hem heights', () => {
+    sizeBoxes(400, 300);
+    const { container } = mount();
+    const n = TUNING.shape.pleatsPerHalf;
+    pleatsOf('left').forEach((el, i) => expect(el.style.getPropertyValue('--dw-slice')).toBe(`${pleatSlice(i, false, n)}%`));
+    pleatsOf('right').forEach((el, i) => expect(el.style.getPropertyValue('--dw-slice')).toBe(`${pleatSlice(i, true, n)}%`));
+    expect(pleatsOf('left')).toHaveLength(n);
+    const sections = drapeSections(300);
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${sections.top}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe(`${sections.hem}px`);
+  });
+
+  test('the swags carry n + 1 tassel pictures, each with no alt text, not draggable and decoded off the main thread', () => {
+    sizeBoxes(400, 300);
+    mount();
+    const swags = document.querySelector('.dw-curtain-button .dw-curtain-swags')!;
+    const imgs = [...swags.querySelectorAll('img')];
+    expect(imgs).toHaveLength(TUNING.shape.swags + 1);
+    for (const img of imgs) {
+      expect(img.getAttribute('alt')).toBe('');
+      expect(img.getAttribute('draggable')).toBe('false');
+      expect(img.getAttribute('decoding')).toBe('async');
+      expect(img.getAttribute('src')).toMatch(/tassel/u);
+    }
+  });
+
+  test('the swags are as tall as the art', () => {
+    sizeBoxes(400, 300);
+    mount();
+    const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+    expect((document.querySelector('.dw-curtain-button .dw-curtain-swags') as HTMLElement).style.height).toBe(`${art.height}px`);
+  });
+
+  test('the glint strokes the trim and fills the specks, with no beads and no shape', () => {
+    sizeBoxes(400, 300);
+    mount();
+    const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+    const glint = document.querySelector('.dw-curtain-button .dw-curtain-swags-glint')!;
+    const trim = glint.querySelector('defs path')!;
+    expect(trim.getAttribute('d')).toBe(art.trim);
+    expect(glint.querySelectorAll('defs circle')).toHaveLength(art.specks.length);
+    expect(document.querySelectorAll('.dw-curtain-swags svg path')).toHaveLength(1);
+    expect(document.querySelector('.dw-curtain-swags-main')).toBeNull();
+    expect(glint.querySelector('use[stroke]')).not.toBeNull();
+  });
+
+  test('the curtain under it is the same drawing in its own fabric, with no glint', () => {
+    sizeBoxes(400, 300);
+    mount({ under: 'gold' });
+    const under = document.querySelector('.dw-curtain-under')!;
+    expect(under.querySelectorAll('.dw-curtain-pleat')).toHaveLength(2 * TUNING.shape.pleatsPerHalf);
+    expect(under.querySelectorAll('img')).toHaveLength(TUNING.shape.swags + 1);
+    expect(under.querySelector('.dw-curtain-swags-glint')).toBeNull();
+    expect(under.querySelector('svg')).toBeNull();
   });
 });
 

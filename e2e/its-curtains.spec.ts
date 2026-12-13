@@ -210,6 +210,18 @@ test('keyboard alone: Tab to the curtain, then Enter opens it', async ({ page })
   await opened(page);
 });
 
+test("with the pictures' requests blocked: the curtain still hides the words and still opens", async ({ page }) => {
+  /* A reader whose pictures never arrive: a pleat is the fabric's mid color with its nap, and the swags are the cloth and the glint, never see-through. */
+  await page.route(/\/(drape|swag|tassel)[^/]*\.webp(\?|$)/u, (route) => route.abort());
+  await openInApp(page);
+  expect(await topAtMiddle(page)).toMatchObject({ curtain: true, inPost: false });
+  const color = await curtain(page).locator('.dw-curtain-pleat').first().evaluate((el) => getComputedStyle(el).backgroundColor);
+  expect(color).not.toBe('rgba(0, 0, 0, 0)');
+  await expect(words(page).first()).toHaveAttribute('inert', '');
+  await curtain(page).click();
+  await opened(page);
+});
+
 test.describe('with reduced motion', () => {
   test.use({ reducedMotion: 'reduce' });
   test('one press opens it, and no confetti canvas is ever made', async ({ page }) => {
