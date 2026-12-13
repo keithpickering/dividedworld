@@ -77,7 +77,7 @@
   color: var(--kb-glass-text-2);
 }
 
-/* The update being read: cyan ink and a bar down the left edge at the side weight (an inset shadow with no blur, under the lit fill, so it is gone when the link is lit). */
+/* The update being read: cyan ink and a bar down the left edge at the side weight (an inset shadow with no blur; this rule outranks the lit state's `box-shadow: none`, so the bar stays when the link is lit, on its tint). */
 .kb-updates-archive a[aria-current='page'] {
   padding-left: var(--kb-glass-space-m);
   box-shadow: inset var(--kb-glass-line-side) 0 0 var(--kb-glass-neon);

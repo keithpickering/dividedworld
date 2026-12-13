@@ -140,8 +140,13 @@
   position: absolute;
   width: 32px;
   height: 18px;
-  background: var(--kb-glass-pane-solid);
+  /* What the panel's face is: the pane's solid fill (`--kb-glass-pane-uses-solid`, the property the face reads), and under the high key the ground, as contrast.css paints every pane. */
+  background: var(--kb-glass-pane-uses-solid);
   pointer-events: none;
+}
+
+:root[data-kb-contrast='high'] .kb-tips-arrow {
+  background: var(--kb-glass-ground);
 }
 
 /* The arrow is drawn after the panel and starts one border (--kb-border, 1px) inside its foot, so the two read as one piece (Spotlight.tsx places it). */
@@ -191,8 +196,8 @@
 
 @media (forced-colors: active) {
   .kb-tips-ring { border-color: CanvasText; }
-  /* The arrow is the panel's own fill, which forced colors replaces with the system's. */
-  .kb-tips-arrow { background: Canvas; }
+  /* The panel is Canvas inside a CanvasText edge, over a Canvas scrim: an arrow in Canvas could not be seen and would cut the edge where it joins, so it is CanvasText, one piece with the edge. */
+  .kb-tips-arrow { background: CanvasText; }
 }
 
 /* A refused tilt save, said after the tip has closed (Tips.tsx): a solid Pane over the board, a line above the page's bottom edge; its Dismiss button ends it. */

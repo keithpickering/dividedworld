@@ -219,3 +219,86 @@ test.describe('390', () => {
     }
   });
 });
+
+/*
+ * The spotlight's arrow is one piece with the panel (the glass screens plan, Task 6). It takes what the face takes: under the high key the face is the ground
+ * (engine/ui/glass/contrast.css), and under forced colors the arrow is CanvasText, so it can be seen on the Canvas scrim and the panel's CanvasText edge runs
+ * unbroken where the arrow joins it.
+ */
+test.describe('the spotlight\'s arrow, one piece with its panel', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  /** A pixel of the page as drawn, `rgb(r, g, b)`. */
+  const pixel = async (page: Page, x: number, y: number) => {
+    const png = (await page.screenshot({ clip: { x: Math.floor(x), y: Math.floor(y), width: 1, height: 1 }, animations: 'disabled' })).toString('base64');
+    return page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = 1; c.height = 1;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+      return `rgb(${r}, ${gr}, ${b})`;
+    }, png);
+  };
+
+  test('under forced colors the arrow is seen against the scrim, and the panel\'s bottom edge is whole where it joins', async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await signInUnseasonedOnBoard(page);
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400);
+    const read = await page.evaluate(() => {
+      const panel = document.querySelector('.kb-tips-panel')!.getBoundingClientRect();
+      const arrow = document.querySelector('.kb-tips-arrow')!.getBoundingClientRect();
+      const probe = document.createElement('i');
+      probe.style.color = 'CanvasText';
+      document.body.append(probe);
+      const text = getComputedStyle(probe).color;
+      probe.remove();
+      return { place: document.querySelector('.kb-tips')!.getAttribute('data-kb-tips-place'), panelBottom: panel.bottom, panelTop: panel.top, arrowX: arrow.left + arrow.width / 2, arrowTop: arrow.top, arrowBottom: arrow.bottom, text, bg: getComputedStyle(document.querySelector('.kb-tips-arrow')!).backgroundColor };
+    });
+    expect(read.place, 'the first step stands above its target, the arrow at the panel\'s foot').toBe('above');
+    expect(read.bg, 'the arrow is the system text color, not Canvas').toBe(read.text);
+    /* Inside the arrow, a little under its top: its color is the edge's, against the scrim's Canvas beside it. */
+    expect(await pixel(page, read.arrowX, read.arrowTop + 6), 'the arrow is seen').toBe(read.text);
+    expect(await pixel(page, read.arrowX - 20, read.arrowTop + 6), 'the scrim beside it is not the arrow\'s color').not.toBe(read.text);
+    /* The panel's bottom edge, a pixel thick on a fractional row, runs under the arrow's top: a column of the edge there holds a pixel of the edge's own color (a Canvas arrow cut it to Canvas), as the column beside the arrow does. */
+    const column = async (x: number) => Promise.all([-2, -1, 0, 1].map((d) => pixel(page, x, Math.floor(read.panelBottom) + d)));
+    expect(await column(read.arrowX), 'the edge is whole under the arrow').toContain(read.text);
+  });
+
+  test('under the high key the arrow takes the face\'s fill: the ground', async ({ page }) => {
+    await signInUnseasonedOnBoard(page);
+    await page.evaluate(() => { document.documentElement.setAttribute('data-kb-contrast', 'high'); });
+    await page.waitForTimeout(200);
+    const read = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--kb-glass-ground)';
+      document.body.append(probe);
+      const ground = getComputedStyle(probe).color;
+      probe.remove();
+      const face = getComputedStyle(document.querySelector('.kb-tips-panel > .kb-glass-pane-face')!);
+      return { ground, face: face.backgroundColor, faceImage: face.backgroundImage, arrow: getComputedStyle(document.querySelector('.kb-tips-arrow')!).backgroundColor };
+    });
+    expect(read.face, 'the high key draws the face as the ground').toBe(read.ground);
+    expect(read.arrow, 'and the arrow is what the face is').toBe(read.face);
+  });
+
+  test('in the standard key the arrow is the face\'s solid fill', async ({ page }) => {
+    await signInUnseasonedOnBoard(page);
+    const read = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--kb-glass-pane-uses-solid)';
+      document.body.append(probe);
+      const solid = getComputedStyle(probe).color;
+      probe.remove();
+      /* The face's fill is the last gradient layer, `linear-gradient(<solid>, <solid>)`. */
+      const image = getComputedStyle(document.querySelector('.kb-tips-panel > .kb-glass-pane-face')!).backgroundImage;
+      return { solid, image, arrow: getComputedStyle(document.querySelector('.kb-tips-arrow')!).backgroundColor };
+    });
+    expect(read.image, 'the face draws the pane\'s solid fill').toContain(`linear-gradient(${read.solid}, ${read.solid})`);
+    expect(read.arrow, 'and the arrow is the same fill').toBe(read.solid);
+  });
+});

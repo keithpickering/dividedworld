@@ -1184,7 +1184,8 @@ for (const [name, path, current] of [
         await page.keyboard.press('Shift');
         await link.focus();
       }
-      const lit = await link.evaluate((el) => { const fill = getComputedStyle(el).backgroundColor; return { fill, lit: el.matches(':hover, :focus-visible') }; });
+      const lit = await link.evaluate((el) => { const cs = getComputedStyle(el); return { fill: cs.backgroundColor, bar: cs.boxShadow, lit: el.matches(':hover, :focus-visible') }; });
+      expect(lit.bar, 'the side bar stays when the link is lit').toMatch(/inset/u);
       expect(lit.lit, `the link is lit by the ${how}`).toBe(true);
       const fill = parseColor(lit.fill);
       expect(fill && fill[3] >= 1, `the lit tint ${lit.fill} is opaque`).toBe(true);
