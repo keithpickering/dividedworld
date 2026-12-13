@@ -81,8 +81,8 @@
   z-index: 2;
 }
 
-/* The pleat is the pictures (art/, drawn for a pleat 100 px wide): each is its twelfth of three pictures, the heading's fan at its top (`--dw-drape-top` tall), the hem at its foot
-   (`--dw-drape-hem`) and the run stretched between, as shade (black, by its alpha) over the fabric's mid color. The color is in the same declaration, so before the pictures
+/* The pleat is the pictures (art/, drawn for a pleat 100 px wide): each is its twelfth of three pictures, the heading's fan at its top (`--dw-drape-top` tall), the run stretched
+   under it (`--dw-drape-run`) and the hem under that (`--dw-drape-hem`), all three laid from the top at whole pixels so that no two edges are snapped apart, as shade (black, by its alpha) over the fabric's mid color. The color is in the same declaration, so before the pictures
    load the face is the mid color with its nap, never see-through. Nothing blends. */
 .dw-curtain-pleat {
   position: relative;
@@ -91,8 +91,8 @@
   transform-origin: 50% 0;
   background:
     url("./art/drape-top-shade.webp") var(--dw-slice, 0%) 0 / 1200% var(--dw-drape-top, 0px) no-repeat,
-    url("./art/drape-hem-shade.webp") var(--dw-slice, 0%) 100% / 1200% var(--dw-drape-hem, 0px) no-repeat,
-    url("./art/drape-run-shade.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% calc(100% - var(--dw-drape-top, 0px) - var(--dw-drape-hem, 0px)) no-repeat,
+    url("./art/drape-hem-shade.webp") var(--dw-slice, 0%) calc(var(--dw-drape-top, 0px) + var(--dw-drape-run, 0px)) / 1200% var(--dw-drape-hem, 0px) no-repeat,
+    url("./art/drape-run-shade.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% var(--dw-drape-run, 0px) no-repeat,
     var(--dw-mid);
 }
 
@@ -105,12 +105,12 @@
   background: color-mix(in srgb, var(--dw-light) 82%, #fff);
   -webkit-mask:
     url("./art/drape-top-light.webp") var(--dw-slice, 0%) 0 / 1200% var(--dw-drape-top, 0px) no-repeat,
-    url("./art/drape-hem-light.webp") var(--dw-slice, 0%) 100% / 1200% var(--dw-drape-hem, 0px) no-repeat,
-    url("./art/drape-run-light.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% calc(100% - var(--dw-drape-top, 0px) - var(--dw-drape-hem, 0px)) no-repeat;
+    url("./art/drape-hem-light.webp") var(--dw-slice, 0%) calc(var(--dw-drape-top, 0px) + var(--dw-drape-run, 0px)) / 1200% var(--dw-drape-hem, 0px) no-repeat,
+    url("./art/drape-run-light.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% var(--dw-drape-run, 0px) no-repeat;
   mask:
     url("./art/drape-top-light.webp") var(--dw-slice, 0%) 0 / 1200% var(--dw-drape-top, 0px) no-repeat,
-    url("./art/drape-hem-light.webp") var(--dw-slice, 0%) 100% / 1200% var(--dw-drape-hem, 0px) no-repeat,
-    url("./art/drape-run-light.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% calc(100% - var(--dw-drape-top, 0px) - var(--dw-drape-hem, 0px)) no-repeat;
+    url("./art/drape-hem-light.webp") var(--dw-slice, 0%) calc(var(--dw-drape-top, 0px) + var(--dw-drape-run, 0px)) / 1200% var(--dw-drape-hem, 0px) no-repeat,
+    url("./art/drape-run-light.webp") var(--dw-slice, 0%) var(--dw-drape-top, 0px) / 1200% var(--dw-drape-run, 0px) no-repeat;
 }
 
 /* The velvet's nap: one generated tile, a lighter and a darker streak layer, laid over each pleat. */

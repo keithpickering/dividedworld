@@ -524,6 +524,7 @@ describe('the pictures', () => {
     const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
     expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${sections.top}px`);
     expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe(`${sections.hem}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe(`${300 - sections.top - sections.hem}px`);
   });
 
   test('on a short box the heading and the hem take their shares of its height', () => {
@@ -532,17 +533,33 @@ describe('the pictures', () => {
     const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
     expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe('44px');
     expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe('34px');
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe('22px');
+  });
+
+  test('the heading, the run and the hem are whole pixels laid from the top that add up to the box rounded up, from the fractional height the observer reports', () => {
+    let measure: ((entries: { contentRect: { height: number } }[]) => void) | null = null;
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: typeof measure) { measure = cb; } observe(): void {} disconnect(): void {} });
+    sizeBoxes(400, 300);
+    const { container } = mount();
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    act(() => { measure!([{ contentRect: { height: 300.4 } }]); });
+    const sections = drapeSections(301);
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${sections.top}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe(`${sections.hem}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe(`${301 - sections.top - sections.hem}px`);
+    act(() => { measure!([{ contentRect: { height: 413.6 } }]); });
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe(`${414 - drapeSections(414).top - drapeSections(414).hem}px`);
   });
 
   test('the heading and the hem follow the box when it is measured again', () => {
-    let measure: (() => void) | null = null;
-    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { measure = cb; } observe(): void {} disconnect(): void {} });
+    let measure: ((entries: { contentRect: { height: number } }[]) => void) | null = null;
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: typeof measure) { measure = cb; } observe(): void {} disconnect(): void {} });
     sizeBoxes(400, 300);
     const { container } = mount();
     const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
     expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${drapeSections(300).top}px`);
     sizeBoxes(400, 100);
-    act(() => { measure!(); });
+    act(() => { measure!([{ contentRect: { height: 100 } }]); });
     expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe('44px');
     expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe('34px');
   });

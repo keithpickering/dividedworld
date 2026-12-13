@@ -267,10 +267,15 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
     if (!el) return;
     /* A cover taller than the window has resting spotlights that must follow the visible part as the page scrolls: it is watched while it is in view. */
     let tall = false, unwatch = (): void => {};
-    const measure = (): void => {
+    /* The pictures are laid from the top at whole pixels (the heading, the run, then the hem at heading + run), so that no two edges are snapped to the device apart (a
+       fractional box laid its hem from the bottom, and the run's foot and the hem's top fell a device row apart). The height they are laid for rounds UP, from the box's own
+       fractional height when the observer gives it (`contentRect` is untransformed, where a bounding rect is not), so the hem reaches the box's foot or passes it, where the pleat clips it. */
+    const measure = (height?: number): void => {
       setWidth(el.clientWidth);
-      const sections = drapeSections(el.clientHeight);
+      const whole = Math.ceil(Math.max(height ?? 0, el.clientHeight) - 1e-6);
+      const sections = drapeSections(whole);
       el.style.setProperty('--dw-drape-top', `${sections.top}px`);
+      el.style.setProperty('--dw-drape-run', `${Math.max(0, whole - sections.top - sections.hem)}px`);
       el.style.setProperty('--dw-drape-hem', `${sections.hem}px`);
       spots.current?.draw();
       const now = el.clientHeight > window.innerHeight;
@@ -280,7 +285,7 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
       unwatch = tall ? watchTall(el, () => spots.current?.draw()) : () => {};
     };
     measure();
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => measure(entries[0]?.contentRect.height)) : null;
     ro?.observe(el);
     return () => { ro?.disconnect(); unwatch(); };
   }, []);
