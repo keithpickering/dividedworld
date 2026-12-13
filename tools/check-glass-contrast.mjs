@@ -420,15 +420,21 @@ export const OVERLAYS = readOverlays();
 
 /** The token an overlay's scrim is made of (the glass's opaque ground), the one it is laid over (white: the brightest page any theme draws), and the border's need. */
 const GROUND = '--kb-glass-ground';
-/** The ratio of the panel's border (a non-text boundary) against the scrim over white. */
-const BORDER_NEED = 3;
+/**
+ * How far the panel's face must stand from the scrim, as a contrast ratio of the face's fill against the scrim over white (#1652, the owner's answer 2026-12-13).
+ * It is NOT a WCAG number: the panel's frame is the pane's edge, not a control or a boundary the standard counts, and the cyan ring marks the tip's target. It is a
+ * decorative floor that holds the face as it is (1.67:1 in the standard key, 1.72:1 in the high key): it goes red if the face is weakened (a lower alpha, a lighter
+ * fill) or the scrim grows dark enough to swallow it. It is judged on the face's own fill: the pane's light fades out by 360px and the lit face reads about 1.4:1.
+ */
+const FACE_FLOOR = 1.5;
 
 /**
  * One rule for each `GlassOverlay`: the stylesheet it is drawn in, the rule whose `color-mix(... var(--kb-glass-ground) var(--kb-glass-strength-STEP), transparent)`
  * is its scrim (the step's name is read from the sheet and its value from glass.json's `strengths`), the token its panel's face is, the text tokens
  * it draws and its border token. The spotlight's panel (engine/ui/tips/Spotlight.tsx) is a solid pane (`Pane solid`, the glass screens plan, Task 6): its face is
- * `--kb-glass-pane-solid` at its own alpha with no filter, over a scrim of the ground over the page, which can be white, and its border is the pane's edge, whose
- * brightest token is `--kb-glass-edge-hi`. The scrim's rule is read where it is first declared, after a closing brace: a comment or a grouped selector in front of
+ * `--kb-glass-pane-solid` at its own alpha with no filter, with the pane's light (`--kb-glass-light`) over it, over a scrim of the ground over the page, which can be white;
+ * its frame is the pane's edge, which the guard does not read (#1652): the face is held to stand apart from the scrim instead (FACE_FLOOR). A rule's `face` is hard-coded
+ * here and not read from engine/ui/tips/Spotlight.tsx; that the panel is a solid pane is held by engine/ui/tips/tour.test.tsx. The scrim's rule is read where it is first declared, after a closing brace: a comment or a grouped selector in front of
  * it makes the reader refuse the stylesheet by name, and a later rule that overrides the property (a phone layout's, say) is not read.
  */
 export const OVERLAY_RULES = {
@@ -436,8 +442,8 @@ export const OVERLAY_RULES = {
     css: 'engine/ui/tips/tips.css',
     scrim: '.kb-tips-dim',
     face: '--kb-glass-pane-solid',
+    light: '--kb-glass-light',
     tokens: ['--kb-glass-text', '--kb-glass-text-hi', '--kb-glass-text-2', '--kb-glass-pale'],
-    border: '--kb-glass-edge-hi',
   },
 };
 
@@ -507,18 +513,21 @@ const mix = (top, a, under) => [0, 1, 2].map((i) => byte(a * top[i] + (1 - a) * 
 
 /**
  * The worst pixel under an overlay's panel text in one key: white (the brightest page any theme draws) under the ground at `percent` (the scrim, `scrim`),
- * and the panel's face (`face`, a token: the solid pane's fill) at its alpha over that, each composite rounded to bytes as the browser draws it.
- * `{ rgb, scrim, luminance }`, or null where the key's face is not a color. It rounds each layer to bytes, unlike the smoke's `composite()`, because the
- * scrim and the face are flat layers the browser stores as bytes; merging the two would move the pinned numbers.
+ * the panel's face (`face`, a token: the solid pane's fill) at its alpha over that (`fill`), and the pane's light (`light`, a token, absent for none) at its alpha
+ * and full strength over the fill (`rgb`: what the text stands on), each composite rounded to bytes as the browser draws it. `{ rgb, fill, scrim, luminance }`, or
+ * null where the key's face is not a color. It rounds each layer to bytes, unlike the smoke's `composite()`, because the scrim and the face are flat layers the
+ * browser stores as bytes; merging the two would move the pinned numbers.
  */
-export function overlayWorst(glass, keyName, percent, face) {
+export function overlayWorst(glass, keyName, percent, face, light) {
   const key = glass.keys?.[keyName] ?? {};
   const paint = parseColor(key[face]?.value);
   if (!paint) return null;
   const g = parseColor((key[GROUND] ?? glass.keys?.standard?.[GROUND])?.value) ?? { r: 0, g: 0, b: 0 };
   const scrim = mix([g.r, g.g, g.b], percent / 100, [255, 255, 255]);
-  const rgb = mix([paint.r, paint.g, paint.b], paint.a, scrim);
-  return { rgb, scrim, luminance: luminance(rgb) };
+  const fill = mix([paint.r, paint.g, paint.b], paint.a, scrim);
+  const glow = light ? parseColor(key[light]?.value) : null;
+  const rgb = glow ? mix([glow.r, glow.g, glow.b], glow.a, fill) : fill;
+  return { rgb, fill, scrim, luminance: luminance(rgb) };
 }
 
 /* ---- the card's plates ---- */
@@ -619,19 +628,19 @@ export function overlayFaults(glass, readings = OVERLAY_READINGS, rules = OVERLA
       const key = glass.keys?.[keyName] ?? {};
       const need = keyName === 'high' ? HIGH : NEED.standard.body;
       if (!parseColor(key[GROUND]?.value)) { out.push({ where, why: `${keyName} key: ${GROUND} ${key[GROUND] ? JSON.stringify(key[GROUND].value) + ' is not a color the guard can read' : 'is missing; the overlay\'s scrim is made of it in every key'}` }); continue; }
-      const w = overlayWorst(glass, keyName, percent, rule.face);
+      const w = overlayWorst(glass, keyName, percent, rule.face, rule.light);
       if (!w) { out.push({ where, why: `${keyName} key: ${rule.face} ${key[rule.face] ? JSON.stringify(key[rule.face].value) + ' is not a color the guard can read' : 'is missing; the overlay\'s panel face is read in every key'}` }); continue; }
       for (const t of rule.tokens) {
         const c = parseColor(key[t]?.value);
         if (!c) { out.push({ where, why: `${keyName} key: ${t} is missing or not a color, and the overlay draws it` }); continue; }
-        const r = contrastRatio([c.r, c.g, c.b], w.rgb);
-        if (r < need) out.push({ where, why: `${keyName} key: ${t} ${key[t].value} on the worst pixel ${rgbText(w.rgb)} (${rule.face} over ${o}'s ${percent}% scrim) is ${fmt(r, need)}, needs ${need}:1` });
+        /* A translucent text token is read as it is drawn, composited over the worst pixel, not as its color whole. */
+        const shown = mix([c.r, c.g, c.b], c.a, w.rgb);
+        const r = contrastRatio(shown, w.rgb);
+        if (r < need) out.push({ where, why: `${keyName} key: ${t} ${key[t].value} on the worst pixel ${rgbText(w.rgb)} (${rule.face} with its light over ${o}'s ${percent}% scrim) is ${fmt(r, need)}, needs ${need}:1` });
       }
-      const b = parseColor(key[rule.border]?.value);
-      if (b) {
-        const r = contrastRatio([b.r, b.g, b.b], w.scrim);
-        if (r < BORDER_NEED) out.push({ where, why: `${keyName} key: the border ${rule.border} ${key[rule.border].value} against the scrim over white ${rgbText(w.scrim)} (${percent}%) is ${fmt(r, BORDER_NEED)}, needs ${BORDER_NEED}:1` });
-      }
+      /* The panel's frame is the pane's edge, so the face is what must stand apart from the scrim: a decorative floor, not a WCAG number (FACE_FLOOR). */
+      const apart = contrastRatio(w.fill, w.scrim);
+      if (apart < FACE_FLOOR) out.push({ where, why: `${keyName} key: the panel's face ${rule.face} ${key[rule.face].value} (${rgbText(w.fill)} over the scrim) does not stand apart from the scrim over white ${rgbText(w.scrim)} (${percent}%): ${fmt(apart, FACE_FLOOR)}, needs ${FACE_FLOOR}:1 (a decorative floor, not a WCAG number)` });
     }
   }
   return out;
@@ -643,7 +652,7 @@ export function overlayCeilings(glass, readings = OVERLAY_READINGS, rules = OVER
   for (const [o, reading] of Object.entries(readings)) {
     const rule = rules[o];
     const percent = rule ? scrimShare(glass, reading) : null;
-    const w = rule && percent !== null ? overlayWorst(glass, 'standard', percent, rule.face) : null;
+    const w = rule && percent !== null ? overlayWorst(glass, 'standard', percent, rule.face, rule.light) : null;
     if (!rule || !w) continue;
     const tokens = {};
     for (const t of rule.tokens) {
