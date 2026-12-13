@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { cascade, orbFills, walletName } from './fill.ts';
+import { cascade, orbFills, pastTheCap, walletName } from './fill.ts';
 
 const CAP = 600;
 const solids = (settled: number, pending = 0) => orbFills(settled, pending, CAP).orbs.map((o) => o.solid);
@@ -82,5 +82,21 @@ describe('a cap that is not whole orbs', () => {
   });
   test('the last orb fills to the cap, which is all of it', () => {
     expect(orbFills(250, 0, 250).orbs.map((o) => o.solid)).toEqual([1, 1, 0.5]);
+  });
+});
+
+describe('pastTheCap: what would settle past the cap', () => {
+  test('nothing past it is not past it, at the cap exactly or within it', () => {
+    expect(pastTheCap(500, 100, CAP)).toBe(false);
+    expect(pastTheCap(0, 0, CAP)).toBe(false);
+    expect(pastTheCap(600, 0, CAP)).toBe(false);
+  });
+  test('a hundredth over is past it, and a loss never is', () => {
+    expect(pastTheCap(600, 1, CAP)).toBe(true);
+    expect(pastTheCap(500, 140, CAP)).toBe(true);
+    expect(pastTheCap(600, -50, CAP)).toBe(false);
+  });
+  test('it is the overflow orbFills reports', () => {
+    for (const [s, p] of [[600, 85], [500, 100], [0, 0], [650, 0]] as const) expect(pastTheCap(s, p, CAP)).toBe(orbFills(s, p, CAP).overflow > 0);
   });
 });

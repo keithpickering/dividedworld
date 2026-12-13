@@ -3,8 +3,12 @@
  * `docs/research/2026-11-05-backfill/35-hud-cap.html` (1440 by 230, the HUD alone) and `36-account-phone.html` (its third screen, 390 by 844): the
  * signed-in HUD docked under an empty page, the wallet at its cap and the player's estimate wholly past it, so the Aura notch says the figure once
  * and the way out under it (engine/ui/orbs/Orbs.tsx). The player is seasoned, so no tip stands over the notch.
+ *
+ * Three more stories have no backfill board of their own: the same player with the wallet half full and nothing past the cap (`WithinTheCapPhone`, the
+ * phone bar whose last row is the controls, so a focus ring on them has its own room at the foot), the HUD's mask banned, and its class made public.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { ReadFailure } from '../data/api.ts';
 import { cardOf, type World } from '../story.tsx';
 import { Frame } from './Frame.tsx';
 
@@ -25,6 +29,13 @@ const seeded = (fake: Parameters<World>[0], instance: Parameters<World>[1]) => {
 };
 const full: World = (fake, instance) => { seeded(fake, instance); };
 
+/** The same player with the wallet half full and no estimate: nothing is past the cap, so the controls' row is the bar's last. */
+const within: World = (fake, instance) => {
+  const { me } = seeded(fake, instance);
+  fake.seed.settle({ wallet: { [me]: Math.floor(instance.settings.walletCap / 2) } });
+  fake.seed.estimate(me, { entries: [] });
+};
+
 /** The HUD's own mask (the first acting character, Mrs. Hooligan) banned until a fixed far date (the page clock is the real one, so a ban seeded from the fake's start would have ended): the stamp over her avatar and the picked name's (banned). */
 const banned: World = (fake, instance) => {
   const { hoolie } = seeded(fake, instance);
@@ -41,6 +52,20 @@ const revealed: World = (fake, instance) => {
   const { thread } = fake.seed.thread('general', pipewrench, 'Who keeps reacting?', 'Somebody is.');
   fake.seed.reveal(pipewrench, thread);
   fake.signInAs(me);
+};
+
+/** The signed-in player whose characters are never answered: the HUD is held in its loading state, with no aura to stand a tab on. */
+const loading: World = (fake, instance) => {
+  seeded(fake, instance);
+  /* This world's own fake, so the story alone holds the read out: it never answers, as a slow connection's would not yet. */
+  fake.myCharacters = () => new Promise(() => {});
+};
+
+/** The signed-in player whose characters cannot be read: "Your characters couldn't be loaded", with its Try again, and no aura. */
+const failed: World = (fake, instance) => {
+  seeded(fake, instance);
+  /* This world's own fake, so the story alone fails the read, every time, as a server that cannot answer would. */
+  fake.myCharacters = () => Promise.reject(new ReadFailure('server'));
 };
 
 function HudStory() {
@@ -64,6 +89,13 @@ export const PastTheCapPhone: Story = {
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };
 
+/** The HUD on the Phone board's layout with the wallet within its cap, at 390 by 844: the controls' row is the bar's last, so a focus ring on them must clear the bar's cut. */
+export const WithinTheCapPhone: Story = {
+  name: 'Within the cap, phone 390 × 844',
+  parameters: { world: within },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
 /** The HUD on the banned mask, on the Main board's layout, at 1440 wide. */
 export const Banned: Story = { parameters: { world: banned } };
 /** The same on the Phone board's layout, at 390 by 844. */
@@ -79,5 +111,19 @@ export const Revealed: Story = { parameters: { world: revealed } };
 export const RevealedPhone: Story = {
   name: 'Revealed, phone 390 × 844',
   parameters: { world: revealed },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
+/** The phone HUD while the player's characters load: no aura, so the controls take the top row and the seam runs flat along the band's top (the owner's decision on #1669). */
+export const LoadingPhone: Story = {
+  name: 'Loading, phone 390 × 844',
+  parameters: { world: loading },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
+};
+
+/** The same when the characters could not be loaded, with the way out beside the words. */
+export const FailedPhone: Story = {
+  name: 'Characters failed, phone 390 × 844',
+  parameters: { world: failed },
   globals: { viewport: { value: 'glassPhone390', isRotated: false } },
 };

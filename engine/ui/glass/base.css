@@ -480,7 +480,7 @@
  * The HUD's top edge is a tab: 24px tall, 28px slopes, its four points (--tab-a to --tab-d, set
  * from the aura block's own position) following the orbs at every width. Its seam is Seam.tsx's, along the same points at y + 6.
  */
-.kb-glass-hud-tab { clip-path: polygon(0 24px, var(--tab-a) 24px, var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) 24px, 100% 24px, 100% 100%, 0 100%); }
+.kb-glass-hud-tab { clip-path: polygon(0 var(--tab-h), var(--tab-a) var(--tab-h), var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%); }
 
 /*
  * The seam (Seam.tsx; the glass look plan, Task 5): one polyline 2px wide, its stroke a gradient in user space whose stops read the four
