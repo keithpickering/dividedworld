@@ -18,7 +18,7 @@ def opt(name, default):
 OUT = argv[0] if argv and not argv[0].startswith('--') else 'out'
 SAMPLES = int(opt('--samples', '64'))
 PX = float(opt('--px', '2'))
-ONLY = set(opt('--only', 'drape,swag,bead').split(','))
+ONLY = set(opt('--only', 'drape,swag,bead,tassel').split(','))
 SHADE, LIGHT = float(opt('--shade', '0.85')), float(opt('--light', '0.8'))   # how much of the render's shade and light the pictures keep
 TMP = tempfile.mkdtemp()
 os.makedirs(OUT, exist_ok=True)
@@ -192,7 +192,7 @@ if 'swag' in ONLY:
     lamp(sc, 'fill', 0.5, (-10, 40, 0), 60)
     E = edge()
     vm, gm, rope = velvet(), gold('gold'), gold('rope', bump=0.9, scale=26.0)
-    golds = []
+    golds = []; fringes = []
     for i in range(SWAGS):
         x0 = i * SW
         u = np.linspace(0, 1, 201); v = np.linspace(0, 1, 60)
@@ -213,10 +213,19 @@ if 'swag' in ONLY:
         TZ = zc[:, None] + R * np.sin(ang)[None]
         arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
         golds.append(grid(f'braid{i}', TX, TY, TZ, rope, sc, uv=(np.repeat(arc[:, None] / 60, 13, 1), np.repeat(ang[None] / 6.28 * 0.2, len(pts), 0))))
+        s_arc = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(pts, axis=0), axis=1))])
+        fine = np.linspace(0, s_arc[-1], 700)
+        fx = np.interp(fine, s_arc, pts[:, 0]); fy = np.interp(fine, s_arc, pts[:, 1]); fz = np.interp(fine, s_arc, zc)
+        drop = np.linspace(0, 1, 6)
+        ln = 9.5 + rng.uniform(-0.8, 0.8, len(fine))
+        FXg = np.repeat(fx[:, None], 6, 1); FYg = fy[:, None] - 1.5 - ln[:, None] * drop[None]
+        FZg = fz[:, None] - 1 + 1.1 * np.sin(2 * np.pi * fine / 2.3)[:, None] + 0 * drop[None]
+        fringes.append(grid(f'fringe{i}', FXg, FYg, FZg, gm, sc))
     W = SW * SWAGS
     RX, RA = np.meshgrid(np.array([0.0, W]), np.linspace(0, np.pi, 9))
     golds.append(grid('rail', RX, -RAIL / 2 + RAIL / 2 * np.cos(RA), 12 + RAIL * 0.8 * np.sin(RA), gm, sc))
     art_h = SH + 14
+    for o in fringes: o.hide_render = True
     def take(name, cloth_seen, gold_seen):
         for o in bpy.data.objects:
             if o.type != 'MESH': continue
@@ -234,6 +243,10 @@ if 'swag' in ONLY:
     alpha_png(light, (255, 255, 255), os.path.join(OUT, 'swag-light.webp'), a[..., 3])
     g = take('swag-gold', False, True)
     Image.fromarray((np.clip(g, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'swag-gold.webp'), quality=90, method=6)
+    for o in bpy.data.objects:
+        if o.type == 'MESH': o.hide_render = o not in fringes; o.visible_camera = True
+    f = shoot(sc, 'swag-fringe', W, art_h, W / 2, -art_h / 2)
+    Image.fromarray((np.clip(f, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'swag-fringe.webp'), quality=90, method=6)
     sizes['swag'] = [W, art_h]
 
 # ---------------------------------------------------------------- a bead
@@ -248,5 +261,22 @@ if 'bead' in ONLY:
     b = shoot(sc, 'bead', 24, 24, 0, 0); PX = old
     Image.fromarray((np.clip(b, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'bead.webp'), quality=92, method=6)
     sizes['bead'] = [24, 24]
+
+if 'tassel' in ONLY:
+    sc = reset(True)
+    lamp(sc, 'key', 3.2, (-38, -16, 0), 14)
+    lamp(sc, 'fill', 0.8, (-10, 40, 0), 60)
+    sc.world.node_tree.nodes['Background'].inputs['Strength'].default_value = 0.5
+    # a lathe: a ball, a neck, a flared skirt of cords; y down from 0 to -30
+    prof = [(0.01, 0), (2.6, -0.8), (4.2, -3), (4.6, -5), (4.0, -7.4), (2.4, -9), (2.2, -10.5), (3.4, -11.5), (3.6, -13), (4.4, -20), (5.6, -29), (0.01, -29.2)]
+    py = np.array([p[1] for p in prof], float); pr = np.array([p[0] for p in prof], float)
+    yy = np.linspace(0, -29.2, 120); rr = np.interp(-yy, -py, pr)
+    th = np.linspace(0, 2 * np.pi, 97)
+    cords = np.where(yy[:, None] < -12.5, 1 + 0.09 * np.sin(th[None] * 16), 1)
+    grid('tassel', (rr[:, None] * cords) * np.cos(th)[None], np.repeat(yy[:, None], 97, 1), (rr[:, None] * cords) * np.sin(th)[None], gold('tg'), sc)
+    old = PX; PX = 3.0
+    b = shoot(sc, 'tassel', 16, 32, 0, -15); PX = old
+    Image.fromarray((np.clip(b, 0, 1) * 255).astype(np.uint8), 'RGBA').save(os.path.join(OUT, 'tassel.webp'), quality=92, method=6)
+    sizes['tassel'] = [16, 32]
 
 json.dump(sizes, open(os.path.join(OUT, 'sizes.json'), 'w'), indent=1)

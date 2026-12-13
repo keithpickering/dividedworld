@@ -286,9 +286,10 @@
   }
   function rendered() {
     const art = box("Rendered"), a = swagArt(W, SWAGS, SH);
-    const beads = q.get("beads") === "0" ? "" : a.beads.map((b) => `<img src="art/bead.webp" alt="" style="left:${b.x - b.r * 1.15}px;top:${b.y - b.r * 1.15}px;width:${b.r * 2.3}px;height:${b.r * 2.3}px">`).join("");
+    const fringe = q.get("trim") === "fringe", k = a.k, sw = W / SWAGS;
+    const beads = fringe ? Array.from({ length: SWAGS + 1 }, (_, i) => `<img src="art/tassel.webp" alt="" style="left:${Math.min(W - 6 * k, Math.max(-2 * k, i * sw - 8 * k))}px;top:${SH * 12 / 60 - 1}px;width:${16 * k}px;height:${32 * k}px">`).join("") : a.beads.map((b) => `<img src="art/bead.webp" alt="" style="left:${b.x - b.r * 1.15}px;top:${b.y - b.r * 1.15}px;width:${b.r * 2.3}px;height:${b.r * 2.3}px">`).join("");
     art.innerHTML = `<span class="dw-curtain-half dw-curtain-left">${pleats(false, "r-pleat")}</span><span class="dw-curtain-half dw-curtain-right">${pleats(true, "r-pleat")}</span>
-  <span class="dw-curtain-swags r-swags" style="height:${a.height}px"><span class="r-swag-cloth"></span><span class="r-swag-gold"></span>${beads}</span>`;
+  <span class="dw-curtain-swags r-swags" style="height:${a.height}px"><span class="r-swag-cloth"></span>${fringe ? '<span class="r-swag-fringe"></span>' : ""}<span class="r-swag-gold"></span>${beads}</span>`;
   }
   if (show !== "new") today();
   if (show !== "today") rendered();
