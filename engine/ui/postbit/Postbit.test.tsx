@@ -621,6 +621,11 @@ describe('the group bar on the postbit', () => {
     expect(bar.style.getPropertyValue('--kb-bar-art')).toContain('https://example.com/m.png');
   });
 
+  test('a character with no group and no staff badge has no group slot at all, not an empty one', () => {
+    show(person({}, { group: null }));
+    expect(document.querySelector('.kb-postbit-group')).toBeNull();
+  });
+
   test('a group\'s smooth picture by key marks its bar smooth, with the picture; with only art it has neither', () => {
     const view = renderInWorld(<Postbit person={person({}, { group: 'members' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { members: 'https://example.com/m.png' }, smooth: { members: 'https://example.com/m.svg' } } });
     const bar = document.querySelector<HTMLElement>('.kb-group-bar')!;

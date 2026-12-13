@@ -218,6 +218,17 @@ describe('a staff profile\'s bars', () => {
     }
   });
 
+  test('a group with only a smooth picture, and no art, is drawn smooth on the staff profile', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { smooth: { staff: 'https://example.com/c.svg' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const bar = within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toContain('https://example.com/c.svg');
+    expect(bar.style.getPropertyValue('--kb-bar-art')).toBe('');
+  });
+
   test('a group with only art has neither data-kb-smooth nor --kb-bar-smooth on the staff profile', async () => {
     const fake = buildWorld();
     const w = seedMoves(fake, testInstance);

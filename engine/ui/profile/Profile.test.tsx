@@ -389,6 +389,17 @@ describe('the stand-in\'s profile', () => {
     }
   });
 
+  test('a group with only a smooth picture, and no art, is drawn smooth on the profile', async () => {
+    const fake = buildWorld();
+    const w = world(fake);
+    renderIn(fake, <LoadedProfile id={w.pipe} />, { path: `/c/${w.pipe}`, bars: { smooth: { members: 'https://example.com/m.svg' } } });
+    const facts = await screen.findByRole('table', { name: 'About Pipewrench' });
+    const bar = fact(facts, 'Group').querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toContain('https://example.com/m.svg');
+    expect(bar.style.getPropertyValue('--kb-bar-art')).toBe('');
+  });
+
   test('a group with only art, and no smooth picture, has neither data-kb-smooth nor --kb-bar-smooth on the profile', async () => {
     const fake = buildWorld();
     const w = world(fake);
