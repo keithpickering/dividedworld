@@ -74,7 +74,8 @@
   pointer-events: none;
   background: var(--dw-ac-stretch, none);
 }
-/* The roll of peeled tape at a peel line: a cylinder lying across the strip, fatter the more it holds. */
+/* The roll of peeled tape at a peel line: a cylinder lying across the strip, fatter the more it holds. Its first pixels are a loose
+   tail, not yet wound, so the cylinder grows from nothing as it takes the tail in (fold.ts `curlAt`). */
 .dw-ac-roll {
   position: absolute;
   top: -1.5px;

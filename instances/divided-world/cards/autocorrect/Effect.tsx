@@ -22,7 +22,10 @@
  *
  * **The hands** (hands.ts; design sections 6 to 8). A piece takes a pointer: the author picks an end, pulls, rolls the tape up at
  * the peel line and may tear it; a reader peeks, folding the tape back from an end as a flap in perspective, and everything a
- * reader does lays back down and is never saved. The anchor takes a held key for the same (the author's cannot tear). One
+ * reader does lays back down and is never saved. Every lifted shape turns the tape's own end
+ * (docs/plans/2026-12-13-autocorrect-true-edge-design.md): the pick's fold, the flap (the lifted tape's sticky side, painted once
+ * per peek, `paintFlap`) and a roll's first pixels, a loose tail lying back as the finished fold did that curls into the roll over
+ * `CURL` px (`curlAt`, `paintTail`), so a pick hands its corner to the roll with nothing jumping. The anchor takes a held key for the same (the author's cannot tear). One
  * animation-frame loop runs while anything is in hand and ticks the state machine with the frame's time; it is idle otherwise.
  * Only the pieces in hand are redrawn: a piece is memoized on its own mask and view, and the residue's films are kept by region and
  * masked to what is peeled as they are laid, so the host is registered once however often what is peeled changes.
