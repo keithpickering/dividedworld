@@ -256,3 +256,46 @@ test.describe('on a phone', () => {
     expect(facts.ddRight - facts.ddLeft, 'the value is no wider than the row').toBeLessThanOrEqual(facts.right - facts.left);
   });
 });
+
+/*
+ * The log's character filters (the glass screens plan, Task 5): the Log's own row that scrolled sideways on the phone, and kept its current filter in view, is `Tabs`' row now (as toggles). On a phone narrow enough that the filters do not
+ * fit, the row scrolls itself and not the page, the filter that is pressed stands in view, and the page does not scroll sideways.
+ */
+test.describe('the log\'s filters on a narrow phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+  test('the row is Tabs\' row, overflows and scrolls itself, and keeps the pressed filter in view', async ({ page }) => {
+    await page.goto('/?fixture=boards&moment=12-log');
+    const row = page.locator('.kb-log .kb-tabs');
+    await expect(row).toBeVisible();
+    await frames(page, 30);
+    const facts = await row.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const t = el.querySelector('[aria-pressed="true"]')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return { group: el.getAttribute('role'), overflow: cs.overflowX, overflows: el.scrollWidth > el.clientWidth, left: t.left - r.left, right: r.right - t.right, page: document.documentElement.scrollWidth, view: innerWidth, scrollY };
+    });
+    expect(facts.group).toBe('group');
+    expect(['auto', 'scroll'], 'the row scrolls sideways itself').toContain(facts.overflow);
+    expect(facts.overflows, 'the filters do not fit at 320, or the check proves nothing').toBe(true);
+    expect(facts.left, 'the pressed filter is in view at its start').toBeGreaterThanOrEqual(0);
+    expect(facts.right, 'and at its end').toBeGreaterThanOrEqual(0);
+    expect(facts.page, 'the page does not scroll sideways').toBeLessThanOrEqual(facts.view);
+    expect(facts.scrollY, 'and the scroll into view did not move the page').toBe(0);
+    /* The pressed filter above stood in view unscrolled; the last one does not, so pressing it shows the row moving it into view and clear of the edge's fade. */
+    const last = row.locator('.kb-glass-tab').last();
+    expect(await row.evaluate((el) => el.scrollLeft), 'the row starts unscrolled').toBe(0);
+    expect(await last.evaluate((t) => t.getBoundingClientRect().right > t.parentElement!.closest('.kb-tabs')!.getBoundingClientRect().right), 'the last filter starts out of view').toBe(true);
+    /* Pressed by the DOM's click, which scrolls nothing (Playwright's click would scroll the target into view itself and prove nothing of the row). */
+    await last.evaluate((b: HTMLElement) => b.click());
+    await expect(last).toHaveAttribute('aria-pressed', 'true');
+    await frames(page, 30);
+    const after = await row.evaluate((el) => {
+      const t = el.querySelector('[aria-pressed="true"]')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const fade = parseFloat(getComputedStyle(el).getPropertyValue('--kb-tabs-fade'));
+      const ends = el.getAttribute('data-kb-fade') ?? '';
+      return { scrolled: el.scrollLeft, left: t.left - r.left, right: r.right - t.right, fadeStart: /start|both/u.test(ends) ? fade : 0, fadeEnd: /end|both/u.test(ends) ? fade : 0 };
+    });
+    expect(after.scrolled, 'the row scrolled to the pressed filter').toBeGreaterThan(0);
+    expect(after.left, 'the pressed filter stands clear of the start fade').toBeGreaterThanOrEqual(after.fadeStart - 1);
+    expect(after.right, 'and of the end fade').toBeGreaterThanOrEqual(after.fadeEnd - 1);
+  });
+});

@@ -19,8 +19,10 @@ import type { Alert, AlertsPage, Id } from '../data/api.ts';
 import { utcWhen } from '../log/lines.ts';
 import { SignInPrompt } from '../mini.tsx';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
-import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { GlassButton } from '../glass/Button.tsx';
+import { Tabs } from '../glass/Tabs.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { usePlayer } from '../player.tsx';
 import { GlassLink } from '../glass/Link.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
@@ -31,6 +33,9 @@ import './alerts.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import { PageTitle } from '../title.ts';
+
+/** The filter toggles' ids: All, and a character by its id (`characterTab`, in Alerts), so no character's id can be All's. */
+const ALL = 'all';
 
 /** One line of the list: a single alert, or the cards played on one target among the new. */
 interface Item { readonly key: string; readonly rows: readonly Alert[] }
@@ -87,7 +92,7 @@ function Row({ item, said, fresh, character, note, onUnfollow, entering }: RowPr
         </p>
         {note !== undefined && <RefusalLine className="kb-alerts-note">{note}</RefusalLine>}
       </div>
-      <span className="kb-alerts-who" data-kb-all={character === null ? '' : undefined}>{said.who}</span>
+      <Tag tone="outline" className={character === null ? 'kb-alerts-who kb-alerts-who-all' : 'kb-alerts-who'}>{said.who}</Tag>
       <time dateTime={row.at}>{utcWhen(row.at)} UTC</time>
     </li>
   );
@@ -111,6 +116,9 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
   const since = (c: { readonly debutedAt: string | null }) => (c.debutedAt === null ? Infinity : Date.parse(c.debutedAt));
   const mine = [...data.mine].sort((a, b) => since(a) - since(b) || a.name.localeCompare(b.name));
   const current = mine.find((c) => c.id === picked) ?? null;
+  /* A character's toggle id. It lives in the render and not at the module's top: there, evaluated once at import, the mutation job reported its
+     mutant a survivor, though the filters' tests kill it when it is applied by hand; here it runs on every render. */
+  const characterTab = (id: Id) => `c:${id}`;
   /* A followed thread is the character's that started it, where one of the player's did. */
   const startedBy = new Map([...data.started].flatMap(([thread, c]) => { const name = data.mine.find((m) => m.id === c)?.name; return name === undefined ? [] : [[thread, name] as const]; }));
   const characterOf = (r: Alert): Id | null => r.character ?? (r.kind === 'followed' && r.thread !== null ? data.started.get(r.thread) ?? null : null);
@@ -181,12 +189,10 @@ export function Alerts({ data, older, onOlder, onUnfollow, notes }: AlertsProps)
         title="Alerts"
         tabs={mine.length > 1 && (
           <CalmRegion as="nav" aria-label="Whose alerts">
-            <ButtonRow>
-              <GlassButton kind={current === null ? 'primary' : 'secondary'} aria-pressed={current === null} onClick={() => setPicked(null)}>All</GlassButton>
-              {mine.map((c) => (
-                <GlassButton key={c.id} kind={current?.id === c.id ? 'primary' : 'secondary'} aria-pressed={current?.id === c.id} onClick={() => setPicked(c.id)}>{c.name}</GlassButton>
-              ))}
-            </ButtonRow>
+            <Tabs
+              as="toggles" label="Characters" current={current === null ? ALL : characterTab(current.id)} onSelect={(id) => setPicked(mine.find((c) => characterTab(c.id) === id)?.id ?? null)}
+              items={[{ id: ALL, label: 'All' }, ...mine.map((c) => ({ id: characterTab(c.id), label: c.name }))]}
+            />
           </CalmRegion>
         )}
       />

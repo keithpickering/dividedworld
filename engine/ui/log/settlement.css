@@ -25,7 +25,7 @@
 }
 
 .kb-settled a:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -67,7 +67,6 @@
   font-size: var(--kb-glass-type-display-size);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-ready);
-  text-shadow: 0 0 34px color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
 }
 
 .kb-settled-change {
@@ -107,24 +106,24 @@
   color: var(--kb-glass-text-2);
 }
 
+/* The reasons are the glass's Stats (Settlement.tsx): a hairline between rows, the list's own above and below. A reason is a sentence, so its term is the body's words and not the label's capitals. */
 .kb-settled-lines {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
-.kb-settled-line {
-  display: flex;
+.kb-settled-lines > .kb-glass-stat {
   gap: var(--kb-glass-space-m);
-  align-items: baseline;
   padding: var(--kb-glass-space-s) 0;
-  border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent);
 }
 
-.kb-settled-line > [data-kb-reason] {
+.kb-settled-lines > .kb-glass-stat > dt {
   flex: 1;
   max-width: 680px;
+  font: inherit;
+  letter-spacing: normal;
+  text-transform: none;
+  color: var(--kb-glass-text);
 }
 
 .kb-settled-amount {
@@ -153,21 +152,15 @@
   margin-top: calc(-1 * var(--kb-glass-space-2xs));
 }
 
-.kb-glass-cut-dialog.kb-settled-rank {
+/* The rank's card is a Pane on the air, its edge the gold whole. */
+.kb-glass-pane.kb-settled-rank {
   box-sizing: border-box;
   min-height: 330px;
   padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
-  --kb-cut: var(--kb-glass-chamfer-5);
-  --kb-border: 1px;
-  background: var(--kb-glass-ready);
-}
-
-/* The panel, one border in; the element above is the border's color (glass/base.css). Its ground is opaque, so the edge
-   color never bleeds through the words (the old panel was black at 0.88 over the page, as solid as the calm card's 0.85
-   it stands beside). The inner glow rides the panel; the outer one was a box-shadow the cut clipped away. */
-.kb-glass-cut-dialog.kb-settled-rank::after {
-  background: var(--kb-glass-ground);
-  box-shadow: inset 0 0 50px color-mix(in srgb, var(--kb-glass-ready) 8%, transparent);
+  --kb-edge-hi: var(--kb-glass-ready);
+  --kb-edge-lo: var(--kb-glass-ready);
+  --kb-edge-warm: var(--kb-glass-ready);
+  --kb-border: var(--kb-glass-line-edge);
 }
 
 .kb-settled-card-label {
@@ -189,12 +182,13 @@
 }
 
 .kb-settled-rank-now {
+  /* The earned bloom sits behind the words, not the card's width. */
+  width: fit-content;
   font-size: var(--kb-glass-type-headline-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-tight);
   text-transform: uppercase;
   color: var(--kb-glass-ready-text);
-  text-shadow: 0 0 10px var(--kb-glass-ready), 0 0 34px color-mix(in srgb, var(--kb-glass-ready) 70%, transparent);
 }
 
 .kb-settled-pips {
@@ -208,19 +202,17 @@
   height: 18px;
   box-sizing: border-box;
   transform: rotate(45deg);
-  border: 1.5px solid var(--kb-glass-text-2);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-text-2);
 }
 
 .kb-settled-pip[data-kb-pip='full'] {
   border: 0;
   background: var(--kb-glass-ready);
-  box-shadow: 0 0 12px var(--kb-glass-ready);
 }
 
 .kb-settled-pip[data-kb-pip='new'] {
   border: 0;
   background: var(--kb-glass-ready-text);
-  box-shadow: 0 0 24px var(--kb-glass-text-hi), 0 0 40px var(--kb-glass-ready);
 }
 
 .kb-settled-card-words {
@@ -231,11 +223,13 @@
   color: var(--kb-glass-text-2);
 }
 
-.kb-settled-turn {
+/* The Turn's box is a Pane on the air, framed in the new class's color whole. */
+.kb-glass-pane.kb-settled-turn {
   padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
-  background: var(--kb-glass-panel-strong);
-  border: 1px solid var(--kb-settled-class);
-  box-shadow: 0 0 34px color-mix(in srgb, var(--kb-settled-class) 35%, transparent);
+  --kb-edge-hi: var(--kb-settled-class);
+  --kb-edge-lo: var(--kb-settled-class);
+  --kb-edge-warm: var(--kb-settled-class);
+  --kb-border: var(--kb-glass-line-edge);
 }
 
 .kb-settled-turn .kb-settled-card-words {
@@ -259,7 +253,7 @@
 /* The arrow from the old class to the new: a drawn stroke, the new class's color. */
 .kb-settled-turn-arrow {
   width: 40px;
-  height: 2.5px;
+  height: var(--kb-glass-line-mark);
   position: relative;
   background: var(--kb-settled-class);
 }
@@ -272,8 +266,8 @@
   width: 12px;
   height: 12px;
   box-sizing: border-box;
-  border-top: 2.5px solid var(--kb-settled-class);
-  border-right: 2.5px solid var(--kb-settled-class);
+  border-top: var(--kb-glass-line-mark) solid var(--kb-settled-class);
+  border-right: var(--kb-glass-line-mark) solid var(--kb-settled-class);
   transform: rotate(45deg);
 }
 
@@ -282,7 +276,6 @@
   line-height: var(--kb-glass-leading-solid);
   /* The new class in its own large color, in the calm the surface draws it in (apply.ts's classLargeText: settlement, calmed). */
   color: var(--kb-settled-class-large, var(--kb-glass-text-hi));
-  text-shadow: 0 0 22px var(--kb-settled-class);
 }
 
 /* ---- the ways out ---- */

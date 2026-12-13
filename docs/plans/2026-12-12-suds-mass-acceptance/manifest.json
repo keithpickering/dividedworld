@@ -1,0 +1,19 @@
+{
+  "plan": "docs/plans/2026-12-12-suds-mass-plan.md",
+  "boundary": {
+    "1": ["instances/divided-world/cards/whoops/bubbles.ts"],
+    "2": ["instances/divided-world/cards/whoops/lather.ts", "instances/divided-world/cards/whoops/bubbles.ts"],
+    "3": ["instances/divided-world/cards/whoops/water.ts"],
+    "4": ["instances/divided-world/cards/whoops/suds.ts"]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/cards/whoops/bubbles.ts", "target": "instances/divided-world/cards/whoops/bubbles.ts", "task": "1", "kind": "stub" },
+    { "source": "files/instances/divided-world/cards/whoops/lather.ts", "target": "instances/divided-world/cards/whoops/lather.ts", "task": "2", "kind": "stub" },
+    { "source": "files/instances/divided-world/cards/whoops/water.ts", "target": "instances/divided-world/cards/whoops/water.ts", "task": "3", "kind": "stub" },
+    { "source": "files/instances/divided-world/cards/whoops/suds.ts.stub.patch", "target": "instances/divided-world/cards/whoops/suds.ts", "task": "4", "kind": "stub-patch" },
+    { "source": "files/instances/divided-world/cards/whoops/bubbles.acceptance.test.ts", "target": "instances/divided-world/cards/whoops/bubbles.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/cards/whoops/lather.acceptance.test.ts", "target": "instances/divided-world/cards/whoops/lather.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/instances/divided-world/cards/whoops/water.acceptance.test.ts", "target": "instances/divided-world/cards/whoops/water.acceptance.test.ts", "task": "3", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/whoops/suds.acceptance.test.ts", "target": "instances/divided-world/ui/whoops/suds.acceptance.test.ts", "task": "4", "kind": "test" }
+  ]
+}

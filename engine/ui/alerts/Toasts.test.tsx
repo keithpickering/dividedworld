@@ -106,6 +106,9 @@ describe('the column', () => {
     expect(more).toHaveAttribute('href', '/alerts');
     await userEvent.click(more);
     expect(window.location.pathname).toBe('/alerts');
+    /* They are all read there: the toasts and the fold leave the column. */
+    await waitFor(() => expect(toasts()).toHaveLength(0));
+    expect(screen.queryByRole('link', { name: /more alerts/ })).toBeNull();
   });
 
   test('a toast holds its icon, the line, its time and a dismiss button of at least 44px; dismissing removes it and the next rises', async () => {
@@ -495,6 +498,26 @@ describe('from the quality review of Task 10', () => {
     expect(screen.getByRole('link', { name: '+1 more alerts' }).textContent).toBe('+1 more');
     expect(getComputedStyle(screen.getByRole('link', { name: '+1 more alerts' })).minHeight).toBe('44px');
     expect(getComputedStyle(screen.getByRole('link', { name: 'Read it in Updates' })).minHeight).toBe('44px');
+  });
+
+  /* A toast stands over the board and not the air, so it is a solid Pane (the glass screens plan, Task 5); its controls are the glass's. */
+  test('a toast is a solid Pane over the board, its dismiss is lit by the lit state, and "+N more" is a glass button over the board', async () => {
+    const b = backend({});
+    mount(b);
+    for (const id of ['1', '2', '3', '4']) await send(b, quote(id));
+    const toast = toasts()[0]!;
+    expect(toast).toHaveClass('kb-glass-pane');
+    expect([toast.getAttribute('data-kb-pane'), toast.getAttribute('data-kb-solid'), toast.getAttribute('data-kb-cut')]).toEqual(['pane', '', 'panel']);
+    expect(toast.getAttribute('data-kb-over'), 'it says it stands over the board').toBe('');
+    expect(toast.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(toast.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
+    /* Its name is still its line, and it is still an article. */
+    expect(toast.tagName).toBe('ARTICLE');
+    expect(toast).toHaveAccessibleName(toast.querySelector('.kb-toast-line')!.textContent!);
+    expect(within(toast).getByRole('button', { name: 'Dismiss' })).toHaveClass('kb-glass-lit');
+    const more = screen.getByRole('link', { name: '+1 more alerts' });
+    expect([more.classList.contains('kb-glass-button'), more.getAttribute('data-kb-kind'), more.hasAttribute('data-kb-over')]).toEqual([true, 'secondary', true]);
+    expect(more.textContent).toBe('+1 more');
   });
 
   test('dismissing the toast that has focus moves it to the next toast\'s dismiss button, and to the caller when none is left', async () => {
