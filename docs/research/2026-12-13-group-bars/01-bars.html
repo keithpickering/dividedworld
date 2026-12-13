@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Group bars: the 2007 hatch</title>
+<style>
+@font-face { font-family: Silkscreen; src: url("../../../instances/divided-world/ui/fonts/Silkscreen-Regular.woff2") format("woff2"); }
+body { margin: 0; padding: 28px 40px 48px; background: #d9e3ee; color: #1d2733; font: 15px/1.5 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+h1 { font: bold 22px "Courier New", monospace; margin: 0 0 4px; }
+h2 { font: bold 17px "Courier New", monospace; margin: 28px 0 2px; }
+p { margin: 0 0 12px; max-width: 900px; color: #44505e; font-size: 13.75px; }
+.row { display: flex; flex-wrap: wrap; gap: 12px; }
+.card { width: 208px; padding: 10px 12px 12px; background: #f4f7fa; border: 1px solid #8a99ab; }
+.name { font-weight: bold; text-decoration: underline; display: block; margin-bottom: 4px; }
+.small { font-size: 12.5px; color: #5a6675; display: block; margin-top: 6px; }
+
+/* The bar. --c is the group's color; --px is the size of one art pixel. */
+.bar { --px: 2px; position: relative; display: block; box-sizing: border-box; overflow: hidden; margin: 3px 0;
+  width: calc(88 * var(--px)); height: calc(15 * var(--px));
+  border: var(--px) solid color-mix(in srgb, var(--c) 35%, #000);
+  background: var(--c);
+  box-shadow: inset var(--px) var(--px) 0 color-mix(in srgb, var(--c) 60%, #fff), inset calc(-1 * var(--px)) calc(-1 * var(--px)) 0 color-mix(in srgb, var(--c) 75%, #000);
+  font: calc(8 * var(--px)) / calc(13 * var(--px)) Silkscreen, monospace; text-align: center; text-transform: uppercase; white-space: nowrap; color: #fff;
+  text-shadow: calc(-1*var(--px)) calc(-1*var(--px)) 0 #000, 0 calc(-1*var(--px)) 0 #000, var(--px) calc(-1*var(--px)) 0 #000, calc(-1*var(--px)) 0 0 #000, var(--px) 0 0 #000, calc(-1*var(--px)) var(--px) 0 #000, 0 var(--px) 0 #000, var(--px) var(--px) 0 #000;
+  -webkit-font-smoothing: none; }
+.bar::before { content: ""; position: absolute; inset: var(--px); z-index: 0;
+  background: color-mix(in srgb, var(--c) 72%, #fff);
+  -webkit-mask: var(--tile) 0 0 / calc(4 * var(--px)) calc(4 * var(--px)); mask: var(--tile) 0 0 / calc(4 * var(--px)) calc(4 * var(--px)); }
+.bar > span { position: relative; z-index: 1; }
+.bar { --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='4' height='4' shape-rendering='crispEdges'%3E%3Cpath d='M3 0h1v1h-1zM2 1h1v1h-1zM1 2h1v1h-1zM0 3h1v1h-1z'/%3E%3C/svg%3E"); }
+/* A punishment: a wide hazard stripe instead of the fine hatch. */
+.bar.stripe::before { background: color-mix(in srgb, var(--c) 55%, #000);
+  --tile: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h4v1h-4zM3 1h4v1h-4zM2 2h4v1h-4zM1 3h4v1h-4zM0 4h4v1h-4zM0 5h3v1h-3zM7 5h1v1h-1zM0 6h2v1h-2zM6 6h2v1h-2zM0 7h1v1h-1zM5 7h3v1h-3z'/%3E%3C/svg%3E");
+  -webkit-mask-size: calc(8 * var(--px)) calc(8 * var(--px)); mask-size: calc(8 * var(--px)) calc(8 * var(--px)); }
+/* A bar with art: the hatch gives way to a picture (drawn here in CSS as a stand-in for a small pixel image). */
+.bar.art::before { -webkit-mask: none; mask: none;
+  background:
+    radial-gradient(circle at 82% 50%, #ffe9a0 0 calc(3*var(--px)), #f5b400 calc(3*var(--px)) calc(5*var(--px)), transparent calc(5*var(--px))),
+    radial-gradient(circle at 14% 40%, #fff6 0 calc(2*var(--px)), transparent calc(2*var(--px))),
+    linear-gradient(90deg, #4a2a00, #b07a10 45%, #6b4300); image-rendering: pixelated; }
+
+.b1 .bar { --px: 1px; width: 160px; height: 18px; font: 8px/16px Silkscreen, monospace; }
+.c .bar { --px: 1px; width: 160px; height: 18px; font: bold 10.5px/16px Verdana, sans-serif; letter-spacing: .08em; -webkit-font-smoothing: auto; }
+.old { display: block; box-sizing: border-box; width: 160px; height: 18px; margin: 2px 0; border: 1px solid #000;
+  background: linear-gradient(color-mix(in srgb, var(--c) 90%, #fff), var(--c) 50%, color-mix(in srgb, var(--c) 80%, #000) 51%, var(--c));
+  font: bold 10.5px/16px Verdana, sans-serif; letter-spacing: .08em; text-transform: uppercase; text-align: center; color: #fff;
+  text-shadow: -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000, -1px 0 0 #000, 1px 0 0 #000, -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000; }
+.old.stripe { background: repeating-linear-gradient(135deg, var(--c) 0 8px, color-mix(in srgb, var(--c) 70%, #000) 8px 16px); }
+.office { display: inline-block; margin-top: 3px; padding: 0 .4em; background: #1d2733; color: #fff; font: bold 11px/1.6 Verdana, sans-serif; letter-spacing: .1em; }
+</style>
+<h1>Group bars: the 2007 hatch</h1>
+<p>Six of Divided World's groups, and the Boss with its office title, in the bar as it stands and in three ways of drawing the 2007 bar. The lettering is Silkscreen (already bundled) standing in for a pixel face; which face is a later question. The gold bar in each row shows a group that carries art instead of the hatch.</p>
+
+<h2>Today</h2>
+<div class="row" id="today"></div>
+<h2>A. The 2007 bar, pixel-doubled</h2>
+<p>The original 88 by 15 art drawn at two screen pixels to one: 176 by 30. A dark edge, a one-pixel bevel, the diagonal hatch, an outlined pixel face. A punishment group gets a wide hazard stripe. The office title becomes a bar of the same make under the group's.</p>
+<div class="row a" id="a"></div>
+<h2>B. The 2007 bar at its true size</h2>
+<p>The same art at one screen pixel to one, widened to today's 160 by 18. Faithful to how it sat on a 2007 monitor; the 8px face is small on a modern screen.</p>
+<div class="row b1" id="b"></div>
+<h2>C. The hatch on today's bar</h2>
+<p>Today's 160 by 18 bar and its Verdana capitals, with the gradient swapped for the bevel and hatch. The smallest step: the texture without the pixel face.</p>
+<div class="row c" id="c"></div>
+<script>
+const groups = [
+  ['Spritey', 'Member', '#7a7a7a'], ['Mrs. Hooligan', 'Regular', '#2f6fb0'], ['Dr. Gourd', 'Old Guard', '#9c6b30'],
+  ['Pipewrench', 'Trial Member', '#d2691e', 'stripe'], ['Gooseberry', "Teacher's Pet", '#c2408f'], ['Tomato Director', 'Personality Core', '#d4a017', 'art', 'Administrator'],
+];
+const offices = { Administrator: '#b3261e', Moderator: '#2e7d4f' };
+for (const id of ['today', 'a', 'b', 'c']) {
+  const row = document.getElementById(id);
+  for (const [name, badge, c, kind, office] of groups) {
+    const old = id === 'today';
+    const bar = (text, color, k) => old ? `<span class="old ${k === 'stripe' ? 'stripe' : ''}" style="--c:${color}">${text}</span>` : `<span class="bar ${k ?? ''}" style="--c:${color}"><span>${text}</span></span>`;
+    const off = office ? (old ? `<span class="office">${office.toUpperCase()}</span>` : bar(office, offices[office])) : '';
+    row.insertAdjacentHTML('beforeend', `<div class="card"><span class="name">${name}</span>${bar(badge, c, kind)}${off}<span class="small">Posts: ${name.length * 11}</span></div>`);
+  }
+}
+</script>
+</html>
