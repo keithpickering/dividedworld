@@ -43,6 +43,7 @@ export function colorFaults(name: string, p: Pic, want: number, tol = 3): string
 
 /** Faults of a join: the largest alpha difference between two rows, over `tol`. */
 export function joinFaults(name: string, a: number[], b: number[], tol = 2): string[] {
+  if (a.length !== b.length) return [`${name}: a row ${a.length} wide meets one ${b.length} wide`];
   const worst = Math.max(...a.map((v, i) => Math.abs(v - b[i]!)));
   return worst > tol ? [`${name}: meets the run with a step of ${worst} of 255 in alpha, over ${tol}`] : [];
 }
@@ -93,6 +94,7 @@ test('the guards are red on a heading that steps away from the run and on a shad
   const run = Array.from({ length: 8 }, () => 100);
   assert.equal(joinFaults('top', run.map((v, i) => (i === 3 ? v + 9 : v)), run).length, 1);
   assert.deepEqual(joinFaults('top', run.map((v, i) => (i === 3 ? v + 2 : v)), run), []);
+  assert.equal(joinFaults('top', run.slice(1), run).length, 1);
   const gray: Pic = { width: 1, height: 1, data: new Uint8ClampedArray([40, 40, 40, 200]) };
   assert.equal(colorFaults('shade', gray, 0).length, 1);
   assert.equal(colorFaults('light', gray, 255).length, 1);
