@@ -33,6 +33,7 @@ import { bodyOf } from '../../../engine/ui/cards/body.ts';
 import { makeTileLayer } from '../../../engine/ui/cards/tiles.ts';
 import { probe } from '../../../engine/ui/cards/tileLoop.ts';
 import { Puff } from './steel-chair/Puff.tsx';
+import { allowSoftware } from './steel-chair/solid.ts';
 import { storyWork, useStoryMove } from '../../../engine/ui/story-moves.ts';
 
 const DAY = 86_400_000;
@@ -55,11 +56,13 @@ export const BUDGET = {
       layer: 1, live: true, config: { color: '#ff69b4' }, message: 'Smoke out', at: now, ends: new Date(now + 3 * DAY).toISOString(),
     });
   },
-  /* Steel Chair is on the layer only for the extinguisher's puff (steel-chair/Puff.tsx), so the play's id is one that rolls an extinguisher (objects.ts: 'play-93'); the chairs and dents are not the layer's. */
+  /* Steel Chair is on the layer for the extinguisher's puff (steel-chair/Puff.tsx) and, with solids on (the story allows a software renderer: `Budgeted`), for the objects' tiles (steel-chair/Effect.tsx, `dw-chair-solid`): three plays, whose ids roll an extinguisher, a chair and a can (objects.ts: 'play-93', 'play-0', 'play-6'), so three objects are thrown. */
   'steel-chair': (fake, caster, target, now, cards) => {
-    fake.seed.card(caster, target, cardOf(cards, 'steel-chair').key, {
-      layer: 1, live: true, config: {}, message: 'Steel Chair', id: 'play-93', at: now, ends: new Date(now + 3 * DAY).toISOString(),
-    });
+    for (const [layer, id] of ['play-93', 'play-0', 'play-6'].entries()) {
+      fake.seed.card(caster, target, cardOf(cards, 'steel-chair').key, {
+        layer: layer + 1, live: true, config: {}, message: 'Steel Chair', id, at: now, ends: new Date(now + 3 * DAY).toISOString(),
+      });
+    }
   },
   /* Present For You is on the layer only for the salty open's puff (present-for-you/Effect.tsx mounts Steel Chair's `Puff`), so the budget story is a box at rest in its default wrapping on the post, and the story keeps a puff of its own going over the post as Steel Chair's does. */
   'present-for-you': (fake, caster, target, now, cards) => {
@@ -110,6 +113,12 @@ function Budgeted({ effect, poison }: Args) {
     window.__kbTiles = probe;
     return () => { delete window.__kbTiles; };
   }, []);
+  /* Steel Chair's solids are drawn (a story's browser has a software renderer, which a reader's page keeps off: solid.ts `allowSoftware`). */
+  useEffect(() => {
+    if (effect !== 'steel-chair') return;
+    allowSoftware(true);
+    return () => allowSoftware(false);
+  }, [effect]);
   useEffect(() => {
     if (thread === null) return;
     let live = true;
@@ -194,8 +203,8 @@ type Story = StoryObj<typeof Budgeted>;
    declares it, and the spec holds that its tiles are drawn at 1 per CSS px and no denser, so a fog that drops the ask and draws at the cap is red. */
 export const HotBox: Story = { args: { effect: 'hot-box' }, tags: ['effect-budget', 'effect-hides-words', 'effect-sheets-1', 'effect-density-1'] };
 
-/* The puff covers the words for about a second and leaves them readable; it is not `effect-hides-words` (the spec's bare-band check is for an effect whose words stay covered). Its fog is drawn a cell to a pixel, so it asks the layer for a density of 1 (`density: 1` in steel-chair/Puff.tsx) and declares it, as Hot Box does. */
-export const SteelChair: Story = { args: { effect: 'steel-chair' }, tags: ['effect-budget', 'effect-sheets-1', 'effect-density-1'] };
+/* The puff covers the words for about a second and leaves them readable; it is not `effect-hides-words` (the spec's bare-band check is for an effect whose words stay covered). With solids on the effect has two layers: the puff's tiles (density 1, `density: 1` in steel-chair/Puff.tsx) and the objects' (no ask: the cap), so it declares two sheets and no density, and the spec sees a canvas drawn at the cap. */
+export const SteelChair: Story = { args: { effect: 'steel-chair' }, tags: ['effect-budget', 'effect-sheets-2'] };
 
 /* The salty open's puff is on the layer (present-for-you/Effect.tsx mounts Steel Chair's `Puff`, with a 3 s fade): the story keeps one going as Steel Chair's does, and declares the same density. */
 export const PresentForYou: Story = { args: { effect: 'present-for-you' }, tags: ['effect-budget', 'effect-sheets-1', 'effect-density-1'] };

@@ -53,6 +53,28 @@ vi.mock('./chair.ts', async (original) => {
   const actual = await original<typeof import('./chair.ts')>();
   return { ...actual, piecesFor: (...a: Parameters<typeof actual.piecesFor>) => { hub.built.push(a[0]); return actual.piecesFor(...a); } };
 });
+/** The page's solids, as the test drives them: the renderer's state, the art's, a story's allowance, and who is told of a change. */
+const solid = vi.hoisted(() => ({
+  gpu: 'none' as 'none' | 'software' | 'lost' | 'ready',
+  art: 'loading' as 'loading' | 'failed' | 'ready',
+  software: false,
+  told: new Set<() => void>(),
+  toldSoftware: new Set<() => void>(),
+  draw: undefined as unknown as import('vitest').Mock<(...a: unknown[]) => void>,
+}));
+vi.mock('./solid.ts', () => {
+  const watch = (l: () => void) => { solid.told.add(l); return () => { solid.told.delete(l); }; };
+  return {
+    solids: () => ({
+      get art() { return solid.art; },
+      get renderer() { return solid.gpu === 'none' ? null : { draw: (...a: unknown[]) => solid.draw(...a), get gpu() { return solid.gpu; }, watch }; },
+      watch,
+    }),
+    softwareAllowed: () => solid.software,
+    watchSoftware: (l: () => void) => { solid.toldSoftware.add(l); return () => { solid.toldSoftware.delete(l); }; },
+    allowSoftware: (on: boolean) => { solid.software = on; for (const l of [...solid.toldSoftware]) l(); },
+  };
+});
 vi.mock('./Puff.tsx', async () => {
   const { createElement } = await import('react');
   return {
@@ -271,6 +293,7 @@ const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
   hub.puffs = [];
+  solid.gpu = 'none'; solid.art = 'loading'; solid.software = false; solid.told.clear(); solid.toldSoftware.clear(); solid.draw = vi.fn();
   says.length = 0;
   vi.useFakeTimers();
   queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaTop = 0; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false;
@@ -2492,5 +2515,134 @@ describe('it says when it has settled', () => {
     expect(busyNow()).toBe(true);
     m.unmount();
     expect(busyNow()).toBe(false);
+  });
+});
+
+describe('the solids: which drawing a post has, written as one decision', () => {
+  let forced = false;
+  const media = () => {
+    window.matchMedia = vi.fn((query: string) => ({
+      get matches() { return query.includes('forced-colors') ? forced : false; },
+      addEventListener: () => {}, removeEventListener: () => {}, media: query, onchange: null,
+    })) as unknown as typeof window.matchMedia;
+  };
+  /* A 2D context that records nothing: the painter's frame is the renderer's, which the test replaces. */
+  const context = { setTransform() {}, clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, drawImage() {} };
+  beforeEach(() => { forced = false; media(); vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(context as unknown as CanvasRenderingContext2D); });
+  afterEach(() => { delete (window as { matchMedia?: unknown }).matchMedia; });
+  const layerEl = () => document.querySelector<HTMLElement>('.dw-chair-layer')!;
+  const drawing = () => layerEl().getAttribute('data-dw-chair-drawing');
+  const solidTiles = () => document.querySelectorAll('.dw-chair-solid');
+  /** Whether any piece of any chair was given a shade. */
+  const shaded = () => [...document.querySelectorAll<HTMLElement>('.dw-chair-piece')].some((n) => n.style.background !== '' || n.style.borderColor !== '');
+  const tell = () => act(() => { for (const l of [...solid.told]) l(); });
+
+  test.each([
+    ['no WebGL', 'none', 'ready', false, 'pieces'],
+    ['a ready context and art still loading', 'ready', 'loading', false, 'pieces'],
+    ['a ready context and the art failed', 'ready', 'failed', false, 'pieces'],
+    ['a ready context and the art read', 'ready', 'ready', false, 'solid'],
+    ['a software renderer, not allowed', 'software', 'ready', false, 'pieces'],
+    ['a software renderer, allowed by a story', 'software', 'ready', true, 'solid'],
+    ['a lost context', 'lost', 'ready', false, 'pieces'],
+  ] as const)('%s: the layer says %s', (_, gpu, art, software, want) => {
+    solid.gpu = gpu; solid.art = art; solid.software = software;
+    mount();
+    run();
+    expect(drawing()).toBe(want);
+    expect(solidTiles().length > 0, 'the solids have a tile layer only while solid').toBe(want === 'solid');
+  });
+
+  test('under forced colors it is none, and no tile layer is made', () => {
+    forced = true; solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    expect(drawing()).toBe('none');
+    expect(solidTiles().length).toBe(0);
+  });
+
+  test('the pieces are rendered in every case, and the stylesheet hides them only while solid', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    expect(groups().length).toBe(1);
+    expect(groups()[0]!.querySelectorAll('.dw-chair-piece').length).toBeGreaterThan(3);
+    expect(ruleOf(".dw-chair-layer[data-dw-chair-drawing='solid']")).toMatch(/visibility:\s*hidden/u);
+    expect(ruleOf('.dw-chair-solid')).toMatch(/pointer-events:\s*none/u);
+  });
+
+  test('while solid the group still moves and counts nudges, and no piece is shaded; as pieces they are shaded', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    expect(groups()[0]!.style.transform).not.toBe('');
+    expect(groups()[0]!.style.zIndex).not.toBe('');
+    expect(groups()[0]!.hasAttribute('data-nudges')).toBe(true);
+    expect(shaded()).toBe(false);
+    cleanup();
+    solid.gpu = 'none';
+    mount();
+    run();
+    expect(shaded()).toBe(true);
+  });
+
+  test('a loss returns to pieces, shaded in that same frame, and a restore returns to solid', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    expect(drawing()).toBe('solid');
+    expect(shaded()).toBe(false);
+    solid.gpu = 'lost';
+    tell();
+    expect(drawing()).toBe('pieces');
+    expect(shaded(), 'shaded without waiting for a frame').toBe(true);
+    expect(solidTiles().length).toBe(0);
+    solid.gpu = 'ready';
+    tell();
+    expect(drawing()).toBe('solid');
+    expect(solidTiles().length).toBeGreaterThan(0);
+  });
+
+  test('art arriving later turns pieces into solids, and a story allowing software does too', () => {
+    solid.gpu = 'software'; solid.art = 'loading';
+    mount();
+    run();
+    expect(drawing()).toBe('pieces');
+    solid.art = 'ready'; tell();
+    expect(drawing()).toBe('pieces');
+    act(() => { solid.software = true; for (const l of [...solid.toldSoftware]) l(); });
+    expect(drawing()).toBe('solid');
+  });
+
+  test('the tile layer is stopped when the run is cleared', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    expect(solidTiles().length).toBeGreaterThan(0);
+    see(false);
+    expect(solidTiles().length).toBe(0);
+  });
+  test('the painter hands the renderer the resting chair with its shadow, inside the tile, and a lid in flight with its fade and none', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    pin(PINNED_SEED);
+    mount({ plays: [{ ...play(1), id: 'play-6' }] });
+    see(true); arm();
+    const drawn: { bodies: { object: string; opacity: number; shadow: boolean; parts: { part: string }[] }[]; rect: { left: number; top: number; right: number; bottom: number } }[] = [];
+    solid.draw = vi.fn((_ctx: unknown, rect: unknown, _density: unknown, bodies: unknown) => { drawn.push({ rect, bodies } as (typeof drawn)[number]); });
+    for (let i = 0; i < 400 && !drawn.some((d) => d.bodies.some((b) => b.parts.length === 1 && b.parts[0]!.part === 'can-lid')); i++) frame();
+    const lid = drawn.find((d) => d.bodies.some((b) => b.parts.length === 1 && b.parts[0]!.part === 'can-lid'));
+    expect(lid, 'a frame drew the lid as a body of its own').toBeDefined();
+    expect(lid!.bodies.find((b) => b.parts[0]!.part === 'can-lid')!.shadow).toBe(false);
+    settled();
+    const rest = drawn.at(-1)!;
+    expect(rest, 'the rest is painted once the loop stops').toBeDefined();
+    expect(rest.bodies.map((b) => b.object)).toEqual(['can']);
+    expect(rest.bodies[0]!.shadow, 'a body that has hit casts its shadow').toBe(true);
+    expect(rest.bodies[0]!.parts.map((p) => p.part)).toEqual(['can-body']);
+    expect(rest.rect.left).toBeGreaterThanOrEqual(0);
+    expect(rest.rect.right).toBeLessThanOrEqual(300);
+    expect(rest.rect.top).toBeGreaterThanOrEqual(0);
+    expect(rest.rect.bottom).toBeLessThanOrEqual(200);
+    expect(drawn.some((d) => d.bodies.some((b) => b.object === 'can' && !b.shadow && b.parts.some((p) => p.part === 'can-body'))), 'a body still flying casts none').toBe(true);
   });
 });
