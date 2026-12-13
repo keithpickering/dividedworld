@@ -1088,12 +1088,15 @@ describe('the Ended list when a row lands at its top', () => {
       const [doc, setDoc] = useState(first);
       return <><button onClick={() => setDoc(second)}>prepend</button><QueueScreen doc={doc} now={fake.clock.now()} /></>;
     }
-    renderIn(fake, <Harness />, { path: '/admin/queue' });
-    await group(/^Ended/u);
-    expect(names()).toEqual(['Row X', 'Row A', 'Row B', 'Row C', 'Row D']);
-    await userEvent.click(screen.getByRole('button', { name: 'prepend' }));
-    expect(names()).toEqual(['Row Y', 'Row X', 'Row A', 'Row B', 'Row C', 'Row D']);
-    expect(errors.mock.calls.filter((c) => /same key/u.test(String(c[0])))).toEqual([]);
-    errors.mockRestore();
+    try {
+      renderIn(fake, <Harness />, { path: '/admin/queue' });
+      await group(/^Ended/u);
+      expect(names()).toEqual(['Row X', 'Row A', 'Row B', 'Row C', 'Row D']);
+      await userEvent.click(screen.getByRole('button', { name: 'prepend' }));
+      expect(names()).toEqual(['Row Y', 'Row X', 'Row A', 'Row B', 'Row C', 'Row D']);
+      expect(errors.mock.calls.filter((c) => /same key/u.test(String(c[0])))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });
