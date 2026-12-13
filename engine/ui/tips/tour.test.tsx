@@ -224,6 +224,8 @@ describe('the spotlight on the glass\'s parts (the glass screens plan, Task 6)',
     expect(panel).not.toHaveClass('kb-glass-cut-dialog');
     /* Its buttons stand on a solid face, over the scrim and the page, so they keep opaque faces. */
     expect(panel).toHaveAttribute('data-kb-over');
+    /* Focus can be put on it (the layer's), but the Tab key does not stop on it. */
+    expect(panel).toHaveAttribute('tabindex', '-1');
     expect(document.querySelector('.kb-tips-dim')).toHaveClass('kb-glass-scrim');
     expect(document.querySelector('.kb-tips-ring')).not.toBeNull();
   });

@@ -3,7 +3,7 @@
  * effect holds the screen, only while the account's tips are on and the key is unseen; Got it and Skip all tips write the account;
  * the spotlight is a dialog that holds focus and answers Escape; and the card cues share the page's budget and obey Skip.
  */
-import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -259,6 +259,27 @@ describe('the spotlight', () => {
     });
   }
   const frames = () => act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+
+  test('the dim is cut round the ring, and the arrow starts one edge-weight inside the panel on whichever side the panel is', async () => {
+    Object.defineProperty(window, 'innerHeight', { value: 768, configurable: true });
+    const vw = Math.round(document.documentElement.clientWidth || window.innerWidth);
+    const read = async (target: { left: number; top: number; width: number; height: number }) => {
+      const fake = signedIn();
+      sizes(target, 50);
+      open(fake, <Wants tip="grid" />);
+      await screen.findByRole('dialog');
+      return { dim: document.querySelector<HTMLElement>('.kb-tips-dim')!.getAttribute('style') ?? '', place: document.querySelector('.kb-tips')!.getAttribute('data-kb-tips-place'), arrow: document.querySelector<HTMLElement>('.kb-tips-arrow')!.style.top };
+    };
+    const below = await read({ left: 100, top: 100, width: 50, height: 30 });
+    /* The ring is 6px out on every side: x 94, y 94, 62 by 42. */
+    expect(below.dim).toContain(`M0 0H${vw}V768H0Z M94 94H156V136H94Z`);
+    expect(below.place).toBe('below');
+    expect(below.arrow, 'the panel starts at 94 + 42 + 26 = 162; the arrow one edge-weight (1px) inside its head').toBe('163px');
+    cleanup();
+    const above = await read({ left: 100, top: 600, width: 50, height: 30 });
+    expect(above.place).toBe('above');
+    expect(above.arrow, 'the panel stands at 594 - 26 - 50 = 518 and is 50 tall; the arrow one edge-weight inside its foot').toBe('567px');
+  });
 
   test('a target partly off the left edge is cut out only as far as the screen shows', async () => {
     const fake = signedIn();

@@ -5,13 +5,14 @@
  * in its ORIGIN box. The chips are glass. Everything on the page is what `api.updates()` returned and nothing else: no model is asked.
  */
 import fs from 'node:fs';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { addressOf, useLocation } from '../router.tsx';
 import type { Instance } from '../../rules/types.ts';
-import { buildWorld, holdReads, renderIn, testInstance } from '../test-world.tsx';
+import { buildWorld, holdReads, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
+import { UpdateArticle } from './UpdateArticle.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { LoadedUpdates } from '../loaded.tsx';
 import { Page } from '../glass/Page.tsx';
@@ -513,6 +514,16 @@ describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
     expect(article()).toHaveAttribute('data-kb-pane', 'pane');
     expect(article()).toHaveAttribute('data-kb-cut', 'dialog');
     expect(article()).not.toHaveClass('kb-glass-cut-dialog');
+  });
+
+  test('the open update is named by its headline, and an update with no title is named by nothing', async () => {
+    const w = world();
+    show(w.fake);
+    const named = await screen.findByRole('article', { name: 'Traps now bite board cards' });
+    expect(named.getAttribute('aria-labelledby')).toBe(within(named).getByRole('heading', { level: 2 }).id);
+    cleanup();
+    renderInWorld(<UpdateArticle update={{ name: 'Gabe', tagline: '', avatar: null, title: '', body: 'Words.', changes: [], at: '' }} />, { instance });
+    expect(screen.getByRole('article')).not.toHaveAttribute('aria-labelledby');
   });
 
   test('each link of the archive takes the lit state', async () => {

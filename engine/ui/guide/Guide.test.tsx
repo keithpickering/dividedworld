@@ -487,6 +487,8 @@ describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
     expect(tag).toHaveAttribute('data-kb-tone', 'class');
     expect(tag).toHaveTextContent('Face');
     expect(face.querySelector('.kb-class-chip')).toBeNull();
+    /* It is the class's own tone: its fill is the instance's token for this key. */
+    expect(tag.getAttribute('style')).toContain('--kb-glass-class-face-fill');
     expect(within(face).getByRole('heading', { level: 3, name: 'Face' })).toContainElement(tag as HTMLElement);
   });
 });
