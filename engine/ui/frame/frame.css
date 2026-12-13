@@ -1224,8 +1224,8 @@ button.kb-hud-secret:hover {
 
 .kb-hud-door {
   min-width: 0;
-  /* The block keeps at least 24px clear of the plate's slanted edges. The plate is skewed about 10 degrees and its edge runs in 26px from head to foot, so the block's nearest corner (its top on the left, its foot on the right) is 24px clear at this padding. */
-  padding: 0 var(--kb-glass-space-xl);
+  /* The block keeps at least 24px clear of the plate's slanted edges, measured perpendicular from its nearest corner to the border's inner edge (e2e/phone-hud-door-clear.spec.ts). The plate is skewed 10 degrees, so the edge runs in toward the block: 32px of padding left 22.7px, and 36px (the xl step and the 2xs above it, the nearest to what clears it, as the HUD's own page margins are) leaves 26.6px. */
+  padding: 0 calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
 }
 
 /* One block as wide as the door, with no padding of its own: the heading and the line take its width and its centering. */
