@@ -27,8 +27,14 @@
 import type { BoardManifest } from '../../board-match.ts';
 import { houseInks, houseLogo } from '../../house-masthead.ts';
 
-/** The Group row's room in the About table at 1440, in px: its row and its grid line. */
-const GROUP_ROW = 39.5;
+/**
+ * How much taller the group bar is (30px where it was 18; docs/plans/2026-12-13-group-bars-design.md). It grows the Group row's cell and the Staff row's (whose bar is the
+ * office's, in the same stack), so the Group row's room grows by it once, and what stands under the Staff row by it again (the Staff row's height and the Title row's place).
+ */
+const GROUP_BAR_GROWTH = 12;
+
+/** The Group row's room in the About table at 1440, in px: its row and its grid line, with its bar's 30px. */
+const GROUP_ROW = 39.5 + GROUP_BAR_GROWTH;
 
 /** The empty Crowd Response section's room at 1440, in px: its 78.25px box (a bar and one line) and the 9px of margin it adds, measured as the log's drop with the section shown and hidden. */
 const CROWD_ROW = 87.25;
@@ -44,17 +50,17 @@ const manifest: BoardManifest = {
     { id: 'nav-system', role: 'link', name: 'Staff Announcements', within: 'nav', box: 'position', type: false, buildShift: { x: 733.16, y: 14.69 } },
     { id: 'crumb-index', role: 'link', name: 'Index', nth: 1, buildNth: 1, buildShift: { y: 22.81 } },
     { id: 'title', role: 'heading', name: 'The Director', box: 'position', buildShift: { y: 50.31 } },
-    { id: 'about', role: 'table', name: 'About The Director', type: false, buildShift: { y: 53.31, height: 31.8 + GROUP_ROW } },
+    { id: 'about', role: 'table', name: 'About The Director', type: false, buildShift: { y: 53.31, height: 31.8 + GROUP_ROW + GROUP_BAR_GROWTH } },
     { id: 'about-band', role: 'columnheader', name: 'About The Director', within: 'about', origin: 'about' },
-    { id: 'fact-staff', role: 'rowheader', name: 'Staff', within: 'about', origin: 'about' },
-    { id: 'fact-title', role: 'rowheader', name: 'Title', within: 'about', origin: 'about' },
-    { id: 'fact-interests', role: 'rowheader', name: 'Interests', within: 'about', origin: 'about', buildShift: { y: 39 + GROUP_ROW } },
-    { id: 'fact-favorites', role: 'rowheader', name: 'Favorite members', buildName: 'Favorite Members', within: 'about', origin: 'about', buildShift: { y: 39.5 + GROUP_ROW } },
-    { id: 'fact-mood', role: 'rowheader', name: 'Current mood', buildName: 'Current Mood', within: 'about', origin: 'about', buildShift: { y: 40 + GROUP_ROW } },
-    { id: 'fact-career', role: 'rowheader', name: 'Career', within: 'about', origin: 'about', buildShift: { y: 40.5 + GROUP_ROW } },
-    { id: 'fact-posts', role: 'rowheader', name: 'Posts', within: 'about', origin: 'about', buildShift: { y: 41 + GROUP_ROW } },
-    { id: 'fact-joined', role: 'rowheader', name: 'Joined', within: 'about', origin: 'about', buildShift: { y: 41.5 + GROUP_ROW } },
-    { id: 'log', role: 'table', name: 'The Director’s moves, newest first', buildName: 'Moderation log', type: false, box: 'position', buildShift: { y: 65.4 + GROUP_ROW + CROWD_ROW + 14.73 } },
+    { id: 'fact-staff', role: 'rowheader', name: 'Staff', within: 'about', origin: 'about', buildShift: { height: GROUP_BAR_GROWTH } },
+    { id: 'fact-title', role: 'rowheader', name: 'Title', within: 'about', origin: 'about', buildShift: { y: GROUP_BAR_GROWTH } },
+    { id: 'fact-interests', role: 'rowheader', name: 'Interests', within: 'about', origin: 'about', buildShift: { y: 39 + GROUP_ROW + GROUP_BAR_GROWTH } },
+    { id: 'fact-favorites', role: 'rowheader', name: 'Favorite members', buildName: 'Favorite Members', within: 'about', origin: 'about', buildShift: { y: 39.5 + GROUP_ROW + GROUP_BAR_GROWTH } },
+    { id: 'fact-mood', role: 'rowheader', name: 'Current mood', buildName: 'Current Mood', within: 'about', origin: 'about', buildShift: { y: 40 + GROUP_ROW + GROUP_BAR_GROWTH } },
+    { id: 'fact-career', role: 'rowheader', name: 'Career', within: 'about', origin: 'about', buildShift: { y: 40.5 + GROUP_ROW + GROUP_BAR_GROWTH } },
+    { id: 'fact-posts', role: 'rowheader', name: 'Posts', within: 'about', origin: 'about', buildShift: { y: 41 + GROUP_ROW + GROUP_BAR_GROWTH } },
+    { id: 'fact-joined', role: 'rowheader', name: 'Joined', within: 'about', origin: 'about', buildShift: { y: 41.5 + GROUP_ROW + GROUP_BAR_GROWTH } },
+    { id: 'log', role: 'table', name: 'The Director’s moves, newest first', buildName: 'Moderation log', type: false, box: 'position', buildShift: { y: 65.4 + GROUP_ROW + GROUP_BAR_GROWTH + CROWD_ROW + 14.73 } },
     { id: 'log-band', role: 'heading', name: 'Moderation log', within: 'log', origin: 'log' },
     { id: 'log-when', role: 'columnheader', name: 'When', within: 'log', origin: 'log' },
     { id: 'log-did', role: 'columnheader', name: 'What it did', buildName: 'What she did', within: 'log', origin: 'log' },

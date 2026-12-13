@@ -25,8 +25,11 @@
 import type { BoardManifest } from '../../board-match.ts';
 import { houseInks, houseLogo } from '../../house-masthead.ts';
 
-/** The Group row's room in the About table at 1440, in px: its row and its grid line. */
-const GROUP_ROW = 39.5;
+/** How much taller the group bar is (30px where it was 18; docs/plans/2026-12-13-group-bars-design.md): the Group row's cell holds it, so the row is that much taller. */
+const GROUP_BAR_GROWTH = 12;
+
+/** The Group row's room in the About table at 1440, in px: its row and its grid line, with its bar's 30px. */
+const GROUP_ROW = 39.5 + GROUP_BAR_GROWTH;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/08-profile',

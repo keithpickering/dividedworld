@@ -24,9 +24,14 @@
  *    height is now the avatar's, so the rank stands
  *    19.1px lower than the board draws it, and the post's line and its permalink stand 31.4px
  *    lower, as the match measures them.
+ *  - The group bar is 30px tall where it was 18 (docs/plans/2026-12-13-group-bars-design.md), so the phone postbit's right column, now taller than the avatar, lowers the
+ *    post's line and its permalink by BAR_GROWTH more.
  */
 import type { BoardManifest } from '../../board-match.ts';
 import { PHONE_MAST, houseInks, houseLogo } from '../../house-masthead.ts';
+
+/** How much lower the post's line and permalink stand under the 30px group bar (it was 18), on a phone where the right column is the taller. */
+const BAR_GROWTH = 8;
 
 const manifest: BoardManifest = {
   board: '2026-11-06-board-look/07-phone',
@@ -42,8 +47,8 @@ const manifest: BoardManifest = {
     { id: 'pager-where', role: 'text', name: 'Page 3 of 3', buildShift: { y: 26.7 + PHONE_MAST } },
     { id: 'post-41-author', role: 'link', name: 'Spritey', box: 'position', buildShift: { y: 23.6 + PHONE_MAST } },
     { id: 'post-41-rank', role: 'text', name: 'Main Eventer', box: 'position', buildSize: 13.75, buildShift: { y: 22.55 + PHONE_MAST } },
-    { id: 'post-41-when', role: 'text', name: 'Oct 29, 9:14 PM', box: 'position', buildShift: { y: 34.85 + PHONE_MAST } },
-    { id: 'post-41-permalink', role: 'link', name: '#41', buildName: 'Permalink to post #41', box: 'position', buildShift: { y: 34.85 + PHONE_MAST } },
+    { id: 'post-41-when', role: 'text', name: 'Oct 29, 9:14 PM', box: 'position', buildShift: { y: 34.85 + PHONE_MAST + BAR_GROWTH } },
+    { id: 'post-41-permalink', role: 'link', name: '#41', buildName: 'Permalink to post #41', box: 'position', buildShift: { y: 34.85 + PHONE_MAST + BAR_GROWTH } },
   ],
 };
 
