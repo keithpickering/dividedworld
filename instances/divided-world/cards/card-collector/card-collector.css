@@ -111,10 +111,13 @@
   outline-offset: 2px;
 }
 
-/* Forced colors drops the inset ring and holds the border to one color, so the chosen face is the one with a system outline. */
+/*
+ * Forced colors drops the inset ring and holds the border to one color, so the chosen face is the one with a 3px system border. It is a border and not an outline, so a focused
+ * chosen face (the radio's focus is on the chosen face) keeps the focus ring above; the padding gives back the two pixels a side the wider border takes, so the face stays its size.
+ */
 @media (forced-colors: active) {
   .kb-trap-face input:checked + .kb-trap-face-in {
-    outline: 3px solid Highlight;
-    outline-offset: -3px;
+    border: 3px solid Highlight;
+    padding: 6px;
   }
 }

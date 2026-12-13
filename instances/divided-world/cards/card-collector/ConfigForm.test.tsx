@@ -95,8 +95,15 @@ describe('the faces\' fill and checked state, in the stylesheet', () => {
     expect(/\.kb-trap-face-in \{[^}]*background: var\(--kb-glass-card\);/.test(css)).toBe(true);
     expect(css).toMatch(/input:checked \+ \.kb-trap-face-in \{[^}]*background: color-mix\(in srgb, var\(--kb-card-color\) 16%, var\(--kb-glass-card\)\);/);
   });
-  test('under forced colors the chosen face has an outline in Highlight that an unchosen face has not', () => {
-    expect(forced).toMatch(/\.kb-trap-face input:checked \+ \.kb-trap-face-in \{[^}]*outline: 3px solid Highlight;/);
+  test('under forced colors the chosen face is a 3px Highlight border, in the room the 1px one and its padding took, and it sets no outline, so the focus ring is the one the focus rule draws', () => {
+    const rule = /\.kb-trap-face input:checked \+ \.kb-trap-face-in \{([^}]*)\}/.exec(forced)?.[1] ?? '';
+    expect(rule).toMatch(/border: 3px solid Highlight;/);
+    expect(rule).toMatch(/padding: 6px;/);
+    expect(rule).not.toMatch(/outline/);
     expect(forced.match(/\{/g)).toHaveLength(1);
+    /* The size it replaces: the face's border is 1px and its padding 8px, so 3px and 6px keep the face the size it is. */
+    expect(/\.kb-trap-face-in \{[^}]*padding: 8px;[^}]*border: 1px solid/.test(css)).toBe(true);
+    /* The focus ring is the face's own, drawn on :focus-visible, and nothing later in the sheet takes its outline away. */
+    expect(/input:focus-visible \+ \.kb-trap-face-in \{[^}]*outline: 2px solid/.test(css)).toBe(true);
   });
 });
