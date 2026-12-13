@@ -273,6 +273,13 @@ describe('paintTail: the roll\'s loose tail', () => {
   });
 });
 
+/** The rects the fold is clipped to as it is laid on the canvas: those after the last paper blit and before the fold's own drawImage (a tail has one drawImage, so those before it). */
+const layClip = (r: Rec) => {
+  const draws = r.calls.map(([k], i) => (k === 'drawImage' ? i : -1)).filter((i) => i >= 0);
+  const last = draws.at(-1)!, prev = draws.length > 1 ? draws.at(-2)! : -1;
+  return r.calls.slice(prev + 1, last).filter(([k]) => k === 'rect').map(([, a]) => a);
+};
+
 describe('the handoff: the last frame of a pick and the first of the tail are the same picture', () => {
   /** A stretch on `side` whose picked edge is `at`, `room` px long, as the pick sees it, with the edge code `edges` (start kind * 3 + end kind). */
   const stretch = (side: 'a' | 'b', at: number, room: number, edges: number) => (side === 'a' ? [[at, at + room, edges]] : [[at - room, at, edges]]);
@@ -306,7 +313,7 @@ describe('the handoff: the last frame of a pick and the first of the tail are th
     /* The stretch the tail lies on starts at the peel line, `take` from the root. */
     const tailStuck = side === 'a' ? [[at + take, at + room, edges]] : [[at - room, at - take, edges]];
     expect(paintTail(tail, faces, { w: W, h: H, side, at, rolled: take, curl: curlAt(take, take), edges, stuck: tailStuck, dpr: 1 })).toBe(true);
-    return { fold, foldUnder, tail: seen(tailRec), tailUnder: faces.underKey, take, scratch, tailRec };
+    return { fold, foldUnder, tail: seen(tailRec), tailUnder: faces.underKey, take, scratch, tailRec, pickRec, clips: { fold: layClip(pickRec), tail: layClip(tailRec) } };
   };
   const cases = [
     ...(['a', 'b'] as const).flatMap((side) => [0, 1, 2].map((kind) => [side, side === 'a' ? 0 : W, kind] as const)),
@@ -335,6 +342,9 @@ describe('the handoff: the last frame of a pick and the first of the tail are th
       expect(r.take).toBe(20 - KEEP);
       expect(r.tail.matrix).toEqual(r.fold.matrix);
       expect(r.tail.shadow).toEqual(r.fold.shadow);
+      /* The clip too: the fold and the tail are cut to the same stretch, to its far edge, so the two are one picture where the fold overhangs. */
+      expect(r.clips.tail).toEqual(r.clips.fold);
+      expect(r.clips.fold).toEqual(side === 'a' ? [[-FOLD_PAD, -FOLD_PAD, 20 + FOLD_PAD, H + 2 * FOLD_PAD]] : [[W - 20, -FOLD_PAD, 20 + FOLD_PAD, H + 2 * FOLD_PAD]]);
     }
   });
 });
@@ -371,6 +381,41 @@ describe('paintTail: the tail lies over the stuck tape, never over the post\'s w
     const [x, , w] = r.rects[0] ?? [];
     expect((x as number) + (w as number)).toBe(W);
     expect(x).toBe(-P);
+  });
+});
+
+describe('paintFold: the fold lies over the stuck stretch it is picked from, never over the post\'s words', () => {
+  const P = FOLD_PAD;
+  const foldAt = (side: 'a' | 'b', at: number, stuck: number[][], t = 1) => {
+    record();
+    const faces = makeFaces(spec)!;
+    const cv = document.createElement('canvas');
+    const cvRec = rec.at(-1)!;
+    expect(paintFold(cv, faces, { w: W, h: H, side, at, t, stuck, dpr: 1 })).toBe(true);
+    return { rects: layClip(cvRec), cvRec };
+  };
+
+  test.each([
+    ['a', 0, [[0, 20, 0]], 20],
+    ['b', W, [[W - 20, W, 0]], W - 20],
+  ] as const)('side %s on a short stretch: the clip stops at the stretch\'s far edge, %s', (side, at, stuck, far) => {
+    const r = foldAt(side, at, stuck.map((s) => [...s]));
+    expect(r.rects).toHaveLength(1);
+    const [x, , w] = r.rects[0]!;
+    if (side === 'a') { expect(x).toBe(-P); expect((x as number) + (w as number)).toBe(far); }
+    else { expect(x).toBe(far); expect((x as number) + (w as number)).toBe(W + P); }
+    /* In the piece's pixels: the piece's frame is set before the clip is cut. */
+    const i = r.cvRec.calls.map(([k]) => k).lastIndexOf('rect');
+    expect(r.cvRec.calls.slice(0, i).filter(([k]) => k === 'translate').at(-1)).toEqual(['translate', [P, P]]);
+  });
+
+  test('on a long stretch the clip does not bite: it reaches the far edge, beyond the fold', () => {
+    expect(foldAt('a', 0, [[0, W, 0]]).rects[0]).toEqual([-P, -P, W + P, H + 2 * P]);
+    expect(foldAt('b', W, [[0, W, 0]]).rects[0]).toEqual([0, -P, W + P, H + 2 * P]);
+  });
+
+  test('no stretch at the picked edge: no clip is cut', () => {
+    expect(foldAt('a', 40, [[0, 30, 0]]).rects).toEqual([]);
   });
 });
 
@@ -468,7 +513,8 @@ describe('paintFold: the frame, call by call', () => {
     const frame = ['setTransform', 'translate', ...flip(side)];
     expect(seq(r.cvRec)).toEqual([
       'setTransform', 'clearRect', 'save', ...frame, 'beginPath', 'pts', 'closePath', 'setTransform', 'translate', 'clip', 'beginPath', 'rect', 'rect', 'clip', 'drawImage', 'restore',
-      'setTransform', 'save', '=shadowColor', '=shadowBlur', '=shadowOffsetX', '=shadowOffsetY', 'drawImage', 'restore',
+      'save', 'setTransform', 'translate', 'beginPath', 'rect', 'clip',
+      'setTransform', 'save', '=shadowColor', '=shadowBlur', '=shadowOffsetX', '=shadowOffsetY', 'drawImage', 'restore', 'restore',
       'save', 'setTransform', 'translate', 'beginPath', 'pts', 'closePath', 'clip', 'beginPath', 'rect', 'rect', 'clip', ...frame, '=strokeStyle', '=lineWidth', 'beginPath', 'pts', 'stroke', 'restore',
     ]);
     expect(seq(r.scratch)).toEqual([
@@ -477,12 +523,13 @@ describe('paintFold: the frame, call by call', () => {
     ]);
     const cw = r.cvRec.calls, one = [1, 0, 0, 1, 0, 0], dpr2 = [2, 0, 0, 2, 0, 0];
     /* The canvas is cleared whole, in device pixels; then the piece's pixels, the picked end's frame, and the piece's again. */
-    expect(callsOf(r.cvRec, 'setTransform')).toEqual([one, dpr2, dpr2, one, dpr2, dpr2]);
+    expect(callsOf(r.cvRec, 'setTransform')).toEqual([one, dpr2, dpr2, dpr2, one, dpr2, dpr2]);
     expect(callsOf(r.cvRec, 'clearRect')).toEqual([[0, 0, r.cv.width, r.cv.height]]);
-    expect(callsOf(r.cvRec, 'translate')).toEqual([[P + at, P], [P, P], [P, P], [P + at, P]]);
+    expect(callsOf(r.cvRec, 'translate')).toEqual([[P + at, P], [P, P], [P, P], [P, P], [P + at, P]]);
     expect(callsOf(r.cvRec, 'scale')).toEqual(side === 'b' ? [[-1, 1], [-1, 1]] : []);
-    /* The tape still down is clipped to what is stuck, and nothing else is drawn through it. */
-    expect(callsOf(r.cvRec, 'rect')).toEqual([...stuck, ...stuck].map(([lo, hi]) => [lo, -P, hi! - lo!, H + 2 * P]));
+    /* The tape still down is clipped to what is stuck; the fold, to the stretch it is picked from, out to its far edge; and nothing else is drawn through them. */
+    const far = side === 'a' ? [-P, -P, W + P, H + 2 * P] : [0, -P, W + P, H + 2 * P];
+    expect(callsOf(r.cvRec, 'rect')).toEqual([...stuck.map(([lo, hi]) => [lo, -P, hi! - lo!, H + 2 * P]), far, ...stuck.map(([lo, hi]) => [lo, -P, hi! - lo!, H + 2 * P])]);
     /* The paper, blitted at its own size in CSS pixels from the padding; then the fold from the scratch, in device pixels. */
     expect(callsOf(r.cvRec, 'drawImage')).toEqual([[r.faces.top, -P, -P, W + 2 * P, H + 2 * P], [r.faces.scratch, 0, 0]]);
     expect(r.faces.top.width).toBe(Math.ceil((W + 2 * P) * 2));
@@ -607,7 +654,7 @@ describe('paintTail: the frame, call by call', () => {
       '=globalCompositeOperation', ...frame, 'createLinearGradient', 'addColorStop', 'addColorStop', '=fillStyle', 'fillRect',
     ]);
     expect(seq(r.cvRec)).toEqual([
-      'setTransform', 'clearRect', 'save', 'beginPath', 'rect', 'clip',
+      'setTransform', 'clearRect', 'save', 'setTransform', 'translate', 'beginPath', 'rect', 'clip',
       'setTransform', 'save', '=shadowColor', '=shadowBlur', '=shadowOffsetX', '=shadowOffsetY', 'drawImage', 'restore', 'restore',
       'save', 'setTransform', 'translate', 'beginPath', 'pts', 'closePath', 'clip', 'beginPath', 'rect', 'clip', ...frame, '=strokeStyle', '=lineWidth', 'beginPath', 'pts', 'stroke', 'restore',
     ]);

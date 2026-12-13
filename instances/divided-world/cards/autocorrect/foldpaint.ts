@@ -5,7 +5,7 @@
  * The canvas covers its piece with PAD around it. It shows: the tape still down (the paper and the marker's words, clipped to the
  * far side of the crease and to what is still stuck), then the fold laid over it with its shadow, then a thin lit line along the
  * crease. The fold is the tape's own outline, ragged end included, turned about the crease; it shows the sticky side. The corner's
- * own region is left open so the post's words show through it, as they do under a peek.
+ * own region is left open so the post's words show through it, as they do under a peek. The fold is clipped to the stuck stretch being picked, out to its far edge, so on a short stretch it never covers the post's words (the tail is clipped the same way, so the pick's last frame and the tail's first are one picture).
  *
  * The two faces (the paper with its words, and the sticky side) are made once for a pick and kept, so a frame of the pick costs two
  * image draws and not a redrawn paper. The roll's loose tail (`paintTail`) is the same fold, turned about the peel line, and uses the same faces. The scratch the fold is laid on is made with them and cleared per frame, so a frame makes no canvas. Everything is seeded: the faces are the strip's own, drawn the same on every screen.
@@ -133,15 +133,21 @@ export function paintFold(cv: HTMLCanvasElement, faces: FoldFaces, o: FoldPaint)
   g.addColorStop(1, 'rgb(80 60 25 / .2)');
   fc.fillStyle = g;
   fc.fillRect(-2 * P, -2 * P, w + 4 * P, h + 4 * P);
-  lay(c, f, dpr, side, o.t);
+  /* The fold lies over the stretch it is picked from, never over the post's words: on a stretch shorter than the fold its turned-back end would pass the stretch's far edge, so it is clipped there, as the tail is. */
+  layWithin(c, f, lens, stretchOf(o.stuck, side, o.at)?.[side === 'a' ? 1 : 0] ?? null, o.t);
   litLine(c, faces, lens, crease);
   return true;
 }
 
 /** The length of the stretch whose picked edge is `at` on `side`: no limit where none matches. */
 function stretchLength(stuck: ReadonlyArray<readonly number[]>, side: 'a' | 'b', at: number): number {
-  const s = stuck.find((x) => Math.abs((side === 'a' ? x[0]! : x[1]!) - at) < 0.5);
+  const s = stretchOf(stuck, side, at);
   return s ? s[1]! - s[0]! : Infinity;
+}
+
+/** The stretch whose picked edge is `at` on `side`, if one matches. */
+function stretchOf(stuck: ReadonlyArray<readonly number[]>, side: 'a' | 'b', at: number): readonly number[] | undefined {
+  return stuck.find((x) => Math.abs((side === 'a' ? x[0]! : x[1]!) - at) < 0.5);
 }
 
 /** The sticky side for the end `end` at `at`: kept in `faces.unders` by its key, so it is made once per end and not again while the piece keeps its faces. False where a canvas cannot be had. */
@@ -190,7 +196,7 @@ function tools(o: Placed, { n, A }: Crease) {
     for (const [lo = 0, hi = 0] of o.stuck) ctx.rect(lo, -P, hi - lo, h + 2 * P);
     ctx.clip();
   };
-  return { piece, frame, blit, half, stuck };
+  return { piece, frame, blit, half, stuck, w, h, dpr, side };
 }
 
 /** Lays the fold, drawn on the scratch `f`, over `c` with its shadow, which grows with `t`, the fold's pull: the shadow the fold has at `t` is the tail's at `t = curl.fold`. */
@@ -202,6 +208,21 @@ function lay(c: CanvasRenderingContext2D, f: HTMLCanvasElement, dpr: number, sid
   c.shadowOffsetX = (0.6 + 1.2 * t) * dpr * (side === 'b' ? -1 : 1);
   c.shadowOffsetY = (1 + 2 * t) * dpr;
   c.drawImage(f, 0, 0);
+  c.restore();
+}
+
+/** Lays the fold as `lay` does, clipped to the stuck stretch it lies on: from the roll's side (the root's, out to the piece's own edge) to `far`, the stretch's far edge in the piece's pixels. No clip where `far` is null. */
+function layWithin(c: CanvasRenderingContext2D, f: HTMLCanvasElement, { piece, w, h, dpr, side }: ReturnType<typeof tools>, far: number | null, t: number): void {
+  const P = FOLD_PAD;
+  c.save();
+  if (far !== null) {
+    piece(c);
+    c.beginPath();
+    if (side === 'a') c.rect(-P, -P, far + P, h + 2 * P);
+    else c.rect(far, -P, w + P - far, h + 2 * P);
+    c.clip();
+  }
+  lay(c, f, dpr, side, t);
   c.restore();
 }
 
@@ -281,16 +302,7 @@ export function paintTail(cv: HTMLCanvasElement, faces: FoldFaces, o: TailPaint)
   fc.fillStyle = g;
   fc.fillRect(-2 * P, -2 * P, w + 4 * P, h + 4 * P);
   /* The tail lies over the tape still stuck, never over the post's words: the fold folds back past the peel line, so on a short stretch it would hang over what is uncovered. Clipped to the stuck stretch it lies on, from the roll's side to that stretch's far edge. */
-  const far = farEdge(o);
-  c.save();
-  if (far !== null) {
-    c.beginPath();
-    if (side === 'a') c.rect(-P, -P, far + P, h + 2 * P);
-    else c.rect(far, -P, w + P - far, h + 2 * P);
-    c.clip();
-  }
-  lay(c, f, dpr, side, curl.fold);
-  c.restore();
+  layWithin(c, f, lens, farEdge(o), curl.fold);
   if (curl.diameter < 0.6) litLine(c, faces, lens, crease);
   return true;
 }
