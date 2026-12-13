@@ -22,6 +22,14 @@ function media(query: string): string {
   }
   throw new Error(`unclosed @media (${query})`);
 }
+/** The pixel style's scope: the root's mark. */
+const PIXEL = ':root[data-kb-bars="pixel"] ';
+const GEL = ':root:not([data-kb-bars="pixel"]) ';
+/** The selector of a block cut at its closing brace: the text between the last two braces. */
+function selOf(block: string): string {
+  const head = block.slice(0, Math.max(block.lastIndexOf('{'), 0));
+  return head.slice(head.lastIndexOf('{') + 1);
+}
 const barOf = (container: HTMLElement): HTMLElement => container.firstElementChild as HTMLElement;
 /** The declarations of the first rule whose selector is exactly `selector`. */
 /** An OpenType font's em and its ascender and descender, read from its `head` and `hhea` tables. */
@@ -109,7 +117,7 @@ describe('the stylesheet draws the bar', () => {
   });
 
   test('144 by 22, an edge 65% toward the halo, the lettering from the token, capitals, clipped without an ellipsis', () => {
-    const r = rule('.kb-group-bar');
+    const r = rule(`${PIXEL}.kb-group-bar`);
     expect(r).toMatch(/width:\s*144px/u);
     expect(r).toMatch(/height:\s*22px/u);
     expect(r).toMatch(/max-width:\s*100%/u);
@@ -126,7 +134,7 @@ describe('the stylesheet draws the bar', () => {
 
   test("the capitals' top sits three art pixels (6px) under the bar's top, read from the font's own metrics", () => {
     const font = fontMetrics(readFileSync(join(process.cwd(), 'engine/ui/postbit/bar-face.otf')));
-    const r = rule('.kb-group-bar');
+    const r = rule(`${PIXEL}.kb-group-bar`);
     const [, size, lineHeight] = /font:\s*(\d+)px\/(\d+(?:\.\d+)?)\s/u.exec(r)!.map(Number);
     const edge = Number(/border:\s*(\d+)px solid/u.exec(r)![1]);
     const padTop = Number(/padding:\s*(\d+)px/u.exec(r)![1]);
@@ -142,7 +150,7 @@ describe('the stylesheet draws the bar', () => {
   });
 
   test('the outline is eight text-shadows at 2px in the halo, with no blur', () => {
-    const shadow = /text-shadow:([^;]*);/u.exec(rule('.kb-group-bar'))![1]!.split(',').map((x) => x.trim().replace(/\s+/gu, ' '));
+    const shadow = /text-shadow:([^;]*);/u.exec(rule(`${PIXEL}.kb-group-bar`))![1]!.split(',').map((x) => x.trim().replace(/\s+/gu, ' '));
     expect(shadow).toHaveLength(8);
     expect(new Set(shadow).size).toBe(8);
     for (const part of shadow) expect(part).toMatch(/^(?:0|-?2px) (?:0|-?2px) 0 var\(--kb-group-bar-halo\)$/u);
@@ -159,11 +167,11 @@ describe('the stylesheet draws the bar', () => {
 
   test('the stripe is bands of the color and of the color 45% toward the halo, with the same bevel', () => {
     expect(css).toMatch(/\[data-kb-face="stripe"\]::before\s*\{[^}]*color-mix\(in srgb, var\(--kb-group-color\) 55%, var\(--kb-group-bar-halo\) 45%\)/u);
-    expect(css).toMatch(/\[data-kb-face="hatch"\],\s*\.kb-group-bar\[data-kb-face="stripe"\]\s*\{/u);
+    expect(css).toMatch(/\[data-kb-face="hatch"\],\s*:root\[data-kb-bars="pixel"\] \.kb-group-bar\[data-kb-face="stripe"\]\s*\{/u);
   });
 
   test('the art face is the picture at 144 by 22, pixelated, with no hatch and no bevel, the edge over its outer pixel', () => {
-    const r = rule('.kb-group-bar[data-kb-face="art"]');
+    const r = rule(`${PIXEL}.kb-group-bar[data-kb-face="art"]`);
     expect(r).toMatch(/background:[^;]*var\(--kb-bar-art\)/u);
     expect(r).toMatch(/background:[^;]*0 0 \/ 144px 22px/u);
     expect(r).toMatch(/background-origin:\s*border-box/u);
@@ -176,7 +184,8 @@ describe('the stylesheet draws the bar', () => {
     const m = media('prefers-contrast: more');
     expect(m).toMatch(/\.kb-group-bar\s*\{[^}]*border-color:\s*var\(--kb-group-bar-halo\)/u);
     expect(m).toMatch(/\.kb-group-bar::before\s*\{[^}]*display:\s*none/u);
-    expect(m).not.toContain('text-shadow');
+    const pixel = /:root\[data-kb-bars="pixel"\] \.kb-group-bar\s*\{([^}]*)\}/u.exec(m)![1]!;
+    expect(pixel).not.toContain('text-shadow');
   });
 
   test('forced colors: system colors for the edge, the lettering and the ground, no outline, no pattern', () => {
@@ -208,7 +217,7 @@ describe('outside the pack: the bar is never cut or spread', () => {
     const col = /--kb-postbit-column:\s*([^;]+);/u.exec(thread)![1]!;
     const pad = /--kb-postbit-pad:\s*([^;]+);/u.exec(thread)![1]!.trim();
     expect(Number(pad)).toBe(0.06);
-    const barWidth = /(\d+px)/u.exec(rule('.kb-group-bar').match(/(?:^|;)\s*width:\s*(\d+px)/u)![1]!)![1]!;
+    const barWidth = /(\d+px)/u.exec(rule(`${PIXEL}.kb-group-bar`).match(/(?:^|;)\s*width:\s*(\d+px)/u)![1]!)![1]!;
     expect(col).toMatch(new RegExp(`^minmax\\(\\s*max\\(\\s*8em,\\s*calc\\(${barWidth} / \\(1 - 2 \\* var\\(--kb-postbit-pad\\)\\)\\)\\s*\\),`, 'u'));
     const postbit = /\.kb-act-grid > \.kb-postbit,\s*\.kb-act-grid > \.kb-postbit-system\s*\{[^}]*\}/u.exec(thread)![0];
     expect(postbit).toMatch(/padding:\s*0\.5em calc\(var\(--kb-postbit-pad\) \* 100%\)/u);
@@ -231,7 +240,158 @@ describe("outside the pack: the profile preview's postbit holds the bar whole", 
     const css = readFileSync(join(process.cwd(), 'engine/ui/profile-edit/profile-edit.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     const col = Number(/\.kb-profile-preview-post\s*\{[^}]*grid-template-columns:\s*(\d+)px/u.exec(css)![1]);
     const pad = Number(/\.kb-profile-preview-side\s*\{[^}]*padding:\s*\d+px (\d+)px/u.exec(css)![1]);
-    const bar = Number(/(?:^|;)\s*width:\s*(\d+)px/u.exec(rule('.kb-group-bar'))![1]);
+    const bar = Number(/(?:^|;)\s*width:\s*(\d+)px/u.exec(rule(`${PIXEL}.kb-group-bar`))![1]);
     expect(col).toBeGreaterThanOrEqual(bar + 2 * pad);
+  });
+});
+
+describe('outside the pack: the smooth URL', () => {
+  test.each([
+    ['a newline', '/a/x\n.svg', 'url("/a/x\\a .svg")'],
+    ['a carriage return and newline, as one break', '/a/x\r\n.svg', 'url("/a/x\\a .svg")'],
+    ['a form feed', '/a/x\f.svg', 'url("/a/x\\a .svg")'],
+  ])('%s in the URL cannot end the string', (_n, smooth, want) => {
+    expect(barOf(render(<GroupBar look={look} smooth={smooth} />).container).style.getPropertyValue('--kb-bar-smooth')).toBe(want);
+  });
+
+  test('a padded smooth URL is trimmed', () => {
+    const el = barOf(render(<GroupBar look={look} smooth=" /a/cores.svg " />).container);
+    expect(el.style.getPropertyValue('--kb-bar-smooth')).toBe('url("/a/cores.svg")');
+    expect(el.hasAttribute('data-kb-smooth')).toBe(true);
+  });
+
+  test('an office bar is plain and never smooth', () => {
+    for (const color of [undefined, '#2e7d4f']) {
+      const el = barOf(render(<OfficeBar office="boss" color={color} />).container);
+      expect(el.getAttribute('data-kb-ground')).toBe('plain');
+      expect(el.hasAttribute('data-kb-smooth')).toBe(false);
+      expect(el.style.getPropertyValue('--kb-bar-smooth')).toBe('');
+    }
+  });
+});
+
+describe('the stylesheet: three styles, one mark', () => {
+  test('every pixel rule is scoped to the root mark, and none reads the ground or the smooth mark', () => {
+    const blocks = css.split('}').flatMap((b) => selOf(b).split(',')).filter((sel) => sel.includes(PIXEL.trim()));
+    expect(blocks.length).toBeGreaterThan(6);
+    for (const sel of blocks) expect(sel).not.toMatch(/data-kb-ground|data-kb-smooth/u);
+    /* Every rule that reads the face is a pixel rule. */
+    for (const sel of css.split('}').map(selOf).filter((x) => x.includes('data-kb-face'))) expect(sel).toContain(PIXEL.trim());
+  });
+
+  test('the gel and flat rules never read the face', () => {
+    for (const sel of css.split('}').map(selOf)) {
+      if (!/data-kb-ground|data-kb-smooth/u.test(sel)) continue;
+      for (const one of sel.split(',')) if (!one.includes(PIXEL.trim())) expect(one).not.toContain('data-kb-face');
+    }
+    expect(css).toContain(`${GEL}.kb-group-bar`);
+    expect(css).toContain(':root[data-kb-bars="flat"] .kb-group-bar');
+  });
+
+  test('gel and flat: 144 by 19, an edge 55% toward the halo, Verdana-first bold 10px, tracked capitals, an ellipsis', () => {
+    const r = rule(`${GEL}.kb-group-bar`);
+    expect(r).toMatch(/width:\s*144px/u);
+    expect(r).toMatch(/max-width:\s*100%/u);
+    expect(r).toMatch(/height:\s*19px/u);
+    expect(r).toMatch(/box-sizing:\s*border-box/u);
+    expect(r).toMatch(/border:\s*1px solid color-mix\(in srgb, var\(--kb-group-color\) 45%, var\(--kb-group-bar-halo\) 55%\)/u);
+    expect(r).toMatch(/font:\s*bold 10px\/17px var\(--kb-font-bar-smooth\)/u);
+    expect(r).toMatch(/letter-spacing:\s*0\.09em/u);
+    expect(r).toMatch(/text-transform:\s*uppercase/u);
+    expect(r).toMatch(/text-align:\s*center/u);
+    expect(r).toMatch(/white-space:\s*nowrap/u);
+    expect(r).toMatch(/overflow:\s*hidden/u);
+    expect(r).toMatch(/text-overflow:\s*ellipsis/u);
+    expect(r).toMatch(/color:\s*var\(--kb-group-bar-ink\)/u);
+    expect(r).not.toContain('--kb-font-bar)');
+    const shadow = [...r.matchAll(/(-?1px|0) (-?1px|0) 0 color-mix\(in srgb, var\(--kb-group-color\) 35%, var\(--kb-group-bar-halo\) 65%\)/gu)].map((m) => `${m[1]} ${m[2]}`);
+    expect(shadow).toHaveLength(8);
+    expect(new Set(shadow).size).toBe(8);
+    expect(/text-shadow:[^;]*;/u.exec(r)![0].match(/ 0 color-mix/gu)).toHaveLength(8);
+  });
+
+  test('gel: corners, a highlight under the top edge and a shadow under the bar; flat has none of the three', () => {
+    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar`);
+    expect(gel).toMatch(/border-radius:\s*3px/u);
+    expect(gel).toMatch(/box-shadow:\s*inset 0 1px 0 color-mix\([^)]*var\(--kb-group-bar-ink\)[^)]*transparent\),\s*0 1px 1px color-mix\([^)]*var\(--kb-group-bar-halo\)[^)]*transparent\)/u);
+    const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar');
+    expect(flat).not.toMatch(/border-radius:\s*[1-9]/u);
+    expect(flat).not.toMatch(/box-shadow:(?!\s*none)/u);
+    expect(flat).toMatch(/border-radius:\s*0/u);
+    expect(flat).toMatch(/box-shadow:\s*none/u);
+  });
+
+  test('gel plain is the four-stop gloss; flat plain is the color', () => {
+    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar[data-kb-ground="plain"]`);
+    expect(gel).toContain('var(--kb-group-color) 62%, var(--kb-group-bar-ink) 38%');
+    expect(gel).toContain('var(--kb-group-color) 92%, var(--kb-group-bar-ink) 8%) 48%');
+    expect(gel).toMatch(/var\(--kb-group-color\) 52%/u);
+    expect(gel).toContain('var(--kb-group-color) 80%, var(--kb-group-bar-halo) 20%');
+    expect(rule(':root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="plain"]')).toMatch(/background:\s*var\(--kb-group-color\);\s*$/u);
+  });
+
+  test('the stripe is 7px bands of the color and of the color 50% toward the halo, with the gloss over it on gel only', () => {
+    const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="stripe"]');
+    expect(flat).toMatch(/repeating-linear-gradient\(135deg, var\(--kb-group-color\) 0 7px, color-mix\(in srgb, var\(--kb-group-color\) 50%, var\(--kb-group-bar-halo\) 50%\) 7px 14px\)/u);
+    expect(flat).not.toContain('--kb-group-bar-ink');
+    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar[data-kb-ground="stripe"]`);
+    expect(gel).toContain('repeating-linear-gradient(135deg');
+    expect(gel).toMatch(/var\(--kb-group-bar-ink\) 38%, transparent\)/u);
+    expect(gel).toMatch(/var\(--kb-group-bar-halo\) 20%, transparent\)/u);
+  });
+
+  test('the smooth picture is 144 by 19 from the border box in place of the ground; gel lays the gloss over it, flat does not', () => {
+    const flat = rule(':root[data-kb-bars="flat"] .kb-group-bar[data-kb-smooth]');
+    expect(flat).toMatch(/background:[^;]*var\(--kb-bar-smooth\) 0 0 \/ 144px 19px no-repeat/u);
+    expect(flat).toMatch(/background-origin:\s*border-box/u);
+    expect(flat).not.toContain('--kb-group-bar-ink');
+    const gel = rule(`:root:not([data-kb-bars]) .kb-group-bar[data-kb-smooth]`);
+    expect(gel).toMatch(/background:[^;]*var\(--kb-bar-smooth\) 0 0 \/ 144px 19px no-repeat/u);
+    expect(gel).toContain('var(--kb-group-bar-ink) 38%, transparent');
+    expect(gel).toMatch(/background-origin:\s*border-box/u);
+  });
+
+  test('the pixel font is not named by a gel or flat rule, and its @font-face stays', () => {
+    expect(css).toContain('@font-face');
+    for (const block of css.split('}')) {
+      const [sel, body] = block.split('{');
+      if (body && /--kb-font-bar(?![\w-])/u.test(body)) expect(sel).toContain(PIXEL.trim());
+    }
+  });
+
+  test('more contrast: in gel and flat the edge and the outline are the halo and the ground is the color alone', () => {
+    const m = media('prefers-contrast: more');
+    expect(m).toMatch(/:root:not\(\[data-kb-bars="pixel"\]\) \.kb-group-bar\[data-kb-ground\]\[data-kb-smooth\][^{]*\{[^}]*border-color:\s*var\(--kb-group-bar-halo\)/u);
+    const block = /:root:not\(\[data-kb-bars="pixel"\]\) \.kb-group-bar\[data-kb-ground\][^{]*\{([^}]*)\}/u.exec(m)![1]!;
+    expect(block).toMatch(/background:\s*var\(--kb-group-color\)/u);
+    expect(block).toMatch(/text-shadow:(?:[^;]*var\(--kb-group-bar-halo\)){8}/u);
+    expect(block).not.toContain('--kb-bar-smooth');
+  });
+
+  test('forced colors: gel and flat take the system colors, no outline, no gloss, no picture', () => {
+    const m = media('forced-colors: active');
+    const block = /:root:not\(\[data-kb-bars="pixel"\]\) \.kb-group-bar\[data-kb-ground\]\[data-kb-smooth\][^{]*\{([^}]*)\}/u.exec(m)![1]!;
+    expect(block).toMatch(/forced-color-adjust:\s*none/u);
+    expect(block).toMatch(/border-color:\s*CanvasText/u);
+    expect(block).toMatch(/(?:^|[\s;])color:\s*CanvasText/u);
+    expect(block).toMatch(/background:\s*Canvas\s*;/u);
+    expect(block).toMatch(/text-shadow:\s*none/u);
+    expect(block).toMatch(/box-shadow:\s*none/u);
+  });
+
+  test('the office bar takes its color in every style: its rule is not scoped', () => {
+    expect(css).toMatch(/(?:^|\})\s*\.kb-group-bar\[data-kb-office\]\s*\{/u);
+  });
+});
+
+describe('the tokens: the smooth face', () => {
+  test('--kb-font-bar-smooth is a Verdana-first stack beside --kb-font-bar', () => {
+    expect(tokens.light['--kb-font-bar-smooth']).toBe('Verdana, Geneva, "DejaVu Sans", sans-serif');
+    expect(tokensCss.indexOf('--kb-font-bar-smooth:')).toBeGreaterThan(tokensCss.indexOf('--kb-font-bar:'));
+  });
+
+  test("the block's comment says the bar has three styles and a theme sets none of the tokens", () => {
+    expect(tokensCss).toMatch(/three styles/u);
+    expect(tokensCss).toMatch(/picks a style by name and\s+\*\s+sets none of these/u);
   });
 });

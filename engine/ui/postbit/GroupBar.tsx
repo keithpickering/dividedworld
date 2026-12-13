@@ -1,11 +1,15 @@
 /**
- * A member group's rank bar (docs/plans/2026-12-13-group-bars-design.md): one `span` holding the group's words as text, which the stylesheet draws
- * as a 72 by 11 pixel bar (a game piece whole, so no theme restyles it). The words are the group's singular badge ("Regular") where it has one,
- * else its name; they are as the instance wrote them, and the capitals are the stylesheet's, so a screen reader reads "Regulars" and not a picture.
+ * A member group's rank bar (docs/plans/2026-12-13-group-bars-design.md, docs/plans/2026-12-13-bar-styles-design.md): one `span` holding the group's
+ * words as text, which the stylesheet draws as a game piece whole, in one of three styles the root's `data-kb-bars` names: `pixel` (72 by 11 pixels
+ * shown at 144 by 22), `flat`, or none, which is the gel bar (the flat bar is the gel bar with its gloss, rounding and shadow taken off; both are 144 by 19). A theme
+ * picks the style by name and draws none of it. The words are the group's singular badge ("Regular") where it has one, else its name; they are as the
+ * instance wrote them, and the capitals are the stylesheet's, so a screen reader reads "Regulars" and not a picture.
  *
- * The group's color is the instance's, inline as `--kb-group-color`. The face is `data-kb-face`: `art` where the instance gave the group a picture
- * (the picture is inline as `--kb-bar-art`), else `stripe` for a striped group (how a punishment group reads at a glance), else `hatch`.
- * A staff office has a bar of its own (`OfficeBar`), hatched, in the instance's color for the office where it names one.
+ * The group's color is the instance's, inline as `--kb-group-color`. The pixel style reads `data-kb-face`: `art` where the instance gave the group a
+ * picture (inline as `--kb-bar-art`), else `stripe` for a striped group (how a punishment group reads at a glance), else `hatch`. The gel and flat
+ * styles read `data-kb-ground` (`stripe` for a striped group, else `plain`) and `data-kb-smooth`, present where the group has a 144 by 19 picture
+ * (inline as `--kb-bar-smooth`), and never the face. A staff office has a bar of its own (`OfficeBar`), plain, in the instance's color for the office
+ * where it names one, and never smooth.
  *
  * Public: a character's group is public (characters_public), and so is its look.
  */
@@ -20,13 +24,18 @@ function cssUrl(url: string): string {
   return `url("${url.replace(/[\\"()]/gu, '\\$&').replace(/\r?\n|\r|\f/gu, '\\a ')}")`;
 }
 
-/** A group's bar. `art` is the URL of the group's 72 by 11 picture, where the instance has one; an empty or blank one is none. */
-export function GroupBar({ look, art }: { readonly look: GroupLook; readonly art?: string; readonly smooth?: string }): JSX.Element {
+/** A group's bar. `art` is the URL of the group's 72 by 11 picture for the pixel bar; `smooth` the URL of its 144 by 19 picture for the gel and flat bars. An empty or blank one is none. */
+export function GroupBar({ look, art, smooth }: { readonly look: GroupLook; readonly art?: string; readonly smooth?: string }): JSX.Element {
   const url = art?.trim();
+  const smoothUrl = smooth?.trim();
   const face = url ? 'art' : look.stripe ? 'stripe' : 'hatch';
-  const style = { '--kb-group-color': look.color, ...(url ? { '--kb-bar-art': cssUrl(url) } : {}) } as CSSProperties;
+  const style = {
+    '--kb-group-color': look.color,
+    ...(url ? { '--kb-bar-art': cssUrl(url) } : {}),
+    ...(smoothUrl ? { '--kb-bar-smooth': cssUrl(smoothUrl) } : {}),
+  } as CSSProperties;
   return (
-    <span className="kb-group-bar" data-kb-face={face} style={style}>
+    <span className="kb-group-bar" data-kb-face={face} data-kb-ground={look.stripe ? 'stripe' : 'plain'} data-kb-smooth={smoothUrl ? '' : undefined} style={style}>
       {look.badge ?? look.name}
     </span>
   );
@@ -38,7 +47,7 @@ export const OFFICE_WORDS: { readonly boss: 'Administrator'; readonly mod: 'Mode
 /** A staff office's bar. `color` is the instance's #rrggbb for the office, where it names one. */
 export function OfficeBar({ office, color }: { readonly office: BarOffice; readonly color?: string }): JSX.Element {
   return (
-    <span className="kb-group-bar" data-kb-office={office} data-kb-face="hatch" style={color ? ({ '--kb-group-color': color } as CSSProperties) : undefined}>
+    <span className="kb-group-bar" data-kb-office={office} data-kb-face="hatch" data-kb-ground="plain" style={color ? ({ '--kb-group-color': color } as CSSProperties) : undefined}>
       {OFFICE_WORDS[office]}
     </span>
   );
