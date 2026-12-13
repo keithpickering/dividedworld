@@ -117,15 +117,16 @@ export function TuneItOutCover({ plays, cover, released, release, moment, settli
 /**
  * Where each dial and the lamp stand on the plate, as the custom properties the stylesheet places them by (`--dw-v-*` for the plate beside the screen, `--dw-h-*` for the one under it, which the 600px query swaps in).
  * The manifest gives a place in units from the plate's middle, y up, and units are CSS pixels; a place is written as the offset of its box's corner from the plate's, which the stylesheet's `translate` applies.
+ * It is worked out when the set is drawn, not when the module loads, so a test of the drawn set is a test of the sums.
  */
 const spot = (frame: readonly number[], [x, y]: readonly number[], box: number): string => `${frame[0]! / 2 + x! - box / 2}px ${frame[1]! / 2 - y! - box / 2}px`;
-const PLATES = Object.fromEntries((['v', 'h'] as const).flatMap((k) => {
+const plates = (): CSSProperties => Object.fromEntries((['v', 'h'] as const).flatMap((k) => {
   const plate = art.plates[k];
   return [
     [`--dw-${k}-width`, `${plate.frame[0]}px`], [`--dw-${k}-height`, `${plate.frame[1]}px`],
     [`--dw-${k}-a`, spot(plate.frame, plate.knobs[0]!, art.knob.box)], [`--dw-${k}-b`, spot(plate.frame, plate.knobs[1]!, art.knob.box)], [`--dw-${k}-lamp`, spot(plate.frame, plate.lamp, art.lamp.box)],
   ];
-})) as CSSProperties;
+}));
 
 /**
  * The set itself, over the row's own cells (the row is `rowOf` the set's element: a thread's `.kb-act-grid`, the ORIGIN box's `.kb-origin-row`, the front door's and a moment's), at the row's width.
@@ -529,7 +530,7 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
         <div className="dw-tune-glass" aria-hidden="true" />
         <div className="dw-tune-bezel" aria-hidden="true" />
       </div>
-      <div className="dw-tune-panel" style={PLATES}>
+      <div className="dw-tune-panel" style={plates()}>
         <div className="dw-tune-plate">
           <Dial label="Fine tuning" text={snowText(sig)} value={kept.dials.x} step={cfg.step} turns={cfg.turns} locked={!tuning} describedBy={`${play.id}-how`} onTurn={turn('x')} strip={art.knob} />
           <div className="dw-tune-dial" data-dw-lamp="" data-on={lit ? 'true' : 'false'}>

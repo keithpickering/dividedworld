@@ -1254,6 +1254,15 @@ describe('the set drawn with the art', () => {
     expect(lamp.querySelector('.dw-tune-lamp')).toHaveAttribute('aria-hidden', 'true');
   });
 
+  test('each slider is still described by the set\'s how-to, and the hold\'s words start with a capital', () => {
+    const { container } = show({ dials: { x: 0.3, y: 0.1 } });
+    for (const slider of [fine(), hold()]) {
+      const how = container.querySelector(`[id="${slider.getAttribute('aria-describedby')}"]`);
+      expect(how, slider.getAttribute('aria-label')!).toHaveClass('dw-tune-how');
+    }
+    expect(hold().getAttribute('aria-valuetext')).toMatch(/^Picture /u);
+  });
+
   test('nothing new can be tabbed to: the two sliders and no more', () => {
     const { container } = show();
     const set = container.querySelector('.dw-tune')!;
