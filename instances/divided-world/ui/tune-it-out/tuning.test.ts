@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { catchRoll, deal, fresh, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
+import { catchRoll, knobFrame, deal, fresh, nudge, settingsOf, signal, slip, stateWords, turnedBy, type Plane, type TuneSettings } from './tuning.ts';
 
 const S: TuneSettings = { snowWidth: 0.18, rollWidth: 0.18, tolerance: 0.025, channelWidth: 0.08 };
 const STATION: Plane = { x: 0.6, y: 0.4 };
@@ -208,4 +208,17 @@ test('a fresh set is dealt a key for each station from the keys it is given', ()
   const f = fresh(dice(0.2, 0.7, 0.4), 3, S, FIVE);
   assert.equal(f.deal.length, 3);
   assert.equal(new Set(f.deal).size, 3);
+});
+
+test('a knob\'s frame is the nearest picture of its strip, counted round within one flute, from either way round', () => {
+  // 12 flutes and 15 frames: a picture every 2 degrees, and the flute repeats every 30.
+  assert.equal(knobFrame(-0, 12, 15), 0);
+  assert.ok(!Object.is(knobFrame(-0.4, 12, 15), -0));
+  assert.equal(knobFrame(2.9, 12, 15), 1);
+  assert.equal(knobFrame(-1.1, 12, 15), 14);
+  assert.equal(knobFrame(-28.9, 12, 15), 1);
+  assert.equal(knobFrame(30 * 1000 + 4, 12, 15), 2);
+  // Two frames across a flute of 90 degrees: 45 apart.
+  assert.equal(knobFrame(44, 4, 2), 1);
+  assert.equal(knobFrame(70, 4, 2), 0);
 });
