@@ -23,7 +23,11 @@ export interface Crease {
 
 const smoothstep = (u: number) => u * u * (3 - 2 * u);
 
-/** The crease for a pick at `t`, on a piece `w` by `h` whose left end is `endTop` from the piece's edge along its top. (`w` is the piece's width; the crease does not depend on it.) `most` caps the crease's point on the top edge, `A[0]` (default: no cap). */
+/**
+ * The crease for a pick at `t`, on a piece `w` by `h` whose left end is `endTop` from the piece's edge along its top.
+ * (`w` is the piece's width; the crease does not depend on it.) `most` caps the crease's point on the top edge, `A[0]`
+ * (default: no cap).
+ */
 export function creaseAt(t: number, w: number, h: number, endTop: number, most?: number): Crease {
   void w;
   const beta = (Math.PI / 4) * (1 - smoothstep(t));

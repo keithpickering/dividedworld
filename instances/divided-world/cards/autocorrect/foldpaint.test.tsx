@@ -99,10 +99,18 @@ describe('a frame of pull on a piece with a tail at each end, or a tail and a pi
     expect(tailOf(faces, cv, 'a')).toBe(true);
     expect(tailOf(faces, cv, 'b')).toBe(true);
     const after = made.length;
-    const [left, right] = [faces.unders.get([...faces.unders.keys()][0]!), faces.unders.get([...faces.unders.keys()][1]!)];
-    for (let i = 0; i < 5; i++) { tailOf(faces, cv, 'a'); tailOf(faces, cv, 'b'); }
+    tailOf(faces, cv, 'a');
+    const left = faces.under;
+    tailOf(faces, cv, 'b');
+    const right = faces.under;
+    expect(left).not.toBe(right);
+    for (let i = 0; i < 5; i++) {
+      tailOf(faces, cv, 'a');
+      expect(faces.under).toBe(left);
+      tailOf(faces, cv, 'b');
+      expect(faces.under).toBe(right);
+    }
     expect(made.length).toBe(after);
-    expect([...faces.unders.values()]).toEqual([left, right]);
   });
 
   test('a waiting tail on one end and a pick on the other do not evict each other either', () => {

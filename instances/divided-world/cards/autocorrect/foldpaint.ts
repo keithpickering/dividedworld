@@ -298,7 +298,11 @@ export interface FlapPaint {
   readonly dpr: number;
 }
 
-/** Sizes a flap's canvas to the piece, which clears it; it is left alone when it is already that size. */
+/**
+ * Sizes a flap's canvas to the piece, which clears it; it is left alone when it is already that size. Cost: a lifted piece holds two
+ * piece-sized canvases (`face` and `shape`), made only while a peek lifts it and painted once per key, so a chain of N lifted pieces
+ * holds 2N piece-sized canvases.
+ */
 function flapCanvas(cv: HTMLCanvasElement, o: FlapPaint): CanvasRenderingContext2D | null {
   const [cw, ch] = [Math.ceil(o.w * o.dpr), Math.ceil(o.h * o.dpr)];
   if (cv.width !== cw) cv.width = cw;

@@ -169,7 +169,7 @@ class FakeResize {
 let paintFails = false;
 const clears: string[] = [];
 /* Every call a canvas context is given, and the points its paths are laid through. */
-const drawn = { calls: 0, points: [] as [number, number][] };
+const drawn = { calls: 0, points: [] as [number, number][], by: new Map<HTMLCanvasElement, [number, number][]>() };
 const radials: { args: number[]; stops: [number, string][] }[] = [];
 const resize = () => act(() => { for (const r of resizes) r.cb(); });
 
@@ -189,6 +189,7 @@ beforeEach(() => {
   clears.length = 0;
   drawn.calls = 0;
   drawn.points.length = 0;
+  drawn.by.clear();
   document.documentElement.removeAttribute('data-kb-motion');
   resizes = [];
   vi.stubGlobal('ResizeObserver', FakeResize);
@@ -211,7 +212,19 @@ beforeEach(() => {
     },
     set: (t, k, v) => { t[k] = v; return true; },
   });
-  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((() => canvas) as never);
+  /* Each canvas gets its own view of the shared context, which also records the points laid on that canvas alone. */
+  const views = new Map<HTMLCanvasElement, unknown>();
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockImplementation((function (this: HTMLCanvasElement) {
+    if (!views.has(this)) {
+      const mine: [number, number][] = [];
+      drawn.by.set(this, mine);
+      views.set(this, new Proxy(canvas, {
+        get: (t, k) => (k === 'moveTo' || k === 'lineTo' ? (x: number, y: number) => { mine.push([x, y]); return (t as never as Record<string, (...a: unknown[]) => unknown>)[k](x, y); } : (t as never)[k]),
+        set: (t, k, v) => { (t as never)[k] = v; return true; },
+      }));
+    }
+    return views.get(this);
+  }) as never);
   measures = vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: HTMLElement) {
     if (!this.hasAttribute('data-kb-ac-seg')) return [] as unknown as DOMRectList;
     const r = rectOf(this);
@@ -1103,7 +1116,9 @@ describe('Autocorrect: the hands on a piece', () => {
       const piece = pieces()[0]!;
       return foldEnd(side, at, edges, wide(piece), Number.parseFloat(piece.style.height), `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`);
     };
-    const hasAll = (pts: readonly (readonly number[])[]) => pts.every(([x, y]) => drawn.points.some(([a, b]) => a === x && b === y));
+    const flapPoints = () => [...document.querySelectorAll<HTMLCanvasElement>('.dw-ac-flap-face, .dw-ac-flap-shape')].flatMap((cv) => drawn.by.get(cv) ?? []);
+    /* Only what was laid on the flap's own canvases counts: the body piece paints the same jag at the same coordinates. */
+    const hasAll = (pts: readonly (readonly number[])[]) => { const own = flapPoints(); return pts.every(([x, y]) => own.some(([a, b]) => a === x && b === y)); };
 
     test('the flap holds a painted canvas of the sticky side, with a silhouette for its shade, and no gloss or plain gradient', async () => {
       vi.useFakeTimers();
@@ -1116,6 +1131,14 @@ describe('Autocorrect: the hands on a piece', () => {
       expect(flap.querySelectorAll('canvas')).toHaveLength(2);
       expect(flap.querySelector('canvas.dw-ac-flap-face')).not.toBeNull();
       expect(flap.querySelector('.dw-ac-flap-shade canvas')).not.toBeNull();
+      /* Each canvas is the piece's size at the device's pixel ratio, and something was drawn on it as the peek mounted. */
+      const dpr = Math.min(3, window.devicePixelRatio || 1);
+      const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+      for (const cv of flap.querySelectorAll('canvas')) {
+        expect(cv.width).toBe(Math.ceil(w * dpr));
+        expect(cv.height).toBe(Math.ceil(h * dpr));
+        expect(drawn.by.get(cv)!.length).toBeGreaterThan(4);
+      }
       expect(flap.hasAttribute('data-kb-ac-flap')).toBe(true);
       expect(css).not.toMatch(/\.dw-ac-flap::after/u);
       expect(css).not.toMatch(/\.dw-ac-flap\s*\{[^}]*(?:linear-gradient|box-shadow)/u);
@@ -2421,6 +2444,35 @@ describe('the roll\'s start: the tail and the roll that grows under it', () => {
     tails.mockClear();
     mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: [[took / w, room / w, 3]] } }) } });
     const painted = tails.mock.calls.at(-1)![2];
+    expect(painted.rolled).toBeCloseTo(took, 1);
+    expect(painted.curl.fold).toBeCloseTo(1, 6);
+  });
+
+  /* The same hand-over on the other side, and with a tear for the root: `cut` is how the root reads (0 a strip's own end, 2 a tear), and a tear's place is saved as a drop. */
+  test.each([
+    ['side b with a strip\'s own end', 'b', 0],
+    ['side a with a tear root (cut 2)', 'a', 2],
+    ['side b with a tear root (cut 2)', 'b', 2],
+  ] as const)('a roll on a short stretch hands over at full fold on %s', (_name, side, cut) => {
+    const probeView = mount({ body: 'Mario' });
+    const piece = pieces()[0]!;
+    const [w, h] = [wide(piece), Number.parseFloat(piece.style.height)];
+    const seed = `${piece.getAttribute('data-kb-ac-piece')}:${piece.getAttribute('data-kb-ac-line')}`;
+    probeView.unmount();
+    cleanup();
+    const root = cut === 2 ? (side === 'a' ? 0.2 : 0.8) * w : side === 'a' ? 0 : w;
+    const edges = side === 'a' ? cut * 3 : cut;
+    const take = pickTake(foldEnd(side, root, edges, w, h, seed), h, Infinity);
+    const room = take + KEEP - 3;
+    const took = pickTake(foldEnd(side, root, edges, w, h, seed), h, room);
+    expect(took).toBeLessThan(take);
+    /* The stretch lies `room` px from the root, the roll having taken `took` of it from the root's side and waiting at its edge. */
+    const stuck = side === 'a' ? [[(root + took) / w, (root + room) / w, 3]] : [[(root - room) / w, (root - took) / w, 1]];
+    tails.mockClear();
+    mount({ body: 'Mario', states: { k1: savedOf({ peeled: [], stuck: { 0: stuck }, ...(cut === 2 ? { drops: { 0: [root / w] } } : null) }) } });
+    const painted = tails.mock.calls.at(-1)![2];
+    expect(painted.side).toBe(side);
+    expect(painted.edges).toBe(edges);
     expect(painted.rolled).toBeCloseTo(took, 1);
     expect(painted.curl.fold).toBeCloseTo(1, 6);
   });
