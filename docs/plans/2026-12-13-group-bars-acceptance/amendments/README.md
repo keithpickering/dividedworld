@@ -1,1 +1,3 @@
 # Amendments
+
+01 engine/rules/groups.bar.acceptance.test.ts (Task 1): the case "[holds] Divided World's groups have no problems" imported `instances/divided-world/groups.ts` from engine/, which `tools/check-engine-boundary.mjs` refuses ("KayfaBB never knows which instance it runs"), so it goes, with its import and the header's clause about it. The same assertion is the instance's own, `instances/divided-world/groups.test.ts` (`groupsProblems(groups)` is `[]`), which now includes the fit check, and `instances/divided-world/ui/group-bars.test.tsx` holds every group's bar words to `barProblems`. No other case changes.

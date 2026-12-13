@@ -1,12 +1,11 @@
 /**
  * Acceptance (the group bars plan, Task 1): groupsProblems holds each group's bar words (its badge, else its name) to the
- * face, and Divided World's groups stand as they are.
+ * face.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { groupsProblems } from './groups.ts';
 import type { Conferred, GroupsContent, Rung } from './groups.ts';
-import { groups as dividedWorld } from '../../instances/divided-world/groups.ts';
 
 const base: Rung[] = [
   { key: 'base', name: 'Base', color: '#777777', when: { kind: 'default' } },
@@ -34,10 +33,6 @@ test('[holds] a group whose badge is empty is reported as on main and not measur
   const out = groupsProblems(content);
   assert.ok(out.some((p) => p.startsWith('group "blank" has a badge')), out.join('\n'));
   assert.ok(!out.some((p) => /lacks|pixels wide/.test(p)), out.join('\n'));
-});
-
-test("[holds] Divided World's groups have no problems", () => {
-  assert.deepEqual(groupsProblems(dividedWorld), []);
 });
 
 test('a badge with a character the face lacks is a problem that starts with the group key', () => {
