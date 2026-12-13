@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { __stopConfetti } from './confetti.ts';
-import { swagArt } from './drawing.ts';
+import { drapeSections, pleatSlice, swagArt } from './drawing.ts';
 import { Curtain, __resetPointer, type CurtainProps } from './Curtain.tsx';
 import { TUNING } from './tuning.ts';
 
@@ -507,6 +507,180 @@ describe('the swags', () => {
     sizeBoxes(400, 300);
     mount({ under: 'gold' });
     expect(swagArt).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the pictures', () => {
+  const pleatsOf = (half: string): HTMLElement[] => [...document.querySelectorAll<HTMLElement>(`.dw-curtain-button .dw-curtain-${half} .dw-curtain-pleat`)];
+
+  test('each pleat is set to its own part of the pictures, and the root to the heading and hem heights', () => {
+    sizeBoxes(400, 300);
+    const { container } = mount();
+    const n = TUNING.shape.pleatsPerHalf;
+    pleatsOf('left').forEach((el, i) => expect(el.style.getPropertyValue('--dw-slice')).toBe(`${pleatSlice(i, false, n)}%`));
+    pleatsOf('right').forEach((el, i) => expect(el.style.getPropertyValue('--dw-slice')).toBe(`${pleatSlice(i, true, n)}%`));
+    expect(pleatsOf('left')).toHaveLength(n);
+    const sections = drapeSections(300);
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${sections.top}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe(`${sections.hem}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe(`${300 - sections.top - sections.hem}px`);
+  });
+
+  test('on a short box the heading and the hem take their shares of its height', () => {
+    sizeBoxes(400, 100);
+    const { container } = mount();
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe('44px');
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe('34px');
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe('22px');
+  });
+
+  test('the heading, the run and the hem are whole pixels laid from the top that add up to the box rounded up, from the fractional height the observer reports', () => {
+    let measure: ((entries: { contentRect: { height: number } }[]) => void) | null = null;
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: typeof measure) { measure = cb; } observe(): void {} disconnect(): void {} });
+    sizeBoxes(400, 300);
+    const { container } = mount();
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    act(() => { measure!([{ contentRect: { height: 300.4 } }]); });
+    const sections = drapeSections(301);
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${sections.top}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe(`${sections.hem}px`);
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe(`${301 - sections.top - sections.hem}px`);
+    act(() => { measure!([{ contentRect: { height: 413.6 } }]); });
+    expect(rootEl.style.getPropertyValue('--dw-drape-run')).toBe(`${414 - drapeSections(414).top - drapeSections(414).hem}px`);
+  });
+
+  test('the heading and the hem follow the box when it is measured again', () => {
+    let measure: ((entries: { contentRect: { height: number } }[]) => void) | null = null;
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: typeof measure) { measure = cb; } observe(): void {} disconnect(): void {} });
+    sizeBoxes(400, 300);
+    const { container } = mount();
+    const rootEl = container.querySelector<HTMLElement>('.dw-curtain')!;
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe(`${drapeSections(300).top}px`);
+    sizeBoxes(400, 100);
+    act(() => { measure!([{ contentRect: { height: 100 } }]); });
+    expect(rootEl.style.getPropertyValue('--dw-drape-top')).toBe('44px');
+    expect(rootEl.style.getPropertyValue('--dw-drape-hem')).toBe('34px');
+  });
+
+  test('the swags carry n + 1 tassel pictures, each with no alt text, not draggable and decoded off the main thread', () => {
+    sizeBoxes(400, 300);
+    mount();
+    const swags = document.querySelector('.dw-curtain-button .dw-curtain-swags')!;
+    const imgs = [...swags.querySelectorAll('img')];
+    expect(imgs).toHaveLength(TUNING.shape.swags + 1);
+    expect(swags.querySelector('.dw-curtain-swag-cloth')).not.toBeNull();
+    expect(swags.querySelector('.dw-curtain-swag-trim')).not.toBeNull();
+    const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+    imgs.forEach((img, i) => {
+      const t = art.tassels[i]!;
+      expect([img.style.left, img.style.top, img.style.width, img.style.height]).toEqual([`${t.x}px`, `${t.y}px`, `${t.w}px`, `${t.h}px`]);
+    });
+    for (const img of imgs) {
+      expect(img.getAttribute('alt')).toBe('');
+      expect(img.getAttribute('draggable')).toBe('false');
+      expect(img.getAttribute('decoding')).toBe('async');
+      expect(img.getAttribute('src')).toMatch(/tassel/u);
+    }
+  });
+
+  test('the swags are as tall as the art', () => {
+    sizeBoxes(400, 300);
+    mount();
+    const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+    expect((document.querySelector('.dw-curtain-button .dw-curtain-swags') as HTMLElement).style.height).toBe(`${art.height}px`);
+  });
+
+  test('the glint strokes the trim and fills the specks, with no beads and no shape', () => {
+    sizeBoxes(400, 300);
+    mount();
+    const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+    const glint = document.querySelector('.dw-curtain-button .dw-curtain-swags-glint')!;
+    const trim = glint.querySelector('defs path')!;
+    expect(trim.getAttribute('d')).toBe(art.trim);
+    expect(glint.querySelectorAll('defs circle')).toHaveLength(art.specks.length);
+    expect(document.querySelectorAll('.dw-curtain-swags svg path')).toHaveLength(1);
+    expect(document.querySelector('.dw-curtain-swags-main')).toBeNull();
+    expect(glint.querySelector('use[stroke]')).not.toBeNull();
+  });
+
+  describe('the glint, wired up', () => {
+    const glintOf = () => document.querySelector('.dw-curtain-button .dw-curtain-swags-glint')!;
+    const groups = () => [...glintOf().querySelectorAll(':scope > g')];
+    const gradients = () => [...glintOf().querySelectorAll('defs radialGradient')];
+    const idOfUrl = (v: string | null) => /^url\(#(.+)\)$/u.exec(v ?? '')![1]!;
+    const idOfHref = (v: string | null) => v!.replace(/^#/u, '');
+
+    test('has two gradients and two groups; each group strokes the art\'s trim and fills its specks with its own gradient', () => {
+      sizeBoxes(400, 300);
+      mount();
+      const art = swagArt(400, TUNING.shape.swags, TUNING.shape.swagHeightPx);
+      const glint = glintOf();
+      expect(gradients()).toHaveLength(2);
+      expect(groups()).toHaveLength(2);
+      const ids = gradients().map((g) => g.getAttribute('id')!);
+      expect(new Set(ids).size).toBe(2);
+      const sw = Math.round(art.trimWidth * 0.7 * 100) / 100;
+      const dy = Math.round(-art.trimWidth * 0.15 * 100) / 100;
+      groups().forEach((g, i) => {
+        const uses = [...g.querySelectorAll('use')];
+        expect(uses).toHaveLength(2);
+        const stroke = uses[0]!; const fill = uses[1]!;
+        const path = document.getElementById(idOfHref(stroke.getAttribute('href')))!;
+        expect(path.tagName.toLowerCase()).toBe('path');
+        expect(path.getAttribute('d')).toBe(art.trim);
+        expect(glint.contains(path)).toBe(true);
+        expect(idOfUrl(stroke.getAttribute('stroke'))).toBe(ids[i]);
+        expect(document.getElementById(ids[i]!)).toBe(gradients()[i]);
+        expect(stroke.getAttribute('fill')).toBe('none');
+        expect(stroke.getAttribute('stroke-width')).toBe(String(sw));
+        expect(stroke.getAttribute('transform')).toBe(`translate(0 ${dy})`);
+        const specks = document.getElementById(idOfHref(fill.getAttribute('href')))!;
+        expect(specks.tagName.toLowerCase()).toBe('g');
+        expect(specks.querySelectorAll('circle')).toHaveLength(art.specks.length);
+        art.specks.forEach((b, k) => {
+          const c = specks.querySelectorAll('circle')[k]!;
+          expect([c.getAttribute('cx'), c.getAttribute('cy'), c.getAttribute('r')]).toEqual([String(b.x), String(b.y), String(b.r)]);
+        });
+        expect(idOfUrl(fill.getAttribute('fill'))).toBe(ids[i]);
+      });
+    });
+
+    test('the spotlights move the gradients and light the groups', () => {
+      reduce();
+      sizeBoxes(400, 300);
+      mount();
+      const read = () => ({
+        grads: gradients().map((g) => g.getAttribute('gradientTransform') ?? ''),
+        ops: groups().map((g) => g.getAttribute('opacity')),
+      });
+      const dim = read();
+      fireEvent.pointerMove(label(), { clientX: 1, clientY: 1, pointerType: 'mouse' });
+      fireEvent.pointerMove(label(), { clientX: 9, clientY: 1, pointerType: 'mouse' });
+      const lit = read();
+      lit.grads.forEach((t, i) => {
+        expect(t).toMatch(/^translate\(-?[\d.]+ -?[\d.]+\) scale\([\d.]+ [\d.]+\)$/u);
+        expect(t).not.toBe(dim.grads[i]);
+      });
+      lit.ops.forEach((o, i) => {
+        expect(o).toMatch(/^\d\.\d{3}$/u);
+        expect(Number(o)).toBeGreaterThan(Number(dim.ops[i]));
+        expect(Number(o)).toBeLessThanOrEqual(1);
+      });
+      fireEvent.pointerLeave(label(), { pointerType: 'mouse' });
+      read().ops.forEach((o, i) => expect(Number(o)).toBeLessThan(Number(lit.ops[i])));
+    });
+  });
+
+  test('the curtain under it is the same drawing in its own fabric, with no glint', () => {
+    sizeBoxes(400, 300);
+    mount({ under: 'gold' });
+    const under = document.querySelector('.dw-curtain-under')!;
+    expect(under.querySelectorAll('.dw-curtain-pleat')).toHaveLength(2 * TUNING.shape.pleatsPerHalf);
+    expect(under.querySelectorAll('img')).toHaveLength(TUNING.shape.swags + 1);
+    expect(under.querySelector('.dw-curtain-swags-glint')).toBeNull();
+    expect(under.querySelector('svg')).toBeNull();
   });
 });
 
