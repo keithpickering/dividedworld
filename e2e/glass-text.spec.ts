@@ -789,11 +789,14 @@ test.describe('the poisons, planted in a real page', () => {
   });
 
   test('a rect pulled in on the phone\'s HUD door', async ({ page }) => {
-    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's words in the falloff, and is named: the title stands inside the box under the tab, so the line under it is the door's first part the pulled-in rect leaves out. */
+    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's words in the falloff, and is named. Measured against the real page: the title stands inside the box under the tab and is not named; the line under it (34px out) and the note under the actions (9px out) are, and each for the stated reason. */
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'The HUD, signed out', path: '/b/general', signedOut: true });
+    expect((await measure(page)).filter((m) => m.includes('kb-hud-door'))).toEqual([]);
     await plant(page, '.kb-smoke-calm::before { inset: 0 !important; }');
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ p\.kb-hud-door-line \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
+    const named = (await measure(page)).filter((m) => m.includes('kb-hud-door'));
+    expect(named).toContainEqual(expect.stringMatching(/ p\.kb-hud-door-line \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\) by 34px/u));
+    expect(named.filter((m) => m.includes('h2.kb-hud-door-title'))).toEqual([]);
   });
 
   test('a 19px label', async ({ page }) => {
