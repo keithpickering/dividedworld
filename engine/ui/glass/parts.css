@@ -205,11 +205,6 @@
 }
 
 /*
- * The phone's title is capped against the width so that the longest word a page's title holds ("Characters", "Strategy") lies on one line at
- * every text size: Anton's capitals run about 4.5em for ten letters, and a title that breaks inside a word is not read as its word
- * (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title that is longer than that.
- */
-/*
  * On the phone the lockup spans the width, both edges bled, and the strip wraps under the title. The title is capped against the width so that the longest
  * word a page's title holds ("Characters", "Strategy") lies on one line at every text size: Anton's capitals run about 4.5em for ten letters, and a title
  * that breaks inside a word is not read as its word (e2e/glass-layout.spec.ts holds it at 390px and 200%). `overflow-wrap: anywhere` stays for a title

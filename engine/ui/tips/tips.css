@@ -1,9 +1,9 @@
 /*
  * The spotlight (Spotlight.tsx), to the boards docs/research/2026-11-02-onboarding/03-spotlight.html and 04-phone.html: the whole page dimmed and
  * blurred but for a sharp cut-out round the target, a ring round that, and Gabe's panel beside it or, on a phone, docked above the HUD.
- * The panel's rules are written `.kb-tips .kb-tips-panel` so they outrank the glass's `.kb-glass-cut-dialog` (engine/ui/glass/base.css) whatever the
- * order the two sheets load in.
- * Every color is a glass token; the scrim is the glass's ground at 72%, which the boards draw as rgba(3, 2, 8, .72).
+ * The panel is a solid Pane cut as a dialog (Spotlight.tsx, the glass screens plan, Task 6), so it is never see-through over the scrim over a page that can be
+ * white; its rules are written `.kb-tips .kb-tips-panel` so they outrank the pane's own (engine/ui/glass/base.css) whatever the order the two sheets load in.
+ * Every color is a glass token; the scrim is the glass's ground at the dense strength step.
  */
 /* world: glass */
 
@@ -20,29 +20,21 @@
 .kb-tips-dim {
   position: absolute;
   inset: 0;
-  background: color-mix(in srgb, var(--kb-glass-ground) 72%, transparent);
-  /* The page behind is blurred as well as dimmed, so the cut-out is the one sharp thing (the board draws it at 5px). */
-  /* Only the unprefixed property is written: the build's minifier adds the prefixed one itself, and given both it keeps only the prefixed, which Chromium does not read. */
-  backdrop-filter: blur(5px) saturate(0.7);
-}
-
-/* Where the platform asks for less transparency, the dim is only dimmed: the blur is a see-through effect. */
-@media (prefers-reduced-transparency: reduce) {
-  .kb-tips-dim {
-    backdrop-filter: none;
-  }
+  /* The page behind is blurred as well as dimmed (the element wears .kb-glass-scrim: its blur and its reduced-transparency rule are the glass's, base.css), so the cut-out is the one sharp thing. */
+  background: color-mix(in srgb, var(--kb-glass-ground) var(--kb-glass-strength-dense), transparent);
 }
 
 .kb-tips-ring {
   position: absolute;
   box-sizing: border-box;
-  border: 2px solid var(--kb-glass-pale);
-  box-shadow: 0 0 0 1px var(--kb-glass-neon), 0 0 26px color-mix(in srgb, var(--kb-glass-neon) 70%, transparent);
+  /* A cyan frame round the target, at the frame's weight, with no glow. */
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   pointer-events: none;
 }
 
 .kb-tips .kb-tips-panel {
   --kb-cut: var(--kb-glass-chamfer-1);
+  --kb-border: var(--kb-glass-line-edge);
   position: absolute;
   left: var(--kb-tip-left);
   top: var(--kb-tip-top, auto);
@@ -50,13 +42,7 @@
   width: var(--kb-tip-width);
   box-sizing: border-box;
   padding: var(--kb-glass-space-l);
-  /* The edge is the glass's violet, along the cut (glass/base.css); the panel is the glass's own ground, not a lighter sheet. */
-  background: var(--kb-glass-violet);
   outline: none;
-}
-
-.kb-tips .kb-tips-panel::after {
-  background: var(--kb-glass-ground);
 }
 
 .kb-tips-who {
@@ -73,8 +59,7 @@
   width: 56px;
   height: 56px;
   overflow: hidden;
-  border: 2px solid var(--kb-glass-pale);
-  box-shadow: 0 0 14px color-mix(in srgb, var(--kb-glass-pale) 50%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-pale);
 }
 
 .kb-tips-ava img {
@@ -143,65 +128,36 @@
   width: 12px;
   height: 12px;
   transform: skewX(var(--kb-glass-skew));
-  border: 1px solid var(--kb-glass-pale);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-pale);
 }
 
 .kb-tips-pips i[data-on] {
   background: var(--kb-glass-neon);
 }
 
-.kb-tips-button {
-  display: inline-flex;
-  align-items: center;
-  min-height: 52px;
-  padding: 0 var(--kb-glass-space-l);
-  border: 1px solid var(--kb-glass-text);
-  background: transparent;
-  color: var(--kb-glass-text);
-  font: inherit;
-  font-size: var(--kb-glass-type-label-size);
-  font-weight: var(--kb-glass-weight-strong);
-  letter-spacing: var(--kb-glass-tracking-label);
-  text-transform: uppercase;
-  cursor: pointer;
-}
-
-.kb-tips-button > b {
-  /* The upright <b> is `bolder` than the button's 800, which is 900, a weight the glass does not load (glass.json's fonts stop at 800). */
-  font-weight: inherit;
-}
-
-.kb-tips-go {
-  border-color: var(--kb-glass-neon);
-  background: var(--kb-glass-neon);
-  color: var(--kb-glass-ink-neon);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--kb-glass-neon) 55%, transparent);
-}
-
-.kb-tips-button:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 3px;
-}
-
-/* The pointer: a triangle at the cut-out's edge, toward the panel. */
+/* The pointer: a triangle at the cut-out's edge, toward the panel, in the panel's own fill. */
 .kb-tips-arrow {
   position: absolute;
-  width: 0;
-  height: 0;
-  border-left: 16px solid transparent;
-  border-right: 16px solid transparent;
+  width: 32px;
+  height: 18px;
+  /* What the panel's face is: the pane's solid fill (`--kb-glass-pane-uses-solid`, the property the face reads), and under the high key the ground, as contrast.css paints every pane. */
+  background: var(--kb-glass-pane-uses-solid);
   pointer-events: none;
 }
 
-/* The arrow is drawn after the panel and starts one border (--kb-border, 1.5px) inside its foot, so the two read as one piece (Spotlight.tsx places it). */
+:root[data-kb-contrast='high'] .kb-tips-arrow {
+  background: var(--kb-glass-ground);
+}
+
+/* The arrow is drawn after the panel and starts one border (--kb-border, 1px) inside its foot, so the two read as one piece (Spotlight.tsx places it). */
 .kb-tips[data-kb-tips-place='above'] .kb-tips-arrow {
   transform: translate(-50%, 0);
-  border-top: 18px solid var(--kb-glass-violet);
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 
 .kb-tips[data-kb-tips-place='below'] .kb-tips-arrow {
   transform: translate(-50%, -100%);
-  border-bottom: 18px solid var(--kb-glass-violet);
+  clip-path: polygon(0 100%, 100% 100%, 50% 0);
 }
 
 /* The Phone board's layout (data-kb-layout, set from the glass's sizes): the panel docks as a sheet above the HUD, full width, and the pointer goes. */
@@ -234,22 +190,20 @@
   margin-top: var(--kb-glass-space-s);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-tips-button {
-  min-height: 48px;
-  padding: 0 var(--kb-glass-space-s);
-}
-
 :where(:root[data-kb-layout='phone']) .kb-tips-arrow {
   display: none;
 }
 
 @media (forced-colors: active) {
   .kb-tips-ring { border-color: CanvasText; }
-  .kb-tips .kb-tips-panel { outline: 1px solid CanvasText; }
+  /* The panel is Canvas inside a CanvasText edge, over a Canvas scrim: an arrow in Canvas could not be seen and would cut the edge where it joins, so it is CanvasText, one piece with the edge. */
+  /* Important, as base.css's forced-colors pane rules are, so the high key's rule (a player's setting, on with the device's) cannot hand it back the ground. */
+  .kb-tips-arrow { background: CanvasText !important; }
 }
 
-/* A refused tilt save, said after the tip has closed (Tips.tsx): a line above the page's bottom edge; its Dismiss button ends it. */
-.kb-tips-refusal {
+/* A refused tilt save, said after the tip has closed (Tips.tsx): a solid Pane over the board, a line above the page's bottom edge; its Dismiss button ends it. */
+.kb-glass-pane.kb-tips-refusal {
+  --kb-border: var(--kb-glass-line-frame);
   position: fixed;
   inset: auto 1rem 1rem 1rem;
   z-index: 60;
@@ -258,8 +212,6 @@
   align-items: center;
   justify-content: space-between;
   padding: var(--kb-glass-space-s) var(--kb-glass-space-m);
-  border: 1.5px solid var(--kb-glass-pale);
-  background: var(--kb-glass-ground);
   color: var(--kb-glass-text);
   font-family: var(--kb-glass-font-body);
 }

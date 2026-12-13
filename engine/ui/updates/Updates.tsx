@@ -140,7 +140,7 @@ export function Updates({ updates, open, more, onMore, paging = false, scope, en
               <ul>
                 {updates.map((u) => (
                   <li key={u.act} {...(entering?.(u.act) ? { [ENTERING]: '' } : {})}>
-                    <GlassLink to={updatesAt(u.act)} aria-current={u.act === current?.act ? 'page' : undefined}>
+                    <GlassLink to={updatesAt(u.act)} className="kb-glass-lit" aria-current={u.act === current?.act ? 'page' : undefined}>
                       <b>{u.title}</b>
                       <span>{utcDay(u.at)}</span>
                     </GlassLink>

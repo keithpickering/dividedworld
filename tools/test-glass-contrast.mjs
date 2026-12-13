@@ -19,7 +19,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLASS_LARGE, OVERLAYS, OVERLAY_READINGS, OVERLAY_RULES, SURFACES, calmOf, ceilingsFile, ceilingsStale, classLargeFaults, contrastRatio, glassCeilings, glassFaults, luminance, overlayCeilings, overlayRuleFaults, overlayWorst, PLATE_READINGS, plateFaults, plateReadFaults, readClassLarge, readPlates, readScrim, recipeWorsts, treeGlass, paneWorsts, PANE_KINDS } from './check-glass-contrast.mjs';
+import { CLASS_LARGE, OVERLAYS, OVERLAY_READINGS, OVERLAY_RULES, SURFACES, calmOf, ceilingsFile, ceilingsStale, classLargeFaults, contrastRatio, glassCeilings, glassFaults, luminance, overlayCeilings, overlayReadFaults, overlayRuleFaults, overlayWorst, readOverlay, PLATE_READINGS, plateFaults, plateReadFaults, readClassLarge, readPlates, readScrim, recipeWorsts, treeGlass, paneWorsts, PANE_KINDS } from './check-glass-contrast.mjs';
 
 let pass = 0;
 const failures = [];
@@ -762,75 +762,132 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
 
 
 /*
- * Overlay sheets (the onboarding follow-ups design, section 3): the spotlight's panel stands on none of the smoke surfaces. It is
- * `--kb-glass-ground` over a base (the panel's own `--kb-glass-violet` background, which the ground's ::after is laid on) and, outside the
- * panel, a scrim of the ground at N% over whatever page is behind, which can be white. The worst pixel under the text is the ground
- * over the brighter of the two bases; the panel's border (violet) is read against the scrim over white. Colors are rounded to bytes at
- * each composite, as the browser draws them.
+ * Overlay sheets (the onboarding follow-ups design, section 3; the glass screens plan, Task 6): the spotlight's panel is a solid pane
+ * (`--kb-glass-pane-solid`, no filter) and, outside the panel, a scrim of the ground at a strength step over whatever page is behind, which can
+ * be white. The scrim's share is the step's value in glass.json's `strengths`, read by name from the sheet. The worst pixel under the panel's text
+ * is the pane's face at its alpha over the scrim over white, with the pane's light at full strength over it; the panel's frame is the pane's edge
+ * (#1652), so the face is held to stand apart from the scrim at a decorative floor instead. Colors are rounded to bytes at each composite, as the browser draws them.
  */
 {
   const tipsCss = fs.readFileSync(new URL('../engine/ui/tips/tips.css', import.meta.url), 'utf8');
   const reading = OVERLAY_READINGS.tips;
-  const at = (percent, base = reading?.base) => ({ tips: { percent, base } });
-  const faultsOf = (glass, scrims = at(reading?.percent)) => glassFaults(glass, undefined, scrims);
+  const at = (step) => ({ tips: { step } });
+  const faultsOf = (glass, scrims = at(reading?.step)) => glassFaults(glass, undefined, scrims);
 
   check('the engine lists the tips overlay, and the guard has a rule for it', JSON.stringify(OVERLAYS) === '["tips"]' && OVERLAY_RULES.tips !== undefined, JSON.stringify(OVERLAYS));
-  check('the scrim is read from tips.css as 72, and the panel\'s base as --kb-glass-violet', reading?.percent === 72 && reading?.base === '--kb-glass-violet', JSON.stringify(reading));
-  check('readScrim reads the .kb-tips-dim rule\'s color-mix percentage', readScrim(tipsCss, '.kb-tips-dim') === 72);
-  check('readScrim finds no rule when the class is renamed', readScrim(tipsCss.replace('.kb-tips-dim {', '.kb-tips-veil {'), '.kb-tips-dim') === null);
-  check('readScrim finds none when the rule no longer mixes the ground', readScrim(tipsCss.replace('var(--kb-glass-ground) 72%', 'black 72%'), '.kb-tips-dim') === null);
+  check('the scrim is read from tips.css as the step dense, 80% in glass.json\'s strengths', reading?.step === 'dense' && real.strengths.dense === 80, JSON.stringify(reading));
+  check('the panel is a pane of the glass\'s own recipe, and nothing reads a border: the frame is the pane\'s edge (#1652)', OVERLAY_RULES.tips.pane === 'pane' && !('face' in OVERLAY_RULES.tips) && !('light' in OVERLAY_RULES.tips) && !('border' in OVERLAY_RULES.tips), JSON.stringify(OVERLAY_RULES.tips));
+  check('readScrim reads the .kb-tips-dim rule\'s strength step and takes its value from the strengths', readScrim(tipsCss, '.kb-tips-dim', real.strengths) === 80);
+  check('readScrim finds no rule when the class is renamed', readScrim(tipsCss.replace('.kb-tips-dim {', '.kb-tips-veil {'), '.kb-tips-dim', real.strengths) === null);
+  check('readScrim finds none when the rule no longer mixes the ground', readScrim(tipsCss.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'black var(--kb-glass-strength-dense)'), '.kb-tips-dim', real.strengths) === null);
+  /* The poison the plan names: a scrim at a literal 72% is refused, not read as 72. */
+  const literal = tipsCss.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'var(--kb-glass-ground) 72%');
+  check('a scrim at a literal 72% is not read', readScrim(literal, '.kb-tips-dim', real.strengths) === null, String(readScrim(literal, '.kb-tips-dim', real.strengths)));
+  check('a scrim at a literal 72% fails the guard, naming the sheet', overlayReadFaults({ tips: readOverlay(literal, OVERLAY_RULES.tips) }).some((f) => /overlay tips/.test(f.where) && /strength/.test(f.why)), text(overlayReadFaults({ tips: readOverlay(literal, OVERLAY_RULES.tips) })));
+  check('a scrim written in a var() that is no strength step is not read', readScrim(tipsCss.replace('var(--kb-glass-strength-dense)', 'var(--kb-scrim)'), '.kb-tips-dim', real.strengths) === null);
+  const thick = tipsCss.replace('var(--kb-glass-strength-dense)', 'var(--kb-glass-strength-thick)');
+  check('a step the glass does not define is not read', readScrim(thick, '.kb-tips-dim', real.strengths) === null && readOverlay(thick, OVERLAY_RULES.tips).step === 'thick');
+  check('a scrim in the sheet and a real reading pass the read check', overlayReadFaults(OVERLAY_READINGS).length === 0, text(overlayReadFaults(OVERLAY_READINGS)));
+  check('a step the glass does not define fails the guard, naming it', named(faultsOf(real, at('thick')), 'overlay tips', 'thick').length >= 1, text(faultsOf(real, at('thick'))));
 
-  /* Divided World's numbers, with their arithmetic. Standard key: ground #07050d = (7, 5, 13), violet #a78bfa = (167, 139, 250). */
-  const w = overlayWorst(real, 'standard', 72, '--kb-glass-violet');
-  /* The scrim over white: 255 * 0.28 + ground * 0.72 = (76.44, 75.0, 80.76) -> (76, 75, 81), the border's ground. */
-  check('the scrim over white is rgb(76,75,81)', JSON.stringify(w?.scrim) === '[76,75,81]', JSON.stringify(w?.scrim));
-  /* The tip stands on the glass's opaque ground #07050d, laid inside its violet edge: the worst pixel is the ground itself, rgb(7,5,13), whatever is under it. */
-  check('the ground is the worst pixel, rgb(7,5,13)', JSON.stringify(w?.rgb) === '[7,5,13]', JSON.stringify(w?.rgb));
-  check('the worst luminance is 0.0018', near(w?.luminance, 0.0018, 0.00005), String(w?.luminance));
-  const high = overlayWorst(real, 'high', 72, '--kb-glass-violet');
-  check('under the high key the ground is the same #07050d, so the worst is rgb(7,5,13)', JSON.stringify(high?.rgb) === '[7,5,13]', JSON.stringify(high?.rgb));
+  /* Divided World's numbers, with their arithmetic. Standard key: ground #07050d = (7, 5, 13); the pane's face is the same at alpha 0.9, its light rgba(150, 205, 255, 0.11). */
+  const w = overlayWorst(real, 'standard', 80, '--kb-glass-pane-solid', '--kb-glass-light');
+  /* The scrim over white: 255 * 0.2 + ground * 0.8 = (56.6, 55, 61.4) -> (57, 55, 61). */
+  check('the scrim over white is rgb(57,55,61)', JSON.stringify(w?.scrim) === '[57,55,61]', JSON.stringify(w?.scrim));
+  /* The face over it: 0.9 * (7, 5, 13) + 0.1 * (57, 55, 61) = (12.0, 10.0, 17.8) -> (12, 10, 18), the fill the floor is judged on. */
+  check('the face\'s fill over the scrim is rgb(12,10,18)', JSON.stringify(w?.fill) === '[12,10,18]', JSON.stringify(w?.fill));
+  /* The light at full strength over the fill: 0.11 * (150, 205, 255) + 0.89 * (12, 10, 18) = (27.2, 31.5, 44.1) -> (27, 31, 44): the text's worst pixel. */
+  check('the worst pixel under the text is the fill with the light at full strength, rgb(27,31,44)', JSON.stringify(w?.rgb) === '[27,31,44]', JSON.stringify(w?.rgb));
+  check('the worst luminance is 0.0139', near(w?.luminance, 0.0139, 0.00005), String(w?.luminance));
+  const high = overlayWorst(real, 'high', 80, '--kb-glass-pane-solid', '--kb-glass-light');
+  check('under the high key the face is the opaque #07050d and its light is clear, so the worst is rgb(7,5,13)', JSON.stringify(high?.rgb) === '[7,5,13]', JSON.stringify(high?.rgb));
   const ratios = Object.fromEntries(['--kb-glass-text', '--kb-glass-text-hi', '--kb-glass-text-2', '--kb-glass-pale'].map((t) => [t, [contrastRatio(real.keys.standard[t].value, w.rgb), contrastRatio(real.keys.high[t].value, high.rgb)]]));
   /*
    * PINNED: contrast on the worst, standard / high, to two places, as (L_fg + 0.05) / (L_bg + 0.05) with the luminances to four places.
-   * Standard, L_bg 0.0018 (rgb(7,5,13), the opaque ground): text #f1ecff 0.9091 / 0.0518 = 17.54; text-hi #ffffff 1.05 / 0.0518 = 20.26;
-   * text-2 #e4def7 0.8045 / 0.0518 = 15.52; pale #c9f8ff 0.9177 / 0.0518 = 17.71.
-   * High, the same ground: text #ffffff 20.26; text-hi 20.26; text-2 #f1ecff 17.54; pale 17.71.
+   * Standard, L_bg 0.0139 (rgb(27,31,44)): text #f1ecff 0.9091 / 0.0639 = 14.22; text-hi #ffffff 1.05 / 0.0639 = 16.42;
+   * text-2 #e4def7 0.8045 / 0.0639 = 12.58; pale #c9f8ff 0.9177 / 0.0639 = 14.35.
+   * High, L_bg 0.0018 (rgb(7,5,13), opaque): text #ffffff 20.26; text-hi 20.26; text-2 #f1ecff 17.54; pale 17.71.
    */
-  const pin = { '--kb-glass-text': [17.54, 20.26], '--kb-glass-text-hi': [20.26, 20.26], '--kb-glass-text-2': [15.52, 17.54], '--kb-glass-pale': [17.71, 17.71] };
+  const pin = { '--kb-glass-text': [14.22, 20.26], '--kb-glass-text-hi': [16.42, 20.26], '--kb-glass-text-2': [12.58, 17.54], '--kb-glass-pale': [14.35, 17.71] };
   for (const [t, [s2, h2]] of Object.entries(pin)) check(`${t} on the worst is ${s2}:1 standard and ${h2}:1 high`, near(ratios[t][0], s2, 0.006) && near(ratios[t][1], h2, 0.006), JSON.stringify(ratios[t]));
-  /* The border: violet #a78bfa (luminance 0.3319) against the scrim over white rgb(76,75,81), luminance 0.0716: 0.3819 / 0.1216 = 3.17 (the pin is the computed ratio). */
-  check('the border violet on the scrim over white is 3.17:1, over its 3:1', near(contrastRatio(real.keys.standard['--kb-glass-violet'].value, w.scrim), 3.17, 0.006), String(contrastRatio(real.keys.standard['--kb-glass-violet'].value, w.scrim)));
-  const dimViolet = fresh();
-  dimViolet.keys.standard['--kb-glass-violet'].value = '#6d5aa8';
-  check('a violet border below 3:1 on the scrim is named', named(faultsOf(dimViolet), 'overlay tips', 'border').length >= 1, text(faultsOf(dimViolet)));
+  /*
+   * The face stands apart from the scrim (#1652, the owner's answer: the frame is the pane's edge, so the guard holds the face). It is a decorative floor of 1.5:1 on the face's own
+   * fill, not a WCAG number: the light fades out by 360px and the lit face reads about 1.4:1, so the floor is about the fill. Standard: (12,10,18) 0.0034 against the scrim
+   * (57,55,61) 0.0394: 0.0894 / 0.0534 = 1.67. High: the opaque (7,5,13) 0.0018: 0.0894 / 0.0518 = 1.72.
+   */
+  check('the face\'s fill stands 1.67:1 apart from the scrim in the standard key, over the 1.5 floor', near(contrastRatio(w.fill, w.scrim), 1.67, 0.006), String(contrastRatio(w.fill, w.scrim)));
+  check('and 1.72:1 in the high key', near(contrastRatio(high.fill, high.scrim), 1.72, 0.006), String(contrastRatio(high.fill, high.scrim)));
+  check('the lit face reads about 1.4:1 against the scrim, which is why the floor is judged on the fill', near(contrastRatio(w.rgb, w.scrim), 1.4, 0.006), String(contrastRatio(w.rgb, w.scrim)));
   check('the real glass passes the overlay rules', named(faultsOf(real), 'overlay').length === 0, text(named(faultsOf(real), 'overlay')));
 
-  /* The poisons, each red before the guard knew overlays. */
+  /* The poisons, each red before the guard read the pane. */
+  /* The floor: a face weakened to alpha 0.5 reads (32,30,37) against the scrim (57,55,61), 1.40:1, under 1.5. The old guard, which read no floor, passed it. */
+  const weakFace = fresh();
+  weakFace.keys.standard['--kb-glass-pane-solid'].value = 'rgba(7, 5, 13, 0.5)';
+  const weakFaults = named(faultsOf(weakFace), 'overlay tips', 'standard key', 'stand');
+  check('a face weakened to alpha 0.5 falls under the 1.5:1 floor against the scrim, and says it is not a WCAG number', weakFaults.length === 1 && /1\.5:1/.test(weakFaults[0].why) && /not a WCAG/.test(weakFaults[0].why), text(weakFaults));
+  /* A scrim at the step dense made 99%: it is the ground itself over white, (9,8,15), and the face (7,5,13) disappears into it. */
+  const darkScrim = fresh();
+  darkScrim.strengths = { faint: 1, soft: 2, mid: 3, strong: 4, dense: 99 };
+  check('a scrim as dark as the face fails the floor', named(faultsOf(darkScrim), 'overlay tips', 'stand').length >= 1, text(faultsOf(darkScrim)));
+  /* A thin scrim lightens the page behind the panel, and the dark face stands further apart from it: no fault. */
+  check('a scrim at the step faint is no fault of the floor', named(faultsOf(real, at('faint')), 'overlay tips', 'stand').length === 0, text(faultsOf(real, at('faint'))));
+  /* A translucent text token reads well as its opaque color and fails composited over the worst pixel: #e4def7 at alpha 0.3 over (27,31,44) is (87,88,105), 2.35:1. The old guard read the color whole and passed it. */
+  const ghost = fresh();
+  ghost.keys.standard['--kb-glass-text-2'].value = 'rgba(228, 222, 247, 0.3)';
+  const ghostFaults = named(faultsOf(ghost), 'overlay tips', '--kb-glass-text-2', 'standard key');
+  check('a translucent text token is read composited, and fails at 2.35:1', ghostFaults.length === 1 && /needs 4\.5:1/.test(ghostFaults[0].why), text(ghostFaults));
+  /* The pane's light at full strength is part of the worst pixel: a light of white at alpha 0.5 puts (135,143,150) under the text, which text-2 cannot stand on at 4.5:1; the face alone (12,10,18) would pass. */
+  const bright = fresh();
+  bright.keys.standard['--kb-glass-light'].value = 'rgba(255, 255, 255, 0.5)';
+  check('a bright light fails the text it would sit under, which the face alone would pass', named(faultsOf(bright), 'overlay tips', '--kb-glass-text-2', 'standard key').length === 1 && overlayWorst(bright, 'standard', 80, '--kb-glass-pane-solid').luminance < 0.01, text(faultsOf(bright)));
+  /* A face with alpha 0.2 over a scrim at soft (14%): the worst is nearly the scrim, and text-2 falls under 4.5:1 on it. */
   const half = fresh();
-  half.keys.standard['--kb-glass-ground'].value = 'rgba(7, 5, 13, 0.3)';
-  const halfFaults = named(faultsOf(half), 'overlay tips', '--kb-glass-text-2');
-  check('a ground at alpha 0.3 fails --kb-glass-text-2 on the worst', halfFaults.length === 1 && /standard key/.test(halfFaults[0].why) && /needs 4\.5:1/.test(halfFaults[0].why), text(halfFaults));
-  check('the 0.3 ground would pass over the scrim alone: it is the violet base under it that makes it the worst', overlayWorst(half, 'standard', 72, null).luminance < 0.05 && overlayWorst(half, 'standard', 72, '--kb-glass-violet').luminance > 0.12, '');
-  const thin = faultsOf(real, at(30));
-  check('a scrim read as 30% fails the panel\'s border at 3:1', named(thin, 'overlay tips', 'border').length >= 1 && /needs 3:1/.test(text(named(thin, 'overlay tips', 'border'))), text(thin));
+  half.keys.standard['--kb-glass-pane-solid'].value = 'rgba(7, 5, 13, 0.2)';
+  const halfFaults = named(faultsOf(half, at('soft')), 'overlay tips', '--kb-glass-text-2');
+  check('a face at alpha 0.2 over a thin scrim fails --kb-glass-text-2 on the worst', halfFaults.length >= 1 && /standard key/.test(halfFaults[0].why) && /needs 4\.5:1/.test(halfFaults[0].why), text(halfFaults));
+  check('the 0.2 face would pass over the real scrim: it is the thin scrim under it that makes the worst bright', overlayWorst(half, 'standard', 80, '--kb-glass-pane-solid').luminance < 0.05 && overlayWorst(half, 'standard', 14, '--kb-glass-pane-solid').luminance > 0.12, '');
+  /* Under the high key the face is the ground, as contrast.css draws it (a pane is the opaque ground, no light), so the key's own pane-solid token and light are not read there. */
   const high7 = fresh();
-  high7.keys.high['--kb-glass-ground'].value = 'rgba(9, 5, 18, 0.5)';
-  check('under the high key a ground that is not opaque fails text-2 at 7:1', named(faultsOf(high7), 'overlay tips', 'high key', '--kb-glass-text-2', 'needs 7:1').length === 1, text(faultsOf(high7)));
+  high7.keys.high['--kb-glass-ground'].value = 'rgba(9, 5, 18, 0.3)';
+  check('under the high key a ground that is not opaque, over a thin scrim, fails text-2 at 7:1', named(faultsOf(high7, at('soft')), 'overlay tips', 'high key', '--kb-glass-text-2', 'needs 7:1').length >= 1, text(faultsOf(high7, at('soft'))));
+  const highFace = fresh();
+  highFace.keys.high['--kb-glass-pane-solid'].value = 'rgba(9, 5, 18, 0.3)';
+  check('a weak pane-solid in the high key is not what is drawn there, and is no fault of the overlay', named(faultsOf(highFace, at('soft')), 'overlay tips', 'high key').length === 0, text(named(faultsOf(highFace, at('soft')), 'overlay tips')));
+  const highLight = fresh();
+  highLight.keys.high['--kb-glass-light'].value = 'rgba(255, 255, 255, 0.5)';
+  check('a light in the high key is not drawn (contrast.css: no highlight), so it is no fault of the overlay', named(faultsOf(highLight), 'overlay tips', 'high key').length === 0, text(named(faultsOf(highLight), 'overlay tips')));
+  /* The face and the light are the glass's solid pane recipe's, as paneOver reads them, not tokens the guard names. */
+  const recipe = fresh();
+  recipe.keys.standard['--kb-glass-test-solid'] = { value: 'rgba(7, 5, 13, 0.5)' };
+  recipe.panes.pane.solid = '--kb-glass-test-solid';
+  const recipeFaults = named(faultsOf(recipe), 'overlay tips', 'standard key', 'stand');
+  check('a glass whose pane recipe names another solid token is read through it: its weak face falls under the floor', recipeFaults.length === 1 && /--kb-glass-test-solid/.test(recipeFaults[0].why), text(recipeFaults));
+  const recipeLight = fresh();
+  recipeLight.keys.standard['--kb-glass-test-light'] = { value: 'rgba(255, 255, 255, 0.5)' };
+  recipeLight.panes.pane.light = '--kb-glass-test-light';
+  check('and the light is the recipe\'s too: its bright light fails text-2', named(faultsOf(recipeLight), 'overlay tips', '--kb-glass-text-2', 'standard key').length === 1, text(faultsOf(recipeLight)));
+  const noFace = fresh();
+  delete noFace.keys.standard['--kb-glass-pane-solid'];
+  check('a face token missing from the standard key is an error', named(faultsOf(noFace), 'overlay tips', '--kb-glass-pane-solid', 'standard key').length >= 1, text(faultsOf(noFace)));
+  const noFace2 = fresh();
+  noFace2.keys.standard['--kb-glass-pane-solid'].value = 'face';
+  check('a face token that is not a color is an error', named(faultsOf(noFace2), 'overlay tips', '--kb-glass-pane-solid', 'standard key').length >= 1, text(faultsOf(noFace2)));
   const noGround = fresh();
   delete noGround.keys.high['--kb-glass-ground'];
-  check('a ground token missing from a key is an error', named(faultsOf(noGround), 'overlay tips', '--kb-glass-ground', 'high key').length >= 1, text(faultsOf(noGround)));
-  const noGround2 = fresh();
-  noGround2.keys.standard['--kb-glass-ground'].value = 'ground';
-  check('a ground token that is not a color is an error', named(faultsOf(noGround2), 'overlay tips', '--kb-glass-ground', 'standard key').length >= 1, text(faultsOf(noGround2)));
+  check('a ground token (the scrim\'s color) missing from a key is an error', named(faultsOf(noGround), 'overlay tips', '--kb-glass-ground', 'high key').length >= 1, text(faultsOf(noGround)));
+  const noStrengths = fresh();
+  delete noStrengths.strengths;
+  check('a glass with no strengths cannot read the scrim, and says so once, under strengths', named(faultsOf(noStrengths), 'strengths').length >= 1 && named(faultsOf(noStrengths), 'overlay tips').length === 0, text(faultsOf(noStrengths)));
 
   check('a GlassOverlay with no rule in the guard is refused', overlayRuleFaults(['tips', 'toast'], OVERLAY_RULES).some((f) => /toast/.test(f.where) && /no rule/.test(f.why)), text(overlayRuleFaults(['tips', 'toast'], OVERLAY_RULES)));
   check('a rule for an overlay the engine does not list is refused', overlayRuleFaults([], OVERLAY_RULES).some((f) => /tips/.test(f.where) && /does not list/.test(f.why)), text(overlayRuleFaults([], OVERLAY_RULES)));
   check('the real overlays and rules agree', overlayRuleFaults(OVERLAYS, OVERLAY_RULES).length === 0);
 
   const c = overlayCeilings(real, OVERLAY_READINGS).tips;
-  check('the ceilings carry the scrim, the worst luminance and each token\'s ceiling', c?.scrim === 72 && near(c.worst, w.luminance, 0.0001)
+  check('the ceilings carry the scrim, the worst luminance and each token\'s ceiling', c?.scrim === 80 && near(c.worst, w.luminance, 0.0001)
     && ['--kb-glass-text', '--kb-glass-text-hi', '--kb-glass-text-2', '--kb-glass-pale'].every((t) => near(c.tokens[t]?.body, (luminance(real.keys.standard[t].value) + 0.05) / 4.5 - 0.05, 0.0001)), JSON.stringify(c));
-  check('the ceilings file for an instance has overlays.tips', glassCeilings(real).overlays?.tips?.scrim === 72);
+  check('the ceilings file for an instance has overlays.tips', glassCeilings(real).overlays?.tips?.scrim === 80);
 }
 
 /* ---- the card's two plates (engine/ui/cards/postcard.css) ---- */
@@ -953,8 +1010,12 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check('the scratch stylesheet with the scrim renamed differs from the real one', renamed !== realTips);
   const veiled = run(make({ glass: real, tipsCss: renamed }));
   check('the script refuses a tips.css whose scrim rule is renamed', veiled.status === 1 && /overlay tips/.test(veiled.stderr) && /\.kb-tips-dim/.test(veiled.stderr), veiled.stderr.slice(0, 400));
-  const lighter = run(make({ glass: real, tipsCss: realTips.replace('var(--kb-glass-ground) 72%', 'var(--kb-glass-ground) 30%') }));
-  check('the script refuses a scrim lightened to 30% in the stylesheet, naming the border', lighter.status === 1 && /overlay tips/.test(lighter.stderr) && /border/.test(lighter.stderr), lighter.stderr.slice(0, 400));
+  const darker = fresh();
+  darker.strengths = { faint: 1, soft: 2, mid: 3, strong: 4, dense: 99 };
+  const lighter = run(make({ glass: darker }));
+  check('the script refuses a glass whose scrim is as dark as the panel\'s face, naming the floor', lighter.status === 1 && /overlay tips/.test(lighter.stderr) && /stand/.test(lighter.stderr), lighter.stderr.slice(0, 400));
+  const literal72 = run(make({ glass: real, tipsCss: realTips.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'var(--kb-glass-ground) 72%') }));
+  check('the script refuses a scrim written at a literal 72%, naming the scrim and the strength step', literal72.status === 1 && /overlay tips/.test(literal72.stderr) && /\.kb-tips-dim/.test(literal72.stderr) && /strength/.test(literal72.stderr), literal72.stderr.slice(0, 400));
   const typed = realTypes.replace("export type GlassOverlay = 'tips';", "export type GlassOverlay = 'tips' | 'toast';");
   check('the scratch types with a second overlay differ from the real ones', typed !== realTypes);
   const ruleless = run(make({ glass: real, typesText: typed }));

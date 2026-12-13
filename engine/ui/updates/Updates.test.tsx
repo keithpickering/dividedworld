@@ -5,13 +5,14 @@
  * in its ORIGIN box. The chips are glass. Everything on the page is what `api.updates()` returned and nothing else: no model is asked.
  */
 import fs from 'node:fs';
-import { screen, waitFor, within } from '@testing-library/react';
+import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { addressOf, useLocation } from '../router.tsx';
 import type { Instance } from '../../rules/types.ts';
-import { buildWorld, holdReads, renderIn, testInstance } from '../test-world.tsx';
+import { buildWorld, holdReads, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
+import { UpdateArticle } from './UpdateArticle.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { LoadedUpdates } from '../loaded.tsx';
 import { Page } from '../glass/Page.tsx';
@@ -58,6 +59,12 @@ const show = (fake: Fake, path = '/updates') => renderIn(fake, <LoadedUpdates />
 const article = () => screen.getByRole('article');
 
 describe('the persona\'s picture', () => {
+  test('is a frame at the frame\'s weight with no glow around it', () => {
+    const css = fs.readFileSync('engine/ui/updates/persona.css', 'utf8');
+    const rule = /\.kb-updates-ava\s*\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/border:\s*var\(--kb-glass-line-frame\) solid/u);
+    expect(rule).not.toMatch(/shadow/u);
+  });
   test('is drawn pixelated, so a sprite stays crisp', () => {
     const css = fs.readFileSync('engine/ui/updates/persona.css', 'utf8');
     const rule = /\.kb-updates-ava img\s*\{([^}]*)\}/u.exec(css)?.[1] ?? '';
@@ -488,5 +495,43 @@ describe('opening another update swaps the article\'s body only', () => {
     expect(await screen.findByText('Your characters couldn\'t be loaded.')).toBeInTheDocument();
     expect(screen.queryByText(/None of your characters can post yet/u)).toBeNull();
     expect(screen.getByRole('button', { name: 'Try again' })).toBeInTheDocument();
+  });
+});
+
+describe('the glass\'s parts (the glass screens plan, Task 6)', () => {
+  test('the title is the page head\'s lockup', async () => {
+    const w = world();
+    show(w.fake);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Updates' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Updates' }).closest('.kb-page-head')).not.toBeNull();
+  });
+
+  test('the open update is a Pane cut as a dialog, and no retired cut piece', async () => {
+    const w = world();
+    show(w.fake);
+    await screen.findByRole('article');
+    expect(article()).toHaveClass('kb-glass-pane', 'kb-updates-post');
+    expect(article()).toHaveAttribute('data-kb-pane', 'pane');
+    expect(article()).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(article()).not.toHaveClass('kb-glass-cut-dialog');
+  });
+
+  test('the open update is named by its headline, and an update with no title is named by nothing', async () => {
+    const w = world();
+    show(w.fake);
+    const named = await screen.findByRole('article', { name: 'Traps now bite board cards' });
+    expect(named.getAttribute('aria-labelledby')).toBe(within(named).getByRole('heading', { level: 2 }).id);
+    cleanup();
+    renderInWorld(<UpdateArticle update={{ name: 'Gabe', tagline: '', avatar: null, title: '', body: 'Words.', changes: [], at: '' }} />, { instance });
+    expect(screen.getByRole('article')).not.toHaveAttribute('aria-labelledby');
+  });
+
+  test('each link of the archive takes the lit state', async () => {
+    const w = world();
+    show(w.fake);
+    const archive = await screen.findByRole('navigation', { name: 'All updates' });
+    const links = within(archive).getAllByRole('link');
+    expect(links.length).toBeGreaterThan(1);
+    expect(links.every((l) => l.classList.contains('kb-glass-lit'))).toBe(true);
   });
 });

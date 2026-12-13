@@ -8,20 +8,10 @@ import { signInUnseasonedOnBoard, TOUR_TITLES } from './onboarding.ts';
  *  - the welcome letter's heading and the guide's section headings are set as the instance writes them, not in capitals (the board match finds a
  *    heading by its words without case, so only the computed style sees it), while a page title keeps its capitals;
  *  - on the phone, each of Before you start's settings is a full-width block, its options whole;
- *  - the tour's tip stands on the glass's ground with a violet edge, the page behind it blurred as well as dimmed, and its arrow meets its edge;
+ *  - the tour's tip is a solid pane cut as a dialog, the page behind it blurred as well as dimmed, and its arrow meets its edge;
  *  - the tour's first step on the phone has a cut-out round the plate, not a stray square at the window's corner;
  *  - the phone HUD's mask name is whole.
  */
-
-/** The color of a glass token as the browser computes it, `rgb(r, g, b)`. */
-const resolved = (page: Page, token: string) => page.evaluate((name) => {
-  const probe = document.createElement('i');
-  probe.style.color = `var(${name})`;
-  document.body.append(probe);
-  const color = getComputedStyle(probe).color;
-  probe.remove();
-  return color;
-}, token);
 
 test.describe('1440', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
@@ -46,35 +36,37 @@ test.describe('1440', () => {
     expect(await page.getByRole('heading', { level: 1, name: 'Strategy Guide' }).evaluate((el) => getComputedStyle(el).textTransform), 'the page title').toBe('uppercase');
   });
 
-  test('the tour\'s tip stands on the glass\'s ground with a violet edge, drawn on its cut; the page behind is blurred as well as dimmed', async ({ page }) => {
+  test('the tour\'s tip is a solid pane cut as a dialog, with an edge that is not its face\'s color; the page behind is blurred as well as dimmed', async ({ page }) => {
     await signInUnseasonedOnBoard(page);
     const tip = page.getByRole('dialog', { name: TOUR_TITLES[0] });
-    const ground = await resolved(page, '--kb-glass-ground');
-    const pale = await resolved(page, '--kb-glass-pale');
-    const read = await tip.evaluate((el) => ({ edge: getComputedStyle(el).backgroundColor, ground: getComputedStyle(el, '::after').backgroundColor, cut: el.classList.contains('kb-glass-cut-dialog') }));
-    expect(read.ground, 'the tip stands on the glass\'s ground').toBe(ground);
-    expect(read.edge, 'the edge is not the pale cyan').not.toBe(pale);
-    const [r, g, b] = read.edge.match(/\d+/g)!.map(Number) as [number, number, number];
-    expect(b > r && r > g && b - g > 40, `the edge ${read.edge} is a violet`).toBe(true);
-    expect(read.cut, 'the tip is drawn on the glass\'s cut').toBe(true);
-    const dim = await page.locator('.kb-tips-dim').evaluate((el) => getComputedStyle(el).backdropFilter);
-    expect(dim, 'the page behind is blurred by 5px').toContain('blur(5px)');
+    const read = await tip.evaluate((el) => ({
+      pane: el.getAttribute('data-kb-pane'), cut: el.getAttribute('data-kb-cut'), solid: el.hasAttribute('data-kb-solid'),
+      edge: getComputedStyle(el.querySelector('.kb-glass-pane-edge')!).clipPath, face: getComputedStyle(el.querySelector('.kb-glass-pane-face')!).backdropFilter,
+    }));
+    expect(read.pane, 'the tip is a pane').toBe('pane');
+    expect(read.cut, 'the tip is drawn on the glass\'s dialog cut').toBe('dialog');
+    expect(read.solid, 'it stands over a scrim over a page that can be white, so it is solid').toBe(true);
+    expect(read.edge, 'its edge is the ring between the cut and the cut one border in').toContain('polygon(');
+    expect(read.face, 'a solid pane does not blur its backdrop').toBe('none');
+    const dim = await page.locator('.kb-tips-dim').evaluate((el) => ({ filter: getComputedStyle(el).backdropFilter, scrim: el.classList.contains('kb-glass-scrim') }));
+    expect(dim.scrim, 'the dim is the glass\'s scrim').toBe(true);
+    expect(dim.filter, 'the page behind is blurred by 5px').toContain('blur(5px)');
   });
 
   test('the dim\'s blur is off where the platform asks for reduced transparency', async ({ page }) => {
     await signInUnseasonedOnBoard(page);
-    /* The condition is read from the sheet itself: a browser that does not know the query (or cannot be made to match it here) never applies it. */
+    /* The condition is read from the sheet itself: a browser that does not know the query (or cannot be made to match it here) never applies it. The dim's blur is the glass's scrim (`.kb-glass-scrim`, base.css), whose rule it is. */
     const off = await page.evaluate(() => {
       const found: string[] = [];
       for (const sheet of document.styleSheets) {
         for (const rule of sheet.cssRules) {
           if (!(rule instanceof CSSMediaRule) || !rule.conditionText.includes('prefers-reduced-transparency: reduce')) continue;
-          for (const inner of rule.cssRules) if (inner instanceof CSSStyleRule && inner.selectorText === '.kb-tips-dim') found.push(inner.style.backdropFilter);
+          for (const inner of rule.cssRules) if (inner instanceof CSSStyleRule && inner.selectorText === '.kb-glass-scrim') found.push(inner.style.backdropFilter);
         }
       }
       return found;
     });
-    expect(off, 'a reduced-transparency rule for the dim that turns the blur off').toEqual(['none']);
+    expect(off, 'a reduced-transparency rule for the scrim that turns the blur off').toEqual(['none']);
   });
 
   test('the arrow meets the tip\'s edge: no gap between the tip\'s box and the arrow\'s', async ({ page }) => {
@@ -225,5 +217,93 @@ test.describe('390', () => {
       }
       else expect(read.need, `${name}: the picker's text area (${read.room}px) is too narrow for the name's widest word`).toBeLessThanOrEqual(read.room);
     }
+  });
+});
+
+/*
+ * The spotlight's arrow is one piece with the panel (the glass screens plan, Task 6). It takes what the face takes: under the high key the face is the ground
+ * (engine/ui/glass/contrast.css), and under forced colors the arrow is CanvasText, so it can be seen on the Canvas scrim and the panel's CanvasText edge runs
+ * unbroken where the arrow joins it.
+ */
+test.describe('the spotlight\'s arrow, one piece with its panel', () => {
+  test.use({ viewport: { width: 1440, height: 900 } });
+
+  /** A pixel of the page as drawn, `rgb(r, g, b)`. */
+  const pixel = async (page: Page, x: number, y: number) => {
+    const png = (await page.screenshot({ clip: { x: Math.floor(x), y: Math.floor(y), width: 1, height: 1 }, animations: 'disabled' })).toString('base64');
+    return page.evaluate(async (data) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${data}`;
+      await img.decode();
+      const c = document.createElement('canvas');
+      c.width = 1; c.height = 1;
+      const g = c.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      const [r, gr, b] = g.getImageData(0, 0, 1, 1).data;
+      return `rgb(${r}, ${gr}, ${b})`;
+    }, png);
+  };
+
+  /* Forced colors is the device's and the high key the player's, so the two can be on at once: the arrow is CanvasText under both. */
+  for (const high of [false, true]) test(`under forced colors${high ? ' with the high key on' : ''} the arrow is seen against the scrim, and it joins the panel's foot in the edge's color`, async ({ page }) => {
+    await page.emulateMedia({ forcedColors: 'active' });
+    await signInUnseasonedOnBoard(page);
+    if (high) await page.evaluate(() => { document.documentElement.setAttribute('data-kb-contrast', 'high'); });
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(400);
+    const read = await page.evaluate(() => {
+      const panel = document.querySelector('.kb-tips-panel')!.getBoundingClientRect();
+      const arrow = document.querySelector('.kb-tips-arrow')!.getBoundingClientRect();
+      const probe = document.createElement('i');
+      probe.style.color = 'CanvasText';
+      document.body.append(probe);
+      const text = getComputedStyle(probe).color;
+      probe.remove();
+      return { place: document.querySelector('.kb-tips')!.getAttribute('data-kb-tips-place'), panelBottom: panel.bottom, panelTop: panel.top, arrowX: arrow.left + arrow.width / 2, arrowTop: arrow.top, arrowBottom: arrow.bottom, text, bg: getComputedStyle(document.querySelector('.kb-tips-arrow')!).backgroundColor };
+    });
+    expect(read.place, 'the first step stands above its target, the arrow at the panel\'s foot').toBe('above');
+    expect(read.bg, 'the arrow is the system text color, not Canvas').toBe(read.text);
+    /* Inside the arrow, a little under its top: its color is the edge's, against the scrim's Canvas beside it. */
+    expect(await pixel(page, read.arrowX, read.arrowTop + 6), 'the arrow is seen').toBe(read.text);
+    expect(await pixel(page, read.arrowX - 20, read.arrowTop + 6), 'the scrim beside it is not the arrow\'s color').not.toBe(read.text);
+    /*
+     * The arrow starts inside the panel's foot, over its 1px edge, so where the two join the edge's color runs on into the arrow's: an arrow in Canvas painted
+     * over the edge cut it there (the bg read above holds the color). A pixel read of the edge itself cannot: it sits on a half-pixel row and reads grey.
+     */
+    expect(read.arrowTop, 'the arrow starts inside the panel\'s foot').toBeLessThan(read.panelBottom);
+    expect(read.arrowTop, 'by no more than the edge').toBeGreaterThanOrEqual(read.panelBottom - 2);
+  });
+
+  test('under the high key the arrow takes the face\'s fill: the ground', async ({ page }) => {
+    await signInUnseasonedOnBoard(page);
+    await page.evaluate(() => { document.documentElement.setAttribute('data-kb-contrast', 'high'); });
+    await page.waitForTimeout(200);
+    const read = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--kb-glass-ground)';
+      document.body.append(probe);
+      const ground = getComputedStyle(probe).color;
+      probe.remove();
+      const face = getComputedStyle(document.querySelector('.kb-tips-panel > .kb-glass-pane-face')!);
+      return { ground, face: face.backgroundColor, faceImage: face.backgroundImage, arrow: getComputedStyle(document.querySelector('.kb-tips-arrow')!).backgroundColor };
+    });
+    expect(read.face, 'the high key draws the face as the ground').toBe(read.ground);
+    expect(read.arrow, 'and the arrow is what the face is').toBe(read.face);
+  });
+
+  test('in the standard key the arrow is the face\'s solid fill', async ({ page }) => {
+    await signInUnseasonedOnBoard(page);
+    const read = await page.evaluate(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--kb-glass-pane-uses-solid)';
+      document.body.append(probe);
+      const solid = getComputedStyle(probe).color;
+      probe.remove();
+      /* The face's fill is the last gradient layer, `linear-gradient(<solid>, <solid>)`. */
+      const image = getComputedStyle(document.querySelector('.kb-tips-panel > .kb-glass-pane-face')!).backgroundImage;
+      return { solid, image, arrow: getComputedStyle(document.querySelector('.kb-tips-arrow')!).backgroundColor };
+    });
+    expect(read.image, 'the face draws the pane\'s solid fill').toContain(`linear-gradient(${read.solid}, ${read.solid})`);
+    expect(read.arrow, 'and the arrow is the same fill').toBe(read.solid);
   });
 });

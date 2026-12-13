@@ -811,15 +811,9 @@ export const LOOK_PENDING = [
   'engine/ui/admin/trophies.css',
   'engine/ui/admin/write-update.css',
   'engine/ui/board/move.css',
-  'engine/ui/front-door/front-door.css',
   'engine/ui/glass/gem.css',
   'engine/ui/glass/glass-search.css',
   'engine/ui/glass/tooltip.css',
-  'engine/ui/guide/guide.css',
-  'engine/ui/tips/tips.css',
-  'engine/ui/updates/persona.css',
-  'engine/ui/updates/updates.css',
-  'engine/ui/welcome/welcome.css',
 ];
 
 /** The five strengths a color is mixed at, and the four line weights an edge is drawn at (engine/ui/glass/tokens.css; glass.json's `strengths` and `lines`). */
