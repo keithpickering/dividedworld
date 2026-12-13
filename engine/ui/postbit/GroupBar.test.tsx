@@ -183,13 +183,16 @@ describe('the tokens', () => {
 describe('outside the pack: the bar is never cut or spread', () => {
   const thread = readFileSync(join(process.cwd(), 'engine/ui/thread/thread.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
 
-  test('the side postbit column is never narrower than the bar plus the postbit padding (6% a side)', () => {
+  test('the side postbit column is never narrower than the bar plus the postbit padding, both read from one value each', () => {
     const col = /--kb-postbit-column:\s*([^;]+);/u.exec(thread)![1]!;
-    const pad = Number(/\.kb-act-grid > \.kb-postbit,\s*\.kb-act-grid > \.kb-postbit-system\s*\{[^}]*padding:\s*0\.5em (\d+)%/u.exec(thread)![1]);
-    expect(pad).toBe(6);
-    const min = /^minmax\(\s*max\(\s*8em,\s*calc\(176px \/ \(1 - 0\.12\)\)\s*\),/u;
-    expect(col).toMatch(min);
-    expect(176 / (1 - (2 * pad) / 100)).toBeCloseTo(200, 0);
+    const pad = /--kb-postbit-pad:\s*([^;]+);/u.exec(thread)![1]!.trim();
+    expect(Number(pad)).toBe(0.06);
+    const barWidth = /(\d+px)/u.exec(rule('.kb-group-bar').match(/(?:^|;)\s*width:\s*(\d+px)/u)![1]!)![1]!;
+    expect(col).toMatch(new RegExp(`^minmax\\(\\s*max\\(\\s*8em,\\s*calc\\(${barWidth} / \\(1 - 2 \\* var\\(--kb-postbit-pad\\)\\)\\)\\s*\\),`, 'u'));
+    const postbit = /\.kb-act-grid > \.kb-postbit,\s*\.kb-act-grid > \.kb-postbit-system\s*\{[^}]*\}/u.exec(thread)![0];
+    expect(postbit).toMatch(/padding:\s*0\.5em calc\(var\(--kb-postbit-pad\) \* 100%\)/u);
+    const head = /\.kb-acts-head > span\s*\{[^}]*\}/u.exec(thread)![0];
+    expect(head).toMatch(/padding:\s*0\.45em calc\(var\(--kb-postbit-pad\) \* 100%\)/u);
   });
 
   test('the two bars sit 2px apart: the bar has no margin inside the group column', () => {
