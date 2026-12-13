@@ -35,9 +35,11 @@ export interface ReelSettings { readonly reelBase: number; readonly reelPerSpeed
 export const ORBIT = {
   /** The settings' defaults (as in `settings.ts`'s `cardSettings`). */
   defaults: { overMass: 2, suns: 2, mostTurns: 0.5, reelBase: 0.8, reelPerSpeed: 0.12 } as OrbitSettings & ReelSettings,
-  /** The planet's size: shares of the box, and a ceiling in px. */
+  /** The planet's size: shares of the box, and a ceiling in px. The width share is 0.22, not the design's 0.3, for now (#1695): in a post taller
+      than about 39% of its width a 0.3 planet left its moons no room but over it, so there the planet is held to 0.22 of the width, and a post of
+      640 x 250 or shorter keeps its planet as designed. */
   planetHeight: 0.56,
-  planetWidth: 0.3,
+  planetWidth: 0.22,
   planetMost: 240,
   /** The power sizes fall away by, the least a head is, and the React head's size, px. */
   fall: 0.8,

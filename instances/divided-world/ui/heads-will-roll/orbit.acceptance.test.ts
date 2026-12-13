@@ -111,7 +111,7 @@ test('ORBIT: the defaults, mostStep, and the new constants have the plan\'s valu
   assert.deepEqual(ORBIT.defaults, { overMass: 2, suns: 2, mostTurns: 0.5, reelBase: 0.8, reelPerSpeed: 0.12 });
   assert.equal(ORBIT.mostStep, 0.05);
   assert.equal(ORBIT.planetHeight, 0.56);
-  assert.equal(ORBIT.planetWidth, 0.3);
+  assert.equal(ORBIT.planetWidth, 0.22);
   assert.equal(ORBIT.planetMost, 240);
   assert.equal(ORBIT.fall, 0.8);
   assert.equal(ORBIT.least, 18);
@@ -165,9 +165,9 @@ test('step: a step is at most mostStep, so step(1) is step(0.05) [holds]', () =>
 
 test('planetSize: the least of the height share, the width share and the ceiling, never under least', () => {
   assert.ok(Math.abs(planetSize({ width: 640, height: 250 }) - 140) < 0.01);
-  assert.ok(Math.abs(planetSize({ width: 320, height: 480 }) - 96) < 0.01);
+  assert.ok(Math.abs(planetSize({ width: 320, height: 480 }) - 70.4) < 0.01);
   assert.ok(Math.abs(planetSize({ width: 2000, height: 1000 }) - 240) < 0.01);
-  assert.ok(Math.abs(planetSize({ width: 400, height: 250 }) - 120) < 0.01, 'the width share is the least');
+  assert.ok(Math.abs(planetSize({ width: 400, height: 250 }) - 88) < 0.01, 'the width share is the least');
   assert.ok(Math.abs(planetSize({ width: 100, height: 30 }) - 18) < 0.01);
   assert.equal(planetSize({ width: 0, height: 300 }), ORBIT.least);
   assert.equal(planetSize({ width: 300, height: 0 }), ORBIT.least);
@@ -181,7 +181,7 @@ test('headSize: the sizes table', () => {
     [{ width: 640, height: 250 }, 1, 9, false, 24.14],
     [{ width: 640, height: 250 }, 1, 40, false, 18],
     [{ width: 640, height: 250 }, 0, 9, true, 26],
-    [{ width: 320, height: 480 }, 4, 4, false, 96],
+    [{ width: 320, height: 480 }, 4, 4, false, 70.4],
     [{ width: 2000, height: 1000 }, 7, 7, false, 240],
     [{ width: 100, height: 30 }, 3, 3, false, 18],
     [{ width: 100, height: 30 }, 0, 3, true, 18],
@@ -210,14 +210,14 @@ test('headSize: a top of 0 or under the mass gives the planet\'s size; a kind is
 test('headSize: the React head is reactSize, or the planet\'s size where that is less, whatever the mass and top', () => {
   assert.ok(Math.abs(headSize(0, true, { width: 640, height: 250 }, 9) - 26) < 1e-9);
   assert.ok(Math.abs(headSize(0, true, { width: 640, height: 250 }, 0) - 26) < 1e-9);
-  assert.ok(Math.abs(headSize(0, true, { width: 320, height: 200 }, 4) - 26) < 1e-9, 'a 320 x 200 planet is 96');
-  assert.ok(Math.abs(headSize(0, true, { width: 100, height: 100 }, 4) - 26) < 1e-9, 'a 100 x 100 planet is 30');
-  assert.ok(Math.abs(headSize(0, true, { width: 60, height: 100 }, 4) - 18) < 1e-9, 'a 60 wide planet is 18, under 26');
+  assert.ok(Math.abs(headSize(0, true, { width: 320, height: 200 }, 4) - 26) < 1e-9, 'a 320 x 200 planet is 70.4');
+  assert.ok(Math.abs(headSize(0, true, { width: 120, height: 100 }, 4) - 26) < 1e-9, 'a 120 x 100 planet is 26.4');
+  assert.ok(Math.abs(headSize(0, true, { width: 60, height: 100 }, 4) - 18) < 1e-9, 'a 60 wide planet is 18 (least), under 26');
 });
 
 /** The spec's size, written out again so it does not lean on `headSize`. */
 function ownSize(mass: number, react: boolean, box: AreaBox, top: number): number {
-  const planet = Math.max(ORBIT.least, Math.min(0.56 * box.height, 0.3 * box.width, 240));
+  const planet = Math.max(ORBIT.least, Math.min(0.56 * box.height, 0.22 * box.width, 240));
   if (react) return Math.min(26, planet);
   return Math.min(planet, Math.max(ORBIT.least, top > 0 && top >= mass ? planet * Math.pow(mass / top, 0.8) : planet));
 }
