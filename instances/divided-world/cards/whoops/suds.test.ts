@@ -466,6 +466,21 @@ test('a wash a little outside the span, above or below it, is still drawn, and o
   assert.equal(washAt(TOP + SPAN + 100), 0, 'well below the span: its canvas px would still be inside the canvas height');
 });
 
+test('a host whose live lather has all left its span lets its picture go', () => {
+  const { host, cv } = spanned();
+  const far = TOP + SPAN + 400;
+  wash(host, { x: 100, y: TOP + 200 }, { x: 200, y: TOP + 200 }, true);
+  tick(); tick();
+  assert.equal(probe.masses(), 1);
+  const pic = pictures()[0]!;
+  /* Lather far below the span is laid every frame while the lather in the span dies. */
+  for (let i = 0; i < 400; i++) { wash(host, { x: 100, y: far }, { x: 200, y: far }, true); tick(); }
+  assert.ok(probe.count('lather') > 0, 'the far lather is alive');
+  assert.equal(probe.masses(), 0, 'no picture is held for lather the span cannot show');
+  assert.equal(pic.width, 0, 'its backing store is released');
+  void cv;
+});
+
 /** The sheen's mark: where its canvas was moved to, in that canvas's px. */
 const markOf = (c: Canvas) => c.moves[0]!;
 

@@ -6,9 +6,9 @@
  * (docs/research/2026-12-12-whoops-suds-bench/01-bench.html), with the owner's 2x running drips.
  *
  * One pool and one animation loop serve the whole page. The loop is made on the first wash and stopped when the pool and
- * every wet sheen are empty, so an idle page costs nothing. Lather is held to MAX_LATHER cells across the page and the
- * other particles (bubbles, rings, spray, drips and beads) to MAX_PARTS, the oldest going first, after every wash and
- * every step, because `stepWater` and a bubble's pop add past the cap. A frame that throws never stops the loop: the
+ * every wet sheen are empty, so an idle page costs nothing. Lather is held to MAX_LATHER cells across the page after every
+ * wash (only a wash lays it), and the other particles (bubbles, rings, spray, drips and beads) to MAX_PARTS after every
+ * wash and every step, because `stepWater` and a bubble's pop add past the cap; the oldest go first. A frame that throws never stops the loop: the
  * next frame is asked for before this one runs. A host that unregisters takes its particles with it and its canvas is
  * never drawn again. Reduced motion spawns nothing; the wash itself is the Effect's and is untouched.
  *
@@ -76,6 +76,8 @@ interface Reg {
   wet: Wet | null; wetUntil: number; clear: boolean;
   cells: Cell[]; drips: Drip[]; beads: Bead[]; rnd: (() => number) | null;
   pic: HTMLCanvasElement | null; shown: Shown | null; turn: number;
+  /** A pass is wanted on the next frame whatever the turn: the host's first lather, or a picture made stale by a re-register. */
+  due: boolean;
 }
 interface Tinted { water: HTMLCanvasElement; rgb: [number, number, number] }
 
@@ -235,7 +237,7 @@ export function register(host: object, canvas: HTMLCanvasElement, box: Box, dens
   hosts.set(host, {
     canvas, box, density, top, ink: tone, tint, wet, wetUntil: old?.wetUntil ?? 0, clear: old ? old.clear && old.canvas === canvas : false,
     cells: old?.cells ?? [], drips: old?.drips ?? [], beads: old?.beads ?? [], rnd: old?.rnd ?? null,
-    pic: picSame ? old.pic : null, shown: picSame ? old.shown : null, turn: old?.turn ?? 0,
+    pic: picSame ? old.pic : null, shown: picSame ? old.shown : null, turn: old?.turn ?? 0, due: !picSame || old.due,
   });
 }
 
@@ -322,7 +324,8 @@ function pass(reg: Reg, t: number): void {
   const am = amountsOf(near, t, clip);
   near.length = 0;
   const pic = am ? shadeMass(am, md, tile, { relief: RELIEF, lace: LACE, tint: reg.tint }) : null;
-  if (!pic) { reg.shown = null; return; }
+  /* Nothing the span can show: the picture is let go, and the turn goes on as it was. */
+  if (!pic) { dropPic(reg); return; }
   const { width, height } = pic;
   if (!reg.pic) reg.pic = make(width, height);
   else if (reg.pic.width < width || reg.pic.height < height) { reg.pic.width = Math.max(reg.pic.width, width); reg.pic.height = Math.max(reg.pic.height, height); }
@@ -342,7 +345,7 @@ function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
   /* A dried sheen is let go: the canvas is not held, and the decay's 8-bit residue goes with it. */
   if (reg.wet && reg.wetUntil <= t) reg.wet = null;
   const wet = reg.wetUntil > t && reg.wet !== null;
-  if (!reg.cells.length) dropPic(reg);
+  if (!reg.cells.length) { dropPic(reg); reg.due = true; }
   if (!mine.length && !wet && !reg.cells.length && !reg.drips.length && !reg.beads.length) {
     if (!reg.clear) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); reg.clear = true; }
     return;
@@ -382,7 +385,10 @@ function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
     g.globalAlpha = 1;
   }
   /* The mass: on this host's own turn (its first frame, then every other), the rest of the frames the last picture is drawn again. */
-  if (reg.cells.length && ((reg.turn++ & 1) === 0 || !reg.shown)) pass(reg, t);
+  if (reg.cells.length) {
+    if (reg.due) { reg.due = false; reg.turn = 0; }
+    if ((reg.turn++ & 1) === 0) pass(reg, t);
+  }
   if (reg.pic && reg.shown) {
     const { x, y, w, h, md } = reg.shown;
     g.drawImage(reg.pic, 0, 0, w, h, x / md, y / md, w / md, h / md);
