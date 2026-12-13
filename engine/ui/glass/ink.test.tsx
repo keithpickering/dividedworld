@@ -208,6 +208,18 @@ describe('createInk on a window', () => {
     svg.remove();
   });
 
+  test('an animation event with no name, on a control or not, changes nothing and throws nothing', () => {
+    const w = win(document.documentElement);
+    createInk(w).hold();
+    const b = document.createElement('button');
+    b.className = 'kb-glass-button';
+    expect(() => w.fire('animationend', { target: b })).not.toThrow();
+    w.fire('pointerdown', { target: b, button: 0, clientX: 1, clientY: 1 });
+    expect(() => w.fire('animationcancel', { target: b })).not.toThrow();
+    expect(() => w.fire('animationend', { target: b })).not.toThrow();
+    expect(b.getAttribute('data-kb-ink')).toBe('a');
+  });
+
   test('a second press cancels the first pulse, and that cancel leaves the second pulse\'s mark', () => {
     const w = win(document.documentElement);
     createInk(w).hold();

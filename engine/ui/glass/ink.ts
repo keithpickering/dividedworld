@@ -125,7 +125,7 @@ export function createInk(win: InkWindow): Ink {
   const clear = (event: Event, cancelled: boolean): void => {
     const e = event as AnimationEvent;
     const t = e.target;
-    if (!(t instanceof Element) || !e.animationName.startsWith('kb-ink')) return;
+    if (!(t instanceof Element) || typeof e.animationName !== 'string' || !e.animationName.startsWith('kb-ink')) return;
     const mark = t.getAttribute(MARK);
     if (mark === null || (cancelled && !e.animationName.endsWith(`-${mark}`))) return;
     t.removeAttribute(MARK);
