@@ -1,7 +1,7 @@
 import { createOrbit, type HeadSpec } from '../../../../instances/divided-world/ui/heads-will-roll/orbit.ts';
 import { createGravity, type Shown } from './gravity.ts';
 
-const q = new URLSearchParams(location.search);
+const q = new URLSearchParams(location.search || (window as { MOCK_QUERY?: string }).MOCK_QUERY || '');
 const W = Number(q.get('w') ?? 640), H = Number(q.get('h') ?? 250);
 const tilt = q.get('tilt') === null ? undefined : Number(q.get('tilt')), fast = Number(q.get('fast') ?? 0), trailSeconds = Number(q.get('trail') ?? 14);
 const seed = Number(q.get('seed') ?? 7);
@@ -65,8 +65,9 @@ if (which !== 'gravity') stages.push(stage('Today', 'Suns drift in straight line
   const sunIds = () => new Set(o.bodies().filter((b) => b.sun === null).map((b) => b.id));
   return { step: (dt) => o.step(dt), shown: () => { const ss = sunIds(); return o.project().map((p) => ({ ...p, sun: ss.has(p.id) })); } };
 }));
-if (which !== 'today') stages.push(stage('Gravity (draft)', 'Every path is an ellipse: a head speeds up as it falls toward its sun and slows as it climbs away, and the suns go round each other.', () => {
-  const g = createGravity(box, heads, { seed, tiltDegrees: tilt });
+const NAMES: Record<string, string> = { today: "Gravity, today's sizes", mid: 'Gravity, larger', jupiter: 'Gravity, a planet and its moons' };
+if (which !== 'today') for (const sizing of (q.get('sizes') ?? 'today').split(',') as ('today' | 'mid' | 'jupiter')[]) stages.push(stage(NAMES[sizing] ?? sizing, q.get('note') ?? 'Every path is an ellipse: a head speeds up as it falls toward the middle and slows as it climbs away.', () => {
+  const g = createGravity(box, heads, { seed, tiltDegrees: tilt, sizing, fill: q.get('fill') === '1', suns: Number(q.get('suns') ?? 2) });
   return { step: (dt) => g.step(dt), shown: () => g.project() };
 }));
 for (let t = 0; t < fast; t += 1 / 60) for (const s of stages) s(1 / 60, false);

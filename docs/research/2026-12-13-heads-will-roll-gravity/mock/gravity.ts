@@ -6,7 +6,7 @@
 import { ORBIT, headMass, headSize, byMass, type HeadSpec, type AreaBox } from '../../../../instances/divided-world/ui/heads-will-roll/orbit.ts';
 
 export interface Shown { id: string; x: number; y: number; size: number; scale: number; rank: number; angle: number; react: boolean; local: boolean; sun: boolean }
-export interface GravityOptions { seed?: number; tiltDegrees?: number; suns?: number; overMass?: number }
+export interface GravityOptions { seed?: number; tiltDegrees?: number; suns?: number; overMass?: number; sizing?: 'today' | 'mid' | 'jupiter'; fill?: boolean }
 
 function rng(seed: number): () => number {
   let a = seed >>> 0;
@@ -27,9 +27,19 @@ export function createGravity(box: AreaBox, heads: readonly HeadSpec[], options:
   const rand = rng(options.seed ?? 1);
   const tilt = (options.tiltDegrees ?? ORBIT.tiltDegrees) * Math.PI / 180;
   const B = { w: Math.max(1, box.width), h: Math.max(80, box.height * ORBIT.heightShare), d: Math.max(1, box.width * ORBIT.depthShare) };
+  // Sizes. Today's: 26 + 11 x sqrt(mass). The drafts: the heaviest head is a share of the box's shorter side and the rest fall away from it by mass, so one count against nine is a moon beside a planet.
+  const top = Math.max(1, ...heads.map((h) => headMass(h, { overMass: options.overMass ?? 2 })));
+  const side = Math.min(box.width, box.height);
+  const sizing = options.sizing ?? 'today';
+  const sizeOf = (mass: number, react: boolean): number => {
+    if (sizing === 'today') return headSize(mass, react, box.width);
+    const big = side * (sizing === 'jupiter' ? 0.56 : 0.4), power = sizing === 'jupiter' ? 0.8 : 0.62, least = sizing === 'jupiter' ? 18 : 22;
+    if (react) return sizing === 'jupiter' ? 26 : 30;
+    return Math.max(least, big * Math.pow(mass / top, power));
+  };
   const gs: G[] = heads.map((h) => {
     const mass = headMass(h, { overMass: options.overMass ?? 2 });
-    return { id: h.id, react: h.react === true, local: h.local === true, mass, size: headSize(mass, h.react === true, box.width), sun: null,
+    return { id: h.id, react: h.react === true, local: h.local === true, mass, size: sizeOf(mass, h.react === true), sun: null,
       el: { a: 0, e: 0, turn: 0, m0: 0, n: 0, inc: 0, node: 0 }, share: 0, X: 0, Y: 0, Z: 0, sx: 0, sy: 0, scale: 1, depth: 0, angle: 0, omega: 0 };
   }).sort(byMass);
   const kinds = gs.filter((g) => !g.react);
@@ -48,28 +58,26 @@ export function createGravity(box: AreaBox, heads: readonly HeadSpec[], options:
     r = Math.max(r, s.el.a * (1 + es) + s.size / 2);
   });
   // Every other head goes round the middle too, heavier nearer, each on its own ellipse turned its own way.
-  for (const g of rest) {
+  // Every other head goes round the middle too, heavier nearer, each on its own ellipse turned its own way. Their far points are spread from just past the suns
+  // out to the box's sides, so the system fills the box whatever the count; a path that would cross the suns is made rounder until it clears them.
+  const far = (g: G) => g.el.a * (1 + g.el.e);
+  const roomX = (g: G) => Math.max(1, box.width / 2 - g.size * 0.62 - 2);
+  rest.forEach((g, i) => {
     g.sun = suns[0]!;
-    const e = 0.1 + rand() * 0.28;
-    const peri = r + g.size / 2 + ORBIT.ringGap * 0.5;
-    const a = peri / (1 - e);
+    const inner = r + g.size / 2 + 8;
+    const Q = Math.max(inner, options.fill === true ? inner + (roomX(g) - inner) * Math.pow((i + 1) / rest.length, 0.75) : Math.min(roomX(g), inner + (i + 1) * (g.size + ORBIT.ringGap)));
+    const e = Math.min(0.1 + rand() * 0.3, (Q - inner) / (Q + inner));
+    const a = Math.min(Q, roomX(g)) / (1 + e);
     g.el = { a, e, turn: rand() * Math.PI * 2, m0: rand() * Math.PI * 2, n: 0, inc: (rand() - 0.5) * 2 * SIN, node: rand() * Math.PI * 2 };
-    r = a * (1 + e) * 0.8 + g.size / 2;
-  }
-  const half = Math.max(0, ...gs.map((g) => g.size)) / 2;
-  const limit = Math.max(1, box.width / 2 - half - 2);
-  const reach = rest.reduce((m, g) => Math.max(m, g.el.a * (1 + g.el.e)), r);
-  const f = Math.min(1, limit / reach);
-  for (const g of rest) {
-    g.el.n = Math.min(ORBIT.pace * Math.sqrt(total * 4e4 / Math.pow(g.el.a, 3)), ORBIT.mostRingSpeed / Math.max(1, g.el.a * f));
-    g.el.a *= f;
-  }
-  if (f < 1) for (const s of suns) s.el.a *= Math.max(f, 0.6);
-
-  // The camera: the disc of orbits is opened as far as the box's height lets it (a tall box sees it from higher up), with today's perspective.
-  const open = options.tiltDegrees !== undefined ? Math.sin(tilt) : Math.max(0.16, Math.min(0.62, (box.height / 2 - half - 4) / (limit * 1.08)));
+    g.el.n = Math.min(ORBIT.pace * Math.sqrt(total * 4e4 / Math.pow(a, 3)) * (sizing === 'today' ? 1 : 1.8), ORBIT.mostRingSpeed * 1.4 / Math.max(1, a));
+  });
+  const fs = Math.min(1, ...suns.map((g) => roomX(g) / Math.max(1, far(g))));
+  for (const g of suns) g.el.a *= fs;
+  const open = options.tiltDegrees !== undefined ? Math.sin(tilt)
+    : Math.max(0.14, Math.min(0.62, ...gs.map((g) => (box.height / 2 - g.size * 0.62 - 2) / Math.max(1, far(g) * 1.12))));
   const lift = Math.sqrt(1 - open * open);
-  const F = box.width / ORBIT.perspective;
+  const limit = Math.max(...gs.map(far), 1);
+  const F = Math.max(box.width, limit * 2.2) / ORBIT.perspective;
   const fx = (F - limit) / F;
 
   let clock = 0;

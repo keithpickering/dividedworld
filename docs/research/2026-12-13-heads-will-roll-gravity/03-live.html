@@ -17,7 +17,7 @@
   .head.react span { font: bold 1.7em system-ui, sans-serif; color: #8eeaf5; }
 </style>
 <body>
-<script>"use strict";
+<script>window.MOCK_QUERY='trail=14'</script><script>"use strict";
 (() => {
   // instances/divided-world/ui/heads-will-roll/orbit.ts
   var ORBIT = {
@@ -417,6 +417,15 @@
     const rand = rng(options.seed ?? 1);
     const tilt2 = (options.tiltDegrees ?? ORBIT.tiltDegrees) * Math.PI / 180;
     const B = { w: Math.max(1, box2.width), h: Math.max(80, box2.height * ORBIT.heightShare), d: Math.max(1, box2.width * ORBIT.depthShare) };
+    const top = Math.max(1, ...heads2.map((h) => headMass(h, { overMass: options.overMass ?? 2 })));
+    const side = Math.min(box2.width, box2.height);
+    const sizing = options.sizing ?? "today";
+    const sizeOf = (mass, react) => {
+      if (sizing === "today") return headSize(mass, react, box2.width);
+      const big = side * (sizing === "jupiter" ? 0.56 : 0.4), power = sizing === "jupiter" ? 0.8 : 0.62, least = sizing === "jupiter" ? 18 : 22;
+      if (react) return sizing === "jupiter" ? 26 : 30;
+      return Math.max(least, big * Math.pow(mass / top, power));
+    };
     const gs = heads2.map((h) => {
       const mass = headMass(h, { overMass: options.overMass ?? 2 });
       return {
@@ -424,7 +433,7 @@
         react: h.react === true,
         local: h.local === true,
         mass,
-        size: headSize(mass, h.react === true, box2.width),
+        size: sizeOf(mass, h.react === true),
         sun: null,
         el: { a: 0, e: 0, turn: 0, m0: 0, n: 0, inc: 0, node: 0 },
         share: 0,
@@ -453,26 +462,23 @@
       s.el = { a: A * s.share, e: es, turn: i * Math.PI * 2 / suns.length, m0: 0, n: 2 * Math.PI / 16, inc: 0.1, node: 0 };
       r = Math.max(r, s.el.a * (1 + es) + s.size / 2);
     });
-    for (const g of rest) {
+    const far = (g) => g.el.a * (1 + g.el.e);
+    const roomX = (g) => Math.max(1, box2.width / 2 - g.size * 0.62 - 2);
+    rest.forEach((g, i) => {
       g.sun = suns[0];
-      const e = 0.1 + rand() * 0.28;
-      const peri = r + g.size / 2 + ORBIT.ringGap * 0.5;
-      const a = peri / (1 - e);
+      const inner = r + g.size / 2 + 8;
+      const Q = Math.max(inner, options.fill === true ? inner + (roomX(g) - inner) * Math.pow((i + 1) / rest.length, 0.75) : Math.min(roomX(g), inner + (i + 1) * (g.size + ORBIT.ringGap)));
+      const e = Math.min(0.1 + rand() * 0.3, (Q - inner) / (Q + inner));
+      const a = Math.min(Q, roomX(g)) / (1 + e);
       g.el = { a, e, turn: rand() * Math.PI * 2, m0: rand() * Math.PI * 2, n: 0, inc: (rand() - 0.5) * 2 * SIN, node: rand() * Math.PI * 2 };
-      r = a * (1 + e) * 0.8 + g.size / 2;
-    }
-    const half = Math.max(0, ...gs.map((g) => g.size)) / 2;
-    const limit = Math.max(1, box2.width / 2 - half - 2);
-    const reach = rest.reduce((m, g) => Math.max(m, g.el.a * (1 + g.el.e)), r);
-    const f = Math.min(1, limit / reach);
-    for (const g of rest) {
-      g.el.n = Math.min(ORBIT.pace * Math.sqrt(total * 4e4 / Math.pow(g.el.a, 3)), ORBIT.mostRingSpeed / Math.max(1, g.el.a * f));
-      g.el.a *= f;
-    }
-    if (f < 1) for (const s of suns) s.el.a *= Math.max(f, 0.6);
-    const open = options.tiltDegrees !== void 0 ? Math.sin(tilt2) : Math.max(0.16, Math.min(0.62, (box2.height / 2 - half - 4) / (limit * 1.08)));
+      g.el.n = Math.min(ORBIT.pace * Math.sqrt(total * 4e4 / Math.pow(a, 3)) * (sizing === "today" ? 1 : 1.8), ORBIT.mostRingSpeed * 1.4 / Math.max(1, a));
+    });
+    const fs = Math.min(1, ...suns.map((g) => roomX(g) / Math.max(1, far(g))));
+    for (const g of suns) g.el.a *= fs;
+    const open = options.tiltDegrees !== void 0 ? Math.sin(tilt2) : Math.max(0.14, Math.min(0.62, ...gs.map((g) => (box2.height / 2 - g.size * 0.62 - 2) / Math.max(1, far(g) * 1.12))));
     const lift = Math.sqrt(1 - open * open);
-    const F = box2.width / ORBIT.perspective;
+    const limit = Math.max(...gs.map(far), 1);
+    const F = Math.max(box2.width, limit * 2.2) / ORBIT.perspective;
     const fx = (F - limit) / F;
     let clock = 0;
     function at(g, t, about) {
@@ -504,14 +510,14 @@
     }
     step(0);
     function project() {
-      const far = [...gs].sort((a, b) => b.depth - a.depth);
-      return gs.map((g) => ({ id: g.id, x: g.sx, y: g.sy, size: g.size, scale: g.scale, rank: far.indexOf(g), angle: g.angle, react: g.react, local: g.local, sun: suns.includes(g) }));
+      const far2 = [...gs].sort((a, b) => b.depth - a.depth);
+      return gs.map((g) => ({ id: g.id, x: g.sx, y: g.sy, size: g.size, scale: g.scale, rank: far2.indexOf(g), angle: g.angle, react: g.react, local: g.local, sun: suns.includes(g) }));
     }
     return { step, project };
   }
 
   // docs/research/2026-12-13-heads-will-roll-gravity/mock/mock.ts
-  var q = new URLSearchParams(location.search);
+  var q = new URLSearchParams(location.search || window.MOCK_QUERY || "");
   var W = Number(q.get("w") ?? 640);
   var H = Number(q.get("h") ?? 250);
   var tilt = q.get("tilt") === null ? void 0 : Number(q.get("tilt"));
@@ -585,8 +591,9 @@
       return o.project().map((p) => ({ ...p, sun: ss.has(p.id) }));
     } };
   }));
-  if (which !== "today") stages.push(stage("Gravity (draft)", "Every path is an ellipse: a head speeds up as it falls toward its sun and slows as it climbs away, and the suns go round each other.", () => {
-    const g = createGravity(box, heads, { seed, tiltDegrees: tilt });
+  var NAMES = { today: "Gravity, today's sizes", mid: "Gravity, larger", jupiter: "Gravity, a planet and its moons" };
+  if (which !== "today") for (const sizing of (q.get("sizes") ?? "today").split(",")) stages.push(stage(NAMES[sizing] ?? sizing, q.get("note") ?? "Every path is an ellipse: a head speeds up as it falls toward the middle and slows as it climbs away.", () => {
+    const g = createGravity(box, heads, { seed, tiltDegrees: tilt, sizing, fill: q.get("fill") === "1", suns: Number(q.get("suns") ?? 2) });
     return { step: (dt) => g.step(dt), shown: () => g.project() };
   }));
   for (let t = 0; t < fast; t += 1 / 60) for (const s of stages) s(1 / 60, false);
