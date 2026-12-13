@@ -374,8 +374,13 @@ async function hudOutlinesCut(page: Page): Promise<string[]> {
       const mx = (box.l + box.r) / 2;
       const my = (box.t + box.b) / 2;
       const points = [[box.l, box.t], [box.r, box.t], [box.r, box.b], [box.l, box.b], [mx, box.t], [mx, box.b], [box.l, my], [box.r, my]] as const;
-      /* A length in a clip: px, %, or calc(% ± px), against the clipping box's side. */
+      /* A length in a clip: px, %, calc(% ± px), or a min() or max() of those (the phone bar's clamped tab points), against the clipping box's side. */
       const len = (v: string, side: number): number => {
+        const clamp = /^(min|max)\((.*)\)$/.exec(v.trim());
+        if (clamp) {
+          const args = clamp[2]!.split(/,(?![^(]*\))/).map((a) => len(a, side));
+          return clamp[1] === 'min' ? Math.min(...args) : Math.max(...args);
+        }
         const calc = /^calc\(\s*(-?[\d.]+)%\s*([+-])\s*(-?[\d.]+)px\s*\)$/.exec(v.trim());
         if (calc) return (+calc[1]! / 100) * side + (calc[2] === '+' ? 1 : -1) * +calc[3]!;
         return v.trim().endsWith('%') ? (parseFloat(v) / 100) * side : parseFloat(v);
@@ -400,7 +405,15 @@ async function hudOutlinesCut(page: Page): Promise<string[]> {
             const [xj, yj] = pts[j]!;
             if ((yi > ly) !== (yj > ly) && lx < ((xj - xi) * (ly - yi)) / (yj - yi) + xi) inPoly = !inPoly;
           }
-          if (!inPoly) return false;
+          /* A point within half a pixel of the polygon's edge is drawn, as it is for an overflow or an inset: an outline that ends on the clip's edge is whole. */
+          const onEdge = pts.some(([xi, yi], k) => {
+            const [xj, yj] = pts[(k + 1) % pts.length]!;
+            const dx = xj - xi;
+            const dy = yj - yi;
+            const t = dx === 0 && dy === 0 ? 0 : Math.max(0, Math.min(1, ((lx - xi) * dx + (ly - yi) * dy) / (dx * dx + dy * dy)));
+            return Math.hypot(lx - (xi + t * dx), ly - (yi + t * dy)) <= 0.5;
+          });
+          if (!inPoly && !onEdge) return false;
         }
         const ins = /^inset\((.*)\)$/.exec(cs.clipPath);
         if (ins) {
@@ -444,6 +457,21 @@ test('the check sees a focus outline the HUD\'s clip cuts', async ({ page }) => 
      right side's restyle, PR #951; it was 194px, and the clip 14px short). */
   await page.addStyleTag({ content: '.kb-hud-bar { clip-path: inset(0 0 31px 0) !important; }' });
   expect(await hudOutlinesCut(page)).toEqual(expect.arrayContaining([expect.stringMatching(/Menu: its focus outline is cut by \.kb-hud-bar$/u)]));
+});
+
+/*
+ * The phone's bar clamps its tab's outer points to its own sides (frame.css: `max(0px, …)`, `min(100%, …)`), and the computed clip keeps them as written: a
+ * min() or a max() is read as its value, so a control the clip holds is not named and one it cuts still is.
+ */
+test('the check reads a min() or max() in the clip as its value', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/b/general');
+  await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
+  /* The bar's right side cut away from 150px across, written with the clamps: My characters, at the left, is whole; the Hand, at the right, is cut. */
+  await page.addStyleTag({ content: '.kb-hud-bar { clip-path: polygon(max(0px, -20px) 0, min(100%, 150px) 0, min(100%, 150px) 100%, max(0px, -20px) 100%) !important; }' });
+  const cut = await hudOutlinesCut(page);
+  expect(cut).toEqual(expect.arrayContaining([expect.stringMatching(/^Hand, \d+ postcards?: its focus outline is cut by \.kb-hud-bar$/u)]));
+  expect(cut.filter((c) => c.startsWith('My characters'))).toEqual([]);
 });
 
 /*

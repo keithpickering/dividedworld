@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><title>Group bars: styles for the House theme</title>
+<style>
+body { margin: 0; padding: 28px 36px 48px; background: #c9d6e6; color: #0d1b2e; font: 15px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+h1 { font: bold 22px Verdana, "DejaVu Sans", sans-serif; margin: 0 0 4px; }
+h2 { font: bold 16px Verdana, "DejaVu Sans", sans-serif; margin: 30px 0 2px; }
+p { margin: 0 0 10px; max-width: 980px; font-size: 13px; }
+.pair { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+/* A strip of House postbits: the thread's frame, its pinstriped head, and the postbit cells on the row's ground. */
+.board { border: 1px solid var(--frame); border-radius: 9px 9px 0 0; overflow: hidden; background: var(--row2); color: var(--fg); }
+.board .head { padding: 3px 10px; color: #fff; font: bold 12.5px Verdana, "DejaVu Sans", sans-serif; text-shadow: 0 1px 0 #10305c; background: var(--head); }
+.cells { display: grid; grid-template-columns: repeat(4, 1fr); }
+.cell { padding: 8px 10px 10px; border-right: 1px solid var(--grid); min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.cell:last-child { border-right: 0; }
+.name { font-weight: bold; color: var(--link); text-decoration: underline; }
+.title { font-size: 13.75px; }
+.orbs { display: flex; gap: 3px; margin: 1px 0 2px; }
+.orbs i { width: 11px; height: 11px; border-radius: 50%; border: 1px solid #000; background: radial-gradient(circle at 35% 30%, #fff9, transparent 45%), var(--o); }
+.orbs i.off { background: var(--pipoff); border-color: var(--grid); }
+.counts { font-size: 12.5px; color: var(--muted); margin-top: 2px; }
+.group { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.light { --fg: #0d1b2e; --row2: #ecf2f9; --grid: #9bb1cd; --frame: #2c5590; --link: #123e7a; --muted: #36465c; --pipoff: #cfd8e4;
+  --head: repeating-linear-gradient(0deg, #1d4a85 0 1px, transparent 1px 3px), linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85); }
+.dark { --fg: #e3e8ef; --row2: #181c22; --grid: #3a434f; --frame: #05070a; --link: #a8cff7; --muted: #a3aebc; --pipoff: #2a313a;
+  --head: repeating-linear-gradient(0deg, #1a2029 0 1px, transparent 1px 3px), linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731); }
+
+/* ---- Now: the built sprite, drawn on a canvas at two screen pixels to one. ---- */
+canvas.now { display: block; image-rendering: pixelated; }
+
+/* The words every smooth option letters: Verdana bold capitals. */
+.bar { display: block; box-sizing: border-box; white-space: nowrap; overflow: hidden; text-align: center; text-transform: uppercase; --c: #7a7a7a; }
+
+/* ---- A. Gel bar: the gloss of the House's buttons and bands, in the group's color. ---- */
+.A { width: 148px; height: 19px; border: 1px solid color-mix(in srgb, var(--c) 45%, #000); border-radius: 3px;
+  font: bold 10px/17px Verdana, "DejaVu Sans", sans-serif; letter-spacing: 0.09em; color: #fff;
+  --e: color-mix(in srgb, var(--c) 35%, #000);
+  text-shadow: -1px -1px 0 var(--e), 0 -1px 0 var(--e), 1px -1px 0 var(--e), -1px 0 0 var(--e), 1px 0 0 var(--e), -1px 1px 0 var(--e), 0 1px 0 var(--e), 1px 1px 0 var(--e);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.45), 0 1px 1px rgb(0 0 0 / 0.25);
+  background: linear-gradient(color-mix(in srgb, var(--c) 62%, #fff), color-mix(in srgb, var(--c) 92%, #fff) 48%, var(--c) 52%, color-mix(in srgb, var(--c) 80%, #000)); }
+.A.stripe { background: linear-gradient(rgb(255 255 255 / 0.38), rgb(255 255 255 / 0.08) 48%, rgb(0 0 0 / 0) 52%, rgb(0 0 0 / 0.2)),
+  repeating-linear-gradient(135deg, var(--c) 0 7px, color-mix(in srgb, var(--c) 50%, #000) 7px 14px); }
+.A.core { --e: #1b2330; background:
+  linear-gradient(rgb(255 255 255 / 0.5), rgb(255 255 255 / 0) 48%, rgb(0 0 0 / 0.04) 52%, rgb(0 0 0 / 0.14)),
+  radial-gradient(7px 12px at 0 50%, #dff4ff 0 30%, #2aa6ff 55%, #0b5fd0 80%, transparent 100%),
+  radial-gradient(7px 12px at 100% 50%, #fff1d6 0 30%, #ff9d1c 55%, #d05a00 80%, transparent 100%),
+  repeating-linear-gradient(90deg, transparent 0 23px, #9aa4b0 23px 24px),
+  linear-gradient(#f4f6f8, #d9dee4); border-color: #5c6672; }
+
+/* ---- B. Pinstripe band: the House's own head band, small, in the group's color. ---- */
+.B { width: 148px; height: 18px; border: 1px solid color-mix(in srgb, var(--c) 40%, #000); border-radius: 5px 5px 0 0;
+  font: bold 10px/16px Verdana, "DejaVu Sans", sans-serif; letter-spacing: 0.09em; color: #fff;
+  --d: color-mix(in srgb, var(--c) 72%, #000);
+  text-shadow: 0 1px 0 color-mix(in srgb, var(--c) 30%, #000), 0 0 2px color-mix(in srgb, var(--c) 30%, #000);
+  background: repeating-linear-gradient(0deg, color-mix(in srgb, var(--d) 80%, #000) 0 1px, transparent 1px 3px),
+    linear-gradient(color-mix(in srgb, var(--d) 82%, #fff), var(--d) 50%, color-mix(in srgb, var(--d) 90%, #000) 51%, color-mix(in srgb, var(--d) 72%, #000)); }
+.B.stripe { background: repeating-linear-gradient(0deg, rgb(0 0 0 / 0.28) 0 1px, transparent 1px 3px),
+  repeating-linear-gradient(135deg, var(--d) 0 7px, color-mix(in srgb, var(--d) 45%, #000) 7px 14px); }
+.B.core { border-color: #4a5461; color: #fff; text-shadow: 0 1px 0 #1b2330, 0 0 2px #1b2330; background:
+  repeating-linear-gradient(0deg, rgb(0 0 0 / 0.22) 0 1px, transparent 1px 3px),
+  radial-gradient(7px 12px at 0 50%, #dff4ff 0 30%, #2aa6ff 55%, #0b5fd0 80%, transparent 100%),
+  radial-gradient(7px 12px at 100% 50%, #fff1d6 0 30%, #ff9d1c 55%, #d05a00 80%, transparent 100%),
+  repeating-linear-gradient(90deg, transparent 0 23px, #59636f 23px 24px),
+  linear-gradient(#8f99a5, #6f7985); }
+
+/* ---- C. Gel pill: the House's pill button with its round disc; the disc carries the color, the words are the board's ink. ---- */
+.C { position: relative; width: 160px; height: 20px; padding: 0 8px 0 22px; border: 1px solid #2c5590; border-radius: 999px;
+  font: bold 10px/18px Verdana, "DejaVu Sans", sans-serif; letter-spacing: 0.07em; color: #0d2547; text-shadow: 0 1px 0 rgb(255 255 255 / 0.9);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), 0 1px 2px rgb(0 0 0 / 0.3);
+  background: linear-gradient(#fff 0%, color-mix(in srgb, var(--c) 14%, #fff) 48%, color-mix(in srgb, var(--c) 30%, #fff) 52%, color-mix(in srgb, var(--c) 12%, #fff) 100%); }
+.C::before { content: ""; position: absolute; left: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
+  border: 1px solid color-mix(in srgb, var(--c) 40%, #000);
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--c) 45%, #fff), var(--c) 45%, color-mix(in srgb, var(--c) 60%, #000) 100%); }
+.C.stripe::before { background: repeating-linear-gradient(135deg, var(--c) 0 3px, #1a1205 3px 6px); }
+.C.core { padding: 0 19px; letter-spacing: 0.03em; background: linear-gradient(rgb(255 255 255 / 0.6), rgb(255 255 255 / 0) 48%, rgb(0 0 0 / 0.05) 52%, rgb(0 0 0 / 0.1)),
+  repeating-linear-gradient(90deg, transparent 0 23px, #a9b2bd 23px 24px), linear-gradient(#f6f8fa, #dde2e8); border-color: #5c6672; color: #1b2330; }
+.C.core::before { border-color: #063f93; background: radial-gradient(circle, #101820 0 32%, #7fd0ff 40%, #1c8dff 62%, #0b5fd0 100%); }
+.C.core::after { content: ""; position: absolute; right: 2px; top: 2px; width: 14px; height: 14px; border-radius: 50%; box-sizing: border-box;
+  border: 1px solid #8a3c00; background: radial-gradient(circle, #101820 0 32%, #ffd08a 40%, #ff9d1c 62%, #d05a00 100%); }
+
+/* ---- D. Rank line: no bar at all; a swatch and the word, as a default skin showed a user title. ---- */
+.D { display: flex; align-items: center; gap: 5px; text-align: left; font: bold 11px/16px Verdana, "DejaVu Sans", sans-serif; letter-spacing: 0.06em; color: inherit; }
+.D::before { content: ""; flex: none; width: 9px; height: 9px; border: 1px solid color-mix(in srgb, var(--c) 45%, #000);
+  background: linear-gradient(color-mix(in srgb, var(--c) 70%, #fff), var(--c)); }
+.D.stripe::before { background: repeating-linear-gradient(135deg, var(--c) 0 2px, #1a1205 2px 4px); }
+.D.core::before { width: 15px; border-color: #5c6672; background: linear-gradient(90deg, #1c8dff 0 3px, #eef1f4 3px 10px, #ff9d1c 10px); }
+
+/* ---- E. The hatch bar at one screen pixel to one, lettered in Verdana: the 2007 bar's body, the board's own lettering. ---- */
+.E { position: relative; isolation: isolate; width: 148px; height: 18px; border: 1px solid color-mix(in srgb, var(--c) 35%, #000);
+  font: bold 10px/16px Verdana, "DejaVu Sans", sans-serif; letter-spacing: 0.09em; color: #fff;
+  text-shadow: -1px -1px 0 #000, 0 -1px 0 #000, 1px -1px 0 #000, -1px 0 0 #000, 1px 0 0 #000, -1px 1px 0 #000, 0 1px 0 #000, 1px 1px 0 #000;
+  box-shadow: inset 1px 1px 0 color-mix(in srgb, var(--c) 60%, #fff), inset -1px -1px 0 color-mix(in srgb, var(--c) 75%, #000);
+  background: repeating-linear-gradient(135deg, var(--c) 0 2px, color-mix(in srgb, var(--c) 72%, #fff) 2px 3px); }
+.E.stripe { background: repeating-linear-gradient(135deg, var(--c) 0 5px, color-mix(in srgb, var(--c) 55%, #000) 5px 10px); }
+.E.core { height: 24px; width: 146px; line-height: 22px; border-color: #2a323c; box-shadow: none; image-rendering: pixelated;
+  background: url("../2026-12-13-group-bars/personality-cores-small.png") 0 0 / 144px 22px no-repeat; background-origin: border-box; background-size: 146px 24px; }
+</style>
+<h1>Group bars: styles for the House theme</h1>
+<p>Each option on the House theme's postbit, light and dark, at the board's sizes: a Member, a Regular, a Trial Member (a punishment group, striped), and the Boss with the Personality Core bar over Administrator. This machine has no Verdana, so the lettering is DejaVu Sans, its near twin, a little wider.</p>
+<div id="out"></div>
+<script>
+const SMALL = {"A": [".#.", "#.#", "###", "#.#", "#.#"], "B": ["##.", "#.#", "##.", "#.#", "##."], "C": [".##", "#..", "#..", "#..", ".##"], "D": ["##.", "#.#", "#.#", "#.#", "##."], "E": ["###", "#..", "##.", "#..", "###"], "F": ["###", "#..", "##.", "#..", "#.."], "G": [".##", "#..", "#.#", "#.#", ".##"], "H": ["#.#", "#.#", "###", "#.#", "#.#"], "I": ["#", "#", "#", "#", "#"], "J": ["..#", "..#", "..#", "#.#", ".#."], "K": ["#.#", "#.#", "##.", "#.#", "#.#"], "L": ["#..", "#..", "#..", "#..", "###"], "M": ["#...#", "##.##", "#.#.#", "#...#", "#...#"], "N": ["#..#", "##.#", "#.##", "#..#", "#..#"], "O": ["###", "#.#", "#.#", "#.#", "###"], "P": ["##.", "#.#", "##.", "#..", "#.."], "Q": ["###", "#.#", "#.#", "###", "..#"], "R": ["##.", "#.#", "##.", "#.#", "#.#"], "S": [".##", "#..", ".#.", "..#", "##."], "T": ["###", ".#.", ".#.", ".#.", ".#."], "U": ["#.#", "#.#", "#.#", "#.#", "###"], "V": ["#.#", "#.#", "#.#", "#.#", ".#."], "W": ["#...#", "#...#", "#.#.#", "##.##", "#...#"], "X": ["#.#", "#.#", ".#.", "#.#", "#.#"], "Y": ["#.#", "#.#", ".#.", ".#.", ".#."], "Z": ["###", "..#", ".#.", "#..", "###"], "'": ["#", "#", ".", ".", "."], " ": ["..", "..", "..", "..", ".."]};
+const width = (s) => [...s].reduce((w, ch) => w + SMALL[ch][0].length + 1, -1);
+const rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+const mix = (a, b, t) => `rgb(${rgb(a).map((n, i) => Math.round(n * (1 - t) + rgb(b)[i] * t)).join(',')})`;
+const CORE = new Image(); CORE.src = '../2026-12-13-group-bars/personality-cores-small.png';
+function sprite(label, c, kind) {
+  const W = 72, H = 11, cv = document.createElement('canvas'); cv.className = 'now'; cv.width = W; cv.height = H; cv.style.width = '144px'; cv.style.height = '22px'; const x = cv.getContext('2d');
+  const draw = () => {
+    x.fillStyle = mix(c, '#000000', .65); x.fillRect(0, 0, W, H);
+    if (kind === 'core') { x.drawImage(CORE, 0, 0); x.strokeStyle = mix(c, '#000000', .65); x.lineWidth = 1; x.strokeRect(.5, .5, W - 1, H - 1); }
+    else { x.fillStyle = c; x.fillRect(1, 1, W - 2, H - 2);
+      for (let j = 2; j < H - 2; j++) for (let i = 2; i < W - 2; i++) {
+        if (kind === 'stripe') { if (((i + j) % 8) < 4) { x.fillStyle = mix(c, '#000000', .45); x.fillRect(i, j, 1, 1); } }
+        else if ((i + j) % 4 === 3) { x.fillStyle = mix(c, '#ffffff', .28); x.fillRect(i, j, 1, 1); } }
+      x.fillStyle = mix(c, '#ffffff', .4); x.fillRect(1, 1, W - 2, 1); x.fillRect(1, 1, 1, H - 2);
+      x.fillStyle = mix(c, '#000000', .25); x.fillRect(1, H - 2, W - 2, 1); x.fillRect(W - 2, 1, 1, H - 2); }
+    const s = label.toUpperCase(), pts = []; let cx = Math.floor((W - width(s)) / 2);
+    for (const ch of s) { const r = SMALL[ch]; r.forEach((l, j) => [...l].forEach((p, i) => p === '#' && pts.push([cx + i, 3 + j]))); cx += r[0].length + 1; }
+    x.fillStyle = '#000'; for (const [a, b] of pts) x.fillRect(a - 1, b - 1, 3, 3); x.fillStyle = '#fff'; for (const [a, b] of pts) x.fillRect(a, b, 1, 1); };
+  if (kind === 'core' && !CORE.complete) CORE.addEventListener('load', draw); else draw();
+  return cv; }
+function smooth(opt, label, c, kind) { const s = document.createElement('span'); s.className = `bar ${opt} ${kind ?? ''}`; s.style.setProperty('--c', c); s.textContent = label; return s; }
+const CAST = [
+  ['Snuckles', 'Jobber', 1, 214, [['Member', '#7a7a7a']]],
+  ['Gooseberry', 'Midcarder', 3, 1482, [['Regular', '#2f6fb0']]],
+  ['Pipewrench', 'Enhancement Talent', 2, 97, [['Trial Member', '#d2691e', 'stripe']]],
+  ['FanGaME', 'Head of Board Operations', 6, 3310, [['Personality Core', '#d4a017', 'core'], ['Administrator', '#b3261e']]],
+];
+const ORBS = ['#9b59b6', '#3498db', '#2ecc71', '#f1c40f', '#e67e22', '#e74c3c'];
+const OPTS = [
+  ['now', 'Now. The built sprite', 'The 72 by 11 pixel bar at two screen pixels to one, in its own pixel face. Here for comparison.'],
+  ['A', 'A. Gel bar', 'The split gloss of the House\'s buttons and bands, in the group\'s color; Verdana bold capitals, white, outlined in a dark shade of the color. A punishment group\'s stripe runs under the gloss. The test chamber is redrawn smooth: lab panels with their seams, a blue portal at the left end and an orange one at the right.'],
+  ['B', 'B. Pinstripe band', 'The House\'s own table head, small: pinstripes over a deepened shade of the group\'s color, rounded top corners, white capitals with a drop shadow and no outline. Light colors (the Cores\' gold, the Members\' gray) are deepened so white holds on them.'],
+  ['C', 'C. Gel pill', 'The House\'s pill button with its round disc. The disc carries the group\'s color and the pill a tint of it; the words are the board\'s dark ink, so they hold on any color. The Core\'s pill has a portal at each end. On the dark page the pill stays pale, as the House\'s buttons do.'],
+  ['D', 'D. Rank line', 'No bar: a swatch in the group\'s color and the word in the board\'s ink, the way a default skin showed a user title. The quietest, and the least of a game piece.'],
+  ['E', 'E. Hatch bar, board lettering', 'The 2007 bar\'s body at one screen pixel to one (edge, bevel, fine hatch) with Verdana capitals outlined in black in place of the pixel face. The Core keeps yesterday\'s pixel picture.'],
+];
+const out = document.getElementById('out');
+for (const [opt, title, words] of OPTS) {
+  out.insertAdjacentHTML('beforeend', `<h2>${title}</h2><p>${words}</p>`);
+  const pair = document.createElement('div'); pair.className = 'pair'; out.append(pair);
+  for (const mode of ['light', 'dark']) {
+    const board = document.createElement('div'); board.className = `board ${mode}`; board.innerHTML = '<div class="head">Thread: the bars thread</div>';
+    const cells = document.createElement('div'); cells.className = 'cells'; board.append(cells); pair.append(board);
+    for (const [name, t, lit, posts, bars] of CAST) {
+      const d = document.createElement('div'); d.className = 'cell';
+      d.innerHTML = `<span class="name">${name}</span><span class="title">${t}</span><span class="orbs">${ORBS.map((o, i) => `<i ${i < lit ? `style="--o:${o}"` : 'class="off"'}></i>`).join('')}</span>`;
+      const g = document.createElement('div'); g.className = 'group';
+      for (const [l, c, k] of bars) g.append(opt === 'now' ? sprite(l, c, k) : smooth(opt, l, c, k));
+      d.append(g); d.insertAdjacentHTML('beforeend', `<span class="counts">Posts: ${posts}</span>`); cells.append(d); }
+  }
+}
+</script></html>

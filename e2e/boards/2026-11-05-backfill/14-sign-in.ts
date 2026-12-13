@@ -187,11 +187,12 @@ const phoneDrawn: BoardManifest = withMoves({
       landmarks: [
         /* The phone's HUD is the build's own height (171.4px) where the board draws 237, and the board's screen stands at x = 1250 on its page: only its parts are compared, from its corner. It is 1.6px shorter than it was: the pitch's two lines are the `snug` leading, 1.2 where they were 1.25 (docs/plans/2026-12-03-glass-language-design.md section 10). */
         { id: 'hud', role: 'region', name: 'Game HUD', type: false, box: 'none' },
+        /* The owner's door of 2026-12-12 (docs/plans/2026-12-12-phone-hud-tab-design.md, sections 3 and 5): the six sockets stand in the tab, no "?" mark and no legend; the prompt (the `title` role's 34px) and the pitch are centered, so the prompt stands 56px further left than it did and 29px lower, under the tab and the sockets; Register and Sign in are one row, Register taking the room Sign in leaves, and the note under them, so Register stands 23.8px lower than it did, the note 15.4px lower, and Sign in 24.2px higher, on Register's row. */
         /* The prompt's words are the owner's (board 17's departures): "Who will you play?". */
-        at('prompt', 'heading', 'WHO WILL YOU PLAY AS?', { x: -14 }, { buildName: 'WHO WILL YOU PLAY?', within: 'hud', origin: 'hud' }),
-        at('register', 'link', 'REGISTER WITH AN INVITE', { y: -33.6 }, { within: 'hud', origin: 'hud' }),
-        at('no-invite', 'text', 'No invite? Ask someone who plays.', { y: -58.2 }, { within: 'hud', origin: 'hud' }),
-        at('sign-in', 'link', 'SIGN IN', { x: 15, y: -53.6 }, { within: 'hud', origin: 'hud' }),
+        at('prompt', 'heading', 'WHO WILL YOU PLAY AS?', { x: -70, y: 29 }, { buildName: 'WHO WILL YOU PLAY?', within: 'hud', origin: 'hud' }),
+        at('register', 'link', 'REGISTER WITH AN INVITE', { y: -9.8 }, { within: 'hud', origin: 'hud' }),
+        at('no-invite', 'text', 'No invite? Ask someone who plays.', { y: -42.8 }, { within: 'hud', origin: 'hud' }),
+        at('sign-in', 'link', 'SIGN IN', { x: 15, y: -77.8 }, { within: 'hud', origin: 'hud' }),
       ],
     },
   ],

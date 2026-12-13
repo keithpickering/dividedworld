@@ -952,7 +952,9 @@ test('Present For You: the author opens it, the box shakes while the answer is o
   await expect(box.getByRole('button', { name: 'Open' }), 'the button is off while the request is out').toBeDisabled();
   await expect.poll(async () => (await sheet()).frames, { message: 'the box shakes while the request is out', timeout: 5000 }).toBe(6);
   const at = new Set<number>();
-  await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000 }).toBeGreaterThan(2);
+  /* Read every 30ms, under one frame's 41.7ms: the shake loops its six frames in 250ms (24fps), and the poll's default steps (100, 250, 500, then 1000ms) fall on the loop's own beat, so
+     past the first two reads each lands on the frame the one before it saw and the set holds at two. */
+  await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000, intervals: [30] }).toBeGreaterThan(2);
   await page.waitForTimeout(1000);
   expect((await sheet()).frames, 'the shake goes on for as long as the request is out').toBe(6);
   await page.evaluate(() => (globalThis as unknown as { __release: () => void }).__release());

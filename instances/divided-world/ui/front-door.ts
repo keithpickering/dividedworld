@@ -169,6 +169,6 @@ export const frontDoor: FrontDoorUi = Object.freeze({
   ].join('\n'),
   prompt: Object.freeze({
     title: 'Who will you play?',
-    line: 'Divided World: a kayfabe forum game where everyone plays multiple characters.',
+    line: 'Divided World: a forum and a fighting game all-in-one.',
   }),
 });

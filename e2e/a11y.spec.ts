@@ -208,8 +208,10 @@ for (const scheme of ['light', 'dark'] as const) {
         await expect(page.locator('.kb-hud-orbs')).toHaveCount(0);
         await page.evaluate(() => { const w = globalThis as E2eWindow; w.__kbFake.signInAs(w.__kbDemo.me); });
         /* Both layouts say the figure once and the way out under it (the backfill design, section 7); the Phone board's also marks the last orb. */
-        await expect(page.locator('.kb-hud-orbs .kb-orbs-over')).toHaveText(/^\+\d\.\d\d est\. past the cap$/);
-        await expect(page.locator('.kb-hud-orbs .kb-orbs-way')).toHaveText("Spend some before the settlement, or it won't fit.");
+        /* On the Phone board the line is drawn in a row of its own after the controls, outside the orbs' link, whose name keeps the way out (the phone HUD tab plan, Task 1). */
+        const noteAt = width < ABOVE_SWITCH ? '.kb-hud-orbs-note' : '.kb-hud-orbs';
+        await expect(page.locator(`${noteAt} .kb-orbs-over`)).toHaveText(/^\+\d\.\d\d est\. past the cap$/);
+        await expect(page.locator(`${noteAt} .kb-orbs-way`)).toHaveText("Spend some before the settlement, or it won't fit.");
         if (width < ABOVE_SWITCH) {
           await expect(page.locator('.kb-hud-orbs .kb-orb:last-child .kb-orb-over')).toBeVisible();
           /* The demo's estimate lies wholly past a full wallet, so the name carries that estimate as its amount. */
@@ -232,10 +234,10 @@ for (const scheme of ['light', 'dark'] as const) {
           await page.emulateMedia({ forcedColors: 'none' });
         }
         expect(await hudCut(page)).toEqual([]);
-        /* On a phone the docked HUD is 124px, and past the cap it grows by the line that says the way out (board 36), which then lies inside it. */
+        /* On a phone the docked HUD is 124px within its cap, and past it it grows by the line that says the way out (board 36), which then lies inside it. */
         if (width < ABOVE_SWITCH) {
           const glass = (await page.locator('.kb-hud-glass').boundingBox())!;
-          const way = (await page.locator('.kb-hud-orbs .kb-orbs-way').boundingBox())!;
+          const way = (await page.locator('.kb-hud-orbs-note .kb-orbs-way').boundingBox())!;
           expect(glass.height).toBeGreaterThan(124);
           expect(way.y).toBeGreaterThanOrEqual(glass.y);
           expect(way.y + way.height).toBeLessThanOrEqual(glass.y + glass.height + 0.5);

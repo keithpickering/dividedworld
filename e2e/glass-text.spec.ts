@@ -57,6 +57,12 @@ type Bundled = typeof globalThis & { kbGlassText: typeof Gatherer };
  */
 const LENS_SCROLLER = '.kb-glass-dialog .kb-lens-body, .kb-glass-dialog-scroll';
 
+/**
+ * What else scrolls itself: the phone hand's sheet, capped to the room above the HUD's tab and scrolled past that (frame.css), as at 200% text. It is read a window at
+ * a time as a dialog is, and a line its scroll cuts is read where the sheet has scrolled it whole (the gatherer's own scroll's cut, e2e/glass-text-page.ts).
+ */
+const SELF_SCROLLER = `${LENS_SCROLLER}, .kb-hand-drawer:not([hidden])`;
+
 /** How far the window moves between reads: less than its clear band (below) by more than any line is tall. */
 const OVERLAP = 240;
 
@@ -147,15 +153,17 @@ async function measure(page: Page, panel?: string, planted?: Readonly<Record<str
       scroller.scrollTop = top;
       return new Promise<{ top: number; max: number }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done({ top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }))));
     }, y);
-    for (let d = 0; ; d += 1) {
+    /* A box that clips and does not scroll (`overflow: clip`) holds its scroll at the top however far it is asked: once a step moves it nowhere, it has no more to show. */
+    for (let d = 0, was = -1; ; d += 1) {
       const dlg = await page.evaluate(([step, lens]) => {
         const el = document.querySelector<HTMLElement>(lens) ?? document.querySelector<HTMLElement>('.kb-glass-dialog');
         if (!el) return { top: 0, max: 0 };
         el.scrollTop = step;
         return new Promise<{ top: number; max: number }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight }))));
-      }, [d * (await page.evaluate((lens) => Math.max(60, ((document.querySelector(lens) ?? document.querySelector('.kb-glass-dialog'))?.clientHeight ?? 400) - 100), LENS_SCROLLER)), LENS_SCROLLER] as const);
+      }, [d * (await page.evaluate((lens) => Math.max(60, ((document.querySelector(lens) ?? document.querySelector('.kb-glass-dialog'))?.clientHeight ?? 400) - 100), SELF_SCROLLER)), SELF_SCROLLER] as const);
       await readWindow();
-      if (dlg.top >= dlg.max) break;
+      if (dlg.top >= dlg.max || dlg.top <= was) break;
+      was = dlg.top;
     }
     if (panel || at.top >= at.max) break;
   }
@@ -362,7 +370,8 @@ test.describe('the HUD keeps its geometry', () => {
     await open(page, { name: 'HUD', path: '/b/general' });
     const g = await read(page);
     /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px. The mapping gives `s` for 10 (it covers 10 to 13), but `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 104, 48], orbs: [16, 88, 358, 30] });
+    /* The phone's HUD takes the desk's tab (docs/plans/2026-12-12-phone-hud-tab-plan.md, Task 1): the orbs stand in the tab's row, the first, centered over the window, and the controls one row lower. */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 60, 44, 44], select: [68, 69, 104, 48], orbs: [32, 8, 327, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {
@@ -788,11 +797,14 @@ test.describe('the poisons, planted in a real page', () => {
   });
 
   test('a rect pulled in on the phone\'s HUD door', async ({ page }) => {
-    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's title in the falloff, and is named. */
+    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's words in the falloff, and is named. Measured against the real page: the title stands inside the box under the tab and is not named; the line under it (34px out) and the note under the actions (9px out) are, and each for the stated reason. */
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'The HUD, signed out', path: '/b/general', signedOut: true });
+    expect((await measure(page)).filter((m) => m.includes('kb-hud-door'))).toEqual([]);
     await plant(page, '.kb-smoke-calm::before { inset: 0 !important; }');
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ h2\.kb-hud-door-title\.kb-glass-display \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
+    const named = (await measure(page)).filter((m) => m.includes('kb-hud-door'));
+    expect(named).toContainEqual(expect.stringMatching(/ p\.kb-hud-door-line \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\) by 34px/u));
+    expect(named.filter((m) => m.includes('h2.kb-hud-door-title'))).toEqual([]);
   });
 
   test('a 19px label', async ({ page }) => {
@@ -1005,6 +1017,44 @@ test.describe('the poisons, planted in a real page', () => {
       glassPage.append(box);
     });
     expect(await measure(page)).not.toContainEqual(expect.stringMatching(/^"A line in its own box" .*cut off/u));
+  });
+
+  /*
+   * The phone hand's sheet scrolls itself past its cap (frame.css), as a dialog does: it is read a window of its own at a time, and a line its own
+   * scroll cuts is read where the sheet has scrolled it whole, never as the part the sheet shows.
+   */
+  const handOpen = [...PAGES, ...OVERLAYS].find((o) => o.name === 'The hand, open')!;
+
+  test('a line below the phone hand sheet\'s fold is read, where the sheet has scrolled it clear', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, handOpen);
+    await page.locator('.kb-hand-drawer').evaluate((sheet) => {
+      /* A tall block before the sheet's last part, so the Vending Machine button lies past the sheet's fold until it is scrolled. */
+      const tall = document.createElement('div');
+      tall.className = 'kb-planted';
+      tall.style.height = '900px';
+      sheet.querySelector('.kb-hand-bar')!.after(tall);
+    });
+    expect(await page.locator('.kb-hand-drawer').evaluate((sheet) => sheet.scrollHeight > sheet.clientHeight + 200)).toBe(true);
+    /* Its words drawn translucent, a fault any read of the line names: named, the line was read; not named, the sheet's fold hid it from the measurement. */
+    await plant(page, '.kb-hand-drawer .kb-glass-label { color: rgba(241, 236, 255, 0.8) !important; }');
+    const found = (await measure(page)).filter((f) => f.startsWith('"Vending Machine"'));
+    expect(found).toEqual([expect.stringMatching(/^"Vending Machine" in .*\(surface hand\): its color rgba\(241, 236, 255, 0\.8\) is translucent/u)]);
+  });
+
+  test('a line the phone hand sheet\'s own clip always cuts is named as cut off, not read as the part it shows', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, handOpen);
+    /* The sheet raised clear of the HUD and clipped short, with a line across its foot that no scroll brings whole: only the sheet's clip cuts it. */
+    await plant(page, ":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane { bottom: 400px !important; max-height: 200px !important; overflow: clip !important; }");
+    await page.locator('.kb-hand-drawer').evaluate((sheet) => {
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'position: absolute; left: 40px; bottom: -12px; margin: 0';
+      p.textContent = 'A line the sheet always cuts';
+      sheet.append(p);
+    });
+    expect(await measure(page)).toContainEqual(expect.stringMatching(/^"A line the sheet always cuts" in .*p\.kb-planted: never lies wholly in the window, so it is cut off$/u));
   });
 
   test('a line behind the sticky menu bar at one scroll position is read at another, and judged there', async ({ page }) => {
