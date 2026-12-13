@@ -28,7 +28,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
  * A stand-in that also counts the calls the fake does not (buffers, element draws, deletes), keeps every call in order with its arguments, can answer for a renderer's
  * name, and can make a shader fail to compile or the program fail to link (`fail`, changed at any time).
  */
-function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; art?: () => Promise<SolidArt>; fail?: { compile?: boolean; link?: boolean } } = {}) {
+function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; throwAt?: number; maxTexture?: number; art?: () => Promise<SolidArt>; fail?: { compile?: boolean; link?: boolean } } = {}) {
   const { canvas, fake } = fakeCanvas();
   const calls: Record<string, number> = {};
   const log: [string, unknown[]][] = [];
@@ -36,8 +36,12 @@ function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; a
   const gl = new Proxy(fake.gl, {
     get(t, prop: string) {
       if (opts.renderer && prop === 'getExtension') return (n: string) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 7 } : (t.getExtension as (x: string) => unknown)(n));
-      if (opts.renderer && prop === 'getParameter') return (p: number) => (p === 7 ? opts.renderer : null);
-      if (opts.throwOn === prop) return () => { throw new Error('boom'); };
+      if (prop === 'getParameter') return (p: number) => (p === 7 && opts.renderer ? opts.renderer : p === t.MAX_TEXTURE_SIZE ? (opts.maxTexture ?? 4096) : null);
+      if (opts.throwOn === prop && opts.throwAt === undefined) return () => { throw new Error('boom'); };
+      if (opts.throwOn === prop) {
+        const v = (t as unknown as Record<string, (...x: unknown[]) => unknown>)[prop]!;
+        return (...a: unknown[]) => { calls[prop] = (calls[prop] ?? 0) + 1; if (calls[prop] === opts.throwAt) throw new Error('boom'); return v(...a); };
+      }
       if (prop === 'getShaderParameter') return (s: unknown, p: number) => !(fail.compile && p === t.COMPILE_STATUS);
       if (prop === 'getProgramParameter') return (s: unknown, p: number) => !(fail.link && p === t.LINK_STATUS);
       const v = (t as unknown as Record<string, unknown>)[prop];
@@ -370,4 +374,35 @@ test('a listener of the renderer that throws harms no other and is not thrown to
   s.renderer!.watch(() => { told++; });
   assert.doesNotThrow(() => r.fake.lose());
   assert.equal(told, 1);
+});
+
+test('the materials table is on unit 2, the one the shader reads it from, so no wear picture overwrites it', async () => {
+  const r = rig();
+  makeSolids(r.env);
+  await flush();
+  const at = r.log.findIndex(([n, a]) => n === 'texImage2D' && a.length === 9);
+  const unit = r.log.slice(0, at).filter(([n]) => n === 'activeTexture').at(-1)!;
+  assert.equal(unit[1][0], r.fake.gl.TEXTURE0 + 2);
+  assert.deepEqual(r.uniform('uniform1i', 'uUnder'), [[2]]);
+});
+
+test('an upload that fails partway through leaves nothing made and a renderer that is none', async () => {
+  const r = rig({ throwOn: 'texImage2D', throwAt: 3 });
+  const s = makeSolids(r.env);
+  await flush();
+  assert.equal(r.calls.texImage2D, 3, 'two textures uploaded before the third failed');
+  assert.equal(s.renderer!.gpu, 'none');
+  assert.equal(r.calls.deleteTexture, r.calls.createTexture);
+  assert.equal(r.calls.deleteBuffer, r.calls.createBuffer);
+});
+
+test('a picture larger than the device can hold is a failure, not a black object that says it is ready', async () => {
+  const r = rig({ maxTexture: image.width - 1 });
+  const s = makeSolids(r.env);
+  await flush();
+  assert.equal(s.renderer!.gpu, 'none');
+  const fits = rig({ maxTexture: Math.max(image.width, image.height) });
+  const t = makeSolids(fits.env);
+  await flush();
+  assert.equal(t.renderer!.gpu, 'ready');
 });
