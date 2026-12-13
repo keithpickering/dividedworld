@@ -12,15 +12,11 @@
   margin: 0 0 var(--kb-glass-space-xl);
 }
 
-/* Write an update is the glass's chamfered piece (glass/base.css): the element is the edge's color, cut, and its ::after the ground, one border in. The compound outranks the lone phone rule below. */
-.kb-glass-cut-dialog.kb-write-update-piece {
+/* Write an update is a Pane cut as a dialog (WriteUpdate.tsx), at the post's own size and the edge's weight. The compound outranks the lone phone rule below. */
+.kb-glass-pane.kb-write-update-piece {
   --kb-cut: var(--kb-glass-chamfer-3);
+  --kb-border: var(--kb-glass-line-edge);
   padding: var(--kb-glass-space-xl);
-  background: color-mix(in srgb, var(--kb-glass-pale) 55%, var(--kb-glass-ground));
-}
-
-.kb-glass-cut-dialog.kb-write-update-piece::after {
-  background: color-mix(in srgb, var(--kb-glass-ground) 94%, transparent);
 }
 
 .kb-write-update-intro {
@@ -71,16 +67,11 @@
   font-weight: var(--kb-glass-weight-quiet);
   color: var(--kb-glass-text);
   background: var(--kb-glass-field);
-  border: 1.5px solid color-mix(in srgb, var(--kb-glass-pale) 60%, transparent);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
 }
 
 .kb-write-update-input:is(textarea) {
   min-height: 130px;
-}
-
-.kb-write-update-input:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 2px;
 }
 
 .kb-write-update-changes {
@@ -110,7 +101,7 @@
   color: var(--kb-glass-loss);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-glass-cut-dialog.kb-write-update-piece {
+:where(:root[data-kb-layout='phone']) .kb-glass-pane.kb-write-update-piece {
   padding: var(--kb-glass-space-m);
 }
 
@@ -145,7 +136,7 @@
 .kb-write-update-piece > .kb-button-row {
   margin-top: var(--kb-glass-space-xs);
   padding-top: var(--kb-glass-space-l);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* The preview draws the post at the board's compact size on the Main board's layout: the article is the Updates page's own, at a smaller scale. On the Phone board's layout it is the page's own at the phone's sizes (updates.css), so none of this applies there. */

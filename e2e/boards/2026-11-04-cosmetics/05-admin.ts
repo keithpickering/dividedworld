@@ -84,4 +84,11 @@ const LOCKUP: Moves = {
   award: { y: -5 },
 };
 
-export default withMoves(withMoves(manifest, SCALES), LOCKUP);
+/**
+ * The strip of the admin's pages is the glass's tabs (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): a row of tabs 12px taller than the small buttons the board draws, so the page under the strip stands 12px lower.
+ */
+const TABS: Moves = {
+  award: { y: 12 },
+};
+
+export default withMoves(withMoves(withMoves(manifest, SCALES), LOCKUP), TABS);

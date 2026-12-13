@@ -46,6 +46,7 @@ import { isNotAdminDoc, type NotAdminDoc, type QueuePageDoc } from '../glass-doc
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { todoFacts, todoHandoff, todoSentence, todoTitle } from './handover-words.ts';
@@ -330,7 +331,7 @@ function Boards({ rows, onDescribed }: { readonly rows: readonly BoardSummary[];
       <GroupHead id="queue-boards" title="Boards" count={rows.length} more={false} />
       <p className="kb-queue-note">New words replace the description at once. If a rename of the board is in force, they stay only as long as it does.</p>
       {rows.map((b) => (
-        <article key={b.id} className="kb-queue-move" data-kb-board={b.slug} aria-label={b.name}>
+        <Pane as="article" solid cut="none" key={b.id} className="kb-queue-move" data-kb-board={b.slug} aria-label={b.name}>
           <div className="kb-queue-body">
             <h3 className="kb-queue-sentence">{b.name}</h3>
             <p className="kb-queue-quote">Description: “{b.description}”</p>
@@ -338,7 +339,7 @@ function Boards({ rows, onDescribed }: { readonly rows: readonly BoardSummary[];
           <div className="kb-queue-act">
             <ReplaceDescription id={`queue-board-${b.id}`} about={b.name} saved="Saved. This is the description now." save={(words) => api.describeBoard(b.id, words)} onSaved={onDescribed} />
           </div>
-        </article>
+        </Pane>
       ))}
     </CalmRegion>
   );
@@ -391,7 +392,7 @@ function Todos({ rows, onDismissed }: { readonly rows: readonly HandoverTodo[]; 
       {rows.length === 0 && <p className="kb-queue-empty">Nothing to do.</p>}
       {refusal && <RefusalLine className="kb-queue-failure">{refusal}</RefusalLine>}
       {rows.map((t) => (
-        <article key={t.handover} className="kb-queue-move" data-kb-state="todo">
+        <Pane as="article" solid cut="none" key={t.handover} className="kb-queue-move" data-kb-state="todo">
           <div className="kb-queue-when">
             <p className="kb-queue-countdown">SINCE {shortDate(t.landedAt).toUpperCase()}</p>
           </div>
@@ -407,7 +408,7 @@ function Todos({ rows, onDismissed }: { readonly rows: readonly HandoverTodo[]; 
               <GlassButton busy={busy === t.handover} disabled={busy !== null && busy !== t.handover} aria-label={dismissName(t)} onClick={() => void dismiss(t.handover)}>DISMISS</GlassButton>
             </ButtonRow>
           </div>
-        </article>
+        </Pane>
       ))}
     </CalmRegion>
   );
@@ -419,7 +420,7 @@ function WaitingRow({ q, label, nested, characterOf, boards, bosses, roster, now
   const description = typeof q.params['description'] === 'string' ? q.params['description'] : '';
   const premise = typeof q.params['premise'] === 'string' ? q.params['premise'] : '';
   return (
-    <article className="kb-queue-move" data-kb-state="waiting">
+    <Pane as="article" solid cut="none" className="kb-queue-move" data-kb-state="waiting">
       <div className="kb-queue-when">
         <p className="kb-queue-countdown"><WaitingCountdown at={q.goLiveAt} now={now} /></p>
         <p className="kb-queue-time">{dayAndTime(q.goLiveAt)}</p>
@@ -450,7 +451,7 @@ function WaitingRow({ q, label, nested, characterOf, boards, bosses, roster, now
         })()}
         {q.kind === 'nameSuccessor' && <Replace row={q} roster={roster} bosses={bosses} onReplaced={onReplaced} />}
       </div>
-    </article>
+    </Pane>
   );
 }
 
@@ -476,7 +477,7 @@ function InForceRow({ m, label, nested, characterOf, boards, bosses, onReverse }
   const ok = m.progress.of > 0 && !m.progress.error;
   const known = m.demand !== null && demandKind(m.demand.kind) !== undefined;
   return (
-    <article className="kb-queue-move" data-kb-state="in-force">
+    <Pane as="article" solid cut="none" className="kb-queue-move" data-kb-state="in-force">
       <div className="kb-queue-when">
         <p className="kb-queue-countdown">SINCE {shortDate(m.landedAt).toUpperCase()}</p>
         {m.expiresAt && <p className="kb-queue-time">ends {shortDate(m.expiresAt)}</p>}
@@ -497,7 +498,7 @@ function InForceRow({ m, label, nested, characterOf, boards, bosses, onReverse }
       <div className="kb-queue-act">
         <ButtonRow><GlassButton aria-label={`Reverse: ${label}`} onClick={() => onReverse(m)}>REVERSE</GlassButton></ButtonRow>
       </div>
-    </article>
+    </Pane>
   );
 }
 
@@ -525,7 +526,7 @@ function StaffCards({ rows, more, onEnd }: { readonly rows: readonly StaffCardPl
       <GroupHead id="queue-staff-cards" title="Mod Bots' cards" count={rows.length} more={more} />
       {rows.length === 0 && <p className="kb-queue-empty">No Mod Bot has a card in force.</p>}
       {rows.map((c) => (
-        <article key={c.play} className="kb-queue-move" data-kb-state="staff-card">
+        <Pane as="article" solid cut="none" key={c.play} className="kb-queue-move" data-kb-state="staff-card">
           <div className="kb-queue-when">
             <p className="kb-queue-countdown">SINCE {shortDate(c.at).toUpperCase()}</p>
           </div>
@@ -536,7 +537,7 @@ function StaffCards({ rows, more, onEnd }: { readonly rows: readonly StaffCardPl
           <div className="kb-queue-act">
             <ButtonRow><GlassButton aria-label={`End: ${c.cardName} by ${c.persona}`} onClick={() => onEnd(c)}>END</GlassButton></ButtonRow>
           </div>
-        </article>
+        </Pane>
       ))}
     </CalmRegion>
   );
@@ -573,7 +574,7 @@ function Ended({ rows, more, boards, bosses }: { readonly rows: readonly MoveEnd
           Ended <span className="kb-queue-count">{rows.length}{more ? '+' : ''}</span> <span className="kb-queue-fold">· the last 30 days, with how each ended ›</span>
         </summary>
         {rows.map((e) => (
-          <article key={`${e.act ?? 'q'}${e.id ?? ''}${e.at}`} className="kb-queue-move" data-kb-state="ended" data-kb-how={e.how}>
+          <Pane as="article" solid cut="none" key={`${e.act ?? 'q'}${e.id ?? ''}${e.at}`} className="kb-queue-move" data-kb-state="ended" data-kb-how={e.how}>
             <div className="kb-queue-body">
               <h3 className="kb-queue-sentence">
                 {e.card != null ? `${e.card}${e.boss ? ` by ${e.boss}` : ''}` : <MoveSentence kind={e.kind} params={e.params} character={characterOf(e.params)} boards={boards} bosses={bosses} tense={e.how === 'held' || e.how === 'refused' ? 'plan' : 'done'} act={e.act} />}
@@ -581,7 +582,7 @@ function Ended({ rows, more, boards, bosses }: { readonly rows: readonly MoveEnd
               <p>{endedLine(e)}</p>
               {e.bundleName !== null && <p>Part of the bundle “{e.bundleName}”.</p>}
             </div>
-          </article>
+          </Pane>
         ))}
       </details>
     </CalmRegion>

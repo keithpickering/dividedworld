@@ -9,7 +9,7 @@
   max-width: 920px;
   margin: var(--kb-glass-space-2xl) 0 0;
   padding-top: var(--kb-glass-space-xl);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 22%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 /* The links are rows on the page, not a box: the form is the shared layout of write-update.css without its edge. */
@@ -24,7 +24,7 @@
   display: grid;
   gap: var(--kb-glass-space-xs);
   padding: var(--kb-glass-space-s) 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-admin-contact-line .kb-write-update-row {
@@ -53,7 +53,7 @@
 .kb-admin-contact-form > .kb-button-row {
   margin-top: var(--kb-glass-space-m);
   padding-top: var(--kb-glass-space-m);
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-admin-contact-line .kb-write-update-input[aria-invalid='true'] {
@@ -63,7 +63,7 @@
 .kb-admin-contact-empty {
   color: var(--kb-glass-text);
   padding-left: var(--kb-glass-space-m);
-  border-left: 3px solid var(--kb-glass-neon);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-neon);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-admin-contact-line .kb-write-update-row {

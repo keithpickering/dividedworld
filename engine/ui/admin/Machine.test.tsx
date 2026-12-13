@@ -81,7 +81,9 @@ describe('the machine\'s admin page', () => {
     expect(moves).toHaveAttribute('href', '/admin/queue');
     expect(moves).not.toHaveAttribute('aria-current');
     expect(here).toHaveAttribute('aria-current', 'page');
-    expect(here).toHaveAttribute('data-kb-kind', 'primary');
+    expect(here).toHaveClass('kb-glass-tab');
+    expect(here.querySelector('.kb-glass-tab-bar')).not.toBeNull();
+    expect(moves.querySelector('.kb-glass-tab-bar')).toBeNull();
   });
 
   test('a player is told plainly that it is for admins, and the machine is not asked for', async () => {
@@ -271,6 +273,22 @@ describe('the machine\'s admin page', () => {
 });
 
 describe('taking a pack off sale', () => {
+  test('a Boss move is a Tag in the outline tone with its words upright, and nothing of its own draws the chip', async () => {
+    const fake = open();
+    await names();
+    const real = fake.adminMachine.bind(fake);
+    const slots = await real();
+    vi.spyOn(fake, 'adminMachine').mockImplementation(async () => slots.map((s, i) => (i === 1
+      ? { ...s, move: { kind: 'pullSlot' as const, act: 'act-1', ends: '2026-11-09T12:00:00.000Z', percent: null, hours: null } } : s)));
+    cleanup();
+    renderIn(fake, <MachineScreen />, { path: '/admin/machine', instance, packs });
+    const tag = (await rows())[1]!.querySelector('.kb-machine-tag')!;
+    expect(tag).toHaveClass('kb-glass-tag', 'kb-glass-skew-tag');
+    expect(tag).toHaveAttribute('data-kb-tone', 'outline');
+    expect(tag.firstElementChild).toHaveClass('kb-glass-upright');
+    expect(tag).toHaveTextContent(/^Pulled by the Boss · to /u);
+  });
+
   test('ends the Boss\'s Pull of a card no pack on sale can still give, and the status says so', async () => {
     const fake = buildWorld(undefined, instance);
     fake.signInAs(fake.seed.account('machine-admin', { admin: true }));

@@ -75,6 +75,10 @@ export const PAGES: readonly Screen[] = [
   { name: 'The admin queue', board: '2026-11-05-backfill/37-admin-queue', path: '/admin/queue', asAdmin: true },
   /* The machine's admin page, read as an admin: the strip under its lead, the slots, one Save changes. */
   { name: 'The machine\'s admin page', board: '2026-11-07-booster-packs/05-admin', path: '/admin/machine', asAdmin: true },
+  /* The reports admin page, read as an admin: the open reports, the edits waiting for a second look and the failed mail. No board draws it (its story is engine/ui/admin/Reports.stories.tsx). */
+  { name: 'The reports admin page', board: { none: 'plain glass on the admin queue\'s own look: no board draws it' }, path: '/admin/reports', asAdmin: true },
+  /* The jobs admin page, read as an admin: the table of scheduled jobs. Its board story (Boards/00 Admin jobs) is held by no manifest. */
+  { name: 'The jobs admin page', board: { none: 'plain glass on the admin queue\'s own look: no manifest holds its story' }, path: '/admin/jobs', asAdmin: true },
   /* The trophies and gear admin page, read as an admin: the strip, the three forms, the recent awards and the failures. Its board is held by e2e/boards/2026-11-04-cosmetics/05-admin.ts. */
   { name: 'The trophies admin page', board: '2026-11-04-cosmetics/05-admin', path: '/admin/trophies', asAdmin: true },
   /* Updates as an admin with Write an update open, and its preview of what everyone will see. */

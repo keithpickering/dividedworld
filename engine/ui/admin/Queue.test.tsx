@@ -1,10 +1,12 @@
 import { cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { useState } from 'react';
 import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { seedMoves } from '../board/move-world.ts';
 import { buildWorld, holdReads, renderIn, testInstance } from '../test-world.tsx';
 import { LoadedQueue } from '../loaded.tsx';
+import type { MoveEnded } from '../data/api.ts';
 import { QueueScreen } from './Queue.tsx';
 
 beforeEach(() => localStorage.clear());
@@ -41,6 +43,24 @@ describe('the admin queue', () => {
     const contact = document.querySelector('.kb-admin-contact')!;
     expect(contact.tagName).toBe('SECTION');
     expect(contact.querySelector('h2')).toHaveTextContent('How players reach you');
+  });
+
+  test('each move is a solid Pane with no cut, in its group, and no row wears the retired panel fill', async () => {
+    open();
+    const waiting = await group(/^Waiting to land/u);
+    const inForce = await group(/^In force/u);
+    for (const g of [waiting, inForce]) {
+      const rows = g.querySelectorAll('.kb-queue-move');
+      expect(rows.length).toBeGreaterThan(0);
+      for (const row of rows) {
+        expect(row.tagName).toBe('ARTICLE');
+        expect(row).toHaveClass('kb-glass-pane');
+        expect(row).toHaveAttribute('data-kb-pane', 'pane');
+        expect(row).toHaveAttribute('data-kb-cut', 'none');
+        expect(row).toHaveAttribute('data-kb-solid');
+      }
+    }
+    expect(document.querySelector('.kb-glass-cut-panel, .kb-glass-cut-dialog')).toBeNull();
   });
 
   test('HOLD is on a move that waits and nowhere else; REVERSE is on a move in force and nowhere else', async () => {
@@ -1039,5 +1059,44 @@ describe('a trophy award in the queue', () => {
     await waitFor(() => expect(force).toHaveTextContent('Queue Ann'));
     expect(force).not.toHaveTextContent('a member');
     expect(w.second).toBeTruthy();
+  });
+});
+
+
+describe('the Ended list when a row lands at its top', () => {
+  /* Held moves have no act and carry an id; a move that was an Act carries its act, and may carry no id. Two of each end at the same instant, as a bundle's parts held in one call do. */
+  test('draws each row once, in order, though rows share an end time, and React sees no key twice', async () => {
+    const fake = buildWorld();
+    seedMoves(fake, testInstance, { signIn: 'admin' });
+    const page = (await fake.queuePage())!;
+    const boards = await fake.boards();
+    const base = page.queue.ended[0] ?? ({ how: 'held', by: null, at: '2026-11-01T12:00:00.000Z', act: null, id: 1, staff: null, boss: 'The Director', bossPronouns: page.queue.roster[0]?.pronouns, kind: 'renameBoard', params: {}, demand: null, why: null, landedAt: null, bundle: null, role: null, bundleName: null } as unknown as MoveEnded);
+    const row = (card: string, over: Partial<MoveEnded>): MoveEnded => ({ ...base, card, ...over });
+    const at = '2026-11-01T12:00:00.000Z';
+    const rows = [
+      row('Row X', { act: null, id: 10, at: '2026-11-01T11:00:00.000Z', how: 'held' }),
+      row('Row A', { act: null, id: 1, at, how: 'held' }),
+      row('Row B', { act: null, id: 2, at, how: 'held' }),
+      row('Row C', { act: 'act-c', id: null, at, how: 'reversed' }),
+      row('Row D', { act: 'act-d', id: null, at, how: 'reversed' }),
+    ];
+    const first = { ...page, boards, queue: { ...page.queue, ended: rows } };
+    const second = { ...first, queue: { ...first.queue, ended: [row('Row Y', { act: null, id: 11, at: '2026-11-01T13:00:00.000Z', how: 'held' }), ...rows] } };
+    const names = () => [...document.querySelectorAll('[data-kb-group="ended"] article h3')].map((h) => h.textContent?.replace(/ by .*$/u, ''));
+    const errors = vi.spyOn(console, 'error').mockImplementation(() => {});
+    function Harness() {
+      const [doc, setDoc] = useState(first);
+      return <><button onClick={() => setDoc(second)}>prepend</button><QueueScreen doc={doc} now={fake.clock.now()} /></>;
+    }
+    try {
+      renderIn(fake, <Harness />, { path: '/admin/queue' });
+      await group(/^Ended/u);
+      expect(names()).toEqual(['Row X', 'Row A', 'Row B', 'Row C', 'Row D']);
+      await userEvent.click(screen.getByRole('button', { name: 'prepend' }));
+      expect(names()).toEqual(['Row Y', 'Row X', 'Row A', 'Row B', 'Row C', 'Row D']);
+      expect(errors.mock.calls.filter((c) => /same key/u.test(String(c[0])))).toEqual([]);
+    } finally {
+      errors.mockRestore();
+    }
   });
 });

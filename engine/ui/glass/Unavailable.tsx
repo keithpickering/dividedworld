@@ -1,7 +1,7 @@
 /**
  * The two error screens the glass draws in place of a page's content (the glass-load plan, Task 4): "This screen didn't
  * load" when a load fails, times out or drops, and "There's nothing here" when no screen answers to the address. They sit in
- * the glass's head and a cut panel, in the glass's own voice, and they name no address: the ids an address carries are
+ * the glass's head and a pane, in the glass's own voice, and they name no address: the ids an address carries are
  * the reader's, and a screen that says them back says more than the reader asked. The frame's own pair (frame/Unavailable.tsx)
  * stays for the board; Routes draws these when the app gives them (its `failures`).
  */
@@ -12,6 +12,7 @@ import type { DisplayFailure } from '../routes.tsx';
 import { GlassButton } from './Button.tsx';
 import { GlassLink } from './Link.tsx';
 import { PageHead } from './PageHead.tsx';
+import { Pane } from './Pane.tsx';
 import { useBackToBoard } from './back.ts';
 import './unavailable.css';
 
@@ -36,7 +37,7 @@ export function GlassCannotDisplay({ kind, onRetry }: { readonly kind: DisplayFa
   const back = useBackToBoard();
   const { title, lead } = words(kind);
   return (
-    <section className="kb-glass-cut-panel kb-glass-unavailable-panel">
+    <Pane as="section" className="kb-glass-unavailable-panel">
       <PageHead
         inset
         title={title}
@@ -46,20 +47,20 @@ export function GlassCannotDisplay({ kind, onRetry }: { readonly kind: DisplayFa
           <GlassButton kind="secondary" onClick={back}>Back to the board</GlassButton>
         </>}
       />
-    </section>
+    </Pane>
   );
 }
 
 export function GlassCannotFind() {
   const back = useBackToBoard();
   return (
-    <section className="kb-glass-cut-panel kb-glass-unavailable-panel">
+    <Pane as="section" className="kb-glass-unavailable-panel">
       <PageHead
         inset
         title="There's nothing here"
         lead="Nothing on this address can be shown: it may never have existed, or it has gone."
         actions={<GlassButton kind="primary" onClick={back}>Back to the board</GlassButton>}
       />
-    </section>
+    </Pane>
   );
 }
