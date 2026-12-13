@@ -47,9 +47,9 @@ describe('borderContrast reads a rule\'s border', () => {
     expect(() => of('border-colors: #ffffff;')).toThrow(/no border/u);
   });
 
-  test('a width that is not in pixels or a line token is not skipped over, and a declaration with no end is not a border', () => {
+  test('a width that is not in pixels or a line token is not skipped over, and a last declaration with no semicolon is read', () => {
     expect(() => of('border: 1em solid #ffffff;')).toThrow();
-    expect(() => of('border: #ffffff')).toThrow(/no border/u);
+    expect(of('border: #ffffff')).toBeCloseTo(21, 5);
   });
 
   test('a rule that is not there, or has no border, says so', () => {
@@ -483,5 +483,28 @@ describe('the mutants of round two: styleRules, the :not() pass and the side rea
     /* The width and the style are two words with any white space between them, a line break included. */
     expect(borderContrast('.x { border-top: 1px  solid #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
     expect(borderContrast('.x { border-top: 1px\n  solid\n  #ffffff; }', SEL, VARS, 0)).toBeCloseTo(21, 5);
+  });
+});
+
+describe('borderContrast reads the rules the way a browser does, wherever the selector stands', () => {
+  const dim = (css: string) => borderContrast(`.x { border: 1px solid #ffffff; }\n${css}`, SEL, VARS, 0);
+  test('the first item of a selector list, a middle one and the last one are the selector\'s', () => {
+    expect(dim('.x, .z { border-color: #101010; }')).toBeLessThan(3);
+    expect(dim('.y, .x, .z { border-color: #101010; }')).toBeLessThan(3);
+    expect(dim('.y,\n.x { border-color: #101010; }')).toBeLessThan(3);
+    expect(dim('.xy, .z { border-color: #101010; }')).toBeCloseTo(21, 5);
+    expect(dim('.y .x, .z { border-color: #101010; }')).toBeCloseTo(21, 5);
+  });
+  test('a one-line media block, and a supports block around a media block, hold rules that are read', () => {
+    expect(dim('@media (min-width: 1px) { .x { border-color: #101010; } }')).toBeLessThan(3);
+    expect(dim('@supports (a: b) { @media (c: d) { .x { border-color: #101010; } } }')).toBeLessThan(3);
+  });
+  test('a rule after another rule on the same line is read', () => {
+    expect(dim('.y { color: red; } .x { border-color: #101010; }')).toBeLessThan(3);
+    expect(dim('.y{a:b}.x{border-color:#101010}')).toBeLessThan(3);
+  });
+  test('a rule in forced colors is still the system\'s, and a nested rule is refused by name', () => {
+    expect(dim('@media (forced-colors: active) { .x, .z { border-color: CanvasText; } }')).toBeCloseTo(21, 5);
+    expect(() => dim('.w { .x { border-color: #101010; } }')).toThrow(/nested rule/u);
   });
 });

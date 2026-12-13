@@ -52,11 +52,15 @@ function ruleBody(css: string, selector: RegExp): string {
   return ruleBodies(css, selector)[0]!;
 }
 
-/** The bodies of every rule a selector names, in order; none is an error. */
+/**
+ * The bodies of every style rule that names the selector as one of its selector list's items, in order, read as a browser reads the sheet (`styleRules`: a rule in a one-line
+ * block, after another rule on its line, or anywhere in a list); none is an error. The selector pattern must match an item whole. A rule's last declaration needs no semicolon, so each body ends with one.
+ */
 function ruleBodies(css: string, selector: RegExp): string[] {
-  const rules = [...css.matchAll(new RegExp(`(?:^|\\n|,)\\s*${selector.source}\\s*\\{([^}]*)\\}`, 'g'))];
-  if (rules.length === 0) throw new Error(`no rule for ${selector}`);
-  return rules.map((r) => r[1]!);
+  const whole = new RegExp(`^(?:${selector.source})$`);
+  const bodies = styleRules(css).filter((r) => r.selector.split(/,(?![^(]*\))/).some((item) => whole.test(item.replace(/\s+/g, ' ').trim()))).map((r) => `${r.body};`);
+  if (bodies.length === 0) throw new Error(`no rule for ${selector}`);
+  return bodies;
 }
 
 /** A color value with its var()s and color-mix(in srgb, X N%, Y) resolved to rgb and alpha; Y is transparent or an opaque color. */
