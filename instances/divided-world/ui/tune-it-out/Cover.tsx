@@ -119,14 +119,18 @@ export function TuneItOutCover({ plays, cover, released, release, moment, settli
  * The manifest gives a place in units from the plate's middle, y up, and units are CSS pixels; a place is written as the offset of its box's corner from the plate's, which the stylesheet's `translate` applies.
  * It is worked out when the set is drawn, not when the module loads, so a test of the drawn set is a test of the sums.
  */
-const spot = (frame: readonly number[], [x, y]: readonly number[], box: number): string => `${frame[0]! / 2 + x! - box / 2}px ${frame[1]! / 2 - y! - box / 2}px`;
-const plates = (): CSSProperties => Object.fromEntries((['v', 'h'] as const).flatMap((k) => {
-  const plate = art.plates[k];
-  return [
-    [`--dw-${k}-width`, `${plate.frame[0]}px`], [`--dw-${k}-height`, `${plate.frame[1]}px`],
-    [`--dw-${k}-a`, spot(plate.frame, plate.knobs[0]!, art.knob.box)], [`--dw-${k}-b`, spot(plate.frame, plate.knobs[1]!, art.knob.box)], [`--dw-${k}-lamp`, spot(plate.frame, plate.lamp, art.lamp.box)],
-  ];
-}));
+function spot(frame: readonly number[], [x, y]: readonly number[], box: number): string {
+  return `${frame[0]! / 2 + x! - box / 2}px ${frame[1]! / 2 - y! - box / 2}px`;
+}
+function plates(): CSSProperties {
+  return Object.fromEntries((['v', 'h'] as const).flatMap((k) => {
+    const plate = art.plates[k];
+    return [
+      [`--dw-${k}-width`, `${plate.frame[0]}px`], [`--dw-${k}-height`, `${plate.frame[1]}px`],
+      [`--dw-${k}-a`, spot(plate.frame, plate.knobs[0]!, art.knob.box)], [`--dw-${k}-b`, spot(plate.frame, plate.knobs[1]!, art.knob.box)], [`--dw-${k}-lamp`, spot(plate.frame, plate.lamp, art.lamp.box)],
+    ];
+  }));
+}
 
 /**
  * The set itself, over the row's own cells (the row is `rowOf` the set's element: a thread's `.kb-act-grid`, the ORIGIN box's `.kb-origin-row`, the front door's and a moment's), at the row's width.
