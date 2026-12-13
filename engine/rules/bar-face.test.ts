@@ -64,7 +64,7 @@ test('the lacking sentence lists what the face has, the straight apostrophe name
 });
 
 test('the width sentence says art pixels and the room', () => {
-  assert.match(barProblems('W'.repeat(14))[0]!, /is 83 art pixels wide; the bar has room for 82/);
+  assert.match(barProblems('W'.repeat(14))[0]!, /^the text is 83 art pixels wide; the bar has room for 82$/);
   assert.match(barProblems('W'.repeat(14), 'its badge')[0]!, /^its badge is 83 art pixels wide/);
 });
 

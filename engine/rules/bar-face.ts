@@ -73,9 +73,9 @@ const FACE_HAS = "A to Z, 0 to 9, the space, the straight apostrophe ' and . - !
 
 /**
  * Problems with a bar's words, each a sentence; none when they fit. `what` names the words in the sentence
- * ("its badge", "its name (it has no badge)"); alone they are "the words".
+ * ("its badge", "its name (it has no badge)"); alone they are "the text".
  */
-export function barProblems(words: string, what = 'the words'): string[] {
+export function barProblems(words: string, what = 'the text'): string[] {
   const lacking: string[] = [];
   for (const ch of words) {
     if (![...ch.toUpperCase()].every((u) => Object.hasOwn(GLYPHS, u)) && !lacking.includes(ch)) lacking.push(ch);
