@@ -2,27 +2,25 @@
  * Board 17, the front door (docs/research/2026-11-05-backfill/17-front-door.html, 1440 by 1000): the board world's sample thread above, which is #224's
  * and not compared here, and the signed-out HUD docked under it, as the story `Boards/00 Front door` (engine/ui/front-door/FrontDoor.board.stories.tsx)
  * draws it. Only the HUD is compared (the design's section 2): it is the signed-in HUD's own frame, so the door previews the game it opens onto: the
- * "?" in the mask panel with "Who will you play as?" and the pitch, the Aura notch with its six empty sockets and its line, and Sign in (secondary) and
- * Register with an invite (primary) as one row, "No invite? Ask someone who plays." under it. The sockets are decoration (`aria-hidden`), so they are
- * not landmarks.
+ * prompt and the pitch centered in the mask panel, the Aura notch with its six empty sockets and its line, and Sign in (secondary) and Register with an
+ * invite (primary) as one row, "No invite? Ask someone who plays." under it. The sockets are decoration (`aria-hidden`), so they are not landmarks.
  *
  * The board draws the HUD 190px tall, where the signed-in HUD's board (01-main) draws it 212, and docks it at the window's foot: its top is 22px
  * lower on the board than in the build, so the HUD is compared across, and every part from the HUD's own top-left corner (`origin`).
  *
- * Departures: the pitch is 20px where the board draws 19, which is under the glass's smallest size (its label step), so it is compared by its place
- * and its type is the build's by decision; the AURA label is the signed-in HUD's own (700, as board 01-main draws it) where this board draws 800,
- * and the line under it and the note stand on the line height the build gives its labels (29px to the board's 24), so their boxes are compared by
- * place; and Sign in and Register are GlassButtons, 48px tall where the board's are 54, at the glass's own width, so each is compared by its y and
- * height.
+ * Departures: the board draws a "?" mark in the mask panel and an AURA label over the sockets, and the build draws neither (the owner's door of 2026-12-12,
+ * docs/plans/2026-12-12-phone-hud-tab-design.md, section 5): the prompt and the pitch are centered in the plate's block, where the board left-aligns them
+ * beside the mark, and the notch's line stands where the label was (see the comment on the landmarks below). The prompt is the `title` role's 34px where the
+ * board draws 30px, and the pitch is 20px where the board draws 19, which is under the glass's smallest size (its label step), so it is compared by its place
+ * and its type is the build's by decision. The line under the sockets and the note stand on the line height the build gives its labels (29px to the board's
+ * 24), so their boxes are compared by place; and Sign in and Register are GlassButtons, 48px tall where the board's are 54, at the glass's own width, so each is
+ * compared by its y and height.
  *
- * The owner's door of 2026-12-12 drew the board's mark and its AURA label out and centered the prompt and the pitch (see the comment on the landmarks below),
- * and the pitch reads "Divided World: a forum and a fighting game all-in-one." where this text says otherwise further on.
- *
- * Departures by the owner's copy (instances/divided-world/ui/front-door.ts, 2026-11-08): the prompt reads "Who will you play?" where the board draws "Who will you
- * play as?", and the pitch is the one line "Divided World: a kayfabe forum game where everyone plays multiple characters." where the board draws the mask line; each is found
- * by the build's words (`buildName`) and compared by place, as the pitch always was (the prompt's shorter words make it narrower). The
- * owner's copy of 2026-11-23 rewrote the pitch to the words above and the empty notch's line to "Earn reactions to fill your Aura and add
- * effects to posts.", found the same way.
+ * Departures by the build's copy (instances/divided-world/ui/front-door.ts and the HUD): the prompt reads "Who will you play?" where the board draws "Who will
+ * you play as?", the pitch reads "Divided World: a forum and a fighting game all-in-one." where the board draws "A message board where everyone wears a mask,
+ * and everyone is someone you know.", and the empty notch's line reads "Earn reactions to fill your Aura and add effects to posts." where the board draws "No
+ * mask, no Aura, no hand yet. Your first character fills them."; each is found by the build's words (`buildName`) and compared by place (the prompt's shorter
+ * words make it narrower).
  */
 import type { BoardManifest } from '../../board-match.ts';
 import { withMoves, type Moves, NEON_INK } from '../../board-moves.ts';

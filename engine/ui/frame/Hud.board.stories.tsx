@@ -3,6 +3,9 @@
  * `docs/research/2026-11-05-backfill/35-hud-cap.html` (1440 by 230, the HUD alone) and `36-account-phone.html` (its third screen, 390 by 844): the
  * signed-in HUD docked under an empty page, the wallet at its cap and the player's estimate wholly past it, so the Aura notch says the figure once
  * and the way out under it (engine/ui/orbs/Orbs.tsx). The player is seasoned, so no tip stands over the notch.
+ *
+ * Three more stories have no backfill board of their own: the same player with the wallet half full and nothing past the cap (`WithinTheCapPhone`, the
+ * phone bar whose last row is the controls, so a focus ring on them has its own room at the foot), the HUD's mask banned, and its class made public.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { cardOf, type World } from '../story.tsx';

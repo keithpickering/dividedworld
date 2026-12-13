@@ -122,7 +122,6 @@ export function Orbs({ settled, pending, cap, cascadeFrom = null, figures = true
   const { orbs, overflow } = orbFills(shown, pending, cap);
   /* What is said under the row follows the settled wallet, not the cascade's frame on show, so the line and the glass do not jump as the orbs fill. */
   const said = orbFills(settled, pending, cap).overflow;
-  const past = pastTheCap(settled, pending, cap);
   return (
     <span className="kb-orbs">
       <span className="kb-orbs-row" role="img" aria-label={label ?? walletName(settled, pending, cap)}>
@@ -140,7 +139,7 @@ export function Orbs({ settled, pending, cap, cascadeFrom = null, figures = true
             <span className="kb-orbs-cap kb-num">/ {figure(cap)}</span>
           </span>
           {/* An estimate wholly past the cap is one figure, said once; one only partly past it has two that differ, and keeps both. */}
-          {pending !== 0 && !(past && said === pending) && (
+          {pending !== 0 && said !== pending && (
             <span className="kb-orbs-pending kb-num" aria-hidden="true">
               {pending > 0 ? `+${figure(pending)}` : `−${figure(-pending)}`} est.
             </span>
