@@ -432,7 +432,17 @@ export function isModuleString(path) {
 const moduleStrings = { shouldIgnore: (path) => (isModuleString(path) ? MODULE_STRING_REASON : undefined) };
 
 /** A logger that writes nothing, for the instrumenter. */
-const silentLogger = { isDebugEnabled: () => false, debug() {}, info() {}, warn() {}, error() {}, fatal() {}, trace() {}, isTraceEnabled: () => false, isInfoEnabled: () => false, isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false };
+const silentLogger = {
+  isTraceEnabled: () => false, isDebugEnabled: () => false, isInfoEnabled: () => false,
+  isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false,
+  trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {},
+};
+
+/**
+ * A mutant that may be sampled. Locations in report form: line and column 1-based; end likewise.
+ * @typedef {{ file: string, line: number, column: number, endLine: number, endColumn: number,
+ *   mutatorName: string, replacement: string }} Candidate
+ */
 
 /** The order of candidates: file (JavaScript's default string order), line, column, mutatorName, replacement. */
 const byLocation = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line || a.column - b.column
@@ -446,7 +456,7 @@ const byLocation = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) ||
  * be read or does not parse is a `problem` that names it.
  * @param {{ file: string, ranges: [number, number][] }[]} changed
  * @param {(file: string) => string | null} read
- * @returns {Promise<{ candidates: object[] } | { problem: string }>}
+ * @returns {Promise<{ candidates: Candidate[] } | { problem: string }>}
  */
 export async function enumerateMutants(changed, read) {
   const instrumenter = new Instrumenter(silentLogger);
@@ -487,10 +497,10 @@ export function sampleRank(file, lineText, mutatorName, replacement, occurrence)
  * candidates (in `byLocation` order) with the same trimmed line text, mutatorName and replacement, so a rank depends on
  * the line's words and not its number. On each line the lowest `sampleRank` is picked; when more than `limit` lines have
  * a pick, the `limit` lowest ranks are kept. Sorted as `enumerateMutants` sorts. `limit` is floored; under 1 or NaN it is 1.
- * @param {object[]} candidates
- * @param {(file: string) => string | null} read
+ * @param {Candidate[]} candidates
+ * @param {(file: string) => string | null} read  the same files `enumerateMutants` read; one that is gone throws
  * @param {number} [limit]
- * @returns {object[]}
+ * @returns {Candidate[]}
  */
 export function sampleMutants(candidates, read, limit = SAMPLE_LIMIT) {
   const keep = Number.isNaN(limit) ? 1 : Math.max(1, Math.floor(limit));
@@ -498,7 +508,11 @@ export function sampleMutants(candidates, read, limit = SAMPLE_LIMIT) {
   const seen = new Map();
   const best = new Map();
   for (const c of [...candidates].sort(byLocation)) {
-    if (!lines.has(c.file)) lines.set(c.file, (read(c.file) ?? '').split('\n'));
+    if (!lines.has(c.file)) {
+      const content = read(c.file);
+      if (content == null) throw new Error(`${c.file}: cannot be read, so its candidates cannot be ranked`);
+      lines.set(c.file, content.split('\n'));
+    }
     const text = (lines.get(c.file)[c.line - 1] ?? '').trim();
     const same = JSON.stringify([c.file, text, c.mutatorName, c.replacement]);
     const occurrence = seen.get(same) ?? 0;
