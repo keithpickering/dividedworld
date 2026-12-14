@@ -84,8 +84,8 @@ describe('the card it waits for', () => {
 
 /*
  * The faces' look (the glass screens plan, Task 11). A face's fill is an opaque well, `--kb-glass-card`: "a translucent fill is no backing" for the glass's text check, and a
- * face stands over the play form's pane, not over air. The checked face is a forced-colors state of its own: the system drops the inset ring and the border's color, so an outline in
- * `Highlight` says which face is chosen.
+ * face stands over the play form's pane, not over air. The checked face is a forced-colors state of its own: the system drops the inset ring and the border's color, so a 3px border in
+ * `Highlight` says which face is chosen, and the outline stays the focus ring's.
  */
 describe('the faces\' fill and checked state, in the stylesheet', () => {
   const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'card-collector.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -105,5 +105,8 @@ describe('the faces\' fill and checked state, in the stylesheet', () => {
     expect(/\.kb-trap-face-in \{[^}]*padding: 8px;[^}]*border: 1px solid/.test(css)).toBe(true);
     /* The focus ring is the face's own, drawn on :focus-visible, and nothing later in the sheet takes its outline away. */
     expect(/input:focus-visible \+ \.kb-trap-face-in \{[^}]*outline: 2px solid/.test(css)).toBe(true);
+    const outlines = [...css.matchAll(/([^{}]*\.kb-trap-face-in[^{}]*)\{([^}]*)\}/g)].filter(([, , body]) => /outline/.test(body!)).map(([, sel]) => sel!.trim());
+    expect(outlines.length, 'the focus rule sets the face\'s outline').toBeGreaterThan(0);
+    for (const sel of outlines) expect(sel, 'only the focus rule touches the face\'s outline').toMatch(/:focus-visible/);
   });
 });

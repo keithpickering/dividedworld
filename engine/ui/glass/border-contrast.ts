@@ -240,7 +240,7 @@ export function styleRules(css: string): { selector: string; body: string }[] {
 
 /**
  * The selectors, whitespace squashed, of the style rules in a stylesheet's glass sections that draw a text field's edge. This is what the discovery covers, and no more:
- * - **A field** is a selector that names an `input`, a `textarea` or a `select` element (followed by an attribute, a class, a pseudo-class or the end of the selector), or a class ending in -input, -field, -select, -textarea, -search, -entry or -box.
+ * - **A field** is a selector that names an `input`, a `textarea` or a `select` element at the start of the selector or after a combinator (followed by an attribute, a class, a pseudo-class or the end of the selector; an element named only inside `:is()` or `:where()`, as in `.x :is(input, textarea)`, is not found), or a class ending in -input, -field, -select, -textarea, -search, -entry or -box.
  * - **An edge** is a `border` or `border-color`, or a side's (`border-top`, `border-bottom-color`, `border-inline`, `border-block-start`, and the other sides, with `-start`, `-end` and
  *   `-color`), that is not 0 or none. An `outline`, a `box-shadow` ring, a background or an image drawn as an edge is not read, and a field drawn only so is not found.
  * - **Left out on purpose:** rules in forced colors (the system's colors), a state (checked, hover, focus, active, disabled, empty, a pseudo-element, a pseudo-class that holds

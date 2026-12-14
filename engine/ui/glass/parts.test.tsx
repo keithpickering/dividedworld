@@ -509,7 +509,7 @@ describe('the primary\'s border in each tone, and the text fields\' edges', () =
     });
   }
 
-  test('every text field the engine\'s glass sheets draw is named: held, with the owner, or no text field', () => {
+  test('every text field the engine\'s glass sheets draw is named: held, or no text field', () => {
     const known = new Set<string>(FIELD_RULES.map(([f, sel]) => `${f} ${sel}`));
     const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith('.css') ? [`${dir}/${e.name}`] : []));
     const unknown = walk('engine/ui').flatMap((f) => fieldSelectors(fs.readFileSync(path.join(root, f), 'utf8')).filter((sel) => !known.has(`${f} ${sel}`) && !(sel in notTextFields())).map((sel) => `${f}: ${sel}`));
