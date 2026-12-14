@@ -14,7 +14,7 @@
  * The first block pins the math to the numbers the plans give (the worst pixel of each recipe, and
  * the poisons' ratios), so a model that drifts from the audit's fails before any poison does.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -897,30 +897,30 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const faultsOfPlates = (g, readings = plates) => plateFaults(g, readings);
   const readFaults = (readings) => plateReadFaults(readings);
 
-  check('the guard reads both plates from the real stylesheet', plates.name?.base === '--kb-glass-panel' && plates.text?.base === '--kb-glass-panel-soft' && plates.name?.rules?.length === 1 && plates.text?.rules?.length === 1, JSON.stringify(plates));
+  check('the guard reads both plates from the real stylesheet', plates.name?.base === '--kb-glass-pane-solid' && plates.text?.base === '--kb-glass-pane-solid' && plates.name?.rules?.length === 1 && plates.text?.rules?.length === 1, JSON.stringify(plates));
   check('the real stylesheet\'s plates are readable', readFaults(plates).length === 0, text(readFaults(plates)));
   check('the real glass passes the plates, in every key', faultsOfPlates(real).length === 0, text(faultsOfPlates(real)));
   check('the real guard\'s own readings of the real stylesheet agree', JSON.stringify(PLATE_READINGS) === JSON.stringify(plates), JSON.stringify(PLATE_READINGS));
 
   /* The poison: a plate drawn in rgb(0 0 0 / 0.3) lets white art through to the text. Over white it is rgb(179,179,179). */
   const thinName = fresh();
-  thinName.keys.standard['--kb-glass-panel'].value = 'rgb(0 0 0 / 0.3)';
+  thinName.keys.standard['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
   const nameFaults = faultsOfPlates(thinName);
-  check('a name plate drawn in rgb(0 0 0 / 0.3) fails 3:1, naming the plate, the token and the ratio', named(nameFaults, 'plate name', '--kb-glass-panel', 'standard key', 'rgb(0 0 0 / 0.3)', '2.10:1', 'needs 3:1').length === 1, text(nameFaults));
+  check('a name plate drawn in rgb(0 0 0 / 0.3) fails 3:1, naming the plate, the token and the ratio', named(nameFaults, 'plate name', '--kb-glass-pane-solid', 'standard key', 'rgb(0 0 0 / 0.3)', '2.10:1', 'needs 3:1').length === 1, text(nameFaults));
   const thinText = fresh();
-  thinText.keys.high['--kb-glass-panel-soft'].value = 'rgb(0 0 0 / 0.3)';
+  thinText.keys.high['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
   const textFaults = faultsOfPlates(thinText);
-  check('a text plate drawn in rgb(0 0 0 / 0.3) fails 4.5:1, naming the plate, the token and the ratio', named(textFaults, 'plate text', '--kb-glass-panel-soft', 'high key', 'rgb(0 0 0 / 0.3)', 'needs 4.5:1').length === 1, text(textFaults));
+  check('a text plate drawn in rgb(0 0 0 / 0.3) fails 4.5:1, naming the plate, the token and the ratio', named(textFaults, 'plate text', '--kb-glass-pane-solid', 'high key', 'rgb(0 0 0 / 0.3)', 'needs 4.5:1').length === 1, text(textFaults));
+  check('both plates are drawn in the one solid pane fill, so a thin fill fails both of them, in the key it is thin in', named(nameFaults, 'plate text').length === 1 && named(textFaults, 'plate name').length === 1 && named(nameFaults, 'plate name', 'high key').length === 0, text(nameFaults) + text(textFaults));
   check('glassFaults carries the plate faults', named(glassFaults(thinName), 'plate name').length === 1, text(glassFaults(thinName)));
   /* The name is large type: a plate that holds 3:1 but not 4.5:1 passes as the name plate and fails as the text plate. */
   const middling = fresh();
-  middling.keys.standard['--kb-glass-panel'].value = 'rgb(110 110 110)';
-  middling.keys.standard['--kb-glass-panel-soft'].value = 'rgb(110 110 110)';
+  middling.keys.standard['--kb-glass-pane-solid'].value = 'rgb(110 110 110)';
   const mid = faultsOfPlates(middling);
   check('the name plate holds 3:1 where the text plate needs 4.5:1', named(mid, 'plate name').length === 0 && named(mid, 'plate text', 'needs 4.5:1').length === 1, text(mid));
   const noToken = fresh();
-  delete noToken.keys.standard['--kb-glass-panel'];
-  check('a plate\'s token missing from a key is an error', named(faultsOfPlates(noToken), 'plate name', '--kb-glass-panel', 'standard key').length === 1, text(faultsOfPlates(noToken)));
+  delete noToken.keys.standard['--kb-glass-pane-solid'];
+  check('a plate\'s token missing from a key is an error', named(faultsOfPlates(noToken), 'plate name', '--kb-glass-pane-solid', 'standard key').length === 1, text(faultsOfPlates(noToken)));
 
   /* A translucent text token passes as opaque and fails once it is composited over the plate: #ffffff at 0.4 on rgb(54,52,60)... */
   const ghost = fresh();
@@ -929,8 +929,8 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check('a translucent text token is composited over the plate before it is read', named(ghostFaults, 'plate text', '--kb-glass-text-2', 'standard key', 'needs 4.5:1').length === 1, text(ghostFaults));
 
   /* A later rule that overrides the plate's background is the plate's too. */
-  const overridden = readPlates(cardCss + "\n.kb-postcard[data-size='slot'] .kb-postcard-plate { background: var(--kb-glass-thin); }\n.kb-postcard-plate[data-armed] { background: var(--kb-glass-panel); }\n.kb-postcard-plate::before { background: red; }\n");
-  check('an override of the plate\'s background, size-specific or a variant, is read; a pseudo-element\'s is not', overridden.name?.rules?.length === 3 && overridden.name.rules.every((r) => r.base !== null) && overridden.name?.base === '--kb-glass-panel', JSON.stringify(overridden.name));
+  const overridden = readPlates(cardCss + "\n.kb-postcard[data-size='slot'] .kb-postcard-plate { background: var(--kb-glass-thin); }\n.kb-postcard-plate[data-armed] { background: var(--kb-glass-field); }\n.kb-postcard-plate::before { background: red; }\n");
+  check('an override of the plate\'s background, size-specific or a variant, is read; a pseudo-element\'s is not', overridden.name?.rules?.length === 3 && overridden.name.rules.every((r) => r.base !== null) && overridden.name?.base === '--kb-glass-pane-solid', JSON.stringify(overridden.name));
   const thinGlass = fresh();
   for (const k of ['standard', 'high']) thinGlass.keys[k]['--kb-glass-thin'] = { value: 'rgb(0 0 0 / 0.3)', tags: [] };
   const overFaults = faultsOfPlates(thinGlass, overridden);
@@ -941,7 +941,9 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   /* Unreadable: the guard fails by name rather than passing over a rule it cannot find. */
   const lost = readPlates(cardCss.replace('.kb-postcard-plate {', '.kb-postcard-badge {'));
   check('a name plate rule missing from the stylesheet is unreadable', named(readFaults(lost), 'plate name', '.kb-postcard-plate', 'cannot find').length === 1 && named(readFaults(lost), 'plate text').length === 0, text(readFaults(lost)));
-  const gradient = readPlates(cardCss.replace('background: var(--kb-glass-panel-soft);', 'background: linear-gradient(var(--kb-glass-panel-soft), transparent);'));
+  const lineAt = cardCss.indexOf('.kb-postcard-line {');
+  check('the real stylesheet\'s text plate rule is found to be edited', lineAt > 0);
+  const gradient = readPlates(cardCss.slice(0, lineAt) + cardCss.slice(lineAt).replace('background: var(--kb-glass-pane-solid);', 'background: linear-gradient(var(--kb-glass-pane-solid), transparent);'));
   check('a text plate whose background is no longer a single token is unreadable', named(readFaults(gradient), 'plate text', 'cannot find').length === 1, text(readFaults(gradient)));
   check('no stylesheet at all is unreadable for both plates', readFaults(readPlates(null)).length === 2, text(readFaults(readPlates(null))));
 }
@@ -1027,9 +1029,38 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const unplated = run(make({ glass: real, cardCss: noPlate }));
   check('the script refuses a postcard.css whose name plate rule is missing, naming the plate', unplated.status === 1 && /plate name/.test(unplated.stderr) && /cannot find/.test(unplated.stderr), unplated.stderr.slice(0, 400));
   const thinPlate = fresh();
-  thinPlate.keys.standard['--kb-glass-panel-soft'].value = 'rgb(0 0 0 / 0.3)';
+  thinPlate.keys.standard['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
   const thin = run(make({ glass: thinPlate }));
-  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-panel-soft/.test(thin.stderr), thin.stderr.slice(0, 400));
+  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-pane-solid/.test(thin.stderr), thin.stderr.slice(0, 400));
+
+  /*
+   * A flake found in the build, and its cause (the glass screens plan, Task 11): the script wrote its faults with console.error and then called process.exit(1). Node writes to a pipe
+   * asynchronously once the pipe's buffer (64 KB on Linux) is full, and process.exit drops what is still queued, so a reader that is slow to drain (a loaded machine) saw the list cut
+   * short, and a long list (the solid pane fill thinned, which every pane's face and both plates read) lost its last faults, the plates'. The reader here is slow on purpose: it takes
+   * nothing for a second and a half. The script now sets process.exitCode and returns, so the whole list arrives however slowly it is read.
+   */
+  const thinSolid = fresh();
+  for (const t of ['--kb-glass-pane-solid', '--kb-glass-pane', '--kb-glass-control', '--kb-glass-bar']) thinSolid.keys.standard[t].value = 'rgb(0 0 0 / 0.3)';
+  for (const t of ['--kb-glass-text', '--kb-glass-text-2', '--kb-glass-neon-text', '--kb-glass-pale', '--kb-glass-ready-text', '--kb-glass-salty-text']) thinSolid.keys.standard[t].value = '#303030';
+  const slowDir = make({ glass: thinSolid });
+  const slow = await new Promise((done) => {
+    const c = spawn('node', [path.join(slowDir, 'tools', 'check-glass-contrast.mjs')], { cwd: slowDir, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '', code = null;
+    c.stderr.setEncoding('utf8');
+    c.stderr.on('data', (d) => { err += d; });
+    c.stderr.pause();
+    c.on('exit', (cd) => { code = cd; });
+    c.on('close', () => done({ err, code }));
+    setTimeout(() => c.stderr.resume(), 1500);
+  });
+  /* The same run with its stderr in a file, which Node writes synchronously: the whole list, whatever the reader does. */
+  const logFile = path.join(slowDir, 'stderr.log');
+  const fd = fs.openSync(logFile, 'w');
+  const whole = spawnSync('node', [path.join(slowDir, 'tools', 'check-glass-contrast.mjs')], { cwd: slowDir, stdio: ['ignore', 'ignore', fd] });
+  fs.closeSync(fd);
+  const full = fs.readFileSync(logFile, 'utf8');
+  check('the run with many thinned tokens has a fault list far longer than a pipe takes at once', whole.status === 1 && full.length > 100000 && full.endsWith('\n'), `${whole.status}, ${full.length} bytes`);
+  check('every fault reaches a reader that is slow to drain the pipe, and the script exits 1', slow.code === 1 && slow.err === full, `${slow.code}, ${slow.err.length} of ${full.length} bytes`);
 
   const missing = run(make({ glass: real }));
   check('a missing ceilings file exits 1, naming --write', missing.status === 1 && /does not exist/.test(missing.stderr) && /--write/.test(missing.stderr), missing.stderr);

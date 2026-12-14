@@ -55,7 +55,7 @@ describe('the stylesheets: no dialog draws its own frame', () => {
    * that is not a string the test can read (a variable, a call, a wrapper's pass-through) or a spread that could carry one is a dialog it
    * cannot see, and fails.
    */
-  const FRAME_CLASSES = ['kb-glass-dialog', 'kb-glass-cut-dialog'];
+  const FRAME_CLASSES = ['kb-glass-dialog'];
   /** Each `className` string of an `<Overlay>` or `<Float>` in `text`, and the className expressions that could not be read as strings. */
   const dialogClasses = (text: string, file = 'x.tsx') => {
     const sf = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
@@ -123,7 +123,7 @@ describe('the stylesheets: no dialog draws its own frame', () => {
   /**
    * A compound is a dialog's box when it names a class an Overlay or a Float is given, or names a frame class and nothing else. The frame
    * classes are also the chamfer shapes a few non-dialog pieces borrow (a post, an article, a podium); such a piece sets its own cut, border
-   * and sheet in a compound like `.kb-glass-cut-dialog.kb-welcome-post`, and that is not a dialog drawing its own frame. This is sound, and not circular:
+   * and sheet in a compound like `.kb-glass-dialog.kb-welcome-post`, and that is not a dialog drawing its own frame. This is sound, and not circular:
    * BOXES is read from the AST of every Overlay and Float className, and the `unread` test fails on any className it cannot read,
    * so a class outside BOXES is not a dialog by construction. The limit: a frame class plus a modifier added only in CSS or at runtime
    * (`.kb-glass-dialog.kb-some-state`) is not counted as a box.
@@ -142,14 +142,13 @@ describe('the stylesheets: no dialog draws its own frame', () => {
   });
 
   test('a planted dialog frame outside the shell is still caught, and a borrowed shape is not', () => {
-    expect(isBox('.kb-glass-cut-dialog.kb-turn-dialog')).toBe(true);
-    expect(isBox('.kb-glass-cut-dialog')).toBe(true);
-    expect(isBox('.kb-glass-dialog:hover')).toBe(true);
-    expect(isBox('.x .kb-glass-cut-dialog.kb-turn-dialog')).toBe(true);
+    expect(isBox('.kb-glass-dialog.kb-turn-dialog')).toBe(true);
+        expect(isBox('.kb-glass-dialog:hover')).toBe(true);
+    expect(isBox('.x .kb-glass-dialog.kb-turn-dialog')).toBe(true);
     /* The stated limit: a modifier that no Overlay or Float names is not a dialog's class, so this compound is not counted. */
     expect(isBox('.kb-glass-dialog.kb-some-state')).toBe(false);
-    expect(isBox('.kb-glass-cut-dialog.kb-welcome-post')).toBe(false);
-    expect(isBox('.kb-glass-cut-dialog.kb-welcome-post::before')).toBe(false);
+    expect(isBox('.kb-glass-dialog.kb-welcome-post')).toBe(false);
+    expect(isBox('.kb-glass-dialog.kb-welcome-post::before')).toBe(false);
   });
 
   test('only the shell styles Close', () => {

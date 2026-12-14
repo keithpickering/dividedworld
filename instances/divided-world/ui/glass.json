@@ -2,10 +2,6 @@
   "keys": {
     "standard": {
       "--kb-glass-ground": { "value": "#07050d" },
-      "--kb-glass-panel-soft": { "value": "rgba(10, 6, 20, 0.72)" },
-      "--kb-glass-panel": { "value": "rgba(10, 6, 20, 0.82)" },
-      "--kb-glass-panel-strong": { "value": "rgba(10, 6, 20, 0.88)" },
-      "--kb-glass-sheet": { "value": "rgba(9, 5, 18, 0.92)" },
       "--kb-glass-field": { "value": "#160d2a" },
       "--kb-glass-field-2": { "value": "#120b22" },
       "--kb-glass-card": { "value": "#0b0914" },
@@ -58,10 +54,6 @@
     },
     "high": {
       "--kb-glass-ground": { "value": "#07050d" },
-      "--kb-glass-panel-soft": { "value": "#0a0614" },
-      "--kb-glass-panel": { "value": "#0a0614" },
-      "--kb-glass-panel-strong": { "value": "#0a0614" },
-      "--kb-glass-sheet": { "value": "#090512" },
       "--kb-glass-field": { "value": "#160d2a" },
       "--kb-glass-field-2": { "value": "#120b22" },
       "--kb-glass-card": { "value": "#0b0914" },

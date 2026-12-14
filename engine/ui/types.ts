@@ -287,7 +287,7 @@ export type GlassSurface =
 
 /**
  * Where the glass draws a sheet over the board instead of smoke: the engine's closed list of overlay sheets. An overlay's panel is
- * `--kb-glass-sheet` over a scrim over whatever page is behind it, which can be white, so a sheet is read by its own rule in
+ * `--kb-glass-pane-solid` over a scrim over whatever page is behind it, which can be white, so a sheet is read by its own rule in
  * tools/check-glass-contrast.mjs (the scrim's share read from the overlay's stylesheet), and the guard refuses an overlay it has no
  * rule for. `'tips'` is the spotlight's panel (engine/ui/tips/tips.css).
  */

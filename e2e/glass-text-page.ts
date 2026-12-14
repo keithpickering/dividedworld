@@ -23,11 +23,11 @@
  * glyphs ink (inkBand) and clipped by any ancestor that clips, with: its color as drawn (`-webkit-text-fill-color`, which is the color unless a
  * rule sets it) times every opacity above it; its face's ink at its size, measured by the canvas
  * over INK_SAMPLE in the loaded face; its nearest calm region and the rect the smoke draws for it
- * (its insets and its blur); the panels between it
- * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A panel under the smoke (the dialog's own ground, under its smoke) is
+ * (its insets and its blur); the opaque wells between it
+ * and its surface's element; and the innermost pane it stands in (`[data-kb-pane]`: its kind and its box). A well under the smoke (the dialog's own ground, under its smoke) is
  * not under the text, so the walk stops at the surface's element.
  */
-import { clipInset, gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
+import { OPAQUE, clipInset, gradientFillOpacity, isSkipped, parseColor, pixelStats, type Backing, type Box, type Calm, type Rgba, type TextFact } from './glass-text.ts';
 
 /**
  * What a face inks is read over a string with an ascender and a descender: the design's "ascender
@@ -118,13 +118,7 @@ function visiblePart(line: Box, el: Element): Box | null {
       const r = a.getBoundingClientRect();
       const z = zoomOf(a);
       const n = (v: string) => (parseFloat(v) || 0) * z;
-      /*
-       * A framed piece (`.kb-glass-cut-dialog`, `-panel`: base.css) draws its border as a ring inside its own box: the piece's background
-       * (the border's color, --kb-border thick), with its panel (`::after`) one border in. It has no CSS border, so the padding box
-       * includes the ring, and what the piece clips stands inside the ring and not on it.
-       */
-      const ring = a.matches('.kb-glass-cut-dialog, .kb-glass-cut-panel') ? n(s.getPropertyValue('--kb-border')) : 0;
-      const bl = n(s.borderLeftWidth) + ring, bt = n(s.borderTopWidth) + ring, br = n(s.borderRightWidth) + ring, bb = n(s.borderBottomWidth) + ring;
+      const bl = n(s.borderLeftWidth), bt = n(s.borderTopWidth), br = n(s.borderRightWidth), bb = n(s.borderBottomWidth);
       const inner = { x: r.left + bl, y: r.top + bt, width: r.width - bl - br, height: r.height - bt - bb };
       box = intersect(box, inner);
     }
@@ -242,14 +236,14 @@ function calmOf(el: Element, holder: Element, rects: ReadonlyMap<Element, Elemen
 }
 
 /**
- * The panels between `el` and the surface's element. On each element the topmost drawn background
- * is the one the text stands on: a positioned `::after` or `::before` with a background (a cut
- * panel's, base.css) is drawn over the element's own (the cut panel's border color), so it is read
+ * The opaque wells between `el` and the surface's element: the backgrounds drawn at full opacity, and no other (the glass screens plan, Task 11
+ * removed the judgment's panel as solid as the calm, so a translucent box is no ground). On each element the topmost drawn background
+ * is the one the text stands on: a positioned `::after` or `::before` with a background is drawn over the element's own, so it is read
  * in its place; a lit control's fill (parts.css) is the `::before` over its bloom. The element's own resting face (a control's gradient fill, parts.css) is not
  * read here: it is the `control` pane's, whose contrast the guard holds (tools/check-glass-contrast.mjs holds a control's body text at 4.5:1 against the pane's
- * worst pixel, blurred and solid), so a resting control's line is judged against that pane (`pane`, above) and not as a panel.
+ * worst pixel, blurred and solid), so a resting control's line is judged against that pane (`pane`, above) and not as a well.
  */
-function panelsOf(el: Element, holder: Element): Backing[] {
+function wellsOf(el: Element, holder: Element): Backing[] {
   const out: Backing[] = [];
   for (let a: Element | null = el; a && a !== holder; a = a.parentElement) {
     const o = opacityOf(a);
@@ -275,7 +269,8 @@ function panelsOf(el: Element, holder: Element): Backing[] {
     const bg = parseColor(getComputedStyle(a).backgroundColor);
     if (bg && bg[3] > 0) out.push({ box: toBox(a.getBoundingClientRect()), opacity: bg[3] * o });
   }
-  return out;
+  /* A well is opaque: a box drawn at less than full opacity is nothing a line stands on. */
+  return out.filter((w) => w.opacity >= OPAQUE);
 }
 
 const canvas = document.createElement('canvas');
@@ -413,11 +408,10 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
     const m = await metricsOf(s.fontStyle, s.fontWeight, s.fontFamily, size, nameOf(n.data, el));
     const ink = m.inkUp + m.inkDown;
     const calm = calmOf(el, ground.holder, rects);
-    const panels = panelsOf(el, ground.holder);
+    const wells = wellsOf(el, ground.holder);
     /* The innermost pane the element stands in (engine/ui/glass/Pane.tsx marks it `data-kb-pane`, its kind), inside the surface's element: the judgment reads a line that lies wholly in its box against the kind's worst. */
     const paneEl = el.closest<HTMLElement>('[data-kb-pane]');
     const pane = paneEl && ground.holder.contains(paneEl) ? { kind: paneEl.dataset.kbPane ?? '', box: toBox(paneEl.getBoundingClientRect()), solid: paneEl.hasAttribute('data-kb-solid') } : null;
-    const calmOpacity = parseFloat(s.getPropertyValue('--kb-glass-calm-opacity')) || 1;
     lines.forEach((line, i) => {
       const full = inkBand(toBox(line), m);
       const box = visiblePart(full, el);
@@ -447,7 +441,7 @@ export async function gather(panel?: string, near = false): Promise<Gathered[]> 
       const inView = !cutByDialog && !covered && intersect(box, seen)?.width === box.width && intersect(box, seen)?.height === box.height;
       out.push({
         key: `${idOf(n)}:${i}`, inView, name: nameOf(n.data, el), surface: ground.surface, box, color,
-        family: s.fontFamily.split(',')[0]!.replace(/["']/g, '').trim(), size, weight: parseFloat(s.fontWeight), ink, calm, calmOpacity, panels, pane,
+        family: s.fontFamily.split(',')[0]!.replace(/["']/g, '').trim(), size, weight: parseFloat(s.fontWeight), ink, calm, wells, pane,
       });
     });
   }

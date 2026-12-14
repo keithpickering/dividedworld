@@ -129,7 +129,7 @@
   max-height: calc(70vh - var(--kb-hud-measured, 0px));
   /* No higher than on the page (6): it clears the HUD by its offset, not by its z-index, and the phone's hand sheet (31), which can be reopened while a card is armed, lies over it. */
   overflow-y: auto;
-  background: var(--kb-glass-panel);
+  background: var(--kb-glass-pane-solid);
   border-top: 1px solid var(--kb-glass-pale);
   box-shadow: 0 -1px 12px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent);
   color: var(--kb-glass-text);

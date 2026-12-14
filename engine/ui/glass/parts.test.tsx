@@ -13,7 +13,7 @@ import { RouterProvider } from '../router.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import { contrastRatio, luminance } from '../../../tools/check-glass-contrast.mjs';
 import { renderInWorld } from '../test-world.tsx';
-import { BORDER_RULES, borderContrast, resolveColor, tokenDefaults } from './border-contrast.ts';
+import { BORDER_RULES, FIELD_RULES, notTextFields, PRIMARY_RULES, borderContrast, fieldSelectors, resolveColor, ruleOf, tokenDefaults } from './border-contrast.ts';
 import { ButtonRow, GlassButton } from './Button.tsx';
 import { PageHead } from './PageHead.tsx';
 import { light } from './light.ts';
@@ -290,9 +290,12 @@ describe('the title lockup (the glass language design, section 3; the glass look
     });
 
     test('a head in a panel, which asks for `inset`, neither bleeds nor takes the panel\'s padding', () => {
-      const host = tree(inset, (h) => `<section class="kb-glass-cut-panel kb-glass-unavailable-panel">${h}</section>`);
+      const host = tree(inset, (h) => `<section class="kb-glass-pane kb-glass-unavailable-panel">${h}</section>`);
       expect(hits(host, bleed, '.kb-page-head')).toBe(false);
-      expect(hits(host, flush, '.kb-glass-cut-panel')).toBe(false);
+      /* The same wrapper with a head that does not ask for `inset` is the one the rule opens, so the assertion below can be true of something. */
+      const open = tree(plain, (h) => `<section class="kb-roster kb-glass-unavailable-panel">${h}</section>`);
+      expect(hits(open, flush, '.kb-roster')).toBe(true);
+      expect(hits(tree(inset, (h) => `<section class="kb-roster kb-glass-unavailable-panel">${h}</section>`), flush, '.kb-roster')).toBe(false);
     });
 
     test('a head deeper in the page than its wrapper\'s first child, or after something else, is an ordinary one', () => {
@@ -464,6 +467,60 @@ describe('a resting control\'s hairline on the control pane', () => {
       expect(borderContrast(css(), sel, dull, controlWorst())).toBeLessThan(3);
     });
   }
+});
+
+/**
+ * The worst pixel a text field's edge can stand on: the brightest the `pane` or `control` pane draws over any surface, blurred or solid (a field
+ * stands in a pane or on the air of one). The primary's border is read at the same pixel, the worse of it and the control pane's.
+ */
+function fieldWorst(): number {
+  const all = JSON.parse(fs.readFileSync(path.join(here, '..', '..', '..', 'e2e', 'glass-ceilings.json'), 'utf8')) as Record<string, { surfaces: Record<string, { panes?: Record<string, { worst: number; solidWorst: number }> }> }>;
+  return Math.max(...Object.values(all).flatMap((i) => Object.values(i.surfaces).flatMap((x) => ['pane', 'control'].flatMap((k) => [x.panes?.[k]?.worst ?? 0, x.panes?.[k]?.solidWorst ?? 0]))));
+}
+
+/*
+ * The primary's border in each tone and every text field's edge (the glass screens plan, Task 11): each is held to 3:1 on the worst pixel it stands on, with the tokens'
+ * defaults here and in each instance's keys in web/src/contrast.test.ts. Each check has its poison: the same rule read with its color made no brighter than the pane.
+ */
+describe('the primary\'s border in each tone, and the text fields\' edges', () => {
+  const root = path.join(here, '..', '..', '..');
+  const read = (p: string) => fs.readFileSync(path.join(root, p), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const vars = () => tokenDefaults(sheet('tokens.css'));
+  /** Every color a field's edge or a primary's border is drawn in, made no brighter than the pane. */
+  const dull = () => ({ ...vars(), ...Object.fromEntries(['neon', 'ready', 'salty', 'over', 'loss', 'salty-text', 'neon-text', 'edge-hi'].map((n) => [`--kb-glass-${n}`, '#202020'])) });
+
+  test('reads a pixel a field can stand on', () => expect(fieldWorst()).toBeGreaterThan(0.01));
+
+  for (const [tone, sel] of PRIMARY_RULES) {
+    test(`the ${tone} primary's border reaches 3:1 with the tokens' defaults`, () => {
+      expect(borderContrast(sheet('parts.css'), sel, vars(), fieldWorst())).toBeGreaterThanOrEqual(3);
+    });
+    test(`the ${tone} primary's check fails on a border no brighter than the pane (the poison)`, () => {
+      expect(borderContrast(sheet('parts.css'), sel, dull(), fieldWorst())).toBeLessThan(3);
+    });
+  }
+
+  for (const [file, selector] of FIELD_RULES) {
+    test(`${selector} (${path.basename(file)}) reaches 3:1 with the tokens' defaults`, () => {
+      expect(borderContrast(read(file), ruleOf(selector), vars(), fieldWorst())).toBeGreaterThanOrEqual(3);
+    });
+    test(`${selector}'s check fails on an edge no brighter than the pane (the poison)`, () => {
+      expect(borderContrast(read(file), ruleOf(selector), dull(), fieldWorst())).toBeLessThan(3);
+    });
+  }
+
+  test('every text field the engine\'s glass sheets draw is named: held, or no text field', () => {
+    const known = new Set<string>(FIELD_RULES.map(([f, sel]) => `${f} ${sel}`));
+    const walk = (dir: string): string[] => fs.readdirSync(path.join(root, dir), { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith('.css') ? [`${dir}/${e.name}`] : []));
+    const unknown = walk('engine/ui').flatMap((f) => fieldSelectors(fs.readFileSync(path.join(root, f), 'utf8')).filter((sel) => !known.has(`${f} ${sel}`) && !(sel in notTextFields())).map((sel) => `${f}: ${sel}`));
+    expect(unknown).toEqual([]);
+  });
+
+  test('every named field is a rule that is still there, and no name is listed twice', () => {
+    const all = FIELD_RULES;
+    for (const [file, selector] of all) expect(fieldSelectors(fs.readFileSync(path.join(root, file), 'utf8')), `${file} ${selector}`).toContain(selector);
+    expect(new Set(all.map(([f, sel]) => `${f} ${sel}`)).size).toBe(all.length);
+  });
 });
 
 /* ---- the controls' looks and the lit state (the glass language design, section 8) ---- */

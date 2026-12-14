@@ -256,37 +256,32 @@
 .kb-glass-skew-tag > .kb-glass-upright { transform: skewX(calc(var(--kb-glass-skew-tag) * -1)); }
 
 /*
- * Chamfers, cut with clip-path, in three placements: panel (top right), dialog (top right and
- * bottom left), button (bottom right). The element is the border's color, cut; its ::after is the
- * panel, one border in and cut by the same line, so the border is drawn on the cut and not under it.
- * The inner cut is the outer one less 0.5858 of the border: a 45 degree edge moved in by b along
- * its normal moves its ends along the sides by b (2 - sqrt 2) less than the cut.
+ * The button's chamfer (bottom right), cut with clip-path: the element is the border's color, cut; its ::after is the face, one border in and
+ * cut by the same line, so the border is drawn on the cut and not under it. The inner cut is the outer one less 0.5858 of the border: a 45
+ * degree edge moved in by b along its normal moves its ends along the sides by b (2 - sqrt 2) less than the cut. A panel's and a dialog's
+ * cuts are a Pane's (`data-kb-cut`, below); the classes that cut them (`.kb-glass-cut-panel`, `-dialog`) are gone (the glass screens plan, Task 11).
  */
 /*
  * The cut's size and colors are defaults, at no specificity: a piece that sets its own (`--kb-cut`, the edge's color, the
- * dialog's ground on its ::after) wins whichever stylesheet the browser has read last. The screens and the overlay load on first
+ * face on its ::after) wins whichever stylesheet the browser has read last. The screens and the overlay load on first
  * use (web/src/App.tsx), so this file may come after theirs.
  */
-:where(.kb-glass-cut-panel, .kb-glass-cut-dialog, .kb-glass-cut-button) {
+:where(.kb-glass-cut-button) {
   --kb-cut: var(--kb-glass-chamfer-3);
   --kb-border: 1.5px;
   background: var(--kb-glass-neon);
 }
 
-:where(.kb-glass-cut-panel, .kb-glass-cut-dialog, .kb-glass-cut-button)::after {
-  background: var(--kb-glass-panel);
+:where(.kb-glass-cut-button)::after {
+  background: var(--kb-glass-pane-solid);
 }
 
-.kb-glass-cut-panel,
-.kb-glass-cut-dialog,
 .kb-glass-cut-button {
   --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858);
   position: relative;
   isolation: isolate;
 }
 
-.kb-glass-cut-panel::after,
-.kb-glass-cut-dialog::after,
 .kb-glass-cut-button::after {
   content: '';
   position: absolute;
@@ -294,26 +289,19 @@
   inset: var(--kb-border);
 }
 
-.kb-glass-cut-panel { clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, 0 100%); }
-.kb-glass-cut-panel::after { clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%); }
-
-:where(.kb-glass-cut-dialog) { --kb-cut: var(--kb-glass-chamfer-5); }
-.kb-glass-cut-dialog { clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, var(--kb-cut) 100%, 0 calc(100% - var(--kb-cut))); }
-.kb-glass-cut-dialog::after { clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in))); }
-
 .kb-glass-cut-button { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--kb-cut)), calc(100% - var(--kb-cut)) 100%, 0 100%); }
 .kb-glass-cut-button::after { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--kb-cut-in)), calc(100% - var(--kb-cut-in)) 100%, 0 100%); }
 
 /*
  * Panes (the glass look plan, Task 3; the glass language design, section 5; engine/ui/glass/Pane.tsx). A pane is a frame for the air behind
  * it: a face and an edge, two aria-hidden children under its content, laid under it by a stacking context of its own. Each is clipped by the
- * pane's cut (`data-kb-cut`: the panel's, the dialog's or none, the same corners `.kb-glass-cut-panel` and `-dialog` cut).
+ * pane's cut (`data-kb-cut`: the panel's (top right), the dialog's (top right and bottom left) or none).
  *
  *   - The face is the light's highlight (a radial gradient at the light's place, `--kb-light-x` and `--kb-light-y`, which rest at 70% and 40%
  *     where nothing writes them) over the kind's fill, and blurs, saturates and dims what is behind it: the air and nothing else, since nothing a
  *     player reads passes under a pane (the guard holds every token against the air after those three, tools/check-glass-contrast.mjs).
  *   - The edge is the ring between the cut and the cut one border in, drawn along the cut, so it stands on a translucent pane as it could not
- *     on `.kb-glass-cut-panel`'s opaque inner panel: the edge's light over the gradient of the three edge tokens, top, middle, foot.
+ *     on an opaque inner face as the old cut classes drew it: the edge's light over the gradient of the three edge tokens, top, middle, foot.
  *
  * Where the browser cannot blur (`data-kb-pane-solid` on the root, apply.ts) the face is the kind's solid fill with no filter. Under the high
  * key (contrast.css) it is the opaque ground, the edge the text color and no highlight; under forced colors, Canvas and CanvasText.
@@ -446,23 +434,18 @@
 }
 
 /*
- * Forced colors replaces an author background with the system's, so the edge (the element's background) and the panel (its
- * ::after) would both turn Canvas and the edge would vanish. System colors are kept: the edge is CanvasText, the panel Canvas. !important, because a piece's own rule
- * (two classes) sets its colors and outranks this one.
+ * Forced colors replaces an author background with the system's. A pane's face and edge are children with a background of their own, so each is set to a system color, and the
+ * cut button (the element is its edge's color, its ::after its face) would turn both Canvas and lose its edge, so it keeps system colors too: the edge is CanvasText, the face
+ * Canvas. !important, because a piece's own rule (two classes) sets its colors and outranks this one.
  */
 @media (forced-colors: active) {
   /* A pane's face is Canvas and its edge CanvasText: the system's colors, with no filter and no light. */
   .kb-glass-pane-face { background: Canvas !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .kb-glass-pane-edge { background: CanvasText !important; }
 
-  .kb-glass-cut-panel,
   .kb-glass-cut-button { background: CanvasText !important; }
 
-  .kb-glass-cut-panel::after,
-  .kb-glass-cut-dialog::after,
   .kb-glass-cut-button::after { background: Canvas !important; }
-
-  .kb-glass-cut-dialog { background: CanvasText !important; }
 
   /*
    * A glass dialog's frame is a pane (shell.css, Frame.tsx): its face is Canvas and its edge CanvasText (above), over the frame's ground,
@@ -530,8 +513,6 @@
  * dialog's part that scrolls (glass/Frame.tsx `FRAME_SCROLLS`), which is cut as the frame is.
  */
 .kb-glass .kb-glass-cut-button:focus-visible,
-.kb-glass .kb-glass-cut-panel:focus-visible,
-.kb-glass .kb-glass-cut-dialog:focus-visible,
 .kb-glass .kb-glass-dialog:focus-visible,
 .kb-glass [data-kb-frame-scrolls]:focus-visible {
   outline-offset: -7px;

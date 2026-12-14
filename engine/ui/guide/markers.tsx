@@ -18,7 +18,7 @@ import { useId, type CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
 import { facesOf, priceWords, rarityName, withCardEconomy } from '../cards/faces.ts';
 import { useMachine } from '../cards/machine.ts';
-import { classVars } from '../characters/ClassChip.tsx';
+import { classVars } from '../characters/classVars.ts';
 import { Marks } from '../characters/ClassCards.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { readable } from '../reactions/Reactions.tsx';

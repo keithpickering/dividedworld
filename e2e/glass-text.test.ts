@@ -62,8 +62,7 @@ const body: TextFact = {
   weight: 600,
   ink: 18.9,
   calm: calmAround(),
-  calmOpacity: 0.85,
-  panels: [],
+  wells: [],
   brightest: 0.02,
   smoke: 40,
 };
@@ -85,9 +84,23 @@ describe('the clean nodes pass', () => {
     expect(judged(heading)).toEqual([]);
   });
 
-  test('a body line on a panel at least as solid as the calm needs no calm of its own', () => {
-    const panel: Backing = { box: { x: 0, y: 0, width: 1440, height: 85 }, opacity: 0.88 };
-    expect(judged({ ...body, calm: null, box: { x: 40, y: 30, width: 90, height: 25 }, panels: [panel] })).toEqual([]);
+  test('a body line on an opaque well (an input\'s face) needs no calm of its own', () => {
+    const well: Backing = { box: { x: 0, y: 0, width: 1440, height: 85 }, opacity: 1 };
+    expect(judged({ ...body, calm: null, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [well] })).toEqual([]);
+  });
+
+  test('a well drawn at 0.9999995, which the gatherer reports as opaque, is one to the judgment too, for a body line and for ink', () => {
+    const well: Backing = { box: { x: 0, y: 0, width: 1440, height: 85 }, opacity: 1 - 5e-7 };
+    expect(judged({ ...body, calm: null, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [well] })).toEqual([]);
+    const ink: TextFact = { ...body, color: [3, 20, 26, 1], calm: null, brightest: 0.7, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [well] };
+    expect(judged(ink)).toEqual([]);
+  });
+
+  test('a body line on a translucent box that is no pane fails, however solid the box is: the panel as solid as the calm is gone (the glass screens plan, Task 11)', () => {
+    for (const opacity of [0.88, 0.9, 0.999]) {
+      const box: Backing = { box: { x: 0, y: 0, width: 1440, height: 85 }, opacity };
+      expect(judged({ ...body, calm: null, box: { x: 40, y: 30, width: 90, height: 25 }, wells: [box] })[0], `a box at ${opacity}`).toMatch(/stands in no calm, in no pane and on no opaque well/);
+    }
   });
 
   test('a class\'s large text on a surface whose list draws it on the full smoke, under that class\'s ceiling', () => {
@@ -105,7 +118,7 @@ describe('the clean nodes pass', () => {
     /* #ff959f's 4.5:1 ceiling, worked out from its color, is 0.0617; the react recipe's full worst is 0.0875. */
     const heat: TextFact = { ...heading, name: '"Heat" in div.kb-picker-label', surface: 'react', color: [255, 149, 159, 1], size: 22, ink: 21.8, weight: 400, brightest: 0.04 };
     expect(judged(heat)).toEqual([
-      '"Heat" in div.kb-picker-label (surface react): stands in no calm and on no panel as solid as the calm (0.85), and its recipe\'s full worst, 0.0875, is not under the ceiling 0.0617 for class heel\'s large color as body text on surface react (recipe react); a class\'s large color under WCAG\'s large size (this is 22px at weight 400) stands in a calm on surface react (recipe react)',
+      '"Heat" in div.kb-picker-label (surface react): stands in no calm, in no pane and on no opaque well, and its recipe\'s full worst, 0.0875, is not under the ceiling 0.0617 for class heel\'s large color as body text on surface react (recipe react); a class\'s large color under WCAG\'s large size (this is 22px at weight 400) stands in a calm on surface react (recipe react)',
     ]);
     expect(judged({ ...heat, calm: calmAround() })).toEqual([]);
   });
@@ -174,7 +187,7 @@ describe('the web plan\'s five poisons', () => {
 
   test('under high contrast, white body text on a bright opaque panel is not excused as the caption\'s ink', () => {
     /* #ffffff is both the caption bar's ink and the key's body text; where it has a text role it is held to the text ceiling, and a bright opaque panel does not excuse it. */
-    const white: TextFact = { ...body, color: [255, 255, 255, 1], smoke: 0, brightest: 0.6, calm: null, panels: [{ box: { x: 90, y: 190, width: 420, height: 45 }, opacity: 1 }] };
+    const white: TextFact = { ...body, color: [255, 255, 255, 1], smoke: 0, brightest: 0.6, calm: null, wells: [{ box: { x: 90, y: 190, width: 420, height: 45 }, opacity: 1 }] };
     expect(judged(white, 'rankings', { palette: high, high: true })).toEqual([
       '"Every character this season" in p.kb-rankings-lead (surface rankings): under high contrast its brightest pixel, luminance 0.6000, is not under the 7:1 ceiling 0.1 for its color, rgb(255, 255, 255)',
     ]);
@@ -183,7 +196,7 @@ describe('the web plan\'s five poisons', () => {
 
   test('under high contrast an ink is read on its fill, not against a ceiling over a ground', () => {
     const ink: TextFact = { ...body, color: [0, 0, 0, 1], smoke: 0, brightest: 0.62, calm: null };
-    expect(judged({ ...ink, panels: [{ box: { x: 90, y: 190, width: 420, height: 45 }, opacity: 1 }] }, 'rankings', { palette: high, high: true })).toEqual([]);
+    expect(judged({ ...ink, wells: [{ box: { x: 90, y: 190, width: 420, height: 45 }, opacity: 1 }] }, 'rankings', { palette: high, high: true })).toEqual([]);
     expect(judged(ink, 'rankings', { palette: high, high: true })[0]).toMatch(/is ink, and stands on no opaque fill/);
   });
 
@@ -196,7 +209,7 @@ describe('the web plan\'s five poisons', () => {
 
 describe('a recipe dim enough (the owner\'s answer on #53)', () => {
   /* A body line of --kb-glass-text-2 with no calm and no panel, on the bare smoke. */
-  const bare: TextFact = { ...body, calm: null, panels: [], brightest: 0.05 };
+  const bare: TextFact = { ...body, calm: null, wells: [], brightest: 0.05 };
 
   test('on a recipe whose full worst is under its color\'s ceiling, a line needs no calm', () => {
     /* The turn recipe's full worst, 0.116, is under --kb-glass-text-2's body ceiling, 0.1288. */
@@ -205,7 +218,7 @@ describe('a recipe dim enough (the owner\'s answer on #53)', () => {
 
   test('the same line on a brighter recipe still needs one, and says the worst and the ceiling', () => {
     expect(judged({ ...bare, surface: 'characters' })).toEqual([
-      '"Every character this season" in p.kb-rankings-lead (surface characters): stands in no calm and on no panel as solid as the calm (0.85), and its recipe\'s full worst, 0.196, is not under the ceiling 0.1288 for --kb-glass-text-2 as body text on surface characters (recipe characters); text under the large size (this inks 18.9px at 21px) stands in a calm on surface characters (recipe characters)',
+      '"Every character this season" in p.kb-rankings-lead (surface characters): stands in no calm, in no pane and on no opaque well, and its recipe\'s full worst, 0.196, is not under the ceiling 0.1288 for --kb-glass-text-2 as body text on surface characters (recipe characters); text under the large size (this inks 18.9px at 21px) stands in a calm on surface characters (recipe characters)',
     ]);
   });
 
@@ -236,7 +249,7 @@ describe('the ceilings', () => {
 
   test('large text in a token not tagged large needs a calm like body text', () => {
     /* #9ef4ff is body and waiting, never large: a large heading in it takes a calm (the design, section 4). */
-    expect(judged({ ...heading, color: [158, 244, 255, 1] })[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+    expect(judged({ ...heading, color: [158, 244, 255, 1] })[0]).toMatch(/stands in no calm, in no pane and on no opaque well/);
   });
 
   test('a color that is no text token fails by name', () => {
@@ -247,13 +260,13 @@ describe('the ceilings', () => {
 
   test('ink on a fill stands on that fill, opaque, and has no ceiling over the smoke', () => {
     const ink: TextFact = { ...body, color: [3, 20, 26, 1], calm: null, brightest: 0.7 };
-    expect(judged({ ...ink, panels: [{ box: { x: 90, y: 190, width: 420, height: 45 }, opacity: 1 }] })).toEqual([]);
+    expect(judged({ ...ink, wells: [{ box: { x: 90, y: 190, width: 420, height: 45 }, opacity: 1 }] })).toEqual([]);
     expect(judged(ink)[0]).toMatch(/is ink, and stands on no opaque fill/);
   });
 
-  test('a panel thinner than the calm is not one', () => {
+  test('a panel thinner than opaque is not a well', () => {
     const thin: Backing = { box: { x: 0, y: 0, width: 1440, height: 400 }, opacity: 0.72 };
-    expect(judged({ ...body, calm: null, panels: [thin] })[0]).toMatch(/stands in no calm and on no panel as solid as the calm \(0\.85\)/);
+    expect(judged({ ...body, calm: null, wells: [thin] })[0]).toMatch(/stands in no calm, in no pane and on no opaque well/);
   });
 });
 
@@ -262,7 +275,7 @@ describe('the glass plan\'s section 6', () => {
     const settled: TextFact = { ...heading, name: '"Settled" in h1.kb-settlement-head', surface: 'settlement', brightest: 0.02 };
     expect(judged({ ...settled, calm: calmAround() }, 'settlement', { ceilings: calmAllSettlement })).toEqual([]);
     expect(judged(settled, 'settlement', { ceilings: calmAllSettlement })).toEqual([
-      '"Settled" in h1.kb-settlement-head (surface settlement): stands in no calm and on no panel as solid as the calm (0.85); surface settlement (recipe settlement) is calmAll: every text node on it stands in a calm, large or not',
+      '"Settled" in h1.kb-settlement-head (surface settlement): stands in no calm, in no pane and on no opaque well; surface settlement (recipe settlement) is calmAll: every text node on it stands in a calm, large or not',
     ]);
   });
 
@@ -289,7 +302,7 @@ describe('the glass plan\'s section 6', () => {
 describe('a line in a pane', () => {
   const PANE = { x: LINE.x - 40, y: LINE.y - 30, width: LINE.width + 80, height: LINE.height + 60 };
   /* A body line on the characters surface, whose full worst (0.196) is over --kb-glass-text-2's body ceiling: bare it fails; in a calm or a pane it stands. */
-  const bare: TextFact = { ...body, surface: 'characters', calm: null, panels: [], brightest: 0.02 };
+  const bare: TextFact = { ...body, surface: 'characters', calm: null, wells: [], brightest: 0.02 };
   const inPane = (kind = 'pane', box = PANE): TextFact => ({ ...bare, pane: { kind, box } });
   const worstOf = (kind: string) => ceilings.characters!.panes![kind]!;
 
@@ -299,7 +312,7 @@ describe('a line in a pane', () => {
   });
 
   test('a line bare on a bright recipe fails, and in a pane whose worst is under the ceiling it passes', () => {
-    expect(judged(bare)[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+    expect(judged(bare)[0]).toMatch(/stands in no calm, in no pane and on no opaque well/);
     expect(judged(inPane())).toEqual([]);
     expect(judged({ ...inPane('control') })).toEqual([]);
   });
@@ -342,7 +355,7 @@ describe('a line in a pane', () => {
     const half = { ...PANE, x: LINE.x + LINE.width / 2 - PANE.width };
     expect(within(LINE, half)).toBe(false);
     expect(judged(inPane('pane', half))).toEqual(judged(bare));
-    expect(judged(inPane('pane', half))[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+    expect(judged(inPane('pane', half))[0]).toMatch(/stands in no calm, in no pane and on no opaque well/);
   });
 
   test('the slab holds a large title, and a body line in it is read against the slab\'s worst', () => {
@@ -356,7 +369,7 @@ describe('a line in a pane', () => {
 
   test('a line a pane\'s kind has no worst for is judged as bare', () => {
     const none = { ...ceilings.characters!, panes: undefined };
-    expect(judged(inPane(), 'characters', { ceilings: none })[0]).toMatch(/stands in no calm and on no panel as solid as the calm/);
+    expect(judged(inPane(), 'characters', { ceilings: none })[0]).toMatch(/stands in no calm, in no pane and on no opaque well/);
   });
 });
 
