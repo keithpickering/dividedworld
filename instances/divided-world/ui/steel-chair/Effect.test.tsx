@@ -2712,6 +2712,27 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     expect(drawing()).toBe('solid');
   });
 
+  test('a post holding a play that has not run (a curtain shut over it, so nothing is armed) has asked for the solids, so the first throw it ever shows is solid from its start', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount({ covered: true });
+    expect(groups(), 'nothing has run').toHaveLength(0);
+    expect(solid.started, 'the art is requested as the page loads, not when the first throw starts').toBe(true);
+  });
+
+  test('a post holding a play that has not run, under forced colors, still never starts the solids', () => {
+    forced = true; solid.gpu = 'ready'; solid.art = 'ready';
+    mount({ covered: true });
+    expect(solid.started).toBe(false);
+    cleanup();
+    mount();
+    expect(solid.started, 'forced colors, not run: no renderer and no art fetch').toBe(false);
+  });
+
+  test('a post with no live play does not start the solids', () => {
+    mount({ plays: [] });
+    expect(solid.started).toBe(false);
+  });
+
   test('forced colors turned off while the post is up start the solids then, and turned on remove the tile layer and shade the pieces', () => {
     forced = true; solid.gpu = 'ready'; solid.art = 'ready';
     mount();

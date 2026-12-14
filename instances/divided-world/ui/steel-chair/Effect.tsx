@@ -415,6 +415,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     };
   }, [key, roomNow, say]);
 
+  /* The page's solids are asked for as soon as a post holds a play (the owner's decision, issue #1714), so the art is fetched as the page loads and the first throw a reader sees is solid
+     from its start: not when a run starts, and not held back by a curtain that has the post covered. Never under forced colors (they draw no solids), and never for a post with no live
+     play (this component is not drawn then). Only public plays reach here, so nothing is computed from a private fact. The front door draws its staged plays through this same component. */
+  useEffect(() => { if (!forced) solids(); }, [forced]);
+
   useEffect(() => {
     const el = host.current, chairLayer = layer.current, dentLayer = shading.current;
     const glowLayer = glows.current;
