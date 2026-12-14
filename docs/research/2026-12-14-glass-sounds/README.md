@@ -25,7 +25,7 @@ five-second grace, its undo by a second press, and the stamp's impact 32% into a
 
 ## The cues
 
-Twenty-six, named in the bench's table with when each plays and how it is made: nine for reactions and the picker
+Twenty-seven, named in the bench's table with when each plays and how it is made: nine for reactions and the picker
 (press, tick, charge, undo, land, refused, spent, picker open and close), five for the menu (open, back, tab,
 sub-strip, hover), three for a dialog, and nine for controls (three buttons, an unavailable control, a switch each way,
 a step, a toast, a refusal).
@@ -35,3 +35,15 @@ a step, a toast, a refusal).
 Which bus each cue is on, how loud the set sits against the game's sounds, whether any cue needs a caption, what the
 motion feels do to each, and which of these an instance names: those are the design session's (#1722). The bench was
 checked for running without an error in Chromium; nobody has listened to it but the owner.
+
+## The owner's first hearing, 2026-12-14
+
+"I'm happy with this pretty much as-is. Love the pentatonic scale. I do think Dialog open/close is a little too windows
+XP - for this kind of 'entrance', both here and when switching between pause menu tabs, I think it would be appropriate
+to include more 'whooshing' to give the panes some heft as they move through the air".
+
+So the dialog lost its two rising notes and its two falling ones. An entrance is now a pane moving through the air: a
+wide low band of noise for its body and a narrow high one for its edge, swelling to the moment it stops, where a thump
+seats it. A dialog's is the heaviest and ends in the latch and one low D; leaving, it is loudest as it lets go. A menu
+tab keeps its click and its pentatonic note at the press and gains a lighter pane that crosses the speakers from the
+side the new screen comes from; the sub-strip's is lighter again.
