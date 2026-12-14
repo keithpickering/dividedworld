@@ -366,9 +366,10 @@ export function makeSolids(env: SolidEnv): Page {
       if (canvas.width !== width) canvas.width = width;
       if (canvas.height !== height) canvas.height = height;
       /* The picture is drawn in the canvas's top-left corner (GL counts rows from the bottom), and only there: the scissor keeps the clears to it. */
-      gl.viewport(0, height - ch, cw, ch);
+      const top = gl.drawingBufferHeight - ch;
+      gl.viewport(0, top, cw, ch);
       gl.enable(gl.SCISSOR_TEST);
-      gl.scissor(0, height - ch, cw, ch);
+      gl.scissor(0, top, cw, ch);
       gl.clearColor(0, 0, 0, 0);
       gl.clearDepth(1);
       gl.enable(gl.DEPTH_TEST);

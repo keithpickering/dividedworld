@@ -618,15 +618,15 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     };
     const LID_PARTS: SolidBody['parts'] = [{ part: 'can-lid', matrix: LID_PART }];
     /** One body or lid of a frame: what its picture covers, what its shadow covers where the shadow shows, and the body to draw, made at most once a frame. */
-    interface Piece { readonly body: Cover; readonly shadow: Cover | null; readonly make: () => SolidBody; made: SolidBody | null }
+    interface Drawn { readonly body: Cover; readonly shadow: Cover | null; readonly make: () => SolidBody; made: SolidBody | null }
     /** One rectangle of a frame's (placing.ts `groupCovers`: none meets another) and the bodies drawn in it, made at the first tile that needs it. */
     interface Group { readonly cover: Cover; list: SolidBody[] | null }
-    interface Framed { readonly frame: number | null; readonly pieces: readonly Piece[]; readonly groups: readonly Group[] }
+    interface Framed { readonly frame: number | null; readonly pieces: readonly Drawn[]; readonly groups: readonly Group[] }
     /* No frame has a null key that a keyed paint could match, so the first keyed paint makes its own. */
     let framed: Framed = { frame: null, pieces: [], groups: [] };
     const framedFor = (frame: number | null, w: World): Framed => {
       if (frame !== null && framed.frame === frame) return framed;
-      const pieces: Piece[] = [];
+      const pieces: Drawn[] = [];
       for (const v of bodies(w)) {
         const play = playOfBody.get(v.id);
         const c = play === undefined ? null : cacheOf(play);

@@ -33,7 +33,6 @@ import { bodyOf } from '../../../engine/ui/cards/body.ts';
 import { makeTileLayer } from '../../../engine/ui/cards/tiles.ts';
 import { probe } from '../../../engine/ui/cards/tileLoop.ts';
 import { Puff } from './steel-chair/Puff.tsx';
-import { allowSoftware } from './steel-chair/solid.ts';
 import { storyWork, useStoryMove } from '../../../engine/ui/story-moves.ts';
 
 const DAY = 86_400_000;
@@ -113,12 +112,6 @@ function Budgeted({ effect, poison }: Args) {
     window.__kbTiles = probe;
     return () => { delete window.__kbTiles; };
   }, []);
-  /* Steel Chair's solids are drawn (a story's browser has a software renderer, which a reader's page keeps off: solid.ts `allowSoftware`). */
-  useEffect(() => {
-    if (effect !== 'steel-chair') return;
-    allowSoftware(true);
-    return () => allowSoftware(false);
-  }, [effect]);
   useEffect(() => {
     if (thread === null) return;
     let live = true;
@@ -203,8 +196,8 @@ type Story = StoryObj<typeof Budgeted>;
    declares it, and the spec holds that its tiles are drawn at 1 per CSS px and no denser, so a fog that drops the ask and draws at the cap is red. */
 export const HotBox: Story = { args: { effect: 'hot-box' }, tags: ['effect-budget', 'effect-hides-words', 'effect-sheets-1', 'effect-density-1'] };
 
-/* The puff covers the words for about a second and leaves them readable; it is not `effect-hides-words` (the spec's bare-band check is for an effect whose words stay covered). With solids on the effect has two layers: the puff's tiles (density 1, `density: 1` in steel-chair/Puff.tsx) and the objects' (no ask: the cap), so it declares two sheets and no density, and the spec sees a canvas drawn at the cap. */
-export const SteelChair: Story = { args: { effect: 'steel-chair' }, tags: ['effect-budget', 'effect-sheets-2'] };
+/* The puff covers the words for about a second and leaves them readable; it is not `effect-hides-words` (the spec's bare-band check is for an effect whose words stay covered). The story draws the page as it is: where a GPU exists the effect draws solids (a second layer, the objects' tile, asking the cap), and in a software renderer, which is CI's, the flat pieces, so only the puff's tiles (density 1, `density: 1` in steel-chair/Puff.tsx) are canvases. So `effect-sheets-2` is the most a place may hold on either, and `effect-density-1` is the ask of the software draw: the spec holds a run that saw solids (`data-dw-chair-drawing="solid"`) to the cap instead (densityProblems). */
+export const SteelChair: Story = { args: { effect: 'steel-chair' }, tags: ['effect-budget', 'effect-sheets-2', 'effect-density-1'] };
 
 /* The salty open's puff is on the layer (present-for-you/Effect.tsx mounts Steel Chair's `Puff`, with a 3 s fade): the story keeps one going as Steel Chair's does, and declares the same density. */
 export const PresentForYou: Story = { args: { effect: 'present-for-you' }, tags: ['effect-budget', 'effect-sheets-1', 'effect-density-1'] };

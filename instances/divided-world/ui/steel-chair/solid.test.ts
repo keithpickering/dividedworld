@@ -30,7 +30,7 @@ const flush = () => new Promise((r) => setTimeout(r, 0));
  * A stand-in that also counts the calls the fake does not (buffers, element draws, deletes), keeps every call in order with its arguments, can answer for a renderer's
  * name, and can make a shader fail to compile or the program fail to link (`fail`, changed at any time).
  */
-function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; throwAt?: number; maxTexture?: number | null; nullOn?: string; attribs?: boolean; art?: () => Promise<SolidArt>; fail?: { compile?: boolean; link?: boolean } } = {}) {
+function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; throwAt?: number; maxTexture?: number | null; bufferHeight?: number; nullOn?: string; attribs?: boolean; art?: () => Promise<SolidArt>; fail?: { compile?: boolean; link?: boolean } } = {}) {
   const { canvas, fake } = fakeCanvas();
   const calls: Record<string, number> = {};
   const log: [string, unknown[]][] = [];
@@ -39,6 +39,7 @@ function rig(opts: { renderer?: string; noContext?: boolean; throwOn?: string; t
   const fail = { compile: false, link: false, ...opts.fail };
   const gl = new Proxy(fake.gl, {
     get(t, prop: string) {
+      if (opts.bufferHeight !== undefined && prop === 'drawingBufferHeight') return opts.bufferHeight;
       if (opts.renderer && prop === 'getExtension') return (n: string) => (n === 'WEBGL_debug_renderer_info' ? { UNMASKED_RENDERER_WEBGL: 7 } : (t.getExtension as (x: string) => unknown)(n));
       if (prop === 'getParameter') return (p: number) => (p === 7 && opts.renderer ? opts.renderer : p === t.MAX_TEXTURE_SIZE ? (opts.maxTexture === undefined ? 4096 : opts.maxTexture) : null);
       if (opts.throwOn === prop && opts.throwAt === undefined) return () => { throw new Error('boom'); };
@@ -121,6 +122,16 @@ test('draw never makes a canvas past a tile, and nothing is drawn with no area',
   const before = r.drawn.length;
   s.renderer!.draw(r.ctx, { left: 5, top: 5, right: 5, bottom: 9 }, 1, [chair(false)], 280);
   assert.equal(r.drawn.length, before);
+});
+
+test('the viewport and the scissor count from the buffer the context has, so a browser that clamps the buffer still draws the picture it copies', async () => {
+  const r = rig({ bufferHeight: 500 });
+  const s = makeSolids(r.env);
+  await flush();
+  s.renderer!.draw(r.ctx, RECT, 2, [chair(false)], 280);
+  assert.ok(r.canvas.height !== 500, 'the canvas the draw sized is not the buffer the context reports');
+  assert.deepEqual(r.log.find(([n]) => n === 'viewport')![1], [0, 100, 400, 400]);
+  assert.deepEqual(r.log.find(([n]) => n === 'scissor')![1], [0, 100, 400, 400]);
 });
 
 test('a loss is lost, draws nothing, tells the watchers; a restore makes every resource again and is ready', async () => {

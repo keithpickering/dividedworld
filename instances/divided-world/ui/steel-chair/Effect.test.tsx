@@ -23,7 +23,9 @@ import { MOST_FRAME_S } from './clock.ts';
 import { canPiecesOf, depthOf, drawn, FLOOR_DEPTH, GIVE, INSET, K, ladderPiecesOf, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, Z_FRONT } from './chair.ts';
 import { objectOf } from './objects.ts';
 import { coversOf, groupCovers, type Cover } from './placing.ts';
-import { forcePieces, type SolidBody } from './solid.ts';
+import { forcePieces, makeSolids, type SolidArt, type SolidBody } from './solid.ts';
+import { fakeCanvas } from '../../../../engine/ui/glass/fake-gl.ts';
+import { readMeshes } from './mesh.ts';
 import { DENT_SCALE, FULL_DENT } from './dent.ts';
 import { LATE_MS, SteelChairEffect, VOICES } from './Effect.tsx';
 import { LID_SECONDS } from './lid.ts';
@@ -86,15 +88,19 @@ const solid = vi.hoisted(() => ({
   told: new Set<() => void>(),
   toldSoftware: new Set<() => void>(),
   draw: undefined as unknown as import('vitest').Mock<(...a: unknown[]) => void>,
+  /** The real renderer (solid.ts `makeSolids`) on a counting fake GL, where a test sets it: the mocked page's draw goes to it, so the cost of a run is read at the GL. */
+  real: null as null | { draw: (...a: never[]) => void },
 }));
-vi.mock('./solid.ts', () => {
+vi.mock('./solid.ts', async (original) => {
+  const actual = await original<typeof import('./solid.ts')>();
   const watch = (l: () => void) => { solid.told.add(l); return () => { solid.told.delete(l); }; };
   return {
+    makeSolids: actual.makeSolids,
     solids: () => {
       solid.started = true;
       return {
       get art() { return solid.art; },
-      get renderer() { return solid.gpu === 'none' ? null : { draw: (...a: unknown[]) => solid.draw(...a), get gpu() { return solid.gpu; }, watch }; },
+      get renderer() { return solid.gpu === 'none' ? null : { draw: (...a: unknown[]) => (solid.real ? (solid.real.draw as (...x: unknown[]) => void)(...a) : solid.draw(...a)), get gpu() { return solid.gpu; }, watch }; },
       watch,
       };
     },
@@ -310,6 +316,15 @@ function expectOnFloor(group: HTMLElement, floor: number): void {
  */
 /** A seed for which sc1 and sc3 lie on the floor and not on sc2. It was 2 until the dent was sized and aimed in the height it may land in (Task 2) moved every throw: under that aim seed 2 lands sc3 on sc2, so sc3 falls when sc2 goes, and seed 4 is one where both lie on the floor. */
 const PINNED_SEED = 4;
+/**
+ * Bounds of the solids' work in a whole run (the guard in 'the solids', which says what a run is). Chosen from the run's figures, which are the same on every machine and every run (the run is
+ * seeded, its clock is the test's and the count is taken at the GL): on the head (efccbefb1 and after) 10.695 Mpx and 191 canvas resizes in flight, 0.022 Mpx and 2 resizes at rest; on the code
+ * before efccbefb1 (each tile drawing the union of every cover, its canvas sized to each picture) 45.554 Mpx and 520 resizes in flight, 8.768 Mpx and 48 at rest. Each bound is about one and a
+ * half times the head's figure, so that a retuned throw or new art has room and the old draw, three to four hundred times over at rest and between two and four times in flight, is red.
+ * The head's resizes in flight are not none: a frame with several groups draws them one after another on one canvas, and groups of different sizes (a chair, a can, the lid) resize it
+ * between them; the bound holds that where it is, and a canvas kept for the whole frame would lower it.
+ */
+const LIMITS = { flightPx: 16e6, flightResizes: 290, restPx: 0.04e6, restResizes: 4 };
 /** A seed that puts sc1 and sc3's dents about 35 px apart (overlapping) and sc2's more than 136 px from both (seed 23, found by hand). */
 const SEED_TWO_AND_ONE = 23;
 /** A seed that lays the three dents on the one-line text over one another (found by hand). */
@@ -324,7 +339,7 @@ const pin = (seed: number | null) => { pinned = seed; };
 
 beforeEach(() => {
   hub.puffs = [];
-  solid.gpu = 'none'; solid.art = 'loading'; solid.software = false; solid.pieces = false; solid.started = false; hub.rigs = 0; hub.covers = 0; hub.cover = null; solid.told.clear(); solid.toldSoftware.clear(); solid.draw = vi.fn();
+  solid.gpu = 'none'; solid.art = 'loading'; solid.software = false; solid.pieces = false; solid.started = false; hub.rigs = 0; hub.covers = 0; hub.cover = null; solid.told.clear(); solid.toldSoftware.clear(); solid.draw = vi.fn(); solid.real = null;
   says.length = 0;
   vi.useFakeTimers();
   queue = new Map(); nextFrame = 1; requested = 0; clock = 0; watching.length = 0; sized.length = 0; size = { h: 200 }; areaTop = 0; areaWidth = 300; shaking = false; wordsScale = 1; roomAdds = false; textRects = null; seeds = 0; pinned = null; hub.steps = 0; hub.world = null; hub.sleepAll = false; hub.sleepOnHit = false;
@@ -3071,6 +3086,63 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     const several = [...draws.values()].filter((l) => l.length > 1);
     expect(several.length, 'a frame drew in more than one tile').toBeGreaterThan(0);
     for (const l of several) for (const x of l) expect(x.list).toBe(l[0]!.list);
+  });
+
+  /**
+   * The work the solids ask of the GL in a whole run, read at the GL itself (the real renderer, solid.ts, on a counting stand-in context) and so independent of how fast a machine is:
+   * the pixels each draw covers (its viewport, which is the picture's canvas px, cw * ch) summed over a run, and how often the canvas is given a new size (a new drawing buffer,
+   * 1 to 30 ms a time on SwiftShader). Commit efccbefb1 fixed a tile that drew the union of every body's cover (up to 1884 by 1024 px a tile, 135 Mpx in the budget story's 4 s
+   * scroll, e2e/effect-tiles.spec.ts) and resized the canvas on most paints; this keeps it from coming back unseen.
+   * The run is the budget story's three plays (an extinguisher, a chair and a can) from the pinned seed in a 1200 by 1000 box (the floor is near the window, so the rest is painted), every
+   * frame to the loop's end and 200 more; and the same plays in a world asleep from its first step, for the rest. The bounds and how they were chosen are `LIMITS`'s comment.
+   */
+  test('a whole run asks the GL for a bounded number of pixels and resizes the canvas a bounded number of times, in flight and at rest', async () => {
+    const here = path.dirname(fileURLToPath(import.meta.url));
+    const bin = readFileSync(path.resolve(here, 'art', 'meshes.bin'));
+    const image = { width: 64, height: 64 } as unknown as TexImageSource;
+    const meshes = readMeshes(JSON.parse(readFileSync(path.resolve(here, 'art', 'meshes.json'), 'utf8')), bin.buffer.slice(bin.byteOffset, bin.byteOffset + bin.byteLength) as ArrayBuffer);
+    const art: SolidArt = { meshes, caps: image, wear: { chair: image, can: image, ladder: image, extinguisher: image } };
+    /** One run of the budget story's three plays (an extinguisher, a chair and a can) on the real renderer, to the loop's end and 200 frames past it: what the GL was asked for. */
+    const work = async (asleep: boolean) => {
+      cleanup(); queue.clear(); clock = 0; hub.sleepAll = asleep;
+      const { canvas, fake } = fakeCanvas();
+      const count = { px: 0, draws: 0, resizes: 0 };
+      let w = 100, h = 100;
+      Object.defineProperty(canvas, 'width', { get: () => w, set: (n: number) => { if (n !== w) count.resizes++; w = n; } });
+      Object.defineProperty(canvas, 'height', { get: () => h, set: (n: number) => { if (n !== h) count.resizes++; h = n; } });
+      const gl = new Proxy(fake.gl, {
+        get(t, prop: string) {
+          const v = (t as unknown as Record<string, unknown>)[prop];
+          if (prop === 'viewport') return (x: number, y: number, vw: number, vh: number) => { count.px += vw * vh; count.draws++; (v as (...a: number[]) => void)(x, y, vw, vh); };
+          return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
+        },
+      });
+      (canvas as unknown as { getContext: () => unknown }).getContext = () => gl;
+      const page = makeSolids({ canvas: () => canvas, art: () => Promise.resolve(art) });
+      for (let i = 0; i < 20; i++) await Promise.resolve();
+      expect(page.art, 'the art is read').toBe('ready');
+      solid.gpu = 'ready'; solid.art = 'ready'; solid.real = page.renderer!;
+      areaWidth = 1200; size = { h: 1000 };
+      pin(PINNED_SEED);
+      mount({ plays: [{ ...play(1), id: 'play-93' }, { ...play(2), id: 'play-0' }, { ...play(3), id: 'play-6' }] });
+      see(true); arm();
+      for (let i = 0; i < 1500 && (queue.size > 0 || i < 80); i++) frame();
+      const run = { ...count };
+      for (let i = 0; i < 200; i++) frame();
+      return { run, idle: { px: count.px - run.px, draws: count.draws - run.draws, resizes: count.resizes - run.resizes } };
+    };
+    const flight = await work(false);
+    const rested = await work(true);
+    const mpx = (n: number) => `${(n / 1e6).toFixed(3)} Mpx`;
+    console.log(`solids' work, one run: in flight ${flight.run.draws} draws, ${mpx(flight.run.px)}, ${flight.run.resizes} resizes; at rest ${rested.run.draws} draws, ${mpx(rested.run.px)}, ${rested.run.resizes} resizes`);
+    expect(flight.run.draws, 'the run drew').toBeGreaterThan(5);
+    expect(rested.run.draws, 'the rest drew').toBeGreaterThan(0);
+    expect(flight.run.px, 'pixels drawn in flight').toBeLessThanOrEqual(LIMITS.flightPx);
+    expect(flight.run.resizes, 'canvas resizes in flight').toBeLessThanOrEqual(LIMITS.flightResizes);
+    expect(rested.run.px, 'pixels drawn at rest').toBeLessThanOrEqual(LIMITS.restPx);
+    expect(rested.run.resizes, 'canvas resizes at rest').toBeLessThanOrEqual(LIMITS.restResizes);
+    expect(flight.idle, 'nothing is drawn or resized once the loop has stopped').toEqual({ px: 0, draws: 0, resizes: 0 });
+    expect(rested.idle, 'nothing is drawn or resized at rest').toEqual({ px: 0, draws: 0, resizes: 0 });
   });
 
   test('a chair keeps its parts for the whole run, a can makes them again once, when its lid has gone, and the extinguisher and a can at rest are not made again by a redraw', () => {
