@@ -1,0 +1,17 @@
+{
+  "plan": "docs/plans/2026-12-14-event-band-plan.md",
+  "boundary": {
+    "1": ["engine/ui/thread/event.ts"],
+    "2": ["engine/ui/glass/moves.ts", "engine/ui/thread/event-timeline.ts", "engine/ui/thread/event.ts"],
+    "4": ["engine/ui/thread/EventFace.tsx", "engine/ui/thread/event.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/thread/event.ts", "target": "engine/ui/thread/event.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/thread/event.acceptance.test.ts", "target": "engine/ui/thread/event.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/glass/moves.ts", "target": "engine/ui/glass/moves.ts", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/thread/event-timeline.ts", "target": "engine/ui/thread/event-timeline.ts", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/thread/event-timeline.acceptance.test.ts", "target": "engine/ui/thread/event-timeline.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/thread/EventFace.tsx", "target": "engine/ui/thread/EventFace.tsx", "task": "4", "kind": "stub" },
+    { "source": "files/engine/ui/thread/EventFace.acceptance.test.tsx", "target": "engine/ui/thread/EventFace.acceptance.test.tsx", "task": "4", "kind": "test" }
+  ]
+}

@@ -98,7 +98,7 @@ A Turn's `sentence` is `N`, a space, its words, and then by its effect:
 
 Invariants: a Turn's `line` is always `''`, whatever `message` its payload holds. A reveal's `effect` is always `null`.
 `eventCard` calls `className` only with `from` and `to`, changes none of its arguments, and gives equal results for
-equal arguments. An entry of `turns` for another Act changes nothing.
+equal arguments. An entry of `turns` for another Act changes nothing; of two for the same Act (which the database's unique index rules out), the first is read. A reveal's sentence never says when anything takes effect, and a Turn's never holds a `message`.
 
 Acceptance: `engine/ui/thread/event.acceptance.test.ts`
 
@@ -153,19 +153,19 @@ export function eventTimeline(story: EventStory, pace?: number): EventTimeline;
 export function restCue(story: EventStory): EventCue;
 ```
 
-Times are milliseconds from the entrance's start. "The beat of X" is the one beat whose `part` is X; where a part has
+Times are milliseconds from the entrance's start. "After" and "before" are strict; "at or after" and "at or before" allow the same time. Where a row asks for a sting or a beat without a count, one such is enough and others may exist. "The beat of X" is the one beat whose `part` is X; where a part has
 two beats the row says which by its `move`. A beat's end is `at + ms`.
 
 For every story, at the default pace:
 
 | what | what holds |
 | --- | --- |
-| `beats`, `stings` | each in ascending `at`; every `at` is an integer of 0 or more and every `ms` an integer above 0 |
+| `beats`, `stings` | each in ascending `at`, where two may share one; every `at` is an integer of 0 or more and every `ms` an integer above 0 |
 | the first beat | `{ at: 0, part: 'window', move: 'open' }` |
 | the first sting | `{ at: 0, cue: 'open' }`, and no other sting is `open` |
 | `seams` | one beat, `move: 'run'`, starting at 100 or sooner |
 | `star`, `eyebrow`, `name` | one beat each; `star` is `wipe`, `eyebrow` is `fade`, `name` is `rise`; `star` starts before `eyebrow`, `eyebrow` at or before `name`; all three start before 1200 |
-| `from`, `blade`, `chevron`, `plate`, `shutters`, `mount`, `scan`, `bloom`, `glint`, `pane` after the first 100ms | none of their beats starts before 1200 |
+| `from`, `blade`, `chevron`, `plate`, `shutters`, `mount`, `scan`, `bloom`, `glint`, `pane` | none of their beats starts before 1200 |
 | `line`, `foot` | one beat each, both `fade`; `line` starts at or after the start of every beat of the row above; `foot` starts at or after `line` |
 | `endsAt` | the latest end of any beat, and at most 5000 |
 | every beat's `move` | `run` on `seams`; `turn` or `thicken` on `air`; on every other part, one of `MOVE_NAMES` |
@@ -274,8 +274,8 @@ export interface EventFaceProps {
 export function EventFace(props: EventFaceProps): ReactElement;
 ```
 
-It renders with no provider around it. `C(x)` is `className(x)`. "Hidden" means the element or an ancestor inside the
-face has `aria-hidden="true"`; "read" means none has.
+It renders with no provider around it. `C(x)` is `className(x)`. "Hidden" means the element or an ancestor has
+`aria-hidden="true"`; "read" means none has, so the root itself carries none. `pattern` is called only with `card.to`.
 
 | element | when | what holds |
 | --- | --- | --- |
