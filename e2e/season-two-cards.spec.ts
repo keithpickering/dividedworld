@@ -273,7 +273,7 @@ test.describe('Heads Will Roll under reduced motion', () => {
     await open(page, HEADS);
     await expect(heads(page)).toHaveCount(3);
     await settled(page, { loops: true });
-    /* The defect: the heads keep moving under reduced motion. Fails at "no head moved". */
+    /* The defect: the heads keep gliding under reduced motion. Fails at "no head moved". The run is 1.5 seconds, inside the 10 between set-downs. */
     await plant(page, 'heads-still', () => { const t0 = performance.now(); const sway = () => { document.querySelectorAll<HTMLElement>('article:has(.dw-hwr) .dw-hwr-head').forEach((h, i) => { h.style.transform = `translate(${120 + i * 40 + 30 * Math.sin((performance.now() - t0) / 200)}px, 60px)`; }); requestAnimationFrame(sway); }; requestAnimationFrame(sway); }, undefined);
     const run = await orbitRun(page, 1500);
     expect(run.moved, 'no head moved (px)').toBeLessThanOrEqual(0.5);
