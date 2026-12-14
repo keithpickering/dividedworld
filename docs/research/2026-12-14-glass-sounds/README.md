@@ -47,3 +47,14 @@ wide low band of noise for its body and a narrow high one for its edge, swelling
 seats it. A dialog's is the heaviest and ends in the latch and one low D; leaving, it is loudest as it lets go. A menu
 tab keeps its click and its pentatonic note at the press and gains a lighter pane that crosses the speakers from the
 side the new screen comes from; the sub-strip's is lighter again.
+
+## The owner's second hearing, 2026-12-14
+
+"Dialog noise is very nice now. Menu tab whoosh could be deeper, heavier: the H1 for each screen is a massive glass
+pane, there's a lot moving on the screen when changing between these tabs (more so than in the prototype, which only
+shows a small filler H1) and it should feel heftier/deeper than the dialog".
+
+The dialog is unchanged. A tab's pane is now the heaviest on the glass: the dialog's two bands of air tuned down by
+0.55 (most of an octave), 0.34s long against the dialog's 0.26s, a third louder, with a sub swell from 48Hz to 66Hz
+under it and a lower, longer thump where it seats. The bench's filler heading became a wide glass pane that travels
+about a third of its width in 340ms, so what is heard has something of its size to go with.
