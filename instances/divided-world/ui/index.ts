@@ -39,6 +39,7 @@ import throbberStrip from './throbber/flip.webp?url';
 import pipFull from './pips/default-full.svg?url';
 import pipEmpty from './pips/default-empty.svg?url';
 import personalityCoresBar from './group-bars/personality-cores.png?url';
+import personalityCoresSmooth from './group-bars/personality-cores-smooth.svg?url';
 import gabe from './avatars/gabe.png?url';
 import fangameSquare from './avatars/fangame-square.webp?url';
 import fangamePortrait from './avatars/fangame-portrait.webp?url';
@@ -217,7 +218,7 @@ export const instanceUi: InstanceUi = Object.freeze({
   /* The house theme, then five tributes (themes/): each a stylesheet of tokens, the picker's miniature read from the same file. */
   themes: Object.freeze([
     { key: 'house', name: 'House', href: theme, modes: 'both' as const, preview: themePreview },
-    { key: 'blue-steel', name: 'Blue Steel', href: blueSteel, modes: 'light' as const, preview: blueSteelPreview },
+    { key: 'blue-steel', name: 'Blue Steel', href: blueSteel, modes: 'light' as const, bars: 'pixel' as const, preview: blueSteelPreview },
     { key: 'midnight', name: 'Midnight', href: midnight, modes: 'dark' as const, preview: midnightPreview },
     // Hot Debate shipped as Hot Rod and keeps that key, which accounts store. Its banner fire is Nevit Dilmen's (themes/hot-debate/CREDITS.md).
     { key: 'hot-rod', name: 'Hot Debate', href: hotRod, modes: 'dark' as const, preview: hotRodPreview, banner: Object.freeze({
@@ -227,8 +228,8 @@ export const instanceUi: InstanceUi = Object.freeze({
       clear: 40,
       credit: HOT_DEBATE_CREDIT,
     }) },
-    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, preview: fanSitePreview, toy: () => import('./fan-site-toy/Toy.tsx') },
-    { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, preview: minimalGreenPreview },
+    { key: 'fan-site', name: 'Fan Site', href: fanSite, modes: 'dark' as const, bars: 'pixel' as const, preview: fanSitePreview, toy: () => import('./fan-site-toy/Toy.tsx') },
+    { key: 'minimal-green', name: 'Minimal Green', href: minimalGreen, modes: 'dark' as const, bars: 'flat' as const, preview: minimalGreenPreview },
   ]),
   quadrantLabels,
   stanceLabels,
@@ -325,10 +326,11 @@ export const instanceUi: InstanceUi = Object.freeze({
   }),
   pips: Object.freeze({ default: { full: pipFull, empty: pipEmpty } }),
   /* The group bars (docs/plans/2026-12-13-group-bars-design.md): the offices' colors, the boards' red Administrator and green Moderator,
-     and the Personality Cores' test chamber picture, which replaces the hatch on their bar. */
+     and the Personality Cores' test chamber pictures, which replace the hatch on their bar: `art` the pixel bar's, `smooth` the gel and flat bars'. */
   bars: Object.freeze({
     offices: Object.freeze({ boss: '#b3261e', mod: '#2e7d4f' }),
     art: Object.freeze({ personalityCores: personalityCoresBar }),
+    smooth: Object.freeze({ personalityCores: personalityCoresSmooth }),
   }),
   /* The developer persona's picture, by the key the instance's rules name (index.ts, `developer`). */
   avatars: Object.freeze({ gabe }),

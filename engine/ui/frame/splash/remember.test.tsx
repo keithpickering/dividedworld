@@ -26,7 +26,7 @@ function memory(): Storage & { data: Map<string, string> } {
   };
 }
 
-const appearance = { key: 'house', href: '/house.css', banner: null, mode: null, motion: null, feel: 'smooth' } as const;
+const appearance = { key: 'house', href: '/house.css', banner: null, mode: null, motion: null, feel: 'smooth', bars: 'gel' } as const;
 
 const DEFAULTS = { '--kb-titlebar-default-from': '#000080', '--kb-titlebar-default-to': '#1084d0' };
 beforeEach(() => { for (const [k, v] of Object.entries({ ...PALETTE, ...DEFAULTS })) document.documentElement.style.setProperty(k, v); });

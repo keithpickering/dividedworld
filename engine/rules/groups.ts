@@ -7,6 +7,7 @@
  */
 
 import { barProblems } from './bar-face.ts';
+import { smoothProblems } from './bar-smooth.ts';
 
 /** How a group looks wherever it is shown: a stable key, a name, a #rrggbb color and an optional stripe. */
 export interface GroupLook {
@@ -15,7 +16,7 @@ export interface GroupLook {
   readonly name: string;
   /**
    * What the rank bar says, singular ("Regular"): a member holds one. The bar falls back to `name` when absent.
-   * The bar's face letters it, so it must fit the bar (`barProblems`).
+   * Both bars letter it, so it must fit both: the pixel bar's face (`barProblems`) and the gel and flat bars (`smoothProblems`).
    */
   readonly badge?: string;
   readonly color: string;
@@ -66,7 +67,11 @@ export function groupsProblems(content: GroupsContent): string[] {
   for (const g of [...ladder, ...conferred]) {
     if (g.badge !== undefined && (typeof g.badge !== 'string' || g.badge.length < 1 || g.badge.length > 32)) out.push(`group "${g.key}" has a badge of ${typeof g.badge === 'string' ? g.badge.length : 0} characters; a badge is 1 to 32 characters`);
     const bar = barWords(g);
-    if (bar !== undefined) for (const p of barProblems(bar.words, bar.what)) out.push(`group "${g.key}": ${p}`);
+    if (bar !== undefined) {
+      const pixel = barProblems(bar.words, bar.what);
+      for (const p of pixel) out.push(`group "${g.key}": ${p}`);
+      if (pixel.length === 0) for (const p of smoothProblems(bar.words, bar.what)) out.push(`group "${g.key}": ${p}`);
+    }
   }
   for (const c of conferred) {
     if (c.tone !== 'punishment' && c.tone !== 'favor') out.push(`conferred group "${c.key}" has tone ${JSON.stringify(c.tone)}; a tone is punishment or favor`);

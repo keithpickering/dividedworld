@@ -621,6 +621,33 @@ describe('the group bar on the postbit', () => {
     expect(bar.style.getPropertyValue('--kb-bar-art')).toContain('https://example.com/m.png');
   });
 
+  test('a character with no group and no staff badge has no group slot at all, not an empty one', () => {
+    show(person({}, { group: undefined }));
+    expect(document.querySelector('.kb-postbit-group')).toBeNull();
+  });
+
+  test('a group\'s smooth picture by key marks its bar smooth, with the picture; with only art it has neither', () => {
+    const view = renderInWorld(<Postbit person={person({}, { group: 'members' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { members: 'https://example.com/m.png' }, smooth: { members: 'https://example.com/m.svg' } } });
+    const bar = document.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toContain('https://example.com/m.svg');
+    view.unmount();
+    renderInWorld(<Postbit person={person({}, { group: 'members' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { members: 'https://example.com/m.png' } } });
+    const plain = document.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(plain).not.toHaveAttribute('data-kb-smooth');
+    expect(plain.style.getPropertyValue('--kb-bar-smooth')).toBe('');
+    expect(plain).toHaveAttribute('data-kb-face', 'art');
+  });
+
+  test.each([[undefined], ['flat'], ['pixel']])('passes axe with a Boss\'s two bars, a smooth picture and data-kb-bars %s', async (style) => {
+    if (style) document.documentElement.setAttribute('data-kb-bars', style);
+    try {
+      renderInWorld(<Postbit person={person({ standing: null }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { cores: 'https://example.com/c.png' }, smooth: { cores: 'https://example.com/c.svg' } } });
+      const bad = await axeViolations(screen.getByRole('group', { name: 'About The Director' }));
+      expect(bad, describeViolations(bad)).toEqual([]);
+    } finally { document.documentElement.removeAttribute('data-kb-bars'); }
+  });
+
   test('passes axe with a Boss\'s two bars and a member\'s art bar', async () => {
     renderInWorld(<Postbit person={person({ standing: null }, { name: 'The Director', staff: 'director', office: 'boss', group: 'cores' })} layout="side" />, { settings: { groups: GROUPS }, bars: { art: { cores: 'https://example.com/c.png' } } });
     const bad = await axeViolations(screen.getByRole('group', { name: 'About The Director' }));

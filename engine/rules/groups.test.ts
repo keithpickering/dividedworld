@@ -30,7 +30,9 @@ test('the condition kinds are the four SQL has a case for', () => {
 test('whole content has no problems', () => assert.deepEqual(groupsProblems(good), []));
 
 test('a badge of 1 to 32 characters, or none, is whole', () => {
-  assert.deepEqual(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'I'.repeat(32) }, ...ladder.slice(1)] }), []);
+  // 32 characters are never narrower than 140 pixels on the gel and flat bars, so the length bound is read apart from the fit.
+  assert.deepEqual(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'I'.repeat(30) }, ...ladder.slice(1)] }), []);
+  assert.ok(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'I'.repeat(32) }, ...ladder.slice(1)] }).every((p) => !/is 1 to 32 characters/.test(p)));
   assert.deepEqual(groupsProblems({ ...good, ladder: [{ ...ladder[0]!, badge: 'x' }, ...ladder.slice(1)] }), []);
 });
 
@@ -103,4 +105,28 @@ test('one group\'s several problems are several sentences', () => {
   const p = groupsProblems(withBase({ color: '#fff', badge: 'Café' }));
   assert.equal(p.length, 2);
   assert.ok(p.every((s) => s.startsWith('group "base"')));
+});
+
+test('a group whose words fit the pixel bar but not the gel and flat bars is a problem, once', () => {
+  const [base, ...rest] = ladder;
+  const fifteen = 'O'.repeat(15);
+  const withBase = (g: Rung): GroupsContent => ({ ...good, ladder: [g, ...rest] });
+  assert.deepEqual(groupsProblems(withBase({ ...base!, badge: 'O'.repeat(14) + 'E' })), []);
+  const one = groupsProblems(withBase({ ...base!, badge: fifteen }));
+  assert.equal(one.length, 1);
+  assert.match(one[0]!, /^group "base"/);
+  assert.match(one[0]!, /gel and flat/);
+  assert.doesNotMatch(one[0]!, /lacks/);
+  const byName = groupsProblems(withBase({ ...base!, name: fifteen }));
+  assert.equal(byName.length, 1);
+  assert.match(byName[0]!, /gel and flat/);
+  assert.deepEqual(groupsProblems(withBase({ ...base!, badge: 'Regular', name: fifteen })), []);
+  const pixel = groupsProblems(withBase({ ...base!, badge: 'W'.repeat(14) }));
+  assert.equal(pixel.length, 1);
+  assert.match(pixel[0]!, /pixels wide/);
+  assert.doesNotMatch(pixel[0]!, /gel and flat/);
+  const conf = groupsProblems({ ...good, conferred: [{ key: 'trial', name: 'Trial', badge: fifteen, color: '#d2691e', tone: 'punishment' }] });
+  assert.equal(conf.length, 1);
+  assert.match(conf[0]!, /^group "trial"/);
+  assert.match(conf[0]!, /gel and flat/);
 });

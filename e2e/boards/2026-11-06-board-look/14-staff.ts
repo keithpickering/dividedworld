@@ -28,12 +28,12 @@ import type { BoardManifest } from '../../board-match.ts';
 import { houseInks, houseLogo } from '../../house-masthead.ts';
 
 /**
- * How much taller the group bar is (22px where it was 18; docs/plans/2026-12-13-group-bars-design.md). It grows the Group row's cell and the Staff row's (whose bar is the
+ * How much taller the group bar is (19px, the gel bar the House theme draws, where it was 18; it was 22px, the pixel bar, before docs/plans/2026-12-13-bar-styles-design.md). It grows the Group row's cell and the Staff row's (whose bar is the
  * office's, in the same stack), so the Group row's room grows by it once, and what stands under the Staff row by it again (the Staff row's height and the Title row's place).
  */
-const GROUP_BAR_GROWTH = 4;
+const GROUP_BAR_GROWTH = 1;
 
-/** The Group row's room in the About table at 1440, in px: its row and its grid line, with its bar's 22px. */
+/** The Group row's room in the About table at 1440, in px: its row and its grid line, with its bar's 19px. */
 const GROUP_ROW = 39.5 + GROUP_BAR_GROWTH;
 
 /** The empty Crowd Response section's room at 1440, in px: its 78.25px box (a bar and one line) and the 9px of margin it adds, measured as the log's drop with the section shown and hidden. */

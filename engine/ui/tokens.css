@@ -167,14 +167,16 @@
   --kb-rainbow-6: #7a00b8;
 
   /*
-   * The group bar (postbit/GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md) is a game piece drawn whole: its size, edge, face and
-   * lettering are the game's, and no theme's to set. These two are its ink and its outline (the halo), the same in every theme, which the
-   * contrast reading holds. The bar's own pixel face is --kb-font-bar; the office bar's color, where an instance names none, is gray.
+   * The group bar (postbit/GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md, docs/plans/2026-12-13-bar-styles-design.md) is a game piece
+   * drawn whole, in one of three styles (gel, flat, pixel): its size, edge, face and lettering are the game's, and a theme picks a style by name and
+   * sets none of these. These two are its ink and its outline (the halo), the same in every theme, which the contrast reading holds. The pixel
+   * style's face is --kb-font-bar; the gel and flat styles' is --kb-font-bar-smooth; the office bar's color, where an instance names none, is gray.
    */
   --kb-group-bar-ink: #fff;
   --kb-group-bar-halo: #000;
   --kb-office-bar-color: #6b6b6b;
   --kb-font-bar: "KayfaBB Bar";
+  --kb-font-bar-smooth: Verdana, Geneva, "DejaVu Sans", sans-serif;
 
   /*
    * The period skin (docs/plans/2026-11-06-board-look-plan.md, Task 1). Each default draws the plain black-and-white board, by

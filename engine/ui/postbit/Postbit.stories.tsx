@@ -3,6 +3,7 @@ import type { Character, ShownTrophy } from '../data/api.ts';
 import { Postbit, type PostbitPerson } from './Postbit.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
+import { useEffect } from 'react';
 import { useKayfa } from '../context.tsx';
 
 const meta: Meta<typeof Postbit> = {
@@ -69,3 +70,22 @@ const trophy = (n: number, name: string, fill: string, belt = false): ShownTroph
 const shelf = [trophy(1, 'First Place', 'goldenrod'), trophy(2, 'Second Place', 'silver'), trophy(3, 'Third Place', 'peru'), trophy(4, 'Fourth Place', 'steelblue'), trophy(5, 'Story Belt', 'maroon', true)];
 export const WithTrophiesAndABelt: Story = { args: { person: person({}, { trophies: shelf }), layout: 'side' } };
 export const StackedHeldBeltOnly: Story = { args: { person: person({}, { trophies: shelf }), layout: 'stacked' } };
+
+/* The bar in each of its three styles: the story sets the root's data-kb-bars for its life and takes it off after. A member, a Trial Member (striped) and a Boss's two stacked bars. */
+function InStyle({ style }: { readonly style: 'gel' | 'flat' | 'pixel' }) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (style === 'gel') root.removeAttribute('data-kb-bars'); else root.setAttribute('data-kb-bars', style);
+    return () => root.removeAttribute('data-kb-bars');
+  }, [style]);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--kb-glass-space-m)' }}>
+      <Postbit person={person({}, { group: 'members' })} layout="side" />
+      <Postbit person={person({}, { group: 'trialMembers', warnPoints: 6 })} layout="side" />
+      <Postbit person={staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' })} layout="side" />
+    </div>
+  );
+}
+export const BarsGel: Story = { render: () => <InStyle style="gel" /> };
+export const BarsFlat: Story = { render: () => <InStyle style="flat" /> };
+export const BarsPixel: Story = { render: () => <InStyle style="pixel" /> };

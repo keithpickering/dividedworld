@@ -2,6 +2,8 @@ import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { barProblems } from '../../../engine/rules/bar-face.ts';
+import { smoothProblems } from '../../../engine/rules/bar-smooth.ts';
+import type { BarStyle } from '../../../engine/ui/types.ts';
 import { groups } from '../groups.ts';
 import { instanceUi } from './index.ts';
 
@@ -36,7 +38,7 @@ function artProblems(art: Readonly<Record<string, string>>, bytesOf: (file: stri
 }
 
 /* The bar is a game piece whole (the design's section 5): no theme sets its tokens. */
-const BAR_TOKEN = /--kb-(?:group-bar-[\w-]+|font-bar|office-bar-color)\s*:/u;
+const BAR_TOKEN = /--kb-(?:group-bar-[\w-]+|font-bar(?:-smooth)?|office-bar-color)\s*:/u;
 /** The theme sheets that set a bar token. */
 const themeProblems = (sheets: readonly [string, string][]): string[] =>
   sheets.filter(([, css]) => BAR_TOKEN.test(css.replace(/\/\*[\s\S]*?\*\//gu, ''))).map(([file]) => file);
@@ -49,6 +51,41 @@ function themeSheets(): [string, string][] {
   }
   return files.map((f) => [f, bytes(f).toString('utf8')]);
 }
+
+/** An SVG picture's text from the URL the instance hands the engine: the bundler inlines a small SVG as a `data:image/svg+xml,` URL (Vite's asset limit; under vitest too), and a larger one is a path from the repository's root. */
+const svgText = (url: string): string => (url.startsWith('data:image/svg+xml,') ? decodeURIComponent(url.slice('data:image/svg+xml,'.length)) : bytes(url).toString('utf8'));
+
+/** Problems with the smooth pictures: a key no group has, a file that is no SVG of viewBox "0 0 144 19", or one that loads anything (an href, an @import, a url( but a fragment of its own, an image, a script, a foreignObject). */
+function smoothArtProblems(smooth: Readonly<Record<string, string>>, textOf: (file: string) => string): string[] {
+  const out: string[] = [];
+  for (const [key, url] of Object.entries(smooth)) {
+    if (!keys.has(key)) out.push(`${key} is no group's key`);
+    const svg = textOf(url);
+    if (!/^\s*<svg\b[^>]*\sviewBox=["']0 0 144 19["']/u.test(svg)) out.push(`${key}: ${url} is no SVG with viewBox "0 0 144 19"`);
+    if (/href\s*=/iu.test(svg)) out.push(`${key}: ${url} holds an href`);
+    if (/@import\b/iu.test(svg)) out.push(`${key}: ${url} holds an @import`);
+    if (/url\(\s*(?!['"]?#)/iu.test(svg)) out.push(`${key}: ${url} holds a url( that is not a fragment of its own`);
+    for (const tag of ['image', 'script', 'foreignObject']) if (new RegExp(`<${tag}\\b`, 'iu').test(svg)) out.push(`${key}: ${url} holds <${tag}>`);
+  }
+  return out;
+}
+
+const BAR_STYLES: Readonly<Record<string, BarStyle | undefined>> = { house: undefined, 'blue-steel': 'pixel', midnight: undefined, 'hot-rod': undefined, 'fan-site': 'pixel', 'minimal-green': 'flat' };
+const withoutComments = (css: string) => css.replace(/\/\*[\s\S]*?\*\//gu, '');
+/** Problems with the themes' bar styles: each theme's, against the list, and the pixel bar's themes lettering their buttons in Silkscreen and no other theme doing so. */
+function themeBarProblems(themes: readonly { key: string; bars?: BarStyle; sheet: string }[]): string[] {
+  const out: string[] = [];
+  for (const t of themes) {
+    if (t.bars !== BAR_STYLES[t.key]) out.push(`${t.key}: bars is ${t.bars ?? 'none'}, not ${BAR_STYLES[t.key] ?? 'none'}`);
+    const fonts = [...withoutComments(t.sheet).matchAll(/--kb-button-font\s*:\s*([^;}]+)/gu)].map((m) => m[1]!.trim());
+    const pixel = fonts.length > 0 && fonts.every((f) => /^"?Silkscreen\b/u.test(f));
+    const anyPixel = fonts.some((f) => /^"?Silkscreen\b/u.test(f));
+    if (t.bars === 'pixel' && !pixel) out.push(`${t.key}: a pixel bar's theme must set --kb-button-font to a stack starting with Silkscreen`);
+    if (t.bars !== 'pixel' && anyPixel) out.push(`${t.key}: only a pixel bar's theme letters its buttons in Silkscreen`);
+  }
+  return out;
+}
+const themeEntries = () => instanceUi.themes.map((t) => ({ key: t.key, bars: t.bars, sheet: bytes(t.href).toString('utf8') }));
 
 describe("Divided World's group bars", () => {
   test('every key the bars name a picture for is a group, and each picture is a PNG of 72 by 11', () => {
@@ -71,6 +108,38 @@ describe("Divided World's group bars", () => {
     expect(artProblems({ personalityCores: url }, () => Buffer.from('GIF89a, not a png at all'))).toEqual([`personalityCores: ${url} is no PNG, not 72 by 11`]);
   });
 
+  test('the themes\' bar styles: Blue Steel and Fan Site pixel, Minimal Green flat, House, Midnight and Hot Debate none, and the pixel ones letter their buttons in Silkscreen', () => {
+    expect(instanceUi.themes.map((t) => [t.key, t.bars])).toEqual([['house', undefined], ['blue-steel', 'pixel'], ['midnight', undefined], ['hot-rod', undefined], ['fan-site', 'pixel'], ['minimal-green', 'flat']]);
+    expect(themeBarProblems(themeEntries())).toEqual([]);
+  });
+
+  test('poisoned: a wrong style, a pixel theme with no Silkscreen buttons and a gel theme with them are each a problem', () => {
+    const themes = themeEntries();
+    const house = themes.find((t) => t.key === 'house')!;
+    const blue = themes.find((t) => t.key === 'blue-steel')!;
+    expect(themeBarProblems(themes.map((t) => (t === house ? { ...t, bars: 'pixel' as const } : t)))).toContain('house: bars is pixel, not none');
+    const stripped = blue.sheet.replace(/^.*--kb-button-font.*$/gmu, '');
+    expect(themeBarProblems(themes.map((t) => (t === blue ? { ...t, sheet: stripped } : t)))).toEqual(["blue-steel: a pixel bar's theme must set --kb-button-font to a stack starting with Silkscreen"]);
+    expect(themeBarProblems(themes.map((t) => (t === house ? { ...t, sheet: `${t.sheet}\n:root { --kb-button-font: Silkscreen, monospace; }` } : t)))).toEqual(["house: only a pixel bar's theme letters its buttons in Silkscreen"]);
+  });
+
+  test('every key the bars name a smooth picture for is a group, and each picture is an SVG of viewBox "0 0 144 19" that loads nothing', () => {
+    const smooth = instanceUi.bars?.smooth ?? {};
+    expect(Object.keys(smooth)).toEqual(['personalityCores']);
+    expect(smoothArtProblems(smooth, svgText)).toEqual([]);
+  });
+
+  test('poisoned: a key no group has, a viewBox of 148 by 19 and an image that loads a URL are each a problem', () => {
+    const url = instanceUi.bars!.smooth!.personalityCores!;
+    const svg = svgText(url);
+    expect(svg).toMatch(/viewBox=["']0 0 144 19["']/u);
+    expect(smoothArtProblems({ personalityCorez: url }, () => svg)).toEqual(["personalityCorez is no group's key"]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace(/viewBox=(["'])0 0 144 19\1/u, (_m: string, q: string) => `viewBox=${q}0 0 148 19${q}`))).toEqual([`personalityCores: ${url} is no SVG with viewBox "0 0 144 19"`]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<image href="https://example.com/x.png"/></svg>'))).toEqual([`personalityCores: ${url} holds an href`, `personalityCores: ${url} holds <image>`]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<rect style="fill:url(https://example.com/x)"/><script/><foreignObject/></svg>'))).toEqual([`personalityCores: ${url} holds a url( that is not a fragment of its own`, `personalityCores: ${url} holds <script>`, `personalityCores: ${url} holds <foreignObject>`]);
+    expect(smoothArtProblems({ personalityCores: url }, () => svg.replace('</svg>', '<style>@import "https://example.com/x.css";</style></svg>'))).toEqual([`personalityCores: ${url} holds an @import`]);
+  });
+
   test('each office color is #rrggbb', () => {
     const offices = instanceUi.bars?.offices ?? {};
     expect(Object.keys(offices).sort()).toEqual(['boss', 'mod']);
@@ -83,13 +152,15 @@ describe("Divided World's group bars", () => {
     expect(themeProblems(sheets)).toEqual([]);
   });
 
-  test('poisoned: a theme sheet that sets --kb-group-bar-ink is a problem', () => {
+  test('poisoned: a theme sheet that sets --kb-group-bar-ink or --kb-font-bar-smooth is a problem', () => {
     const [first, ...rest] = themeSheets();
     expect(themeProblems([[first![0], `${first![1]}\n:root { --kb-group-bar-ink: #fff; }`], ...rest])).toEqual([first![0]]);
+    expect(themeProblems([[first![0], `${first![1]}\n:root { --kb-font-bar-smooth: Georgia; }`], ...rest])).toEqual([first![0]]);
   });
 
   test("every group's bar words fit the bar", () => {
     for (const g of all) expect(barProblems(g.badge ?? g.name), g.key).toEqual([]);
+    for (const g of all) expect(smoothProblems(g.badge ?? g.name), g.key).toEqual([]);
     expect(barProblems('Personality Cores!!!')).not.toEqual([]);
   });
 });
