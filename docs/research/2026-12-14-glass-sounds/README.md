@@ -70,3 +70,9 @@ The bench now has a Menu open setting with three choices. Suspended, the default
 octave below the first take, struck within 24ms of each other with their upper partials turned down; it has no third,
 so it is neither major nor minor, and every note is still in the scale. Air and one low note: the D3 alone. The first
 take, kept for comparison. Back to the board follows the same setting, softer and cut short.
+
+## The owner's fourth hearing, 2026-12-14
+
+"I like 'air and one low note'. Let's write up an implementation plan". Air and one low note is now the bench's default
+Menu open, so the bench as it opens is the set the design builds: glass, ticks for the last three seconds, pitch
+following position and quadrant, no hover ticks. The design is `docs/plans/2026-12-14-glass-sounds-design.md`.
