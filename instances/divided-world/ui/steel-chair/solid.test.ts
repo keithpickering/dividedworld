@@ -749,7 +749,7 @@ test('a frame has no area, or no density, or too many pixels to count: nothing i
   assert.equal(r.drawn.length, 0);
 });
 
-test('the picture is the size the tile layer\'s density and the tile cap allow; the canvas holds it, sized in steps, and is resized only when it does not hold it or holds it with much to spare', async () => {
+test('the picture is the size the tile layer\'s density and the tile cap allow; the canvas holds it, sized in steps, and only ever grows', async () => {
   const r = rig();
   const sets: string[] = [];
   let w = 100;
@@ -764,10 +764,19 @@ test('the picture is the size the tile layer\'s density and the tile cap allow; 
   draw(200, 200, 2);
   draw(210, 190, 2);
   assert.deepEqual(sets, ['w448', 'h448'], 'a size it holds is not set again, which would make a new drawing buffer');
+  draw(100, 60, 2);
+  draw(220, 100, 2);
+  assert.deepEqual(sets, ['w448', 'h448'], 'a smaller one after a larger one does not resize it, however much is spare');
+  assert.deepEqual(r.drawn.at(-1)!.slice(3, 5), [440, 200], 'and is still drawn at its own size');
   draw(300, 200, 2);
-  assert.deepEqual(sets, ['w448', 'h448', 'w640'], 'one it does not hold is');
-  draw(300, 100, 2);
-  assert.deepEqual(sets, ['w448', 'h448', 'w640', 'h256'], 'and one it holds with more than two steps to spare');
+  assert.deepEqual(sets, ['w448', 'h448', 'w640'], 'one it does not hold is grown, in the dimension it does not hold');
+  draw(100, 100, 2);
+  draw(200, 200, 2);
+  assert.deepEqual(sets, ['w448', 'h448', 'w640'], 'and does not shrink again');
+  draw(150, 330, 2);
+  assert.deepEqual([w, h], [640, 704], 'a taller one grows the height, and the width keeps the larger of what it had and what is asked');
+  draw(400, 100, 2);
+  assert.deepEqual([w, h], [832, 704], 'a wider one grows the width, and the height keeps the larger');
   for (const [right, bottom, density] of [[1000, 3000, 2], [2400, 1024, 3], [500, 7000, 1.5], [1500, 1500, 2], [1200, 512, 2], [1199.5, 511.5, 2]] as const) {
     draw(right, bottom, density);
     const d = Math.min(tileDensity(right, density, density), Math.sqrt(MAX_TILE_PIXELS / (right * bottom)));
@@ -778,6 +787,34 @@ test('the picture is the size the tile layer\'s density and the tile cap allow; 
   }
   draw(1000, 3000, 2);
   assert.ok(r.drawn.at(-1)![3] as number * (r.drawn.at(-1)![4] as number) > MAX_TILE_PIXELS * 0.98, 'a tall rectangle is drawn as dense as the cap allows, not less');
+});
+
+test('growing never passes the tile cap: when the larger of what the canvas had and what is asked would, the picture is given its own size', async () => {
+  const r = rig();
+  const s = makeSolids(r.env);
+  await flush();
+  const draw = (right: number, bottom: number, density: number) => s.renderer!.draw(r.ctx, { left: 0, top: 0, right, bottom }, density, [chair(false)], 280);
+  draw(1200, 200, 2);
+  draw(200, 1500, 2);
+  assert.ok(r.canvas.width >= (r.drawn.at(-1)![3] as number) && r.canvas.height >= (r.drawn.at(-1)![4] as number), 'it holds the picture');
+  assert.ok(r.canvas.width * r.canvas.height <= MAX_TILE_PIXELS && r.canvas.width <= 2400, `the union of a wide and a tall one is not a tile: ${r.canvas.width} by ${r.canvas.height}`);
+});
+
+test('a context restore may start the canvas over: it is kept through the restore, not shrunk, and still grows', async () => {
+  const r = rig();
+  const s = makeSolids(r.env);
+  await flush();
+  const draw = (right: number, bottom: number) => s.renderer!.draw(r.ctx, { left: 0, top: 0, right, bottom }, 2, [chair(false)], 280);
+  draw(300, 300);
+  const [w, h] = [r.canvas.width, r.canvas.height];
+  r.fake.lose();
+  r.fake.restore();
+  await flush();
+  draw(100, 100);
+  assert.ok(r.canvas.width >= 200 && r.canvas.height >= 200, 'the small picture after a restore is held');
+  assert.ok(r.canvas.width <= w && r.canvas.height <= h, 'and the canvas is no larger than it was');
+  draw(500, 500);
+  assert.ok(r.canvas.width >= 1000 && r.canvas.height >= 1000, 'a larger one grows it after the restore');
 });
 
 test('the state a frame is drawn in: cleared to clear, depth 1, nearer wins, the program in use, the vertex and index buffers bound, the shadow\'s ink an eighth of the whole', async () => {

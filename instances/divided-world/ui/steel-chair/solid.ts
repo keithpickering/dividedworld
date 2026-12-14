@@ -19,8 +19,8 @@
  * pass, however many triangles lie over it. Each pass is a hair nearer than the one before, so it passes over it. The spread is up to `SHADOW.soft` px, more the
  * higher the body. The depth is cleared, then the bodies are drawn.
  *
- * The picture is drawn at the canvas's top-left corner and only the picture's px are copied out; the canvas is sized in steps and kept while it holds the picture
- * with little to spare (`canvasFor`), so a rectangle that changes by a few px a frame does not make a new drawing buffer each time.
+ * The picture is drawn at the canvas's top-left corner and only the picture's px are copied out; the canvas is sized in steps and only grows (`canvasFor`), so
+ * a rectangle that changes a frame, or groups of different sizes drawn one after another, do not make a new drawing buffer each time.
  *
  * The context is made with `failIfMajorPerformanceCaveat: false`, and a software renderer (headless SwiftShader passes the caveat flag; engine/ui/glass/haze-motion.ts
  * reads the unmasked renderer's name as this does) is `software`, which keeps the flat pieces unless a story allows it. A loss is `lost` until a restore, after which
@@ -88,18 +88,24 @@ const MAX_MATERIALS = 256;
 const f = (n: number): string => n.toFixed(5);
 
 /**
- * The canvas is sized in steps of this many px, and kept while it holds the picture with less than two steps to spare on each side. A falling body's rectangle
- * changes every frame, and a canvas given a new size is a new drawing buffer (on SwiftShader, 1 to 30 ms a size, the larger the slower); a canvas with much to
- * spare is not kept, since what is copied out of it is read from the whole buffer.
+ * The canvas is sized in steps of this many px and only ever grows: a frame draws groups of different sizes (a chair, a can, a lid) one after another, and a canvas
+ * given a new size is a new drawing buffer (on SwiftShader, 1 to 30 ms a size, the larger the slower), so one that shrank to fit each group would resize between draws.
+ * What is copied out of it is only the picture's own px, so spare room costs nothing.
  */
 const STEP = 64;
-/** The size of the canvas for a picture `cw` by `ch` px, given the canvas `w` by `h` it has: kept, or the picture's rounded up to a step, never past a tile. */
+/**
+ * The size of the canvas for a picture `cw` by `ch` px, given the canvas `w` by `h` it has: kept when it holds the picture; otherwise grown to the step that holds the larger
+ * of what it had and what is asked, each dimension on its own. Never past a tile: when that would pass it, the picture's own steps, and past those, its own size.
+ */
 function canvasFor(w: number, h: number, cw: number, ch: number): [number, number] {
-  if (w >= cw && h >= ch && w - cw < 2 * STEP && h - ch < 2 * STEP) return [w, h];
+  if (w >= cw && h >= ch) return [w, h];
   const up = (n: number, most: number): number => Math.min(Math.ceil(n / STEP) * STEP, Math.max(n, most));
-  const tw = up(cw, MAX_TILE_WIDTH_PX * MAX_TILE_DENSITY);
-  const th = up(ch, TILE_PX * MAX_TILE_DENSITY);
-  return tw * th > MAX_TILE_PIXELS ? [cw, ch] : [tw, th];
+  const mostW = MAX_TILE_WIDTH_PX * MAX_TILE_DENSITY;
+  const mostH = TILE_PX * MAX_TILE_DENSITY;
+  const both: [number, number] = [up(Math.max(w, cw), mostW), up(Math.max(h, ch), mostH)];
+  if (both[0] * both[1] <= MAX_TILE_PIXELS) return both;
+  const own: [number, number] = [up(cw, mostW), up(ch, mostH)];
+  return own[0] * own[1] > MAX_TILE_PIXELS ? [cw, ch] : own;
 }
 
 const VERT = `

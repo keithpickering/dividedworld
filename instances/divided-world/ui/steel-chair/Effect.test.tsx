@@ -318,13 +318,14 @@ function expectOnFloor(group: HTMLElement, floor: number): void {
 const PINNED_SEED = 4;
 /**
  * Bounds of the solids' work in a whole run (the guard in 'the solids', which says what a run is). Chosen from the run's figures, which are the same on every machine and every run (the run is
- * seeded, its clock is the test's and the count is taken at the GL): on the head (efccbefb1 and after) 10.695 Mpx and 191 canvas resizes in flight, 0.022 Mpx and 2 resizes at rest; on the code
- * before efccbefb1 (each tile drawing the union of every cover, its canvas sized to each picture) 45.554 Mpx and 520 resizes in flight, 8.768 Mpx and 48 at rest. Each bound is about one and a
- * half times the head's figure, so that a retuned throw or new art has room and the old draw, three to four hundred times over at rest and between two and four times in flight, is red.
- * The head's resizes in flight are not none: a frame with several groups draws them one after another on one canvas, and groups of different sizes (a chair, a can, the lid) resize it
- * between them; the bound holds that where it is, and a canvas kept for the whole frame would lower it.
+ * seeded, its clock is the test's and the count is taken at the GL). Now (the hidden canvas only grows, solid.ts `canvasFor`): 10.695 Mpx in 749 draws and 5 resizes in flight, 0.022 Mpx in 1 draw
+ * and 2 resizes at rest. The pixels are about one and a half times that (16e6 and 0.033e6), so that a retuned throw or new art has room; the old draws are red: the head before the growing canvas
+ * (447661f8e: 10.695 Mpx, 191 resizes, 101 of them on a picture no larger than one drawn before), and the code before efccbefb1 (each tile drawing the union of every cover, its canvas sized to
+ * each picture: 45.554 Mpx and 520 resizes in flight, 8.768 Mpx and 48 at rest). The resizes are the owner's "none on a paint once sized": in flight at most 6, the few growth steps of the first frames
+ * (5 now, one step of headroom), and `unexplained` is exactly 0, a paint that resizes only when its picture is larger, in a dimension, than every one before it. At rest 2 is the fresh page's own
+ * first sizing (width and height, once); the rest test makes a new page, so it is not the in-flight run's canvas.
  */
-const LIMITS = { flightPx: 16e6, flightResizes: 290, restPx: 0.04e6, restResizes: 4 };
+const LIMITS = { flightPx: 16e6, flightResizes: 6, restPx: 0.033e6, restResizes: 2 };
 /** A seed that puts sc1 and sc3's dents about 35 px apart (overlapping) and sc2's more than 136 px from both (seed 23, found by hand). */
 const SEED_TWO_AND_ONE = 23;
 /** A seed that lays the three dents on the one-line text over one another (found by hand). */
@@ -3106,14 +3107,19 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     const work = async (asleep: boolean) => {
       cleanup(); queue.clear(); clock = 0; hub.sleepAll = asleep;
       const { canvas, fake } = fakeCanvas();
-      const count = { px: 0, draws: 0, resizes: 0 };
-      let w = 100, h = 100;
+      const count = { px: 0, draws: 0, resizes: 0, unexplained: 0 };
+      let w = 100, h = 100, maxW = 0, maxH = 0, seen = 0;
       Object.defineProperty(canvas, 'width', { get: () => w, set: (n: number) => { if (n !== w) count.resizes++; w = n; } });
       Object.defineProperty(canvas, 'height', { get: () => h, set: (n: number) => { if (n !== h) count.resizes++; h = n; } });
       const gl = new Proxy(fake.gl, {
         get(t, prop: string) {
           const v = (t as unknown as Record<string, unknown>)[prop];
-          if (prop === 'viewport') return (x: number, y: number, vw: number, vh: number) => { count.px += vw * vh; count.draws++; (v as (...a: number[]) => void)(x, y, vw, vh); };
+          if (prop === 'viewport') return (x: number, y: number, vw: number, vh: number) => {
+            /* A resize (made just before this call, in the same paint) is explained when this picture is larger than any before it in a dimension: the canvas only grows. */
+            const grew = vw > maxW || vh > maxH;
+            if (count.resizes > seen && !grew) count.unexplained++;
+            seen = count.resizes; maxW = Math.max(maxW, vw); maxH = Math.max(maxH, vh);
+            count.px += vw * vh; count.draws++; (v as (...a: number[]) => void)(x, y, vw, vh); };
           return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(t) : v;
         },
       });
@@ -3129,20 +3135,22 @@ describe('the solids: which drawing a post has, written as one decision', () => 
       for (let i = 0; i < 1500 && (queue.size > 0 || i < 80); i++) frame();
       const run = { ...count };
       for (let i = 0; i < 200; i++) frame();
-      return { run, idle: { px: count.px - run.px, draws: count.draws - run.draws, resizes: count.resizes - run.resizes } };
+      return { run, idle: { px: count.px - run.px, draws: count.draws - run.draws, resizes: count.resizes - run.resizes, unexplained: count.unexplained - run.unexplained } };
     };
     const flight = await work(false);
     const rested = await work(true);
     const mpx = (n: number) => `${(n / 1e6).toFixed(3)} Mpx`;
-    console.log(`solids' work, one run: in flight ${flight.run.draws} draws, ${mpx(flight.run.px)}, ${flight.run.resizes} resizes; at rest ${rested.run.draws} draws, ${mpx(rested.run.px)}, ${rested.run.resizes} resizes`);
+    console.log(`solids' work, one run: in flight ${flight.run.draws} draws, ${mpx(flight.run.px)}, ${flight.run.resizes} resizes (${flight.run.unexplained} not from a larger picture); at rest ${rested.run.draws} draws, ${mpx(rested.run.px)}, ${rested.run.resizes} resizes`);
     expect(flight.run.draws, 'the run drew').toBeGreaterThan(5);
     expect(rested.run.draws, 'the rest drew').toBeGreaterThan(0);
     expect(flight.run.px, 'pixels drawn in flight').toBeLessThanOrEqual(LIMITS.flightPx);
-    expect(flight.run.resizes, 'canvas resizes in flight').toBeLessThanOrEqual(LIMITS.flightResizes);
+    expect(flight.run.resizes, 'canvas resizes in flight: the few growth steps of the first frames').toBeLessThanOrEqual(LIMITS.flightResizes);
+    expect(flight.run.unexplained, 'a paint that resized the canvas although its picture was no larger than one drawn before').toBe(0);
     expect(rested.run.px, 'pixels drawn at rest').toBeLessThanOrEqual(LIMITS.restPx);
-    expect(rested.run.resizes, 'canvas resizes at rest').toBeLessThanOrEqual(LIMITS.restResizes);
-    expect(flight.idle, 'nothing is drawn or resized once the loop has stopped').toEqual({ px: 0, draws: 0, resizes: 0 });
-    expect(rested.idle, 'nothing is drawn or resized at rest').toEqual({ px: 0, draws: 0, resizes: 0 });
+    expect(rested.run.resizes, 'canvas resizes at rest (a fresh page: only its own first sizing)').toBeLessThanOrEqual(LIMITS.restResizes);
+    expect(rested.run.unexplained, 'a paint at rest that resized the canvas although its picture was no larger than one drawn before').toBe(0);
+    expect(flight.idle, 'nothing is drawn or resized once the loop has stopped').toEqual({ px: 0, draws: 0, resizes: 0, unexplained: 0 });
+    expect(rested.idle, 'nothing is drawn or resized at rest').toEqual({ px: 0, draws: 0, resizes: 0, unexplained: 0 });
   });
 
   test('a chair keeps its parts for the whole run, a can makes them again once, when its lid has gone, and the extinguisher and a can at rest are not made again by a redraw', () => {
