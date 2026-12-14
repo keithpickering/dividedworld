@@ -106,8 +106,7 @@ test('draw: each casting part is drawn in eight shadow passes and once as itself
   assert.equal(r.calls.drawElements, 3 * 8 + 3);
   assert.equal(r.drawn.length, 1);
   assert.deepEqual(r.drawn[0]!.slice(1), [0, 0, 400, 400, 100, 50, 200, 200]);
-  assert.equal(r.canvas.width, 400);
-  assert.equal(r.canvas.height, 400);
+  assert.ok(r.canvas.width >= 400 && r.canvas.height >= 400, 'the canvas holds the picture');
   s.renderer!.draw(r.ctx, { left: 100, top: 50, right: 300, bottom: 250 }, 2, [chair(false)], 280);
   assert.equal(r.calls.drawElements, 3 * 8 + 3 + 3, 'a body that casts nothing is drawn once');
 });
@@ -179,24 +178,61 @@ test('nothing is thrown to the caller: a context that throws in a draw, or a sha
   assert.equal(makeSolids(bad.env).renderer, null);
 });
 
-test('the picture copied is the whole canvas, however the rectangle falls', async () => {
+test('the picture copied is the rectangle\'s part of the canvas, its top-left corner, however the rectangle falls', async () => {
   const r = rig();
   const s = makeSolids(r.env);
   await flush();
   s.renderer!.draw(r.ctx, RECT, 2, [chair(false)], 280);
-  assert.deepEqual(r.drawn[0]!.slice(1, 5), [0, 0, r.canvas.width, r.canvas.height]);
+  assert.deepEqual(r.drawn[0]!.slice(1, 5), [0, 0, 400, 400]);
   s.renderer!.draw(r.ctx, { left: 10, top: 20, right: 110.5, bottom: 70.25 }, 2, [chair(false)], 280);
-  assert.equal(r.canvas.width, 201);
-  assert.equal(r.canvas.height, 100);
-  assert.deepEqual(r.drawn[1]!.slice(1), [0, 0, r.canvas.width, r.canvas.height, 10, 20, 100.5, 50.25]);
+  assert.deepEqual(r.drawn[1]!.slice(1), [0, 0, 201, 100, 10, 20, 100.5, 50.25]);
+  assert.ok(r.canvas.width >= 201 && r.canvas.height >= 100);
 });
+
+test('the picture is drawn in the canvas\'s top-left corner: the viewport and the scissor are the rectangle\'s px at the canvas\'s top rows, so a clear touches nothing else', async () => {
+  const r = rig();
+  const s = makeSolids(r.env);
+  await flush();
+  for (const rect of [RECT, { left: 10, top: 20, right: 110.5, bottom: 70.25 }, { left: 0, top: 0, right: 130, bottom: 90 }]) {
+    const start = r.log.length;
+    s.renderer!.draw(r.ctx, rect, 2, [chair(true)], 280);
+    const mine = r.log.slice(start);
+    const gl = r.fake.gl as unknown as Record<string, number>;
+    const [, , cw, ch] = r.drawn.at(-1)!.slice(1, 5) as number[];
+    const at = [0, r.canvas.height - ch!, cw, ch];
+    assert.deepEqual(mine.find(([n]) => n === 'viewport')![1], at, JSON.stringify(rect));
+    assert.deepEqual(mine.find(([n]) => n === 'scissor')![1], at, JSON.stringify(rect));
+    const names = mine.map(([n]) => n);
+    assert.ok(mine.some(([n, a]) => n === 'enable' && a[0] === gl.SCISSOR_TEST), 'the scissor is on');
+    assert.ok(names.indexOf('scissor') < names.indexOf('clear'), 'before the first clear');
+  }
+});
+
+test('the canvas is not made again for a rectangle a few px different: a falling body\'s rectangle changes every frame, and each new size is a new drawing buffer', async () => {
+  const r = rig();
+  const sets: string[] = [];
+  let w = 100;
+  let h = 100;
+  Object.defineProperty(r.canvas, 'width', { get: () => w, set: (v: number) => { sets.push(`w${v}`); w = v; }, configurable: true });
+  Object.defineProperty(r.canvas, 'height', { get: () => h, set: (v: number) => { sets.push(`h${v}`); h = v; }, configurable: true });
+  const s = makeSolids(r.env);
+  await flush();
+  s.renderer!.draw(r.ctx, { left: 300, top: 1000, right: 480, bottom: 1170 }, 2, [chair(true)], 1200);
+  const made = sets.length;
+  for (let k = 1; k < 20; k++) {
+    s.renderer!.draw(r.ctx, { left: 300 + k, top: 1000 + 7 * k, right: 480 + k + (k % 3) * 5, bottom: 1170 + 7 * k - (k % 4) * 6 }, 2, [chair(true)], 1200);
+  }
+  assert.equal(sets.length, made, `sized again: ${sets.slice(made).join(' ')}`);
+  assert.equal(r.drawn.length, 20, 'and every one is drawn');
+});
+
 
 test('the density is the tile layer\'s: at most 2 whatever the screen asks, lowered past the board\'s width, and a canvas never passes a tile whatever the rectangle\'s shape', async () => {
   const r = rig();
   const s = makeSolids(r.env);
   await flush();
   s.renderer!.draw(r.ctx, { left: 0, top: 0, right: 100, bottom: 100 }, 3, [chair(false)], 280);
-  assert.deepEqual([r.canvas.width, r.canvas.height], [200, 200]);
+  assert.deepEqual(r.drawn[0]!.slice(3, 5), [200, 200]);
   s.renderer!.draw(r.ctx, { left: 0, top: 0, right: 2400, bottom: 512 }, 2, [chair(false)], 280);
   assert.ok(r.canvas.width <= 2400 && r.canvas.width * r.canvas.height <= MAX_TILE_PIXELS, `${r.canvas.width} by ${r.canvas.height}`);
   assert.doesNotThrow(() => s.renderer!.draw(r.ctx, { left: 0, top: 0, right: 1e7, bottom: 0.1 }, 2, [chair(false)], 280));
@@ -204,7 +240,7 @@ test('the density is the tile layer\'s: at most 2 whatever the screen asks, lowe
   assert.ok(r.canvas.width <= 2400);
 });
 
-test('the state a draw sets: depth test and blend on, premultiplied blend, the viewport the canvas\' size, one clear a pass of depth between the shadows and the bodies', async () => {
+test('the state a draw sets: depth test and blend on, premultiplied blend, the viewport the picture\'s size, one clear a pass of depth between the shadows and the bodies', async () => {
   const r = rig();
   const s = makeSolids(r.env);
   await flush();
@@ -215,7 +251,7 @@ test('the state a draw sets: depth test and blend on, premultiplied blend, the v
   const enabled = mine.filter(([n]) => n === 'enable').map(([, a]) => a[0]);
   assert.ok(enabled.includes(gl.DEPTH_TEST) && enabled.includes(gl.BLEND));
   assert.deepEqual(mine.find(([n]) => n === 'blendFunc')![1], [gl.ONE, gl.ONE_MINUS_SRC_ALPHA]);
-  assert.deepEqual(mine.find(([n]) => n === 'viewport')![1], [0, 0, 400, 400]);
+  assert.deepEqual(mine.find(([n]) => n === 'viewport')![1], [0, r.canvas.height - 400, 400, 400]);
   assert.equal(mine.filter(([n]) => n === 'clear').length, 2, 'the frame\'s, and the depth between the shadows and the bodies');
   const names = mine.map(([n]) => n);
   const middle = names.lastIndexOf('clear');
@@ -702,7 +738,7 @@ test('a frame has no area, or no density, or too many pixels to count: nothing i
   assert.equal(r.drawn.length, 0);
 });
 
-test('the canvas is made the size the tile layer\'s density and the tile cap allow, and is resized only when it changes', async () => {
+test('the picture is the size the tile layer\'s density and the tile cap allow; the canvas holds it, sized in steps, and is resized only when it does not hold it or holds it with much to spare', async () => {
   const r = rig();
   const sets: string[] = [];
   let w = 100;
@@ -713,21 +749,24 @@ test('the canvas is made the size the tile layer\'s density and the tile cap all
   await flush();
   const draw = (right: number, bottom: number, density: number) => s.renderer!.draw(r.ctx, { left: 0, top: 0, right, bottom }, density, [chair(false)], 280);
   draw(200, 200, 2);
-  assert.deepEqual(sets, ['w400', 'h400']);
+  assert.deepEqual(sets, ['w448', 'h448'], 'up to the next step of 64');
   draw(200, 200, 2);
-  assert.deepEqual(sets, ['w400', 'h400'], 'the same size is not set again, which would clear it');
+  draw(210, 190, 2);
+  assert.deepEqual(sets, ['w448', 'h448'], 'a size it holds is not set again, which would make a new drawing buffer');
   draw(300, 200, 2);
-  assert.deepEqual(sets, ['w400', 'h400', 'w600']);
-  draw(300, 250, 2);
-  assert.deepEqual(sets, ['w400', 'h400', 'w600', 'h500']);
-  for (const [right, bottom, density] of [[1000, 3000, 2], [2400, 1024, 3], [500, 7000, 1.5], [1500, 1500, 2]] as const) {
+  assert.deepEqual(sets, ['w448', 'h448', 'w640'], 'one it does not hold is');
+  draw(300, 100, 2);
+  assert.deepEqual(sets, ['w448', 'h448', 'w640', 'h256'], 'and one it holds with more than two steps to spare');
+  for (const [right, bottom, density] of [[1000, 3000, 2], [2400, 1024, 3], [500, 7000, 1.5], [1500, 1500, 2], [1200, 512, 2], [1199.5, 511.5, 2]] as const) {
     draw(right, bottom, density);
     const d = Math.min(tileDensity(right, density, density), Math.sqrt(MAX_TILE_PIXELS / (right * bottom)));
-    assert.deepEqual([r.canvas.width, r.canvas.height], [Math.max(1, Math.floor(right * d)), Math.max(1, Math.floor(bottom * d))], `${right} by ${bottom} at ${density}`);
-    assert.ok(r.canvas.width * r.canvas.height <= MAX_TILE_PIXELS);
+    const picture = [Math.max(1, Math.floor(right * d)), Math.max(1, Math.floor(bottom * d))];
+    assert.deepEqual(r.drawn.at(-1)!.slice(3, 5), picture, `${right} by ${bottom} at ${density}`);
+    assert.ok(r.canvas.width >= picture[0]! && r.canvas.height >= picture[1]!, 'the canvas holds it');
+    assert.ok(r.canvas.width * r.canvas.height <= MAX_TILE_PIXELS && r.canvas.width <= 2400, `never past a tile: ${r.canvas.width} by ${r.canvas.height}`);
   }
   draw(1000, 3000, 2);
-  assert.ok(r.canvas.width * r.canvas.height > MAX_TILE_PIXELS * 0.98, 'a tall rectangle is drawn as dense as the cap allows, not less');
+  assert.ok(r.drawn.at(-1)![3] as number * (r.drawn.at(-1)![4] as number) > MAX_TILE_PIXELS * 0.98, 'a tall rectangle is drawn as dense as the cap allows, not less');
 });
 
 test('the state a frame is drawn in: cleared to clear, depth 1, nearer wins, the program in use, the vertex and index buffers bound, the shadow\'s ink an eighth of the whole', async () => {

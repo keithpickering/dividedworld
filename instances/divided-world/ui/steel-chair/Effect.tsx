@@ -114,7 +114,7 @@ import { advance, frameTime } from './clock.ts';
 import { depthOf, INSET, K, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, Z_FRONT, type Piece } from './chair.ts';
 import { drawingOf, type Drawing } from './drawing.ts';
 import { rigOf } from './mesh.ts';
-import { coverOf, type Cover } from './placing.ts';
+import { coversOf, groupCovers, type Cover } from './placing.ts';
 import { peekSolids, piecesForced, softwareAllowed, solids, watchSoftware, type SolidBody } from './solid.ts';
 import { useForcedColors } from '../hot-box/paint.ts';
 import { lidArcOf, lidAt, type LidArc } from './lid.ts';
@@ -592,8 +592,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
 
     /*
      * The solids' tile layer (the Steel Chair solids design, sections 2 and 4): made only while the drawing is solid and a run stands, in the effect's host as Puff.tsx makes its own,
-     * painted from the world as it stands (the bodies, the pieces' cached matrices, a lid in flight) by the page's renderer, a tile at a time, and only the rectangle the bodies and
-     * their shadows cover (placing.ts `coverOf`) cut to the tile. The layer loops while the frame loop does and is stale once when it stops, so a rest is painted once and held.
+     * painted from the world as it stands (the bodies, the pieces' cached matrices, a lid in flight) by the page's renderer, a tile at a time, and only where the bodies' pictures and
+     * their shown shadows lie (placing.ts `coversOf`), grouped so that none meets another (`groupCovers`) and cut to the tile: a body is drawn in a small rectangle of its own, never in
+     * one that spans the post between it and another body or its own shadow on a floor far below. The layer loops while the frame loop does and is stale once when it stops, so a rest
+     * is painted once and held.
      */
     const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
     /* A lid's pieces are modeled in the can's frame; in flight it turns about the point it stood at (the group's transform origin), so its part is moved to put that point at the middle. */
@@ -604,8 +606,9 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     const LID_REACH = 44;
     /*
      * One frame's bodies and what they cover are the same for every tile held, so they are made once a frame, keyed on the frame's time (a paint outside a frame has no key and makes its own).
-     * The union cover comes first and is cheap; a tile it does not meet is skipped before any body is built, and the list is built at the first tile that needs it. Each chair keeps its parts
-     * array while its pieces' matrices and its lid are the ones it was made from.
+     * The covers and their groups come first and are cheap; a group no tile meets builds nothing, and a group's list is built at the first tile that needs it and handed to every tile it
+     * meets. A group's list holds only the bodies whose picture or shadow lies in it, each casting its shadow there only where the shadow lies in it, so neither a body's vertices nor its
+     * eight shadow passes are spent on a rectangle it does not reach. Each chair keeps its parts array while its pieces' matrices and its lid are the ones it was made from.
      */
     const partsOf = (c: Cache): SolidBody['parts'] => {
       if (!c.parts || c.parts.pieces !== c.byName || c.parts.lidOn !== c.lidOn) {
@@ -614,56 +617,64 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       return c.parts.list;
     };
     const LID_PARTS: SolidBody['parts'] = [{ part: 'can-lid', matrix: LID_PART }];
-    interface Framed { readonly frame: number | null; readonly cover: Cover | null; list: SolidBody[] | null }
+    /** One body or lid of a frame: what its picture covers, what its shadow covers where the shadow shows, and the body to draw, made at most once a frame. */
+    interface Piece { readonly body: Cover; readonly shadow: Cover | null; readonly make: () => SolidBody; made: SolidBody | null }
+    /** One rectangle of a frame's (placing.ts `groupCovers`: none meets another) and the bodies drawn in it, made at the first tile that needs it. */
+    interface Group { readonly cover: Cover; list: SolidBody[] | null }
+    interface Framed { readonly frame: number | null; readonly pieces: readonly Piece[]; readonly groups: readonly Group[] }
     /* No frame has a null key that a keyed paint could match, so the first keyed paint makes its own. */
-    let framed: Framed = { frame: null, cover: null, list: null };
+    let framed: Framed = { frame: null, pieces: [], groups: [] };
     const framedFor = (frame: number | null, w: World): Framed => {
       if (frame !== null && framed.frame === frame) return framed;
-      let cover: Cover | null = null;
-      const hold = (c: Cover): void => {
-        cover = cover ? { left: Math.min(cover.left, c.left), top: Math.min(cover.top, c.top), right: Math.max(cover.right, c.right), bottom: Math.max(cover.bottom, c.bottom) } : c;
-      };
-      for (const v of bodies(w)) {
-        const play = playOfBody.get(v.id);
-        const c = play === undefined ? null : cacheOf(play);
-        if (c) hold(coverOf(v, c.object, w.floorY));
-      }
-      for (const l of lids.values()) {
-        if (l.pose) hold({ left: Math.floor(l.pose.x - LID_REACH), top: Math.floor(l.pose.y - LID_REACH), right: Math.ceil(l.pose.x + LID_REACH), bottom: Math.ceil(l.pose.y + LID_REACH) });
-      }
-      framed = { frame, cover, list: null };
-      return framed;
-    };
-    const listOf = (f: Framed, w: World): SolidBody[] => {
-      if (f.list) return f.list;
-      const list: SolidBody[] = [];
+      const pieces: Piece[] = [];
       for (const v of bodies(w)) {
         const play = playOfBody.get(v.id);
         const c = play === undefined ? null : cacheOf(play);
         if (!c) continue;
-        list.push({ object: c.object, parts: partsOf(c), rotation: rotation(v.quaternion), scale: v.scale, position: v.position, opacity: 1, shadow: v.phase === 'tumbling' });
-      }
-      for (const l of lids.values()) {
-        if (!l.pose) continue;
-        list.push({
-          object: 'can', parts: LID_PARTS, rotation: l.pose.matrix, scale: 1, opacity: l.pose.opacity, shadow: false,
-          position: { x: l.pose.x - INSET, y: l.pose.y - K * LID_NEAR, z: Z_FRONT + LID_NEAR },
+        const { body, shadow } = coversOf(v, c.object, w.floorY);
+        pieces.push({
+          body, shadow, made: null,
+          make: () => ({ object: c.object, parts: partsOf(c), rotation: rotation(v.quaternion), scale: v.scale, position: v.position, opacity: 1, shadow: shadow !== null }),
         });
       }
-      f.list = list;
+      for (const l of lids.values()) {
+        const pose = l.pose;
+        if (!pose) continue;
+        pieces.push({
+          body: { left: Math.floor(pose.x - LID_REACH), top: Math.floor(pose.y - LID_REACH), right: Math.ceil(pose.x + LID_REACH), bottom: Math.ceil(pose.y + LID_REACH) },
+          shadow: null, made: null,
+          make: () => ({ object: 'can', parts: LID_PARTS, rotation: pose.matrix, scale: 1, opacity: pose.opacity, shadow: false, position: { x: pose.x - INSET, y: pose.y - K * LID_NEAR, z: Z_FRONT + LID_NEAR } }),
+        });
+      }
+      const covers = pieces.flatMap((p) => (p.shadow ? [p.body, p.shadow] : [p.body]));
+      framed = { frame, pieces, groups: groupCovers(covers).map((cover) => ({ cover, list: null })) };
+      return framed;
+    };
+    const inside = (a: Cover, g: Cover): boolean => a.left >= g.left && a.top >= g.top && a.right <= g.right && a.bottom <= g.bottom;
+    /* The bodies drawn in a group: each whose picture or shadow lies in it, in the world's order (the depth buffer, not the order, puts the nearer in front), its shadow cast only where the shadow lies in it. */
+    const listOf = (f: Framed, g: Group): SolidBody[] => {
+      if (g.list) return g.list;
+      const list: SolidBody[] = [];
+      for (const p of f.pieces) {
+        const shadowIn = p.shadow !== null && inside(p.shadow, g.cover);
+        if (!shadowIn && !inside(p.body, g.cover)) continue;
+        const b = (p.made ??= p.make());
+        list.push(b.shadow && !shadowIn ? { ...b, shadow: false } : b);
+      }
+      g.list = list;
       return list;
     };
     const paintSolid = (d: TileDraw): void => {
       const renderer = solids().renderer;
       if (!world || !renderer || latest.current.drawing !== 'solid') return;
       const f = framedFor(d.frame, world);
-      const c = f.cover;
-      if (!c) return;
-      const rect: Cover = { left: Math.max(0, c.left), top: Math.max(d.top, c.top), right: Math.min(d.box.w, c.right), bottom: Math.min(d.top + d.h, c.bottom) };
-      if (rect.right <= rect.left || rect.bottom <= rect.top) return;
-      const list = listOf(f, world);
-      if (list.length === 0) return;
-      renderer.draw(d.ctx, rect, d.density, list, world.floorY);
+      for (const g of f.groups) {
+        const c = g.cover;
+        const rect: Cover = { left: Math.max(0, c.left), top: Math.max(d.top, c.top), right: Math.min(d.box.w, c.right), bottom: Math.min(d.top + d.h, c.bottom) };
+        if (rect.right <= rect.left || rect.bottom <= rect.top) continue;
+        const list = listOf(f, g);
+        if (list.length > 0) renderer.draw(d.ctx, rect, d.density, list, world.floorY);
+      }
     };
     /* The layer exists exactly while the drawing is solid and a run stands. */
     const syncTiles = (): void => {

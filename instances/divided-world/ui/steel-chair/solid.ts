@@ -19,12 +19,15 @@
  * pass, however many triangles lie over it. Each pass is a hair nearer than the one before, so it passes over it. The spread is up to `SHADOW.soft` px, more the
  * higher the body. The depth is cleared, then the bodies are drawn.
  *
+ * The picture is drawn at the canvas's top-left corner and only the picture's px are copied out; the canvas is sized in steps and kept while it holds the picture
+ * with little to spare (`canvasFor`), so a rectangle that changes by a few px a frame does not make a new drawing buffer each time.
+ *
  * The context is made with `failIfMajorPerformanceCaveat: false`, and a software renderer (headless SwiftShader passes the caveat flag; engine/ui/glass/haze-motion.ts
  * reads the unmasked renderer's name as this does) is `software`, which keeps the flat pieces unless a story allows it. A loss is `lost` until a restore, after which
  * every buffer, texture and program is made again. Nothing is thrown to the caller; a failure is `none`. The art is fetched once, when `solids()` is first asked
  * for, and a failure is `failed` and not tried again on that page.
  */
-import { MAX_TILE_PIXELS, tileDensity } from '../../../../engine/ui/cards/tiles.ts';
+import { MAX_TILE_DENSITY, MAX_TILE_PIXELS, MAX_TILE_WIDTH_PX, TILE_PX, tileDensity } from '../../../../engine/ui/cards/tiles.ts';
 import { isSoftwareRenderer } from '../../../../engine/ui/glass/haze-motion.ts';
 import { K, PERSPECTIVE, INSET, Z_FRONT } from './chair.ts';
 import type { Art, Gpu } from './drawing.ts';
@@ -83,6 +86,21 @@ const DEPTH_SPAN = Z_FRONT * 8;
 const MAX_MATERIALS = 256;
 
 const f = (n: number): string => n.toFixed(5);
+
+/**
+ * The canvas is sized in steps of this many px, and kept while it holds the picture with less than two steps to spare on each side. A falling body's rectangle
+ * changes every frame, and a canvas given a new size is a new drawing buffer (on SwiftShader, 1 to 30 ms a size, the larger the slower); a canvas with much to
+ * spare is not kept, since what is copied out of it is read from the whole buffer.
+ */
+const STEP = 64;
+/** The size of the canvas for a picture `cw` by `ch` px, given the canvas `w` by `h` it has: kept, or the picture's rounded up to a step, never past a tile. */
+function canvasFor(w: number, h: number, cw: number, ch: number): [number, number] {
+  if (w >= cw && h >= ch && w - cw < 2 * STEP && h - ch < 2 * STEP) return [w, h];
+  const up = (n: number, most: number): number => Math.min(Math.ceil(n / STEP) * STEP, Math.max(n, most));
+  const tw = up(cw, MAX_TILE_WIDTH_PX * MAX_TILE_DENSITY);
+  const th = up(ch, TILE_PX * MAX_TILE_DENSITY);
+  return tw * th > MAX_TILE_PIXELS ? [cw, ch] : [tw, th];
+}
 
 const VERT = `
 attribute vec3 aPos; attribute vec3 aNor; attribute float aMat; attribute float aShade;
@@ -344,9 +362,13 @@ export function makeSolids(env: SolidEnv): Page {
       const d = Math.min(tileDensity(w, density, density), Math.sqrt(MAX_TILE_PIXELS / (w * h)));
       const cw = Math.max(1, Math.floor(w * d));
       const ch = Math.max(1, Math.floor(h * d));
-      if (canvas.width !== cw) canvas.width = cw;
-      if (canvas.height !== ch) canvas.height = ch;
-      gl.viewport(0, 0, cw, ch);
+      const [width, height] = canvasFor(canvas.width, canvas.height, cw, ch);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
+      /* The picture is drawn in the canvas's top-left corner (GL counts rows from the bottom), and only there: the scissor keeps the clears to it. */
+      gl.viewport(0, height - ch, cw, ch);
+      gl.enable(gl.SCISSOR_TEST);
+      gl.scissor(0, height - ch, cw, ch);
       gl.clearColor(0, 0, 0, 0);
       gl.clearDepth(1);
       gl.enable(gl.DEPTH_TEST);
