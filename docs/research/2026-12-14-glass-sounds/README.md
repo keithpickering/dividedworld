@@ -58,3 +58,15 @@ The dialog is unchanged. A tab's pane is now the heaviest on the glass: the dial
 0.55 (most of an octave), 0.34s long against the dialog's 0.26s, a third louder, with a sub swell from 48Hz to 66Hz
 under it and a lower, longer thump where it seats. The bench's filler heading became a wide glass pane that travels
 about a third of its width in 340ms, so what is heard has something of its size to go with.
+
+## The owner's third hearing, 2026-12-14
+
+"This is good. For 'open the menu' can we try something a bit less major chord-y? It feels a bit like a cheerful noise,
+which works fine for dialog confirm but is a bit unfitting here. Maybe some kind of suspended chord could be cool, or
+otherwise just something slightly less musical perhaps."
+
+The first take struck D, A and D one after another, rising, and a rising arpeggio reads as cheer whatever its notes.
+The bench now has a Menu open setting with three choices. Suspended, the default: D3, A3 and E4, fifths stacked an
+octave below the first take, struck within 24ms of each other with their upper partials turned down; it has no third,
+so it is neither major nor minor, and every note is still in the scale. Air and one low note: the D3 alone. The first
+take, kept for comparison. Back to the board follows the same setting, softer and cut short.

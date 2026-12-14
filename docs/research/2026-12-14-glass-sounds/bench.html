@@ -128,6 +128,11 @@ td.r { color: var(--ink-2); font-size: 16px; }
         <option value="charge">A rising charge</option>
         <option value="none">Silent</option>
       </select></label>
+      <label class="lbl">Menu open <select id="mo">
+        <option value="sus">Suspended (stacked fifths, struck together)</option>
+        <option value="bare">Air and one low note</option>
+        <option value="rise">The first take (D, A, D rising)</option>
+      </select></label>
       <label><input id="tune" type="checkbox" checked> Pitch follows position and quadrant</label>
       <label><input id="hover" type="checkbox"> Hover ticks</label>
     </div>
@@ -249,7 +254,14 @@ function thump(at, f0 = 150, f1 = 60, dur = .2, peak = .35) { if (!audio()) retu
 
 /* D major pentatonic from D5: every pitched cue takes its note from here, so any two cues that overlap agree */
 const S = [587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51, 1479.98, 1760, 1975.53, 2349.32, 2637.02];
-const D4 = 293.66, A4 = 440;
+const D3 = 146.83, A3 = 220, E4 = 329.63, D4 = 293.66, A4 = 440;
+/* what is struck when the menu opens, by the Menu open setting: [seconds after the air starts, note, seconds to ring, peak] */
+const MENU = {
+  sus:  [[.1, D3, 1.7, .12], [.112, A3, 1.5, .09], [.124, E4, 1.4, .07]],
+  bare: [[.1, D3, 1.5, .11]],
+  rise: [[.12, D4, 1.2, .12], [.2, A4, 1, .08], [.28, 587.33, .9, .07]],
+};
+const menuNotes = () => MENU[$('mo').value];
 const tuned = () => $('tune').checked;
 const QUAD = { excitedPositive: 4, calmPositive: 3, boredNegative: 1, excitedNegative: 0 };
 const qNote = (q) => S[tuned() && q ? QUAD[q] : 3];
@@ -264,8 +276,8 @@ const CUES = {
   'react.spent':   { when: 'A landed reaction is pressed (it cannot be taken back)', how: 'A dead tick: one low click, no pitch.', play: () => click(0, 900, 3, .16, .03) },
   'picker.open':   { when: 'The picker opens', how: 'A breath of air rising and one high ping.', play: () => { air(0, 800, 3200, .16, .05); ping(.03, S[5], .25, .07); } },
   'picker.close':  { when: 'The picker closes without a pick', how: 'The same air, falling.', play: () => air(0, 3200, 800, .14, .04) },
-  'menu.open':     { when: 'The menu opens over the board', how: 'A soft thump and air rising, then D, A and D struck up from the bottom: the band’s window opening, an octave higher and a third as loud.', play: () => { thump(0, 110, 45, .5, .32); air(0, 300, 2600, .38, .09); ping(.12, D4, 1.2, .12); ping(.2, A4, 1, .08); ping(.28, S[0], .9, .07); } },
-  'menu.back':     { when: 'Back to the board (Esc)', how: 'The opening, backwards: the notes fall, the air falls, the thump comes last.', play: () => { air(0, 2600, 300, .32, .08); ping(0, S[0], .4, .07); ping(.08, D4, .7, .1); thump(.1, 80, 40, .3, .25); } },
+  'menu.open':     { when: 'The menu opens over the board', how: 'A soft thump and air rising: the band\u2019s window opening, made small. What is struck under it is the Menu open setting\u2019s: D, A and E an octave down, stacked in fifths and struck as one, with no third to say major or minor; or the low D alone; or the first take\u2019s three rising notes.', play: () => { thump(0, 110, 45, .5, .32); air(0, 300, 2600, .38, .09); for (const [at, n, dur, pk] of menuNotes()) ping(at, n, dur, pk, $('mo').value === 'rise' ? 1 : .55); } },
+  'menu.back':     { when: 'Back to the board (Esc)', how: 'The opening, undone: the air falls, the same notes are struck softer and cut short, top first, and the thump comes last.', play: () => { air(0, 2600, 300, .32, .08); const ns = [...menuNotes()].reverse(), rise = $('mo').value === 'rise'; ns.forEach(([, n, , pk], i) => ping(i * (rise ? .07 : .012), n, .45, pk * .7, rise ? 1 : .55)); thump(.1, 80, 40, .3, .25); } },
   'menu.tab':      { when: 'A different menu screen is chosen', how: 'A click and a short ping at the press; then the new screen\u2019s pane, the heaviest thing on the glass, crosses from the side it came from: the dialog\u2019s air tuned most of an octave down and a third longer, over a sub swell, seated with a deep thump. With pitch on, each tab has its own note, low at the left.', play: (o = {}) => { const d = o.dir ?? 1; click(0, 2600, 6, .18, .02); ping(0, tuned() ? S[o.i ?? 2] : S[3], .16, .09); pane(.02, .34, 1.35, true, [-.6 * d, .15 * d], .55); } },
   'menu.strip':    { when: 'A sub-strip choice (Vending, Trading)', how: 'The tab\u2019s sound, an octave up and half as long, over a lighter and shorter pane.', play: (o = {}) => { const d = o.dir ?? 1; click(0, 3400, 8, .12, .015); ping(0, S[7 + (o.i ?? 0)], .09, .06); pane(.01, .13, .3, true, [-.5 * d, .2 * d]); } },
   'hover':         { when: 'The pointer or focus reaches a control (off by default)', how: 'One click at 4.2kHz, as quiet as a sound can be and still be heard.', play: () => click(0, 4200, 8, .05, .012) },
