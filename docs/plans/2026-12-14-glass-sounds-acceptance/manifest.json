@@ -1,0 +1,8 @@
+{
+  "plan": "docs/plans/2026-12-14-glass-sounds-plan.md",
+  "boundary": { "1": ["engine/ui/glass/cues.ts"] },
+  "files": [
+    { "source": "files/engine/ui/glass/cues.ts", "target": "engine/ui/glass/cues.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/glass/cues.acceptance.test.ts", "target": "engine/ui/glass/cues.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

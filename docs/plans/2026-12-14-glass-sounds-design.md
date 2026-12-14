@@ -19,13 +19,17 @@ four rounds on 2026-12-14, and its README holds each round's words.
    moving through the air. "Dialog noise is very nice now."
 3. **A screen's pane is the heaviest**: "the H1 for each screen is a massive glass pane ... it should feel
    heftier/deeper than the dialog".
-4. **Opening the menu**: "I like 'air and one low note'": the thump, the rising air and one low D. No chord.
+4. **Opening the menu** is the event band's opening. The owner first chose the bench's "air and one low note", then,
+   confirming this design: "for 'Open the menu' I like pretty much the exact noise that the Turn/Reveal story plays
+   when first mounting: sort of a deep cavernous landing. It's smaller than the pause menu, so no reason the pause menu
+   should sound like a smaller event - we can probably just use the same sound for both." So it is the band's sub drop
+   and rising air, in the band's room, with nothing struck.
 5. **Captions** (asked 2026-12-14): only the cues a player did not just press for are captioned. A cue that answers the
    player's own press says no caption.
 6. **Stacking** (asked 2026-12-14): when one press causes two cues, an arriving pane takes over from the press's own
    sound, and a leaving pane layers under the press that dismissed it. No call site says anything; the cue player holds
    the rule.
-7. **The motion feel** (asked 2026-12-14): two renders of each pane. Smooth is the bench's; Snappy is the same pane
+7. **The motion feel** (asked 2026-12-14): two renders of each pane (a dialog, a screen, a strip). Smooth is the bench's; Snappy is the same pane
    0.7 as long at the same pitch; with motion off or reduced, only the seat is heard.
 
 ## 2. The cues
@@ -40,8 +44,8 @@ The engine knows twenty-four cue names and nothing of what they sound like. An i
 | `react.land` | the stamp's impact | quadrant | event | yes |
 | `picker.open` | the reaction picker opens | | hand | no |
 | `picker.close` | the picker closes without a pick | | hand | no |
-| `menu.open` | the glass opens over a board | feel | hand | no |
-| `menu.back` | the glass closes back to the board | feel | pane | no |
+| `menu.open` | the glass opens over a board | | hand | no |
+| `menu.back` | the glass closes back to the board | | pane | no |
 | `tab.major` | a menu tab is pressed | step: the tab's place | hand | no |
 | `tab.minor` | a sub-strip choice or a `Tabs` tab is pressed | step: its place | hand | no |
 | `pane.screen` | a new screen's pane arrives | feel and side | pane | no |
@@ -70,8 +74,8 @@ the real Settings is a `Choice`, so it takes `step` (Off the low note, On the ne
   screen's pane layers under its tab's note, as in the bench.
 - **event**: up to four voices, never cut by a press: the ticks, a landing, a toast, a refusal.
 
-A refinement of decision 6, for the owner to overrule: a new screen's pane does not cut its tab's note. The bench
-plays them together and the owner chose the pentatonic notes; only a dialog and the menu's own opening take over.
+A new screen's pane does not cut its tab's note: the bench plays them together, and only a dialog and the menu's own
+opening take over. The owner, asked 2026-12-14: the note rings.
 
 Weighed: a prop on every button that opens a dialog (dozens of call sites, and an unmarked one stacks); and layering
 everything (the busiest to listen to). Both were put to the owner.
@@ -114,8 +118,11 @@ the quadrant is the pressed kind's, which the instance's public list gives.
 
 ## 5. The menu, screens and dialogs
 
-- **Opening**: `menu.open` when the glass mounts over a board. The first screen's own pane is not sounded then.
-- **Back to the board**: `menu.back` when the glass is left for a board, by Back, by Esc or by the browser's back.
+- **Opening**: `menu.open` when the glass mounts over a board: the event band's opening (decision 4), the same
+  sound on every feel, since the band plays it with motion off too. The first screen's own pane is not sounded then.
+- **Back to the board**: `menu.back` when the glass is left for a board, by Back, by Esc or by the browser's back:
+  the opening undone, air falling from 2400 to 300 Hz and a shorter, softer sub after it. The owner has not heard it
+  beside the band's opening (section 10).
 - **A tab**: `tab.major` at the press, with the tab's place as its step. **A new screen**: `pane.screen` when it
   arrives, by any route (a tab, a link inside a screen), from the side the screen already slides from. A change of page
   within one tab is `tab.minor` and `pane.strip`, lighter.
@@ -128,7 +135,8 @@ the quadrant is the pressed kind's, which the instance's public list gives.
 `cue` prop names another or none. `Tabs`, `Choice` and `Stepper` sound as section 2 says. Settings' volume sliders
 sound `step` as they move and keep their preview on release; the interface volume's preview becomes the primary
 button's sound, which is what that bus now mostly plays (it was the banner toy's coin). A toast sounds when it becomes
-visible, not when it is queued behind an open hand. A `RefusalLine` sounds when it mounts.
+visible, not when it is queued behind an open hand. A `RefusalLine` sounds when it mounts. The owner, asked 2026-12-14: the cues reach every screen that uses these
+components, automatically, and the preview changes.
 
 ## 7. How the sounds are made
 
@@ -136,7 +144,11 @@ As the event band's: a seeded script with no dependency, `instances/divided-worl
 16-bit WAVs at 32,000 Hz, the same bytes on every run, held by a test. It renders the bench's four voices (the struck
 pane with partials 1, 2.32, 4.25, 6.63 and 9.38; the click; the air; the thump) and the bench's room at its default
 (two feedback delays, mixed in at 0.27), with the room's tail in each file. A pane that crosses is a stereo file; the
-rest are mono. About ninety files, about a megabyte and a half, each fetched only when first wanted.
+rest are mono. The menu's opening is the one sound not in the bench's voices: it is the band's recipe (a sine falling
+from 120 to 36 Hz over 0.8s, air rising from 300 to 2400 Hz over 0.5s, through the band's room of two feedback delays
+at 83 and 127ms), and one file serves both. If the event band's `event-open.wav` exists when this is built, the
+menu's slot plays that file on the interface bus and this script writes none; if not, this script writes it from the
+same numbers, and the band's build points its slot at this file. About sixty-five files, about a megabyte and a half, each fetched only when first wanted.
 
 The files hold the mix: each is rendered at the bench's own level against the others, and one constant in the
 instance sets the whole set against the game's sounds, by ear. They are not brought to a common loudness one by one,
@@ -179,5 +191,7 @@ unchanged.
 - **The level** of the set against the game's sounds, and each caption's words: the owner's, by ear and by eye in the
   build's PR.
 - **The Snappy renders and the seats** were not in the bench. The owner hears them first in the build.
+- **Back to the board** against the band's opening, and the opening's own level, which is set apart from the rest of
+  the set's: the owner's, by ear.
 - **Motion across the glass** stays with #1722.
 - **The event band's sounds** are on the game bus and are not touched.
