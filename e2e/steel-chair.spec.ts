@@ -82,10 +82,18 @@ const SEEDS = {
   'extinguisher-in-flight': [104],
   'mixed-three-at-rest': [101],
   'mixed-three': [14],
+  'solid-chair-in-flight': [101],
+  'solid-chair-at-rest': [101],
+  'solid-ladder-in-flight': [101],
+  'solid-ladder-at-rest': [101],
+  'solid-can-in-flight': [104],
+  'solid-can-at-rest': [104],
+  'solid-extinguisher-in-flight': [104],
+  'solid-extinguisher-at-rest': [104],
 } as const;
 /** The short-three layout's second pinned seed: the spread case. */
 const SPREAD_SEED = 158;
-type Story = 'one-light' | 'one-dark' | 'reduced' | 'short-post' | 'short-three' | 'three' | 'with-fab' | 'fab-after' | 'ladder-in-flight' | 'can-in-flight' | 'extinguisher-in-flight' | 'mixed-three-at-rest' | 'mixed-three';
+type Story = 'one-light' | 'one-dark' | 'reduced' | 'short-post' | 'short-three' | 'three' | 'with-fab' | 'fab-after' | 'ladder-in-flight' | 'can-in-flight' | 'extinguisher-in-flight' | 'mixed-three-at-rest' | 'mixed-three' | 'solid-chair-in-flight' | 'solid-chair-at-rest' | 'solid-ladder-in-flight' | 'solid-ladder-at-rest' | 'solid-can-in-flight' | 'solid-can-at-rest' | 'solid-extinguisher-in-flight' | 'solid-extinguisher-at-rest';
 
 /** The post that wears the card: its content area (the world) and its parts. */
 /** How long the card's lazy chunk may take to load and draw its first chair: the engine marks the post's area busy meanwhile (engine/ui/cards/Loading.tsx), and a throttled, loaded runner took more than the 5 s default (4 of ~30 runs). */
@@ -1342,6 +1350,66 @@ for (const { story, objects, n } of OBJECT_STORIES) {
       expect(m.area.bottom - c.top, `object ${i}: top above the bottom border, the room being ${room}`).toBeLessThanOrEqual(room + ROUND);
     }
     noWordsUnderChairs(m);
+  });
+}
+
+/**
+ * The solids (docs/plans/2026-12-13-steel-chair-solids-design.md, Task 5). On the `Solid` stories (a software renderer is allowed, solid.ts `allowSoftware`) the layer says
+ * `data-dw-chair-drawing="solid"`, the pieces are laid out and not painted, and the objects' tile holds drawn pixels where the group's box is (the pieces' boxes are still
+ * measured) and none above the object's room: a mesh is drawn inside the room the pieces were measured to, and nothing of it is drawn higher.
+ */
+const SOLID_STORIES = [
+  { story: 'solid-chair-in-flight', object: 'chair' },
+  { story: 'solid-chair-at-rest', object: 'chair' },
+  { story: 'solid-ladder-in-flight', object: 'ladder' },
+  { story: 'solid-ladder-at-rest', object: 'ladder' },
+  { story: 'solid-can-in-flight', object: 'can' },
+  { story: 'solid-can-at-rest', object: 'can' },
+  { story: 'solid-extinguisher-in-flight', object: 'extinguisher' },
+  { story: 'solid-extinguisher-at-rest', object: 'extinguisher' },
+] as const;
+/** Pixels with an alpha above this are drawn (a rim's antialiasing is fainter), and a resting body has at least this many in its box. */
+const DRAWN_ALPHA = 12;
+const MOST_PIXELS = 200;
+/* Two window heights: the run starts at the first sight of the post, before or after the art has arrived and the group's nodes are drawn, and a tall window shows it whole at once (the tile once held nothing there). */
+const SOLID_SIZES = [{ width: 1280, height: 760 }, { width: 1280, height: 1100 }] as const;
+for (const { story, object } of SOLID_STORIES) for (const size of SOLID_SIZES) {
+  test(`${story} at ${size.height} px: the tile holds drawn pixels where the group's box is, and none above the room`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await open(page, story, size);
+    await atRest(page, 1, OBJECT_REST_MS);
+    await expect(page.locator('.dw-chair-layer[data-dw-chair-drawing="solid"]'), 'the drawing is solid').toHaveCount(1, { timeout: 15_000 });
+    await expect(page.locator('.dw-chair-layer')).toHaveCSS('visibility', 'hidden', { timeout: 15_000 });
+    const room = roomHeightOf([object]);
+    const read = () => page.evaluate(([drawn, room]) => {
+      const box = document.querySelector<HTMLElement>('.kb-act-main:has(.dw-chair)')!;
+      const a = box.getBoundingClientRect();
+      const inner = { left: a.left + box.clientLeft, top: a.top + box.clientTop, right: a.left + box.clientLeft + box.clientWidth, bottom: a.top + box.clientTop + box.clientHeight };
+      const rects = [...box.querySelectorAll('.dw-chair-group .dw-chair-piece')].map((p) => p.getBoundingClientRect());
+      const group = { left: Math.min(...rects.map((r) => r.left)), top: Math.min(...rects.map((r) => r.top)), right: Math.max(...rects.map((r) => r.right)), bottom: Math.max(...rects.map((r) => r.bottom)) };
+      /* The pixels with alpha in a window rect, over every tile of the layer. */
+      const count = (w: { left: number; top: number; right: number; bottom: number }): number => {
+        let n = 0;
+        for (const c of box.querySelectorAll<HTMLCanvasElement>('canvas.dw-chair-solid')) {
+          if (c.width === 0 || c.height === 0) continue;
+          const r = c.getBoundingClientRect();
+          const sx = c.width / r.width, sy = c.height / r.height;
+          const x0 = Math.max(0, Math.floor((w.left - r.left) * sx)), y0 = Math.max(0, Math.floor((w.top - r.top) * sy));
+          const x1 = Math.min(c.width, Math.ceil((w.right - r.left) * sx)), y1 = Math.min(c.height, Math.ceil((w.bottom - r.top) * sy));
+          if (x1 <= x0 || y1 <= y0) continue;
+          const data = c.getContext('2d')!.getImageData(x0, y0, x1 - x0, y1 - y0).data;
+          for (let i = 3; i < data.length; i += 4) if (data[i]! > drawn) n++;
+        }
+        return n;
+      };
+      const above = { left: inner.left, top: inner.top, right: inner.right, bottom: inner.bottom - room - 4 };
+      return { inGroup: count(group), above: count(above), tiles: box.querySelectorAll('canvas.dw-chair-solid').length };
+    }, [DRAWN_ALPHA, room] as const);
+    /* The tile paints in the frame after the rest and holds it: poll until it has. */
+    await expect.poll(async () => (await read()).inGroup, { message: 'drawn pixels where the group\'s box is', timeout: 10_000 }).toBeGreaterThan(MOST_PIXELS);
+    const m = await read();
+    expect(m.tiles, 'the layer holds a tile').toBeGreaterThan(0);
+    expect(m.above, `drawn pixels above the room (${room} px above the bottom border)`).toBe(0);
   });
 }
 

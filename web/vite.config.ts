@@ -18,6 +18,16 @@ import { GLASS } from './src/glass-paths.ts';
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 
+/**
+ * Build options. A sound is never inlined, however small: the mixer fetches it, and the policy's connect-src allows no `data:` URL (e2e/csp.spec.ts holds it).
+ * Nor is a baked haze mask (ui/haze/): the engine decodes it from its URL (engine/ui/glass/field.ts), and a mask the bundler inlined would be a `data:` URL the cache cannot share.
+ * Nor is Steel Chair's art (steel-chair/art/): solid.ts fetches it, and a file the bundler inlined (meshes.json) is a `data:` URL that connect-src refuses, so the solids would never be drawn.
+ * Every other asset keeps the bundler's own limit.
+ */
+export function buildOptions() {
+  return { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: (file: string) => (/\.(mp3|wav|ogg|m4a)$/u.test(file) || /\/ui\/haze\/[^/]+\.webp$/u.test(file) || /\/steel-chair\/art\//u.test(file) ? false : undefined) };
+}
+
 export default defineConfig({
   root: fileURLToPath(new URL('.', import.meta.url)),
   publicDir: fileURLToPath(new URL('../instances/divided-world/ui/public', import.meta.url)),
@@ -36,8 +46,5 @@ export default defineConfig({
   server: { fs: { allow: [repo] } },
   /* `vite preview` answers with the headers the site is served with (headers.ts), so the e2e run is under the real policy. */
   preview: { headers: { ...SECURITY_HEADERS } },
-  /* A sound is never inlined, however small: the mixer fetches it, and the policy's connect-src allows no `data:` URL (e2e/csp.spec.ts holds it).
-     Nor is a baked haze mask (ui/haze/): the engine decodes it from its URL (engine/ui/glass/field.ts), and a mask the bundler inlined would be a `data:` URL the cache cannot share.
-     Every other asset keeps the bundler's own limit. */
-  build: { outDir: 'dist', emptyOutDir: true, assetsInlineLimit: (file: string) => (/\.(mp3|wav|ogg|m4a)$/u.test(file) || /\/ui\/haze\/[^/]+\.webp$/u.test(file) ? false : undefined) },
+  build: buildOptions(),
 });

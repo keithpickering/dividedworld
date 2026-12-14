@@ -160,3 +160,15 @@
   .dw-chair-shading,
   .dw-chair-layer { display: none; }
 }
+
+/* The solids (Effect.tsx, solid.ts): while the drawing is solid the flat pieces stay in the document, laid out and measured but not painted, and the engine's tile layer
+   holds the meshes' picture over the content area, in the document beside the piece layer. Nothing blends. */
+.dw-chair-layer[data-dw-chair-drawing='solid'] {
+  visibility: hidden;
+}
+/* The solids' tiles take no pointer, and are lifted over the words where the engine does not lift them, as the puff's are. */
+.dw-chair-solid {
+  display: block;
+  z-index: 1;
+  pointer-events: none;
+}

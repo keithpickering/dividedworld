@@ -79,8 +79,8 @@ const WHOLE_POISON = 'boards-25-effect-budget--poison-whole';
 /** A canvas: `w` and `h` are its canvas px, `cw` and `ch` its box in CSS px, and `top`, `bottom` and `left` its place in CSS px. */
 interface CanvasSample { w: number; h: number; cw: number; ch: number; top: number; bottom: number; left: number }
 interface BandSample { top: number; bottom: number; tile: string | null; background: string; canvas: boolean }
-/** One animation frame of a scroll, read in the page: the window's height, every canvas under the post's words and every band of the post. */
-interface Sample { t: number; vh: number; dpr: number; canvases: CanvasSample[]; bands: BandSample[]; label?: string }
+/** One animation frame of a scroll, read in the page: the window's height, every canvas under the post's words and every band of the post, and whether the post's effect is drawing solids (Steel Chair's `data-dw-chair-drawing="solid"`: where a GPU exists; a software renderer gets the flat pieces). */
+interface Sample { t: number; vh: number; dpr: number; canvases: CanvasSample[]; bands: BandSample[]; label?: string; solid?: boolean }
 /** A scroll: its samples, the loop's own time in each frame it ran, and the post's height and the scroll's ends in CSS px. */
 interface Run { samples: Sample[]; work: number[]; post: number; from: number; to: number }
 
@@ -178,9 +178,12 @@ export function pixelProblems(samples: readonly Sample[], sheets: number): strin
 /**
  * On a screen as dense as the layer's cap or more, some canvas with pixels is drawn at the density the effect draws at, `min(cap, ask)` (its box times
  * it, rounded up), and none is drawn denser: else the cap was never in play, or the effect's ask was dropped. `ask` is what the budget story declares
- * (`declaredDensity`); with none the effect draws at the cap.
+ * (`declaredDensity`); with none the effect draws at the cap. A story whose effect draws differently where a GPU exists (Steel Chair: solids on a GPU, flat pieces with only
+ * the puff on the layer in a software renderer, which is CI's) declares the ask of the software draw, and a run that saw the solids (`Sample.solid`) is held to the cap, which the
+ * solids' tile asks for: so the one tag is true on both machines.
  */
-export function densityProblems(samples: readonly Sample[], ask?: number): string[] {
+export function densityProblems(samples: readonly Sample[], declared?: number): string[] {
+  const ask = samples.some((s) => s.solid) ? undefined : declared;
   const dense = samples.filter((s) => s.dpr >= MAX_TILE_DENSITY);
   if (dense.length === 0) return ['no frame was taken on a screen as dense as the cap'];
   const d = Math.min(MAX_TILE_DENSITY, ask ?? MAX_TILE_DENSITY);
@@ -251,7 +254,8 @@ const readFrame = () => {
     while (next instanceof HTMLCanvasElement) { if (next.width > 0 && next.height > 0) canvas = true; next = next.nextElementSibling; }
     return { top: r.top, bottom: r.bottom, tile: b.getAttribute('data-kb-tile'), background: getComputedStyle(b).backgroundColor, canvas };
   });
-  return { vh: window.innerHeight, dpr: window.devicePixelRatio, canvases, bands };
+  const solid = document.querySelector('#post-43 [data-dw-chair-drawing="solid"]') !== null;
+  return { vh: window.innerHeight, dpr: window.devicePixelRatio, canvases, bands, solid };
 };
 type PageSample = () => Omit<Sample, 't'>;
 
@@ -417,6 +421,10 @@ test.describe('the planted samples, red where they should be', () => {
     /* No ask: the three assertions above are unchanged. */
     expect(densityProblems([frame([canvas(0)], [], { dpr: 3 })], undefined)).toEqual([]);
     expect(densityProblems([frame([ask1], [], { dpr: 3 })], undefined).join()).toContain('the density cap was never in play');
+    /* A run that saw solids is held to the cap whatever the story's ask (the software draw's), and one that did not is held to the ask. */
+    expect(densityProblems([frame([canvas(0), ask1], [], { dpr: 3, solid: true })], 1)).toEqual([]);
+    expect(densityProblems([frame([ask1], [], { dpr: 3, solid: true })], 1).join()).toContain('the density cap was never in play');
+    expect(densityProblems([frame([canvas(0), ask1], [], { dpr: 3, solid: false })], 1).join()).toContain('denser than the 1 per CSS px');
   });
 });
 
