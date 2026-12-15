@@ -21,10 +21,10 @@
 
 /*
  * The banner above the front door is the real forum's, quieted (the owner's word of 2026-11-14). A visitor's one way in is the glass's Sign in
- * below, so the banner keeps what makes the board look like a board, the name and the address, and draws less of what only works in the real
+ * below, so the banner keeps what makes the board look like a board, the name and the address (on a phone too), and draws less of what only works in the real
  * forum: the loading meter (nothing loads here), the Boards control and the boards bar (its Index is this page, its Sign in the glass's). All of it is hidden
  * by `display: none`, so it leaves the reading order too. The signed-in forum's banner is untouched: the selector needs the door on the page, and
- * the door is only ever drawn signed out. On a phone the name stands alone, larger, in the banner's middle.
+ * the door is only ever drawn signed out. On a phone the name stands larger in the banner's middle, the address under it.
  */
 .kb-frame:has(.kb-front-door) .kb-meter,
 .kb-frame:has(.kb-front-door) .kb-menu-button,
@@ -50,6 +50,14 @@
   .kb-frame:has(.kb-front-door) .kb-logo {
     /* The phone layout's headline role is the 2.5rem this clamp ended at; its floor was 1.5rem (24px) and is the lead role's phone size, 20px, so the name reaches its floor on a narrower phone and is 4px smaller there. */
     font-size: clamp(var(--kb-glass-type-lead-size), 8vw, var(--kb-glass-type-headline-size));
+    text-align: center;
+  }
+
+  /* The forum's phone banner drops the tagline for room (frame.css); the door's banner has the room, since it draws no Boards and no search, and the
+     tagline is half of what makes it read as a board's masthead. It stands centered under the name. */
+  .kb-frame:has(.kb-front-door) .kb-tagline {
+    display: block;
+    justify-self: center;
     text-align: center;
   }
 }
