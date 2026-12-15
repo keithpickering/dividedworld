@@ -31,7 +31,9 @@ import { useCallback, useEffect, useLayoutEffect, useRef, useState, type Keyboar
 import { motionReduced } from '../appearance.ts';
 import { Link, useNavigate } from '../router.tsx';
 import { usePendingControl } from './claims.tsx';
+import { plainClick } from './keys.ts';
 import { Spinner } from './Spinner.tsx';
+import { useCue } from './useCue.ts';
 import './tabs.css';
 
 /** One tab: its id, its words, and where it goes if it is a link. */
@@ -74,8 +76,10 @@ type Fade = 'none' | 'start' | 'end' | 'both';
 /** How wide the edge fade is where the stylesheet gives none (tabs.css names it once, `--kb-tabs-fade`). */
 const FADE_PX = 40;
 
-function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activators }: {
+function Tab({ item, index, form, mark, current, rove, base, onSelect, onKeyDown, activators }: {
   readonly item: TabItem;
+  /** Its place in the row, the step of its note. */
+  readonly index: number;
   readonly form: 'tablist' | 'nav' | 'toggles';
   readonly mark: 'page' | 'location';
   readonly current: boolean;
@@ -91,12 +95,19 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
   const link = to !== undefined;
   const navigate = useNavigate();
   const { source, pending } = usePendingControl(link);
+  /* Its note: a tab's step is its place in the row; a toggle says the state the press gives. A disabled tab sounds nothing. */
+  const play = useCue();
+  const sound = () => {
+    if (item.disabled) return;
+    if (form === 'toggles') play(current ? 'toggle.off' : 'toggle.on'); else play('tab.minor', { step: index });
+  };
   /* What choosing this tab does, whoever chose it: a key (Tabs) and a press (below) both tell the caller, and a link tab's load waits as a pressed one does. */
   useLayoutEffect(() => {
     /* Only a tab list's keys choose a tab; a nav and a toggle group have none, so they register nothing. */
     if (!tab) return undefined;
     activators.current.set(item.id, () => {
       if (pending || item.disabled) return;
+      sound();
       onSelect?.(item.id);
       if (to !== undefined) navigate(to, { replace: true, source });
     });
@@ -124,11 +135,12 @@ function Tab({ item, form, mark, current, rove, base, onSelect, onKeyDown, activ
   if (to !== undefined) {
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (pending) { e.preventDefault(); return; }
+      if (plainClick(e)) sound();
       onSelect?.(item.id);
     };
     return <Link {...marks} to={to} source={source} replace={tab ? true : undefined} onClick={press}>{face}</Link>;
   }
-  return <button type="button" {...marks} onClick={() => { if (!item.disabled) onSelect?.(item.id); }}>{face}</button>;
+  return <button type="button" {...marks} onClick={() => { if (!item.disabled) { sound(); onSelect?.(item.id); } }}>{face}</button>;
 }
 
 export function Tabs({ as, label, direction = 'across', items, current, onSelect, mark = 'page', list = false, id, className, compact = false }: TabsProps) {
@@ -239,8 +251,8 @@ export function Tabs({ as, label, direction = 'across', items, current, onSelect
     return () => watch.disconnect();
   }, [read, place, made]);
 
-  const drawn = items.map((item) => (
-    <Tab key={item.id} item={item} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
+  const drawn = items.map((item, index) => (
+    <Tab key={item.id} item={item} index={index} form={as} mark={mark} current={item.id === current} rove={item.id === rovingAt} base={id} onSelect={onSelect} onKeyDown={tablist ? keys : undefined} activators={activators} />
   ));
   const compactMark = compact ? { 'data-kb-compact': '' } : {};
   const cls = `kb-tabs${className ? ` ${className}` : ''}`;

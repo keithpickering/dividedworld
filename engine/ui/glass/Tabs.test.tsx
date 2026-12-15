@@ -12,6 +12,9 @@ import { describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
 import { Routes } from '../routes.tsx';
 import { Tabs, tabsPanelId, tabsTabId, type TabItem, type TabsProps } from './Tabs.tsx';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const source = (name: string) => fs.readFileSync(path.join(here, name), 'utf8');
@@ -1054,5 +1057,47 @@ describe('a column the stylesheet lays across (Settings\' sections on the phone)
       view.set({ direction: 'across' });
       expect(screen.getByRole('navigation')).toHaveAttribute('data-kb-fade', 'both');
     } finally { column(); g.restore(); }
+  });
+});
+
+/* The tabs' notes (the glass sounds plan, Task 7). */
+describe('Tabs sounds', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const world = { path: '/', ...CUE_WORLD };
+  test('a tablist press sounds tab.minor with the tab\'s index, by click and by an arrow key', async () => {
+    renderInWorld(<Tabs as="tablist" label="Season" items={ITEMS} current="standings" onSelect={() => {}} />, world);
+    heard();
+    await userEvent.click(screen.getByRole('tab', { name: 'Past seasons' }));
+    await settle();
+    expect(heard()).toEqual(['tab.minor:2']);
+    screen.getByRole('tab', { name: 'Standings' }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await settle();
+    expect(heard()).toEqual(['tab.minor:1']);
+  });
+  test('a nav link press sounds tab.minor with its index', async () => {
+    renderInWorld(<Tabs as="nav" label="Pages" items={LINKS} current="standings" />, world);
+    heard();
+    await userEvent.click(screen.getByRole('link', { name: 'News' }));
+    await settle();
+    expect(heard()).toEqual(['tab.minor:1']);
+  });
+  test('a toggle sounds toggle.on as it comes on and toggle.off as it goes off', async () => {
+    function Held() { const [on, setOn] = useState<string | null>(null); return <Tabs as="toggles" label="Filter" items={[{ id: 'mine', label: 'Mine' }]} current={on} onSelect={(id) => setOn((was) => (was === id ? null : id))} />; }
+    renderInWorld(<Held />, world);
+    heard();
+    await userEvent.click(screen.getByRole('button', { name: 'Mine' }));
+    await settle();
+    expect(heard()).toEqual(['toggle.on']);
+    await userEvent.click(screen.getByRole('button', { name: 'Mine' }));
+    await settle();
+    expect(heard()).toEqual(['toggle.off']);
+  });
+  test('a disabled tab sounds nothing', async () => {
+    renderInWorld(<Tabs as="tablist" label="Season" items={[{ id: 'a', label: 'A' }, { id: 'b', label: 'B', disabled: true }]} current="a" onSelect={() => {}} />, world);
+    heard();
+    await userEvent.click(screen.getByRole('tab', { name: 'B' }));
+    await settle();
+    expect(heard()).toEqual([]);
   });
 });

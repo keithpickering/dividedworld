@@ -28,7 +28,7 @@
  * Engine code: it names no card and no instance.
  */
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { useKayfa } from '../context.tsx';
+import { useKayfa, useKayfaIfAny } from '../context.tsx';
 import { captions, type CaptionKind, type CaptionLevel, type CaptionWords } from './captions.ts';
 import { createMixer, type AudioContextLike, type LoopHandle, type MediaElementLike, type Mixer, type MixerDeps } from './mixer.ts';
 import type { SoundBus, SoundSlot } from './types.ts';
@@ -322,8 +322,9 @@ export function useWarmSoundsWhenInterfaceOn(keys: readonly string[] | undefined
   }, [joined]);
 }
 
+/* A part drawn outside a KayfaProvider (a refusal line, a stepper in a bare test) has no slots; the glass cue player asks nothing of it there, since it has no cue map either. */
 export function useSound(): SoundPlay {
-  const sounds = useKayfa().ui.sounds;
+  const sounds = useKayfaIfAny()?.ui.sounds;
   useEffect(() => { page.arm(); }, []);
   const slots = useMemo(() => new Map((sounds?.slots ?? []).map((s) => [s.key, s] as const)), [sounds]);
   const find = useCallback((key: string): SoundSlot | undefined => {

@@ -8,12 +8,13 @@
  * Engine code: it names no card and no instance.
  */
 import { useEffect, useRef } from 'react';
-import { useKayfa } from '../context.tsx';
+import { useKayfa, useKayfaIfAny } from '../context.tsx';
 import { useSound, useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
 import { cuePlay, type CueVariant, type GlassCue } from './cues.ts';
 
 export function useCue(): (cue: GlassCue, variant?: CueVariant) => void {
-  const cues = useKayfa().ui.glassSounds?.cues;
+  /* Outside a KayfaProvider there is no cue map, and every cue is silent. */
+  const cues = useKayfaIfAny()?.ui.glassSounds?.cues;
   const sound = useSound();
   /* The latest of both, read at the call, so the function the screens hold never changes. */
   const latest = useRef({ cues, sound });
