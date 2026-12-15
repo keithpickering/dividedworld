@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
-import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open, type E2eWindow } from './glass-screens.ts';
+import { BAND_ORIGIN, FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open, type E2eWindow } from './glass-screens.ts';
 import { armCard } from './focus.ts';
 import { openWithBack } from './back-world.ts';
 
@@ -738,3 +738,75 @@ test('a toast on the phone is the smaller one: the s step of padding and gap, an
   const wide = await read();
   expect([wide.padding, wide.gap, wide.column]).toEqual([wide.m, wide.m, 40]);
 });
+
+/*
+ * The event band at rest (docs/plans/2026-12-14-event-band-plan.md, Task 7): in each of its stories, at 1440 and on a phone, nothing inside a band's window blurs but the pane's face and the seams' bloom,
+ * and the entrance's flare (`.kb-event-bloom`, the earned bloom in the class's fill) is gone, which is to say it rests at no opacity. The window is read as a whole, its calm and its smoke included.
+ * The generic read above holds the same stories to the glass's rules; this one names the band's own two exceptions and nothing more.
+ */
+const BAND_STORIES = STORIES.filter((s) => s.path.includes('story=boards-30-event-band--'));
+/* The calm is the glass's own region of calm the pane stands in (the generic read's LIGHT list names it too): its soft pool is the one more blur a band's window holds. */
+const BAND_REST_ALLOWED = '.kb-glass-pane-face, .kb-glass-seam-bloom, .kb-smoke-calm';
+/** What inside a band's window blurs, as a sentence each, and the flares that are still drawn. */
+const readBandRest = (page: Page) => page.evaluate((allowed) => {
+  const blurs = (cs: CSSStyleDeclaration) => {
+    const shadow = (v: string) => v !== 'none' && v.replace(/rgba?\([^)]*\)|color\([^)]*\)/gu, '').split(/,/u).some((part) => (part.match(/-?[\d.]+px/gu) ?? [])[2] !== undefined && parseFloat((part.match(/-?[\d.]+px/gu) ?? [])[2]!) > 0);
+    return shadow(cs.boxShadow) || shadow(cs.textShadow) || (cs.filter !== 'none' && /blur\(/u.test(cs.filter)) || (cs.backdropFilter !== 'none' && /blur\(/u.test(cs.backdropFilter));
+  };
+  const windows = [...document.querySelectorAll('.kb-event-window')];
+  const blurring: string[] = [];
+  const flares: string[] = [];
+  for (const root of windows) {
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      for (const pseudo of [undefined, '::before', '::after'] as const) {
+        const cs = getComputedStyle(el, pseudo);
+        if (pseudo && (cs.content === 'none' || cs.content === 'normal')) continue;
+        if (blurs(cs) && !el.closest(allowed)) blurring.push(`${el.localName}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/u).join('.')}` : ''}${pseudo ?? ''}`);
+      }
+      if (el.matches('.kb-event-bloom')) {
+        const cs = getComputedStyle(el);
+        if (cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0) flares.push(`${el.className} at opacity ${cs.opacity}`);
+      }
+    }
+  }
+  return { windows: windows.length, blurring, flares };
+}, BAND_REST_ALLOWED);
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    expect(BAND_STORIES.length, 'the band\'s stories').toBeGreaterThan(3);
+    const wrong: string[] = [];
+    for (const story of BAND_STORIES) {
+      await open(page, story);
+      await page.mouse.move(-10, -10);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+      const read = await readBandRest(page);
+      expect(read.windows, `${story.name}: bands were read`).toBeGreaterThan(0);
+      wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The read can fail: a blur planted on a band's text is named, and so is a flare left drawn. */
+test('the band rest read names a blur outside the pane\'s face and a flare left drawn', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, BAND_STORIES[0]!);
+  expect(await readBandRest(page), 'the band at rest is clean').toMatchObject({ blurring: [], flares: [] });
+  await page.addStyleTag({ content: '.kb-event-name { text-shadow: 0 0 9px red !important; } .kb-event-bloom { opacity: 1 !important; visibility: visible !important; }' });
+  const poisoned = await readBandRest(page);
+  expect(poisoned.blurring.some((w) => w.includes('kb-event-name'))).toBe(true);
+  expect(poisoned.flares.length).toBeGreaterThan(0);
+});
+
+/* A thread spun from a reveal keeps the ORIGIN box's one line (the design's section 9): the line quotes where the thread came from, and no band is drawn in the box or the thread. */
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a spun thread's ORIGIN box keeps its line and draws no band`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, BAND_ORIGIN);
+    await expect(page.locator('.kb-origin')).toBeVisible();
+    await expect(page.locator('.kb-origin')).toContainText('Spritey');
+    await expect(page.locator('.kb-event-window')).toHaveCount(0);
+  });
+}

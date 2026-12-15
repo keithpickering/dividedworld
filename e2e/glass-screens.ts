@@ -191,6 +191,20 @@ export const SETTLEMENT: Screen = { name: 'The settlement\'s summary, on the Set
 const lensOpen = async (page: Page) => { await expect(page.getByRole('dialog', { name: 'Cards on this post' })).toBeVisible({ timeout: 15_000 }); await page.waitForLoadState('networkidle'); };
 /** The panes' story, read at the page's own preferences and, in glass-text.spec.ts, again with the page marked `data-kb-pane-solid`. */
 export const PANES: Screen = { name: 'The panes, in its story', board: { none: 'the panes have no design board; the glass text, layout and accessibility checks hold them' }, path: '/?fixture=boards&story=boards-glass-pane--main' };
+/** The event band's stories (engine/ui/thread/EventBand.board.stories.tsx), each held to the glass's own rules: the band has no design board but the pictures the plan shows. */
+const bandStory = (name: string, story: string): Screen => ({ name, board: { none: 'the event band has no design board; the plan\'s pictures, and the glass text, layout and accessibility checks, hold it' }, path: `/?fixture=boards&story=boards-30-event-band--${story}` });
+export const BAND_STORIES: readonly Screen[] = [
+  bandStory('The event band, its five stories, in its story', 'five'),
+  bandStory('The event band, its five stories under high contrast, in its story', 'five-high-contrast'),
+  bandStory('The event band, a reveal for each class, in its story', 'six-classes'),
+  bandStory('The event band, a Turn that has landed, in its story', 'turn-landed'),
+  bandStory('The event band, three on a page, in its story', 'three-bands'),
+];
+/**
+ * A thread spun from a reveal, opened on its ORIGIN box, which keeps its one line and draws no band (the design's section 9). It holds no glass text and no window of the glass, so the specs that read
+ * those screens leave it out; e2e/glass-rest.spec.ts reads that it draws the line and no band.
+ */
+export const BAND_ORIGIN: Screen = bandStory('The event band\'s ORIGIN box, in its story', 'origin-box');
 export const STORIES: readonly Screen[] = [
   { name: 'My log, on the Log board\'s moment', board: '12-log', path: '/?fixture=boards&moment=12-log' },
   SETTLEMENT,
@@ -209,6 +223,8 @@ export const STORIES: readonly Screen[] = [
   { name: 'The machine with a Booster picked, in its story', board: '2026-11-07-booster-packs/01-machine', path: '/?fixture=boards&story=boards-booster-packs--machine', then: async (page) => { await page.getByRole('button', { name: /^Buy Booster, / }).click(); } },
   /* The panes' story (engine/ui/glass/Pane.board.stories.tsx): each kind of pane on the page's own smoke. A line in one is read against the kind's worst pixel (the ceilings file's `panes`). */
   PANES,
+  /* The event band (engine/ui/thread/EventBand.board.stories.tsx): a reveal or an announced Turn as a window of the glass in a thread. Read under reduced motion (these specs'), so each is at rest with its class's air; the six classes' story draws each class's tint; the high contrast one's world chooses high contrast, so every spec reads it under it. No design board draws them. */
+  ...BAND_STORIES,
   /* The Lens, on each tab with Who unfolded, for a reader and for the post's author: glass type over the 2003 post. */
   { name: 'The Lens on Whoops!, Who unfolded, in its story', board: '2026-11-05-backfill/28-lens', path: '/?fixture=boards&story=boards-01-lens--lens-whoops-who', then: lensOpen },
   /* Five kinds on the post (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field): the tab strip scrolls, and board 28's manifest holds it. */
