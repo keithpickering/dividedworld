@@ -124,6 +124,32 @@ const GRAVITY = 900;
 /** A ribbon that has left its roll is paper: braked hard and falling slowly. */
 const TAIL_DRAG = 3.2;
 const TAIL_GRAVITY = 300;
+/** The roll's own gravity, heavier than paper's (px/s^2). */
+const ROLL_GRAVITY = 480;
+/** A sheet's gravity as a share of GRAVITY: what the air leaves of the pull, tuned by eye. */
+const SHEET_GRAVITY_SHARE = 0.36;
+/** The sideways push an edge-on sheet gets along its own plane (px/s^2), and how fast its fall must be (px/s) for the push to be whole. */
+const SLIDE = 330;
+const SLIDE_FALL = 120;
+/** A ribbon point's sideways waver: its size (px/s^2) and how fast it turns (rad/s). */
+const WAVER = 70;
+const WAVER_RATE = 3.1;
+/** The sideways braking of a ribbon point lying on the floor, so it stops sliding. */
+const FLOOR_DRAG = 9;
+/** How fast the roll is taken to move (px/s) while the first point is paid out, before there is a point to measure from. */
+const ROLL_PAYOUT_SPEED = 400;
+/** The seconds after which what is left of a ribbon is paid out together. */
+const PAYOUT_SECONDS = 2.5;
+/** A point paid out leaves with this share of the roll's velocity. */
+const LEFT_BEHIND = 0.25;
+/** In the chain's passes, how much of a correction the roll takes (it is heavy) and how much any other point does. */
+const ROLL_SHARE = 0.12;
+const PEER_SHARE = 0.5;
+/** A piece is born, at random, within this many seconds of the start, so the throw is not one instant. */
+const BORN_SPREAD_S = 0.14;
+/** A mouth's pieces start within this many px of it (a spread), and may travel this far past the box's side. */
+const MOUTH_SPREAD_PX = 30;
+const MOUTH_ROOM_PX = 90;
 
 /** A small seeded generator (mulberry32). */
 function rng(seed: number): () => number {
@@ -152,9 +178,16 @@ export function colorsOf(main: readonly string[]): Colors {
   };
 }
 
-const rgbOf = (face: string): [number, number, number] => {
-  const at = (i: number): number => { const v = parseInt(face.slice(i, i + 2), 16); return Number.isNaN(v) ? 0 : v; };
-  return [at(1), at(3), at(5)];
+/** A face's three channels, parsed once for each face a throw uses (a handful), because the canvas shades every sheet every frame. */
+const faceRgb = new Map<string, readonly [number, number, number]>();
+const rgbOf = (face: string): readonly [number, number, number] => {
+  let rgb = faceRgb.get(face);
+  if (!rgb) {
+    const at = (i: number): number => { const v = parseInt(face.slice(i, i + 2), 16); return Number.isNaN(v) ? 0 : v; };
+    rgb = [at(1), at(3), at(5)];
+    faceRgb.set(face, rgb);
+  }
+  return rgb;
 };
 
 /** The one light, up and to the left and toward the reader. */
@@ -164,13 +197,17 @@ const LIGHT = (() => {
   return [v[0] / l, v[1] / l, v[2] / l] as const;
 })();
 
+/** The gray a foil's back is mixed toward: the owner-approved bench's own, a warm gray. */
+const FOIL_BACK = [150, 155, 165] as const;
+
 const whole = (v: number): number => Math.min(255, Math.max(0, Math.round(v)));
 
 /**
  * What a sheet is filled with: three whole numbers, 0 to 255. The sheet's normal is tilted about the axis its spin points along; the light's angle
  * to it is `d`, the same for a face and for its back (the back's normal is the face's, turned over), so a back is only ever the same lighting on paler
- * paper. Paper never goes darker than 78% of its face nor lighter than 55% of the way to white. Foil is dark (about 45% to 85% of its face) until
- * `d` is nearly 1, and then it flashes toward white; it flashes only while its face shows, and its back is a cooler, still darker gray-blue.
+ * paper. Paper never goes darker than 78% of its face nor lighter than 55% of the way to white. Foil is the bench's: dark (62% to 100% of its face)
+ * until `d` is nearly 1, and then it flashes toward white; its back is the same, mixed 40% of the way to a gray, so it never flashes to white.
+ * Laws 18 to 20 of the plan hold for the bench's own numbers (law 20 on the three foil faces, checked), so none of them moves a value from it.
  */
 export function shade(face: string, foil: boolean, tilt: number, spin: number): readonly [number, number, number] {
   const c = Math.cos(tilt);
@@ -178,17 +215,20 @@ export function shade(face: string, foil: boolean, tilt: number, spin: number): 
   const d = Math.abs(-s * Math.sin(spin) * LIGHT[0] + s * Math.cos(spin) * LIGHT[1] + c * LIGHT[2]);
   const front = c >= 0;
   const base = rgbOf(face);
+  const k = foil ? 0.62 + 0.38 * d : 0.8 + 0.2 * d;
+  const flash = d ** 18;
+  const lift = d ** 6 * 0.22;
   const out: [number, number, number] = [0, 0, 0];
   for (let i = 0; i < 3; i++) {
     let v = base[i]!;
     if (foil) {
-      v *= 0.45 + 0.4 * d;
-      if (front) v += (255 - v) * d ** 18;
-      else v = v * 0.8 + [140, 150, 170][i]! * 0.2;
+      v *= k;
+      v += (255 - v) * flash;
+      if (!front) v = v * 0.6 + FOIL_BACK[i]! * 0.4;
     } else {
       if (!front) v += (255 - v) * 0.38;
-      v *= 0.8 + 0.2 * d;
-      v += (255 - v) * d ** 6 * 0.22;
+      v *= k;
+      v += (255 - v) * lift;
     }
     out[i] = whole(v);
   }
@@ -292,8 +332,8 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
       let x: number;
       let reachX: number;
       if (mouth) {
-        x = sx + (R() - 0.5) * 30;
-        const room = (dir > 0 ? W - sx : sx) + 90;
+        x = sx + (R() - 0.5) * MOUTH_SPREAD_PX;
+        const room = (dir > 0 ? W - sx : sx) + MOUTH_ROOM_PX;
         reachX = Math.min(rise * Math.tan(0.12 + 0.73 * R()), room * 0.95);
       } else {
         // Two cannons at the bottom corners, aimed up and in; `dir` is the way in.
@@ -303,7 +343,7 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
       const big = R();
       const w = kind === 'disc' ? 6 + big * 4 : 4 + big * 5;
       const h = kind === 'disc' ? w : 9 + R() * 9;
-      const bornTick = Math.floor(R() * 0.14 * PER_SECOND);
+      const bornTick = Math.floor(R() * BORN_SPREAD_S * PER_SECOND);
       const spin = R() * Math.PI * 2;
       const tilt = R() * Math.PI * 2;
       const vspin = (R() - 0.5) * 5;
@@ -324,8 +364,8 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
       let x: number;
       let reachX: number;
       if (mouth) {
-        x = sx + (R() - 0.5) * 30;
-        const room = (dir > 0 ? W - sx : sx) + 90;
+        x = sx + (R() - 0.5) * MOUTH_SPREAD_PX;
+        const room = (dir > 0 ? W - sx : sx) + MOUTH_ROOM_PX;
         reachX = Math.min(rise * Math.tan(0.15 + 0.6 * R()), room * 0.9);
       } else {
         x = (dir > 0 ? 0.01 + 0.06 * R() : 0.99 - 0.06 * R()) * W;
@@ -333,7 +373,7 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
       }
       const seg = (CONFETTI.ribbonPx[0] + R() * (CONFETTI.ribbonPx[1] - CONFETTI.ribbonPx[0])) / NODES;
       const face = colors.paper[Math.floor(R() * colors.paper.length)]!;
-      const bornTick = Math.floor(R() * 0.14 * PER_SECOND);
+      const bornTick = Math.floor(R() * BORN_SPREAD_S * PER_SECOND);
       const phase = R() * Math.PI * 2;
       const xs = new Float64Array(NODES).fill(x);
       const ys = new Float64Array(NODES).fill(sy);
@@ -359,8 +399,8 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
       // Air: face-on to its fall a sheet is braked hard, edge-on barely; edge-on it also slides along its own plane.
       const speed = Math.hypot(s.vx, s.vy);
       const drag = 1.7 + 1.5 * Math.abs(c);
-      s.vx += (-s.vx * drag + Math.sin(2 * v.tilt) * Math.cos(v.spin) * 330 * Math.min(1, Math.max(0, s.vy) / 120 + 0.15)) * TICK;
-      s.vy += (GRAVITY * 0.36 - s.vy * drag) * TICK;
+      s.vx += (-s.vx * drag + Math.sin(2 * v.tilt) * Math.cos(v.spin) * SLIDE * Math.min(1, Math.max(0, s.vy) / SLIDE_FALL + 0.15)) * TICK;
+      s.vy += (GRAVITY * SHEET_GRAVITY_SHARE - s.vy * drag) * TICK;
       if (s.vy > CONFETTI.mostFall) s.vy = CONFETTI.mostFall;
       v.x += s.vx * TICK;
       v.y += s.vy * TICK;
@@ -395,21 +435,21 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
       for (let i = 0; i < out0; i++) {
         const roll = i === 0 && out0 < NODES;
         const drag = roll ? 1.0 + 0.5 * (1 - wound) : TAIL_DRAG;
-        const g = roll ? 480 : TAIL_GRAVITY;
+        const g = roll ? ROLL_GRAVITY : TAIL_GRAVITY;
         const down = r.y[i]! >= floor;
-        r.vx[i] = r.vx[i]! + (-r.vx[i]! * (down ? 9 : drag) + (roll || down ? 0 : Math.sin(r.phase + i * 0.5 + r.age * 3.1) * 70)) * TICK;
+        r.vx[i] = r.vx[i]! + (-r.vx[i]! * (down ? FLOOR_DRAG : drag) + (roll || down ? 0 : Math.sin(r.phase + i * 0.5 + r.age * WAVER_RATE) * WAVER)) * TICK;
         r.vy[i] = r.vy[i]! + (g - r.vy[i]! * drag) * TICK;
         r.x[i] = r.x[i]! + r.vx[i]! * TICK;
         r.y[i] = r.y[i]! + r.vy[i]! * TICK;
       }
       // Pay out: the next point leaves the roll once the roll is a segment away from the last one out, and is left behind nearly still. Whatever is
-      // left is paid out together once the roll is on the floor or 2.5 s have passed, so a ribbon is whole by 2.7 s.
+      // left is paid out together once the roll is on the floor or PAYOUT_SECONDS have passed, so a ribbon is whole by 2.7 s.
       while (r.out < NODES) {
         const last = r.out - 1;
-        const far = last === 0 ? r.age * 400 : Math.hypot(r.x[0]! - r.x[last]!, r.y[0]! - r.y[last]!);
-        if (far < r.seg && r.y[0]! < floor && r.age < 2.5) break;
+        const far = last === 0 ? r.age * ROLL_PAYOUT_SPEED : Math.hypot(r.x[0]! - r.x[last]!, r.y[0]! - r.y[last]!);
+        if (far < r.seg && r.y[0]! < floor && r.age < PAYOUT_SECONDS) break;
         const i = r.out;
-        r.x[i] = r.x[0]!; r.y[i] = r.y[0]!; r.vx[i] = r.vx[0]! * 0.25; r.vy[i] = r.vy[0]! * 0.25;
+        r.x[i] = r.x[0]!; r.y[i] = r.y[0]!; r.vx[i] = r.vx[0]! * LEFT_BEHIND; r.vy[i] = r.vy[0]! * LEFT_BEHIND;
         r.px[i] = r.x[i]!; r.py[i] = r.y[i]!;
         r.out += 1;
         r.pool.push({ x: r.x[i]!, y: r.y[i]! });
@@ -425,7 +465,7 @@ export function confettiThrow(seed: number, box: { readonly w: number; readonly 
           const dy = r.y[b]! - r.y[a]!;
           const d = Math.hypot(dx, dy);
           if (d <= r.seg || d === 0) continue;
-          const wa = a === 0 && r.out < NODES ? 0.12 : 0.5;
+          const wa = a === 0 && r.out < NODES ? ROLL_SHARE : PEER_SHARE;
           const pull = (d - r.seg) / d;
           r.x[a] = r.x[a]! + dx * pull * wa; r.y[a] = r.y[a]! + dy * pull * wa;
           r.x[b] = r.x[b]! - dx * pull * (1 - wa); r.y[b] = r.y[b]! - dy * pull * (1 - wa);

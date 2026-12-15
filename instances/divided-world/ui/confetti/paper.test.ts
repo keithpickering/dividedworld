@@ -15,7 +15,7 @@ const TICK = 1 / 120;
 const BOX = { w: 500, h: 260 } as const;
 const CORNERS: From = { kind: 'corners' };
 const MOUTH: From = { kind: 'mouth', x: 250, y: 200 };
-/** Built on first use, so a module that does not build yet fails a case and not the whole file. */
+/** Built on first use and shared by the cases. */
 let made: ReturnType<typeof colorsOf> | undefined;
 const colors = (): ReturnType<typeof colorsOf> => (made ??= colorsOf(['#6a2fd0', '#ffd23f']));
 
@@ -82,7 +82,7 @@ test('two half-second advances are one second, a step that is not a time does no
   parts.advance(0.008);
   one.advance(TICK);
   assert.deepEqual(parts.sheets(), one.sheets());
-  parts.advance(0.006); // 0.018 s in all: the left-over 0.44 of a tick and 0.72 more make a second
+  parts.advance(0.006); // 0.018 s in all: the left-over 0.44 of a tick and 0.72 more make a tick
   one.advance(TICK);
   assert.deepEqual(parts.sheets(), one.sheets(), 'the left-over part of a tick counts toward the next');
 });
@@ -146,8 +146,8 @@ test('every ribbon is a chain that never stretches, has 30 points by 2.7 s and l
           }
         });
         if (k === 330) assert.ok(th.ribbons().every((r) => r.points.length === 30));
+        if (k === 720) assert.ok(th.ribbons().every((r) => r.landed), `seed ${seed}: a ribbon is still flying at 6 s`);
       }
-      assert.ok(th.ribbons().every((r) => r.landed), `seed ${seed}: a ribbon is still flying at 7 s`);
     }
   }
 });
@@ -198,5 +198,94 @@ test('shade makes foil dark most of the time and white at its flash, for each fo
     assert.ok(flash > 0, `${face} never flashes`);
     assert.ok(dark > 0.6 * all, `${face} is dark on ${dark} of ${all}`);
     assert.ok(flash < 0.05 * all, `${face} flashes on ${flash} of ${all}: a flash is a flash`);
+  }
+});
+
+test('the walls hold: nothing goes above the top bleed or outside the sides, in a tall box and in a narrow one', () => {
+  const cases: { box: { w: number; h: number }; from: From; sy: number }[] = [
+    { box: { w: 900, h: 900 }, from: CORNERS, sy: 900 },
+    { box: { w: 900, h: 900 }, from: { kind: 'mouth', x: 450, y: 900 }, sy: 900 },
+    { box: { w: 40, h: 900 }, from: CORNERS, sy: 900 },
+    { box: { w: 40, h: 300 }, from: { kind: 'mouth', x: 0, y: 300 }, sy: 300 },
+  ];
+  for (const { box, from, sy } of cases) {
+    const top = Math.max(0, sy - 900) - 160;
+    let highest = Infinity;
+    let leftmost = Infinity;
+    let rightmost = -Infinity;
+    for (let seed = 1; seed <= 6; seed++) {
+      const th = confettiThrow(seed, box, colors(), from);
+      const see = (p: { x: number; y: number }, what: string, k: number): void => {
+        highest = Math.min(highest, p.y);
+        leftmost = Math.min(leftmost, p.x);
+        rightmost = Math.max(rightmost, p.x);
+        assert.ok(p.y >= top - 1e-9, `${what} at tick ${k} is at y ${p.y}, above ${top}`);
+        assert.ok(p.x >= -120 - 1e-9 && p.x <= box.w + 120 + 1e-9, `${what} at tick ${k} is at x ${p.x}`);
+      };
+      for (let k = 1; k <= 600; k++) {
+        th.advance(TICK);
+        th.sheets().forEach((s) => see(s, 'a sheet', k));
+        th.ribbons().forEach((r) => r.points.forEach((p) => see(p, 'a ribbon point', k)));
+      }
+    }
+    // The tall boxes are thrown hard enough to reach the top wall, so there it is the wall that holds the law. The sides are not reached by any seed
+    // (a throw is aimed to stay inside them), so for the narrow boxes the law is held by the aim, and the bound is all there is to check.
+    if (box.h === 900) assert.ok(highest <= top + 1e-9, `the throw reaches the top wall (highest ${highest})`);
+    assert.ok(leftmost >= -120 - 1e-9 && rightmost <= box.w + 120 + 1e-9);
+  }
+});
+
+test('a landed sheet freezes, and a landed ribbon lies 1.6 s and fades over 0.5 s', () => {
+  const th = confettiThrow(4, BOX, colors(), CORNERS);
+  const seen: { x: number; y: number; spin: number; tilt: number }[] = [];
+  const sheetLanded: number[] = [];
+  const ribbonLanded: number[] = [];
+  const ribbonPts: string[] = [];
+  const ribbonAlpha: number[][] = [];
+  for (let k = 0; k <= 900; k++) {
+    if (k) th.advance(TICK);
+    th.sheets().forEach((s, i) => {
+      if (!s.landed) return;
+      if (sheetLanded[i] === undefined) {
+        sheetLanded[i] = k;
+        seen[i] = { x: s.x, y: s.y, spin: s.spin, tilt: s.tilt };
+      }
+      assert.deepEqual({ x: s.x, y: s.y, spin: s.spin, tilt: s.tilt }, seen[i], `sheet ${i} moved after landing`);
+    });
+    th.ribbons().forEach((r, i) => {
+      (ribbonAlpha[i] ??= []).push(r.alpha);
+      if (!r.landed) return;
+      const pts = JSON.stringify(r.points);
+      if (ribbonLanded[i] === undefined) { ribbonLanded[i] = k; ribbonPts[i] = pts; }
+      assert.equal(pts, ribbonPts[i], `ribbon ${i} moved after landing`);
+    });
+  }
+  assert.ok(sheetLanded.filter((k) => k !== undefined).length > 50, 'most sheets landed');
+  assert.ok(th.ribbons().length > 0 && ribbonLanded.every((k) => k !== undefined));
+  ribbonLanded.forEach((k0, i) => {
+    const a = ribbonAlpha[i]!;
+    assert.equal(a[k0 + 192], 1, `ribbon ${i} still full 1.6 s after it lands`);
+    assert.ok(Math.abs(a[k0 + 192 + 30]! - 0.5) < 1e-9, `ribbon ${i} is half gone 0.25 s later`);
+    assert.equal(a[k0 + 192 + 60], 0, `ribbon ${i} is gone 0.5 s after it begins to fade`);
+  });
+});
+
+test('a mouth outside the box is taken at the nearest place inside it', () => {
+  const out = confettiThrow(8, BOX, colors(), { kind: 'mouth', x: -300, y: 9000 });
+  const edge = confettiThrow(8, BOX, colors(), { kind: 'mouth', x: 0, y: BOX.h });
+  assert.ok(out.sheets().every((s) => s.y === BOX.h && s.x >= -16 && s.x <= 16));
+  out.advance(1);
+  edge.advance(1);
+  assert.deepEqual(out.sheets(), edge.sheets());
+  assert.deepEqual(out.ribbons(), edge.ribbons());
+  const high = confettiThrow(8, BOX, colors(), { kind: 'mouth', x: 900, y: -50 });
+  assert.ok(high.sheets().every((s) => s.y === 0 && s.x >= BOX.w - 16 && s.x <= BOX.w + 16));
+});
+
+test('an empty foil list gives no foil sheet', () => {
+  for (let seed = 1; seed <= 20; seed++) {
+    const th = confettiThrow(seed, BOX, { paper: colors().paper, foil: [] }, seed % 2 ? CORNERS : MOUTH);
+    assert.equal(th.sheets().length + th.ribbons().length, CONFETTI.count);
+    assert.ok(th.sheets().every((s) => !s.foil && colors().paper.includes(s.face)));
   }
 });
