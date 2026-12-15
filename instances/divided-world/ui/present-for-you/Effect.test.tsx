@@ -24,7 +24,7 @@ import { memoryOf } from './memory.ts';
 import { ASK, BOX_NAME, DENY_MS, onlyWords } from './press.ts';
 import { BURST_AFTER_MS, FADE_MS, HOLD_MS, HUSH_MS, OPEN_FPS, UNWRAP_MS } from './timing.ts';
 import manifest from './art/manifest.json';
-import { tintedSheet, warmSheets } from './sheets.ts';
+import { releaseSheet, tintedSheet, warmSheets } from './sheets.ts';
 import { throwConfetti } from '../confetti/canvas.ts';
 import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
 import { paperOf, ribbonOf } from '../../cards/present-wrapping.ts';
@@ -1221,5 +1221,66 @@ describe('the sounds', () => {
     await later(PLAYED);
     expect(hub.handle.stop).toHaveBeenCalledTimes(1);
     expect(played()).toEqual(['present-for-you.pop', 'its-curtains.tada']);
+  });
+});
+
+describe('what a press leaves behind', () => {
+  const DEFAULT = { paper: 'cherry', ribbon: 'gold' };
+  /** `tintedSheet` answers the shake sheet only when told. */
+  const shakeLater = () => {
+    const h: { give: (url: string | null) => void } = { give: () => {} };
+    vi.mocked(tintedSheet).mockImplementation((sheet: string) => (sheet === 'shake' ? new Promise((r) => { h.give = r; }) : Promise.resolve(`blob:${sheet}`)) as never);
+    return h;
+  };
+  const shakes = () => vi.mocked(releaseSheet).mock.calls.filter((c) => c[0] === 'shake');
+  const refusal = { ok: false as const, error: 'this present was already opened or ended' };
+
+  test('a shake sheet that arrives after the reader has left the post is let go at once, and one that arrives before is let go when they leave', async () => {
+    vi.mocked(releaseSheet).mockClear();
+    const late = shakeLater();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    cleanup();
+    await act(async () => { late.give('blob:shake'); });
+    expect(shakes()).toEqual([['shake', DEFAULT]]);
+    vi.mocked(releaseSheet).mockClear();
+    const early = shakeLater();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    await act(async () => { early.give('blob:shake'); });
+    expect(shakes(), 'held while the reader is on the post').toEqual([]);
+    cleanup();
+    expect(shakes()).toEqual([['shake', DEFAULT]]);
+  });
+
+  test('a shake sheet that could not be made is held and let go by nobody', async () => {
+    vi.mocked(releaseSheet).mockClear();
+    const none = shakeLater();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    await act(async () => { none.give(null); });
+    cleanup();
+    expect(shakes()).toEqual([]);
+  });
+
+  test('the Lens\'s Open does not ask the question while the box\'s open is out', async () => {
+    const wait = { resolve: (_v: unknown) => {}, open: () => new Promise((r) => { wait.resolve = r; }) };
+    const views: (CardView | null)[] = [];
+    draw({ author: true, views }, { open: wait.open });
+    await press();
+    await act(async () => { (views.at(-1)!.controls[0] as { run: () => void }).run(); });
+    await later(0);
+    expect(screen.queryByRole('dialog'), 'no question is asked of a box that is already opening').toBeNull();
+  });
+
+  test('a refusal under the box is what the box\'s button is described by', async () => {
+    draw({ author: true }, { open: async () => refusal });
+    await press();
+    const line = screen.getByRole('alert');
+    expect(line.id).not.toBe('');
+    expect(openButton()).toHaveAttribute('aria-describedby', line.id);
   });
 });

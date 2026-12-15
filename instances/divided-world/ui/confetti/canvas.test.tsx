@@ -12,15 +12,15 @@ import { CONFETTI, colorsOf, confettiThrow, shade, type Ribbon, type Sheet, type
 afterEach(() => { __stopConfetti(); vi.restoreAllMocks(); });
 
 /** A 2d context that notes what is drawn. */
-interface Drawn { fills: string[]; strokes: { style: string; width: number; alpha: number }[]; discs: number[]; rects: number; scales: number[]; alphas: number[]; moves: number[][] }
-const drawn: Drawn = { fills: [], strokes: [], discs: [], rects: 0, scales: [], alphas: [], moves: [] };
+interface Drawn { fills: string[]; strokes: { style: string; width: number; alpha: number }[]; discs: number[]; arcEnds: number[]; rects: number; scales: number[]; alphas: number[]; moves: number[][] }
+const drawn: Drawn = { fills: [], strokes: [], discs: [], arcEnds: [], rects: 0, scales: [], alphas: [], moves: [] };
 const drawable = () => {
-  drawn.fills = []; drawn.strokes = []; drawn.discs = []; drawn.rects = 0; drawn.scales = []; drawn.alphas = []; drawn.moves = [];
+  drawn.fills = []; drawn.strokes = []; drawn.discs = []; drawn.arcEnds = []; drawn.rects = 0; drawn.scales = []; drawn.alphas = []; drawn.moves = [];
   const ctx = {
     setTransform() {}, clearRect() {}, save() {}, restore() {}, translate(x: number, y: number) { drawn.moves.push([x, y]); }, rotate() {}, beginPath() {}, moveTo() {}, lineTo() {},
     scale(_x: number, y: number) { drawn.scales.push(y); },
     fillRect() { drawn.rects++; drawn.fills.push(ctx.fillStyle); drawn.alphas.push(ctx.globalAlpha); },
-    arc(_x: number, _y: number, r: number) { drawn.discs.push(r); },
+    arc(_x: number, _y: number, r: number, _from: number, to: number) { drawn.discs.push(r); drawn.arcEnds.push(to); },
     fill() { drawn.fills.push(ctx.fillStyle); drawn.alphas.push(ctx.globalAlpha); },
     stroke() { drawn.strokes.push({ style: ctx.strokeStyle, width: ctx.lineWidth, alpha: ctx.globalAlpha }); },
     fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1, lineCap: '', lineJoin: '',
@@ -344,4 +344,40 @@ test('a throw whose drawing throws is dropped and the others go on; the last one
   expect(() => loop.frame(16)).not.toThrow();
   expect(document.querySelector('canvas.dw-confetti')).toBeNull();
   expect(loop.waiting).toBe(false);
+});
+
+test('a disc and a ribbon\'s roll are whole circles: each arc runs a full turn', () => {
+  drawable();
+  const loop = frames();
+  const points = Array.from({ length: 5 }, (_, i) => ({ x: i * 4, y: 50 + i }));
+  throwConfetti(null, fake({ sheets: [sheet({ kind: 'disc' })], ribbons: [{ face: '#2266cc', points, seg: 5, alpha: 1, landed: false }] }));
+  loop.frame(16);
+  expect(drawn.arcEnds).toHaveLength(2);
+  for (const end of drawn.arcEnds) expect(end).toBeCloseTo(Math.PI * 2, 9);
+});
+
+test('a throw after the canvas was let go is drawn clean: nothing of the old list is left to fail', () => {
+  drawable();
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const loop = frames();
+  throwConfetti(null, fake({ sheets: [sheet()] }));
+  __stopConfetti();
+  const again = fake({ sheets: [sheet()] });
+  throwConfetti(null, again);
+  loop.frame(16);
+  expect(error, 'no throw was dropped as undrawable').not.toHaveBeenCalled();
+  expect(drawn.rects, 'only the new throw\'s one sheet is drawn').toBe(1);
+  expect(again.advances).toHaveLength(1);
+});
+
+test('a sheet whose shade differs from the one before only in blue is filled with its own shade', () => {
+  drawable();
+  const loop = frames();
+  const a = { tilt: 0.4, spin: 0.3 };
+  const [r1, g1, b1] = shade('#cc2222', false, a.tilt, a.spin), [r2, g2, b2] = shade('#cc22ee', false, a.tilt, a.spin);
+  expect([r1, g1], 'the two shades share red and green').toEqual([r2, g2]);
+  expect(b1).not.toBe(b2);
+  throwConfetti(null, fake({ sheets: [sheet({ ...a, face: '#cc2222' }), sheet({ ...a, face: '#cc22ee', x: 50 })] }));
+  loop.frame(16);
+  expect(drawn.fills).toEqual([`rgb(${r1},${g1},${b1})`, `rgb(${r2},${g2},${b2})`]);
 });
