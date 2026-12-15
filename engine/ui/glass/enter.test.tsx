@@ -113,6 +113,19 @@ describe('playing a screen\'s entrance', () => {
     expect(anims.filter((a) => a.el.localName === 'i')).toHaveLength(2);
     got.stop();
   });
+  test('a part that cannot hold a child (an image, an svg) is given no bar, no position and no second beat', () => {
+    const screen = screenOf(0);
+    const pane = screen.querySelector('.kb-glass-pane')!;
+    pane.insertAdjacentHTML('beforeend', '<img class="kb-glass-tag" alt=""><svg data-kb-enter="figure"></svg>');
+    const childless = Array.from(pane.querySelectorAll<HTMLElement>('img, svg'));
+    expect(readEntrants(screen).filter((f) => ['img', 'svg'].includes(f.el.localName)).map((f) => f.role).sort(), 'both are parts of the page').toEqual(['figure', 'tag']);
+    const got = enterScreen(feel, screen, 'full');
+    expect(childless.map((el) => el.querySelector('i'))).toEqual([null, null]);
+    expect(childless.map((el) => el.style.position)).toEqual(['', '']);
+    expect(anims.filter((a) => ['img', 'svg'].includes(a.el.localName)), 'the parts\' first beats play, their second beats do not').toHaveLength(2);
+    expect(anims.filter((a) => a.el.localName === 'i')).toHaveLength(2);
+    got.stop();
+  });
   test('under Off nothing is read and nothing plays', () => {
     const screen = screenOf(3);
     /* What reading a screen calls: it measures each part that has a role. */
@@ -215,7 +228,7 @@ describe('a press that lands on what lay behind a part still clipped', () => {
     enterScreen(feel, screen, 'full');
     return { screen, pane, button, clicks, paneClicks };
   }
-  const down = (el: Element, x = 5, y = 5) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
+  const down = (el: Element, x = 0, y = 0) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
   afterEach(() => { delete (document as { elementFromPoint?: unknown }).elementFromPoint; });
 
   test('the click that follows goes to the thing under the pointer at rest, which is focused, and the click on what lay behind is stopped', () => {
@@ -244,6 +257,47 @@ describe('a press that lands on what lay behind a part still clipped', () => {
       vi.advanceTimersByTime(1500);
       pane.click();
       expect(clicks).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+  const clickAt = (el: Element, x: number, y: number) => el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+  const up = (el: Element) => el.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+  test('a drag is not carried: a click that lands far from where the press went down goes where it went', () => {
+    const { pane, paneClicks, clicks } = pressed(() => document.querySelector('button'));
+    down(pane, 10, 10);
+    clickAt(pane, 200, 10);
+    expect(paneClicks).toHaveBeenCalledTimes(1);
+    expect(clicks).not.toHaveBeenCalled();
+  });
+  test('a click within a few pixels of the press is carried', () => {
+    const { pane, paneClicks, clicks } = pressed(() => document.querySelector('button'));
+    down(pane, 10, 10);
+    up(pane);
+    clickAt(pane, 13, 14);
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(paneClicks).not.toHaveBeenCalled();
+  });
+  test('the second it is kept for starts when the press is released, so a press held past it is still carried', () => {
+    vi.useFakeTimers();
+    try {
+      const { pane, clicks } = pressed(() => document.querySelector('button'));
+      down(pane);
+      vi.advanceTimersByTime(2500);
+      up(pane);
+      vi.advanceTimersByTime(900);
+      clickAt(pane, 0, 0);
+      expect(clicks).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+  test('and it ends a second after the release', () => {
+    vi.useFakeTimers();
+    try {
+      const { pane, paneClicks, clicks } = pressed(() => document.querySelector('button'));
+      down(pane);
+      up(pane);
+      vi.advanceTimersByTime(1100);
+      clickAt(pane, 0, 0);
+      expect(clicks).not.toHaveBeenCalled();
+      expect(paneClicks).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
   test('where nothing at the pointer is made to be pressed, the click goes where it went', () => {

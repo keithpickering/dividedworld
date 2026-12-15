@@ -21,9 +21,11 @@ import { AnimatePresence } from 'motion/react';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
 import { useKayfa } from '../context.tsx';
 import { enterScreen } from './enter.ts';
+import { playFills } from './fills.ts';
 import { entranceKind } from './entrance.ts';
 import { Leaving } from './Held.tsx';
 import { screen, swap, useFeel } from './motion.ts';
+import { useFill } from './useCue.ts';
 
 /** What a screen and the body inside it share: the screens seen on this visit (Page.tsx empties it at the menu's opening), by resolved key. */
 export interface ScreenKey {
@@ -64,6 +66,7 @@ export function ScreenBody({ at, axis, className, children, ...rest }: HTMLAttri
    * The body's entrance is decided once per key: full or brief by the visit's set, which is the page's (`visited`) or, with no page, the body's
    * own. The key it mounted under is the screen's entrance, not the body's, and a StrictMode rehearsal of the effect plays the same kind again.
    */
+  const fill = useFill();
   const own = useRef<Set<string>>(new Set([key]));
   const decided = useRef<{ readonly key: string; readonly kind: 'full' | 'brief' | null }>({ key, kind: null });
   useLayoutEffect(() => {
@@ -74,7 +77,9 @@ export function ScreenBody({ at, axis, className, children, ...rest }: HTMLAttri
     const kind = decided.current.kind!;
     const body = holder.current?.querySelector<HTMLElement>(':scope > :not([data-kb-exiting])');
     if (!body) return;
-    const stop = enterScreen(feel, body, kind).stop;
+    const entering = enterScreen(feel, body, kind);
+    const stopFills = playFills(entering, fill);
+    const stop = () => { entering.stop(); stopFills(); };
     if (!popped) {
       /* The holder's top, not the body's: the arriving body may start offset by its motion, the holder never moves. */
       const over = (holder.current?.getBoundingClientRect().top ?? 0) - menuHeight();

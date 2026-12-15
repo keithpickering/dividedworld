@@ -673,6 +673,20 @@ describe('mixer', () => {
     assert.ok(log.findIndex((l, i) => i > cancel && l.startsWith('ramp 0 ') && Math.abs(Number(l.split(' ')[2]) - 11.3) < 1e-9) > cancel, 'the fade-out ramps after the cancel');
   });
 
+  it('18b. a play\'s own gain multiplies the slot\'s, one that is not a finite number above 0 is 1, and one above 1 is 1', async () => {
+    const m = make();
+    await m.unlock();
+    m.setBus('game', { on: true, volume: 100 });
+    const level = async (gain: unknown, s = slot('quiet', { gain: 0.5 })) => {
+      await m.play(s, { gain } as never);
+      return marks(ctx.gains.at(-1)!, 'ramp')[0]![0];
+    };
+    assert.ok(near(await level(0.4), 0.2), 'a play at 0.4 over a slot at 0.5');
+    for (const g of [0, -1, Number.NaN, Number.POSITIVE_INFINITY, 'loud', undefined]) assert.equal(await level(g), 0.5, `${String(g)} reads 1`);
+    assert.equal(await level(3), 0.5, 'above 1 reads 1');
+    assert.equal(await level(1), 0.5);
+  });
+
   it('18. a slot\'s gain multiplies its level, and a loop\'s setGain clamps the caller\'s 0 to 1 before it multiplies', async () => {
     const m = make();
     await m.unlock();

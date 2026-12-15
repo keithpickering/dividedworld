@@ -100,15 +100,16 @@ const CHILDLESS = new Set(['img', 'svg', 'input', 'select', 'textarea', 'br', 'h
 /** What a press is meant for: the nearest of these at or above the element under the pointer. */
 const ACTIONABLE = 'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"], [tabindex]';
 
-/** How long after a press that ended an entrance its click is still kept (below). */
+/** How long after a press that ended an entrance is released its click is still kept (below), and how far from the press a click may land to be that press's. */
 const KEEP_PRESS_MS = 1000;
+const KEEP_PRESS_PX = 8;
 
 /**
  * A press that ends an entrance lands on the page at rest. While the entrance ran, a part still clipped or moved did not answer where the pointer
  * was, so the pointerdown went to what lay behind it, and the click that follows (to the common ancestor of the two ends of the press, or to the
  * pointerdown's own target on touch, which captures it) would go there too. So once the page is at rest the element at the pointer is read, and if
  * it is not what the press went to, its click is carried to the nearest thing there made to be pressed, and focus goes there as a pointer press
- * would put it. One click, taken from the next pointerdown or after a second.
+ * would put it. One click, near where the press went down (a drag is not one), taken from the next pointerdown or a second after the press is released.
  */
 function keepPress(doc: Document, e: PointerEvent, was: Node): void {
   const rest = doc.elementFromPoint?.(e.clientX, e.clientY);
@@ -117,9 +118,19 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
   if (!target) return;
   const win = doc.defaultView!;
   let timer = 0;
-  const drop = () => { doc.removeEventListener('click', carry, { capture: true }); doc.removeEventListener('pointerdown', drop, { capture: true }); win.clearTimeout(timer); };
+  const drop = () => {
+    doc.removeEventListener('click', carry, { capture: true });
+    doc.removeEventListener('pointerdown', drop, { capture: true });
+    doc.removeEventListener('pointerup', released, { capture: true });
+    doc.removeEventListener('pointercancel', released, { capture: true });
+    win.clearTimeout(timer);
+  };
+  /* The second starts when the press is released, so one held longer than a second is still carried; a press that never releases is ended by the next pointerdown. */
+  const released = () => { win.clearTimeout(timer); timer = win.setTimeout(drop, KEEP_PRESS_MS); };
   const carry = (c: Event) => {
     drop();
+    /* A drag ends elsewhere and its click goes to the common ancestor of the two ends: only a click near where the press went down is the press's. */
+    if (c instanceof MouseEvent && Math.hypot(c.clientX - e.clientX, c.clientY - e.clientY) > KEEP_PRESS_PX) return;
     if (c.target instanceof Node && target.contains(c.target)) return;
     c.stopImmediatePropagation();
     c.preventDefault();
@@ -128,7 +139,8 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
   };
   doc.addEventListener('click', carry, { capture: true });
   doc.addEventListener('pointerdown', drop, { capture: true });
-  timer = win.setTimeout(drop, KEEP_PRESS_MS);
+  doc.addEventListener('pointerup', released, { capture: true });
+  doc.addEventListener('pointercancel', released, { capture: true });
 }
 
 /**

@@ -19,6 +19,7 @@ import type { GlassSurface } from '../types.ts';
 import { cameFromBoard } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
+import { playFills } from './fills.ts';
 import { entranceKind } from './entrance.ts';
 import { Leaving } from './Held.tsx';
 import { MenuBar } from './MenuBar.tsx';
@@ -29,7 +30,8 @@ import { useHeadReach } from './headReach.ts';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import { PAGE_LAYER } from './smoke-hold.ts';
 import { useBoard } from './useBoard.ts';
-import { useCue } from './useCue.ts';
+import { useCue, useFill, useWarmCues } from './useCue.ts';
+import { FILL_CUES } from './cues.ts';
 import './shell.css';
 
 export interface PageProps {
@@ -112,6 +114,8 @@ export function Page({ surface, menu = true, children }: PageProps) {
    * move between screens, by the feel's name and the side the screen slides from.
    */
   const cue = useCue();
+  /* The pane's sounds and the entrance's ticks are fetched ahead, while the interface bus is on, so a screen's first tick is not a play that waits for its file. */
+  useWarmCues(['pane.screen', 'pane.strip', ...FILL_CUES]);
   /*
    * The screens seen on this visit, by their resolved key (entrance.ts `entranceKind`): a visit runs from the menu's opening to its closing, so
    * the set is emptied wherever the page sounds `menu.open`, keeping the screen then on show (its entrance was decided before, or is not played
@@ -186,12 +190,16 @@ export function Page({ surface, menu = true, children }: PageProps) {
    * this visit, brief on a return to it (Back and Forward included). Decided once per screen, so a StrictMode rehearsal of the effect plays the
    * same one; a key within one path that is not a new screen is the body's (ScreenBody.tsx), which consults the same set.
    */
+  const fill = useFill();
   const decided = useRef<{ readonly n: number; readonly kind: 'full' | 'brief' } | null>(null);
   useLayoutEffect(() => {
     if (decided.current?.n !== screenKey) decided.current = { n: screenKey, kind: entranceKind(visited.current, resolved) };
     visited.current.add(resolved);
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
-    return screenEl ? enterScreen(feel, screenEl, decided.current.kind).stop : undefined;
+    if (!screenEl) return undefined;
+    const entering = enterScreen(feel, screenEl, decided.current.kind);
+    const stopFills = playFills(entering, fill);
+    return () => { entering.stop(); stopFills(); };
     // Per screen: a change of feel mid-screen does not replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenKey]);

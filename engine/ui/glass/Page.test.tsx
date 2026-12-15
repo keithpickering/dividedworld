@@ -2,14 +2,17 @@
  * The page shell every glass page sits in: the menu bar, the smoke of its surface, and the content
  * column, which is the page's `main`. A move between glass pages reads as one, as the frame's does.
  */
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import { AnimatePresence } from 'motion/react';
-import { StrictMode, useState } from 'react';
+import { StrictMode, useState, type ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
-import { renderInWorld } from '../test-world.tsx';
-import { Link, useLocation } from '../router.tsx';
+import { BootProvider } from '../boot.tsx';
+import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
+import { PlayerProvider } from '../player.tsx';
+import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
+import { Link, RouterProvider, useLocation } from '../router.tsx';
 import { Leaving } from './Held.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import * as enter from './enter.ts';
@@ -17,7 +20,7 @@ import { GlassLink } from './Link.tsx';
 import { Page } from './Page.tsx';
 import { ScreenBody } from './ScreenBody.tsx';
 import { forgetBoard, rememberBoard } from './back.ts';
-import { CUE_WORLD, heard } from './cue-recorder.ts';
+import { CUE_WORLD, heard, heardAt, recorded } from './cue-recorder.ts';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
@@ -204,6 +207,32 @@ describe('the kind of a screen\'s entrance', () => {
     await to('alerts');
     await to('settings');
     expect(kinds()).toEqual(['full', 'full', 'brief']);
+  });
+  /*
+   * The world renders its element a commit after its own StrictMode would rehearse it, so this renders the same providers, with the world's own
+   * Kayfa, directly under a StrictMode root: the page mounts in the commit React rehearses, and its layout effect runs, cleans up and runs again.
+   */
+  function strictly(element: ReactElement, path: string) {
+    const fake = buildWorld();
+    signedIn(fake);
+    let kayfa!: Kayfa;
+    const Grab = () => { kayfa = useKayfa(); return null; };
+    renderIn(fake, <Grab />, { path }).unmount();
+    return render(
+      <StrictMode>
+        <RouterProvider><KayfaProvider value={kayfa}><PlayerProvider api={fake}><BootProvider boot={null}>{element}</BootProvider></PlayerProvider></KayfaProvider></RouterProvider>
+      </StrictMode>,
+    );
+  }
+  test('under StrictMode a first sight is full however many times React runs the effect: the second run does not find the screen already seen', async () => {
+    strictly(<Tabs />, '/settings');
+    await screen.findByRole('link', { name: 'alerts' });
+    expect(kinds().length, 'the effect ran more than once').toBeGreaterThan(1);
+    expect(new Set(kinds())).toEqual(new Set(['full']));
+    await to('alerts');
+    expect(new Set(kinds())).toEqual(new Set(['full']));
+    await to('settings');
+    expect(kinds().at(-1)).toBe('brief');
   });
   test('a reload\'s first glass page is full: a page that mounts afresh has seen nothing', async () => {
     const first = renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
@@ -517,6 +546,131 @@ describe('the glass page\'s sounds', () => {
       await userEvent.click(screen.getByRole('link', { name: 'in' }));
       await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
       expect(heard()).toEqual(['menu.open']);
+    });
+  });
+});
+
+/* The fills an entrance returns are asked for by one chain of timers, against the clock from the entrance's start (fills.ts). */
+describe('the entrance\'s fills', () => {
+  type Fill = { entrant: number; at: number; kind: 'text' | 'set' | 'count'; level: number; step: number };
+  const at = (ms: number, kind: Fill['kind'], step: number, level = 1): Fill => ({ entrant: 0, at: ms, kind, step, level });
+  const entered = () => vi.mocked(enter.enterScreen);
+  let end: () => void;
+  let stopped: ReturnType<typeof vi.fn>;
+  /* The next entrance the page starts is this one: it returns `fills`, and `end()` is however it ended (a press, a key, its last beat). */
+  const entering = (fills: readonly Fill[]) => {
+    let settle: () => void = () => {};
+    const ended = new Promise<void>((resolve) => { settle = resolve; });
+    end = settle;
+    stopped = vi.fn(() => settle());
+    entered().mockImplementationOnce(() => ({ fills, stop: stopped as unknown as () => void, ended }));
+  };
+  /* `heardAt` forgets what it hands over: the fills heard so far are kept here. */
+  let soFar: { key: string; at: number }[] = [];
+  const fillsHeard = () => { soFar.push(...heardAt().filter((h) => h.key.startsWith('fill.'))); return soFar; };
+  const world = () => renderInWorld(<Page surface="settings"><p>page</p></Page>, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+  /* Time moves by the fake clock; `skew` is how far the page's own clock has run ahead of it, as a blocked main thread leaves it. */
+  let skew = 0;
+  const run = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  beforeEach(() => {
+    forgetBoard(); heardAt(); soFar = []; skew = 0;
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    vi.useFakeTimers();
+    const real = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => real() + skew);
+  });
+  afterEach(async () => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); forgetBoard(); document.documentElement.removeAttribute('data-kb-motion'); heardAt(); });
+
+  test('each tick is asked for at its time from the entrance\'s start, in order, with its own step and level', async () => {
+    entering([at(0, 'text', 0, 0.2), at(100, 'set', 1, 0.5), at(100, 'count', 3), at(250, 'text', 2, 0.9)]);
+    const t0 = Date.now();
+    world();
+    await run(400);
+    expect(fillsHeard().map((h) => [h.key, h.at - t0])).toEqual([['fill.text:0', 0], ['fill.set:1', 100], ['fill.count:3', 100], ['fill.text:2', 250]]);
+  });
+  test('and in the fill\'s voice and at its level, never captioned', async () => {
+    entering([at(10, 'set', 0, 0.4)]);
+    world();
+    await run(50);
+    expect(recorded.at(-1)?.opts).toMatchObject({ group: 'glass.fill', voices: 3, fadeMs: 0, lateMs: 60, gain: 0.4, caption: null });
+  });
+  test('none after the entrance has ended, however it ended: a press or a key', async () => {
+    entering([at(0, 'text', 0), at(100, 'text', 1), at(300, 'text', 2)]);
+    world();
+    await run(150);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+    end();
+    await run(600);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+  });
+  test('none after the page is left or the screen changes, and the entrance is stopped', async () => {
+    entering([at(0, 'text', 0), at(300, 'text', 1)]);
+    const { unmount } = world();
+    await run(100);
+    unmount();
+    expect(stopped).toHaveBeenCalled();
+    await run(600);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0']);
+  });
+  test('a tick the page could not ask for within 60ms of its time is dropped, never played late; the ones after it still play', async () => {
+    entering([at(0, 'text', 0), at(100, 'text', 1), at(200, 'text', 2), at(300, 'text', 3)]);
+    world();
+    await run(50);
+    /* The main thread is blocked for 130ms: the tick due at 100 is 80ms late, the one at 200 is 10ms late. */
+    skew = 130;
+    await run(60);
+    skew = 130;
+    await run(300);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:2', 'fill.text:3']);
+  });
+  test('a tick exactly 60ms late is still asked for', async () => {
+    entering([at(0, 'text', 0), at(100, 'text', 1)]);
+    world();
+    await run(50);
+    skew = 60;
+    await run(60);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+  });
+  describe('from the real entrance', () => {
+    /* jsdom has no Web Animations: a bare one lets the real `enterScreen` run its beats and return its fills. */
+    const realAnimate = Element.prototype.animate;
+    beforeEach(() => {
+      Element.prototype.animate = (() => {
+        const a = { finished: new Promise<void>(() => {}), finish() {}, cancel() {} };
+        return a;
+      }) as unknown as typeof Element.prototype.animate;
+    });
+    afterEach(() => { Element.prototype.animate = realAnimate; });
+    function Shell() {
+      const { path } = useLocation();
+      return path === '/out'
+        ? <Link to="/settings">in</Link>
+        : (
+          <Page surface="settings">
+            <Link to="/settings">settings</Link><Link to="/alerts">alerts</Link>
+            <section className="kb-glass-pane"><h2>Head</h2>{Array.from({ length: 12 }, (_, i) => <p key={i}>line {i}</p>)}</section>
+          </Page>
+        );
+    }
+    const go = async (name: string) => { await act(async () => { screen.getAllByRole('link', { name })[0]!.click(); await vi.advanceTimersByTimeAsync(3000); }); };
+
+    test('a full entrance asks for its ticks, and a return to the screen in the same visit, brief, asks for none', async () => {
+      renderInWorld(<Shell />, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+      await run(3000);
+      const first = fillsHeard().length;
+      expect(first, 'the first sight has ticks').toBeGreaterThan(0);
+      await go('alerts');
+      const second = fillsHeard().length;
+      expect(second, 'a screen not yet seen is full').toBeGreaterThan(first);
+      await go('settings');
+      expect(entered().mock.calls.map((c) => c[2]).slice(-1)).toEqual(['brief']);
+      expect(fillsHeard().length, 'the return is brief: no ticks').toBe(second);
+    });
+    test('under Off there is no entrance and so no tick', async () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      renderInWorld(<Shell />, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+      await run(3000);
+      expect(fillsHeard()).toEqual([]);
     });
   });
 });

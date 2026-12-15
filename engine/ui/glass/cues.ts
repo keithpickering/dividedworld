@@ -1,6 +1,7 @@
 /**
- * The glass's cue table: every sound the glass can ask an instance for, the voice each plays in, what it varies by, and how an
- * instance's map of names to sound keys is read. Pure: no React and no audio import; the mixer and the hook sit beside it.
+ * The glass's cue tables: every sound the glass can ask an instance for, the voice each plays in, what it varies by, and how an
+ * instance's map of names to sound keys is read. The glass asks an instance for both tables, `GLASS_CUES` (the interface's sounds) and
+ * `FILL_CUES` (the ticks an entrance's fills play, below), through the same map. Pure: no React and no audio import; the mixer and the hook sit beside it.
  */
 
 /** Every sound the glass can ask an instance for, in this order. */
@@ -76,25 +77,26 @@ const named = (cues: Readonly<Record<string, string>>, name: string): string | n
   return typeof v === 'string' && v !== '' ? v : null;
 };
 
+/** The key of the highest named `name:m` for m from 0 up to `n`, else the bare `name`, else null; the walk is bounded by the names the map holds, not by n. */
+const stepped = (cues: Readonly<Record<string, string>>, name: string, n: number): string | null => {
+  let best = -1;
+  for (const k of Object.keys(cues)) {
+    if (!k.startsWith(`${name}:`)) continue;
+    const tail = k.slice(name.length + 1);
+    if (!/^(0|[1-9][0-9]*)$/.test(tail)) continue;
+    const m = Number(tail);
+    if (m <= n && m > best && named(cues, k) !== null) best = m;
+  }
+  return best >= 0 ? named(cues, `${name}:${best}`) : named(cues, name);
+};
+
 /** The play for a cue from an instance's map of names to sound keys, or null where the map names nothing for it. */
 export const cuePlay = (cues: Readonly<Record<string, string>> | undefined, cue: GlassCue, variant?: CueVariant): CuePlay | null => {
   if (!cues) return null;
   let key: string | null = null;
   const n = readsOf(cue) === 'step' ? stepOf(variant) : null;
-  if (n !== null) {
-    // The highest named `cue:m` for m from 0 up to n; the walk is bounded by the names the map holds, not by n.
-    let best = -1;
-    for (const name of Object.keys(cues)) {
-      if (!name.startsWith(`${cue}:`)) continue;
-      const tail = name.slice(cue.length + 1);
-      if (!/^(0|[1-9][0-9]*)$/.test(tail)) continue;
-      const m = Number(tail);
-      if (m <= n && m > best && named(cues, name) !== null) best = m;
-    }
-    key = best >= 0 ? named(cues, `${cue}:${best}`) : named(cues, cue);
-  } else {
-    key = named(cues, cueName(cue, variant)) ?? named(cues, cue);
-  }
+  if (n !== null) key = stepped(cues, cue, n);
+  else key = named(cues, cueName(cue, variant)) ?? named(cues, cue);
   if (key === null) return null;
   return { key, ...VOICES[voiceOf(cue)] };
 };
@@ -117,3 +119,20 @@ export const LAND_LEAD_MS = 150;
 /** How long after the stamp starts to start the landing sound, in whole milliseconds, so the two hits meet. */
 export const landDelay = (feel: 'smooth' | 'snappy' | null, pickerExitMs: number): number =>
   feel === null ? 0 : Math.round(Math.max(0, STAMP_MS[feel] * STAMP_IMPACT - LAND_LEAD_MS)) + pickerExitMs;
+
+/** The sounds an entrance's fills ask an instance for, by the fill's kind (entrance.ts `FillKind`). Not in `GLASS_CUES`: they are a table of their own. */
+export const FILL_CUES = ['fill.text', 'fill.set', 'fill.count'] as const;
+export type FillCue = (typeof FILL_CUES)[number];
+
+/** The one voice every fill plays in: a few at once, never faded, dropped when late, and never captioned (a tick is texture under the pane). */
+/** How late, in milliseconds, a fill may be asked for and still sound: a tick later than this is dropped, never played late. */
+export const FILL_LATE_MS = 60;
+const FILL_VOICE: Omit<CuePlay, 'key'> = { group: 'glass.fill', voices: 3, fadeMs: 0, lateMs: FILL_LATE_MS, captioned: false };
+
+/** The play for one fill from an instance's map: the highest named `fill.<kind>:m` for m from 0 to `step`, else the bare `fill.<kind>`, else null. */
+export const fillPlay = (cues: Readonly<Record<string, string>> | undefined, kind: 'text' | 'set' | 'count', step: number): CuePlay | null => {
+  if (!cues) return null;
+  const n = stepOf({ step });
+  const key = n === null ? named(cues, `fill.${kind}`) : stepped(cues, `fill.${kind}`, n);
+  return key === null ? null : { key, ...FILL_VOICE };
+};

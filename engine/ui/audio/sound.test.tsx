@@ -131,6 +131,15 @@ describe('the page sound', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  test('a play\'s gain reaches the voice, over the slot\'s own level', async () => {
+    on('interface');
+    await gesture();
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    await act(async () => { await result.current.play('click', { gain: 0.25 }); });
+    const voice = gains.at(-1) as unknown as { gain: ReturnType<typeof param> };
+    expect(voice.gain.linearRampToValueAtTime.mock.calls[0]![0]).toBe(0.25);
+  });
+
   test('a play with caption null says no caption, skipped on the game bus and sounded', async () => {
     vi.useFakeTimers();
     try {
