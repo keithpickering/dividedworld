@@ -42,6 +42,13 @@
  *            after the vitest groups have ended, with the command's tests one at a time joined with `&&`, so a killed
  *            mutant stops at the first file that fails. It has no `concurrency`.
  *
+ * The test budget. The whole check runs at most VITEST_TEST_BUDGET (120) vitest and NODE_TEST_BUDGET (40) node test
+ * files (`testBudget`), chosen by `budgetTests` from each file's list (`rankTests`: a namesake first, then the nearest
+ * folders, then path order): every test the PR adds or changes that is in a list, then each file's first test, then
+ * round-robin over the files until the budget is spent. The first two steps hold past the budget, so a file with tests
+ * never ends with none. Which runs a file is in is decided by its lists before budgeting. A runner whose budget left
+ * tests out says so in one log line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
+ *
  * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it is a
  * PROBLEM that names the run and the limit, never a pass. A Stryker that leaves no report is a PROBLEM too.
@@ -411,18 +418,46 @@ export const NODE_TEST_BUDGET = 40;
  * @returns {string[]}
  */
 export function rankTests(file, tests) {
-  throw new Error('not built yet');
+  const stem = (f) => (f.split('/').pop() ?? '').split('.')[0];
+  const dirs = (f) => f.split('/').slice(0, -1);
+  const mine = dirs(file);
+  const shared = (t) => {
+    const d = dirs(t);
+    let n = 0;
+    while (n < d.length && n < mine.length && d[n] === mine[n]) n++;
+    return n;
+  };
+  const key = (t) => ({ t, ns: stem(t) === stem(file) ? 1 : 0, sh: shared(t) });
+  return [...new Set(tests)].map(key)
+    .sort((x, y) => y.ns - x.ns || y.sh - x.sh || (x.t < y.t ? -1 : x.t > y.t ? 1 : 0))
+    .map((k) => k.t);
 }
 
 /**
- * The tests chosen for each file within `budget`: the PR's own, then each file's first, then round-robin.
+ * The tests chosen for each file within `budget`: the PR's own, then each file's first, then round-robin. Rules 1 and 2
+ * hold past the budget, so a file with tests never ends with none.
  * @param {{ file: string, tests: string[] }[]} lists
  * @param {string[]} prTests
  * @param {number} budget
  * @returns {{ file: string, tests: string[] }[]}
  */
 export function budgetTests(lists, prTests, budget) {
-  throw new Error('not built yet');
+  const limit = Number.isNaN(budget) || budget < 0 ? 0 : Math.floor(budget);
+  const files = [...lists].sort((x, y) => (x.file < y.file ? -1 : x.file > y.file ? 1 : 0))
+    .map((l) => ({ file: l.file, ranked: rankTests(l.file, l.tests) }));
+  const chosen = new Set();
+  const pr = new Set(prTests);
+  for (const f of files) for (const t of f.ranked) if (pr.has(t)) chosen.add(t);
+  for (const f of files) if (f.ranked.length) chosen.add(f.ranked[0]);
+  for (let more = true; more && chosen.size < limit;) {
+    more = false;
+    for (const f of files) {
+      if (chosen.size >= limit) break;
+      const next = f.ranked.find((t) => !chosen.has(t));
+      if (next !== undefined) { chosen.add(next); more = true; }
+    }
+  }
+  return files.map((f) => ({ file: f.file, tests: f.ranked.filter((t) => chosen.has(t)) }));
 }
 
 /** The most mutants one check samples: one on each line, at most this many lines. */
@@ -607,9 +642,10 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
  *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
+ *   testBudget?: { vitest: number, node: number },
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem() }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET } }) {
   const startedAt = Date.now();
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
@@ -671,6 +707,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const failed = [];
   try {
     const byRunner = { vitest: { picked: [], tests: new Set() }, node: { picked: [], tests: new Set() } };
+    /* The tests each file has (`testsFor`) decide which runs it is in; the budget then chooses among them, for each runner. */
+    const found = [];
     for (const c of changed) {
       const mine = picksOf(c.file);
       if (!mine.length) { log(`  ${c.file}: 0 sampled (no mutant to pick on its changed lines; no test is asked for, nothing is run)`); continue; }
@@ -678,11 +716,23 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const into = [];
       if (r.vitest.length) into.push('vitest');
       if (r.node.length || !r.vitest.length) into.push('node');
-      for (const k of into) {
-        byRunner[k].picked.push(...mine);
-        for (const t of r[k]) byRunner[k].tests.add(t);
-      }
-      log(`  ${c.file}: ${mine.length} sampled; ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) import it or are the PR's own`);
+      for (const k of into) byRunner[k].picked.push(...mine);
+      found.push({ file: c.file, mine, r });
+    }
+    const chosenBy = {};
+    for (const k of ['vitest', 'node']) {
+      const lists = found.filter((f) => f.r[k].length || (k === 'node' && !f.r.vitest.length)).map((f) => ({ file: f.file, tests: f.r[k] }));
+      const got = budgetTests(lists, prTests, testBudget[k]);
+      chosenBy[k] = new Map(got.map((g) => [g.file, g.tests]));
+      for (const g of got) for (const t of g.tests) byRunner[k].tests.add(t);
+    }
+    for (const f of found) {
+      const n = (k) => `${chosenBy[k].get(f.file)?.length ?? 0} of ${f.r[k].length}`;
+      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget (those that import it or are the PR's own)`);
+    }
+    for (const k of ['vitest', 'node']) {
+      const all = new Set(found.flatMap((f) => f.r[k]));
+      if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
     const groups = vitestGroups([...byRunner.vitest.tests], workers);

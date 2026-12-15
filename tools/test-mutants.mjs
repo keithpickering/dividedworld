@@ -660,7 +660,7 @@ try {
   /* Static picks: code that runs only as its file loads is held to no test (STATIC_REASON). */
   {
     /** A vitest repository whose head adds web/<mod>.ts and its test (the fixture's, imported as ./<mod>.ts). */
-    const staticRepo = (name, mod, extraTests = []) => {
+    const staticRepo = (name, mod, extraTests = [], baseTests = []) => {
       const dir = path.join(scratch, name);
       fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
       git(dir, 'init', '-q', '-b', 'main');
@@ -669,6 +669,8 @@ try {
       fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
       fs.writeFileSync(path.join(dir, 'vitest.config.ts'), 'export default {};\n');
       fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n');
+      /* tests that are already there at the base: the PR does not change them */
+      for (const t of baseTests) fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.vitest.test.tsx`), path.join(dir, `web/${mod}${t}.test.tsx`));
       git(dir, 'add', '.');
       git(dir, 'commit', '-q', '-m', 'base');
       const base = git(dir, 'rev-parse', 'HEAD');
@@ -724,6 +726,30 @@ try {
     const hyLog = [];
     const hyRun = await checkMutants({ base: hy.base, root: hy.dir, log: (l) => hyLog.push(l) });
     check('static: a hybrid pick (a function called as its file loads and by a test) is killed by the test: in neither static nor survivors, no problem, and green', hyRun.ok && hyRun.problems.length === 0 && hyRun.sample.length > 0 && hyRun.static.length === 0 && hyRun.survivors.length === 0, JSON.stringify(hyRun) + hyLog.join('\n'));
+    /* The test budget: pure parts on the spec's tables, then the real check with a budget of 1. */
+    const rk = (f, t) => cm.rankTests(f, t);
+    check('rankTests: a namesake first, then more shared folders, then path order', rk('engine/ui/data/api.ts', ['web/src/App.test.tsx', 'engine/ui/data/api.test.ts', 'engine/ui/log/Log.test.tsx', 'engine/ui/data/fake.test.ts', 'engine/rules/api.acceptance.test.ts', 'engine/ui/board/Board.test.tsx']).join() === 'engine/ui/data/api.test.ts,engine/rules/api.acceptance.test.ts,engine/ui/data/fake.test.ts,engine/ui/board/Board.test.tsx,engine/ui/log/Log.test.tsx,web/src/App.test.tsx');
+    check('rankTests: empty, no-folder and duplicate inputs', rk('x.ts', []).length === 0 && rk('engine/ui/data', ['b.test.ts', 'a.test.ts', 'b.test.ts']).join() === 'a.test.ts,b.test.ts');
+    const LA = { file: 'engine/a.ts', tests: ['web/w.test.ts', 'engine/x2.test.ts', 'engine/a.test.ts', 'engine/x1.test.ts', 'engine/x3.test.ts'] };
+    const LB = { file: 'engine/b.ts', tests: ['web/w.test.ts', 'engine/b.test.ts', 'web/v.test.ts', 'engine/x1.test.ts'] };
+    const bt = (pr, n, lists = [LB, LA]) => cm.budgetTests(lists, pr, n).map((e) => `${e.file}=${e.tests.join('|')}`).join(' ');
+    check('budgetTests: PR tests first, then each file\'s first, then round-robin (budget 4)', bt(['web/v.test.ts'], 4) === 'engine/a.ts=engine/a.test.ts|engine/x1.test.ts engine/b.ts=engine/b.test.ts|engine/x1.test.ts|web/v.test.ts', bt(['web/v.test.ts'], 4));
+    check('budgetTests: rules 1 and 2 hold past the budget (budget 1)', bt(['web/v.test.ts'], 1) === 'engine/a.ts=engine/a.test.ts engine/b.ts=engine/b.test.ts|web/v.test.ts');
+    check('budgetTests: budget 2 and 3 with no PR tests', bt([], 2) === 'engine/a.ts=engine/a.test.ts engine/b.ts=engine/b.test.ts' && bt([], 3) === 'engine/a.ts=engine/a.test.ts|engine/x1.test.ts engine/b.ts=engine/b.test.ts|engine/x1.test.ts');
+    check('budgetTests: a big budget chooses all; a PR test in no list is not chosen; empty cases', cm.budgetTests([LA, LB], [], 100).map((e) => e.tests.length).join() === '5,4' && bt(['tools/elsewhere.test.ts'], 2) === 'engine/a.ts=engine/a.test.ts engine/b.ts=engine/b.test.ts' && cm.budgetTests([{ file: 'q.ts', tests: [] }], [], 3)[0].tests.length === 0 && cm.budgetTests([], [], 3).length === 0);
+    check('budgetTests: budget 2.9 acts as 2; NaN and -1 act as 0', bt([], 2.9) === bt([], 2) && bt([], NaN) === bt([], 0) && bt([], -1) === bt([], 0));
+    const rec = path.join(scratch, 'fake-record.mjs');
+    fs.writeFileSync(rec, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nfs.appendFileSync(${JSON.stringify(path.join(scratch, 'tests.log'))}, JSON.stringify(cfg.testFiles ?? cfg.commandRunner) + '\\n');\nconst picks = ${JSON.stringify(sp)};\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/sizes.ts': { mutants: picks.map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status: 'Killed', location: { start: { line: p.line, column: p.column } } })) } } }));\n`);
+    const bud = staticRepo('budget', 'sizes', [], ['2', '']);
+    const budLogs = [];
+    fs.rmSync(path.join(scratch, 'tests.log'), { force: true });
+    const budRun = await checkMutants({ base: bud.base, root: bud.dir, workers: 1, stryker: rec, testBudget: { vitest: 1, node: 40 }, log: (l) => budLogs.push(l) });
+    const ranTests = fs.existsSync(path.join(scratch, 'tests.log')) ? fs.readFileSync(path.join(scratch, 'tests.log'), 'utf8') : '';
+    check('budget: a vitest budget of 1 runs the namesake test and not the other importer, and the log says 1 of 2', budRun.problems.length === 0 && ranTests.includes('web/sizes.test.tsx') && !ranTests.includes('sizes2') && budLogs.some((l) => l.includes('web/sizes.ts') && l.includes('1 of 2')) && budLogs.filter((l) => l.startsWith('budget:')).length === 1 && /VITEST_TEST_BUDGET/.test(budLogs.find((l) => l.startsWith('budget:')) ?? ''), ranTests + budLogs.join('\n'));
+    const noRule2 = await poisoned('poison-no-rule2', (src) => src.replace('export function budgetTests(lists, prTests, budget) {\n', 'export function budgetTests(lists, prTests, budget) {\n  return lists.map((l) => ({ file: l.file, tests: [] }));\n'));
+    check('poison: a budgetTests that skips rule 2 leaves a file with no test, so the table case goes red', noRule2.budgetTests([LA], [], 1)[0].tests.length === 0 && cm.budgetTests([LA], [], 1)[0].tests.length === 1);
+    const noNs = await poisoned('poison-no-namesake', (src) => src.replace('export function rankTests(file, tests) {\n', 'export function rankTests(file, tests) {\n  return [...new Set(tests)].sort();\n'));
+    check('poison: a rankTests that drops namesake-first ranks the far test first, so the ranking case goes red', noNs.rankTests('web/sizes.ts', ['web/a.test.ts', 'web/sizes.test.ts'])[0] === 'web/a.test.ts' && cm.rankTests('web/sizes.ts', ['web/a.test.ts', 'web/sizes.test.ts'])[0] === 'web/sizes.test.ts');
     const cfgV = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v' }));
     const cfgN = /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' }));
     check('strykerConfig: a vitest run has ignoreStatic true and a node run has no such key', cfgV.ignoreStatic === true && !('ignoreStatic' in cfgN), JSON.stringify([cfgV, cfgN]));
