@@ -1,0 +1,272 @@
+/*
+ * The event band's face (docs/plans/2026-12-14-event-band-design.md, sections 3 and 4; the bench is docs/research/2026-12-14-event-band/hype-card.html,
+ * whose layout this keeps and whose colors it does not). EventFace.tsx draws it onto the band's pane, which is the glass; the pane's own cut and
+ * edge are `Pane`'s, so nothing here is a chamfered piece with a border of its own. The star leans, the class stands on a steel plate in its
+ * own fill and ink, the class it left is hollow and cut in two, and the class's word is huge and hollow behind it all, clipped by the pane.
+ * No blur, shadow or blend is written here. Below 600px the star is small and the plates wrap; at 200% text the star and the name stack.
+ */
+/* world: glass */
+
+.kb-event-face {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  gap: var(--kb-glass-space-m);
+  padding: var(--kb-glass-space-l);
+  overflow: hidden;
+  color: var(--kb-glass-text);
+}
+
+.kb-event-said {
+  margin: 0;
+}
+
+.kb-event-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-l);
+}
+
+/* The star: the character's avatar in a leaning frame, upright inside it. */
+.kb-event-star {
+  position: relative;
+  flex: none;
+  width: 10.5rem;
+  height: 10.5rem;
+  overflow: hidden;
+  transform: skewX(var(--kb-glass-skew));
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-text-hi);
+}
+
+.kb-event-star > * {
+  display: block;
+  width: 100%;
+  height: 100%;
+  transform: skewX(calc(var(--kb-glass-skew) * -1));
+}
+
+.kb-event-who {
+  display: grid;
+  flex: 1 1 12em;
+  min-width: 0;
+  gap: var(--kb-glass-space-s);
+}
+
+.kb-event-eyebrow {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-2xs) var(--kb-glass-space-m);
+  font: var(--kb-glass-type-eyebrow);
+  letter-spacing: var(--kb-glass-type-eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-event-kind {
+  display: inline-flex;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
+  transform: skewX(var(--kb-glass-skew-tag));
+  background: var(--kb-glass-text);
+  color: var(--kb-glass-pane-solid);
+}
+
+.kb-event-meta,
+.kb-event-meta a {
+  color: var(--kb-glass-text-2);
+}
+
+.kb-event-name {
+  font: var(--kb-glass-type-display);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-hi);
+  transform: skewX(var(--kb-glass-skew));
+  transform-origin: left bottom;
+  overflow-wrap: anywhere;
+}
+
+/* The class: the one it left (hollow, cut in two), a chevron, and the one it lands on (a steel plate) or an empty mount. */
+.kb-event-story {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-s) var(--kb-glass-space-m);
+}
+
+.kb-event-plate {
+  display: inline-flex;
+  align-items: stretch;
+  flex-direction: row-reverse;
+  min-height: 4.25rem;
+  overflow: hidden;
+  transform: skewX(var(--kb-glass-skew));
+  background: var(--kb-class-fill);
+  color: var(--kb-class-ink);
+}
+
+.kb-event-word {
+  display: block;
+  align-self: center;
+  padding: 0 var(--kb-glass-space-xl) 0 var(--kb-glass-space-m);
+  font: var(--kb-glass-type-title);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  transform: skewX(calc(var(--kb-glass-skew) * -1));
+}
+
+/* The cap carries the class's pattern over a darker step of its fill. */
+.kb-event-cap {
+  width: var(--kb-glass-space-xl);
+  background: var(--kb-event-pattern, none), color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-mid), var(--kb-class-fill));
+  border-left: var(--kb-glass-line-frame) solid var(--kb-glass-pane-solid);
+}
+
+.kb-event-from {
+  position: relative;
+  display: inline-grid;
+  transform: skewX(var(--kb-glass-skew));
+  color: var(--kb-class-fill);
+}
+
+/* chamfer: border drawn on the cut by none: the slice is the joke, each half's border stops at the cut and the halves sit offset along it */
+.kb-event-half {
+  grid-area: 1 / 1;
+  display: inline-flex;
+  align-items: center;
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-m);
+  border: var(--kb-glass-line-frame) solid currentColor;
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-tracking-open);
+  text-transform: uppercase;
+  -webkit-text-fill-color: var(--kb-glass-text);
+}
+
+.kb-event-half:first-child {
+  clip-path: polygon(-4% -10%, 60% -10%, 40% 110%, -4% 110%);
+  transform: translate(calc(-1 * var(--kb-glass-space-3xs)), calc(-1 * var(--kb-glass-space-3xs)));
+}
+
+.kb-event-half:last-child {
+  clip-path: polygon(60% -10%, 104% -10%, 104% 110%, 40% 110%);
+  transform: translate(var(--kb-glass-space-3xs), var(--kb-glass-space-3xs));
+}
+
+.kb-event-chevron {
+  font: var(--kb-glass-type-headline);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-event-mount {
+  display: inline-flex;
+  align-items: center;
+  min-height: 4.25rem;
+  padding: 0 var(--kb-glass-space-l);
+  transform: skewX(var(--kb-glass-skew));
+  border: var(--kb-glass-line-frame) dashed var(--kb-glass-edge-hi);
+  font: var(--kb-glass-type-label);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+/* The class's word, huge and hollow, behind everything and clipped by the pane. */
+.kb-event-ghost {
+  position: absolute;
+  right: 0;
+  bottom: -0.2em;
+  z-index: -1;
+  pointer-events: none;
+  font: var(--kb-glass-type-display);
+  font-size: calc(var(--kb-glass-type-display-size) * 2);
+  white-space: nowrap;
+  text-transform: uppercase;
+  color: transparent;
+  -webkit-text-stroke: var(--kb-glass-line-edge) var(--kb-glass-edge-hi);
+  transform: skewX(var(--kb-glass-skew));
+}
+
+.kb-event-line {
+  margin: 0;
+  max-width: 46ch;
+  font: var(--kb-glass-type-lead);
+  color: var(--kb-glass-text);
+}
+
+.kb-event-effect {
+  margin: 0;
+  font: var(--kb-glass-type-eyebrow);
+  letter-spacing: var(--kb-glass-type-eyebrow-tracking);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-event-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-xs) var(--kb-glass-space-s);
+}
+
+/* A phone: the star is small beside the eyebrow and the name, and the plates wrap smaller. */
+@media (max-width: 600px) {
+  .kb-event-face {
+    padding: var(--kb-glass-space-m);
+  }
+
+  .kb-event-head {
+    flex-wrap: nowrap;
+    gap: var(--kb-glass-space-m);
+  }
+
+  .kb-event-star {
+    width: 4.5rem;
+    height: 4.5rem;
+  }
+
+  .kb-event-plate,
+  .kb-event-mount {
+    min-height: 3.125rem;
+  }
+
+  .kb-event-word {
+    font: var(--kb-glass-type-lead);
+    letter-spacing: var(--kb-glass-tracking-open);
+  }
+
+  .kb-event-cap {
+    width: var(--kb-glass-space-m);
+  }
+
+  .kb-event-ghost {
+    font-size: var(--kb-glass-type-display-size);
+  }
+}
+
+/* Forced colors: the plates are system colors with a border, and the pattern is not drawn. */
+@media (forced-colors: active) {
+  .kb-event-plate {
+    background: Canvas;
+    color: CanvasText;
+    border: var(--kb-glass-line-frame) solid CanvasText;
+  }
+
+  .kb-event-cap {
+    background: none;
+    border-left-color: CanvasText;
+  }
+
+  .kb-event-half {
+    border-color: CanvasText;
+    color: CanvasText;
+    -webkit-text-fill-color: currentColor;
+  }
+
+  .kb-event-mount {
+    border-color: CanvasText;
+  }
+
+  .kb-event-ghost {
+    -webkit-text-stroke-color: CanvasText;
+  }
+}

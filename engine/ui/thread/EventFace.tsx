@@ -1,17 +1,73 @@
-// A stub the build replaces: what stands on the band's pane, from an EventCard.
-import type { ReactElement, ReactNode } from 'react';
+/**
+ * What stands on the event band's pane (the event band design, sections 3 and 4), drawn from an EventCard by props alone: it reads no
+ * context, so a thread, a story and a test draw it the same. Everything but the sentence, the meta and the controls is hidden from a
+ * screen reader, because the sentence (visually hidden, and first) says all of it once. The line is text and never markup. A class's
+ * colors are its own (`classVars`), drawn from the card, which is public once announced; nothing here reads a private fact.
+ */
+import type { CSSProperties, ReactElement, ReactNode } from 'react';
+import { classVars } from '../characters/classVars.ts';
 import type { EventCard } from './event.ts';
 
 export interface EventFaceProps {
   readonly card: EventCard;
   readonly name: string;
   readonly className: (key: string) => string;
+  /** A class's pattern as a CSS background-image, where it has one. */
   readonly pattern?: (key: string) => string | undefined;
+  /** The character's avatar. */
   readonly star: ReactNode;
+  /** The Act's date and permalink. */
   readonly meta: ReactNode;
+  /** A date in words, for when a Turn took effect. */
   readonly date: (iso: string) => string;
+  /** Replay, where the entrance can play. */
   readonly controls?: ReactNode;
 }
-export function EventFace(_props: EventFaceProps): ReactElement {
-  throw new Error('not built');
+
+export function EventFace({ card, name, className: C, pattern, star, meta, date, controls }: EventFaceProps): ReactElement {
+  const pat = card.to === null ? undefined : pattern?.(card.to);
+  const plateStyle: CSSProperties = card.to === null ? {} : classVars(card.to);
+  if (pat !== undefined) (plateStyle as Record<string, string>)['--kb-event-pattern'] = pat;
+  return (
+    <div className="kb-event-face" data-kb-event-kind={card.kind} data-kb-event-story={card.story}>
+      <p className="kb-event-said kb-visually-hidden">{card.sentence}</p>
+      <div className="kb-event-head">
+        <div className="kb-event-star" aria-hidden="true">{star}</div>
+        <div className="kb-event-who">
+          <div className="kb-event-eyebrow">
+            <span className="kb-event-kind" aria-hidden="true">{card.kind === 'reveal' ? 'Reveal' : 'Turn'}</span>
+            <span className="kb-event-meta">{meta}</span>
+          </div>
+          <div className="kb-event-name" aria-hidden="true">{name}</div>
+        </div>
+      </div>
+      <div className="kb-event-story">
+        {card.from === null ? null : (
+          <>
+            <span className="kb-event-from" data-kb-class={card.from} style={classVars(card.from)} aria-hidden="true">
+              <span className="kb-event-half">{C(card.from)}</span>
+              <span className="kb-event-half">{C(card.from)}</span>
+            </span>
+            <span className="kb-event-chevron" aria-hidden="true">»</span>
+          </>
+        )}
+        {card.to === null ? (
+          <span className="kb-event-mount" aria-hidden="true">Class not named</span>
+        ) : (
+          <span className="kb-event-plate" data-kb-class={card.to} style={plateStyle} aria-hidden="true">
+            <span className="kb-event-cap" />
+            <span className="kb-event-word">{C(card.to)}</span>
+          </span>
+        )}
+      </div>
+      {card.to === null ? null : <div className="kb-event-ghost" aria-hidden="true">{C(card.to)}</div>}
+      {card.line === '' ? null : <p className="kb-event-line" aria-hidden="true">{`“${card.line}”`}</p>}
+      {card.effect === null ? null : (
+        <p className="kb-event-effect" aria-hidden="true">
+          {card.effect.state === 'ahead' ? 'Takes effect at the next settlement' : `Took effect ${date(card.effect.at)}`}
+        </p>
+      )}
+      {controls === undefined ? null : <div className="kb-event-controls">{controls}</div>}
+    </div>
+  );
 }

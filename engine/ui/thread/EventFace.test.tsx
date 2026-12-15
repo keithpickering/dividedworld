@@ -1,0 +1,45 @@
+/** The band's face: what the builder holds beyond the acceptance pack (the plate's class variables, the line as text, the order of the plates). */
+import { cleanup, render } from '@testing-library/react';
+import { afterEach, describe, expect, test } from 'vitest';
+import { EventFace } from './EventFace.tsx';
+import type { EventCard } from './event.ts';
+
+afterEach(cleanup);
+
+const card: EventCard = { kind: 'turn', story: 'cut-slam', from: 'a', to: 'b', line: '', effect: null, sentence: 'Mara has Turned from A to B.' };
+const draw = (c: EventCard, pattern?: (k: string) => string | undefined) =>
+  render(<EventFace card={c} name="Mara" className={(k) => k.toUpperCase()} pattern={pattern} star={<i />} meta={<i />} date={(i) => i} />)
+    .container.firstElementChild as HTMLElement;
+
+describe('EventFace', () => {
+  test('the plate and the hollow plate carry their own class colors', () => {
+    const root = draw(card);
+    const plate = root.querySelector<HTMLElement>('.kb-event-plate')!;
+    const from = root.querySelector<HTMLElement>('.kb-event-from')!;
+    expect(plate.style.getPropertyValue('--kb-class-fill')).toBe('var(--kb-glass-class-b-fill)');
+    expect(plate.style.getPropertyValue('--kb-class-ink')).toBe('var(--kb-glass-class-b-ink)');
+    expect(from.style.getPropertyValue('--kb-class-fill')).toBe('var(--kb-glass-class-a-fill)');
+  });
+
+  test('the plate says its class in capitals through the className function', () => {
+    const root = draw(card);
+    expect(root.querySelector('.kb-event-word')!.textContent).toBe('B');
+  });
+
+  test('the pattern is asked for only the class the card lands on', () => {
+    const asked: string[] = [];
+    draw(card, (k) => { asked.push(k); return undefined; });
+    expect(asked).toEqual(['b']);
+  });
+
+  test('a line is text, never markup', () => {
+    const root = draw({ ...card, line: '<img src=x>' });
+    expect(root.querySelector('img')).toBeNull();
+  });
+
+  test('a card that leaves no class and names none draws the mount alone', () => {
+    const root = draw({ ...card, from: null, to: null, story: 'scan' });
+    expect(root.querySelector('.kb-event-mount')).not.toBeNull();
+    expect(root.querySelector('.kb-event-plate, .kb-event-from')).toBeNull();
+  });
+});
