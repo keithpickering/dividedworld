@@ -337,7 +337,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   /* A press that asks for a form sounds the React tap, from the press itself: picker.open as it opens the Lens (Marks's `ask` effect toggles it after), picker.close as the same control, pressed again, closes the form it opened. */
   const lensStore = useLensStore();
   const glassCue = useGlassCue();
-  /* The strip the ask opens on reports its Lens owner here while it is on the date row; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and a post with no such strip (a folded one) sounds nothing, as nothing opens. */
+  /* The strip the ask opens on reports its Lens owner here while it is on the date row; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and a post with no such strip (a folded one) sounds nothing, as nothing opens: that press is a known dead end, #1728. */
   const askOwner = useRef<string | null>(null);
   const soundAsk = useCallback((kind: string): boolean => {
     if (askOwner.current === null) return false;

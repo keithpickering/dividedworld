@@ -120,7 +120,7 @@ check('any other bucket fires', fires(`client.storage.from('private').download(p
 check('a bucket the guard cannot read fires', fires(`client.storage.from(b).download(p);`).length === 1);
 check('globalThis.Array.from is clean', fires(`globalThis.Array.from(x);`).length === 0);
 check('window.Array.from is clean', fires(`window.Array.from(x);`).length === 0);
-for (const n of ['Array', 'Buffer', 'Object', 'Uint8Array', 'Set', 'Map']) {
+for (const n of ['Array', 'Buffer', 'Object', 'Set', 'Map', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array']) {
   check(`${n}.from(x) is clean`, fires(`${n}.from(x);`).length === 0);
 }
 check('a screen in TSX with JSX is parsed, and a read in it fires', fires(`export const T = () => { client.from('reactions').select(); return <div className="a">{x}</div>; };`, 'engine/ui/thread/Thread.tsx').length === 1);

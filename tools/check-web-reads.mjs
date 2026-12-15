@@ -13,7 +13,7 @@
  *
  * Read from the TypeScript AST of every tracked file in web/, engine/ui/ and instances/<name>/ui/
  * (`git ls-files` on purpose: an untracked scratch file neither fails the build nor makes it pass):
- * - `.from('x')` on anything but a built-in (`Array`, `Buffer`, `Object`, `Uint8Array`, `Set`, `Map`,
+ * - `.from('x')` on anything but a built-in (`Array`, `Buffer`, `Object`, `Set`, `Map`, any typed array,
  *   alone or read through `globalThis.`/`window.`), and `.rpc('x')`, name a table, view or
  *   function, written as a property or as `client['from']`, through parentheses, casts and `!`;
  *   each must be in ALLOWED_READS or ALLOWED_RPCS. One the guard cannot read (a variable) fires,
@@ -128,7 +128,12 @@ export const ALLOWED_RPCS = Object.freeze(['whoami', 'spin_moment', 'my_bar', 'c
 export const SCREEN_HELPERS = Object.freeze(['visit_infractions', 'search_matches', 'search_walk', 'search_cursor_ok', 'search_post_cards', 'search_thread_matches', 'search_suggest_threads', 'suggest_characters', 'search_lang', 'fold_text', 'bbcode_plain', 'profile_cosmetics', 'cosmetic_log_rows', 'my_trade_log_rows', 'trading_page_rows', 'board_stubs', 'board_closed_to', 'staff_stickies', 'board_page_ids', 'card_ended', 'fall_spent', 'origin_moment', 'poll_voter_acts', 'poll_ballot_acts', 'post_play_ids', 'post_kind_counts', 'play_rider_ids', 'kind_play_ids', 'post_rewind_plays']);
 
 const WRITES = new Set(['insert', 'upsert', 'update', 'delete']);
-const NOT_A_CLIENT = new Set(['Array', 'Buffer', 'Object', 'Uint8Array', 'Set', 'Map']);
+const NOT_A_CLIENT = new Set([
+  'Array', 'Buffer', 'Object', 'Set', 'Map',
+  // every typed array has the same static `.from` (a sound's samples are built with Int16Array.from)
+  'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array',
+  'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array',
+]);
 /** The storage buckets a screen may touch: the avatar bucket is public, so a read of it proves nothing private. */
 export const ALLOWED_BUCKETS = Object.freeze(['avatars']);
 const GLOBALS = new Set(['globalThis', 'window', 'self']);
