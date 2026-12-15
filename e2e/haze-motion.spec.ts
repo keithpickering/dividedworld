@@ -980,6 +980,26 @@ test.describe('the page and its menu bar are one haze', () => {
  */
 const BAND_CANVAS = '.kb-event-window canvas.kb-smoke-motion-canvas';
 const TAB_CANVAS = '.kb-glass-hud-tab canvas.kb-smoke-motion-canvas';
+/** The judgments of the band's test, plain, so a poisoned input drives each red below. */
+const bandSizeFaults = (sizes: readonly { canvas: readonly number[]; box: readonly number[] }[]): string[] => sizes.flatMap((s, i) => [
+  ...(s.canvas[0]! > 0 ? [] : [`band ${i}: its canvas has no size`]),
+  ...(Math.abs(s.canvas[0]! - s.box[0]!) <= 2 ? [] : [`band ${i}: canvas width ${s.canvas[0]} against its window's ${s.box[0]}`]),
+  ...(Math.abs(s.canvas[1]! - s.box[1]!) <= 2 ? [] : [`band ${i}: canvas height ${s.canvas[1]} against its window's ${s.box[1]}`]),
+]);
+const heldPastRange = (l: { live: number; canvases: number }): string[] => (l.live === l.canvases ? [] : [`${l.live} live contexts against ${l.canvases} canvases`]);
+/** How far the page scrolls sideways, and how far any band's window reaches past the viewport's sides (the frame clips sideways overflow, so a reach past the gutter is seen in the window's own box). */
+const sidewaysScroll = (page: Page) => page.evaluate(() => {
+  const w = document.documentElement.clientWidth;
+  const reach = Math.max(0, ...[...document.querySelectorAll('.kb-event-window')].map((el) => { const r = el.getBoundingClientRect(); return Math.max(-r.left, r.right - w); }));
+  return Math.max(document.documentElement.scrollWidth - w, Math.ceil(reach - 0.5));
+});
+test('the band test\'s judgments name a canvas of the wrong size and a context held past its window', () => {
+  expect(bandSizeFaults([{ canvas: [1200, 300], box: [1200, 300] }])).toEqual([]);
+  expect(bandSizeFaults([{ canvas: [1200, 300], box: [1100, 300] }])).toEqual(["band 0: canvas width 1200 against its window's 1100"]);
+  expect(bandSizeFaults([{ canvas: [0, 300], box: [0, 300] }])).toEqual(['band 0: its canvas has no size']);
+  expect(heldPastRange({ live: 2, canvases: 2 })).toEqual([]);
+  expect(heldPastRange({ live: 3, canvases: 2 })).toEqual(['3 live contexts against 2 canvases']);
+});
 test.describe('the event band\'s window', () => {
   test.setTimeout(120_000);
   test('draws a canvas its own size, in step with the page\'s, while in view, and holds no GL context once scrolled out of range', async ({ page }) => {
@@ -1005,11 +1025,8 @@ test.describe('the event band\'s window', () => {
     await expect.poll(() => page.locator(TAB_CANVAS).count(), { message: 'the page\'s own canvas draws the loop', timeout: 40_000 }).toBe(1);
     /* Size: each band's canvas is as large as its window. */
     const sizes = await page.locator(BAND_CANVAS).evaluateAll((all) => (all as HTMLCanvasElement[]).map((c) => { const w = c.closest('.kb-event-window')!; return { canvas: [c.width, c.height], box: [w.clientWidth, w.clientHeight] }; }));
-    for (const s of sizes) {
-      expect(s.canvas[0], 'the band\'s canvas has a size').toBeGreaterThan(0);
-      expect(Math.abs(s.canvas[0]! - s.box[0]!), 'the canvas width against its window').toBeLessThanOrEqual(2);
-      expect(Math.abs(s.canvas[1]! - s.box[1]!), 'the canvas height against its window').toBeLessThanOrEqual(2);
-    }
+    expect(sizes.length, 'bands in view').toBeGreaterThan(0);
+    expect(bandSizeFaults(sizes)).toEqual([]);
     /* In step: stopped on one frame, the band and the page's canvas have drawn that one. */
     await stopAtFrameZero(page);
     await expect.poll(() => frameOf(page, BAND_CANVAS), { message: 'the band\'s last drawn frame' }).toBe('0');
@@ -1018,12 +1035,17 @@ test.describe('the event band\'s window', () => {
     /* The contexts held are the canvases there are. */
     const live = () => page.evaluate(() => { const g = (window as unknown as { __kbGl: Counter }).__kbGl; return { live: g.made - g.lost, canvases: document.querySelectorAll('canvas.kb-smoke-motion-canvas').length }; });
     const top = await live();
-    expect(top.live, 'live contexts against canvases with a band in view').toBe(top.canvases);
+    expect(heldPastRange(top), 'with a band in view').toEqual([]);
     /* Out of range: the page is scrolled to its end, more than a screen from the first band. */
     const first = page.locator('.kb-event-window').first();
     await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await expect.poll(() => first.evaluate((el) => el.getBoundingClientRect().bottom < -innerHeight), { message: 'the first band is more than a screen above the view' }).toBe(true);
     await expect.poll(() => first.locator('canvas.kb-smoke-motion-canvas').count(), { message: 'a band out of range draws no canvas' }).toBe(0);
-    await expect.poll(async () => { const l = await live(); return l.live - l.canvases; }, { message: 'live contexts less canvases after the first band is out of range' }).toBe(0);
+    await expect.poll(async () => heldPastRange(await live()), { message: 'live contexts against canvases after the first band is out of range' }).toEqual([]);
+    /* A band's reach never scrolls the page sideways. */
+    expect(await sidewaysScroll(page), 'the page scrolls sideways by').toBeLessThanOrEqual(0);
+    /* The check can fail: a reach wider than the room beside the page is named. */
+    await page.addStyleTag({ content: '.kb-act[data-kb-event], .kb-frame > .kb-page .kb-act[data-kb-event] { --kb-event-reach: 20vw !important; }' });
+    expect(await sidewaysScroll(page), 'a reach wider than the page\'s gutter').toBeGreaterThan(0);
   });
 });

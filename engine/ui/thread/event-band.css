@@ -138,7 +138,7 @@
   color: var(--kb-glass-text-hi);
   transform: skewX(var(--kb-glass-skew));
   transform-origin: left bottom;
-  /* Sized so its longest word (--kb-event-word letters, set by the face) fits the room it has, never under 17px; it breaks between words, and inside a word only when even that is too long. */
+  /* Sized so its longest word (--kb-event-word letters, set by the face) fits the room it has, never under the label size (16px on the phone layout, 20px on the others); 0.66 is the display face's average uppercase advance, in ems; it breaks between words, and inside a word only when even that is too long. */
   font-size: clamp(var(--kb-glass-type-label-size), calc(100cqw / (var(--kb-event-word, 8) * 0.66)), var(--kb-glass-type-display-size));
   overflow-wrap: break-word;
 }
@@ -308,7 +308,7 @@
   position: absolute;
   right: 0;
   bottom: -0.2em;
-  /* Wider than any word it can say, and its word set against the right edge: the pane clips what it hangs past, and the box is never narrower than its own text. */
+  /* Wider than any word it can say, and its word set against the right edge: the pane clips what it hangs past, and the box is never narrower than its own text. 200vw and not max-content: max-content measured 11 to 22px short on the phone, since the italic's overhang is not in the box. */
   width: 200vw;
   text-align: right;
   z-index: -1;
