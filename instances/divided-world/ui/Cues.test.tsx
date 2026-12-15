@@ -5,6 +5,7 @@
  */
 import { cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { act, fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { GLASS_CUES } from '../../../engine/ui/glass/cues.ts';
 import { heard } from '../../../engine/ui/glass/cue-recorder.ts';
@@ -40,5 +41,34 @@ describe('the Cues story', () => {
       await userEvent.click(document.querySelector(`[data-cue="${name}"]`)!);
       expect(heard(), name).toEqual([glassSounds.cues[name]]);
     }
+  });
+
+  describe('the mock reaction row', () => {
+    const key = (name: string) => glassSounds.cues[name];
+    const row = () => within(screen.getByRole('group', { name: 'Mock reactions' }));
+    const click = (b: HTMLElement) => act(async () => { fireEvent.click(b); });
+    const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    test('a press sounds the press, the three ticks and then the landing, in that order', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      draw();
+      heard();
+      await click(row().getByRole('button', { name: 'Excited positive' }));
+      await advance(3500 + 2000);
+      expect(heard()).toEqual([
+        key('react.press:excitedPositive'), key('react.tick:1'), key('react.tick:2'), key('react.tick:3'), key('react.land:excitedPositive'),
+      ]);
+    });
+
+    test('a second press undoes it, and no tick or landing follows', async () => {
+      vi.useFakeTimers({ shouldAdvanceTime: false });
+      draw();
+      heard();
+      await click(row().getByRole('button', { name: 'Excited positive' }));
+      await click(row().getByRole('button', { name: 'Undo excited positive' }));
+      await advance(3500 + 2000);
+      expect(heard()).toEqual([key('react.press:excitedPositive'), key('react.undo')]);
+    });
   });
 });

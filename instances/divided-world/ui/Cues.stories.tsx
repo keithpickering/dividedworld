@@ -34,8 +34,15 @@ function CueButton({ cue, variant }: { readonly cue: GlassCue; readonly variant:
 }
 
 const QUADRANTS = ['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'] as const;
+const QUADRANT_LABEL: Readonly<Record<(typeof QUADRANTS)[number], string>> = {
+  excitedPositive: 'Excited positive', calmPositive: 'Calm positive', boredNegative: 'Bored negative', excitedNegative: 'Excited negative',
+};
 
-/** A reaction row that sounds as the real one does and sends nothing: a press holds it for 3.5 seconds (the ticks at 1, 2 and 3 seconds before, then the landing), a press on the held kind undoes it. */
+/**
+ * A stand-in for the reaction row, not the real one: it sends nothing and has no picker. It uses the real timing helpers (`graceTicks` for the
+ * ticks, `landDelay` at the smooth feel with no picker exit for the landing), so a press holds it for 3.5 seconds (the ticks at 1, 2 and 3 seconds
+ * before, then the landing) and a press on the held kind undoes it. The real row is heard on a thread page. Cues.test.tsx holds this one to that order.
+ */
 function MockReactions() {
   const play = useCue();
   const [held, setHeld] = useState<string | null>(null);
@@ -57,7 +64,7 @@ function MockReactions() {
   return (
     <div role="group" aria-label="Mock reactions" style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap' }}>
       {QUADRANTS.map((q) => (
-        <GlassButton key={q} cue={null} aria-pressed={held === q} onClick={() => press(q)}>{held === q ? `Undo ${q}` : q}</GlassButton>
+        <GlassButton key={q} cue={null} aria-pressed={held === q} onClick={() => press(q)}>{held === q ? `Undo ${QUADRANT_LABEL[q].toLowerCase()}` : QUADRANT_LABEL[q]}</GlassButton>
       ))}
     </div>
   );
