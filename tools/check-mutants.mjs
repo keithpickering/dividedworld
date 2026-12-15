@@ -14,7 +14,8 @@
  * (`enumerateMutants`; a string written at module level is left out, `isModuleString`), and `sampleMutants` picks one on each
  * line, at most SAMPLE_LIMIT lines, by a hash of the line's words (`sampleRank`), so a pick does not move when a line is
  * inserted above it. A changed file with no pick (a type, an interface, module-level strings) brings no tests and is
- * logged with its path and `0 sampled`; when no file has a pick, nothing runs. A pick that runs only as its file loads stays in the sample, and is held to no test (below).
+ * logged with its path and `0 sampled`; when no file has a pick, nothing runs. A pick that runs only as its file loads
+ * stays in the sample, and is held to no test (below).
  *
  * What a run mutates. Each Stryker run is given the picks as `mutate` entries (`sampleEntry`: the pick's span, line and
  * column), and the sample ignorer (tools/stryker-sample.mjs, named in `ignorers` and loaded through `plugins`, and given
@@ -57,9 +58,10 @@
  * section 2): it is in `static` and in the sample, never in `survivors`, needs no answer (an answer naming it is stale),
  * and is logged with its id. A pick some run tested is judged by the runs that tested it. The node run has no
  * `ignoreStatic` (Stryker refuses it without `perTest` coverage), so it tests every pick it is given. A pick that no report
- * lists, or lists `Ignored` without `static: true` (the enumeration and the run disagree) is a PROBLEM that names it, never a pass. A survivor is killed by a new
- * test, or listed in the PR description under `## Equivalent mutants`, one line each, `path:line:column mutator: reason`
- * (`answers`; the id may be in backticks, the path may hold spaces, a CRLF body is read). The heading must be exactly
+ * lists, or lists `Ignored` without `static: true` (the enumeration and the run disagree) is a PROBLEM that names it,
+ * never a pass. A survivor is killed by a new test, or listed in the PR description under `## Equivalent mutants`, one
+ * line each, `path:line:column mutator: reason` (`answers`; the id may be in backticks, the path may hold spaces, a CRLF
+ * body is read). The heading must be exactly
  * `## Equivalent mutants`: under any other level (`###`) or spelling the answers read as missing, every survivor is
  * unanswered, and the run fails (it fails safe, never green). The run fails while a survivor has no answer. There is no
  * score. An answer that names no survivor is printed as stale and does not fail the run. A changed file whose picks have
