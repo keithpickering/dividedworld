@@ -66,6 +66,7 @@ import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
 import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
+import { GLASS_URLS } from './glass-urls.ts';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -107,9 +108,16 @@ const made = (key: string, bytes: () => ArrayBuffer, caption: string, captionKin
  * The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): the WAVs make.mjs writes in sounds/glass/. The files hold the set's mix, so a slot's gain is a level and not
  * its file's measured loudness. Both levels are tuned by ear.
  */
-const GLASS_LEVEL = 0.5;
-const GLASS_MENU_LEVEL = 0.5;
-const glass = (name: string, caption: string, level: number = GLASS_LEVEL): SoundSlot => Object.freeze({ key: `glass.${name}`, src: `./sounds/glass/${name}.wav`, bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
+/** The level of every glass sound but the menu's two. Two knobs on purpose: the menu's two sounds are set apart from the rest (design section 10), so each can be tuned without the other. */
+export const GLASS_LEVEL = 0.5;
+/** The level of the menu's two sounds, glass.menu-open and glass.menu-back (design section 10): a knob of its own, not GLASS_LEVEL's twin. */
+export const GLASS_MENU_LEVEL = 0.5;
+const glassUrl = (name: string): string => {
+  const url = GLASS_URLS[name];
+  if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
+  return url;
+};
+const glass = (name: string, caption: string, level: number = GLASS_LEVEL): SoundSlot => Object.freeze({ key: `glass.${name}`, src: glassUrl(name), bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
 const glassSlots: readonly SoundSlot[] = [
   ...['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'].flatMap((q) => [glass(`press-${q}`, 'Click'), glass(`land-${q}`, 'Reaction lands')]),
   ...[1, 2, 3].map((i) => glass(`tick-${i}`, 'Countdown ticks')),

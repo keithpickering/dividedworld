@@ -7,27 +7,18 @@
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { register } from 'node:module';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 
-register(
-  'data:text/javascript,' +
-    encodeURIComponent(`
-export async function resolve(specifier, context, next) {
-  if (specifier.endsWith('.mp3?url') || specifier.endsWith('.wav?url')) return { url: 'data:text/javascript,' + encodeURIComponent('export default ' + JSON.stringify(specifier.slice(0, -4))), shortCircuit: true };
-  return next(specifier, context);
-}`),
-  import.meta.url,
-);
-const { gainOf, sounds } = await import('./sounds.ts');
+import './url-loader-stub.ts';
+const { GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 /** The slots that are files: Tune It Out's are made in the page (`bytes`) and have neither a file nor a manifest entry. A file is named in the manifest by its path below sounds/ (the chip crowd's are in chip/). */
 const filed = sounds.slots.filter((s) => s.bytes === undefined);
-const fileOf = (src: string) => src.replace(/^\.\/sounds\//, '');
+const fileOf = (src: string) => src.replace(/^vite-url:\.\/sounds\//, '');
 
 test('gainOf: up or down to -18 LUFS', () => {
   assert.ok(near(gainOf({ lufs: -38, peak: -24 }), 10));
@@ -76,7 +67,7 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
     assert.equal(s.bus, 'game');
     /* A gain above 1 is right where a file is quieter than the target (laugh-track.chip-laugh is -21.6 LUFS against -18): gainOf lifts it to the target and holds its peak under the ceiling. */
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
-    assert.ok(/^\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
+    assert.ok(/^vite-url:\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
   }
 });
 
@@ -142,7 +133,10 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
     assert.equal(s.captionKind, 'incidental', `${s.key} is not incidental`);
     assert.equal(s.ink, '', `${s.key} has ink`);
     assert.equal(s.caption, captionOf(s.key), `${s.key} caption`);
-    assert.equal(s.src, `./sounds/glass/${s.key.slice('glass.'.length)}.wav`, `${s.key} names the wrong file`);
+    /* A bundler URL, as every other slot's is: under the loader stub, `vite-url:` and the file's path. A bare './sounds/glass/x.wav' string would not be bundled and would 404 in a build. */
+    assert.equal(s.src, `vite-url:./sounds/glass/${s.key.slice('glass.'.length)}.wav`, `${s.key} is not the bundler's URL for its file`);
+    assert.ok(!s.src.startsWith('./sounds/glass/'), `${s.key} is a bare path, which a build does not bundle`);
+    assert.equal(s.gain, s.key === 'glass.menu-open' || s.key === 'glass.menu-back' ? GLASS_MENU_LEVEL : GLASS_LEVEL, `${s.key} is not at its level`);
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
   }
 });
