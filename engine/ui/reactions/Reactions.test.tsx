@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
@@ -1913,7 +1913,7 @@ describe('the glass sounds of a row', () => {
       </div>
     );
   };
-  const setup = async (options: Parameters<typeof renderIn>[2] = {}, own = false, element?: (w: World, mine: ReturnType<typeof createMine>, tallies: ReturnType<typeof createTallies>) => JSX.Element) => {
+  const setup = async (options: Parameters<typeof renderIn>[2] = {}, own = false, element?: (w: World, mine: ReturnType<typeof createMine>, tallies: ReturnType<typeof createTallies>) => ReactElement) => {
     const w = world();
     const tallies = createTallies();
     const mine = createMine();
