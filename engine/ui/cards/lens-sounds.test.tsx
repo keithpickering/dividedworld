@@ -4,7 +4,7 @@
  * Overlay's are (glass/Overlay.test.tsx), through the real `useCue` path. At full motion a closed Lens plays an exit first (its close is
  * sounded as the exit starts); under Off it is removed at once (its close is sounded a tick later, so StrictMode's rehearsal is not one).
  */
-import { act, cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -12,6 +12,7 @@ import type { Id } from '../data/api.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { useLocation, useNavigate } from '../router.tsx';
 import type { CardUi } from './types.ts';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
@@ -41,6 +42,12 @@ const show = (strict = false) => {
   const page = <LoadedThread thread={w.thread} />;
   renderIn(w.fake, strict ? <StrictMode>{page}</StrictMode> : page, { path: `/t/${w.thread}`, instance, cards, ...CUE_WORLD });
 };
+/* The app's own way off a thread page: a route change under the router unmounts the page (here, the thread's screen swapped for another, as Routes does). */
+function Pages({ thread }: { readonly thread: Id }) {
+  const { path } = useLocation();
+  const navigate = useNavigate();
+  return path === `/t/${thread}` ? <><button type="button" onClick={() => navigate('/elsewhere')}>Leave</button><LoadedThread thread={thread} /></> : <p>Elsewhere</p>;
+}
 const markOf = async (seq: number, card: string) => within(await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') })).findByRole('button', { name: new RegExp(`^${card}, \\d plays?`, 'u') });
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
 
@@ -89,5 +96,29 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
     await userEvent.click(await markOf(3, 'Card 3'));
     await settle();
     expect(heard()).toEqual([close, open]);
+  });
+
+  /*
+   * Leaving the page with a Lens open. The route change unmounts the whole thread page, Lens and the presence that would have given it an
+   * exit with it, so the Lens has no exit at either motion: its close is the unmount's, sounded a tick later (useDialogCues.ts), once and
+   * not at the navigation's own instant. This pins what is heard today; whether a Lens closing as its page is left should sound at all is
+   * the owner's to say.
+   */
+  test('leaving the page with the Lens open sounds dialog.close once, a tick after the navigation, with no exit', async () => {
+    const w = world();
+    renderIn(w.fake, <Pages thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards, ...CUE_WORLD });
+    await userEvent.click(await markOf(2, 'Card 2'));
+    await settle();
+    expect(heard()).toEqual([open]);
+    /* A synchronous press: userEvent's own awaits would let the tick pass inside the press. */
+    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    expect(screen.getByText('Elsewhere')).toBeInTheDocument();
+    expect(screen.queryByRole('dialog', { name: 'Cards on this post' }), 'the page and its Lens are gone at once, with no exit').toBeNull();
+    /* Not in the navigation's own act: a tick later. */
+    expect(heard(), 'nothing is heard in the navigation itself').toEqual([]);
+    await settle();
+    expect(heard()).toEqual([close]);
+    await settle();
+    expect(heard(), 'and nothing after it').toEqual([]);
   });
 });

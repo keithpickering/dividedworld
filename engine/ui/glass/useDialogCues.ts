@@ -34,6 +34,7 @@ export function useDialogCues(present: boolean): void {
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
+    /* The timeout is what keeps StrictMode's rehearsal (cleanup, then the effect again at once) from counting as a close; a real unmount with no exit sounds the close a tick later. */
     return () => { leaving.current = setTimeout(closeNow, 0); };
   }, [closeNow]);
 }
