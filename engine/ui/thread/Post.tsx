@@ -48,9 +48,8 @@ import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
 import { FoldedRow } from './fold.tsx';
-import { togglesShut, useLensStore } from '../cards/Lens.tsx';
+import { togglesShut, useLensCue, useLensStore } from '../cards/Lens.tsx';
 import { APPEAL_KIND, REPORT_KIND } from '../cards/Forms.tsx';
-import { useCue as useGlassCue } from '../glass/useCue.ts';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { useMomentRow, usePostRow } from './row.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
@@ -334,16 +333,16 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const marked = visit ?? answers;
   /* The visited post's author, whose warn bar the visit's filing lands on: the thread read it with the page (`authorOf`), the visited post being possibly on another page. */
   const visitedAuthor = answers ? authorOf?.get(act.id) ?? null : null;
-  /* A press that asks for a form sounds the React tap, from the press itself: picker.open as it opens the Lens (Marks's `ask` effect toggles it after), picker.close as the same control, pressed again, closes the form it opened. */
+  /* A press that asks for a form sounds as the React button does (useLensCue), from the press itself: its open as it opens the Lens (Marks's `ask` effect toggles it after), its close as the same control, pressed again, closes the form it opened. */
   const lensStore = useLensStore();
-  const glassCue = useGlassCue();
+  const lensCue = useLensCue();
   /* The strip the ask opens on reports its Lens owner here while it is on the date row; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and a post with no such strip (a folded one) sounds nothing, as nothing opens: that press is a known dead end, #1728. */
   const askOwner = useRef<string | null>(null);
   const soundAsk = useCallback((kind: string): boolean => {
     if (askOwner.current === null) return false;
-    glassCue(togglesShut(lensStore.get(), { owner: askOwner.current, card: kind }) ? 'picker.close' : 'picker.open');
+    lensCue(togglesShut(lensStore.get(), { owner: askOwner.current, card: kind }) ? 'close' : 'open');
     return true;
-  }, [lensStore, glassCue]);
+  }, [lensStore, lensCue]);
   const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => { if (soundAsk(APPEAL_KIND)) setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit: marked }, opener }); }, [marked, soundAsk]);
   /* "Report" is on a player's post that is not the current mask's own; never on a staff post (the server refuses one) or where the post's author is not known to be a player. */
   const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && person !== undefined && !person.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
