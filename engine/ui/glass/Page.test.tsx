@@ -308,6 +308,17 @@ describe('the glass page\'s sounds', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
     expect(heard()).toEqual(['menu.back']);
   });
+  test('a page mounted straight after another was torn down sounds nothing of its own: the stray menu.back is the torn-down page\'s, a tick after its unmount', async () => {
+    const page = <Page surface="settings"><p>here</p></Page>;
+    const first = renderInWorld(page, { path: '/settings', ...CUE_WORLD });
+    await screen.findByText('here');
+    first.unmount();
+    renderInWorld(page, { path: '/settings', ...CUE_WORLD });
+    await screen.findByText('here');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    /* One, the first page's unmount (the page is left, with no exit to sound it earlier); the second page's mount added none. */
+    expect(heard()).toEqual(['menu.back']);
+  });
   test('with no feel the pane\'s variant is still', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     renderInWorld(<Shell />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });

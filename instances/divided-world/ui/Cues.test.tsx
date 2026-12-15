@@ -16,7 +16,8 @@ import { sounds } from './sounds.ts';
 
 vi.mock('../../../engine/ui/audio/mixer.ts', async (orig) => (await import('../../../engine/ui/glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../../../engine/ui/audio/mixer.ts')>()));
 
-afterEach(cleanup);
+/* The page sounds menu.back a tick after it unmounts (Page.tsx), so a test's own teardown sounds it: let that tick pass before the next test listens. */
+afterEach(async () => { cleanup(); await new Promise((r) => setTimeout(r, 20)); heard(); });
 const Story = meta.component!;
 const draw = () => renderInWorld(<Story />, { path: '/settings', sounds, glassSounds });
 
@@ -35,9 +36,6 @@ describe('the Cues story', () => {
 
   test('a press plays its cue with the sound the map names', async () => {
     draw();
-    /* The page's own notes as it mounts (a remount's menu.back among them) are not the buttons'. */
-    await new Promise((r) => setTimeout(r, 50));
-    heard();
     for (const name of ['btn.quiet', 'tab.major:3', 'pane.screen:snappy:left', 'dialog.open:still', 'react.land:calmPositive', 'toast']) {
       await userEvent.click(document.querySelector(`[data-cue="${name}"]`)!);
       expect(heard(), name).toEqual([glassSounds.cues[name]]);
