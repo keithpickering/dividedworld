@@ -7,7 +7,7 @@
  *   node instances/divided-world/ui/sounds/glass/make.mjs [output directory]     (default: this file's folder)
  *
  * The voices are the bench's, rendered sample by sample: `ping` (a struck pane, five sine partials with its knock), `click`, `air`,
- * `thump` and `pane`, with the bench's envelopes (an exponential rise to the peak, an exponential fall to 0.0001), its biquad band-pass
+ * `sine`, `thump` and `pane`, with the bench's envelopes (an exponential rise to the peak, an exponential fall to 0.0001), its biquad band-pass
  * and low-pass by the Web Audio formulas with the coefficients moved every sample along a sweep, a partial at or above 16,000 Hz left
  * out, and equal-power panning as Web Audio's panner does a mono input. The room is the bench's at its default (two feedback delays,
  * 61 ms at 0.30 and 97 ms at 0.26, each through a 3600 Hz low-pass, fed at 0.27, summed with the dry sound); a file runs until its tail
@@ -16,8 +16,8 @@
  * Every file is the bench's signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files
  * keep the set's mix and no slot's gain need be taken from a measurement. `menu-open.wav`, not a bench voice but the event band's
  * opening, is brought to -1 dBFS by itself. Noise is drawn from a generator seeded from SEED and the file's name, so adding a file
- * changes no other file's bytes; the script has no dependency but ui/sound-synth.mjs, so the same script writes the same bytes
- * every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
+ * leaves the other files' noise alone; the one mix constant, and so every file's level, moves if the new file is the loudest. The script
+ * has no dependency but ui/sound-synth.mjs, so the same script writes the same bytes every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
  * committed files. The files are made for Divided World in this repository (ui/credits.ts; ui/sounds/sounds.json). To change a sound,
  * change this script and run it, and commit the files with it.
  */
@@ -155,7 +155,7 @@ class Scene {
     this.put(at, x, law);
   }
 
-  /** A sine falling or rising: `hz(τ)` its frequency, `gain` its level, for `stop` seconds. */
+  /** A sine falling or rising: `hz(τ)` its frequency, `peak` its level, for `stop` seconds. */
   sine(at, hz, peak, dur, attack, stop) {
     const n = Math.ceil(stop * RATE);
     const x = new Float64Array(n);
@@ -167,7 +167,7 @@ class Scene {
     this.put(at, x);
   }
 
-  /** The sub, as a thump: short, and never as low as the band's. `fall` is the share of `dur` it takes to reach `f1`. */
+  /** The sub, as a thump: short, and never as low as the band's. It takes 60% of `dur` to fall from `f0` to `f1`. */
   thump(at, f0 = 150, f1 = 60, dur = 0.2, peak = 0.35) {
     this.sine(at, (s) => f0 * (f1 / f0) ** (Math.min(s, dur * 0.6) / (dur * 0.6)), peak, dur, 0.003, dur + 0.05);
   }
@@ -186,7 +186,7 @@ class Scene {
 
   /** The signal before the mix: the dry bus summed with `room`'s feedback delays, `[seconds, feedback, low-pass Hz]` each, fed at `feed`. */
   render(room, feed) {
-    const out = [this.l, this.r].map((dry) => {
+    return [this.l, this.r].map((dry) => {
       const sum = Float64Array.from(dry);
       for (const [dt, fb, hz] of room) {
         const d = Math.round(dt * RATE);
@@ -203,7 +203,6 @@ class Scene {
       }
       return sum;
     });
-    return out;
   }
 }
 

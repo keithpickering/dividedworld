@@ -94,6 +94,37 @@ test('a -left pane is its -right pane with the channels swapped', () => {
   }
 });
 
+/** A pane's travel, in seconds, as make.mjs writes it (screen and strip, Smooth; Snappy is 0.7 of it). */
+const TRAVEL: Record<string, number> = { screen: 0.34, strip: 0.13 };
+/** The share of the right ear's energy in the first and in the second half of the pane's travel, taken after a second difference so the mono thump and hum do not hide the panned air. */
+const rightShare = (n: string, travel: number): [number, number] => {
+  const l = channel(n, 0), r = channel(n, 1), end = Math.round(travel * 32000), e = [[0, 0], [0, 0]] as [number, number][];
+  for (let i = 2; i < end; i++) {
+    const half = i < end / 2 ? 0 : 1;
+    e[half]![0] += (l[i]! - 2 * l[i - 1]! + l[i - 2]!) ** 2;
+    e[half]![1] += (r[i]! - 2 * r[i - 1]! + r[i - 2]!) ** 2;
+  }
+  return e.map(([a, b]) => b / (a + b)) as [number, number];
+};
+
+test('a -right pane travels right and a -left pane travels left: the ear it ends in has more of its energy in its last half than its first', () => {
+  for (const kind of ['screen', 'strip']) for (const [f, speed] of [['smooth', 1], ['snappy', 0.7]] as const) {
+    const travel = TRAVEL[kind]! * speed;
+    const [r0, r1] = rightShare(`${kind}-${f}-right.wav`, travel);
+    assert.ok(r1 > r0 + 0.05, `${kind}-${f}-right: right ear ${r0} then ${r1}`);
+    const [l0, l1] = rightShare(`${kind}-${f}-left.wav`, travel);
+    assert.ok(l1 < l0 - 0.05, `${kind}-${f}-left: right ear ${l0} then ${l1}`);
+  }
+});
+
+test('the mix: the loudest file but menu-open peaks at -1 dBFS, and so does menu-open', () => {
+  const want = Math.round(32767 * 10 ** (-1 / 20));
+  const peak = (n: string) => { let top = 0; for (const v of read(n).pcm) top = Math.max(top, Math.abs(v)); return top; };
+  const others = Math.max(...NAMES.filter((n) => n !== 'menu-open.wav').map(peak));
+  assert.ok(Math.abs(others - want) <= 2, `the loudest file is ${others}, not ${want}`);
+  assert.ok(Math.abs(peak('menu-open.wav') - want) <= 2, `menu-open is ${peak('menu-open.wav')}, not ${want}`);
+});
+
 test('each Snappy is shorter than its Smooth', () => {
   const frames = (n: string) => (read(n).b.length - 44) / (isStereo(n) ? 4 : 2);
   const pairs: [string, string][] = [
