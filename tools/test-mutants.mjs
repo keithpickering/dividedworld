@@ -659,22 +659,27 @@ try {
 
   /* Static picks: code that runs only as its file loads is held to no test (STATIC_REASON). */
   {
-    const sdir = path.join(scratch, 'static');
-    fs.mkdirSync(path.join(sdir, 'web'), { recursive: true });
-    git(sdir, 'init', '-q', '-b', 'main');
-    git(sdir, 'config', 'user.email', 't@example.invalid');
-    git(sdir, 'config', 'user.name', 't');
-    fs.writeFileSync(path.join(sdir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
-    fs.writeFileSync(path.join(sdir, 'vitest.config.ts'), 'export default {};\n');
-    fs.writeFileSync(path.join(sdir, '.gitignore'), 'node_modules\n');
-    git(sdir, 'add', '.');
-    git(sdir, 'commit', '-q', '-m', 'base');
-    const sbase = git(sdir, 'rev-parse', 'HEAD');
-    fs.symlinkSync(path.join(here, 'node_modules'), path.join(sdir, 'node_modules'));
-    fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/sizes.ts'), path.join(sdir, 'web/sizes.ts'));
-    fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/sizes.vitest.test.tsx'), path.join(sdir, 'web/sizes.test.tsx'));
-    git(sdir, 'add', '.');
-    git(sdir, 'commit', '-q', '-m', 'head');
+    /** A vitest repository whose head adds web/<mod>.ts and its test (the fixture's, imported as ./<mod>.ts). */
+    const staticRepo = (name, mod, extraTests = []) => {
+      const dir = path.join(scratch, name);
+      fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
+      git(dir, 'init', '-q', '-b', 'main');
+      git(dir, 'config', 'user.email', 't@example.invalid');
+      git(dir, 'config', 'user.name', 't');
+      fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
+      fs.writeFileSync(path.join(dir, 'vitest.config.ts'), 'export default {};\n');
+      fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n');
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'base');
+      const base = git(dir, 'rev-parse', 'HEAD');
+      fs.symlinkSync(path.join(here, 'node_modules'), path.join(dir, 'node_modules'));
+      fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.ts`), path.join(dir, `web/${mod}.ts`));
+      for (const t of ['', ...extraTests]) fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.vitest.test.tsx`), path.join(dir, `web/${mod}${t}.test.tsx`));
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'head');
+      return { dir, base };
+    };
+    const { dir: sdir, base: sbase } = staticRepo('static', 'sizes');
     /* A copy of the check that lives in its own tree, with `edit` applied to its source: a poison for the real one. */
     const poisoned = async (name, edit) => {
       const tree = path.join(scratch, name);
@@ -696,7 +701,7 @@ try {
     check('static: an answer naming a static pick is stale', (await checkMutants({ base: sbase, root: sdir, answersText: `## Equivalent mutants\n- ${sizeId}: x\n`, log: () => {} })).stale.length === 1);
     const noIgnore = await poisoned('poison-no-ignorestatic', (src) => src.replace('ignoreStatic: true, ', ''));
     const pNo = await noIgnore.checkMutants({ base: sbase, root: sdir, log: () => {} });
-    check('poison: a strykerConfig without ignoreStatic runs the static pick (it is not static, and survives or is killed), so the case above goes red', pNo.static.length === 0 && !pNo.static.includes(sizeId), JSON.stringify(pNo));
+    check('poison: a strykerConfig without ignoreStatic runs the static pick: it was tested (a survivor, since the test never kills it), so it is not static and the case above goes red', pNo.static.length === 0 && pNo.problems.length === 0 && pNo.survivors.map((x) => x.key).join() === sizeId, JSON.stringify(pNo));
     /* A stand-in that reports every pick Ignored without `static`: the enumeration and the run disagree. */
     const lst = await cm.enumerateMutants([{ file: 'web/sizes.ts', ranges: [[1, 1]] }], () => fs.readFileSync(path.join(sdir, 'web/sizes.ts'), 'utf8'));
     const sp = cm.sampleMutants(/** @type {any} */ (lst).candidates, () => fs.readFileSync(path.join(sdir, 'web/sizes.ts'), 'utf8'));
@@ -707,6 +712,18 @@ try {
     const allStatic = await poisoned('poison-all-ignored-static', (src) => src.replace("m.status === 'Ignored' && m.static === true", "m.status === 'Ignored'"));
     const pAll = await allStatic.checkMutants({ base: sbase, root: sdir, stryker: ignoredStryker, log: () => {} });
     check('poison: reading every Ignored as static turns the non-static Ignored pick into a pass, so the case above goes red', pAll.ok && pAll.static.join() === sizeId, JSON.stringify(pAll));
+    /* A failed run may have been the only one to test the pick: another group's static listing must not make it static. */
+    const twoDir = staticRepo('static-two', 'sizes', ['.other']);
+    const halfStryker = path.join(scratch, 'fake-half.mjs');
+    fs.writeFileSync(halfStryker, `import fs from 'node:fs';\nconst c = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nconst picks = ${JSON.stringify(sp)};\nif (c.includes('vitest-1.')) fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/sizes.ts': { mutants: picks.map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status: 'Ignored', static: true, location: { start: { line: p.line, column: p.column } } })) } } }));\nelse process.exit(1);\n`);
+    const halfLog = [];
+    const half = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: halfStryker, log: (l) => halfLog.push(l) });
+    check('static: a pick one group lists static while the other group fails is not static (that group may have tested it), is not logged as static, and the check is red', !half.ok && half.static.length === 0 && half.problems.length > 0 && !halfLog.some((l) => /^  static /.test(l)), JSON.stringify(half) + halfLog.join('\n'));
+    /* Hybrid: a function called at load and from a test is tested, not held. */
+    const hy = staticRepo('static-hybrid', 'hybrid');
+    const hyLog = [];
+    const hyRun = await checkMutants({ base: hy.base, root: hy.dir, log: (l) => hyLog.push(l) });
+    check('static: a hybrid pick (a function called as its file loads and by a test) is killed by the test: in neither static nor survivors, no problem, and green', hyRun.ok && hyRun.problems.length === 0 && hyRun.sample.length > 0 && hyRun.static.length === 0 && hyRun.survivors.length === 0, JSON.stringify(hyRun) + hyLog.join('\n'));
     const cfgV = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v' }));
     const cfgN = /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' }));
     check('strykerConfig: a vitest run has ignoreStatic true and a node run has no such key', cfgV.ignoreStatic === true && !('ignoreStatic' in cfgN), JSON.stringify([cfgV, cfgN]));

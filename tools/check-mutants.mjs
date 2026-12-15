@@ -761,7 +761,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     if (omitted.length) { problems.push(`the pick ${id} is in no report of ${omitted.join(', ')}, which mutated its file (the enumeration and the run disagree about the mutants of its node)`); continue; }
     /* The runs that tested it are those that did not list it as static. A pick no run tested is static; otherwise it survives when every run that tested it says Survived or NoCoverage. */
     const tested = got.filter((g) => g.status !== STATIC);
-    if (!tested.length) { statics.push(id); continue; }
+    if (!tested.length) { if (!failed.some((p) => p.includes(c))) statics.push(id); continue; } /* a failed run of its file may have been the only one to test it */
     if (tested.every((g) => g.status === 'Survived' || g.status === 'NoCoverage')) survived.push(id);
   }
   statics.sort();
