@@ -16,7 +16,8 @@
  * A reaction this screen just left lands with the stamp (reactions.css), when the server answers and not at the press: the tile gives
  * under the press, the emoji leaps and slams back, a ring in its quadrant's class color stamps down onto the tile and settles into the
  * player's own ring, shards burst from it and the count rolls up. It plays on the reactor's screen alone, for their own press, and
- * never for a reaction that arrives from anyone else, so it says nothing about who reacted.
+ * never for a reaction that arrives from anyone else, so it says nothing about who reacted. The cues share that property: they follow the
+ * player's own press, undo and send, never a tally. The landing's sound waits for the stamp's hit (and the picker's exit, for a pick).
  * Under Off (the player's Motion setting, or the device's reduced motion) nothing moves: the ring and the count are simply there, and
  * a pending tile shows the seconds left as text, for the same 5 seconds.
  */
@@ -308,8 +309,15 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
 
   const kinds = new Set([...own.map((o) => o.kind), ...waiting.map((p) => p.kind)]);
   const left = Math.max(0, cap - kinds.size);
+  /* The ticks of a fresh hold, each on the hold's own due time and sounding only while it is still held. */
+  const scheduleTicks = (held: Pending): void => {
+    ticks.current.set(held, graceTicks(held.due - Date.now()).map(({ inMs, step }) => setTimeout(() => {
+      if (mine.pending(act).includes(held)) cue('react.tick', { step });
+    }, inMs)));
+  };
   /* A free kind starts its grace. The cap is read from `mine` as it is now, not as the last render drew it: two presses in one tick are each decided on what the one before left. */
   const start = (key: string): 'held' | 'busy' => {
+    /* Who sounds `dead` when !canReact: `press` does, and returns before `start`; this guard is for the picker's pick, which calls `start` directly. */
     if (!canReact) { cue('dead'); return 'busy'; }
     if (mine.get(act).length + mine.pending(act).length >= cap) { cue('dead'); return 'busy'; }
     const r = staged ? stagedPress(key) : sent.press(key);
@@ -318,12 +326,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
     else {
       cue('react.press', quadrant === undefined ? undefined : { quadrant });
       const held = mine.pending(act).find((p) => p.kind === key);
-      if (held !== undefined) {
-        clearTicks(held);
-        ticks.current.set(held, graceTicks(held.due - Date.now()).map(({ inMs, step }) => setTimeout(() => {
-          if (mine.pending(act).includes(held)) cue('react.tick', { step });
-        }, inMs)));
-      }
+      if (held !== undefined) scheduleTicks(held);
     }
     if (r === 'held') setSaid(`Reacting with ${readable(key)}${as ? ` as ${as.name}` : ''} in ${REACTION_GRACE_MS / 1000} seconds`);
     return r;

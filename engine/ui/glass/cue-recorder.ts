@@ -7,7 +7,7 @@ import type { SoundSlot } from '../audio/types.ts';
 import { GLASS_CUES } from './cues.ts';
 
 /** Every play the mixer was asked for, in order. */
-export const recorded: { key: string; opts: unknown }[] = [];
+export const recorded: { key: string; opts: unknown; at: number }[] = [];
 
 export function wrapMixer<M extends { createMixer: (deps: never) => { play: (...a: never[]) => unknown } }>(real: M): M {
   return {
@@ -15,7 +15,7 @@ export function wrapMixer<M extends { createMixer: (deps: never) => { play: (...
     createMixer: (deps: never) => {
       const mixer = real.createMixer(deps) as unknown as { play: (slot: { key: string }, opts: unknown) => unknown };
       const play = mixer.play.bind(mixer);
-      return { ...mixer, play: (slot: { key: string }, opts: unknown) => { recorded.push({ key: slot.key, opts }); return play(slot, opts); } };
+      return { ...mixer, play: (slot: { key: string }, opts: unknown) => { recorded.push({ key: slot.key, opts, at: Date.now() }); return play(slot, opts); } };
     },
   } as unknown as M;
 }
@@ -39,4 +39,9 @@ export const CUE_WORLD = { sounds: { slots: SLOTS }, glassSounds: { cues: CUE_MA
 /** The keys heard since the last call to `heard`, then forgotten. */
 export function heard(): string[] {
   return recorded.splice(0).map((p) => p.key);
+}
+
+/** Like `heard`, but each key comes with `Date.now()` as the play was asked for (the fake clock's, under fake timers), not as a test got round to collecting it. */
+export function heardAt(): { key: string; at: number }[] {
+  return recorded.splice(0).map((p) => ({ key: p.key, at: p.at }));
 }

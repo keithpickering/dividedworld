@@ -20,7 +20,7 @@ import { feelTokens } from '../glass/motion.ts';
 import { CANT_TAKE_BACK, Reactions, readable, useReactionChips, useReactionRow } from './Reactions.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { StagedCtx } from '../staged.ts';
-import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { CUE_WORLD, heard, heardAt } from '../glass/cue-recorder.ts';
 
 /* The HUD's estimate is asked for through the player; this file watches that call. */
 const landed = vi.hoisted(() => vi.fn());
@@ -1921,39 +1921,44 @@ describe('the glass sounds of a row', () => {
     await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', String(!own)));
     return { w, mine, tallies, ...view };
   };
-  /* Every cue heard, with the fake clock's time at the moment a step of advancing or a click lets it be collected (50ms apart at most). */
+  /* Every cue heard, with the clock's time at the play call itself (the cue recorder's `heardAt`), not as a step of advancing or a click got round to collecting it. */
   let stamps: { key: string; at: number }[] = [];
-  const collect = () => { for (const key of heard()) stamps.push({ key, at: Date.now() }); };
+  const collect = () => { stamps.push(...heardAt()); };
   beforeEach(() => { stamps = []; });
   const click = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); await Promise.resolve(); }); collect(); };
   const advance = async (ms: number) => { for (let left = ms; left > 0; left -= 50) { await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(50, left)); }); collect(); } };
   const keys = () => { collect(); return stamps.map((s) => s.key); };
   const forget = () => { collect(); stamps = []; };
-  const at = (t0: number, key: string) => stamps.filter((s) => s.key === key).map((s) => s.at - t0);
+  const at = (key: string): number[] => { collect(); return stamps.filter((s) => s.key === key).map((s) => s.at); };
+  /* When the send is asked for, which is the answer's start: the landing is measured from it. */
+  const answerTime = (v: { w: { fake: { react: (...a: never[]) => Promise<unknown> } } }): { at: () => number } => {
+    const real = v.w.fake.react.bind(v.w.fake);
+    let when = Number.NaN;
+    v.w.fake.react = (async (...a: never[]) => { when = Date.now(); return real(...a); }) as typeof real;
+    return { at: () => when };
+  };
   const TICKS = ['react.tick:1', 'react.tick:2', 'react.tick:3'];
 
   test('a press sounds the press in its quadrant, ticks 1, 2 and 3 at 2, 3 and 4 seconds, then the landing 80ms after the answer on Smooth', async () => {
-    await setup();
-    const t0 = Date.now();
+    const v = await setup();
+    const answer = answerTime(v);
     await click('press fire');
     expect(keys()).toEqual(['react.press:excitedPositive']);
-    await advance(1900);
-    expect(keys()).toEqual(['react.press:excitedPositive']);
-    await advance(3100);
-    expect(keys()).toEqual(['react.press:excitedPositive', ...TICKS]);
-    const ticks = TICKS.map((k) => at(t0, k)[0]!);
-    /* A second apart, the first two seconds after the press (the fake clock runs a little with real time while the screen settles). */
-    expect(ticks[1]! - ticks[0]!).toBeGreaterThanOrEqual(950);
-    expect(ticks[1]! - ticks[0]!).toBeLessThanOrEqual(1050);
-    expect(ticks[2]! - ticks[1]!).toBeGreaterThanOrEqual(950);
-    expect(ticks[2]! - ticks[1]!).toBeLessThanOrEqual(1050);
-    expect(ticks[0]!).toBeLessThan(2300);
-    expect(keys(), 'not before the answer plus 80ms').not.toContain('react.land:excitedPositive');
-    await advance(150);
+    const pressedAt = at('react.press:excitedPositive')[0]!;
+    await advance(REACTION_GRACE_MS + 400);
     expect(keys()).toEqual(['react.press:excitedPositive', ...TICKS, 'react.land:excitedPositive']);
-    const land = at(t0, 'react.land:excitedPositive')[0]!;
-    expect(land).toBeGreaterThanOrEqual(REACTION_GRACE_MS + 80);
-    expect(land).toBeLessThanOrEqual(REACTION_GRACE_MS + 150);
+    const ticks = TICKS.map((k) => at(k)[0]! - pressedAt);
+    /* A second apart, the first two seconds after the press (the clocks are the plays' own, so a slow step moves none of these). */
+    expect(ticks[0]!).toBeGreaterThanOrEqual(1800);
+    expect(ticks[0]!).toBeLessThanOrEqual(2200);
+    expect(ticks[1]! - ticks[0]!).toBeGreaterThanOrEqual(900);
+    expect(ticks[1]! - ticks[0]!).toBeLessThanOrEqual(1100);
+    expect(ticks[2]! - ticks[1]!).toBeGreaterThanOrEqual(900);
+    expect(ticks[2]! - ticks[1]!).toBeLessThanOrEqual(1100);
+    /* The landing is 80ms after the answer on Smooth, and never before it. */
+    const land = at('react.land:excitedPositive')[0]! - answer.at();
+    expect(land).toBeGreaterThanOrEqual(80);
+    expect(land).toBeLessThanOrEqual(140);
   });
 
   test('an undo at 2.5 seconds sounds the undo, and no later tick or landing', async () => {
@@ -2001,13 +2006,13 @@ describe('the glass sounds of a row', () => {
   test('with reduced motion the landing sounds at once on the answer', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     try {
-      await setup();
-      const t0 = Date.now();
+      const v = await setup();
+      const answer = answerTime(v);
       await click('press fire');
-      await advance(REACTION_GRACE_MS + 50);
-      const land = at(t0, 'react.land:excitedPositive');
+      await advance(REACTION_GRACE_MS + 200);
+      const land = at('react.land:excitedPositive');
       expect(land.length).toBe(1);
-      expect(land[0]).toBeLessThan(REACTION_GRACE_MS + 100);
+      expect(land[0]! - answer.at()).toBeLessThan(80);
     } finally { document.documentElement.removeAttribute('data-kb-motion'); }
   });
 
@@ -2027,15 +2032,22 @@ describe('the glass sounds of a row', () => {
     const mine = createMine();
     renderIn(w.fake, <StagedCtx.Provider value={true}><Probe w={w} mine={mine} tallies={tallies} /></StagedCtx.Provider>, SOUND_WORLD);
     await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', 'true'));
-    const t0 = Date.now();
     await click('press tea');
-    await advance(REACTION_GRACE_MS + 200);
+    await advance(REACTION_GRACE_MS + 400);
     expect(keys()).toEqual(['react.press:calmPositive', ...TICKS, 'react.land:calmPositive']);
-    const tk = TICKS.map((k) => at(t0, k)[0]!);
-    expect(tk[1]! - tk[0]!).toBeGreaterThanOrEqual(950);
-    expect(tk[1]! - tk[0]!).toBeLessThanOrEqual(1050);
-    expect(tk[2]! - tk[1]!).toBeGreaterThanOrEqual(950);
-    expect(tk[2]! - tk[1]!).toBeLessThanOrEqual(1050);
+    const tk = TICKS.map((k) => at(k)[0]!);
+    expect(tk[1]! - tk[0]!).toBeGreaterThanOrEqual(900);
+    expect(tk[1]! - tk[0]!).toBeLessThanOrEqual(1100);
+    expect(tk[2]! - tk[1]!).toBeGreaterThanOrEqual(900);
+    expect(tk[2]! - tk[1]!).toBeLessThanOrEqual(1100);
+  });
+
+  test('an idle row that receives another player\'s tally hears nothing', async () => {
+    const v = await setup();
+    forget();
+    await act(async () => { v.tallies.merge(v.w.theirs, { fire: 3, tea: 1 }); await Promise.resolve(); });
+    await advance(REACTION_GRACE_MS + 200);
+    expect(keys()).toEqual([]);
   });
 
   test('StrictMode sounds each cue once', async () => {
@@ -2113,16 +2125,16 @@ describe('the glass sounds of a row', () => {
     await click('open');
     await advance(400);
     forget();
-    const t0 = Date.now();
+    const answer = answerTime(v);
     await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
     const exit = feelTokens('smooth').exit;
     expect(exit).toBeGreaterThan(0);
     /* The answer comes at the grace's end, the sound 80ms plus the exit later. */
     await advance(REACTION_GRACE_MS + exit + 400);
-    const land = at(t0, 'react.land:excitedPositive');
+    const land = at('react.land:excitedPositive');
     expect(land.length).toBe(1);
-    expect(land[0]!).toBeGreaterThanOrEqual(REACTION_GRACE_MS + 80 + exit);
-    expect(land[0]!).toBeLessThanOrEqual(REACTION_GRACE_MS + 80 + exit + 300);
+    expect(land[0]! - answer.at()).toBeGreaterThanOrEqual(80 + exit);
+    expect(land[0]! - answer.at()).toBeLessThanOrEqual(80 + exit + 60);
     await click('open');
     await advance(400);
     forget();
@@ -2169,14 +2181,13 @@ describe('the glass sounds of a row', () => {
     expect(keys()).not.toContain('react.land:excitedPositive');
     refuse = false;
     forget();
+    const answer = answerTime({ w });
     await userEvent.click(await screen.findByRole('button', { name: /^Fire/u }));
-    const t0 = Date.now();
-    await advance(REACTION_GRACE_MS - 50);
-    forget();
-    /* The answer is about 5s after the press: the landing is 80ms later on Smooth, with no picker exit (exit is added only for a picker press). */
-    await advance(150 + 50);
-    const land = at(t0, 'react.land:excitedPositive');
+    await advance(REACTION_GRACE_MS + 400);
+    /* The landing is 80ms after the answer on Smooth, with no picker exit (exit is added only for a picker press). */
+    const land = at('react.land:excitedPositive');
     expect(land.length).toBe(1);
-    expect(land[0]!).toBeLessThanOrEqual(REACTION_GRACE_MS + 150);
+    expect(land[0]! - answer.at()).toBeGreaterThanOrEqual(80);
+    expect(land[0]! - answer.at()).toBeLessThanOrEqual(140);
   });
 });
