@@ -149,6 +149,8 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
      range, turning the sound Off and leaving the screen save what waits at once, so nothing is lost. A preview replaces the last. */
   const waiting = useRef<{ readonly v: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /* The range has 21 values and the cue 12 steps, so a step already sounded is not sounded again (a repeat would restart the one-voice hand). */
+  const sounded = useRef<number | null>(null);
   const latest = useRef({ onVolume, play, preview, volume });
   latest.current = { onVolume, play, preview, volume };
   const flush = useRef((): boolean => {
@@ -181,7 +183,9 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
         <div className="kb-acct-volume">
           <label htmlFor={`${id}-volume`} className="kb-acct-volume-label">{words.volume}</label>
           <input ref={range} id={`${id}-volume`} className="kb-acct-volume-range" type="range" min={0} max={100} step={5} value={shown}
-            onChange={(e) => { const v = Number(e.target.value); setShown(v); cue('step', { step: Math.round(v / 100 * 11) }); }} onBlur={left} aria-valuetext={`${shown}%`} />
+            onChange={(e) => { const v = Number(e.target.value); setShown(v);
+              const step = Math.round(v / 100 * 11);
+              if (step !== sounded.current) { sounded.current = step; cue('step', { step }); } }} onBlur={left} aria-valuetext={`${shown}%`} />
           <span className="kb-acct-volume-value" aria-hidden="true">{shown}%</span>
         </div>
       )}

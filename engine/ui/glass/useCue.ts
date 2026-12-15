@@ -3,12 +3,12 @@
  * is the same on every render; each call asks the cue table what the instance's `glassSounds.cues` names for the cue and plays that key with
  * the cue's group, voices, fade and lateness, captioned (the slot's caption) only where the cue is, and says nothing where the instance names
  * no sound. A named key with no slot throws in development, as `useSound` does. `useWarmCues` fetches the sounds the map names for some cues,
- * only while the interface bus is on and each time it turns on.
+ * only while the interface bus is on and each time it turns on. Outside a KayfaProvider every cue is silent and nothing warms.
  *
  * Engine code: it names no card and no instance.
  */
 import { useEffect, useRef } from 'react';
-import { useKayfa, useKayfaIfAny } from '../context.tsx';
+import { useKayfaIfAny } from '../context.tsx';
 import { useSound, useWarmSoundsWhenInterfaceOn } from '../audio/sound.ts';
 import { cuePlay, type CueVariant, type GlassCue } from './cues.ts';
 
@@ -42,5 +42,5 @@ const keysFor = (cues: Readonly<Record<string, string>> | undefined, wanted: rea
 
 /* A literal `cues` array argument is safe: the shared hook keys its effect on the joined key string, so `cues` must not be added to a deps list. */
 export function useWarmCues(cues: readonly GlassCue[]): void {
-  useWarmSoundsWhenInterfaceOn(keysFor(useKayfa().ui.glassSounds?.cues, cues));
+  useWarmSoundsWhenInterfaceOn(keysFor(useKayfaIfAny()?.ui.glassSounds?.cues, cues));
 }

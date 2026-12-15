@@ -72,6 +72,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); captions.reset(); resetSound(); });
 
+describe('the slot index', () => {
+  test('two parts using the same sounds object read its slots once between them', () => {
+    let reads = 0;
+    const sounds = { get slots() { reads += 1; return [{ key: 'a', src: '/a.mp3', bus: 'interface', caption: 'a', captionKind: 'incidental' }]; } };
+    const W = ({ children }: { readonly children: ReactNode }) => <KayfaProvider value={{ ui: { sounds } } as unknown as Kayfa}>{children}</KayfaProvider>;
+    renderHook(() => { useSound(); useSound(); }, { wrapper: W });
+    renderHook(() => useSound(), { wrapper: W });
+    expect(reads).toBe(1);
+  });
+});
+
 describe('the page sound', () => {
   test('makes no audio context before a gesture', async () => {
     on('game');

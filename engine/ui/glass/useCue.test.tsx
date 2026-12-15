@@ -169,4 +169,10 @@ describe('useWarmCues', () => {
     act(() => pref('on'));
     expect(fetched()).toEqual(['/land-q.mp3', '/land.mp3']);
   });
+
+  test('outside a KayfaProvider it renders, fetches nothing and does not throw, with the bus on', () => {
+    pref('on');
+    expect(() => renderHook(() => useWarmCues(['react.land']))).not.toThrow();
+    expect(fetchBytes).not.toHaveBeenCalled();
+  });
 });

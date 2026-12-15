@@ -305,7 +305,8 @@ export function useWarmSounds(keys: readonly string[] | undefined): void {
  * who keeps the interface sounds off fetches none of them. Never throws; a key the instance does not supply is skipped.
  */
 export function useWarmSoundsWhenInterfaceOn(keys: readonly string[] | undefined): void {
-  const sounds = useKayfa().ui.sounds;
+  /* Outside a KayfaProvider there are no sounds and nothing warms. */
+  const sounds = useKayfaIfAny()?.ui.sounds;
   const joined = (keys ?? []).join('\n');
   const latest = useRef(sounds);
   latest.current = sounds;
@@ -322,11 +323,21 @@ export function useWarmSoundsWhenInterfaceOn(keys: readonly string[] | undefined
   }, [joined]);
 }
 
+/* The slot index of each `sounds` object, built once however many parts ask, so a page of many buttons pays a lookup each, not 128 entries each. */
+const slotIndexes = new WeakMap<object, ReadonlyMap<string, SoundSlot>>();
+const NO_SLOTS: ReadonlyMap<string, SoundSlot> = new Map();
+const slotIndex = (sounds: { readonly slots: readonly SoundSlot[] } | undefined): ReadonlyMap<string, SoundSlot> => {
+  if (!sounds) return NO_SLOTS;
+  let index = slotIndexes.get(sounds);
+  if (!index) { index = new Map(sounds.slots.map((s) => [s.key, s] as const)); slotIndexes.set(sounds, index); }
+  return index;
+};
+
 /* A part drawn outside a KayfaProvider (a refusal line, a stepper in a bare test) has no slots; the glass cue player asks nothing of it there, since it has no cue map either. */
 export function useSound(): SoundPlay {
   const sounds = useKayfaIfAny()?.ui.sounds;
   useEffect(() => { page.arm(); }, []);
-  const slots = useMemo(() => new Map((sounds?.slots ?? []).map((s) => [s.key, s] as const)), [sounds]);
+  const slots = slotIndex(sounds);
   const find = useCallback((key: string): SoundSlot | undefined => {
     const s = slots.get(key);
     if (!s) missing(key);
