@@ -795,7 +795,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       for (const c of ran[i][1].picked) {
         const id = pickId(c);
         if (!seen.has(id)) seen.set(id, []);
-        /* A vitest group tested the pick only if it holds at least one of the pick's file's chosen vitest tests; the node run always did. */
+        /* `loads`: the run holds one of the pick's file's chosen tests (the node run always does). A run that does not may still have tested the pick; see `got` below. */
         const loads = ran[i][1].runner === 'node' || (chosenBy.vitest.get(c.file) ?? []).some((t) => ran[i][1].tests.has(t));
         seen.get(id).push({ run: ran[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
