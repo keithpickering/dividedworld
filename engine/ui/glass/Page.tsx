@@ -197,9 +197,11 @@ export function Page({ surface, menu = true, children }: PageProps) {
     visited.current.add(resolved);
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
     if (!screenEl) return undefined;
-    const entering = enterScreen(feel, screenEl, decided.current.kind);
+    /* A part that lands while the entrance is open has its fills played from its landing, a chain of its own (fills.ts). */
+    const late: Array<() => void> = [];
+    const entering = enterScreen(feel, screenEl, decided.current.kind, (fills) => { late.push(playFills({ fills, stop: () => {}, ended: entering.ended }, fill)); });
     const stopFills = playFills(entering, fill);
-    return () => { entering.stop(); stopFills(); };
+    return () => { entering.stop(); stopFills(); late.forEach((s) => s()); };
     // Per screen: a change of feel mid-screen does not replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenKey]);

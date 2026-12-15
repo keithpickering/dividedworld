@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { enterRows, enterScreen } from './enter.ts';
 import { entrance } from './entrance.ts';
 import { readEntrants } from './entrants.ts';
+import { lateShift } from './late.ts';
 import { feelTokens, type ActiveFeel } from './motion.ts';
 
 const played: Array<{ el: Element; delay: number }> = [];
@@ -415,5 +416,128 @@ describe('the rows a press brought', () => {
     const rows = Array.from(screenOf(3).querySelectorAll<HTMLElement>('tr'));
     enterRows(null, rows)();
     expect(played).toHaveLength(0);
+  });
+});
+
+/**
+ * The entrance stays open (enter.ts, entrance coverage design section 4): a part that lands while it is open is played as a late batch, shifted so a body
+ * part never starts before the head's rhythm; once it has closed a part that lands is an ordinary change. Time is the fake clock's; the observer's own
+ * delivery is a microtask, so `advance` lets it run.
+ */
+describe('the entrance stays open', () => {
+  const PANE = '<section class="kb-glass-pane"><h2>Late</h2><p>words</p></section>';
+  const batchOf = [{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }, { role: 'text', within: 0, head: false }] as const;
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  /** Whether `ended` has settled yet. */
+  const watch = (e: { readonly ended: Promise<void> }) => { const w = { settled: false }; void e.ended.then(() => { w.settled = true; }); return w; };
+
+  test('a part appended while the entrance plays is played, shifted to start no sooner than the body\'s start', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const before = anims.length;
+    await advance(30);
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    const made = entrance([...batchOf], { kind: 'full', pace: 1 });
+    const shift = lateShift(30, { pace: 1, kind: 'full', headPlayed: true, headInBatch: false });
+    expect(shift).toBe(170);
+    const late = anims.slice(before);
+    expect(late.map((a) => a.el.localName === 'i' ? 'bar' : a.el.localName)).toEqual(expect.arrayContaining(['section', 'h2', 'p']));
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + shift));
+    got.stop();
+  });
+  test('a screen that mounts as one empty element with aria-busy and then fills is played whole, head included, and ended settles only after', async () => {
+    host = document.createElement('div');
+    host.setAttribute('aria-busy', 'true');
+    document.body.append(host);
+    const got = enterScreen(feel, host, 'full');
+    const closed = watch(got);
+    expect(anims).toHaveLength(0);
+    await advance(100);
+    host.innerHTML = screenOf(2).innerHTML;
+    document.body.append(host);
+    await advance(0);
+    const whole = beatsOf(host).made.beats;
+    expect(anims.map((a) => a.options.delay), 'the whole entrance, the head unshifted').toEqual(whole.map((b) => b.at));
+    expect(anims.some((a) => a.el.classList.contains('kb-page-head-slab'))).toBe(true);
+    await advance(3000);
+    finishAll();
+    await advance(0);
+    expect(closed.settled, 'still busy').toBe(false);
+    host.removeAttribute('aria-busy');
+    await advance(0);
+    expect(closed.settled).toBe(true);
+  });
+  test('it closes at the first moment when nothing runs, nothing is busy and the body\'s start has passed: not before', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const closed = watch(got);
+    finishAll();
+    await advance(100);
+    expect(closed.settled, 'the body\'s start (260ms) has not passed').toBe(false);
+    await advance(200);
+    expect(closed.settled).toBe(true);
+  });
+  test('a part appended after it closed is not played', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    finishAll();
+    await advance(400);
+    await expect(got.ended).resolves.toBeUndefined();
+    const count = anims.length;
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(100);
+    expect(anims).toHaveLength(count);
+  });
+  test('a part already taken and moved in the tree is not played twice', async () => {
+    const screen = screenOf(1);
+    const got = enterScreen(feel, screen, 'full');
+    const count = anims.length;
+    const pane = screen.querySelector('.kb-glass-pane')!;
+    screen.append(pane);
+    await advance(0);
+    expect(anims).toHaveLength(count);
+    got.stop();
+  });
+  test('a press closes it, and a part appended after is not played', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    press(screen.querySelector('button')!);
+    await expect(got.ended).resolves.toBeUndefined();
+    const count = anims.length;
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    expect(anims).toHaveLength(count);
+  });
+  test('stop disconnects the observer', () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const got = enterScreen(feel, screenOf(0), 'full');
+    expect(disconnect).not.toHaveBeenCalled();
+    got.stop();
+    expect(disconnect).toHaveBeenCalled();
+  });
+  test('under Off nothing is watched', () => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    enterScreen(null, screenOf(0), 'full').stop();
+    expect(observe).not.toHaveBeenCalled();
+  });
+  test('onLate is called with the batch\'s fills, each at moved by the shift, and a batch with no fill makes no call', async () => {
+    const screen = screenOf(0);
+    const onLate = vi.fn();
+    const got = enterScreen(feel, screen, 'full', onLate);
+    await advance(30);
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    const made = entrance([...batchOf], { kind: 'full', pace: 1 });
+    expect(made.fills.length, 'the batch has fills').toBeGreaterThan(0);
+    expect(onLate).toHaveBeenCalledTimes(1);
+    expect(onLate.mock.calls[0]![0]).toEqual(made.fills.map((f) => ({ ...f, at: f.at + 170 })));
+    onLate.mockClear();
+    screen.insertAdjacentHTML('beforeend', '<span data-kb-enter="count"></span>');
+    await advance(0);
+    expect(onLate).not.toHaveBeenCalled();
+    got.stop();
   });
 });

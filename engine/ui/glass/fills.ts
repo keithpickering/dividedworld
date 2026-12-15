@@ -6,7 +6,8 @@
  * A tick is asked for within `FILL_LATE_MS` of its time or not at all: a page whose main thread was busy has the ticks it missed dropped, never
  * played late and bunched, and the chain goes on with the ones still ahead. The chain ends with the entrance, however it ended (its last beat, a
  * press or a key, a stop; `ended` settles) and at the returned stop, which a screen's effect calls when it unmounts. A brief entrance and Off
- * return no fills, so nothing is scheduled.
+ * return no fills, so nothing is scheduled. A late batch's fills (`enterScreen`'s `onLate`, enter.ts) are a chain of their own: the caller calls `playFills`
+ * again for them, from the batch's landing, against the same `ended`, so they are under the same gap and end with the entrance.
  */
 import type { Entering } from './enter.ts';
 import type { EntranceFill } from './entrance.ts';

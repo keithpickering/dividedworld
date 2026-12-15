@@ -10,6 +10,13 @@
  * read and nothing plays. A press or a key inside the screen ends the entrance in that event (every animation finished and cancelled), so the
  * press lands on the page at rest; the fills it returns are played by `playFills` (fills.ts), which Page.tsx and ScreenBody.tsx call, and a caller drops them when `ended` settles.
  *
+ * The entrance stays open (docs/plans/2026-12-15-entrance-coverage-design.md, section 4). From the screen's mount it watches the screen's markup with one
+ * `MutationObserver`, and every part that lands while it is open and was not taken before is played as a late batch (`lateBatch`, `lateShift`, late.ts): timed
+ * by the same `entrance`, held so a body part never starts before the head's rhythm, and played whole, head included, where the screen mounted empty and filled.
+ * A late batch's fills go to `onLate`, which the caller plays as a chain of its own (fills.ts). It closes, once, at the first moment when none of its animations
+ * is running, no element of the screen (itself included) says `aria-busy="true"`, and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
+ * key inside the screen, or `stop`, closes it at once. Once closed it watches nothing, and a part that lands is an ordinary change.
+ *
  * The second beats of a `tag` (`glint`) and a `figure` (`flare`) are not the part's own: a glint is a bar that crosses the tag and a flare is
  * light over the figure, so each plays on a hidden, inert `<i>` this module lays inside the part for the beat and removes after. It is the
  * entrance's, never a screen's markup (the plan's Task 7: no screen gains an element for its entrance).
@@ -25,6 +32,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { useKayfa } from '../context.tsx';
 import { entrance, type EntranceFill } from './entrance.ts';
 import { readEntrants } from './entrants.ts';
+import { lateBatch, lateShift, OPEN_MS } from './late.ts';
 import { play } from './moves.ts';
 import { stagger, staggerItem, useFeel, type ActiveFeel } from './motion.ts';
 
@@ -83,7 +91,10 @@ export interface Entering {
   readonly fills: readonly EntranceFill[];
   /** Ends it now: every animation finished and cancelled, so the screen is at rest. Idempotent. */
   readonly stop: () => void;
-  /** Settles once the entrance has ended, however it ended (its last beat, a press or key, or `stop`). */
+  /**
+   * Settles once the entrance has closed, however it closed: after its last beat, once no element of the screen says `aria-busy="true"` and the body's start has
+   * passed (so later than the last beat where a part was still to land), or at a press or key, or `stop`. A part that lands after it closed is an ordinary change.
+   */
   readonly ended: Promise<void>;
 }
 
@@ -146,30 +157,54 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
 /**
  * Plays the entrance of `screen`, full or brief (`entranceKind`). Under Off nothing is read and nothing plays. A `pointerdown` or `keydown` in
  * the screen ends it in that event (a key with focus on a holder of the screen, the `main` or the body, too, so a first Tab does not land on a
- * part still waiting), and the listeners (passive, capture) are removed when it ends.
+ * part still waiting), and the listeners (passive, capture) are removed when it ends. `onLate`, where given, is called with the fills of each late batch,
+ * each `at` counted from the batch's landing and already moved by the batch's shift; a batch with no fill makes no call.
  */
-export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief'): Entering {
+export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief', onLate?: (fills: readonly EntranceFill[]) => void): Entering {
   if (!feel || typeof screen.animate !== 'function') return NONE;
   const found = readEntrants(screen);
   const { beats, fills } = entrance(found.map((f) => ({ role: f.role, within: f.within, head: f.head })), { kind, pace: feel.pace });
+  const taken = new Set<HTMLElement>(found.map((f) => f.el));
+  const headPlayed = found.some((f) => f.head);
+  const doc = screen.ownerDocument;
+  const win = doc.defaultView!;
+  const began = performance.now();
+  const openMs = Math.round(OPEN_MS * feel.pace);
   const running: Animation[] = [];
   const undo: Array<() => void> = [];
-  const overlays = layAll(beats.flatMap((b) => (b.move === 'glint' || b.move === 'flare' ? [{ part: found[b.entrant]!.el, move: b.move }] : [])), undo);
-  for (const beat of beats) {
-    const part = found[beat.entrant]!.el;
-    const second = beat.move === 'glint' || beat.move === 'flare';
-    const overlay = second ? overlays.get(part)?.[beat.move] : null;
-    if (second && !overlay) continue;
-    running.push(play(overlay ?? part, beat.move, beat.ms, beat.at, feel));
-  }
-  if (running.length === 0) { undo.forEach((u) => u()); return { ...NONE, fills }; }
-  const doc = screen.ownerDocument;
+  /** The animations not yet finished: the entrance cannot close while one is. */
+  let pending = 0;
   let over = false;
+  let timeUp = false;
+  let timer = 0;
+  let observer: MutationObserver | null = null;
   let done: () => void = () => {};
   const ended = new Promise<void>((resolve) => { done = resolve; });
+
+  const busy = () => screen.getAttribute('aria-busy') === 'true' || screen.querySelector('[aria-busy="true"]') !== null;
+  const closeIfRested = () => { if (!over && timeUp && pending === 0 && !busy()) end(); };
+  /** Plays `list` of `parts` (each beat's entrant indexes `parts`), every beat `shift` later than its own time, and asks to close when each one finishes. */
+  const playAll = (list: typeof beats, parts: readonly HTMLElement[], shift: number) => {
+    const overlays = layAll(list.flatMap((b) => (b.move === 'glint' || b.move === 'flare' ? [{ part: parts[b.entrant]!, move: b.move }] : [])), undo);
+    for (const beat of list) {
+      const part = parts[beat.entrant]!;
+      const second = beat.move === 'glint' || beat.move === 'flare';
+      const overlay = second ? overlays.get(part)?.[beat.move] : null;
+      if (second && !overlay) continue;
+      const a = play(overlay ?? part, beat.move, beat.ms, beat.at + shift, feel);
+      running.push(a);
+      pending++;
+      const finished = () => { pending--; closeIfRested(); };
+      a.finished.then(finished, finished);
+    }
+  };
+  playAll(beats, found.map((f) => f.el), 0);
+
   const end = () => {
     if (over) return;
     over = true;
+    observer?.disconnect();
+    win.clearTimeout(timer);
     for (const a of running) { try { a.finish(); } catch { /* Not running. */ } a.cancel(); }
     undo.forEach((u) => u());
     doc.removeEventListener('pointerdown', press, { capture: true });
@@ -188,7 +223,36 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   };
   doc.addEventListener('pointerdown', press, { capture: true, passive: true });
   doc.addEventListener('keydown', press, { capture: true, passive: true });
-  void Promise.all(running.map((a) => a.finished.catch(() => undefined))).then(end);
+
+  /* What lands while it is open: one read for the callback, the fresh entrants (not taken, standing in or being a node added and still in the screen) played as a batch. */
+  observer = new win.MutationObserver((records) => {
+    if (over) return;
+    const added: Node[] = [];
+    for (const r of records) {
+      for (const n of Array.from(r.addedNodes)) {
+        /* The bars this entrance lays for its own second beats are not a part landing. */
+        if (n instanceof Element && n.hasAttribute('data-kb-entrance')) continue;
+        if (screen.contains(n)) added.push(n);
+      }
+    }
+    if (added.length > 0) {
+      const read = readEntrants(screen);
+      const fresh = read.map((f) => !taken.has(f.el) && added.some((n) => n.contains(f.el)));
+      const batch = lateBatch(read, fresh);
+      if (batch.entrants.length > 0) {
+        const made = entrance(batch.entrants, { kind, pace: feel.pace });
+        const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });
+        const parts = batch.from.map((i) => read[i]!.el);
+        playAll(made.beats, parts, shift);
+        for (const p of parts) taken.add(p);
+        const late = made.fills.map((f) => ({ ...f, at: f.at + shift }));
+        if (late.length > 0) onLate?.(late);
+      }
+    }
+    closeIfRested();
+  });
+  observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+  timer = win.setTimeout(() => { timeUp = true; closeIfRested(); }, Math.max(0, openMs - (performance.now() - began)));
   return { fills, stop: end, ended };
 }
 
