@@ -99,12 +99,16 @@ bottom one; the bench holds every length fixed, and the bench is what the owner 
 
 ## 4. Reactions
 
-- **Press**: `react.press` in the kind's quadrant, when a press holds (the tile, the picker or a card's deck).
+- **Press**: `react.press` in the kind's quadrant, when a press holds (the tile, the picker or a card's deck). It is the
+  first two strikes of that quadrant's chord, an octave above D4, after the latch's click. The owner chose a chord per
+  quadrant on 2026-12-15 over one pentatonic note (`docs/research/2026-12-15-class-chords/`).
 - **Countdown**: `react.tick` at three, two and one seconds before the hold is due, timed from the hold's own due
   time. Its notes climb (steps 1, 2, 3) to the landing. A hold with less than a second left has no tick. An undo, a
   landing, or leaving the page cancels the ticks still to come.
 - **Undo**: `react.undo`.
 - **Landing**: `react.land` in the kind's quadrant, when the row is told the send was accepted and draws its stamp. The
+  sound is the quadrant's whole chord gesture, struck over the impact and trailed by a sparkle of the chord's own
+  notes (the owner's decision of 2026-12-15, `docs/research/2026-12-15-class-chords/`). The
   sound's file opens with 150ms of air before its impact, and it is started so the impact meets the stamp's (32% into
   720ms on Smooth, into 480ms on Snappy, after the picker's exit when the kind came from the picker). With no stamp
   (motion off or reduced) it plays at once.

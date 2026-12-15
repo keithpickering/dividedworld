@@ -6,6 +6,10 @@
  *
  *   node instances/divided-world/ui/sounds/glass/make.mjs [output directory]     (default: this file's folder)
  *
+ * A press and a landing are each a chord gesture, one chord per quadrant (docs/research/2026-12-15-class-chords/bench.html; the owner's
+ * decision of 2026-12-15): the landing strikes the chord's pitches across its gaps over the impact, the press its first two an octave up.
+ * The landing's sparkle draws from the scene's seeded generator, so a re-run writes the same bytes.
+ *
  * The voices are the bench's, rendered sample by sample: `ping` (a struck pane, five sine partials with its knock), `click`, `air`,
  * `sine`, `thump` and `pane`, with the bench's envelopes (an exponential rise to the peak, an exponential fall to 0.0001), its biquad band-pass
  * and low-pass by the Web Audio formulas with the coefficients moved every sample along a sweep, a partial at or above 16,000 Hz left
@@ -39,7 +43,21 @@ const TAU = 2 * Math.PI;
 /** D major pentatonic from D5: every pitched cue takes its note from here. */
 const S = [587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51, 1479.98, 1760, 1975.53, 2349.32, 2637.02];
 const D4 = 293.66;
-const QUAD = { excitedPositive: 4, calmPositive: 3, boredNegative: 1, excitedNegative: 0 };
+/** Semitones above D4 to Hz. */
+const hz = (semi) => D4 * 2 ** (semi / 12);
+/**
+ * One chord gesture per quadrant (docs/research/2026-12-15-class-chords/bench.html, the owner's decision of 2026-12-15): `strikes` are
+ * [beat, semitones above D4, level], a beat being 55 ms times `gap`; `ring` scales how long each strike rings, `body` how much of the
+ * landing's impact it keeps, `bright` the pane's upper partials; `tones` are the chord's own notes, which the landing's sparkle draws from.
+ */
+const CHORD = {
+  excitedPositive: { strikes: [[0, 0, 1], [1, 7, 0.8], [2, 14, 0.8], [3, 16, 1.05]], gap: 1, ring: 1.15, body: 1, bright: 1.2, tones: [0, 4, 7, 14] },
+  excitedNegative: { strikes: [[0, 11, 1.05], [1, 7, 0.8], [2, 3, 0.8], [3.2, -12, 1.2]], gap: 1.1, ring: 1.2, body: 1.3, bright: 1.5, tones: [0, 3, 7, 11] },
+  calmPositive: { strikes: [[0, 0, 0.85], [1, 4, 0.85], [2, 9, 0.85], [3, 14, 0.85]], gap: 0.8, ring: 1, body: 0.6, bright: 0.8, tones: [0, 4, 9, 14] },
+  boredNegative: { strikes: [[0, 0, 0.9], [1, 4, 0.9], [2, 7, 0.9], [3.7, 12, 0.9], [3.7, 13, 0.9]], gap: 0.85, ring: 0.8, body: 0.5, bright: 1, tones: [0, 1, 4, 7] },
+};
+/** A beat's length in seconds, before a chord's own `gap`. */
+const BEAT = 0.055;
 /** The reaction's impact, in seconds into the file: the engine's LAND_LEAD_MS (engine/ui/glass/cues.ts). */
 const LAND_LEAD = 0.15;
 /** Snappy is the smooth sound with every time in its pane times this, and every frequency unchanged. */
@@ -224,19 +242,28 @@ function rendered(scene, { delays, feed } = ROOM) {
 }
 
 /* ---- the cues: each a function of a scene, as the bench's play functions are ---- */
-const press = (s, quad) => { s.click(0, 3200, 5, 0.22, 0.02); s.ping(0, S[QUAD[quad]], 0.22, 0.15); };
+/** The press: the latch's click and the chord's first two strikes an octave up, no more than 60 ms apart. */
+const press = (s, quad) => {
+  const c = CHORD[quad], gap = Math.min(BEAT * c.gap, 0.06);
+  s.click(0, 3200, 5, 0.22, 0.02);
+  for (const [beat, semi, level] of c.strikes.slice(0, 2)) s.ping(Math.min(beat, 1) * gap, hz(semi + 12), 0.22, 0.13 * level);
+};
 const primary = (s) => { s.click(0, 2200, 5, 0.28, 0.025); s.ping(0, S[0], 0.35, 0.16, 1.2); s.ping(0, S[3], 0.3, 0.08); };
 const refusal = (s) => { s.thump(0, 120, 70, 0.16, 0.4); s.click(0, 500, 2, 0.3, 0.05); s.ping(0, 233, 0.16, 0.14, 0.3); s.ping(0.11, 196, 0.2, 0.12, 0.3); };
 const tab = (s, i) => { s.click(0, 2600, 6, 0.18, 0.02); s.ping(0, S[i], 0.16, 0.09); };
 const subtab = (s, i) => { s.click(0, 3400, 8, 0.12, 0.015); s.ping(0, S[7 + i], 0.09, 0.06); };
+/** The landing: the impact (scaled by the chord's body), the chord across its gaps, and five sparkle pings from its own notes over the tail. */
 const land = (s, quad) => {
-  const at = LAND_LEAD, n = S[QUAD[quad]] / 2;
-  s.air(Math.max(0, at - 0.2), 3000, 900, 0.2, 0.06);
-  s.thump(at, 170, 60, 0.2, 0.45);
-  s.click(at, 1800, 4, 0.32, 0.03);
-  s.ping(at, n, 0.9, 0.26, 1.2);
-  s.ping(at, n * 1.5, 0.7, 0.12);
-  for (let i = 0; i < 5; i++) s.ping(at + 0.05 + s.rand() * 0.22, S[7 + Math.floor(s.rand() * 5)] * 2, 0.14, 0.035);
+  const c = CHORD[quad], at = LAND_LEAD, w = c.body, gap = BEAT * c.gap;
+  s.air(Math.max(0, at - 0.2), 3000, 900, 0.2, 0.06 * Math.min(w, 1));
+  s.thump(at, 170, 60, 0.2, 0.45 * w);
+  s.click(at, 1800, 4, 0.32 * Math.min(w, 1), 0.03);
+  for (const [beat, semi, level] of c.strikes) s.ping(at + beat * gap, hz(semi), 0.8 * c.ring, 0.2 * level, c.bright);
+  const last = at + c.strikes.at(-1)[0] * gap;
+  for (let i = 0; i < 5; i++) {
+    const f = hz(c.tones[Math.floor(s.rand() * c.tones.length)] + 36);
+    s.ping(last + 0.05 + s.rand() * 0.22, Math.min(f, 5200), 0.14, 0.035);
+  }
 };
 /** A screen's pane (the menu tab's, alone from time 0) or a strip's, travelling right; a left file is this with its sides swapped. */
 const screen = (s, speed) => s.pane(0, 0.34, 1.35, true, [-0.6, 0.15], 0.55, speed);
@@ -260,7 +287,7 @@ const dialogSeat = (s) => {
 /** The files: name, the cue, and the room it sounds in. */
 const cues = [];
 const add = (name, cue, room) => cues.push({ name, cue, room });
-for (const q of Object.keys(QUAD)) add(`press-${q}`, (s) => press(s, q));
+for (const q of Object.keys(CHORD)) add(`press-${q}`, (s) => press(s, q));
 add('undo', (s) => { s.ping(0, S[3], 0.14, 0.1); s.ping(0.07, S[0], 0.22, 0.1); s.air(0, 2400, 700, 0.16, 0.05); });
 add('picker-open', (s) => { s.air(0, 800, 3200, 0.16, 0.05); s.ping(0.03, S[5], 0.25, 0.07); });
 add('picker-close', (s) => s.air(0, 3200, 800, 0.14, 0.04));
@@ -277,7 +304,7 @@ for (let i = 0; i < 12; i++) add(`tab-${i}`, (s) => tab(s, i));
 for (let i = 0; i < 2; i++) add(`subtab-${i}`, (s) => subtab(s, i));
 for (let i = 0; i < 12; i++) add(`step-${i}`, (s) => { s.click(0, 3000, 8, 0.1, 0.015); s.ping(0, S[i], 0.1, 0.07); });
 for (let i = 1; i <= 3; i++) add(`tick-${i}`, (s) => { s.click(0, 2400, 8, 0.1, 0.015); s.ping(0, S[i], 0.09, 0.05); });
-for (const q of Object.keys(QUAD)) add(`land-${q}`, (s) => land(s, q));
+for (const q of Object.keys(CHORD)) add(`land-${q}`, (s) => land(s, q));
 /* A pane that crosses is written travelling right; its left file is its sides swapped. */
 for (const [kind, make] of [['screen', screen], ['strip', strip]]) {
   for (const [feel, speed] of [['smooth', 1], ['snappy', SNAP]]) {

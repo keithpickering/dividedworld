@@ -206,3 +206,53 @@ test('cuePlay gives a play for every glass cue at a quadrant, the lowest step th
     assert.notEqual(cuePlay(glassSounds.cues, cue, variant), null, `${cue} plays nothing`);
   }
 });
+
+/* The class chords (docs/research/2026-12-15-class-chords/; the owner's decision, 2026-12-15): a press and a landing are one chord gesture per quadrant, not one pentatonic note. */
+/** The strikes of each quadrant's chord, in semitones above D4 (293.66 Hz), as the bench plays them. */
+const STRIKES: Record<string, number[]> = {
+  excitedPositive: [0, 7, 14, 16],
+  excitedNegative: [11, 7, 3, -12],
+  calmPositive: [0, 4, 9, 14],
+  boredNegative: [0, 4, 7, 12, 13],
+};
+const hzOf = (semi: number) => 293.66 * 2 ** (semi / 12);
+/** The size of one frequency in a whole file, by a Hann-windowed Goertzel filter. */
+const bin = (n: string, hz: number) => {
+  const x = channel(n, 0);
+  const w = (2 * Math.PI * hz) / 32000;
+  let re = 0, im = 0;
+  x.forEach((v, i) => { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / x.length); re += v * h * Math.cos(w * i); im -= v * h * Math.sin(w * i); });
+  return Math.hypot(re, im) / x.length;
+};
+
+test('a land file carries its own chord: every strike of its quadrant is stronger in it than in the other quadrants\' files, where that pitch is not struck', () => {
+  for (const q of QUADRANTS) for (const other of QUADRANTS.filter((o) => o !== q)) {
+    // A pitch within a semitone of one the other file strikes is not a clean witness.
+    const clean = STRIKES[q]!.filter((s) => STRIKES[other]!.every((o) => Math.abs(o - s) > 1.5));
+    for (const s of clean) {
+      const mine = bin(`land-${q}.wav`, hzOf(s)), theirs = bin(`land-${other}.wav`, hzOf(s));
+      assert.ok(mine > 2 * theirs, `land-${q} at ${hzOf(s).toFixed(1)} Hz is ${mine.toFixed(2)} against ${theirs.toFixed(2)} in land-${other}`);
+    }
+  }
+});
+
+test('the Heat landing\'s root falls an octave below D4, and the Hype landing has no such note', () => {
+  const low = hzOf(-12);
+  assert.ok(bin('land-excitedNegative.wav', low) > 4 * bin('land-excitedPositive.wav', low));
+  assert.ok(bin('land-excitedNegative.wav', low) > 4 * bin('land-boredNegative.wav', low));
+});
+
+test('a press file carries two struck pitches an octave above D4: the chord\'s first two strikes, and no other quadrant\'s', () => {
+  const firstTwo = (q: string) => STRIKES[q]!.slice(0, 2).map((s) => s + 12);
+  for (const q of QUADRANTS) {
+    const n = `press-${q}.wav`;
+    const pair = firstTwo(q);
+    const control = bin(n, hzOf(12 + 2)); // E5 is no first strike of any quadrant here
+    for (const s of pair) assert.ok(bin(n, hzOf(s)) > 3 * control, `${n} at ${hzOf(s).toFixed(1)} Hz is ${bin(n, hzOf(s)).toFixed(2)} against ${control.toFixed(2)}`);
+    for (const other of QUADRANTS.filter((o) => o !== q)) {
+      for (const s of firstTwo(other).filter((p) => pair.every((m) => Math.abs(m - p) > 1.5))) {
+        assert.ok(bin(`press-${other}.wav`, hzOf(s)) > 2 * bin(n, hzOf(s)), `${n} has ${hzOf(s).toFixed(1)} Hz, which is ${other}'s`);
+      }
+    }
+  }
+});

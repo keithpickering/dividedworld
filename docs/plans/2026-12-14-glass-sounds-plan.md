@@ -245,14 +245,16 @@ Model: sonnet
   - **The mix**: every file is the bench's signal times one constant, the same for all, chosen so the loudest file
     peaks at -1 dBFS. `menu-open.wav` alone is brought to -1 dBFS by itself.
   - **The files**, each the bench's cue of that name unless said:
-    - `press-<quadrant>.wav` for the four quadrants (the bench's `QUAD` notes), `undo.wav`, `picker-open.wav`,
+    - `press-<quadrant>.wav` for the four quadrants (each the first two strikes of its quadrant's chord, an octave above D4, after the click: the owner's decision of
+      2026-12-15, `docs/research/2026-12-15-class-chords/`, which replaced the bench's one `QUAD` note), `undo.wav`, `picker-open.wav`,
       `picker-close.wav`, `confirm.wav`, `primary.wav`, `secondary.wav`, `quiet.wav`, `dead.wav`, `toggle-on.wav`,
       `toggle-off.wav`, `toast.wav`, `refusal.wav`.
     - `tab-0.wav` to `tab-11.wav`: the bench's `menu.tab` click and ping alone, on scale step 0 to 11, with no pane.
       `subtab-0.wav`, `subtab-1.wav`: the bench's `menu.strip` click and ping alone. `step-0.wav` to `step-11.wav`.
       `tick-1.wav` to `tick-3.wav`: `react.tick` on steps 1 to 3.
-    - `land-<quadrant>.wav`: `react.land` with its impact `LAND_LEAD_MS` (150ms) in, its five shards drawn from the
-      seeded generator.
+    - `land-<quadrant>.wav`: `react.land` with its impact `LAND_LEAD_MS` (150ms) in, then its quadrant's chord gesture
+      (`docs/research/2026-12-15-class-chords/`, the owner's decision of 2026-12-15), and five sparkle pings drawn
+      from the chord's own notes with the seeded generator.
     - `screen-<feel>-<side>.wav`, stereo: the bench's `menu.tab` pane alone (0.34s, weight 1.35, depth 0.55) from
       time 0. `strip-<feel>-<side>.wav`, stereo: the bench's `menu.strip` pane alone.
     - `dialog-open-<feel>.wav` and `dialog-close-<feel>.wav` for `smooth` and `snappy`; `dialog-open-still.wav`: the

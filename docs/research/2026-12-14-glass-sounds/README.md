@@ -80,3 +80,5 @@ following position and quadrant, no hover ticks. The design is `docs/plans/2026-
 ## Built, 2026-12-15
 
 The plan was built (PR #1725): the sounds live in `instances/divided-world/ui/sounds/glass/`, made by `make.mjs` there, and the Cues story (`instances/divided-world/ui/Cues.stories.tsx`) plays every one.
+
+The press and the landing are not the bench's one pentatonic note by quadrant: the owner chose a chord gesture per quadrant the same day, from `docs/research/2026-12-15-class-chords/`, and `make.mjs` renders it (the landing as the whole gesture over its impact, the press as its first two strikes an octave up).
