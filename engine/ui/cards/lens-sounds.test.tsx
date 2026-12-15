@@ -143,7 +143,7 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
  * Report and Appeal (the owner, 2026-12-15, on a8d7f7f): "Any press that opens the Lens sounds picker.open, whether it came from a mark or from
  * Report/Appeal. Pressing Report again while that form is open closes it with picker.close." And of a take-back: "Any close of the Lens that isn't
  * leaving the page sounds picker.close, the take-back included." Spinning from a play closes the Lens to open the spin form on the post, which
- * is no page change and no press of the Lens's close: it sounds no picker.close either. The press sounds, never an effect, so StrictMode sounds once.
+ * is no page change, so it sounds picker.close (the owner: "Any close of the Lens that isn't leaving the page"). The press sounds, never an effect, so StrictMode sounds once.
  */
 describe('the Lens opened and closed by Report, Appeal, a take-back and a spin', () => {
   const open = 'picker.open';
@@ -220,7 +220,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     expect(heard()).toEqual([close]);
   });
 
-  test('Spin thread from a play closes the Lens for the spin form on the post, and sounds no picker.close', async () => {
+  test('Spin thread from a play closes the Lens for the spin form on the post, and sounds picker.close once', async () => {
     show();
     await userEvent.click(await markOf(2, 'Card 2'));
     await settle();
@@ -231,6 +231,6 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull();
     expect(within(await screen.findByRole('article', { name: /^Post 2 /u })).getByRole('form', { name: /^Spin a thread from/u })).toBeInTheDocument();
-    expect((await sounded()).filter((k) => k.startsWith('picker.'))).toEqual([]);
+    expect(await sounded()).toEqual([close]);
   });
 });

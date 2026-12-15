@@ -1000,7 +1000,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* A form is the panel's one tab while it is open; a visit's tab is ahead of the cards'. */
   const onForm = form !== undefined && open.card === form.kind;
   /* A form's answer spins a thread from the post's host: the Lens closes first, as it does for a card's or a visit's Spin thread. */
-  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { store.close(); onSpinAct(act, label, open.opener); } } : {};
+  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { cue('picker.close'); store.close(); onSpinAct(act, label, open.opener); } } : {};
   const kinds = useMemo(() => (onForm ? [form.kind] : visit ? [VISIT_KIND, ...cardKinds] : cardKinds), [onForm, form?.kind, visit, cardKinds.join('\u0000')]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
@@ -1247,7 +1247,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {onVisit && visitP.data && (
           <VisitPanel first={visitP.data}
             visit={visit.visit} thread={visit.thread} author={visit.author} nameOf={nameOf} modPronouns={modPronouns} tallies={tallies} mine={mine} onEnded={visit.onEnded} fall={fall === null ? null : { id: fall.id, caster: fall.caster! }} onFallSpent={(id) => { plays.setSpent([id]); }}
-            onSpin={(act, label) => { store.close(); visit.onSpinAct?.(act, label, open.opener); }}
+            onSpin={(act, label) => { cue('picker.close'); store.close(); visit.onSpinAct?.(act, label, open.opener); }}
           />
         )}
         {!onVisit && !onForm && <div className="kb-lens-section kb-lens-state">
@@ -1260,7 +1260,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         )}
         {!onVisit && !onForm && <Who
           key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => setUnfolded((u) => !u)} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
-          onSpin={(play, spinName) => { store.close(); onSpin(play, spinName, open.opener); }}
+          onSpin={(play, spinName) => { cue('picker.close'); store.close(); onSpin(play, spinName, open.opener); }}
         />}
         {reportTo && <p className="kb-report-foot"><ReportLink post={reportTo.post} version={reportTo.version} kicker={reportTo.kicker} className="kb-report-link" /></p>}
         {!onVisit && !onForm && rules?.surface !== undefined && rowPlays[0] !== undefined && (
