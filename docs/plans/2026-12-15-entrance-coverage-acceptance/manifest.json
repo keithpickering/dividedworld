@@ -10,6 +10,6 @@
     { "source": "files/engine/ui/glass/late.ts", "target": "engine/ui/glass/late.ts", "task": "2", "kind": "stub" },
     { "source": "files/engine/ui/glass/late.acceptance.test.ts", "target": "engine/ui/glass/late.acceptance.test.ts", "task": "2", "kind": "test" },
     { "source": "files/e2e/glass-entered.ts", "target": "e2e/glass-entered.ts", "task": "4", "kind": "stub" },
-    { "source": "files/e2e/glass-entered.acceptance.test.ts", "target": "e2e/glass-entered.acceptance.test.ts", "task": "4", "kind": "test" }
+    { "source": "files/tools/glass-entered.acceptance.test.ts", "target": "tools/glass-entered.acceptance.test.ts", "task": "4", "kind": "test" }
   ]
 }

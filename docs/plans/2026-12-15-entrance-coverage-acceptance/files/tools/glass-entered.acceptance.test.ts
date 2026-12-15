@@ -1,11 +1,22 @@
-// @vitest-environment node
 /**
  * Acceptance (the entrance coverage plan, Task 4): `enteredFaults`, the judgment of whether the controls and the words of
  * a glass screen entered. It holds each of the six rules in their order, what each rule leaves unjudged, that every
  * fault names the page and its width, and that the judgment changes nothing.
  */
-import { describe, expect, test } from 'vitest';
-import { enteredFaults, type EnteredFact, type EnteredRead } from './glass-entered.ts';
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { enteredFaults, type EnteredFact, type EnteredRead } from '../e2e/glass-entered.ts';
+
+/** The few assertions these cases use, over node's own: the judgment is pure, so the file runs under node:test with the engine's. */
+const holds = (v: unknown, x: unknown): boolean => (typeof v === 'string' ? v.includes(String(x)) : (v as readonly unknown[]).includes(x));
+const expect = (v: unknown) => ({
+  toBe: (x: unknown) => assert.strictEqual(v, x),
+  toEqual: (x: unknown) => assert.deepStrictEqual(v, x),
+  toHaveLength: (n: number) => assert.strictEqual((v as { length: number }).length, n),
+  toContain: (x: unknown) => assert.ok(holds(v, x), `${JSON.stringify(v)} does not hold ${JSON.stringify(x)}`),
+  toBeGreaterThan: (n: number) => assert.ok((v as number) > n, `${String(v)} is not above ${n}`),
+  not: { toContain: (x: unknown) => assert.ok(!holds(v, x), `${JSON.stringify(v)} holds ${JSON.stringify(x)}`) },
+});
 
 const NAME = 'settings/profile';
 const SIZE = '390x844';
