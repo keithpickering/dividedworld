@@ -768,6 +768,52 @@ describe('a layout shift', () => {
     expect(anims, 'a drawn part is not hidden for its fade').toHaveLength(count);
     got.stop();
   });
+  test('a part below the window at the first read, brought into it by a mutation elsewhere (the screen\'s size unchanged), is played by that mutation\'s read, shifted', async () => {
+    const { screen, below, lift } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    await advance(30);
+    /* The pane above gains an element with no part in it, and the layout moves `below` into the window; the screen's own size is what it was, so no shift read comes. */
+    below.getBoundingClientRect = () => box(100);
+    screen.querySelector('.kb-glass-pane')!.insertAdjacentHTML('beforeend', '<span>plain</span>');
+    await advance(0);
+    const late = playedOn(below, first);
+    expect(late.length, 'played by the mutation read').toBeGreaterThan(0);
+    const made = entrance([{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }], { kind: 'full', pace: 1 });
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + 170));
+    got.stop();
+  });
+  test('nothing is played twice across a mutation read followed by a shift read', async () => {
+    const { screen, below, lift, resize } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    await advance(30);
+    lift();
+    screen.querySelector('.kb-glass-pane')!.insertAdjacentHTML('beforeend', '<span>plain</span>');
+    await advance(0);
+    const once = playedOn(below, first).length;
+    expect(once, 'played by the mutation read').toBeGreaterThan(0);
+    const count = anims.length;
+    resize(900);
+    shift();
+    expect(anims, 'the shift read finds it taken').toHaveLength(count);
+    expect(playedOn(below, first)).toHaveLength(once);
+    got.stop();
+  });
+  test('a part that stands in an added node inside a taken row plays, and the link riding in the row does not', async () => {
+    const screen = screenOf(0);
+    screen.insertAdjacentHTML('beforeend', '<ul><li><a href="/x">link</a></li></ul>');
+    const li = screen.querySelector('li')!;
+    const link = li.querySelector('a')!;
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    const first = anims.length;
+    li.insertAdjacentHTML('beforeend', '<div><span class="kb-glass-tag">new</span></div>');
+    await advance(0);
+    expect(playedOn(li.querySelector('.kb-glass-tag')!, first).length, 'the tag in the added node plays').toBeGreaterThan(0);
+    expect(playedOn(link, first), 'the link rides').toHaveLength(0);
+    got.stop();
+  });
   test('after it closed a shift plays nothing, and the observer and the fonts listener are gone', async () => {
     const { screen, below, lift } = tall();
     const removed = vi.spyOn(fonts, 'removeEventListener');

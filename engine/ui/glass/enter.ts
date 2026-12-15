@@ -14,12 +14,15 @@
  * press lands on the page at rest; the fills it returns are played by `playFills` (fills.ts), which Page.tsx and ScreenBody.tsx call, and a caller drops them when `ended` settles.
  *
  * The entrance stays open (docs/plans/2026-12-15-entrance-coverage-design.md, section 4). From the screen's mount it watches the screen's markup with one
- * `MutationObserver`, and every part that lands while it is open and was not taken before is played as a late batch (`lateBatch`, `lateShift`, late.ts): timed
- * by the same `entrance`, held so a body part never starts before the head's rhythm, and played whole, head included, where the screen mounted empty and filled.
- * A layout shift is read as a change to the markup is: one `ResizeObserver` on the screen (a callback that finds the screen's size as it was at the last read reads
- * nothing, so the observer's first delivery costs none) and the faces landing (`document.fonts`' `loadingdone`, where it exists) each make one read, and every entrant
- * not yet taken is fresh in it (it was below the window at the last read, or it would have been taken), through the same late path; a read a mutation caused takes every entrant it finds, fresh or
- * not, since one that is not fresh was drawn already and is never hidden again. Closing removes both.
+ * `MutationObserver`, and a layout shift with one `ResizeObserver` on the screen (a callback that finds the screen's size as it was at the last read reads
+ * nothing, so the observer's first delivery costs none) and the faces landing (`document.fonts`' `loadingdone`, where it exists). A mutation that adds elements
+ * and a shift each make one read of the screen, and one rule holds for every read while it is open: every entrant of the read not taken before is played, as a late batch
+ * (`lateBatch`, `lateShift`, late.ts; timed by the same `entrance`, held so a body part never starts before the head's rhythm, and played whole, head included,
+ * where the screen mounted empty and filled), and joins the taken. A part is never left unplayed for standing outside the added nodes: a mutation can itself move the
+ * layout (a pane loads and changes height), so a part that was below the window is in it by the time the read sees it. The one exception is the rider: an untaken
+ * entrant that stands in no added node of the read and whose nearest entrant is a row already taken (a control by its tag that rode with a row already drawn and
+ * became an entrant because a part landed in its row) was drawn with its row, so it is taken without playing and is never hidden for a fade. A part that itself
+ * stands in an added node always plays, inside a taken row too. A shift read has no added nodes, so there the exception is any part within a taken row. Closing removes both observers.
  * A late batch's fills go to `onLate`, which the caller plays as a chain of its own (fills.ts). It closes, once, at the first moment when none of its animations
  * is running, no element of the screen (itself included) says `aria-busy="true"`, no face is still loading (`document.fonts.status` is not `loading`; `loadingdone` asks again), and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
  * key inside the screen, or `stop`, closes it at once. Once closed it watches nothing, and a part that lands is an ordinary change.
@@ -254,21 +257,22 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   doc.addEventListener('keydown', press, { capture: true, passive: true });
 
   /*
-   * One late batch, however it was found: one read of the screen, the entrants not taken and `fresh` played (lateBatch, entrance, lateShift, play), joined to the
-   * taken, their fills handed to `onLate`. A mutation (the nodes that landed) and a layout shift (every entrant not taken: it was not in the window at the
-   * first read, or it would have been taken) both come here, so there is one path.
+   * One late batch, however it was found: one read of the screen (`added` are the nodes a mutation landed, none for a shift), every entrant not taken played unless it rides
+   * (the header), joined to the taken, the fills handed to `onLate`. A mutation and a layout shift both come here, so there is one path and one rule.
    */
   /* The screen's layout size: offsetWidth and offsetHeight ignore a transform, and the screen's own slide scales it (getBoundingClientRect would see that as a change of size). */
   const sized = () => `${screen.offsetWidth}x${screen.offsetHeight}`;
   /** The screen's size at the last read: a size callback that finds it unchanged reads nothing. */
   let size = sized();
-  const lateRead = (fresh: (el: HTMLElement) => boolean, fromMutation = false) => {
+  const lateRead = (added: readonly Element[]) => {
     const read = readEntrants(screen, restEdge(screen));
     size = sized();
-    const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && fresh(f.el)));
-    /* A drawn part is never hidden again. A read caused by a mutation has every entrant of the window in it, and one that is not fresh was drawn already (a control by its tag riding in a taken row
-       becomes an entrant when a part lands in the row, and stands in no added node): it has had its moment, so a later shift read must not play it. */
-    if (fromMutation) for (const f of read) taken.add(f.el);
+    const standsInAdded = (el: HTMLElement) => added.some((n) => n.contains(el));
+    /* A rider: no added node holds it and its nearest entrant is a row already drawn. It was drawn with the row, and became an entrant when a part landed in the row. */
+    const rides = (f: (typeof read)[number]) => f.within >= 0 && read[f.within]!.role === 'row' && taken.has(read[f.within]!.el) && !standsInAdded(f.el);
+    const untaken = read.filter((f) => !taken.has(f.el));
+    const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && !rides(f)));
+    for (const f of untaken) if (rides(f)) taken.add(f.el);
     if (batch.entrants.length === 0) return;
     const made = entrance(batch.entrants, { kind, pace: feel.pace });
     const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });
@@ -278,7 +282,7 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
     const late = made.fills.map((f) => ({ ...f, at: f.at + shift }));
     if (late.length > 0) onLate?.(late);
   };
-  /* What lands while it is open: the fresh entrants are those standing in (or being) a node added and still in the screen. */
+  /* What lands while it is open: the nodes added and still in the screen make one read. */
   observer = new win.MutationObserver((records) => {
     if (over) return;
     const added: Element[] = [];
@@ -291,14 +295,14 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
         if (screen.contains(n)) added.push(n);
       }
     }
-    if (added.length > 0) lateRead((el) => added.some((n) => n.contains(el)), true);
+    if (added.length > 0) lateRead(added);
     closeIfRested();
   });
   observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
   /* A layout shift: a part that was below the window when the screen was read can be in it now. The observer's first delivery always comes and finds the size unchanged. */
   const shifted = () => {
     if (over) return;
-    lateRead(() => true);
+    lateRead([]);
     closeIfRested();
   };
   const resized = () => { if (!over && sized() !== size) shifted(); };
