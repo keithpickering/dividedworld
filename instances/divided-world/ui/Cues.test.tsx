@@ -3,9 +3,8 @@
  * and variant Divided World's map names has a button, and pressing one plays that cue's sound through the real `useCue` path, with the
  * sound the map names. The sound itself is by ear.
  */
-import { cleanup, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { act, fireEvent } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { GLASS_CUES } from '../../../engine/ui/glass/cues.ts';
 import { heard } from '../../../engine/ui/glass/cue-recorder.ts';
