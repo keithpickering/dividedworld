@@ -270,9 +270,11 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
     const standsInAdded = (el: HTMLElement) => added.some((n) => n.contains(el));
     /* A rider: no added node holds it and its nearest entrant is a row already drawn. It was drawn with the row, and became an entrant when a part landed in the row. */
     const rides = (f: (typeof read)[number]) => f.within >= 0 && read[f.within]!.role === 'row' && taken.has(read[f.within]!.el) && !standsInAdded(f.el);
+    /* Both are settled against the taken as it stood before this read, and only then does anything join it. */
     const untaken = read.filter((f) => !taken.has(f.el));
-    const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && !rides(f)));
-    for (const f of untaken) if (rides(f)) taken.add(f.el);
+    const riders = new Set(untaken.filter(rides));
+    const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && !riders.has(f)));
+    for (const f of riders) taken.add(f.el);
     if (batch.entrants.length === 0) return;
     const made = entrance(batch.entrants, { kind, pace: feel.pace });
     const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });

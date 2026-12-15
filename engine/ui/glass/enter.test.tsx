@@ -769,7 +769,7 @@ describe('a layout shift', () => {
     got.stop();
   });
   test('a part below the window at the first read, brought into it by a mutation elsewhere (the screen\'s size unchanged), is played by that mutation\'s read, shifted', async () => {
-    const { screen, below, lift } = tall();
+    const { screen, below } = tall();
     const got = enterScreen(feel, screen, 'full');
     const first = anims.length;
     await advance(30);
@@ -780,7 +780,7 @@ describe('a layout shift', () => {
     const late = playedOn(below, first);
     expect(late.length, 'played by the mutation read').toBeGreaterThan(0);
     const made = entrance([{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }], { kind: 'full', pace: 1 });
-    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + 170));
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + lateShift(30, { pace: 1, kind: 'full', headPlayed: true, headInBatch: false })));
     got.stop();
   });
   test('nothing is played twice across a mutation read followed by a shift read', async () => {
