@@ -125,7 +125,7 @@ test('the event band: eleven slots on the game bus, one per WAV of sounds/event/
     assert.equal(s.bus, 'game', s.key);
     assert.equal(s.captionKind, 'incidental', s.key);
     assert.equal(s.caption, captions[s.key] ?? 'Steel slams home', `${s.key} caption`);
-    assert.ok(/^var\(--kb-glass-[a-z-]+\)$/.test(s.ink), `${s.key} ink ${s.ink} is not a glass token`);
+    assert.ok(/^var\(--kb-glass-[a-z-]+\)$/.test(s.ink ?? ''), `${s.key} ink ${s.ink} is not a glass token`);
     assert.equal(s.loop, undefined, `${s.key} ends`);
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain`);
     assert.equal(s.src, `vite-url:./sounds/event/event-${s.key.slice('event.'.length)}.wav`, `${s.key} src`);
