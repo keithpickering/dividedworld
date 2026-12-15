@@ -572,7 +572,8 @@ test.describe('the Turn modal', () => {
     await open(page, turn);
     await expect.poll(() => page.locator(PANEL).count(), { timeout: 40_000 }).toBe(1);
     await expect(page.locator(PAGE_WINDOW)).toBeHidden();
-    await expect.poll(() => page.locator(PAGE_WINDOW).evaluate((w) => w.getAnimations().length), { message: 'no animation runs on a held canvas' }).toBe(0);
+    /* The first read waits on a page busy drawing the panel's and the bar's loops: under load it is not answered within the default 5s (nothing animates; the same on main). */
+    await expect.poll(() => page.locator(PAGE_WINDOW).evaluate((w) => w.getAnimations().length), { message: 'no animation runs on a held canvas', timeout: 40_000 }).toBe(0);
     const before = await frameOf(page, PAGE_CANVAS);
     await page.evaluate(() => {
       const runs: { name: string; duration: string }[] = [];
@@ -581,7 +582,7 @@ test.describe('the Turn modal', () => {
     });
     await page.keyboard.press('Escape');
     await expect(page.locator(PAGE_WINDOW)).toBeVisible({ timeout: 10_000 });
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __kbRun: unknown[] }).__kbRun.length), { message: 'the fade has started' }).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __kbRun: unknown[] }).__kbRun.length), { message: 'the fade has started', timeout: 40_000 }).toBeGreaterThan(0);
     const run = await page.evaluate(() => (window as unknown as { __kbRun: { name: string; duration: string }[] }).__kbRun);
     console.log(`the page's canvas fade: ${JSON.stringify(run[0])}; frame before ${before}`);
     expect(run[0]?.name, 'the fade that starts when the hold is let go').toBe('kb-motion-in');
