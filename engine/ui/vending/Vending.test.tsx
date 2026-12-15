@@ -1208,7 +1208,9 @@ describe('the machine, as an entrance reads it', () => {
     expect(roleOf(found, wallet)).toBe('pane');
     const inside = found.filter((f) => wallet.contains(f.el) && f.el !== wallet);
     expect(inside.some((f) => f.role === 'count')).toBe(true);
-    for (const f of inside.filter((x) => x.el.classList.contains('kb-vending-fine'))) expect(f.role).toBe('text');
+    const fines = inside.filter((x) => x.el.classList.contains('kb-vending-fine'));
+    expect(fines.length).toBeGreaterThan(0);
+    for (const f of fines) expect(f.role).toBe('text');
   });
 
   test('the two lines that speak a purchase\'s outcome are empty until then and are not entrants', async () => {

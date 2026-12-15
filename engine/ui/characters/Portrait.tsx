@@ -5,9 +5,10 @@
  */
 import type { ReactNode } from 'react';
 import type { Character } from '../data/api.ts';
+import type { EntranceRole } from '../glass/entrance.ts';
 
 /** `banned` grays the picture itself (not the box, which would gray a stamp too); `children` follow it in the box, where a ban stamp goes (glass/BanStamp.tsx). */
-export function Portrait({ face, className, banned = false, children, 'data-kb-enter': enter }: { readonly face: Character | undefined; readonly className: string; readonly banned?: boolean; readonly children?: ReactNode; /** The entrance's role for the box, where the screen that draws it says one. */ readonly 'data-kb-enter'?: string }) {
+export function Portrait({ face, className, banned = false, children, 'data-kb-enter': enter }: { readonly face: Character | undefined; readonly className: string; readonly banned?: boolean; readonly children?: ReactNode; /** The entrance's role for the box, where the screen that draws it says one. */ readonly 'data-kb-enter'?: EntranceRole | 'none' }) {
   const src = face?.avatarPortrait ?? face?.avatarSquare ?? null;
   return (
     <span className={className} aria-hidden="true" data-kb-enter={enter}>
