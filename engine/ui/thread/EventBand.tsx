@@ -8,7 +8,7 @@
  * its first frame with the class's air, has no Replay, and sounds `restCue` once, when it is framed.
  *
  * What "once" holds. `seen` is a module-level set of Act ids, kept for as long as the page is open (a single-page app's page-open is the document's life): an id is added when its entrance starts, when a
- * band waiting its turn leaves the view and is given up, and when a rest sound is made. A band mounted again (a page change and back, strict mode's second mount, a thread read again) finds its id there and
+ * band waiting its turn leaves the view or is unmounted (a page change) and is given up, and when a rest sound is made. A band mounted again (a page change and back, strict mode's second mount, a thread read again) finds its id there and
  * is at rest with no sound, so nothing plays twice and nothing waits. A re-render of the same Act (a Realtime update to its reactions) is not a mount and changes nothing here: every
  * effect depends on the Act's id alone, and what it needs of the rest it reads from a ref. Replay is the one way to play it again.
  *
@@ -171,7 +171,10 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
   const root = useRef<HTMLDivElement>(null);
   const pane = useRef<HTMLDivElement>(null);
   /* Where the band starts, decided once: at rest where it cannot play or has played, else waiting for its first sight. A constant, so a render never writes over what the entrance set on the element. */
-  const [start] = useState<'rest' | 'waiting'>(() => (!entrance || seen.has(id) ? 'rest' : 'waiting'));
+  const [played] = useState(() => seen.has(id));
+  /* Where the browser has no observer nothing says when the band is framed: it is drawn at rest and rings once (`watchFramed` answers "framed" at once). */
+  const watched = typeof IntersectionObserver !== 'undefined';
+  const [start] = useState<'rest' | 'waiting'>(() => (!entrance || played || !watched ? 'rest' : 'waiting'));
   const [air, setAir] = useState<Air>(() => (start === 'rest' ? RESTING : { turned: false, thin: card.story === 'scan' }));
   const [near, setNear] = useState(false);
   const [inView, setInView] = useState(false);
@@ -182,10 +185,10 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
 
   /* The sounds this band will make, fetched ahead (a public file named by the Act's public class). A band that has played at mount makes none, unless it is the rest sound's. */
   const keys = useMemo(() => {
-    if (entrance && start === 'rest') return [];
+    if (played) return [];
     const cues = entrance ? eventTimeline(card.story).stings.map((s) => s.cue) : [restCue(card.story)];
     return [...new Set(cues.map((c) => keyOf(ui.eventBand, c, card.to)))].filter((k): k is string => k !== undefined);
-  }, [entrance, start, card.story, card.to, ui.eventBand]);
+  }, [entrance, played, card.story, card.to, ui.eventBand]);
   useWarmSounds(keys);
 
   /* The haze: within a screen of the view it is mounted, and while the band is in view it plays its loop. */
@@ -225,10 +228,14 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
       if (key !== undefined) void s.play(key);
     };
     const settle = (): void => {
+      const waited = inLine;
       halt();
       phase('rest');
       setAir(RESTING);
       leave(self);
+      inLine = false;
+      /* It waited its turn and cannot play now: it rings its rest cue in turn, once. */
+      if (waited && !seen.has(id)) { inLine = true; enter(self); }
     };
 
     /* The entrance: a beat is a move on a part, a stage move, or a sting, all from this moment. */
@@ -263,7 +270,7 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
       say(restCue(latest.current.card.story));
       later(() => leave(self), REST_MS);
     };
-    const self: Turn = { go: () => (latest.current.entrance ? enterNow() : ring()) };
+    const self: Turn = { go: () => (latest.current.entrance && watched ? enterNow() : ring()) };
 
     control.current = {
       replay: () => { leave(self); halt(); inLine = true; enter(self); },
@@ -287,11 +294,13 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
     return () => {
       stopFramed?.();
       if (waitFor !== null) clearTimeout(waitFor);
+      /* Unmounted while it waited its turn (a page change): given up, as if it had left the view. */
+      if (inLine && running !== self) seen.add(id);
       halt();
       leave(self);
       control.current = null;
     };
-  }, [id, lights]);
+  }, [id, lights, watched]);
 
   /* The feel goes off, or motion is reduced, while the band waits or plays: it is at rest at once. */
   useEffect(() => { if (!entrance) control.current?.settle(); }, [entrance]);

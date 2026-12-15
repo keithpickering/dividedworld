@@ -29,7 +29,7 @@ import { Postbit, Signature, type PostbitLayout, type PostbitPerson } from '../p
 import { shortDate } from '../postbit/dates.ts';
 import { Avatar } from '../glass/Avatar.tsx';
 import { EventBand } from './EventBand.tsx';
-import { eventCard } from './event.ts';
+import { eventCard, isEvent } from './event.ts';
 import { Link } from '../router.tsx';
 import { Origin } from '../spin/Origin.tsx';
 import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
@@ -72,10 +72,10 @@ interface Props {
 /** What makes a post the reply a play in force draws under another: the post it is under (its id and number) and the play that put it there. */
 interface Cut { readonly parent: Id; readonly seq: number; readonly play: Id }
 
-/** A post's name for a reader and a screen reader: the character's, the staff's (`UiCopy.staffWord`, for an Act with no character), or "A character" where it cannot be shown. */
 /** No Turns announced: a character the thread has not read them for. */
 const NO_TURNS: readonly never[] = [];
 
+/** A post's name for a reader and a screen reader: the character's, the staff's (`UiCopy.staffWord`, for an Act with no character), or "A character" where it cannot be shown. */
 const nameOf = (act: Act, person: PostbitPerson | undefined, staff: string) => (act.character === null ? staff : person?.character.name ?? 'A character');
 
 function Body({ act, name, spoken, person, editing, own, onEdit, onDone, marks, visit }: {
@@ -326,7 +326,7 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
     wasEditing.current = editing;
   }, [editing]);
   /* A band is drawn by `Body` and holds its own date and permalink: no postbit, no date row. */
-  const band = eventCard(act, '', String, []) !== null;
+  const band = isEvent(act);
   const plain = act.kind === 'unmask' || band;
   /* The staff tip (docs/plans/2026-11-29-staff-tip-design.md, section 2): asked on the office bar of a Core's postbit (the Administrator or Moderator bar), or on the group span where the Core holds no office, once it is fully in view,
      while the staff are on and the tip is unseen. The span is the postbit's own (found by its class after render, so nothing is handed to

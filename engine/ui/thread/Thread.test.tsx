@@ -556,6 +556,16 @@ describe('Acts that are not posts', () => {
       expect(landed.querySelector('.kb-event-said')).toHaveTextContent('It has taken effect.');
     });
 
+    test('a Turn announced live by an author already on the page reads that author\'s announced Turns again', async () => {
+      const w = world(2);
+      const read = vi.spyOn(w.fake, 'turnsAnnounced');
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 by Pipewrench/u });
+      read.mockClear();
+      await act(async () => { await w.fake.turn(w.pipe, 'face', 'announced', true, true, w.thread); });
+      await waitFor(() => expect(read).toHaveBeenCalledWith([w.pipe]));
+    });
+
     test('a debut announcement, which nothing writes now, keeps its line and its postbit', async () => {
       const w = world(1);
       w.fake.seed.season({ number: 1 });

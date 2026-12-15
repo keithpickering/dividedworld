@@ -31,6 +31,14 @@
   pointer-events: none;
 }
 
+/* A band never framed (a printed page) is drawn whole: what waits for its first sight is only for the screen. */
+@media print {
+  .kb-event-window[data-kb-phase='waiting'] > .kb-event-seam,
+  .kb-event-window[data-kb-phase='waiting'] .kb-event-pane {
+    opacity: 1;
+  }
+}
+
 .kb-event-seam[data-kb-edge='top'] {
   top: 0;
 }
@@ -42,6 +50,10 @@
 .kb-event-pane {
   position: relative;
   z-index: 1;
+}
+
+.kb-event-calm {
+  display: block;
 }
 
 /* The face drops the plate's drain on the class it leaves: the hollow plate is its fill, and the word inside is the glass's ink. */
@@ -385,8 +397,4 @@
   .kb-event-ghost {
     -webkit-text-stroke-color: CanvasText;
   }
-}
-
-.kb-event-calm {
-  display: block;
 }

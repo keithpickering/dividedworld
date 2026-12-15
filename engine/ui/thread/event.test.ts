@@ -1,7 +1,7 @@
 /** The builder's own cases for what a band says (the event band plan, Task 1), beside the acceptance pack's. */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventCard, type EventAct } from './event.ts';
+import { eventCard, isEvent, type EventAct } from './event.ts';
 
 const C = (k: string): string => `C(${k})`;
 const act = (kind: string, payload: Record<string, unknown>, id = 'a1'): EventAct => ({ id, kind, payload });
@@ -29,5 +29,13 @@ describe('eventCard', () => {
   test('other kinds and non-Turn announcements are no band', () => {
     assert.equal(eventCard(act('post', {}), 'N', C, []), null);
     assert.equal(eventCard(act('announce', { what: 'debut', class: 'b' }), 'N', C, []), null);
+  });
+});
+
+describe('isEvent', () => {
+  test('agrees with eventCard for every kind of Act', () => {
+    const acts = [act('unmask', { class: 'x' }), act('unmask', {}), act('announce', { what: 'turn' }), act('announce', { what: 'debut', class: 'x' }), act('post', { body: 'hi' })];
+    for (const a of acts) assert.equal(isEvent(a), eventCard(a, 'N', C, []) !== null, a.kind);
+    assert.deepEqual(acts.map(isEvent), [true, false, true, false, false]);
   });
 });

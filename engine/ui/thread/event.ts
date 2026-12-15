@@ -49,3 +49,8 @@ export function eventCard(
   const tail = effect === null ? '' : effect.state === 'ahead' ? ' It takes effect at the next settlement.' : ' It has taken effect.';
   return { kind: 'turn', story, from, to, line: '', effect, sentence: `${name} ${words}${tail}` };
 }
+
+/** Whether an Act is drawn as a band: the one answer the thread's article and its body both read, so they cannot disagree. */
+export function isEvent(act: EventAct): boolean {
+  return eventCard(act, '', String, []) !== null;
+}

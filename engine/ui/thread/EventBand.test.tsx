@@ -18,6 +18,8 @@ import { testGlass } from '../test-world.tsx';
 import { EventBand, resetEventBands } from './EventBand.tsx';
 import { eventCard, type EventCard } from './event.ts';
 import { eventTimeline, restCue } from './event-timeline.ts';
+import { fieldMasks, type LoadMask } from '../glass/field.ts';
+import type { FieldLayer, GlassTheme } from '../types.ts';
 
 /* ------------------------------------------------------------------------ the browser ---- */
 class FakeIO {
@@ -56,7 +58,11 @@ const makeContext = (): ReturnType<MixerDeps['makeContext']> => ({
     return s;
   },
 }) as unknown as ReturnType<MixerDeps['makeContext']>;
-const fetchBytes = async (src: string) => new TextEncoder().encode(src.replace(/^\//u, '').replace(/\.mp3$/u, '')).buffer as ArrayBuffer;
+let fetched: string[] = [];
+const fetchBytes = async (src: string) => {
+  fetched.push(src);
+  return new TextEncoder().encode(src.replace(/^\//u, '').replace(/\.mp3$/u, '')).buffer as ArrayBuffer;
+};
 
 const slot = (key: string): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'game', caption: key, captionKind: 'incidental' });
 const KEYS = { open: 'open', latch: 'latch', blade: 'blade', arrive: 'arrive', empty: 'empty', hit: 'hit' };
@@ -83,7 +89,7 @@ const END = eventTimeline('unseal').endsAt;
 
 beforeEach(() => {
   vi.useFakeTimers();
-  FakeIO.all = []; runs = []; heard = [];
+  FakeIO.all = []; runs = []; heard = []; fetched = [];
   vi.stubGlobal('IntersectionObserver', FakeIO);
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockReturnValue({ top: 100, bottom: 400, left: 0, right: 300, width: 300, height: 300, x: 0, y: 100, toJSON: () => ({}) });
   (Element.prototype as { animate?: unknown }).animate = function animate(this: Element, frames: Keyframe[], opts: KeyframeAnimationOptions) {
@@ -234,6 +240,118 @@ describe('the parts of the face', () => {
     const scan = onPart('kb-event-scan');
     expect(scan).toHaveLength(1);
     expect((scan[0]!.el as HTMLElement).style.getPropertyValue('--kb-move-span')).toMatch(/px$/u);
+  });
+});
+
+describe('what it warms, draws and offers', () => {
+  /** The page's sound is made anew, so what the next band asks for is fetched again if it asks at all. */
+  const freshMixer = () => { resetSound({ makeContext, fetchBytes, now: () => 0 }); fetched = []; };
+
+  test('warms the sounds of the story, once each', async () => {
+    render(bands(band('a')));
+    await unlock();
+    expect([...new Set(fetched)].sort()).toEqual(['/blade.mp3', '/hit-heel.mp3', '/latch.mp3', '/open.mp3']);
+  });
+
+  test('warms none for a band that has played, when it is mounted again', async () => {
+    const first = render(bands(band('a')));
+    await unlock();
+    frameAll();
+    await elapse(300 + END + 200);
+    first.unmount();
+    freshMixer();
+    render(bands(band('a')));
+    await unlock();
+    expect(fetched).toEqual([]);
+  });
+
+  test('warms none for a band that has sounded its rest cue, with reduced motion, when it is mounted again', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const first = render(bands(band('a')));
+    await unlock();
+    frameAll();
+    await elapse(300);
+    first.unmount();
+    freshMixer();
+    render(bands(band('a')));
+    await unlock();
+    expect(fetched).toEqual([]);
+  });
+
+  test('Replay is a quiet, small control', () => {
+    render(bands(band('a')));
+    const replay = screen.getByRole('button', { name: 'Replay' });
+    expect(replay).toHaveAttribute('data-kb-kind', 'quiet');
+    expect(replay).toHaveAttribute('data-kb-size', 's');
+  });
+});
+
+describe('the air', () => {
+  const shape: FieldLayer = { kind: 'soft', lit: 'floor', scale: [1, 2], seed: 3, cut: [0.3, 0.8], reach: 0.5, base: 0.1, max: 0.5, drift: { seconds: 28, travel: 120 } };
+  const glass = {
+    ...testGlass,
+    smoke: {
+      field: { layers: [shape], lights: { floor: {} }, masks: { wide: [{ width: 1024, height: 768, density: 1, urls: ['/haze/w-0.webp'] }], narrow: [] } },
+      recipes: { air: { colors: [{ color: '#204060', opacity: 0.3 }] }, 'air-heel': { colors: [{ color: '#c02040', opacity: 0.5 }] } },
+      surfaces: { event: 'air' },
+      tints: { event: { heel: 'air-heel' } },
+    },
+  } as unknown as GlassTheme;
+  const airy = { ui: { ...ui, glass } } as unknown as Kayfa;
+  const instant: LoadMask = async (url) => url;
+  const ink = () => document.querySelector<HTMLElement>('.kb-smoke-layer')?.style.getPropertyValue('--kb-field-ink');
+  const draw = () => render(<RouterProvider><KayfaProvider value={airy}>{band('a')}</KayfaProvider></RouterProvider>);
+  beforeEach(() => { fieldMasks.reset(); fieldMasks.setLoader(instant); });
+  afterEach(() => { fieldMasks.reset(); });
+
+  test('is the class\'s at rest, from the first frame', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw();
+    report(windows()[0]!, true, true);
+    await elapse(5);
+    expect(ink()).toBe('#c02040');
+  });
+
+  test('is the house\'s until the hit, and the class\'s after', async () => {
+    draw();
+    report(windows()[0]!, true, true);
+    frameAll();
+    await elapse(5);
+    expect(ink()).toBe('#204060');
+    await elapse(300 + END + 200);
+    expect(ink()).toBe('#c02040');
+  });
+});
+
+describe('leaving the line', () => {
+  test('a band waiting its turn when motion is reduced rings its rest cue once and is at rest', async () => {
+    render(bands(band('a'), band('b')));
+    await unlock();
+    frameAll();
+    await elapse(305);
+    act(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
+    await elapse(2000);
+    expect(windows().map((w) => w.getAttribute('data-kb-phase'))).toEqual(['rest', 'rest']);
+    expect(heard.filter((k) => k === 'hit-heel')).toHaveLength(1);
+  });
+
+  test('a band unmounted while it waits its turn is at rest when it is mounted again', async () => {
+    const view = render(bands(band('a'), band('b')));
+    frameAll();
+    await elapse(305);
+    view.unmount();
+    render(bands(band('b')));
+    expect(windows()[0]).toHaveAttribute('data-kb-phase', 'rest');
+  });
+
+  test('where the browser has no observer the band is drawn at rest and sounds once', async () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    render(bands(band('a')));
+    await unlock();
+    await elapse(400);
+    expect(windows()[0]).toHaveAttribute('data-kb-phase', 'rest');
+    expect(runs).toEqual([]);
+    expect(heard).toEqual(['hit-heel']);
   });
 });
 
