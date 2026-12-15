@@ -78,8 +78,8 @@ A request is `{ action: 'react', act: <uuid>, character: <uuid>, kind }`, with w
 | --- | --- |
 | `offeredReactions(I)` | `[A, B]`, in that order, with `A` and `B` the same objects |
 | `offeredReactions({ reactions: [R] })` | `[]` |
-| `offeredReactions({ reactions: [A, B] })` | `[A, B]` |
-| `instanceProblems(I)` | holds no line that mentions `old-hat` |
+| `offeredReactions({ reactions: [A, B] })` `[holds]` | `[A, B]` |
+| `instanceProblems(I)` `[holds]` | holds no line that mentions `old-hat` |
 | `instanceProblems` with `R`'s `retired` as `'yes'` | holds `reaction "old-hat" has retired "yes"; retired is true or left out` |
 | `instanceProblems` with `R`'s `retired` as `false` | holds `reaction "old-hat" has retired false; retired is true or left out` |
 | `instanceProblems` with `R`'s emoji `'⬆️'` (A's) `[holds]` | holds `reaction emoji "⬆️" is used twice` |
@@ -125,8 +125,9 @@ round-trips. The test shows that too.
 
 Boundary: supabase/functions/_shared/seed.ts, instances/divided-world/index.ts
 
-Spec, the SQL (one file, one case, through `seed_instance`, `react` and plain inserts, and never reading the new
-column). Use the pattern of `supabase/tests/0093-seed-reaction-kinds.sql`: a savepoint, `pg_temp.payload`,
+Spec:
+
+The SQL: one file, one case, through `seed_instance`, `react` and plain inserts, and never reading the new column. Use the pattern of `supabase/tests/0093-seed-reaction-kinds.sql`: a savepoint, `pg_temp.payload`,
 `pg_temp.kind`, and the `tests.*` fixtures for accounts, characters, a thread, posts and `tests.become`.
 - Seed a list in which `meh` (`😑`, `boredNegative`) is offered. As one player, react to another's post with `meh`. It
   goes through, and the post's `reaction_tallies` row for `meh` is 1.
@@ -140,13 +141,12 @@ column). Use the pattern of `supabase/tests/0093-seed-reaction-kinds.sql`: a sav
 - Seed a list that leaves `meh` out entirely. It raises an error whose message contains `mark it retired instead`.
 - Seed the list again with `meh` and no `retired`. The third player's `react` with `meh` now goes through.
 
-Spec, the seed: `instanceSeed({ ...instance, reactions: [A, R] }, { version: 1, sections: [] }).reactions`, with
+The seed: `instanceSeed({ ...instance, reactions: [A, R] }, { version: 1, sections: [] }).reactions`, with
 `instance` Divided World's (`instances/divided-world/index.ts`) and `A` and `R` as in Task 1, is
 `[{ key: 'up', emoji: '⬆️', quadrant: 'excitedPositive' }, { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative',
 retired: true }]`. The first entry has no `retired` key (`'retired' in entry` is false).
 
-Acceptance: `supabase/tests/0489-retired-reactions.acceptance.sql`,
-`supabase/functions/_shared/seed.retired.acceptance.test.ts`
+Acceptance: `supabase/tests/0489-retired-reactions.acceptance.sql`, `supabase/functions/_shared/seed.retired.acceptance.test.ts`
 
 ## Task 3. The screens offer only offered kinds, draw a retired chip, and lay the picker out 4×4
 
@@ -183,10 +183,10 @@ and `renderIn(fake, …, { instance: I })`, on a post another character wrote th
 | case | expected |
 | --- | --- |
 | `KIND_COLUMNS` | `{ popover: 2, sheet: 2 }` |
-| `cells([4, 4, 4, 4], 2)` | quadrant 0: (0,0) (0,1) (1,0) (1,1); quadrant 1: (0,2) (0,3) (1,2) (1,3); quadrant 2: (2,0) (2,1) (3,0) (3,1); quadrant 3: (2,2) (2,3) (3,2) (3,3), each as `{ row, col }` |
+| `cells([4, 4, 4, 4], 2)` `[holds]` | quadrant 0: (0,0) (0,1) (1,0) (1,1); quadrant 1: (0,2) (0,3) (1,2) (1,3); quadrant 2: (2,0) (2,1) (3,0) (3,1); quadrant 3: (2,2) (2,3) (3,2) (3,3), each as `{ row, col }` |
 | `cells([5, 4, 4, 4], 2)` `[holds]` | quadrant 0's fifth is (2,0), and quadrant 2's first is (3,0) |
 | the post's tally holds `old-hat: 2`; the row | the text `Old hat, 2, retired` is in the row; no button's accessible name starts with `Old hat` |
-| the post's tally holds `old-hat: 2` and `fire: 1`; the row | a button named starting `Fire, 1` is in the row |
+| the post's tally holds `old-hat: 2` and `fire: 1`; the row `[holds]` | a button named starting `Fire, 1` is in the row |
 | the picker opened from the row's React button | no button's accessible name starts with `Old hat`; a button named `Fire, Hype` (or as the instance labels the quadrant) is there for each of the four offered kinds |
 | `<ReactionGrid />` | no element with the accessible name `Old hat`; one with `Fire` |
 
@@ -215,11 +215,7 @@ Model: sonnet
   - The rest of the comparison is unchanged: the dialog, its name, its heading and count, the four groups, the hint,
     the axis words and Groan's label.
 
-Acceptance: by eye. The owner opens `Picker.board.stories.tsx` in the popover and on the sheet and checks four things:
-- the grid is 4×4;
-- 🤬, 🔥, 🥱 and 🫡 stand in the outer corners;
-- the middle is open around the cross;
-- a kind a card added sits on a third row of its quadrant.
+Acceptance: by eye: the owner opens the picker's board stories in the popover and on the sheet, and checks that the grid is 4×4, that 🤬, 🔥, 🥱 and 🫡 stand in the outer corners, that the middle is open around the cross, and that a kind a card added sits on a third row of its quadrant.
 
 ## Task 5. Divided World's sixteen, in reading order, with 🦗 retired
 
@@ -263,12 +259,17 @@ front door's `thumbs-down` tally is an offered kind. No copy changes:
 
 Boundary: instances/divided-world/reactions.ts, engine/rules/instance.ts
 
-Spec:
+Spec: the seventeen rows, in order, as `[key, emoji, quadrant, retired]`: `laughing 😂 excitedPositive`, `fire 🔥
+excitedPositive`, `hundred-points 💯 excitedPositive`, `heart ❤️ excitedPositive`, `cursing 🤬 excitedNegative`,
+`tomato 🍅 excitedNegative`, `vomiting 🤮 excitedNegative`, `red-flag 🚩 excitedNegative`, `thumbs-up 👍 calmPositive`,
+`folded-hands 🙏 calmPositive`, `light-bulb 💡 calmPositive`, `salute 🫡 calmPositive`, `facepalm 🤦 boredNegative`,
+`thumbs-down 👎 boredNegative`, `yawn 🥱 boredNegative`, `eye-roll 🙄 boredNegative`, each with `retired` false, then
+`crickets 🦗 boredNegative` with `retired` true. `❤️` is `\u2764\uFE0F`.
 
 | case | expected |
 | --- | --- |
-| `reactions` as `[key, emoji, quadrant, retired === true]` rows | exactly the seventeen above, in that order |
-| `offeredReactions({ reactions })`, kinds per quadrant | four in each of the four quadrants |
+| `reactions` as `[key, emoji, quadrant, retired === true]` rows | exactly the seventeen listed under Files, in that order |
+| `offeredReactions({ reactions })`, kinds per quadrant `[holds]` | four in each of the four quadrants |
 | `offeredReactions({ reactions })`, keys of `boredNegative` | `['facepalm', 'thumbs-down', 'yawn', 'eye-roll']` |
 | `offeredReactions({ reactions })`, keys of `excitedNegative` | `['cursing', 'tomato', 'vomiting', 'red-flag']` |
 | `reactions.some((r) => r.key === 'crickets' && r.retired === true)` | true |
