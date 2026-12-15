@@ -20,6 +20,7 @@ import { fakeSound } from '../audio/test-sound.ts';
 import { resetSound } from '../audio/sound.ts';
 import { captions } from '../audio/captions.ts';
 import type { SoundsUi } from '../audio/types.ts';
+import { readEntrants } from '../glass/entrants.ts';
 
 const MARKS = ['data-kb-mode', 'data-kb-motion', 'data-kb-motion-feel', 'data-kb-smoke-level', 'data-kb-contrast', 'data-kb-text-size', 'data-kb-effects', 'data-kb-glass-key'];
 beforeEach(() => { localStorage.clear(); for (const m of MARKS) document.documentElement.removeAttribute(m); });
@@ -1315,5 +1316,20 @@ describe('Settings › Sound', () => {
       expect(save).not.toHaveBeenCalled();
       expect((await w.fake.preferences()).gameVolume).toBe(80);
     });
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('Settings, as an entrance reads it', () => {
+  test('the section is a pane of rows, and the save notes (empty until a change is saved) are not entrants', async () => {
+    open(world().fake, '/settings?section=account');
+    const heading = await screen.findByRole('heading', { level: 2, name: 'Account' });
+    const section = heading.closest('section')!;
+    const found = readEntrants(document.body, 5000);
+    expect(found.find((f) => f.el === section)?.role).toBe('pane');
+    expect(found.filter((f) => f.role === 'row').length).toBeGreaterThan(2);
+    const notes = document.querySelectorAll('.kb-acct-note[role="status"]');
+    expect(notes.length).toBeGreaterThan(0);
+    for (const note of notes) expect(found.some((f) => f.el === note)).toBe(false);
   });
 });

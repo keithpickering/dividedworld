@@ -239,7 +239,7 @@ export function SignInScreen({ mode }: { readonly mode: 'sign-in' | 'register' }
               <GlassButton onClick={() => { setStep('email'); setRefusal(null); }}>Use another address</GlassButton>
               {stay}
             </ButtonRow>
-            <p role="status" className="kb-acct-note">
+            <p role="status" className="kb-acct-note" data-kb-enter="none">
               {asked > 0 ? <span key={asked}>Another code was asked for.</span> : ''}
             </p>
           </form>

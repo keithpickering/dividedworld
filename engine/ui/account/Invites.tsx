@@ -137,7 +137,7 @@ export function Invites({ invites: rows }: { readonly invites: readonly MyInvite
         <GlassButton kind="primary" busy={pending === 'make'} disabled={atCap || (pending !== null && pending !== 'make')} aria-describedby="kb-invite-count" onClick={() => void run('make', () => api.createInvite(), false)}>Make an invite</GlassButton>
       </ButtonRow>
       {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
-      <p role="status" className="kb-acct-note">{note}</p>
+      <p role="status" className="kb-acct-note" data-kb-enter="none">{note}</p>
 
       {shown && (
         <Pane as="section" solid className="kb-invite-new" aria-label="Your new invite">

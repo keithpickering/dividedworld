@@ -21,6 +21,7 @@ import { LogScreen } from './Log.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link, useRouterAccount } from '../router.tsx';
 import logCss from './log.css?raw';
+import { readEntrants } from '../glass/entrants.ts';
 
 const entered = vi.hoisted(() => ({ calls: [] as Element[] }));
 vi.mock('motion/react', async (orig) => ({
@@ -1082,5 +1083,22 @@ describe('My log: the way out of a ban', () => {
     await waitFor(() => expect(document.querySelector('[aria-busy="true"]')).toBeNull());
     expect(screen.queryByRole('button', { name: /^Appeal to the Boss/u })).toBeNull();
     expect((await fake.log()).bans).toEqual([]);
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('My log, as an entrance reads it', () => {
+  test('a line is a row of text cells whose Aura figure is a figure (never a count), and Show posts is a control', async () => {
+    const { fake, me, pipe } = world();
+    await open(fake, me, pipe);
+    await screen.findByRole('table', { name: 'Pipewrench\'s log, newest first' });
+    const found = readEntrants(document.querySelector<HTMLElement>('.kb-log')!, 5000);
+    const first = bodyRows()[0]!;
+    expect(found.find((f) => f.el === first)?.role).toBe('row');
+    const roles = found.filter((f) => f.within === found.findIndex((g) => g.el === first)).map((f) => [f.role, f.el.getAttribute('data-kb-label')]);
+    expect(roles).toEqual([['text', 'When (UTC)'], ['text', 'What'], ['text', 'Details'], ['figure', 'Aura'], ['text', 'Wallet']]);
+    const posts = within(first).getByRole('button', { name: 'Show posts' });
+    expect(found.find((f) => f.el === posts)?.role).toBe('control');
+    expect(found.some((f) => f.role === 'count')).toBe(false);
   });
 });

@@ -9,6 +9,7 @@ import { testInstance, renderIn, buildWorld } from '../test-world.tsx';
 import * as motionPresets from '../glass/motion.ts';
 import { feelTokens } from '../glass/motion-tokens.ts';
 import { Vending } from './Vending.tsx';
+import { readEntrants } from '../glass/entrants.ts';
 
 /* The flight to the hand is watched, not replaced: `toHand` still runs, and the test reads what it was asked. */
 vi.mock('../glass/motion.ts', async (original) => {
@@ -1161,5 +1162,61 @@ describe('a fixed pack in the machine', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Opening a Starter Pack' });
     expect(dialog.querySelector('.kb-opening-count')).toHaveTextContent('0 of 6 turned over');
     expect(dialog.querySelector('[data-kb-hit]')).toBeNull();
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('the machine, as an entrance reads it', () => {
+  const entrants = () => readEntrants(document.querySelector<HTMLElement>('.kb-vending-frame')!, 5000);
+  const roleOf = (found: ReturnType<typeof entrants>, el: Element | null) => found.find((f) => f.el === el)?.role;
+  const insideOf = (found: ReturnType<typeof entrants>, host: Element) => found.filter((f) => f.within === found.findIndex((g) => g.el === host));
+
+  test('the cabinet is a pane; its sign and its display are figures; Buy and Your hand are controls; the title is a title', async () => {
+    openStocked(stockedWorld(562));
+    await screen.findByRole('button', { name: BOOSTER });
+    const found = entrants();
+    expect(roleOf(found, document.querySelector('.kb-vending-machine'))).toBe('pane');
+    expect(roleOf(found, document.querySelector('.kb-vending-marquee'))).toBe('figure');
+    expect(roleOf(found, document.querySelector('.kb-vending-lcd'))).toBe('figure');
+    expect(roleOf(found, document.querySelector('.kb-vending-buy'))).toBe('control');
+    expect(roleOf(found, document.querySelector('.kb-vending-hand'))).toBe('control');
+    expect(roleOf(found, document.querySelector('.kb-vending-title'))).toBe('title');
+  });
+
+  test('a cell is a group of a shelf row holding the price tag, beside its about control, sealed cells included', async () => {
+    openStocked(stockedWorld(562));
+    await screen.findByRole('button', { name: BOOSTER });
+    const found = entrants();
+    const cells = [...document.querySelectorAll('.kb-vending-cell')];
+    expect(cells).toHaveLength(6);
+    for (const cell of cells) {
+      expect(roleOf(found, cell)).toBe('group');
+      expect(insideOf(found, cell).map((f) => f.role)).toContain('row');
+      const shelf = cell.querySelector('.kb-vending-shelf')!;
+      expect(roleOf(found, shelf)).toBe('row');
+      expect(insideOf(found, shelf).map((f) => f.role)).toEqual(['tag']);
+    }
+    const stocked4 = cells.slice(0, 4);
+    for (const cell of stocked4) expect(roleOf(found, cell.querySelector('.kb-vending-about'))).toBe('control');
+  });
+
+  test('the wallet is a pane whose orbs are counts and whose fines are text', async () => {
+    openStocked(stockedWorld(562));
+    await screen.findByRole('button', { name: BOOSTER });
+    const found = entrants();
+    const wallet = document.querySelector('.kb-vending-wallet')!;
+    expect(roleOf(found, wallet)).toBe('pane');
+    const inside = found.filter((f) => wallet.contains(f.el) && f.el !== wallet);
+    expect(inside.some((f) => f.role === 'count')).toBe(true);
+    for (const f of inside.filter((x) => x.el.classList.contains('kb-vending-fine'))) expect(f.role).toBe('text');
+  });
+
+  test('the two lines that speak a purchase\'s outcome are empty until then and are not entrants', async () => {
+    openStocked(stockedWorld(562));
+    await screen.findByRole('button', { name: BOOSTER });
+    const found = entrants();
+    const outcomes = document.querySelectorAll('.kb-vending-outcome');
+    expect(outcomes).toHaveLength(2);
+    for (const o of outcomes) expect(found.some((f) => f.el === o)).toBe(false);
   });
 });
