@@ -9,7 +9,7 @@ const act = (kind: string, payload: Record<string, unknown>, id = 'a1'): EventAc
 describe('eventCard', () => {
   test('a reveal is an unseal with its message after an em dash in curly quotes', () => {
     assert.deepEqual(eventCard(act('unmask', { class: 'x', message: 'hi' }), 'N', C, []), {
-      kind: 'reveal', story: 'unseal', from: null, to: 'x', line: 'hi', effect: null, sentence: 'N revealed: C(x) — “hi”',
+      kind: 'reveal', story: 'unseal', was: null, to: 'x', line: 'hi', effect: null, sentence: 'N revealed: C(x) — “hi”',
     });
   });
   test('a reveal without a named class is no band', () => {

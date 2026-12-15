@@ -8,7 +8,7 @@ export interface EventCard {
   readonly kind: 'reveal' | 'turn';
   readonly story: EventStory;
   /** The class key a Turn says it leaves, or null. */
-  readonly from: string | null;
+  readonly was: string | null;
   /** The class key a reveal names or a Turn says it Turns to, or null. */
   readonly to: string | null;
   /** A reveal's message, or ''. */
@@ -35,7 +35,7 @@ export function eventCard(
     if (to === null) return null;
     const line = named(act.payload.message) ?? '';
     const sentence = `${name} revealed: ${className(to)}${line === '' ? '' : ` — “${line}”`}`;
-    return { kind: 'reveal', story: 'unseal', from: null, to, line, effect: null, sentence };
+    return { kind: 'reveal', story: 'unseal', was: null, to, line, effect: null, sentence };
   }
   if (act.kind !== 'announce' || act.payload.what !== 'turn') return null;
   const from = named(act.payload.was);
@@ -47,7 +47,7 @@ export function eventCard(
   const entry = act.payload.ahead === true ? turns.find((t) => t.act === act.id) : undefined;
   const effect: EventEffect | null = act.payload.ahead !== true ? null : entry === undefined ? { state: 'ahead' } : { state: 'landed', at: entry.at };
   const tail = effect === null ? '' : effect.state === 'ahead' ? ' It takes effect at the next settlement.' : ' It has taken effect.';
-  return { kind: 'turn', story, from, to, line: '', effect, sentence: `${name} ${words}${tail}` };
+  return { kind: 'turn', story, was: from, to, line: '', effect, sentence: `${name} ${words}${tail}` };
 }
 
 /** Whether an Act is drawn as a band: the one answer the thread's article and its body both read, so they cannot disagree. */

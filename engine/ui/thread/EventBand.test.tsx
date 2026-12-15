@@ -416,7 +416,7 @@ describe('reduced motion, and no feel', () => {
 
   test('a story with no class rests on the empty ring', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    render(bands(band('a', card({ story: 'scan', from: null, to: null, line: '' }))));
+    render(bands(band('a', card({ story: 'scan', was: null, to: null, line: '' }))));
     await unlock();
     frameAll();
     await elapse(300);

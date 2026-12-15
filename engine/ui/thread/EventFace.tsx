@@ -41,11 +41,11 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
         </div>
       </div>
       <div className="kb-event-story">
-        {card.from === null ? null : (
+        {card.was === null ? null : (
           <>
-            <span className="kb-event-from" data-kb-class={card.from} style={classVars(card.from)} aria-hidden="true">
-              <span className="kb-event-half">{C(card.from)}</span>
-              <span className="kb-event-half">{C(card.from)}</span>
+            <span className="kb-event-from" data-kb-class={card.was} style={classVars(card.was)} aria-hidden="true">
+              <span className="kb-event-half">{C(card.was)}</span>
+              <span className="kb-event-half">{C(card.was)}</span>
               <i className="kb-event-blade" />
             </span>
             <span className="kb-event-chevron" aria-hidden="true">»</span>
@@ -54,7 +54,7 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
         {card.to === null ? (
           <span className="kb-event-mount" aria-hidden="true">
             Class not named
-            {card.from === null ? <i className="kb-event-scan" /> : null}
+            {card.was === null ? <i className="kb-event-scan" /> : null}
           </span>
         ) : (
           <span className="kb-event-land" aria-hidden="true">
