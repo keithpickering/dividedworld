@@ -14,7 +14,8 @@
  * (`enumerateMutants`; a string written at module level is left out, `isModuleString`), and `sampleMutants` picks one on each
  * line, at most SAMPLE_LIMIT lines, by a hash of the line's words (`sampleRank`), so a pick does not move when a line is
  * inserted above it. A changed file with no pick (a type, an interface, module-level strings) brings no tests and is
- * logged with its path and `0 sampled`; when no file has a pick, nothing runs.
+ * logged with its path and `0 sampled`; when no file has a pick, nothing runs. A pick that runs only as its file loads
+ * stays in the sample, and is held to no test (below).
  *
  * What a run mutates. Each Stryker run is given the picks as `mutate` entries (`sampleEntry`: the pick's span, line and
  * column), and the sample ignorer (tools/stryker-sample.mjs, named in `ignorers` and loaded through `plugins`, and given
@@ -41,6 +42,13 @@
  *            after the vitest groups have ended, with the command's tests one at a time joined with `&&`, so a killed
  *            mutant stops at the first file that fails. It has no `concurrency`.
  *
+ * The test budget. The whole check runs at most VITEST_TEST_BUDGET (120) vitest and NODE_TEST_BUDGET (40) node test
+ * files (`testBudget`), chosen by `budgetTests` from each file's list (`rankTests`: a namesake first, then the nearest
+ * folders, then path order): every test the PR adds or changes that is in a list, then each file's first test, then
+ * round-robin over the files until the budget is spent. The first two steps hold past the budget, so a file with tests
+ * never ends with none. Which runs a file is in is decided by its lists before budgeting. A runner whose budget left
+ * tests out says so in one log line starting `budget:`; each file's line says `<chosen> of <found>` for each runner.
+ *
  * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
  * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it is a
  * PROBLEM that names the run and the limit, never a pass. A Stryker that leaves no report is a PROBLEM too.
@@ -49,11 +57,22 @@
  * (`dropGlobRanges`): Stryker mutates the call's string literal, and vitest then cannot parse the instrumented file.
  *
  * A pick is a survivor, `path:line:column mutator` (`survivors`; the column is where the mutated code starts, so two
- * mutants of one mutator on one line are two), when every run that mutated its file reports it `Survived` or
- * `NoCoverage`: a group runs only some of the tests, so what another group's test kills is killed. A pick that no report
- * lists (the enumeration and the run disagree) is a PROBLEM that names it, never a pass. A survivor is killed by a new
- * test, or listed in the PR description under `## Equivalent mutants`, one line each, `path:line:column mutator: reason`
- * (`answers`; the id may be in backticks, the path may hold spaces, a CRLF body is read). The heading must be exactly
+ * mutants of one mutator on one line are two), when every run that TESTED it reports it `Survived` or `NoCoverage`: a
+ * group runs only some of the tests, so what another group's test kills is killed. A vitest group TESTED a pick only if
+ * its test files include one of its file's chosen vitest tests, or it reports the pick with a status other than
+ * `NoCoverage` or static `Ignored` (a kill by a test that reaches the file through another module still counts); a
+ * group that holds none and reports `NoCoverage`, static, or no mutant did not test it, and counts as neither tested
+ * nor omitted. The vitest runs set `ignoreStatic`, so
+ * a pick that runs only as its file loads (a table, a module-level call) and that no test covers during a test is
+ * reported `Ignored` with `static: true`; a run that lists it so did not test it. A pick that every run mutating its file
+ * lists so is static, held to no test (`STATIC_REASON`, design docs/plans/2026-12-15-mutation-pick-cost-design.md,
+ * section 2): it is in `static` and in the sample, never in `survivors`, needs no answer (an answer naming it is stale),
+ * and is logged with its id. A pick some run tested is judged by the runs that tested it. The node run has no
+ * `ignoreStatic` (Stryker refuses it without `perTest` coverage), so it tests every pick it is given. A pick that no report
+ * lists, or lists `Ignored` without `static: true` (the enumeration and the run disagree) is a PROBLEM that names it,
+ * never a pass. A survivor is killed by a new test, or listed in the PR description under `## Equivalent mutants`, one
+ * line each, `path:line:column mutator: reason` (`answers`; the id may be in backticks, the path may hold spaces, a CRLF
+ * body is read). The heading must be exactly
  * `## Equivalent mutants`: under any other level (`###`) or spelling the answers read as missing, every survivor is
  * unanswered, and the run fails (it fails safe, never green). The run fails while a survivor has no answer. There is no
  * score. An answer that names no survivor is printed as stale and does not fail the run. A changed file whose picks have
@@ -388,6 +407,63 @@ export function vitestGroups(tests, workers) {
   return groups;
 }
 
+/** Why a pick that runs only as its file loads is held to no test. */
+export const STATIC_REASON =
+  'code that runs only as its file loads: held to no test (CLAUDE.md, "Built means the plan\'s tests pass")';
+/** The most vitest test files one check runs, beyond the PR's own tests and one for each file. */
+export const VITEST_TEST_BUDGET = 120;
+/** The most node test files one check runs, beyond the PR's own tests and one for each file. */
+export const NODE_TEST_BUDGET = 40;
+
+/**
+ * `tests` ranked for the source file `file`: a namesake first, then more shared leading folders, then path order.
+ * @param {string} file
+ * @param {string[]} tests
+ * @returns {string[]}
+ */
+export function rankTests(file, tests) {
+  const stem = (f) => (f.split('/').pop() ?? '').split('.')[0];
+  const dirs = (f) => f.split('/').slice(0, -1);
+  const mine = dirs(file);
+  const shared = (t) => {
+    const d = dirs(t);
+    let n = 0;
+    while (n < d.length && n < mine.length && d[n] === mine[n]) n++;
+    return n;
+  };
+  const key = (t) => ({ t, ns: stem(t) === stem(file) ? 1 : 0, sh: shared(t) });
+  return [...new Set(tests)].map(key)
+    .sort((x, y) => y.ns - x.ns || y.sh - x.sh || (x.t < y.t ? -1 : x.t > y.t ? 1 : 0))
+    .map((k) => k.t);
+}
+
+/**
+ * The tests chosen for each file within `budget`: the PR's own, then each file's first, then round-robin. Rules 1 and 2
+ * hold past the budget, so a file with tests never ends with none.
+ * @param {{ file: string, tests: string[] }[]} lists
+ * @param {string[]} prTests
+ * @param {number} budget
+ * @returns {{ file: string, tests: string[] }[]}
+ */
+export function budgetTests(lists, prTests, budget) {
+  const limit = Number.isNaN(budget) || budget < 0 ? 0 : Math.floor(budget);
+  const files = [...lists].sort((x, y) => (x.file < y.file ? -1 : x.file > y.file ? 1 : 0))
+    .map((l) => ({ file: l.file, ranked: rankTests(l.file, l.tests) }));
+  const chosen = new Set();
+  const pr = new Set(prTests);
+  for (const f of files) for (const t of f.ranked) if (pr.has(t)) chosen.add(t);
+  for (const f of files) if (f.ranked.length) chosen.add(f.ranked[0]);
+  for (let more = true; more && chosen.size < limit;) {
+    more = false;
+    for (const f of files) {
+      if (chosen.size >= limit) break;
+      const next = f.ranked.find((t) => !chosen.has(t));
+      if (next !== undefined) { chosen.add(next); more = true; }
+    }
+  }
+  return files.map((f) => ({ file: f.file, tests: f.ranked.filter((t) => chosen.has(t)) }));
+}
+
 /** The most mutants one check samples: one on each line, at most this many lines. */
 export const SAMPLE_LIMIT = 50;
 /** Why a string written at module level is held to no test. */
@@ -526,6 +602,8 @@ export function testProcesses(cores, memoryBytes) {
 
 /** A pick as the sample ignorer reads it (Babel form: lines 1-based, columns 0-based). */
 const babelPick = (c) => ({ file: c.file, start: { line: c.line, column: c.column - 1 }, end: { line: c.endLine, column: c.endColumn - 1 } });
+/** What a report's static `Ignored` mutant is read as, in place of a status. */
+const STATIC = 'static';
 const pickId = (c) => `${c.file}:${c.line}:${c.column} ${c.mutatorName}`;
 
 /**
@@ -551,7 +629,7 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
     dryRunTimeoutMinutes,
     logLevel: 'info',
   };
-  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape), ...(typeof concurrency === 'number' ? { concurrency } : {}) };
+  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', ignoreStatic: true, vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape), ...(typeof concurrency === 'number' ? { concurrency } : {}) };
   const command = tests.length
     ? tests.map((t) => `node --experimental-strip-types --no-warnings=ExperimentalWarning --test ${shellQuote(t)}`).join(' && ') /* one file at a time: a killed mutant stops at the first file that fails */
     : 'node -e "process.exit(0)"'; /* no test reaches these files: every mutant survives, and is named */
@@ -559,25 +637,28 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 }
 
 /**
- * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample }; `log` receives each line. `sample` is each pick's
- * id, `path:line:column mutatorName`, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
+ * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample, static }; `log` receives each line. `sample` is each pick's
+ * id, `path:line:column mutatorName`, sorted; `static` is the id of each static pick, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
  * call; `stryker` is the script that runs Stryker (a test's stand-in); `workers` bounds the number of vitest groups;
  * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
  * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
- * (every survivor's id, answered or not, sorted) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
+ * (every survivor's id, answered or not, sorted; a static pick is in `sample` and not in `survivors`) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
  *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
+ *   testBudget?: Partial<{ vitest: number, node: number }>,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem() }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
+  /* A runner the caller leaves out keeps its default budget, never 0. */
+  const testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET, ...givenBudget };
   const startedAt = Date.now();
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
   const fail = (...problems) => {
     for (const p of problems) log(`  PROBLEM   ${p}`);
-    return { ok: false, survivors: [], stale: [], problems, sample: [] };
+    return { ok: false, survivors: [], stale: [], problems, sample: [], static: [] };
   };
   let given;
   try { given = answers(answersText); } catch (e) { return fail(e.message); }
@@ -596,7 +677,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     log(`no changed lines in non-test TypeScript under engine/, instances/, web/ or supabase/functions/ since ${base} (lines inside import.meta.glob(...) calls do not count)`);
     const stale = staleOf();
     for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
-    return { ok: true, survivors: [], stale, problems: [], sample: [] };
+    return { ok: true, survivors: [], stale, problems: [], sample: [], static: [] };
   }
 
   /* The sample: the mutants the instrumenter places on the changed ranges, one pick on each line. */
@@ -610,7 +691,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     log('  no changed file has a pick: nothing to run');
     const stale = staleOf();
     for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
-    return { ok: true, survivors: [], stale, problems: [], sample };
+    return { ok: true, survivors: [], stale, problems: [], sample, static: [] };
   }
 
   const gitFiles = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
@@ -632,6 +713,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const failed = [];
   try {
     const byRunner = { vitest: { picked: [], tests: new Set() }, node: { picked: [], tests: new Set() } };
+    /* The tests each file has (`testsFor`) decide which runs it is in; the budget then chooses among them, for each runner. */
+    const found = [];
     for (const c of changed) {
       const mine = picksOf(c.file);
       if (!mine.length) { log(`  ${c.file}: 0 sampled (no mutant to pick on its changed lines; no test is asked for, nothing is run)`); continue; }
@@ -639,11 +722,23 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       const into = [];
       if (r.vitest.length) into.push('vitest');
       if (r.node.length || !r.vitest.length) into.push('node');
-      for (const k of into) {
-        byRunner[k].picked.push(...mine);
-        for (const t of r[k]) byRunner[k].tests.add(t);
-      }
-      log(`  ${c.file}: ${mine.length} sampled; ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) import it or are the PR's own`);
+      for (const k of into) byRunner[k].picked.push(...mine);
+      found.push({ file: c.file, mine, r });
+    }
+    const chosenBy = {};
+    for (const k of ['vitest', 'node']) {
+      const lists = found.filter((f) => f.r[k].length || (k === 'node' && !f.r.vitest.length)).map((f) => ({ file: f.file, tests: f.r[k] }));
+      const got = budgetTests(lists, prTests, testBudget[k]);
+      chosenBy[k] = new Map(got.map((g) => [g.file, g.tests]));
+      for (const g of got) for (const t of g.tests) byRunner[k].tests.add(t);
+    }
+    for (const f of found) {
+      const n = (k) => `${chosenBy[k].get(f.file)?.length ?? 0} of ${f.r[k].length}`;
+      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget`);
+    }
+    for (const k of ['vitest', 'node']) {
+      const all = new Set(found.flatMap((f) => f.r[k]));
+      if (byRunner[k].tests.size < all.size) log(`budget: ${byRunner[k].tests.size} of ${all.size} ${k} test file(s) run (${k.toUpperCase()}_TEST_BUDGET)`);
     }
     /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
     const groups = vitestGroups([...byRunner.vitest.tests], workers);
@@ -677,10 +772,14 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       if (!fs.existsSync(out)) return { problem: `stryker (${label}) left no report (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}): ${why(r)}` };
       let report;
       try { report = JSON.parse(fs.readFileSync(out, 'utf8')); } catch (e) { return { problem: `stryker (${label}) left an unreadable report: ${e.message}` }; }
-      /* Every placed mutant of a pick's node is read, keyed by id and replacement (`>=` to `<` and to `>` share an id); a pick's sibling (another mutator, or another replacement, on its node) is not a pick and is dropped. An Ignored mutant is not placed. */
+      /* Every placed mutant of a pick's node is read, keyed by id and replacement (`>=` to `<` and to `>` share an id); a pick's sibling (another mutator, or another replacement, on its node) is not a pick and is dropped. An Ignored mutant is not placed, except one `ignoreStatic` ignored as static (`STATIC`): code that runs only as its file loads. */
       const listedHere = new Map();
       for (const [file, x] of Object.entries(report.files ?? {})) {
-        for (const m of x.mutants ?? []) if (m.status !== 'Ignored') listedHere.set(`${file}:${m.location.start.line}:${m.location.start.column} ${m.mutatorName}\0${m.replacement}`, m.status);
+        for (const m of x.mutants ?? []) {
+          const key = `${file}:${m.location.start.line}:${m.location.start.column} ${m.mutatorName}\0${m.replacement}`;
+          if (m.status === 'Ignored' && m.static === true) listedHere.set(key, STATIC);
+          else if (m.status !== 'Ignored') listedHere.set(key, m.status);
+        }
       }
       return { listed: listedHere };
     };
@@ -696,7 +795,9 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       for (const c of ran[i][1].picked) {
         const id = pickId(c);
         if (!seen.has(id)) seen.set(id, []);
-        seen.get(id).push({ run: ran[i][1].label, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
+        /* `loads`: the run holds one of the pick's file's chosen tests (the node run always does). A run that does not may still have tested the pick; see `got` below. */
+        const loads = ran[i][1].runner === 'node' || (chosenBy.vitest.get(c.file) ?? []).some((t) => ran[i][1].tests.has(t));
+        seen.get(id).push({ run: ran[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
     });
   } catch (e) {
@@ -709,23 +810,32 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   /* A pick no run's report lists is a problem, never a pass: the enumeration and the run disagree. A pick survives only if
      every run that mutated its file lists it Survived or NoCoverage (a group runs only some of the tests). */
   const survived = [];
+  const statics = [];
   for (const c of picks) {
     const id = pickId(c);
-    const got = seen.get(id);
-    if (!got) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
+    const all = seen.get(id);
+    /* A group that holds none of the file's tests is disregarded only when it says NoCoverage or static Ignored (or omits the pick); a kill or any other status from it still counts. */
+    const got = all?.filter((g) => g.loads || (g.status !== null && g.status !== 'NoCoverage' && g.status !== STATIC));
+    if (!all) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
+    if (!got.length) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was tested by no run (no run that listed it holds a test of its file)`); continue; }
     const omitted = got.filter((g) => g.status === null).map((g) => g.run);
     if (omitted.length) { problems.push(`the pick ${id} is in no report of ${omitted.join(', ')}, which mutated its file (the enumeration and the run disagree about the mutants of its node)`); continue; }
-    if (got.every((g) => g.status === 'Survived' || g.status === 'NoCoverage')) survived.push(id);
+    /* The runs that tested it are those that did not list it as static. A pick no run tested is static; otherwise it survives when every run that tested it says Survived or NoCoverage. */
+    const tested = got.filter((g) => g.status !== STATIC);
+    if (!tested.length) { if (!failed.some((p) => p.includes(c))) statics.push(id); continue; } /* a failed run of its file may have been the only one to test it */
+    if (tested.every((g) => g.status === 'Survived' || g.status === 'NoCoverage')) survived.push(id);
   }
+  statics.sort();
   const list = survived.map((key) => ({ key, answer: given.get(key) ?? null })).sort((a, b) => a.key.localeCompare(b.key));
   const stale = [...given].filter(([k]) => !list.some((s) => s.key === k)).map(([k, r]) => `${k}: ${r}`);
   report({ survivors: list, stale, problems, base }, log);
+  for (const id of statics) log(`  static    ${id}  ${STATIC_REASON}`);
   const open = list.filter((s) => s.answer === null).length;
   if (survivorsOut && !problems.length) {
     const sha = head ?? spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
     fs.writeFileSync(survivorsOut, JSON.stringify({ version: 1, head: sha, sample, survivors: list.map((s) => s.key) }));
   }
-  return { ok: !open && !problems.length, survivors: list, stale, problems, sample };
+  return { ok: !open && !problems.length, survivors: list, stale, problems, sample, static: statics };
 }
 
 /** `--base <ref>`, `--answers <file>`. */
