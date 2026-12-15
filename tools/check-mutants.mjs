@@ -728,7 +728,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     }
     for (const f of found) {
       const n = (k) => `${chosenBy[k].get(f.file)?.length ?? 0} of ${f.r[k].length}`;
-      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget (those that import it or are the PR's own)`);
+      log(`  ${f.file}: ${f.mine.length} sampled; ${n('vitest')} vitest file(s), ${n('node')} node test file(s) chosen within the budget`);
     }
     for (const k of ['vitest', 'node']) {
       const all = new Set(found.flatMap((f) => f.r[k]));
