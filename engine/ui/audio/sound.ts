@@ -114,9 +114,10 @@ export function createSound(deps: MixerDeps): SoundPage {
     return (top ? top.gameSound : preference?.gameSound) === 'on';
   };
   const interfaceOnListeners = new Set<() => void>();
+  /* The interface setting the newest stage that names it holds; a stage that does not name it is passed over. */
+  const heldInterfaceSound = (): SoundStage['interfaceSound'] => [...stages].reverse().find((s) => s.interfaceSound !== undefined)?.interfaceSound;
   const interfaceOn = (): boolean => {
-    /* The interface setting the newest stage that names it holds; a stage that does not name it is passed over. */
-    const held = [...stages].reverse().find((s) => s.interfaceSound !== undefined)?.interfaceSound;
+    const held = heldInterfaceSound();
     return (preference ? (held ?? preference.interfaceSound) : held) === 'on';
   };
   const applyBuses = (): void => {
@@ -127,8 +128,7 @@ export function createSound(deps: MixerDeps): SoundPage {
   const applyBusesNow = (): void => {
     const p = preference;
     const top = stages.at(-1);
-    /* The interface setting the newest stage that names it holds; a stage that does not name it is passed over. */
-    const heldInterface = [...stages].reverse().find((s) => s.interfaceSound !== undefined)?.interfaceSound;
+    const heldInterface = heldInterfaceSound();
     if (!p) {
       /* Before any preference is told, only a stage speaks: it sets whether each bus is on, at full volume; with none held, the
          buses go back to the mixer's default, off at full volume. */

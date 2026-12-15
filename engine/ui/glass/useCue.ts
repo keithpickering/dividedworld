@@ -39,6 +39,7 @@ const keysFor = (cues: Readonly<Record<string, string>> | undefined, wanted: rea
   return [...out];
 };
 
+/* A literal `cues` array argument is safe: the shared hook keys its effect on the joined key string, so `cues` must not be added to a deps list. */
 export function useWarmCues(cues: readonly GlassCue[]): void {
   useWarmSoundsWhenInterfaceOn(keysFor(useKayfa().ui.glassSounds?.cues, cues));
 }

@@ -4,7 +4,7 @@
  * function on every render; the warm fetches every key the map names for its cues only while the interface bus is on, and when it turns on.
  */
 import { act, renderHook } from '@testing-library/react';
-import type { ReactNode } from 'react';
+import { StrictMode, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { captions } from '../audio/captions.ts';
@@ -151,5 +151,22 @@ describe('useWarmCues', () => {
     expect(() => renderHook(() => useWarmCues(['react.land', 'toast']), { wrapper: wrap(undefined) })).not.toThrow();
     expect(() => renderHook(() => useWarmCues(['toast']), { wrapper: wrap(CUES) })).not.toThrow();
     expect(fetchBytes).not.toHaveBeenCalled();
+  });
+
+  test('a hook unmounted with the bus off leaves nothing subscribed: turning the bus on afterward fetches nothing', () => {
+    pref('off');
+    const { unmount } = renderHook(() => useWarmCues(['react.land']), { wrapper: wrap(CUES) });
+    unmount();
+    act(() => pref('on'));
+    expect(fetchBytes).not.toHaveBeenCalled();
+  });
+
+  test('two rows asking for the same cue, under StrictMode too, fetch each file once', () => {
+    pref('on');
+    const Strict = ({ children }: { readonly children: ReactNode }) => <StrictMode>{wrap(CUES)({ children })}</StrictMode>;
+    renderHook(() => { useWarmCues(['react.land']); useWarmCues(['react.land']); }, { wrapper: Strict });
+    renderHook(() => useWarmCues(['react.land']), { wrapper: wrap(CUES) });
+    act(() => pref('on'));
+    expect(fetched()).toEqual(['/land-q.mp3', '/land.mp3']);
   });
 });
