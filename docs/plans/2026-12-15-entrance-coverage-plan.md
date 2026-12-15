@@ -294,8 +294,10 @@ taken out and none entered is `nothing entered` (the pack holds both). Left to t
 `name` or a `size` that is an empty string is judged as any other; the words around the required ones are the
 builder's.
 
-Acceptance: `tools/glass-entered.acceptance.test.ts` (node's own runner, with the engine's tests: `npm run test:engine`
-takes `tools/*.acceptance.test.ts`, and Vitest's `e2e/**/*.test.ts` is for the builder's self-test beside the judgment)
+The acceptance test is laid under `tools/` and runs with the engine's tests under node's own runner; the builder's
+self-test stays beside the judgment, under Vitest.
+
+Acceptance: `tools/glass-entered.acceptance.test.ts`
 
 ## Task 5. The check, and the marks it asks for
 
