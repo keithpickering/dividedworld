@@ -1,5 +1,12 @@
 // Reading a screen's markup into the entrants an entrance plays (the glass entrances plan, Task 2).
 // It reads only: it starts no animation, changes nothing in the document, and imports types alone.
+//
+// A control by its tag (a button, an a with an href, an input that is not hidden, a select, a textarea, a label, a summary: the last line of
+// the table, after every class) is a `control` only where a beat of its own would not undo one that already works (the entrance coverage plan,
+// Task 1). It is no entrant, and what is inside it is read with the entrant above as the nearest, where it holds a part (an element inside it,
+// not left out, that the table or `data-kb-enter` gives a role: a label around a glass tab), or where its nearest entrant is anything but a
+// pane, a group or a row (so a link in a sentence, a tag, a tab, a heading or another control rides with that), or a row that holds no part
+// (so a list item that is one link fades whole). Otherwise it is an entrant, measured as any is. A control that is no entrant is not measured.
 import type { EntranceRole } from './entrance.ts';
 
 export const MAX_ENTRANTS = 240;
@@ -15,7 +22,7 @@ const PROSE_HOSTS: ReadonlySet<EntranceRole> = new Set<EntranceRole>(['heading',
 const TEXT_CLASSES = ['kb-page-head-lead', 'kb-page-head-eyebrow', 'kb-page-head-count', 'kb-glass-choice-hint'];
 
 /** The role the table gives an element, ignoring `data-kb-enter` (which the caller reads first). */
-function tableRole(el: HTMLElement): EntranceRole | null {
+function tableRole(el: HTMLElement, withControls: boolean = true): EntranceRole | null {
   const c = el.classList;
   if (c.contains('kb-page-head-slab')) return 'slab';
   if (c.contains('kb-page-head-title-text')) return 'title';
@@ -31,7 +38,25 @@ function tableRole(el: HTMLElement): EntranceRole | null {
   if (['p', 'dt', 'dd', 'th', 'td', 'legend'].includes(tag) || TEXT_CLASSES.some((k) => c.contains(k))) return 'text';
   // Reached only by a strip that is not a Pane: the real PageHead's strip is a Pane kind="bar", which reads as `pane` above.
   if (c.contains('kb-page-head-strip')) return 'control';
-  return null;
+  return withControls && isControlTag(el) ? 'control' : null;
+}
+
+/** The table's last line: an element that is a control by its tag, whatever its classes (an earlier line is checked first by the caller). */
+function isControlTag(el: HTMLElement): boolean {
+  const tag = el.localName;
+  if (tag === 'a') return el.hasAttribute('href');
+  if (tag === 'input') return (el.getAttribute('type') ?? '').toLowerCase() !== 'hidden';
+  return tag === 'button' || tag === 'select' || tag === 'textarea' || tag === 'label' || tag === 'summary';
+}
+
+/** Whether something inside `el`, at any depth, is a part: a role from `data-kb-enter` or a line of the table other than the control line, and nothing between left out. */
+function holdsPart(el: HTMLElement): boolean {
+  for (const child of Array.from(el.children) as HTMLElement[]) {
+    if (isLeftOut(child)) continue;
+    const given = child.getAttribute('data-kb-enter');
+    if ((given !== null && ROLES.has(given)) || tableRole(child, false) !== null || holdsPart(child)) return true;
+  }
+  return false;
 }
 
 function isLeftOut(el: HTMLElement): boolean {
@@ -61,6 +86,16 @@ export function readEntrants(screen: HTMLElement, viewport: number = window.inne
       if (role === null) {
         walk(el, host, head);
         continue;
+      }
+
+      // A control by its tag rides with what carries it, or is a wrapper of parts: it is no entrant, and what is inside it is read.
+      if (!fromData && role === 'control' && tableRole(el, false) === null) {
+        const above = host >= 0 ? out[host]! : null;
+        const rides = above !== null && (!['pane', 'group', 'row'].includes(above.role) || (above.role === 'row' && !holdsPart(above.el)));
+        if (rides || holdsPart(el)) {
+          walk(el, host, head);
+          continue;
+        }
       }
 
       // Prose inside prose is never measured: what is inside it is still read.
