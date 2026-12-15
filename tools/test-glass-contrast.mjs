@@ -51,7 +51,10 @@ const OLD_RECIPES = {
   cards: { colors: [{ color: '#801ff2', opacity: 0.85 }, { color: '#ff2e8c', opacity: 0.5 }, { color: '#1ad9ff', opacity: 0.4 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#ff2bd6', opacity: 0.55 }, { color: '#000000', opacity: 0 }] },
   vending: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#ff2bd6', opacity: 0.45 }, { color: '#ffd93d', opacity: 0.3 }, { color: '#000000', opacity: 0 }] },
   settlement: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#ffd93d', opacity: 0.35 }, { color: '#14d9ff', opacity: 0.3 }, { color: '#000000', opacity: 0 }] },
-  hud: { colors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.55 }, { color: '#ff2bd6', opacity: 0.5 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }] }
+  hud: { colors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.55 }, { color: '#ff2bd6', opacity: 0.5 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }] },
+  /* The event band's air (the event band plan, Task 3): the page's two colors at the bench's dimness, and a tint for each class, the floor layers in the class's fill. These are not the audit's; they are what the poisons below start clean from. */
+  event: { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  ...Object.fromEntries(Object.entries({ face: '#3db8ff', heel: '#ff3d57', jabroni: '#ffd93d', technician: '#2ef0a0', tweener: '#ff4fd8', lurker: '#b97aff' }).map(([k, fill]) => [`event-${k}`, { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: fill, opacity: 0.12 }, { color: fill, opacity: 0.1 }] }]))
 };
 /**
  * A fresh copy of Divided World's glass, for a poison to change: with the recipes as they stood before the haze, every layer at max 1,
@@ -61,6 +64,9 @@ const fresh = () => {
   const g = structuredClone(real);
   for (const l of [...g.smoke.field.layers, ...g.smoke.field.narrow]) l.max = 1;
   g.smoke.recipes = structuredClone(OLD_RECIPES);
+  /* The event surface and its tints are named here as the instance names them, over the legacy recipes above. */
+  g.smoke.surfaces.event = 'event';
+  g.smoke.tints = { event: Object.fromEntries(Object.keys(g.classes).map((k) => [k, `event-${k}`])) };
   /* The legacy recipes are the audit's, brighter than the real ones: the panes over them are dimmed hard, so a poison of a recipe is about the recipe and the pane checks (below) start clean. */
   for (const k of Object.keys(g.panes)) g.panes[k].dim = 0.3;
   return g;
@@ -72,7 +78,7 @@ const text = (faults) => faults.map((f) => `${f.where}: ${f.why}`).join('\n');
 /** Every fault whose line holds all the given words. */
 const named = (faults, ...words) => faults.filter((f) => words.every((w) => `${f.where}: ${f.why}`.includes(w)));
 
-check('the real glass is read', real !== undefined && Object.keys(real.smoke?.recipes ?? {}).length === 9, JSON.stringify(Object.keys(real?.smoke?.recipes ?? {})));
+check('the real glass is read', real !== undefined && Object.keys(real.smoke?.recipes ?? {}).length === 16, JSON.stringify(Object.keys(real?.smoke?.recipes ?? {})));
 check('the real glass is clean', glassFaults(real).length === 0, text(glassFaults(real)));
 
 /* ---- the math, against the numbers the plans give ---- */
@@ -170,7 +176,8 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   /* The real glass is no brighter than the glass it replaced, on any surface, full or calmed, wide or narrow. */
   const was = recipeWorsts(legacy());
   const now = recipeWorsts(real);
-  for (const name of Object.keys(was)) {
+  /* The event band's recipes are new (the event band plan, Task 3): there is no glass before the haze to hold them to, and they are read by the tints' own checks. */
+  for (const name of Object.keys(was).filter((n) => !/^event/.test(n))) {
     const w = was[name], n = now[name], wn = w.narrow ?? w, nn = n.narrow ?? n;
     check(`the ${name} recipe is no brighter than before the haze (worst, calmed, and on a phone)`,
       n.full.luminance <= w.full.luminance + 1e-9 && n.calmed.luminance <= w.calmed.luminance + 1e-9 && nn.full.luminance <= wn.full.luminance + 1e-9 && nn.calmed.luminance <= wn.calmed.luminance + 1e-9,
@@ -428,7 +435,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   const e = fresh();
   e.smoke.surfaces.lobby = 'page';
   check('a surface the engine does not list fires', named(glassFaults(e), 'surface lobby').length > 0);
-  check('the engine\'s closed list is read from engine/ui/types.ts: fourteen surfaces', SURFACES.length === 14 && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud'), JSON.stringify(SURFACES));
+  check('the engine\'s closed list is read from engine/ui/types.ts: fifteen surfaces', SURFACES.length === 15 && SURFACES.includes('event') && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud'), JSON.stringify(SURFACES));
 }
 {
   const g = fresh();
@@ -1107,6 +1114,55 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const stale = ceilingsFile({ 'divided-world': glassCeilings(brighter) });
   check('a ceilings file that no longer matches glass.json is stale', ceilingsStale(file, stale) === true);
   check('a missing ceilings file is stale', ceilingsStale(file, null) === true);
+}
+
+/*
+ * The tints (the event band plan, Task 3): for a surface, a recipe's name for each class key. Each names a recipe the theme defines and a key in
+ * its `classes`, on a surface the engine lists; every recipe is held against every text token and pane kind, so a tint's recipe is held as the
+ * surface's own; and the surface's ceilings are the worst over its recipe and its tints. The real glass names six for `event`.
+ */
+{
+  const tintFaults = (poison, ...words) => poisoned(poison, ...words);
+  check('the legacy glass names a tint for each class on the event surface, and is clean', poisoned(() => {}).length === 0 && Object.keys(fresh().smoke.tints?.event ?? {}).length === 6, text(named(glassFaults(fresh()), '')));
+  check('POISON 1: a tint that names a recipe the theme does not define fires', tintFaults((g) => { g.smoke.tints.event.heel = 'event-nope'; }, 'tint', 'event', 'heel', 'event-nope', 'does not define').length === 1);
+  check('POISON 2: a tint keyed by a class the theme does not have fires', tintFaults((g) => { g.smoke.tints.event.wrestler = 'event-heel'; }, 'tint', 'event', 'wrestler', 'classes').length === 1);
+  check('POISON 3: a tint on a surface the engine does not list fires', tintFaults((g) => { g.smoke.tints.bogus = { heel: 'event-heel' }; }, 'tint', 'bogus', 'engine does not list').length === 1);
+  check('POISON 4: a tint whose recipe puts body text on a pane under 4.5:1, while the surface\'s own recipe passes, fires', (() => {
+    /* On the real glass: the legacy copy dims its panes hard (see `fresh`), which would hide a pane's reading. */
+    const g = structuredClone(real);
+    g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 1 };
+    g.smoke.recipes['event-heel'].colors[3] = { color: '#ffffff', opacity: 1 };
+    const own = named(glassFaults(g), 'recipe event ');
+    const faults = named(glassFaults(g), 'event-heel', 'panes.pane', '(body)');
+    return own.length === 0 && faults.length > 0;
+  })());
+  check('POISON 5: a theme with no recipe for event fires', tintFaults((g) => { delete g.smoke.surfaces.event; }, 'surface event', 'is not named').length === 1);
+  check('a tint that is not an object of recipe names fires, and does not crash', !crashes(() => poisoned((g) => { g.smoke.tints.event = 'event-heel'; })) && poisoned((g) => { g.smoke.tints.event = 'event-heel'; }, 'tint', 'event', 'not an object').length === 1);
+  check('a theme with no tints is clean: tints are the instance\'s to name', poisoned((g) => { delete g.smoke.tints; }).length === 0);
+  check('the surface\'s ceilings are the worst over its recipe and its tints: a brighter tint raises them', (() => {
+    const g = fresh();
+    const base = glassCeilings(g).surfaces.event;
+    g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 0.5 };
+    const raised = glassCeilings(g).surfaces.event;
+    const w = recipeWorsts(g);
+    return near(base.worst, Math.max(...['event', ...Object.values(g.smoke.tints.event)].map((n) => w[n] && recipeWorsts(fresh())[n].full.luminance)), 0.0001)
+      && raised.worst > base.worst && near(raised.worst, w['event-heel'].full.luminance, 0.0001) && raised.calmedWorst >= base.calmedWorst;
+  })());
+  check('the ceilings\' pane worsts are the worst over the surface\'s recipe and its tints', (() => {
+    const g = fresh();
+    g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 0.5 };
+    const panes = paneWorsts(g).event;
+    const own = glassCeilings(structuredClone({ ...g, smoke: { ...g.smoke, tints: {} } })).surfaces.event.panes;
+    const raised = glassCeilings(g).surfaces.event.panes;
+    return Object.keys(raised).length > 0 && Object.keys(raised).every((k) => near(raised[k].worst, Math.round(panes[k].luminance * 10000) / 10000, 0.0001) && raised[k].worst > own[k].worst);
+  })());
+  check('the real glass\'s event ceilings are the worst over its recipe and its six tints', (() => {
+    const w = recipeWorsts(real);
+    const names = ['event', ...Object.values(real.smoke.tints.event)];
+    const top = Math.max(...names.map((n) => w[n].full.luminance));
+    return names.length === 7 && near(glassCeilings(real).surfaces.event.worst, top, 0.0001);
+  })());
+  check('the real glass names a tint for each of the six classes on event only', JSON.stringify(Object.keys(real.smoke.tints)) === '["event"]' && JSON.stringify(Object.keys(real.smoke.tints.event).sort()) === JSON.stringify(Object.keys(real.classes).sort()));
 }
 
 /* ---- the real tree ---- */

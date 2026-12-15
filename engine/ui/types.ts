@@ -283,7 +283,7 @@ export interface TrapStruckFacts {
  */
 export type GlassSurface =
   | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending' | 'trading'
-  | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement';
+  | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement' | 'event';
 
 /**
  * Where the glass draws a sheet over the board instead of smoke: the engine's closed list of overlay sheets. An overlay's panel is
@@ -594,6 +594,13 @@ export interface GlassTheme {
     };
     readonly recipes: Readonly<Record<string, SmokeRecipe>>;
     readonly surfaces: Readonly<Record<GlassSurface, string>>;
+    /**
+     * For a surface, a recipe's name for each class key: a tint is the surface's recipe once a class is named on it (`Smoke`'s `tint`), so the air can
+     * take a class's color. Each names a recipe in `recipes`, for a key in `classes`, on a surface the engine lists; the contrast guard
+     * (tools/check-glass-contrast.mjs) holds each tint's recipe as it holds the surface's own, and the surface's ceilings are the worst over its recipe and its tints.
+     * A key with no tint draws the surface's own recipe.
+     */
+    readonly tints?: Partial<Record<GlassSurface, Readonly<Record<string, string>>>>;
   };
   /** The calm's backing: its opacity and the width of its feathered edge in px. */
   readonly calm: { readonly opacity: number; readonly feather: number };

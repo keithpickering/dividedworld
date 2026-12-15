@@ -283,6 +283,18 @@ export function narrowColorsOf(glass, recipe) {
 export const calmOf = (glass, recipe) => recipe?.calm ?? glass.calm?.opacity ?? 0;
 
 /**
+ * The recipes a surface is drawn in: its own, then each tint's (`smoke.tints[surface]`, a recipe's name for each class key) that names a recipe the theme has.
+ * A tint that names none is a fault (glassFaults) and draws the surface's own, so it adds nothing here.
+ */
+export function surfaceRecipes(glass, surface) {
+  const recipes = glass.smoke?.recipes ?? {};
+  const own = glass.smoke?.surfaces?.[surface];
+  const tints = glass.smoke?.tints?.[surface];
+  const named = isObject(tints) ? Object.values(tints).filter((n) => typeof n === 'string' && isObject(recipes[n])) : [];
+  return [...new Set([own, ...named].filter((n) => typeof n === 'string' && isObject(recipes[n])))];
+}
+
+/**
  * The worst pixel of each recipe: `{ full, calmed }` and, for a recipe whose pixel on the field's narrow layers
  * differs from its own on the wide ones, `narrow: { full, calmed }`, each `{ rgb, luminance }`.
  */
@@ -389,10 +401,10 @@ export function paneWorsts(glass) {
   const worsts = recipeWorsts(glass);
   const out = {};
   for (const s of SURFACES) {
-    const w = worsts[glass.smoke?.surfaces?.[s]];
-    if (!w) continue;
-    /* The phone's narrow layers can put a brighter pixel under a pane than the wide ones: whichever is brighter is the surface's. */
-    const sets = panesOverRecipe(glass, w).map(([, kinds]) => kinds);
+    const ws = surfaceRecipes(glass, s).map((n) => worsts[n]).filter(Boolean);
+    if (ws.length === 0) continue;
+    /* The phone's narrow layers can put a brighter pixel under a pane than the wide ones, and a tint's recipe a brighter one than the surface's own: whichever is brighter is the surface's. */
+    const sets = ws.flatMap((w) => panesOverRecipe(glass, w).map(([, kinds]) => kinds));
     out[s] = Object.fromEntries(PANE_KINDS.filter((k) => sets.some((set) => set[k])).map((kind) => {
       const r = brighterPane(...sets.map((set) => set[kind]));
       return [kind, { rgb: r.rgb, luminance: luminance(r.rgb), solidRgb: r.solidRgb, solidLuminance: luminance(r.solidRgb) }];
@@ -716,6 +728,22 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
   }
   for (const s of Object.keys(surfaces)) if (!SURFACES.includes(s)) fault(`surface ${s}`, 'is not one the engine lists (GlassSurface in engine/ui/types.ts)');
 
+  /*
+   * The tints (`smoke.tints`): for a surface the engine lists, a recipe's name for each class key. Each names a recipe the theme defines and a class the theme has.
+   * What a tint's recipe is held to is held by the recipes' own checks below (every recipe is read against every text token and pane kind), so a tint's air can
+   * never put a text token under its ratio where the surface's own recipe passes.
+   */
+  const tints = glass.smoke?.tints;
+  if (tints !== undefined && !isObject(tints)) fault('tints', 'is not an object: a surface\'s name, and for it a recipe\'s name for each class key');
+  else for (const [s, byClass] of Object.entries(tints ?? {})) {
+    if (!SURFACES.includes(s)) { fault(`tint ${s}`, 'is on a surface the engine does not list (GlassSurface in engine/ui/types.ts)'); continue; }
+    if (!isObject(byClass)) { fault(`tint ${s}`, 'is not an object: a class key, and for it a recipe\'s name'); continue; }
+    for (const [key, name] of Object.entries(byClass)) {
+      if (!Object.hasOwn(glass.classes ?? {}, key)) fault(`tint ${s} ${key}`, `is keyed by ${key}, which is not a key in the theme's classes (${Object.keys(glass.classes ?? {}).join(', ')})`);
+      if (typeof name !== 'string' || !isObject(recipes[name])) fault(`tint ${s} ${key}`, `names recipe ${JSON.stringify(name)}, which the theme does not define`);
+    }
+  }
+
   /* The calm. */
   const calm = glass.calm;
   if (!calm || !(calm.opacity > 0 && calm.opacity <= 1) || !(calm.feather >= 0)) fault('calm', 'needs an opacity above 0 and at most 1, and a feather of 0 or more');
@@ -854,8 +882,9 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
     for (const s of SURFACES) {
       const draw = classLarge[s];
       const name = surfaces[s];
-      const w = worsts[name];
-      if ((draw !== 'full' && draw !== 'calmed') || !w) continue;
+      /* The worst over the surface's recipe and its tints: a class's large text stands on whichever air is drawn. */
+      const w = worstOver(surfaceRecipes(glass, s).map((n) => worsts[n]));
+      if ((draw !== 'full' && draw !== 'calmed') || !w || !isObject(recipes[name])) continue;
       const calmedRead = draw === 'calmed' || recipes[name].calmAll === true;
       const which = calmedRead ? 'calmed' : 'full';
       for (const [label, bg] of [[which, w[which]], ...(w.narrow ? [[`narrow ${which}`, w.narrow[which]]] : [])]) {
@@ -1034,12 +1063,24 @@ const round4 = (v) => Math.round(v * 10000) / 10000;
 /** The brightest background luminance a color of luminance `lum` still meets `need`:1 on. */
 const ceilingFor = (lum, need) => round4((lum + 0.05) / need - 0.05);
 
+/** The worst of several recipes' worsts: the brightest pixel of each kind (full, calmed, and the phone's where any recipe has one; a recipe with none reads its wide set on the phone), or undefined for none. */
+function worstOver(list) {
+  const ws = list.filter(Boolean);
+  if (ws.length === 0) return undefined;
+  const brighter = (a, b) => (b.luminance > a.luminance ? b : a);
+  const pick = (get) => ws.map(get).reduce(brighter);
+  const out = { full: pick((w) => w.full), calmed: pick((w) => w.calmed) };
+  if (ws.some((w) => w.narrow)) out.narrow = { full: pick((w) => (w.narrow ?? w).full), calmed: pick((w) => (w.narrow ?? w).calmed) };
+  return out;
+}
+
 /**
  * The numbers the rendered measurement holds the page to: for each surface its recipe's worst and
  * calmed worst luminance (the phone's too, where the recipe has narrow layers) and, for each text
  * token of the standard key, the brightest background luminance it still meets its ratio on, by tag.
  * Where the engine's list says the surface draws a class's large text, how it is drawn there
- * (`classLarge`, full or calmed) and each class's ceiling at 3:1 (`classes`); a surface that draws
+ * (`classLarge`, full or calmed) and each class's ceiling at 3:1 (`classes`); a surface's worsts and pane worsts are the worst over its recipe and its tints
+ * (`smoke.tints`), so no class's air can stand brighter than the ceilings read; a surface that draws
  * none carries neither, so the rendered measurement has no ceiling to pass class large text on.
  */
 export function glassCeilings(glass, classLarge = CLASS_LARGE?.entries ?? {}, overlays = OVERLAY_READINGS) {
@@ -1049,7 +1090,7 @@ export function glassCeilings(glass, classLarge = CLASS_LARGE?.entries ?? {}, ov
   for (const s of SURFACES) {
     const recipeName = glass.smoke?.surfaces?.[s];
     const recipe = glass.smoke?.recipes?.[recipeName];
-    const w = worsts[recipeName];
+    const w = worstOver(surfaceRecipes(glass, s).map((n) => worsts[n]));
     if (!recipe || !w) continue;
     const tokens = {};
     for (const [token, def] of Object.entries(glass.keys?.standard ?? {})) {
