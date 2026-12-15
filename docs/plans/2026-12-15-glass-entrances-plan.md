@@ -147,6 +147,12 @@ starts after `Math.round(1500 × pace)`; no fill has a level of 0 or above 1; no
 than 34 apart; no `slab`, `title`, `pane`, `group`, `bar` or `picture` has a fill; a list of one pane holding a
 thousand rows has `endsAt` of 1840 at the default pace.
 
+Left to the builder's tests, decided here (the test-writer asked; the pack does not hold them): `pace` and `kind` are
+checked before the list, so a bad one throws for an empty list and for a brief entrance too; an explicit
+`kind: undefined` is the default; `endsAt` is 0 where there is no beat; a fill is dropped by its rounded level; M
+counts every body entrant, with a beat or without; a level is computed from the start after compression and before
+rounding; a head entrant has no children, so a head `row` always has its beat and a head `group` none.
+
 Acceptance: `engine/ui/glass/entrance.acceptance.test.ts`
 
 ## Task 2. Reading a screen
@@ -213,6 +219,10 @@ that was not returned.
 
 Invariant: for any markup, `entrance(readEntrants(screen))` does not throw.
 
+Left to the builder's tests, decided here: the siblings left out after a `row` below the window are every later
+sibling element, whatever its role; a `data-kb-enter` value is matched exactly, so `Pane` is not a role; an entrant
+cut by the cap takes nothing else with it.
+
 Acceptance: `engine/ui/glass/entrants.acceptance.test.tsx`
 
 ## Task 3. Two moves and a pace
@@ -235,8 +245,8 @@ Model: sonnet
   `engine/ui/glass/motion.test.ts` or the tokens' own test (each feel's `pace`), and `entrance.test.ts` (every
   `EntranceMove` is one of `MOVE_NAMES`).
 
-Acceptance: the event band's `engine/ui/thread/event-timeline.acceptance.test.ts`, as amendment 01 leaves it; and by
-eye: `unroll` and `pop` in the stories of Task 8.
+Acceptance: by eye: the two new moves in the stories of Task 8, and the amendment read in the PR: the event band's
+laid test changed only in the list of names it compares.
 
 ## Task 4. Playing an entrance
 
