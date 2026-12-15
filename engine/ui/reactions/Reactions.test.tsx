@@ -1919,6 +1919,9 @@ describe('the glass sounds of a row', () => {
     const mine = createMine();
     const view = renderIn(w.fake, element ? element(w, mine, tallies) : <Probe w={w} mine={mine} tallies={tallies} own={own} />, { ...SOUND_WORLD, ...options });
     await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', String(!own)));
+    /* The HUD's character arrives after the first render, and the row's effect on a change of it (closes a picker opened for another character) is still queued when the row first says it can react: a
+       click straight after would open the picker, and the queued effect, running after it, would close it. A player's press always comes after that effect has run, so it is run here first. */
+    await act(async () => { await Promise.resolve(); });
     return { w, mine, tallies, ...view };
   };
   /* Every cue heard, with the clock's time at the play call itself (the cue recorder's `heardAt`), not as a step of advancing or a click got round to collecting it. */
