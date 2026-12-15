@@ -218,7 +218,7 @@ describe('the parts of the face', () => {
     frameAll();
     await elapse(300);
     await elapse(5);
-    expect(onPart('kb-event-blade').map((r) => (r.frames[0] as { transform?: string }).transform)).toEqual(['rotate(-64deg) scaleX(0)']);
+    expect(onPart('kb-event-blade').map((r) => (r.frames[0] as { transform?: string }).transform)).toEqual(['rotate(var(--kb-move-turn, 0deg)) scaleX(0)']);
     expect(onPart('kb-event-bloom')).toHaveLength(1);
     expect(onPart('kb-event-glint')).toHaveLength(1);
     expect(onPart('kb-event-shutters')).toHaveLength(0);

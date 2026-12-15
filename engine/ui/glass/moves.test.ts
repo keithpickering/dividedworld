@@ -39,7 +39,7 @@ test('every move ends at the rest its element carries in CSS', () => {
     slam: { transform: SKEW, opacity: 1 },
     punch: { transform: 'scale(1)' }, glint: { transform: 'translateX(420%)' },
     drain: { transform: 'translate(-3px, -2px)' }, part: { transform: 'translateX(var(--kb-move-part, 102%))' },
-    cross: { opacity: 0 }, sweep: { opacity: 0, transform: 'translateX(0)' },
+    cross: { transform: 'rotate(var(--kb-move-turn, 0deg)) scaleX(1)', opacity: undefined }, sweep: { opacity: 0, transform: 'translateX(0)' },
     fade: { opacity: 1, transform: 'none' }, flare: { opacity: 0 },
     drift: { transform: `translateX(0) ${SKEW}`, opacity: 1 },
     unroll: { clipPath: CLEAR }, pop: { opacity: 1, transform: 'scale(1)' },
@@ -58,6 +58,21 @@ test('no move leans the wrong way: a skew is the glass token or a multiple of it
     }
   }
   assert.match(String(move('slam', 100, feel).keyframes[0]!.transform), /^skewX\(var\(--kb-glass-skew-slam\)\)/);
+});
+
+test('no move carries a literal angle: a turn is a parameter the element sets (cross\'s --kb-move-turn), so no pose of one element is baked into another', () => {
+  for (const name of MOVE_NAMES) {
+    for (const k of move(name, 100, feel).keyframes) {
+      const t = String(k.transform ?? '');
+      assert.ok(!/rotate\(-?\d/.test(t), `${name}: ${t}`);
+    }
+  }
+});
+
+test('cross ends where its element rests: its last frame names no opacity, so a resting underline stays drawn and the blade (which rests at 0) fades out', () => {
+  const frames = move('cross', 100, feel).keyframes as Record<string, unknown>[];
+  assert.equal(frames.at(-1)!.opacity, undefined);
+  assert.equal(frames[0]!.transform, 'rotate(var(--kb-move-turn, 0deg)) scaleX(0)');
 });
 
 test('fill holds only what a waiting part should show: punch and glint hold nothing', () => {

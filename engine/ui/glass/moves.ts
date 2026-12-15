@@ -14,7 +14,7 @@
  * the band's plates do, so each ends on it. `drain` and `part` end where the element's CSS rests (hollow and slipped
  * along the cut; open). The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
  * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-glass-pane-solid`), `--kb-move-part` (how far
- * `part` slides, default 102%) and `--kb-move-span` (how far `sweep` runs, default 100%).
+ * `part` slides, default 102%), `--kb-move-span` (how far `sweep` runs, default 100%) and `--kb-move-turn` (the angle `cross` is drawn at, default 0deg; the event band's blade sets -64deg).
  */
 import type { FeelTokens } from '../types.ts';
 
@@ -45,10 +45,11 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
     { background: 'transparent', color: 'var(--kb-move-fill, currentColor)', transform: 'translate(-3px, -2px)' },
   ],
   part: [{ transform: 'none' }, { transform: 'translateX(var(--kb-move-part, 102%))' }],
+  /* A line drawn from its middle at the turn the element sets, ending at the element's own rest: its last frame names no opacity, so the band's blade (resting at 0) fades out and a tab's underline (resting drawn) stays. */
   cross: [
-    { opacity: 1, transform: 'rotate(-64deg) scaleX(0)' },
-    { opacity: 1, transform: 'rotate(-64deg) scaleX(1)', offset: 0.5 },
-    { opacity: 0, transform: 'rotate(-64deg) scaleX(1)' },
+    { opacity: 1, transform: 'rotate(var(--kb-move-turn, 0deg)) scaleX(0)' },
+    { opacity: 1, transform: 'rotate(var(--kb-move-turn, 0deg)) scaleX(1)', offset: 0.5 },
+    { transform: 'rotate(var(--kb-move-turn, 0deg)) scaleX(1)' },
   ],
   sweep: [
     { opacity: 1, transform: 'translateX(0)' },

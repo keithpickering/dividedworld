@@ -33,7 +33,7 @@ async function endAll() {
 }
 
 /** This test's own Web Animations: each `animate` is recorded, and can finish (its promise settles) or be cancelled (its promise rejects, as a real one does). */
-interface Anim { readonly el: Element; readonly keyframes: Keyframe[]; readonly options: KeyframeAnimationOptions; state: 'running' | 'finished' | 'cancelled'; readonly finished: Promise<Anim>; finish(): void; cancel(): void }
+interface Anim { readonly el: Element; readonly keyframes: Keyframe[]; readonly options: KeyframeAnimationOptions; state: 'running' | 'finished' | 'cancelled'; wasFinished: boolean; readonly finished: Promise<Anim>; finish(): void; cancel(): void }
 const anims: Anim[] = [];
 const realAnimate = Element.prototype.animate;
 function installAnimate() {
@@ -41,9 +41,9 @@ function installAnimate() {
     let ok: (a: Anim) => void = () => {};
     let no: (e: unknown) => void = () => {};
     const a: Anim = {
-      el: this, keyframes, options, state: 'running',
+      el: this, keyframes, options, state: 'running', wasFinished: false,
       finished: new Promise<Anim>((res, rej) => { ok = res; no = rej; }),
-      finish() { if (a.state === 'running') { a.state = 'finished'; ok(a); } },
+      finish() { if (a.state === 'running') { a.state = 'finished'; a.wasFinished = true; ok(a); } },
       cancel() { const was = a.state; a.state = 'cancelled'; if (was === 'running') no(new DOMException('cancelled', 'AbortError')); },
     };
     a.finished.catch(() => undefined);
@@ -115,10 +115,14 @@ describe('playing a screen\'s entrance', () => {
   });
   test('under Off nothing is read and nothing plays', () => {
     const screen = screenOf(3);
-    const read = vi.spyOn(screen, 'querySelectorAll');
+    /* What reading a screen calls: it measures each part that has a role. */
+    const read = vi.spyOn(Element.prototype, 'getBoundingClientRect');
     const got = enterScreen(null, screen, 'full');
     expect(anims).toHaveLength(0);
     expect(read).not.toHaveBeenCalled();
+    enterScreen(feel, screen, 'full').stop();
+    expect(read).toHaveBeenCalled();
+    read.mockRestore();
     expect(got.fills).toEqual([]);
     got.stop();
   });
@@ -135,22 +139,44 @@ describe('ending early', () => {
   test('a pointerdown inside the screen finishes every animation in that event, so the press lands on the page at rest, and ends the entrance', async () => {
     const screen = screenOf(2);
     const got = enterScreen(feel, screen, 'full');
-    let atPress = '';
-    screen.querySelector('button')!.addEventListener('pointerdown', () => { atPress = anims.map((a) => a.state).join(); });
+    let atPress: Array<[string, boolean]> = [];
+    screen.querySelector('button')!.addEventListener('pointerdown', () => { atPress = anims.map((a) => [a.state, a.wasFinished]); });
     press(screen.querySelector('button')!);
-    /* Capture runs before the target's own listeners: by the time the press reaches the button every animation is already over. */
-    expect(new Set(atPress.split(','))).toEqual(new Set(['cancelled']));
+    /* Capture runs before the target's own listeners: by the time the press reaches the button every animation is already over, finished (so a held animation ends on its last frame) and then cancelled. */
+    expect(atPress).toHaveLength(anims.length);
+    expect(atPress.every(([state, finished]) => state === 'cancelled' && finished)).toBe(true);
     expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
     await expect(got.ended).resolves.toBeUndefined();
   });
-  test('a keydown inside the screen does the same, and one outside it does not', () => {
+  test('a keydown inside the screen does the same, and one on a part of the page that does not hold it does not', () => {
     const screen = screenOf(2);
+    const aside = document.createElement('aside');
+    document.body.append(aside);
     enterScreen(feel, screen, 'full');
-    press(document.body, 'keydown');
-    press(document.body, 'pointerdown');
+    press(aside, 'keydown');
+    press(aside, 'pointerdown');
     expect(anims.some((a) => a.state === 'running')).toBe(true);
     press(screen.querySelector('p')!, 'keydown');
     expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+    aside.remove();
+  });
+  test('a key with focus on a holder of the screen (main, the body) ends it too: a first Tab does not land on a part still waiting', () => {
+    const screen = screenOf(2);
+    enterScreen(feel, screen, 'full');
+    press(document.body, 'keydown');
+    expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+  });
+  test('a pointerdown outside the screen\'s elements but inside its box ends it: what lay under a part still clipped away is the page behind', () => {
+    const screen = screenOf(1);
+    screen.getBoundingClientRect = () => ({ left: 0, right: 500, top: 0, bottom: 500, width: 500, height: 500 }) as DOMRect;
+    const behind = document.createElement('main');
+    document.body.append(behind);
+    enterScreen(feel, screen, 'full');
+    behind.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 900, clientY: 10 }));
+    expect(anims.some((a) => a.state === 'running')).toBe(true);
+    behind.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: 20, clientY: 10 }));
+    expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+    behind.remove();
   });
   test('the listeners are passive and capture, and are removed when the entrance ends, however it ends', async () => {
     const add = vi.spyOn(document, 'addEventListener');
@@ -172,6 +198,60 @@ describe('ending early', () => {
     got.stop();
     expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
     await expect(got.ended).resolves.toBeUndefined();
+  });
+});
+
+describe('a press that lands on what lay behind a part still clipped', () => {
+  /* jsdom has no layout: what is under the pointer once the page is at rest is this test's say. */
+  function pressed(under: () => Element | null) {
+    const screen = screenOf(0);
+    const pane = screen.querySelector<HTMLElement>('.kb-glass-pane')!;
+    const button = screen.querySelector<HTMLButtonElement>('button')!;
+    const clicks = vi.fn();
+    button.addEventListener('click', clicks);
+    const paneClicks = vi.fn();
+    pane.addEventListener('click', (e) => { if (e.target === pane) paneClicks(); });
+    document.elementFromPoint = () => under();
+    enterScreen(feel, screen, 'full');
+    return { screen, pane, button, clicks, paneClicks };
+  }
+  const down = (el: Element, x = 5, y = 5) => el.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: y }));
+  afterEach(() => { delete (document as { elementFromPoint?: unknown }).elementFromPoint; });
+
+  test('the click that follows goes to the thing under the pointer at rest, which is focused, and the click on what lay behind is stopped', () => {
+    const { pane, button, clicks, paneClicks } = pressed(() => document.querySelector('button'));
+    down(pane);
+    pane.click();
+    expect(clicks).toHaveBeenCalledTimes(1);
+    expect(paneClicks).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(button);
+  });
+  test('a press that did land on it is left alone: one click, not two', () => {
+    const { button, clicks } = pressed(() => document.querySelector('button'));
+    down(button);
+    button.click();
+    expect(clicks).toHaveBeenCalledTimes(1);
+  });
+  test('it is for one click: the next pointerdown drops it, and so does a second', () => {
+    vi.useFakeTimers();
+    try {
+      const { pane, clicks } = pressed(() => document.querySelector('button'));
+      down(pane);
+      pane.click();
+      pane.click();
+      expect(clicks).toHaveBeenCalledTimes(1);
+      down(pane);
+      vi.advanceTimersByTime(1500);
+      pane.click();
+      expect(clicks).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+  test('where nothing at the pointer is made to be pressed, the click goes where it went', () => {
+    const { pane, paneClicks, clicks } = pressed(() => document.querySelector('p'));
+    down(pane);
+    pane.click();
+    expect(paneClicks).toHaveBeenCalledTimes(1);
+    expect(clicks).not.toHaveBeenCalled();
   });
 });
 

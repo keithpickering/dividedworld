@@ -15,6 +15,7 @@ import { Routes, type Route } from '../routes.tsx';
 import * as enter from './enter.ts';
 import { GlassLink } from './Link.tsx';
 import { Page } from './Page.tsx';
+import { ScreenBody } from './ScreenBody.tsx';
 import { forgetBoard, rememberBoard } from './back.ts';
 import { CUE_WORLD, heard } from './cue-recorder.ts';
 
@@ -211,6 +212,34 @@ describe('the kind of a screen\'s entrance', () => {
     renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
     await screen.findByRole('link', { name: 'alerts' });
     expect(kinds()).toEqual(['full', 'full']);
+  });
+  test('a body mounted with its route plays no entrance of its own over the screen\'s: the key settling from the path to the route\'s key is the same screen', async () => {
+    const routes: Route[] = [{ path: '/settings', load: async () => 'doc', key: () => 'account', render: () => <ScreenBody at={0} axis="y"><p>body</p></ScreenBody> }];
+    renderInWorld(<Page surface="settings"><Routes routes={routes} /></Page>, { path: '/settings', seed: signedIn });
+    await screen.findByText('body');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(entered().mock.calls.map((c) => (c[1] as HTMLElement).className)).toEqual(['kb-glass-screen']);
+  });
+  test('Back and Forward (a pop) between glass pages are a return: brief', async () => {
+    renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    await to('alerts');
+    act(() => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(kinds().length).toBe(3));
+    expect(kinds()).toEqual(['full', 'full', 'brief']);
+  });
+  test('the glass entered from a board plays its first screen full, and a return to it later in the visit brief (the opening empties the set, then keeps the screen on show)', async () => {
+    rememberBoard('/');
+    function Door() {
+      const { path } = useLocation();
+      return path === '/' ? <Link to="/settings">in</Link> : <Page surface="settings"><Link to="/alerts">alerts</Link><Link to="/settings">settings</Link></Page>;
+    }
+    renderInWorld(<Door />, { path: '/', seed: signedIn });
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('link', { name: 'alerts' });
+    await to('alerts');
+    await to('settings');
+    expect(kinds()).toEqual(['full', 'full', 'brief']);
   });
   test('the menu\'s opening empties the set: after a return to the glass before its exit ended, a screen seen before is full again', async () => {
     rememberBoard('/');

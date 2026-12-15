@@ -276,6 +276,7 @@
   height: var(--kb-glass-line-frame);
   pointer-events: none;
   background: linear-gradient(90deg, transparent, var(--kb-glass-text-hi) 30%, var(--kb-glass-text-hi) 70%, transparent);
+  --kb-move-turn: -64deg;
   transform: rotate(-64deg) scaleX(0);
   opacity: 0;
 }

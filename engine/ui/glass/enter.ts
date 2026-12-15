@@ -31,9 +31,6 @@ import { stagger, staggerItem, useFeel, type ActiveFeel } from './motion.ts';
 /** The most rows a press brings that enter: a window shows fewer, and a page of any length costs no more than this. */
 const MAX_ROWS = 60;
 
-/** Each row's delay in seconds, by place: the screen's stagger, computed once for the count. */
-const delaysFor = (feel: ActiveFeel, count: number): number[] => stagger(feel, count);
-
 /** What an element wore inline before any entrance borrowed it, and how many entrances hold it now. */
 const borrowed = new WeakMap<HTMLElement, { prior: ReadonlyArray<readonly [string, string, string]>; held: number }>();
 
@@ -61,7 +58,7 @@ function borrow(el: HTMLElement): () => void {
 /** Plays the entrance of `items`, each after the one before. Returns a stop. Under Off nothing plays. */
 function playRows(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
   if (!feel) return () => {};
-  const delays = delaysFor(feel, items.length);
+  const delays = stagger(feel, items.length);
   const stops: Array<() => void> = [];
   items.forEach((el, i) => {
     const p = staggerItem(feel, delays, i);
@@ -98,22 +95,60 @@ const OVERLAY = {
   flare: 'position:absolute;inset:0;background:color-mix(in srgb,var(--kb-glass-text-hi) var(--kb-glass-strength-mid),transparent);pointer-events:none;opacity:0',
 } as const;
 
+/** What a part that cannot hold a child (and so a bar laid inside it) is. */
+const CHILDLESS = new Set(['img', 'svg', 'input', 'select', 'textarea', 'br', 'hr', 'video', 'canvas', 'iframe', 'meter', 'progress', 'object', 'embed']);
+/** What a press is meant for: the nearest of these at or above the element under the pointer. */
+const ACTIONABLE = 'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"], [tabindex]';
+
+/** How long after a press that ended an entrance its click is still kept (below). */
+const KEEP_PRESS_MS = 1000;
+
 /**
- * Plays the entrance of `screen`, full or brief (`entranceKind`). Under Off nothing is read and nothing plays. A `pointerdown` or `keydown`
- * inside the screen ends it in that event, and the listeners (passive, capture) are removed when it ends.
+ * A press that ends an entrance lands on the page at rest. While the entrance ran, a part still clipped or moved did not answer where the pointer
+ * was, so the pointerdown went to what lay behind it, and the click that follows (to the common ancestor of the two ends of the press, or to the
+ * pointerdown's own target on touch, which captures it) would go there too. So once the page is at rest the element at the pointer is read, and if
+ * it is not what the press went to, its click is carried to the nearest thing there made to be pressed, and focus goes there as a pointer press
+ * would put it. One click, taken from the next pointerdown or after a second.
+ */
+function keepPress(doc: Document, e: PointerEvent, was: Node): void {
+  const rest = doc.elementFromPoint?.(e.clientX, e.clientY);
+  if (!rest || rest === was) return;
+  const target = rest.closest<HTMLElement>(ACTIONABLE);
+  if (!target) return;
+  const win = doc.defaultView!;
+  let timer = 0;
+  const drop = () => { doc.removeEventListener('click', carry, { capture: true }); doc.removeEventListener('pointerdown', drop, { capture: true }); win.clearTimeout(timer); };
+  const carry = (c: Event) => {
+    drop();
+    if (c.target instanceof Node && target.contains(c.target)) return;
+    c.stopImmediatePropagation();
+    c.preventDefault();
+    if (target.matches('input, select, textarea, [tabindex], a[href], button, summary')) target.focus({ preventScroll: true });
+    target.click();
+  };
+  doc.addEventListener('click', carry, { capture: true });
+  doc.addEventListener('pointerdown', drop, { capture: true });
+  timer = win.setTimeout(drop, KEEP_PRESS_MS);
+}
+
+/**
+ * Plays the entrance of `screen`, full or brief (`entranceKind`). Under Off nothing is read and nothing plays. A `pointerdown` or `keydown` in
+ * the screen ends it in that event (a key with focus on a holder of the screen, the `main` or the body, too, so a first Tab does not land on a
+ * part still waiting), and the listeners (passive, capture) are removed when it ends.
  */
 export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief'): Entering {
-  if (!feel) return NONE;
+  if (!feel || typeof screen.animate !== 'function') return NONE;
   const found = readEntrants(screen);
   const { beats, fills } = entrance(found.map((f) => ({ role: f.role, within: f.within, head: f.head })), { kind, pace: feel.pace });
   const running: Animation[] = [];
   const undo: Array<() => void> = [];
+  const overlays = layAll(beats.flatMap((b) => (b.move === 'glint' || b.move === 'flare' ? [{ part: found[b.entrant]!.el, move: b.move }] : [])), undo);
   for (const beat of beats) {
     const part = found[beat.entrant]!.el;
-    try {
-      const overlay = beat.move === 'glint' || beat.move === 'flare' ? lay(part, beat.move, undo) : null;
-      running.push(play(overlay ?? part, beat.move, beat.ms, beat.at, feel));
-    } catch { /* No Web Animations here (a test page): the part is at rest. */ }
+    const second = beat.move === 'glint' || beat.move === 'flare';
+    const overlay = second ? overlays.get(part)?.[beat.move] : null;
+    if (second && !overlay) continue;
+    running.push(play(overlay ?? part, beat.move, beat.ms, beat.at, feel));
   }
   if (running.length === 0) { undo.forEach((u) => u()); return { ...NONE, fills }; }
   const doc = screen.ownerDocument;
@@ -129,30 +164,49 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
     doc.removeEventListener('keydown', press, { capture: true });
     done();
   };
-  const press = (e: Event) => { if (e.target instanceof Node && screen.contains(e.target)) end(); };
+  const press = (e: Event) => {
+    if (!(e.target instanceof Node)) return;
+    if (e.type === 'keydown') { if (screen.contains(e.target) || e.target.contains(screen)) end(); return; }
+    const at = e as PointerEvent;
+    const box = screen.getBoundingClientRect();
+    const inside = at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
+    if (!screen.contains(e.target) && !(inside && box.width > 0)) return;
+    end();
+    keepPress(doc, at, e.target);
+  };
   doc.addEventListener('pointerdown', press, { capture: true, passive: true });
   doc.addEventListener('keydown', press, { capture: true, passive: true });
   void Promise.all(running.map((a) => a.finished.catch(() => undefined))).then(end);
   return { fills, stop: end, ended };
 }
 
-/** Lays the overlay a second beat plays on inside `part`; its removal, and the part's own position and overflow put back, go on `undo`. */
-function lay(part: HTMLElement, move: 'glint' | 'flare', undo: Array<() => void>): HTMLElement {
-  const i = part.ownerDocument.createElement('i');
-  i.setAttribute('aria-hidden', 'true');
-  i.setAttribute('data-kb-entrance', move);
-  i.style.cssText = OVERLAY[move];
-  const was = [part.style.position, part.style.overflow] as const;
-  if (part.ownerDocument.defaultView?.getComputedStyle(part).position === 'static') part.style.position = 'relative';
-  if (move === 'glint') part.style.overflow = 'hidden';
-  part.append(i);
-  undo.push(() => {
-    i.remove();
-    part.style.position = was[0];
-    part.style.overflow = was[1];
-    if (!part.getAttribute('style')) part.removeAttribute('style');
+/**
+ * Lays the overlay each second beat plays on inside its part (`glint`, `flare`): every part's position is read first and then written, so the
+ * reads cost one layout, and a part that cannot hold a child gets none (its second beat is skipped). Their removal, and each part's own position
+ * and overflow put back, go on `undo`.
+ */
+function layAll(wanted: ReadonlyArray<{ readonly part: HTMLElement; readonly move: 'glint' | 'flare' }>, undo: Array<() => void>): Map<HTMLElement, { glint?: HTMLElement; flare?: HTMLElement }> {
+  const made = new Map<HTMLElement, { glint?: HTMLElement; flare?: HTMLElement }>();
+  const holders = wanted.filter((w) => !CHILDLESS.has(w.part.localName));
+  const statics = holders.map((w) => w.part.ownerDocument.defaultView?.getComputedStyle(w.part).position === 'static');
+  holders.forEach(({ part, move: kind }, n) => {
+    const i = part.ownerDocument.createElement('i');
+    i.setAttribute('aria-hidden', 'true');
+    i.setAttribute('data-kb-entrance', kind);
+    i.style.cssText = OVERLAY[kind];
+    const was = [part.style.position, part.style.overflow] as const;
+    if (statics[n]) part.style.position = 'relative';
+    if (kind === 'glint') part.style.overflow = 'hidden';
+    part.append(i);
+    made.set(part, { ...made.get(part), [kind]: i });
+    undo.push(() => {
+      i.remove();
+      part.style.position = was[0];
+      part.style.overflow = was[1];
+      if (!part.getAttribute('style')) part.removeAttribute('style');
+    });
   });
-  return i;
+  return made;
 }
 
 /**

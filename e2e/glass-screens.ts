@@ -3,7 +3,7 @@ import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { loadFaces } from './fonts.ts';
 import { armCard } from './focus.ts';
-import { storyMovesDone } from './settled.ts';
+import { screenAtRest, storyMovesDone } from './settled.ts';
 
 /**
  * Every screen the glass is measured on, shared by the specs that visit them all
@@ -283,6 +283,8 @@ export async function open(page: Page, s: Probe) {
    * the chosen character and scrolls it into view, 343px down at 200% text on a phone, under a measure that had already begun.
    */
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  /* Its entrance is over: a measure of what a pointer finds, or of where a part stands, is taken at rest (engine/ui/glass/enter.ts). */
+  await screenAtRest(page);
   await loadFaces(page);
 }
 
