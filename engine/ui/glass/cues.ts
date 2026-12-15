@@ -3,6 +3,7 @@
  * instance's map of names to sound keys is read. The glass asks an instance for both tables, `GLASS_CUES` (the interface's sounds) and
  * `FILL_CUES` (the ticks an entrance's fills play, below), through the same map. Pure: no React and no audio import; the mixer and the hook sit beside it.
  */
+import type { FillKind } from './entrance.ts';
 
 /** Every sound the glass can ask an instance for, in this order. */
 export const GLASS_CUES = [
@@ -124,13 +125,13 @@ export const landDelay = (feel: 'smooth' | 'snappy' | null, pickerExitMs: number
 export const FILL_CUES = ['fill.text', 'fill.set', 'fill.count'] as const;
 export type FillCue = (typeof FILL_CUES)[number];
 
-/** The one voice every fill plays in: a few at once, never faded, dropped when late, and never captioned (a tick is texture under the pane). */
 /** How late, in milliseconds, a fill may be asked for and still sound: a tick later than this is dropped, never played late. */
 export const FILL_LATE_MS = 60;
+/** The one voice every fill plays in: a few at once, never faded, dropped when late, and never captioned (a tick is texture under the pane). */
 const FILL_VOICE: Omit<CuePlay, 'key'> = { group: 'glass.fill', voices: 3, fadeMs: 0, lateMs: FILL_LATE_MS, captioned: false };
 
 /** The play for one fill from an instance's map: the highest named `fill.<kind>:m` for m from 0 to `step`, else the bare `fill.<kind>`, else null. */
-export const fillPlay = (cues: Readonly<Record<string, string>> | undefined, kind: 'text' | 'set' | 'count', step: number): CuePlay | null => {
+export const fillPlay = (cues: Readonly<Record<string, string>> | undefined, kind: FillKind, step: number): CuePlay | null => {
   if (!cues) return null;
   const n = stepOf({ step });
   const key = n === null ? named(cues, `fill.${kind}`) : stepped(cues, `fill.${kind}`, n);

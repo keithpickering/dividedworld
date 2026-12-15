@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
-import { storyWork } from '../story-moves.ts';
+import { storyWait, storyWork } from '../story-moves.ts';
 
 const T0 = Date.UTC(2026, 11, 14, 12);
 const MIN = 60_000;
@@ -39,7 +39,7 @@ function ThreadTitled({ title }: { readonly title: string }) {
           const found = (await api.threads(board.id, { offset: 0, limit: 200 })).threads.find((t) => t.title === title);
           if (found) { if (live) setId(found.id); return; }
         }
-        await new Promise((r) => setTimeout(r, 25));
+        await storyWait(25);
       }
       if (live) setId('missing');
     })());
@@ -91,7 +91,7 @@ const landed: World = (fake, instance) => {
   c.seed.post(t.thread, c.pipe, 'Watch this.', { at: T0 + MIN });
   fake.signInAs(c.me);
   /* The fake does its work before it answers: the announce is written (ahead of its Turn) and then the settlement lands it, so the thread's list of Turns holds its Act. */
-  void fake.turn(c.pipe, c.cls(2), 'announced', true, true, t.thread);
+  void storyWork(fake.turn(c.pipe, c.cls(2), 'announced', true, true, t.thread));
   fake.clock.advance(60 * MIN);
   fake.seed.settle({ standings: { [c.pipe]: 320 } });
 };
@@ -114,7 +114,7 @@ const origin: World = (fake, instance) => {
   const t = c.seed.thread(c.general, c.spritey, 'Where the reveal was', 'Hold on to your hats.', { at: T0 });
   const reveal = c.seed.reveal(c.spritey, t.thread, { class: c.cls(1), message: 'It was me.', at: T0 + MIN });
   fake.signInAs(c.me);
-  void fake.spin(reveal, c.pipe, ORIGIN, 'I have things to say about that.');
+  void storyWork(fake.spin(reveal, c.pipe, ORIGIN, 'I have things to say about that.'));
 };
 
 /**

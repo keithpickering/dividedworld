@@ -10,10 +10,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
 import * as enter from './enter.ts';
 import { ScreenBody, ScreenKeyContext } from './ScreenBody.tsx';
+import * as useCue from './useCue.ts';
 
 vi.mock('./enter.ts', async (orig) => {
   const real = await orig<typeof import('./enter.ts')>();
   return { ...real, enterScreen: vi.fn(real.enterScreen) };
+});
+
+vi.mock('./useCue.ts', async (orig) => {
+  const real = await orig<typeof import('./useCue.ts')>();
+  return { ...real, useFill: vi.fn(real.useFill) };
 });
 
 /* A body at a place in the order, under a key the buttons change. `popped` is a checkbox's worth of state. */
@@ -91,6 +97,15 @@ describe('a screen body\'s swap', () => {
     const el = vi.mocked(enter.enterScreen).mock.calls[0]![1];
     expect(el).toContainElement(screen.getByText('body b'));
     expect(el).not.toHaveAttribute('data-kb-exiting');
+  });
+  test('a full entrance asks for its fill ticks, through the fill the cue hook gives', async () => {
+    const play = vi.fn();
+    vi.mocked(useCue.useFill).mockReturnValue(play);
+    const fill = { entrant: 0, at: 0, kind: 'text', level: 1, step: 0 } as const;
+    vi.mocked(enter.enterScreen).mockImplementationOnce(() => ({ fills: [fill], stop: () => {}, ended: new Promise<void>(() => {}) }));
+    renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    await waitFor(() => expect(play).toHaveBeenCalledWith(fill));
   });
 });
 

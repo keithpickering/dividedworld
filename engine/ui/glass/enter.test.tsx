@@ -288,6 +288,29 @@ describe('a press that lands on what lay behind a part still clipped', () => {
       expect(clicks).toHaveBeenCalledTimes(1);
     } finally { vi.useRealTimers(); }
   });
+  test('a press that is cancelled starts the same second: a click within it is carried', () => {
+    vi.useFakeTimers();
+    try {
+      const { pane, clicks } = pressed(() => document.querySelector('button'));
+      down(pane);
+      pane.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+      vi.advanceTimersByTime(900);
+      clickAt(pane, 0, 0);
+      expect(clicks).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
+  test('and a click a second after the cancel is dropped', () => {
+    vi.useFakeTimers();
+    try {
+      const { pane, paneClicks, clicks } = pressed(() => document.querySelector('button'));
+      down(pane);
+      pane.dispatchEvent(new PointerEvent('pointercancel', { bubbles: true }));
+      vi.advanceTimersByTime(1100);
+      clickAt(pane, 0, 0);
+      expect(clicks).not.toHaveBeenCalled();
+      expect(paneClicks).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
   test('and it ends a second after the release', () => {
     vi.useFakeTimers();
     try {

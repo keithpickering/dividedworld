@@ -19,24 +19,21 @@ export function playFills(entering: Entering, play: (fill: EntranceFill) => void
   const start = performance.now();
   let next = 0;
   let timer: ReturnType<typeof setTimeout> | undefined;
-  let over = false;
   const stop = () => {
-    over = true;
     if (timer !== undefined) clearTimeout(timer);
     timer = undefined;
   };
   const tick = () => {
     timer = undefined;
-    if (over) return;
     const now = performance.now() - start;
     /* Every tick now due, in order: one that is too late is dropped, and two at one moment both sound. */
     while (next < fills.length && fills[next]!.at <= now) {
       const fill = fills[next++]!;
       if (now - fill.at <= FILL_LATE_MS) play(fill);
     }
-    if (next < fills.length) timer = setTimeout(tick, Math.max(0, fills[next]!.at - (performance.now() - start)));
+    if (next < fills.length) timer = setTimeout(tick, fills[next]!.at - (performance.now() - start));
   };
-  timer = setTimeout(tick, Math.max(0, fills[0]!.at));
+  timer = setTimeout(tick, fills[0]!.at);
   void entering.ended.then(stop);
   return stop;
 }
