@@ -6,12 +6,15 @@
  * captioned cues speak in.
  *
  * Interface sounds are held on for the story (`stageSound`, as the front door's sound button does), since a story's account starts with
- * them off; the browser still wants one press before it sounds, and the captions show at the All level. The buttons are `cue={null}`
+ * them off; the browser still wants one press before it sounds. The caption store's level is set to All while the story is mounted (`captions.setLevel`, since a story's
+ * account starts at Important and `setSoundPreference` is what would otherwise set it) and put back when it unmounts, so the bar shows a line for a captioned cue
+ * and none for a button press. The buttons are `cue={null}`
  * GlassButtons, so a press sounds the cue it names and nothing else; the demo controls below sound their own.
  */
 import { useEffect, useRef, useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { Captions } from '../../../engine/ui/audio/Captions.tsx';
+import { captions } from '../../../engine/ui/audio/captions.ts';
 import { stageSound } from '../../../engine/ui/audio/sound.ts';
 import { Choice } from '../../../engine/ui/glass/Choice.tsx';
 import { GlassButton } from '../../../engine/ui/glass/Button.tsx';
@@ -85,6 +88,11 @@ function Controls() {
 
 function Cues() {
   useEffect(() => stageSound({ gameSound: 'on', interfaceSound: 'on' }), []);
+  useEffect(() => {
+    const found = captions.level();
+    captions.setLevel('all');
+    return () => captions.setLevel(found);
+  }, []);
   return (
     <Page surface="settings">
       <p>
