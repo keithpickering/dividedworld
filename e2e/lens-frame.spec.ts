@@ -12,6 +12,8 @@ import { expect, test, type Page } from '@playwright/test';
 import { settled } from './settled.ts';
 
 const STORY = '/?fixture=boards&story=boards-01-lens--five-kinds';
+/** A filed visit whose Mod posted its filing: the visit's tab open, How it went unfolded (`Boards/01 Lens: a visit` > `Filed with reply`). */
+const VISIT_STORY = '/?fixture=boards&story=boards-01-lens-a-visit--filed-with-reply';
 
 const VIEWPORTS = [
   { label: '1440', width: 1440, height: 1000, place: 'dock' },
@@ -171,6 +173,28 @@ for (const { label, width, height, place } of VIEWPORTS) {
       /* Beside the button, not at the window's corner: it overlaps the button's row or stands within a button's height of it. */
       const near = p!.y <= b!.y + b!.height + 300 && p!.y + p!.height >= b!.y - 300;
       expect(near, `the picker (${Math.round(p!.y)}) is by the button (${Math.round(b!.y)})`).toBe(true);
+    });
+
+    /* The same in a visit's tab: How it went's rows lay their actions out in that grid too, so a picker placed by the reactions' own box (which has none) stands at the window's corner. */
+    test('React in a row of a visit\'s How it went opens its picker by the button, in the window', async ({ page }) => {
+      await page.goto(VISIT_STORY);
+      const lens = page.getByRole('dialog', { name: /^Visit / });
+      await expect(lens.getByRole('button', { name: /^How it went/ })).toHaveAttribute('aria-expanded', 'true', { timeout: 15_000 });
+      await settled(page, { loops: true });
+      const button = lens.getByRole('button', { name: 'React' }).first();
+      await button.scrollIntoViewIfNeeded();
+      await button.click();
+      const picker = page.getByRole('dialog', { name: /^React to / });
+      await expect(picker).toBeVisible();
+      await settled(page, { loops: true });
+      const [p, b] = await Promise.all([picker.boundingBox(), button.boundingBox()]);
+      expect(p!.x).toBeGreaterThanOrEqual(0);
+      expect(p!.y).toBeGreaterThanOrEqual(0);
+      expect(p!.x + p!.width).toBeLessThanOrEqual(width + 1);
+      /* By the button on both axes, not at the window's corner: a sheet spans the window, and a popover overlaps the button's column. */
+      const near = p!.y <= b!.y + b!.height + 300 && p!.y + p!.height >= b!.y - 300;
+      const across = p!.x <= b!.x + b!.width && p!.x + p!.width >= b!.x;
+      expect(near && across, `the picker (${Math.round(p!.x)}, ${Math.round(p!.y)}) is by the button (${Math.round(b!.x)}, ${Math.round(b!.y)})`).toBe(true);
     });
 
     /*

@@ -170,7 +170,8 @@ function HowRow({ row, name, role, tallies, mine, onSpin }: {
       </p>
       {quote !== '' && <blockquote className="kb-lens-message">“{quote}”</blockquote>}
       <div className="kb-lens-row-foot">
-        <Reactions act={target} author={by} authorName={by === null ? 'the visit' : name(by)} subject={row.label} tallies={tallies} mine={mine} />
+        {/* The foot's grid takes the reactions' tiles as its own cells (lens.css), so their row has no box: the picker stands by the React tile, as in a play's row. */}
+        <Reactions act={target} author={by} authorName={by === null ? 'the visit' : name(by)} subject={row.label} tallies={tallies} mine={mine} pickerAt="button" />
         <div className="kb-lens-actions">
           <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" onClick={() => onSpin(target, row.label)}><span className="kb-kit-tile-label">Spin thread</span></button>
           {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to} onClick={(e) => { if (plainClick(e)) cue('btn.secondary'); }}><span className="kb-kit-tile-label">Go to post</span></Link>}

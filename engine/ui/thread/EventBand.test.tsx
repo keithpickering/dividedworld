@@ -224,6 +224,26 @@ describe('the parts of the face', () => {
     expect(onPart('kb-event-shutters')).toHaveLength(0);
   });
 
+  test('a Turn that cuts stands the class it leaves whole, then drains its two halves and never the plate that holds them', async () => {
+    const c = eventCard({ id: 'a', kind: 'announce', payload: { what: 'turn', was: 'face', class: 'heel' } }, 'Mara', classes, [])!;
+    render(bands(band('a', c)));
+    frameAll();
+    await elapse(300);
+    await elapse(5);
+    const drain = eventTimeline('cut-slam').beats.find((b) => b.part === 'from' && b.move === 'drain')!;
+    const halves = onPart('kb-event-half');
+    expect(halves).toHaveLength(2);
+    expect(new Set(halves.map((r) => r.el)).size).toBe(2);
+    for (const r of halves) {
+      expect([r.delay, r.ms]).toEqual([drain.at, drain.ms]);
+      /* Whole from the first frame (the move's fill holds it through the delay), and no slip named at the end: each half's own rest is where it goes. */
+      expect((r.frames[0] as { transform?: string }).transform).toBe('none');
+      expect('transform' in (r.frames.at(-1) as object)).toBe(false);
+    }
+    /* The plate itself only wipes in. */
+    expect(onPart('kb-event-from').map((r) => Object.keys(r.frames[0] as object))).toEqual([['clipPath']]);
+  });
+
   test('a reveal plays its shutters apart', async () => {
     render(bands(band('a')));
     frameAll();

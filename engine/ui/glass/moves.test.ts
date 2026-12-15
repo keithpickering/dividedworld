@@ -38,7 +38,7 @@ test('every move ends at the rest its element carries in CSS', () => {
     rise: { transform: `translateY(0) ${SKEW}` },
     slam: { transform: SKEW, opacity: 1 },
     punch: { transform: 'scale(1)' }, glint: { transform: 'translateX(420%)' },
-    drain: { transform: 'translate(-3px, -2px)' }, part: { transform: 'translateX(var(--kb-move-part, 102%))' },
+    drain: { background: 'transparent', transform: undefined }, part: { transform: 'translateX(var(--kb-move-part, 102%))' },
     cross: { transform: 'rotate(var(--kb-move-turn, 0deg)) scaleX(1)', opacity: undefined }, sweep: { opacity: 0, transform: 'translateX(0)' },
     fade: { opacity: 1, transform: 'none' }, flare: { opacity: 0 },
     drift: { transform: `translateX(0) ${SKEW}`, opacity: 1 },
@@ -48,6 +48,8 @@ test('every move ends at the rest its element carries in CSS', () => {
     const last = move(name, 100, feel).keyframes.at(-1)! as Record<string, unknown>;
     for (const [k, v] of Object.entries(rest[name])) assert.equal(last[k], v, `${name} ${k}`);
   }
+  /* A drain starts whole and names no slip to end on: each piece it is played on slips to its own rest, so two halves of a plate part in two directions. */
+  assert.equal((move('drain', 100, feel).keyframes[0] as Record<string, unknown>).transform, 'none');
 });
 
 test('no move leans the wrong way: a skew is the glass token or a multiple of it, never negated', () => {
