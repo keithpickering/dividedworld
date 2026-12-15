@@ -12,7 +12,7 @@ import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
 import { addressPreference, applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
-import { setSoundPreference } from '../../engine/ui/audio/sound.ts';
+import { setSoundPreference, useVisitorStage } from '../../engine/ui/audio/sound.ts';
 import { DEFAULT_PREFERENCES } from '../../engine/ui/data/api.ts';
 import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.ts';
 import { KayfaProvider } from '../../engine/ui/context.tsx';
@@ -150,6 +150,8 @@ function MovedToRankings() {
  */
 function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot | null }) {
   const { session } = usePlayer();
+  /* Signed out, every page holds the buses at the visitor's switch, the one the front door's button shows: the glass's cues sound on Sign in and Register, and on the way back to the door. */
+  useVisitorStage(!session.account);
   const { query } = useLocation();
   /* The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of the device's look, then the account's). */
   const search = session.account ? null : query.toString();

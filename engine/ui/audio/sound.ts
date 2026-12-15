@@ -203,10 +203,47 @@ const realDeps: MixerDeps = {
 
 let page = createSound(realDeps);
 
-/** For tests: drop the page's sound and make a fresh one over these deps (the real ones with none). */
+/*
+ * The visitor's sound switch: whether a signed-out visitor wants the page's sound, one for the page load. It starts on. The front door's
+ * button shows and sets it, and every signed-out page holds the buses at it (`useVisitorStage`), so a mute on the door holds on Sign in and
+ * back, and the glass's cues sound for a visitor as they do on the door. It is the page's, not a screen's: a screen that unmounts forgets nothing.
+ */
+let visitorWanted = true;
+const visitorListeners = new Set<() => void>();
+const setVisitorWanted = (on: boolean): void => {
+  if (on === visitorWanted) return;
+  visitorWanted = on;
+  for (const fn of [...visitorListeners]) fn();
+};
+const subscribeVisitor = (fn: () => void): (() => void) => { visitorListeners.add(fn); return () => { visitorListeners.delete(fn); }; };
+const readVisitor = (): boolean => visitorWanted;
+
+/** For tests: drop the page's sound and make a fresh one over these deps (the real ones with none); the visitor's switch is back on. */
 export function resetSound(deps: MixerDeps = realDeps): void {
   page.dispose();
   page = createSound(deps);
+  setVisitorWanted(true);
+}
+
+/** The visitor's sound switch (what a signed-out visitor wants, not what is heard: the door's button also needs the page unlocked), and the way to set it. */
+export function useVisitorSound(): { readonly wanted: boolean; set(on: boolean): void } {
+  const wanted = useSyncExternalStore(subscribeVisitor, readVisitor, () => true);
+  return useMemo(() => ({ wanted, set: setVisitorWanted }), [wanted]);
+}
+
+/**
+ * While `held`, stage both buses at the visitor's switch: the app holds it on every signed-out page, so the glass's cues (Sign in, Register,
+ * the menu's way back to the board) sound for a visitor under the switch the door shows, and a sign-in, which ends `held`, hands the buses
+ * to the account's preference. The door holds its own stage at the same switch, which is the same thing said twice for as long as it is
+ * mounted; this one spans the crossings between the door and the glass, so a cue sounded as one leaves and the other arrives is heard.
+ */
+export function useVisitorStage(held: boolean): void {
+  const { wanted } = useVisitorSound();
+  useEffect(() => {
+    if (!held) return undefined;
+    const on = wanted ? 'on' : 'off';
+    return page.stageSound({ gameSound: on, interfaceSound: on });
+  }, [held, wanted]);
 }
 
 /** Subscribes to the page's unlock: one function for every render, which reads the module's `page` when it is called. */
