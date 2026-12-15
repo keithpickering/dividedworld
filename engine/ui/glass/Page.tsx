@@ -19,6 +19,7 @@ import type { GlassSurface } from '../types.ts';
 import { cameFromBoard } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
+import { entranceKind } from './entrance.ts';
 import { Leaving } from './Held.tsx';
 import { MenuBar } from './MenuBar.tsx';
 import { menuEntries, menuPlace } from './menu.ts';
@@ -111,12 +112,25 @@ export function Page({ surface, menu = true, children }: PageProps) {
    * move between screens, by the feel's name and the side the screen slides from.
    */
   const cue = useCue();
+  /*
+   * The screens seen on this visit, by their resolved key (entrance.ts `entranceKind`): a visit runs from the menu's opening to its closing, so
+   * the set is emptied wherever the page sounds `menu.open`, keeping the screen then on show (its entrance was decided before, or is not played
+   * at all). It is this page's own: a reload is a new document, so its first glass page is full.
+   */
+  const visited = useRef<Set<string>>(new Set());
+  const shownKey = useRef(resolved);
+  shownKey.current = resolved;
+  const opening = useCallback(() => {
+    visited.current.clear();
+    visited.current.add(shownKey.current);
+    cue('menu.open');
+  }, [cue]);
   const opened = useRef(false);
   useEffect(() => {
     if (opened.current) return;
     opened.current = true;
-    if (cameFromBoard()) cue('menu.open');
-  }, [cue]);
+    if (cameFromBoard()) opening();
+  }, [opening]);
   /*
    * The page goes when the glass is left for a board: at the render that ends its presence (the app holds the glass for its exit, Held.tsx, so
    * its unmount would sound a whole exit late; the glass's opening undone starts with the exit), or at its removal where it has no exit. The
@@ -134,8 +148,8 @@ export function Page({ surface, menu = true, children }: PageProps) {
     if (!present) { goBack(); return; }
     if (!wentBack.current) return;
     wentBack.current = false;
-    if (cameFromBoard()) cue('menu.open');
-  }, [present, goBack, cue]);
+    if (cameFromBoard()) opening();
+  }, [present, goBack, opening]);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
@@ -167,13 +181,22 @@ export function Page({ surface, menu = true, children }: PageProps) {
   }, [screenKey]);
   /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
   useHeadReach(main);
-  /* The screen's head and rows enter by the feel's stagger (enter.ts), once the screen has mounted, before it paints. */
+  /*
+   * The screen's parts enter on their own beats (enter.ts), once the screen has mounted, before it paints: full the first time the screen is seen on
+   * this visit, brief on a return to it (Back and Forward included). Decided once per screen, so a StrictMode rehearsal of the effect plays the
+   * same one; a key within one path that is not a new screen is the body's (ScreenBody.tsx), which consults the same set.
+   */
+  const decided = useRef<{ readonly n: number; readonly kind: 'full' | 'brief' } | null>(null);
   useLayoutEffect(() => {
+    if (decided.current?.n !== screenKey) decided.current = { n: screenKey, kind: entranceKind(visited.current, resolved) };
+    visited.current.add(resolved);
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
-    return screenEl ? enterScreen(feel, screenEl) : undefined;
+    return screenEl ? enterScreen(feel, screenEl, decided.current.kind).stop : undefined;
     // Per screen: a change of feel mid-screen does not replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenKey]);
+  /* The key settling after the first page lands (the path's, then the route's) is the same screen seen. */
+  useEffect(() => { visited.current.add(resolved); }, [resolved]);
   return (
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
       <ClaimsProvider>
@@ -182,7 +205,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
-                <ScreenKeyContext.Provider value={{ key: now.key, popped }}>{children}</ScreenKeyContext.Provider>
+                <ScreenKeyContext.Provider value={{ key: now.key, popped, visited: visited.current }}>{children}</ScreenKeyContext.Provider>
               </Leaving>
             </AnimatePresence>
           </main>

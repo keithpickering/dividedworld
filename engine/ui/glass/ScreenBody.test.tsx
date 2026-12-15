@@ -94,6 +94,61 @@ describe('a screen body\'s swap', () => {
   });
 });
 
+describe('the kind of a body\'s entrance', () => {
+  const kinds = () => vi.mocked(enter.enterScreen).mock.calls.map((c) => c[2]);
+  beforeEach(() => vi.mocked(enter.enterScreen).mockClear());
+  test('a first sight of a body is full and a return to it brief, by the keys of the visit', () => {
+    renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    press('to 1');
+    expect(kinds()).toEqual(['full', 'full']);
+    /* 'a' was the key the body mounted under (the screen's entrance); it is the visit's, once the screen has seen it. */
+    press('to 1 again');
+    press('to 2');
+    expect(kinds()).toEqual(['full', 'full', 'full', 'brief']);
+  });
+  test('the set is the page\'s where there is one: a body whose key the page has seen is brief on its first arrival, and a key it lost is full again', () => {
+    const visited = new Set(['b']);
+    function Given() {
+      const [key, setKey] = useState('a');
+      return (
+        <>
+          <button onClick={() => setKey('b')}>to b</button>
+          <button onClick={() => { visited.clear(); setKey('c'); }}>to c</button>
+          <button onClick={() => setKey('b')}>to b again</button>
+          <ScreenKeyContext.Provider value={{ key, popped: false, visited }}><ScreenBody at={0} axis="y"><p>body {key}</p></ScreenBody></ScreenKeyContext.Provider>
+        </>
+      );
+    }
+    renderInWorld(<Given />, { path: '/characters' });
+    press('to b');
+    press('to c');
+    press('to b again');
+    expect(kinds()).toEqual(['brief', 'full', 'full']);
+    expect([...visited].sort()).toEqual(['b', 'c']);
+  });
+  test('with no head among its entrants the body starts at 60ms', () => {
+    const real = Element.prototype.animate;
+    const delays: number[] = [];
+    Element.prototype.animate = function (this: Element, _k: Keyframe[], o: KeyframeAnimationOptions) {
+      /* Motion's own animations of the swap use this too; the entrance's are those on the pane and what it holds. */
+      if (this.closest('.kb-glass-pane')) delays.push(Number(o.delay));
+      return { finished: new Promise(() => {}), finish() {}, cancel() {} } as unknown as Animation;
+    } as typeof Element.prototype.animate;
+    try {
+      function Pane() { return <section className="kb-glass-pane"><p>words</p></section>; }
+      function Swap() {
+        const [key, setKey] = useState('a');
+        return <><button onClick={() => setKey('b')}>go</button><ScreenKeyContext.Provider value={{ key, popped: false }}><ScreenBody at={0} axis="y"><Pane /></ScreenBody></ScreenKeyContext.Provider></>;
+      }
+      renderInWorld(<Swap />, { path: '/characters' });
+      press('go');
+      expect(delays.length).toBeGreaterThan(0);
+      expect(Math.min(...delays)).toBe(60);
+    } finally { Element.prototype.animate = real; }
+  });
+});
+
 describe('the direction of a swap', () => {
   test('is +1 moving to a later place, -1 to an earlier one, and an equal place keeps the last', () => {
     renderInWorld(<Harness />, { path: '/characters' });

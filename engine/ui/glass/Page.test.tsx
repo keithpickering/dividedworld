@@ -183,6 +183,59 @@ describe('a page and the router\'s key', () => {
   });
 });
 
+/* A screen's entrance is full on its first sight in a visit and brief on a return, a visit being from the menu's opening to its closing (enter.ts, entrance.ts). */
+describe('the kind of a screen\'s entrance', () => {
+  const entered = () => vi.mocked(enter.enterScreen);
+  const kinds = () => entered().mock.calls.map((c) => c[2]);
+  beforeEach(() => entered().mockClear());
+  function Tabs() {
+    const { path } = useLocation();
+    return path.startsWith('/') && path !== '/out'
+      ? <Page surface="settings"><Link to="/settings">settings</Link><Link to="/alerts">alerts</Link><Link to="/out">out</Link></Page>
+      : <Link to="/settings">in</Link>;
+  }
+  const to = async (name: string) => { await userEvent.click(screen.getAllByRole('link', { name })[0]!); await waitFor(() => expect(screen.getByRole('main')).toHaveFocus()); };
+
+  test('a first sight is full, a return to it in the same visit brief, and a screen not yet seen full', async () => {
+    renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    expect(kinds()).toEqual(['full']);
+    await to('alerts');
+    await to('settings');
+    expect(kinds()).toEqual(['full', 'full', 'brief']);
+  });
+  test('a reload\'s first glass page is full: a page that mounts afresh has seen nothing', async () => {
+    const first = renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    first.unmount();
+    renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    expect(kinds()).toEqual(['full', 'full']);
+  });
+  test('the menu\'s opening empties the set: after a return to the glass before its exit ended, a screen seen before is full again', async () => {
+    rememberBoard('/');
+    function Held() {
+      const [on, setOn] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOn((v) => !v)}>toggle</button>
+          <AnimatePresence>{on && <Page key="glass" surface="settings"><Link to="/settings">settings</Link><Link to="/alerts">alerts</Link></Page>}</AnimatePresence>
+        </>
+      );
+    }
+    renderInWorld(<Held />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    await to('alerts');
+    await to('settings');
+    expect(kinds().at(-1)).toBe('brief');
+    /* Leave and return before the exit ends: the same page, present again. */
+    act(() => { screen.getByRole('button', { name: 'toggle' }).click(); });
+    act(() => { screen.getByRole('button', { name: 'toggle' }).click(); });
+    await to('alerts');
+    expect(kinds().at(-1)).toBe('full');
+  });
+});
+
 describe('the page while a load is out', () => {
   function mount() {
     const resolves: Array<(d: unknown) => void> = [];

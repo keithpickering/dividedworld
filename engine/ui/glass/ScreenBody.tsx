@@ -21,14 +21,18 @@ import { AnimatePresence } from 'motion/react';
 import { createContext, useContext, useLayoutEffect, useRef, useState, type HTMLAttributes } from 'react';
 import { useKayfa } from '../context.tsx';
 import { enterScreen } from './enter.ts';
+import { entranceKind } from './entrance.ts';
 import { Leaving } from './Held.tsx';
 import { screen, swap, useFeel } from './motion.ts';
 
+/** What a screen and the body inside it share: the screens seen on this visit (Page.tsx empties it at the menu's opening), by resolved key. */
 export interface ScreenKey {
   /** The router's resolved key for the current screen: the key a body is keyed by. */
   readonly key: string;
   /** True when the move to this key was the browser's back or forward, which keep their own scroll. */
   readonly popped: boolean;
+  /** The keys of the screens and bodies seen on this visit; absent in a world with no page (a body then always plays full). */
+  readonly visited?: Set<string>;
 }
 
 export const ScreenKeyContext = createContext<ScreenKey>({ key: '', popped: false });
@@ -45,7 +49,7 @@ function menuHeight(): number {
 }
 
 export function ScreenBody({ at, axis, className, children, ...rest }: HTMLAttributes<HTMLDivElement> & { readonly at: number; readonly axis: 'x' | 'y' }) {
-  const { key, popped } = useScreenKey();
+  const { key, popped, visited } = useScreenKey();
   const { ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
   const [seen, setSeen] = useState(at);
@@ -56,12 +60,21 @@ export function ScreenBody({ at, axis, className, children, ...rest }: HTMLAttri
     setSeen(at);
   }
   const holder = useRef<HTMLDivElement>(null);
-  const first = useRef(true);
+  /*
+   * The body's entrance is decided once per key: full or brief by the visit's set, which is the page's (`visited`) or, with no page, the body's
+   * own. The key it mounted under is the screen's entrance, not the body's, and a StrictMode rehearsal of the effect plays the same kind again.
+   */
+  const own = useRef<Set<string>>(new Set([key]));
+  const decided = useRef<{ readonly key: string; readonly kind: 'full' | 'brief' | null }>({ key, kind: null });
   useLayoutEffect(() => {
-    if (first.current) { first.current = false; return; }
+    if (decided.current.key === key && decided.current.kind === null) return;
+    const set = visited ?? own.current;
+    if (decided.current.key !== key) decided.current = { key, kind: entranceKind(set, key) };
+    set.add(key);
+    const kind = decided.current.kind!;
     const body = holder.current?.querySelector<HTMLElement>(':scope > :not([data-kb-exiting])');
     if (!body) return;
-    const stop = enterScreen(feel, body);
+    const stop = enterScreen(feel, body, kind).stop;
     if (!popped) {
       /* The holder's top, not the body's: the arriving body may start offset by its motion, the holder never moves. */
       const over = (holder.current?.getBoundingClientRect().top ?? 0) - menuHeight();

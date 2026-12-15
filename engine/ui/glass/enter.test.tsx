@@ -1,10 +1,14 @@
 /**
- * A screen's entrance (enter.ts): head, then rows, in that order, at most MAX_ROWS rows however long the page, the last of them
- * starting within the feel's screen duration; nothing under Off.
+ * A screen's entrance (enter.ts): the beats of `entrance` played with the glass's moves, each animation filled backwards; ended early by a press
+ * or a key inside the screen; nothing left on any element at rest; nothing under Off. The Web Animations a test page lacks are stood in for by this
+ * file's own `Element.prototype.animate` (never a mock of moves.ts); the rows a press brings (`enterRows`) still play through motion's `animate`,
+ * which is stood in for as it was.
  */
 import { frame } from 'motion/react';
-import { afterEach, describe, expect, test, vi } from 'vitest';
-import { MAX_ROWS, delaysFor, enterRows, enterScreen, entrants } from './enter.ts';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { enterRows, enterScreen } from './enter.ts';
+import { entrance } from './entrance.ts';
+import { readEntrants } from './entrants.ts';
 import { feelTokens, type ActiveFeel } from './motion.ts';
 
 const played: Array<{ el: Element; delay: number }> = [];
@@ -28,56 +32,177 @@ async function endAll() {
   await new Promise((done) => setTimeout(done, 100));
 }
 
+/** This test's own Web Animations: each `animate` is recorded, and can finish (its promise settles) or be cancelled (its promise rejects, as a real one does). */
+interface Anim { readonly el: Element; readonly keyframes: Keyframe[]; readonly options: KeyframeAnimationOptions; state: 'running' | 'finished' | 'cancelled'; readonly finished: Promise<Anim>; finish(): void; cancel(): void }
+const anims: Anim[] = [];
+const realAnimate = Element.prototype.animate;
+function installAnimate() {
+  Element.prototype.animate = function (this: Element, keyframes: Keyframe[], options: KeyframeAnimationOptions) {
+    let ok: (a: Anim) => void = () => {};
+    let no: (e: unknown) => void = () => {};
+    const a: Anim = {
+      el: this, keyframes, options, state: 'running',
+      finished: new Promise<Anim>((res, rej) => { ok = res; no = rej; }),
+      finish() { if (a.state === 'running') { a.state = 'finished'; ok(a); } },
+      cancel() { const was = a.state; a.state = 'cancelled'; if (was === 'running') no(new DOMException('cancelled', 'AbortError')); },
+    };
+    a.finished.catch(() => undefined);
+    anims.push(a);
+    return a as unknown as Animation;
+  } as typeof Element.prototype.animate;
+}
+const settle = () => new Promise((done) => setTimeout(done, 0));
+const finishAll = () => anims.forEach((a) => a.finish());
+
 const feel: ActiveFeel = { name: 'smooth', ...feelTokens('smooth') };
 let host: HTMLElement;
-afterEach(() => { host?.remove(); played.length = 0; ends.length = 0; });
+beforeEach(installAnimate);
+afterEach(() => { host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
 
 function screenOf(rows: number): HTMLElement {
   host = document.createElement('div');
-  host.innerHTML = `<div class="kb-page-head"></div><section class="kb-glass-pane"></section>
-    <table><tbody>${'<tr><td>row</td></tr>'.repeat(rows)}</tbody></table><nav><ul><li>menu</li></ul></nav>`;
+  host.innerHTML = `<div class="kb-page-head"><span class="kb-page-head-slab"></span><span class="kb-page-head-title-text">Title</span></div>
+    <section class="kb-glass-pane"><h2>Heading</h2><p>words</p><span class="kb-glass-tag">tag</span><span data-kb-enter="figure">12</span><button type="button">press</button></section>
+    <table><tbody>${'<tr><td>row</td></tr>'.repeat(rows)}</tbody></table>`;
   document.body.append(host);
   return host;
 }
+const press = (el: Element, type: 'pointerdown' | 'keydown' = 'pointerdown') => el.dispatchEvent(new Event(type, { bubbles: true, cancelable: true }));
+const beatsOf = (screen: HTMLElement, kind: 'full' | 'brief' = 'full', pace = 1) => {
+  const found = readEntrants(screen);
+  return { found, made: entrance(found.map((f) => ({ role: f.role, within: f.within, head: f.head })), { kind, pace }) };
+};
 
-describe('a screen\'s entrance', () => {
-  test('the head first, then the rows, and a menu\'s items are not rows; a pane stands where it is (the retired panel class entered, and nothing draws it now)', () => {
-    const got = entrants(screenOf(3));
-    expect(got.map((e) => e.className || e.tagName)).toEqual(['kb-page-head', 'TR', 'TR', 'TR']);
-    host.innerHTML = '<div class="kb-page-head"></div><section class="kb-glass-cut-panel"></section>';
-    expect(entrants(host).map((e) => e.className)).toEqual(['kb-page-head']);
-  });
-  test('500 rows: at most MAX_ROWS enter and the last starts within the screen duration', () => {
-    const got = entrants(screenOf(500));
-    expect(got).toHaveLength(1 + MAX_ROWS);
-    const delays = delaysFor(feel, got.length);
-    expect(Math.max(...delays) * 1000).toBeLessThanOrEqual(feel.screen);
-  });
-  test('computed once for the count: the same list for the same count, and none under Off', () => {
-    expect(delaysFor(feel, 62)).toEqual(delaysFor(feel, 62));
-    expect(delaysFor(null, 62)).toEqual([]);
-    const stop = enterScreen(null, screenOf(5));
-    expect(host.querySelector<HTMLElement>('tr')!.style.opacity).toBe('');
-    stop();
-  });
-  test('rows below the fold are not measured: a 2000-row log costs a bounded number of reads', () => {
-    const screen = screenOf(2000);
-    const rows = Array.from(screen.querySelectorAll('tr'));
-    const reads = vi.fn();
-    rows.forEach((tr, i) => {
-      tr.getBoundingClientRect = () => { reads(); const top = i * 40; return { top, bottom: top + 40 } as DOMRect; };
+describe('playing a screen\'s entrance', () => {
+  test('one animation per beat, at the beat\'s time and length, each filled backwards so a waiting part shows its first frame', () => {
+    const screen = screenOf(3);
+    const { found, made } = beatsOf(screen);
+    const got = enterScreen(feel, screen, 'full');
+    expect(made.beats.length).toBeGreaterThan(8);
+    expect(anims).toHaveLength(made.beats.length);
+    anims.forEach((a, i) => {
+      expect(a.options.delay).toBe(made.beats[i]!.at);
+      expect(a.options.duration).toBe(made.beats[i]!.ms);
+      /* The second beats play on an overlay that rests out of sight; every other animation holds its first frame while it waits. */
+      if (a.el.localName !== 'i') expect(a.options.fill).toBe('backwards');
+      else expect(found.map((f) => f.el)).toContain(a.el.parentElement);
     });
-    const got = entrants(screen, 800);
-    expect(got.length).toBeLessThanOrEqual(1 + 21);
-    expect(reads.mock.calls.length).toBeLessThanOrEqual(25);
+    expect(got.fills).toEqual(made.fills);
+    got.stop();
   });
-  test('a head with its own inline transform keeps it when its entrance is stopped', () => {
+  test('the feel\'s pace is the beats\': Snappy halves every time', () => {
     const screen = screenOf(1);
-    const head = screen.querySelector<HTMLElement>('.kb-page-head')!;
-    head.style.transform = 'rotate(3deg)';
-    const stop = enterScreen(feel, screen);
-    stop();
-    expect(head.style.transform).toBe('rotate(3deg)');
+    enterScreen({ name: 'snappy', ...feelTokens('snappy') }, screen, 'full').stop();
+    const { made } = beatsOf(screen, 'full', 0.5);
+    expect(anims.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at));
+  });
+  test('a brief entrance is the brief beats, with no fills', () => {
+    const screen = screenOf(2);
+    const got = enterScreen(feel, screen, 'brief');
+    expect(got.fills).toEqual([]);
+    expect(anims.map((a) => a.options.delay)).toEqual(beatsOf(screen, 'brief').made.beats.map((b) => b.at));
+    expect(Math.max(...anims.map((a) => Number(a.options.delay) + Number(a.options.duration)))).toBeLessThanOrEqual(300);
+    got.stop();
+  });
+  test('a tag\'s glint and a figure\'s flare play on a hidden, inert bar the entrance lays inside the part, and nowhere else', () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const bars = Array.from(screen.querySelectorAll('i[data-kb-entrance]'));
+    expect(bars.map((b) => [b.getAttribute('data-kb-entrance'), b.parentElement?.className || b.parentElement?.getAttribute('data-kb-enter'), b.getAttribute('aria-hidden')]))
+      .toEqual([['glint', 'kb-glass-tag', 'true'], ['flare', 'figure', 'true']]);
+    expect(anims.filter((a) => a.el.localName === 'i')).toHaveLength(2);
+    got.stop();
+  });
+  test('under Off nothing is read and nothing plays', () => {
+    const screen = screenOf(3);
+    const read = vi.spyOn(screen, 'querySelectorAll');
+    const got = enterScreen(null, screen, 'full');
+    expect(anims).toHaveLength(0);
+    expect(read).not.toHaveBeenCalled();
+    expect(got.fills).toEqual([]);
+    got.stop();
+  });
+  test('a page of a thousand rows plays at most 240 parts\' animations, in one pass', () => {
+    const screen = screenOf(1000);
+    const got = enterScreen(feel, screen, 'full');
+    expect(anims.length).toBeLessThanOrEqual(240 * 2);
+    expect(new Set(anims.map((a) => a.el)).size).toBeLessThanOrEqual(240 + 2);
+    got.stop();
+  });
+});
+
+describe('ending early', () => {
+  test('a pointerdown inside the screen finishes every animation in that event, so the press lands on the page at rest, and ends the entrance', async () => {
+    const screen = screenOf(2);
+    const got = enterScreen(feel, screen, 'full');
+    let atPress = '';
+    screen.querySelector('button')!.addEventListener('pointerdown', () => { atPress = anims.map((a) => a.state).join(); });
+    press(screen.querySelector('button')!);
+    /* Capture runs before the target's own listeners: by the time the press reaches the button every animation is already over. */
+    expect(new Set(atPress.split(','))).toEqual(new Set(['cancelled']));
+    expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+    await expect(got.ended).resolves.toBeUndefined();
+  });
+  test('a keydown inside the screen does the same, and one outside it does not', () => {
+    const screen = screenOf(2);
+    enterScreen(feel, screen, 'full');
+    press(document.body, 'keydown');
+    press(document.body, 'pointerdown');
+    expect(anims.some((a) => a.state === 'running')).toBe(true);
+    press(screen.querySelector('p')!, 'keydown');
+    expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+  });
+  test('the listeners are passive and capture, and are removed when the entrance ends, however it ends', async () => {
+    const add = vi.spyOn(document, 'addEventListener');
+    const remove = vi.spyOn(document, 'removeEventListener');
+    const screen = screenOf(1);
+    const got = enterScreen(feel, screen, 'full');
+    const types = (spy: typeof add) => spy.mock.calls.filter(([t]) => t === 'pointerdown' || t === 'keydown');
+    expect(types(add).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true, passive: true }], ['keydown', { capture: true, passive: true }]]);
+    finishAll();
+    await settle();
+    expect(types(remove).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true }], ['keydown', { capture: true }]]);
+    await expect(got.ended).resolves.toBeUndefined();
+    add.mockRestore(); remove.mockRestore();
+  });
+  test('the stop the caller holds does the same, and is idempotent', async () => {
+    const screen = screenOf(1);
+    const got = enterScreen(feel, screen, 'full');
+    got.stop();
+    got.stop();
+    expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+    await expect(got.ended).resolves.toBeUndefined();
+  });
+});
+
+describe('at rest', () => {
+  test('when the last beat ends nothing is left: no animation kept, no inline style on any part, no bar laid', async () => {
+    const screen = screenOf(2);
+    const parts = readEntrants(screen).map((f) => f.el);
+    const got = enterScreen(feel, screen, 'full');
+    finishAll();
+    await got.ended;
+    await settle();
+    expect(anims.every((a) => a.state === 'cancelled')).toBe(true);
+    expect(screen.querySelector('i[data-kb-entrance]')).toBeNull();
+    for (const el of parts) expect(el.getAttribute('style')).toBeNull();
+  });
+  test('a part\'s own inline style is put back as it was', async () => {
+    const screen = screenOf(0);
+    const tag = screen.querySelector<HTMLElement>('.kb-glass-tag')!;
+    tag.style.position = 'sticky';
+    tag.style.color = 'red';
+    const got = enterScreen(feel, screen, 'full');
+    expect(tag.querySelector('i')).not.toBeNull();
+    got.stop();
+    expect(tag.getAttribute('style')).toBe('position: sticky; color: red;');
+  });
+  test('a part that was not positioned is not left positioned or clipped', () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    got.stop();
+    const tag = screen.querySelector<HTMLElement>('.kb-glass-tag')!;
+    expect([tag.style.position, tag.style.overflow]).toEqual(['', '']);
   });
 });
 
@@ -123,7 +248,7 @@ describe('the rows a press brought', () => {
     const screen = screenOf(500);
     const rows = Array.from(screen.querySelectorAll<HTMLElement>('tr'));
     enterRows(feel, rows);
-    expect(played).toHaveLength(MAX_ROWS);
+    expect(played).toHaveLength(60);
     played.length = 0;
     rows.forEach((tr, i) => { tr.getBoundingClientRect = () => ({ top: i * 40, bottom: i * 40 + 40 }) as DOMRect; });
     enterRows(feel, rows, 100);
