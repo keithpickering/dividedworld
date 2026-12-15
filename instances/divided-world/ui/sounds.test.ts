@@ -14,6 +14,7 @@ import manifest from './sounds/sounds.json' with { type: 'json' };
 
 import './url-loader-stub.ts';
 const { GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
+const { GLASS_URLS } = await import('./glass-urls.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 /** The slots that are files: Tune It Out's are made in the page (`bytes`) and have neither a file nor a manifest entry. A file is named in the manifest by its path below sounds/ (the chip crowd's are in chip/). */
@@ -116,6 +117,7 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
   const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
   assert.deepEqual(glass.map((s) => s.key).sort(), files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`));
   assert.equal(glass.length, 65);
+  assert.deepEqual(Object.keys(GLASS_URLS).sort(), files.map((f) => f.slice(0, -'.wav'.length)), 'glass-urls.ts imports exactly the folder\'s WAVs');
   const captionOf = (key: string): string => {
     if (key.startsWith('glass.land-')) return 'Reaction lands';
     if (key.startsWith('glass.tick-')) return 'Countdown ticks';
