@@ -12,7 +12,8 @@
  *
  * `rise`, `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
  * the band's plates do, so each ends on it. `drain` and `part` end where the element's CSS rests (hollow and slipped
- * along the cut; open). The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
+ * along the cut; open). `drain` starts whole, with no slip, and its last frame names none, so each piece it is played on slips to
+ * its own rest: the two halves of a cut plate part in two directions. It is played on the pieces, never on what holds them. The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
  * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-glass-pane-solid`), `--kb-move-part` (how far
  * `part` slides, default 102%), `--kb-move-span` (how far `sweep` runs, default 100%) and `--kb-move-turn` (the angle `cross` is drawn at, default 0deg; the event band's blade sets -64deg).
  */
@@ -42,7 +43,7 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
   glint: [{ transform: 'translateX(-120%)' }, { transform: 'translateX(420%)' }],
   drain: [
     { background: 'var(--kb-move-fill, currentColor)', color: 'var(--kb-move-ink, var(--kb-glass-pane-solid))', transform: 'none' },
-    { background: 'transparent', color: 'var(--kb-move-fill, currentColor)', transform: 'translate(-3px, -2px)' },
+    { background: 'transparent', color: 'var(--kb-move-fill, currentColor)' },
   ],
   part: [{ transform: 'none' }, { transform: 'translateX(var(--kb-move-part, 102%))' }],
   /* A line drawn from its middle at the turn the element sets, ending at the element's own rest: its last frame names no opacity, so the band's blade (resting at 0) fades out and a tab's underline (resting drawn) stays. */

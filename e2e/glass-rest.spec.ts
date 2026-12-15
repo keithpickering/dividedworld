@@ -800,6 +800,63 @@ test('the band rest read names a blur outside the pane\'s face and a flare left 
   expect(poisoned.flares.length).toBeGreaterThan(0);
 });
 
+/*
+ * A band's seams stay in its window: the seam's line is drawn far longer than any window (Seam.tsx's points run to 10000), so the band's holder is what ends it at the window's two sides. In each story,
+ * for each band, the page beside the window (the strip out to the viewport's edge, at the seam's height and its bloom's) is pictured with the seams drawn and with them hidden, and the two are the same.
+ * A story sets its thread flush to the viewport, where a seam's spill is off the screen, so the read first stands each window 60px in from both sides, as the frame's gutters stand it in on a real page.
+ */
+const SEAM_STRIP = 16;
+const SEAM_STOOD_IN = '.kb-event-window { margin-inline: 60px !important; }';
+const seamSpill = async (page: Page, story: string): Promise<{ strips: number; wrong: string[] }> => {
+  const wrong: string[] = [];
+  let strips = 0;
+  const width = page.viewportSize()!.width;
+  const bands = page.locator('.kb-event-window');
+  for (let i = 0; i < await bands.count(); i++) {
+    await bands.nth(i).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = (await bands.nth(i).boundingBox())!;
+    for (const [edge, y] of [['top', box.y], ['foot', box.y + box.height]] as const) {
+      for (const [side, x, w] of [['left', 0, Math.floor(box.x)], ['right', Math.ceil(box.x + box.width), width - Math.ceil(box.x + box.width)]] as const) {
+        if (w < 2) continue;
+        strips++;
+        const clip = { x, y: Math.max(0, y - SEAM_STRIP), width: w, height: 2 * SEAM_STRIP };
+        const drawn = await page.screenshot({ clip });
+        const hide = await page.addStyleTag({ content: '.kb-event-seam { visibility: hidden !important; }' });
+        const hidden = await page.screenshot({ clip });
+        await hide.evaluate((el) => (el as HTMLStyleElement).remove());
+        if (!drawn.equals(hidden)) wrong.push(`${story}: band ${i + 1}'s ${edge} seam is drawn on the page to the window's ${side}`);
+      }
+    }
+  }
+  return { strips, wrong };
+};
+test('at 1440 a band\'s seams are drawn inside its window and nowhere beside it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wrong: string[] = [];
+  let strips = 0;
+  for (const story of BAND_STORIES) {
+    await open(page, story);
+    await page.mouse.move(-10, -10);
+    await page.addStyleTag({ content: `*, *::before, *::after { transition: none !important; } ${SEAM_STOOD_IN}` });
+    const read = await seamSpill(page, story.name);
+    strips += read.strips;
+    wrong.push(...read.wrong);
+  }
+  expect(strips, 'strips of page beside a band were pictured').toBeGreaterThan(0);
+  expect(wrong).toEqual([]);
+});
+
+/* The read can fail: with the holder's ends taken off, the seam is found on the page beside the window. */
+test('the seam spill read names a seam drawn past its window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, BAND_STORIES[0]!);
+  await page.mouse.move(-10, -10);
+  await page.addStyleTag({ content: `.kb-event-seam { mask-image: none !important; clip-path: none !important; } ${SEAM_STOOD_IN}` });
+  const poisoned = await seamSpill(page, 'poisoned');
+  expect(poisoned.wrong.some((w) => w.includes('to the window\'s right'))).toBe(true);
+});
+
 /* A thread spun from a reveal keeps the ORIGIN box's one line (the design's section 9): the line quotes where the thread came from, and no band is drawn in the box or the thread. */
 for (const [label, viewport] of SIZES) {
   test(`at ${label} a spun thread's ORIGIN box keeps its line and draws no band`, async ({ page }) => {

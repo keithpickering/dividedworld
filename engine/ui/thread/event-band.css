@@ -23,12 +23,36 @@
   opacity: 0;
 }
 
+/*
+ * A seam's holder ends the seam at the window's two sides. The seam's own line is drawn far longer than any window and shows past its svg (Seam.tsx, glass/base.css), which suits a bar as wide as the
+ * viewport and would run a band's seam on across the page to the viewport's right edge. So the holder is a mask: clear at each side of the window, full by the pane's edge (the window's own padding),
+ * so the line rises out of the window's side and sinks into the other, the same at both ends. The holder is the seam's six pixels and the bloom's reach above and below them, since a mask cuts what
+ * lies outside its box; the svg stands where it stood, under the holder's padding. The mask's full stop is the text's color, which is opaque (the Lens's tab strip is masked the same way, cards/lens.css).
+ */
 .kb-event-seam {
+  --kb-event-seam-bloom: var(--kb-glass-space-s);
+
   position: absolute;
   inset-inline: 0;
   z-index: 2;
+  box-sizing: content-box;
   height: 6px;
+  padding-block: var(--kb-event-seam-bloom);
   pointer-events: none;
+  mask-image: linear-gradient(to right, transparent, currentColor var(--kb-glass-space-xl), currentColor calc(100% - var(--kb-glass-space-xl)), transparent);
+}
+
+/* Under the high key the seam is one plain line in the text's color (glass/base.css), so it is not faded: it is cut square at the window's sides. */
+:root[data-kb-contrast='high'] .kb-event-seam {
+  mask-image: none;
+  clip-path: inset(0);
+}
+
+@media (forced-colors: active) {
+  .kb-event-seam {
+    mask-image: none;
+    clip-path: inset(0);
+  }
 }
 
 /* A band never framed (a printed page) is drawn whole: what waits for its first sight is only for the screen. */
@@ -40,11 +64,11 @@
 }
 
 .kb-event-seam[data-kb-edge='top'] {
-  top: 0;
+  top: calc(-1 * var(--kb-event-seam-bloom));
 }
 
 .kb-event-seam[data-kb-edge='foot'] {
-  bottom: 0;
+  bottom: calc(-1 * var(--kb-event-seam-bloom));
 }
 
 .kb-event-pane {
