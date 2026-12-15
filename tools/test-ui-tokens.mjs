@@ -380,7 +380,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     '.a { --kb-cut: var(--kb-glass-chamfer-0); --kb-border: 1px; --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858); padding-left: calc(var(--kb-cut-in) - var(--kb-border)); }',
     '.a { margin: calc(0.5lh - var(--kb-glass-space-xs) / 2) 0 0; }',
     '.a { --kb-border: 1.5px; --kb-cut: var(--kb-glass-chamfer-1); margin: calc(-1 * var(--kb-border)) calc(var(--kb-border) * -1) 0 var(--kb-border); }',
-    '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
+    '.a { transform: skewX(var(--kb-glass-skew-slam)); }', '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
     '.a { transform: skewX(calc(var(--kb-glass-skew) * -1)); }', '.a { transform: skewX(calc(-1 * var(--kb-glass-skew-tag))); }',
     '.a { width: 22px; height: 6px; top: 10px; border-radius: 3px; transform: rotate(-4deg); }',
   ];

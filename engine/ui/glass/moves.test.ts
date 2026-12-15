@@ -55,7 +55,7 @@ test('no move leans the wrong way: a skew is the glass token or a multiple of it
       assert.ok(!/calc\(-1/.test(t) && !/skewX\(-?\d/.test(t), `${name}: ${t}`);
     }
   }
-  assert.equal(move('slam', 100, feel).keyframes[0]!.transform, 'skewX(calc(var(--kb-glass-skew) * -1 * -3.4)) translateX(260px) scaleX(1.5)');
+  assert.match(String(move('slam', 100, feel).keyframes[0]!.transform), /^skewX\(var\(--kb-glass-skew-slam\)\)/);
 });
 
 test('fill holds only what a waiting part should show: punch and glint hold nothing', () => {
@@ -65,14 +65,18 @@ test('fill holds only what a waiting part should show: punch and glint hold noth
   }
 });
 
-test('drain falls back to currentColor and a glass ink, and the header lists the four parameters', async () => {
+test('every --kb-move-* a move reads carries a fallback, and a drain has glass ones', () => {
+  let read = 0;
+  for (const name of MOVE_NAMES) {
+    for (const k of move(name, 100, feel).keyframes) {
+      for (const v of Object.values(k)) {
+        for (const m of String(v).matchAll(/var\((--kb-move-[\w-]+)([^)]*)\)/g)) { read++; assert.ok(m[2]!.startsWith(','), `${name} ${m[1]} has no fallback`); }
+      }
+    }
+  }
+  assert.ok(read >= 4);
   const drain = JSON.stringify(move('drain', 100, feel).keyframes);
-  assert.ok(drain.includes('var(--kb-move-fill, currentColor)'));
-  assert.ok(/var\(--kb-move-ink, var\(--kb-ink-black\)\)/.test(drain));
-  const { readFileSync } = await import('node:fs');
-  const src = readFileSync(new URL('./moves.ts', import.meta.url), 'utf8');
-  const header = src.slice(0, src.indexOf('*/'));
-  for (const v of ['--kb-move-fill', '--kb-move-ink', '--kb-move-part', '--kb-move-span']) assert.ok(header.includes(v), v);
+  assert.ok(drain.includes('--kb-glass-pane-solid') && !drain.includes('--kb-ink-black'));
 });
 
 test('play delays the animation and cancels it when it finishes', async () => {

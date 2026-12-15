@@ -13,7 +13,7 @@
  * `rise`, `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
  * the band's plates do, so each ends on it. `drain` and `part` end where the element's CSS rests (hollow and slipped
  * along the cut; open). The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
- * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-ink-black`), `--kb-move-part` (how far
+ * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-glass-pane-solid`), `--kb-move-part` (how far
  * `part` slides, default 102%) and `--kb-move-span` (how far `sweep` runs, default 100%).
  */
 import type { FeelTokens } from '../types.ts';
@@ -33,16 +33,15 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
   open: [{ clipPath: 'inset(50% 0 50% 0)' }, { clipPath: CLEAR }],
   wipe: [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: CLEAR }],
   rise: [{ transform: 'translateY(110%) skewX(var(--kb-glass-skew))' }, { transform: 'translateY(0) skewX(var(--kb-glass-skew))' }],
-  // A lean of 3.4 times the glass's, written as a product of two negations so that check-ui-tokens reads it as the token's.
   slam: [
-    { opacity: 0, transform: 'skewX(calc(var(--kb-glass-skew) * -1 * -3.4)) translateX(260px) scaleX(1.5)', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
+    { opacity: 0, transform: 'skewX(var(--kb-glass-skew-slam)) translateX(260px) scaleX(1.5)', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
     { opacity: 1, transform: 'skewX(var(--kb-glass-skew)) translateX(-6px) scaleX(1)', offset: 0.72 },
     { opacity: 1, transform: 'skewX(var(--kb-glass-skew))' },
   ],
   punch: [{ transform: 'scale(1.02)' }, { transform: 'scale(1)' }],
   glint: [{ transform: 'translateX(-120%)' }, { transform: 'translateX(420%)' }],
   drain: [
-    { background: 'var(--kb-move-fill, currentColor)', color: 'var(--kb-move-ink, var(--kb-ink-black))', transform: 'none' },
+    { background: 'var(--kb-move-fill, currentColor)', color: 'var(--kb-move-ink, var(--kb-glass-pane-solid))', transform: 'none' },
     { background: 'transparent', color: 'var(--kb-move-fill, currentColor)', transform: 'translate(-3px, -2px)' },
   ],
   part: [{ transform: 'none' }, { transform: 'translateX(var(--kb-move-part, 102%))' }],

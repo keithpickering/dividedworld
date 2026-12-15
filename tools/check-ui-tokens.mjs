@@ -49,7 +49,7 @@
  * control's spacing, `normal` or `0`; `padding`, `margin`, `gap` and every longhand a `var()` of a
  * `--kb-glass-space-*`, `--kb-glass-measure-*` or `--kb-glass-control-*`, `0`, `auto`, `normal`, a
  * percentage, a length in `em`, one pixel, or a `calc()` of those; `--kb-cut` a `--kb-glass-chamfer-*`; a
- * `skewX()` in any value its angle `--kb-glass-skew`, `--kb-glass-skew-tag` or a `calc()` negating one.
+ * `skewX()` in any value its angle `--kb-glass-skew`, `--kb-glass-skew-tag`, `--kb-glass-skew-slam` or a `calc()` negating one.
  * `inherit` is allowed where a tier has it and no other global keyword is (`initial`, `unset` and `revert`
  * fire: the plan lists none). A `var()` fallback is a literal, so `var(--kb-glass-space-m, 12px)` fires on
  * its 12px; a `--kb-glass-*` name that is not a step of the property's tier fires; a screen's own custom
@@ -509,7 +509,7 @@ const OWN_NAME = {
   'letter-spacing': (n) => n.startsWith('--kb-glass-tracking-') || n === '--kb-glass-control-spacing' || n === '--kb-glass-type-eyebrow-tracking' || n === '--kb-glass-type-label-tracking',
   space: (n) => /^--kb-glass-(?:space|measure|control)-/.test(n),
   cut: (n) => n.startsWith('--kb-glass-chamfer-'),
-  skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag',
+  skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag' || n === '--kb-glass-skew-slam',
 };
 /** The frame's own measures, which a space may be made of (a padding that clears a cut). Each is held where it is set, to its own rule (frameMeasure). */
 const FRAME_MEASURE = /^--kb-(?:cut|cut-in|border)$/;
