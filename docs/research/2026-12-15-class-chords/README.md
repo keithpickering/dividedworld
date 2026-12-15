@@ -67,3 +67,23 @@ has them, by quadrant, to hear against.
   `instances/divided-world/ui/sounds/glass/make.mjs`, as it does the others.
 
 The bench was checked for running without an error in Chromium; nobody has listened to it.
+
+## The owner's first hearing, 2026-12-15
+
+"I like all of these. To clarify, for reactions it's more about the quadrant (hype, heat, groan etc) so there may not
+necessarily be a use for all of these, but I want to use the ones that do apply".
+
+Each quadrant is the one a class earns from (`instances/divided-world/classes/`), so four chords apply to a reaction:
+
+| Quadrant | Class that earns from it | Chord |
+| --- | --- | --- |
+| Hype (`excitedPositive`) | Face | add9 |
+| Heat (`excitedNegative`) | Heel | minor major 7th |
+| Calm (`calmPositive`) | Technician | 6/9, no 5th |
+| Groan (`boredNegative`) | Jabroni | add♭2 |
+
+The Tweener's and the Lurker's chords have no quadrant and wait for a Turn or a reveal. The bench gained a first panel,
+Reactions by quadrant, with each quadrant's Press and Land beside the same quadrant's in #1725, and a button that plays
+the four in turn. This settles two of the questions above: the sound is chosen by the pressed kind's quadrant, which
+the instance's public list gives, so no class is read; and the engine's cues already vary by quadrant, so a build
+changes only what `make.mjs` renders for `press-*` and `land-*`.

@@ -47,7 +47,7 @@ td.plays .btn { margin: 0 6px 6px 0; }
   <h1>Class chords</h1>
   <p>One chord for each class, struck a note at a time on the glass's pane. Press a class's <b>Land</b> for the reaction's commit; <b>Press</b> is the
     same idea cut to its first two strikes, and <b>Reveal</b> is a guess at what a Turn or a reveal could do with the same chord, slower and wider.
-    The last panel plays the landings in #1725 as they are, to hear against.</p>
+    The first panel is the four that a reaction would use, each beside its sound in #1725.</p>
 
   <section class="glass" aria-labelledby="h-set">
     <h2 id="h-set">Settings</h2>
@@ -90,23 +90,31 @@ td.plays .btn { margin: 0 6px 6px 0; }
     <div class="row" style="margin-top:12px">
       <label class="lbl">Room <input id="room" type="range" min="0" max="100" value="30"></label>
       <label class="lbl">Volume <input id="vol" type="range" min="0" max="100" value="80"></label>
-      <button class="btn big" id="all" type="button">Play all six landings</button>
+      <button class="btn big" id="four" type="button">Play the four reactions</button>
+      <button class="btn" id="all" type="button">Play all six landings</button>
     </div>
   </section>
 
+  <section class="glass" aria-labelledby="h-react">
+    <h2 id="h-react">Reactions, by quadrant</h2>
+    <p>A reaction's sound follows its quadrant, and each quadrant is the one a class earns from, so four of the six chords apply:
+      Hype is the Face's, Heat the Heel's, Calm the Technician's and Groan the Jabroni's. The Tweener's and the Lurker's have no quadrant,
+      and wait for a Turn or a reveal. <b>Now</b> is the same quadrant's sound in #1725.</p>
+    <table>
+      <thead><tr><th class="lbl">Quadrant</th><th class="lbl">Chord</th><th class="lbl">Chords</th><th class="lbl">In #1725</th></tr></thead>
+      <tbody id="quads"></tbody>
+    </table>
+  </section>
+
   <section class="glass" aria-labelledby="h-classes">
-    <h2 id="h-classes">The classes</h2>
+    <h2 id="h-classes">All six classes</h2>
+    <p>Every chord with all three sounds, for a Turn, a reveal, or anything else that is about a class.</p>
     <table>
       <thead><tr><th class="lbl">Class</th><th class="lbl">Chord and notes</th><th class="lbl">Character shape</th><th class="lbl">Play</th></tr></thead>
       <tbody id="classes"></tbody>
     </table>
   </section>
 
-  <section class="glass" aria-labelledby="h-now">
-    <h2 id="h-now">The landing as it is in #1725</h2>
-    <p>One note of D major pentatonic and its fifth, by the reaction's quadrant, with pentatonic sparkle.</p>
-    <div class="row" id="now"></div>
-  </section>
   <p id="said" role="status" aria-live="polite"></p>
 </main>
 <script>
@@ -259,14 +267,35 @@ function drawClasses() {
     body.append(tr);
   }
 }
-for (const q of Object.keys(QUAD)) $('now').append(button(q.replace(/([A-Z])/g, ' $1').toLowerCase(), () => { landNow(q); say(`The landing now: ${q}`); }));
-$('all').addEventListener('click', () => {
+/* The press in #1725, by quadrant. */
+function pressNow(q) { click(0, 3200, 5, .22, .02); ping(0, S[QUAD[q]], .22, .15); }
+/* The quadrants in the React picker's order, each with the class that earns from it. */
+const QUADS = [['Heat', 'excitedNegative', 'heel'], ['Hype', 'excitedPositive', 'face'], ['Groan', 'boredNegative', 'jabroni'], ['Calm', 'calmPositive', 'technician']];
+function drawQuads() {
+  const body = $('quads'); body.textContent = '';
+  for (const [label, q, key] of QUADS) {
+    const c = CLASSES.find((x) => x.key === key), tr = document.createElement('tr');
+    const cell = (cls) => { const td = document.createElement('td'); if (cls) td.className = cls; tr.append(td); return td; };
+    cell('name').textContent = label;
+    const notes = cell(), chord = document.createElement('span'), small = document.createElement('small');
+    chord.className = 'chord'; chord.textContent = `${NOTE[rootPc()]} ${c.chord}`; small.textContent = `The ${c.name}'s: ${names(c)}`; notes.append(chord, small);
+    const plays = cell('plays'), now = cell('plays');
+    plays.append(button('Press', () => { press(c); say(`${label}: press`); }), button('Land', () => { land(c); say(`${label}: land`); }));
+    now.append(button('Press', () => { pressNow(q); say(`${label}: press, as in #1725`); }), button('Land', () => { landNow(q); say(`${label}: land, as in #1725`); }));
+    for (const b of plays.querySelectorAll('button')) b.setAttribute('aria-label', `${label}: ${b.textContent}`);
+    for (const b of now.querySelectorAll('button')) b.setAttribute('aria-label', `${label}: ${b.textContent}, as in #1725`);
+    body.append(tr);
+  }
+}
+const run = (list) => () => {
   if (!audio()) return;
   let at = 0;
-  for (const c of CLASSES) { const from = at; setTimeout(() => { land(c); say(`${c.name}: land`); }, from * 1000); at += Math.max(1.3, LEAD + strikes(c).at(-1)[0] * gapOf(c) + .5 * ringOf(c) + .5); }
-});
+  for (const c of list) { const from = at; setTimeout(() => { land(c); say(`${c.name}: land`); }, from * 1000); at += Math.max(1.3, LEAD + strikes(c).at(-1)[0] * gapOf(c) + .5 * ringOf(c) + .5); }
+};
+$('all').addEventListener('click', run(CLASSES));
+$('four').addEventListener('click', run(QUADS.map(([, , key]) => CLASSES.find((c) => c.key === key))));
 const outs = () => { $('gap-o').textContent = `${$('gap').value}ms`; $('ring-o').textContent = `${$('ring').value}%`; };
-$('gap').addEventListener('input', outs); $('ring').addEventListener('input', outs); $('root').addEventListener('change', drawClasses);
-outs(); drawClasses();
+$('gap').addEventListener('input', outs); $('ring').addEventListener('input', outs); $('root').addEventListener('change', () => { drawClasses(); drawQuads(); });
+outs(); drawClasses(); drawQuads();
 </script>
 </html>
