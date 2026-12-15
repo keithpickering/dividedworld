@@ -663,6 +663,11 @@ export interface InstanceUi {
   readonly themes: readonly ThemeOption[];
   /** The sounds the instance supplies, each with its bus and caption (docs/plans/2026-11-11-laugh-track-plan.md); none means a silent instance. */
   readonly sounds?: SoundsUi;
+  /**
+   * The sounds the glass asks for (engine/ui/glass/cues.ts): a cue's name, or `cue:variant`, to a key of `sounds.slots`. A cue it names nothing for is silent.
+   * Which cues are captioned, and which voice each plays in, is the engine's (the cue table), not the instance's.
+   */
+  readonly glassSounds?: { readonly cues: Readonly<Record<string, string>> };
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
   /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */

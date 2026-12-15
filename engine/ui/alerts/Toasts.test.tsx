@@ -7,10 +7,13 @@ import { seededChance, type Chance } from '../chance.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
 import { REACH_SPREAD_MS, useAlertFeed } from './useAlertFeed.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 /* The feed reads its spread from the context's chance: a fresh seeded one for each test; a test that picks the draw sets this. */
 let chance: Chance = seededChance('toasts-test');
@@ -55,9 +58,9 @@ function Harness({ api, hand = false, path = '/' }: { readonly api: KayfaApi; re
   );
 }
 
-function mount(b: ReturnType<typeof backend>, props: { hand?: boolean; path?: string; toastDefaults?: readonly Alert['kind'][]; toastMs?: number } = {}) {
+function mount(b: ReturnType<typeof backend>, props: { hand?: boolean; path?: string; toastDefaults?: readonly Alert['kind'][]; toastMs?: number; cues?: boolean } = {}) {
   const kayfa = {
-    api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600, ...(props.toastDefaults ? { toastDefaults: props.toastDefaults } : {}), ...(props.toastMs ? { toastMs: props.toastMs } : {}) },
+    api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {}, ...(props.cues ? { sounds: CUE_WORLD.sounds, glassSounds: CUE_WORLD.glassSounds } : {}) }, chance, settings: { postsPerPage: 20, walletCap: 600, ...(props.toastDefaults ? { toastDefaults: props.toastDefaults } : {}), ...(props.toastMs ? { toastMs: props.toastMs } : {}) },
   } as unknown as Kayfa;
   const tree = (hand: boolean, path: string) => (
     <RouterProvider><KayfaProvider value={kayfa}><Harness api={b.api} hand={hand} path={path} /></KayfaProvider></RouterProvider>
@@ -732,5 +735,28 @@ describe('what a screen reader is told', () => {
     mount(b);
     await send(b, { ...quote('1'), kind: 'settlement' as never, sub: '7' });
     expect(said()[0]).toBe('A settlement is in. It moved your characters.');
+  });
+});
+
+describe('the toast\'s sound', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  test('a toast sounds once as it shows; one held behind the open hand sounds when the hand closes, and not before', async () => {
+    const b = backend();
+    const view = mount(b, { hand: true, cues: true });
+    heard();
+    await send(b, quote('1'));
+    await settle();
+    expect(heard()).toEqual([]);
+    view.again({ hand: false });
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    await settle();
+    expect(heard()).toEqual(['toast']);
+    await send(b, quote('2'));
+    await settle();
+    expect(heard()).toEqual(['toast']);
+    view.again({ hand: true });
+    view.again({ hand: false });
+    await settle();
+    expect(heard()).toEqual([]);
   });
 });

@@ -28,7 +28,7 @@
  * Engine code: it names no card and no instance.
  */
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from 'react';
-import { useKayfa } from '../context.tsx';
+import { useKayfa, useKayfaIfAny } from '../context.tsx';
 import { captions, type CaptionKind, type CaptionLevel, type CaptionWords } from './captions.ts';
 import { createMixer, type AudioContextLike, type LoopHandle, type MediaElementLike, type Mixer, type MixerDeps } from './mixer.ts';
 import type { SoundBus, SoundSlot } from './types.ts';
@@ -68,6 +68,10 @@ export interface SoundPage {
   gameOn(): boolean;
   /** Tell `fn` each time the buses are set with the game bus on (a loop the bus ended asks the mixer again then); returns the way to stop. */
   onGameOn(fn: () => void): () => void;
+  /** Whether the interface bus is set on now (the newest stage that names it, else the preference's). */
+  interfaceOn(): boolean;
+  /** Tell `fn` each time the buses are set with the interface bus on (a warm of the glass's cues asks the mixer again then); returns the way to stop. */
+  onInterfaceOn(fn: () => void): () => void;
   /** Add the listeners, once; called by everything that uses the page's sound. */
   arm(): void;
   /** Whether the first gesture has unlocked the mixer; it stays true. */
@@ -109,16 +113,22 @@ export function createSound(deps: MixerDeps): SoundPage {
     const top = stages.at(-1);
     return (top ? top.gameSound : preference?.gameSound) === 'on';
   };
+  const interfaceOnListeners = new Set<() => void>();
+  /* The interface setting the newest stage that names it holds; a stage that does not name it is passed over. */
+  const heldInterfaceSound = (): SoundStage['interfaceSound'] => [...stages].reverse().find((s) => s.interfaceSound !== undefined)?.interfaceSound;
+  const interfaceOn = (): boolean => {
+    const held = heldInterfaceSound();
+    return (preference ? (held ?? preference.interfaceSound) : held) === 'on';
+  };
   const applyBuses = (): void => {
     applyBusesNow();
-    if (!gameOn()) return;
-    for (const fn of [...gameOnListeners]) fn();
+    if (gameOn()) for (const fn of [...gameOnListeners]) fn();
+    if (interfaceOn()) for (const fn of [...interfaceOnListeners]) fn();
   };
   const applyBusesNow = (): void => {
     const p = preference;
     const top = stages.at(-1);
-    /* The interface setting the newest stage that names it holds; a stage that does not name it is passed over. */
-    const heldInterface = [...stages].reverse().find((s) => s.interfaceSound !== undefined)?.interfaceSound;
+    const heldInterface = heldInterfaceSound();
     if (!p) {
       /* Before any preference is told, only a stage speaks: it sets whether each bus is on, at full volume; with none held, the
          buses go back to the mixer's default, off at full volume. */
@@ -153,6 +163,11 @@ export function createSound(deps: MixerDeps): SoundPage {
     onGameOn(fn) {
       gameOnListeners.add(fn);
       return () => { gameOnListeners.delete(fn); };
+    },
+    interfaceOn,
+    onInterfaceOn(fn) {
+      interfaceOnListeners.add(fn);
+      return () => { interfaceOnListeners.delete(fn); };
     },
     arm,
     unlocked: () => mixer.unlocked(),
@@ -228,12 +243,12 @@ export function stageSound(s: SoundStage): () => void {
 export interface SoundPlay {
   /**
    * Plays the slot through the mixer and says its caption, or `caption` in its place when one is given (the slot's ink stays), on both the
-   * sounded and the skipped path. Resolves with what the mixer answered (null when nothing sounded). A play
+   * sounded and the skipped path; `caption: null` says none on either (a sound that accompanies what the reader's own hand does). Resolves with what the mixer answered (null when nothing sounded). A play
    * the mixer drops for being later than `lateMs` answers null like any skipped play, so it is captioned through the game-bus branch below.
    * `voices` is the group's cap: how many of its voices may sound at once (1 when it is not given), the oldest fading out to make room.
    * `rate` is the speed the file plays at, and its pitch with it (1 when it is not given); the caption lasts the file as heard at that rate.
    */
-  play(key: string, opts?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number; caption?: string; captionKind?: CaptionKind }): Promise<{ lengthMs: number } | null>;
+  play(key: string, opts?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number; caption?: string | null; captionKind?: CaptionKind }): Promise<{ lengthMs: number } | null>;
   /**
    * Starts a loop and returns its handle at once; the handle works before the sound has loaded (a gain set meanwhile applies when it does, the
    * latest winning; a `stop` meanwhile means it never sounds). The loop starts silent, and `setGain` holds the slot's caption under `id` while
@@ -285,10 +300,44 @@ export function useWarmSounds(keys: readonly string[] | undefined): void {
   }, [joined]);
 }
 
+/**
+ * `useWarmSounds` for the glass's cues: warms the keys only while the interface bus is on, and again each time it turns on, so a player
+ * who keeps the interface sounds off fetches none of them. Never throws; a key the instance does not supply is skipped.
+ */
+export function useWarmSoundsWhenInterfaceOn(keys: readonly string[] | undefined): void {
+  /* Outside a KayfaProvider there are no sounds and nothing warms. */
+  const sounds = useKayfaIfAny()?.ui.sounds;
+  const joined = (keys ?? []).join('\n');
+  const latest = useRef(sounds);
+  latest.current = sounds;
+  useEffect(() => {
+    if (!joined) return;
+    const wanted = new Set(joined.split('\n'));
+    const warm = (): void => {
+      if (!page.interfaceOn()) return;
+      page.arm();
+      page.mixer.warm((latest.current?.slots ?? []).filter((s) => wanted.has(s.key)));
+    };
+    warm();
+    return page.onInterfaceOn(warm);
+  }, [joined]);
+}
+
+/* The slot index of each `sounds` object, built once however many parts ask, so a page of many buttons pays a lookup each, not 128 entries each. */
+const slotIndexes = new WeakMap<object, ReadonlyMap<string, SoundSlot>>();
+const NO_SLOTS: ReadonlyMap<string, SoundSlot> = new Map();
+const slotIndex = (sounds: { readonly slots: readonly SoundSlot[] } | undefined): ReadonlyMap<string, SoundSlot> => {
+  if (!sounds) return NO_SLOTS;
+  let index = slotIndexes.get(sounds);
+  if (!index) { index = new Map(sounds.slots.map((s) => [s.key, s] as const)); slotIndexes.set(sounds, index); }
+  return index;
+};
+
+/* A part drawn outside a KayfaProvider (a refusal line, a stepper in a bare test) has no slots; the glass cue player asks nothing of it there, since it has no cue map either. */
 export function useSound(): SoundPlay {
-  const sounds = useKayfa().ui.sounds;
+  const sounds = useKayfaIfAny()?.ui.sounds;
   useEffect(() => { page.arm(); }, []);
-  const slots = useMemo(() => new Map((sounds?.slots ?? []).map((s) => [s.key, s] as const)), [sounds]);
+  const slots = slotIndex(sounds);
   const find = useCallback((key: string): SoundSlot | undefined => {
     const s = slots.get(key);
     if (!s) missing(key);
@@ -298,9 +347,11 @@ export function useSound(): SoundPlay {
     play(key, opts) {
       const slot = find(key);
       if (!slot) return Promise.resolve(null);
+      const text = opts?.caption;
       return page.mixer.play(slot, opts).then((r) => {
-        if (r) captions.say({ ...wordsOf(slot, opts?.caption, opts?.captionKind), ms: Math.max(r.lengthMs, CAPTION_MS) });
-        else if (slot.bus === 'game') captions.say({ ...wordsOf(slot, opts?.caption, opts?.captionKind), ms: CAPTION_MS });
+        if (text === null) return r;
+        if (r) captions.say({ ...wordsOf(slot, text, opts?.captionKind), ms: Math.max(r.lengthMs, CAPTION_MS) });
+        else if (slot.bus === 'game') captions.say({ ...wordsOf(slot, text, opts?.captionKind), ms: CAPTION_MS });
         return r;
       });
     },

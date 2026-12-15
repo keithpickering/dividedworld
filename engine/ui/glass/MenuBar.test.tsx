@@ -17,6 +17,9 @@ import { borderContrast, tokenDefaults } from './border-contrast.ts';
 import { MenuBar } from './MenuBar.tsx';
 import { menuEntries } from './menu.ts';
 import { GLASS_NAV } from './nav.ts';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 const signedIn = (fake: Fake) => fake.signInAs(fake.seed.account('me'));
 
@@ -602,5 +605,29 @@ describe('the menu bar\'s seam (the glass look plan, Task 5)', () => {
       act(() => { window.dispatchEvent(new Event('resize')); });
       await waitFor(() => expect(hotStop()).toBe(0.5));
     });
+  });
+});
+
+/* The tabs' notes (the glass sounds plan, Task 6): a press by pointer or key sounds the tab's index in the bar's entries as its step. */
+describe('the menu bar\'s sounds', () => {
+  beforeEach(() => { heard(); });
+  test('a tab\'s step is its index in the bar\'s entries, by click and by Enter', async () => {
+    renderInWorld(<MenuBar />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });
+    const at = (label: string) => entries(false).findIndex((e) => e.label === label);
+    await userEvent.click(await within(bar()).findByRole('link', { name: 'My characters' }));
+    await waitFor(() => expect(heard()).toEqual([`tab.major:${at('My characters')}`]));
+    within(bar()).getByRole('link', { name: 'Settings' }).focus();
+    await userEvent.keyboard('{Enter}');
+    await waitFor(() => expect(heard()).toEqual([`tab.major:${at('Settings')}`]));
+    expect(at('Settings')).toBeGreaterThan(at('My characters'));
+  });
+  test('a strip link sounds tab.minor with its index in the strip, and Back sounds nothing of its own', async () => {
+    renderInWorld(<MenuBar />, { path: '/vending', seed: signedIn, ...CUE_WORLD });
+    await within(bar()).findByRole('link', { name: 'Market' });
+    await userEvent.click(within(screen.getByRole('navigation', { name: 'Market' })).getByRole('link', { name: 'Trading Post' }));
+    await waitFor(() => expect(heard()).toEqual(['tab.minor:1']));
+    await userEvent.click(within(bar()).getByRole('link', { name: BACK }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual([]);
   });
 });

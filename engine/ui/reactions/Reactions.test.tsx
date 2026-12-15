@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
@@ -15,9 +16,11 @@ import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { usePlayer } from '../player.tsx';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine, REACTION_GRACE_MS } from './mine.ts';
+import { feelTokens } from '../glass/motion.ts';
 import { CANT_TAKE_BACK, Reactions, readable, useReactionChips, useReactionRow } from './Reactions.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { StagedCtx } from '../staged.ts';
+import { CUE_WORLD, heard, heardAt } from '../glass/cue-recorder.ts';
 
 /* The HUD's estimate is asked for through the player; this file watches that call. */
 const landed = vi.hoisted(() => vi.fn());
@@ -26,8 +29,11 @@ vi.mock('../player.tsx', async (original) => {
   return { ...m, usePlayer: () => ({ ...m.usePlayer(), reactionLanded: landed }) };
 });
 
+/* The glass's cues this file hears are the real cue player's plays, recorded at the mixer (glass/cue-recorder.ts). */
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
+
 /* A press holds its reaction for REACTION_GRACE_MS before it is sent (reaction-grace design): every test runs on a fake clock, which still follows real time so the screen settles, and a test that expects the send advances it by `afterGrace`. */
-beforeEach(() => { landed.mockClear(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+beforeEach(() => { heard(); landed.mockClear(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
 /* The HUD's chosen character is kept in the browser (player.tsx): a test that swaps it must not leave the choice for the next. */
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 const afterGrace = () => act(async () => { await vi.advanceTimersByTimeAsync(REACTION_GRACE_MS); });
@@ -1878,5 +1884,313 @@ describe('a secret emoji as a reaction', () => {
     renderIn(w.fake, <Picker subject="Spritey's post" as={null} own={[]} pending={[]} local={local} press={() => 'held'} undo={() => {}} anchor={{ current: document.body }} onClose={() => {}} />, { secretEmoji: pool });
     const button = await screen.findByRole('button', { name: /^a grinning face, :example:, Hype, added by a card/u });
     expect(button.querySelector('img')).toHaveAttribute('src', ART);
+  });
+});
+
+
+
+/* The glass's sounds of a row, heard through the real cue player (useCue, the mixer's plays): every cue is recorded, the glass around the row's too. */
+/* The cue map of the glass names a press and a landing by their quadrant too (cues.ts `cueName`), so the recorded key says which quadrant sounded. */
+const QUADRANTS = ['excitedPositive', 'excitedNegative', 'boredNegative', 'calmPositive'];
+const QUADRANT_CUES = Object.fromEntries(['react.press', 'react.land'].flatMap((c) => QUADRANTS.map((q) => [`${c}:${q}`, `${c}:${q}`])));
+const SOUND_WORLD = {
+  sounds: { slots: [...CUE_WORLD.sounds.slots, ...Object.keys(QUADRANT_CUES).map((key) => ({ key, src: `/${key}.mp3`, bus: 'interface' as const, caption: key, captionKind: 'incidental' as const }))] },
+  glassSounds: { cues: { ...CUE_WORLD.glassSounds.cues, ...QUADRANT_CUES } },
+};
+
+describe('the glass sounds of a row', () => {
+  type World = ReturnType<typeof world>;
+  /** A row on the HUD's character with buttons that press and undo a kind, as the tiles do. `own` makes the post the player's own, which no one can react to. */
+  const Probe = ({ w, mine, tallies, own = false }: { w: World; mine: ReturnType<typeof createMine>; tallies: ReturnType<typeof createTallies>; own?: boolean }) => {
+    const r = useReactionRow({ act: own ? w.mine : w.theirs, author: own ? w.pipe : w.spritey, tallies, mine });
+    return (
+      <div data-can-react={String(r.canReact)}>
+        {['fire', 'tomato', 'tea', 'zzz'].map((k) => <button key={k} type="button" onClick={() => { r.press(k); }}>{`press ${k}`}</button>)}
+        <button type="button" onClick={() => { r.undo('tomato'); }}>undo tomato</button>
+        <button type="button" onClick={() => r.picker.open(document.body)}>open</button>
+        <button type="button" onClick={() => r.picker.close()}>shut</button>
+        {r.picker.node}
+      </div>
+    );
+  };
+  const setup = async (options: Parameters<typeof renderIn>[2] = {}, own = false, element?: (w: World, mine: ReturnType<typeof createMine>, tallies: ReturnType<typeof createTallies>) => ReactElement) => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    const view = renderIn(w.fake, element ? element(w, mine, tallies) : <Probe w={w} mine={mine} tallies={tallies} own={own} />, { ...SOUND_WORLD, ...options });
+    await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', String(!own)));
+    /* The HUD's character arrives after the first render, and the row's effect on a change of it (closes a picker opened for another character) is still queued when the row first says it can react: a
+       click straight after would open the picker, and the queued effect, running after it, would close it. A player's press always comes after that effect has run, so it is run here first. */
+    await act(async () => { await Promise.resolve(); });
+    return { w, mine, tallies, ...view };
+  };
+  /* Every cue heard, with the clock's time at the play call itself (the cue recorder's `heardAt`), not as a step of advancing or a click got round to collecting it. */
+  let stamps: { key: string; at: number }[] = [];
+  const collect = () => { stamps.push(...heardAt()); };
+  beforeEach(() => { stamps = []; });
+  const click = async (name: string) => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); await Promise.resolve(); }); collect(); };
+  const advance = async (ms: number) => { for (let left = ms; left > 0; left -= 50) { await act(async () => { await vi.advanceTimersByTimeAsync(Math.min(50, left)); }); collect(); } };
+  const keys = () => { collect(); return stamps.map((s) => s.key); };
+  const forget = () => { collect(); stamps = []; };
+  const at = (key: string): number[] => { collect(); return stamps.filter((s) => s.key === key).map((s) => s.at); };
+  /* When the send is asked for, which is the answer's start: the landing is measured from it. */
+  const answerTime = (v: { w: { fake: { react: (...a: never[]) => Promise<unknown> } } }): { at: () => number } => {
+    const real = v.w.fake.react.bind(v.w.fake);
+    let when = Number.NaN;
+    v.w.fake.react = (async (...a: never[]) => { when = Date.now(); return real(...a); }) as typeof real;
+    return { at: () => when };
+  };
+  const TICKS = ['react.tick:1', 'react.tick:2', 'react.tick:3'];
+
+  test('a press sounds the press in its quadrant, ticks 1, 2 and 3 at 2, 3 and 4 seconds, then the landing 80ms after the answer on Smooth', async () => {
+    const v = await setup();
+    const answer = answerTime(v);
+    await click('press fire');
+    expect(keys()).toEqual(['react.press:excitedPositive']);
+    const pressedAt = at('react.press:excitedPositive')[0]!;
+    await advance(REACTION_GRACE_MS + 400);
+    expect(keys()).toEqual(['react.press:excitedPositive', ...TICKS, 'react.land:excitedPositive']);
+    const ticks = TICKS.map((k) => at(k)[0]! - pressedAt);
+    /* A second apart, the first two seconds after the press (the clocks are the plays' own, so a slow step moves none of these). */
+    expect(ticks[0]!).toBeGreaterThanOrEqual(1800);
+    expect(ticks[0]!).toBeLessThanOrEqual(2200);
+    expect(ticks[1]! - ticks[0]!).toBeGreaterThanOrEqual(900);
+    expect(ticks[1]! - ticks[0]!).toBeLessThanOrEqual(1100);
+    expect(ticks[2]! - ticks[1]!).toBeGreaterThanOrEqual(900);
+    expect(ticks[2]! - ticks[1]!).toBeLessThanOrEqual(1100);
+    /* The landing is 80ms after the answer on Smooth, and never before it. */
+    const land = at('react.land:excitedPositive')[0]! - answer.at();
+    expect(land).toBeGreaterThanOrEqual(80);
+    expect(land).toBeLessThanOrEqual(140);
+  });
+
+  test('an undo at 2.5 seconds sounds the undo, and no later tick or landing', async () => {
+    const v = await setup();
+    const react = vi.spyOn(v.w.fake, 'react');
+    await click('press tomato');
+    await advance(2500);
+    await click('undo tomato');
+    expect(keys()).toEqual(['react.press:excitedNegative', 'react.tick:1', 'react.undo']);
+    await advance(REACTION_GRACE_MS * 2);
+    expect(keys()).toEqual(['react.press:excitedNegative', 'react.tick:1', 'react.undo']);
+    expect(react).not.toHaveBeenCalled();
+  });
+
+  test('an undo that answers false sounds no undo', async () => {
+    await setup();
+    /* Nothing is held for tomato: the undo has nothing to take back. */
+    await click('undo tomato');
+    expect(keys()).toEqual([]);
+  });
+
+  test('a refused send sounds no landing', async () => {
+    const v = await setup();
+    v.w.fake.react = async () => ({ ok: false as const, error: 'you have left 3 reactions here, the most there are' });
+    await click('press fire');
+    await advance(REACTION_GRACE_MS + 500);
+    expect(keys()).toEqual(['react.press:excitedPositive', ...TICKS]);
+  });
+
+  test('a press at the cap sounds dead and nothing else', async () => {
+    await setup({ settings: { reactionCap: 1 } });
+    await click('press fire');
+    forget();
+    await click('press tea');
+    expect(keys()).toEqual(['dead']);
+  });
+
+  test('a press on a post that is the player\'s own sounds dead and nothing else', async () => {
+    /* No reaction is possible there: the row says so (canReact false), and a press from a card's deck is refused out loud. */
+    await setup({}, true);
+    await click('press fire');
+    expect(keys()).toEqual(['dead']);
+  });
+
+  test('with reduced motion the landing sounds at once on the answer', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    try {
+      const v = await setup();
+      const answer = answerTime(v);
+      await click('press fire');
+      await advance(REACTION_GRACE_MS + 200);
+      const land = at('react.land:excitedPositive');
+      expect(land.length).toBe(1);
+      expect(land[0]! - answer.at()).toBeLessThan(80);
+    } finally { document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
+  test('unmounting during a hold sounds nothing after it', async () => {
+    const v = await setup();
+    await click('press zzz');
+    await advance(2500);
+    expect(keys()).toEqual(['react.press:boredNegative', 'react.tick:1']);
+    v.unmount();
+    await advance(REACTION_GRACE_MS * 2);
+    expect(keys()).toEqual(['react.press:boredNegative', 'react.tick:1']);
+  });
+
+  test('a staged page ticks and lands as a sent row does', async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <StagedCtx.Provider value={true}><Probe w={w} mine={mine} tallies={tallies} /></StagedCtx.Provider>, SOUND_WORLD);
+    await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', 'true'));
+    await click('press tea');
+    await advance(REACTION_GRACE_MS + 400);
+    expect(keys()).toEqual(['react.press:calmPositive', ...TICKS, 'react.land:calmPositive']);
+    const tk = TICKS.map((k) => at(k)[0]!);
+    expect(tk[1]! - tk[0]!).toBeGreaterThanOrEqual(900);
+    expect(tk[1]! - tk[0]!).toBeLessThanOrEqual(1100);
+    expect(tk[2]! - tk[1]!).toBeGreaterThanOrEqual(900);
+    expect(tk[2]! - tk[1]!).toBeLessThanOrEqual(1100);
+  });
+
+  test('an idle row that receives another player\'s tally hears nothing', async () => {
+    const v = await setup();
+    forget();
+    await act(async () => { v.tallies.merge(v.w.theirs, { fire: 3, tea: 1 }); await Promise.resolve(); });
+    await advance(REACTION_GRACE_MS + 200);
+    expect(keys()).toEqual([]);
+  });
+
+  test('StrictMode sounds each cue once', async () => {
+    await setup({}, false, (w, mine, tallies) => <StrictMode><Probe w={w} mine={mine} tallies={tallies} /></StrictMode>);
+    await click('press fire');
+    await advance(REACTION_GRACE_MS + 200);
+    expect(keys()).toEqual(['react.press:excitedPositive', ...TICKS, 'react.land:excitedPositive']);
+  });
+
+  test('a re-render of the row while it holds a kind, as a Realtime update with new props makes, sounds no cue twice', async () => {
+    const v = await setup();
+    await click('press fire');
+    await advance(2500);
+    await act(async () => { v.tallies.merge(v.w.theirs, { fire: 4, tea: 1 }); await Promise.resolve(); });
+    await advance(1000);
+    await act(async () => { v.tallies.merge(v.w.theirs, { fire: 5 }); await Promise.resolve(); });
+    await advance(REACTION_GRACE_MS);
+    expect(keys()).toEqual(['react.press:excitedPositive', ...TICKS, 'react.land:excitedPositive']);
+  });
+
+  test('the picker opening sounds picker.open, a close without a pick sounds picker.close, and a pick sounds neither close nor open again', async () => {
+    await setup();
+    await click('open');
+    expect(keys()).toContain('picker.open');
+    expect(keys()).not.toContain('picker.close');
+    await click('shut');
+    await advance(400);
+    expect(keys().filter((k) => k.startsWith('picker.'))).toEqual(['picker.open', 'picker.close']);
+    await click('open');
+    await advance(400);
+    forget();
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    await advance(400);
+    expect(keys().filter((k) => k.startsWith('picker.') || k === 'dead')).toEqual([]);
+    expect(keys()).toContain('react.press:excitedPositive');
+  });
+
+  test('the picker\'s own dismissal, by Escape and by a press outside it, sounds picker.close once', async () => {
+    await setup();
+    const opened = async () => {
+      await click('open');
+      await waitFor(() => expect(within(picker()).getByRole('button', { name: 'Tomato, Heat' })).toHaveFocus());
+      await advance(400);
+      forget();
+    };
+    await opened();
+    await userEvent.keyboard('{Escape}');
+    await advance(400);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(keys().filter((k) => k.startsWith('picker.'))).toEqual(['picker.close']);
+    await opened();
+    fireEvent.mouseDown(picker().closest('.kb-glass-overlay')!);
+    await advance(400);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(keys().filter((k) => k.startsWith('picker.'))).toEqual(['picker.close']);
+  });
+
+  test('a pick that is answered busy sounds dead, and the close after it sounds picker.close', async () => {
+    const v = await setup();
+    await click('open');
+    await advance(400);
+    forget();
+    vi.spyOn(v.mine, 'hold').mockReturnValue(false);
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    expect(keys().filter((k) => k.startsWith('picker.') || k === 'dead' || k.startsWith('react.'))).toEqual(['dead']);
+    expect(picker()).toBeInTheDocument();
+    forget();
+    await userEvent.keyboard('{Escape}');
+    await advance(400);
+    expect(keys().filter((k) => k.startsWith('picker.'))).toEqual(['picker.close']);
+  });
+
+  test('a landed kind pressed in the picker sounds dead, and the landing after a pick waits for the picker\'s exit as well', async () => {
+    const v = await setup();
+    await click('open');
+    await advance(400);
+    forget();
+    const answer = answerTime(v);
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    const exit = feelTokens('smooth').exit;
+    expect(exit).toBeGreaterThan(0);
+    /* The answer comes at the grace's end, the sound 80ms plus the exit later. */
+    await advance(REACTION_GRACE_MS + exit + 400);
+    const land = at('react.land:excitedPositive');
+    expect(land.length).toBe(1);
+    expect(land[0]! - answer.at()).toBeGreaterThanOrEqual(80 + exit);
+    expect(land[0]! - answer.at()).toBeLessThanOrEqual(80 + exit + 60);
+    await click('open');
+    await advance(400);
+    forget();
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    expect(keys().filter((k) => k === 'dead' || k.startsWith('react.'))).toEqual(['dead']);
+    expect(v.mine.get(v.w.theirs).map((m) => m.kind)).toEqual(['fire']);
+  });
+
+  test('a press on a landed kind through the row sounds dead (the deck\'s \'kept\')', async () => {
+    const v = await setup();
+    v.mine.add({ act: v.w.theirs, kind: 'fire', character: v.w.pipe });
+    await act(async () => { await Promise.resolve(); });
+    forget();
+    await click('press fire');
+    expect(keys()).toEqual(['dead']);
+  });
+
+  test('the row\'s tile for a landed own kind sounds dead, and its tooltip says it can\'t be taken back', async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={mine} />, SOUND_WORLD);
+    await screen.findByRole('button', { name: 'React' });
+    await act(async () => { tallies.merge(w.theirs, { fire: 2 }); mine.add({ act: w.theirs, kind: 'fire', character: w.pipe }); await Promise.resolve(); });
+    forget();
+    await userEvent.click(await screen.findByRole('button', { name: /^Fire, 2, including yours/u }));
+    expect(keys().filter((k) => k === 'dead' || k.startsWith('react.') || k.startsWith('picker.'))).toEqual(['dead']);
+    expect((await screen.findAllByText(CANT_TAKE_BACK)).length).toBeGreaterThan(0);
+  });
+
+  test('a picker press refused at its send leaves nothing behind: a tile press of that kind afterward lands at the tile\'s delay, not the picker\'s', async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={mine} />, SOUND_WORLD);
+    tallies.merge(w.theirs, { fire: 1 });
+    const real = w.fake.react.bind(w.fake);
+    let refuse = true;
+    w.fake.react = async (...a: Parameters<typeof real>) => (refuse ? { ok: false as const, error: 'no' } : real(...a));
+    await userEvent.click(await screen.findByRole('button', { name: 'React' }));
+    await advance(400);
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    await advance(REACTION_GRACE_MS + 800);
+    expect(keys()).not.toContain('react.land:excitedPositive');
+    refuse = false;
+    forget();
+    const answer = answerTime({ w });
+    await userEvent.click(await screen.findByRole('button', { name: /^Fire/u }));
+    await advance(REACTION_GRACE_MS + 400);
+    /* The landing is 80ms after the answer on Smooth, with no picker exit (exit is added only for a picker press). */
+    const land = at('react.land:excitedPositive');
+    expect(land.length).toBe(1);
+    expect(land[0]! - answer.at()).toBeGreaterThanOrEqual(80);
+    expect(land[0]! - answer.at()).toBeLessThanOrEqual(140);
   });
 });

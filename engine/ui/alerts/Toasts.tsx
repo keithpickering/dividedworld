@@ -26,6 +26,7 @@ import type { Act, Alert, Id, KayfaApi } from '../data/api.ts';
 import { bezier, useFeel, type ActiveFeel } from '../glass/motion.ts';
 import { Link } from '../router.tsx';
 import { GlassButton } from '../glass/Button.tsx';
+import { useCue } from '../glass/useCue.ts';
 import { Pane } from '../glass/Pane.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
 import { useToastKinds } from './toast-kinds.ts';
@@ -169,12 +170,14 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
   /* Each toast that has become visible is said once. */
   const [said, setSaid] = useState<readonly { readonly id: string; readonly text: string }[]>([]);
   const told = useRef(new Set<string>());
+  const cue = useCue();
   const clears = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
     if (hold) return;
     const fresh = shown.filter((t) => !told.current.has(t.id));
     if (fresh.length === 0) return;
-    for (const t of fresh) remember(told.current, t.id);
+    /* One note for each toast that shows; `told` keeps a second effect (StrictMode's) from sounding it again. */
+    for (const t of fresh) { remember(told.current, t.id); cue('toast'); }
     const entries = fresh.map((t) => ({ id: t.id, text: t.detail === '' ? t.line : `${t.line}. ${t.detail}` }));
     setSaid((now) => [...now, ...entries]);
     const timer = setTimeout(() => {
@@ -182,7 +185,7 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
       setSaid((now) => now.filter((e) => !entries.some((x) => x.id === e.id)));
     }, SAID_MS);
     clears.current.add(timer);
-  }, [hold, shown]);
+  }, [hold, shown, cue]);
   useEffect(() => () => { for (const t of clears.current) clearTimeout(t); }, []);
 
   return (

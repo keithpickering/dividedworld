@@ -11,11 +11,12 @@
  * Phone board's below it, the switch the HUD makes at the same width; between that width and
  * 1440px the Main board's is drawn at the window's scale (shell.css).
  */
-import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
+import { cameFromBoard } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
 import { Leaving } from './Held.tsx';
@@ -27,6 +28,7 @@ import { useHeadReach } from './headReach.ts';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import { PAGE_LAYER } from './smoke-hold.ts';
 import { useBoard } from './useBoard.ts';
+import { useCue } from './useCue.ts';
 import './shell.css';
 
 export interface PageProps {
@@ -103,6 +105,53 @@ export function Page({ surface, menu = true, children }: PageProps) {
     const t = setTimeout(() => setLanded(false), LOADED_MS);
     return () => clearTimeout(t);
   }, [landed]);
+  /*
+   * The page's notes, played from effects (never from the render that sets `dir`), each once however many times React runs an effect: the
+   * glass opened from a board (not the document's own first page, nor a reload, which keep no place), the glass left for a board, and a
+   * move between screens, by the feel's name and the side the screen slides from.
+   */
+  const cue = useCue();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (cameFromBoard()) cue('menu.open');
+  }, [cue]);
+  /*
+   * The page goes when the glass is left for a board: at the render that ends its presence (the app holds the glass for its exit, Held.tsx, so
+   * its unmount would sound a whole exit late; the glass's opening undone starts with the exit), or at its removal where it has no exit. The
+   * removal's cleanup waits a tick so a StrictMode rehearsal's (which runs the effect again at once) is no leaving. Each is sounded once; a
+   * return to the glass before the exit ends (the same page, present again) is an opening again.
+   */
+  const present = useIsPresent();
+  const wentBack = useRef(false);
+  const goBack = useCallback(() => {
+    if (wentBack.current) return;
+    wentBack.current = true;
+    cue('menu.back');
+  }, [cue]);
+  useEffect(() => {
+    if (!present) { goBack(); return; }
+    if (!wentBack.current) return;
+    wentBack.current = false;
+    if (cameFromBoard()) cue('menu.open');
+  }, [present, goBack, cue]);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
+    return () => { leaving.current = setTimeout(goBack, 0); };
+  }, [goBack]);
+  /* The place last drawn, whether or not it changed the screen: the next change of screen is judged from where the page last stood. */
+  const last = useRef({ key: screenKey, entry: place.entry, page: place.page });
+  useEffect(() => {
+    const was = last.current;
+    last.current = { key: screenKey, entry: place.entry, page: place.page };
+    if (was.key === screenKey) return;
+    const strip = place.entry >= 0 && place.entry === was.entry && place.page >= 0 && was.page >= 0 && place.page !== was.page;
+    cue(strip ? 'pane.strip' : 'pane.screen', { feel: feel?.name ?? null, side: dir > 0 ? 'right' : 'left' });
+    // Per screen or place: the feel and the direction are those of the render that changed it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screenKey, place.entry, place.page]);
   const first = useRef(true);
   useEffect(() => {
     /* As the frame's: a fragment is the page's to scroll to, and back or forward keeps the browser's scroll. */

@@ -1,7 +1,11 @@
 import type { AnchorHTMLAttributes, ButtonHTMLAttributes, MouseEvent, ReactNode, Ref } from 'react';
 import { Link } from '../router.tsx';
 import { usePendingControl } from './claims.tsx';
+import { plainClick } from './keys.ts';
+import { useInDialog } from './Overlay.tsx';
+import type { GlassCue } from './cues.ts';
 import { Spinner } from './Spinner.tsx';
+import { useCue } from './useCue.ts';
 
 export type GlassButtonKind = 'primary' | 'secondary' | 'quiet';
 export type GlassButtonSize = 'm' | 's';
@@ -17,6 +21,8 @@ type Common = Kinded & {
   readonly children?: ReactNode;
   /** A wait is out: the label gives way to the spinner and a press does nothing. The control is not `disabled`, so focus stays. */
   readonly busy?: boolean;
+  /** What a press sounds: a cue of the glass, or `null` for none. By default `dead` when the button is `aria-disabled`, `dialog.confirm` for a primary inside an Overlay, else the kind's `btn.*`. Nothing sounds while busy. */
+  readonly cue?: GlassCue | null;
 };
 /** Without `to`, a button and its props. */
 type AsButton = Common & { readonly to?: undefined; readonly ref?: Ref<HTMLButtonElement> } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'>;
@@ -42,22 +48,33 @@ export function GlassButton(props: GlassButtonProps) {
   const busy = props.busy === true || pending;
   const cls = `kb-glass-button kb-glass-skew${className ? ` ${className}` : ''}`;
   const label = <span className="kb-glass-upright"><span className="kb-glass-label">{children}</span><Spinner /></span>;
+  const play = useCue();
+  const inDialog = useInDialog();
+  const asked = props.cue;
+  const disabledNow = props['aria-disabled'] === true || props['aria-disabled'] === 'true' || (props.to !== undefined && props.disabled === true);
+  /* The note of a press that is not busy. */
+  const sound = () => {
+    if (asked === null) return;
+    play(asked ?? (disabledNow ? 'dead' : kind === 'primary' && inDialog ? 'dialog.confirm' : `btn.${kind}`));
+  };
   const busyAttr = busy ? { 'aria-busy': true as const } : {};
   if (props.to !== undefined) {
-    const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, to, disabled, onClick, state, replace, early, ...anchor } = props;
+    const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, cue: _q, to, disabled, onClick, state, replace, early, ...anchor } = props;
     if (disabled === true || anchor['aria-disabled'] === true || anchor['aria-disabled'] === 'true') {
       const { href: _h, target: _t, rel: _r, download: _d, tabIndex: _i, ...rest } = anchor;
-      return <a {...rest} role="link" aria-disabled="true" className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}><span className="kb-glass-upright"><span className="kb-glass-label">{children}</span></span></a>;
+      return <a {...rest} role="link" aria-disabled="true" onClick={(e) => { if (plainClick(e)) sound(); }} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}><span className="kb-glass-upright"><span className="kb-glass-label">{children}</span></span></a>;
     }
     const press = (e: MouseEvent<HTMLAnchorElement>) => {
       if (busy) { e.preventDefault(); return; }
+      if (plainClick(e)) sound();
       onClick?.(e);
     };
     return <Link {...anchor} {...busyAttr} to={to} source={source} state={state} replace={replace} early={early} onClick={press} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}>{label}</Link>;
   }
-  const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, to: _t, type, onClick, ...rest } = props;
+  const { kind: _k, size: _s, tone: _o, children: _c, className: _n, busy: _b, cue: _q, to: _t, type, onClick, ...rest } = props;
   const press = (e: MouseEvent<HTMLButtonElement>) => {
     if (busy) { e.preventDefault(); return; }
+    sound();
     onClick?.(e);
   };
   return <button type={type ?? 'button'} {...rest} {...busyAttr} onClick={press} className={cls} data-kb-kind={kind} data-kb-size={size} {...toneAttr}>{label}</button>;

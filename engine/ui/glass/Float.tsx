@@ -18,6 +18,8 @@
  * than the room) sits above it. What it holds scrolls inside it (the Lens's body), never past the HUD. It places itself as it opens and
  * again at most once a frame on scroll, resize and a change of its own size, measured from its unplaced state. The glow
  * of its ink is a drop shadow on the wrapper, which the dialog's chamfer does not clip (#100's missing glow).
+ *
+ * It is silent itself: the Lens's sounds are its mark's press and its deliberate closes (cards/Lens.tsx, Marks.tsx), the React tap's.
  */
 import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';

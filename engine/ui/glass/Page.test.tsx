@@ -2,16 +2,23 @@
  * The page shell every glass page sits in: the menu bar, the smoke of its surface, and the content
  * column, which is the page's `main`. A move between glass pages reads as one, as the frame's does.
  */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { AnimatePresence } from 'motion/react';
+import { StrictMode, useState } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { renderInWorld } from '../test-world.tsx';
 import { Link, useLocation } from '../router.tsx';
+import { Leaving } from './Held.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import * as enter from './enter.ts';
 import { GlassLink } from './Link.tsx';
 import { Page } from './Page.tsx';
+import { forgetBoard, rememberBoard } from './back.ts';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 vi.mock('./enter.ts', async (orig) => {
   const real = await orig<typeof import('./enter.ts')>();
@@ -236,5 +243,198 @@ describe('the page while a load is out', () => {
     await screen.findByRole('navigation', { name: 'Menu' });
     await userEvent.click(screen.getByRole('link', { name: 'plain' }));
     expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).not.toBeNull();
+  });
+});
+
+/* The glass's sounds of moving about (the glass sounds plan, Task 6), heard through the real cue player. */
+describe('the glass page\'s sounds', () => {
+  beforeEach(() => { forgetBoard(); heard(); document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  /* The page's leaving is sounded a tick after it unmounts, and a test's teardown unmounts it: let that one pass before the next test listens. */
+  afterEach(async () => { cleanup(); forgetBoard(); document.documentElement.removeAttribute('data-kb-motion'); await new Promise((r) => setTimeout(r, 20)); heard(); });
+  /* The router the world draws has no `onMove`, so the board's place is kept here, as the app's move out of a board keeps it. */
+  function Shell() {
+    const { path } = useLocation();
+    return path.startsWith('/settings') || path.startsWith('/alerts') || path.startsWith('/vending') || path.startsWith('/trading')
+      ? <Page surface="settings"><Link to="/settings">settings</Link><Link to="/alerts">alerts</Link><Link to="/trading">trading</Link><Link to="/vending">vending</Link><Link to="/">out</Link></Page>
+      : <Link to="/settings">in</Link>;
+  }
+  const pane = () => heard().filter((k) => k.startsWith('pane.') || k.startsWith('menu.'));
+  const enter = async (strict: boolean, path = '/') => {
+    const shell = <Shell />;
+    renderInWorld(strict ? <StrictMode>{shell}</StrictMode> : shell, { path, seed: signedIn, ...CUE_WORLD });
+    rememberBoard('/');
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('link', { name: 'out' });
+  };
+
+  test('a move from a board into the glass sounds menu.open and no pane', async () => {
+    await enter(false);
+    await waitFor(() => expect(heard()).toEqual(['menu.open']));
+  });
+  test('the document\'s first page sounds nothing', async () => {
+    renderInWorld(<Shell />, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+    await screen.findByRole('link', { name: 'out' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual([]);
+  });
+  test('a tab to the right sounds pane.screen from the right, and one to the left from the left', async () => {
+    renderInWorld(<Shell />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('link', { name: 'settings' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.screen:smooth:right']));
+    await userEvent.click(screen.getAllByRole('link', { name: 'alerts' })[0]!);
+    await waitFor(() => expect(pane()).toEqual(['pane.screen:smooth:left']));
+  });
+  test('the Vending Machine to the Trading Post sounds pane.strip', async () => {
+    renderInWorld(<Shell />, { path: '/vending', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('link', { name: 'trading' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.strip:smooth:right']));
+    await userEvent.click(screen.getByRole('link', { name: 'vending' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.strip:smooth:left']));
+  });
+  test('leaving for a board sounds menu.back', async () => {
+    await enter(false);
+    heard();
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await waitFor(() => expect(heard()).toEqual(['menu.back']));
+  });
+  test('under StrictMode each sounds once: the way in, a move between screens, the way out', async () => {
+    await enter(true);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['menu.open']);
+    await userEvent.click(screen.getByRole('link', { name: 'alerts' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(pane()).toEqual(['pane.screen:smooth:left']);
+    await userEvent.click(screen.getAllByRole('link', { name: 'out' })[0]!);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['menu.back']);
+  });
+  test('a page mounted straight after another was torn down sounds nothing of its own: the stray menu.back is the torn-down page\'s, a tick after its unmount', async () => {
+    const page = <Page surface="settings"><p>here</p></Page>;
+    const first = renderInWorld(page, { path: '/settings', ...CUE_WORLD });
+    await screen.findByText('here');
+    first.unmount();
+    renderInWorld(page, { path: '/settings', ...CUE_WORLD });
+    await screen.findByText('here');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    /* One, the first page's unmount (the page is left, with no exit to sound it earlier); the second page's mount added none. */
+    expect(heard()).toEqual(['menu.back']);
+  });
+  test('with no feel the pane\'s variant is still', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    renderInWorld(<Shell />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('link', { name: 'settings' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.screen:still:right']));
+  });
+
+  test('a re-render with new props, as a Realtime update would cause, sounds nothing', async () => {
+    function Live() {
+      const [n, setN] = useState(0);
+      return <Page surface="settings"><button type="button" onClick={() => setN(n + 1)}>bump {n}</button><Link to="/">out</Link></Page>;
+    }
+    function LiveShell() {
+      const { path } = useLocation();
+      return path.startsWith('/settings') ? <Live /> : <Link to="/settings">in</Link>;
+    }
+    renderInWorld(<LiveShell />, { path: '/', seed: signedIn, ...CUE_WORLD });
+    rememberBoard('/');
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('button', { name: 'bump 0' });
+    await waitFor(() => expect(heard()).toEqual(['menu.open']));
+    await userEvent.click(screen.getByRole('button', { name: 'bump 0' }));
+    await screen.findByRole('button', { name: 'bump 1' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual([]);
+  });
+  test('a remount after a route change and back sounds menu.open once each time', async () => {
+    await enter(false);
+    await waitFor(() => expect(heard()).toEqual(['menu.open']));
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await waitFor(() => expect(heard()).toEqual(['menu.back']));
+    rememberBoard('/');
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('link', { name: 'out' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['menu.open']);
+  });
+  test('a place change within one screen key is recorded: the next screen change is judged from it', async () => {
+    const routes: Route[] = [
+      { path: '/vending', load: async () => 'doc', key: () => 'a', render: () => <p>vending</p> },
+      { path: '/characters', load: async () => 'doc', key: () => 'a', render: () => <p>characters</p> },
+      { path: '/trading', load: async () => 'doc', key: () => 'b', render: () => <p>trading</p> },
+    ];
+    renderInWorld(<><Page surface="settings"><Link to="/characters">to characters</Link><Link to="/trading">to trading</Link></Page><Routes routes={routes} /></>, { path: '/vending', seed: signedIn, ...CUE_WORLD });
+    await screen.findByText('vending');
+    await userEvent.click(screen.getByRole('link', { name: 'to characters' }));
+    await screen.findByText('characters');
+    expect(pane()).toEqual([]);
+    await userEvent.click(screen.getByRole('link', { name: 'to trading' }));
+    await screen.findByText('trading');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    /* From My characters to the Trading Post is a change of tab, not the strip's move from the Vending Machine. */
+    expect(pane().map((k) => k.split(':')[0])).toEqual(['pane.screen']);
+  });
+
+  /* The app's own arrangement (web/src/App.tsx): the glass is the child of an AnimatePresence, held for its exit (Held.tsx). */
+  describe('under a presence that holds the page for its exit', () => {
+    const releases: (() => void)[] = [];
+    const hold = (release: () => void) => { releases.push(release); return () => {}; };
+    beforeEach(() => { releases.length = 0; });
+    function World() {
+      const { path } = useLocation();
+      const glass = path.startsWith('/settings');
+      return (
+        <AnimatePresence initial={false}>
+          {glass
+            ? <Leaving key="glass" holdUntil={hold}><Page surface="settings"><Link to="/">out</Link></Page></Leaving>
+            : <Leaving key="board"><Link to="/settings">in</Link></Leaving>}
+        </AnimatePresence>
+      );
+    }
+    const mount = async (strict: boolean) => {
+      const world = <World />;
+      renderInWorld(strict ? <StrictMode>{world}</StrictMode> : world, { path: '/', seed: signedIn, ...CUE_WORLD });
+      rememberBoard('/');
+      await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+      await screen.findByRole('link', { name: 'out' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.open']);
+    };
+
+    test('menu.back sounds when the exit starts, before it ends', async () => {
+      await mount(false);
+      await userEvent.click(screen.getByRole('link', { name: 'out' }));
+      await screen.findByRole('link', { name: 'in' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(releases.length).toBeGreaterThan(0);
+      expect(document.querySelector('[data-kb-exiting] .kb-glass-page')).not.toBeNull();
+      expect(heard()).toEqual(['menu.back']);
+      act(() => { for (const r of releases) r(); });
+      await waitFor(() => expect(document.querySelector('.kb-glass-page')).toBeNull());
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual([]);
+    });
+    test('a return to the glass during the exit sounds menu.open once', async () => {
+      await mount(false);
+      await userEvent.click(screen.getByRole('link', { name: 'out' }));
+      await screen.findByRole('link', { name: 'in' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.back']);
+      rememberBoard('/');
+      await userEvent.click(screen.getByRole('link', { name: 'in' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(document.querySelectorAll('.kb-glass-page')).toHaveLength(1);
+      expect(heard()).toEqual(['menu.open']);
+    });
+    test('under StrictMode the way in, the exit and the return each sound once', async () => {
+      await mount(true);
+      await userEvent.click(screen.getByRole('link', { name: 'out' }));
+      await screen.findByRole('link', { name: 'in' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.back']);
+      rememberBoard('/');
+      await userEvent.click(screen.getByRole('link', { name: 'in' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.open']);
+    });
   });
 });

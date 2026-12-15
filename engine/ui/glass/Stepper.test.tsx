@@ -6,6 +6,11 @@ import path from 'node:path';
 import { useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { Stepper } from './Stepper.tsx';
+import { act } from '@testing-library/react';
+import { renderInWorld } from '../test-world.tsx';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 afterEach(cleanup);
 
@@ -134,5 +139,36 @@ describe('Stepper', () => {
     expect(field).toMatch(/min-inline-size: var\(--kb-glass-space-l\)/u);
     const scaled = /\.kb-glass-content \.kb-glass-stepper > \* \{([^}]*)\}/u.exec(css)?.[1];
     expect(scaled).toMatch(/min-inline-size: calc\(var\(--kb-glass-space-l\) \/ var\(--kb-board-scale, 1\)\)/u);
+  });
+});
+
+describe('Stepper sounds', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const stepper = (start: string) => { renderInWorld(<Held start={start} min={1} max={3} />, { path: '/', ...CUE_WORLD }); heard(); };
+  test('a step sounds step with the value\'s place from the lowest, by press and by key', async () => {
+    stepper('1');
+    await userEvent.click(more());
+    await settle();
+    expect(heard()).toEqual(['step:1']);
+    field().focus();
+    await userEvent.keyboard('{ArrowUp}');
+    await settle();
+    expect(heard()).toEqual(['step:2']);
+    await userEvent.keyboard('{ArrowDown}');
+    await settle();
+    expect(heard()).toEqual(['step:1']);
+  });
+  test('a press at either end sounds dead', async () => {
+    stepper('3');
+    await userEvent.click(more());
+    await settle();
+    expect(heard()).toEqual(['dead']);
+    await userEvent.click(fewer());
+    await userEvent.click(fewer());
+    await settle();
+    heard();
+    await userEvent.click(fewer());
+    await settle();
+    expect(heard()).toEqual(['dead']);
   });
 });

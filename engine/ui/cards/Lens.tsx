@@ -37,6 +37,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Float, type FloatPlace } from '../glass/Float.tsx';
 import { CloseCross, DialogBar, FRAME_SCROLLS } from '../glass/Frame.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
@@ -79,6 +80,9 @@ export interface LensOpen {
   readonly card: string;
   readonly opener: HTMLElement;
 }
+
+/** Whether `toggle(next)` closes the open Lens rather than opening `next`: the same strip's same tab. The one predicate the store and the sounds of a press both read, so a press sounds what the store does. */
+export const togglesShut = (now: LensOpen | null, next: Pick<LensOpen, 'owner' | 'card'>): boolean => now?.owner === next.owner && now.card === next.card;
 
 export interface LensStore {
   get(): LensOpen | null;
@@ -140,7 +144,7 @@ function createLensStore(): LensStore {
   return {
     get: () => open,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    toggle(next) { set(open?.owner === next.owner && open.card === next.card ? null : next); },
+    toggle(next) { set(togglesShut(open, next) ? null : next); },
     select(card) { if (open && open.card !== card) set({ ...open, card }); },
     close() { set(null); },
     moment: () => (presenting ? null : shown),
@@ -192,6 +196,8 @@ const useLensCast = (): ((cast: readonly Character[]) => void) | null => useCont
 export function LensProvider({ children, admin = false, onCast = null }: { readonly children: ReactNode; readonly admin?: boolean; readonly onCast?: ((cast: readonly Character[]) => void) | null }) {
   const store = useMemo(createLensStore, []);
   useEffect(() => () => store.close(), [store]);
+  /* The Lens sounds as the React button does (the owner, 2026-12-15), from the presses that open and close it: warmed once for the page, not once per post. */
+  useWarmCues(['picker.open', 'picker.close']);
   return <LensCtx.Provider value={store}><LensAdminCtx.Provider value={admin}><LensCastCtx.Provider value={onCast}>{children}</LensCastCtx.Provider></LensAdminCtx.Provider></LensCtx.Provider>;
 }
 
@@ -567,6 +573,7 @@ function EndCard({ play, end, card, caster, store }: { readonly play: Id; /** Wh
 function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Plays }) {
   const { api } = useKayfa();
   const lens = useLensStore();
+  const cue = useCue();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
@@ -576,6 +583,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
     once.current = true;
     setBusy(true);
     setRefusal(null);
+    /* The Lens this press was made in: the call takes a while, and the player may close it (or leave the page) meanwhile. */
+    const pressedIn = lens.get()?.owner;
     try {
       const answer = await api.takeBack(play.caster, play.id);
       if (!answer.ok) { setRefusal(answer.error); return; }
@@ -583,7 +592,11 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
       const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
       const post = mark?.closest<HTMLElement>('article') ?? null;
       store.add([answer.value]);
-      lens.close();
+      /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does, if the Lens is still open. A Lens already closed (the ×, Esc, leaving the page) sounded its own close or none, and another post's Lens is not this press's to close. */
+      if (pressedIn !== undefined && lens.get()?.owner === pressedIn) {
+        cue('picker.close');
+        lens.close();
+      }
       setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0);
     } catch {
       setRefusal('That could not be sent. Check your connection and look at the card before you try again.');
@@ -994,7 +1007,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* A form is the panel's one tab while it is open; a visit's tab is ahead of the cards'. */
   const onForm = form !== undefined && open.card === form.kind;
   /* A form's answer spins a thread from the post's host: the Lens closes first, as it does for a card's or a visit's Spin thread. */
-  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { store.close(); onSpinAct(act, label, open.opener); } } : {};
+  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { cue('picker.close'); store.close(); onSpinAct(act, label, open.opener); } } : {};
   const kinds = useMemo(() => (onForm ? [form.kind] : visit ? [VISIT_KIND, ...cardKinds] : cardKinds), [onForm, form?.kind, visit, cardKinds.join('\u0000')]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
@@ -1050,7 +1063,9 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   }), []);
   const [unfolded, setUnfolded] = useState(false);
   /* Esc and × are a deliberate close: focus goes back to the mark whatever held it (a press on the post moves it to the post). */
+  const cue = useCue();
   const dismiss = () => {
+    cue('picker.close');
     store.close();
     queueMicrotask(() => { anchor.current?.focus(); });
   };
@@ -1239,7 +1254,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {onVisit && visitP.data && (
           <VisitPanel first={visitP.data}
             visit={visit.visit} thread={visit.thread} author={visit.author} nameOf={nameOf} modPronouns={modPronouns} tallies={tallies} mine={mine} onEnded={visit.onEnded} fall={fall === null ? null : { id: fall.id, caster: fall.caster! }} onFallSpent={(id) => { plays.setSpent([id]); }}
-            onSpin={(act, label) => { store.close(); visit.onSpinAct?.(act, label, open.opener); }}
+            onSpin={(act, label) => { cue('picker.close'); store.close(); visit.onSpinAct?.(act, label, open.opener); }}
           />
         )}
         {!onVisit && !onForm && <div className="kb-lens-section kb-lens-state">
@@ -1252,7 +1267,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         )}
         {!onVisit && !onForm && <Who
           key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => setUnfolded((u) => !u)} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
-          onSpin={(play, spinName) => { store.close(); onSpin(play, spinName, open.opener); }}
+          onSpin={(play, spinName) => { cue('picker.close'); store.close(); onSpin(play, spinName, open.opener); }}
         />}
         {reportTo && <p className="kb-report-foot"><ReportLink post={reportTo.post} version={reportTo.version} kicker={reportTo.kicker} className="kb-report-link" /></p>}
         {!onVisit && !onForm && rules?.surface !== undefined && rowPlays[0] !== undefined && (

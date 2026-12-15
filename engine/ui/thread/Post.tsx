@@ -48,7 +48,9 @@ import { pageOf, threadHref } from './pages.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { Poll } from '../polls/Poll.tsx';
 import { FoldedRow } from './fold.tsx';
-import { useLensStore } from '../cards/Lens.tsx';
+import { togglesShut, useLensStore } from '../cards/Lens.tsx';
+import { APPEAL_KIND, REPORT_KIND } from '../cards/Forms.tsx';
+import { useCue as useGlassCue } from '../glass/useCue.ts';
 import { useShownMoment } from '../cards/Moment.tsx';
 import { useMomentRow, usePostRow } from './row.tsx';
 import { BoardButton } from '../button/BoardButton.tsx';
@@ -332,17 +334,27 @@ const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }
   const marked = visit ?? answers;
   /* The visited post's author, whose warn bar the visit's filing lands on: the thread read it with the page (`authorOf`), the visited post being possibly on another page. */
   const visitedAuthor = answers ? authorOf?.get(act.id) ?? null : null;
-  const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit: marked }, opener }), [marked]);
+  /* A press that asks for a form sounds the React tap, from the press itself: picker.open as it opens the Lens (Marks's `ask` effect toggles it after), picker.close as the same control, pressed again, closes the form it opened. */
+  const lensStore = useLensStore();
+  const glassCue = useGlassCue();
+  /* The strip the ask opens on reports its Lens owner here while it is on the date row; the press is sounded as the store will toggle it (owner and card, `togglesShut`), and a post with no such strip (a folded one) sounds nothing, as nothing opens: that press is a known dead end, #1728. */
+  const askOwner = useRef<string | null>(null);
+  const soundAsk = useCallback((kind: string): boolean => {
+    if (askOwner.current === null) return false;
+    glassCue(togglesShut(lensStore.get(), { owner: askOwner.current, card: kind }) ? 'picker.close' : 'picker.open');
+    return true;
+  }, [lensStore, glassCue]);
+  const askAppeal = useCallback((infraction: Id, opener: HTMLElement) => { if (soundAsk(APPEAL_KIND)) setAsk({ n: ++asks.current, form: { kind: 'appeal', infraction, visit: marked }, opener }); }, [marked, soundAsk]);
   /* "Report" is on a player's post that is not the current mask's own; never on a staff post (the server refuses one) or where the post's author is not known to be a player. */
   const reportable = (act.kind === 'post' || act.kind === 'spin') && act.character !== null && person !== undefined && !person.character.staff && hudCharacter !== null && hudCharacter.id !== act.character;
-  const askReport = useCallback((opener: HTMLElement) => setAsk({ n: ++asks.current, form: { kind: 'report', post: act.id, seq }, opener }), [act.id, seq]);
+  const askReport = useCallback((opener: HTMLElement) => { if (soundAsk(REPORT_KIND)) setAsk({ n: ++asks.current, form: { kind: 'report', post: act.id, seq }, opener }); }, [act.id, seq, soundAsk]);
   /* "Report to admins" at the foot of the post's Lens: for a post (a spin's first Act is no version the server takes) whose current version is not hidden, whoever wrote it. Its current version is the post itself until it is edited, and read when the dialog opens after. */
   const reportTo = act.kind === 'post' && act.hidden !== true ? { post: act.id, version: act.editedAt === null ? act.id : null, kicker: `Post #${seq} by ${spoken}, current version` } : undefined;
   /* The strip is drawn on the date row, and again by a card that lifts the post out of its thread (Stick Around): the same node, each with its own Lens owner. */
   const marks = isPost(act.kind)
     ? <PostMarks
         post={act.id} ghost={act} plays={plays} to={null} nameOf={casterName} faceOf={faceOf} tallies={tallies} mine={mine} onSpin={(play, name, opener) => setSpinOrigin({ id: play.id, label: name, opener })}
-        visit={marked} on={answers ? 'answer' : 'post'} modPronouns={marked ? pronounsOf(marked.mod) : undefined} author={answers ? visitedAuthor : act.character} thread={thread} onSpinAct={(id, label, opener) => setSpinOrigin({ id, label, opener })} ask={ask}
+        visit={marked} on={answers ? 'answer' : 'post'} modPronouns={marked ? pronounsOf(marked.mod) : undefined} author={answers ? visitedAuthor : act.character} thread={thread} onSpinAct={(id, label, opener) => setSpinOrigin({ id, label, opener })} ask={ask} askOwner={askOwner}
         {...(reportTo ? { reportTo } : {})}
       />
     : null;

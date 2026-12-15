@@ -1,4 +1,5 @@
 import type { KeyboardEvent } from 'react';
+import { useCue } from './useCue.ts';
 
 export interface StepperProps {
   /** The count as typed: it stays a string, so it can be cleared and typed again. */
@@ -36,9 +37,11 @@ const clamp = (n: number, min: number, max: number): number => Math.min(max, Mat
  */
 export function Stepper({ value, onChange, min, max, label, fewer, more, describedBy }: StepperProps) {
   const now = whole(value);
+  const play = useCue();
   const step = (by: 1 | -1) => {
     const next = clamp(now + by, min, max);
-    if (by === 1 ? now >= max : now <= min) return;
+    if (by === 1 ? now >= max : now <= min) { play('dead'); return; }
+    play('step', { step: next - min });
     onChange(String(next));
   };
   const key = (e: KeyboardEvent<HTMLInputElement>) => {

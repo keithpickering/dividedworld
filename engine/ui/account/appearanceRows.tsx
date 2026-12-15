@@ -7,6 +7,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore, type CSSPrope
 import { useKayfa } from '../context.tsx';
 import type { Preferences } from '../data/api.ts';
 import { useSound, useWarmSounds } from '../audio/sound.ts';
+import { useCue } from '../glass/useCue.ts';
 import type { SoundBus } from '../audio/types.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Choice as GlassChoice } from '../glass/Choice.tsx';
@@ -133,6 +134,7 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
 } & Level) {
   const { ui } = useKayfa();
   const { play } = useSound();
+  const cue = useCue();
   const id = useId();
   const words = SOUND_ROW[bus];
   const none = bus === 'interface' && !(ui.sounds?.slots ?? []).some((s) => s.bus === 'interface');
@@ -147,6 +149,8 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
      range, turning the sound Off and leaving the screen save what waits at once, so nothing is lost. A preview replaces the last. */
   const waiting = useRef<{ readonly v: number } | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  /* The range has 21 values and the cue 12 steps, so a step already sounded is not sounded again (a repeat would restart the one-voice hand). */
+  const sounded = useRef<number | null>(null);
   const latest = useRef({ onVolume, play, preview, volume });
   latest.current = { onVolume, play, preview, volume };
   const flush = useRef((): boolean => {
@@ -179,7 +183,9 @@ export function SoundRow({ bus, value, volume, onChange, onVolume, level }: {
         <div className="kb-acct-volume">
           <label htmlFor={`${id}-volume`} className="kb-acct-volume-label">{words.volume}</label>
           <input ref={range} id={`${id}-volume`} className="kb-acct-volume-range" type="range" min={0} max={100} step={5} value={shown}
-            onChange={(e) => setShown(Number(e.target.value))} onBlur={left} aria-valuetext={`${shown}%`} />
+            onChange={(e) => { const v = Number(e.target.value); setShown(v);
+              const step = Math.round(v / 100 * 11);
+              if (step !== sounded.current) { sounded.current = step; cue('step', { step }); } }} onBlur={left} aria-valuetext={`${shown}%`} />
           <span className="kb-acct-volume-value" aria-hidden="true">{shown}%</span>
         </div>
       )}

@@ -66,6 +66,7 @@ import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
 import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
+import { GLASS_URLS } from './glass-urls.ts';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -102,6 +103,34 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, captionKind: CaptionKind, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, captionKind, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
+
+/*
+ * The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): the WAVs make.mjs writes in sounds/glass/. The files hold the set's mix, so a slot's gain is a level and not
+ * its file's measured loudness. Both levels are tuned by ear.
+ */
+/** The level of every glass sound but the menu's two. Two knobs on purpose: the menu's two sounds are set apart from the rest (design section 10), so each can be tuned without the other. */
+export const GLASS_LEVEL = 0.5;
+/** The level of the menu's two sounds, glass.menu-open and glass.menu-back (design section 10): a knob of its own, not GLASS_LEVEL's twin. */
+export const GLASS_MENU_LEVEL = 0.5;
+const glassUrl = (name: string): string => {
+  const url = GLASS_URLS[name];
+  if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
+  return url;
+};
+const glass = (name: string, caption: string, level: number = GLASS_LEVEL): SoundSlot => Object.freeze({ key: `glass.${name}`, src: glassUrl(name), bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
+const glassSlots: readonly SoundSlot[] = [
+  ...['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'].flatMap((q) => [glass(`press-${q}`, 'Click'), glass(`land-${q}`, 'Reaction lands')]),
+  ...[1, 2, 3].map((i) => glass(`tick-${i}`, 'Countdown ticks')),
+  ...Array.from({ length: 12 }, (_, i) => glass(`tab-${i}`, 'Click')),
+  glass('subtab-0', 'Click'), glass('subtab-1', 'Click'),
+  ...Array.from({ length: 12 }, (_, i) => glass(`step-${i}`, 'Click')),
+  glass('undo', 'Click'), glass('picker-open', 'Click'), glass('picker-close', 'Click'),
+  glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL), glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
+  ...['smooth', 'snappy'].flatMap((f) => ['left', 'right'].flatMap((side) => [glass(`screen-${f}-${side}`, 'Screen slides in'), glass(`strip-${f}-${side}`, 'Screen slides in')])),
+  ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`dialog-open-${f}`, 'Dialog opens'), glass(`dialog-close-${f}`, 'Dialog closes')]),
+  glass('confirm', 'Click'), glass('primary', 'Click'), glass('secondary', 'Click'), glass('quiet', 'Click'), glass('dead', 'Click'),
+  glass('toggle-on', 'Click'), glass('toggle-off', 'Click'), glass('toast', 'Alert chimes'), glass('refusal', 'Refused'),
+];
 
 /**
  * The pick-up, at every peek's start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
@@ -217,10 +246,11 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
+    ...glassSlots,
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 'important', 0.3),
     made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 'important', 0.35),
   ]),
-  preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'banner-toy.coin' }),
+  preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'glass.primary' }),
 });

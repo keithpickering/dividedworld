@@ -4,9 +4,15 @@
  * its case, and nothing inside the text changes.
  */
 import { cleanup, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, test } from 'vitest';
+import { afterEach, describe, expect, test, vi } from 'vitest';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { RefusalLine, sentence, useRefusalNames } from './RefusalLine.tsx';
+import { StrictMode } from 'react';
+import { act } from '@testing-library/react';
+import { renderInWorld } from '../test-world.tsx';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 afterEach(cleanup);
 
@@ -116,5 +122,27 @@ describe('RefusalLine', () => {
     function Names() { return <output>{JSON.stringify(useRefusalNames())}</output>; }
     renderIn(buildWorld(), <Names />);
     expect(JSON.parse(screen.getByRole('status').textContent ?? '[]')).toEqual([]);
+  });
+});
+
+describe('RefusalLine sounds', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  test('it sounds refusal once when it mounts with words, and not again as its words change', async () => {
+    const view = renderInWorld(<RefusalLine>no such board</RefusalLine>, { path: '/', ...CUE_WORLD });
+    await settle();
+    expect(heard()).toEqual(['refusal']);
+    view.rerender(<RefusalLine>another thing</RefusalLine>);
+    await settle();
+    expect(heard()).toEqual([]);
+  });
+  test('with no words it sounds nothing', async () => {
+    renderInWorld(<RefusalLine>{null}</RefusalLine>, { path: '/', ...CUE_WORLD });
+    await settle();
+    expect(heard()).toEqual([]);
+  });
+  test('under StrictMode it sounds once', async () => {
+    renderInWorld(<StrictMode><RefusalLine>no such board</RefusalLine></StrictMode>, { path: '/', ...CUE_WORLD });
+    await settle();
+    expect(heard()).toEqual(['refusal']);
   });
 });

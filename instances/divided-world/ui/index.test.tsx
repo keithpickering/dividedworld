@@ -1710,6 +1710,72 @@ describe('Divided World\'s sounds', () => {
     { key: 'banner-toy.coin', file: 'banner-toy-coin.mp3', caption: 'Coin chimes', ink: 'var(--kb-sweet)', level: 0.324 },
     { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
     { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
+    /* The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): files of sounds/glass/, each at the glass's own level, not its manifest loudness. */
+    { key: 'glass.press-excitedPositive', file: 'glass/press-excitedPositive.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-excitedPositive', file: 'glass/land-excitedPositive.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.press-calmPositive', file: 'glass/press-calmPositive.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-calmPositive', file: 'glass/land-calmPositive.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.press-boredNegative', file: 'glass/press-boredNegative.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-boredNegative', file: 'glass/land-boredNegative.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.press-excitedNegative', file: 'glass/press-excitedNegative.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-excitedNegative', file: 'glass/land-excitedNegative.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.tick-1', file: 'glass/tick-1.wav', caption: 'Countdown ticks', ink: '' },
+    { key: 'glass.tick-2', file: 'glass/tick-2.wav', caption: 'Countdown ticks', ink: '' },
+    { key: 'glass.tick-3', file: 'glass/tick-3.wav', caption: 'Countdown ticks', ink: '' },
+    { key: 'glass.tab-0', file: 'glass/tab-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-1', file: 'glass/tab-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-2', file: 'glass/tab-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-3', file: 'glass/tab-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-4', file: 'glass/tab-4.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-5', file: 'glass/tab-5.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-6', file: 'glass/tab-6.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-7', file: 'glass/tab-7.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-8', file: 'glass/tab-8.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-9', file: 'glass/tab-9.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-10', file: 'glass/tab-10.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-11', file: 'glass/tab-11.wav', caption: 'Click', ink: '' },
+    { key: 'glass.subtab-0', file: 'glass/subtab-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.subtab-1', file: 'glass/subtab-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-0', file: 'glass/step-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-1', file: 'glass/step-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-2', file: 'glass/step-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-3', file: 'glass/step-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-4', file: 'glass/step-4.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-5', file: 'glass/step-5.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-6', file: 'glass/step-6.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-7', file: 'glass/step-7.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-8', file: 'glass/step-8.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-9', file: 'glass/step-9.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-10', file: 'glass/step-10.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-11', file: 'glass/step-11.wav', caption: 'Click', ink: '' },
+    { key: 'glass.undo', file: 'glass/undo.wav', caption: 'Click', ink: '' },
+    { key: 'glass.picker-open', file: 'glass/picker-open.wav', caption: 'Click', ink: '' },
+    { key: 'glass.picker-close', file: 'glass/picker-close.wav', caption: 'Click', ink: '' },
+    { key: 'glass.menu-open', file: 'glass/menu-open.wav', caption: 'Menu opens', ink: '' },
+    { key: 'glass.menu-back', file: 'glass/menu-back.wav', caption: 'Menu closes', ink: '' },
+    { key: 'glass.screen-smooth-left', file: 'glass/screen-smooth-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-smooth-left', file: 'glass/strip-smooth-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.screen-smooth-right', file: 'glass/screen-smooth-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-smooth-right', file: 'glass/strip-smooth-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.screen-snappy-left', file: 'glass/screen-snappy-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-snappy-left', file: 'glass/strip-snappy-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.screen-snappy-right', file: 'glass/screen-snappy-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-snappy-right', file: 'glass/strip-snappy-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.dialog-open-smooth', file: 'glass/dialog-open-smooth.wav', caption: 'Dialog opens', ink: '' },
+    { key: 'glass.dialog-close-smooth', file: 'glass/dialog-close-smooth.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.dialog-open-snappy', file: 'glass/dialog-open-snappy.wav', caption: 'Dialog opens', ink: '' },
+    { key: 'glass.dialog-close-snappy', file: 'glass/dialog-close-snappy.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.dialog-open-still', file: 'glass/dialog-open-still.wav', caption: 'Dialog opens', ink: '' },
+    { key: 'glass.dialog-close-still', file: 'glass/dialog-close-still.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.confirm', file: 'glass/confirm.wav', caption: 'Click', ink: '' },
+    { key: 'glass.primary', file: 'glass/primary.wav', caption: 'Click', ink: '' },
+    { key: 'glass.secondary', file: 'glass/secondary.wav', caption: 'Click', ink: '' },
+    { key: 'glass.quiet', file: 'glass/quiet.wav', caption: 'Click', ink: '' },
+    { key: 'glass.dead', file: 'glass/dead.wav', caption: 'Click', ink: '' },
+    { key: 'glass.toggle-on', file: 'glass/toggle-on.wav', caption: 'Click', ink: '' },
+    { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
+    { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
+    { key: 'glass.refusal', file: 'glass/refusal.wav', caption: 'Refused', ink: '' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1728,7 +1794,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and twenty-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1737,7 +1803,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(63);
+    expect(slots).toHaveLength(128);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;
@@ -1758,11 +1824,13 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(gainOf(m) * (row.level ?? 1), 10);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness. */
+      const want = row.key.startsWith('glass.') ? 0.5 : gainOf(m) * (row.level ?? 1);
+      expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
-  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, on the interface bus (the owner, 2026-12-07)', () => {
-    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') ? 'interface' : 'game');
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s, which are on the interface bus (the owner, 2026-12-07)', () => {
+    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
     for (const row of TABLE) {
@@ -1792,7 +1860,7 @@ describe('Divided World\'s sounds', () => {
   });
   test('each bus\'s preview names a slot on that bus', () => {
     expect(instanceUi.sounds?.preview?.game).toBe('laugh-track.laugh-1');
-    expect(instanceUi.sounds?.preview?.interface).toBe('banner-toy.coin');
+    expect(instanceUi.sounds?.preview?.interface).toBe('glass.primary');
     for (const bus of ['game', 'interface'] as const) expect(slots.find((s) => s.key === instanceUi.sounds?.preview?.[bus])?.bus).toBe(bus);
   });
 });

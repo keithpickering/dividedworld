@@ -6,25 +6,20 @@
  * answers those imports with the file's name, as Vite would answer with its URL.
  */
 import assert from 'node:assert/strict';
-import { register } from 'node:module';
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 
-register(
-  'data:text/javascript,' +
-    encodeURIComponent(`
-export async function resolve(specifier, context, next) {
-  if (specifier.endsWith('.mp3?url') || specifier.endsWith('.wav?url')) return { url: 'data:text/javascript,' + encodeURIComponent('export default ' + JSON.stringify(specifier.slice(0, -4))), shortCircuit: true };
-  return next(specifier, context);
-}`),
-  import.meta.url,
-);
-const { gainOf, sounds } = await import('./sounds.ts');
+import './url-loader-stub.ts';
+const { GLASS_LEVEL, GLASS_MENU_LEVEL, gainOf, sounds } = await import('./sounds.ts');
+const { GLASS_URLS } = await import('./glass-urls.ts');
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 /** The slots that are files: Tune It Out's are made in the page (`bytes`) and have neither a file nor a manifest entry. A file is named in the manifest by its path below sounds/ (the chip crowd's are in chip/). */
 const filed = sounds.slots.filter((s) => s.bytes === undefined);
-const fileOf = (src: string) => src.replace(/^\.\/sounds\//, '');
+const fileOf = (src: string) => src.replace(/^vite-url:\.\/sounds\//, '');
 
 test('gainOf: up or down to -18 LUFS', () => {
   assert.ok(near(gainOf({ lufs: -38, peak: -24 }), 10));
@@ -73,7 +68,7 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
     assert.equal(s.bus, 'game');
     /* A gain above 1 is right where a file is quieter than the target (laugh-track.chip-laugh is -21.6 LUFS against -18): gainOf lifts it to the target and holds its peak under the ceiling. */
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
-    assert.ok(/^\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
+    assert.ok(/^vite-url:\.\/sounds\/chip\/chip-(murmur|laugh|cheer|boo)\.wav$/.test(s.src), s.src);
   }
 });
 
@@ -108,9 +103,42 @@ test('the banner toy: a jump, a bump, a rise, a coin, a bounce and a game over, 
     assert.ok(s.caption.length > 0, s.key);
     assert.equal(s.loop, undefined, `${s.key} ends`);
   }
-  assert.equal(sounds.preview?.interface, 'banner-toy.coin', 'the interface volume previews the coin');
+  assert.equal(sounds.preview?.interface, 'glass.primary', 'the interface volume previews the glass primary button (Task 4)');
   const over = toy.find((s) => s.key === 'banner-toy.over')!;
   const boo = sounds.slots.find((s) => s.key === 'laugh-track.chip-boo')!;
   assert.equal(over.src, boo.src, 'the game over is Laugh Track\'s chip boo (the owner, until a sound of its own)');
   assert.equal(boo.bus, 'game', 'Laugh Track\'s own stays on the game bus');
+});
+
+/* The glass (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): one slot per WAV of Task 3, on the interface bus, incidental, and captioned as the plan says. */
+test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interface bus, incidental, with no ink and the plan\'s captions', () => {
+  const glassDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds', 'glass');
+  const files = fs.readdirSync(glassDir).filter((f) => f.endsWith('.wav')).sort();
+  const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
+  assert.deepEqual(glass.map((s) => s.key).sort(), files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`));
+  assert.equal(glass.length, 65);
+  assert.deepEqual(Object.keys(GLASS_URLS).sort(), files.map((f) => f.slice(0, -'.wav'.length)), 'glass-urls.ts imports exactly the folder\'s WAVs');
+  const captionOf = (key: string): string => {
+    if (key.startsWith('glass.land-')) return 'Reaction lands';
+    if (key.startsWith('glass.tick-')) return 'Countdown ticks';
+    if (key === 'glass.toast') return 'Alert chimes';
+    if (key === 'glass.refusal') return 'Refused';
+    if (key === 'glass.menu-open') return 'Menu opens';
+    if (key === 'glass.menu-back') return 'Menu closes';
+    if (key.startsWith('glass.screen-') || key.startsWith('glass.strip-')) return 'Screen slides in';
+    if (key.startsWith('glass.dialog-open-')) return 'Dialog opens';
+    if (key.startsWith('glass.dialog-close-')) return 'Dialog closes';
+    return 'Click';
+  };
+  for (const s of glass) {
+    assert.equal(s.bus, 'interface', `${s.key} is not on the interface bus`);
+    assert.equal(s.captionKind, 'incidental', `${s.key} is not incidental`);
+    assert.equal(s.ink, '', `${s.key} has ink`);
+    assert.equal(s.caption, captionOf(s.key), `${s.key} caption`);
+    /* A bundler URL, as every other slot's is: under the loader stub, `vite-url:` and the file's path. A bare './sounds/glass/x.wav' string would not be bundled and would 404 in a build. */
+    assert.equal(s.src, `vite-url:./sounds/glass/${s.key.slice('glass.'.length)}.wav`, `${s.key} is not the bundler's URL for its file`);
+    assert.ok(!s.src.startsWith('./sounds/glass/'), `${s.key} is a bare path, which a build does not bundle`);
+    assert.equal(s.gain, s.key === 'glass.menu-open' || s.key === 'glass.menu-back' ? GLASS_MENU_LEVEL : GLASS_LEVEL, `${s.key} is not at its level`);
+    assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
+  }
 });

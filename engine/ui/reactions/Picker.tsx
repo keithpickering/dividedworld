@@ -90,9 +90,11 @@ interface Props {
   /** The post's reactions row, which the picker opens by. */
   readonly anchor: RefObject<HTMLElement | null>;
   readonly onClose: (refocus: boolean) => void;
+  /** A landed kind was pressed: it can't be taken back, and the row sounds it. */
+  readonly dead?: () => void;
 }
 
-export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost = [], press, undo, refusal: given = null, anchor, onClose }: Props) {
+export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost = [], press, undo, refusal: given = null, anchor, onClose, dead }: Props) {
   const { instance, ui, settings } = useKayfa();
   const secrets = useSecrets();
   const [placed, setPlaced] = useState<Placed | null>(null);
@@ -137,6 +139,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
     if (waiting.has(kind)) { undo(kind); return; }
     /* Sent: it can't be taken back. The tooltip says so and the picker stays; a press while it is open restarts its 3 seconds. */
     if (sentKinds.has(kind)) {
+      dead?.();
       tipAt.current = el;
       if (tipOpen && tipKind === kind) setTipRestart((n) => n + 1); else { setTipKind(kind); setTipOpen(true); }
       return;
