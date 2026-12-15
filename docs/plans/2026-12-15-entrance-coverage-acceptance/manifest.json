@@ -1,0 +1,15 @@
+{
+  "plan": "docs/plans/2026-12-15-entrance-coverage-plan.md",
+  "boundary": {
+    "1": ["engine/ui/glass/entrants.ts", "engine/ui/glass/entrance.ts"],
+    "2": ["engine/ui/glass/late.ts", "engine/ui/glass/entrance.ts"],
+    "4": ["e2e/glass-entered.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/glass/entrants-controls.acceptance.test.tsx", "target": "engine/ui/glass/entrants-controls.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/glass/late.ts", "target": "engine/ui/glass/late.ts", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/glass/late.acceptance.test.ts", "target": "engine/ui/glass/late.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/e2e/glass-entered.ts", "target": "e2e/glass-entered.ts", "task": "4", "kind": "stub" },
+    { "source": "files/e2e/glass-entered.acceptance.test.ts", "target": "e2e/glass-entered.acceptance.test.ts", "task": "4", "kind": "test" }
+  ]
+}
