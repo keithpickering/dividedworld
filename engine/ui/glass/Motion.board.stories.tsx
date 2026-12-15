@@ -4,7 +4,7 @@
  * a staggered screen of twenty rows and the roster's swap. The switch at the top is Follow my device,
  * Off, Smooth or Snappy; it sets the root's marks as Settings does (`data-kb-motion`,
  * `data-kb-motion-feel`), so the story shows what the player would get. Each demo has a button to
- * play it again. It is a demo built from the presets and the glass parts; no screen uses them yet. `Entrances` is the glass page's entrance (enter.ts) and its strip of moves.
+ * play it again. It is a demo built from the presets and the glass parts; the glass screens use them now. `Entrances` is the glass page's entrance (enter.ts) and its strip of moves.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { AnimatePresence, motion } from 'motion/react';
@@ -248,4 +248,4 @@ type Story = StoryObj<typeof Motion>;
 export const Feels: Story = {};
 
 /** The entrance of a glass page, played full or brief on each feel, and the strip of its moves (`unroll` and `pop` among them). */
-export const Entrances: Story = { render: () => <EntrancesDemo /> };
+export const Entrances: Story = { render: () => <EntrancesDemo />, parameters: { replay: false } };

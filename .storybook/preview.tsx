@@ -96,19 +96,22 @@ const withSound: Decorator = (Story, context) => {
 
 /*
  * Storybook proper only (never the end-to-end route, the story tests or the pictures, so no story's picture or check changes): a story that
- * shows a glass page gets a "Replay entrance" button above it. A press mounts the story afresh, which is what the page does when it opens: its
- * visit has seen no screen, so the entrance plays in full on the feel the toolbar's story set (the page's own `enterScreen`, no hook of its own).
+ * shows a glass page gets a "Replay entrance" button at its bottom right. A press mounts the story afresh, which is what the page does when it
+ * opens: its visit has seen no screen, so the entrance plays in full on the feel the toolbar's story set (the page's own `enterScreen`, no hook
+ * of its own). The whole story mounts afresh, its world and history included. A story with replay controls of its own sets `replay: false`.
+ * The check for a glass page runs once a mount; a story whose page arrives later gets no button.
  */
 const REPLAY = import.meta.env.MODE !== 'e2e' && !import.meta.env.VITEST;
-const withReplay: Decorator = (Story) => {
+const withReplay: Decorator = (Story, context) => {
   const [run, setRun] = useState(0);
   const [glass, setGlass] = useState(false);
   const holder = useRef<HTMLDivElement>(null);
-  useEffect(() => { setGlass(holder.current?.querySelector('.kb-glass-page') != null); }, [run]);
+  const wanted = context.parameters.replay !== false;
+  useEffect(() => { setGlass(wanted && holder.current?.querySelector('.kb-glass-page') != null); }, [run, wanted]);
   return (
     <>
       {glass && <button type="button" onClick={() => setRun(run + 1)} style={{ position: 'fixed', right: 8, bottom: 8, zIndex: 1000 }}>Replay entrance</button>}
-      <div ref={holder}><Story key={run} /></div>
+      <div ref={holder} style={{ display: 'contents' }}><Story key={run} /></div>
     </>
   );
 };
