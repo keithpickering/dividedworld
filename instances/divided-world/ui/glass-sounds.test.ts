@@ -16,7 +16,7 @@ import { MAP } from '../../../engine/ui/types.ts';
 import './url-loader-stub.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const glass = path.join(here, 'sounds', 'glass');
+const glass = process.env.GLASS_DIR ?? path.join(here, 'sounds', 'glass');
 const scratch: string[] = [];
 const fresh = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-')); scratch.push(d); return d; };
 after(() => { for (const d of scratch) fs.rmSync(d, { recursive: true, force: true }); });
@@ -407,4 +407,67 @@ test('the fill ticks\' cue names are the engine\'s: fill.text:0..3, fill.set:0..
   }
   assert.equal(glassSounds.cues['fill.text:4'], undefined);
   assert.equal(glassSounds.cues['fill.count:10'], undefined);
+});
+
+/* The fill ticks' shape (Task 6): where a text tick's band sits, how long a text or set tick rings before its room, and the set tick's noise. */
+const FS = 32000;
+/** The power spectrum of the first `ms` of a file, by a direct DFT at `step` Hz from `from` to `to`: [hz, power][]. */
+const spectrum = (n: string, ms: number, from: number, to: number, step: number): [number, number][] => {
+  const x = channel(n, 0), len = Math.min(x.length, Math.round((ms / 1000) * FS)), out: [number, number][] = [];
+  for (let hz = from; hz <= to; hz += step) {
+    const w = (2 * Math.PI * hz) / FS;
+    let re = 0, im = 0;
+    for (let i = 0; i < len; i++) { re += x[i]! * Math.cos(w * i); im -= x[i]! * Math.sin(w * i); }
+    out.push([hz, re * re + im * im]);
+  }
+  return out;
+};
+const centroid = (n: string, ms: number, from: number) => {
+  const sp = spectrum(n, ms, from, 12000, 50);
+  return sp.reduce((a, [h, p]) => a + h * p, 0) / sp.reduce((a, [, p]) => a + p, 0);
+};
+/** How long the first burst rings, in ms from the file's start: the first 0.5 ms window after the loudest sample of the first difference (which leaves a set tick's low sine out) whose peak is 40 dB under it, before the room's echo. */
+const ringMs = (n: string) => {
+  const x = channel(n, 0), win = FS / 2000, d = Array.from(x, (v, i) => (i ? v - x[i - 1]! : 0));
+  let top = 0, at = 0;
+  d.forEach((v, i) => { if (Math.abs(v) > top) { top = Math.abs(v); at = i; } });
+  for (let i = at; i + win < d.length; i += win) {
+    let m = 0;
+    for (let k = i; k < i + win; k++) m = Math.max(m, Math.abs(d[k]!));
+    if (m < top * 0.01) return (i / FS) * 1000;
+  }
+  return Infinity;
+};
+
+test('the text ticks\' bands climb from about 3200 to about 5400 Hz: the four spectral centroids rise, each within 30% of its center', () => {
+  const cs = [3200, 3933, 4667, 5400].map((want, i) => {
+    const c = centroid(`fill-text-${i}.wav`, 20, 800);
+    assert.ok(Math.abs(c - want) / want < 0.3, `fill-text-${i} is centered at ${c.toFixed(0)} Hz, not near ${want} Hz`);
+    return c;
+  });
+  cs.slice(1).forEach((c, i) => assert.ok(c > cs[i]!, `the centroids do not rise: ${cs.map(Math.round)}`));
+});
+
+test('a text tick rings about 9 ms and a set tick about 16 ms (the burst, before its room)', () => {
+  for (const i of range(4)) { const t = ringMs(`fill-text-${i}.wav`); assert.ok(t >= 4 && t <= 10, `fill-text-${i} rings ${t} ms`); }
+  for (const i of range(4)) { const t = ringMs(`fill-set-${i}.wav`); assert.ok(t >= 9 && t <= 18, `fill-set-${i} rings ${t} ms`); }
+});
+
+test('a set tick\'s noise sits at about 1500 Hz: after a second difference (which takes out its falling sine), the band 1.1 to 2 kHz has at least six times the power per bin of 350 to 800 Hz', () => {
+  const power = (x: number[], from: number, to: number) => {
+    let total = 0, bins = 0;
+    for (let hz = from; hz <= to; hz += 50, bins++) {
+      const w = (2 * Math.PI * hz) / FS;
+      let re = 0, im = 0;
+      for (let i = 0; i < 640; i++) { re += x[i]! * Math.cos(w * i); im -= x[i]! * Math.sin(w * i); }
+      total += re * re + im * im;
+    }
+    return total / bins;
+  };
+  for (const i of range(4)) {
+    const y = channel(`fill-set-${i}.wav`, 0);
+    const d2 = Array.from(y, (v, k) => (k > 1 ? v - 2 * y[k - 1]! + y[k - 2]! : 0));
+    const ratio = power(d2, 1100, 2000) / power(d2, 350, 800);
+    assert.ok(ratio > 6, `fill-set-${i}: the 1.1 to 2 kHz band is only ${ratio.toFixed(1)} times the 350 to 800 Hz band`);
+  }
 });
