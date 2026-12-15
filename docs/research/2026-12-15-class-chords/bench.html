@@ -115,25 +115,54 @@ td.plays .btn { margin: 0 6px 6px 0; }
     </table>
   </section>
 
+  <section class="glass" aria-labelledby="h-steel">
+    <h2 id="h-steel">The event band's hit, in steel</h2>
+    <p>A reveal or a Turn lands on the board, which is metal, so here the chord is struck on the band's own steel plate, through the band's
+      darker room, over its sub. <b>Chord</b> is the class's shape in steel; <b>As planned</b> is the hit in #1723, one strike at a stand-in pitch.
+      Gesture, Gap and Ring above apply; a steel strike is heavier, so the gap is stretched.</p>
+    <div class="row" style="margin-bottom:12px">
+      <label class="lbl">Steel's root
+        <select id="sroot">
+          <option value="146.83">D3</option>
+          <option value="73.42">D2, the empty mount's ring</option>
+          <option value="293.66">D4, where the glass sits</option>
+        </select></label>
+      <label class="lbl">Gap stretch <input id="sgap" type="range" min="100" max="400" value="170"> <output id="sgap-o"></output></label>
+      <label class="lbl">Over the steel
+        <select id="sglass">
+          <option value="none">Nothing: steel alone</option>
+          <option value="bloom">The chord in glass, struck together, soft, after the last strike</option>
+          <option value="double">Each strike doubled in glass, an octave up, soft</option>
+        </select></label>
+      <button class="btn big" id="steel-all" type="button">Play all six in steel</button>
+    </div>
+    <table>
+      <thead><tr><th class="lbl">Class</th><th class="lbl">Chord</th><th class="lbl">Play</th></tr></thead>
+      <tbody id="steels"></tbody>
+    </table>
+  </section>
   <p id="said" role="status" aria-live="polite"></p>
 </main>
 <script>
 const $ = (id) => document.getElementById(id);
 
 /* ---- the glass bench's synth, unchanged: plate, latch, air and sub into its room ---- */
-let ac, bus, wet;
+let ac, bus, wet, band;
 function audio() {
   if (!$('snd').checked) return null;
   if (!ac) {
     ac = new AudioContext(); bus = ac.createGain(); wet = ac.createGain();
     const comp = ac.createDynamicsCompressor(); bus.connect(comp).connect(ac.destination); bus.connect(wet);
     for (const [dt, fb] of [[.061, .3], [.097, .26]]) { const d = ac.createDelay(), g = ac.createGain(), lp = ac.createBiquadFilter(); d.delayTime.value = dt; g.gain.value = fb; lp.type = 'lowpass'; lp.frequency.value = 3600; wet.connect(d); d.connect(lp).connect(g).connect(d); g.connect(comp); }
+    /* the event band's bus and its short dark room (docs/research/2026-12-14-event-band/hype-card.html) */
+    band = ac.createGain(); band.connect(comp);
+    for (const [dt, fb] of [[.083, .42], [.127, .36]]) { const d = ac.createDelay(), g = ac.createGain(), lp = ac.createBiquadFilter(); d.delayTime.value = dt; g.gain.value = fb; lp.type = 'lowpass'; lp.frequency.value = 2400; band.connect(d); d.connect(lp).connect(g).connect(d); g.connect(comp); }
     setLevels();
   }
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
-function setLevels() { if (!ac) return; bus.gain.value = .9 * ($('vol').value / 100) ** 2; wet.gain.value = $('room').value / 100 * .9; }
+function setLevels() { if (!ac) return; bus.gain.value = .9 * ($('vol').value / 100) ** 2; band.gain.value = .5 * ($('vol').value / .8 / 100) ** 2; wet.gain.value = $('room').value / 100 * .9; }
 $('vol').addEventListener('input', setLevels); $('room').addEventListener('input', setLevels);
 function env(g, t, peak, dur, attack = .003) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, .0002), t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
 function noiseSrc(dur) { const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); s.buffer = b; return s; }
@@ -244,6 +273,35 @@ function landNow(q) {
   for (let i = 0; i < 5; i++) ping(at + .05 + Math.random() * .22, S[7 + Math.floor(Math.random() * 5)] * 2, .14, .035);
 }
 
+/* ---- the event band's voices, unchanged: its sub and its struck steel, into its own room ---- */
+function sub(at, f0 = 110, f1 = 34, dur = .7, peak = .9) { if (!audio()) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * .6); env(g, t, peak, dur, .004); o.connect(g).connect(band); o.start(t); o.stop(t + dur + .05); }
+function steel(at, root, dur = 1.6, peak = .5, bright = 1) {
+  if (!audio()) return; const t = ac.currentTime + at;
+  [[1, 1], [2.76, .6], [5.4, .42], [8.93, .28], [13.34, .16], [18.64, .1]].forEach(([r, a], i) => { if (root * r > 16000) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = i < 2 ? 'triangle' : 'sine'; o.frequency.value = root * r * (1 + (i % 2 ? .004 : -.003)); env(g, t, peak * a * (i > 2 ? bright : 1), dur / (1 + i * .55), .004); o.connect(g).connect(band); o.start(t); o.stop(t + dur + .1); });
+  const s = noiseSrc(.12), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = 900; env(g, t, peak * 1.6 * Math.min(1, peak / .3), .11, .002); s.connect(f).connect(g).connect(band); s.start(t);
+}
+/* The hit as #1723 plans it: the sub and one strike at the bench's stand-in root, and the Heel's second, detuned strike. */
+const PLANNED = { face: 196, heel: 82, jabroni: 147, technician: 165, tweener: 110, lurker: 98 };
+function hitPlanned(c) {
+  sub(0, 140, 30, .9, 1); steel(0, PLANNED[c.key], 2, .5, c.key === 'face' || c.key === 'technician' ? 1.3 : .7);
+  if (c.key === 'heel') steel(.01, PLANNED.heel * 1.06, 1.8, .3, .6);
+}
+/* The hit as the class's chord: the sub under the first strike, weighted by class, then the shape in steel. The first strike rings
+   longest; the band's own brightness rule becomes the class's. Returns the seconds it takes to say itself. */
+function hitChord(c, at = 0) {
+  const root = +$('sroot').value, f = (semi) => root * 2 ** (semi / 12);
+  const gap = gapOf(c) * $('sgap').value / 100, ring = ringOf(c), list = strikes(c), weight = shaped() ? c.body : 1, over = $('sglass').value;
+  sub(at, 140, 30, .9, Math.min(1, .35 + .65 * weight));
+  list.forEach(([beat, semi, level], i) => {
+    const t = at + beat * gap;
+    steel(t, f(semi), (i ? 1.5 : 2) * ring, (i ? .34 : .5) * level, shaped() ? c.bright * .8 : 1);
+    if (over === 'double') ping(t, f(semi + 12) * (root < 100 ? 2 : 1), .9 * ring, .05 * level, .8);
+  });
+  const end = at + list.at(-1)[0] * gap;
+  if (over === 'bloom') for (const semi of c.tones) ping(end + gap, f(semi + 12) * (root < 100 ? 2 : 1), 1.4 * ring, .05, .8);
+  return end - at + 1.2 * ring;
+}
+
 /* ---- the page ---- */
 const say = (text) => { $('said').textContent = text; };
 function button(label, onPress) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = label; b.addEventListener('click', onPress); return b; }
@@ -287,6 +345,25 @@ function drawQuads() {
     body.append(tr);
   }
 }
+function drawSteels() {
+  const body = $('steels'); body.textContent = '';
+  const pc = ((Math.round(12 * Math.log2(+$('sroot').value / 261.63)) % 12) + 12) % 12;
+  for (const c of CLASSES) {
+    const tr = document.createElement('tr');
+    const cell = (cls) => { const td = document.createElement('td'); if (cls) td.className = cls; tr.append(td); return td; };
+    cell('name').textContent = c.name;
+    const chord = document.createElement('span'); chord.className = 'chord'; chord.textContent = `${NOTE[pc]} ${c.chord}`; cell().append(chord);
+    const plays = cell('plays');
+    plays.append(button('Chord', () => { hitChord(c); say(`${c.name}: the hit, as its chord in steel`); }), button('As planned', () => { hitPlanned(c); say(`${c.name}: the hit, as planned in #1723`); }));
+    for (const b of plays.querySelectorAll('button')) b.setAttribute('aria-label', `${c.name}: the hit, ${b.textContent.toLowerCase()}`);
+    body.append(tr);
+  }
+}
+$('steel-all').addEventListener('click', () => {
+  if (!audio()) return;
+  let at = 0;
+  for (const c of CLASSES) { const from = at; setTimeout(() => { hitChord(c); say(`${c.name}: the hit, as its chord in steel`); }, from * 1000); at += Math.max(2, strikes(c).at(-1)[0] * gapOf(c) * $('sgap').value / 100 + 1.6); }
+});
 const run = (list) => () => {
   if (!audio()) return;
   let at = 0;
@@ -294,8 +371,9 @@ const run = (list) => () => {
 };
 $('all').addEventListener('click', run(CLASSES));
 $('four').addEventListener('click', run(QUADS.map(([, , key]) => CLASSES.find((c) => c.key === key))));
-const outs = () => { $('gap-o').textContent = `${$('gap').value}ms`; $('ring-o').textContent = `${$('ring').value}%`; };
+const outs = () => { $('sgap-o').textContent = `${($('sgap').value / 100).toFixed(1)}×`; $('gap-o').textContent = `${$('gap').value}ms`; $('ring-o').textContent = `${$('ring').value}%`; };
 $('gap').addEventListener('input', outs); $('ring').addEventListener('input', outs); $('root').addEventListener('change', () => { drawClasses(); drawQuads(); });
-outs(); drawClasses(); drawQuads();
+$('sgap').addEventListener('input', outs); $('sroot').addEventListener('change', drawSteels);
+outs(); drawClasses(); drawQuads(); drawSteels();
 </script>
 </html>

@@ -87,3 +87,21 @@ Reactions by quadrant, with each quadrant's Press and Land beside the same quadr
 the four in turn. This settles two of the questions above: the sound is chosen by the pressed kind's quadrant, which
 the instance's public list gives, so no class is read; and the engine's cues already vary by quadrant, so a build
 changes only what `make.mjs` renders for `press-*` and `land-*`.
+
+## The owner's second hearing, 2026-12-15
+
+The four quadrant chords went into the glass sounds build (#1725), and the owner asked for the chords in the plan for
+the Turn and reveal stories too (the event band, #1723), whose hit is one steel strike at a stand-in pitch for each
+class. Asked whether that hit should be the chord in steel, the steel with glass over it, or the bench's Reveal:
+
+"Let's try steel - the pattern I've been trending toward is the Board is made of Metal, the Glass is made of, you know.
+So putting a more gamelike Glass-themed interruption in the board, befitting the interruptive nature of the act, seems
+to earn a slightly more metallic edge to the voice".
+
+The bench gained a last panel, The event band's hit, in steel. It copies the band's sub, its struck steel (six
+partials, 1, 2.76, 5.4, 8.93, 13.34, 18.64, with the hammer's thud) and its darker room from
+`docs/research/2026-12-14-event-band/hype-card.html`. For each class, **Chord** is the sub under the first strike,
+weighted by class, and the class's shape struck in steel, the first strike the loudest and longest; **As planned** is
+#1723's hit. It lets the owner choose the steel's root (D3, D2 or D4), how far the gap is stretched for the heavier
+voice (1.7 times as it opens), and whether glass sounds over the steel: nothing, the chord struck together in glass
+after the last strike, or each strike doubled in glass an octave up. Nobody has listened to it.
