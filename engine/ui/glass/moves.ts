@@ -2,7 +2,7 @@
  * The glass's named moves: the small vocabulary an entrance is cut from (docs/plans/2026-12-14-event-band-design.md,
  * sections 5 and 6). Each is a pure description, `move(name, ms, feel)`, of the keyframes and options one element
  * animates with (Web Animations), and `play` runs it. They are the glass's, not the band's: the band is the first to
- * use them and #1722 (the glass's entrances) appends its own names to the list.
+ * use them and the glass's entrances (docs/plans/2026-12-15-glass-entrances-plan.md) append `unroll` and `pop`.
  *
  * Every move ends at the element's rest state, and `play` cancels the animation when it finishes, so nothing is left on
  * the element at rest. That matters most for `clip-path` and `filter` (motion.ts's header): a filter makes an element
@@ -18,7 +18,7 @@
  */
 import type { FeelTokens } from '../types.ts';
 
-export const MOVE_NAMES = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift'] as const;
+export const MOVE_NAMES = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift', 'unroll', 'pop'] as const;
 export type MoveName = (typeof MOVE_NAMES)[number];
 
 /** A clip-path that clips nothing, even a glow outside the box; what a clipping move ends on. */
@@ -59,6 +59,12 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
   fade: [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
   flare: [{ opacity: 0 }, { opacity: 0.95, offset: 0.08 }, { opacity: 0 }],
   drift: [{ opacity: 0, transform: 'translateX(140px) skewX(var(--kb-glass-skew))' }, { opacity: 1, transform: 'translateX(0) skewX(var(--kb-glass-skew))' }],
+  unroll: [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: CLEAR }],
+  pop: [
+    { opacity: 0, transform: 'scale(0.4)' },
+    { opacity: 1, transform: 'scale(1.12)', offset: 0.6 },
+    { opacity: 1, transform: 'scale(1)' },
+  ],
 };
 
 /** The keyframes and options one element animates a move with. Pure. */

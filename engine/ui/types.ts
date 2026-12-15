@@ -555,6 +555,8 @@ export interface FeelTokens {
   readonly screen: number;
   /** The gap between one item's entrance and the next's, ms; capped so the last starts within `screen`. */
   readonly stagger: number;
+  /** How fast an entrance's clock runs, a finite number above 0: 1 is the beats as written, 0.5 halves them (Smooth 1, Snappy 0.5). */
+  readonly pace: number;
   /** A CSS `cubic-bezier(a, b, c, d)`. */
   readonly ease: string;
   /** Where a thing lands with a spring (stiffness, damping); absent means eased. */

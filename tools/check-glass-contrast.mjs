@@ -1018,6 +1018,11 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
       last = { name, v };
     }
   }
+  /* A feel's pace scales an entrance's clock (the glass entrances plan, Task 3): a finite number above 0, or the entrance has no length. */
+  for (const feel of ['smooth', 'snappy']) {
+    const pace = glass.motion?.[feel]?.pace;
+    if (pace !== undefined && !(typeof pace === 'number' && Number.isFinite(pace) && pace > 0)) fault(`motion ${feel} pace`, `${JSON.stringify(pace) ?? String(pace)} is not a finite number above 0`);
+  }
   /* The skewed controls name steps of those lists: a pad and a gap in space, the spacing in trackings, the size in type. */
   const controls = glass.controls;
   if (controls && typeof controls === 'object') {

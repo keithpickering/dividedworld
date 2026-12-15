@@ -1,11 +1,12 @@
 /**
  * The builder's tests for `entrance` (the glass entrances plan, Task 1), beside the acceptance pack: the cases the
- * plan leaves to the builder ("left to the builder's tests, decided here"). The plan's "every EntranceMove is a name
- * in MOVE_NAMES" test belongs to Task 3, which adds `unroll` and `pop` to MOVE_NAMES, and is written there.
+ * plan leaves to the builder ("left to the builder's tests, decided here"); the last describe is Task 3's: every
+ * EntranceMove is a name in MOVE_NAMES.
  */
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { entrance, entranceKind, type Entrant } from './entrance.ts';
+import { entrance, entranceKind, type Entrant, type EntranceMove } from './entrance.ts';
+import { MOVE_NAMES } from './moves.ts';
 
 const head = (role: Entrant['role']): Entrant => ({ role, within: -1, head: true });
 const body = (role: Entrant['role'], within = -1): Entrant => ({ role, within });
@@ -83,5 +84,13 @@ describe('entranceKind', () => {
     assert.equal(entranceKind(new Set(['a']), 'a'), 'brief');
     assert.equal(entranceKind(new Set(['b']), 'a'), 'full');
     assert.equal(entranceKind(new Set(), 'a'), 'full');
+  });
+});
+
+describe('the moves an entrance names', () => {
+  test('every EntranceMove is one of MOVE_NAMES', () => {
+    /* A Record over the union fails the type check if a move is added to EntranceMove and left out here. */
+    const all: Record<EntranceMove, true> = { wipe: true, rise: true, unroll: true, fade: true, slam: true, pop: true, cross: true, glint: true, flare: true };
+    for (const name of Object.keys(all)) assert.ok((MOVE_NAMES as readonly string[]).includes(name), name);
   });
 });

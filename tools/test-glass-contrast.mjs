@@ -599,6 +599,16 @@ check('a size of 0px fires', poisoned((g) => { g.type.body.px = 0; }, 'type body
   check('a sixth strength fires: the five are the list', extra.length === 1 && extra[0].why.includes('not one of'), text(extra));
 }
 
+/* The motion's pace (the glass entrances plan, Task 3): a finite number above 0, or the theme is refused. */
+{
+  for (const [label, bad] of [['0', 0], ['a negative', -1], ['NaN', Number.NaN], ['Infinity', Infinity], ['a string', '2']]) {
+    const f = poisoned((g) => { g.motion = { snappy: { pace: bad } }; }, 'motion snappy pace');
+    check(`a pace of ${label} fires, naming it`, f.length === 1 && f[0].why.includes('finite number above 0'), text(f));
+  }
+  const ok = poisoned((g) => { g.motion = { smooth: { pace: 1.5 }, snappy: { pace: 0.25 } }; }, 'motion');
+  check('a finite pace above 0 passes', ok.length === 0, text(ok));
+}
+
 /* A lit Salty fill the Salty ink falls under 4.5:1 on fires, as the neon's does; the high key asks 7:1. */
 {
   const dark = poisoned((g) => { g.keys.standard['--kb-glass-lit-salty-hi'].value = '#6b1a3a'; }, 'ink --kb-glass-ink-salty', '--kb-glass-lit-salty-hi');

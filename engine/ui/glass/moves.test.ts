@@ -7,7 +7,8 @@ const feel = { ease: 'cubic-bezier(0.1, 0.2, 0.3, 0.4)' };
 const SKEW = 'skewX(var(--kb-glass-skew))';
 
 test('every name has a move with keyframes and the duration given', () => {
-  assert.equal(MOVE_NAMES.length, 13);
+  assert.equal(MOVE_NAMES.length, 15);
+  assert.deepEqual(MOVE_NAMES.slice(-2), ['unroll', 'pop']);
   for (const name of MOVE_NAMES) {
     const m = move(name, 321, feel);
     assert.ok(m.keyframes.length >= 2, name);
@@ -41,6 +42,7 @@ test('every move ends at the rest its element carries in CSS', () => {
     cross: { opacity: 0 }, sweep: { opacity: 0, transform: 'translateX(0)' },
     fade: { opacity: 1, transform: 'none' }, flare: { opacity: 0 },
     drift: { transform: `translateX(0) ${SKEW}`, opacity: 1 },
+    unroll: { clipPath: CLEAR }, pop: { opacity: 1, transform: 'scale(1)' },
   };
   for (const name of MOVE_NAMES) {
     const last = move(name, 100, feel).keyframes.at(-1)! as Record<string, unknown>;
@@ -102,4 +104,20 @@ test('play does not cancel a move that is cancelled itself', async () => {
   play(el as unknown as Element, 'fade', 100, 0, feel);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(cancelled, 0);
+});
+
+test('unroll clips from the top edge down and ends cleared; pop starts small and invisible, passes 1 and ends at 1, for each feel', () => {
+  for (const ease of ['cubic-bezier(0.22, 1, 0.36, 1)', 'linear']) {
+    const un = move('unroll', 200, { ease });
+    assert.match(String(un.keyframes[0]!.clipPath), /^inset\(0 0 100% 0\)$/);
+    assert.equal(un.keyframes.at(-1)!.clipPath, CLEAR);
+    assert.equal(un.options.fill, 'backwards');
+    const pop = move('pop', 200, { ease }).keyframes;
+    assert.equal(pop[0]!.opacity, 0);
+    assert.equal(pop[0]!.transform, 'scale(0.4)');
+    assert.equal(pop.at(-1)!.transform, 'scale(1)');
+    const mid = pop.find((k) => /scale\(1\.1/.test(String(k.transform)));
+    assert.ok(mid, 'pop passes 1');
+    assert.ok(mid!.offset! > 0 && mid!.offset! < 1);
+  }
 });

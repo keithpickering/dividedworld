@@ -1,4 +1,3 @@
 # Amendments
 
-(None yet. A test found wrong is an amendment, `amendments/<NN>-<test file's base name>`, with a line here:
-`<NN> <target> (Task <n>): <reason>`.)
+01 engine/ui/thread/event-timeline.acceptance.test.ts (Task 2): the glass entrances plan adds the moves unroll and pop
