@@ -1,7 +1,7 @@
 /**
  * The entrance rule's judgment (docs/plans/2026-12-15-entrance-coverage-plan.md, Task 4): whether every control and every element that
- * holds words of its own, visible in the window on a glass screen at its first rest, was played a move of the entrance, as pure
- * functions over plain data, so e2e/glass-entered.test.ts drives each poison red without a browser and the spec hands the same function
+ * holds words of its own, visible in the window on a glass screen at its first rest, was played a move of the entrance, as a pure
+ * function over plain data, so e2e/glass-entered.test.ts drives each poison red without a browser and the spec hands the same function
  * the facts it gathers in the page.
  *
  * A fact taken out with `data-kb-enter="none"` (on the element or around it) is never a fault. A page that draws no glass screen is a
