@@ -1134,7 +1134,17 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
     g.smoke.recipes['event-heel'].colors[3] = { color: '#ffffff', opacity: 1 };
     const own = named(glassFaults(g), 'recipe event ');
     const faults = named(glassFaults(g), 'event-heel', 'panes.pane', '(body)');
-    return own.length === 0 && faults.length > 0;
+    /*
+     * The per-recipe loop alone would name the fault, so the fault proves only that a tint's recipe is held as any recipe is. What proves the tint is READ is that
+     * `event-heel` is reached only through `tints.event`, and the pane the surface is held to (its ceiling) is the brightest over the recipe and its tints: it is under
+     * the pane's own recipe's reading with the tints removed, and rises to the tint's. With the tint reading gone (surfaceRecipes), this fails on that comparison.
+     */
+    const viaTint = paneWorsts(g).event.pane.luminance;
+    const noTints = structuredClone(g);
+    delete noTints.smoke.tints;
+    const ownOnly = paneWorsts(noTints).event.pane.luminance;
+    const referenced = Object.entries(g.smoke.tints).flatMap(([, by]) => Object.values(by)).concat(Object.values(g.smoke.surfaces)).filter((n) => n === 'event-heel').length;
+    return own.length === 0 && faults.length > 0 && referenced === 1 && viaTint > ownOnly + 0.01 && near(glassCeilings(g).surfaces.event.panes.pane.worst, Math.round(viaTint * 10000) / 10000, 0.0001);
   })());
   check('POISON 5: a theme with no recipe for event fires', tintFaults((g) => { delete g.smoke.surfaces.event; }, 'surface event', 'is not named').length === 1);
   check('a tint that is not an object of recipe names fires, and does not crash', !crashes(() => poisoned((g) => { g.smoke.tints.event = 'event-heel'; })) && poisoned((g) => { g.smoke.tints.event = 'event-heel'; }, 'tint', 'event', 'not an object').length === 1);
@@ -1145,7 +1155,8 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
     g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 0.5 };
     const raised = glassCeilings(g).surfaces.event;
     const w = recipeWorsts(g);
-    return near(base.worst, Math.max(...['event', ...Object.values(g.smoke.tints.event)].map((n) => w[n] && recipeWorsts(fresh())[n].full.luminance)), 0.0001)
+    const before = recipeWorsts(fresh());
+    return near(base.worst, Math.max(...['event', ...Object.values(g.smoke.tints.event)].map((n) => before[n].full.luminance)), 0.0001)
       && raised.worst > base.worst && near(raised.worst, w['event-heel'].full.luminance, 0.0001) && raised.calmedWorst >= base.calmedWorst;
   })());
   check('the ceilings\' pane worsts are the worst over the surface\'s recipe and its tints', (() => {

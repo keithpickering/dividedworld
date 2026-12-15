@@ -1149,20 +1149,20 @@
         "narrowCalmedWorst": 0.0065,
         "panes": {
           "pane": {
-            "worst": 0.021,
-            "solidWorst": 0.0142
+            "worst": 0.0287,
+            "solidWorst": 0.0167
           },
           "bar": {
-            "worst": 0.0203,
-            "solidWorst": 0.0142
+            "worst": 0.028,
+            "solidWorst": 0.0167
           },
           "slab": {
-            "worst": 0.0723,
-            "solidWorst": 0.0142
+            "worst": 0.1231,
+            "solidWorst": 0.0167
           },
           "control": {
-            "worst": 0.0209,
-            "solidWorst": 0.0142
+            "worst": 0.0282,
+            "solidWorst": 0.0167
           }
         },
         "tokens": {

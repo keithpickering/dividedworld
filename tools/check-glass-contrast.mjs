@@ -406,7 +406,7 @@ export function paneWorsts(glass) {
     /* The phone's narrow layers can put a brighter pixel under a pane than the wide ones, and a tint's recipe a brighter one than the surface's own: whichever is brighter is the surface's. */
     const sets = ws.flatMap((w) => panesOverRecipe(glass, w).map(([, kinds]) => kinds));
     out[s] = Object.fromEntries(PANE_KINDS.filter((k) => sets.some((set) => set[k])).map((kind) => {
-      const r = brighterPane(...sets.map((set) => set[kind]));
+      const r = sets.map((set) => set[kind]).reduce(brighterPane);
       return [kind, { rgb: r.rgb, luminance: luminance(r.rgb), solidRgb: r.solidRgb, solidLuminance: luminance(r.solidRgb) }];
     }));
   }
