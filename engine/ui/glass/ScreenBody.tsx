@@ -79,7 +79,7 @@ export function ScreenBody({ at, axis, className, children, ...rest }: HTMLAttri
     if (!body) return;
     /* A part that lands while the entrance is open has its fills played from its landing, a chain of its own (fills.ts). */
     const late: Array<() => void> = [];
-    const entering = enterScreen(feel, body, kind, (fills) => { late.push(playFills({ fills, stop: () => {}, ended: entering.ended }, fill)); });
+    const entering = enterScreen(feel, body, kind, (fills) => { late.push(playFills({ fills, ended: entering.ended }, fill)); });
     const stopFills = playFills(entering, fill);
     const stop = () => { entering.stop(); stopFills(); late.forEach((s) => s()); };
     if (!popped) {

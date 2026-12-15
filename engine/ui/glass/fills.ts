@@ -14,7 +14,7 @@ import type { EntranceFill } from './entrance.ts';
 import { FILL_LATE_MS } from './cues.ts';
 
 /** Starts the chain for `entering`'s fills, asking `play` for each at its time. Returns the stop (idempotent). */
-export function playFills(entering: Entering, play: (fill: EntranceFill) => void): () => void {
+export function playFills(entering: Pick<Entering, 'fills' | 'ended'>, play: (fill: EntranceFill) => void): () => void {
   const fills = entering.fills;
   if (fills.length === 0) return () => {};
   const start = performance.now();

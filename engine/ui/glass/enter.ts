@@ -227,11 +227,13 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   /* What lands while it is open: one read for the callback, the fresh entrants (not taken, standing in or being a node added and still in the screen) played as a batch. */
   observer = new win.MutationObserver((records) => {
     if (over) return;
-    const added: Node[] = [];
+    const added: Element[] = [];
     for (const r of records) {
       for (const n of Array.from(r.addedNodes)) {
+        /* Only an element can be or hold a fresh entrant: a text node (React rewriting a label) costs no read. */
+        if (!(n instanceof Element)) continue;
         /* The bars this entrance lays for its own second beats are not a part landing. */
-        if (n instanceof Element && n.hasAttribute('data-kb-entrance')) continue;
+        if (n.hasAttribute('data-kb-entrance')) continue;
         if (screen.contains(n)) added.push(n);
       }
     }

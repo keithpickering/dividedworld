@@ -58,7 +58,8 @@ const finishAll = () => anims.forEach((a) => a.finish());
 const feel: ActiveFeel = { name: 'smooth', ...feelTokens('smooth') };
 let host: HTMLElement;
 beforeEach(installAnimate);
-afterEach(() => { host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
+/* Fake timers are never left on for the next test, whether an assertion failed or not. */
+afterEach(() => { vi.useRealTimers(); host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
 
 function screenOf(rows: number): HTMLElement {
   host = document.createElement('div');
@@ -205,7 +206,6 @@ describe('ending early', () => {
     expect(types(remove).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true }], ['keydown', { capture: true }]]);
     await expect(got.ended).resolves.toBeUndefined();
     add.mockRestore(); remove.mockRestore();
-    vi.useRealTimers();
   });
   test('the stop the caller holds does the same, and is idempotent', async () => {
     const screen = screenOf(1);
@@ -482,6 +482,49 @@ describe('the entrance stays open', () => {
     expect(closed.settled, 'the body\'s start (260ms) has not passed').toBe(false);
     await advance(200);
     expect(closed.settled).toBe(true);
+  });
+  test('a late batch\'s running animation holds the close: ended settles only when it finishes', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const closed = watch(got);
+    const first = anims.length;
+    await advance(30);
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    const late = anims.slice(first);
+    expect(late.length, 'the batch played').toBeGreaterThan(0);
+    anims.slice(0, first).forEach((a) => a.finish());
+    await advance(400);
+    expect(closed.settled, 'the late batch still runs past the body\'s start').toBe(false);
+    late.forEach((a) => a.finish());
+    await advance(0);
+    expect(closed.settled).toBe(true);
+  });
+  test('a descendant that says aria-busy="true" holds the close, and it closes when that is removed', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const closed = watch(got);
+    const p = screen.querySelector('p')!;
+    p.setAttribute('aria-busy', 'true');
+    finishAll();
+    await advance(400);
+    expect(closed.settled, 'a part of the screen is still busy').toBe(false);
+    p.removeAttribute('aria-busy');
+    await advance(0);
+    expect(closed.settled).toBe(true);
+  });
+  test('a text node added inside a taken element is no part landing: nothing is read; an added element is', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    const read = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    screen.querySelector('h2')!.append(document.createTextNode(' more'));
+    await advance(0);
+    expect(read, 'a text node holds no element').not.toHaveBeenCalled();
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    expect(read, 'an added element is read').toHaveBeenCalled();
+    got.stop();
   });
   test('a part appended after it closed is not played', async () => {
     const screen = screenOf(0);
