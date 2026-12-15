@@ -188,6 +188,38 @@ test('a ribbon is drawn a stretch at a time, each wider face on and thin edge on
   expect(drawn.discs[0]!).toBeGreaterThan(drawn.discs[1]!);
 });
 
+test('a ribbon\'s twist is by the order each point was paid out (n - k), turns from face to back along it, and a second ribbon is wound with its own phase', () => {
+  drawable();
+  const loop = frames();
+  const n = 12;
+  const points = Array.from({ length: n }, (_, i) => ({ x: i * 4, y: 50 + i }));
+  const ribbon: Ribbon = { face: '#2266cc', points, seg: 5, alpha: 1, landed: false };
+  throwConfetti(null, fake({ ribbons: [ribbon, ribbon] }));
+  loop.frame(16);
+  const per = n - 1;
+  const first = drawn.strokes.slice(0, per), second = drawn.strokes.slice(per);
+  const want = (index: number) => Array.from({ length: per }, (_, i) => {
+    const k = i + 1, tw = Math.sin((n - k) * 0.62 + index * 1.7), shine = 0.72 + 0.28 * Math.abs(tw), back = tw < 0 ? 0.38 : 0;
+    const c = (v: number) => ((v + (255 - v) * back) * shine) | 0;
+    return { width: 1.3 + 3.4 * Math.abs(tw), style: `rgb(${c(0x22)},${c(0x66)},${c(0xcc)})`, tw };
+  });
+  want(0).forEach((w, i) => { expect(first[i]!.width).toBeCloseTo(w.width, 9); expect(first[i]!.style).toBe(w.style); });
+  want(1).forEach((w, i) => { expect(second[i]!.width).toBeCloseTo(w.width, 9); expect(second[i]!.style).toBe(w.style); });
+  const signs = want(0).map((w) => w.tw < 0);
+  expect(signs.includes(true) && signs.includes(false), 'the twist turns from face to back along the ribbon').toBe(true);
+  expect(second.map((s) => s.width), 'the second ribbon\'s phase differs').not.toEqual(first.map((s) => s.width));
+});
+
+test('a ribbon that has faded out is not drawn', () => {
+  drawable();
+  const loop = frames();
+  const points = Array.from({ length: CONFETTI.nodes }, (_, i) => ({ x: i * 4, y: 50 }));
+  throwConfetti(null, fake({ ribbons: [{ face: '#2266cc', points, seg: 5, alpha: 0, landed: true }] }));
+  loop.frame(16);
+  expect(drawn.strokes).toHaveLength(0);
+  expect(drawn.discs).toHaveLength(0);
+});
+
 test('a throw is kept against its box\'s corner as the page scrolls', () => {
   drawable();
   const loop = frames();
@@ -201,4 +233,115 @@ test('a throw is kept against its box\'s corner as the page scrolls', () => {
   loop.frame(32);
   /* Each frame puts the origin at the box's corner (the first move), then each sheet at its place in the box (the second). */
   expect(drawn.moves).toEqual([[30, 100], [10, 20], [30, 60], [10, 20]]);
+});
+
+/** A box whose corner is `at`, with a border of `border` px that `clientLeft`/`clientTop` report. */
+const boxAt = (at: { left: number; top: number }, border = 0) => {
+  const box = document.createElement('div');
+  document.body.appendChild(box);
+  Object.defineProperty(box, 'clientLeft', { value: border });
+  Object.defineProperty(box, 'clientTop', { value: border });
+  const rect = { ...at };
+  vi.spyOn(box, 'getBoundingClientRect').mockImplementation(() => ({ left: rect.left, top: rect.top, width: 0, height: 0, right: rect.left, bottom: rect.top, x: rect.left, y: rect.top, toJSON() {} }));
+  return { box, rect };
+};
+
+test('a throw is anchored at the box\'s padding box, inside its border: (0, 0) is the content area\'s own top-left', () => {
+  drawable();
+  const loop = frames();
+  const { box } = boxAt({ left: 30, top: 100 }, 2);
+  throwConfetti(box, fake({ sheets: [sheet({ x: 10, y: 20 })] }));
+  loop.frame(16);
+  expect(drawn.moves).toEqual([[32, 102], [10, 20]]);
+});
+
+test('a box with no place (null) anchors at the window\'s corner', () => {
+  drawable();
+  const loop = frames();
+  throwConfetti(null, fake({ sheets: [sheet({ x: 10, y: 20 })] }));
+  loop.frame(16);
+  expect(drawn.moves).toEqual([[0, 0], [10, 20]]);
+});
+
+test('a box taken off the page mid-throw leaves the throw drawing where it last was, and nothing throws', () => {
+  drawable();
+  const loop = frames();
+  const { box, rect } = boxAt({ left: 30, top: 100 }, 1);
+  throwConfetti(box, fake({ sheets: [sheet({ x: 10, y: 20 })] }));
+  loop.frame(16);
+  box.remove();
+  rect.left = 999; rect.top = 999;
+  expect(() => loop.frame(32)).not.toThrow();
+  expect(drawn.moves).toEqual([[31, 101], [10, 20], [31, 101], [10, 20]]);
+  expect(loop.waiting, 'still falling').toBe(true);
+});
+
+test('a throw after the canvas went (its last throw over) makes a fresh canvas and a running loop', () => {
+  drawable();
+  const loop = frames();
+  throwConfetti(null, fake({ endsAfter: 0 }));
+  loop.frame(16);
+  expect(document.querySelector('canvas.dw-confetti')).toBeNull();
+  const again = fake();
+  throwConfetti(null, again);
+  expect(document.querySelectorAll('canvas.dw-confetti')).toHaveLength(1);
+  expect(loop.waiting).toBe(true);
+  loop.frame(32);
+  expect(again.advances).toHaveLength(1);
+});
+
+test('a throw after the canvas was let go while a frame waited still gets its own frame', () => {
+  drawable();
+  const loop = frames();
+  throwConfetti(null, fake());
+  __stopConfetti();
+  expect(loop.waiting, 'the waiting frame was cancelled').toBe(false);
+  const again = fake();
+  throwConfetti(null, again);
+  expect(loop.waiting).toBe(true);
+  loop.frame(16);
+  expect(again.advances).toHaveLength(1);
+});
+
+test('a frame time that went backwards advances a throw by nothing, not by less than nothing', () => {
+  drawable();
+  const loop = frames();
+  const t = fake();
+  throwConfetti(null, t);
+  loop.frame(-50);
+  expect(t.advances).toEqual([0]);
+});
+
+test('a sheet\'s fill is not rebuilt while its shade is the same as the one before', () => {
+  drawable();
+  const loop = frames();
+  const same = { face: '#cc2222', tilt: 0.4, spin: 0.3 };
+  throwConfetti(null, fake({ sheets: [sheet(same), sheet({ ...same, x: 50 }), sheet({ ...same, face: '#22cc22', x: 90 })] }));
+  loop.frame(16);
+  expect(drawn.fills[0]).toBe(drawn.fills[1]);
+  expect(drawn.fills[2]).toBe(`rgb(${shade('#22cc22', false, 0.4, 0.3).join(',')})`);
+});
+
+test('a throw whose drawing throws is dropped and the others go on; the last one gone takes the canvas and the loop with it', () => {
+  drawable();
+  const error = vi.spyOn(console, 'error').mockImplementation(() => {});
+  const loop = frames();
+  const bad = fake();
+  bad.ribbons = () => { throw new Error('bad ribbon'); };
+  const good = fake();
+  throwConfetti(null, good);
+  throwConfetti(null, bad);
+  expect(() => loop.frame(16)).not.toThrow();
+  expect(error).toHaveBeenCalled();
+  expect(document.querySelector('canvas.dw-confetti'), 'the good one keeps the canvas').not.toBeNull();
+  loop.frame(32);
+  expect(good.advances).toHaveLength(2);
+  expect(bad.advances, 'the bad one is not drawn again').toHaveLength(1);
+  const alone = fake();
+  alone.sheets = () => { throw new Error('bad sheet'); };
+  __stopConfetti();
+  throwConfetti(null, alone);
+  expect(() => loop.frame(16)).not.toThrow();
+  expect(document.querySelector('canvas.dw-confetti')).toBeNull();
+  expect(loop.waiting).toBe(false);
 });

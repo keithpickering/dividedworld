@@ -30,8 +30,8 @@ function Post({ box, again }: { readonly box: Box; readonly again: number }) {
   useEffect(() => {
     const at = el.current;
     if (!at) return;
-    const r = at.getBoundingClientRect();
-    throwConfetti(at, confettiThrow(seedOf(`${box.id}:${again}`), { w: r.width, h: r.height }, colorsOf(box.colors), mouthOf(box)));
+    /* The throw is sized, and anchored, against the padding box inside the 2px border, as a post's body is (engine/ui/cards/body.ts, `bodyBox`). */
+    throwConfetti(at, confettiThrow(seedOf(`${box.id}:${again}`), { w: at.clientWidth, h: at.clientHeight }, colorsOf(box.colors), mouthOf(box)));
   }, [box, again]);
   return (
     <div ref={el} data-testid={`confetti-box-${box.id}`} style={{ width: box.width, height: box.height, border: '2px solid #444', borderRadius: 4, background: 'Canvas', color: 'CanvasText', padding: 12, boxSizing: 'border-box', flex: '0 0 auto' }}>
