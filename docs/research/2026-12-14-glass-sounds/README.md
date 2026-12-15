@@ -76,3 +76,7 @@ take, kept for comparison. Back to the board follows the same setting, softer an
 "I like 'air and one low note'. Let's write up an implementation plan". Air and one low note is now the bench's default
 Menu open, so the bench as it opens is the set the design builds: glass, ticks for the last three seconds, pitch
 following position and quadrant, no hover ticks. The design is `docs/plans/2026-12-14-glass-sounds-design.md`.
+
+## Built, 2026-12-15
+
+The plan was built (PR #1725): the sounds live in `instances/divided-world/ui/sounds/glass/`, made by `make.mjs` there, and the Cues story (`instances/divided-world/ui/Cues.stories.tsx`) plays every one.
