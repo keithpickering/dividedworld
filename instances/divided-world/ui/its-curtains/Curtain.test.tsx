@@ -9,7 +9,7 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
-import { __stopConfetti } from './confetti.ts';
+import { __stopConfetti } from '../confetti/canvas.ts';
 import { drapeSections, pleatSlice, swagArt } from './drawing.ts';
 import { Curtain, __resetPointer, type CurtainProps } from './Curtain.tsx';
 import { TUNING } from './tuning.ts';
@@ -61,7 +61,7 @@ beforeEach(() => {
   hub.handle.setGain.mockClear();
   hub.handle.stop.mockClear();
   __resetPointer();
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, fillStyle: '' })) as never;
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1 })) as never;
 });
 afterEach(() => {
   cleanup();

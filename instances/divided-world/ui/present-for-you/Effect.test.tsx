@@ -22,8 +22,8 @@ import { PresentEffect } from './Effect.tsx';
 import { BURST_AFTER_MS, FADE_MS, HOLD_MS, HUSH_MS, OPEN_FPS, UNWRAP_MS } from './timing.ts';
 import manifest from './art/manifest.json';
 import { tintedSheet, warmSheets } from './sheets.ts';
-import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
-import { TUNING } from '../its-curtains/tuning.ts';
+import { throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
 import { paperOf, ribbonOf } from '../../cards/present-wrapping.ts';
 
 /* What the lid and the puff were mounted with, and the confetti's throws: the effect's job is to mount them right, and each has a test of its own. */
@@ -32,7 +32,7 @@ const warmed = vi.hoisted(() => ({ release: vi.fn() }));
 const mounted = vi.hoisted(() => ({ lids: [] as Record<string, unknown>[], puffs: [] as Record<string, unknown>[] }));
 vi.mock('./Lid.tsx', () => ({ Lid: (props: Record<string, unknown>) => { mounted.lids.push(props); return <i data-testid="lid" data-play={String(props.play)} />; } }));
 vi.mock('../steel-chair/Puff.tsx', () => ({ Puff: (props: Record<string, unknown>) => { mounted.puffs.push(props); return <i data-testid="puff" />; } }));
-vi.mock('../its-curtains/confetti.ts', async (original) => ({ ...(await original<typeof import('../its-curtains/confetti.ts')>()), throwConfetti: vi.fn() }));
+vi.mock('../confetti/canvas.ts', async (original) => ({ ...(await original<typeof import('../confetti/canvas.ts')>()), throwConfetti: vi.fn() }));
 /** Long enough for the whole unwrap (its hush, the open's frames, the hold, the fade under the gift), and anything after. */
 const PLAYED = UNWRAP_MS + 500;
 
@@ -506,7 +506,7 @@ describe('the unwrap', () => {
   const gearOf = given({ gear: 'band' });
   function given(what: { card: string; became?: string } | { gear: string } | null) { return async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } }); }
   const back = async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward', inside: { card: 'hot-box' } } });
-  const colors = [paperOf('grape').hex, ribbonOf('sky').hex, TUNING.confetti.gold, TUNING.confetti.white];
+  const colors = colorsOf([paperOf('grape').hex, ribbonOf('sky').hex]);
   /** Pending until `resolve` is called with the answer. */
   const held = () => { const h: { resolve: (v: unknown) => void; open: () => Promise<unknown> } = { resolve: () => {}, open: () => new Promise((r) => { h.resolve = r; }) }; return h; };
 
@@ -651,7 +651,7 @@ describe('the unwrap', () => {
     const scale = sprite.width / manifest.frame.w;
     const spout = { x: sprite.left + manifest.mouth.x * scale, y: slot.top === 100 ? 100 + manifest.mouth.y * scale : 0 };
 
-    test('confetti: thrown once, from the content area, in the paper, the ribbon, gold and white, seeded by the box', async () => {
+    test('confetti: thrown once, from the content area, in the paper and the ribbon (with white, cream and gold of its own), from the mouth of the box, seeded by the box', async () => {
       for (const open of [sweet, gearOf]) {
         cleanup();
         vi.mocked(throwConfetti).mockClear();
@@ -659,9 +659,13 @@ describe('the unwrap', () => {
         await press();
         await later(PLAYED);
         expect(throwConfetti).toHaveBeenCalledTimes(1);
-        const [at, pieces] = vi.mocked(throwConfetti).mock.calls[0]!;
+        const [at, thrown] = vi.mocked(throwConfetti).mock.calls[0]!;
         expect(at).toBe(container.querySelector('.dw-present-slot'));
-        expect(pieces).toEqual(confettiPieces(seedOf('box1'), { w: 400, h: 300 }, colors));
+        /* The throw is its own pure function of the seed, the box, the colors and the mouth: the one the card made is the one made here, in every piece it will draw. */
+        const same = confettiThrow(seedOf('box1'), { w: 400, h: 300 }, colors, { kind: 'mouth', ...spout });
+        thrown.advance(0.5); same.advance(0.5);
+        expect(thrown.sheets()).toEqual(same.sheets());
+        expect(thrown.ribbons()).toEqual(same.ribbons());
         expect(mounted.puffs).toEqual([]);
       }
     });

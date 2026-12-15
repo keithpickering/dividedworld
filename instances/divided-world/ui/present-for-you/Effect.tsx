@@ -44,8 +44,8 @@ import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 import { DEFAULT_WRAP, paperOf, ribbonOf, type Wrapping } from '../../cards/present-wrapping.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
-import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
-import { TUNING } from '../its-curtains/tuning.ts';
+import { throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
 import { Puff } from '../steel-chair/Puff.tsx';
 import manifest from './art/manifest.json';
 import { burstOf, type Did } from './burst.ts';
@@ -269,7 +269,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
         if (!host) continue;
         remember(memory, id, post.id, (was) => ({ ...was, confetti: false }));
         const wrapping = wrappingOf(play.config);
-        throwConfetti(bodyOf(host) ?? host, confettiPieces(seedOf(id), { w: geo.area.width, h: geo.area.height }, [paperOf(wrapping.paper).hex, ribbonOf(wrapping.ribbon).hex, TUNING.confetti.gold, TUNING.confetti.white]));
+        throwConfetti(bodyOf(host) ?? host, confettiThrow(seedOf(id), { w: geo.area.width, h: geo.area.height }, colorsOf([paperOf(wrapping.paper).hex, ribbonOf(wrapping.ribbon).hex]), { kind: 'mouth', ...geo.spout }));
       }
     }
   });
