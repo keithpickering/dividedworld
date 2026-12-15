@@ -1,0 +1,13 @@
+{
+  "plan": "docs/plans/2026-12-15-glass-entrances-plan.md",
+  "boundary": {
+    "1": ["engine/ui/glass/entrance.ts"],
+    "2": ["engine/ui/glass/entrants.ts", "engine/ui/glass/entrance.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/glass/entrance.ts", "target": "engine/ui/glass/entrance.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/glass/entrance.acceptance.test.ts", "target": "engine/ui/glass/entrance.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/glass/entrants.ts", "target": "engine/ui/glass/entrants.ts", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/glass/entrants.acceptance.test.tsx", "target": "engine/ui/glass/entrants.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}
