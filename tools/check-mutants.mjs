@@ -645,7 +645,9 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
  *   testBudget?: { vitest: number, node: number },
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET } }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
+  /* A runner the caller leaves out keeps its default budget, never 0. */
+  const testBudget = { vitest: VITEST_TEST_BUDGET, node: NODE_TEST_BUDGET, ...givenBudget };
   const startedAt = Date.now();
   const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the

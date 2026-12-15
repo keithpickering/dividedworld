@@ -746,6 +746,10 @@ try {
     const budRun = await checkMutants({ base: bud.base, root: bud.dir, workers: 1, stryker: rec, testBudget: { vitest: 1, node: 40 }, log: (l) => budLogs.push(l) });
     const ranTests = fs.existsSync(path.join(scratch, 'tests.log')) ? fs.readFileSync(path.join(scratch, 'tests.log'), 'utf8') : '';
     check('budget: a vitest budget of 1 runs the namesake test and not the other importer, and the log says 1 of 2', budRun.problems.length === 0 && ranTests.includes('web/sizes.test.tsx') && !ranTests.includes('sizes2') && budLogs.some((l) => l.includes('web/sizes.ts') && l.includes('1 of 2')) && budLogs.filter((l) => l.startsWith('budget:')).length === 1 && /VITEST_TEST_BUDGET/.test(budLogs.find((l) => l.startsWith('budget:')) ?? ''), ranTests + budLogs.join('\n'));
+    fs.rmSync(path.join(scratch, 'tests.log'), { force: true });
+    const partRun = await checkMutants({ base: bud.base, root: bud.dir, workers: 1, stryker: rec, testBudget: /** @type {any} */ ({ node: 40 }), log: () => {} });
+    const partTests = fs.existsSync(path.join(scratch, 'tests.log')) ? fs.readFileSync(path.join(scratch, 'tests.log'), 'utf8') : '';
+    check('budget: a testBudget that leaves a runner out takes that runner\'s default, not 0', partRun.problems.length === 0 && partTests.includes('web/sizes.test.tsx') && partTests.includes('sizes2'), partTests);
     const noRule2 = await poisoned('poison-no-rule2', (src) => src.replace('export function budgetTests(lists, prTests, budget) {\n', 'export function budgetTests(lists, prTests, budget) {\n  return lists.map((l) => ({ file: l.file, tests: [] }));\n'));
     check('poison: a budgetTests that skips rule 2 leaves a file with no test, so the table case goes red', noRule2.budgetTests([LA], [], 1)[0].tests.length === 0 && cm.budgetTests([LA], [], 1)[0].tests.length === 1);
     const noNs = await poisoned('poison-no-namesake', (src) => src.replace('export function rankTests(file, tests) {\n', 'export function rankTests(file, tests) {\n  return [...new Set(tests)].sort();\n'));
