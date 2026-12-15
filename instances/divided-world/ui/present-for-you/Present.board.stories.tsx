@@ -1,15 +1,18 @@
 /**
- * Present For You as stories for the owner's word (docs/plans/2026-12-05-present-renders-plan.md, Task 10; design, sections 1 to 3): the rendered box in the giver's wrapping, its shake, and what each open sets off.
- * Open them at 1440 by 1120.
+ * Present For You as stories for the owner's word (docs/plans/2026-12-05-present-renders-plan.md, Task 10; docs/plans/2026-12-13-paper-confetti-plan.md, Task 5; design, sections 1 to 3 and 5): the rendered box in the giver's wrapping,
+ * looming and centered under the post's words, its shake, the question the author is asked, and what each open sets off. Open them at 1440 by 1120; each has a `Phone` twin at 390 by 844.
  *
- * - `RestLight`, `RestDark`: four posts of a thread, each with a box in its own wrapping (Cherry and Gold, Forest and Red, Grape and Sky, Snow and Black), at rest, on a light board and a dark one. The reader is the giver.
- * - `Shake`: the author's box with the Open pressed and the answer never coming, so the box shakes for as long as the page is open.
- * - `OpenSweet`, `OpenSalty`, `OpenPepperoni`, `OpenGear`, `OpenReturned`: the author's box, with the Open pressed once the box is drawn, holding a sweet card (confetti), a salty one (Steel Chair's puff from the box's mouth),
+ * - `RestLight`, `RestDark`: four posts of a thread, each with a box in its own wrapping (Cherry and Gold, Forest and Red, Grape and Sky, Snow and Black), at rest, on a light board and a dark one. The reader is the giver, who sees the box as anyone but the author does.
+ * - `Denied`: another reader presses the box: it shakes and rattles for 450 ms and the glass's tooltip stands, "Only Spritey can open this." (it closes itself after 3 seconds).
+ * - `Asked`: the author presses the box and the glass's dialog asks "OPEN IT?" beside the box at rest; nothing is sent until Open it.
+ * - `Narrow`: a post whose content area is 20rem wide, where the box is held to half of it.
+ * - `Shake`: the author's box with the box pressed and Open it chosen and the answer never coming, so the box shakes for as long as the page is open.
+ * - `OpenSweet`, `OpenSalty`, `OpenPepperoni`, `OpenGear`, `OpenReturned`: the author's box, pressed and confirmed once the box is drawn, holding a sweet card (confetti), a salty one (Steel Chair's puff from the box's mouth),
  *   a pepperoni one (both), a piece of gear (confetti) and a Move that cannot land (a small gray fizzle, the gift back in the giver's hand). Each is a gift to give, so it lands nothing and the burst is the whole show.
- * - `Origin`, `OriginOpenSalty`: the same post in a spun thread's ORIGIN box, shown live, as it is and with the Open pressed on a salty gift: the puff fills the box's content area, border to border.
+ * - `Origin`, `OriginOpenSalty`: the same post in a spun thread's ORIGIN box, shown live, as it is and with the box opened on a salty gift: the puff fills the box's content area, border to border.
  * - `Reduced`: motion reduced (`data-kb-motion="reduce"`), a sweet gift opened: no shake and no burst, the box goes with the answer.
  *
- * The giver wraps through the fake's own `playCard`, as the play form does, and the page is then signed in as the reader. The Open is pressed by the story, since the story route renders no play function.
+ * The giver wraps through the fake's own `playCard`, as the play form does, and the page is then signed in as the reader. The presses are the story's, since the story route renders no play function.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
@@ -22,6 +25,7 @@ import type { Instance } from '../../../../engine/rules/types.ts';
 import type { Fake } from '../../../../engine/ui/data/fake.ts';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
 import { presentForYou } from '../../cards/present-for-you.ts';
+import { ASK } from './press.ts';
 
 type Flavor = 'sweet' | 'salty' | 'pepperoni';
 type Held = Flavor | 'gear' | 'returned';
@@ -104,11 +108,13 @@ const worldOf = (spec: Spec): World => (fake, instance) => {
 interface Args {
   readonly mode?: 'light' | 'dark';
   readonly reduced?: boolean;
-  /** Press the author's Open once the box is drawn. */
-  readonly press?: boolean;
+  /** What the story presses once the box is drawn: the box (`deny` for a reader it is not for, `ask` for the author, who is asked), or the box and then the question's Open it (`open`). */
+  readonly press?: 'deny' | 'ask' | 'open';
+  /** The post's content area is 20rem wide. */
+  readonly narrow?: boolean;
 }
 
-function Presented({ mode = 'light', reduced = false, press = false }: Args) {
+function Presented({ mode = 'light', reduced = false, press, narrow = false }: Args) {
   const { api, instance } = useKayfa();
   const [thread, setThread] = useState<string | null>(null);
   useEffect(() => {
@@ -126,14 +132,21 @@ function Presented({ mode = 'light', reduced = false, press = false }: Args) {
     root.setAttribute('data-kb-motion', reduced ? 'reduce' : 'full');
     return () => { root.removeAttribute('data-kb-mode'); root.removeAttribute('data-kb-motion'); };
   }, [mode, reduced]);
-  /* The Open is pressed once, when the box has drawn it (the page's first read has to come back); the harness waits for the press (engine/ui/story-moves.ts). */
-  useStoryMove(!press ? false : thread === null ? null : () => {
-    const open = document.querySelector<HTMLButtonElement>('.dw-present-open:not(:disabled)');
-    if (!open) return false;
-    open.click();
+  /* The box is pressed once, when it is drawn (the page's first read has to come back), and for `open` the question's Open it after it; the harness waits for the moves (engine/ui/story-moves.ts). */
+  useStoryMove(press === undefined ? false : thread === null ? null : (run) => {
+    if (run.stage === 0) {
+      const box = document.querySelector<HTMLButtonElement>('button.dw-present-box:not([aria-disabled="true"])');
+      if (!box) return false;
+      box.click();
+      run.stage = 1;
+      return press !== 'open';
+    }
+    const yes = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === ASK.yes);
+    if (!yes) return false;
+    yes.click();
     return true;
   }, [press, thread], 100);
-  return <Frame>{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
+  return <Frame>{narrow && <style>{'.kb-act-main { max-width: 20rem; }'}</style>}{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
 }
 
 const meta: Meta<typeof Presented> = {
@@ -145,12 +158,12 @@ const meta: Meta<typeof Presented> = {
 export default meta;
 
 type Story = StoryObj<typeof Presented>;
-const opened = (held: Held, extra: Partial<Spec> = {}, args: Args = {}): Story => ({ args: { press: true, ...args }, parameters: { world: worldOf({ wrappings: [WRAPPINGS[1]], held, role: 'author', ...extra }) } });
+const opened = (held: Held, extra: Partial<Spec> = {}, args: Args = {}): Story => ({ args: { press: 'open', ...args }, parameters: { world: worldOf({ wrappings: [WRAPPINGS[1]], held, role: 'author', ...extra }) } });
 
-/** Four boxes in four wrappings at rest, read by the giver (who has no Open). */
+/** Four boxes in four wrappings at rest, read by the giver (who cannot open them, and sees them as anyone but the author does). */
 export const RestLight: Story = { args: { mode: 'light' }, parameters: { world: worldOf({ wrappings: WRAPPINGS, held: 'sweet', role: 'giver' }) } };
 export const RestDark: Story = { args: { mode: 'dark' }, parameters: { world: worldOf({ wrappings: WRAPPINGS, held: 'sweet', role: 'giver' }) } };
-/** The Open is pressed and the request never answers: the box shakes for as long as it is out. */
+/** The box is pressed and opened and the request never answers: the box shakes for as long as it is out. */
 export const Shake: Story = opened('sweet', { hang: true });
 export const OpenSweet: Story = opened('sweet');
 export const OpenSalty: Story = opened('salty');
@@ -158,8 +171,32 @@ export const OpenPepperoni: Story = opened('pepperoni');
 export const OpenGear: Story = opened('gear');
 /** A Move that cannot land: the gift comes back, with a small gray fizzle. */
 export const OpenReturned: Story = opened('returned');
-/** The post in a spun thread's ORIGIN box, live, with its box at rest and with the Open pressed on a salty gift. */
+/** The post in a spun thread's ORIGIN box, live, with its box at rest and with it opened on a salty gift. */
 export const Origin: Story = { parameters: { world: worldOf({ wrappings: [WRAPPINGS[2]], held: 'sweet', role: 'author', origin: true }) } };
 export const OriginOpenSalty: Story = opened('salty', { origin: true, wrappings: [WRAPPINGS[2]] });
 /** Motion reduced: no shake and no burst; the box goes with the answer. */
 export const Reduced: Story = opened('sweet', {}, { reduced: true });
+
+/** Another reader presses the box: it shakes and rattles, and the tooltip says whose it is. */
+export const Denied: Story = { args: { press: 'deny' }, parameters: { world: worldOf({ wrappings: [WRAPPINGS[0]], held: 'sweet', role: 'giver' }) } };
+/** The author presses the box: the dialog asks before anything is sent. */
+export const Asked: Story = { args: { press: 'ask' }, parameters: { world: worldOf({ wrappings: [WRAPPINGS[0]], held: 'sweet', role: 'author' }) } };
+/** A post 20rem wide, where half of it (10rem) is less than the box's 10.5rem. */
+export const Narrow: Story = { args: { narrow: true }, parameters: { world: worldOf({ wrappings: [WRAPPINGS[2]], held: 'sweet', role: 'giver' }) } };
+
+/* Each story again on the Phone board's layout, at 390 by 844. */
+const phone = (story: Story): Story => ({ ...story, globals: { viewport: { value: 'glassPhone390', isRotated: false } } });
+export const RestLightPhone: Story = phone(RestLight);
+export const DeniedPhone: Story = phone(Denied);
+export const AskedPhone: Story = phone(Asked);
+export const NarrowPhone: Story = phone(Narrow);
+export const ShakePhone: Story = phone(Shake);
+export const OpenSweetPhone: Story = phone(OpenSweet);
+export const OpenSaltyPhone: Story = phone(OpenSalty);
+export const OpenPepperoniPhone: Story = phone(OpenPepperoni);
+export const OpenGearPhone: Story = phone(OpenGear);
+export const OpenReturnedPhone: Story = phone(OpenReturned);
+export const RestDarkPhone: Story = phone(RestDark);
+export const OriginPhone: Story = phone(Origin);
+export const OriginOpenSaltyPhone: Story = phone(OriginOpenSalty);
+export const ReducedPhone: Story = phone(Reduced);
