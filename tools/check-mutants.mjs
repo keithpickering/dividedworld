@@ -1,81 +1,64 @@
 /**
- * Guard: every mutant of the lines a PR changes is killed by a test, or answered in the PR's description.
+ * Guard: a sample of the mutants of the lines a PR changes is killed by a test, or answered in the PR's description.
  *
- *   node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>]
+ *   node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]
  *   (`npm run mutate` is --base origin/main)
  *
- * "Built means the plan's tests pass" (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6): a test that
- * passes proves little until the code it covers has been changed and the test noticed. This check reads `git diff -U0`
- * against `<ref>`, keeps the lines a PR added to non-test TypeScript under engine/, instances/, web/ and
- * supabase/functions/ (`changedLines`), finds the tests for each changed file (`testsFor`), and runs Stryker 10 over
- * exactly those lines, once for each runner that has tests:
+ * "Built means the plan's tests pass" (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6; the sample,
+ * docs/plans/2026-12-13-mutation-sample-design.md): a test that passes proves little until the code it covers has been
+ * changed and the test noticed. This check reads `git diff -U0` against `<ref>`, keeps the lines a PR added to non-test
+ * TypeScript under engine/, instances/, web/ and supabase/functions/ (`changedLines`), and mutates a sample of them, never
+ * all of them: the cost of the check no longer grows with the size of the PR.
+ *
+ * The sample. The mutants Stryker's own instrumenter places on the changed ranges are listed in this process
+ * (`enumerateMutants`; a string written at module level is left out, `isModuleString`), and `sampleMutants` picks one on each
+ * line, at most SAMPLE_LIMIT lines, by a hash of the line's words (`sampleRank`), so a pick does not move when a line is
+ * inserted above it. A changed file with no pick (a type, an interface, module-level strings) brings no tests and is
+ * logged with its path and `0 sampled`; when no file has a pick, nothing runs.
+ *
+ * What a run mutates. Each Stryker run is given the picks as `mutate` entries (`sampleEntry`: the pick's span, line and
+ * column), and the sample ignorer (tools/stryker-sample.mjs, named in `ignorers` and loaded through `plugins`, and given
+ * the run's picks in the file STRYKER_SAMPLE_FILE names) takes out every mutant on a node inside a pick's span that is
+ * neither a pick nor an ancestor of one, so a run mutates the picks and nothing else (a pick on a line inside another
+ * pick's span, a function's block and a comparison in it, is placed). Two mutators on one node are two mutants, so a
+ * pick has siblings in a report; they are read and dropped. Each run is a real run: there is no first pass, no count
+ * and no estimate.
+ *
+ * The tests for a changed file with a pick are (a) the test files that import it directly (a relative import that
+ * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from the same
+ * diff: the acceptance tests and the builder's own) whose imports reach the file, transitively (`testsFor`). Other tests
+ * are not followed through other modules: a hub file is reached by a whole suite, and the owner chose to hold a PR's tests
+ * to the files they reach. Stryker is given the files (`testFiles` for the vitest run, the command's argv for the node run),
+ * so it runs only those. The tests split by runner:
  *
  *   vitest   `.test.tsx`, and `.test.ts` under web/ and e2e/ (what vitest.config.ts includes):
- *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test
- *            files split over `workers` runs (at most one for each file), each run mutating every one of the vitest
- *            files' ranges against its own group's tests, all the groups running at once. Each group's Stryker keeps
- *            its default number of workers, so the groups together run more workers than `workers`; the estimate's
- *            division by `workers` allows for that, since the machine's cores are shared.
- *   node     every other `.test.ts`: Stryker's command runner, `node --experimental-strip-types --test <the files>`
+ *            @stryker-mutator/vitest-runner, coverageAnalysis perTest, in groups (`vitestGroups`): the vitest test files
+ *            split over `workers` runs (at most one for each file), each run mutating every pick of the vitest files
+ *            against its own group's tests, all the groups running at once. The groups share the machine's pool of test
+ *            processes (`testProcesses`, from the cores and the memory): each group's `concurrency` is the pool divided by
+ *            the number of groups, and at least 1.
+ *   node     every other `.test.ts`: Stryker's command runner, `node --experimental-strip-types --test <the files>`, run
+ *            after the vitest groups have ended, with the command's tests one at a time joined with `&&`, so a killed
+ *            mutant stops at the first file that fails. It has no `concurrency`.
  *
- * Before any test is chosen, one instrumenting run counts the mutants of every changed range (`mutantCounts`, from
- * Stryker's debug log; it has ended before another run starts). A file with none (a change that is only a type or an
- * interface) is left out and logged with its `0 mutants`: no test is asked for it, and it adds nothing to either run.
- * When every file has none, nothing else runs. A count pass whose log cannot be read is one PROBLEM and no other run,
- * never a guess; so is one that outlasts COUNT_TIMEOUT_MINUTES (3), its own cap. Its own time is outside the estimate
- * below: it instruments and runs no test, and it is bounded by that cap.
- *
- * The tests for a changed file with mutants are (a) the test files that import it directly (a relative import that
- * resolves to the file, or to its `index`) and (b) the test files the PR itself adds or changes (`changedTests`, from
- * the same diff: the acceptance tests and the builder's own) whose imports reach the file, transitively. Other tests
- * are not followed through other modules. That is the owner's decision: each changed line gets a test close to it. The
- * first version took every test that reached the file transitively; a hub file (engine/ui/modal.tsx,
- * engine/ui/cards/tails.ts) is reached by the whole UI suite, and the initial test run alone took 20 to 36 minutes. The
- * second gave every changed file all of the PR's tests, which on a PR of 2,766 changed lines put 59 test files behind
- * each of 5,279 mutants (final review F9); the owner chose to hold a PR's tests to the files they reach (the PR's tests
- * are few, so the walk is cheap). Stryker is given the files (`testFiles` for the vitest run, the command's argv for
- * the node run), so it runs only those. The node command runs them one at a time, joined with `&&`, so a killed mutant
- * stops at the first file that fails.
- *
- * The cost is bounded before it is spent (`estimateMinutes`): after the count pass, each run first goes through
- * Stryker's `dryRunOnly`; the groups' first passes start together, then the node run's. What is bounded is the whole
- * wall time of the check, in minutes: for each run, the first pass (its dry run, already spent), the dry run Stryker
- * repeats at the start of the real run, and the mutants' time spread over the workers. The vitest groups run at once,
- * so together they are one phase that costs its slowest first pass, its slowest dry run, and the sum of the groups'
- * mutant time over the workers (the machine's cores are shared, so their mutants share them); the node run is a phase
- * of its own, and the phases are summed. Over `ESTIMATE_LIMIT_MINUTES` (40) nothing runs: the check fails with one
- * PROBLEM line, which names the files with the most mutants from the count pass, and the owner decides (split the PR,
- * or accept, which is a merge with this check red, and the owner's alone; `--limit-minutes N` runs it locally with a
- * higher limit). The 40 is compared with like quantities: it is minutes of the whole check, against the job's 75
- * (mutation.yml's timeout-minutes) and, for any one Stryker run, RUN_TIMEOUT_MS (60). The 40 already holds the first
- * pass; what the job can spend before the bound is read is that pass's dry runs, each capped at
- * DRY_RUN_TIMEOUT_MINUTES (12; the groups' dry runs run at once, so they take the time of one), and before them the
- * count pass, capped at COUNT_TIMEOUT_MINUTES (3); so 3 + 2 × 12 + 40 counts the dry runs twice, on the safe side, and
- * leaves 8 of the 75 for checkout and install. A dry run past its cap, in any group, is a PROBLEM that names the group,
- * with the same way out as an estimate over the limit.
- *
- * A mutant's time is priced as Stryker's own planner prices it (mutants/mutant-test-planner.js, `planMutant`):
- *   command runner  coverage is off, so each mutant runs the whole command: the dry run's time;
- *   vitest          a plugin (tools/stryker-plan-reporter.mjs) writes the dry run's tests and per-test coverage, and
- *                   `planCostMs` prices a static mutant at the dry run's whole time, a perTest mutant at its covering
- *                   tests', an uncovered one at 0 (Stryker reports it NoCoverage without running a test), plus
- *                   MUTANT_OVERHEAD_MS for each mutant that runs.
- * A log without its count line or dry-run line, or a vitest run without its plan, is a PROBLEM, never an estimate of
- * nothing.
+ * The cap. The whole check has CHECK_LIMIT_MINUTES (30), from the moment `checkMutants` starts (`--limit-minutes N` sets it).
+ * Each run is given the minutes left as its `dryRunTimeoutMinutes` and as its process's timeout; a run ended by it is a
+ * PROBLEM that names the run and the limit, never a pass. A Stryker that leaves no report is a PROBLEM too.
  *
  * Lines of a changed file that fall inside an `import.meta.glob(...)` call are left out of the ranges
  * (`dropGlobRanges`): Stryker mutates the call's string literal, and vitest then cannot parse the instrumented file.
  *
- * Each mutant that survives (or that no test covers) is a survivor, `path:line:column mutator` (`survivors`; the column
- * is where the mutated code starts, so two mutants of one mutator on one line are two). A survivor is killed by a new
- * test, or listed in the PR description under `## Equivalent mutants`, one line each, `path:line:column mutator:
- * reason` (`answers`; the id may be in backticks, the path may hold spaces, a CRLF body is read). The heading must be
- * exactly `## Equivalent mutants`: under any other level (`###`) or spelling the answers read as missing, every
- * survivor is unanswered, and the run fails (it fails safe, never green). The run fails while a survivor has no answer.
- * There is no score. An answer that names no survivor is printed as stale and does not fail the run. A changed file
- * that has no such test runs under the command runner with a command that tests nothing, so each of its mutants
- * survives and is named. A file the vitest groups mutate is mutated in every group, and survives only if it survived in
- * each of them: a group runs only some of the tests, so what another group's test kills is killed.
+ * A pick is a survivor, `path:line:column mutator` (`survivors`; the column is where the mutated code starts, so two
+ * mutants of one mutator on one line are two), when every run that mutated its file reports it `Survived` or
+ * `NoCoverage`: a group runs only some of the tests, so what another group's test kills is killed. A pick that no report
+ * lists (the enumeration and the run disagree) is a PROBLEM that names it, never a pass. A survivor is killed by a new
+ * test, or listed in the PR description under `## Equivalent mutants`, one line each, `path:line:column mutator: reason`
+ * (`answers`; the id may be in backticks, the path may hold spaces, a CRLF body is read). The heading must be exactly
+ * `## Equivalent mutants`: under any other level (`###`) or spelling the answers read as missing, every survivor is
+ * unanswered, and the run fails (it fails safe, never green). The run fails while a survivor has no answer. There is no
+ * score. An answer that names no survivor is printed as stale and does not fail the run. A changed file whose picks have
+ * no such test runs under the command runner with a command that tests nothing, so each of its picks survives and is
+ * named.
  *
  * Stryker's config, its sandbox and its JSON report live in a scratch directory under os.tmpdir(), removed in a
  * `finally` and on a signal; nothing is written into the repository. Children are spawned argv-only, each the leader of
@@ -86,31 +69,16 @@
  * .github/workflows/mutation.yml. Its parts, and a real run on a fixture, are driven red by tools/test-mutants.mjs.
  */
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { Instrumenter } from '@stryker-mutator/instrumenter';
 import ts from 'typescript';
+import { answers, HEADING, report } from './mutation-answers.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-/**
- * A Stryker dry run's limit in the first pass, which is spent before anything is bounded: the vitest groups' dry runs run
- * at once, so two of them (the vitest phase's and the node run's), after the count pass (COUNT_TIMEOUT_MINUTES), plus the
- * 40-minute limit fit mutation.yml's 75-minute job with the checkout and install.
- */
-export const DRY_RUN_TIMEOUT_MINUTES = 12;
-/**
- * The count pass's limit: it instruments every changed range and runs a command that tests nothing (10 to 23 seconds on
- * the largest PRs measured, 2026-12-11), so a few minutes is many times its need. Its own cap, and not the dry runs', so
- * the count, the two first-pass stages and the 40-minute limit (3 + 2 × 12 + 40 = 67 minutes) leave 8 of mutation.yml's
- * 75 for checkout and install.
- */
-export const COUNT_TIMEOUT_MINUTES = 3;
-/** One Stryker run's limit; a run that outlasts it is killed and has no report. */
-const RUN_TIMEOUT_MS = 60 * 60_000;
-/** A run whose estimate (in minutes) is over this is not started; the owner decides. */
-export const ESTIMATE_LIMIT_MINUTES = 40;
-const HEADING = '## Equivalent mutants';
 
 /* ---- changedLines ---- */
 
@@ -296,28 +264,7 @@ export function survivors(report) {
   return out;
 }
 
-/**
- * The `path:line:column mutator: reason` lines under `## Equivalent mutants` in a PR description, up to the next heading. Blank
- * lines, HTML comments and a bullet's `- ` or `* ` are skipped or stripped; any other line without a reason is refused.
- * @param {string} text
- * @returns {Map<string, string>} `path:line:column mutator` to its reason
- */
-export function answers(text) {
-  const out = new Map();
-  let inside = false;
-  for (const raw of text.replace(/<!--[\s\S]*?-->/g, '').split(/\r?\n/)) {
-    const line = raw.trim();
-    if (/^#{1,6}\s/.test(line)) { inside = line === HEADING; continue; }
-    if (!inside || !line) continue;
-    const m = /^(?:[-*]\s+)?`?(.+?):(\d+):(\d+) (\w+)`?(?::(.*))?$/.exec(line);
-    if (!m) throw new Error(`under "${HEADING}": "${line}" is not "path:line:column mutator: reason"`);
-    const id = `${m[1]}:${m[2]}:${m[3]} ${m[4]}`;
-    const reason = (m[5] ?? '').trim();
-    if (!reason) throw new Error(`under "${HEADING}": "${id}" has no reason`);
-    out.set(id, reason);
-  }
-  return out;
-}
+export { answers, HEADING, report };
 
 /* ---- the run ---- */
 
@@ -329,8 +276,8 @@ const killGroup = (child, signal = 'SIGKILL') => {
 /** Cleanups to run if the process is signalled: the scratch directory's removal. */
 const cleanups = new Set();
 
-/** Run a command to its end; a run past `timeout` has its whole group killed. */
-const run = (cmd, args, cwd, env = {}, timeout = RUN_TIMEOUT_MS) =>
+/** Run a command to its end; a run past `timeout` (ms) has its whole group killed. */
+const run = (cmd, args, cwd, env, timeout) =>
   new Promise((resolve) => {
     const child = spawn(cmd, args, { cwd, env: { ...process.env, ...env }, detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
     live.add(child);
@@ -374,8 +321,8 @@ const shellQuote = (s) => `'${s.replace(/'/g, `'\\''`)}'`;
  */
 export const VITEST_ENV = { TZ: 'America/Los_Angeles' };
 const stryker = path.join(ROOT, 'node_modules/@stryker-mutator/core/bin/stryker.js');
-/** The reporter plugin that writes the dry run's plan (see its header). */
-const PLAN_PLUGIN = path.join(ROOT, 'tools/stryker-plan-reporter.mjs');
+/** The sample ignorer's plugin: it reads the run's picks from STRYKER_SAMPLE_FILE (see its header). */
+const SAMPLE_PLUGIN = path.join(ROOT, 'tools/stryker-sample.mjs');
 
 /** A path as a Stryker `mutate` glob: the glob characters in a file name (`web/[id].tsx`) made literal, each in a character class of its own (Stryker reads a
  * backslash as a path separator, so `\[` matches nothing, and a `mutate` pattern that matches no file passes silently). */
@@ -385,57 +332,6 @@ export const mutateEntry = (file, start, end) => `${globEscape(file)}:${start}-$
 
 /** Stryker's default worker count: every core up to four, then one fewer. */
 export const defaultConcurrency = (cpus) => (cpus <= 4 ? Math.max(1, cpus) : cpus - 1);
-
-/**
- * What one mutant that runs costs beyond its tests, in ms: Stryker's worker resets the sandbox and the test runner loads
- * the run. Measured on a vitest fixture (tools/fixtures/mutants/age.ts, 5 mutants, 4 workers): the dry run reported 209 ms
- * of overhead, and the whole mutation phase took about 1 s, so up to 800 ms of a worker for each mutant. The upper figure
- * is used: an estimate that errs high is the safe side (see the header).
- */
-export const MUTANT_OVERHEAD_MS = 800;
-
-/**
- * What Stryker's planner would price the mutants of a vitest run at, from the plan the reporter plugin wrote. A static
- * mutant runs the whole suite again, its files loaded and all, so it costs the dry run's gross time (`dryRunMs`), not the
- * net sum of its tests' times.
- * @param {number} dryRunMs
- * @param {{ tests: { id: string, timeSpentMs: number }[], perTest: Record<string, (string | number)[]>, static: (string | number)[] }} plan
- * @returns {{ mutantMs: number, covered: number } | null} null when the plan is not one
- */
-export function planCostMs(plan, dryRunMs) {
-  if (!plan || !Array.isArray(plan.tests) || !plan.perTest || typeof plan.perTest !== 'object' || !Array.isArray(plan.static)) return null;
-  const time = new Map(plan.tests.map((t) => [t.id, Number(t.timeSpentMs) || 0]));
-  const byMutant = new Map();
-  for (const [testId, mutants] of Object.entries(plan.perTest)) for (const m of mutants) byMutant.set(String(m), (byMutant.get(String(m)) ?? 0) + (time.get(testId) ?? 0));
-  for (const m of plan.static) byMutant.set(String(m), dryRunMs);
-  let mutantMs = 0;
-  for (const ms of byMutant.values()) mutantMs += ms + MUTANT_OVERHEAD_MS;
-  return { mutantMs, covered: byMutant.size };
-}
-
-/**
- * Minutes the check is expected to take in all: for each run, its first pass (`spentMs`), its dry run again, and its mutants
- * (`mutantMs`, their total time) spread over the workers (the dry runs are not). Runs with the same `phase` run at once: the
- * phase costs its largest `spentMs`, plus its largest `dryRunMs`, plus the sum of its `mutantMs` over the workers. A run with
- * no `phase` is a phase of its own; the phases are summed.
- * @param {{ mutantMs: number, dryRunMs: number, spentMs: number, phase?: string }[]} runs
- * @param {number} concurrency
- */
-export function estimateMinutes(runs, concurrency) {
-  /** @type {Map<string | object, { spentMs: number, dryRunMs: number, mutantMs: number }>} */
-  const phases = new Map();
-  for (const r of runs) {
-    const key = r.phase ?? {};
-    const p = phases.get(key) ?? { spentMs: 0, dryRunMs: 0, mutantMs: 0 };
-    p.spentMs = Math.max(p.spentMs, r.spentMs);
-    p.dryRunMs = Math.max(p.dryRunMs, r.dryRunMs);
-    p.mutantMs += r.mutantMs;
-    phases.set(key, p);
-  }
-  let ms = 0;
-  for (const p of phases.values()) ms += p.spentMs + p.dryRunMs + p.mutantMs / Math.max(1, concurrency);
-  return ms / 60_000;
-}
 
 /**
  * The source lines (1-based, inclusive) of each `import.meta.glob(...)` call in a file.
@@ -475,53 +371,6 @@ export function dropGlobRanges(changed, read) {
   }).filter((c) => c.ranges.length);
 }
 
-const plain = (log) => log.replace(/\u001b\[[0-9;]*m/g, '');
-
-/**
- * What a `dryRunOnly` Stryker run logged (at info level): the mutant count, the dry run's test count and its gross time
- * (net + overhead, in ms). Null when the log has no successful initial test run.
- * @param {string} log
- * @returns {{ mutants: number, tests: number, dryRunMs: number } | null}
- */
-export function parseDryRun(log) {
-  const text = plain(log);
-  const total = /Instrumented \d+ source file\(s\) with (\d+) mutant\(s\)/.exec(text);
-  const dry = /Initial test run succeeded\. Ran (\d+) tests in .*?\(net ([\d.]+) ms, overhead ([\d.]+) ms\)/.exec(text);
-  if (!total || !dry || !Number(dry[1])) return null;
-  return { mutants: Number(total[1]), tests: Number(dry[1]), dryRunMs: Number(dry[2]) + Number(dry[3]) };
-}
-
-/**
- * Each of `files`' mutant counts, from the log of a debug-level Stryker run (stdout and stderr together; ANSI colors are
- * ignored). The log holds one `Instrumented <path> (<n> mutant(s))` line for each file Stryker instrumented, 0 included,
- * and one `Instrumented <N> source file(s) with <M> mutant(s)` total. A problem, never a guess, when a file has no line
- * or two, when the lines do not add up to the total (over every line, files not in `files` too), or when the total is not
- * there exactly once: a count that cannot be trusted would leave a file out of the run, or keep it in, on a misreading.
- * @param {string} log
- * @param {string[]} files
- * @returns {{ counts: Record<string, number> } | { problem: string }}
- */
-export function mutantCounts(log, files) {
-  const text = plain(log);
-  const totals = [...text.matchAll(/Instrumented \d+ source file\(s\) with (\d+) mutant\(s\)\r?$/gm)];
-  if (totals.length !== 1) return { problem: `the count pass's log has ${totals.length} lines that give the total number of mutants, and needs exactly one` };
-  /** @type {Map<string, number[]>} */
-  const lines = new Map();
-  for (const m of text.matchAll(/Instrumented (.+?) \((\d+) mutant\(s\)\)\r?$/gm)) lines.set(m[1], [...(lines.get(m[1]) ?? []), Number(m[2])]);
-  /** @type {Record<string, number>} */
-  const counts = {};
-  for (const f of files) {
-    const seen = lines.get(f) ?? [];
-    if (seen.length !== 1) return { problem: `the count pass's log has ${seen.length} lines for ${f}, and needs exactly one` };
-    counts[f] = seen[0];
-  }
-  let sum = 0;
-  for (const seen of lines.values()) for (const n of seen) sum += n;
-  const total = Number(totals[0][1]);
-  if (sum !== total) return { problem: `the count pass's log counts ${sum} mutants file by file and ${total} in all` };
-  return { counts };
-}
-
 /**
  * The vitest run's groups: the test files, duplicates dropped, sorted by path (JavaScript's default string order), file
  * k of the sorted list in group k mod n, where n = min(max(1, floor(workers)), the number of files). Each group keeps
@@ -539,18 +388,152 @@ export function vitestGroups(tests, workers) {
   return groups;
 }
 
-/** The five files with the most mutants over the runs, as `path (count)`, largest first. */
-export function topFiles(perFiles) {
-  const sum = new Map();
-  for (const pf of perFiles) for (const [f, n] of Object.entries(pf)) sum.set(f, (sum.get(f) ?? 0) + n);
-  return [...sum].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).slice(0, 5).map(([f, n]) => `${f} (${n})`);
+/** The most mutants one check samples: one on each line, at most this many lines. */
+export const SAMPLE_LIMIT = 50;
+/** Why a string written at module level is held to no test. */
+export const MODULE_STRING_REASON =
+  'a string written at module level, outside any function: held to no test (CLAUDE.md, "Built means the plan\'s tests pass")';
+/** The cap, in minutes, on the whole check and on each Stryker run's dry run. */
+export const CHECK_LIMIT_MINUTES = 30;
+
+/**
+ * A string written at module level: a `StringLiteral` or `TemplateLiteral` with no function around it and no class body
+ * above it. The sample ignorer Task 2 gives every Stryker run shares this predicate, so the two cannot drift.
+ * @param {{ node: { type: string }, getFunctionParent: () => unknown, findParent: (f: (p: { isClassBody: () => boolean }) => boolean) => unknown }} path A Babel path.
+ * @returns {boolean}
+ */
+export function isModuleString(path) {
+  if (path.node.type !== 'StringLiteral' && path.node.type !== 'TemplateLiteral') return false;
+  return !path.getFunctionParent() && !path.findParent((p) => p.isClassBody());
+}
+
+/** The instrumenter's ignorer interface: a reason to leave a node's mutants out, or nothing. */
+const moduleStrings = { shouldIgnore: (path) => (isModuleString(path) ? MODULE_STRING_REASON : undefined) };
+
+/** A logger that writes nothing, for the instrumenter. */
+const silentLogger = {
+  isTraceEnabled: () => false, isDebugEnabled: () => false, isInfoEnabled: () => false,
+  isWarnEnabled: () => false, isErrorEnabled: () => false, isFatalEnabled: () => false,
+  trace() {}, debug() {}, info() {}, warn() {}, error() {}, fatal() {},
+};
+
+/**
+ * A mutant that may be sampled. Locations in report form: line and column 1-based; end likewise.
+ * @typedef {{ file: string, line: number, column: number, endLine: number, endColumn: number,
+ *   mutatorName: string, replacement: string }} Candidate
+ */
+
+/** The order of candidates: file (JavaScript's default string order), line, column, mutatorName, replacement. */
+const byLocation = (a, b) => (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || a.line - b.line || a.column - b.column
+  || (a.mutatorName < b.mutatorName ? -1 : a.mutatorName > b.mutatorName ? 1 : 0)
+  || (a.replacement < b.replacement ? -1 : a.replacement > b.replacement ? 1 : 0);
+
+/**
+ * Every mutant Stryker's instrumenter places on the changed ranges, with module-level strings left out, sorted by file,
+ * line, column, mutatorName and replacement. `ranges` are 1-based inclusive line ranges; a mutant is placed when its
+ * whole node lies inside one. Locations are in report form (line and column 1-based). Runs no test. A file that cannot
+ * be read or does not parse is a `problem` that names it.
+ * @param {{ file: string, ranges: [number, number][] }[]} changed
+ * @param {(file: string) => string | null} read
+ * @returns {Promise<{ candidates: Candidate[] } | { problem: string }>}
+ */
+export async function enumerateMutants(changed, read) {
+  const instrumenter = new Instrumenter(silentLogger);
+  const candidates = [];
+  for (const { file, ranges } of changed) {
+    const content = read(file);
+    if (content == null) return { problem: `${file}: cannot be read, so its mutants cannot be listed` };
+    const mutate = ranges.map(([s, e]) => ({ start: { line: s - 1, column: 0 }, end: { line: e - 1, column: Number.MAX_SAFE_INTEGER } }));
+    let result;
+    try {
+      result = await instrumenter.instrument([{ name: file, content, mutate }], { plugins: null, excludedMutations: [], ignorers: [moduleStrings], noHeader: true });
+    } catch (e) {
+      return { problem: `${file}: cannot be parsed, so its mutants cannot be listed: ${String(e?.message ?? e).split('\n')[0]}` };
+    }
+    for (const m of result.mutants) {
+      if (m.status === 'Ignored') continue;
+      candidates.push({ file, line: m.location.start.line + 1, column: m.location.start.column + 1, endLine: m.location.end.line + 1, endColumn: m.location.end.column + 1, mutatorName: m.mutatorName, replacement: m.replacement });
+    }
+  }
+  return { candidates: candidates.sort(byLocation) };
 }
 
 /**
- * Stryker's config for one run, as the object written to the scratch directory.
- * @param {{ runner: 'vitest' | 'node', mutate: string[], tests: string[], scratch: string, name: string, dryRunTimeoutMinutes?: number }} o
+ * SHA-256, as lowercase hex, of JSON.stringify([file, lineText.trim(), mutatorName, replacement, occurrence]).
+ * @param {string} file
+ * @param {string} lineText
+ * @param {string} mutatorName
+ * @param {string} replacement
+ * @param {number} occurrence
+ * @returns {string}
  */
-export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES }) {
+export function sampleRank(file, lineText, mutatorName, replacement, occurrence) {
+  return crypto.createHash('sha256').update(JSON.stringify([file, lineText.trim(), mutatorName, replacement, occurrence])).digest('hex');
+}
+
+/**
+ * One candidate on each line, at most `limit` lines. A candidate's occurrence is its index among the same file's
+ * candidates (in `byLocation` order) with the same trimmed line text, mutatorName and replacement, so a rank depends on
+ * the line's words and not its number. On each line the lowest `sampleRank` is picked; when more than `limit` lines have
+ * a pick, the `limit` lowest ranks are kept. Sorted as `enumerateMutants` sorts. `limit` is floored; under 1 or NaN it is 1.
+ * @param {Candidate[]} candidates
+ * @param {(file: string) => string | null} read  the same files `enumerateMutants` read; one that is gone throws
+ * @param {number} [limit]
+ * @returns {Candidate[]}
+ */
+export function sampleMutants(candidates, read, limit = SAMPLE_LIMIT) {
+  const keep = Number.isNaN(limit) ? 1 : Math.max(1, Math.floor(limit));
+  const lines = new Map();
+  const seen = new Map();
+  const best = new Map();
+  for (const c of [...candidates].sort(byLocation)) {
+    if (!lines.has(c.file)) {
+      const content = read(c.file);
+      if (content == null) throw new Error(`${c.file}: cannot be read, so its candidates cannot be ranked`);
+      lines.set(c.file, content.split('\n'));
+    }
+    const text = (lines.get(c.file)[c.line - 1] ?? '').trim();
+    const same = JSON.stringify([c.file, text, c.mutatorName, c.replacement]);
+    const occurrence = seen.get(same) ?? 0;
+    seen.set(same, occurrence + 1);
+    const rank = sampleRank(c.file, text, c.mutatorName, c.replacement, occurrence);
+    const at = `${c.file}\0${c.line}`;
+    if (!best.has(at) || rank < best.get(at).rank) best.set(at, { c, rank });
+  }
+  return [...best.values()].sort((a, b) => (a.rank < b.rank ? -1 : 1)).slice(0, keep).map((x) => x.c).sort(byLocation);
+}
+
+/**
+ * A pick as a Stryker `mutate` entry: `path:line:column-endLine:endColumn`, lines 1-based and columns 0-based, the glob
+ * characters of the path made literal.
+ * @param {{ file: string, line: number, column: number, endLine: number, endColumn: number }} c a candidate (report form)
+ * @returns {string}
+ */
+export function sampleEntry(c) {
+  return `${globEscape(c.file)}:${c.line}:${c.column - 1}-${c.endLine}:${c.endColumn - 1}`;
+}
+
+/**
+ * The pool of test processes, from the cores and the memory in bytes: a process for each of min(cores, 4) on each core, and
+ * no more than the memory holds at 650 MiB each in three quarters of it; at least 1.
+ * @param {number} cores
+ * @param {number} memoryBytes
+ * @returns {number}
+ */
+export function testProcesses(cores, memoryBytes) {
+  return Math.max(1, Math.min(cores * Math.min(cores, 4), Math.floor((0.75 * memoryBytes) / (650 * 2 ** 20))));
+}
+
+/** A pick as the sample ignorer reads it (Babel form: lines 1-based, columns 0-based). */
+const babelPick = (c) => ({ file: c.file, start: { line: c.line, column: c.column - 1 }, end: { line: c.endLine, column: c.endColumn - 1 } });
+const pickId = (c) => `${c.file}:${c.line}:${c.column} ${c.mutatorName}`;
+
+/**
+ * Stryker's config for one run, as the object written to the scratch directory. `dryRunTimeoutMinutes` is the cap's minutes
+ * left; `concurrency` is a vitest run's share of the pool of test processes (the node run has none).
+ * @param {{ runner: 'vitest' | 'node', mutate: string[], tests: string[], scratch: string, name: string, dryRunTimeoutMinutes?: number, concurrency?: number }} o
+ */
+export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTimeoutMinutes = CHECK_LIMIT_MINUTES, concurrency }) {
   const common = {
     mutate,
     reporters: ['json'],
@@ -561,11 +544,14 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
     disableTypeChecks: false,
     checkers: [],
     allowConsoleColors: false,
-    /* The default dry run is five minutes, too short for a slow suite; DRY_RUN_TIMEOUT_MINUTES keeps the first pass, which is spent before anything is bounded, inside the job's limit, and a dry run that outlasts it is Stryker's own timeout, named in the PROBLEM. */
+    /* The sample ignorer leaves a run only the picks (its header); its plugin is loaded beside Stryker's own. */
+    ignorers: ['sample'],
+    plugins: ['@stryker-mutator/*', SAMPLE_PLUGIN],
+    /* The default dry run is five minutes, too short for a slow suite; the cap's minutes left bound it, and the run's process is killed at the same limit. */
     dryRunTimeoutMinutes,
     logLevel: 'info',
   };
-  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape) };
+  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape), ...(typeof concurrency === 'number' ? { concurrency } : {}) };
   const command = tests.length
     ? tests.map((t) => `node --experimental-strip-types --no-warnings=ExperimentalWarning --test ${shellQuote(t)}`).join(' && ') /* one file at a time: a killed mutant stops at the first file that fails */
     : 'node -e "process.exit(0)"'; /* no test reaches these files: every mutant survives, and is named */
@@ -573,21 +559,25 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
 }
 
 /**
- * The check. Returns { ok, survivors: [{ key, answer }], stale, problems }; `log` receives each line.
- * `limitMinutes` is the estimate above which nothing runs (ESTIMATE_LIMIT_MINUTES); `stryker` is the script that runs
- * it (a test's stand-in); `countTimeoutMinutes` caps the count pass; `dryRunTimeoutMinutes` caps each first-pass dry
- * run; `workers` bounds the number of vitest groups and is the estimate's concurrency.
+ * The check. Returns { ok, survivors: [{ key, answer }], stale, problems, sample }; `log` receives each line. `sample` is each pick's
+ * id, `path:line:column mutatorName`, sorted. `limitMinutes` is the cap on the whole check (CHECK_LIMIT_MINUTES), counted from the
+ * call; `stryker` is the script that runs Stryker (a test's stand-in); `workers` bounds the number of vitest groups;
+ * `cores` and `memoryBytes` are the pool's inputs. `head` is the commit the result is for (default `git rev-parse HEAD` in
+ * `root`); `survivorsOut` is a path that, when the check ends with no problem, gets `{ version: 1, head, sample, survivors }`
+ * (every survivor's id, answered or not, sorted) for tools/mutation-answers.mjs's `recheck`; with a problem nothing is written.
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
- *   stryker?: string, dryRunTimeoutMinutes?: number, countTimeoutMinutes?: number, workers?: number,
+ *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
  * }} o
  */
-export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = ESTIMATE_LIMIT_MINUTES, stryker: strykerBin = stryker, dryRunTimeoutMinutes = DRY_RUN_TIMEOUT_MINUTES, countTimeoutMinutes = COUNT_TIMEOUT_MINUTES, workers = defaultConcurrency(os.availableParallelism()) }) {
+export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem() }) {
+  const startedAt = Date.now();
+  const minutesLeft = () => Math.max(0, limitMinutes - (Date.now() - startedAt) / 60_000);
   /* An early refusal is logged like any other problem: a check that fails without saying why sends its reader to the
      source to find out (PR #1511's first mutation run exited 1 in 0.1 s with no output). */
   const fail = (...problems) => {
     for (const p of problems) log(`  PROBLEM   ${p}`);
-    return { ok: false, survivors: [], stale: [], problems };
+    return { ok: false, survivors: [], stale: [], problems, sample: [] };
   };
   let given;
   try { given = answers(answersText); } catch (e) { return fail(e.message); }
@@ -601,129 +591,114 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   if (diff.status !== 0) return fail(`git diff ${base} failed: ${lastLine(diff.stderr)}`);
   const read = (f) => { try { return fs.readFileSync(path.join(root, f), 'utf8'); } catch { return null; } };
   const changed = dropGlobRanges(changedLines(diff.stdout), read);
+  const staleOf = () => [...given].map(([k, r]) => `${k}: ${r}`);
   if (!changed.length) {
     log(`no changed lines in non-test TypeScript under engine/, instances/, web/ or supabase/functions/ since ${base} (lines inside import.meta.glob(...) calls do not count)`);
-    const stale = [...given].map(([k, r]) => `${k}: ${r}`);
+    const stale = staleOf();
     for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
-    return { ok: true, survivors: [], stale, problems: [] };
+    return { ok: true, survivors: [], stale, problems: [], sample: [] };
   }
 
-  const listed = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
-  const testFiles = listed.stdout.split('\0').filter((f) => /\.test\.tsx?$/.test(f) && /^(?:engine|instances|web|supabase\/functions|e2e|tools)\//.test(f));
+  /* The sample: the mutants the instrumenter places on the changed ranges, one pick on each line. */
+  const listed = await enumerateMutants(changed, read);
+  if ('problem' in listed) return fail(listed.problem);
+  const picks = sampleMutants(listed.candidates, read);
+  const sample = picks.map(pickId).sort();
+  const picksOf = (file) => picks.filter((c) => c.file === file);
+  if (!picks.length) {
+    for (const c of changed) log(`  ${c.file}: 0 sampled (no mutant to pick on its changed lines, so no test is asked for and nothing is run)`);
+    log('  no changed file has a pick: nothing to run');
+    const stale = staleOf();
+    for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
+    return { ok: true, survivors: [], stale, problems: [], sample };
+  }
+
+  const gitFiles = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+  const testFiles = gitFiles.stdout.split('\0').filter((f) => /\.test\.tsx?$/.test(f) && /^(?:engine|instances|web|supabase\/functions|e2e|tools)\//.test(f));
   const prTests = changedTests(diff.stdout).filter((f) => read(f) != null);
 
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mutants-'));
   const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
   cleanups.add(cleanup);
   const problems = [];
-  /** The estimate in minutes, when one was made (the first pass bounded). */
-  let estimate = null;
-  /** key -> how many runs that include its file saw it survive */
-  const survived = new Map();
   /**
-   * Which files go in which run, with the tests of that run: `vitest-1` ... `vitest-<n>` (each with every vitest file)
+   * Which picks go in which run, with the tests of that run: `vitest-1` ... `vitest-<n>` (each with every picked vitest file)
    * and `node`.
    */
   const runs = {};
+  /** pick id -> the status each run that listed it gave it (a placed mutant, whatever its mutator) */
+  const seen = new Map();
+  /** the picks of each run that left a problem of its own */
+  const failed = [];
   try {
-    /* The count pass: one instrumenting run over every changed range, before anything else starts. The per-file counts are in Stryker's debug log, which its vitest runner cannot write (it fails on a circular value), and the count does not depend on the runner: so it runs under the command runner, with a command that tests nothing. A file with no mutants (a type, an interface) is left out of the runs, so no dry run starts for it. */
-    const countPath = path.join(scratch, 'count.conf.json');
-    const countMutate = changed.flatMap((c) => c.ranges.map(([s, e]) => mutateEntry(c.file, s, e)));
-    fs.writeFileSync(countPath, JSON.stringify({ ...strykerConfig({ runner: 'node', mutate: countMutate, tests: [], scratch, name: 'count', dryRunTimeoutMinutes }), dryRunOnly: true, logLevel: 'debug' }, null, 2));
-    const c = await run(process.execPath, [strykerBin, 'run', countPath], root, {}, countTimeoutMinutes * 60_000);
-    const counted = mutantCounts(`${c.stdout}\n${c.stderr}`, changed.map((f) => f.file));
-    if (c.error && /^killed after/.test(c.error.message)) throw new Error(`stryker count pass timed out: it ran past ${countTimeoutMinutes} minutes (countTimeoutMinutes), the count pass's cap; the mutation run was not started`);
-    if ('problem' in counted) throw new Error(`stryker count pass (${c.error ? c.error.message : `exit ${c.status ?? c.signal}`}): ${counted.problem}${why(c) ? `: ${why(c)}` : ''}; the mutation run was not started`);
-    const counts = counted.counts;
-    const plural = (n) => `${n} mutant${n === 1 ? '' : 's'}`;
-    const byRunner = { vitest: { files: [], tests: new Set() }, node: { files: [], tests: new Set() } };
-    for (const f of changed) {
-      if (counts[f.file] === 0) { log(`  ${f.file}: 0 mutants, left out (no test is asked for, nothing is run)`); continue; }
-      const r = testsFor(f.file, testFiles, read, prTests);
+    const byRunner = { vitest: { picked: [], tests: new Set() }, node: { picked: [], tests: new Set() } };
+    for (const c of changed) {
+      const mine = picksOf(c.file);
+      if (!mine.length) { log(`  ${c.file}: 0 sampled (no mutant to pick on its changed lines; no test is asked for, nothing is run)`); continue; }
+      const r = testsFor(c.file, testFiles, read, prTests);
       const into = [];
       if (r.vitest.length) into.push('vitest');
       if (r.node.length || !r.vitest.length) into.push('node');
       for (const k of into) {
-        byRunner[k].files.push(f);
+        byRunner[k].picked.push(...mine);
         for (const t of r[k]) byRunner[k].tests.add(t);
       }
-      log(`  ${f.file}: ${plural(counts[f.file])}; ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) import it or are the PR's own`);
+      log(`  ${c.file}: ${mine.length} sampled; ${r.vitest.length} vitest file(s), ${r.node.length} node test file(s) import it or are the PR's own`);
     }
-    if (!Object.values(byRunner).some((x) => x.files.length)) log('  every changed file has no mutants: nothing to run');
-    /* The vitest run is split into groups of test files, each group a run of its own over all of the vitest files. */
+    /* The vitest run is split into groups of test files, each group a run of its own over all of the picked vitest files. */
     const groups = vitestGroups([...byRunner.vitest.tests], workers);
+    const share = Math.max(1, Math.floor(testProcesses(cores, memoryBytes) / Math.max(1, groups.length)));
     groups.forEach((g, i) => {
-      runs[`vitest-${i + 1}`] = { files: byRunner.vitest.files, tests: new Set(g), label: `vitest ${i + 1}/${groups.length}`, runner: 'vitest' };
+      runs[`vitest-${i + 1}`] = { picked: byRunner.vitest.picked, tests: new Set(g), label: `vitest ${i + 1}/${groups.length}`, runner: 'vitest', concurrency: share };
     });
-    if (byRunner.node.files.length) runs.node = { ...byRunner.node, label: 'node', runner: 'node' };
+    if (byRunner.node.picked.length) runs.node = { ...byRunner.node, label: 'node', runner: 'node' };
+    for (const r of Object.values(runs)) r.picked = [...new Set(r.picked)].sort((x, y) => picks.indexOf(x) - picks.indexOf(y));
 
     /* A run's body that throws (a file that cannot be written) is that run's problem, not a rejection: the groups run at
        once, and the check must see every one of them end before it removes the scratch directory they work in. */
     const guarded = (body, labelOf) => async (arg) => {
       try { return await body(arg); } catch (e) { return { problem: `stryker (${labelOf(arg)}): ${e.message}` }; }
     };
-    /* Pass one: each run's dry run alone, for its mutant count and its time; the long run starts only under the limit.
-       The vitest groups' dry runs start together, then the node run's. */
-    const dryRunOf = async ([name, { files, tests, label, runner }]) => {
-      const mutate = files.flatMap((c) => c.ranges.map(([s, e]) => mutateEntry(c.file, s, e)));
-      const cfg = strykerConfig({ runner, mutate, tests: [...tests].sort(), scratch, name, dryRunTimeoutMinutes });
-      const env = runner === 'vitest' ? VITEST_ENV : {};
-      const dryPath = path.join(scratch, `${name}.dry.conf.json`);
-      const planFile = path.join(scratch, `${name}.plan.json`);
-      fs.writeFileSync(dryPath, JSON.stringify(runner === 'vitest' ? { ...cfg, dryRunOnly: true, reporters: [...cfg.reporters, 'plan-writer'], plugins: ['@stryker-mutator/*', PLAN_PLUGIN] } : { ...cfg, dryRunOnly: true }, null, 2));
-      const t0 = Date.now();
-      const d = await run(process.execPath, [strykerBin, 'run', dryPath], root, runner === 'vitest' ? { ...env, STRYKER_PLAN_FILE: planFile } : env);
-      const spentMs = Date.now() - t0;
-      const parsed = parseDryRun(`${d.stdout}\n${d.stderr}`);
-      if (!parsed && /Initial test run timed out/.test(`${d.stdout}\n${d.stderr}`)) return { problem: `stryker (${label}) dry run timed out: it ran past its timeout of ${dryRunTimeoutMinutes} minutes (dryRunTimeoutMinutes), so the mutants cannot be priced; the mutation run was not started, and the owner decides: split the PR, or merge it with this check red (the owner's alone)` };
-      if (!parsed) return { problem: `stryker (${label}) dry run left no count (${d.error ? d.error.message : `exit ${d.status ?? d.signal}`}): ${why(d)}` };
-      let mutantMs = parsed.mutants * parsed.dryRunMs; /* the command runner: coverage is off, each mutant runs the whole command */
-      if (runner === 'vitest') {
-        let cost = null;
-        try { cost = planCostMs(JSON.parse(fs.readFileSync(planFile, 'utf8')), parsed.dryRunMs); } catch { /* no plan, or not JSON */ }
-        if (!cost) return { problem: `stryker (${label}) dry run left no plan of its tests (${planFile.replace(scratch, '<scratch>')} is missing or not a plan): the mutants cannot be priced` };
-        mutantMs = cost.mutantMs;
+    const realRunOf = async ([name, { picked, tests, label, runner, concurrency }]) => {
+      const left = minutesLeft();
+      if (left <= 0) return { problem: `stryker (${label}) was not started: the check had used its limit of ${limitMinutes} minutes (limitMinutes)` };
+      const mutate = picked.map(sampleEntry);
+      const cfg = strykerConfig({ runner, mutate, tests: [...tests].sort(), scratch, name, dryRunTimeoutMinutes: left, concurrency });
+      const sampleFile = path.join(scratch, `${name}.sample.json`);
+      fs.writeFileSync(sampleFile, JSON.stringify(picked.map(babelPick)));
+      const cfgPath = path.join(scratch, `${name}.conf.json`);
+      fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
+      log(`  stryker (${label}): ${mutate.join(' ')}`);
+      const r = await run(process.execPath, [strykerBin, 'run', cfgPath], root, { STRYKER_SAMPLE_FILE: sampleFile, ...(runner === 'vitest' ? VITEST_ENV : {}) }, left * 60_000);
+      const out = cfg.jsonReporter.fileName;
+      const text = `${r.stdout}\n${r.stderr}`;
+      const limited = (r.error && /^killed after/.test(r.error.message)) || /Initial test run timed out/.test(text);
+      if (limited && !fs.existsSync(out)) return { problem: `stryker (${label}) ran past the limit of ${limitMinutes} minutes (limitMinutes), counted from the start of the check, and was ended; the owner decides: split the PR, or merge it with this check red (the owner's alone; --limit-minutes N runs it locally with a higher limit)` };
+      if (!fs.existsSync(out)) return { problem: `stryker (${label}) left no report (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}): ${why(r)}` };
+      let report;
+      try { report = JSON.parse(fs.readFileSync(out, 'utf8')); } catch (e) { return { problem: `stryker (${label}) left an unreadable report: ${e.message}` }; }
+      /* Every placed mutant of a pick's node is read, keyed by id and replacement (`>=` to `<` and to `>` share an id); a pick's sibling (another mutator, or another replacement, on its node) is not a pick and is dropped. An Ignored mutant is not placed. */
+      const listedHere = new Map();
+      for (const [file, x] of Object.entries(report.files ?? {})) {
+        for (const m of x.mutants ?? []) if (m.status !== 'Ignored') listedHere.set(`${file}:${m.location.start.line}:${m.location.start.column} ${m.mutatorName}\0${m.replacement}`, m.status);
       }
-      const phase = runner === 'vitest' ? { phase: 'vitest' } : {};
-      return { entry: { name, label, mutate, cfg, env, parsed: { ...parsed, spentMs, mutantMs, ...phase } } };
+      return { listed: listedHere };
     };
-    const passOne = guarded(dryRunOf, ([, r]) => r.label);
+    const real = guarded(realRunOf, ([, r]) => r.label);
     const entries = Object.entries(runs);
-    const groupRuns = await Promise.all(entries.filter(([, r]) => r.runner === 'vitest').map(passOne));
-    const firstPass = [...groupRuns, ...(runs.node ? [await passOne(['node', runs.node])] : [])];
-    const planned = [];
-    for (const r of firstPass) { if ('problem' in r) problems.push(r.problem); else planned.push(r.entry); }
-    /* A run whose count is missing cannot be bounded, so none of them starts. */
-    const unbounded = problems.length > 0;
-    const concurrency = workers;
-    const minutes = estimateMinutes(planned.map((p) => p.parsed), concurrency);
-    estimate = planned.length ? minutes : null;
-    const mutants = planned.reduce((n, p) => n + p.parsed.mutants, 0);
-    if (planned.length && !unbounded) log(`  estimate: ${mutants} mutants, about ${minutes.toFixed(1)} minutes in all at ${concurrency} workers (limit ${limitMinutes})`);
-    if (unbounded) { /* the PROBLEM is already in `problems` */ } else if (minutes > limitMinutes) {
-      problems.push(`${mutants} mutants, estimated ${minutes.toFixed(1)} minutes in all (dry runs included) at ${concurrency} workers, over the limit of ${limitMinutes} minutes; the most mutants: ${topFiles([Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0))]).join(', ') || 'unknown'}; the mutation run was not started, and the owner decides: split the PR, or merge it with this check red (the owner's alone; \`--limit-minutes N\` runs it locally with a higher limit)`);
-    } else {
-      /* The real runs: the vitest groups together, then the node run. */
-      const realRunOf = async ({ name, label, mutate, cfg, env }) => {
-        const cfgPath = path.join(scratch, `${name}.conf.json`);
-        fs.writeFileSync(cfgPath, JSON.stringify(cfg, null, 2));
-        log(`  stryker (${label}): ${mutate.join(' ')}`);
-        const r = await run(process.execPath, [strykerBin, 'run', cfgPath], root, env);
-        const out = cfg.jsonReporter.fileName;
-        if (!fs.existsSync(out)) return { problem: `stryker (${label}) left no report (${r.error ? r.error.message : `exit ${r.status ?? r.signal}`}): ${why(r)}` };
-        let report;
-        try { report = JSON.parse(fs.readFileSync(out, 'utf8')); } catch (e) { return { problem: `stryker (${label}) left an unreadable report: ${e.message}` }; }
-        return { keys: new Set(survivors(report)) };
-      };
-      const real = guarded(realRunOf, (p) => p.label);
-      const node = planned.find((p) => p.name === 'node');
-      const groupResults = await Promise.all(planned.filter((p) => p.name !== 'node').map(real));
-      const results = [...groupResults, ...(node ? [await real(node)] : [])];
-      for (const r of results) {
-        if ('problem' in r) problems.push(r.problem);
-        else for (const key of r.keys) survived.set(key, (survived.get(key) ?? 0) + 1);
+    /* The vitest groups run together, then the node run. */
+    const groupResults = await Promise.all(entries.filter(([, r]) => r.runner === 'vitest').map(real));
+    const nodeEntry = entries.find(([, r]) => r.runner === 'node');
+    const results = [...groupResults, ...(nodeEntry ? [await real(nodeEntry)] : [])];
+    const ran = [...entries.filter(([, r]) => r.runner === 'vitest'), ...(nodeEntry ? [nodeEntry] : [])];
+    results.forEach((r, i) => {
+      if ('problem' in r) { problems.push(r.problem); failed.push(ran[i][1].picked); return; }
+      for (const c of ran[i][1].picked) {
+        const id = pickId(c);
+        if (!seen.has(id)) seen.set(id, []);
+        seen.get(id).push({ run: ran[i][1].label, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
-    }
+    });
   } catch (e) {
     problems.push(e.message);
   } finally {
@@ -731,29 +706,45 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
     cleanups.delete(cleanup);
   }
 
-  /* A mutant of a file that more than one run mutates (every vitest group does) survives only if it survived in each. */
-  const runsOf = (key) => Object.values(runs).filter((r) => r.files.some((c) => key.startsWith(`${c.file}:`))).length;
-  const list = [...survived].filter(([key, n]) => n >= runsOf(key)).map(([key]) => ({ key, answer: given.get(key) ?? null })).sort((a, b) => a.key.localeCompare(b.key));
-  for (const s of list) log(`  survivor  ${s.key}  ${s.answer === null ? 'unanswered' : `answered: ${s.answer}`}`);
+  /* A pick no run's report lists is a problem, never a pass: the enumeration and the run disagree. A pick survives only if
+     every run that mutated its file lists it Survived or NoCoverage (a group runs only some of the tests). */
+  const survived = [];
+  for (const c of picks) {
+    const id = pickId(c);
+    const got = seen.get(id);
+    if (!got) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
+    const omitted = got.filter((g) => g.status === null).map((g) => g.run);
+    if (omitted.length) { problems.push(`the pick ${id} is in no report of ${omitted.join(', ')}, which mutated its file (the enumeration and the run disagree about the mutants of its node)`); continue; }
+    if (got.every((g) => g.status === 'Survived' || g.status === 'NoCoverage')) survived.push(id);
+  }
+  const list = survived.map((key) => ({ key, answer: given.get(key) ?? null })).sort((a, b) => a.key.localeCompare(b.key));
   const stale = [...given].filter(([k]) => !list.some((s) => s.key === k)).map(([k, r]) => `${k}: ${r}`);
-  for (const s of stale) log(`  stale     ${s}  (names no survivor)`);
-  for (const p of problems) log(`  PROBLEM   ${p}`);
+  report({ survivors: list, stale, problems, base }, log);
   const open = list.filter((s) => s.answer === null).length;
-  log(`mutants on ${base}: ${list.length} survivor(s), ${open} unanswered${stale.length ? `, ${stale.length} stale answer(s)` : ''}${problems.length ? `, ${problems.length} problem(s)` : ''}`);
-  return { ok: !open && !problems.length, survivors: list, stale, problems, estimate };
+  if (survivorsOut && !problems.length) {
+    const sha = head ?? spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' }).stdout.trim();
+    fs.writeFileSync(survivorsOut, JSON.stringify({ version: 1, head: sha, sample, survivors: list.map((s) => s.key) }));
+  }
+  return { ok: !open && !problems.length, survivors: list, stale, problems, sample };
 }
 
 /** `--base <ref>`, `--answers <file>`. */
 export function parseArgs(argv) {
   let base = null;
   let answersFile = null;
-  let limitMinutes = ESTIMATE_LIMIT_MINUTES;
+  let limitMinutes = CHECK_LIMIT_MINUTES;
+  let head = null;
+  let survivorsOut = null;
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--base') base = argv[++i] ?? null;
     else if (a.startsWith('--base=')) base = a.slice(7);
     else if (a === '--answers') answersFile = argv[++i] ?? null;
     else if (a.startsWith('--answers=')) answersFile = a.slice(10);
+    else if (a === '--head') head = argv[++i] ?? null;
+    else if (a.startsWith('--head=')) head = a.slice(7);
+    else if (a === '--survivors-out') survivorsOut = argv[++i] ?? null;
+    else if (a.startsWith('--survivors-out=')) survivorsOut = a.slice(16);
     else if (a === '--limit-minutes' || a.startsWith('--limit-minutes=')) {
       const v = a === '--limit-minutes' ? argv[++i] : a.slice(16);
       if (typeof v !== 'string' || !/^\d+(?:\.\d+)?$/.test(v)) throw new Error(`--limit-minutes takes a number of minutes (got ${JSON.stringify(v ?? null)})`);
@@ -761,8 +752,8 @@ export function parseArgs(argv) {
     }
     else throw new Error(`unknown argument ${a}`);
   }
-  if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>]');
-  return { base, answersFile, limitMinutes };
+  if (!base) throw new Error('usage: node tools/check-mutants.mjs --base <ref> [--answers <file>] [--limit-minutes <n>] [--head <sha>] [--survivors-out <file>]');
+  return { base, answersFile, limitMinutes, head, survivorsOut };
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
@@ -778,6 +769,6 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
   process.on('SIGINT', () => leave(130));
   process.on('SIGTERM', () => leave(143));
   process.on('SIGHUP', () => leave(129));
-  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes });
+  const r = await checkMutants({ base: args.base, answersText, root: process.cwd(), limitMinutes: args.limitMinutes, ...(args.head ? { head: args.head } : {}), ...(args.survivorsOut ? { survivorsOut: args.survivorsOut } : {}) });
   process.exit(r.ok ? 0 : 1);
 }

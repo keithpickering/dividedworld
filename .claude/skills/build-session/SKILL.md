@@ -62,9 +62,10 @@ with the task it touched, so that gaps can be counted.
   `Acceptance amendments`, since the PR then waits on the owner. Before marking the PR ready run `npm run mutate`, and
   answer each survivor under `## Equivalent mutants` in the PR description, one line `path:line:column mutator: reason`
   each, unless a new test kills it.
-  When the check refuses a run as too long (its PROBLEM line gives the estimate and the limit), list it in the PR as a
-  question to the owner: the owner either has the PR split, or merges it with the mutation check red, which only the
-  owner may do; `npm run mutate -- --limit-minutes N` runs it here with a higher limit.
+  A check the 30-minute cap ends is a question to the owner in the PR: the owner either has the PR split, or merges it
+  with the mutation check red, which only the owner may do. An edit to the PR description is checked in seconds against
+  the survivors saved by the last full run on the same head, with no rerun; where none was saved (that run was
+  cancelled, failed or has not finished), the edit runs the check in full.
 - Never merge, and touch no deployed database, bucket or connector.
 
 ## Review, inside this session

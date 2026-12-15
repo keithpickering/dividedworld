@@ -240,10 +240,11 @@ test takes an empty amendment, or the acceptance workflow fails. A visual task s
 owner checks. Plans dated from 2026-12-11 carry these lines, one task to a `## Task` section; earlier plans are
 unchanged.
 
-The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds every line a PR
-changes to a test that notices it changing: a survivor is killed by a new test or answered in the PR description under
-exactly `## Equivalent mutants`, one line `path:line:column mutator: reason`. It runs each changed file against the
-tests that import it directly, plus every test the PR adds or changes, and is not transitive.
+The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds a sample of the
+lines a PR changes, one mutant on each and at most 50 for a PR, module-level strings excepted, to a test that notices it
+changing: a sampled survivor is killed by a new test or answered in the PR description under exactly
+`## Equivalent mutants`, one line `path:line:column mutator: reason`. It runs each sampled file against the tests that
+import it directly, plus every test the PR adds or changes, and is not transitive.
 
 ## Two lists that must agree are one list
 
