@@ -61,7 +61,9 @@ with the task it touched, so that gaps can be counted.
   (`amendments/<NN>-<test file's base name>`, its README line) and the build goes on; list each in the PR under
   `Acceptance amendments`, since the PR then waits on the owner. Before marking the PR ready run `npm run mutate`, and
   answer each survivor under `## Equivalent mutants` in the PR description, one line `path:line:column mutator: reason`
-  each, unless a new test kills it.
+  each, unless a new test kills it. A static pick (code that runs only as its file loads) is listed as static and needs
+  no answer. A survivor whose file had importers left out by the test budget is killed by a test nearer to the code, or
+  answered.
   A check the 30-minute cap ends is a question to the owner in the PR: the owner either has the PR split, or merges it
   with the mutation check red, which only the owner may do. An edit to the PR description is checked in seconds against
   the survivors saved by the last full run on the same head, with no rerun; where none was saved (that run was
