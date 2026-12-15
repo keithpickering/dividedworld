@@ -1,0 +1,34 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Present For You: today's box and a looming one</title>
+<style>
+  body { margin: 0; padding: 110px 20px 40px; background: #c9d6e6; font: 15px Verdana, sans-serif; color: #1c2430; }
+  .row { display: flex; gap: 24px; align-items: flex-start; }
+  h2 { font-size: 14px; margin: 0 0 6px; }
+  .post { position: relative; width: 500px; border: 1px solid #5c6c8c; background: #f4f7fb; box-sizing: border-box; padding: 10px 12px 14px; line-height: 1.5; }
+  .post p { margin: 0; }
+  .old { display: flex; align-items: center; gap: 12px; margin-top: 12px; }
+  .sprite { background: url(art/box-sheet.webp) 0 0 / 1200% 100% no-repeat; aspect-ratio: 320 / 400; flex: none; }
+  .old .sprite { width: 96px; }
+  .old button { font: inherit; min-height: 44px; padding: 4px 16px; }
+  .loom { display: flex; flex-direction: column; align-items: center; margin-top: 10px; }
+  .loom button.box { all: unset; cursor: pointer; display: block; }
+  .loom button.box:focus-visible { outline: 2px solid #1c2430; outline-offset: 2px; }
+  .loom .sprite { width: 168px; display: block; }
+  .loom .note { font-size: 13px; color: #45506a; margin-top: 2px; text-align: center; min-height: 1.5em; }
+  .tip { position: absolute; transform: translate(-50%, -100%); background: #10141c; color: #f2f5ff; border: 1px solid #7fd4ff; padding: 6px 10px; font-size: 13px; white-space: nowrap; pointer-events: none; z-index: 80; }
+  .said { text-align: center; margin-top: 6px !important; }
+  #paper { position: fixed; top: 0; left: 0; pointer-events: none; z-index: 71; }
+  label, .again { display: inline-block; margin: 14px 14px 0 0; font: inherit; }
+</style>
+<body>
+<div class="row">
+  <div><h2>Today</h2><div class="post"><p>I have been asked to say a few words about the incident with the vending machine. I will not be doing that.</p>
+    <div class="old"><span class="sprite"></span><div><p id="oldline">A present for Marigold</p><span id="oldctl"></span></div></div></div></div>
+  <div><h2>Looming (draft)</h2><div class="post" id="draft"><p>I have been asked to say a few words about the incident with the vending machine. I will not be doing that.</p>
+    <div class="loom"><button class="box" id="box" aria-label="A present"><span class="sprite" id="sprite"></span></button><p class="note" id="note"></p></div></div></div>
+</div>
+<label><input type="checkbox" id="me"> I am Marigold, the post's author (the one it is for)</label>
+<button class="again" id="again">Wrap it again</button>
+<canvas id="paper" aria-hidden="true"></canvas>
+<script src="present.js"></script>

@@ -1,0 +1,17 @@
+{
+  "plan": "docs/plans/2026-12-13-paper-confetti-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/confetti/paper.ts"
+    ],
+    "4": [
+      "instances/divided-world/ui/present-for-you/press.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/confetti/paper.ts", "target": "instances/divided-world/ui/confetti/paper.ts", "task": "1", "kind": "stub" },
+    { "source": "files/instances/divided-world/ui/confetti/paper.acceptance.test.ts", "target": "instances/divided-world/ui/confetti/paper.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/instances/divided-world/ui/present-for-you/press.ts", "target": "instances/divided-world/ui/present-for-you/press.ts", "task": "4", "kind": "stub" },
+    { "source": "files/instances/divided-world/ui/present-for-you/press.acceptance.test.ts", "target": "instances/divided-world/ui/present-for-you/press.acceptance.test.ts", "task": "4", "kind": "test" }
+  ]
+}
