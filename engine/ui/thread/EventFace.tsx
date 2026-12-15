@@ -26,8 +26,7 @@ export interface EventFaceProps {
 
 export function EventFace({ card, name, className: C, pattern, star, meta, date, controls }: EventFaceProps): ReactElement {
   const pat = card.to === null ? undefined : pattern?.(card.to);
-  const plateStyle: CSSProperties = card.to === null ? {} : classVars(card.to);
-  if (pat !== undefined) (plateStyle as Record<string, string>)['--kb-event-pattern'] = pat;
+  const plateStyle = { ...(card.to === null ? {} : classVars(card.to)), ...(pat === undefined ? {} : { '--kb-event-pattern': pat }) } as CSSProperties;
   return (
     <div className="kb-event-face" data-kb-event-kind={card.kind} data-kb-event-story={card.story}>
       <p className="kb-event-said kb-visually-hidden">{card.sentence}</p>

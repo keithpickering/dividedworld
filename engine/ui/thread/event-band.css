@@ -129,7 +129,7 @@
   color: var(--kb-class-fill);
 }
 
-/* chamfer: border drawn on the cut by none: the slice is the joke, each half's border stops at the cut and the halves sit offset along it */
+/* chamfer: border drawn on the cut by design: the clip slices the hollow plate into two offset halves, so each half's border is meant to end at the slice and no line runs along it */
 .kb-event-half {
   grid-area: 1 / 1;
   display: inline-flex;
@@ -180,6 +180,7 @@
   font: var(--kb-glass-type-display);
   font-size: calc(var(--kb-glass-type-display-size) * 2);
   white-space: nowrap;
+  user-select: none;
   text-transform: uppercase;
   color: transparent;
   -webkit-text-stroke: var(--kb-glass-line-edge) var(--kb-glass-edge-hi);
@@ -208,14 +209,13 @@
   gap: var(--kb-glass-space-xs) var(--kb-glass-space-s);
 }
 
-/* A phone: the star is small beside the eyebrow and the name, and the plates wrap smaller. */
+/* A phone: the star is small beside the eyebrow and the name (the name's basis still wraps it under the star at large text), and the plates are smaller. */
 @media (max-width: 600px) {
   .kb-event-face {
     padding: var(--kb-glass-space-m);
   }
 
   .kb-event-head {
-    flex-wrap: nowrap;
     gap: var(--kb-glass-space-m);
   }
 

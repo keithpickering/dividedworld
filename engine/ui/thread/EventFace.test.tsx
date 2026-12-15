@@ -42,4 +42,12 @@ describe('EventFace', () => {
     expect(root.querySelector('.kb-event-mount')).not.toBeNull();
     expect(root.querySelector('.kb-event-plate, .kb-event-from')).toBeNull();
   });
+
+  test('the pattern lands inline on the plate, and is absent where it gives undefined', () => {
+    const plate = draw(card, () => 'linear-gradient(red, blue)').querySelector<HTMLElement>('.kb-event-plate')!;
+    expect(plate.style.getPropertyValue('--kb-event-pattern')).toBe('linear-gradient(red, blue)');
+    cleanup();
+    const bare = draw(card, () => undefined).querySelector<HTMLElement>('.kb-event-plate')!;
+    expect(bare.style.getPropertyValue('--kb-event-pattern')).toBe('');
+  });
 });
