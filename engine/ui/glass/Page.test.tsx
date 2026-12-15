@@ -85,6 +85,16 @@ describe('entering the glass from a board', () => {
     expect(scrolled).toHaveBeenCalledWith(0, 0);
   });
 
+  test('the scroll to the top is made before the entrance reads the screen, so the head is read in the window', async () => {
+    vi.mocked(enter.enterScreen).mockClear();
+    renderInWorld(<Crossing />, { path: '/', seed: signedIn });
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByText('glass');
+    const read = vi.mocked(enter.enterScreen).mock.invocationCallOrder[0];
+    expect(read, 'the entrance ran').toBeDefined();
+    expect(scrolled.mock.invocationCallOrder[0], 'scrolled').toBeLessThan(read!);
+  });
+
   test('an address with a fragment, or the browser\'s back and forward, keeps its own scroll', async () => {
     renderInWorld(<Crossing />, { path: '/', seed: signedIn });
     await userEvent.click(await screen.findByRole('link', { name: 'to invites' }));

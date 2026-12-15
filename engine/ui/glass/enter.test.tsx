@@ -587,3 +587,144 @@ describe('the entrance stays open', () => {
     got.stop();
   });
 });
+
+/**
+ * A layout shift is read as a change to the markup is (enter.ts): the screen's size changing, and the faces landing, each make one read, and a part that was below
+ * the window at the first read and is in it now is played as a late batch. The observer and the fonts are this file's own stand-ins; boxes are stubbed as above.
+ */
+describe('a screen that is sliding in', () => {
+  test('a row that rests inside the window but is drawn below it by the screen\'s own scale and move is read; one that rests below it is not', () => {
+    const screen = screenOf(2);
+    const rows = Array.from(screen.querySelectorAll<HTMLElement>('tr'));
+    /* The window is 768 high. The screen's center is at 1000, scaled to 0.9 and moved down 0: its edge as drawn is 1000 + 0.9 * (768 - 1000) = 791.2. */
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === screen ? ({ transform: 'matrix(0.9, 0, 0, 0.9, 0, 0)' } as CSSStyleDeclaration) : real(el, pseudo)));
+    screen.getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 2000, width: 400, height: 2000 }) as DOMRect;
+    rows[0]!.getBoundingClientRect = () => ({ top: 780, bottom: 820 }) as DOMRect;
+    rows[1]!.getBoundingClientRect = () => ({ top: 800, bottom: 840 }) as DOMRect;
+    const got = enterScreen(feel, screen, 'full');
+    expect(anims.some((a) => rows[0]!.contains(a.el)), 'the row drawn at 780').toBe(true);
+    expect(anims.some((a) => rows[1]!.contains(a.el)), 'the row drawn at 800').toBe(false);
+    got.stop();
+    vi.restoreAllMocks();
+  });
+});
+
+describe('a layout shift', () => {
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const watchers: Array<{ cb: () => void; observed: Element[]; disconnected: boolean }> = [];
+  let fonts: EventTarget;
+  const box = (top: number, height = 100) => ({ left: 0, right: 500, top, bottom: top + height, width: 500, height }) as DOMRect;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    watchers.length = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      readonly w: { cb: () => void; observed: Element[]; disconnected: boolean };
+      constructor(cb: () => void) { this.w = { cb, observed: [], disconnected: false }; watchers.push(this.w); }
+      observe(el: Element) { this.w.observed.push(el); }
+      disconnect() { this.w.disconnected = true; }
+    });
+    fonts = new EventTarget();
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Reflect.deleteProperty(document, 'fonts'); });
+  /** A screen of one pane in the window and one pane below it, 500 high. */
+  function tall() {
+    const screen = screenOf(0);
+    const below = document.createElement('section');
+    below.className = 'kb-glass-pane';
+    below.innerHTML = '<h2>Below</h2>';
+    screen.append(below);
+    let top = 2000;
+    below.getBoundingClientRect = () => box(top);
+    let height = 500;
+    screen.getBoundingClientRect = () => box(0, height);
+    return { screen, below, lift: () => { top = 100; height = 560; } };
+  }
+  const shift = () => { expect(watchers, 'the screen is watched').toHaveLength(1); watchers[0]!.cb(); };
+  const playedOn = (el: Element, from: number) => anims.slice(from).filter((a) => a.el === el || el.contains(a.el));
+
+  test('a part below the window at the first read that is in it when the screen\'s size changes is played as a late batch, shifted', async () => {
+    const { screen, below, lift } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    expect(playedOn(below, 0), 'below the window: not read').toHaveLength(0);
+    await advance(30);
+    lift();
+    shift();
+    const late = playedOn(below, first);
+    expect(late.length).toBeGreaterThan(0);
+    const made = entrance([{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }], { kind: 'full', pace: 1 });
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + 170));
+    got.stop();
+  });
+  test('the screen is watched by one observer, on the screen', () => {
+    const { screen } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    expect(watchers).toHaveLength(1);
+    expect(watchers[0]!.observed).toEqual([screen]);
+    got.stop();
+  });
+  test('a size callback with no change in the size makes no read (the observer\'s first delivery is one): what is now in the window waits for a change', async () => {
+    const { screen, below } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    below.getBoundingClientRect = () => box(100);
+    const count = anims.length;
+    shift();
+    expect(anims, 'the screen\'s size is what it was at the first read').toHaveLength(count);
+    got.stop();
+  });
+  test('a part already taken is not played again on a shift', async () => {
+    const { screen, lift } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    lift();
+    shift();
+    const count = anims.length;
+    screen.getBoundingClientRect = () => box(0, 900);
+    shift();
+    expect(anims).toHaveLength(count);
+    got.stop();
+  });
+  test('the faces landing makes the same read, and plays what was below the window and is in it now', async () => {
+    const { screen, below, lift } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    await advance(30);
+    lift();
+    fonts.dispatchEvent(new Event('loadingdone'));
+    expect(playedOn(below, first).length).toBeGreaterThan(0);
+    got.stop();
+  });
+  test('after it closed a shift plays nothing, and the observer and the fonts listener are gone', async () => {
+    const { screen, below, lift } = tall();
+    const removed = vi.spyOn(fonts, 'removeEventListener');
+    const got = enterScreen(feel, screen, 'full');
+    press(screen.querySelector('button')!);
+    await expect(got.ended).resolves.toBeUndefined();
+    expect(watchers, 'the screen was watched').toHaveLength(1);
+    expect(watchers[0]!.disconnected).toBe(true);
+    expect(removed).toHaveBeenCalledWith('loadingdone', expect.any(Function));
+    const count = anims.length;
+    lift();
+    shift();
+    fonts.dispatchEvent(new Event('loadingdone'));
+    expect(anims).toHaveLength(count);
+    expect(playedOn(below, 0)).toHaveLength(0);
+  });
+  test('stop disconnects it, and under Off nothing is watched', () => {
+    const got = enterScreen(feel, tall().screen, 'full');
+    got.stop();
+    expect(watchers, 'the screen was watched').toHaveLength(1);
+    expect(watchers[0]!.disconnected).toBe(true);
+    watchers.length = 0;
+    enterScreen(null, tall().screen, 'full').stop();
+    expect(watchers).toHaveLength(0);
+  });
+  test('where there is no ResizeObserver, and no document.fonts, it goes without them', () => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, 'fonts');
+    expect(() => enterScreen(feel, tall().screen, 'full').stop()).not.toThrow();
+  });
+});

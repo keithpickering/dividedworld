@@ -4,6 +4,9 @@
  * moves (`play`, moves.ts), so every part of a screen arrives on its own beat. It lives here, in the shared parts, so every glass screen gets it
  * from `Page` (a screen) and `ScreenBody` (a body that swaps) with no code of its own.
  *
+ * A part is read where it is drawn, and the screen sliding in is scaled and moved, so the window's edge it is judged against is the edge as the screen's
+ * own transform draws it (`restEdge`): a part resting inside the window is read even while the slide has it drawn below.
+ *
  * The animations are Web Animations, each filled backwards (moves.ts): a part waiting for its beat shows its first frame, in the tree and
  * pressable, never removed. Nothing of the entrance is left on an element at rest: no inline style, clip, filter or kept animation (moves.ts
  * cancels each one as it ends; the second beats' overlays below are removed, and the one style they borrow is put back). Under Off nothing is
@@ -13,8 +16,11 @@
  * The entrance stays open (docs/plans/2026-12-15-entrance-coverage-design.md, section 4). From the screen's mount it watches the screen's markup with one
  * `MutationObserver`, and every part that lands while it is open and was not taken before is played as a late batch (`lateBatch`, `lateShift`, late.ts): timed
  * by the same `entrance`, held so a body part never starts before the head's rhythm, and played whole, head included, where the screen mounted empty and filled.
+ * A layout shift is read as a change to the markup is: one `ResizeObserver` on the screen (a callback that finds the screen's size as it was at the last read reads
+ * nothing, so the observer's first delivery costs none) and the faces landing (`document.fonts`' `loadingdone`, where it exists) each make one read, and every entrant
+ * not yet taken is fresh in it (it was below the window at the last read, or it would have been taken), through the same late path. Closing removes both.
  * A late batch's fills go to `onLate`, which the caller plays as a chain of its own (fills.ts). It closes, once, at the first moment when none of its animations
- * is running, no element of the screen (itself included) says `aria-busy="true"`, and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
+ * is running, no element of the screen (itself included) says `aria-busy="true"`, no face is still loading, and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
  * key inside the screen, or `stop`, closes it at once. Once closed it watches nothing, and a part that lands is an ordinary change.
  *
  * The second beats of a `tag` (`glint`) and a `figure` (`flare`) are not the part's own: a glint is a bar that crosses the tag and a flare is
@@ -155,6 +161,24 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
 }
 
 /**
+ * The window's bottom edge as the screen's own transform draws it: where a part that rests at the window's bottom stands now. A screen that is
+ * sliding in is scaled and moved (motion.ts `screen`), and a part is read where it is drawn, so a part resting just inside the window is drawn
+ * below it for the first 300ms or so, and would never be read. The screen's matrix is applied to the edge about the screen's own center (a transform's
+ * origin); with no transform, or one this cannot read, the edge is the window's.
+ */
+function restEdge(screen: HTMLElement): number {
+  const win = screen.ownerDocument.defaultView!;
+  const edge = win.innerHeight;
+  const m = /^matrix\(([^)]+)\)$/.exec(win.getComputedStyle(screen).transform ?? '');
+  if (!m) return edge;
+  const [, , , d, , f] = m[1]!.split(',').map(Number);
+  if (!(d! > 0) || !Number.isFinite(f)) return edge;
+  const box = screen.getBoundingClientRect();
+  const center = box.top + box.height / 2;
+  return center + d! * (edge - center + f!);
+}
+
+/**
  * Plays the entrance of `screen`, full or brief (`entranceKind`). Under Off nothing is read and nothing plays. A `pointerdown` or `keydown` in
  * the screen ends it in that event (a key with focus on a holder of the screen, the `main` or the body, too, so a first Tab does not land on a
  * part still waiting), and the listeners (passive, capture) are removed when it ends. `onLate`, where given, is called with the fills of each late batch,
@@ -162,7 +186,7 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
  */
 export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief', onLate?: (fills: readonly EntranceFill[]) => void): Entering {
   if (!feel || typeof screen.animate !== 'function') return NONE;
-  const found = readEntrants(screen);
+  const found = readEntrants(screen, restEdge(screen));
   const { beats, fills } = entrance(found.map((f) => ({ role: f.role, within: f.within, head: f.head })), { kind, pace: feel.pace });
   const taken = new Set<HTMLElement>(found.map((f) => f.el));
   const headPlayed = found.some((f) => f.head);
@@ -178,10 +202,12 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   let timeUp = false;
   let timer = 0;
   let observer: MutationObserver | null = null;
+  let resizer: ResizeObserver | null = null;
   let done: () => void = () => {};
   const ended = new Promise<void>((resolve) => { done = resolve; });
 
-  const busy = () => screen.getAttribute('aria-busy') === 'true' || screen.querySelector('[aria-busy="true"]') !== null;
+  /* Busy: the screen or a part of it says so, or a face is still on its way (the page is about to change size under the read). */
+  const busy = () => screen.getAttribute('aria-busy') === 'true' || screen.querySelector('[aria-busy="true"]') !== null || doc.fonts?.status === 'loading';
   const closeIfRested = () => { if (!over && timeUp && pending === 0 && !busy()) end(); };
   /** Plays `list` of `parts` (each beat's entrant indexes `parts`), every beat `shift` later than its own time, and asks to close when each one finishes. */
   const playAll = (list: typeof beats, parts: readonly HTMLElement[], shift: number) => {
@@ -204,6 +230,8 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
     if (over) return;
     over = true;
     observer?.disconnect();
+    resizer?.disconnect();
+    doc.fonts?.removeEventListener?.('loadingdone', shifted);
     win.clearTimeout(timer);
     for (const a of running) { try { a.finish(); } catch { /* Not running. */ } a.cancel(); }
     undo.forEach((u) => u());
@@ -224,7 +252,28 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   doc.addEventListener('pointerdown', press, { capture: true, passive: true });
   doc.addEventListener('keydown', press, { capture: true, passive: true });
 
-  /* What lands while it is open: one read for the callback, the fresh entrants (not taken, standing in or being a node added and still in the screen) played as a batch. */
+  /*
+   * One late batch, however it was found: one read of the screen, the entrants not taken and `fresh` played (lateBatch, entrance, lateShift, play), joined to the
+   * taken, their fills handed to `onLate`. A mutation (the nodes that landed) and a layout shift (every entrant not taken: it was not in the window at the
+   * first read, or it would have been taken) both come here, so there is one path.
+   */
+  const sized = () => { const b = screen.getBoundingClientRect(); return `${b.width}x${b.height}`; };
+  /** The screen's size at the last read: a size callback that finds it unchanged reads nothing. */
+  let size = sized();
+  const lateRead = (fresh: (el: HTMLElement) => boolean) => {
+    const read = readEntrants(screen, restEdge(screen));
+    size = sized();
+    const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && fresh(f.el)));
+    if (batch.entrants.length === 0) return;
+    const made = entrance(batch.entrants, { kind, pace: feel.pace });
+    const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });
+    const parts = batch.from.map((i) => read[i]!.el);
+    playAll(made.beats, parts, shift);
+    for (const p of parts) taken.add(p);
+    const late = made.fills.map((f) => ({ ...f, at: f.at + shift }));
+    if (late.length > 0) onLate?.(late);
+  };
+  /* What lands while it is open: the fresh entrants are those standing in (or being) a node added and still in the screen. */
   observer = new win.MutationObserver((records) => {
     if (over) return;
     const added: Element[] = [];
@@ -237,23 +286,23 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
         if (screen.contains(n)) added.push(n);
       }
     }
-    if (added.length > 0) {
-      const read = readEntrants(screen);
-      const fresh = read.map((f) => !taken.has(f.el) && added.some((n) => n.contains(f.el)));
-      const batch = lateBatch(read, fresh);
-      if (batch.entrants.length > 0) {
-        const made = entrance(batch.entrants, { kind, pace: feel.pace });
-        const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });
-        const parts = batch.from.map((i) => read[i]!.el);
-        playAll(made.beats, parts, shift);
-        for (const p of parts) taken.add(p);
-        const late = made.fills.map((f) => ({ ...f, at: f.at + shift }));
-        if (late.length > 0) onLate?.(late);
-      }
-    }
+    if (added.length > 0) lateRead((el) => added.some((n) => n.contains(el)));
     closeIfRested();
   });
   observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+  /* A layout shift: a part that was below the window when the screen was read can be in it now. The observer's first delivery always comes and finds the size unchanged. */
+  const shifted = () => {
+    if (over) return;
+    lateRead(() => true);
+    closeIfRested();
+  };
+  const resized = () => { if (!over && sized() !== size) shifted(); };
+  if (typeof win.ResizeObserver === 'function') {
+    resizer = new win.ResizeObserver(resized);
+    resizer.observe(screen);
+  }
+  /* The faces landing can move the page without a change of the screen's own size being seen first. */
+  doc.fonts?.addEventListener?.('loadingdone', shifted);
   timer = win.setTimeout(() => { timeUp = true; closeIfRested(); }, Math.max(0, openMs - (performance.now() - began)));
   return { fills, stop: end, ended };
 }
