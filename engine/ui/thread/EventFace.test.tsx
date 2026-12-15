@@ -1,5 +1,6 @@
 /** The band's face: what the builder holds beyond the acceptance pack (the plate's class variables, the line as text, the order of the plates). */
 import { cleanup, render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
 import { afterEach, describe, expect, test } from 'vitest';
 import { EventFace } from './EventFace.tsx';
 import type { EventCard } from './event.ts';
@@ -83,5 +84,13 @@ describe('EventFace', () => {
       expect(land.querySelector(':scope > .kb-event-plate .kb-event-glint')).not.toBeNull();
       expect(root2.querySelector('.kb-event-bloom')!.getAttribute('style')).toContain('--kb-class-fill');
     });
+  });
+
+  /* The Random Event dialog (events.css) is an older .kb-event-* family; an unscoped band rule of the same name restyled its line (bolder, tighter) and shortened the dialog 22px. */
+  test('a band class is scoped to the face, so it never restyles the Random Event dialog', () => {
+    const rules = (file: string) => [...readFileSync(new URL(file, import.meta.url), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/(?:^|\})\s*([^{}@]+?)\s*\{/gu)].flatMap((m) => m[1]!.split(',').map((s) => s.trim()));
+    const dialog = new Set(rules('../events/events.css').flatMap((s) => s.match(/\.kb-event-[\w-]+/gu) ?? []));
+    const unscoped = rules('./event-band.css').filter((s) => /^\.kb-event-[\w-]+$/u.test(s) && dialog.has(s));
+    expect(unscoped).toEqual([]);
   });
 });
