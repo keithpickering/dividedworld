@@ -463,11 +463,16 @@
 /*
  * An event band (EventBand.tsx, the event band design section 4): the glass's window set in the thread, its cell with no padding, its reactions and "Spin thread" the thread's own row under it.
  * At a desk the window reaches past the frame of `.kb-acts` by the same length on both sides, 28px and never more than the page's gutter (the page is 96% of the window, so the gutter is 2vw);
- * on the Phone board it reaches the window's edges. The page never scrolls sideways for it: the reach is the gutter or less. A band that is the first or the last of a page has square corners, since it
+ * on the Phone board it reaches nearly the window's edges. The page never scrolls sideways for it: the reach is the gutter or less, and none where the thread has no frame. A band that is the first or the last of a page has square corners, since it
  * reaches past the frame's rounded ones.
  */
 .kb-act[data-kb-event] {
-  --kb-event-reach: min(28px, 2vw);
+  --kb-event-reach: 0px;
+}
+
+/* Only where the frame's page leaves its 2% gutters (a thread set flush to the window, as a story sets it, has none to reach into); a hair under 2vw, for a scrollbar's width. */
+.kb-frame > .kb-page .kb-act[data-kb-event] {
+  --kb-event-reach: min(28px, 1.9vw);
 }
 
 .kb-act[data-kb-event] > .kb-act-grid > .kb-act-main {
@@ -510,8 +515,8 @@
 }
 
 @media (max-width: 40em) {
-  .kb-act[data-kb-event] {
-    --kb-event-reach: 2vw;
+  .kb-frame > .kb-page .kb-act[data-kb-event] {
+    --kb-event-reach: 1.9vw;
   }
 
   .kb-acts-head {

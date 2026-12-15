@@ -105,6 +105,7 @@
   flex: 1 1 12em;
   min-width: 0;
   gap: var(--kb-glass-space-s);
+  container-type: inline-size;
 }
 
 .kb-event-eyebrow {
@@ -123,7 +124,7 @@
   padding: var(--kb-glass-space-3xs) var(--kb-glass-space-s);
   transform: skewX(var(--kb-glass-skew-tag));
   background: var(--kb-glass-text);
-  color: var(--kb-glass-pane-solid);
+  color: var(--kb-glass-ink-neon);
 }
 
 .kb-event-meta,
@@ -137,7 +138,9 @@
   color: var(--kb-glass-text-hi);
   transform: skewX(var(--kb-glass-skew));
   transform-origin: left bottom;
-  overflow-wrap: anywhere;
+  /* Sized so its longest word (--kb-event-word letters, set by the face) fits the room it has, never under 17px; it breaks between words, and inside a word only when even that is too long. */
+  font-size: clamp(var(--kb-glass-type-label-size), calc(100cqw / (var(--kb-event-word, 8) * 0.66)), var(--kb-glass-type-display-size));
+  overflow-wrap: break-word;
 }
 
 /* The class: the one it left (hollow, cut in two), a chevron, and the one it lands on (a steel plate) or an empty mount. */
@@ -193,6 +196,7 @@
   font: var(--kb-glass-type-label);
   letter-spacing: var(--kb-glass-tracking-open);
   text-transform: uppercase;
+  border-color: var(--kb-class-fill);
   -webkit-text-fill-color: var(--kb-glass-text);
 }
 
@@ -201,7 +205,8 @@
   transform: translate(calc(-1 * var(--kb-glass-space-3xs)), calc(-1 * var(--kb-glass-space-3xs)));
 }
 
-.kb-event-half:last-child {
+/* Not :last-child: the blade is the from plate's last child. */
+.kb-event-half + .kb-event-half {
   clip-path: polygon(60% -10%, 104% -10%, 104% 110%, 40% 110%);
   transform: translate(var(--kb-glass-space-3xs), var(--kb-glass-space-3xs));
 }
@@ -303,6 +308,9 @@
   position: absolute;
   right: 0;
   bottom: -0.2em;
+  /* Wider than any word it can say, and its word set against the right edge: the pane clips what it hangs past, and the box is never narrower than its own text. */
+  width: 200vw;
+  text-align: right;
   z-index: -1;
   pointer-events: none;
   font: var(--kb-glass-type-display);

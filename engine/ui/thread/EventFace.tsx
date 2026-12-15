@@ -37,7 +37,7 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
             <span className="kb-event-kind" aria-hidden="true">{card.kind === 'reveal' ? 'Reveal' : 'Turn'}</span>
             <span className="kb-event-meta">{meta}</span>
           </div>
-          <div className="kb-event-name" aria-hidden="true">{name}</div>
+          <div className="kb-event-name" aria-hidden="true" style={{ '--kb-event-word': Math.max(1, ...name.split(/\s+/u).map((w) => w.length)) } as CSSProperties}>{name}</div>
         </div>
       </div>
       <div className="kb-event-story">
@@ -68,7 +68,7 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
           </span>
         )}
       </div>
-      {card.to === null ? null : <div className="kb-event-ghost" aria-hidden="true">{C(card.to)}</div>}
+      {card.to === null ? null : <div className="kb-event-ghost" data-kb-art="" aria-hidden="true">{C(card.to)}</div>}
       {card.line === '' ? null : <p className="kb-event-line" aria-hidden="true">{`“${card.line}”`}</p>}
       {card.effect === null ? null : (
         <p className="kb-event-effect" aria-hidden="true">
