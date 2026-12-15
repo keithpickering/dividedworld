@@ -741,6 +741,8 @@ try {
     };
     const noTest = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-notest.mjs', { 1: { 'web/sizes.ts': 'NoCoverage', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
     check('static: a group that holds none of the file\'s tests and reports NoCoverage leaves the pick static (group 2 holds the file\'s test and lists it static)', noTest.static.join() === sizeId && noTest.survivors.length === 0, JSON.stringify(noTest));
+    const killedElsewhere = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-killed-elsewhere.mjs', { 1: { 'web/sizes.ts': 'Killed', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'Survived', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a kill in a group that holds none of the file\'s tests still counts (D1): the holding group says Survived, the other Killed, and the pick is no survivor', killedElsewhere.ok && killedElsewhere.survivors.length === 0 && killedElsewhere.static.length === 0 && killedElsewhere.problems.length === 0, JSON.stringify(killedElsewhere));
     const holds = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: fakeGroups('fake-holds.mjs', { 1: { 'web/sizes.ts': 'static' }, 2: { 'web/sizes.ts': 'NoCoverage' } }), log: () => {} });
     check('static: a group that holds a test of the file and reports NoCoverage still counts: the pick is a survivor, not static', holds.static.length === 0 && holds.survivors.map((x) => x.key).join() === sizeId, JSON.stringify(holds));
     /* Hybrid: a function called at load and from a test is tested, not held. */

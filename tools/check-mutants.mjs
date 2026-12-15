@@ -59,8 +59,10 @@
  * A pick is a survivor, `path:line:column mutator` (`survivors`; the column is where the mutated code starts, so two
  * mutants of one mutator on one line are two), when every run that TESTED it reports it `Survived` or `NoCoverage`: a
  * group runs only some of the tests, so what another group's test kills is killed. A vitest group TESTED a pick only if
- * its test files include one of its file's chosen vitest tests; a group that holds none did not load the file, so its
- * report of the pick (`NoCoverage`) counts as neither tested nor omitted. The vitest runs set `ignoreStatic`, so
+ * its test files include one of its file's chosen vitest tests, or it reports the pick with a status other than
+ * `NoCoverage` or static `Ignored` (a kill by a test that reaches the file through another module still counts); a
+ * group that holds none and reports `NoCoverage`, static, or no mutant did not test it, and counts as neither tested
+ * nor omitted. The vitest runs set `ignoreStatic`, so
  * a pick that runs only as its file loads (a table, a module-level call) and that no test covers during a test is
  * reported `Ignored` with `static: true`; a run that lists it so did not test it. A pick that every run mutating its file
  * lists so is static, held to no test (`STATIC_REASON`, design docs/plans/2026-12-15-mutation-pick-cost-design.md,
@@ -812,7 +814,8 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   for (const c of picks) {
     const id = pickId(c);
     const all = seen.get(id);
-    const got = all?.filter((g) => g.loads);
+    /* A group that holds none of the file's tests is disregarded only when it says NoCoverage or static Ignored (or omits the pick); a kill or any other status from it still counts. */
+    const got = all?.filter((g) => g.loads || (g.status !== null && g.status !== 'NoCoverage' && g.status !== STATIC));
     if (!all) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
     if (!got.length) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was tested by no run (no run that listed it holds a test of its file)`); continue; }
     const omitted = got.filter((g) => g.status === null).map((g) => g.run);
