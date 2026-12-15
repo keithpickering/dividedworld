@@ -18,9 +18,10 @@
  * by the same `entrance`, held so a body part never starts before the head's rhythm, and played whole, head included, where the screen mounted empty and filled.
  * A layout shift is read as a change to the markup is: one `ResizeObserver` on the screen (a callback that finds the screen's size as it was at the last read reads
  * nothing, so the observer's first delivery costs none) and the faces landing (`document.fonts`' `loadingdone`, where it exists) each make one read, and every entrant
- * not yet taken is fresh in it (it was below the window at the last read, or it would have been taken), through the same late path. Closing removes both.
+ * not yet taken is fresh in it (it was below the window at the last read, or it would have been taken), through the same late path; a read a mutation caused takes every entrant it finds, fresh or
+ * not, since one that is not fresh was drawn already and is never hidden again. Closing removes both.
  * A late batch's fills go to `onLate`, which the caller plays as a chain of its own (fills.ts). It closes, once, at the first moment when none of its animations
- * is running, no element of the screen (itself included) says `aria-busy="true"`, no face is still loading, and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
+ * is running, no element of the screen (itself included) says `aria-busy="true"`, no face is still loading (`document.fonts.status` is not `loading`; `loadingdone` asks again), and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
  * key inside the screen, or `stop`, closes it at once. Once closed it watches nothing, and a part that lands is an ordinary change.
  *
  * The second beats of a `tag` (`glint`) and a `figure` (`flare`) are not the part's own: a glint is a bar that crosses the tag and a flare is
@@ -164,7 +165,7 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
  * The window's bottom edge as the screen's own transform draws it: where a part that rests at the window's bottom stands now. A screen that is
  * sliding in is scaled and moved (motion.ts `screen`), and a part is read where it is drawn, so a part resting just inside the window is drawn
  * below it for the first 300ms or so, and would never be read. The screen's matrix is applied to the edge about the screen's own center (a transform's
- * origin); with no transform, or one this cannot read, the edge is the window's.
+ * origin); with no transform, or one this cannot read (a `matrix3d`), the edge is the window's.
  */
 function restEdge(screen: HTMLElement): number {
   const win = screen.ownerDocument.defaultView!;
@@ -257,13 +258,17 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
    * taken, their fills handed to `onLate`. A mutation (the nodes that landed) and a layout shift (every entrant not taken: it was not in the window at the
    * first read, or it would have been taken) both come here, so there is one path.
    */
-  const sized = () => { const b = screen.getBoundingClientRect(); return `${b.width}x${b.height}`; };
+  /* The screen's layout size: offsetWidth and offsetHeight ignore a transform, and the screen's own slide scales it (getBoundingClientRect would see that as a change of size). */
+  const sized = () => `${screen.offsetWidth}x${screen.offsetHeight}`;
   /** The screen's size at the last read: a size callback that finds it unchanged reads nothing. */
   let size = sized();
-  const lateRead = (fresh: (el: HTMLElement) => boolean) => {
+  const lateRead = (fresh: (el: HTMLElement) => boolean, fromMutation = false) => {
     const read = readEntrants(screen, restEdge(screen));
     size = sized();
     const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && fresh(f.el)));
+    /* A drawn part is never hidden again. A read caused by a mutation has every entrant of the window in it, and one that is not fresh was drawn already (a control by its tag riding in a taken row
+       becomes an entrant when a part lands in the row, and stands in no added node): it has had its moment, so a later shift read must not play it. */
+    if (fromMutation) for (const f of read) taken.add(f.el);
     if (batch.entrants.length === 0) return;
     const made = entrance(batch.entrants, { kind, pace: feel.pace });
     const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });
@@ -286,7 +291,7 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
         if (screen.contains(n)) added.push(n);
       }
     }
-    if (added.length > 0) lateRead((el) => added.some((n) => n.contains(el)));
+    if (added.length > 0) lateRead((el) => added.some((n) => n.contains(el)), true);
     closeIfRested();
   });
   observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });

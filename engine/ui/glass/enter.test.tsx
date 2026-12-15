@@ -608,6 +608,29 @@ describe('a screen that is sliding in', () => {
     got.stop();
     vi.restoreAllMocks();
   });
+  /** Two rows of a screen centered at 1000 and drawn with `transform`, at the given tops: which of them an entrance reads. The window is 768 high. */
+  function readWith(transform: string, tops: readonly [number, number]): readonly [boolean, boolean] {
+    const screen = screenOf(2);
+    const rows = Array.from(screen.querySelectorAll<HTMLElement>('tr'));
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === screen ? ({ transform } as CSSStyleDeclaration) : real(el, pseudo)));
+    screen.getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 2000, width: 400, height: 2000 }) as DOMRect;
+    rows.forEach((r, i) => { r.getBoundingClientRect = () => ({ top: tops[i]!, bottom: tops[i]! + 40 }) as DOMRect; });
+    const got = enterScreen(feel, screen, 'full');
+    const read = rows.map((r) => anims.some((a) => r.contains(a.el)));
+    got.stop();
+    vi.restoreAllMocks();
+    return [read[0]!, read[1]!];
+  }
+  test('the screen\'s move counts: moved down 100, a row drawn at 800 rests inside the window and is read, one at 900 is not (the edge is 1000 + 1 * (768 - 1000 + 100) = 868)', () => {
+    expect(readWith('matrix(1, 0, 0, 1, 0, 100)', [800, 900])).toEqual([true, false]);
+  });
+  test('the screen\'s move counts: moved up 100, a row drawn at 650 is read and one at 690 is not (the edge is 668, not the window\'s 768)', () => {
+    expect(readWith('matrix(1, 0, 0, 1, 0, -100)', [650, 690])).toEqual([true, false]);
+  });
+  test('a transform this cannot read (matrix3d) falls back to the window\'s edge: a row drawn at 760 is read, one at 780 is not', () => {
+    expect(readWith('matrix3d(0.9, 0, 0, 0, 0, 0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)', [760, 780])).toEqual([true, false]);
+  });
 });
 
 describe('a layout shift', () => {
@@ -639,7 +662,10 @@ describe('a layout shift', () => {
     below.getBoundingClientRect = () => box(top);
     let height = 500;
     screen.getBoundingClientRect = () => box(0, height);
-    return { screen, below, lift: () => { top = 100; height = 560; } };
+    /* The layout size, which no transform changes (jsdom has none of its own). */
+    Object.defineProperty(screen, 'offsetWidth', { get: () => 500, configurable: true });
+    Object.defineProperty(screen, 'offsetHeight', { get: () => height, configurable: true });
+    return { screen, below, lift: () => { top = 100; height = 560; }, resize: (h: number) => { height = h; } };
   }
   const shift = () => { expect(watchers, 'the screen is watched').toHaveLength(1); watchers[0]!.cb(); };
   const playedOn = (el: Element, from: number) => anims.slice(from).filter((a) => a.el === el || el.contains(a.el));
@@ -675,14 +701,25 @@ describe('a layout shift', () => {
     expect(anims, 'the screen\'s size is what it was at the first read').toHaveLength(count);
     got.stop();
   });
+  test('a screen drawn scaled by its own slide but with the layout size it had is no size change: the callback makes no read', async () => {
+    const { screen, below } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    below.getBoundingClientRect = () => box(100);
+    screen.getBoundingClientRect = () => box(0, 450);
+    const count = anims.length;
+    shift();
+    expect(anims, 'the transform changed the bounding box, not the layout').toHaveLength(count);
+    got.stop();
+  });
   test('a part already taken is not played again on a shift', async () => {
-    const { screen, lift } = tall();
+    const { screen, lift, resize } = tall();
     const got = enterScreen(feel, screen, 'full');
     await advance(30);
     lift();
     shift();
     const count = anims.length;
-    screen.getBoundingClientRect = () => box(0, 900);
+    resize(900);
     shift();
     expect(anims).toHaveLength(count);
     got.stop();
@@ -695,6 +732,40 @@ describe('a layout shift', () => {
     lift();
     fonts.dispatchEvent(new Event('loadingdone'));
     expect(playedOn(below, first).length).toBeGreaterThan(0);
+    got.stop();
+  });
+  test('a face still loading holds the close, and the faces landing asks again: it closes then, though that read finds nothing fresh', async () => {
+    Object.assign(fonts, { status: 'loading' });
+    const got = enterScreen(feel, screenOf(0), 'full');
+    let settled = false;
+    void got.ended.then(() => { settled = true; });
+    finishAll();
+    await advance(400);
+    expect(settled, 'a face is still loading').toBe(false);
+    Object.assign(fonts, { status: 'loaded' });
+    fonts.dispatchEvent(new Event('loadingdone'));
+    await advance(0);
+    expect(settled).toBe(true);
+  });
+  test('a drawn part is never hidden again: a link riding in a taken row becomes an entrant when a part lands in the row, is not played by that read, and is not played by a later shift', async () => {
+    const screen = screenOf(0);
+    screen.insertAdjacentHTML('beforeend', '<ul><li><a href="/x">link</a></li></ul>');
+    const li = screen.querySelector('li')!;
+    const link = li.querySelector('a')!;
+    let height = 500;
+    Object.defineProperty(screen, 'offsetHeight', { get: () => height, configurable: true });
+    const got = enterScreen(feel, screen, 'full');
+    expect(playedOn(link, 0), 'it rides with the row').toHaveLength(0);
+    await advance(30);
+    const first = anims.length;
+    li.insertAdjacentHTML('beforeend', '<p>part</p>');
+    await advance(0);
+    expect(playedOn(li.querySelector('p')!, first).length, 'the part plays').toBeGreaterThan(0);
+    expect(playedOn(link, first), 'the link stands in no added node').toHaveLength(0);
+    const count = anims.length;
+    height = 900;
+    shift();
+    expect(anims, 'a drawn part is not hidden for its fade').toHaveLength(count);
     got.stop();
   });
   test('after it closed a shift plays nothing, and the observer and the fonts listener are gone', async () => {
