@@ -112,7 +112,11 @@ them as `[holds]` cases (a pane holding a heading and text; prose in prose; a he
 Left to the builder's tests, decided here: a `label` with a `for` and no input inside is a control by its tag like
 any other; an `input` with `type="radio"` or `type="checkbox"` is one; a `button` that is `disabled` is one; whether
 an element holds a part does not look at the element itself, only inside it; a control by its tag below the viewport
-is left out as any entrant is, and takes nothing with it but what is inside it.
+is left out as any entrant is, and takes nothing with it but what is inside it; an `input`'s `type` is compared
+without regard to case, so `type="HIDDEN"` is hidden.
+
+The pack holds more `[holds]` cases than the three named: every worked row and rule case that already reads so on the
+base is named `[holds]`, since a case that passes before the build is a guard.
 
 Acceptance: `engine/ui/glass/entrants-controls.acceptance.test.tsx`
 
@@ -150,6 +154,10 @@ export function lateShift(elapsed: number, opts: { readonly pace: number; readon
 `within` is the batch's index of its parent where the read's `within` names an entrant that is fresh, and -1 where it
 names one that is not or is -1. It changes neither argument and gives equal results for equal arguments. It throws a
 `RangeError` where the two lists differ in length. With no fresh entrant it gives `{ entrants: [], from: [] }`.
+
+Left to the builder's tests, decided here (the test-writer asked; the pack does not hold them): an entrant that is
+not head carries `head: false`; `entrants` and `from` are new arrays; `lateShift` throws for a `pace` or an `elapsed`
+that is not of type number; an `elapsed` of `-0` is 0.
 
 Invariant: for a `read` that `entrance` takes without throwing, and any `fresh` of its length,
 `entrance(lateBatch(read, fresh).entrants)` does not throw.
@@ -280,6 +288,11 @@ string holds `read.name` and `read.size`. It changes nothing and gives equal res
    `who` and its `kind`.
 
 A fact with `out` true is never a fault, whether it entered or not. An exemption that is an empty string is a string.
+
+Rule 5 is read as written: a fact that entered counts whether or not it is taken out, and a screen whose facts are all
+taken out and none entered is `nothing entered` (the pack holds both). Left to the builder's tests, decided here: a
+`name` or a `size` that is an empty string is judged as any other; the words around the required ones are the
+builder's.
 
 Acceptance: `e2e/glass-entered.acceptance.test.ts`
 
