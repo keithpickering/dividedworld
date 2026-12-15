@@ -110,6 +110,29 @@ test('the banner toy: a jump, a bump, a rise, a coin, a bounce and a game over, 
   assert.equal(boo.bus, 'game', 'Laugh Track\'s own stays on the game bus');
 });
 
+/* The event band (docs/plans/2026-12-14-event-band-plan.md, Task 5): eleven slots on the game bus, each incidental, one for each WAV of sounds/event/, in the glass's inks, with the plan's captions. */
+test('the event band: eleven slots on the game bus, one per WAV of sounds/event/, each incidental and captioned as the plan says, and they are in the manifest', () => {
+  const eventDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds', 'event');
+  const files = fs.readdirSync(eventDir).filter((f) => f.endsWith('.wav')).sort();
+  const event = sounds.slots.filter((s) => s.key.startsWith('event.'));
+  assert.deepEqual(event.map((s) => s.key), [
+    'event.open', 'event.latch', 'event.blade', 'event.arrive', 'event.empty',
+    ...['face', 'heel', 'jabroni', 'technician', 'tweener', 'lurker'].map((c) => `event.hit-${c}`),
+  ]);
+  assert.deepEqual(event.map((s) => `event-${s.key.slice('event.'.length)}.wav`).sort(), files);
+  const captions: Record<string, string> = { 'event.open': 'The lights drop', 'event.latch': 'A latch clicks', 'event.blade': 'A blade is drawn', 'event.arrive': 'Steel rushes in', 'event.empty': 'An empty mount rings' };
+  for (const s of event) {
+    assert.equal(s.bus, 'game', s.key);
+    assert.equal(s.captionKind, 'incidental', s.key);
+    assert.equal(s.caption, captions[s.key] ?? 'Steel slams home', `${s.key} caption`);
+    assert.ok(/^var\(--kb-glass-[a-z-]+\)$/.test(s.ink), `${s.key} ink ${s.ink} is not a glass token`);
+    assert.equal(s.loop, undefined, `${s.key} ends`);
+    assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain`);
+    assert.equal(s.src, `vite-url:./sounds/event/event-${s.key.slice('event.'.length)}.wav`, `${s.key} src`);
+    assert.ok(manifest.some((e) => e.file === `event/event-${s.key.slice('event.'.length)}.wav`), `${s.key} is not in the manifest`);
+  }
+});
+
 /* The glass (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): one slot per WAV of Task 3, on the interface bus, incidental, and captioned as the plan says. */
 test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interface bus, incidental, with no ink and the plan\'s captions', () => {
   const glassDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds', 'glass');
