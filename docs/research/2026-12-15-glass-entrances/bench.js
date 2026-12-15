@@ -20,13 +20,15 @@
     smooth: { enter: 380, exit: 300, screen: 420, stagger: 30, distance: 16, blur: 6, scale: 0.98 },
     snappy: { enter: 180, exit: 140, screen: 220, stagger: 24, distance: 24, blur: 0, scale: 1 },
   };
-  const state = { screen: 'characters', mode: 'staged', feel: 'smooth', speed: 1 };
+  const state = { screen: 'characters', mode: 'staged', feel: 'smooth', speed: 1, sound: 'fill', voice: 'type' };
+  /* A tab's place in the menu bar, which is the step of its note (the glass sounds' design, section 3). */
+  const PLACE = { market: 1, characters: 2, season: 3, log: 4, settings: 7 };
 
   const EXPO = 'cubic-bezier(.16,1,.3,1)';
   const FEEL_EASE = 'cubic-bezier(.22,1,.36,1)';
   const STOP_DEAD = 'cubic-bezier(.7,0,.6,1)';
 
-  let running = [], cleanups = [], endAt = 0, firstAt = Infinity, K = 1, token = 0;
+  let running = [], cleanups = [], endAt = 0, firstAt = Infinity, K = 1, token = 0, beats = [];
 
   /* ---- the page: one shell, whose haze, menu bar and screen are swapped ---- */
   const parse = (name) => { const t = document.createElement('template'); t.innerHTML = SNAP.screens[name]; return t.content.firstElementChild; };
@@ -59,12 +61,16 @@
     for (const c of cleanups) c();
     cleanups = [];
     for (const el of stage.querySelectorAll('.bench-leaving, .bench-old-smoke')) el.remove();
-    endAt = 0; firstAt = Infinity;
+    endAt = 0; firstAt = Infinity; beats = [];
+    hush();
   }
   function whenDone() {
     const mine = token, list = running.slice();
     Promise.allSettled(list.map((a) => a.finished)).then(() => { if (mine === token) { for (const c of cleanups) c(); cleanups = []; for (const a of list) a.cancel(); running = []; } });
   }
+
+  /* A beat the fill may sound: a part that is text or a small control arriving. The big panes (open, part, rise) are the pane's own sound. */
+  const beat = (el, at, kind) => { if (el) beats.push({ at, kind }); return true; };
 
   /* ---- the moves ---- */
   const SLANT = 'calc(tan(var(--kb-glass-skew, -10deg)) * 50%)';
@@ -72,21 +78,21 @@
   const CLEAR = 'inset(-40px -40px -40px -40px)';
   const M = {
     /* A quiet arrival: out of nothing, a few pixels from its place. */
-    fade: (el, at, ms = 480, dx = 0, dy = 10) => anim(el, { opacity: 0, translate: `${dx}px ${dy}px` }, { at, ms, easing: FEEL_EASE }),
+    fade: (el, at, ms = 480, dx = 0, dy = 10) => beat(el, at, 'text') && anim(el, { opacity: 0, translate: `${dx}px ${dy}px` }, { at, ms, easing: FEEL_EASE }),
     /* Open from the seam: a pane unrolls from its top edge. */
     open: (el, at, ms = 520) => anim(el, [{ clipPath: 'inset(-40px -40px 100% -40px)' }, { clipPath: CLEAR }], { at, ms }),
     /* Open from the middle line, as the band's window does. */
     part: (el, at, ms = 520) => anim(el, [{ clipPath: 'inset(50% -40px 50% -40px)' }, { clipPath: CLEAR }], { at, ms }),
     /* A wipe along the glass's slant. */
-    wipe: (el, at, ms = 420) => anim(el, [{ clipPath: wipeAt(-25) }, { clipPath: wipeAt(150) }], { at, ms }),
+    wipe: (el, at, ms = 420) => beat(el, at, 'text') && anim(el, [{ clipPath: wipeAt(-25) }, { clipPath: wipeAt(150) }], { at, ms }),
     /* A rule or a bar drawn from its left end. */
     sweep: (el, at, ms = 300) => anim(el, [{ clipPath: 'inset(-6px 100% -6px -6px)' }, { clipPath: 'inset(-6px -6px -6px -6px)' }], { at, ms }),
     /* Rise from a mask: the words come up from behind their own baseline. */
     rise: (el, at, ms = 560) => anim(el, [{ clipPath: 'inset(-20% -80px 100% -80px)', translate: '0 100%' }, { clipPath: 'inset(-20% -80px -20% -80px)', translate: '0 0' }], { at, ms }),
     /* Arrive at speed and stop dead. */
-    slam: (el, at, ms = 300, from = 70) => anim(el, [{ offset: 0, opacity: 0, translate: `${from}px 0`, scale: '1.35 1' }, { offset: 0.72, opacity: 1, translate: `${from > 0 ? -4 : 4}px 0`, scale: '1 1' }, { offset: 1, translate: '0 0', scale: '1 1' }], { at, ms, easing: STOP_DEAD }),
+    slam: (el, at, ms = 300, from = 70) => beat(el, at + ms * 0.72, 'set') && anim(el, [{ offset: 0, opacity: 0, translate: `${from}px 0`, scale: '1.35 1' }, { offset: 0.72, opacity: 1, translate: `${from > 0 ? -4 : 4}px 0`, scale: '1 1' }, { offset: 1, translate: '0 0', scale: '1 1' }], { at, ms, easing: STOP_DEAD }),
     /* A small thing set down. */
-    pop: (el, at, ms = 380) => anim(el, [{ offset: 0, opacity: 0, scale: '.2' }, { offset: 0.6, opacity: 1, scale: '1.14' }, { offset: 1, scale: '1' }], { at, ms, easing: 'ease-out' }),
+    pop: (el, at, ms = 380) => beat(el, at + ms * 0.3, 'pip') && anim(el, [{ offset: 0, opacity: 0, scale: '.2' }, { offset: 0.6, opacity: 1, scale: '1.14' }, { offset: 1, scale: '1' }], { at, ms, easing: 'ease-out' }),
     /* The pane takes the hit. */
     punch: (el, at, ms = 420, by = 1.02) => anim(el, { scale: String(by) }, { at, ms, first: false }),
     /* Light that flares and dies. */
@@ -104,6 +110,118 @@
     },
   };
   const tagIn = (tag, at, from = 60) => { M.slam(tag, at, 280, from); M.glint(tag, at + 200); };
+
+  /*
+   * ---- sound ----
+   * Two layers. The first is the interface set as #1725 builds it, the files themselves: a menu tab's note at the press (`tab.major`, its
+   * step the tab's place) and the screen's pane when it arrives (`pane.screen`, by feel and side), at the level they were rendered at.
+   * With motion off there is no pane, as that design has it.
+   *
+   * The second is this bench's own and is the question it asks: a fill, a quiet tick for each part that lands after the pane has passed,
+   * synthesized here in three voices to choose between. It follows the entrance's own beats, so it is as long as the entrance and thins
+   * out as the screen does. Nothing in it is a file yet.
+   */
+  const snd = { ctx: null, master: null, buffers: {}, live: [], noise: null };
+  const rng = (seed) => () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  function audio() {
+    if (!snd.ctx) {
+      const Ctx = window.AudioContext ?? window.webkitAudioContext;
+      if (!Ctx) return null;
+      snd.ctx = new Ctx();
+      snd.master = snd.ctx.createGain(); snd.master.gain.value = 0.9; snd.master.connect(snd.ctx.destination);
+      for (const [name, b64] of Object.entries(SNAP.sounds ?? {})) {
+        const bin = atob(b64), bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        snd.ctx.decodeAudioData(bytes.buffer).then((buf) => { snd.buffers[name] = buf; }, () => {});
+      }
+    }
+    return snd.ctx;
+  }
+  /* Everything still sounding is faded in 40ms, as a hand cue takes over from the last. */
+  function hush() {
+    const c = snd.ctx; if (!c) return;
+    for (const { gain, nodes } of snd.live) { try { gain.gain.cancelScheduledValues(c.currentTime); gain.gain.setTargetAtTime(0, c.currentTime, 0.012); for (const n of nodes) n.stop(c.currentTime + 0.08); } catch { /* already ended */ } }
+    snd.live = [];
+  }
+  function file(name, at = 0) {
+    const c = snd.ctx, buf = snd.buffers[name]; if (!c || !buf) return;
+    const src = c.createBufferSource(), gain = c.createGain(); src.buffer = buf; src.connect(gain).connect(snd.master); src.start(c.currentTime + at);
+    snd.live.push({ gain, nodes: [src] });
+  }
+
+  /* The fill's three voices. Each takes the context, where to send it, when, how loud (0 to 1) and a random source, and returns its nodes. */
+  const PENTA = [2349.3, 2637, 2960, 3520, 3951.1];   // D7 E7 F#7 A7 B7: the set's scale, three octaves over its low D
+  const tone = (c, out, t, type, f, dur, peak, f1) => {
+    const o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.setValueAtTime(f, t); if (f1) o.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.002); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(out); o.start(t); o.stop(t + dur + 0.02); return o;
+  };
+  const hiss = (c, out, t, f, q, dur, peak, r) => {
+    const s = c.createBufferSource(), bp = c.createBiquadFilter(), g = c.createGain(); s.buffer = snd.noise; bp.type = 'bandpass'; bp.frequency.value = f; bp.Q.value = q;
+    g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(peak, t + 0.001); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    s.connect(bp).connect(g).connect(out); s.start(t, r() * 0.9, dur + 0.03); return s;
+  };
+  const VOICES = {
+    /* Type: a terminal printing. A dry tick of bright noise for each part, a duller one where a tag lands, a faint pip for a counted thing. */
+    type: {
+      text: (c, o, t, v, r) => [hiss(c, o, t, 3200 + r() * 2200, 5, 0.009, 0.075 * v, r)],
+      set: (c, o, t, v, r) => [hiss(c, o, t, 1500, 3, 0.016, 0.11 * v, r), tone(c, o, t, 'sine', 190, 0.03, 0.05 * v, 120)],
+      pip: (c, o, t, v, r, n) => [tone(c, o, t, 'sine', PENTA[n % 5] * (n >= 5 ? 2 : 1) / 2, 0.035, 0.03 * v)],
+    },
+    /* Data: a readout. A very short square blip on the set's own scale for each part, wandering by a step; a falling pair where a tag lands. */
+    data: {
+      text: (c, o, t, v, r, n, w) => [tone(c, o, t, 'square', PENTA[w], 0.018, 0.016 * v)],
+      set: (c, o, t, v) => [tone(c, o, t, 'square', 1174.7, 0.022, 0.02 * v), tone(c, o, t + 0.03, 'square', 880, 0.03, 0.018 * v)],
+      pip: (c, o, t, v, r, n) => [tone(c, o, t, 'triangle', PENTA[n % 5] * (n >= 5 ? 2 : 1) / 2, 0.04, 0.04 * v)],
+    },
+    /* Relay: a machine counting. A soft wooden tock for each part, two pitches turn about; a lower one where a tag lands. */
+    relay: {
+      text: (c, o, t, v, r, n) => [tone(c, o, t, 'sine', n % 2 ? 1180 : 940, 0.014, 0.06 * v, 700), hiss(c, o, t, 2400, 2, 0.004, 0.03 * v, r)],
+      set: (c, o, t, v, r) => [tone(c, o, t, 'sine', 520, 0.03, 0.09 * v, 300), hiss(c, o, t, 1200, 2, 0.008, 0.05 * v, r)],
+      pip: (c, o, t, v, r, n) => [tone(c, o, t, 'sine', 1400 + n * 110, 0.02, 0.045 * v, 1000)],
+    },
+  };
+  /*
+   * The beats the fill sounds, from the entrance's own: in order, with no two of a kind closer than 34ms (a row's cells are one flurry, not
+   * five separate ticks), and held under the pane while it passes: silent for the first 250ms, at full level from 700ms.
+   */
+  function fillBeats(list) {
+    const out = [], last = {};
+    for (const b of list.slice().sort((x, y) => x.at - y.at)) {
+      const level = Math.min(1, Math.max(0, (b.at - 250) / 450));
+      if (level <= 0 || (last[b.kind] !== undefined && b.at - last[b.kind] < 34)) continue;
+      last[b.kind] = b.at; out.push({ ...b, level });
+    }
+    return out;
+  }
+  /* Builds the fill on any context (the page's, or an offline one to measure it): returns its nodes. `scale` is seconds per design millisecond. */
+  function fillGraph(c, dest, list, t0, scale, voice) {
+    if (!snd.noise || snd.noise.sampleRate !== c.sampleRate) { const r = rng(7); snd.noise = c.createBuffer(1, c.sampleRate, c.sampleRate); const d = snd.noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = r() * 2 - 1; }
+    const bus = c.createGain(), nodes = [];
+    /* A little of the set's room, so the ticks sit in the same space as the panes. */
+    const d = c.createDelay(), fb = c.createGain(), lp = c.createBiquadFilter(), wet = c.createGain();
+    d.delayTime.value = 0.083; fb.gain.value = 0.3; lp.type = 'lowpass'; lp.frequency.value = 2400; wet.gain.value = 0.2;
+    bus.connect(dest); bus.connect(d); d.connect(lp).connect(fb).connect(d); lp.connect(wet).connect(dest);
+    const r = rng(41), V = VOICES[voice]; let pips = 0, walk = 2, n = 0;
+    for (const b of list) {
+      walk = Math.min(4, Math.max(0, walk + (r() < 0.5 ? -1 : 1)));
+      nodes.push(...V[b.kind](c, bus, t0 + b.at * scale, b.level, r, b.kind === 'pip' ? pips++ : n++, walk));
+    }
+    return { bus, nodes };
+  }
+  function fill() {
+    const c = snd.ctx; if (!c || state.sound !== 'fill' || state.mode !== 'staged') return;
+    const { bus, nodes } = fillGraph(c, snd.master, fillBeats(beats), c.currentTime, K / state.speed / 1000, state.voice);
+    snd.live.push({ gain: bus, nodes });
+  }
+  /* What a change of screen sounds: the tab's note if a tab was pressed, the pane unless motion is off, and the fill. */
+  function sound(name, dir, pressed) {
+    if (state.sound === 'off' || !audio() || snd.ctx.state !== 'running') return;
+    if (pressed) file(`tab-${PLACE[name]}`);
+    if (state.feel === 'off') return;
+    file(`screen-${state.feel}-${dir > 0 ? 'right' : 'left'}`);
+    fill();
+  }
 
   /* ---- today: the engine's entrance as it stands ---- */
   function today(scr, old, dir) {
@@ -255,7 +373,7 @@
   }
 
   /* ---- a change of screen ---- */
-  function show(name, dir) {
+  function show(name, dir, pressed = false) {
     stop();
     K = state.feel === 'snappy' ? 0.5 : 1;
     const next = parse(name);
@@ -274,13 +392,14 @@
     } else old?.remove();
     oldNav.replaceWith(nav);
     main.append(scr);
-    if (off) { oldSmoke.replaceWith(smoke); state.screen = name; report(); return; }
+    if (off) { oldSmoke.replaceWith(smoke); state.screen = name; sound(name, dir, pressed); report(); return; }
     /* The haze fades from one screen's to the next's over the feel's screen time, as the engine's does. */
     oldSmoke.classList.add('bench-old-smoke');
     oldSmoke.after(smoke);
     anim(smoke, { opacity: 0 }, { at: 0, ms: 420, easing: 'ease-in-out', first: false });
     if (state.mode === 'today') today(scr, old, dir); else staged(scr, old, dir, name, nav, hadStrip);
     state.screen = name;
+    sound(name, dir, pressed);
     const mine = token;
     /* The old screen and haze go once the new haze covers them; the rest ends with the last move. */
     setTimeout(() => { if (mine === token) for (const el of stage.querySelectorAll('.bench-leaving, .bench-old-smoke')) el.remove(); }, (460 * K) / state.speed);
@@ -305,7 +424,7 @@
     if (!link) return;
     e.preventDefault();
     const to = link.matches('.kb-glass-menu-tab') ? TABS[link.textContent.trim()] : undefined;
-    if (to && to !== state.screen) show(to, ORDER.indexOf(to) > ORDER.indexOf(state.screen) ? 1 : -1);
+    if (to && to !== state.screen) show(to, ORDER.indexOf(to) > ORDER.indexOf(state.screen) ? 1 : -1, true);
   });
   stage.addEventListener('submit', (e) => e.preventDefault());
   addEventListener('keydown', (e) => {
@@ -313,15 +432,18 @@
     if (e.key === 'r') replay();
     if (e.key === 't') { state.mode = state.mode === 'today' ? 'staged' : 'today'; replay(); }
     const n = ORDER[Number(e.key) - 1];
-    if (n && n !== state.screen) show(n, ORDER.indexOf(n) > ORDER.indexOf(state.screen) ? 1 : -1);
+    if (n && n !== state.screen) show(n, ORDER.indexOf(n) > ORDER.indexOf(state.screen) ? 1 : -1, true);
   });
+  /* A browser starts no sound before a press or a key: the first one anywhere wakes it, and the files are decoded by then. */
+  audio();
+  for (const ev of ['pointerdown', 'keydown']) addEventListener(ev, () => { if (snd.ctx?.state === 'suspended') snd.ctx.resume(); }, { capture: true });
 
   const fit = () => { stage.style.zoom = String(document.documentElement.clientWidth / 1440); };
   addEventListener('resize', fit); fit();
   const q = new URLSearchParams(location.search);
-  for (const k of ['mode', 'feel', 'screen']) if (q.get(k)) state[k] = q.get(k);
+  for (const k of ['mode', 'feel', 'screen', 'sound', 'voice']) if (q.get(k)) state[k] = q.get(k);
   if (q.get('speed')) state.speed = Number(q.get('speed'));
   if (matchMedia('(prefers-reduced-motion: reduce)').matches && !q.get('feel')) state.feel = 'off';
-  window.__bench = { show, state, zoom };
+  window.__bench = { show, state, zoom, snd, fillBeats, fillGraph, beats: () => beats, K: () => K };
   (document.fonts?.ready ?? Promise.resolve()).then(() => show(state.screen, 1));
 })();

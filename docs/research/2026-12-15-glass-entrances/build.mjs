@@ -4,7 +4,7 @@
  *
  *   node docs/research/2026-12-15-glass-entrances/build.mjs <folder capture.cjs wrote to>
  */
-import { readFileSync, writeFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -38,7 +38,9 @@ for (const name of Object.keys(snap.screens)) {
 const css = snap.css.replaceAll('100vw', '1440px');
 
 const attrs = Object.entries(snap.rootAttrs).filter(([k]) => k !== 'class').map(([k, v]) => ` ${k}="${v.replace(/&/g, '&amp;').replace(/"/g, '&quot;')}"`).join('');
-const json = JSON.stringify({ screens: snap.screens, haze, hazeOf }).replace(/</g, '\\u003c');
+/* The interface sounds the bench plays as they are: the files #1725 builds (sounds/, copied from its branch), not a re-synthesis. */
+const sounds = Object.fromEntries(readdirSync(join(here, 'sounds')).filter((f) => f.endsWith('.wav')).map((f) => [f.slice(0, -4), readFileSync(join(here, 'sounds', f)).toString('base64')]));
+const json = JSON.stringify({ screens: snap.screens, haze, hazeOf, sounds }).replace(/</g, '\\u003c');
 const set = (k, v, label) => `<button type="button" data-set="${k}=${v}" aria-pressed="false">${label}</button>`;
 
 const html = `<!doctype html>
@@ -63,6 +65,8 @@ ${readFileSync(join(here, 'bench.css'), 'utf8')}
   <fieldset><legend>Entrance</legend>${set('mode', 'today', 'Today')}${set('mode', 'staged', 'Staged')}</fieldset>
   <fieldset><legend>Motion</legend>${set('feel', 'smooth', 'Smooth')}${set('feel', 'snappy', 'Snappy')}${set('feel', 'off', 'Off')}</fieldset>
   <fieldset><legend>Speed</legend>${set('speed', '1', '1×')}${set('speed', '0.5', '½×')}${set('speed', '0.25', '¼×')}</fieldset>
+  <fieldset><legend>Sound</legend>${set('sound', 'off', 'Off')}${set('sound', 'panes', 'Built set')}${set('sound', 'fill', 'Set + fill')}</fieldset>
+  <fieldset><legend>Fill</legend>${set('voice', 'type', 'Type')}${set('voice', 'data', 'Data')}${set('voice', 'relay', 'Relay')}</fieldset>
   <button type="button" class="go">Replay</button>
   <output id="bench-out"></output>
 </div>

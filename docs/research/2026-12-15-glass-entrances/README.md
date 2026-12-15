@@ -14,7 +14,10 @@ matching "the real look of the current screens".
 - `capture.cjs`: takes the snapshot the bench is made of, from the app as it is built (the in-memory backend, no
   database).
 - `build.mjs`: packs the snapshot, the glass's fonts, `bench.css` and `bench.js` into `pause-menu.html`.
-- `bench.js`: the entrances. `bench.css`: the bench's own bar.
+- `bench.js`: the entrances and the sound. `bench.css`: the bench's own bar.
+- `sounds/`: nine of the interface set's files as #1725 builds them (`instances/divided-world/ui/sounds/glass/` on its
+  branch at the time of writing): the five captured tabs' notes and the screen's pane, Smooth and Snappy, left and
+  right. Copied, not re-synthesized, so the bench plays what the build plays.
 
 ## How real the screens are
 
@@ -29,7 +32,6 @@ What is not real:
 - **One size.** The Main board's layout at 1440, scaled to the window. The phone's layout is not captured.
 - **Only the menu's tabs work**, and only the five captured. Alerts, Guide and Updates do nothing; nor do a screen's
   own controls.
-- **No sound.** The interface sounds of #1722 are not in it.
 - **A change of tab only.** The crossing from the board into the menu is not in it.
 
 ## The bar
@@ -40,6 +42,12 @@ What is not real:
 - **Motion.** Smooth, Snappy and Off. Staged on Snappy is the same beats at half the time, as the event band scales
   its own. Off draws the screen at rest at once.
 - **Speed.** Slows the playback to a half or a quarter, to read the beats.
+- **Sound.** *Built set* plays what #1725's build plays on a change of tab: the tab's note at the press (`tab.major`,
+  its step the tab's place in the bar) and the screen's pane as the screen arrives (`pane.screen`, by feel and side).
+  *Set + fill* adds the fill below. A browser plays nothing before a press or a key, so the entrance the page opens
+  with is silent. Replay sounds the pane without a tab's note. With motion Off there is a tab's note and nothing else,
+  as the glass sounds' design has it.
+- **Fill.** The fill's voice: Type, Data or Relay.
 - **Replay**, and the time the entrance takes to come to rest. Keys: `r` replays, `t` switches Today and Staged, `1` to
   `5` choose a screen.
 
@@ -59,6 +67,35 @@ where it is. The old screen leaves in 200ms and the new one's parts begin 60ms i
 | Settings | the rail's sections wipe in 55ms apart; the pane unrolls, its title rises; each setting lands in turn: its name, its choices wiping in one after another, the chosen one's bar drawn, then its sentence | 1.7s |
 
 The first words of a screen (its title) start rising within 0.2s on every screen.
+
+## The fill
+
+The owner, hearing the idea of the built set over this motion (2026-12-15): "the existing 'heavy glass pane rushing
+through air' works, but text is still filling in for the last 1s or so - could use some subtle computery terminal
+noises or similar as those last few elements fill in".
+
+Measured, that is right: the pane's Smooth file is 0.69s long and is under -40 dBFS by half a second, and the staged
+entrance comes to rest at 1.7 to 1.9s. The fill covers the rest. It is this bench's own, synthesized in the page, and
+no file of it exists.
+
+- **It follows the entrance's own beats.** Each part that is text or a small control arriving (a fade, a wipe, a tag's
+  slam, a pip or an orb set down) is a beat; the big panes (open, part, rise) are the pane's sound and make none. So
+  the fill is exactly as long as the entrance, thins out as the screen does, and a screen with little on it says
+  little: 15 beats on Settings, 35 on the Vending Machine.
+- **It stays under the pane.** Silent for the first 250ms and at its full level from 700ms. Two beats of a kind closer
+  than 34ms are one, so a row's five cells are a flurry and not five ticks.
+- **It is quiet.** Its peaks are 15 to 25 dB under the pane's (-6 dBFS) and about 10 under a tab's note (-14.5).
+- **Three kinds of beat**, so a voice can tell them apart: text, a tag landing (lower, a little heavier), and a counted
+  thing (pips and orbs, which climb the set's own pentatonic scale).
+- **Three voices to choose between.** *Type*: a terminal printing, a dry tick of bright noise. *Data*: a readout, a very
+  short square blip on the set's scale, three octaves up, wandering a step at a time. *Relay*: a machine counting, a
+  soft tock on two pitches turn about; the loudest of the three.
+- **Pressing another tab cuts it**, with the entrance, in 40ms.
+
+Not settled here: whether a fill would be one file per screen (it cannot follow a screen's own rows), or a few short
+tick files the engine schedules against an entrance's beats, as the bench does; which bus and caption (the set's
+other press-caused cues are incidental and uncaptioned); and how it sits with the speed setting, where the bench
+stretches the fill's timing and leaves the files at their own speed.
 
 ## What every move keeps
 
@@ -88,7 +125,9 @@ These hold in the bench because the engine will have to hold them:
 3. **Snappy.** Half the time, the same beats (as the event band does), or fewer beats.
 4. **Which beats stay.** Each is separable: the dealt cards, the tags' slam and glint, the pips, the orbs, the
    machine powering up, the figures' flare.
-5. **Sound**, the crossing from the board, the phone's layout, and the screens not captured (Alerts, Guide, Updates,
+5. **The fill.** Whether it earns its place, which voice, and how loud. The owner has not heard it at the time of
+   writing.
+6. **The crossing from the board, the phone's layout, and the screens not captured (Alerts, Guide, Updates,
    the Trading Post, News) are not in the bench.
 
 ## Making it again
