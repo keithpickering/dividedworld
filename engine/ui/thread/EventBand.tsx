@@ -46,10 +46,11 @@ export const FRAMED_MS = 300;
 /** How long a band that is only drawn at rest holds the line while its sound rings, so two of them are heard in turn. */
 const REST_MS = 1500;
 
-/** The parts of the face that a beat moves, by the class that finds them; the window, the pane, the seams and the air are the band's own. A part the face does not draw has no entry and its beats are skipped. */
+/** The parts of the face that a beat moves, by the class that finds them; the window, the pane, the seams and the air are the band's own. A part the face does not draw for the story (the blade where nothing is left, say) is not found and its beats are skipped. */
 const PART: Readonly<Partial<Record<EventPart, string>>> = {
   star: '.kb-event-star', eyebrow: '.kb-event-eyebrow', name: '.kb-event-name', ghost: '.kb-event-ghost', from: '.kb-event-from', chevron: '.kb-event-chevron',
-  plate: '.kb-event-plate', mount: '.kb-event-mount', line: '.kb-event-line', foot: '.kb-event-effect',
+  plate: '.kb-event-plate', mount: '.kb-event-mount', blade: '.kb-event-blade', shutters: '.kb-event-shutters', scan: '.kb-event-scan', bloom: '.kb-event-bloom',
+  glint: '.kb-event-glint', line: '.kb-event-line', foot: '.kb-event-effect',
 };
 
 /* ------------------------------------------------------------------------------ what has played, and the line ---- */
@@ -247,6 +248,8 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
         else {
           const selector = PART[beat.part];
           const target = beat.part === 'window' ? el : beat.part === 'pane' ? box : selector === undefined ? null : el.querySelector(selector);
+          /* The scan light runs the width of the mount it is in, which only the browser knows. */
+          if (target && beat.part === 'scan') (target as HTMLElement).style.setProperty('--kb-move-span', `${(target.parentElement?.getBoundingClientRect().width ?? 0) - 3}px`);
           if (target) animations.push(play(target, beat.move, beat.ms, beat.at, f));
         }
       }

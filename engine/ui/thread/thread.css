@@ -483,7 +483,8 @@
   padding: 0.5em 1%;
 }
 
-.kb-acts > .kb-act[data-kb-event] > .kb-act-grid {
+/* Two more steps of specificity than the frame's corner rules (here and on the Phone board), so the band at either end of a page is never cut by them. */
+.kb-acts > .kb-act[data-kb-event]:is(:first-child, :last-child, .kb-acts-head + .kb-act) > .kb-act-grid {
   border-radius: 0;
 }
 

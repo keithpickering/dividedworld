@@ -46,16 +46,25 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
             <span className="kb-event-from" data-kb-class={card.from} style={classVars(card.from)} aria-hidden="true">
               <span className="kb-event-half">{C(card.from)}</span>
               <span className="kb-event-half">{C(card.from)}</span>
+              <i className="kb-event-blade" />
             </span>
             <span className="kb-event-chevron" aria-hidden="true">»</span>
           </>
         )}
         {card.to === null ? (
-          <span className="kb-event-mount" aria-hidden="true">Class not named</span>
+          <span className="kb-event-mount" aria-hidden="true">
+            Class not named
+            {card.from === null ? <i className="kb-event-scan" /> : null}
+          </span>
         ) : (
-          <span className="kb-event-plate" data-kb-class={card.to} style={plateStyle} aria-hidden="true">
-            <span className="kb-event-cap" />
-            <span className="kb-event-word">{C(card.to)}</span>
+          <span className="kb-event-land" aria-hidden="true">
+            <i className="kb-event-bloom" style={classVars(card.to)} />
+            <span className="kb-event-plate" data-kb-class={card.to} style={plateStyle}>
+              <span className="kb-event-cap" />
+              <span className="kb-event-word">{C(card.to)}</span>
+              <i className="kb-event-glint" />
+              {card.kind === 'reveal' ? <i className="kb-event-shutters" /> : null}
+            </span>
           </span>
         )}
       </div>

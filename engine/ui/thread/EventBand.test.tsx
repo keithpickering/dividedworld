@@ -203,6 +203,40 @@ describe('the entrance', () => {
   });
 });
 
+describe('the parts of the face', () => {
+  const onPart = (cls: string) => runs.filter((r) => r.el.classList.contains(cls));
+
+  test('a Turn that cuts and slams plays the blade, the bloom and the glint', async () => {
+    const c = eventCard({ id: 'a', kind: 'announce', payload: { what: 'turn', was: 'face', class: 'heel' } }, 'Mara', classes, [])!;
+    render(bands(band('a', c)));
+    frameAll();
+    await elapse(300);
+    await elapse(5);
+    expect(onPart('kb-event-blade').map((r) => (r.frames[0] as { transform?: string }).transform)).toEqual(['rotate(-64deg) scaleX(0)']);
+    expect(onPart('kb-event-bloom')).toHaveLength(1);
+    expect(onPart('kb-event-glint')).toHaveLength(1);
+    expect(onPart('kb-event-shutters')).toHaveLength(0);
+  });
+
+  test('a reveal plays its shutters apart', async () => {
+    render(bands(band('a')));
+    frameAll();
+    await elapse(305);
+    expect(onPart('kb-event-shutters')).toHaveLength(1);
+    expect(onPart('kb-event-blade')).toHaveLength(0);
+  });
+
+  test('the scan light is given the mount\'s width to run', async () => {
+    const c = eventCard({ id: 'a', kind: 'announce', payload: { what: 'turn' } }, 'Mara', classes, [])!;
+    render(bands(band('a', c)));
+    frameAll();
+    await elapse(305);
+    const scan = onPart('kb-event-scan');
+    expect(scan).toHaveLength(1);
+    expect((scan[0]!.el as HTMLElement).style.getPropertyValue('--kb-move-span')).toMatch(/px$/u);
+  });
+});
+
 describe('a second run', () => {
   test('a band that is mounted again (a page change and back) is at rest, with no sound and nothing in the queue', async () => {
     const view = render(bands(band('a')));

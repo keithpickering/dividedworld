@@ -50,4 +50,38 @@ describe('EventFace', () => {
     const bare = draw(card, () => undefined).querySelector<HTMLElement>('.kb-event-plate')!;
     expect(bare.style.getPropertyValue('--kb-event-pattern')).toBe('');
   });
+
+  describe('the entrance\'s parts, drawn only where the story uses them, and hidden from a screen reader', () => {
+    const parts = (c: EventCard) => {
+      const root = draw(c);
+      return Object.fromEntries(['blade', 'shutters', 'scan', 'bloom', 'glint'].map((p) => [p, root.querySelector(`.kb-event-${p}`)]));
+    };
+    const drawn = (c: EventCard) => Object.entries(parts(c)).filter(([, el]) => el !== null).map(([p]) => p).sort();
+
+    test('a Turn from one class to another has the blade, the bloom and the glint', () => {
+      expect(drawn(card)).toEqual(['blade', 'bloom', 'glint']);
+    });
+    test('a reveal has the shutters, the bloom and the glint, and no blade', () => {
+      expect(drawn({ ...card, kind: 'reveal', story: 'unseal', from: null })).toEqual(['bloom', 'glint', 'shutters']);
+    });
+    test('a Turn that only leaves a class has the blade and nothing that lands', () => {
+      expect(drawn({ ...card, story: 'cut-mount', to: null })).toEqual(['blade']);
+    });
+    test('a Turn that names only its class has the bloom and the glint', () => {
+      expect(drawn({ ...card, story: 'slam', from: null })).toEqual(['bloom', 'glint']);
+    });
+    test('a Turn that names neither has the scan light', () => {
+      expect(drawn({ ...card, story: 'scan', from: null, to: null })).toEqual(['scan']);
+    });
+    test('each is aria-hidden, the blade stands in the class it leaves, and the bloom and plate share a holder', () => {
+      const root = draw({ ...card, kind: 'reveal', story: 'unseal', from: null });
+      for (const p of ['shutters', 'bloom', 'glint']) expect(root.querySelector(`.kb-event-${p}`)!.closest('[aria-hidden="true"]')).not.toBeNull();
+      const root2 = draw(card);
+      expect(root2.querySelector('.kb-event-from > .kb-event-blade')).not.toBeNull();
+      const land = root2.querySelector('.kb-event-land')!;
+      expect(land.querySelector(':scope > .kb-event-bloom')).not.toBeNull();
+      expect(land.querySelector(':scope > .kb-event-plate .kb-event-glint')).not.toBeNull();
+      expect(root2.querySelector('.kb-event-bloom')!.getAttribute('style')).toContain('--kb-class-fill');
+    });
+  });
 });

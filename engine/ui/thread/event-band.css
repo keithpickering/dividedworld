@@ -212,6 +212,80 @@
   color: var(--kb-glass-text-2);
 }
 
+/*
+ * The entrance's parts (EventFace.tsx; the bench's .glint, .shutter, .bloom, .blade and .scan). Each rests invisible, so a band at rest shows none: the entrance's moves (glass/moves.ts) play them and
+ * hand them back. The bloom is the glass's earned bloom in the class's fill (base.css) on an element that rests at no opacity, so nothing blurs at rest; the plate's holder lets it show past the plate's own clip.
+ */
+.kb-event-land {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+}
+
+.kb-event-land > .kb-event-bloom {
+  --kb-glass-earned-bloom: var(--kb-class-fill);
+  position: absolute;
+  inset: var(--kb-glass-space-xs) 0 calc(-1 * var(--kb-glass-space-xs));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kb-event-plate {
+  position: relative;
+}
+
+.kb-event-glint {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 34%;
+  pointer-events: none;
+  background: linear-gradient(100deg, transparent, color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-dense), transparent) 45%, transparent 60%);
+  transform: translateX(-120%);
+}
+
+/* The shutters rest apart (slipped clear of the plate, which clips them); `part` slides them shut-to-open. */
+.kb-event-shutters {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(-55deg, var(--kb-glass-pane-solid) 0 9px, color-mix(in srgb, var(--kb-glass-pane-solid) var(--kb-glass-strength-mid), var(--kb-glass-text-hi)) 9px 18px);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
+  transform: translateX(102%);
+}
+
+.kb-event-blade {
+  position: absolute;
+  inset: 50% -30% auto;
+  height: var(--kb-glass-line-frame);
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent, var(--kb-glass-text-hi) 30%, var(--kb-glass-text-hi) 70%, transparent);
+  transform: rotate(-64deg) scaleX(0);
+  opacity: 0;
+}
+
+.kb-event-mount {
+  position: relative;
+  overflow: hidden;
+}
+
+.kb-event-scan {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 3px;
+  pointer-events: none;
+  background: var(--kb-glass-neon-text);
+  opacity: 0;
+}
+
+@media (forced-colors: active) {
+  .kb-event-glint,
+  .kb-event-shutters,
+  .kb-event-blade,
+  .kb-event-scan {
+    display: none;
+  }
+}
+
 /* The class's word, huge and hollow, behind everything and clipped by the pane. */
 .kb-event-ghost {
   position: absolute;
@@ -311,4 +385,8 @@
   .kb-event-ghost {
     -webkit-text-stroke-color: CanvasText;
   }
+}
+
+.kb-event-calm {
+  display: block;
 }
