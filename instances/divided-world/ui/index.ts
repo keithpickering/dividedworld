@@ -18,6 +18,7 @@ import { stanceLabels } from './stance-labels.ts';
 import { cards as instanceCards } from '../cards/index.ts';
 import { packsUi } from './packs.ts';
 import { sounds } from './sounds.ts';
+import { glassSounds } from './glass-sounds.ts';
 import { gearUi, trophiesUi } from './cosmetics.ts';
 import theme from './theme.css?url';
 import themePreview from './theme.css?preview';
@@ -349,6 +350,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   secretEmoji: secretEmojiUi,
   /* The laugh track: the audience's sounds, each with its caption (sounds.ts). */
   sounds,
+  /* The glass's sounds: each cue it asks for, to its slot in sounds.ts (glass-sounds.ts). */
+  glassSounds,
   gear: gearUi,
   trophies: trophiesUi,
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */

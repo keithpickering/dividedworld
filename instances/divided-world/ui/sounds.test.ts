@@ -6,8 +6,11 @@
  * answers those imports with the file's name, as Vite would answer with its URL.
  */
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { register } from 'node:module';
+import path from 'node:path';
 import { test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import manifest from './sounds/sounds.json' with { type: 'json' };
 
 register(
@@ -108,9 +111,38 @@ test('the banner toy: a jump, a bump, a rise, a coin, a bounce and a game over, 
     assert.ok(s.caption.length > 0, s.key);
     assert.equal(s.loop, undefined, `${s.key} ends`);
   }
-  assert.equal(sounds.preview?.interface, 'banner-toy.coin', 'the interface volume previews the coin');
+  assert.equal(sounds.preview?.interface, 'glass.primary', 'the interface volume previews the glass primary button (Task 4)');
   const over = toy.find((s) => s.key === 'banner-toy.over')!;
   const boo = sounds.slots.find((s) => s.key === 'laugh-track.chip-boo')!;
   assert.equal(over.src, boo.src, 'the game over is Laugh Track\'s chip boo (the owner, until a sound of its own)');
   assert.equal(boo.bus, 'game', 'Laugh Track\'s own stays on the game bus');
+});
+
+/* The glass (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): one slot per WAV of Task 3, on the interface bus, incidental, and captioned as the plan says. */
+test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interface bus, incidental, with no ink and the plan\'s captions', () => {
+  const glassDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds', 'glass');
+  const files = fs.readdirSync(glassDir).filter((f) => f.endsWith('.wav')).sort();
+  const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
+  assert.deepEqual(glass.map((s) => s.key).sort(), files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`));
+  assert.equal(glass.length, 65);
+  const captionOf = (key: string): string => {
+    if (key.startsWith('glass.land-')) return 'Reaction lands';
+    if (key.startsWith('glass.tick-')) return 'Countdown ticks';
+    if (key === 'glass.toast') return 'Alert chimes';
+    if (key === 'glass.refusal') return 'Refused';
+    if (key === 'glass.menu-open') return 'Menu opens';
+    if (key === 'glass.menu-back') return 'Menu closes';
+    if (key.startsWith('glass.screen-') || key.startsWith('glass.strip-')) return 'Screen slides in';
+    if (key.startsWith('glass.dialog-open-')) return 'Dialog opens';
+    if (key.startsWith('glass.dialog-close-')) return 'Dialog closes';
+    return 'Click';
+  };
+  for (const s of glass) {
+    assert.equal(s.bus, 'interface', `${s.key} is not on the interface bus`);
+    assert.equal(s.captionKind, 'incidental', `${s.key} is not incidental`);
+    assert.equal(s.ink, '', `${s.key} has ink`);
+    assert.equal(s.caption, captionOf(s.key), `${s.key} caption`);
+    assert.equal(s.src, `./sounds/glass/${s.key.slice('glass.'.length)}.wav`, `${s.key} names the wrong file`);
+    assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);
+  }
 });

@@ -11,6 +11,9 @@ import os from 'node:os';
 import path from 'node:path';
 import { after, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
+import { register } from 'node:module';
+import { GLASS_CUES, cuePlay } from '../../../engine/ui/glass/cues.ts';
+import { MAP } from '../../../engine/ui/types.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const glass = path.join(here, 'sounds', 'glass');
@@ -130,4 +133,37 @@ const strongest = (n: string) => {
 test('tab-11 is a higher note than tab-0', () => {
   assert.ok(strongest('tab-11.wav') > strongest('tab-0.wav'), `${strongest('tab-11.wav')} Hz against ${strongest('tab-0.wav')} Hz`);
   assert.ok(Math.abs(strongest('tab-0.wav') - 587.33) < 40, `tab-0 is ${strongest('tab-0.wav')} Hz, not near D5`);
+});
+
+/* Task 4 (docs/plans/2026-12-14-glass-sounds-plan.md): the map of cues to the instance's slots. These tests share this file with Task 3's. */
+register(
+  'data:text/javascript,' +
+    encodeURIComponent(`
+export async function resolve(specifier, context, next) {
+  if (specifier.endsWith('.mp3?url') || specifier.endsWith('.wav?url')) return { url: 'data:text/javascript,' + encodeURIComponent('export default ' + JSON.stringify(specifier.slice(0, -4))), shortCircuit: true };
+  return next(specifier, context);
+}`),
+  import.meta.url,
+);
+const { sounds } = await import('./sounds.ts');
+const { glassSounds } = await import('./glass-sounds.ts');
+const slotKeys = new Set(sounds.slots.map((s) => s.key));
+const glassSlotKeys = sounds.slots.filter((s) => s.key.startsWith('glass.')).map((s) => s.key);
+const cueValues = new Set(Object.values(glassSounds.cues));
+
+test('every value of the glass map is a slot\'s key', () => {
+  for (const [name, key] of Object.entries(glassSounds.cues)) assert.ok(slotKeys.has(key), `${name} names ${key}, which is no slot`);
+});
+
+test('every glass slot is some cue\'s value', () => {
+  for (const key of glassSlotKeys) assert.ok(cueValues.has(key), `${key} is named by no cue`);
+});
+
+test('cuePlay gives a play for every glass cue at a quadrant, the lowest step the glass sends it, the smooth feel and a side', () => {
+  // The glass sends react.tick only at steps 1 to 3 (graceTicks), and the map names no step below 1 for it, so it gets step 1; the other stepped cues are named from step 0.
+  const at = (cue: string) => (cue === 'react.tick' ? 1 : 0);
+  for (const cue of GLASS_CUES) {
+    const variant = { quadrant: MAP[0], step: at(cue), feel: 'smooth' as const, side: 'left' as const };
+    assert.notEqual(cuePlay(glassSounds.cues, cue, variant), null, `${cue} plays nothing`);
+  }
 });
