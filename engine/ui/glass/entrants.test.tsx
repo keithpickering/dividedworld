@@ -246,11 +246,37 @@ describe('the reader knows a control: left to the builder, decided in the plan',
     expect(shape(readEntrants(screenOf('<button id="b" disabled></button>'), 800))).toEqual(['b control -1']);
   });
 
-  test('whether an element holds a part does not look at the element itself', () => {
-    // The button carries no role of its own beyond the added line, so it holds nothing; the same element given a role by an
-    // attribute is that role, not a wrapper.
-    expect(shape(readEntrants(screenOf('<label id="l" class="kb-glass-tag"></label>'), 800))).toEqual(['l tag -1']);
-    expect(shape(readEntrants(screenOf('<label id="l"><input id="i"></label>'), 800))).toEqual(['l control -1']);
+  test('whether an element holds a part looks only inside it, never at the element itself', () => {
+    // A row's own role is no part of it: a lone link in a row rides with the row, which holds no part. Were the row's own line
+    // counted, the row would hold a part and the link would be a control entrant of its own.
+    expect(shape(readEntrants(screenOf('<ul><li id="r"><a id="a" href="/x"></a></li></ul>'), 800))).toEqual(['r row -1']);
+    const given = screenOf('<div id="r" data-kb-enter="row"><a id="a" href="/x"></a></div>');
+    expect(shape(readEntrants(given, 800))).toEqual(['r row -1']);
+    // A part inside it does count, at any depth.
+    const deep = screenOf('<ul><li id="r"><span><a id="a" href="/x"></a><i data-kb-enter="tag" id="t"></i></span></li></ul>');
+    expect(shape(readEntrants(deep, 800))).toEqual(['r row -1', 'a control 0', 't tag 0']);
+  });
+
+  test('whether an element holds a part is answered once per element in a read, however many controls ask', () => {
+    const k = 300;
+    const links = Array.from({ length: k }, (_, i) => `<a href="/${i}"></a>`).join('');
+    const screen = screenOf(`<ul><li id="r">${links}</li></ul>`);
+    const elements = screen.querySelectorAll('*').length;
+    const real = Element.prototype.getAttribute;
+    let calls = 0;
+    Element.prototype.getAttribute = function (this: Element, name: string): string | null {
+      calls += 1;
+      return real.call(this, name);
+    };
+    let found: Found[];
+    try {
+      found = readEntrants(screen, 800);
+    } finally {
+      Element.prototype.getAttribute = real;
+    }
+    // Every link rides with the row, which holds no part: one entrant.
+    expect(shape(found)).toEqual(['r row -1']);
+    expect(calls).toBeLessThan(elements * 10);
   });
 
   test('a control below the viewport is left out, and takes nothing with it but what is inside it', () => {

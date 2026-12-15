@@ -1,12 +1,16 @@
 // Reading a screen's markup into the entrants an entrance plays (the glass entrances plan, Task 2).
 // It reads only: it starts no animation, changes nothing in the document, and imports types alone.
 //
-// A control by its tag (a button, an a with an href, an input that is not hidden, a select, a textarea, a label, a summary: the last line of
-// the table, after every class) is a `control` only where a beat of its own would not undo one that already works (the entrance coverage plan,
-// Task 1). It is no entrant, and what is inside it is read with the entrant above as the nearest, where it holds a part (an element inside it,
-// not left out, that the table or `data-kb-enter` gives a role: a label around a glass tab), or where its nearest entrant is anything but a
-// pane, a group or a row (so a link in a sentence, a tag, a tab, a heading or another control rides with that), or a row that holds no part
-// (so a list item that is one link fades whole). Otherwise it is an entrant, measured as any is. A control that is no entrant is not measured.
+// A control by its tag (a button, an a with an href, an input that is not hidden, a select, a textarea, a label, a summary: the
+// last line of the table, after every class) is a `control` entrant only in these places (the entrance coverage plan, Task 1):
+// with no entrant above it, or inside a pane, a group, or a row that holds a part, and when it holds no part itself. It is
+// measured as any entrant is.
+// It is no entrant, and what is inside it is read with the entrant above as the nearest, in any other place: inside a heading,
+// text, tab, tag, control or the like (a link in a sentence rides with the sentence), inside a row that holds no part (a list
+// item that is one link fades whole), or when it holds a part itself (a label around a glass tab). A control that is no
+// entrant is not measured.
+// A part is an element inside, not left out, that the table or `data-kb-enter` gives a role. Holding a part looks only inside
+// the element, never at the element itself, and is answered once per element in a read (a cache made in readEntrants).
 import type { EntranceRole } from './entrance.ts';
 
 export const MAX_ENTRANTS = 240;
@@ -41,7 +45,7 @@ function tableRole(el: HTMLElement, withControls: boolean = true): EntranceRole 
   return withControls && isControlTag(el) ? 'control' : null;
 }
 
-/** The table's last line: an element that is a control by its tag, whatever its classes (an earlier line is checked first by the caller). */
+/** The table's last line: an element that is a control by its tag, whatever its classes (the caller checks earlier first). */
 function isControlTag(el: HTMLElement): boolean {
   const tag = el.localName;
   if (tag === 'a') return el.hasAttribute('href');
@@ -49,14 +53,24 @@ function isControlTag(el: HTMLElement): boolean {
   return tag === 'button' || tag === 'select' || tag === 'textarea' || tag === 'label' || tag === 'summary';
 }
 
-/** Whether something inside `el`, at any depth, is a part: a role from `data-kb-enter` or a line of the table other than the control line, and nothing between left out. */
-function holdsPart(el: HTMLElement): boolean {
+/**
+ * Whether something inside `el`, at any depth, is a part: a role from `data-kb-enter` or a line of the table other than the
+ * control line, and nothing between left out. `seen` holds each element's answer for one read, so every subtree is scanned once.
+ */
+function holdsPart(el: HTMLElement, seen: Map<HTMLElement, boolean>): boolean {
+  const known = seen.get(el);
+  if (known !== undefined) return known;
+  let held = false;
   for (const child of Array.from(el.children) as HTMLElement[]) {
     if (isLeftOut(child)) continue;
     const given = child.getAttribute('data-kb-enter');
-    if ((given !== null && ROLES.has(given)) || tableRole(child, false) !== null || holdsPart(child)) return true;
+    if ((given !== null && ROLES.has(given)) || tableRole(child, false) !== null || holdsPart(child, seen)) {
+      held = true;
+      break;
+    }
   }
-  return false;
+  seen.set(el, held);
+  return held;
 }
 
 function isLeftOut(el: HTMLElement): boolean {
@@ -71,6 +85,8 @@ function isLeftOut(el: HTMLElement): boolean {
 
 export function readEntrants(screen: HTMLElement, viewport: number = window.innerHeight): Found[] {
   const out: Found[] = [];
+  // Per read, never kept between reads: the document changes between them.
+  const seen = new Map<HTMLElement, boolean>();
 
   /** `host` is the index of the nearest entrant above, -1 for none. */
   function walk(parent: HTMLElement, host: number, inHead: boolean): void {
@@ -88,11 +104,13 @@ export function readEntrants(screen: HTMLElement, viewport: number = window.inne
         continue;
       }
 
-      // A control by its tag rides with what carries it, or is a wrapper of parts: it is no entrant, and what is inside it is read.
+      // A control by its tag rides with what carries it, or wraps parts: it is no entrant, and what is inside it is read.
       if (!fromData && role === 'control' && tableRole(el, false) === null) {
         const above = host >= 0 ? out[host]! : null;
-        const rides = above !== null && (!['pane', 'group', 'row'].includes(above.role) || (above.role === 'row' && !holdsPart(above.el)));
-        if (rides || holdsPart(el)) {
+        const rides =
+          above !== null &&
+          (!['pane', 'group', 'row'].includes(above.role) || (above.role === 'row' && !holdsPart(above.el, seen)));
+        if (rides || holdsPart(el, seen)) {
           walk(el, host, head);
           continue;
         }
