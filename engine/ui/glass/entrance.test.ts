@@ -1,0 +1,87 @@
+/**
+ * The builder's tests for `entrance` (the glass entrances plan, Task 1), beside the acceptance pack: the cases the
+ * plan leaves to the builder ("left to the builder's tests, decided here"). The plan's "every EntranceMove is a name
+ * in MOVE_NAMES" test belongs to Task 3, which adds `unroll` and `pop` to MOVE_NAMES, and is written there.
+ */
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import { entrance, entranceKind, type Entrant } from './entrance.ts';
+
+const head = (role: Entrant['role']): Entrant => ({ role, within: -1, head: true });
+const body = (role: Entrant['role'], within = -1): Entrant => ({ role, within });
+
+describe('argument checks come first', () => {
+  test('a bad pace throws for an empty list and for a brief entrance', () => {
+    assert.throws(() => entrance([], { pace: 0 }), RangeError);
+    assert.throws(() => entrance([], { pace: Number.NaN }), RangeError);
+    assert.throws(() => entrance([body('pane')], { kind: 'brief', pace: -1 }), RangeError);
+  });
+  test('a bad kind throws for an empty list', () => {
+    assert.throws(() => entrance([], { kind: 'long' as 'full' }), RangeError);
+  });
+  test('an explicit undefined kind is the default', () => {
+    const l = [body('pane')];
+    assert.deepEqual(entrance(l, { kind: undefined }), entrance(l));
+  });
+});
+
+describe('empty and beatless lists', () => {
+  test('endsAt is 0 where there is no beat', () => {
+    assert.deepEqual(entrance([]), { beats: [], fills: [], endsAt: 0 });
+    assert.equal(entrance([body('group')]).endsAt, 0);
+    assert.equal(entrance([body('row'), body('group')]).beats.length, 1);
+  });
+  test('a head row has its beat and a head group none', () => {
+    const e = entrance([head('row'), head('group')]);
+    assert.deepEqual(e.beats.map((b) => b.entrant), [0]);
+  });
+});
+
+describe('fills', () => {
+  test('a fill is dropped by its rounded level', () => {
+    // a body text at 60 has level 0; a head text at 360 is 0.24.
+    const e = entrance([body('text')]);
+    assert.equal(e.fills.length, 0);
+    const h = entrance([head('text')]);
+    assert.equal(h.fills[0]?.level, 0.24);
+  });
+  test('M counts a body entrant without a beat', () => {
+    // 30 groups step 110 each push M past 1500 even though groups have no beat, so the pane's late rows compress.
+    const list = [...Array.from({ length: 30 }, () => body('group')), body('text')];
+    const e = entrance(list);
+    assert.equal(e.beats[0]?.at, 1500);
+  });
+  test('a level is computed after compression, before rounding', () => {
+    const list = [body('pane'), ...Array.from({ length: 300 }, () => body('row', 0))];
+    const e = entrance(list);
+    const last = e.fills[e.fills.length - 1];
+    assert.equal(last?.level, 1);
+  });
+  test('a count fill step counts count entrants with the same within, dropped ones included', () => {
+    const e = entrance([head('title'), body('pane'), body('count', 1), body('count', 1), body('count', 0 + 1)]);
+    assert.deepEqual(e.fills.map((f) => f.step), [...e.fills.map((f) => f.entrant - 2)]);
+  });
+});
+
+describe('brief', () => {
+  test('only within -1 entrants, no fills', () => {
+    const e = entrance([body('pane'), body('text', 0), head('slab')], { kind: 'brief' });
+    assert.deepEqual(e.beats.map((b) => [b.entrant, b.at, b.ms, b.move]), [[2, 0, 240, 'wipe'], [0, 60, 240, 'fade']]);
+    assert.deepEqual(e.fills, []);
+  });
+});
+
+describe('does not change its arguments', () => {
+  test('frozen input', () => {
+    const l = Object.freeze([Object.freeze(head('slab')), Object.freeze(body('pane'))]);
+    assert.deepEqual(entrance(l), entrance(l));
+  });
+});
+
+describe('entranceKind', () => {
+  test('brief where seen', () => {
+    assert.equal(entranceKind(new Set(['a']), 'a'), 'brief');
+    assert.equal(entranceKind(new Set(['b']), 'a'), 'full');
+    assert.equal(entranceKind(new Set(), 'a'), 'full');
+  });
+});
