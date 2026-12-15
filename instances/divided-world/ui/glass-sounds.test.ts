@@ -1,0 +1,133 @@
+/**
+ * The glass sounds' script (sounds/glass/make.mjs; docs/plans/2026-12-14-glass-sounds-plan.md, Task 3): it is deterministic, so what it
+ * writes is byte for byte what is committed; the files are the format the slots expect (32,000 Hz, 16 bits, two channels for a pane that
+ * crosses and one for the rest) and the set is the plan's list, no more and no fewer; a left pane is its right pane with the channels
+ * swapped; a Snappy pane is shorter than its Smooth; and a higher tab is a higher note.
+ */
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { after, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const glass = path.join(here, 'sounds', 'glass');
+const scratch: string[] = [];
+const fresh = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-')); scratch.push(d); return d; };
+after(() => { for (const d of scratch) fs.rmSync(d, { recursive: true, force: true }); });
+const run = (dir: string) => execFileSync(process.execPath, [path.join(glass, 'make.mjs'), dir]);
+
+const range = (n: number, from = 0) => Array.from({ length: n }, (_, i) => i + from);
+const QUADRANTS = ['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'];
+const FEELS = ['smooth', 'snappy'];
+const SIDES = ['left', 'right'];
+const names = (): string[] => [
+  ...QUADRANTS.map((q) => `press-${q}`), 'undo', 'picker-open', 'picker-close', 'confirm', 'primary', 'secondary', 'quiet', 'dead',
+  'toggle-on', 'toggle-off', 'toast', 'refusal',
+  ...range(12).map((i) => `tab-${i}`), 'subtab-0', 'subtab-1', ...range(12).map((i) => `step-${i}`), ...range(3, 1).map((i) => `tick-${i}`),
+  ...QUADRANTS.map((q) => `land-${q}`),
+  ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),
+  ...['open', 'close'].flatMap((d) => FEELS.map((f) => `dialog-${d}-${f}`)), 'dialog-open-still', 'dialog-close-still',
+  'menu-open', 'menu-back',
+].map((n) => `${n}.wav`);
+const NAMES = names();
+const isStereo = (n: string) => /^(screen|strip)-/.test(n);
+
+test('the files are the plan\'s list exactly, in the folder and from the script', () => {
+  const made = fresh();
+  run(made);
+  const want = [...NAMES].sort();
+  assert.deepEqual(fs.readdirSync(glass).filter((f) => f.endsWith('.wav')).sort(), want);
+  assert.deepEqual(fs.readdirSync(made).sort(), want);
+  assert.deepEqual(fs.readdirSync(glass).filter((f) => !f.endsWith('.wav')), ['make.mjs']);
+});
+
+test('two runs write the committed bytes', () => {
+  const a = fresh();
+  const b = fresh();
+  run(a);
+  run(b);
+  for (const n of NAMES) {
+    const made = fs.readFileSync(path.join(a, n));
+    assert.ok(made.equals(fs.readFileSync(path.join(glass, n))), `${n} is not what make.mjs writes (run it and commit the files)`);
+    assert.ok(made.equals(fs.readFileSync(path.join(b, n))), `${n} differs between two runs`);
+  }
+});
+
+const read = (n: string) => {
+  const b = fs.readFileSync(path.join(glass, n));
+  return { b, pcm: new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length)) };
+};
+const channel = (n: string, c: number) => { const { b, pcm } = read(n); const ch = b.readUInt16LE(22); return Int16Array.from({ length: pcm.length / ch }, (_, i) => pcm[i * ch + c]!); };
+
+test('every file is a RIFF/WAVE at 32,000 Hz and 16 bits, one channel or, for a screen or strip pane, two, whose header tells its own length', () => {
+  for (const n of NAMES) {
+    const { b } = read(n);
+    assert.deepEqual([b.toString('latin1', 0, 4), b.toString('latin1', 8, 12), b.toString('latin1', 36, 40)], ['RIFF', 'WAVE', 'data'], n);
+    assert.deepEqual([b.readUInt16LE(20), b.readUInt16LE(22), b.readUInt32LE(24), b.readUInt16LE(34)], [1, isStereo(n) ? 2 : 1, 32000, 16], n);
+    assert.equal(b.readUInt32LE(40), b.length - 44, n);
+  }
+});
+
+test('no sample is at full scale, and every file is under 300 KB and is not silent', () => {
+  for (const n of NAMES) {
+    const { b, pcm } = read(n);
+    let top = 0;
+    for (const v of pcm) top = Math.max(top, Math.abs(v));
+    assert.ok(top < 32767, `${n} reaches full scale`);
+    assert.ok(top > 200, `${n} is silent`);
+    assert.ok(b.length < 300 * 1024, `${n} is ${b.length} bytes`);
+  }
+});
+
+test('a -left pane is its -right pane with the channels swapped', () => {
+  for (const kind of ['screen', 'strip']) for (const f of FEELS) {
+    const l = `${kind}-${f}-left.wav`, r = `${kind}-${f}-right.wav`;
+    assert.deepEqual(channel(l, 0), channel(r, 1), l);
+    assert.deepEqual(channel(l, 1), channel(r, 0), l);
+    assert.notDeepEqual(channel(r, 0), channel(r, 1), `${r} is the same in both ears`);
+  }
+});
+
+test('each Snappy is shorter than its Smooth', () => {
+  const frames = (n: string) => (read(n).b.length - 44) / (isStereo(n) ? 4 : 2);
+  const pairs: [string, string][] = [
+    ...['screen', 'strip'].flatMap((k) => SIDES.map((s): [string, string] => [`${k}-snappy-${s}.wav`, `${k}-smooth-${s}.wav`])),
+    ...['open', 'close'].map((d): [string, string] => [`dialog-${d}-snappy.wav`, `dialog-${d}-smooth.wav`]),
+  ];
+  for (const [snappy, smooth] of pairs) assert.ok(frames(snappy) < frames(smooth), `${snappy} is ${frames(snappy)} frames against ${frames(smooth)}`);
+});
+
+/** The frequency, in Hz, of the strongest bin of a zero-padded FFT of a whole file. */
+const strongest = (n: string) => {
+  const x = channel(n, 0);
+  let size = 1;
+  while (size < x.length * 2) size *= 2;
+  const re = new Float64Array(size), im = new Float64Array(size);
+  x.forEach((v, i) => { re[i] = v; });
+  for (let i = 1, j = 0; i < size; i++) {
+    let bit = size >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j]!, re[i]!]; }
+  }
+  for (let len = 2; len <= size; len <<= 1) {
+    const w = (-2 * Math.PI) / len;
+    for (let i = 0; i < size; i += len) for (let k = 0; k < len / 2; k++) {
+      const c = Math.cos(w * k), s = Math.sin(w * k);
+      const a = i + k, b = a + len / 2;
+      const tr = re[b]! * c - im[b]! * s, ti = re[b]! * s + im[b]! * c;
+      re[b] = re[a]! - tr; im[b] = im[a]! - ti; re[a] = re[a]! + tr; im[a] = im[a]! + ti;
+    }
+  }
+  let best = 1;
+  for (let i = 1; i < size / 2; i++) if (re[i]! ** 2 + im[i]! ** 2 > re[best]! ** 2 + im[best]! ** 2) best = i;
+  return (best * 32000) / size;
+};
+
+test('tab-11 is a higher note than tab-0', () => {
+  assert.ok(strongest('tab-11.wav') > strongest('tab-0.wav'), `${strongest('tab-11.wav')} Hz against ${strongest('tab-0.wav')} Hz`);
+  assert.ok(Math.abs(strongest('tab-0.wav') - 587.33) < 40, `tab-0 is ${strongest('tab-0.wav')} Hz, not near D5`);
+});
