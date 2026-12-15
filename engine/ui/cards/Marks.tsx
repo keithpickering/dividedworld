@@ -337,7 +337,8 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const cue = useGlassCue();
   /* A mark's press sounds the React button's tap: picker.open as it opens a Lens (another post's included), picker.close as the same mark closes it. Never from mount or unmount. */
   const onOpen = useCallback<Open>((kind, opener) => {
-    const closes = store.get()?.owner === owner && store.get()?.card === kind;
+    const now = store.get();
+    const closes = now?.owner === owner && now.card === kind;
     cue(closes ? 'picker.close' : 'picker.open');
     store.toggle({ owner, card: kind, opener });
   }, [store, owner, cue]);

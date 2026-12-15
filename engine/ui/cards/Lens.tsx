@@ -570,6 +570,7 @@ function EndCard({ play, end, card, caster, store }: { readonly play: Id; /** Wh
 function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Plays }) {
   const { api } = useKayfa();
   const lens = useLensStore();
+  const cue = useCue();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
@@ -586,6 +587,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
       const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
       const post = mark?.closest<HTMLElement>('article') ?? null;
       store.add([answer.value]);
+      /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does. */
+      cue('picker.close');
       lens.close();
       setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0);
     } catch {
