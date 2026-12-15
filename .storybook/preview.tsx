@@ -9,7 +9,7 @@
  * story's account starts with Game sounds off and has no Settings screen to turn them on; the browser still wants one press first.
  */
 import type { Decorator, Preview } from '@storybook/react-vite';
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import '../engine/ui/base.css';
 import '../instances/divided-world/ui/theme.css';
 import '../engine/ui/glass/tokens.css';
@@ -94,8 +94,27 @@ const withSound: Decorator = (Story, context) => {
   return <Story />;
 };
 
+/*
+ * Storybook proper only (never the end-to-end route, the story tests or the pictures, so no story's picture or check changes): a story that
+ * shows a glass page gets a "Replay entrance" button above it. A press mounts the story afresh, which is what the page does when it opens: its
+ * visit has seen no screen, so the entrance plays in full on the feel the toolbar's story set (the page's own `enterScreen`, no hook of its own).
+ */
+const REPLAY = import.meta.env.MODE !== 'e2e' && !import.meta.env.VITEST;
+const withReplay: Decorator = (Story) => {
+  const [run, setRun] = useState(0);
+  const [glass, setGlass] = useState(false);
+  const holder = useRef<HTMLDivElement>(null);
+  useEffect(() => { setGlass(holder.current?.querySelector('.kb-glass-page') != null); }, [run]);
+  return (
+    <>
+      {glass && <button type="button" onClick={() => setRun(run + 1)} style={{ position: 'fixed', right: 8, bottom: 8, zIndex: 1000 }}>Replay entrance</button>}
+      <div ref={holder}><Story key={run} /></div>
+    </>
+  );
+};
+
 const preview: Preview = {
-  decorators: [withWorld, withSound],
+  decorators: REPLAY ? [withWorld, withSound, withReplay] : [withWorld, withSound],
   globalTypes: {
     gameSound: {
       description: 'Game sounds, for every story',

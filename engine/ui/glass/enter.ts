@@ -8,7 +8,7 @@
  * pressable, never removed. Nothing of the entrance is left on an element at rest: no inline style, clip, filter or kept animation (moves.ts
  * cancels each one as it ends; the second beats' overlays below are removed, and the one style they borrow is put back). Under Off nothing is
  * read and nothing plays. A press or a key inside the screen ends the entrance in that event (every animation finished and cancelled), so the
- * press lands on the page at rest; the fills it returns are Task 5's to play, and a caller drops them when `ended` settles.
+ * press lands on the page at rest; the fills it returns are played by `playFills` (fills.ts), which Page.tsx and ScreenBody.tsx call, and a caller drops them when `ended` settles.
  *
  * The second beats of a `tag` (`glint`) and a `figure` (`flare`) are not the part's own: a glint is a bar that crosses the tag and a flare is
  * light over the figure, so each plays on a hidden, inert `<i>` this module lays inside the part for the beat and removes after. It is the

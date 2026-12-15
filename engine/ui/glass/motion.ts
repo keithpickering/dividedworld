@@ -27,6 +27,10 @@
  * enter) and passes it as `custom` with the scroll offset: `{ scrollY, rested }`. A filter needs none of this: Motion takes `none` -> `blur(8px)`
  * from `blur(0px)`.
  *
+ * A screen's parts do not use `stagger` to enter: Page and ScreenBody play the entrance (enter.ts), in which each part has its own beat (a move and a
+ * span, entrance.ts) timed from its role and from its place within the screen, scaled by the feel's `pace`, with a tick for each fill (fills.ts). `stagger`
+ * and `staggerItem` remain for the rows a press brings later, the roster's cards and the demos.
+ *
  * A whole surface keeps its layer (docs/plans/2026-11-20-kept-layers-design.md). While an entrance runs, the element it moves has a compositor
  * layer of its own; when it ends and Motion cancels it, Chromium destroys that layer and regroups what it held (the smoke's layers, the words
  * over them) into new ones, and Chrome on Android draws a frame or two before their tiles are drawn: the Lens showed its ground with nothing on
