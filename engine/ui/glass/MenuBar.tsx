@@ -60,6 +60,7 @@ import { backHref, boardPlace, useBackToBoard } from './back.ts';
 import { pageEscape, plainClick } from './keys.ts';
 import { bezier, useFeel } from './motion.ts';
 import { menuEntries, menuPlace, type MenuEntry, type MenuPage } from './menu.ts';
+import { useCue } from './useCue.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
 import './shell.css';
 
@@ -77,15 +78,16 @@ function density(count: number): 'few' | 'many' | 'most' {
  * A tab, which names its own load: while it is pending it takes `data-kb-pending` and tells the bar, which draws the one Signal spinner
  * in its corner. The tab itself never changes width. The claim keeps the bar from drawing the same wait twice.
  */
-function MenuTab({ tab, current, transition, onWait, stopped = 0 }: { readonly tab: MenuEntry; /** Whether this is the tab the page belongs to (`menuPlace`'s entry). */ readonly current: boolean; readonly transition: Transition; readonly onWait: (key: string, on: boolean) => void; /** How many scheduled jobs have stopped, for the Admin tab alone: a mark after its words and a name that says so. */ readonly stopped?: number }) {
+function MenuTab({ tab, index, current, transition, onWait, stopped = 0 }: { readonly tab: MenuEntry; /** The tab's index in the bar's entries: the step its note sounds at. */ readonly index: number; /** Whether this is the tab the page belongs to (`menuPlace`'s entry). */ readonly current: boolean; readonly transition: Transition; readonly onWait: (key: string, on: boolean) => void; /** How many scheduled jobs have stopped, for the Admin tab alone: a mark after its words and a name that says so. */ readonly stopped?: number }) {
   const { source, pending } = usePendingControl();
+  const cue = useCue();
   useEffect(() => {
     onWait(tab.key, pending);
     return () => onWait(tab.key, false);
   }, [onWait, tab.key, pending]);
   return (
     <>
-      <Link to={tab.to} source={source} className="kb-glass-menu-tab kb-glass-skew" aria-current={current ? 'page' : undefined} data-kb-pending={pending ? '' : undefined}>
+      <Link to={tab.to} source={source} className="kb-glass-menu-tab kb-glass-skew" onClick={(e) => { if (plainClick(e)) cue('tab.major', { step: index }); }} aria-current={current ? 'page' : undefined} data-kb-pending={pending ? '' : undefined}>
         <span className="kb-glass-upright">
           {tab.label}
           {stopped > 0 && (
@@ -112,15 +114,16 @@ export function MenuBar({ surface }: { /** The page's surface: the bar takes a w
 }
 
 /** A link of the group's strip, which names its own load as a tab does (the pending mark and the corner's spinner). */
-function StripLink({ group, page, current, onWait }: { readonly group: string; readonly page: MenuPage; readonly current: boolean; readonly onWait: (key: string, on: boolean) => void }) {
+function StripLink({ group, page, index, current, onWait }: { readonly group: string; readonly page: MenuPage; /** The page's index in its strip: the step its note sounds at. */ readonly index: number; readonly current: boolean; readonly onWait: (key: string, on: boolean) => void }) {
   const { source, pending } = usePendingControl();
   const key = `${group}/${page.key}`;
+  const cue = useCue();
   useEffect(() => {
     onWait(key, pending);
     return () => onWait(key, false);
   }, [onWait, key, pending]);
   return (
-    <Link to={page.to} source={source} className="kb-glass-menu-strip-link kb-glass-skew" aria-current={current ? 'page' : undefined} data-kb-pending={pending ? '' : undefined}>
+    <Link to={page.to} source={source} className="kb-glass-menu-strip-link kb-glass-skew" onClick={(e) => { if (plainClick(e)) cue('tab.minor', { step: index }); }} aria-current={current ? 'page' : undefined} data-kb-pending={pending ? '' : undefined}>
       <span className="kb-glass-upright">{page.label}</span>
     </Link>
   );
@@ -138,14 +141,14 @@ function GroupStrip({ ref, group, page, at, onWait }: { readonly ref: React.Ref<
     <Pane as="nav" kind="bar" cut="none" className="kb-glass-menu-strip" aria-label={group.label}>
       <div ref={ref} className="kb-glass-menu-strip-row">
         <span className="kb-glass-menu-strip-pad" aria-hidden="true" style={{ flexBasis: `${at * 100}%` }} />
-        {group.pages.map((p, i) => <StripLink key={p.key} group={group.key} page={p} current={i === page} onWait={onWait} />)}
+        {group.pages.map((p, i) => <StripLink key={p.key} group={group.key} page={p} index={i} current={i === page} onWait={onWait} />)}
       </div>
     </Pane>
   );
 }
 
 /** The Admin tab, which reads the jobs for its mark: only an admin's bar mounts it, so no other bar asks for them. */
-function AdminTab(props: { readonly tab: MenuEntry; readonly current: boolean; readonly transition: Transition; readonly onWait: (key: string, on: boolean) => void }) {
+function AdminTab(props: { readonly tab: MenuEntry; readonly index: number; readonly current: boolean; readonly transition: Transition; readonly onWait: (key: string, on: boolean) => void }) {
   const health = useJobHealth();
   return <MenuTab {...props} stopped={health === null ? 0 : stoppedJobs(health).length} />;
 }
@@ -343,7 +346,7 @@ function Bar({ surface }: { readonly surface?: GlassSurface }) {
           {session.signedIn && (
             <ul ref={list} className="kb-glass-menu-list" data-kb-tabs={density(entries.length)} data-kb-fade={fade}>
               {entries.map((t, i) => (
-                <li key={t.key}>{t.key === 'admin' ? <AdminTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} /> : <MenuTab tab={t} current={i === place.entry} transition={transition} onWait={onWait} />}</li>
+                <li key={t.key}>{t.key === 'admin' ? <AdminTab tab={t} index={i} current={i === place.entry} transition={transition} onWait={onWait} /> : <MenuTab tab={t} index={i} current={i === place.entry} transition={transition} onWait={onWait} />}</li>
               ))}
             </ul>
           )}

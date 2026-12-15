@@ -24,7 +24,7 @@
  * Close and Esc put them and cannot reach it until they do. A bar scrolled out of the window is not
  * made room for. Nested overlays share one dimming: the bar is lit again when the last one closes.
  */
-import { useCallback, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
@@ -35,6 +35,8 @@ import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScrol
 import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
+import { useFeel } from './motion.ts';
+import { useCue } from './useCue.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
@@ -81,6 +83,10 @@ export interface OverlayProps {
   /** The dialog's own data attributes, by their names after `data-` (a play's panel says its card, its alignment and whether it is a sheet). */
   readonly data?: Readonly<Record<string, string | undefined>>;
 }
+
+/** Whether what is drawn is inside a dialog; the glass's buttons read it to sound as a dialog's buttons do. */
+const InDialog = createContext(false);
+export const useInDialog = (): boolean => useContext(InDialog);
 
 /* The overlays open now, so the menu bar is dimmed while any is and lit when the last one closes. */
 const opened = new Set<object>();
@@ -134,6 +140,31 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const present = useIsPresent();
   const calm = useSurfaceStyle(surface);
   const { ui } = useKayfa();
+  /* Its notes: one as it opens, one as it starts to leave (the render that ends its presence, or its removal where it has no exit), however it was closed. */
+  const cue = useCue();
+  const feel = useFeel(ui.glass.motion);
+  const feelNow = useRef(feel);
+  feelNow.current = feel;
+  const sounded = useRef({ open: false, closed: false });
+  useEffect(() => {
+    if (sounded.current.open) return;
+    sounded.current.open = true;
+    cue('dialog.open', { feel: feelNow.current?.name ?? null });
+  }, [cue]);
+  const closeNow = useCallback(() => {
+    if (sounded.current.closed) return;
+    sounded.current.closed = true;
+    cue('dialog.close', { feel: feelNow.current?.name ?? null });
+  }, [cue]);
+  useEffect(() => {
+    if (present) sounded.current.closed = false; else closeNow();
+  }, [present, closeNow]);
+  /* Removed with no exit to play: the cleanup waits a tick, so a StrictMode rehearsal's (which runs the effect again at once) is not a close. */
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
+    return () => { leaving.current = setTimeout(closeNow, 0); };
+  }, [closeNow]);
   const besideTold = useRef(onBeside);
   besideTold.current = onBeside;
   const besideRef = useCallback((el: HTMLDivElement | null) => { beside.current = el; besideTold.current?.(el); }, [beside]);
@@ -212,6 +243,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
+        <InDialog.Provider value>
         <Smoke surface={surface} loop>
           {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
           <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
@@ -227,6 +259,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
             <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
           </div>
         </Smoke>
+        </InDialog.Provider>
       </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
     </motion.div>,

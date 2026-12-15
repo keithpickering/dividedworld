@@ -133,6 +133,11 @@ export function boardPlace(): BoardPlace | null {
   }
 }
 
+/** Whether this document moved into the glass from a board, and has not left it: the place was kept on the way in (a reload's copy in storage does not count). */
+export function cameFromBoard(): boolean {
+  return kept !== null;
+}
+
 export function forgetBoard(): void {
   kept = null;
   try { sessionStorage.removeItem(KEY); } catch { /* nothing kept to forget */ }

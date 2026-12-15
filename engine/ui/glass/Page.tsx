@@ -16,6 +16,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode }
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
+import { cameFromBoard } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
 import { Leaving } from './Held.tsx';
@@ -27,6 +28,7 @@ import { useHeadReach } from './headReach.ts';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import { PAGE_LAYER } from './smoke-hold.ts';
 import { useBoard } from './useBoard.ts';
+import { useCue } from './useCue.ts';
 import './shell.css';
 
 export interface PageProps {
@@ -103,6 +105,34 @@ export function Page({ surface, menu = true, children }: PageProps) {
     const t = setTimeout(() => setLanded(false), LOADED_MS);
     return () => clearTimeout(t);
   }, [landed]);
+  /*
+   * The page's notes, played from effects (never from the render that sets `dir`), each once however many times React runs an effect: the
+   * glass opened from a board (not the document's own first page, nor a reload, which keep no place), the glass left for a board, and a
+   * move between screens, by the feel's name and the side the screen slides from.
+   */
+  const cue = useCue();
+  const opened = useRef(false);
+  useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (cameFromBoard()) cue('menu.open');
+  }, [cue]);
+  /* The page goes only when the glass is left for a board; the cleanup waits a tick so a StrictMode rehearsal's (which runs the effect again at once) is no leaving. */
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
+    return () => { leaving.current = setTimeout(() => cue('menu.back'), 0); };
+  }, [cue]);
+  const last = useRef({ key: screenKey, entry: place.entry, page: place.page });
+  useEffect(() => {
+    const was = last.current;
+    last.current = { key: screenKey, entry: place.entry, page: place.page };
+    if (was.key === screenKey) return;
+    const strip = place.entry >= 0 && place.entry === was.entry && place.page >= 0 && was.page >= 0 && place.page !== was.page;
+    cue(strip ? 'pane.strip' : 'pane.screen', { feel: feel?.name ?? null, side: dir > 0 ? 'right' : 'left' });
+    // Per screen: the feel, the direction and the place are those of the render that changed it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screenKey]);
   const first = useRef(true);
   useEffect(() => {
     /* As the frame's: a fragment is the page's to scroll to, and back or forward keeps the browser's scroll. */
