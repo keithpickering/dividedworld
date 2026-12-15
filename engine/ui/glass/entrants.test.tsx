@@ -172,7 +172,13 @@ describe('left to the builder, decided in the plan', () => {
     expect(ids(found)).not.toContain('late');
   });
 
-  test('an empty screen has no entrants, and a default viewport reads without a measure that throws', () => {
-    expect(readEntrants(screenOf(''))).toEqual([]);
+  test('an empty screen has no entrants', () => {
+    expect(readEntrants(screenOf(''), 800)).toEqual([]);
+  });
+
+  test('the default viewport is measured against: a child below the window height is left out', () => {
+    const screen = screenOf('<p id="a"></p><p id="b"></p>');
+    box(screen.querySelector('#b')!, window.innerHeight + 1, window.innerHeight + 50);
+    expect(ids(readEntrants(screen))).toEqual(['a']);
   });
 });

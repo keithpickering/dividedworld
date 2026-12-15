@@ -5,9 +5,12 @@ import type { EntranceRole } from './entrance.ts';
 export const MAX_ENTRANTS = 240;
 export interface Found { readonly el: HTMLElement; readonly role: EntranceRole; readonly within: number; readonly head: boolean }
 
-const ROLES: ReadonlySet<string> = new Set([
-  'slab', 'title', 'pane', 'group', 'row', 'heading', 'text', 'tab', 'bar', 'tag', 'figure', 'count', 'picture', 'control',
-]);
+// A record over EntranceRole, so a role added to or removed from Task 1's list is a type error here.
+const ROLE_SET: Record<EntranceRole, true> = {
+  slab: true, title: true, pane: true, group: true, row: true, heading: true, text: true,
+  tab: true, bar: true, tag: true, figure: true, count: true, picture: true, control: true,
+};
+const ROLES: ReadonlySet<string> = new Set(Object.keys(ROLE_SET));
 const PROSE_HOSTS: ReadonlySet<EntranceRole> = new Set<EntranceRole>(['heading', 'text', 'tab', 'control']);
 const TEXT_CLASSES = ['kb-page-head-lead', 'kb-page-head-eyebrow', 'kb-page-head-count', 'kb-glass-choice-hint'];
 
@@ -26,6 +29,7 @@ function tableRole(el: HTMLElement): EntranceRole | null {
   if (c.contains('kb-glass-stat') || tag === 'tr' || tag === 'li') return 'row';
   if (tag === 'h2' || tag === 'h3' || tag === 'h4') return 'heading';
   if (['p', 'dt', 'dd', 'th', 'td', 'legend'].includes(tag) || TEXT_CLASSES.some((k) => c.contains(k))) return 'text';
+  // Reached only by a strip that is not a Pane: the real PageHead's strip is a Pane kind="bar", which reads as `pane` above.
   if (c.contains('kb-page-head-strip')) return 'control';
   return null;
 }
@@ -59,16 +63,16 @@ export function readEntrants(screen: HTMLElement, viewport: number = window.inne
         continue;
       }
 
+      // Prose inside prose is never measured: what is inside it is still read.
+      if (!fromData && (role === 'heading' || role === 'text') && host >= 0 && PROSE_HOSTS.has(out[host]!.role)) {
+        walk(el, host, head);
+        continue;
+      }
+
       const box = el.getBoundingClientRect();
       if (box.top > viewport || box.bottom < 0) {
         // A row below the window takes every later sibling with it, unmeasured.
         if (role === 'row' && box.top > viewport) return;
-        continue;
-      }
-
-      const prose = !fromData && (role === 'heading' || role === 'text');
-      if (prose && host >= 0 && PROSE_HOSTS.has(out[host]!.role)) {
-        walk(el, host, head);
         continue;
       }
 

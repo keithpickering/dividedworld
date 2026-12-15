@@ -116,8 +116,8 @@ test('unroll clips from the top edge down and ends cleared; pop starts small and
     assert.equal(pop[0]!.opacity, 0);
     assert.equal(pop[0]!.transform, 'scale(0.4)');
     assert.equal(pop.at(-1)!.transform, 'scale(1)');
-    const mid = pop.find((k) => /scale\(1\.1/.test(String(k.transform)));
+    const mid = pop.find((k) => k.offset === 0.6);
     assert.ok(mid, 'pop passes 1');
-    assert.ok(mid!.offset! > 0 && mid!.offset! < 1);
+    assert.equal(mid!.transform, 'scale(1.12)');
   }
 });

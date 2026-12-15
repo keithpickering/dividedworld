@@ -220,6 +220,7 @@ describe('recast: the HUD\'s plate taking another mask', () => {
     expect(feelTokens('snappy', { snappy: { pace: 0.8 } }).pace).toBe(0.8);
     expect(feelTokens('smooth', { snappy: { pace: 0.8 } }).pace).toBe(1);
   });
+
   it('starts each part at its place in the stagger', () => {
     const delays = stagger(smooth, 3);
     expect(to(recast(smooth, 1, delays, 0)).transition.delay).toBe(0);

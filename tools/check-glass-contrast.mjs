@@ -1019,7 +1019,7 @@ export function glassFaults(glass, classLarge = CLASS_LARGE?.entries ?? {}, over
     }
   }
   /* A feel's pace scales an entrance's clock (the glass entrances plan, Task 3): a finite number above 0, or the entrance has no length. */
-  for (const feel of ['smooth', 'snappy']) {
+  for (const feel of Object.keys(glass.motion ?? {})) {
     const pace = glass.motion?.[feel]?.pace;
     if (pace !== undefined && !(typeof pace === 'number' && Number.isFinite(pace) && pace > 0)) fault(`motion ${feel} pace`, `${JSON.stringify(pace) ?? String(pace)} is not a finite number above 0`);
   }
