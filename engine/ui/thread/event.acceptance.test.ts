@@ -22,7 +22,7 @@ test('a reveal with a class and no message is an unseal with the class and no li
   assert.deepEqual(card(unmask({ class: 'ghost' })), {
     kind: 'reveal',
     story: 'unseal',
-    was: null,
+    from: null,
     to: 'ghost',
     line: '',
     effect: null,
@@ -49,7 +49,7 @@ test('a reveal with a message carries it as the line and in the sentence, betwee
   assert.deepEqual(card(unmask({ class: 'ghost', message: 'Surprise!' })), {
     kind: 'reveal',
     story: 'unseal',
-    was: null,
+    from: null,
     to: 'ghost',
     line: 'Surprise!',
     effect: null,
@@ -89,7 +89,7 @@ test('a Turn naming what it leaves and where it goes is a cut-slam', () => {
   assert.deepEqual(card(turn({ was: 'a', class: 'b' })), {
     kind: 'turn',
     story: 'cut-slam',
-    was: 'a',
+    from: 'a',
     to: 'b',
     line: '',
     effect: null,
@@ -101,7 +101,7 @@ test('a Turn naming only what it leaves is a cut-mount', () => {
   assert.deepEqual(card(turn({ was: 'a' })), {
     kind: 'turn',
     story: 'cut-mount',
-    was: 'a',
+    from: 'a',
     to: null,
     line: '',
     effect: null,
@@ -113,7 +113,7 @@ test('a Turn naming only where it goes is a slam', () => {
   assert.deepEqual(card(turn({ class: 'b' })), {
     kind: 'turn',
     story: 'slam',
-    was: null,
+    from: null,
     to: 'b',
     line: '',
     effect: null,
@@ -125,7 +125,7 @@ test('a Turn naming neither is a scan', () => {
   assert.deepEqual(card(turn({})), {
     kind: 'turn',
     story: 'scan',
-    was: null,
+    from: null,
     to: null,
     line: '',
     effect: null,
@@ -223,7 +223,7 @@ test('a reveal\'s effect is always null', () => {
   }
 });
 
-test('className is called only with the card\'s was and to', () => {
+test('className is called only with the card\'s from and to', () => {
   const stories: [EventAct, (string | null)[]][] = [
     [unmask({ class: 'ghost', message: 'hi' }), ['ghost']],
     [turn({ was: 'a', class: 'b', ahead: true }), ['a', 'b']],
@@ -236,7 +236,7 @@ test('className is called only with the card\'s was and to', () => {
     const got = eventCard(a, N, (k) => { seen.push(k); return C(k); }, NONE);
     assert.notEqual(got, null);
     for (const k of seen) assert.ok(allowed.includes(k), `className was called with ${JSON.stringify(k)}`);
-    assert.deepEqual([...new Set([got?.was, got?.to].filter((k): k is string => typeof k === 'string'))].sort(), [...allowed].sort());
+    assert.deepEqual([...new Set([got?.from, got?.to].filter((k): k is string => typeof k === 'string'))].sort(), [...allowed].sort());
   }
 });
 

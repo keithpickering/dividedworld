@@ -6,7 +6,7 @@ import type { EventCard } from './event.ts';
 
 afterEach(cleanup);
 
-const card: EventCard = { kind: 'turn', story: 'cut-slam', was: 'a', to: 'b', line: '', effect: null, sentence: 'Mara has Turned from A to B.' };
+const card: EventCard = { kind: 'turn', story: 'cut-slam', from: 'a', to: 'b', line: '', effect: null, sentence: 'Mara has Turned from A to B.' };
 const draw = (c: EventCard, pattern?: (k: string) => string | undefined) =>
   render(<EventFace card={c} name="Mara" className={(k) => k.toUpperCase()} pattern={pattern} star={<i />} meta={<i />} date={(i) => i} />)
     .container.firstElementChild as HTMLElement;
@@ -38,7 +38,7 @@ describe('EventFace', () => {
   });
 
   test('a card that leaves no class and names none draws the mount alone', () => {
-    const root = draw({ ...card, was: null, to: null, story: 'scan' });
+    const root = draw({ ...card, from: null, to: null, story: 'scan' });
     expect(root.querySelector('.kb-event-mount')).not.toBeNull();
     expect(root.querySelector('.kb-event-plate, .kb-event-from')).toBeNull();
   });
@@ -62,19 +62,19 @@ describe('EventFace', () => {
       expect(drawn(card)).toEqual(['blade', 'bloom', 'glint']);
     });
     test('a reveal has the shutters, the bloom and the glint, and no blade', () => {
-      expect(drawn({ ...card, kind: 'reveal', story: 'unseal', was: null })).toEqual(['bloom', 'glint', 'shutters']);
+      expect(drawn({ ...card, kind: 'reveal', story: 'unseal', from: null })).toEqual(['bloom', 'glint', 'shutters']);
     });
     test('a Turn that only leaves a class has the blade and nothing that lands', () => {
       expect(drawn({ ...card, story: 'cut-mount', to: null })).toEqual(['blade']);
     });
     test('a Turn that names only its class has the bloom and the glint', () => {
-      expect(drawn({ ...card, story: 'slam', was: null })).toEqual(['bloom', 'glint']);
+      expect(drawn({ ...card, story: 'slam', from: null })).toEqual(['bloom', 'glint']);
     });
     test('a Turn that names neither has the scan light', () => {
-      expect(drawn({ ...card, story: 'scan', was: null, to: null })).toEqual(['scan']);
+      expect(drawn({ ...card, story: 'scan', from: null, to: null })).toEqual(['scan']);
     });
     test('each is aria-hidden, the blade stands in the class it leaves, and the bloom and plate share a holder', () => {
-      const root = draw({ ...card, kind: 'reveal', story: 'unseal', was: null });
+      const root = draw({ ...card, kind: 'reveal', story: 'unseal', from: null });
       for (const p of ['shutters', 'bloom', 'glint']) expect(root.querySelector(`.kb-event-${p}`)!.closest('[aria-hidden="true"]')).not.toBeNull();
       const root2 = draw(card);
       expect(root2.querySelector('.kb-event-from > .kb-event-blade')).not.toBeNull();

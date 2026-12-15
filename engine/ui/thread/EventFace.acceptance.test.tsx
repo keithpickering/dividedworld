@@ -14,11 +14,11 @@ afterEach(cleanup);
 const C = (key: string): string => `Class ${key}`;
 const date = (iso: string): string => `on ${iso}`;
 
-const reveal: EventCard = { kind: 'reveal', story: 'unseal', was: null, to: 'ghost', line: '', effect: null, sentence: 'Mara revealed: Class ghost' };
-const cutSlam: EventCard = { kind: 'turn', story: 'cut-slam', was: 'a', to: 'b', line: '', effect: null, sentence: 'Mara has Turned from Class a to Class b.' };
-const cutMount: EventCard = { kind: 'turn', story: 'cut-mount', was: 'a', to: null, line: '', effect: null, sentence: 'Mara has Turned, leaving Class a.' };
-const slam: EventCard = { kind: 'turn', story: 'slam', was: null, to: 'b', line: '', effect: null, sentence: 'Mara has Turned to Class b.' };
-const scan: EventCard = { kind: 'turn', story: 'scan', was: null, to: null, line: '', effect: null, sentence: 'Mara has Turned.' };
+const reveal: EventCard = { kind: 'reveal', story: 'unseal', from: null, to: 'ghost', line: '', effect: null, sentence: 'Mara revealed: Class ghost' };
+const cutSlam: EventCard = { kind: 'turn', story: 'cut-slam', from: 'a', to: 'b', line: '', effect: null, sentence: 'Mara has Turned from Class a to Class b.' };
+const cutMount: EventCard = { kind: 'turn', story: 'cut-mount', from: 'a', to: null, line: '', effect: null, sentence: 'Mara has Turned, leaving Class a.' };
+const slam: EventCard = { kind: 'turn', story: 'slam', from: null, to: 'b', line: '', effect: null, sentence: 'Mara has Turned to Class b.' };
+const scan: EventCard = { kind: 'turn', story: 'scan', from: null, to: null, line: '', effect: null, sentence: 'Mara has Turned.' };
 
 interface Extra {
   readonly pattern?: (key: string) => string | undefined;
