@@ -154,9 +154,8 @@ at 83 and 127ms), and one file serves both. If the event band's `event-open.wav`
 menu's slot plays that file on the interface bus and this script writes none; if not, this script writes it from the
 same numbers, and the band's build points its slot at this file. About sixty-five files, about a megabyte and a half, each fetched only when first wanted.
 
-The files hold the mix: each is rendered at the bench's own level, through the bench's compressor (a port of Chromium's,
-at Web Audio's defaults; the owner's answer on #1726, 2026-12-15), against the others, and one constant in the
-instance sets the whole set against the game's sounds, by ear. They are not brought to a common loudness one by one,
+The files hold the mix: each is rendered at the bench's own level, through the bench's compressor at Web Audio's defaults, against the others, and one constant in the
+instance sets the whole set against the game's sounds, by ear. The compressor is a port of Chromium's, at `instances/divided-world/ui/chromium-compressor/compressor.mjs`, made on the owner's answer on #1726 (2026-12-15). They are not brought to a common loudness one by one,
 which would make a tick as loud as a landing.
 
 The script's shared parts (the seeded generator and the WAV writer, which `chip/make.mjs` holds today and the event

@@ -15,9 +15,9 @@
  * and low-pass by the Web Audio formulas with the coefficients moved every sample along a sweep, a partial at or above 16,000 Hz left
  * out, and equal-power panning as Web Audio's panner does a mono input. The room is the bench's at its default (two feedback delays,
  * 61 ms at 0.30 and 97 ms at 0.26, each through a 3600 Hz low-pass, fed at 0.27, summed with the dry sound); a file runs until its tail
- * is 60 dB under its own peak. The bench's bus is rendered as the bench ran it: the dry sound and the room summed at the bench's default bus level (BUS), through the
+ * is 60 dB under its own peak. The bench's bus is rendered as the bench ran it (`menu-open` and `menu-back` use the band room (`BAND_ROOM`), not the bench's room, as before): the dry sound and the room summed at the bench's default bus level (BUS), through the
  * bench's dynamics compressor at Web Audio's defaults (ui/chromium-compressor/compressor.mjs, a port of Chromium's; the owner's answer of 2026-12-15 on
- * issue #1726). The compressor starts settled, as it was when a cue reached it, and its 6 ms look-ahead delay is taken out.
+ * issue #1726). The compressor starts settled, as it is for every cue after the first of a page (the bench makes its compressor at its first cue, which meets it fresh); each file is a cue alone, and a cue that overlaps an earlier one's release meets a different state. Its 6 ms look-ahead delay is taken out.
  *
  * Every file is that signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files
  * keep the set's mix and no slot's gain need be taken from a measurement. `menu-open.wav`, not a bench voice but the event band's

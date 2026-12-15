@@ -318,20 +318,20 @@ test('compress: a loud sine comes out reduced by what the knee and the ratio pre
   assert.ok(steady(0.5) < steady(0.01) - 2.5, 'a burst well over the threshold is not reduced by 2.5 dB');
 });
 
-test('compress: attack takes the gain down before the burst lands (the look-ahead), and release brings it back over a quarter second or so', () => {
+test('compress: attack has the gain down at the first frames of the burst (found from the undelayed signal, applied without the delay), and release brings it back over a quarter second or so', () => {
   const quiet = 0.01, loud = 0.5;
   const x = sine(4, (t) => (t < 1 ? quiet : t < 1.4 ? loud : quiet));
   const y = compress([x], RATE)[0]!;
   const at = (t: number) => gainAt(x, y, t);
   const rest = at(0.5), down = at(1.2);
   assert.ok(Math.abs(rest - 3.66) < 0.05, `resting gain ${rest}`);
-  assert.ok(Math.abs(at(0.99) - rest) < 0.05, 'the gain moves before the look-ahead can see the burst');
+  assert.ok(Math.abs(at(0.99) - rest) < 0.05, 'the gain is moving before the burst');
   assert.ok(Math.abs(at(1.0) - down) < 0.3, `at the burst's first frames the gain is ${at(1.0)}, not near the reduced ${down}`);
   assert.ok(down < rest - 2.5, `the reduced gain ${down} against ${rest}`);
   const back = [1.401, 1.42, 1.45, 1.5, 1.8].map(at);
   for (let i = 1; i < back.length; i++) assert.ok(back[i]! > back[i - 1]!, `release is not rising: ${back}`);
   assert.ok(back[0]! < down + 0.4, `release is instant: ${back[0]}`);
-  assert.ok(back[3]! > down + 1.5 && back[3]! < rest - 0.2, `at 100 ms the gain is ${back[3]}, between ${down} and ${rest}`);
+  assert.ok(Math.abs(back[3]! - 3.25) < 0.15, `100 ms into the release the gain is ${back[3]} dB, not the 3.25 dB of a 0.25 s release (a 0.5 s release is 2.46)`);
   assert.ok(Math.abs(back[4]! - rest) < 0.05, `at 400 ms the gain is ${back[4]}, not back to ${rest}`);
 });
 
@@ -340,6 +340,9 @@ test('compress: two channels are linked, so a loud side takes the quiet side dow
   const [l, r] = compress([loud, quiet], RATE) as [Float64Array, Float64Array];
   assert.ok(Math.abs(gainAt(quiet, r, 1.2) - gainAt(loud, l, 1.2)) < 0.05, 'the channels are not under one gain');
   assert.ok(gainAt(quiet, r, 1.2) < gainAt(quiet, r, 0.5) - 2.5);
+  const swapped = compress([quiet, loud], RATE) as [Float64Array, Float64Array];
+  assert.ok(Math.abs(gainAt(quiet, swapped[0]!, 1.2) - gainAt(loud, swapped[1]!, 1.2)) < 0.05, 'with the loud side second, the channels are not under one gain');
+  assert.ok(gainAt(quiet, swapped[0]!, 1.2) < gainAt(quiet, swapped[0]!, 0.5) - 2.5, 'the detector does not hear the second channel');
   const mono = compress([loud], RATE)[0]!, both = compress([loud, loud], RATE)[0]!;
   assert.deepEqual(Array.from(mono.subarray(30000, 60000)), Array.from(both.subarray(30000, 60000)), 'a mono signal is the same as it twice');
 });
