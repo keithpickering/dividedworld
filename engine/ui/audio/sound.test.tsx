@@ -9,7 +9,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { captions } from './captions.ts';
-import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useSoundUnlocked, useWarmSounds } from './sound.ts';
+import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useSoundUnlocked, useVisitorSound, useVisitorStage, useWarmSounds } from './sound.ts';
 import type { AudioContextLike, GainNodeLike, SourceLike } from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
@@ -1080,5 +1080,50 @@ describe('useSoundUnlocked', () => {
   test('the server reads false', () => {
     function Probe() { return <>{String(useSoundUnlocked())}</>; }
     expect(renderToString(<Probe />)).toBe('false');
+  });
+});
+
+describe('the visitor\'s sound, held on every signed-out page', () => {
+  const visitorPrefs = () => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
+  const playClick = async (play: ReturnType<typeof useSound>) => {
+    let r: Awaited<ReturnType<typeof play.play>> = null;
+    await act(async () => { r = await play.play('click'); });
+    return r;
+  };
+
+  test('a held visitor stage turns the interface bus on over a signed-out preference, a mute turns it off, and its release hands it back', async () => {
+    visitorPrefs();
+    const { result, rerender, unmount } = renderHook(({ held }) => ({ play: useSound(), visitor: useVisitorSound(), _: useVisitorStage(held) }), { wrapper: wrap, initialProps: { held: true } });
+    await gesture();
+    expect(await playClick(result.current.play), 'held and wanted: an interface play sounds').not.toBeNull();
+    act(() => { result.current.visitor.set(false); });
+    expect(result.current.visitor.wanted).toBe(false);
+    expect(await playClick(result.current.play), 'muted: nothing sounds').toBeNull();
+    act(() => { result.current.visitor.set(true); });
+    rerender({ held: false });
+    expect(await playClick(result.current.play), 'not held: the preference\'s off').toBeNull();
+    unmount();
+  });
+
+  test('the switch is one for the page: a mute set through one hook is what another reads, and outlives both', () => {
+    const a = renderHook(() => useVisitorSound());
+    const b = renderHook(() => useVisitorSound());
+    expect(a.result.current.wanted).toBe(true);
+    act(() => { a.result.current.set(false); });
+    expect(b.result.current.wanted).toBe(false);
+    a.unmount(); b.unmount();
+    expect(renderHook(() => useVisitorSound()).result.current.wanted).toBe(false);
+  });
+
+  test('the server reads the switch on, as a fresh page starts it', () => {
+    function Probe() { return <>{String(useVisitorSound().wanted)}</>; }
+    expect(renderToString(<Probe />)).toBe('true');
+  });
+
+  test('resetSound puts the switch back on', () => {
+    const { result } = renderHook(() => useVisitorSound());
+    act(() => { result.current.set(false); });
+    act(() => { resetSound({ makeContext, fetchBytes }); });
+    expect(renderHook(() => useVisitorSound()).result.current.wanted).toBe(true);
   });
 });

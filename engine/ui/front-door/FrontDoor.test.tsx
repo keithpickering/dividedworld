@@ -255,6 +255,20 @@ describe('the front door\'s impact', () => {
     expect(gameBus()).toBe(true);
   });
 
+  test('the visitor\'s mute outlives the door: a door drawn again after a trip to a signed-out screen reads off and holds the buses off', async () => {
+    resetSound(unlockingDeps());
+    const first = drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    await userEvent.click(button);
+    await settled();
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+    first.unmount();
+    drawNoisy();
+    expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toHaveTextContent('Sound: off');
+    expect(gameBus()).toBe(false);
+  });
+
   test('a card with no sounds but a theme\'s interface slot draws the toggle', () => {
     renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [{ key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime', captionKind: 'incidental' as const }] } });
     expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
