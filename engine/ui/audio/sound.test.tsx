@@ -120,6 +120,47 @@ describe('the page sound', () => {
     } finally { vi.useRealTimers(); }
   });
 
+  test('a play with caption null says no caption, skipped on the game bus and sounded', async () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useSound(), { wrapper: wrap });
+      await act(async () => { await result.current.play('boo', { caption: null }); });
+      expect(captions.lines(), 'skipped').toEqual([]);
+      on('game');
+      await gesture();
+      await act(async () => { await result.current.play('boo', { caption: null }); });
+      expect(fetchBytes, 'it sounded').toHaveBeenCalled();
+      expect(captions.lines(), 'sounded').toEqual([]);
+      await act(async () => { await result.current.play('boo'); });
+      expect(captions.lines().at(-1)?.text, 'a play without the option says the slot\'s').toBe('boo caption');
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('interfaceOn and onInterfaceOn follow the interface setting of the stages and the preference', () => {
+    const page = createSound({ makeContext, fetchBytes, now: () => 0 });
+    const told = vi.fn();
+    const stop = page.onInterfaceOn(told);
+    expect(page.interfaceOn()).toBe(false);
+    page.setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'important' });
+    expect(page.interfaceOn()).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+    page.setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
+    expect(page.interfaceOn()).toBe(false);
+    expect(told, 'not told while off').toHaveBeenCalledTimes(1);
+    const release = page.stageSound({ gameSound: 'off', interfaceSound: 'on' });
+    expect(page.interfaceOn(), 'a stage that names it wins').toBe(true);
+    expect(told).toHaveBeenCalledTimes(2);
+    release();
+    expect(page.interfaceOn()).toBe(false);
+    const release2 = page.stageSound({ gameSound: 'on' });
+    expect(page.interfaceOn(), 'a stage that does not name it is passed over').toBe(false);
+    release2();
+    stop();
+    page.setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'important' });
+    expect(told, 'stopped').toHaveBeenCalledTimes(2);
+    page.dispose();
+  });
+
   test('an interface sound that is skipped says nothing; one that sounds says its caption for the floor, longer than its 1.5 s', async () => {
     vi.useFakeTimers();
     try {
