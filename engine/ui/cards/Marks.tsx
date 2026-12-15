@@ -35,8 +35,7 @@ import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
-import { useCue as useGlassCue } from '../glass/useCue.ts';
-import { Lens, togglesShut, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
+import { Lens, togglesShut, useLensCue, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
 import { VisitMark } from './Visit.tsx';
@@ -336,10 +335,10 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const anchor = useRef<HTMLSpanElement>(null);
   /* Gone with its Lens open (the post left the page): the page's Lens is closed with it. */
   useEffect(() => () => { if (store.get()?.owner === owner) store.close(); }, [store, owner]);
-  const cue = useGlassCue();
-  /* A mark's press sounds the React button's tap: picker.open as it opens a Lens (another post's included), picker.close as the same mark closes it. Never from mount or unmount. */
+  const cue = useLensCue();
+  /* A mark's press sounds as the React button does (useLensCue): its open as it opens a Lens (another post's included), its close as the same mark closes it. Never from mount or unmount. */
   const onOpen = useCallback<Open>((kind, opener) => {
-    cue(togglesShut(store.get(), { owner, card: kind }) ? 'picker.close' : 'picker.open');
+    cue(togglesShut(store.get(), { owner, card: kind }) ? 'close' : 'open');
     store.toggle({ owner, card: kind, opener });
   }, [store, owner, cue]);
   const strip = useCallback(() => anchor.current, []);

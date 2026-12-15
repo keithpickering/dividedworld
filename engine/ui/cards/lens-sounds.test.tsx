@@ -1,11 +1,13 @@
 /**
  * The Lens's sounds (the glass sounds plan, Task 6's gap; the owner, 2026-12-15: "Marks on a post are not making any noise when tapped -
- * seems logical for them to use the same tap as the 'React' button", chosen as "React tap, Lens silent"). The rule: every press that opens
- * a Lens (a mark, Report, Appeal) sounds picker.open, and every press that closes one without leaving the page (the mark or Report again,
- * Esc, the x, a take-back, a Spin thread) sounds picker.close, each once. Another post's mark or Report swaps with one picker.open and no
- * close. Another tab of the same Lens is silent. The Lens panel itself plays no dialog.* cue, but an End-card confirm inside it is an
- * Overlay and is a dialog (dialog.open, dialog.close). Cues come from the press and close handlers, never from mount or unmount: leaving
- * the page with a Lens open, a close no press made, or a board held under the glass sounds nothing. Through the real `useCue` path.
+ * seems logical for them to use the same tap as the 'React' button"; and after it merged: "we should just play a regular button press and
+ * dialog open, the same as pressing the 'React' button (not an individual reaction)"). The rule: every press that opens a Lens (a mark,
+ * Report, Appeal) sounds as the React button's press does, picker.open then dialog.open in the glass's feel, and every press that closes one
+ * without leaving the page (the mark or Report again, Esc, the x, a take-back, a Spin thread) sounds picker.close then dialog.close, each
+ * once. Another post's mark or Report swaps with one open and no close. Another tab of the same Lens, and each control in it, sounds as a
+ * button (btn.secondary; the owner: "Tabs in the lens, and button controls for each effect don't make noise. Regular button sounds"). An
+ * End-card confirm inside it is an Overlay and is a dialog too. Cues come from the press and close handlers, never from mount or unmount:
+ * leaving the page with a Lens open, a close no press made, or a board held under the glass sounds nothing. Through the real `useCue` path.
  */
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -64,45 +66,58 @@ beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clea
 afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); await new Promise((r) => setTimeout(r, 20)); heard(); });
 
 describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s sounds at %s motion (feel: %s)', (motion, variant) => {
-  const open = 'picker.open';
-  const close = 'picker.close';
+  const open = ['picker.open', `dialog.open:${variant}`];
+  const close = ['picker.close', `dialog.close:${variant}`];
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', motion); });
   const opened = async (strict = false) => {
     show(strict);
     await userEvent.click(await markOf(2, 'Card 2'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
   };
 
   test('a mark press that opens it sounds picker.open once', async () => { await opened(); });
   test('closed by Esc it sounds picker.close once', async () => {
     await opened();
     await userEvent.keyboard('{Escape}');
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
   test('closed by its × it sounds picker.close once', async () => {
     await opened();
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Cards on this post' })).getByRole('button', { name: 'Close' }));
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
   test('closed by its mark it sounds picker.close once', async () => {
     await opened();
     await userEvent.click(await markOf(2, 'Card 2'));
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
   test('under StrictMode each sounds once', async () => {
     await opened(true);
     await userEvent.keyboard('{Escape}');
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
-  test('another post\'s mark opened over it sounds picker.open once and no dialog cue', async () => {
+  test('another post\'s mark opened over it sounds the open once and no close', async () => {
     await opened();
     await userEvent.click(await markOf(3, 'Card 3'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
   });
-  test('another tab of the same Lens is silent', async () => {
+  test('another tab of the same Lens sounds as a button', async () => {
     await opened();
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Cards on this post' })).getAllByRole('tab')[0]!);
-    expect(await sounded()).toEqual([]);
+    expect(await sounded()).toEqual(['btn.secondary']);
+  });
+  test('a tab chosen by an arrow key sounds as a button', async () => {
+    await opened();
+    await userEvent.keyboard('{ArrowLeft}');
+    expect(await sounded()).toEqual(['btn.secondary']);
+  });
+  test('the plays fold, and a play\'s As it landed, each sound as a button', async () => {
+    await opened();
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
+    expect(await sounded()).toEqual(['btn.secondary']);
+    await userEvent.click(await within(lens).findByRole('button', { name: 'As it landed' }));
+    expect((await sounded())[0]).toBe('btn.secondary');
   });
 
   /* The route change unmounts the whole thread page, Lens with it: an unmount is no press, so nothing is heard, then or a tick later. */
@@ -110,7 +125,7 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
     const w = world();
     renderIn(w.fake, <Pages thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards, ...CUE_WORLD });
     await userEvent.click(await markOf(2, 'Card 2'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
     expect(screen.getByText('Elsewhere')).toBeInTheDocument();
     expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull();
@@ -141,27 +156,27 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
  * is no page change, so it sounds picker.close (the owner: "Any close of the Lens that isn't leaving the page"). The press sounds, never an effect, so StrictMode sounds once.
  */
 describe('the Lens opened and closed by Report, Appeal, a take-back and a spin', () => {
-  const open = 'picker.open';
-  const close = 'picker.close';
+  const open = ['picker.open', 'dialog.open:smooth'];
+  const close = ['picker.close', 'dialog.close:smooth'];
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); });
   const reportOf = async (seq: number) => within(await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') })).findByRole('button', { name: 'Report' });
 
   test.each([[false], [true]])('Report opens the form with picker.open once and, pressed again, closes it with picker.close once (StrictMode %s)', async (strict) => {
     show(strict);
     await userEvent.click(await reportOf(2));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     expect(screen.getByRole('dialog', { name: 'Report this post' })).toBeInTheDocument();
     await userEvent.click(await reportOf(2));
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
     expect(screen.queryByRole('dialog', { name: 'Report this post' })).toBeNull();
   });
 
   test('Report over another post\'s open Lens sounds picker.open once, and no close', async () => {
     show();
     await userEvent.click(await markOf(3, 'Card 3'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     await userEvent.click(await reportOf(2));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
   });
 
   /* The mask switch is the page's own: it flips which posts are reportable, so a Report button can be drawn again while its form stays open. */
@@ -181,7 +196,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     renderIn(fake, strict ? <StrictMode>{page}</StrictMode> : page, { path: `/t/${thread}`, instance, cards, ...CUE_WORLD });
     await userEvent.click(await screen.findByRole('button', { name: 'Mask Masker' }));
     await userEvent.click(await reportOf(2));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     await screen.findByRole('dialog', { name: 'Report this post' });
     /* Post 2 is Pipewrench's own, so as that mask the Report button is gone; as the other it is drawn again, a new element. */
     await userEvent.click(screen.getByRole('button', { name: 'Mask Pipewrench' }));
@@ -189,7 +204,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await userEvent.click(screen.getByRole('button', { name: 'Mask Masker' }));
     expect(screen.getByRole('dialog', { name: 'Report this post' })).toBeInTheDocument();
     await userEvent.click(await reportOf(2));
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
     expect(screen.queryByRole('dialog', { name: 'Report this post' })).toBeNull();
   });
 
@@ -210,9 +225,9 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
   test('Report on a second post while the first post\'s Report form is open sounds picker.open once, and no close', async () => {
     show();
     await userEvent.click(await reportOf(2));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     await userEvent.click(await reportOf(3));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     expect(screen.getAllByRole('dialog', { name: 'Report this post' })).toHaveLength(1);
   });
 
@@ -227,10 +242,10 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await userEvent.click(await within(await screen.findByRole('article', { name: /^Post 4 /u })).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
     const lens = screen.getByRole('dialog', { name: /^Visit/u });
     await waitFor(() => expect(lens.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     await userEvent.click(await within(lens).findByRole('button', { name: 'Appeal \u00b7 0.50 Aura' }));
     await screen.findByRole('dialog', { name: 'Appeal on this post' });
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
   });
 
   const fakeRef: { fake: ReturnType<typeof buildWorld> | null } = { fake: null };
@@ -262,9 +277,9 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull());
   };
 
-  test.each([[false], [true]])('a take-back that ends the card and closes the Lens sounds picker.close once (StrictMode %s)', async (strict) => {
+  test.each([[false], [true]])('a take-back that ends the card and closes the Lens sounds its press as a button, then the close once (StrictMode %s)', async (strict) => {
     await takenBack(strict);
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(['btn.secondary', ...close]);
   });
 
   /* The call is held in flight, then answered as the real one would. */
@@ -279,7 +294,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     const held = hold();
     await userEvent.click(within(lens).getByRole('button', { name: 'Take back' }));
     await userEvent.click(within(lens).getByRole('button', { name: 'Close' }));
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(['btn.secondary', ...close]);
     await act(async () => { held.release(); await new Promise((r) => setTimeout(r, 20)); });
     expect(await sounded()).toEqual([]);
   });
@@ -288,7 +303,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     const held = hold();
     await userEvent.click(within(lens).getByRole('button', { name: 'Take back' }));
     await userEvent.keyboard('{Escape}');
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(['btn.secondary', ...close]);
     await act(async () => { held.release(); await new Promise((r) => setTimeout(r, 20)); });
     expect(await sounded()).toEqual([]);
   });
@@ -300,6 +315,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await sounded();
     const held = hold();
     await userEvent.click(within(lens).getByRole('button', { name: 'Take back' }));
+    expect(await sounded()).toEqual(['btn.secondary']);
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
     expect(screen.getByText('Elsewhere')).toBeInTheDocument();
     await act(async () => { held.release(); await new Promise((r) => setTimeout(r, 20)); });
@@ -309,14 +325,14 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
   test.each([[false], [true]])('Spin thread from a play closes the Lens for the spin form on the post, and sounds picker.close once (StrictMode %s)', async (strict) => {
     show(strict);
     await userEvent.click(await markOf(2, 'Card 2'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
     await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
     heard();
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull();
     expect(within(await screen.findByRole('article', { name: /^Post 2 /u })).getByRole('form', { name: /^Spin a thread from/u })).toBeInTheDocument();
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
 
   /* A visit's tab and a form's answer each have a Spin thread of their own, and each closes the Lens by its own handler. */
@@ -333,14 +349,14 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await userEvent.click(await within(article).findByRole('button', { name: /to this post.*Opens the visit\.$/u }));
     const lens = screen.getByRole('dialog', { name: /^Visit/u });
     await waitFor(() => expect(lens.querySelector('.kb-visit')).not.toHaveAttribute('aria-busy'));
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     await userEvent.click(await within(lens).findByRole('button', { name: /^How it went/u }));
     const spin = (await within(lens).findAllByRole('button', { name: 'Spin thread' }))[0]!;
     heard();
     await userEvent.click(spin);
     expect(screen.queryByRole('dialog', { name: /^Visit/u })).toBeNull();
     expect(await within(article).findByRole('form', { name: /Spin/u })).toBeInTheDocument();
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
 
   test.each([[false], [true]])('Spin thread from a Report form\'s verdict closes the Lens for the spin form and sounds picker.close once (StrictMode %s)', async (strict) => {
@@ -352,7 +368,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     renderIn(w.fake, strict ? <StrictMode>{page}</StrictMode> : page, { path: `/t/${w.thread}`, instance, cards, copy: { modRole: 'A Moderator' }, ...CUE_WORLD });
     await userEvent.click(await reportOf(2));
     const panel = await screen.findByRole('dialog', { name: 'Report this post' });
-    expect(await sounded()).toEqual([open]);
+    expect(await sounded()).toEqual(open);
     await userEvent.type(await within(panel).findByRole('textbox'), 'rude');
     await userEvent.click(within(panel).getByRole('button', { name: /^Report ·/u }));
     const spin = await within(panel).findByRole('button', { name: 'Spin thread from The Clerk\'s verdict' });
@@ -360,6 +376,6 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await userEvent.click(spin);
     expect(screen.queryByRole('dialog', { name: 'Report this post' })).toBeNull();
     expect(await screen.findByRole('form', { name: /Spin/u })).toBeInTheDocument();
-    expect(await sounded()).toEqual([close]);
+    expect(await sounded()).toEqual(close);
   });
 });

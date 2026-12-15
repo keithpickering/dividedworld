@@ -22,6 +22,8 @@ import { Reactions } from '../reactions/Reactions.tsx';
 import type { Mine } from '../reactions/mine.ts';
 import { ThreadCtx } from '../thread/context.ts';
 import { Link } from '../router.tsx';
+import { plainClick } from '../glass/keys.ts';
+import { useCue } from '../glass/useCue.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { dayAndTime } from '../characters/format.ts';
 import { excerpt } from '../profile/record.ts';
@@ -151,6 +153,7 @@ function HowRow({ row, name, role, tallies, mine, onSpin }: {
   readonly row: Row; readonly name: (c: Id | null) => string; readonly role: string; readonly tallies: Tallies; readonly mine: Mine; readonly onSpin: (act: Id, label: string) => void;
 }) {
   const { settings } = useKayfa();
+  const cue = useCue();
   const perPage = useContext(ThreadCtx)?.perPage ?? settings.postsPerPage;
   const post = row.post;
   /* A row with an outcome post is that post: what it acts on and what it shows are the post's. */
@@ -170,7 +173,7 @@ function HowRow({ row, name, role, tallies, mine, onSpin }: {
         <Reactions act={target} author={by} authorName={by === null ? 'the visit' : name(by)} subject={row.label} tallies={tallies} mine={mine} />
         <div className="kb-lens-actions">
           <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" onClick={() => onSpin(target, row.label)}><span className="kb-kit-tile-label">Spin thread</span></button>
-          {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to}><span className="kb-kit-tile-label">Go to post</span></Link>}
+          {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to} onClick={(e) => { if (plainClick(e)) cue('btn.secondary'); }}><span className="kb-kit-tile-label">Go to post</span></Link>}
         </div>
       </div>
     </li>
@@ -222,7 +225,9 @@ function Challenge({ visit, mod, mask, spent: tried, picked, onTry, busy }: {
   const { instance } = useKayfa();
   const hours = instance.settings.modBots.tailHours;
   const c = visit.challenge;
-  const turn = (answer: string | null) => { if (!busy && !tried) onTry(answer); };
+  const cue = useCue();
+  /* A press sounds as a button does, and a shut answer's as a dead control's. */
+  const turn = (answer: string | null) => { if (busy || tried) { cue('dead'); return; } cue(mask === null ? 'dead' : 'btn.secondary'); onTry(answer); };
   /* A try spent keeps its buttons where they are, marked, so focus stays on the one pressed (a button that vanished would drop it). */
   const spent = busy || tried;
   /* A shut answer does nothing, so it is not lit (the lit state is what the next press does); its focus ring is the tile's own. */
