@@ -39,13 +39,13 @@ describe('lateBatch: left to the builder', () => {
 });
 
 describe('lateShift: left to the builder', () => {
-  test('throws for a pace that is not of type number, even where it would coerce', () => {
+  test('throws for a pace that is not of type number', () => {
     for (const pace of ['1', null, undefined, true, {}, [1]]) {
       assert.throws(() => lateShift(0, { ...ok, pace: pace as unknown as number }), RangeError, String(pace));
     }
   });
 
-  test('throws for an elapsed that is not of type number, even where it would coerce', () => {
+  test('throws for an elapsed that is not of type number', () => {
     for (const elapsed of ['0', null, undefined, false, {}, [0]]) {
       assert.throws(() => lateShift(elapsed as unknown as number, ok), RangeError, String(elapsed));
     }

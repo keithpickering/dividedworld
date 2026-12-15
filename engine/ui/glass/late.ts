@@ -47,8 +47,8 @@ export function lateShift(
   opts: { readonly pace: number; readonly kind: 'full' | 'brief'; readonly headPlayed: boolean; readonly headInBatch: boolean },
 ): number {
   const { pace } = opts;
-  if (typeof pace !== 'number' || !Number.isFinite(pace) || pace <= 0) throw new RangeError(`pace must be a finite number above 0, not ${String(pace)}`);
-  if (typeof elapsed !== 'number' || !Number.isFinite(elapsed) || elapsed < 0) throw new RangeError(`elapsed must be a finite number of 0 or more, not ${String(elapsed)}`);
+  if (!Number.isFinite(pace) || pace <= 0) throw new RangeError(`pace must be a finite number above 0, not ${String(pace)}`);
+  if (!Number.isFinite(elapsed) || elapsed < 0) throw new RangeError(`elapsed must be a finite number of 0 or more, not ${String(elapsed)}`);
   if (opts.kind === 'brief' || opts.headInBatch || !opts.headPlayed) return 0;
   return Math.max(0, Math.round(OPEN_MS * pace) - Math.round(HEAD_START_MS * pace) - Math.round(elapsed));
 }
