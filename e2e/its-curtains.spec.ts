@@ -263,7 +263,8 @@ test('with motion, a press throws confetti on one window-sized fixed canvas and 
   expect(size.w).toBe(size.iw);
   expect(size.h).toBe(size.ih);
   await opened(page);
-  await expect.poll(() => confettiCanvas(page), { timeout: 6000 }).toBe(0);
+  /* Paper lies on the post's floor before it fades, and a throw is over by 9.5 s whatever its box (confetti/paper.ts: CONFETTI.mostSeconds and fadeSeconds); the canvas goes with it. */
+  await expect.poll(() => confettiCanvas(page), { timeout: 12_000 }).toBe(0);
 });
 
 test('Below the Fold on the same post: the bar, then the curtain, then the post', async ({ page }) => {

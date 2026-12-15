@@ -266,10 +266,10 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
     ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
   ];
-  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
+  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti/canvas.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
   const confettiZ = (): number => {
-    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/its-curtains/confetti.ts'));
-    if (!z) throw new Error('no inline z-index on the confetti canvas in confetti.ts');
+    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/confetti/canvas.ts'));
+    if (!z) throw new Error('no inline z-index on the confetti canvas in canvas.ts');
     return Number(z[1]);
   };
   test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {

@@ -7,6 +7,7 @@ import { armCard } from './focus.ts';
 import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
 import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/present-wrapping.ts';
+import { ASK, BOX_NAME, onlyWords } from '../instances/divided-world/ui/present-for-you/press.ts';
 
 /**
  * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock and Present For You on a post in a thread, the way a reader
@@ -853,6 +854,14 @@ async function wrappingDrawn(page: Page, scope: Locator): Promise<{ readonly pap
   }, { papers: palette(PAPERS), ribbons: palette(RIBBONS) });
 }
 
+/** The author's press on a box: the box, then the question's Open it (nothing is sent before it). */
+async function openIt(page: Page, box: Locator) {
+  await box.getByRole('button', { name: BOX_NAME }).click();
+  const ask = page.getByRole('dialog', { name: ASK.title });
+  await expect(ask, 'the author is asked first').toBeVisible();
+  await ask.getByRole('button', { name: ASK.yes }).click();
+}
+
 const WHOOPS_GIFT = { card: 'whoops', config: { color: '#19e3ff', seed: 2591 } } as const;
 
 /**
@@ -894,15 +903,17 @@ async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'str
 }
 
 /**
- * Poison `present-box`: an Open button for a reader who did not write the post. Poison `present-box-wrap`: the box drawn in the default wrapping (Cherry and Gold) whatever it was played with.
+ * Poison `present-box`: a question offered to a reader who did not write the post (an Open it button on the page after the press). Poison `present-box-wrap`: the box drawn in the default wrapping (Cherry and Gold) whatever it was played with.
+ * A reader who is not the author sees the box as a button named "A present", presses it, and is told whose it is; nothing is asked and nothing is sent.
  */
-test('Present For You: the giver plays it with a gift, and the giver and another reader see the box and no Open', async ({ page }) => {
+test('Present For You: the giver plays it with a gift, and the giver and another reader see the box, press it, and are told only its author can open it', async ({ page }) => {
   for (const who of ['giver', 'stranger'] as const) {
     await wrapAndOpenAs(page, who);
     const box = article(page).locator('.dw-present');
     await expect(box, `${who} sees the box`).toBeVisible();
-    /* The defect: the box shows an Open to a reader who did not write the post. Fails at "has no Open". */
-    await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.dw-present-words')!.append(b); }, undefined);
+    await page.evaluate(() => { const w = globalThis as unknown as E2eWindow & { __opens?: number }; const fake = w.__kbFake; const real = fake.openGift.bind(fake); w.__opens = 0; fake.openGift = ((id: string) => { w.__opens! += 1; return real(id); }) as typeof fake.openGift; });
+    /* The defect: the press offers a reader who did not write the post the question. Fails at "is asked nothing". */
+    await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open it'; document.body.append(b); }, undefined);
     /* The defect: the box is drawn in the default wrapping, Cherry and Gold. Fails at "the box is drawn in the wrapping it was played with". */
     await plant(page, 'present-box-wrap', () => {
       const canvas = document.createElement('canvas');
@@ -912,21 +923,24 @@ test('Present For You: the giver plays it with a gift, and the giver and another
       g.fillStyle = '#ffd23f'; g.fillRect(3, 0, 2, 8);
       document.querySelectorAll<HTMLElement>('.dw-present-sprite').forEach((s) => { s.style.backgroundImage = `url(${canvas.toDataURL()})`; });
     }, undefined);
-    await expect(box).toContainText('A present for Spritey');
-    await expect(box.getByRole('button', { name: 'Open' }), `${who} has no Open`).toHaveCount(0);
-    expect(await box.innerText(), 'the box does not say what is inside').not.toMatch(/whoops/i);
+    await expect(box.getByRole('button', { name: BOX_NAME }), `${who}'s box is the button`).toBeVisible();
+    expect(await box.innerText(), 'the box says nothing of its own and not what is inside').toBe('');
     expect(await wrappingDrawn(page, box), 'the box is drawn in the wrapping it was played with').toEqual(WRAPPED);
+    await box.getByRole('button', { name: BOX_NAME }).click();
+    await expect(page.getByRole('tooltip'), `${who} is told whose it is`).toContainText(onlyWords('Spritey'));
+    await expect(page.getByRole('button', { name: ASK.yes }), `${who} is asked nothing`).toHaveCount(0);
+    expect(await page.evaluate(() => (globalThis as unknown as { __opens: number }).__opens), `${who}'s press sends nothing`).toBe(0);
   }
 });
 
 /**
- * The author presses Open and the answer is held: the box shakes for exactly as long as the request is out (its sheet is the shake's, six frames wide, and the frame moves), the button is off, and when the answer is let go the shake ends and the gift draws.
- * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post. Poison `present-shake`: a box that never shows its shake (its sheet held at one frame).
+ * The author presses the box and then Open it, and the answer is held: the box shakes for exactly as long as the request is out (its sheet is the shake's, six frames wide, and the frame moves), the button is off, and when the answer is let go the shake ends and the gift draws.
+ * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), Poison `present-shake`: a box that never shows its shake (its sheet held at one frame).
  */
 test('Present For You: the author opens it, the box shakes while the answer is out, and the gift draws', async ({ page }) => {
   await wrapAndOpenAs(page, 'author');
   const box = article(page).locator('.dw-present');
-  await expect(box).toContainText('A present for you');
+  await expect(box.getByRole('button', { name: BOX_NAME })).toBeVisible();
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
   const sprite = box.locator('.dw-present-sprite');
   /* How many frames wide the sprite's sheet is drawn, and which frame is shown: the rest sheet is one frame, the shake's six. Box.tsx sets background-size to frames x 100% and background-position
@@ -948,8 +962,11 @@ test('Present For You: the author opens it, the box shakes while the answer is o
     const real = fake.openGift.bind(fake);
     fake.openGift = (id: string) => new Promise((resolve) => { w.__release = () => resolve(real(id)); }) as ReturnType<typeof fake.openGift>;
   });
-  await box.getByRole('button', { name: 'Open' }).click();
-  await expect(box.getByRole('button', { name: 'Open' }), 'the button is off while the request is out').toBeDisabled();
+  await box.getByRole('button', { name: BOX_NAME }).click();
+  await expect(page.getByRole('dialog', { name: ASK.title }), 'the author is asked first').toBeVisible();
+  expect(await page.evaluate(() => (globalThis as unknown as { __release?: () => void }).__release), 'nothing is sent before Open it').toBeUndefined();
+  await page.getByRole('dialog', { name: ASK.title }).getByRole('button', { name: ASK.yes }).click();
+  await expect(box.getByRole('button', { name: BOX_NAME }), 'the box is off while the request is out').toHaveAttribute('aria-disabled', 'true');
   await expect.poll(async () => (await sheet()).frames, { message: 'the box shakes while the request is out', timeout: 5000 }).toBe(6);
   const at = new Set<number>();
   /* Read every 30ms, under one frame's 41.7ms: the shake loops its six frames in 250ms (24fps), and the poll's default steps (100, 250, 500, then 1000ms) fall on the loop's own beat, so
@@ -1077,11 +1094,11 @@ test.describe('Present For You, what it holds', () => {
     const held = await wrapHeld(page, 'author', 'gear');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-gear', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
-    await box.getByRole('button', { name: 'Open' }).click();
+    await openIt(page, box);
     const said = article(page).locator('.dw-present-outcome');
     await expect(said, 'the reveal names the gear').toContainText("You got Baseball Cap. It's in your wardrobe.", { timeout: 10_000 });
     await expect(said.locator('.dw-present-reveal img'), 'the gear is drawn').toBeVisible();
-    await expect(article(page).locator('.dw-present-open')).toHaveCount(0);
+    await expect(article(page).getByRole('button', { name: BOX_NAME }), 'the box that was opened is no button').toHaveCount(0);
     await shot(page, '1-gear-reveal', article(page));
     await heardOpen(page);
     const lens = await lensRow(page);
@@ -1101,7 +1118,7 @@ test.describe('Present For You, what it holds', () => {
     await wrapHeld(page, 'author', 'card');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-card', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
-    await box.getByRole('button', { name: 'Open' }).click();
+    await openIt(page, box);
     const said = article(page).locator('.dw-present-outcome');
     await expect(said, 'the reveal names the card').toContainText("You got Whoops! It's in your hand.", { timeout: 10_000 });
     await expect(said.locator('.dw-present-reveal'), 'the card is drawn').toBeVisible();
@@ -1119,7 +1136,7 @@ test.describe('Present For You, what it holds', () => {
     await wrapHeld(page, 'author', 'spring');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-spring', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: { card: 'whoops' } } }); }, undefined);
-    await box.getByRole('button', { name: 'Open' }).click();
+    await openIt(page, box);
     await expect(article(page).locator('.dw-present-outcome')).toContainText('You opened it, and it landed on this post.', { timeout: 10_000 });
     await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the Move draws on the post', timeout: 10_000 }).toBeGreaterThan(0);
     await shot(page, '3-spring-landed', article(page));
@@ -1137,6 +1154,9 @@ test.describe('Present For You, what it holds', () => {
     /* The three Whoops! the post holds cover its box, so the author presses the Open the Lens offers on it. */
     await presentMark(page).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Open' }).click();
+    /* The Lens's Open asks the box's own question, over the Lens. */
+    await page.getByRole('dialog', { name: ASK.title }).getByRole('button', { name: ASK.yes }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await expect(article(page).locator('.dw-present-outcome'), 'the line says it went back').toContainText("It went back to Mrs. Hooligan's hand.", { timeout: 10_000 });
     await shot(page, '3b-returned', article(page));

@@ -24,7 +24,8 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { FABRICS, type Fabric } from '../../cards/its-curtains.ts';
 import { readingLine } from '../laugh-track/line.ts';
-import { confettiColors, confettiPieces, seedOf, throwConfetti } from './confetti.ts';
+import { throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
 import tasselUrl from './art/tassel.webp?url';
 import { drapeSections, fabricFrames, lagOvershoot, NOISE_URI, pleatSlice, spotPose, swagArt, type SwagArt } from './drawing.ts';
 import { TUNING } from './tuning.ts';
@@ -401,7 +402,7 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
     after(Math.round((TUNING.openMs * TUNING.confetti.startPercent) / 100), () => {
       const box = root.current;
       const r = box?.getBoundingClientRect();
-      throwConfetti(box, confettiPieces(seedOf(id), { w: r?.width ?? 0, h: r?.height ?? 0 }, confettiColors(FABRICS[f].light)));
+      throwConfetti(box, confettiThrow(seedOf(id), { w: r?.width ?? 0, h: r?.height ?? 0 }, colorsOf([FABRICS[f].light]), { kind: 'corners' }));
     });
     after(TUNING.openMs + TUNING.settleMs, finish);
   };

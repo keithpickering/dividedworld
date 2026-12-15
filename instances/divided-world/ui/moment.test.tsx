@@ -3,7 +3,7 @@
  * a moment draws (`playsInMoment`), and Glitter Bomb, which a moment draws only as a spin's own play, runs in a moment as it runs live and still saves, releases, gives, meets and
  * holds nothing, however a reader presses, drags and keys across it, even when `reader` says the reader is the post's author and its caster (the engine never says so in a
  * moment; this holds the effect to the contract without that help). A card added later that skips the contract fails here. Only a writing card reads `still`, which is History's
- * (`VersionEffects`): every other card draws the same markup with `still` true or false. A vitest file, since it draws the effects: cards.test.ts runs under node:test with no document.
+ * (`VersionEffects`), and Present For You, whose box is a button every reader may press on a live post and a picture where nothing takes input: every other card draws the same markup with `still` true or false. A vitest file, since it draws the effects: cards.test.ts runs under node:test with no document.
  */
 import { act, fireEvent } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -169,12 +169,15 @@ test.each(drawn.map((c) => [c.key, c] as const))('%s, drawn in a moment, saves, 
 });
 
 /*
- * Only a writing card reads `still` (types.ts): it is History's, where a writing card's tail is drawn whole. Every other card draws the same markup with it true or false.
+ * Only a writing card reads `still` (types.ts): it is History's, where a writing card's tail is drawn whole. Every other card draws the same markup with it true or false,
+ * but one: Present For You's box is a button for every reader on a live post (docs/plans/2026-12-13-paper-confetti-design.md, section 5), and History takes no input, so there
+ * it is a picture of the same name. It is left out by name, and the test under the comparison holds it to exactly that difference.
  * Jimmy Wails and Graffiti are left out by name (issue #774): their still code is unreachable until the read of the past is built, and it is plan 2's to replace.
  */
 const WRITING = ['you-were-saying'];
 const LEFT_OUT = ['jimmy-wails', 'graffiti'];
-const unreactive = instanceUi.cards.filter((c) => c.Effect && !WRITING.includes(c.key) && !LEFT_OUT.includes(c.key));
+const PRESSED = ['present-for-you'];
+const unreactive = instanceUi.cards.filter((c) => c.Effect && !WRITING.includes(c.key) && !LEFT_OUT.includes(c.key) && !PRESSED.includes(c.key));
 
 test('the writing cards are the one left out of the still comparison, with the two that wait for issue #774', () => {
   expect(instance.cards.filter((r) => r.writes !== undefined).map((r) => r.key)).toEqual(WRITING);
@@ -200,6 +203,28 @@ test.each(unreactive.map((c) => [c.key, c] as const))('%s draws the same markup 
   const [still, live] = [await draw(true), await draw(false)];
   expect(still).toBe(live);
   if (!BARE.includes(key)) expect(live, `${key} draws more than the words in jsdom (or is listed in BARE by name)`).not.toBe(WORDS);
+});
+
+test('present-for-you differs with still in one thing only: the box is a button on a live post and a picture of the same name in History', async () => {
+  const card = instanceUi.cards.find((c) => c.key === 'present-for-you')!;
+  const plays: CardPlay[] = [{ id: 'present-for-you-1', card: 'present-for-you', layer: 1, caster: 'c2', message: '', config: { color: '#ffd93d', seed: 1 }, playedAt: '2026-11-03T12:01:00.000Z', post: POST.id, ends: '2099-01-01T00:00:00.000Z' }];
+  const Effect = card.Effect!;
+  const draw = async (still: boolean) => {
+    const props: EffectProps = {
+      covered: false,
+      post: POST, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still, moment: null,
+      show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>hi</p>, ...rowProps(card),
+    };
+    const { container, unmount } = renderInWorld(<Effect {...props} />);
+    await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(5_000); });
+    const seen = { buttons: container.querySelectorAll('button').length, pictures: [...container.querySelectorAll('[role="img"]')].map((n) => n.getAttribute('aria-label')), named: [...container.querySelectorAll('button')].map((n) => n.getAttribute('aria-label')), words: container.textContent };
+    unmount();
+    return seen;
+  };
+  const [still, live] = [await draw(true), await draw(false)];
+  expect(live).toMatchObject({ buttons: 1, named: ['A present'], pictures: [] });
+  expect(still).toMatchObject({ buttons: 0, named: [], pictures: ['A present'] });
+  expect(still.words).toBe(live.words);
 });
 
 /* A play in a moment was up at the moment's time (the engine drops one whose end is not after it), so a veil whose end is behind the clock is still up: no wore-off line, no "name is back", no "totals are showing". */
