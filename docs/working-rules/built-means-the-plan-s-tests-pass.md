@@ -38,3 +38,17 @@ The owner's words. "The discrepancies I am seeing can be up to thousands of minu
 so. Even a couple hours seems like a very long time for something that runs on every PR. A job of 2000+ hours is
 rejected because the idea is sort of fundamentally absurd. I'm wondering where the logic that we need to do that comes
 from." (design section 1, `docs/plans/2026-12-13-mutation-sample-design.md`).
+
+Incident. Narrowed again on 2026-12-15, after #1677. The built check (main at 380a6ce) was run on #1606's head (7ffe246)
+against its base (1ccf1d49), on 4 cores and 15.7 GB, with the limit raised to 120 minutes and once more with Stryker's
+`ignoreStatic` (`docs/plans/2026-12-15-mutation-pick-cost-design.md`, section 1). 50 lines were picked in 8 files, which
+bring 188 vitest test files and 15 node test files. As built the run took 41.9 minutes (vitest group 2 of 4 alone 40.7) at a peak of 11.4 GB in use; with `ignoreStatic` it
+took 18.1 minutes at 8.0 GB. Each group's first pass took 7.2, 10.9, 5.1 and 9.9 minutes as built and 7.5, 10.7, 5.4 and
+9.5 with it; each group's whole run took 23.5 to 40.7 minutes as built and 7.7 to 16.8 with it; the node run took 1.1
+minutes in both. Static mutants, 20 or 21 of each group's 73, took 92 to 99% of the mutant time, and the first pass over
+the union of every picked file's importers took about 60% of what was left.
+
+The owner's words. "Merge it as is and design the per-mutant cost follow-up" (the answer to #1677). Two decisions
+followed. A pick that runs only as its file loads is held to no test, as module-level strings already were. The check
+runs at most 120 vitest test files and 40 node test files, each file's nearest importers first, so a pick a far-off
+importer alone would kill now survives and is killed by a nearer test or answered.

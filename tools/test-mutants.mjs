@@ -657,6 +657,141 @@ try {
   const mixedRun = await checkMutants({ base: mixed.base, root: mixed.dir, log: (l) => mixedLog.push(l) });
   check('a type beside a change with a pick still runs, and names its survivors', !mixedRun.ok && mixedRun.problems.length === 0 && mixedRun.survivors.length > 0 && mixedRun.survivors.every((x) => x.key.startsWith('engine/mutants/age.ts:7:')) && mixedLog.some((l) => /^  stryker \(node\)/.test(l)) && mixedLog.some((l) => /age\.ts: \d+ sampled/.test(l)), JSON.stringify(mixedRun) + '\n' + mixedLog.join('\n'));
 
+  /* Static picks: code that runs only as its file loads is held to no test (STATIC_REASON). */
+  {
+    /** A vitest repository whose head adds web/<mod>.ts and its test (the fixture's, imported as ./<mod>.ts). */
+    const staticRepo = (name, mod, extraTests = [], baseTests = [], more = []) => {
+      const dir = path.join(scratch, name);
+      fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
+      git(dir, 'init', '-q', '-b', 'main');
+      git(dir, 'config', 'user.email', 't@example.invalid');
+      git(dir, 'config', 'user.name', 't');
+      fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
+      fs.writeFileSync(path.join(dir, 'vitest.config.ts'), 'export default {};\n');
+      fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n');
+      /* tests that are already there at the base: the PR does not change them */
+      for (const t of baseTests) fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.vitest.test.tsx`), path.join(dir, `web/${mod}${t}.test.tsx`));
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'base');
+      const base = git(dir, 'rev-parse', 'HEAD');
+      fs.symlinkSync(path.join(here, 'node_modules'), path.join(dir, 'node_modules'));
+      fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.ts`), path.join(dir, `web/${mod}.ts`));
+      for (const t of ['', ...extraTests]) fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.vitest.test.tsx`), path.join(dir, `web/${mod}${t}.test.tsx`));
+      for (const m of more) {
+        fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${m}.ts`), path.join(dir, `web/${m}.ts`));
+        fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${m}.vitest.test.tsx`), path.join(dir, `web/${m}.test.tsx`));
+      }
+      git(dir, 'add', '.');
+      git(dir, 'commit', '-q', '-m', 'head');
+      return { dir, base };
+    };
+    const { dir: sdir, base: sbase } = staticRepo('static', 'sizes');
+    /* A copy of the check that lives in its own tree, with `edit` applied to its source: a poison for the real one. */
+    const poisoned = async (name, edit) => {
+      const tree = path.join(scratch, name);
+      fs.mkdirSync(path.join(tree, 'tools'), { recursive: true });
+      fs.writeFileSync(path.join(tree, 'package.json'), '{ "type": "module" }\n');
+      fs.symlinkSync(path.join(here, 'node_modules'), path.join(tree, 'node_modules'));
+      for (const f of ['mutation-answers.mjs', 'stryker-sample.mjs']) fs.symlinkSync(path.join(here, 'tools', f), path.join(tree, 'tools', f));
+      const src = fs.readFileSync(path.join(here, 'tools/check-mutants.mjs'), 'utf8');
+      const out = edit(src);
+      if (out === src) throw new Error(`poison ${name} changed nothing`);
+      fs.writeFileSync(path.join(tree, 'tools/check-mutants.mjs'), out);
+      return import(path.join(tree, 'tools/check-mutants.mjs'));
+    };
+    const sLog = [];
+    const real = await checkMutants({ base: sbase, root: sdir, log: (l) => sLog.push(l) });
+    const sizeId = real.sample[0];
+    const ranVitest = (log) => log.filter((l) => /^  stryker \(/.test(l));
+    check('static: a module-level array a test reads is listed as static, is neither a survivor nor a problem, and the check is green', real.ok && real.sample.length === 1 && real.static.join() === sizeId && real.survivors.length === 0 && real.problems.length === 0 && sLog.some((l) => l.includes(sizeId) && l.includes('held to no test')), JSON.stringify(real) + '\n' + sLog.join('\n'));
+    check('static: an answer naming a static pick is stale', (await checkMutants({ base: sbase, root: sdir, answersText: `## Equivalent mutants\n- ${sizeId}: x\n`, log: () => {} })).stale.length === 1);
+    const noIgnore = await poisoned('poison-no-ignorestatic', (src) => src.replace('ignoreStatic: true, ', ''));
+    const pNo = await noIgnore.checkMutants({ base: sbase, root: sdir, log: () => {} });
+    check('poison: a strykerConfig without ignoreStatic runs the static pick: it was tested (a survivor, since the test never kills it), so it is not static and the case above goes red', pNo.static.length === 0 && pNo.problems.length === 0 && pNo.survivors.map((x) => x.key).join() === sizeId, JSON.stringify(pNo));
+    /* A stand-in that reports every pick Ignored without `static`: the enumeration and the run disagree. */
+    const lst = await cm.enumerateMutants([{ file: 'web/sizes.ts', ranges: [[1, 1]] }], () => fs.readFileSync(path.join(sdir, 'web/sizes.ts'), 'utf8'));
+    const sp = cm.sampleMutants(/** @type {any} */ (lst).candidates, () => fs.readFileSync(path.join(sdir, 'web/sizes.ts'), 'utf8'));
+    const ignoredStryker = path.join(scratch, 'fake-ignored.mjs');
+    fs.writeFileSync(ignoredStryker, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nconst picks = ${JSON.stringify(sp)};\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/sizes.ts': { mutants: picks.map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status: 'Ignored', location: { start: { line: p.line, column: p.column } } })) } } }));\n`);
+    const nonStatic = await checkMutants({ base: sbase, root: sdir, stryker: ignoredStryker, log: () => {} });
+    check('static: a pick listed Ignored with no static flag is a PROBLEM that holds its id, not static, and the check is red', !nonStatic.ok && nonStatic.static.length === 0 && nonStatic.problems.some((p) => p.includes(sizeId)), JSON.stringify(nonStatic));
+    const allStatic = await poisoned('poison-all-ignored-static', (src) => src.replace("m.status === 'Ignored' && m.static === true", "m.status === 'Ignored'"));
+    const pAll = await allStatic.checkMutants({ base: sbase, root: sdir, stryker: ignoredStryker, log: () => {} });
+    check('poison: reading every Ignored as static turns the non-static Ignored pick into a pass, so the case above goes red', pAll.ok && pAll.static.join() === sizeId, JSON.stringify(pAll));
+    /* A failed run may have been the only one to test the pick: another group's static listing must not make it static. */
+    const twoDir = staticRepo('static-two', 'sizes', ['.other']);
+    const halfStryker = path.join(scratch, 'fake-half.mjs');
+    fs.writeFileSync(halfStryker, `import fs from 'node:fs';\nconst c = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nconst picks = ${JSON.stringify(sp)};\nif (c.includes('vitest-1.')) fs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/sizes.ts': { mutants: picks.map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status: 'Ignored', static: true, location: { start: { line: p.line, column: p.column } } })) } } }));\nelse process.exit(1);\n`);
+    const halfLog = [];
+    const half = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: halfStryker, log: (l) => halfLog.push(l) });
+    check('static: a pick one group lists static while the other group fails is not static (that group may have tested it), is not logged as static, and the check is red', !half.ok && half.static.length === 0 && half.problems.length > 0 && !halfLog.some((l) => /^  static /.test(l)), JSON.stringify(half) + halfLog.join('\n'));
+    /* A group that loads none of the pick's file's tests did not test it (#1750): the real run, sizes and other, two groups. */
+    const mixedDir = staticRepo('static-mixed', 'sizes', [], [], ['other']);
+    const mixLog = [];
+    const mix = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, log: (l) => mixLog.push(l) });
+    check('static: with two groups, a static pick whose file\'s test is in one group is static, not a survivor of the group that holds only another file\'s test', mix.ok && mix.problems.length === 0 && mix.static.join() === sizeId && mix.survivors.length === 0, JSON.stringify(mix) + mixLog.join('\n'));
+    /* The same with a stand-in: which group reports what. `rules` is run index -> file -> status. */
+    const otherSrc = fs.readFileSync(path.join(mixedDir.dir, 'web/other.ts'), 'utf8');
+    const otherLst = await cm.enumerateMutants([{ file: 'web/other.ts', ranges: [[1, 1]] }], () => otherSrc);
+    const allPicks = [...sp, ...cm.sampleMutants(/** @type {any} */ (otherLst).candidates, () => otherSrc)];
+    const fakeGroups = (name, rules) => {
+      const f = path.join(scratch, name);
+      fs.writeFileSync(f, `import fs from 'node:fs';\nconst c = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nconst rules = ${JSON.stringify(rules)};\nconst picks = ${JSON.stringify(allPicks)};\nconst r = rules[c.match(/vitest-(\\d)\\./)[1]];\nconst files = {};\nfor (const [file, status] of Object.entries(r)) files[file] = { mutants: picks.filter((p) => p.file === file).map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status, ...(status === 'static' ? { status: 'Ignored', static: true } : {}), location: { start: { line: p.line, column: p.column } } })) };\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files }));\n`);
+      return f;
+    };
+    const noTest = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-notest.mjs', { 1: { 'web/sizes.ts': 'NoCoverage', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a group that holds none of the file\'s tests and reports NoCoverage leaves the pick static (group 2 holds the file\'s test and lists it static)', noTest.static.join() === sizeId && noTest.survivors.length === 0, JSON.stringify(noTest));
+    const killedElsewhere = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-killed-elsewhere.mjs', { 1: { 'web/sizes.ts': 'Killed', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'Survived', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a kill in a group that holds none of the file\'s tests still counts (D1): the holding group says Survived, the other Killed, and the pick is no survivor', killedElsewhere.ok && killedElsewhere.survivors.length === 0 && killedElsewhere.static.length === 0 && killedElsewhere.problems.length === 0, JSON.stringify(killedElsewhere));
+    /* The two other ways a group that holds none of the file's tests leaves a pick alone: it omits it, or lists it static. */
+    const omits = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-omits.mjs', { 1: { 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a group that holds none of the file\'s tests and omits the pick leaves it static, with no problem', omits.ok && omits.static.join() === sizeId && omits.problems.length === 0, JSON.stringify(omits));
+    const bothStatic = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-both-static.mjs', { 1: { 'web/sizes.ts': 'static', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a group that holds none of the file\'s tests and lists the pick static leaves it static, with no problem', bothStatic.ok && bothStatic.static.join() === sizeId && bothStatic.problems.length === 0, JSON.stringify(bothStatic));
+    const countsOmission = await poisoned('poison-counts-omission', (src) => src.replace('(g.status !== null && g.status', '(g.status'));
+    const pOm = await countsOmission.checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: path.join(scratch, 'fake-omits.mjs'), log: () => {} });
+    check('poison: counting a non-holding group that omits the pick makes the omits case above go red', !(pOm.ok && pOm.static.join() === sizeId && pOm.problems.length === 0), JSON.stringify(pOm));
+    const holds = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: fakeGroups('fake-holds.mjs', { 1: { 'web/sizes.ts': 'static' }, 2: { 'web/sizes.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a group that holds a test of the file and reports NoCoverage still counts: the pick is a survivor, not static', holds.static.length === 0 && holds.survivors.map((x) => x.key).join() === sizeId, JSON.stringify(holds));
+    /* Hybrid: a function called at load and from a test is tested, not held. */
+    const hy = staticRepo('static-hybrid', 'hybrid');
+    const hyLog = [];
+    const hyRun = await checkMutants({ base: hy.base, root: hy.dir, log: (l) => hyLog.push(l) });
+    check('static: a hybrid pick (a function called as its file loads and by a test) is killed by the test: in neither static nor survivors, no problem, and green', hyRun.ok && hyRun.problems.length === 0 && hyRun.sample.length > 0 && hyRun.static.length === 0 && hyRun.survivors.length === 0, JSON.stringify(hyRun) + hyLog.join('\n'));
+    /* The test budget: pure parts on the spec's tables, then the real check with a budget of 1. */
+    const rk = (f, t) => cm.rankTests(f, t);
+    check('rankTests: a namesake first, then more shared folders, then path order', rk('engine/ui/data/api.ts', ['web/src/App.test.tsx', 'engine/ui/data/api.test.ts', 'engine/ui/log/Log.test.tsx', 'engine/ui/data/fake.test.ts', 'engine/rules/api.acceptance.test.ts', 'engine/ui/board/Board.test.tsx']).join() === 'engine/ui/data/api.test.ts,engine/rules/api.acceptance.test.ts,engine/ui/data/fake.test.ts,engine/ui/board/Board.test.tsx,engine/ui/log/Log.test.tsx,web/src/App.test.tsx');
+    check('rankTests: empty, no-folder and duplicate inputs', rk('x.ts', []).length === 0 && rk('engine/ui/data', ['b.test.ts', 'a.test.ts', 'b.test.ts']).join() === 'a.test.ts,b.test.ts');
+    const LA = { file: 'engine/a.ts', tests: ['web/w.test.ts', 'engine/x2.test.ts', 'engine/a.test.ts', 'engine/x1.test.ts', 'engine/x3.test.ts'] };
+    const LB = { file: 'engine/b.ts', tests: ['web/w.test.ts', 'engine/b.test.ts', 'web/v.test.ts', 'engine/x1.test.ts'] };
+    const bt = (pr, n, lists = [LB, LA]) => cm.budgetTests(lists, pr, n).map((e) => `${e.file}=${e.tests.join('|')}`).join(' ');
+    check('budgetTests: PR tests first, then each file\'s first, then round-robin (budget 4)', bt(['web/v.test.ts'], 4) === 'engine/a.ts=engine/a.test.ts|engine/x1.test.ts engine/b.ts=engine/b.test.ts|engine/x1.test.ts|web/v.test.ts', bt(['web/v.test.ts'], 4));
+    check('budgetTests: rules 1 and 2 hold past the budget (budget 1)', bt(['web/v.test.ts'], 1) === 'engine/a.ts=engine/a.test.ts engine/b.ts=engine/b.test.ts|web/v.test.ts');
+    check('budgetTests: budget 2 and 3 with no PR tests', bt([], 2) === 'engine/a.ts=engine/a.test.ts engine/b.ts=engine/b.test.ts' && bt([], 3) === 'engine/a.ts=engine/a.test.ts|engine/x1.test.ts engine/b.ts=engine/b.test.ts|engine/x1.test.ts');
+    check('budgetTests: a big budget chooses all; a PR test in no list is not chosen; empty cases', cm.budgetTests([LA, LB], [], 100).map((e) => e.tests.length).join() === '5,4' && bt(['tools/elsewhere.test.ts'], 2) === 'engine/a.ts=engine/a.test.ts engine/b.ts=engine/b.test.ts' && cm.budgetTests([{ file: 'q.ts', tests: [] }], [], 3)[0].tests.length === 0 && cm.budgetTests([], [], 3).length === 0);
+    check('budgetTests: budget 2.9 acts as 2; NaN and -1 act as 0', bt([], 2.9) === bt([], 2) && bt([], NaN) === bt([], 0) && bt([], -1) === bt([], 0));
+    const rec = path.join(scratch, 'fake-record.mjs');
+    fs.writeFileSync(rec, `import fs from 'node:fs';\nconst cfg = JSON.parse(fs.readFileSync(process.argv[3], 'utf8'));\nfs.appendFileSync(${JSON.stringify(path.join(scratch, 'tests.log'))}, JSON.stringify(cfg.testFiles ?? cfg.commandRunner) + '\\n');\nconst picks = ${JSON.stringify(sp)};\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files: { 'web/sizes.ts': { mutants: picks.map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status: 'Killed', location: { start: { line: p.line, column: p.column } } })) } } }));\n`);
+    const bud = staticRepo('budget', 'sizes', [], ['2', '']);
+    const budLogs = [];
+    fs.rmSync(path.join(scratch, 'tests.log'), { force: true });
+    const budRun = await checkMutants({ base: bud.base, root: bud.dir, workers: 1, stryker: rec, testBudget: { vitest: 1, node: 40 }, log: (l) => budLogs.push(l) });
+    const ranTests = fs.existsSync(path.join(scratch, 'tests.log')) ? fs.readFileSync(path.join(scratch, 'tests.log'), 'utf8') : '';
+    check('budget: a vitest budget of 1 runs the namesake test and not the other importer, and the log says 1 of 2', budRun.problems.length === 0 && ranTests.includes('web/sizes.test.tsx') && !ranTests.includes('sizes2') && budLogs.some((l) => l.includes('web/sizes.ts') && l.includes('1 of 2')) && budLogs.filter((l) => l.startsWith('budget:')).length === 1 && /VITEST_TEST_BUDGET/.test(budLogs.find((l) => l.startsWith('budget:')) ?? ''), ranTests + budLogs.join('\n'));
+    fs.rmSync(path.join(scratch, 'tests.log'), { force: true });
+    const partRun = await checkMutants({ base: bud.base, root: bud.dir, workers: 1, stryker: rec, testBudget: { node: 40 }, log: () => {} });
+    const partTests = fs.existsSync(path.join(scratch, 'tests.log')) ? fs.readFileSync(path.join(scratch, 'tests.log'), 'utf8') : '';
+    check('budget: a testBudget that leaves a runner out takes that runner\'s default, not 0', partRun.problems.length === 0 && partTests.includes('web/sizes.test.tsx') && partTests.includes('sizes2'), partTests);
+    const noRule2 = await poisoned('poison-no-rule2', (src) => src.replace('export function budgetTests(lists, prTests, budget) {\n', 'export function budgetTests(lists, prTests, budget) {\n  return lists.map((l) => ({ file: l.file, tests: [] }));\n'));
+    check('poison: a budgetTests that skips rule 2 leaves a file with no test, so the table case goes red', noRule2.budgetTests([LA], [], 1)[0].tests.length === 0 && cm.budgetTests([LA], [], 1)[0].tests.length === 1);
+    const noNs = await poisoned('poison-no-namesake', (src) => src.replace('export function rankTests(file, tests) {\n', 'export function rankTests(file, tests) {\n  return [...new Set(tests)].sort();\n'));
+    check('poison: a rankTests that drops namesake-first ranks the far test first, so the ranking case goes red', noNs.rankTests('web/sizes.ts', ['web/a.test.ts', 'web/sizes.test.ts'])[0] === 'web/a.test.ts' && cm.rankTests('web/sizes.ts', ['web/a.test.ts', 'web/sizes.test.ts'])[0] === 'web/sizes.test.ts');
+    const cfgV = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v' }));
+    const cfgN = /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' }));
+    check('strykerConfig: a vitest run has ignoreStatic true and a node run has no such key', cfgV.ignoreStatic === true && !('ignoreStatic' in cfgN), JSON.stringify([cfgV, cfgN]));
+    check('static: the check runs nothing but picks (a PR with only a static pick has one vitest run and no node run)', ranVitest(sLog).length === 1 && !sLog.some((l) => /^  stryker \(node\)/.test(l)), sLog.join('\n'));
+  }
+
   const none = [];
   const nothing = await checkMutants({ base: 'HEAD', root: here, log: (l) => none.push(l) });
   check('no changed lines is printed and passes', nothing.ok && none.some((l) => /no changed lines/.test(l)), none.join('\n'));
