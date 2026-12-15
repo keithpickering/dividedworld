@@ -1,0 +1,22 @@
+/* The bench's own styles: the haze as a still picture, the control bar, and the two helpers a move adds for its length. Nothing here restyles the captured screens. */
+html { background: #07050d; }
+body { margin: 0; }
+[data-bench-haze] { background: var(--bench-haze) 0 0 / 1440px 900px no-repeat; }
+.kb-glass-page > .kb-smoke [data-bench-haze] { background-size: 100% 100%; }
+#stage a, #stage button, #stage label, #stage select { cursor: pointer; }
+#stage .bench-leaving { position: absolute; inset: 0 0 auto 0; pointer-events: none; }
+#stage main.kb-glass-content { position: relative; }
+.bench-glint { position: absolute; inset: -20% auto -20% 0; width: 34%; background: linear-gradient(100deg, transparent, rgb(255 255 255 / .85) 50%, transparent); pointer-events: none; mix-blend-mode: screen; }
+
+#bench { position: fixed; z-index: 1000; left: 50%; bottom: 14px; translate: -50% 0; display: flex; flex-wrap: wrap; gap: 6px 18px; align-items: center; justify-content: center; max-width: calc(100% - 28px); box-sizing: border-box;
+  padding: 10px 16px; background: rgb(8 8 14 / .94); border: 1px solid rgb(255 255 255 / .22); border-radius: 10px; box-shadow: 0 10px 40px rgb(0 0 0 / .6);
+  font: 500 15px/1.2 system-ui, sans-serif; color: #e8e8f0; }
+#bench fieldset { border: 0; margin: 0; padding: 0; display: flex; align-items: center; gap: 4px; }
+#bench legend { float: left; padding: 0 6px 0 0; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #a9a9c0; }
+#bench button { font: inherit; color: inherit; background: #1c1c2a; border: 1px solid #3a3a52; border-radius: 6px; padding: 6px 11px; cursor: pointer; }
+#bench button:hover { background: #28283c; }
+#bench button[aria-pressed='true'] { background: #19e3ff; border-color: #19e3ff; color: #04121a; font-weight: 700; }
+#bench button:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+#bench output { font-variant-numeric: tabular-nums; color: #a9a9c0; min-width: 13ch; }
+#bench .go { background: #ffd23c; border-color: #ffd23c; color: #1a1300; font-weight: 700; }
+#bench .go:hover { background: #ffe07a; }
