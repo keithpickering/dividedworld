@@ -20,6 +20,17 @@ built (`engine/ui/thread/EventBand.tsx`).
 renumbers its migration, and since the pack's SQL test is named by the number, the renumber is an amendment
 (`amendments/<NN>-…`) and the PR waits on the owner for it.
 
+**The pack's undecided cases**, as the test-writer reported them, and how they were settled:
+- An old debut announcement is an `announce` of `what: 'debut'`, so by "any `payload.what`" it is an entrance that is
+  not a post (`entrance` null, `entered` true). The SQL test writes one through `tests.old_debut`, since the database
+  refuses a new one.
+- The SQL test casts its veil by writing the card Act and its `post_veils` row directly, not through `place_cast`; it
+  tests what a live veil does to the entrance, not whether a cast on a first post is allowed.
+- "Then `id`" is ascending, in SQL and in the fake.
+- A card-only caster on a page is a person with `entrance` null and `entered` false, as the function answers for it.
+- Task 4's test pins the five other stories' timelines as they are on `main` today, and the SQL test pins
+  `thread_page`'s keys as they are. A plan that changes either first makes an amendment here.
+
 **Release order.** One migration, which adds a function, an index and a field to `thread_page`'s answer. An old
 client drops the field. One release.
 
@@ -123,7 +134,7 @@ and invariants, read from the fake's own Acts and characters: the entrance is th
 `entrances` gives one entry per distinct id it knows, in no promised order, and none for an id it does not know. A
 person on a thread page has the same two values `entrances` gives for that character at that moment.
 
-Acceptance: `engine/ui/data/entrances.acceptance.test.ts`
+Acceptance: `engine/ui/data/entrances.acceptance.test.tsx`
 
 ## Task 3. What a debut says
 
