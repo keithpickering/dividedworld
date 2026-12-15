@@ -8,7 +8,8 @@
  * written to the box's memory, so no other effect reads the denial as an open in flight), and the author is asked (the glass's Overlay) before anything is sent. In a moment and in History the box is a picture and no button.
  *
  * `Open it` asks the database to open the box (`openGift`), and the box shakes for exactly as long as that request is out: no longer on a refusal, a lost
- * answer or a read-back that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History, for any other reader or under reduced motion.
+ * answer or a read-back that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History or under reduced motion. The open's shake is the author's screen's alone;
+ * a reader who is not the author gets only a denial's short shake (`DENY_MS`), which is the presser's own screen's.
  * An answer that never came back is not guessed at: the box's own open Act is read (`cardEnds`, #1269 F5), which says whether it opened and what was inside; a read-back that finds it goes on as an answer would.
  *
  * The answer opens the box, in beats a reader can follow (timing.ts): the box settles still for a breath, then pops (its opening frames, the lid thrown by `Lid.tsx`, the pop), then the burst goes off,
@@ -343,6 +344,13 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const askRef = useRef(ask);
   askRef.current = ask;
   const first = live[0];
+  /* A box that leaves `live` (opened on another screen, reversed, ended by an admin) takes this screen's local state about it along: its tooltip, its denial (and the denial's rattle and timer) and its question. */
+  const stands = (id: Id | null): boolean => id !== null && live.some((p) => p.id === id);
+  useEffect(() => {
+    if (tip !== null && !stands(tip.box)) setTip(null);
+    if (denied !== null && !stands(denied)) { setDenied(null); if (deniedTimer.current !== null) { clearTimeout(deniedTimer.current); deniedTimer.current = null; } }
+    if (asking !== null && !stands(asking)) setAsking(null);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
   /* The Lens says what the box is and how it ends; the author's Open is also its control, and asks the box's question. A moment says it with no control. */
   useEffect(() => {

@@ -404,6 +404,86 @@ describe('the looming box: one button for every reader (paper confetti plan, Tas
     expect(tooltip()).toBeNull();
   });
 
+  test('a press at 300 ms restarts the denial: the box still shakes at 600 ms, rests by 800, and the first press\'s timer does not stop the rattle', async () => {
+    const { container } = draw({ author: false });
+    await later(0);
+    await pressBox();
+    await later(300);
+    await pressBox();
+    await later(300);
+    expect(spriteOf(container)).toContain('blob:shake');
+    expect(hub.handle.stop).not.toHaveBeenCalled();
+    await later(200);
+    expect(spriteOf(container)).toContain('blob:rest');
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+  });
+
+  /** The effect with plays the test sets from outside, so a box can leave while its local state stands. */
+  function drawSwitching(o: Setup, first: CardPlay[]) {
+    let set: (p: CardPlay[]) => void = () => {};
+    const Host = () => { const [plays, setPlays] = useState(first); set = setPlays; return <PresentEffect {...propsOf({ ...o, plays })} />; };
+    let held: Fake | undefined;
+    renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+    const openGift = vi.spyOn(held!, 'openGift').mockImplementation((async () => opening) as never);
+    return { openGift, plays: (p: CardPlay[]) => { act(() => { set(p); }); } };
+  }
+
+  test('a box that goes while its tooltip stands leaves no tooltip and no rattle, though another box stays', async () => {
+    const two = [box(), box({ id: 'box2' })];
+    const { plays } = drawSwitching({ author: false }, two);
+    await later(0);
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: BOX_NAME })[0]!); });
+    await later(0);
+    expect(tooltip()).not.toBeNull();
+    plays([two[1]!]);
+    await later(0);
+    expect(tooltip()).toBeNull();
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    await later(DENY_MS + 50);
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    plays(two);
+    await later(0);
+    expect(tooltip()).toBeNull();
+  });
+
+  test('a box that goes while the dialog stands closes it and sends nothing; the dialog does not come back with the box', async () => {
+    const { plays, openGift } = drawSwitching({ author: true }, [box()]);
+    await pressBox();
+    expect(screen.getByRole('dialog', { name: ASK.title })).toBeInTheDocument();
+    plays([]);
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    plays([box()]);
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).not.toHaveBeenCalled();
+  });
+
+  test('a denied press on one of two boxes shows the tooltip and the shake on that box only', async () => {
+    const { container } = draw({ author: false, plays: [box(), box({ id: 'box2' })] });
+    await later(0);
+    const [one, two] = screen.getAllByRole('button', { name: BOX_NAME });
+    await act(async () => { fireEvent.click(two!); });
+    await later(0);
+    const sprites = [...container.querySelectorAll<HTMLElement>('.dw-present-sprite')].map((e) => e.style.backgroundImage);
+    expect(sprites[0]).toContain('blob:rest');
+    expect(sprites[1]).toContain('blob:shake');
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+    expect(hub.loop.mock.calls[0]![1]).toMatchObject({ id: 'box2' });
+    expect(one).toBeDefined();
+  });
+
+  test('a click on the box itself while its open is out does nothing: no dialog, no second call', async () => {
+    const { openGift } = draw({ author: true }, { open: () => new Promise(() => {}) });
+    await press();
+    expect(busyNow(openButton())).toBe(true);
+    await act(async () => { fireEvent.click(openButton()!); });
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).toHaveBeenCalledTimes(1);
+  });
+
   test('a denial leaves nothing of an open in flight: no rattle past its own, the box is not busy, and no other box of the account reads it', async () => {
     const { fake } = draw({ author: false });
     await later(0);
@@ -495,18 +575,23 @@ describe('the looming box: one button for every reader (paper confetti plan, Tas
     expect(openButton()).toHaveFocus();
   });
 
-  test('a remount in the middle of an open does not reopen the dialog', async () => {
+  test('a remount in the middle of an open leaves the box busy: a press on the box itself brings no dialog and no second open', async () => {
     let remount: () => void = () => {};
     const Host = () => { const [k, set] = useState(0); remount = () => set((n) => n + 1); return <PresentEffect key={k} {...propsOf({ author: true })} />; };
     let held: Fake | undefined;
     renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
-    vi.spyOn(held!, 'openGift').mockImplementation((() => new Promise(() => {})) as never);
+    const openGift = vi.spyOn(held!, 'openGift').mockImplementation((() => new Promise(() => {})) as never);
     await press();
     expect(screen.queryByRole('dialog')).toBeNull();
     act(() => { remount(); });
     await later(1000);
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(busyNow(openButton())).toBe(true);
+    /* The box is busy from the memory the remount kept: a press on the box itself brings nothing. */
+    await act(async () => { fireEvent.click(openButton()!); });
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).toHaveBeenCalledTimes(1);
   });
 
   test('a moment draws a picture named for the box and no button, and the page says "A present for" nowhere but the Lens', async () => {
