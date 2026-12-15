@@ -214,7 +214,9 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
   /* A hold that ended for any reason (an undo anywhere, the send, a release) has no more ticks. */
   useEffect(() => {
     for (const p of [...ticks.current.keys()]) if (!waiting.includes(p)) clearTicks(p);
-  }, [waiting]);
+    /* A picker-pressed kind that is neither held nor sent any more (released, refused) will never land: its wait for the picker's exit goes. One that was sent is in `own` until it lands. */
+    for (const k of [...fromPicker.current]) if (!waiting.some((p) => p.kind === k) && !own.some((o) => o.kind === k)) fromPicker.current.delete(k);
+  }, [waiting, own]);
   const [picking, setPicking] = useState<PickerAt | null>(null);
   /* The server's words for a reaction refused at its send: under the row until the next press on it. */
   const [rowRefusal, setRowRefusal] = useState<string | null>(null);
@@ -255,6 +257,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
   /* The send at the grace's end (the hook's `onAnswer`): the stamp for a reaction that counted, the server's words under the row for one refused (it opens nothing). */
   const answered = ({ kind, character, answer }: Answered): void => {
     if (answer === 'sent') { landedNow(kind, character); return; }
+    fromPicker.current.delete(kind);
     setSaid('');
     setRowRefusal(answer.refusal);
   };
@@ -307,7 +310,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
   const left = Math.max(0, cap - kinds.size);
   /* A free kind starts its grace. The cap is read from `mine` as it is now, not as the last render drew it: two presses in one tick are each decided on what the one before left. */
   const start = (key: string): 'held' | 'busy' => {
-    if (!canReact) return 'busy';
+    if (!canReact) { cue('dead'); return 'busy'; }
     if (mine.get(act).length + mine.pending(act).length >= cap) { cue('dead'); return 'busy'; }
     const r = staged ? stagedPress(key) : sent.press(key);
     const quadrant = quadrantOf(key);
@@ -337,7 +340,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
     }
   };
   const press = (key: string): 'held' | 'busy' | 'undone' | 'kept' => {
-    if (!canReact) return 'busy';
+    if (!canReact) { cue('dead'); return 'busy'; }
     setRowRefusal(null);
     if (mine.pending(act).some((p) => p.kind === key)) { undo(key); return 'undone'; }
     if (mine.get(act).some((o) => o.kind === key)) { cue('dead'); return 'kept'; }
