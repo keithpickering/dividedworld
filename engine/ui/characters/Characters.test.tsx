@@ -1912,6 +1912,17 @@ describe('My characters, as an entrance reads it', () => {
     ]);
   });
 
+  test('the carousel\'s count of the cards in view is text, entered with the arrows beside it (the entrance coverage plan, Task 5)', async () => {
+    vi.spyOn(HTMLElement.prototype, 'scrollWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 5000 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.classList.contains('kb-class-grid') ? 500 : 0; });
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-item') ? 216 : 0; });
+    open(world());
+    await ready();
+    const count = document.querySelector<HTMLElement>('.kb-class-count')!;
+    expect(count).not.toBeNull();
+    expect(entrants().find((f) => f.el === count)?.role).toBe('text');
+  });
+
   test('the new-character tile is a pane, and its frosted face (drawn under it) is not an entrant of its own', async () => {
     open(world());
     await ready();
