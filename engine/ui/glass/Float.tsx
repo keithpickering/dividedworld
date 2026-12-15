@@ -18,6 +18,9 @@
  * than the room) sits above it. What it holds scrolls inside it (the Lens's body), never past the HUD. It places itself as it opens and
  * again at most once a frame on scroll, resize and a change of its own size, measured from its unplaced state. The glow
  * of its ink is a drop shadow on the wrapper, which the dialog's chamfer does not clip (#100's missing glow).
+ *
+ * It sounds as a dialog does (useDialogCues.ts, shared with Overlay.tsx): `dialog.open` once as it mounts, `dialog.close` once as it starts
+ * to leave, however it was closed. Another post's Lens opened over it is the first one's close, then the second's open.
  */
 import { useLayoutEffect, useRef, type CSSProperties, type KeyboardEventHandler, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
@@ -34,6 +37,7 @@ import { largeViewportHeight } from './viewport.ts';
 import { isLeaving } from './Held.tsx';
 import { focusFell, useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
+import { useDialogCues } from './useDialogCues.ts';
 import './shell.css';
 
 /** Where a float stands: docked at the right of a wide window, or the narrow width's sheet. */
@@ -170,6 +174,8 @@ export function Float({ label, surface, onClose, children, anchor, keep, sheet, 
   const { ui } = useKayfa();
   /* False from the render in which the caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
+  /* Its notes, the overlay's: a dialog's (the owner, 2026-12-15: "Lens should make noise, and the same used for a dialog is probably fine"). */
+  useDialogCues(present);
   const latest = useRef({ onClose, onPlace, returnFocusTo, keep });
   latest.current = { onClose, onPlace, returnFocusTo, keep };
 
