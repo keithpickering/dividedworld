@@ -628,6 +628,9 @@ describe('a screen that is sliding in', () => {
   test('the screen\'s move counts: moved up 100, a row drawn at 650 is read and one at 690 is not (the edge is 668, not the window\'s 768)', () => {
     expect(readWith('matrix(1, 0, 0, 1, 0, -100)', [650, 690])).toEqual([true, false]);
   });
+  test('a matrix that flattens the screen (a scale of 0) falls back to the window\'s edge: a row drawn at 760 is read, one at 780 is not', () => {
+    expect(readWith('matrix(1, 0, 0, 0, 0, 0)', [760, 780])).toEqual([true, false]);
+  });
   test('a transform this cannot read (matrix3d) falls back to the window\'s edge: a row drawn at 760 is read, one at 780 is not', () => {
     expect(readWith('matrix3d(0.9, 0, 0, 0, 0, 0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)', [760, 780])).toEqual([true, false]);
   });
@@ -766,6 +769,10 @@ describe('a layout shift', () => {
     height = 900;
     shift();
     expect(anims, 'a drawn part is not hidden for its fade').toHaveLength(count);
+    /* The link moved in the tree stands in an added node, and is still not played: it was taken when it rode. */
+    li.append(link);
+    await advance(0);
+    expect(playedOn(link, count), 'a rider is taken, so a move in the tree does not play it').toHaveLength(0);
     got.stop();
   });
   test('a part below the window at the first read, brought into it by a mutation elsewhere (the screen\'s size unchanged), is played by that mutation\'s read, shifted', async () => {

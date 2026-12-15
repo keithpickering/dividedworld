@@ -271,8 +271,7 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
     /* A rider: no added node holds it and its nearest entrant is a row already drawn. It was drawn with the row, and became an entrant when a part landed in the row. */
     const rides = (f: (typeof read)[number]) => f.within >= 0 && read[f.within]!.role === 'row' && taken.has(read[f.within]!.el) && !standsInAdded(f.el);
     /* Both are settled against the taken as it stood before this read, and only then does anything join it. */
-    const untaken = read.filter((f) => !taken.has(f.el));
-    const riders = new Set(untaken.filter(rides));
+    const riders = new Set(read.filter(rides));
     const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && !riders.has(f)));
     for (const f of riders) taken.add(f.el);
     if (batch.entrants.length === 0) return;
@@ -314,7 +313,7 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   }
   /* The faces landing can move the page without a change of the screen's own size being seen first. */
   doc.fonts?.addEventListener?.('loadingdone', shifted);
-  timer = win.setTimeout(() => { timeUp = true; closeIfRested(); }, Math.max(0, openMs - (performance.now() - began)));
+  timer = win.setTimeout(() => { timeUp = true; closeIfRested(); }, openMs);
   return { fills, stop: end, ended };
 }
 
