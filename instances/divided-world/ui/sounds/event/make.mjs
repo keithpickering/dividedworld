@@ -11,19 +11,24 @@
  *   event-arrive.wav      air falling from 3000 to 400 Hz
  *   event-empty.wav       the low sub (80 Hz to 28, 1.4 s) and the 61 Hz steel
  *   event-hit-<class>.wav the class's shape struck in steel on D3 over the sub, with its chord struck together in glass, an octave up, one beat
- *                         after the last strike (docs/research/2026-12-15-class-chords/bench.html, its steel panel with "Over the steel" set to the
- *                         chord struck together); the file starts on the first strike, so the hit is at 0
+ *                         after the last strike (docs/research/2026-12-15-class-chords/bench.html, its steel panel with "Over the steel" set to
+ *                         the chord struck together); the file starts on the first strike, so the hit is at 0
  *
- * The voices are the bench's, rendered sample by sample: `sub`, `whoosh`, `steel` (the six inharmonic partials of a struck plate, with its thud),
- * `latch` and `blade`, and the glass pane's five partials for the chord, with the bench's envelopes (an exponential rise to the peak, an
- * exponential fall to 0.0001), its biquads by the Web Audio formulas, and a partial above half the sample rate left out. The room is the band's:
- * two feedback delays (83 ms at 0.42 and 127 ms at 0.36, each through a 2400 Hz low-pass) summed with the dry sound at the bench's bus level, through the
- * bench's dynamics compressor at Web Audio's defaults (ui/chromium-compressor/compressor.mjs). A file ends where its tail is 60 dB under its own
- * peak, and each is under 300 KB. Every file is that signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS,
- * so the files keep the set's mix. Noise is drawn from a generator seeded from SEED and the file's name. The script has no dependency but
- * ui/sound-synth.mjs and the compressor, so the same script writes the same bytes every time: the test beside the sounds (ui/event-sounds.test.ts) runs it into
- * a scratch folder and compares those bytes with the committed files. The files are committed with the script, and are made for Divided World in this
- * repository (ui/credits.ts; ui/sounds/sounds.json). To change a sound, change this script and run it, and commit the files with it.
+ * The voices are the bench's, rendered sample by sample: `sub`, `whoosh`, `steel` (the six inharmonic partials of a struck plate, with its
+ * thud), `latch` and `blade`, and the glass pane's five partials for the chord, with the bench's envelopes (an exponential rise to the peak, an
+ * exponential fall to 0.0001), its biquads by the Web Audio formulas, and a partial at or above half the sample rate left out. The room is the
+ * band's: two feedback delays (83 ms at 0.42 and 127 ms at 0.36, each through a 2400 Hz low-pass) summed with the dry sound at the bench's bus
+ * level (BUS), through the bench's dynamics compressor at Web Audio's defaults (ui/chromium-compressor/compressor.mjs, a port of Chromium's).
+ * The compressor starts settled, as it is for every cue after the first of a page (the bench makes its compressor at its first cue, which
+ * meets it fresh); each file is a cue alone, and a cue that overlaps an earlier one's release meets a different state. Its 6 ms look-ahead
+ * is taken out: the gain is found from the signal as it arrives and applied to it 6 ms later, so each file keeps the length of its signal
+ * and its first sample is at 0. A file ends where its tail is 60 dB under its own peak, and each is under 300 KB.
+ *
+ * Every file is that signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files keep the
+ * set's mix. Noise is drawn from a generator seeded from SEED and the file's name. The script has no dependency but ui/sound-synth.mjs and
+ * the compressor, so the same script writes the same bytes every time: the test beside the sounds (ui/event-sounds.test.ts) runs it into a
+ * scratch folder and compares those bytes with the committed files. The files are committed with the script, and are made for Divided World
+ * in this repository (ui/credits.ts; ui/sounds/sounds.json). To change a sound, change this script and run it, and commit the files with it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
