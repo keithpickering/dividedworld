@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Class chords: a bench</title>
+<!--
+  A sound bench for one chord per class, struck a note at a time on the glass's own voices
+  (docs/research/2026-12-14-glass-sounds/bench.html: the struck pane, the latch's click, air and the thump, with the
+  same room). Self-contained and throwaway: no engine code, no instance import. Every sound is synthesized in the page
+  with the Web Audio API. The chords are the owner's, written on C and moved to D, the root the glass is tuned to.
+-->
+<style>
+:root { --ink: #f1ecff; --ink-2: #d9d2ee; --cyan: #19e3ff; --cyan-text: #9ef4ff; --gold: #ffd93d; --edge: rgba(196,228,255,.22); --edge-hi: rgba(196,228,255,.36);
+  --glass: rgba(9,9,22,.5); --control: rgba(10,10,24,.6); --slam: Anton, Impact, "Arial Narrow", sans-serif; --cloth: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif; }
+* { box-sizing: border-box; }
+html { background: #05060d; }
+body { margin: 0; min-height: 100vh; color: var(--ink); font: 500 18px/1.45 var(--cloth);
+  background: radial-gradient(900px 600px at 70% 0%, #16466a, transparent 70%), linear-gradient(160deg, #2a0f66, #0a0820 45%, #05060d); background-attachment: fixed; }
+main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 96px; }
+h1 { font: 400 38px/1 var(--slam); text-transform: uppercase; letter-spacing: .02em; margin: 0 0 8px; }
+h2 { font: 400 22px/1 var(--slam); text-transform: uppercase; letter-spacing: .03em; margin: 0 0 12px; color: var(--cyan-text); }
+p { margin: 0 0 12px; color: var(--ink-2); max-width: 75ch; }
+.glass { background: var(--glass); border: 1px solid var(--edge); padding: 18px 22px; margin: 0 0 18px; }
+.lbl { font: 800 14px/1 var(--cloth); text-transform: uppercase; letter-spacing: .07em; color: var(--ink-2); }
+.row { display: flex; flex-wrap: wrap; gap: 12px 20px; align-items: center; }
+label { display: inline-flex; gap: 8px; align-items: center; }
+select, input { accent-color: var(--cyan); font: inherit; }
+select { background: var(--control); color: var(--ink); border: 1px solid var(--edge-hi); padding: 4px 8px; }
+output { min-width: 4ch; color: var(--cyan-text); font-variant-numeric: tabular-nums; }
+:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; }
+.btn { min-height: 44px; padding: 0 18px; border: 0; background: var(--control); color: var(--ink); cursor: pointer; font: 800 16px/1 var(--cloth);
+  text-transform: uppercase; letter-spacing: .07em; box-shadow: inset 0 0 0 1px var(--edge-hi); }
+.btn:hover { color: var(--cyan-text); box-shadow: inset 0 0 0 2px var(--cyan); }
+.btn:active { filter: brightness(1.3); }
+.btn.big { box-shadow: inset 0 0 0 2px var(--cyan); color: var(--cyan-text); }
+table { width: 100%; border-collapse: collapse; }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px 10px 0; border-top: 1px solid var(--edge); }
+thead th { border: 0; }
+td.name { font: 400 22px/1.1 var(--slam); text-transform: uppercase; letter-spacing: .03em; white-space: nowrap; }
+td .chord { color: var(--cyan-text); font-weight: 800; }
+td .notes { font-variant-numeric: tabular-nums; }
+td small { display: block; color: var(--ink-2); font-size: 15px; max-width: 44ch; }
+td.plays { white-space: nowrap; }
+td.plays .btn { margin: 0 6px 6px 0; }
+</style>
+<main>
+  <h1>Class chords</h1>
+  <p>One chord for each class, struck a note at a time on the glass's pane. Press a class's <b>Land</b> for the reaction's commit; <b>Press</b> is the
+    same idea cut to its first two strikes, and <b>Reveal</b> is a guess at what a Turn or a reveal could do with the same chord, slower and wider.
+    The last panel plays the landings in #1725 as they are, to hear against.</p>
+
+  <section class="glass" aria-labelledby="h-set">
+    <h2 id="h-set">Settings</h2>
+    <div class="row">
+      <label class="lbl">Sound <input id="snd" type="checkbox" checked></label>
+      <label class="lbl">Gesture
+        <select id="gesture">
+          <option value="character">Character: each class its own shape</option>
+          <option value="rising">Rising by pitch</option>
+          <option value="written">In the order written</option>
+          <option value="falling">Falling by pitch</option>
+          <option value="together">Struck together</option>
+        </select></label>
+      <label class="lbl">Root
+        <select id="root">
+          <option value="293.66">D4, where the landing sits now</option>
+          <option value="587.33">D5, where the press sits now</option>
+          <option value="146.83">D3, an octave under the landing</option>
+          <option value="261.63">C4, as the chords were written</option>
+        </select></label>
+      <label class="lbl">Material
+        <select id="mat"><option value="glass">Glass</option><option value="steel">Steel</option><option value="chime">Chime</option></select></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="lbl">Gap between strikes <input id="gap" type="range" min="15" max="160" value="55"> <output id="gap-o"></output></label>
+      <label class="lbl">Ring <input id="ring" type="range" min="30" max="250" value="100"> <output id="ring-o"></output></label>
+      <label class="lbl">Impact
+        <select id="body">
+          <option value="class">Weighted by class</option>
+          <option value="full">The landing's, in full</option>
+          <option value="none">None: the chord alone</option>
+        </select></label>
+      <label class="lbl">Sparkle
+        <select id="sparkle">
+          <option value="chord">From the chord's own notes</option>
+          <option value="penta">Pentatonic, as the landing has now</option>
+          <option value="none">None</option>
+        </select></label>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <label class="lbl">Room <input id="room" type="range" min="0" max="100" value="30"></label>
+      <label class="lbl">Volume <input id="vol" type="range" min="0" max="100" value="80"></label>
+      <button class="btn big" id="all" type="button">Play all six landings</button>
+    </div>
+  </section>
+
+  <section class="glass" aria-labelledby="h-classes">
+    <h2 id="h-classes">The classes</h2>
+    <table>
+      <thead><tr><th class="lbl">Class</th><th class="lbl">Chord and notes</th><th class="lbl">Character shape</th><th class="lbl">Play</th></tr></thead>
+      <tbody id="classes"></tbody>
+    </table>
+  </section>
+
+  <section class="glass" aria-labelledby="h-now">
+    <h2 id="h-now">The landing as it is in #1725</h2>
+    <p>One note of D major pentatonic and its fifth, by the reaction's quadrant, with pentatonic sparkle.</p>
+    <div class="row" id="now"></div>
+  </section>
+  <p id="said" role="status" aria-live="polite"></p>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+
+/* ---- the glass bench's synth, unchanged: plate, latch, air and sub into its room ---- */
+let ac, bus, wet;
+function audio() {
+  if (!$('snd').checked) return null;
+  if (!ac) {
+    ac = new AudioContext(); bus = ac.createGain(); wet = ac.createGain();
+    const comp = ac.createDynamicsCompressor(); bus.connect(comp).connect(ac.destination); bus.connect(wet);
+    for (const [dt, fb] of [[.061, .3], [.097, .26]]) { const d = ac.createDelay(), g = ac.createGain(), lp = ac.createBiquadFilter(); d.delayTime.value = dt; g.gain.value = fb; lp.type = 'lowpass'; lp.frequency.value = 3600; wet.connect(d); d.connect(lp).connect(g).connect(d); g.connect(comp); }
+    setLevels();
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function setLevels() { if (!ac) return; bus.gain.value = .9 * ($('vol').value / 100) ** 2; wet.gain.value = $('room').value / 100 * .9; }
+$('vol').addEventListener('input', setLevels); $('room').addEventListener('input', setLevels);
+function env(g, t, peak, dur, attack = .003) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, .0002), t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+function noiseSrc(dur) { const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); s.buffer = b; return s; }
+const MATERIALS = {
+  glass: { parts: [[1, 1], [2.32, .5], [4.25, .3], [6.63, .16], [9.38, .08]], tri: 0, fall: .7, hammer: 2400, knock: .35 },
+  steel: { parts: [[1, 1], [2.76, .6], [5.4, .42], [8.93, .28], [13.34, .16]], tri: 2, fall: .55, hammer: 900, knock: .8 },
+  chime: { parts: [[1, 1], [2, .35], [3.01, .22], [4.2, .08]], tri: 0, fall: .35, hammer: 1600, knock: .2 },
+};
+function ping(at, root, dur = .3, peak = .12, bright = 1) {
+  if (!audio()) return; const t = ac.currentTime + at, m = MATERIALS[$('mat').value];
+  m.parts.forEach(([r, a], i) => { if (root * r > 16000) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = i < m.tri ? 'triangle' : 'sine'; o.frequency.value = root * r * (1 + (i % 2 ? .003 : -.002)); env(g, t, peak * a * (i > 1 ? bright : 1), dur / (1 + i * m.fall)); o.connect(g).connect(bus); o.start(t); o.stop(t + dur + .05); });
+  const s = noiseSrc(.03), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = m.hammer; env(g, t, peak * m.knock, .025, .001); s.connect(f).connect(g).connect(bus); s.start(t);
+}
+function click(at, freq = 2600, q = 6, peak = .2, dur = .025) { if (!audio()) return; const t = ac.currentTime + at, s = noiseSrc(dur + .01), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; env(g, t, peak, dur, .001); s.connect(f).connect(g).connect(bus); s.start(t); }
+function air(at, from, to, dur, peak = .06, q = 1.4, swell = .5) { if (!audio()) return; const t = ac.currentTime + at, s = noiseSrc(dur + .05), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur); env(g, t, peak, dur, dur * swell); s.connect(f).connect(g).connect(bus); s.start(t); }
+function thump(at, f0 = 150, f1 = 60, dur = .2, peak = .35) { if (!audio()) return; const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * .6); env(g, t, peak, dur); o.connect(g).connect(bus); o.start(t); o.stop(t + dur + .05); }
+const S = [587.33, 659.25, 739.99, 880, 987.77, 1174.66, 1318.51, 1479.98, 1760, 1975.53, 2349.32, 2637.02];
+const QUAD = { excitedPositive: 4, calmPositive: 3, boredNegative: 1, excitedNegative: 0 };
+const LEAD = .15;
+
+/* ---- the chords ----
+   tones: semitones above the root, in the order the owner wrote them.
+   shape: the class's own gesture, a list of strikes [beat, semitones, level]. A beat is one gap; strikes on one beat
+   sound together. gap and ring scale the settings for this class; body is how much of the landing's thump it keeps;
+   bright scales the pane's upper partials. */
+const CLASSES = [
+  { key: 'face', name: 'Face', chord: 'add9', tones: [0, 4, 7, 14],
+    shape: [[0, 0, 1], [1, 7, .8], [2, 14, .8], [3, 16, 1.05]], gap: 1, ring: 1.15, body: 1, bright: 1.2,
+    says: 'A fanfare in open fifths (root, fifth, ninth) that lands on the third up top, the last strike the loudest.' },
+  { key: 'heel', name: 'Heel', chord: 'mMaj7', tones: [0, 3, 7, 11],
+    shape: [[0, 11, 1.05], [1, 7, .8], [2, 3, .8], [3.2, -12, 1.2]], gap: 1.1, ring: 1.2, body: 1.3, bright: 1.5,
+    says: 'Falls. The major seventh stabs first, bright; the augmented triad steps down under it, and the root drops in an octave low, late and heavy.' },
+  { key: 'jabroni', name: 'Jabroni', chord: 'add♭2', tones: [0, 1, 4, 7],
+    shape: [[0, 0, .9], [1, 4, .9], [2, 7, .9], [3.7, 12, .9], [3.7, 13, .9]], gap: .85, ring: .8, body: .5, bright: 1,
+    says: 'A cheerful major triad running up to the octave, a beat late to it, where the flat second is struck with the root: a semitone grinding at the top.' },
+  { key: 'technician', name: 'Technician', chord: '6/9 (no 5)', tones: [0, 4, 9, 14],
+    shape: [[0, 0, .85], [1, 4, .85], [2, 9, .85], [3, 14, .85]], gap: .8, ring: 1, body: .6, bright: .8,
+    says: 'Root, third, then two fourths stacked on it, dead even in time and level and a little quick: nothing accented, nothing late.' },
+  { key: 'tweener', name: 'Tweener', chord: '7♯9 (no 5)', tones: [0, 4, 10, 15],
+    shape: [[0, 0, 1], [1, 10, .85], [2, 4, .95], [2, 15, .95]], gap: 1.15, ring: 1.1, body: 1, bright: 1.3,
+    says: 'Root, the flat seventh, then the major third and the sharp ninth struck in the same instant: the cheer and the boo at once.' },
+  { key: 'lurker', name: 'Lurker', chord: 'augmented', tones: [0, 4, 8],
+    shape: [[0, 0, .7], [1, 4, .6], [2, 8, .5], [3.4, 16, .32]], gap: 1.5, ring: 1.7, body: 0, bright: .5,
+    says: 'No impact at all. Three major thirds, each softer than the last and slower than any other class, then one more third further up, barely there.' },
+];
+const NOTE = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
+const rootHz = () => +$('root').value;
+const rootPc = () => ((Math.round(12 * Math.log2(rootHz() / 261.63)) % 12) + 12) % 12;
+const hz = (semi) => rootHz() * 2 ** (semi / 12);
+const names = (c) => c.tones.map((s) => NOTE[(rootPc() + s) % 12]).join(' – ');
+
+/* The strikes for a class under the Gesture setting: the character shape, or the written tones reordered at even beats. */
+function strikes(c) {
+  const g = $('gesture').value;
+  if (g === 'character') return c.shape;
+  const t = g === 'rising' ? [...c.tones].sort((a, b) => a - b) : g === 'falling' ? [...c.tones].sort((a, b) => b - a) : c.tones;
+  return t.map((s, i) => [g === 'together' ? 0 : i, s, 1]);
+}
+const shaped = () => $('gesture').value === 'character';
+const gapOf = (c) => ($('gap').value / 1000) * (shaped() ? c.gap : 1);
+const ringOf = (c) => ($('ring').value / 100) * (shaped() ? c.ring : 1);
+const bodyOf = (c) => ({ none: 0, full: 1, class: shaped() ? c.body : 1 })[$('body').value];
+
+/* The landing's impact (its air in, its thump and its click), scaled. */
+function impact(at, weight) {
+  if (weight <= 0) return;
+  air(Math.max(0, at - .2), 3000, 900, .2, .06 * Math.min(weight, 1));
+  thump(at, 170, 60, .2, .45 * weight);
+  click(at, 1800, 4, .32 * Math.min(weight, 1), .03);
+}
+function sparkle(at, c, span = .22) {
+  const kind = $('sparkle').value; if (kind === 'none' || (shaped() && c.key === 'lurker')) return;
+  for (let i = 0; i < 5; i++) {
+    const f = kind === 'penta' ? S[7 + Math.floor(Math.random() * 5)] * 2 : hz(c.tones[Math.floor(Math.random() * c.tones.length)] + 36);
+    ping(at + .05 + Math.random() * span, Math.min(f, 5200), .14, .035);
+  }
+}
+
+/* A reaction lands: the impact at the first strike, the chord across the gaps, sparkle over its tail. */
+function land(c, at = 0) {
+  const t0 = at + LEAD, gap = gapOf(c), ring = ringOf(c), list = strikes(c);
+  impact(t0, bodyOf(c));
+  for (const [beat, semi, level] of list) ping(t0 + beat * gap, hz(semi), .8 * ring, .2 * level, shaped() ? c.bright : 1);
+  sparkle(t0 + list.at(-1)[0] * gap, c);
+}
+/* A reaction is pressed: the press's click and the gesture's first two strikes, short. */
+function press(c) {
+  const gap = Math.min(gapOf(c), .06), list = strikes(c).slice(0, 2);
+  click(0, 3200, 5, .22, .02);
+  for (const [beat, semi, level] of list) ping(Math.min(beat, 1) * gap, hz(semi + (rootHz() < 400 ? 12 : 0)), .22, .13 * level);
+}
+/* A Turn or a reveal, as a guess: air in, a low root with a deep thump, the gesture slow and long, and the whole chord blooming an octave up. */
+function reveal(c) {
+  const gap = gapOf(c) * 2.4, ring = ringOf(c) * 2.2, list = strikes(c), t0 = .5;
+  air(0, 300, 2400, .5, .12, 1.2, .8);
+  if (bodyOf(c) > 0) thump(t0, 120, 40, .6, .6 * bodyOf(c));
+  ping(t0, hz(-12), 1.6 * ring, .16, .6);
+  for (const [beat, semi, level] of list) ping(t0 + beat * gap, hz(semi), .8 * ring, .2 * level, shaped() ? c.bright : 1);
+  const end = t0 + (list.at(-1)[0] + 1.5) * gap;
+  for (const semi of c.tones) ping(end, hz(semi + 12), 1.1 * ring, .07, .8);
+  sparkle(end, c, .5);
+}
+/* The landing in #1725, by quadrant. */
+function landNow(q) {
+  const at = LEAD, n = S[QUAD[q]] / 2;
+  air(Math.max(0, at - .2), 3000, 900, .2, .06); thump(at, 170, 60, .2, .45); click(at, 1800, 4, .32, .03);
+  ping(at, n, .9, .26, 1.2); ping(at, n * 1.5, .7, .12);
+  for (let i = 0; i < 5; i++) ping(at + .05 + Math.random() * .22, S[7 + Math.floor(Math.random() * 5)] * 2, .14, .035);
+}
+
+/* ---- the page ---- */
+const say = (text) => { $('said').textContent = text; };
+function button(label, onPress) { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = label; b.addEventListener('click', onPress); return b; }
+function drawClasses() {
+  const body = $('classes'); body.textContent = '';
+  for (const c of CLASSES) {
+    const tr = document.createElement('tr');
+    const cell = (cls) => { const td = document.createElement('td'); if (cls) td.className = cls; tr.append(td); return td; };
+    cell('name').textContent = c.name;
+    const notes = cell();
+    notes.innerHTML = `<span class="chord"></span><br><span class="notes"></span>`;
+    notes.querySelector('.chord').textContent = `${NOTE[rootPc()]} ${c.chord}`;
+    notes.querySelector('.notes').textContent = names(c);
+    const shape = cell(); const small = document.createElement('small'); small.textContent = c.says; shape.append(small);
+    const plays = cell('plays');
+    plays.append(
+      button('Press', () => { press(c); say(`${c.name}: press`); }),
+      button('Land', () => { land(c); say(`${c.name}: land`); }),
+      button('Reveal', () => { reveal(c); say(`${c.name}: reveal`); }));
+    for (const b of plays.querySelectorAll('button')) b.setAttribute('aria-label', `${c.name}: ${b.textContent}`);
+    body.append(tr);
+  }
+}
+for (const q of Object.keys(QUAD)) $('now').append(button(q.replace(/([A-Z])/g, ' $1').toLowerCase(), () => { landNow(q); say(`The landing now: ${q}`); }));
+$('all').addEventListener('click', () => {
+  if (!audio()) return;
+  let at = 0;
+  for (const c of CLASSES) { const from = at; setTimeout(() => { land(c); say(`${c.name}: land`); }, from * 1000); at += Math.max(1.3, LEAD + strikes(c).at(-1)[0] * gapOf(c) + .5 * ringOf(c) + .5); }
+});
+const outs = () => { $('gap-o').textContent = `${$('gap').value}ms`; $('ring-o').textContent = `${$('ring').value}%`; };
+$('gap').addEventListener('input', outs); $('ring').addEventListener('input', outs); $('root').addEventListener('change', drawClasses);
+outs(); drawClasses();
+</script>
+</html>
