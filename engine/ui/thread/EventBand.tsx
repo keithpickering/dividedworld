@@ -57,7 +57,7 @@ const PART: Readonly<Partial<Record<EventPart, string>>> = {
  * A move that is played on a part's pieces, never on the part: the class a Turn leaves is a plate drawn as two halves, which rest slipped apart along the cut (event-band.css). The drain's first frame is a
  * half that is filled and has not slipped, held from the entrance's start, so the plate stands whole until the blade has crossed; played on the plate itself it would leave the halves torn from the first frame.
  */
-const PIECES: Readonly<Partial<Record<MoveName, string>>> = { drain: '.kb-event-half' };
+const piecesOf = (move: MoveName): string | null => (move === 'drain' ? '.kb-event-half' : null);
 
 /* ------------------------------------------------------------------------------ what has played, and the line ---- */
 const seen = new Set<string>();
@@ -263,8 +263,8 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
           const target = beat.part === 'window' ? el : beat.part === 'pane' ? box : selector === undefined ? null : el.querySelector(selector);
           /* The scan light runs the width of the mount it is in, which only the browser knows. */
           if (target && beat.part === 'scan') (target as HTMLElement).style.setProperty('--kb-move-span', `${(target.parentElement?.getBoundingClientRect().width ?? 0) - 3}px`);
-          const pieces = PIECES[beat.move];
-          for (const piece of target === null ? [] : pieces === undefined ? [target] : target.querySelectorAll(pieces)) animations.push(play(piece, beat.move, beat.ms, beat.at, f));
+          const pieces = piecesOf(beat.move);
+          for (const piece of target === null ? [] : pieces === null ? [target] : target.querySelectorAll(pieces)) animations.push(play(piece, beat.move, beat.ms, beat.at, f));
         }
       }
       for (const sting of timeline.stings) later(() => say(sting.cue), sting.at);
