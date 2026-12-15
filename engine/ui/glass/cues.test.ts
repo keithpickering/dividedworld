@@ -85,5 +85,18 @@ test('the stylesheet check fails on poisoned input', () => {
   assert.equal(agrees(CSS, { smooth: 700, snappy: 480 }, 0.32), false);
   assert.equal(agrees(CSS, { smooth: 720, snappy: 400 }, 0.32), false);
   assert.equal(agrees(CSS, { smooth: 720, snappy: 480 }, 0.5), false);
-  assert.equal(agrees(CSS.replace(/^ {2}32% \{ scale: 0\.88/m, '  33% { scale: 0.88'), { smooth: 720, snappy: 480 }, 0.32), false);
+  const moved = CSS.replace(/^ {2}32% \{ scale: 0\.88/m, '  33% { scale: 0.88');
+  assert.notEqual(moved, CSS, 'the poison must find the keyframe line it moves');
+  assert.equal(agrees(moved, { smooth: 720, snappy: 480 }, 0.32), false);
+});
+
+test('a stepped cue takes the highest whole step named at or below its own', () => {
+  const map = { 'tab.major:1': 'a', 'tab.major:03': 'z', 'tab.major:3': 'c' };
+  const key = (step: number) => cuePlay(map, 'tab.major', { step })?.key ?? null;
+  assert.equal(key(0), null);
+  assert.equal(key(1), 'a');
+  assert.equal(key(2), 'a');
+  assert.equal(key(3), 'c');
+  assert.equal(key(9), 'c');
+  assert.equal(cuePlay({ 'tab.major:03': 'z' }, 'tab.major', { step: 3 }), null);
 });
