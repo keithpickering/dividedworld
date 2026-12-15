@@ -660,7 +660,7 @@ try {
   /* Static picks: code that runs only as its file loads is held to no test (STATIC_REASON). */
   {
     /** A vitest repository whose head adds web/<mod>.ts and its test (the fixture's, imported as ./<mod>.ts). */
-    const staticRepo = (name, mod, extraTests = [], baseTests = []) => {
+    const staticRepo = (name, mod, extraTests = [], baseTests = [], more = []) => {
       const dir = path.join(scratch, name);
       fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
       git(dir, 'init', '-q', '-b', 'main');
@@ -677,6 +677,10 @@ try {
       fs.symlinkSync(path.join(here, 'node_modules'), path.join(dir, 'node_modules'));
       fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.ts`), path.join(dir, `web/${mod}.ts`));
       for (const t of ['', ...extraTests]) fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${mod}.vitest.test.tsx`), path.join(dir, `web/${mod}${t}.test.tsx`));
+      for (const m of more) {
+        fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${m}.ts`), path.join(dir, `web/${m}.ts`));
+        fs.copyFileSync(path.join(here, `tools/fixtures/mutants/${m}.vitest.test.tsx`), path.join(dir, `web/${m}.test.tsx`));
+      }
       git(dir, 'add', '.');
       git(dir, 'commit', '-q', '-m', 'head');
       return { dir, base };
@@ -721,6 +725,24 @@ try {
     const halfLog = [];
     const half = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: halfStryker, log: (l) => halfLog.push(l) });
     check('static: a pick one group lists static while the other group fails is not static (that group may have tested it), is not logged as static, and the check is red', !half.ok && half.static.length === 0 && half.problems.length > 0 && !halfLog.some((l) => /^  static /.test(l)), JSON.stringify(half) + halfLog.join('\n'));
+    /* A group that loads none of the pick's file's tests did not test it (#1750): the real run, sizes and other, two groups. */
+    const mixedDir = staticRepo('static-mixed', 'sizes', [], [], ['other']);
+    const mixLog = [];
+    const mix = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, log: (l) => mixLog.push(l) });
+    check('static: with two groups, a static pick whose file\'s test is in one group is static, not a survivor of the group that holds only another file\'s test', mix.ok && mix.problems.length === 0 && mix.static.join() === sizeId && mix.survivors.length === 0, JSON.stringify(mix) + mixLog.join('\n'));
+    /* The same with a stand-in: which group reports what. `rules` is run index -> file -> status. */
+    const otherSrc = fs.readFileSync(path.join(mixedDir.dir, 'web/other.ts'), 'utf8');
+    const otherLst = await cm.enumerateMutants([{ file: 'web/other.ts', ranges: [[1, 1]] }], () => otherSrc);
+    const allPicks = [...sp, ...cm.sampleMutants(/** @type {any} */ (otherLst).candidates, () => otherSrc)];
+    const fakeGroups = (name, rules) => {
+      const f = path.join(scratch, name);
+      fs.writeFileSync(f, `import fs from 'node:fs';\nconst c = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(c, 'utf8'));\nconst rules = ${JSON.stringify(rules)};\nconst picks = ${JSON.stringify(allPicks)};\nconst r = rules[c.match(/vitest-(\\d)\\./)[1]];\nconst files = {};\nfor (const [file, status] of Object.entries(r)) files[file] = { mutants: picks.filter((p) => p.file === file).map((p) => ({ mutatorName: p.mutatorName, replacement: p.replacement, status, ...(status === 'static' ? { status: 'Ignored', static: true } : {}), location: { start: { line: p.line, column: p.column } } })) };\nfs.writeFileSync(cfg.jsonReporter.fileName, JSON.stringify({ files }));\n`);
+      return f;
+    };
+    const noTest = await checkMutants({ base: mixedDir.base, root: mixedDir.dir, workers: 2, stryker: fakeGroups('fake-notest.mjs', { 1: { 'web/sizes.ts': 'NoCoverage', 'web/other.ts': 'Killed' }, 2: { 'web/sizes.ts': 'static', 'web/other.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a group that holds none of the file\'s tests and reports NoCoverage leaves the pick static (group 2 holds the file\'s test and lists it static)', noTest.static.join() === sizeId && noTest.survivors.length === 0, JSON.stringify(noTest));
+    const holds = await checkMutants({ base: twoDir.base, root: twoDir.dir, workers: 2, stryker: fakeGroups('fake-holds.mjs', { 1: { 'web/sizes.ts': 'static' }, 2: { 'web/sizes.ts': 'NoCoverage' } }), log: () => {} });
+    check('static: a group that holds a test of the file and reports NoCoverage still counts: the pick is a survivor, not static', holds.static.length === 0 && holds.survivors.map((x) => x.key).join() === sizeId, JSON.stringify(holds));
     /* Hybrid: a function called at load and from a test is tested, not held. */
     const hy = staticRepo('static-hybrid', 'hybrid');
     const hyLog = [];

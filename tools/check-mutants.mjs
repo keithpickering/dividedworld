@@ -58,7 +58,9 @@
  *
  * A pick is a survivor, `path:line:column mutator` (`survivors`; the column is where the mutated code starts, so two
  * mutants of one mutator on one line are two), when every run that TESTED it reports it `Survived` or `NoCoverage`: a
- * group runs only some of the tests, so what another group's test kills is killed. The vitest runs set `ignoreStatic`, so
+ * group runs only some of the tests, so what another group's test kills is killed. A vitest group TESTED a pick only if
+ * its test files include one of its file's chosen vitest tests; a group that holds none did not load the file, so its
+ * report of the pick (`NoCoverage`) counts as neither tested nor omitted. The vitest runs set `ignoreStatic`, so
  * a pick that runs only as its file loads (a table, a module-level call) and that no test covers during a test is
  * reported `Ignored` with `static: true`; a run that lists it so did not test it. A pick that every run mutating its file
  * lists so is static, held to no test (`STATIC_REASON`, design docs/plans/2026-12-15-mutation-pick-cost-design.md,
@@ -791,7 +793,9 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
       for (const c of ran[i][1].picked) {
         const id = pickId(c);
         if (!seen.has(id)) seen.set(id, []);
-        seen.get(id).push({ run: ran[i][1].label, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
+        /* A vitest group tested the pick only if it holds at least one of the pick's file's chosen vitest tests; the node run always did. */
+        const loads = ran[i][1].runner === 'node' || (chosenBy.vitest.get(c.file) ?? []).some((t) => ran[i][1].tests.has(t));
+        seen.get(id).push({ run: ran[i][1].label, loads, status: r.listed.get(`${id}\0${c.replacement}`) ?? null });
       }
     });
   } catch (e) {
@@ -807,8 +811,10 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const statics = [];
   for (const c of picks) {
     const id = pickId(c);
-    const got = seen.get(id);
-    if (!got) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
+    const all = seen.get(id);
+    const got = all?.filter((g) => g.loads);
+    if (!all) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was taken by no run (the enumeration and the runs disagree about which file it is in)`); continue; }
+    if (!got.length) { if (!failed.some((p) => p.includes(c))) problems.push(`the pick ${id} was tested by no run (no run that listed it holds a test of its file)`); continue; }
     const omitted = got.filter((g) => g.status === null).map((g) => g.run);
     if (omitted.length) { problems.push(`the pick ${id} is in no report of ${omitted.join(', ')}, which mutated its file (the enumeration and the run disagree about the mutants of its node)`); continue; }
     /* The runs that tested it are those that did not list it as static. A pick no run tested is static; otherwise it survives when every run that tested it says Survived or NoCoverage. */
