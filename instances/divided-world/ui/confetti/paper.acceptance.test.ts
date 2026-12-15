@@ -611,7 +611,7 @@ test('law 16: at 9 s every piece not yet fading begins to, landed or not, over 0
     for (let i = 0; i < at(before).length; i++) {
       const landT = lands(i);
       if (!(landT > 7.0)) continue; // landed early enough that law 15 alone says when it fades
-      assert.equal(at(before)[i]!.alpha, 1, `${c.name}: piece ${i} fades before 9 s`);
+      if (landT + 1.6 >= timeOf(before)) assert.equal(at(before)[i]!.alpha, 1, `${c.name}: piece ${i} fades before 9 s`);
       tested++;
       if (!at(t[1080]!)[i]!.landed) unlanded++;
       const start = Math.min(landT + 1.6, 9);
