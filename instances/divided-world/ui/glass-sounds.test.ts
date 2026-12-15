@@ -216,6 +216,10 @@ const STRIKES: Record<string, number[]> = {
   boredNegative: [0, 4, 7, 12, 13],
 };
 const hzOf = (semi: number) => 293.66 * 2 ** (semi / 12);
+/** Two strikes closer than this many semitones are not clean witnesses of each other's file: the filter and the glass's partials smear a pitch about that far. */
+const SMEAR = 1.5;
+/** The press test's control: E5, two semitones over the press's octave (D5), which no quadrant's first two strikes sit on. */
+const PRESS_CONTROL = 12 + 2;
 /** The size of one frequency in a whole file, by a Hann-windowed Goertzel filter. */
 const bin = (n: string, hz: number) => {
   const x = channel(n, 0);
@@ -228,10 +232,24 @@ const bin = (n: string, hz: number) => {
 test('a land file carries its own chord: every strike of its quadrant is stronger in it than in the other quadrants\' files, where that pitch is not struck', () => {
   for (const q of QUADRANTS) for (const other of QUADRANTS.filter((o) => o !== q)) {
     // A pitch within a semitone of one the other file strikes is not a clean witness.
-    const clean = STRIKES[q]!.filter((s) => STRIKES[other]!.every((o) => Math.abs(o - s) > 1.5));
+    const clean = STRIKES[q]!.filter((s) => STRIKES[other]!.every((o) => Math.abs(o - s) > SMEAR));
     for (const s of clean) {
       const mine = bin(`land-${q}.wav`, hzOf(s)), theirs = bin(`land-${other}.wav`, hzOf(s));
       assert.ok(mine > 2 * theirs, `land-${q} at ${hzOf(s).toFixed(1)} Hz is ${mine.toFixed(2)} against ${theirs.toFixed(2)} in land-${other}`);
+    }
+  }
+});
+
+test('a land file strikes each of its own pitches exactly: every strike is present, and clearly stronger than the semitone either side of it that is no strike of its own', () => {
+  for (const q of QUADRANTS) {
+    const n = `land-${q}.wav`;
+    for (const s of STRIKES[q]!) {
+      const mine = bin(n, hzOf(s));
+      // A neighbor a semitone away that the chord itself strikes (Groan's 12 and 13) is judged as its own strike; any other is a control.
+      for (const off of [s - 1, s + 1].filter((o) => !STRIKES[q]!.includes(o))) {
+        const control = bin(n, hzOf(off));
+        assert.ok(mine > 3 * control, `${n} at strike ${s} (${hzOf(s).toFixed(1)} Hz) is ${mine.toFixed(2)} against ${control.toFixed(2)} a semitone off, at ${off} (${hzOf(off).toFixed(1)} Hz)`);
+      }
     }
   }
 });
@@ -247,10 +265,10 @@ test('a press file carries two struck pitches an octave above D4: the chord\'s f
   for (const q of QUADRANTS) {
     const n = `press-${q}.wav`;
     const pair = firstTwo(q);
-    const control = bin(n, hzOf(12 + 2)); // E5 is no first strike of any quadrant here
+    const control = bin(n, hzOf(PRESS_CONTROL));
     for (const s of pair) assert.ok(bin(n, hzOf(s)) > 3 * control, `${n} at ${hzOf(s).toFixed(1)} Hz is ${bin(n, hzOf(s)).toFixed(2)} against ${control.toFixed(2)}`);
     for (const other of QUADRANTS.filter((o) => o !== q)) {
-      for (const s of firstTwo(other).filter((p) => pair.every((m) => Math.abs(m - p) > 1.5))) {
+      for (const s of firstTwo(other).filter((p) => pair.every((m) => Math.abs(m - p) > SMEAR))) {
         assert.ok(bin(`press-${other}.wav`, hzOf(s)) > 2 * bin(n, hzOf(s)), `${n} has ${hzOf(s).toFixed(1)} Hz, which is ${other}'s`);
       }
     }
