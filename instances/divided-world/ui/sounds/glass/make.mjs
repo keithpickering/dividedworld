@@ -15,19 +15,22 @@
  * and low-pass by the Web Audio formulas with the coefficients moved every sample along a sweep, a partial at or above 16,000 Hz left
  * out, and equal-power panning as Web Audio's panner does a mono input. The room is the bench's at its default (two feedback delays,
  * 61 ms at 0.30 and 97 ms at 0.26, each through a 3600 Hz low-pass, fed at 0.27, summed with the dry sound); a file runs until its tail
- * is 60 dB under its own peak. The bench's dynamics compressor is not rendered: the files are the signal before it.
+ * is 60 dB under its own peak. The bench's bus is rendered as the bench ran it: the dry sound and the room summed at the bench's default bus level (BUS), through the
+ * bench's dynamics compressor at Web Audio's defaults (ui/sound-compressor.mjs, a port of Chromium's; the owner's answer of 2026-12-15 on
+ * issue #1726). The compressor starts settled, as it was when a cue reached it, and its 6 ms look-ahead delay is taken out.
  *
- * Every file is the bench's signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files
+ * Every file is that signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files
  * keep the set's mix and no slot's gain need be taken from a measurement. `menu-open.wav`, not a bench voice but the event band's
  * opening, is brought to -1 dBFS by itself. Noise is drawn from a generator seeded from SEED and the file's name, so adding a file
  * leaves the other files' noise alone; the one mix constant, and so every file's level, moves if the new file is the loudest. The script
- * has no dependency but ui/sound-synth.mjs, so the same script writes the same bytes every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
+ * has no dependency but ui/sound-synth.mjs and ui/sound-compressor.mjs, so the same script writes the same bytes every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
  * committed files. The files are made for Divided World in this repository (ui/credits.ts; ui/sounds/sounds.json). To change a sound,
  * change this script and run it, and commit the files with it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { compress } from '../../sound-compressor.mjs';
 import { mulberry32, wavBytes } from '../../sound-synth.mjs';
 
 const RATE = 32000;
@@ -35,6 +38,8 @@ const SEED = 0x676c6173;
 /** The loudest file's peak, in dBFS; and how far under its own peak a file's tail runs out. */
 const TOP_DB = -1;
 const TAIL_DB = -60;
+/** The bench's bus level at its defaults (bench.html `setLevels`: 0.9 times its volume slider, 60, squared), which is the level its compressor is fed. */
+const BUS = 0.9 * 0.6 ** 2;
 /** The longest a file is rendered, seconds, before its tail is cut. */
 const SPAN = 4;
 const TAU = 2 * Math.PI;
@@ -228,9 +233,12 @@ class Scene {
 const ROOM = { delays: [[0.061, 0.3, 3600], [0.097, 0.26, 3600]], feed: 0.27 };
 const BAND_ROOM = { delays: [[0.083, 0.42, 2400], [0.127, 0.36, 2400]], feed: 1 };
 
-/** The sound of a scene, both sides, cut where its tail is TAIL_DB under its own peak, with its last few milliseconds faded out. */
+/**
+ * The sound of a scene as the bench's speakers get it, both sides: the bus at the bench's level, with its room, through the bench's compressor
+ * (the dry bus and the room both go into it, as in the bench), cut where its tail is TAIL_DB under its own peak, with its last few milliseconds faded out.
+ */
 function rendered(scene, { delays, feed } = ROOM) {
-  const sides = scene.render(delays, feed);
+  const sides = compress(scene.render(delays, feed).map((s) => s.map((v) => v * BUS)), RATE);
   let top = 0;
   for (const s of sides) for (const v of s) top = Math.max(top, Math.abs(v));
   const floor = top * 10 ** (TAIL_DB / 20);

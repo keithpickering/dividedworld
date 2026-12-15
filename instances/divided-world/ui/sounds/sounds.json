@@ -328,9 +328,9 @@
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -27.7,
-    "peak": -8.5,
-    "sha256": "65f2ce13556a3effe9deae8048f9be9b56c76c3f80fb4c03a8c61b13c25bf6fe"
+    "lufs": -26.7,
+    "peak": -7.6,
+    "sha256": "689480af9029f6bfe9b79650a1882c6f4ea15edbfb610fd74e67990081d9f615"
   },
   {
     "file": "glass/dead.wav",
@@ -338,179 +338,179 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -34,
-    "sha256": "a4acf52e4f73092fcbe381d19bdac61606719e4274d01d58fef55b03b0c59003"
+    "peak": -33.1,
+    "sha256": "a28ce56cbca53d1b80f3e365df3bd6ed5c6d79ebf43c2163f361101b2e0eb75b"
   },
   {
     "file": "glass/dialog-close-smooth.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -42.2,
-    "peak": -23.1,
-    "sha256": "fc8fe574ef73404dbe05eb9f578ef7246d141bd25417770678843b73d4463134"
+    "lufs": -41.2,
+    "peak": -22.2,
+    "sha256": "08d3c7a8faaf81202768a68fb13e1fd01ec015452a55fa817247d0c360ca8eda"
   },
   {
     "file": "glass/dialog-close-snappy.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -43.8,
-    "peak": -20.5,
-    "sha256": "5897452cb30580df5a919c261177f8a655d543867570682ee830df0ed9236a01"
+    "lufs": -42.8,
+    "peak": -19.6,
+    "sha256": "cc2174ff10e499b44953e44748493577a929204d07926fedaf82ba23b7889c7c"
   },
   {
     "file": "glass/dialog-close-still.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -53.8,
-    "peak": -27.9,
-    "sha256": "f45fd44497aa42725d8adfa0b84ac54a7dd93aa59a1dfb50b8461f9befc2cf84"
+    "lufs": -52.8,
+    "peak": -26.9,
+    "sha256": "23a8632ab5e59132fb869b1b21aebc2c61c1343b982ae4431dffc870623db779"
   },
   {
     "file": "glass/dialog-open-smooth.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -30.2,
-    "peak": -10.8,
-    "sha256": "2097a6ba072aa0ef404a217529d70cb2d9298d000c36bc80ccd7d11158047766"
+    "lufs": -29.2,
+    "peak": -9.9,
+    "sha256": "78aa37221cf29cd59639e03b08f29bb1220e33972d8c41d5d13aa490e97a8486"
   },
   {
     "file": "glass/dialog-open-snappy.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -31.7,
-    "peak": -9.4,
-    "sha256": "67f9734f1baf229fa4e061c839c1334fbfdea25a09ca78b32bcf9a9cb7ad6a13"
+    "lufs": -30.8,
+    "peak": -8.5,
+    "sha256": "6afe1816cb25464f9b34b24f2b422c719e899633cba310b20f338cbb5f9ff6e4"
   },
   {
     "file": "glass/dialog-open-still.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -32.1,
-    "peak": -10.9,
-    "sha256": "bf282b24c02e5232544a5d21c17a5f39a5742790c5bf62e23968fae3f8bb93b6"
+    "lufs": -31.1,
+    "peak": -10,
+    "sha256": "cc49055bb8223841e4ee6d9444ffee18be1f7311827a5d63072b305197904dd8"
   },
   {
     "file": "glass/land-boredNegative.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -20.4,
-    "peak": -5.1,
-    "sha256": "67806c9edce3fd1a4ffbd70da6273d0c3fc4cdc0ca0b9e6d3f13e04b6800f9b7"
+    "lufs": -19.6,
+    "peak": -4.5,
+    "sha256": "a8b634944f789b134d167010af9ff5b5069a9324bd36c84e01af0d62d6473b1a"
   },
   {
     "file": "glass/land-calmPositive.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -21,
-    "peak": -5.5,
-    "sha256": "41d491c684e350b1e723dea382a42cf2cc9247c447490525629037b2efa47090"
+    "lufs": -20.1,
+    "peak": -4.9,
+    "sha256": "dab4df9538aaff455955e76dbbdd5475c0c643733cd39d6f84547e2bba017d2e"
   },
   {
     "file": "glass/land-excitedNegative.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -19.2,
+    "lufs": -18.6,
     "peak": -1,
-    "sha256": "e68a848cd3e01062a16ef668b85dbf82fb449a0b21123f6689ad80d03b6c8cc0"
+    "sha256": "82d0c6aa46d473d3ae6c819dc124e31b3e5dd4423190a6c0e5e32da48eddfbe4"
   },
   {
     "file": "glass/land-excitedPositive.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -19,
-    "peak": -2.5,
-    "sha256": "2a868593d317e24881d6e405987c3a0669a26c5084438914f610394cd0769c63"
+    "lufs": -18.2,
+    "peak": -2.2,
+    "sha256": "7dee35c5d762a0745df9f9f339b7782dc3b522aade8ceb05f67f8c1775acd855"
   },
   {
     "file": "glass/menu-back.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -22.2,
-    "peak": -4.8,
-    "sha256": "261da065ad9a789b13a3cbb292c459da140824843f7f8c262795bac27692c914"
+    "lufs": -21.4,
+    "peak": -4.3,
+    "sha256": "cbf1fcb63c2dac1dc11d0d5b4ea81cab2872262488fed9f6cacf5f08614f6d29"
   },
   {
     "file": "glass/menu-open.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -17.2,
+    "lufs": -16.7,
     "peak": -1,
-    "sha256": "bc83d5a17ac7e623496f51a781a92662bd7db9788789a2edb872806a6a33ef33"
+    "sha256": "5c43ea7bc5e0927373f18e97dc1ed6a2bd7eabdcee655cdb7b952756d5cfb5fd"
   },
   {
     "file": "glass/picker-close.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -54.3,
-    "peak": -34.4,
-    "sha256": "691d6e33018db249c28bde91ad520a911771e2e18d618ebc8d24406173db8211"
+    "lufs": -53.4,
+    "peak": -33.5,
+    "sha256": "4a68db2a4259a917d7296391d64c1188cec2f5fb0e9a79ba24f5df2d1521716d"
   },
   {
     "file": "glass/picker-open.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -36,
-    "peak": -16.1,
-    "sha256": "ff4af7ba6fe1f74dbf32eb8c1dc0fe78c97bb426fa4801deee6244b29acb447b"
+    "lufs": -35.1,
+    "peak": -15.1,
+    "sha256": "8de586e2ef8d892aa3811dad155be29dd9ab1a54c9cad45c617b11aed275ea33"
   },
   {
     "file": "glass/press-boredNegative.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -30.5,
-    "peak": -13.2,
-    "sha256": "f6b868e0efe2b58e4d91a9b582fa74d985028c8c8ae0999c7c6583cd64a7bd6c"
+    "lufs": -29.5,
+    "peak": -12.3,
+    "sha256": "4ed81a6b0258ef756fe0fba44a47d492c0863fb8ccdddff891b447418fd179ca"
   },
   {
     "file": "glass/press-calmPositive.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -30.9,
-    "peak": -12,
-    "sha256": "08f51dc0fddd0689738399ced897892505ca1f17fd5727788688475ef77eb8a5"
+    "lufs": -30,
+    "peak": -11.1,
+    "sha256": "8fdc23c34980623185fea1b051e49d41dec31f3ef095b96619ee531235aa56cf"
   },
   {
     "file": "glass/press-excitedNegative.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -29.6,
-    "peak": -10.4,
-    "sha256": "a5c09f9d72ed6b6a7a4d23f9b7dd7687cb3e6a04bf0f3f4961b232afbd207c60"
+    "lufs": -28.6,
+    "peak": -9.5,
+    "sha256": "78bd776a74936a7166cdf7688c3deb2259230aa7f9ea97c6420834d7550f8955"
   },
   {
     "file": "glass/press-excitedPositive.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -30.4,
-    "peak": -12.2,
-    "sha256": "84d49144cc65ec6b094bac1328ed714fb63ece4f93875ce403ceaad1681be048"
+    "lufs": -29.4,
+    "peak": -11.3,
+    "sha256": "7fa29dd9c5e729c100ed3d51b21e86f61cf77c4d1a012cd9a79549ea77942171"
   },
   {
     "file": "glass/primary.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -28,
-    "peak": -7.8,
-    "sha256": "df563ec6fb02e3a38386cf26ba8d99b4ff9304fd415a91532adf41961e36368c"
+    "lufs": -27.1,
+    "peak": -7,
+    "sha256": "e84b70b5283dabc93420d158ff4656249f32a13a6580129913bf679a1c202c71"
   },
   {
     "file": "glass/quiet.wav",
@@ -518,53 +518,53 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -29,
-    "sha256": "d251d00f4b8cdf795bb6bc0a245be40a11d9695dbc4b55fc6a179566dec64dc7"
+    "peak": -28.1,
+    "sha256": "31ec17d5b4d0478b64958a3daf1ced2dd73b1163d43cd96b3aa04f4d03a74d4d"
   },
   {
     "file": "glass/refusal.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -26.6,
-    "peak": -6.1,
-    "sha256": "05e3f9ef4223642ed121c5c434c3bba52ff3123c3885cf00a596e5f55c9d58b0"
+    "lufs": -25.9,
+    "peak": -5.4,
+    "sha256": "34fcba979426dccd0ce243f923b5b0a6bdc2872436fe78acaa6a2417b5520221"
   },
   {
     "file": "glass/screen-smooth-left.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -21.1,
-    "peak": -7,
-    "sha256": "eb218680a710dbb5c61c3666fe6991e797044bfc260cbfef48e5553a314d0f97"
+    "lufs": -20.2,
+    "peak": -6.2,
+    "sha256": "97cfcbf02e06daf982398a4f0caf02887f0b8eaa779e8c7dc624f529234107c2"
   },
   {
     "file": "glass/screen-smooth-right.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -21.1,
-    "peak": -7,
-    "sha256": "c6812226f1525e75ec684e09d94933caee09e41104bbb2ef68584b3eedf540ab"
+    "lufs": -20.2,
+    "peak": -6.2,
+    "sha256": "d8340db98cca12918ae33af96ef37669b7b508ec513a92c0a4124805cd075433"
   },
   {
     "file": "glass/screen-snappy-left.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -22.9,
-    "peak": -7.5,
-    "sha256": "0dc811d6b4a9a8dc47bc3ea79bd9d311a47dc6f0f71e3be7e42062d555939c58"
+    "lufs": -22,
+    "peak": -6.7,
+    "sha256": "a073371c8a93466acc994d9c6ccf47a0d436dcac05f972eceb1659eeac03f662"
   },
   {
     "file": "glass/screen-snappy-right.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -22.9,
-    "peak": -7.5,
-    "sha256": "3f8ab5e107d1f4d2ecb204c1571b2e4fd73efc6fb811408cc4ab8e426b75977f"
+    "lufs": -22,
+    "peak": -6.7,
+    "sha256": "cd34b799bf771efdf6761b24bb71a1b3893b163e4687b910119cddd404d6a799"
   },
   {
     "file": "glass/secondary.wav",
@@ -572,8 +572,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -15.8,
-    "sha256": "19961515f1ceaa596974ce98c1d52b67bf778e357066a8f713bf3fa9ba010550"
+    "peak": -14.9,
+    "sha256": "a4635332f0f893bed4add4899865e97e0decbbb5f8e3e019db8cb1d026a2d576"
   },
   {
     "file": "glass/step-0.wav",
@@ -581,8 +581,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -18.9,
-    "sha256": "52f436bbd53aa43b0422f5c83936ffdec59562335f7a6f3e3840801d737b5789"
+    "peak": -17.9,
+    "sha256": "abb5a1fe373bea98e1cd3a7c758df2ffad4ece28033b50973918ddbdd12a71d4"
   },
   {
     "file": "glass/step-1.wav",
@@ -590,8 +590,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -18.8,
-    "sha256": "8e2a81da6f95233b7a3fd24a91b080f9de0197699626e48a172e9b847bb00f2a"
+    "peak": -17.8,
+    "sha256": "023f0fef9c1103e9478d631cecf9b640c81bc49205caf1ef341dc273bdc5d6a4"
   },
   {
     "file": "glass/step-10.wav",
@@ -599,17 +599,17 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -17.1,
-    "sha256": "9be0aaf56f7474f9aca1dc085142e13ace46d2bb1b9ae693c5c8e9409ec3a868"
+    "peak": -16.2,
+    "sha256": "4819a90dfac83324f2e772116c30a9b7747c0748088302c25189642e1d0d7f45"
   },
   {
     "file": "glass/step-11.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -38.1,
-    "peak": -17.2,
-    "sha256": "de1377415769289cb279b84dc9bea6808daef6d9e843108e7ec842377a070091"
+    "lufs": -37.2,
+    "peak": -16.3,
+    "sha256": "12ee2b0e9f3c5a38613d198c8e190912c0ab0daa431e487cf1c0db74eea5f2e6"
   },
   {
     "file": "glass/step-2.wav",
@@ -617,8 +617,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -18.1,
-    "sha256": "583a11203f327edd243743436bca8c6a8a37c33eb910f07ab789664b1ab67940"
+    "peak": -17.1,
+    "sha256": "38ffbe62000380e70173bec6eb76eb6a3c10e1741546fe0d6022a29d4a772acd"
   },
   {
     "file": "glass/step-3.wav",
@@ -626,8 +626,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -17.3,
-    "sha256": "a1f4512c8a303e5ca1e4d73793f5cf894e20513c06022ee88836ae38488cb0de"
+    "peak": -16.3,
+    "sha256": "08edbdb053dff538e9be3c456f16154e8871156b7c660d44093d2aadfeda539b"
   },
   {
     "file": "glass/step-4.wav",
@@ -635,8 +635,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -16.8,
-    "sha256": "4d468f5edd980365a57027f037c7749d735ad6bc96fe93905819d83a474b2909"
+    "peak": -15.9,
+    "sha256": "f329e1d9028938954db2ac4a0ef7e8d0ca2737152b57cdba2963ed63b1bbc0f8"
   },
   {
     "file": "glass/step-5.wav",
@@ -644,8 +644,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -16.5,
-    "sha256": "20a8d8a0156b1a186d8a35cd115780b7431568e1e4256e6a9ab24744cbe7c920"
+    "peak": -15.5,
+    "sha256": "e85bde320ec5fbd6eec7333315b80abd213fb5b454a461a910f099ea42060148"
   },
   {
     "file": "glass/step-6.wav",
@@ -653,8 +653,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -17,
-    "sha256": "906d76baabdde66431704208d71c6dd32271136ef6372cb224afb30acf0778e6"
+    "peak": -16,
+    "sha256": "d5831262ce6eec425a10dc269413ff18997fd4f215ab24b4273468cd8e09ab8f"
   },
   {
     "file": "glass/step-7.wav",
@@ -662,8 +662,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -17.2,
-    "sha256": "bf7809bc9aa04df4e37af61ca2b17f7e33b7f830bc4ab366dc99f4e453a6e880"
+    "peak": -16.3,
+    "sha256": "635788f549f5187895496279045fcc2d02096dad3c91d33c03ee7d43ae5c873f"
   },
   {
     "file": "glass/step-8.wav",
@@ -671,8 +671,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -17.6,
-    "sha256": "725489936c8311ca57b615fef98bb927e20da4138eb4eddfc0faa5a987d3a4e9"
+    "peak": -16.6,
+    "sha256": "32e7e4960a25b27f476a9a8b5cb839403ee475cf760c2a8eeaf2dde31abec04c"
   },
   {
     "file": "glass/step-9.wav",
@@ -680,44 +680,44 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -16.7,
-    "sha256": "e4ef671ec9238a9a67263e0580fb30522d7c3f484d2d24323e86f99f831d9b14"
+    "peak": -15.8,
+    "sha256": "d147ea1ab6d5b71344bc428b1c8eac03f3baad5601e35fbd2f64a496590a4120"
   },
   {
     "file": "glass/strip-smooth-left.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -36.8,
-    "peak": -20.8,
-    "sha256": "7911a73f15066682e8a17fcb4e2da28bfa1f688f465bb6e6272830ff943925d5"
+    "lufs": -35.8,
+    "peak": -19.9,
+    "sha256": "36573fcd67dcfe49dd7a490f0ebad88600db764a447d941e4e4be53c91f0a489"
   },
   {
     "file": "glass/strip-smooth-right.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -36.8,
-    "peak": -20.8,
-    "sha256": "f2bdb8fe964901a9af7afa2186ccc2c4f00a5b800b4f5d16ec4d6fa3bb699a4f"
+    "lufs": -35.8,
+    "peak": -19.9,
+    "sha256": "c89125b8a9d9049a963c9fd2d21b24f0239fff4960f83fb866287da35d53f0b7"
   },
   {
     "file": "glass/strip-snappy-left.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -38.4,
-    "peak": -21.3,
-    "sha256": "a03656fce5548d711cafa3d865aa0cc013e8010996a095f7b28b47c0c857861a"
+    "lufs": -37.5,
+    "peak": -20.4,
+    "sha256": "4802be30c88c4e00f527c86cb11d67bc5dc486af7d0f290a8e16e78d1d1af06d"
   },
   {
     "file": "glass/strip-snappy-right.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -38.4,
-    "peak": -21.3,
-    "sha256": "1078badad69cc4e38d9983d3323d218861482b91474f18b2aae9e164ff4a3e0d"
+    "lufs": -37.5,
+    "peak": -20.4,
+    "sha256": "82fac3920f4aeddd96792240e9d1c71cb85d60e756a1a63edddc19a60fd29c36"
   },
   {
     "file": "glass/subtab-0.wav",
@@ -725,8 +725,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -19.1,
-    "sha256": "70215f3d64622d60b3da2f22ddba05bbf1c2d2a096c0ee31e140750f615598e4"
+    "peak": -18.1,
+    "sha256": "24c971b0976ea16964d45e5a5c2bb3d04b1af3a86adfb41ca779ddb7d73af87d"
   },
   {
     "file": "glass/subtab-1.wav",
@@ -734,8 +734,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -17.8,
-    "sha256": "a465d0af7b32e0549a98ecfbb964ef7aa612412de5db35e0d357b193b58fa590"
+    "peak": -16.9,
+    "sha256": "614e7c77c82413126836e6a8581be8ecffb64856548ed3a63af04aad484e4c82"
   },
   {
     "file": "glass/tab-0.wav",
@@ -743,8 +743,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -16.1,
-    "sha256": "15260d89605b043d64402fadedf693e93ededfdc34a9785c55a787141248cc51"
+    "peak": -15.2,
+    "sha256": "e162a38afc4ef57a9023530d3c8497a8d0b50b66d869c07195496e5d3e454894"
   },
   {
     "file": "glass/tab-1.wav",
@@ -752,8 +752,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -15.8,
-    "sha256": "9f0fd7d7db8988a9e305812c99857f05c01b8c2cbf2c410545d026df61e47553"
+    "peak": -14.9,
+    "sha256": "d5316158826a0bbf6c2c1b758507567bc719e70408845b620a0906eb25ed47ab"
   },
   {
     "file": "glass/tab-10.wav",
@@ -761,17 +761,17 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -15.3,
-    "sha256": "3b84c78008335de29f62b11843f3eba8cc173c6c5f62c35730bafb32ab75586f"
+    "peak": -14.3,
+    "sha256": "c11947d0e2055178dfaaa628d7b1983e81f60d9e24345b355e8405ada3c8d268"
   },
   {
     "file": "glass/tab-11.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -34,
-    "peak": -14.8,
-    "sha256": "e0a8a283fdf2c0d013a57a08542ea18db32c2893f75b3a881e918dda4b039e24"
+    "lufs": -33.1,
+    "peak": -13.8,
+    "sha256": "44b259767260d5656e474a6cf3a9ec1e10dbb12c2a0953a57545415913f71fff"
   },
   {
     "file": "glass/tab-2.wav",
@@ -779,8 +779,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -15.4,
-    "sha256": "797047ba81c04c3ceacfdae6c846777bda23a890476c67d3ba12a57307893fab"
+    "peak": -14.5,
+    "sha256": "f1e77b06d74bd6b4d8f855187b9dacfb5cdfcda12499482c0d8f5e507fa5dbe6"
   },
   {
     "file": "glass/tab-3.wav",
@@ -788,8 +788,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -14.6,
-    "sha256": "6b3813266b7556cb892eb8c095bbc7023e6615b2f358e52efe7186fcb46cedd0"
+    "peak": -13.6,
+    "sha256": "c5cd65b479269c9d8cb79ed0e5b6d431dc752c8dbebac7d2a8a9a3e3022840c8"
   },
   {
     "file": "glass/tab-4.wav",
@@ -797,26 +797,26 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -14.9,
-    "sha256": "fcbb38f7a4826a0082abb3968bb91e9e99e88420ec69b84ae2d8548bf7baab40"
+    "peak": -14,
+    "sha256": "5b214fb99a5ba7191dd543638e3effd20dfcf083ef1519f03241eae80e4d52a6"
   },
   {
     "file": "glass/tab-5.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -36,
-    "peak": -14.7,
-    "sha256": "aebbc35c3c604038ff7ade7c33c9b198025df2b9b29ce815eb802ea717a66f6f"
+    "lufs": -35.1,
+    "peak": -13.8,
+    "sha256": "7665b9be971df9f114f0ba337a5c54e00318c21aa90837ed9fc6a1848f87a50b"
   },
   {
     "file": "glass/tab-6.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -35.7,
-    "peak": -14.6,
-    "sha256": "a9cb177b4590d76aa3ef0dbca6e3d23318b8f3606e455e064ee9398ce9de97e6"
+    "lufs": -34.8,
+    "peak": -13.6,
+    "sha256": "2e3feb8cdae48d2d78e89ac9285e2362a1116fc6d93ac5e4e4805a89fe90cd76"
   },
   {
     "file": "glass/tab-7.wav",
@@ -824,8 +824,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -14.5,
-    "sha256": "9e987895e483257f9662ab30ac1ba5a54b79826e4a9937460dab3b771ff44f0f"
+    "peak": -13.5,
+    "sha256": "efa4b82d09e745710dab2c5b0a959c5b02d46be3717e01d0d43a44b2cde61799"
   },
   {
     "file": "glass/tab-8.wav",
@@ -833,17 +833,17 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -14.1,
-    "sha256": "ca510dd60120948fe41f59ae07fbd1efb296f80f31cab75923f69b482e693f9a"
+    "peak": -13.2,
+    "sha256": "4018be00c542b1885413ba3fe5b19e298722d340aa2f496e32b571c06c2c5f8b"
   },
   {
     "file": "glass/tab-9.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -34.6,
-    "peak": -15.1,
-    "sha256": "6803f53340a976281145f48a3daeb3a8b13fa382988bc384b229e7b75b67258e"
+    "lufs": -33.6,
+    "peak": -14.1,
+    "sha256": "1a45349791c114ec34bb8a94d49532d22166a75f5d2f6cbb15bf16a5a0c25028"
   },
   {
     "file": "glass/tick-1.wav",
@@ -851,8 +851,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -21.8,
-    "sha256": "6e839ac14f898a2e7f829c89c9496ae1609a8be22f1cda8e480e8a43765a198b"
+    "peak": -20.9,
+    "sha256": "26614e2647848d60101fd9987896b7521fc63b2893d03a072438a5ce009aea51"
   },
   {
     "file": "glass/tick-2.wav",
@@ -860,8 +860,8 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -21.2,
-    "sha256": "bdf65bd1b3159efe55c590ccd8d066fe64d5271b9b2082969ad574adc78ebcc4"
+    "peak": -20.2,
+    "sha256": "92015b7a62fb5a238101ff55c9be73c15d084bf8232a08f1522f3c93d558aa35"
   },
   {
     "file": "glass/tick-3.wav",
@@ -869,44 +869,44 @@
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
     "lufs": -70,
-    "peak": -19.7,
-    "sha256": "eee1dfe530be39780e746386991fa8f77a963abfb6564f561291036f8e25717e"
+    "peak": -18.8,
+    "sha256": "e11abd66833fdd9c51481caf3f6e95fb216189eb8a5bd84c8cdf7522f4550cc7"
   },
   {
     "file": "glass/toast.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -29.9,
-    "peak": -14.2,
-    "sha256": "59b1dde212fbdbad617b2551fa2afbd6b540d25d088354b864842659c04ea3ef"
+    "lufs": -29,
+    "peak": -13.3,
+    "sha256": "3b4bf82540c16790bf838c406fda2da87879b81e1f2941bb2e87599536596764"
   },
   {
     "file": "glass/toggle-off.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -35.5,
-    "peak": -15.9,
-    "sha256": "d86a5c3f8f9799f2c2cfadae00717a42a8e557478eff5274bf61e96aaf92d083"
+    "lufs": -34.5,
+    "peak": -14.9,
+    "sha256": "c65ec3d0caed3ca92eaa883a20e0d776d7d8e85176430a03f8b85afafe3c115a"
   },
   {
     "file": "glass/toggle-on.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -32.2,
-    "peak": -13,
-    "sha256": "3f07e190a20bd67f9007a4982574cee07f53e17a781f420ac5af509f21769d8d"
+    "lufs": -31.3,
+    "peak": -12.1,
+    "sha256": "df38fa9c0ec3c28fa7fdf01e5592b53ae6ef80b25ceeb1706ad37fd5fb893a46"
   },
   {
     "file": "glass/undo.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -32.6,
-    "peak": -14.3,
-    "sha256": "94e9a84a49e22ef5465e7a3f77eb0abbdb45e45f4dde1f98bd0e0ee2ff167d3a"
+    "lufs": -31.7,
+    "peak": -13.4,
+    "sha256": "c55b0e4e69fc15000ec9b8e5c54c5f2376b1edae56e1d296e08cf73690039979"
   },
   {
     "file": "autocorrect-peek-start.mp3",

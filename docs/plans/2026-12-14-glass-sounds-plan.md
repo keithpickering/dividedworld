@@ -242,8 +242,12 @@ Model: sonnet
     other file's bytes.
   - **Stereo**: a pane that crosses is two channels, panned as Web Audio's equal-power panner does a mono input, from
     and to the bench's positions (a screen: -0.6 to 0.15 traveling right; a strip: -0.5 to 0.2; mirrored for left).
-  - **The mix**: every file is the bench's signal times one constant, the same for all, chosen so the loudest file
-    peaks at -1 dBFS. `menu-open.wav` alone is brought to -1 dBFS by itself.
+  - **The mix**: every file is the bench's signal as the bench's speakers got it: the bus at the bench's default level
+    (0.324) with its room, through the bench's `DynamicsCompressor` at Web Audio's defaults, which `ui/sound-compressor.mjs`
+    ports from Chromium's own. Then one constant, the same for all, chosen so the loudest file peaks at -1 dBFS.
+    `menu-open.wav` alone is brought to -1 dBFS by itself. (The first build left the compressor out; the owner chose on
+    #1726, 2026-12-15, to match the bench: "We should probably try to match the bench either way unless we believe this is
+    an improvement".)
   - **The files**, each the bench's cue of that name unless said:
     - `press-<quadrant>.wav` for the four quadrants (each the first two strikes of its quadrant's chord, an octave above D4, after the click: the owner's decision of
       2026-12-15, `docs/research/2026-12-15-class-chords/`, which replaced the bench's one `QUAD` note), `undo.wav`, `picker-open.wav`,

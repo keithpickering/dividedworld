@@ -274,3 +274,96 @@ test('a press file carries two struck pitches an octave above D4: the chord\'s f
     }
   }
 });
+
+/* The bench's compressor (docs/research/2026-12-14-glass-sounds/bench.html line 212; the owner's decision of 2026-12-15 on issue #1726: "We should
+   probably try to match the bench either way unless we believe this is an improvement"). The port is ui/sound-compressor.mjs. The numbers
+   pinned below were measured once in Chromium 158 (an OfflineAudioContext at 32,000 Hz through a default DynamicsCompressorNode). */
+const { compress } = await import('./sound-compressor.mjs') as { compress: (c: Float64Array[], rate: number, o?: { fresh?: boolean }) => Float64Array[] };
+const RATE = 32000;
+const dB = (x: number) => 20 * Math.log10(x);
+/** A 1 kHz sine, `level(t)` its amplitude at second t, for `seconds`. */
+const sine = (seconds: number, level: (t: number) => number) => Float64Array.from({ length: seconds * RATE }, (_, i) => level(i / RATE) * Math.sin((2 * Math.PI * 1000 * i) / RATE));
+/** The gain, in dB, over the 32 frames from `t`: the peak of the output against the peak of the input. */
+const gainAt = (input: Float64Array, output: Float64Array, t: number) => {
+  let a = 0, b = 0;
+  for (let i = Math.round(t * RATE); i < Math.round(t * RATE) + 32; i++) { a = Math.max(a, Math.abs(input[i]!)); b = Math.max(b, Math.abs(output[i]!)); }
+  return dB(b / a);
+};
+/** The steady gain of the default compressor on a sine of amplitude `A`, in dB, over its last quarter second. */
+const steady = (A: number) => { const x = sine(3, () => A); return gainAt(x.subarray(RATE * 3 - 8000), compress([x], RATE)[0]!.subarray(RATE * 3 - 8000), 0) ; };
+
+/** The static curve by its own derivation: the knee's exponent solved from its dB slope at the knee's far end (the analytic derivative, where the port bisects on a finite difference), then Chromium's makeup gain. */
+const predicted = (A: number) => {
+  const lt = 10 ** (-24 / 20), end = 10 ** (6 / 20);
+  const y = (x: number, k: number) => (x < lt ? x : lt + (1 - Math.exp(-k * (x - lt))) / k);
+  const slope = (k: number) => (end / y(end, k)) * Math.exp(-k * (end - lt));
+  let lo = 0.1, hi = 10000;
+  for (let i = 0; i < 200; i++) { const k = Math.sqrt(lo * hi); if (slope(k) < 1 / 12) hi = k; else lo = k; }
+  const k = Math.sqrt(lo * hi);
+  return dB(y(A, k) / A) + 0.6 * dB(1 / y(1, k));
+};
+
+test('compress: a signal under the knee passes at the makeup gain alone, which is Chromium\'s +3.66 dB at the defaults', () => {
+  assert.ok(Math.abs(steady(0.01) - 3.66) < 0.05, `${steady(0.01)} dB`);
+  assert.ok(Math.abs(steady(0.03) - 3.66) < 0.05, `${steady(0.03)} dB`);
+  assert.ok(Math.abs(steady(0.01) - predicted(0.01)) < 0.05, `${steady(0.01)} dB against ${predicted(0.01)}`);
+});
+
+test('compress: a loud sine comes out reduced by what the knee and the ratio predict, and by what Chromium did', () => {
+  for (const [A, chromium] of [[0.1, 3.55], [0.3, 2.2], [0.5, 0.785], [1, -2.36]] as const) {
+    const got = steady(A);
+    assert.ok(Math.abs(got - predicted(A)) < 0.1, `${A}: ${got} dB against the curve's ${predicted(A)}`);
+    assert.ok(Math.abs(got - chromium) < 0.1, `${A}: ${got} dB against Chromium's ${chromium}`);
+  }
+  assert.ok(steady(0.5) < steady(0.01) - 2.5, 'a burst well over the threshold is not reduced by 2.5 dB');
+});
+
+test('compress: attack takes the gain down before the burst lands (the look-ahead), and release brings it back over a quarter second or so', () => {
+  const quiet = 0.01, loud = 0.5;
+  const x = sine(4, (t) => (t < 1 ? quiet : t < 1.4 ? loud : quiet));
+  const y = compress([x], RATE)[0]!;
+  const at = (t: number) => gainAt(x, y, t);
+  const rest = at(0.5), down = at(1.2);
+  assert.ok(Math.abs(rest - 3.66) < 0.05, `resting gain ${rest}`);
+  assert.ok(Math.abs(at(0.99) - rest) < 0.05, 'the gain moves before the look-ahead can see the burst');
+  assert.ok(Math.abs(at(1.0) - down) < 0.3, `at the burst's first frames the gain is ${at(1.0)}, not near the reduced ${down}`);
+  assert.ok(down < rest - 2.5, `the reduced gain ${down} against ${rest}`);
+  const back = [1.401, 1.42, 1.45, 1.5, 1.8].map(at);
+  for (let i = 1; i < back.length; i++) assert.ok(back[i]! > back[i - 1]!, `release is not rising: ${back}`);
+  assert.ok(back[0]! < down + 0.4, `release is instant: ${back[0]}`);
+  assert.ok(back[3]! > down + 1.5 && back[3]! < rest - 0.2, `at 100 ms the gain is ${back[3]}, between ${down} and ${rest}`);
+  assert.ok(Math.abs(back[4]! - rest) < 0.05, `at 400 ms the gain is ${back[4]}, not back to ${rest}`);
+});
+
+test('compress: two channels are linked, so a loud side takes the quiet side down with it, and each channel keeps its own signal', () => {
+  const loud = sine(3, (t) => (t < 1 ? 0.01 : t < 1.4 ? 0.5 : 0.01)), quiet = sine(3, () => 0.01);
+  const [l, r] = compress([loud, quiet], RATE) as [Float64Array, Float64Array];
+  assert.ok(Math.abs(gainAt(quiet, r, 1.2) - gainAt(loud, l, 1.2)) < 0.05, 'the channels are not under one gain');
+  assert.ok(gainAt(quiet, r, 1.2) < gainAt(quiet, r, 0.5) - 2.5);
+  const mono = compress([loud], RATE)[0]!, both = compress([loud, loud], RATE)[0]!;
+  assert.deepEqual(Array.from(mono.subarray(30000, 60000)), Array.from(both.subarray(30000, 60000)), 'a mono signal is the same as it twice');
+});
+
+test('compress: a fresh node ducks its first milliseconds, which the settled start the files use does not', () => {
+  const x = sine(1, () => 0.01);
+  const settled = gainAt(x, compress([x], RATE)[0]!, 0.0);
+  const fresh = gainAt(x, compress([x], RATE, { fresh: true })[0]!, 0.0);
+  assert.ok(Math.abs(settled - 3.66) < 0.05, `${settled}`);
+  assert.ok(fresh < settled - 3, `${fresh} against ${settled}`);
+});
+
+/** Peaks of four files, from the pre-compression render (the commit before this one) and from Chromium's compressor on that same signal, as ratios in dB to land-excitedPositive. */
+const PEAKS_DB: Record<string, { uncompressed: number; bench: number }> = {
+  'quiet.wav': { uncompressed: 26.49, bench: 25.86 },
+  'dead.wav': { uncompressed: 31.60, bench: 30.96 },
+  'tick-2.wav': { uncompressed: 18.67, bench: 18.03 },
+};
+
+test('the spread: a landing is closer in level to quiet, dead and a tick than without the compressor, and by what the bench\'s compressor gave', () => {
+  const peak = (n: string) => { let top = 0; for (const v of read(n).pcm) top = Math.max(top, Math.abs(v)); return top; };
+  for (const [n, want] of Object.entries(PEAKS_DB)) {
+    const spread = dB(peak('land-excitedPositive.wav') / peak(n));
+    assert.ok(spread < want.uncompressed - 0.4, `land to ${n}: ${spread.toFixed(2)} dB, not at least 0.4 under the uncompressed ${want.uncompressed}`);
+    assert.ok(Math.abs(spread - want.bench) < 0.15, `land to ${n}: ${spread.toFixed(2)} dB against the bench's ${want.bench}`);
+  }
+});
