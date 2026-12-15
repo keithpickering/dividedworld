@@ -12,6 +12,24 @@ import g_dialog_close_still from './sounds/glass/dialog-close-still.wav?url';
 import g_dialog_open_smooth from './sounds/glass/dialog-open-smooth.wav?url';
 import g_dialog_open_snappy from './sounds/glass/dialog-open-snappy.wav?url';
 import g_dialog_open_still from './sounds/glass/dialog-open-still.wav?url';
+import g_fill_text_0 from './sounds/glass/fill-text-0.wav?url';
+import g_fill_text_1 from './sounds/glass/fill-text-1.wav?url';
+import g_fill_text_2 from './sounds/glass/fill-text-2.wav?url';
+import g_fill_text_3 from './sounds/glass/fill-text-3.wav?url';
+import g_fill_set_0 from './sounds/glass/fill-set-0.wav?url';
+import g_fill_set_1 from './sounds/glass/fill-set-1.wav?url';
+import g_fill_set_2 from './sounds/glass/fill-set-2.wav?url';
+import g_fill_set_3 from './sounds/glass/fill-set-3.wav?url';
+import g_fill_count_0 from './sounds/glass/fill-count-0.wav?url';
+import g_fill_count_1 from './sounds/glass/fill-count-1.wav?url';
+import g_fill_count_2 from './sounds/glass/fill-count-2.wav?url';
+import g_fill_count_3 from './sounds/glass/fill-count-3.wav?url';
+import g_fill_count_4 from './sounds/glass/fill-count-4.wav?url';
+import g_fill_count_5 from './sounds/glass/fill-count-5.wav?url';
+import g_fill_count_6 from './sounds/glass/fill-count-6.wav?url';
+import g_fill_count_7 from './sounds/glass/fill-count-7.wav?url';
+import g_fill_count_8 from './sounds/glass/fill-count-8.wav?url';
+import g_fill_count_9 from './sounds/glass/fill-count-9.wav?url';
 import g_land_boredNegative from './sounds/glass/land-boredNegative.wav?url';
 import g_land_calmPositive from './sounds/glass/land-calmPositive.wav?url';
 import g_land_excitedNegative from './sounds/glass/land-excitedNegative.wav?url';
@@ -79,6 +97,24 @@ export const GLASS_URLS: Readonly<Record<string, string>> = Object.freeze({
   'dialog-open-smooth': g_dialog_open_smooth,
   'dialog-open-snappy': g_dialog_open_snappy,
   'dialog-open-still': g_dialog_open_still,
+  'fill-text-0': g_fill_text_0,
+  'fill-text-1': g_fill_text_1,
+  'fill-text-2': g_fill_text_2,
+  'fill-text-3': g_fill_text_3,
+  'fill-set-0': g_fill_set_0,
+  'fill-set-1': g_fill_set_1,
+  'fill-set-2': g_fill_set_2,
+  'fill-set-3': g_fill_set_3,
+  'fill-count-0': g_fill_count_0,
+  'fill-count-1': g_fill_count_1,
+  'fill-count-2': g_fill_count_2,
+  'fill-count-3': g_fill_count_3,
+  'fill-count-4': g_fill_count_4,
+  'fill-count-5': g_fill_count_5,
+  'fill-count-6': g_fill_count_6,
+  'fill-count-7': g_fill_count_7,
+  'fill-count-8': g_fill_count_8,
+  'fill-count-9': g_fill_count_9,
   'land-boredNegative': g_land_boredNegative,
   'land-calmPositive': g_land_calmPositive,
   'land-excitedNegative': g_land_excitedNegative,

@@ -139,7 +139,7 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
   const files = fs.readdirSync(glassDir).filter((f) => f.endsWith('.wav')).sort();
   const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
   assert.deepEqual(glass.map((s) => s.key).sort(), files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`));
-  assert.equal(glass.length, 65);
+  assert.equal(glass.length, 83);
   assert.deepEqual(Object.keys(GLASS_URLS).sort(), files.map((f) => f.slice(0, -'.wav'.length)), 'glass-urls.ts imports exactly the folder\'s WAVs');
   const captionOf = (key: string): string => {
     if (key.startsWith('glass.land-')) return 'Reaction lands';

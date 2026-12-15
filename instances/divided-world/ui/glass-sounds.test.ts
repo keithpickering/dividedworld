@@ -34,6 +34,7 @@ const names = (): string[] => [
   ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),
   ...['open', 'close'].flatMap((d) => FEELS.map((f) => `dialog-${d}-${f}`)), 'dialog-open-still', 'dialog-close-still',
   'menu-open', 'menu-back',
+  ...range(4).map((i) => `fill-text-${i}`), ...range(4).map((i) => `fill-set-${i}`), ...range(10).map((i) => `fill-count-${i}`),
 ].map((n) => `${n}.wav`);
 const NAMES = names();
 const isStereo = (n: string) => /^(screen|strip)-/.test(n);
@@ -178,7 +179,7 @@ test('every value of the glass map is a slot\'s key', () => {
 });
 
 test('each variant cue maps to the slot carrying the same variant', () => {
-  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close' };
+  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close', 'fill.text': 'fill-text', 'fill.set': 'fill-set', 'fill.count': 'fill-count' };
   const want = (cue: string, variant: string[]): string => {
     const base = SLOT_OF[cue];
     assert.ok(base, `${cue} has a variant and no slot family here`);
@@ -191,7 +192,7 @@ test('each variant cue maps to the slot carrying the same variant', () => {
     seen++;
     assert.equal(key, want(cue!, variant), `${name} maps to ${key}`);
   }
-  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3);
+  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3 + 4 + 4 + 10);
 });
 
 test('every glass slot is some cue\'s value', () => {
@@ -369,4 +370,41 @@ test('the spread: a landing is closer in level to quiet, dead and a tick than wi
     assert.ok(spread < want.uncompressed - 0.4, `land to ${n}: ${spread.toFixed(2)} dB, not at least 0.4 under the uncompressed ${want.uncompressed}`);
     assert.ok(Math.abs(spread - want.bench) < 0.15, `land to ${n}: ${spread.toFixed(2)} dB against the bench's ${want.bench}`);
   }
+});
+
+/* Task 6 of docs/plans/2026-12-15-glass-entrances-plan.md: the fill's ticks, the bench's Type voice, levelled against the pane's file. */
+const peakDb = (n: string) => { let top = 0; for (const v of read(n).pcm) top = Math.max(top, Math.abs(v)); return 20 * Math.log10(top / 32767); };
+const FILL_UNDER: [string, number, number][] = [['fill-text', 4, 17], ['fill-set', 4, 14], ['fill-count', 10, 25]];
+
+test('the fill ticks: each is a mono file, and its peak is the plan\'s number of dB under screen-smooth-right\'s, within 2 dB', () => {
+  const pane = peakDb('screen-smooth-right.wav');
+  for (const [family, count, under] of FILL_UNDER) for (const i of range(count)) {
+    const n = `${family}-${i}.wav`;
+    assert.ok(fs.existsSync(path.join(glass, n)), `${n} is missing`);
+    assert.equal(read(n).b.readUInt16LE(22), 1, `${n} is not mono`);
+    const got = pane - peakDb(n);
+    assert.ok(Math.abs(got - under) <= 2, `${n} is ${got.toFixed(2)} dB under the pane, not ${under}`);
+  }
+});
+
+test('the fill ticks are ticks: each, with its room\'s tail, is under 600 ms', () => {
+  const ms = (n: string) => (read(n).b.length - 44) / 2 / 32;
+  for (const [family, count] of FILL_UNDER) for (const i of range(count)) assert.ok(ms(`${family}-${i}.wav`) < 600, `${family}-${i} runs ${ms(`${family}-${i}.wav`)} ms`);
+});
+
+test('the count ticks climb the pentatonic scale an octave under the tabs\': D6 E6 F#6 A6 B6, then the five an octave up', () => {
+  const PENTA = [1174.66, 1318.51, 1479.98, 1760, 1975.53];
+  for (const i of range(10)) {
+    const want = PENTA[i % 5]! * (i >= 5 ? 2 : 1);
+    const got = strongest(`fill-count-${i}.wav`);
+    assert.ok(Math.abs(got - want) / want < 0.04, `fill-count-${i} is ${got.toFixed(0)} Hz, not ${want.toFixed(0)} Hz`);
+  }
+});
+
+test('the fill ticks\' cue names are the engine\'s: fill.text:0..3, fill.set:0..3, fill.count:0..9', () => {
+  for (const [kind, count] of [['text', 4], ['set', 4], ['count', 10]] as const) for (const i of range(count)) {
+    assert.equal(glassSounds.cues[`fill.${kind}:${i}`], `glass.fill-${kind}-${i}`);
+  }
+  assert.equal(glassSounds.cues['fill.text:4'], undefined);
+  assert.equal(glassSounds.cues['fill.count:10'], undefined);
 });
