@@ -146,33 +146,33 @@
 
 /* One column at every width (stacked, and an unmask line with no postbit): a full-width cell at each end. */
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit,
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit-system {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-postbit-system {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-act-meta {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-act-meta {
   border-top-right-radius: 0;
 }
 
-.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child > .kb-act-grid > .kb-act-meta {
+.kb-acts > .kb-act:is([data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-act-meta {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit,
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit-system {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-postbit-system {
   border-bottom-left-radius: 0;
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-foot,
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-act-foot,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
   border-bottom-left-radius: var(--kb-acts-corner-left);
   border-bottom-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -449,8 +449,8 @@
   text-shadow: none;
 }
 
-/* A line of the game's (an unmask): no postbit, the words across the whole width. */
-.kb-act[data-kb-kind="unmask"] > .kb-act-grid {
+/* A line of the game's (an unmask, a band): no postbit, the words across the whole width. */
+.kb-act:is([data-kb-kind="unmask"], [data-kb-event]) > .kb-act-grid {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "meta"
@@ -458,6 +458,33 @@
     "foot"
     "panels";
   grid-template-rows: none;
+}
+
+/*
+ * An event band (EventBand.tsx, the event band design section 4): the glass's window set in the thread, its cell with no padding, its reactions and "Spin thread" the thread's own row under it.
+ * At a desk the window reaches past the frame of `.kb-acts` by the same length on both sides, 28px and never more than the page's gutter (the page is 96% of the window, so the gutter is 2vw);
+ * on the Phone board it reaches the window's edges. The page never scrolls sideways for it: the reach is the gutter or less. A band that is the first or the last of a page has square corners, since it
+ * reaches past the frame's rounded ones.
+ */
+.kb-act[data-kb-event] {
+  --kb-event-reach: min(28px, 2vw);
+}
+
+.kb-act[data-kb-event] > .kb-act-grid > .kb-act-main {
+  padding: 0;
+}
+
+.kb-act[data-kb-event] .kb-event-window {
+  margin-inline: calc(-1 * var(--kb-event-reach));
+}
+
+.kb-act[data-kb-event] .kb-act-main > .kb-reactions {
+  margin: 0;
+  padding: 0.5em 1%;
+}
+
+.kb-acts > .kb-act[data-kb-event] > .kb-act-grid {
+  border-radius: 0;
 }
 
 .kb-act-line {
@@ -482,6 +509,10 @@
 }
 
 @media (max-width: 40em) {
+  .kb-act[data-kb-event] {
+    --kb-event-reach: 2vw;
+  }
+
   .kb-acts-head {
     display: none;
   }
@@ -524,7 +555,7 @@
     border-top-right-radius: 0;
   }
 
-  :is(.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child, .kb-acts > .kb-acts-head + .kb-act[data-kb-kind="unmask"]) > .kb-act-grid > .kb-act-meta {
+  :is(.kb-acts > .kb-act:is([data-kb-kind="unmask"], [data-kb-event]):first-child, .kb-acts > .kb-acts-head + .kb-act:is([data-kb-kind="unmask"], [data-kb-event])) > .kb-act-grid > .kb-act-meta {
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
   }
@@ -540,7 +571,7 @@
     border-bottom-right-radius: var(--kb-acts-corner);
   }
 
-  .kb-act[data-kb-kind="unmask"] > .kb-act-grid {
+  .kb-act:is([data-kb-kind="unmask"], [data-kb-event]) > .kb-act-grid {
     grid-template-areas:
       "meta"
       "main"

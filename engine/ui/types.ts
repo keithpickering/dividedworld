@@ -17,6 +17,11 @@ import type { Alert } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
 
+/**
+ * The cues of an event band's entrance (thread/event-timeline.ts's `EventCue`, which it is held to: the band indexes `eventBand.cues` by that type, so a list that drifts does not compile). Named here, not imported, so this
+ * file stays free of the DOM-typed motion module and the tools' type check does not read it.
+ */
+export type EventBandCue = 'open' | 'latch' | 'blade' | 'arrive' | 'hit' | 'empty';
 /** A group bar's style (docs/plans/2026-12-13-bar-styles-design.md): the gel bar, the flat bar or the pixel bar. */
 export type BarStyle = 'gel' | 'flat' | 'pixel';
 /**
@@ -675,6 +680,11 @@ export interface InstanceUi {
    * Which cues are captioned, and which voice each plays in, is the engine's (the cue table), not the instance's.
    */
   readonly glassSounds?: { readonly cues: Readonly<Record<string, string>> };
+  /**
+   * The sounds an event band (a reveal or an announced Turn in a thread; docs/plans/2026-12-14-event-band-design.md, section 7) plays: a key of `sounds.slots` for each of its five
+   * cues, and for the hit, one for each class by the class's key (a class with none takes `cues.hit`). A cue it names nothing for is silent; an instance with none has silent bands.
+   */
+  readonly eventBand?: { readonly cues: Partial<Record<EventBandCue, string>>; readonly hits?: Readonly<Record<string, string>> };
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
   /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */

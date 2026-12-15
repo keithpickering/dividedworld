@@ -7,6 +7,48 @@
  */
 /* world: glass */
 
+/*
+ * The window (EventBand.tsx): an opaque ground (the glass's own, at no specificity), the haze laid on it by Smoke, a seam along its top and its foot, and the pane. It is a block of the thread's own
+ * column: where it stands in the thread is thread.css's. The entrance's first sight waits with the pane and the seams unseen (opacity, not a clip, so the framed watch still sees the pane), and the
+ * window's own opening is a clip that Web Animations lays and drops (glass/moves.ts); nothing here transforms the element that holds the smoke.
+ */
+.kb-event-window {
+  position: relative;
+  isolation: isolate;
+  padding: var(--kb-glass-space-l) var(--kb-glass-space-xl);
+}
+
+.kb-event-window[data-kb-phase='waiting'] > .kb-event-seam,
+.kb-event-window[data-kb-phase='waiting'] .kb-event-pane {
+  opacity: 0;
+}
+
+.kb-event-seam {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  height: 6px;
+  pointer-events: none;
+}
+
+.kb-event-seam[data-kb-edge='top'] {
+  top: 0;
+}
+
+.kb-event-seam[data-kb-edge='foot'] {
+  bottom: 0;
+}
+
+.kb-event-pane {
+  position: relative;
+  z-index: 1;
+}
+
+/* The face drops the plate's drain on the class it leaves: the hollow plate is its fill, and the word inside is the glass's ink. */
+.kb-event-from {
+  --kb-move-fill: var(--kb-class-fill);
+}
+
 .kb-event-face {
   position: relative;
   isolation: isolate;

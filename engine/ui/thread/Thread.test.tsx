@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useEffect, useLayoutEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, onTestFinished, test, vi } from 'vitest';
@@ -12,6 +12,7 @@ import { buildWorld, holdReads, renderIn, tapThread, testCutter, testInstance } 
 import { landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import { pageOf, pageRange, threadHref } from './pages.ts';
 import { createTallies } from './tallies.ts';
+import { REACTION_GRACE_MS } from '../reactions/mine.ts';
 import { GAP_FILL_MS, GAP_RETRY_MAX_MS, READ_DEBOUNCE_MS, ThreadScreen } from './Thread.tsx';
 import { ACT_CACHE_SIZE, actLoader } from './locate.tsx';
 import { returnState } from '../glass/back.ts';
@@ -496,7 +497,7 @@ describe('Acts that are not posts', () => {
     expect(line).toHaveTextContent('It was me.');
   });
 
-  test('an announce is a character\'s own Act: its line, its postbit, its reactions, and a thread can be spun from it', async () => {
+  test('an announced Turn is a character\'s own Act: its band (the line said once, the character\'s face), its reactions, and a thread can be spun from it', async () => {
     const w = world(1);
     w.fake.seed.season({ number: 1 });
     const announced = w.fake.seed.announce(w.spritey, 'turn', { was: 'face', class: 'heel' });
@@ -505,11 +506,68 @@ describe('Acts that are not posts', () => {
     renderIn(w.fake, <LoadedThread thread={promos} />, { path: `/t/${promos}` });
     const line = await screen.findByRole('article', { name: /^Post 1 by Spritey/u });
     expect(line).toHaveTextContent('Spritey has Turned from Face to Heel.');
-    expect(line.querySelector('.kb-postbit-avatar')).not.toBeNull();
+    expect(line.querySelector('.kb-event-star .kb-avatar')).not.toBeNull();
+    expect(line.querySelector('.kb-postbit')).toBeNull();
     expect(line.querySelector('[data-kb-reaction="fire"]')).toHaveTextContent('1');
     const user = userEvent.setup();
     await user.click(within(line).getByRole('button', { name: 'Spin thread' }));
     expect(await screen.findByRole('form', { name: 'Spin a thread from post 1' })).toBeInTheDocument();
+  });
+
+  describe('the event band (docs/plans/2026-12-14-event-band-plan.md, Task 6)', () => {
+    const band = (article: HTMLElement) => article.querySelector<HTMLElement>('.kb-event-window')!;
+
+    test('a reveal is a band that says what the line said, with the reactions a reveal lacked, and a reaction on it is sent as for a post', async () => {
+      const w = world(2);
+      const revealed = w.fake.seed.reveal(w.spritey, w.thread, { class: 'face', message: 'It was me.' });
+      w.fake.seed.tally(revealed, { fire: 1 });
+      const react = vi.spyOn(w.fake, 'react');
+      clock();
+      open(w);
+      const article = await screen.findByRole('article', { name: /^Post 3 by Spritey/u });
+      expect(band(article)).not.toBeNull();
+      expect(article).toHaveAttribute('data-kb-event');
+      expect(article.querySelector('.kb-postbit')).toBeNull();
+      expect(article.querySelector('.kb-act-meta')).toBeNull();
+      expect(article.querySelector('.kb-event-said')).toHaveTextContent('Spritey revealed: Face — “It was me.”');
+      expect(within(article).getByRole('link', { name: 'Permalink to post #3' })).toBeInTheDocument();
+      expect(within(article).getByRole('button', { name: 'Spin thread' })).toBeInTheDocument();
+      const tile = within(article).getByRole('button', { name: 'Fire, 1. React as Pipewrench' });
+      await act(async () => { fireEvent.click(tile); });
+      await act(() => vi.advanceTimersByTimeAsync(REACTION_GRACE_MS));
+      await waitFor(() => expect(react).toHaveBeenCalledTimes(1));
+      expect(react.mock.calls[0]).toEqual(expect.arrayContaining([revealed, w.pipe, 'fire']));
+    });
+
+    test('a Turn announced ahead says it takes effect at the next settlement until the thread\'s turns list its Act, and then that it took effect', async () => {
+      const w = world(1);
+      const told = await w.fake.turn(w.pipe, 'face', 'announced', true, true, w.thread);
+      if (!told.ok || told.value.announced === null) throw new Error('the Turn was not announced');
+      open(w);
+      const ahead = await screen.findByRole('article', { name: /^Post 2 by Pipewrench/u });
+      expect(ahead.querySelector('.kb-event-effect')).toHaveTextContent('Takes effect at the next settlement');
+      expect(ahead.querySelector('.kb-event-said')).toHaveTextContent('Pipewrench has Turned from Heel to Face. It takes effect at the next settlement.');
+      cleanup();
+      w.fake.clock.advance(60_000);
+      w.fake.seed.settle({});
+      open(w);
+      const landed = await screen.findByRole('article', { name: /^Post 2 by Pipewrench/u });
+      await waitFor(() => expect(landed.querySelector('.kb-event-effect')).toHaveTextContent(/^Took effect \w{3} \d/u));
+      expect(landed.querySelector('.kb-event-said')).toHaveTextContent('It has taken effect.');
+    });
+
+    test('a debut announcement, which nothing writes now, keeps its line and its postbit', async () => {
+      const w = world(1);
+      w.fake.seed.season({ number: 1 });
+      const debut = w.fake.seed.debutHistory(w.spritey, { class: 'face' });
+      const history = (await w.fake.actsById([debut]))[0]!.thread;
+      renderIn(w.fake, <LoadedThread thread={history} />, { path: `/t/${history}` });
+      const line = await screen.findByRole('article', { name: /^Post 1 by Spritey/u });
+      expect(line).toHaveTextContent('Spritey debuts as a Face.');
+      expect(line.querySelector('.kb-event-window')).toBeNull();
+      expect(line).not.toHaveAttribute('data-kb-event');
+      expect(line.querySelector('.kb-postbit-avatar')).not.toBeNull();
+    });
   });
 
   test('The System\'s tally lists debuts and announced Turns by name and class', async () => {
