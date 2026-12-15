@@ -35,7 +35,6 @@ import g_land_calmPositive from './sounds/glass/land-calmPositive.wav?url';
 import g_land_excitedNegative from './sounds/glass/land-excitedNegative.wav?url';
 import g_land_excitedPositive from './sounds/glass/land-excitedPositive.wav?url';
 import g_menu_back from './sounds/glass/menu-back.wav?url';
-import g_menu_open from './sounds/glass/menu-open.wav?url';
 import g_picker_close from './sounds/glass/picker-close.wav?url';
 import g_picker_open from './sounds/glass/picker-open.wav?url';
 import g_press_boredNegative from './sounds/glass/press-boredNegative.wav?url';
@@ -120,7 +119,6 @@ export const GLASS_URLS: Readonly<Record<string, string>> = Object.freeze({
   'land-excitedNegative': g_land_excitedNegative,
   'land-excitedPositive': g_land_excitedPositive,
   'menu-back': g_menu_back,
-  'menu-open': g_menu_open,
   'picker-close': g_picker_close,
   'picker-open': g_picker_open,
   'press-boredNegative': g_press_boredNegative,

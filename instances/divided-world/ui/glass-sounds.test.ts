@@ -33,7 +33,7 @@ const names = (): string[] => [
   ...QUADRANTS.map((q) => `land-${q}`),
   ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),
   ...['open', 'close'].flatMap((d) => FEELS.map((f) => `dialog-${d}-${f}`)), 'dialog-open-still', 'dialog-close-still',
-  'menu-open', 'menu-back',
+  'menu-back',
   ...range(4).map((i) => `fill-text-${i}`), ...range(4).map((i) => `fill-set-${i}`), ...range(10).map((i) => `fill-count-${i}`),
 ].map((n) => `${n}.wav`);
 const NAMES = names();
@@ -118,12 +118,11 @@ test('a -right pane travels right and a -left pane travels left: the ear it ends
   }
 });
 
-test('the mix: the loudest file but menu-open peaks at -1 dBFS, and so does menu-open', () => {
+test('the mix: the loudest file peaks at -1 dBFS (the menu\'s opening is the event band\'s file, event-open.wav, and not this set\'s: issue #1731)', () => {
   const want = Math.round(32767 * 10 ** (-1 / 20));
   const peak = (n: string) => { let top = 0; for (const v of read(n).pcm) top = Math.max(top, Math.abs(v)); return top; };
-  const others = Math.max(...NAMES.filter((n) => n !== 'menu-open.wav').map(peak));
-  assert.ok(Math.abs(others - want) <= 2, `the loudest file is ${others}, not ${want}`);
-  assert.ok(Math.abs(peak('menu-open.wav') - want) <= 2, `menu-open is ${peak('menu-open.wav')}, not ${want}`);
+  assert.ok(Math.abs(Math.max(...NAMES.map(peak)) - want) <= 2, `the loudest file is not ${want}`);
+  assert.equal(fs.existsSync(path.join(glass, 'menu-open.wav')), false, 'menu-open.wav is the event band\'s file now');
 });
 
 test('each Snappy is shorter than its Smooth', () => {

@@ -138,7 +138,8 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
   const glassDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds', 'glass');
   const files = fs.readdirSync(glassDir).filter((f) => f.endsWith('.wav')).sort();
   const glass = sounds.slots.filter((s) => s.key.startsWith('glass.'));
-  assert.deepEqual(glass.map((s) => s.key).sort(), files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`));
+  /* The menu's opening is the event band's file (issue #1731): a glass slot with no file of the glass's own. */
+  assert.deepEqual(glass.map((s) => s.key).sort(), [...files.map((f) => `glass.${f.slice(0, -'.wav'.length)}`), 'glass.menu-open'].sort());
   assert.equal(glass.length, 83);
   assert.deepEqual(Object.keys(GLASS_URLS).sort(), files.map((f) => f.slice(0, -'.wav'.length)), 'glass-urls.ts imports exactly the folder\'s WAVs');
   const captionOf = (key: string): string => {
@@ -159,7 +160,7 @@ test('the glass set: one slot per glass WAV, keyed glass.<name>, on the interfac
     assert.equal(s.ink, '', `${s.key} has ink`);
     assert.equal(s.caption, captionOf(s.key), `${s.key} caption`);
     /* A bundler URL, as every other slot's is: under the loader stub, `vite-url:` and the file's path. A bare './sounds/glass/x.wav' string would not be bundled and would 404 in a build. */
-    assert.equal(s.src, `vite-url:./sounds/glass/${s.key.slice('glass.'.length)}.wav`, `${s.key} is not the bundler's URL for its file`);
+    assert.equal(s.src, s.key === 'glass.menu-open' ? 'vite-url:./sounds/event/event-open.wav' : `vite-url:./sounds/glass/${s.key.slice('glass.'.length)}.wav`, `${s.key} is not the bundler's URL for its file`);
     assert.ok(!s.src.startsWith('./sounds/glass/'), `${s.key} is a bare path, which a build does not bundle`);
     assert.equal(s.gain, s.key === 'glass.menu-open' || s.key === 'glass.menu-back' ? GLASS_MENU_LEVEL : GLASS_LEVEL, `${s.key} is not at its level`);
     assert.ok(Number.isFinite(s.gain) && (s.gain as number) > 0, `${s.key} gain ${s.gain}`);

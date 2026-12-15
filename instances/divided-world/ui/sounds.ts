@@ -128,7 +128,7 @@ const glassUrl = (name: string): string => {
   if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
   return url;
 };
-const glass = (name: string, caption: string, level: number = GLASS_LEVEL): SoundSlot => Object.freeze({ key: `glass.${name}`, src: glassUrl(name), bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
+const glass = (name: string, caption: string, level: number = GLASS_LEVEL, src: string = glassUrl(name)): SoundSlot => Object.freeze({ key: `glass.${name}`, src, bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
 const glassSlots: readonly SoundSlot[] = [
   ...['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'].flatMap((q) => [glass(`press-${q}`, 'Click'), glass(`land-${q}`, 'Reaction lands')]),
   ...[1, 2, 3].map((i) => glass(`tick-${i}`, 'Countdown ticks')),
@@ -136,7 +136,7 @@ const glassSlots: readonly SoundSlot[] = [
   glass('subtab-0', 'Click'), glass('subtab-1', 'Click'),
   ...Array.from({ length: 12 }, (_, i) => glass(`step-${i}`, 'Click')),
   glass('undo', 'Click'), glass('picker-open', 'Click'), glass('picker-close', 'Click'),
-  glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL), glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
+  glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL, eventOpen), /* the menu's opening is the event band's opening, one file (issue #1731), so it has no file of the glass's own */ glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
   ...['smooth', 'snappy'].flatMap((f) => ['left', 'right'].flatMap((side) => [glass(`screen-${f}-${side}`, 'Screen slides in'), glass(`strip-${f}-${side}`, 'Screen slides in')])),
   ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`dialog-open-${f}`, 'Dialog opens'), glass(`dialog-close-${f}`, 'Dialog closes')]),
   glass('confirm', 'Click'), glass('primary', 'Click'), glass('secondary', 'Click'), glass('quiet', 'Click'), glass('dead', 'Click'),

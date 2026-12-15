@@ -702,15 +702,6 @@
     "sha256": "cbf1fcb63c2dac1dc11d0d5b4ea81cab2872262488fed9f6cacf5f08614f6d29"
   },
   {
-    "file": "glass/menu-open.wav",
-    "source": "Synthesized by ui/sounds/glass/make.mjs",
-    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
-    "maker": "Divided World",
-    "lufs": -16.7,
-    "peak": -1,
-    "sha256": "5c43ea7bc5e0927373f18e97dc1ed6a2bd7eabdcee655cdb7b952756d5cfb5fd"
-  },
-  {
     "file": "glass/picker-close.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
