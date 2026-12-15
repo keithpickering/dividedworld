@@ -642,7 +642,7 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
  * @param {{
  *   base: string, answersText?: string, root?: string, log?: (line: string) => void, limitMinutes?: number,
  *   stryker?: string, workers?: number, cores?: number, memoryBytes?: number, head?: string, survivorsOut?: string,
- *   testBudget?: { vitest: number, node: number },
+ *   testBudget?: Partial<{ vitest: number, node: number }>,
  * }} o
  */
 export async function checkMutants({ base, answersText = '', root = ROOT, log = console.log, limitMinutes = CHECK_LIMIT_MINUTES, head = null, survivorsOut = null, stryker: strykerBin = stryker, workers = defaultConcurrency(os.availableParallelism()), cores = os.availableParallelism(), memoryBytes = os.totalmem(), testBudget: givenBudget = {} }) {
