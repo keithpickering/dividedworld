@@ -36,7 +36,14 @@ Nothing changes in the database, in what either Act holds, or in who may make on
    thread look the same.
 6. **The sounds**: "I like these sounds". They are built as the bench makes them (§7). The owner may replace any of
    them with a take of their own later.
-7. **A first step, not an overhaul.** "This is a step up in interface animation in general ... some of it might be
+7. **The hit is each class's chord, in steel, with glass over it** (2026-12-15, after the PR opened). The owner gave
+   one chord for each class and heard them on `docs/research/2026-12-15-class-chords/bench.html`, a bench of the
+   glass sounds build (#1725): "I like all of these", and "Let's put these into the plan for the turn/reveal stories
+   too". On the voice: "Let's try steel - the pattern I've been trending toward is the Board is made of Metal, the
+   Glass is made of, you know. So putting a more gamelike Glass-themed interruption in the board, befitting the
+   interruptive nature of the act, seems to earn a slightly more metallic edge to the voice". And, of the steel alone
+   or with glass sounding over it: "Go with glass over it".
+8. **A first step, not an overhaul.** "This is a step up in interface animation in general ... some of it might be
    usable elsewhere in the interface ... We don't have to turn this into a massive overhaul, but we can use this as a
    first step to an overall improvement to glass interface animation + interface sounds." So the moves and the synth
    are built where another screen can take them (§6, §7), and the rest is #1722.
@@ -136,7 +143,8 @@ day late would never play, and the first sight is the point).
 ## 7. Sound
 
 Six cues: the window opening (a sub drop and air), a latch, a blade, an arrival (air falling in pitch), the hit, and
-the empty ring. The hit is struck steel tuned to the class it lands on, so each class has a sound of its own.
+the empty ring. The hit is the class's own chord struck in steel, with the same chord in glass over it, so each class has a sound of
+its own (below).
 
 - **How they are made.** The bench synthesizes them in the page with the Web Audio API: a sine swept down for the sub,
   band-passed noise swept for air, and for steel the six inharmonic partials of a struck plate (ratios 1, 2.76, 5.4,
@@ -148,6 +156,27 @@ the empty ring. The hit is struck steel tuned to the class it lands on, so each 
   needs, and the set of important captions (held by an acceptance test) is unchanged.
 - **The instance names them.** The engine knows six cue names and a class key; the instance says which of its sounds
   each is.
+
+**The hit.** Each class has a chord, the owner's, on D because the glass is tuned to D, and a shape: the order,
+timing and weight its notes are struck in.
+
+| Class | Chord | Notes on D | Shape |
+| --- | --- | --- | --- |
+| Face | add9 | D F♯ A E | root, fifth, ninth, then the third on top, the last strike the loudest |
+| Heel | minor major 7th | D F A C♯ | falls: the major seventh first and bright, the fifth, the minor third, then the root an octave low, late and heavy |
+| Jabroni | add♭2 | D E♭ F♯ A | a major triad up to the octave, a beat late to it, where the flat second is struck with the root |
+| Technician | 6/9, no 5th | D F♯ B E | root, third, two stacked fourths, even, a little quick |
+| Tweener | 7♯9, no 5th | D F♯ C E♯ | root, flat seventh, then the major third and the sharp ninth in the same instant |
+| Lurker | augmented | D F♯ A♯ | no impact: three major thirds, each softer and slower, and one more further up, nearly silent |
+
+The sub lands with the shape's first strike, which is on the hit; the rest of the shape rings after it. The steel is
+rooted on D3, an octave under the glass, and the gaps are 1.7 times the glass's, for the heavier voice: both are the
+values the bench opens on, and the session's choice. Once the last strike has sounded, the whole chord is struck
+together in glass, softly, an octave above the steel. The Lurker's hit has no sub.
+
+Weighed for the hit: one steel strike at a pitch of its own for each class, as first planned (the pitches belonged to
+no chord); the chord in glass alone, as the reactions will have it (the owner chose steel for the band); and steel
+alone (the owner chose glass over it).
 
 Weighed: synthesizing in the page at run time, as the bench does (the mixer would hold a second way to make a sound,
 and a caption, a gain and a preload are all per file); and waiting for recorded takes (the owner likes these, and a
@@ -205,4 +234,7 @@ the box quotes where a thread came from, and the entrance belongs to the thread 
   sound, inside the box.
 - **The words.** "Reveal", "Turn", "Class not named", "Takes effect at the next settlement", "Took effect" and the six
   captions are the session's, and the owner has not read them as copy.
+- **The glass over the steel.** The bench offers two: the chord struck together after the last strike, which this
+  design builds, and each strike doubled in glass an octave up. The owner said "glass over it" and not which. The
+  steel's root (D3) and the gap's stretch (1.7) are likewise the bench's opening values, not the owner's stated choice.
 - **Glass-wide motion and interface sounds** are #1722.
