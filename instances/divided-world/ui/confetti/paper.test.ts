@@ -202,19 +202,19 @@ test('shade makes foil dark most of the time and white at its flash, for each fo
 });
 
 test('the walls hold: nothing goes above the top bleed or outside the sides, in a tall box and in a narrow one', () => {
-  const cases: { box: { w: number; h: number }; from: From; sy: number }[] = [
-    { box: { w: 900, h: 900 }, from: CORNERS, sy: 900 },
-    { box: { w: 900, h: 900 }, from: { kind: 'mouth', x: 450, y: 900 }, sy: 900 },
-    { box: { w: 40, h: 900 }, from: CORNERS, sy: 900 },
-    { box: { w: 40, h: 300 }, from: { kind: 'mouth', x: 0, y: 300 }, sy: 300 },
+  const cases: { box: { w: number; h: number }; source: From; sy: number }[] = [
+    { box: { w: 900, h: 900 }, source: CORNERS, sy: 900 },
+    { box: { w: 900, h: 900 }, source: { kind: 'mouth', x: 450, y: 900 }, sy: 900 },
+    { box: { w: 40, h: 900 }, source: CORNERS, sy: 900 },
+    { box: { w: 40, h: 300 }, source: { kind: 'mouth', x: 0, y: 300 }, sy: 300 },
   ];
-  for (const { box, from, sy } of cases) {
+  for (const { box, source, sy } of cases) {
     const top = Math.max(0, sy - 900) - 160;
     let highest = Infinity;
     let leftmost = Infinity;
     let rightmost = -Infinity;
     for (let seed = 1; seed <= 6; seed++) {
-      const th = confettiThrow(seed, box, colors(), from);
+      const th = confettiThrow(seed, box, colors(), source);
       const see = (p: { x: number; y: number }, what: string, k: number): void => {
         highest = Math.min(highest, p.y);
         leftmost = Math.min(leftmost, p.x);

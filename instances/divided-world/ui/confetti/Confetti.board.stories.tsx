@@ -19,11 +19,11 @@ interface Box {
   readonly width: number;
   readonly height: number;
   readonly colors: readonly string[];
-  readonly from: 'corners' | 'mouth';
+  readonly source: 'corners' | 'mouth';
 }
 
 /** Where a gift's mouth is in its box: the middle, a little above the foot. */
-const mouthOf = (b: Box): From => (b.from === 'corners' ? { kind: 'corners' } : { kind: 'mouth', x: b.width / 2, y: b.height - 60 });
+const mouthOf = (b: Box): From => (b.source === 'corners' ? { kind: 'corners' } : { kind: 'mouth', x: b.width / 2, y: b.height - 60 });
 
 function Post({ box, again }: { readonly box: Box; readonly again: number }) {
   const el = useRef<HTMLDivElement>(null);
@@ -54,8 +54,8 @@ function Scene({ boxes }: { readonly boxes: readonly Box[] }) {
   );
 }
 
-const fabric = (key: keyof typeof FABRICS, width = 300): Box => ({ id: key, width, height: 320, colors: [FABRICS[key].light], from: 'corners' });
-const gift: Box = { id: 'gift', width: 360, height: 420, colors: ['#7a3fb0', '#4aa8e8'], from: 'mouth' };
+const fabric = (key: keyof typeof FABRICS, width = 300): Box => ({ id: key, width, height: 320, colors: [FABRICS[key].light], source: 'corners' });
+const gift: Box = { id: 'gift', width: 360, height: 420, colors: ['#7a3fb0', '#4aa8e8'], source: 'mouth' };
 
 const CURTAINS = [fabric('red'), fabric('royal-blue'), fabric('gold')];
 const PHONE_CURTAINS = [fabric('red', 340)];
