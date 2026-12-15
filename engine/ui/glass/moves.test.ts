@@ -35,7 +35,7 @@ test('the easing is the feel given, overrides included', () => {
 test('every move ends at the rest its element carries in CSS', () => {
   const rest: Record<MoveName, Record<string, string | number | null | undefined>> = {
     open: { clipPath: CLEAR }, wipe: { clipPath: CLEAR },
-    rise: { transform: `translateY(0) ${SKEW}` },
+    rise: { translate: '0 0', transform: undefined },
     slam: { transform: SKEW, opacity: 1 },
     punch: { transform: 'scale(1)' }, glint: { transform: 'translateX(420%)' },
     drain: { transform: 'translate(-3px, -2px)' }, part: { transform: 'translateX(var(--kb-move-part, 102%))' },
@@ -48,6 +48,11 @@ test('every move ends at the rest its element carries in CSS', () => {
     const last = move(name, 100, feel).keyframes.at(-1)! as Record<string, unknown>;
     for (const [k, v] of Object.entries(rest[name])) assert.equal(last[k], v, `${name} ${k}`);
   }
+});
+
+test('rise moves by `translate` alone and names no transform, so a part keeps its own lean the whole way up: a title upright inside its leaning heading is not leaned twice, and a leaning plate still leans', () => {
+  const frames = move('rise', 100, feel).keyframes as Record<string, unknown>[];
+  assert.deepEqual(frames, [{ translate: '0 110%' }, { translate: '0 0' }]);
 });
 
 test('no move leans the wrong way: a skew is the glass token or a multiple of it, never negated', () => {
