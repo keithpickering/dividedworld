@@ -10,8 +10,9 @@
  * ends on `CLEAR`, a clip that clips nothing, and one that filters ends on `none`; the cancel then drops the rest.
  * Easing is the active feel's, resolved with the instance's overrides and passed in (`useFeel`, motion.ts); `slam` alone carries a harder ease on its first run, so that it stops dead.
  *
- * `rise`, `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
- * the band's plates do, so each ends on it. `drain` and `part` end where the element's CSS rests (hollow and slipped
+ * `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
+ * the band's plates do, so each ends on it. `rise` assumes nothing: it names no transform, so its element keeps the one
+ * its CSS gives it, leaning or upright. `drain` and `part` end where the element's CSS rests (hollow and slipped
  * along the cut; open). `drain` starts whole, with no slip, and its last frame names none, so each piece it is played on slips to
  * its own rest: the two halves of a cut plate part in two directions. It is played on the pieces, never on what holds them. The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
  * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-glass-pane-solid`), `--kb-move-part` (how far
@@ -33,7 +34,8 @@ export interface MoveFrames {
 const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
   open: [{ clipPath: 'inset(50% 0 50% 0)' }, { clipPath: CLEAR }],
   wipe: [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: CLEAR }],
-  rise: [{ transform: 'translateY(110%) skewX(var(--kb-glass-skew))' }, { transform: 'translateY(0) skewX(var(--kb-glass-skew))' }],
+  /* By `translate` alone, which is laid over the element's own transform: a part that leans (the band's name) leans the whole way up, and one that stands upright inside a leaning parent (a page's title in its heading) is not leaned a second time. */
+  rise: [{ translate: '0 110%' }, { translate: '0 0' }],
   slam: [
     { opacity: 0, transform: 'skewX(var(--kb-glass-skew-slam)) translateX(260px) scaleX(1.5)', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
     { opacity: 1, transform: 'skewX(var(--kb-glass-skew)) translateX(-6px) scaleX(1)', offset: 0.72 },
