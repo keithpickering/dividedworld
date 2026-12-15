@@ -37,6 +37,7 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Float, type FloatPlace } from '../glass/Float.tsx';
 import { CloseCross, DialogBar, FRAME_SCROLLS } from '../glass/Frame.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
@@ -192,6 +193,8 @@ const useLensCast = (): ((cast: readonly Character[]) => void) | null => useCont
 export function LensProvider({ children, admin = false, onCast = null }: { readonly children: ReactNode; readonly admin?: boolean; readonly onCast?: ((cast: readonly Character[]) => void) | null }) {
   const store = useMemo(createLensStore, []);
   useEffect(() => () => store.close(), [store]);
+  /* The Lens sounds as the React button does (the owner, 2026-12-15), from the presses that open and close it: warmed once for the page, not once per post. */
+  useWarmCues(['picker.open', 'picker.close']);
   return <LensCtx.Provider value={store}><LensAdminCtx.Provider value={admin}><LensCastCtx.Provider value={onCast}>{children}</LensCastCtx.Provider></LensAdminCtx.Provider></LensCtx.Provider>;
 }
 
@@ -1050,7 +1053,9 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   }), []);
   const [unfolded, setUnfolded] = useState(false);
   /* Esc and × are a deliberate close: focus goes back to the mark whatever held it (a press on the post moves it to the post). */
+  const cue = useCue();
   const dismiss = () => {
+    cue('picker.close');
     store.close();
     queueMicrotask(() => { anchor.current?.focus(); });
   };

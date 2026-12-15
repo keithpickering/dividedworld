@@ -1,8 +1,10 @@
 /**
- * The Lens's sounds (the glass sounds plan, Task 6's gap, answered by the owner: "Lens should make noise, and the same used for a
- * dialog is probably fine"): dialog.open once as it opens, dialog.close once as it starts to leave, whichever way it was closed, as
- * Overlay's are (glass/Overlay.test.tsx), through the real `useCue` path. At full motion a closed Lens plays an exit first (its close is
- * sounded as the exit starts); under Off it is removed at once (its close is sounded a tick later, so StrictMode's rehearsal is not one).
+ * The Lens's sounds (the glass sounds plan, Task 6's gap; the owner, 2026-12-15: "Marks on a post are not making any noise when tapped -
+ * seems logical for them to use the same tap as the 'React' button", chosen as "React tap, Lens silent"): a mark press that opens a Lens
+ * plays picker.open; closing it without a pick (the mark again, Esc, the ×) plays picker.close, as the React tile does; another post's mark
+ * swaps with one picker.open and no close. The Lens panel itself plays no dialog.* cue, but an End-card confirm inside it is an Overlay and
+ * still sounds as a dialog. Cues come from the press and close handlers, never from mount or unmount: leaving the page with a Lens open, or a
+ * board held under the glass, sounds nothing. Through the real `useCue` path.
  */
 import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
@@ -22,7 +24,7 @@ const instance = { ...testInstance, cards: KEYS.map((key, i) => ({ ...testInstan
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
 const cards: CardUi[] = KEYS.map((key) => ({ key, describe: () => 'Does a thing.', summary: 'Does a thing.', art }));
 
-function world() {
+function world(admin = false) {
   const fake = buildWorld(undefined, instance);
   const me = fake.seed.account('me');
   const other = fake.seed.account('other');
@@ -32,13 +34,14 @@ function world() {
   const second = fake.seed.post(thread, spritey, 'post 2');
   const third = fake.seed.post(thread, spritey, 'post 3');
   fake.signInAs(me);
+  if (admin) fake.seed.admin(me);
   const play = (kind: string, on: Id) => { fake.clock.advance(60_000); fake.seed.card(spritey, on, kind, { message: kind }); };
   play('k2', second);
   play('k3', third);
   return { fake, thread };
 }
-const show = (strict = false) => {
-  const w = world();
+const show = (strict = false, admin = false) => {
+  const w = world(admin);
   const page = <LoadedThread thread={w.thread} />;
   renderIn(w.fake, strict ? <StrictMode>{page}</StrictMode> : page, { path: `/t/${w.thread}`, instance, cards, ...CUE_WORLD });
 };
@@ -56,8 +59,8 @@ beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clea
 afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); await new Promise((r) => setTimeout(r, 20)); heard(); });
 
 describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s sounds at %s motion (feel: %s)', (motion, variant) => {
-  const open = `dialog.open:${variant}`;
-  const close = `dialog.close:${variant}`;
+  const open = 'picker.open';
+  const close = 'picker.close';
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', motion); });
   const opened = async (strict = false) => {
     show(strict);
@@ -66,59 +69,71 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
     expect(heard()).toEqual([open]);
   };
 
-  test('opening it sounds dialog.open once', async () => { await opened(); });
-  test('closed by Esc it sounds dialog.close once', async () => {
+  test('a mark press that opens it sounds picker.open once', async () => { await opened(); });
+  test('closed by Esc it sounds picker.close once', async () => {
     await opened();
     await userEvent.keyboard('{Escape}');
     await settle();
     expect(heard()).toEqual([close]);
   });
-  test('closed by its × it sounds dialog.close once', async () => {
+  test('closed by its × it sounds picker.close once', async () => {
     await opened();
     await userEvent.click(within(screen.getByRole('dialog', { name: 'Cards on this post' })).getByRole('button', { name: 'Close' }));
     await settle();
     expect(heard()).toEqual([close]);
   });
-  test('closed by its mark it sounds dialog.close once', async () => {
+  test('closed by its mark it sounds picker.close once', async () => {
     await opened();
     await userEvent.click(await markOf(2, 'Card 2'));
     await settle();
     expect(heard()).toEqual([close]);
   });
-  test('under StrictMode it sounds open once, and a close once', async () => {
+  test('under StrictMode each sounds once', async () => {
     await opened(true);
     await userEvent.keyboard('{Escape}');
     await settle();
     expect(heard()).toEqual([close]);
   });
-  test('another post\'s Lens opened over it sounds the first one\'s close, then its own open, each once', async () => {
+  test('another post\'s mark opened over it sounds picker.open once and no dialog cue', async () => {
     await opened();
     await userEvent.click(await markOf(3, 'Card 3'));
     await settle();
-    expect(heard()).toEqual([close, open]);
+    expect(heard()).toEqual([open]);
+  });
+  test('another tab of the same Lens is silent', async () => {
+    await opened();
+    await userEvent.click(within(screen.getByRole('dialog', { name: 'Cards on this post' })).getAllByRole('tab')[0]!);
+    await settle();
+    expect(heard().filter((k) => k.startsWith('dialog.'))).toEqual([]);
   });
 
-  /*
-   * Leaving the page with a Lens open. The route change unmounts the whole thread page, Lens and the presence that would have given it an
-   * exit with it, so the Lens has no exit at either motion: its close is the unmount's, sounded a tick later (useDialogCues.ts), once and
-   * not at the navigation's own instant. This pins what is heard today; whether a Lens closing as its page is left should sound at all is
-   * the owner's to say.
-   */
-  test('leaving the page with the Lens open sounds dialog.close once, a tick after the navigation, with no exit', async () => {
+  /* The route change unmounts the whole thread page, Lens with it: an unmount is no press, so nothing is heard, then or a tick later. */
+  test('leaving the page with the Lens open sounds nothing', async () => {
     const w = world();
     renderIn(w.fake, <Pages thread={w.thread} />, { path: `/t/${w.thread}`, instance, cards, ...CUE_WORLD });
     await userEvent.click(await markOf(2, 'Card 2'));
     await settle();
     expect(heard()).toEqual([open]);
-    /* A synchronous press: userEvent's own awaits would let the tick pass inside the press. */
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
     expect(screen.getByText('Elsewhere')).toBeInTheDocument();
-    expect(screen.queryByRole('dialog', { name: 'Cards on this post' }), 'the page and its Lens are gone at once, with no exit').toBeNull();
-    /* Not in the navigation's own act: a tick later. */
-    expect(heard(), 'nothing is heard in the navigation itself').toEqual([]);
+    expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull();
+    expect(heard()).toEqual([]);
     await settle();
-    expect(heard()).toEqual([close]);
+    expect(heard()).toEqual([]);
+  });
+
+  /* The End-card confirm is an Overlay inside the Lens, and still a dialog. */
+  test('the End-card confirm inside a Lens sounds dialog.open, and cancelling it dialog.close', async () => {
+    show(false, true);
+    await userEvent.click(await markOf(2, 'Card 2'));
+    const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
+    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · / }));
+    heard();
+    await userEvent.click(await within(lens).findByRole('button', { name: 'End this card' }));
     await settle();
-    expect(heard(), 'and nothing after it').toEqual([]);
+    expect(heard().filter((k) => k.startsWith('dialog.'))).toEqual([`dialog.open:${variant}`]);
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await settle();
+    expect(heard().filter((k) => k.startsWith('dialog.'))).toEqual([`dialog.close:${variant}`]);
   });
 });

@@ -35,6 +35,7 @@ import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
+import { useCue as useGlassCue } from '../glass/useCue.ts';
 import { Lens, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
@@ -333,7 +334,13 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const anchor = useRef<HTMLSpanElement>(null);
   /* Gone with its Lens open (the post left the page): the page's Lens is closed with it. */
   useEffect(() => () => { if (store.get()?.owner === owner) store.close(); }, [store, owner]);
-  const onOpen = useCallback<Open>((kind, opener) => store.toggle({ owner, card: kind, opener }), [store, owner]);
+  const cue = useGlassCue();
+  /* A mark's press sounds the React button's tap: picker.open as it opens a Lens (another post's included), picker.close as the same mark closes it. Never from mount or unmount. */
+  const onOpen = useCallback<Open>((kind, opener) => {
+    const closes = store.get()?.owner === owner && store.get()?.card === kind;
+    cue(closes ? 'picker.close' : 'picker.open');
+    store.toggle({ owner, card: kind, opener });
+  }, [store, owner, cue]);
   const strip = useCallback(() => anchor.current, []);
   /* A form asked for: only the strip on the post's date row opens it (a card that lifts the post out of its thread draws the same strip again, and its Lens is its own). */
   const asked = useRef(0);
