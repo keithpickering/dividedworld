@@ -18,6 +18,7 @@ export interface Entrant {
 }
 export interface EntranceBeat { readonly entrant: number; readonly at: number; readonly ms: number; readonly move: EntranceMove }
 export interface EntranceFill { readonly entrant: number; readonly at: number; readonly kind: FillKind; readonly level: number; readonly step: number }
+export interface EntranceOptions { readonly kind?: 'full' | 'brief'; readonly pace?: number }
 export interface Entrance { readonly beats: readonly EntranceBeat[]; readonly fills: readonly EntranceFill[]; readonly endsAt: number }
 
 interface RoleSpec {
@@ -60,7 +61,7 @@ function headStart(role: EntranceRole, tabsBefore: number): number {
   }
 }
 
-function check(entrants: readonly Entrant[], opts: { readonly kind?: 'full' | 'brief'; readonly pace?: number } | undefined): void {
+function check(entrants: readonly Entrant[], opts: EntranceOptions | undefined): void {
   const pace = opts?.pace ?? 1;
   if (typeof pace !== 'number' || !Number.isFinite(pace) || pace <= 0) throw new RangeError(`pace must be a finite number above 0, not ${String(pace)}`);
   const kind = opts?.kind;
@@ -73,7 +74,7 @@ function check(entrants: readonly Entrant[], opts: { readonly kind?: 'full' | 'b
   });
 }
 
-export function entrance(entrants: readonly Entrant[], opts?: { readonly kind?: 'full' | 'brief'; readonly pace?: number }): Entrance {
+export function entrance(entrants: readonly Entrant[], opts?: EntranceOptions): Entrance {
   check(entrants, opts);
   const pace = opts?.pace ?? 1;
   const at = (t: number): number => Math.round(t * pace);
@@ -116,7 +117,10 @@ export function entrance(entrants: readonly Entrant[], opts?: { readonly kind?: 
       return;
     }
     const spec = ROLES[e.role];
-    const base = (stepsSoFar.get(e.within) ?? 0) + (e.within === -1 ? B : start[e.within]! + ROLES[entrants[e.within]!.role].inside);
+    // Rule 3: inside no one, a body entrant starts at B; inside a parent, at the parent's start (its `late` is already
+    // in that start) plus the parent's role's `inside`. Either way it adds the steps of its earlier siblings.
+    const origin = e.within === -1 ? B : start[e.within]! + ROLES[entrants[e.within]!.role].inside;
+    const base = origin + (stepsSoFar.get(e.within) ?? 0);
     start[i] = base + spec.late;
     stepsSoFar.set(e.within, (stepsSoFar.get(e.within) ?? 0) + spec.step);
     M = Math.max(M, start[i]!);

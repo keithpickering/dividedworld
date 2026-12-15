@@ -47,20 +47,30 @@ describe('fills', () => {
     assert.equal(h.fills[0]?.level, 0.24);
   });
   test('M counts a body entrant without a beat', () => {
-    // 30 groups step 110 each push M past 1500 even though groups have no beat, so the pane's late rows compress.
-    const list = [...Array.from({ length: 30 }, () => body('group')), body('text')];
+    // 20 texts start 60..915; 15 groups then start 960..2500, so M is 2500 and only a group can be M. Text 19 is
+    // 60 + 855 * 1440 / 2440 = 564.6 compressed, and would stay 915 if groups did not count toward M.
+    const list = [...Array.from({ length: 20 }, () => body('text')), ...Array.from({ length: 15 }, () => body('group'))];
     const e = entrance(list);
-    assert.equal(e.beats[0]?.at, 1500);
+    assert.equal(e.beats.find((x) => x.entrant === 19)?.at, 565);
+    assert.equal(e.beats.find((x) => x.entrant === 0)?.at, 60);
   });
   test('a level is computed after compression, before rounding', () => {
-    const list = [body('pane'), ...Array.from({ length: 300 }, () => body('row', 0))];
+    // A pane (60) and 30 rows: row k starts 200 + 70k, M is 2230. Row 10 (entrant 11) is 900 uncompressed (level 1)
+    // and 60 + 840 * 1440 / 2170 = 617.5 compressed: (617.46 - 250) / 450 = 0.8166 -> 0.82.
+    const list = [body('pane'), ...Array.from({ length: 30 }, () => body('row', 0))];
     const e = entrance(list);
-    const last = e.fills[e.fills.length - 1];
-    assert.equal(last?.level, 1);
+    assert.equal(e.beats.find((x) => x.entrant === 11)?.at, 617);
+    assert.equal(e.fills.find((x) => x.entrant === 11)?.level, 0.82);
   });
   test('a count fill step counts count entrants with the same within, dropped ones included', () => {
-    const e = entrance([head('title'), body('pane'), body('count', 1), body('count', 1), body('count', 0 + 1)]);
-    assert.deepEqual(e.fills.map((f) => f.step), [...e.fills.map((f) => f.entrant - 2)]);
+    // Eight counts, no head: count k starts 140 + 45k. Counts 0-2 have level 0 and are dropped. At pace 0.5 the
+    // others are at 138, 160, 183, 205 and 228 for counts 3-7; the gap (34) drops 4 and 6.
+    const e = entrance(Array.from({ length: 8 }, () => body('count')), { pace: 0.5 });
+    assert.deepEqual(e.fills.map((f) => f.entrant), [3, 5, 7]);
+    assert.deepEqual(e.fills.map((f) => f.at), [138, 183, 228]);
+    assert.equal(e.fills[0]?.step, 3);
+    assert.equal(e.fills[1]?.step, 5);
+    assert.equal(e.fills[2]?.step, 7);
   });
 });
 
@@ -73,9 +83,26 @@ describe('brief', () => {
 });
 
 describe('does not change its arguments', () => {
-  test('frozen input', () => {
-    const l = Object.freeze([Object.freeze(head('slab')), Object.freeze(body('pane'))]);
+  test('frozen input, and the list is the same after the call', () => {
+    const plain: Entrant[] = [head('slab'), body('pane'), body('heading', 1), body('tag', 1)];
+    const clone = structuredClone(plain);
+    const l = Object.freeze(plain.map((x) => Object.freeze(x)));
     assert.deepEqual(entrance(l), entrance(l));
+    assert.deepEqual(plain, clone);
+  });
+});
+
+describe('a list that cannot be valid throws a RangeError', () => {
+  const bad = (list: Entrant[]) => assert.throws(() => entrance(list), RangeError);
+  test('within that is not an integer', () => bad([body('pane'), body('text', 0.5)]));
+  test('within below -1', () => bad([body('pane'), body('text', -2)]));
+  test('within at the entrant\'s own index', () => bad([body('pane'), body('text', 1)]));
+  test('within after the entrant', () => bad([body('pane'), body('text', 5)]));
+  test('a head entrant with within other than -1', () => bad([body('pane'), { role: 'text', within: 0, head: true }]));
+  test('a body entrant inside a head entrant', () => bad([head('slab'), body('text', 0)]));
+  test('an unknown role', () => bad([{ role: 'pan' as Entrant['role'], within: -1 }]));
+  test('the same list is valid in a brief entrance check order too', () => {
+    assert.throws(() => entrance([body('text', 3)], { kind: 'brief' }), RangeError);
   });
 });
 
