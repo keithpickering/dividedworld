@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
+import { StrictMode } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
@@ -15,6 +16,7 @@ import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { usePlayer } from '../player.tsx';
 import { createTallies } from '../thread/tallies.ts';
 import { createMine, REACTION_GRACE_MS } from './mine.ts';
+import { feelTokens } from '../glass/motion.ts';
 import { CANT_TAKE_BACK, Reactions, readable, useReactionChips, useReactionRow } from './Reactions.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { StagedCtx } from '../staged.ts';
@@ -26,8 +28,16 @@ vi.mock('../player.tsx', async (original) => {
   return { ...m, usePlayer: () => ({ ...m.usePlayer(), reactionLanded: landed }) };
 });
 
+/* The glass's cues this file hears: every cue asked for, with its variant and the fake clock's time. */
+const cued = vi.hoisted(() => ({ heard: [] as { cue: string; variant: unknown; at: number }[] }));
+vi.mock('../glass/useCue.ts', () => {
+  /* Only the row's own cues: the glass around it (the picker's dialog) sounds others. */
+  const play = (cue: string, variant?: unknown) => { if (/^(react\.|picker\.|dead$)/u.test(cue)) cued.heard.push({ cue, variant, at: Date.now() }); };
+  return { useCue: () => play, useWarmCues: () => {} };
+});
+
 /* A press holds its reaction for REACTION_GRACE_MS before it is sent (reaction-grace design): every test runs on a fake clock, which still follows real time so the screen settles, and a test that expects the send advances it by `afterGrace`. */
-beforeEach(() => { landed.mockClear(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
+beforeEach(() => { cued.heard.length = 0; landed.mockClear(); vi.useFakeTimers({ shouldAdvanceTime: true }); });
 /* The HUD's chosen character is kept in the browser (player.tsx): a test that swaps it must not leave the choice for the next. */
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); localStorage.clear(); });
 const afterGrace = () => act(async () => { await vi.advanceTimersByTimeAsync(REACTION_GRACE_MS); });
@@ -1878,5 +1888,173 @@ describe('a secret emoji as a reaction', () => {
     renderIn(w.fake, <Picker subject="Spritey's post" as={null} own={[]} pending={[]} local={local} press={() => 'held'} undo={() => {}} anchor={{ current: document.body }} onClose={() => {}} />, { secretEmoji: pool });
     const button = await screen.findByRole('button', { name: /^a grinning face, :example:, Hype, added by a card/u });
     expect(button.querySelector('img')).toHaveAttribute('src', ART);
+  });
+});
+
+
+describe('the glass sounds of a row', () => {
+  /** A row on the HUD's character with buttons that press and undo a kind, as the tiles do. */
+  const Probe = ({ w, mine, tallies, staged = false }: { w: ReturnType<typeof world>; mine: ReturnType<typeof createMine>; tallies: ReturnType<typeof createTallies>; staged?: boolean }) => {
+    const r = useReactionRow({ act: w.theirs, author: w.spritey, tallies, mine });
+    return (
+      <div data-staged={String(staged)} data-can-react={String(r.canReact)}>
+        {['fire', 'tomato', 'tea', 'zzz'].map((k) => <button key={k} type="button" onClick={() => { r.press(k); }}>{`press ${k}`}</button>)}
+        <button type="button" onClick={() => r.picker.open(document.body)}>open</button>
+        <button type="button" onClick={() => r.picker.close()}>shut</button>
+        {r.picker.node}
+      </div>
+    );
+  };
+  const setup = async (staged = false) => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    const ui = <Probe w={w} mine={mine} tallies={tallies} staged={staged} />;
+    const view = renderIn(w.fake, staged ? <StagedCtx.Provider value={true}>{ui}</StagedCtx.Provider> : ui);
+    await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', 'true'));
+    return { w, mine, tallies, ...view };
+  };
+  const click = (name: string) => act(async () => { fireEvent.click(screen.getByRole('button', { name })); await Promise.resolve(); });
+  const advance = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+  const at = (t0: number, cue: string) => cued.heard.filter((h) => h.cue === cue).map((h) => h.at - t0);
+
+  test('a press sounds the press in its quadrant, ticks 1, 2 and 3 at 2, 3 and 4 seconds, then the landing 80ms after the answer on Smooth', async () => {
+    await setup();
+    const t0 = Date.now();
+    await click('press fire');
+    expect(cued.heard.map((h) => [h.cue, h.variant])).toEqual([['react.press', { quadrant: 'excitedPositive' }]]);
+    await advance(1900);
+    expect(cued.heard.filter((h) => h.cue === 'react.tick')).toEqual([]);
+    await advance(3100);
+    const ticks = cued.heard.filter((h) => h.cue === 'react.tick');
+    expect(ticks.map((h) => h.variant)).toEqual([{ step: 1 }, { step: 2 }, { step: 3 }]);
+    /* On the hold's own due time: a second apart, the first two seconds after the press (the fake clock runs a little with real time while the screen settles). */
+    expect(ticks.map((h) => h.at - t0 - (ticks[0]!.at - t0 - 2000))).toEqual([2000, 3000, 4000]);
+    expect(ticks[0]!.at - t0).toBeLessThan(2300);
+    expect(cued.heard.some((h) => h.cue === 'react.land'), 'not before the answer plus 80ms').toBe(false);
+    await advance(80);
+    const land = cued.heard.filter((h) => h.cue === 'react.land');
+    expect(land.map((h) => h.variant)).toEqual([{ quadrant: 'excitedPositive' }]);
+    expect(land[0]!.at - t0).toBeGreaterThanOrEqual(REACTION_GRACE_MS + 80);
+    expect(land[0]!.at - t0).toBeLessThanOrEqual(REACTION_GRACE_MS + 130);
+  });
+
+  test('an undo at 2.5 seconds sounds the undo, and no later tick or landing', async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    const Undoer = () => {
+      const r = useReactionRow({ act: w.theirs, author: w.spritey, tallies, mine });
+      return <><button type="button" onClick={() => r.press('tomato')}>go</button><button type="button" onClick={() => r.undo('tomato')}>back</button></>;
+    };
+    renderIn(w.fake, <Undoer />);
+    await screen.findByRole('button', { name: 'go' });
+    await act(async () => { await vi.advanceTimersByTimeAsync(50); });
+    const react = vi.spyOn(w.fake, 'react');
+    await click('go');
+    await advance(2500);
+    await click('back');
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press', 'react.tick', 'react.undo']);
+    await advance(REACTION_GRACE_MS * 2);
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press', 'react.tick', 'react.undo']);
+    expect(react).not.toHaveBeenCalled();
+  });
+
+  test('a refused send sounds no landing', async () => {
+    const v = await setup();
+    v.w.fake.react = async () => ({ ok: false as const, error: 'you have left 3 reactions here, the most there are' });
+    await click('press fire');
+    await advance(REACTION_GRACE_MS + 500);
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press', 'react.tick', 'react.tick', 'react.tick']);
+  });
+
+  test('a press at the cap sounds dead and nothing else', async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <Probe w={w} mine={mine} tallies={tallies} />, { settings: { reactionCap: 1 } });
+    await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', 'true'));
+    await click('press fire');
+    cued.heard.length = 0;
+    await click('press tea');
+    expect(cued.heard.map((h) => h.cue)).toEqual(['dead']);
+  });
+
+  test('with reduced motion the landing sounds at once on the answer', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    try {
+      await setup();
+      const t0 = Date.now();
+      await click('press fire');
+      await advance(REACTION_GRACE_MS);
+      const land = at(t0, 'react.land');
+      expect(land.length).toBe(1);
+      expect(land[0]).toBeLessThan(REACTION_GRACE_MS + 50);
+    } finally { document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
+  test('unmounting during a hold sounds nothing after it', async () => {
+    const v = await setup();
+    await click('press zzz');
+    await advance(2500);
+    const before = cued.heard.length;
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press', 'react.tick']);
+    v.unmount();
+    await advance(REACTION_GRACE_MS * 2);
+    expect(cued.heard.length).toBe(before);
+  });
+
+  test('a staged page ticks and lands as a sent row does', async () => {
+    const v = await setup(true);
+    expect(v.w).toBeTruthy();
+    const t0 = Date.now();
+    await click('press tea');
+    await advance(REACTION_GRACE_MS + 200);
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press', 'react.tick', 'react.tick', 'react.tick', 'react.land']);
+    expect(cued.heard[0]!.variant).toEqual({ quadrant: 'calmPositive' });
+    const tk = at(t0, 'react.tick');
+    expect(tk.map((x) => x - tk[0]!)).toEqual([0, 1000, 2000]);
+  });
+
+  test('StrictMode sounds each cue once', async () => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <StrictMode><Probe w={w} mine={mine} tallies={tallies} /></StrictMode>);
+    await waitFor(() => expect(document.querySelector('[data-can-react]')).toHaveAttribute('data-can-react', 'true'));
+    await click('press fire');
+    await advance(REACTION_GRACE_MS + 200);
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press', 'react.tick', 'react.tick', 'react.tick', 'react.land']);
+  });
+
+  test('the picker opening sounds picker.open, a close without a pick sounds picker.close, and a pick sounds neither close nor open again', async () => {
+    await setup();
+    await click('open');
+    expect(cued.heard.map((h) => h.cue)).toEqual(['picker.open']);
+    await click('shut');
+    expect(cued.heard.map((h) => h.cue)).toEqual(['picker.open', 'picker.close']);
+    cued.heard.length = 0;
+    await click('open');
+    cued.heard.length = 0;
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    expect(cued.heard.map((h) => h.cue)).toEqual(['react.press']);
+  });
+
+  test('a landed kind pressed in the picker sounds dead, and the landing after a pick waits for the picker\'s exit as well', async () => {
+    const v = await setup();
+    await click('open');
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    const exit = feelTokens('smooth').exit;
+    expect(exit).toBeGreaterThan(0);
+    /* The press was at the fake clock's now minus nothing: the answer comes at the grace's end, the sound 80ms plus the exit later. */
+    await advance(REACTION_GRACE_MS + 79 + exit - 100);
+    expect(cued.heard.some((h) => h.cue === 'react.land')).toBe(false);
+    await advance(300);
+    expect(cued.heard.filter((h) => h.cue === 'react.land').length).toBe(1);
+    await click('open');
+    cued.heard.length = 0;
+    await userEvent.click(within(picker()).getByRole('button', { name: /^Fire/u }));
+    expect(cued.heard.map((h) => h.cue)).toEqual(['dead']);
+    expect(v.mine.get(v.w.theirs).map((m) => m.kind)).toEqual(['fire']);
   });
 });
