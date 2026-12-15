@@ -1106,6 +1106,11 @@ describe('the visitor\'s sound, held on every signed-out page', () => {
     expect(renderHook(() => useVisitorSound()).result.current.wanted).toBe(false);
   });
 
+  test('the server reads the switch on, as a fresh page starts it', () => {
+    function Probe() { return <>{String(useVisitorSound().wanted)}</>; }
+    expect(renderToString(<Probe />)).toBe('true');
+  });
+
   test('resetSound puts the switch back on', () => {
     const { result } = renderHook(() => useVisitorSound());
     act(() => { result.current.set(false); });
