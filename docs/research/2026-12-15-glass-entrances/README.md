@@ -127,7 +127,7 @@ These hold in the bench because the engine will have to hold them:
    machine powering up, the figures' flare.
 5. **The fill.** Whether it earns its place, which voice, and how loud. The owner has not heard it at the time of
    writing.
-6. **The crossing from the board, the phone's layout, and the screens not captured (Alerts, Guide, Updates,
+6. The crossing from the board, the phone's layout, and the screens not captured (Alerts, Guide, Updates,
    the Trading Post, News) are not in the bench.
 
 ## Making it again
