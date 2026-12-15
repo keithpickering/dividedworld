@@ -310,8 +310,7 @@ Model: sonnet
   `hype-card.html`, with its two feedback delays as the room, rendered into each file's tail):
   `event-open.wav` (the sub drop and the rising air), `event-latch.wav`, `event-blade.wav`, `event-arrive.wav` (air
   falling from 3000 to 400 Hz), `event-empty.wav` (the low sub and the 61 Hz steel) and `event-hit-<class>.wav` for
-  each of the six classes (the sub, the steel at the class's root and brightness, and Heel's second, detuned strike).
-  The roots are the bench's (`CLASSES[...].f`). A partial above half the sample rate is left out. Each file is under
+  each of the six classes, which is the class's chord (below). A partial above half the sample rate is left out. Each file is under
   300 KB. Its header says how to run it and that the files are committed with it.
 - `instances/divided-world/ui/sounds/sounds.json` and `instances/divided-world/ui/credits.ts` (`GENERATED_WORK`,
   `event: 'Event band sounds'`): each WAV listed and credited as the chip sounds are (`tools/check-sounds.mjs`,
@@ -325,10 +324,40 @@ Model: sonnet
 - The builder's tests: `instances/divided-world/ui/event-sounds.test.ts` (the script writes the committed bytes, as
   `chip-sounds.test.ts` does), and `instances/divided-world/ui/sounds.test.ts` (the slot set).
 
+**The hit** (design, §7). The bench's `impact` and its `CLASSES[...].f` are not built. Each class's hit is its shape
+struck in steel on D3 with its chord in glass after it. A strike is `[beat, semitones above the root, level]`; strikes
+on one beat sound together.
+
+| Class | Chord's tones | Shape | gap | ring | body | bright |
+| --- | --- | --- | --- | --- | --- | --- |
+| face | 0 4 7 14 | `[0, 0, 1] [1, 7, .8] [2, 14, .8] [3, 16, 1.05]` | 1 | 1.15 | 1 | 1.2 |
+| heel | 0 3 7 11 | `[0, 11, 1.05] [1, 7, .8] [2, 3, .8] [3.2, -12, 1.2]` | 1.1 | 1.2 | 1.3 | 1.5 |
+| jabroni | 0 1 4 7 | `[0, 0, .9] [1, 4, .9] [2, 7, .9] [3.7, 12, .9] [3.7, 13, .9]` | .85 | .8 | .5 | 1 |
+| technician | 0 4 9 14 | `[0, 0, .85] [1, 4, .85] [2, 9, .85] [3, 14, .85]` | .8 | 1 | .6 | .8 |
+| tweener | 0 4 10 15 | `[0, 0, 1] [1, 10, .85] [2, 4, .95] [2, 15, .95]` | 1.15 | 1.1 | 1 | 1.3 |
+| lurker | 0 4 8 | `[0, 0, .7] [1, 4, .6] [2, 8, .5] [3.4, 16, .32]` | 1.5 | 1.7 | 0 | .5 |
+
+With the root at 146.83 Hz (D3), `hz(s)` the root times 2 to the `s`/12, and one beat `0.055 s × gap × 1.7`:
+
+- The file starts on the hit: the shape's first strike is at 0, so the timeline's `hitAt` needs nothing added.
+- The sub (140 falling to 30 Hz, 0.9 s) at 0, at a peak of `min(1, .35 + .65 × body)`; none where `body` is 0.
+- Each strike is the bench's `steel` at `hz(semitones)`: the first lasting `2 × ring` seconds at a peak of
+  `.5 × level`, each later one `1.5 × ring` at `.34 × level`, with the upper partials scaled by `bright × .8`.
+- One beat after the last strike, every tone of the chord is struck together on the glass's pane (partials at 1, 2.32,
+  4.25, 6.63 and 9.38 times the note, with amplitudes 1, .5, .3, .16 and .08, each partial decaying faster than the
+  one under it) at `hz(tone + 12)`, lasting `1.4 × ring` seconds at a peak of `.05`.
+- Everything goes through the bench's dark room. A file ends when its tail is under -60 dB, and stays under 300 KB.
+
+These are the settings of the panel "The event band's hit, in steel" on the class chords bench (the folder
+`2026-12-15-class-chords` under `docs/research/`, which #1725 brings to main), with "Over the steel" set to the chord
+struck together. The owner chose steel with glass over it; the root, the stretch and which of the bench's two glass
+voices are the session's (design, §11).
+
 The set of important captions does not change, so `sounds.caption-levels.acceptance.test.ts` passes untouched.
 
 Acceptance: by eye: the owner hears each of the eleven sounds in Settings' own story or the band's stories beside the
-bench's, and each is the bench's sound.
+bench's, and each is the bench's sound; and each class's hit beside the class chords bench's steel panel, at D3 with
+the chord struck together in glass over it.
 
 ## Task 6. The band in the thread
 
