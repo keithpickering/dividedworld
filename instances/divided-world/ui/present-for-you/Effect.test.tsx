@@ -648,7 +648,8 @@ describe('the unwrap', () => {
   });
 
   describe('the burst follows what the open Act says was inside', () => {
-    const spout = { x: sprite.left + 96.2 * 0.5, y: slot.top === 100 ? 100 + 127.1 * 0.5 : 0 };
+    const scale = sprite.width / manifest.frame.w;
+    const spout = { x: sprite.left + manifest.mouth.x * scale, y: slot.top === 100 ? 100 + manifest.mouth.y * scale : 0 };
 
     test('confetti: thrown once, from the content area, in the paper, the ribbon, gold and white, seeded by the box', async () => {
       for (const open of [sweet, gearOf]) {

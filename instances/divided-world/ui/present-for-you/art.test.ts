@@ -2,7 +2,7 @@
  * Present For You's rendered art (docs/plans/2026-12-05-present-renders-plan.md, Task 2; the pipeline is
  * docs/research/2026-12-05-present-renders/present.py): each sheet is three or four layers (paper, ribbon, shine, and inside for the open and lid sheets) laid out as one horizontal strip,
  * and manifest.json says how many frames each holds and how big. The test reads the WebP headers alone (tools/art-files.mjs) and holds the
- * sheet's width to frames times the frame's width, its height to the frame's, alpha, no animation, and the whole folder to 400 KB.
+ * sheet's width to frames times the frame's width, its height to the frame's, alpha, no animation, and the whole folder to 700 KB (the frame is 320 x 400 since docs/plans/2026-12-13-paper-confetti-plan.md, Task 3, so the box is sharp at 10.5rem on a dense screen).
  * `artFaults` is pure over a manifest and a way to read a file, so the last test drives it red with a manifest that claims 7 shake frames.
  */
 import assert from 'node:assert/strict';
@@ -13,7 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { webpInfo } from '../../../../tools/art-files.mjs';
 
 const art = path.join(path.dirname(fileURLToPath(import.meta.url)), 'art');
-const BUDGET = 400 * 1024;
+const BUDGET = 700 * 1024;
 
 interface Size { w: number; h: number }
 interface Manifest { frame: Size; exposure: number; sheets: Record<string, { frames: number; fps?: number; frame?: Size; layers: string[] }> }
@@ -43,7 +43,7 @@ export function artFaults(manifest: Manifest, read: (file: string) => Buffer): s
 const manifest: Manifest = JSON.parse(fs.readFileSync(path.join(art, 'manifest.json'), 'utf8'));
 const readReal = (file: string) => fs.readFileSync(path.join(art, file));
 
-test('every sheet is its frames wide and one frame tall, with alpha, still, and the art is at most 400 KB', () => {
+test('every sheet is its frames wide and one frame tall, with alpha, still, and the art is at most 700 KB', () => {
   assert.deepEqual(artFaults(manifest, readReal), []);
 });
 
@@ -58,7 +58,7 @@ test('the guard is red on a manifest that claims 7 shake frames, and on art that
   const seven: Manifest = { ...manifest, sheets: { ...manifest.sheets, shake: { ...manifest.sheets['shake']!, frames: 7 } } };
   const faults = artFaults(seven, readReal);
   assert.equal(faults.length, 3, faults.join('\n'));
-  assert.match(faults[0]!, /^shake-paper\.webp: is \d+ px wide, not 7 frames of 192/u);
+  assert.match(faults[0]!, /^shake-paper\.webp: is \d+ px wide, not 7 frames of 320/u);
   const fat = artFaults(manifest, (f) => Buffer.concat([readReal(f), Buffer.alloc(BUDGET)]));
-  assert.ok(fat.some((l) => /over the 409600 budget/u.test(l)), fat.join('\n'));
+  assert.ok(fat.some((l) => /over the 716800 budget/u.test(l)), fat.join('\n'));
 });
