@@ -33,3 +33,15 @@ test('pace scales whole milliseconds and a bad pace throws', () => {
 test('the rest cue is the one the band would sound', () => {
   assert.deepEqual(STORIES.map(restCue), ['hit', 'hit', 'latch', 'hit', 'empty']);
 });
+
+test('the mount of a cut waits as the bench does, and the plain slam ends 800 after it starts', () => {
+  const cut = eventTimeline('cut-mount');
+  const drain = cut.beats.find((x) => x.part === 'from' && x.move === 'drain')!;
+  const mount = cut.beats.find((x) => x.part === 'mount')!;
+  assert.equal(mount.at, drain.at + 680 + 260);
+  assert.equal(cut.stings.filter((x) => x.cue === 'latch').at(-1)!.at, mount.at + 300);
+  const slam = eventTimeline('slam');
+  const plate = slam.beats.find((x) => x.part === 'plate')!;
+  const line = slam.beats.find((x) => x.part === 'line')!;
+  assert.equal(line.at, plate.at + 800);
+});

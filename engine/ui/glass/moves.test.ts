@@ -1,44 +1,90 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLEAR, MOVE_NAMES, move, play } from './moves.ts';
-import { DEFAULT_FEELS } from './motion-tokens.ts';
+import type { MoveName } from './moves.ts';
+
+const feel = { ease: 'cubic-bezier(0.1, 0.2, 0.3, 0.4)' };
+const SKEW = 'skewX(var(--kb-glass-skew))';
 
 test('every name has a move with keyframes and the duration given', () => {
   assert.equal(MOVE_NAMES.length, 13);
   for (const name of MOVE_NAMES) {
-    const m = move(name, 321, 'smooth');
+    const m = move(name, 321, feel);
     assert.ok(m.keyframes.length >= 2, name);
     assert.equal(m.options.duration, 321, name);
-    assert.equal(m.options.fill, 'both', name);
   }
 });
 
 test('a move that clips ends on the value that clears it, and one that filters ends on none', () => {
   let clipping = 0;
   for (const name of MOVE_NAMES) {
-    const last = move(name, 100, 'snappy').keyframes.at(-1)!;
+    const last = move(name, 100, feel).keyframes.at(-1)!;
     if (last.clipPath !== undefined) { clipping++; assert.equal(last.clipPath, CLEAR, name); }
     if (last.filter !== undefined) assert.equal(last.filter, 'none', name);
   }
   assert.ok(clipping >= 2);
-  for (const name of ['open', 'wipe'] as const) assert.equal(move(name, 100).keyframes.at(-1)!.clipPath, CLEAR);
+  for (const name of ['open', 'wipe'] as const) assert.equal(move(name, 100, feel).keyframes.at(-1)!.clipPath, CLEAR);
 });
 
-test('each feel gives its own easing', () => {
-  for (const feel of ['smooth', 'snappy'] as const) {
-    for (const name of MOVE_NAMES) assert.equal(move(name, 100, feel).options.easing, DEFAULT_FEELS[feel].ease, `${feel} ${name}`);
+test('the easing is the feel given, overrides included', () => {
+  for (const name of MOVE_NAMES) assert.equal(move(name, 100, feel).options.easing, feel.ease, name);
+  assert.equal(move('fade', 100, { ease: 'linear' }).options.easing, 'linear');
+});
+
+test('every move ends at the rest its element carries in CSS', () => {
+  const rest: Record<MoveName, Record<string, string | number | null | undefined>> = {
+    open: { clipPath: CLEAR }, wipe: { clipPath: CLEAR },
+    rise: { transform: `translateY(0) ${SKEW}` },
+    slam: { transform: SKEW, opacity: 1 },
+    punch: { transform: 'scale(1)' }, glint: { transform: 'translateX(420%)' },
+    drain: { transform: 'translate(-3px, -2px)' }, part: { transform: 'translateX(var(--kb-move-part, 102%))' },
+    cross: { opacity: 0 }, sweep: { opacity: 0, transform: 'translateX(0)' },
+    fade: { opacity: 1, transform: 'none' }, flare: { opacity: 0 },
+    drift: { transform: `translateX(0) ${SKEW}`, opacity: 1 },
+  };
+  for (const name of MOVE_NAMES) {
+    const last = move(name, 100, feel).keyframes.at(-1)! as Record<string, unknown>;
+    for (const [k, v] of Object.entries(rest[name])) assert.equal(last[k], v, `${name} ${k}`);
   }
+});
+
+test('no move leans the wrong way: a skew is the glass token or a multiple of it, never negated', () => {
+  for (const name of MOVE_NAMES) {
+    for (const k of move(name, 100, feel).keyframes) {
+      const t = String(k.transform ?? '');
+      assert.ok(!/calc\(-1/.test(t) && !/skewX\(-?\d/.test(t), `${name}: ${t}`);
+    }
+  }
+  assert.equal(move('slam', 100, feel).keyframes[0]!.transform, 'skewX(calc(var(--kb-glass-skew) * -1 * -3.4)) translateX(260px) scaleX(1.5)');
+});
+
+test('fill holds only what a waiting part should show: punch and glint hold nothing', () => {
+  for (const name of MOVE_NAMES) {
+    const fill = move(name, 100, feel).options.fill;
+    assert.equal(fill, name === 'punch' || name === 'glint' ? 'none' : 'backwards', name);
+  }
+});
+
+test('drain falls back to currentColor and a glass ink, and the header lists the four parameters', async () => {
+  const drain = JSON.stringify(move('drain', 100, feel).keyframes);
+  assert.ok(drain.includes('var(--kb-move-fill, currentColor)'));
+  assert.ok(/var\(--kb-move-ink, var\(--kb-ink-black\)\)/.test(drain));
+  const { readFileSync } = await import('node:fs');
+  const src = readFileSync(new URL('./moves.ts', import.meta.url), 'utf8');
+  const header = src.slice(0, src.indexOf('*/'));
+  for (const v of ['--kb-move-fill', '--kb-move-ink', '--kb-move-part', '--kb-move-span']) assert.ok(header.includes(v), v);
 });
 
 test('play delays the animation and cancels it when it finishes', async () => {
   let cancelled = 0;
   let resolve!: () => void;
   const finished = new Promise<void>((r) => { resolve = r; });
-  let seen: { keyframes: unknown; options: { delay?: number; duration?: number } } | null = null;
-  const el = { animate: (keyframes: unknown, options: { delay?: number; duration?: number }) => { seen = { keyframes, options }; return { finished, cancel: () => { cancelled++; } }; } };
-  play(el as unknown as Element, 'wipe', 400, 250);
+  let seen: { options: { delay?: number; duration?: number; easing?: string } } | null = null;
+  const el = { animate: (_k: unknown, options: { delay?: number; duration?: number; easing?: string }) => { seen = { options }; return { finished, cancel: () => { cancelled++; } }; } };
+  play(el as unknown as Element, 'wipe', 400, 250, feel);
   assert.equal(seen!.options.delay, 250);
   assert.equal(seen!.options.duration, 400);
+  assert.equal(seen!.options.easing, feel.ease);
   await Promise.resolve();
   assert.equal(cancelled, 0, 'not cancelled before it finishes');
   resolve();
@@ -49,7 +95,7 @@ test('play delays the animation and cancels it when it finishes', async () => {
 test('play does not cancel a move that is cancelled itself', async () => {
   let cancelled = 0;
   const el = { animate: () => ({ finished: Promise.reject(new Error('aborted')), cancel: () => { cancelled++; } }) };
-  play(el as unknown as Element, 'fade', 100);
+  play(el as unknown as Element, 'fade', 100, 0, feel);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(cancelled, 0);
 });

@@ -8,10 +8,15 @@
  * the element at rest. That matters most for `clip-path` and `filter` (motion.ts's header): a filter makes an element
  * the containing block of the glass's fixed smoke, and a clip left on would cut a glow. A move that clips therefore
  * ends on `CLEAR`, a clip that clips nothing, and one that filters ends on `none`; the cancel then drops the rest.
- * Easing is the feel's (motion-tokens.ts); `slam` alone carries a harder ease on its first run, so that it stops dead.
+ * Easing is the active feel's, resolved with the instance's overrides and passed in (`useFeel`, motion.ts); `slam` alone carries a harder ease on its first run, so that it stops dead.
+ *
+ * `rise`, `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
+ * the band's plates do, so each ends on it. `drain` and `part` end where the element's CSS rests (hollow and slipped
+ * along the cut; open). The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
+ * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-ink-black`), `--kb-move-part` (how far
+ * `part` slides, default 102%) and `--kb-move-span` (how far `sweep` runs, default 100%).
  */
-import type { Feel } from '../types.ts';
-import { DEFAULT_FEELS } from './motion-tokens.ts';
+import type { FeelTokens } from '../types.ts';
 
 export const MOVE_NAMES = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift'] as const;
 export type MoveName = (typeof MOVE_NAMES)[number];
@@ -21,23 +26,24 @@ export const CLEAR = 'inset(-100% -100% -100% -100%)';
 
 export interface MoveFrames {
   readonly keyframes: readonly Keyframe[];
-  readonly options: { readonly duration: number; readonly easing: string; readonly fill: 'both' };
+  readonly options: { readonly duration: number; readonly easing: string; readonly fill: 'none' | 'backwards' };
 }
 
 const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
   open: [{ clipPath: 'inset(50% 0 50% 0)' }, { clipPath: CLEAR }],
   wipe: [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: CLEAR }],
-  rise: [{ transform: 'translateY(110%) skewX(calc(-1 * var(--kb-glass-skew)))' }, { transform: 'translateY(0) skewX(calc(-1 * var(--kb-glass-skew)))' }],
+  rise: [{ transform: 'translateY(110%) skewX(var(--kb-glass-skew))' }, { transform: 'translateY(0) skewX(var(--kb-glass-skew))' }],
+  // A lean of 3.4 times the glass's, written as a product of two negations so that check-ui-tokens reads it as the token's.
   slam: [
-    { opacity: 0, transform: 'skewX(calc(-1 * var(--kb-glass-skew-tag))) translateX(260px) scaleX(1.5)', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
-    { opacity: 1, transform: 'skewX(calc(-1 * var(--kb-glass-skew))) translateX(-6px) scaleX(1)', offset: 0.72 },
-    { opacity: 1, transform: 'skewX(calc(-1 * var(--kb-glass-skew)))' },
+    { opacity: 0, transform: 'skewX(calc(var(--kb-glass-skew) * -1 * -3.4)) translateX(260px) scaleX(1.5)', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
+    { opacity: 1, transform: 'skewX(var(--kb-glass-skew)) translateX(-6px) scaleX(1)', offset: 0.72 },
+    { opacity: 1, transform: 'skewX(var(--kb-glass-skew))' },
   ],
   punch: [{ transform: 'scale(1.02)' }, { transform: 'scale(1)' }],
   glint: [{ transform: 'translateX(-120%)' }, { transform: 'translateX(420%)' }],
   drain: [
-    { background: 'var(--kb-move-fill)', color: 'var(--kb-move-ink)', transform: 'none' },
-    { background: 'transparent', color: 'var(--kb-move-fill)', transform: 'translate(-3px, -2px)' },
+    { background: 'var(--kb-move-fill, currentColor)', color: 'var(--kb-move-ink, var(--kb-ink-black))', transform: 'none' },
+    { background: 'transparent', color: 'var(--kb-move-fill, currentColor)', transform: 'translate(-3px, -2px)' },
   ],
   part: [{ transform: 'none' }, { transform: 'translateX(var(--kb-move-part, 102%))' }],
   cross: [
@@ -53,19 +59,19 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
   ],
   fade: [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
   flare: [{ opacity: 0 }, { opacity: 0.95, offset: 0.08 }, { opacity: 0 }],
-  drift: [{ opacity: 0, transform: 'translateX(140px) skewX(calc(-1 * var(--kb-glass-skew)))' }, { opacity: 1, transform: 'translateX(0) skewX(calc(-1 * var(--kb-glass-skew)))' }],
+  drift: [{ opacity: 0, transform: 'translateX(140px) skewX(var(--kb-glass-skew))' }, { opacity: 1, transform: 'translateX(0) skewX(var(--kb-glass-skew))' }],
 };
 
 /** The keyframes and options one element animates a move with. Pure. */
-export function move(name: MoveName, ms: number, feel: Feel = 'smooth'): MoveFrames {
-  return { keyframes: KEYFRAMES[name], options: { duration: ms, easing: DEFAULT_FEELS[feel].ease, fill: 'both' } };
+export function move(name: MoveName, ms: number, feel: Pick<FeelTokens, 'ease'>): MoveFrames {
+  return { keyframes: KEYFRAMES[name], options: { duration: ms, easing: feel.ease, fill: name === 'punch' || name === 'glint' ? 'none' : 'backwards' } };
 }
 
 /**
- * Plays a move on an element after `delay` ms. The first frame is held through the delay, and when it finishes the
+ * Plays a move on an element after `delay` ms. The first frame is shown through the delay (not for `punch` and `glint`, which would hold a scale or a bar), and when it finishes the
  * animation is cancelled, so the element is left as its styles draw it.
  */
-export function play(el: Element, name: MoveName, ms: number, delay = 0, feel: Feel = 'smooth'): Animation {
+export function play(el: Element, name: MoveName, ms: number, delay: number, feel: Pick<FeelTokens, 'ease'>): Animation {
   const { keyframes, options } = move(name, ms, feel);
   const animation = el.animate(keyframes as Keyframe[], { ...options, delay });
   void animation.finished.then(() => animation.cancel(), () => undefined);

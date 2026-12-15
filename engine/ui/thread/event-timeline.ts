@@ -4,6 +4,11 @@
  * the story's tests read it. The times are the bench's (docs/research/2026-12-14-event-band/hype-card.html: `play`,
  * `unseal`, `cut`, `slam`, `mount`, `scan`), kept whole and under five seconds. Everything that is the class's story
  * waits for `STORY` (1200ms), after the window, the star, the eyebrow and the name have settled.
+ *
+ * Left out, because the spec's parts have no beat for them: the unseal plate's shake before its shutters part, the star's
+ * white flash, the pane's own fade-in (the window's opening carries it), the seams' brightening at the hit, and the from
+ * plate's settle back from its enlarged size. At a pace other than 1, `endsAt` is the rounded default's, per the spec, so it
+ * can differ by a millisecond from the latest rounded end of the beats.
  */
 import type { MoveName } from '../glass/moves.ts';
 import type { EventStory } from './event.ts';
@@ -66,12 +71,12 @@ function build(story: EventStory): { beats: Beat[]; stings: Sting[]; hitAt: numb
     hitAt = at + SLAM_HIT;
     beats.push(b(at, 300, 'plate', 'slam'), ...hit(hitAt));
     stings.push(s(at, 'arrive'), s(hitAt, 'hit'));
-    end = at + 700;
+    end = at + (story === 'slam' ? 800 : 700);
   } else if (story === 'cut-mount') {
-    const at = cut(beats, stings);
+    const at = cut(beats, stings) + 260;
     beats.push(b(at, 420, 'mount', 'wipe'));
     stings.push(s(at + 300, 'latch'));
-    end = at + 700;
+    end = at + 440;
   } else {
     thickensAt = STORY + 1500;
     beats.push(b(STORY, 420, 'mount', 'wipe'), b(STORY + 500, 1000, 'scan', 'sweep'), b(thickensAt, 1200, 'air', 'thicken'));
