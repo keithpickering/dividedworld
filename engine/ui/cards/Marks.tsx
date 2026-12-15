@@ -36,7 +36,7 @@ import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
 import { useCue as useGlassCue } from '../glass/useCue.ts';
-import { Lens, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
+import { Lens, togglesShut, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
 import { VisitMark } from './Visit.tsx';
@@ -299,7 +299,7 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
  * first kind it hides, and the same mark again closes it. One Lens is open on a page, so a strip subscribes to whether it is
  * the one and is redrawn for its own opening and closing alone.
  */
-export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghost, reachAt, where = reachAt?.reach ?? 'post', postAt, compare = true, moments = true, then, onSpin, visit, on = 'post', modPronouns = ENGINE_DEFAULT_PRONOUNS, author = null, thread, onSpinAct, ask = null, reportTo }: {
+export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghost, reachAt, where = reachAt?.reach ?? 'post', postAt, compare = true, moments = true, then, onSpin, visit, on = 'post', modPronouns = ENGINE_DEFAULT_PRONOUNS, author = null, thread, onSpinAct, ask = null, reportTo, askOwner }: {
   readonly post: Id; readonly ghost?: Act; readonly reachAt?: ReachAt; readonly where?: string; readonly postAt?: string; readonly compare?: boolean; readonly plays: Plays;
   /** Where the Lens's Go to post leads: null where the Lens is on the page the post is on (a thread page's post, postbit and head), so none is drawn. */
   readonly to: string | null; readonly nameOf: (character: Id | null) => string;
@@ -324,6 +324,8 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   readonly ask?: FormAsk | null;
   /** The post's Report to admins, offered at the foot of its Lens (the conduct plan, Task 6). */
   readonly reportTo?: ReportTo;
+  /** Set to this strip's Lens owner while the strip is on the post's date row, the one strip a form asked for opens on, and null otherwise: the post reads it to sound a press as the store will toggle it. */
+  readonly askOwner?: { current: string | null };
 }) {
   const owner = useId();
   /* The end the Lens read for the visit, so the mark and the tab follow a visit that ended after the page was read (a try that worked). */
@@ -337,14 +339,17 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const cue = useGlassCue();
   /* A mark's press sounds the React button's tap: picker.open as it opens a Lens (another post's included), picker.close as the same mark closes it. Never from mount or unmount. */
   const onOpen = useCallback<Open>((kind, opener) => {
-    const now = store.get();
-    const closes = now?.owner === owner && now.card === kind;
-    cue(closes ? 'picker.close' : 'picker.open');
+    cue(togglesShut(store.get(), { owner, card: kind }) ? 'picker.close' : 'picker.open');
     store.toggle({ owner, card: kind, opener });
   }, [store, owner, cue]);
   const strip = useCallback(() => anchor.current, []);
   /* A form asked for: only the strip on the post's date row opens it (a card that lifts the post out of its thread draws the same strip again, and its Lens is its own). */
   const asked = useRef(0);
+  useLayoutEffect(() => {
+    if (askOwner === undefined || anchor.current?.closest('header.kb-act-meta') == null) return;
+    askOwner.current = owner;
+    return () => { if (askOwner.current === owner) askOwner.current = null; };
+  }, [askOwner, owner]);
   useEffect(() => {
     if (ask === null || ask.n === asked.current) return;
     asked.current = ask.n;

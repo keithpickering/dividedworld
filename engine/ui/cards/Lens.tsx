@@ -81,6 +81,9 @@ export interface LensOpen {
   readonly opener: HTMLElement;
 }
 
+/** Whether `toggle(next)` closes the open Lens rather than opening `next`: the same strip's same tab. The one predicate the store and the sounds of a press both read, so a press sounds what the store does. */
+export const togglesShut = (now: LensOpen | null, next: Pick<LensOpen, 'owner' | 'card'>): boolean => now?.owner === next.owner && now.card === next.card;
+
 export interface LensStore {
   get(): LensOpen | null;
   subscribe(listener: () => void): () => void;
@@ -141,7 +144,7 @@ function createLensStore(): LensStore {
   return {
     get: () => open,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    toggle(next) { set(open?.owner === next.owner && open.card === next.card ? null : next); },
+    toggle(next) { set(togglesShut(open, next) ? null : next); },
     select(card) { if (open && open.card !== card) set({ ...open, card }); },
     close() { set(null); },
     moment: () => (presenting ? null : shown),
@@ -580,6 +583,8 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
     once.current = true;
     setBusy(true);
     setRefusal(null);
+    /* The Lens this press was made in: the call takes a while, and the player may close it (or leave the page) meanwhile. */
+    const pressedIn = lens.get()?.owner;
     try {
       const answer = await api.takeBack(play.caster, play.id);
       if (!answer.ok) { setRefusal(answer.error); return; }
@@ -587,9 +592,11 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
       const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
       const post = mark?.closest<HTMLElement>('article') ?? null;
       store.add([answer.value]);
-      /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does. */
-      cue('picker.close');
-      lens.close();
+      /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does, if the Lens is still open. A Lens already closed (the ×, Esc, leaving the page) sounded its own close or none, and another post's Lens is not this press's to close. */
+      if (pressedIn !== undefined && lens.get()?.owner === pressedIn) {
+        cue('picker.close');
+        lens.close();
+      }
       setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0);
     } catch {
       setRefusal('That could not be sent. Check your connection and look at the card before you try again.');
