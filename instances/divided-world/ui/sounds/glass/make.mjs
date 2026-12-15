@@ -16,21 +16,21 @@
  * out, and equal-power panning as Web Audio's panner does a mono input. The room is the bench's at its default (two feedback delays,
  * 61 ms at 0.30 and 97 ms at 0.26, each through a 3600 Hz low-pass, fed at 0.27, summed with the dry sound); a file runs until its tail
  * is 60 dB under its own peak. The bench's bus is rendered as the bench ran it: the dry sound and the room summed at the bench's default bus level (BUS), through the
- * bench's dynamics compressor at Web Audio's defaults (ui/sound-compressor.mjs, a port of Chromium's; the owner's answer of 2026-12-15 on
+ * bench's dynamics compressor at Web Audio's defaults (ui/chromium-compressor/compressor.mjs, a port of Chromium's; the owner's answer of 2026-12-15 on
  * issue #1726). The compressor starts settled, as it was when a cue reached it, and its 6 ms look-ahead delay is taken out.
  *
  * Every file is that signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files
  * keep the set's mix and no slot's gain need be taken from a measurement. `menu-open.wav`, not a bench voice but the event band's
  * opening, is brought to -1 dBFS by itself. Noise is drawn from a generator seeded from SEED and the file's name, so adding a file
  * leaves the other files' noise alone; the one mix constant, and so every file's level, moves if the new file is the loudest. The script
- * has no dependency but ui/sound-synth.mjs and ui/sound-compressor.mjs, so the same script writes the same bytes every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
+ * has no dependency but ui/sound-synth.mjs and ui/chromium-compressor/compressor.mjs, so the same script writes the same bytes every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
  * committed files. The files are made for Divided World in this repository (ui/credits.ts; ui/sounds/sounds.json). To change a sound,
  * change this script and run it, and commit the files with it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { compress } from '../../sound-compressor.mjs';
+import { compress } from '../../chromium-compressor/compressor.mjs';
 import { mulberry32, wavBytes } from '../../sound-synth.mjs';
 
 const RATE = 32000;

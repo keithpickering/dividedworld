@@ -276,9 +276,9 @@ test('a press file carries two struck pitches an octave above D4: the chord\'s f
 });
 
 /* The bench's compressor (docs/research/2026-12-14-glass-sounds/bench.html line 212; the owner's decision of 2026-12-15 on issue #1726: "We should
-   probably try to match the bench either way unless we believe this is an improvement"). The port is ui/sound-compressor.mjs. The numbers
+   probably try to match the bench either way unless we believe this is an improvement"). The port is ui/chromium-compressor/compressor.mjs. The numbers
    pinned below were measured once in Chromium 158 (an OfflineAudioContext at 32,000 Hz through a default DynamicsCompressorNode). */
-const { compress } = await import('./sound-compressor.mjs') as { compress: (c: Float64Array[], rate: number, o?: { fresh?: boolean }) => Float64Array[] };
+const { compress } = await import('./chromium-compressor/compressor.mjs') as { compress: (c: Float64Array[], rate: number, o?: { fresh?: boolean }) => Float64Array[] };
 const RATE = 32000;
 const dB = (x: number) => 20 * Math.log10(x);
 /** A 1 kHz sine, `level(t)` its amplitude at second t, for `seconds`. */

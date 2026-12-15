@@ -30,7 +30,7 @@
  * look-ahead (the gain is found from the signal as it arrives and applied to it 6 ms later), and the automatic makeup gain
  * (1 / curve(1)) ** 0.6. What is not: the metering that feeds the node's `reduction` reading, which touches no sample, and the 32-bit
  * float arithmetic, which this does in doubles; the port is checked against Chromium itself (docs/research/2026-12-14-glass-sounds/README.md).
- * The rest is plain arithmetic on arrays and imports nothing, like ui/sound-synth.mjs.
+ * The rest is plain arithmetic on arrays and imports nothing, like ui/sound-synth.mjs. Its license, Chromium's BSD terms, is in LICENSE beside it.
  */
 
 /** Web Audio's defaults, which are what the bench ran: dB, dB, unitless, seconds, seconds. */
