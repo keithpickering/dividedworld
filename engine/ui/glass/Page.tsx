@@ -11,8 +11,8 @@
  * Phone board's below it, the switch the HUD makes at the same width; between that width and
  * 1440px the Main board's is drawn at the window's scale (shell.css).
  */
-import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
@@ -117,12 +117,31 @@ export function Page({ surface, menu = true, children }: PageProps) {
     opened.current = true;
     if (cameFromBoard()) cue('menu.open');
   }, [cue]);
-  /* The page goes only when the glass is left for a board; the cleanup waits a tick so a StrictMode rehearsal's (which runs the effect again at once) is no leaving. */
+  /*
+   * The page goes when the glass is left for a board: at the render that ends its presence (the app holds the glass for its exit, Held.tsx, so
+   * its unmount would sound a whole exit late; the glass's opening undone starts with the exit), or at its removal where it has no exit. The
+   * removal's cleanup waits a tick so a StrictMode rehearsal's (which runs the effect again at once) is no leaving. Each is sounded once; a
+   * return to the glass before the exit ends (the same page, present again) is an opening again.
+   */
+  const present = useIsPresent();
+  const wentBack = useRef(false);
+  const goBack = useCallback(() => {
+    if (wentBack.current) return;
+    wentBack.current = true;
+    cue('menu.back');
+  }, [cue]);
+  useEffect(() => {
+    if (!present) { goBack(); return; }
+    if (!wentBack.current) return;
+    wentBack.current = false;
+    if (cameFromBoard()) cue('menu.open');
+  }, [present, goBack, cue]);
   const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
   useEffect(() => {
     if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
-    return () => { leaving.current = setTimeout(() => cue('menu.back'), 0); };
-  }, [cue]);
+    return () => { leaving.current = setTimeout(goBack, 0); };
+  }, [goBack]);
+  /* The place last drawn, whether or not it changed the screen: the next change of screen is judged from where the page last stood. */
   const last = useRef({ key: screenKey, entry: place.entry, page: place.page });
   useEffect(() => {
     const was = last.current;
@@ -130,9 +149,9 @@ export function Page({ surface, menu = true, children }: PageProps) {
     if (was.key === screenKey) return;
     const strip = place.entry >= 0 && place.entry === was.entry && place.page >= 0 && was.page >= 0 && place.page !== was.page;
     cue(strip ? 'pane.strip' : 'pane.screen', { feel: feel?.name ?? null, side: dir > 0 ? 'right' : 'left' });
-    // Per screen: the feel, the direction and the place are those of the render that changed it.
+    // Per screen or place: the feel and the direction are those of the render that changed it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [screenKey]);
+  }, [screenKey, place.entry, place.page]);
   const first = useRef(true);
   useEffect(() => {
     /* As the frame's: a fragment is the page's to scroll to, and back or forward keeps the browser's scroll. */
