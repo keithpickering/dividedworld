@@ -1,48 +1,35 @@
 /**
- * A screen's entrance (docs/plans/2026-11-04-glass-polish-design.md, section 9, "Entrances stagger"): its head lands, then its rows, each `feel.stagger` ms after the one before, the step shortened so the last starts within the feel's `screen` whatever the
- * count (motion.ts `stagger`). It lives here, in the shared parts, so every glass screen gets it from `Page` with no code of its own: the
- * parts are found by what the shared parts draw (`PageHead`'s `.kb-page-head`, a table row or a list item). A panel does not enter: it was found by `.kb-glass-cut-panel`, which no
- * screen draws since the screens moved onto `Pane` (the glass screens plan, Task 11 removed the class), and a pane's face blurs what is behind it, which a fading parent would end.
+ * A glass screen's entrance (docs/plans/2026-12-15-glass-entrances-design.md; the plan's Task 4). `enterScreen` reads the screen's markup
+ * (`readEntrants`, entrants.ts), makes its beats (`entrance`, entrance.ts, over the feel's `pace`) and plays each one with the glass's named
+ * moves (`play`, moves.ts), so every part of a screen arrives on its own beat. It lives here, in the shared parts, so every glass screen gets it
+ * from `Page` (a screen) and `ScreenBody` (a body that swaps) with no code of its own.
  *
- * Only what is on the page when the screen mounts enters, and only what is in the window: a row that arrives later (a response) or lies
- * below the fold appears plainly, so the entrance never depends on what a response holds or when it came, and a long log costs the rows a
- * reader can see, at most `MAX_ROWS`. The delays are computed once, for the count found, not per render and not per row.
+ * The animations are Web Animations, each filled backwards (moves.ts): a part waiting for its beat shows its first frame, in the tree and
+ * pressable, never removed. Nothing of the entrance is left on an element at rest: no inline style, clip, filter or kept animation (moves.ts
+ * cancels each one as it ends; the second beats' overlays below are removed, and the one style they borrow is put back). Under Off nothing is
+ * read and nothing plays. A press or a key inside the screen ends the entrance in that event (every animation finished and cancelled), so the
+ * press lands on the page at rest; the fills it returns are played by `playFills` (fills.ts), which Page.tsx and ScreenBody.tsx call, and a caller drops them when `ended` settles.
+ *
+ * The second beats of a `tag` (`glint`) and a `figure` (`flare`) are not the part's own: a glint is a bar that crosses the tag and a flare is
+ * light over the figure, so each plays on a hidden, inert `<i>` this module lays inside the part for the beat and removes after. It is the
+ * entrance's, never a screen's markup (the plan's Task 7: no screen gains an element for its entrance).
+ *
+ * `enterRows` and `useEnterAdded` are the rows a press brings later, which keep the old stagger (motion's `animate`) and make no tick. They write
+ * inline opacity, transform and filter, so `borrow`'s record is theirs: a second `enterRows` on a row finds the first one's frames inline. The
+ * screen's entrance writes no inline style and composes beneath them, so a row both hold (rows brought while the screen's entrance is still
+ * playing are not among its entrants, which were read once at its start) needs no record between the two.
  */
 import { animate, frame } from 'motion/react';
 import type { TargetAndTransition, Transition } from 'motion/react';
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react';
 import { useKayfa } from '../context.tsx';
+import { entrance, type EntranceFill } from './entrance.ts';
+import { readEntrants } from './entrants.ts';
+import { play } from './moves.ts';
 import { stagger, staggerItem, useFeel, type ActiveFeel } from './motion.ts';
 
-/** The most rows that enter: a window shows fewer, and a page of any length costs no more than this. */
-export const MAX_ROWS = 60;
-
-const HEAD = '.kb-page-head';
-/* A table body's row or a list item that is content: not the menu bar's, not a tab list's, not a hidden breakdown. */
-const ROW = 'tbody > tr:not([hidden]), li';
-const NOT_ROW = '.kb-glass-menu *, [role="tablist"] *, nav *, [hidden] *, [data-kb-exiting] *';
-
-/** The elements of `screen` that enter, in order: the head, then the rows in view. */
-export function entrants(screen: HTMLElement, viewport: number = window.innerHeight): HTMLElement[] {
-  const heads = Array.from(screen.querySelectorAll<HTMLElement>(HEAD)).slice(0, 1);
-  const taken = new Set<Element>(heads);
-  const rows: HTMLElement[] = [];
-  for (const el of screen.querySelectorAll<HTMLElement>(ROW)) {
-    if (rows.length >= MAX_ROWS) break;
-    if (taken.has(el) || el.matches(NOT_ROW)) continue;
-    const r = el.getBoundingClientRect();
-    /* Rows are in document order: the first one below the window ends the search, so a long log is not measured to its end. */
-    if (r.top > viewport) break;
-    if (r.bottom < 0) continue;
-    rows.push(el);
-  }
-  return [...heads, ...rows];
-}
-
-/** Each entrant's delay in seconds, by place: the screen's stagger, computed once for the count. */
-export function delaysFor(feel: ActiveFeel, count: number): number[] {
-  return stagger(feel, count);
-}
+/** The most rows a press brings that enter: a window shows fewer, and a page of any length costs no more than this. */
+const MAX_ROWS = 60;
 
 /** What an element wore inline before any entrance borrowed it, and how many entrances hold it now. */
 const borrowed = new WeakMap<HTMLElement, { prior: ReadonlyArray<readonly [string, string, string]>; held: number }>();
@@ -69,9 +56,9 @@ function borrow(el: HTMLElement): () => void {
 }
 
 /** Plays the entrance of `items`, each after the one before. Returns a stop. Under Off nothing plays. */
-function play(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
+function playRows(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
   if (!feel) return () => {};
-  const delays = delaysFor(feel, items.length);
+  const delays = stagger(feel, items.length);
   const stops: Array<() => void> = [];
   items.forEach((el, i) => {
     const p = staggerItem(feel, delays, i);
@@ -90,10 +77,148 @@ function play(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
   return () => stops.forEach((s) => s());
 }
 
-/** Plays the entrance of `screen`. Returns a stop for the screen leaving first. Under Off nothing plays. */
-export function enterScreen(feel: ActiveFeel, screen: HTMLElement): () => void {
-  if (!feel) return () => {};
-  return play(feel, entrants(screen));
+/** What a playing entrance gives its caller. */
+export interface Entering {
+  /** The fill ticks of the entrance, for the caller to play against its start (Task 5). Empty for a brief entrance and under Off. */
+  readonly fills: readonly EntranceFill[];
+  /** Ends it now: every animation finished and cancelled, so the screen is at rest. Idempotent. */
+  readonly stop: () => void;
+  /** Settles once the entrance has ended, however it ended (its last beat, a press or key, or `stop`). */
+  readonly ended: Promise<void>;
+}
+
+const NONE: Entering = { fills: [], stop: () => {}, ended: Promise.resolve() };
+
+/** The hidden bar and the light a part's second beat plays on (see the header): inert, out of the tree for a screen reader, and invisible until its own move shows it. */
+const OVERLAY = {
+  glint: 'position:absolute;top:-20%;bottom:-20%;left:-40%;width:34%;background:linear-gradient(100deg,transparent,color-mix(in srgb,var(--kb-glass-text-hi) var(--kb-glass-strength-dense),transparent) 50%,transparent);pointer-events:none',
+  flare: 'position:absolute;inset:0;background:color-mix(in srgb,var(--kb-glass-text-hi) var(--kb-glass-strength-mid),transparent);pointer-events:none;opacity:0',
+} as const;
+
+/** What a part that cannot hold a child (and so a bar laid inside it) is. */
+const CHILDLESS = new Set(['img', 'svg', 'input', 'select', 'textarea', 'br', 'hr', 'video', 'canvas', 'iframe', 'meter', 'progress', 'object', 'embed']);
+/** What a press is meant for: the nearest of these at or above the element under the pointer. */
+const ACTIONABLE = 'a[href], button, input, select, textarea, summary, label, [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="checkbox"], [role="radio"], [role="switch"], [tabindex]';
+
+/** How long after a press that ended an entrance is released its click is still kept (below), and how far from the press a click may land to be that press's. */
+const KEEP_PRESS_MS = 1000;
+const KEEP_PRESS_PX = 8;
+
+/**
+ * A press that ends an entrance lands on the page at rest. While the entrance ran, a part still clipped or moved did not answer where the pointer
+ * was, so the pointerdown went to what lay behind it, and the click that follows (to the common ancestor of the two ends of the press, or to the
+ * pointerdown's own target on touch, which captures it) would go there too. So once the page is at rest the element at the pointer is read, and if
+ * it is not what the press went to, its click is carried to the nearest thing there made to be pressed, and focus goes there as a pointer press
+ * would put it. One click, near where the press went down (a drag is not one), taken from the next pointerdown or a second after the press is released.
+ */
+function keepPress(doc: Document, e: PointerEvent, was: Node): void {
+  const rest = doc.elementFromPoint?.(e.clientX, e.clientY);
+  if (!rest || rest === was) return;
+  const target = rest.closest<HTMLElement>(ACTIONABLE);
+  if (!target) return;
+  const win = doc.defaultView!;
+  let timer = 0;
+  const drop = () => {
+    doc.removeEventListener('click', carry, { capture: true });
+    doc.removeEventListener('pointerdown', drop, { capture: true });
+    doc.removeEventListener('pointerup', released, { capture: true });
+    doc.removeEventListener('pointercancel', released, { capture: true });
+    win.clearTimeout(timer);
+  };
+  /* The second starts when the press is released, so one held longer than a second is still carried; a press that never releases is ended by the next pointerdown. */
+  const released = () => { win.clearTimeout(timer); timer = win.setTimeout(drop, KEEP_PRESS_MS); };
+  const carry = (c: Event) => {
+    drop();
+    /* A drag ends elsewhere and its click goes to the common ancestor of the two ends: only a click near where the press went down is the press's. */
+    if (c instanceof MouseEvent && Math.hypot(c.clientX - e.clientX, c.clientY - e.clientY) > KEEP_PRESS_PX) return;
+    if (c.target instanceof Node && target.contains(c.target)) return;
+    c.stopImmediatePropagation();
+    c.preventDefault();
+    if (target.matches('input, select, textarea, [tabindex], a[href], button, summary')) target.focus({ preventScroll: true });
+    target.click();
+  };
+  doc.addEventListener('click', carry, { capture: true });
+  doc.addEventListener('pointerdown', drop, { capture: true });
+  doc.addEventListener('pointerup', released, { capture: true });
+  doc.addEventListener('pointercancel', released, { capture: true });
+}
+
+/**
+ * Plays the entrance of `screen`, full or brief (`entranceKind`). Under Off nothing is read and nothing plays. A `pointerdown` or `keydown` in
+ * the screen ends it in that event (a key with focus on a holder of the screen, the `main` or the body, too, so a first Tab does not land on a
+ * part still waiting), and the listeners (passive, capture) are removed when it ends.
+ */
+export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief'): Entering {
+  if (!feel || typeof screen.animate !== 'function') return NONE;
+  const found = readEntrants(screen);
+  const { beats, fills } = entrance(found.map((f) => ({ role: f.role, within: f.within, head: f.head })), { kind, pace: feel.pace });
+  const running: Animation[] = [];
+  const undo: Array<() => void> = [];
+  const overlays = layAll(beats.flatMap((b) => (b.move === 'glint' || b.move === 'flare' ? [{ part: found[b.entrant]!.el, move: b.move }] : [])), undo);
+  for (const beat of beats) {
+    const part = found[beat.entrant]!.el;
+    const second = beat.move === 'glint' || beat.move === 'flare';
+    const overlay = second ? overlays.get(part)?.[beat.move] : null;
+    if (second && !overlay) continue;
+    running.push(play(overlay ?? part, beat.move, beat.ms, beat.at, feel));
+  }
+  if (running.length === 0) { undo.forEach((u) => u()); return { ...NONE, fills }; }
+  const doc = screen.ownerDocument;
+  let over = false;
+  let done: () => void = () => {};
+  const ended = new Promise<void>((resolve) => { done = resolve; });
+  const end = () => {
+    if (over) return;
+    over = true;
+    for (const a of running) { try { a.finish(); } catch { /* Not running. */ } a.cancel(); }
+    undo.forEach((u) => u());
+    doc.removeEventListener('pointerdown', press, { capture: true });
+    doc.removeEventListener('keydown', press, { capture: true });
+    done();
+  };
+  const press = (e: Event) => {
+    if (!(e.target instanceof Node)) return;
+    if (e.type === 'keydown') { if (screen.contains(e.target) || e.target.contains(screen)) end(); return; }
+    const at = e as PointerEvent;
+    const box = screen.getBoundingClientRect();
+    const inside = at.clientX >= box.left && at.clientX <= box.right && at.clientY >= box.top && at.clientY <= box.bottom;
+    if (!screen.contains(e.target) && !(inside && box.width > 0)) return;
+    end();
+    keepPress(doc, at, e.target);
+  };
+  doc.addEventListener('pointerdown', press, { capture: true, passive: true });
+  doc.addEventListener('keydown', press, { capture: true, passive: true });
+  void Promise.all(running.map((a) => a.finished.catch(() => undefined))).then(end);
+  return { fills, stop: end, ended };
+}
+
+/**
+ * Lays the overlay each second beat plays on inside its part (`glint`, `flare`): every part's position is read first and then written, so the
+ * reads cost one layout, and a part that cannot hold a child gets none (its second beat is skipped). Their removal, and each part's own position
+ * and overflow put back, go on `undo`.
+ */
+function layAll(wanted: ReadonlyArray<{ readonly part: HTMLElement; readonly move: 'glint' | 'flare' }>, undo: Array<() => void>): Map<HTMLElement, { glint?: HTMLElement; flare?: HTMLElement }> {
+  const made = new Map<HTMLElement, { glint?: HTMLElement; flare?: HTMLElement }>();
+  const holders = wanted.filter((w) => !CHILDLESS.has(w.part.localName));
+  const statics = holders.map((w) => w.part.ownerDocument.defaultView?.getComputedStyle(w.part).position === 'static');
+  holders.forEach(({ part, move: kind }, n) => {
+    const i = part.ownerDocument.createElement('i');
+    i.setAttribute('aria-hidden', 'true');
+    i.setAttribute('data-kb-entrance', kind);
+    i.style.cssText = OVERLAY[kind];
+    const was = [part.style.position, part.style.overflow] as const;
+    if (statics[n]) part.style.position = 'relative';
+    if (kind === 'glint') part.style.overflow = 'hidden';
+    part.append(i);
+    made.set(part, { ...made.get(part), [kind]: i });
+    undo.push(() => {
+      i.remove();
+      part.style.position = was[0];
+      part.style.overflow = was[1];
+      if (!part.getAttribute('style')) part.removeAttribute('style');
+    });
+  });
+  return made;
 }
 
 /**
@@ -110,7 +235,7 @@ export function enterRows(feel: ActiveFeel, rows: readonly HTMLElement[], viewpo
     if (r.bottom < 0) continue;
     seen.push(el);
   }
-  return play(feel, seen);
+  return playRows(feel, seen);
 }
 
 /** The mark a render puts on the rows an older page added; found by `useEnterAdded`'s layout effect and cleared after. */

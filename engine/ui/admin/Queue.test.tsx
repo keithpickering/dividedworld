@@ -8,6 +8,7 @@ import { buildWorld, holdReads, renderIn, testInstance } from '../test-world.tsx
 import { LoadedQueue } from '../loaded.tsx';
 import type { MoveEnded } from '../data/api.ts';
 import { QueueScreen } from './Queue.tsx';
+import { readEntrants } from '../glass/entrants.ts';
 
 beforeEach(() => localStorage.clear());
 
@@ -1098,5 +1099,17 @@ describe('the Ended list when a row lands at its top', () => {
     } finally {
       errors.mockRestore();
     }
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('the queue, as an entrance reads it', () => {
+  test('the always-drawn alert and status lines of a row are empty until they speak and are not entrants', async () => {
+    open();
+    const waiting = await group(/^Waiting to land/u);
+    const lines = waiting.querySelectorAll('.kb-queue-failure, p[role="status"]');
+    expect(lines.length).toBeGreaterThan(0);
+    const found = readEntrants(document.body, 5000);
+    for (const line of lines) expect(found.some((f) => f.el === line)).toBe(false);
   });
 });

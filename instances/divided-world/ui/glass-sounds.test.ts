@@ -16,7 +16,7 @@ import { MAP } from '../../../engine/ui/types.ts';
 import './url-loader-stub.ts';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const glass = path.join(here, 'sounds', 'glass');
+const glass = process.env.GLASS_DIR ?? path.join(here, 'sounds', 'glass');
 const scratch: string[] = [];
 const fresh = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'glass-')); scratch.push(d); return d; };
 after(() => { for (const d of scratch) fs.rmSync(d, { recursive: true, force: true }); });
@@ -33,7 +33,8 @@ const names = (): string[] => [
   ...QUADRANTS.map((q) => `land-${q}`),
   ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),
   ...['open', 'close'].flatMap((d) => FEELS.map((f) => `dialog-${d}-${f}`)), 'dialog-open-still', 'dialog-close-still',
-  'menu-open', 'menu-back',
+  'menu-back',
+  ...range(4).map((i) => `fill-text-${i}`), ...range(4).map((i) => `fill-set-${i}`), ...range(10).map((i) => `fill-count-${i}`),
 ].map((n) => `${n}.wav`);
 const NAMES = names();
 const isStereo = (n: string) => /^(screen|strip)-/.test(n);
@@ -117,12 +118,11 @@ test('a -right pane travels right and a -left pane travels left: the ear it ends
   }
 });
 
-test('the mix: the loudest file but menu-open peaks at -1 dBFS, and so does menu-open', () => {
+test('the mix: the loudest file peaks at -1 dBFS (the menu\'s opening is the event band\'s file, event-open.wav, and not this set\'s: issue #1731)', () => {
   const want = Math.round(32767 * 10 ** (-1 / 20));
   const peak = (n: string) => { let top = 0; for (const v of read(n).pcm) top = Math.max(top, Math.abs(v)); return top; };
-  const others = Math.max(...NAMES.filter((n) => n !== 'menu-open.wav').map(peak));
-  assert.ok(Math.abs(others - want) <= 2, `the loudest file is ${others}, not ${want}`);
-  assert.ok(Math.abs(peak('menu-open.wav') - want) <= 2, `menu-open is ${peak('menu-open.wav')}, not ${want}`);
+  assert.ok(Math.abs(Math.max(...NAMES.map(peak)) - want) <= 2, `the loudest file is not ${want}`);
+  assert.equal(fs.existsSync(path.join(glass, 'menu-open.wav')), false, 'menu-open.wav is the event band\'s file now');
 });
 
 test('each Snappy is shorter than its Smooth', () => {
@@ -178,7 +178,7 @@ test('every value of the glass map is a slot\'s key', () => {
 });
 
 test('each variant cue maps to the slot carrying the same variant', () => {
-  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close' };
+  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close', 'fill.text': 'fill-text', 'fill.set': 'fill-set', 'fill.count': 'fill-count' };
   const want = (cue: string, variant: string[]): string => {
     const base = SLOT_OF[cue];
     assert.ok(base, `${cue} has a variant and no slot family here`);
@@ -191,7 +191,7 @@ test('each variant cue maps to the slot carrying the same variant', () => {
     seen++;
     assert.equal(key, want(cue!, variant), `${name} maps to ${key}`);
   }
-  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3);
+  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3 + 4 + 4 + 10);
 });
 
 test('every glass slot is some cue\'s value', () => {
@@ -368,5 +368,105 @@ test('the spread: a landing is closer in level to quiet, dead and a tick than wi
     const spread = dB(peak('land-excitedPositive.wav') / peak(n));
     assert.ok(spread < want.uncompressed - 0.4, `land to ${n}: ${spread.toFixed(2)} dB, not at least 0.4 under the uncompressed ${want.uncompressed}`);
     assert.ok(Math.abs(spread - want.bench) < 0.15, `land to ${n}: ${spread.toFixed(2)} dB against the bench's ${want.bench}`);
+  }
+});
+
+/* Task 6 of docs/plans/2026-12-15-glass-entrances-plan.md: the fill's ticks, the bench's Type voice, levelled against the pane's file. */
+const peakDb = (n: string) => { let top = 0; for (const v of read(n).pcm) top = Math.max(top, Math.abs(v)); return 20 * Math.log10(top / 32767); };
+const FILL_UNDER: [string, number, number][] = [['fill-text', 4, 17], ['fill-set', 4, 14], ['fill-count', 10, 25]];
+
+test('the fill ticks: each is a mono file, and its peak is the plan\'s number of dB under screen-smooth-right\'s, within 2 dB', () => {
+  const pane = peakDb('screen-smooth-right.wav');
+  for (const [family, count, under] of FILL_UNDER) for (const i of range(count)) {
+    const n = `${family}-${i}.wav`;
+    assert.ok(fs.existsSync(path.join(glass, n)), `${n} is missing`);
+    assert.equal(read(n).b.readUInt16LE(22), 1, `${n} is not mono`);
+    const got = pane - peakDb(n);
+    assert.ok(Math.abs(got - under) <= 2, `${n} is ${got.toFixed(2)} dB under the pane, not ${under}`);
+  }
+});
+
+test('the fill ticks are ticks: each, with its room\'s tail, is under 600 ms', () => {
+  const ms = (n: string) => (read(n).b.length - 44) / 2 / 32;
+  for (const [family, count] of FILL_UNDER) for (const i of range(count)) assert.ok(ms(`${family}-${i}.wav`) < 600, `${family}-${i} runs ${ms(`${family}-${i}.wav`)} ms`);
+});
+
+test('the count ticks climb the pentatonic scale an octave under the tabs\': D6 E6 F#6 A6 B6, then the five an octave up', () => {
+  const PENTA = [1174.66, 1318.51, 1479.98, 1760, 1975.53];
+  for (const i of range(10)) {
+    const want = PENTA[i % 5]! * (i >= 5 ? 2 : 1);
+    const got = strongest(`fill-count-${i}.wav`);
+    assert.ok(Math.abs(got - want) / want < 0.04, `fill-count-${i} is ${got.toFixed(0)} Hz, not ${want.toFixed(0)} Hz`);
+  }
+});
+
+test('the fill ticks\' cue names are the engine\'s: fill.text:0..3, fill.set:0..3, fill.count:0..9', () => {
+  for (const [kind, count] of [['text', 4], ['set', 4], ['count', 10]] as const) for (const i of range(count)) {
+    assert.equal(glassSounds.cues[`fill.${kind}:${i}`], `glass.fill-${kind}-${i}`);
+  }
+  assert.equal(glassSounds.cues['fill.text:4'], undefined);
+  assert.equal(glassSounds.cues['fill.count:10'], undefined);
+});
+
+/* The fill ticks' shape (Task 6): where a text tick's band sits, how long a text or set tick rings before its room, and the set tick's noise. */
+const FS = 32000;
+/** The power spectrum of the first `ms` of a file, by a direct DFT at `step` Hz from `from` to `to`: [hz, power][]. */
+const spectrum = (n: string, ms: number, from: number, to: number, step: number): [number, number][] => {
+  const x = channel(n, 0), len = Math.min(x.length, Math.round((ms / 1000) * FS)), out: [number, number][] = [];
+  for (let hz = from; hz <= to; hz += step) {
+    const w = (2 * Math.PI * hz) / FS;
+    let re = 0, im = 0;
+    for (let i = 0; i < len; i++) { re += x[i]! * Math.cos(w * i); im -= x[i]! * Math.sin(w * i); }
+    out.push([hz, re * re + im * im]);
+  }
+  return out;
+};
+const centroid = (n: string, ms: number, from: number) => {
+  const sp = spectrum(n, ms, from, 12000, 50);
+  return sp.reduce((a, [h, p]) => a + h * p, 0) / sp.reduce((a, [, p]) => a + p, 0);
+};
+/** How long the first burst rings, in ms from the file's start: the first 0.5 ms window after the loudest sample of the first difference (which leaves a set tick's low sine out) whose peak is 40 dB under it, before the room's echo. */
+const ringMs = (n: string) => {
+  const x = channel(n, 0), win = FS / 2000, d = Array.from(x, (v, i) => (i ? v - x[i - 1]! : 0));
+  let top = 0, at = 0;
+  d.forEach((v, i) => { if (Math.abs(v) > top) { top = Math.abs(v); at = i; } });
+  for (let i = at; i + win < d.length; i += win) {
+    let m = 0;
+    for (let k = i; k < i + win; k++) m = Math.max(m, Math.abs(d[k]!));
+    if (m < top * 0.01) return (i / FS) * 1000;
+  }
+  return Infinity;
+};
+
+test('the text ticks\' bands climb from about 3200 to about 5400 Hz: the four spectral centroids rise, each within 30% of its center', () => {
+  const cs = [3200, 3933, 4667, 5400].map((want, i) => {
+    const c = centroid(`fill-text-${i}.wav`, 20, 800);
+    assert.ok(Math.abs(c - want) / want < 0.3, `fill-text-${i} is centered at ${c.toFixed(0)} Hz, not near ${want} Hz`);
+    return c;
+  });
+  cs.slice(1).forEach((c, i) => assert.ok(c > cs[i]!, `the centroids do not rise: ${cs.map(Math.round)}`));
+});
+
+test('a text tick rings about 9 ms and a set tick about 16 ms (the burst, before its room)', () => {
+  for (const i of range(4)) { const t = ringMs(`fill-text-${i}.wav`); assert.ok(t >= 4 && t <= 10, `fill-text-${i} rings ${t} ms`); }
+  for (const i of range(4)) { const t = ringMs(`fill-set-${i}.wav`); assert.ok(t >= 9 && t <= 18, `fill-set-${i} rings ${t} ms`); }
+});
+
+test('a set tick\'s noise sits at about 1500 Hz: after a second difference (which takes out its falling sine), the band 1.1 to 2 kHz has at least six times the power per bin of 350 to 800 Hz', () => {
+  const power = (x: number[], from: number, to: number) => {
+    let total = 0, bins = 0;
+    for (let hz = from; hz <= to; hz += 50, bins++) {
+      const w = (2 * Math.PI * hz) / FS;
+      let re = 0, im = 0;
+      for (let i = 0; i < 640; i++) { re += x[i]! * Math.cos(w * i); im -= x[i]! * Math.sin(w * i); }
+      total += re * re + im * im;
+    }
+    return total / bins;
+  };
+  for (const i of range(4)) {
+    const y = channel(`fill-set-${i}.wav`, 0);
+    const d2 = Array.from(y, (v, k) => (k > 1 ? v - 2 * y[k - 1]! + y[k - 2]! : 0));
+    const ratio = power(d2, 1100, 2000) / power(d2, 350, 800);
+    assert.ok(ratio > 6, `fill-set-${i}: the 1.1 to 2 kHz band is only ${ratio.toFixed(1)} times the 350 to 800 Hz band`);
   }
 });

@@ -146,6 +146,7 @@ function Row({ row, data, words, tab, open, onToggle, entering, onSpin }: { read
                 ref={button}
                 size="s"
                 className="kb-log-posts"
+                data-kb-enter="control"
                 aria-expanded={open}
                 aria-controls={breakdown}
                 onClick={() => onToggle(s.id)}
@@ -156,7 +157,7 @@ function Row({ row, data, words, tab, open, onToggle, entering, onSpin }: { read
             </div>
           )}
         </td>
-        <td className="kb-log-num" data-kb-label="Aura" data-kb-sign={Math.sign(row.aura)}>{row.kind === 'estimate' ? `up to ${signed(row.aura)}` : signed(row.aura)}</td>
+        <td className="kb-log-num" data-kb-label="Aura" data-kb-sign={Math.sign(row.aura)} data-kb-enter="figure">{row.kind === 'estimate' ? `up to ${signed(row.aura)}` : signed(row.aura)}</td>
         <td className="kb-log-num" data-kb-label="Wallet">{row.wallet === null ? '—' : plain(row.wallet)}</td>
       </tr>
       {/* Drawn closed as well as open, hidden, so the control always names the row it opens. */}

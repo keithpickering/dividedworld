@@ -58,8 +58,11 @@ const glass = {
     recipes: {
       deep: { colors: [color('#8040ff', 1), color('#00e0ff', 0.55), color('#000000', 0)], narrowColors: [color('#8040ff', 0.6)] },
       calm: { colors: [color('#00e0ff', 0.6), color('#8040ff', 0.4), color('#ff0000', 0.2)] },
+      air: { colors: [color('#204060', 0.3), color('#204060', 0.2), color('#4020a0', 0.1)] },
+      'air-heel': { colors: [color('#204060', 0.3), color('#204060', 0.2), color('#c02040', 0.5)] },
     },
-    surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm' },
+    surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm', event: 'air' },
+    tints: { event: { heel: 'air-heel', ghost: 'no-such-recipe' } },
   },
   calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
   type: {}, weights: {}, leadings: {}, trackings: {}, strengths: { faint: 8, soft: 14, mid: 35, strong: 55, dense: 80 }, lines: { edge: 1, frame: 2, mark: 3, side: 4 }, space: {}, measures: {}, fonts: [], classes: {}, orbs: { gradients: [], body: { core: '', edge: '' } },
@@ -343,6 +346,52 @@ describe('Smoke', () => {
     await ready();
     expect(container.querySelector('.kb-smoke')).toHaveAttribute('data-kb-surface', 'log');
     expect(container.querySelector('.kb-smoke-layers')).toHaveAttribute('data-kb-smoke', 'deep');
+  });
+});
+
+describe('a tint', () => {
+  it('draws the recipe the instance names for the surface and the class key', async () => {
+    const { container } = render(inWorld(<Smoke surface="event" tint="heel" />));
+    await ready();
+    expect(layers(container).map((e) => rgba(e))).toEqual([[0x20, 0x40, 0x60, 0.3], [0x20, 0x40, 0x60, 0.2], [0xc0, 0x20, 0x40, 0.5]]);
+  });
+
+  it('draws the surface\'s own recipe with no tint, and where the key names no tint on the surface', async () => {
+    const { container, rerender } = render(inWorld(<Smoke surface="event" />));
+    await ready();
+    const own = layers(container).map((e) => rgba(e));
+    expect(own[2]).toEqual([0x40, 0x20, 0xa0, 0.1]);
+    rerender(inWorld(<Smoke surface="event" tint="face" />));
+    await ready();
+    expect(layers(container).map((e) => rgba(e))).toEqual(own);
+  });
+
+  it('falls back to the surface\'s recipe when the tint names a recipe the theme does not have', async () => {
+    const { container } = render(inWorld(<Smoke surface="event" tint="ghost" />));
+    await ready();
+    expect(layers(container).map((e) => rgba(e)[3])).toEqual([0.3, 0.2, 0.1]);
+  });
+
+  it('ignores a tint on a surface that names none', async () => {
+    const { container } = render(inWorld(<Smoke surface="hand" tint="heel" />));
+    await ready();
+    expect(layers(container).map((e) => rgba(e)[3])).toEqual([0.6, 0.4, 0.2]);
+  });
+
+  it('keeps the layers\' elements when the tint changes, so base.css fades the colors', async () => {
+    const { container, rerender } = render(inWorld(<Smoke surface="event" />));
+    await ready();
+    const before = layers(container);
+    rerender(inWorld(<Smoke surface="event" tint="heel" />));
+    await ready();
+    const after = layers(container);
+    expect(after).toHaveLength(before.length);
+    after.forEach((e, i) => expect(e).toBe(before[i]));
+    expect(rgba(after[2]!)).toEqual([0xc0, 0x20, 0x40, 0.5]);
+    rerender(inWorld(<Smoke surface="event" />));
+    await ready();
+    layers(container).forEach((e, i) => expect(e).toBe(before[i]));
+    expect(rgba(layers(container)[2]!)).toEqual([0x40, 0x20, 0xa0, 0.1]);
   });
 });
 
@@ -692,6 +741,17 @@ describe('what the smoke hands its loop canvas', () => {
     expect(lastProps().colors.map((c) => c.opacity), 'the level changed').toEqual([1, 0.55, 0]);
     expect(lastProps().layers, 'the field\'s layers').toHaveLength(3);
     expect(lastProps().top, 'the top light').toEqual(LIGHTS.top);
+  });
+
+  it('hands the canvas the tint\'s colors, and the surface\'s own again when the tint goes', async () => {
+    const t = stand();
+    await t.say('ready');
+    const r = render(rig(t.controller, <Smoke surface="event" tint="heel" loop />));
+    await ready();
+    expect(lastProps().colors.map((c) => c.color)).toEqual(['#204060', '#204060', '#c02040']);
+    r.rerender(rig(t.controller, <Smoke surface="event" loop />));
+    await ready();
+    expect(lastProps().colors.map((c) => c.color)).toEqual(['#204060', '#204060', '#4020a0']);
   });
 
   it('hands the same colors again to a render that changed none, so the canvas does not draw for it', async () => {

@@ -19,6 +19,7 @@ import { cards as instanceCards } from '../cards/index.ts';
 import { packsUi } from './packs.ts';
 import { sounds } from './sounds.ts';
 import { glassSounds } from './glass-sounds.ts';
+import { eventBand } from './event-band.ts';
 import { gearUi, trophiesUi } from './cosmetics.ts';
 import theme from './theme.css?url';
 import themePreview from './theme.css?preview';
@@ -352,6 +353,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   sounds,
   /* The glass's sounds: each cue it asks for, to its slot in sounds.ts (glass-sounds.ts). */
   glassSounds,
+  /* The event band's sounds: its five cues and each class's hit, to their slots in sounds.ts (event-band.ts). */
+  eventBand,
   gear: gearUi,
   trophies: trophiesUi,
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */

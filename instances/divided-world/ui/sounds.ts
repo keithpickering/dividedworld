@@ -49,6 +49,17 @@ import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
 import chipBoo from './sounds/chip/chip-boo.wav?url';
+import eventOpen from './sounds/event/event-open.wav?url';
+import eventLatch from './sounds/event/event-latch.wav?url';
+import eventBlade from './sounds/event/event-blade.wav?url';
+import eventArrive from './sounds/event/event-arrive.wav?url';
+import eventEmpty from './sounds/event/event-empty.wav?url';
+import eventHitFace from './sounds/event/event-hit-face.wav?url';
+import eventHitHeel from './sounds/event/event-hit-heel.wav?url';
+import eventHitJabroni from './sounds/event/event-hit-jabroni.wav?url';
+import eventHitTechnician from './sounds/event/event-hit-technician.wav?url';
+import eventHitTweener from './sounds/event/event-hit-tweener.wav?url';
+import eventHitLurker from './sounds/event/event-hit-lurker.wav?url';
 import autocorrectPeekStart from './sounds/autocorrect-peek-start.mp3?url';
 import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
 import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
@@ -117,7 +128,7 @@ const glassUrl = (name: string): string => {
   if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
   return url;
 };
-const glass = (name: string, caption: string, level: number = GLASS_LEVEL): SoundSlot => Object.freeze({ key: `glass.${name}`, src: glassUrl(name), bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
+const glass = (name: string, caption: string, level: number = GLASS_LEVEL, src: string = glassUrl(name)): SoundSlot => Object.freeze({ key: `glass.${name}`, src, bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
 const glassSlots: readonly SoundSlot[] = [
   ...['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'].flatMap((q) => [glass(`press-${q}`, 'Click'), glass(`land-${q}`, 'Reaction lands')]),
   ...[1, 2, 3].map((i) => glass(`tick-${i}`, 'Countdown ticks')),
@@ -125,10 +136,12 @@ const glassSlots: readonly SoundSlot[] = [
   glass('subtab-0', 'Click'), glass('subtab-1', 'Click'),
   ...Array.from({ length: 12 }, (_, i) => glass(`step-${i}`, 'Click')),
   glass('undo', 'Click'), glass('picker-open', 'Click'), glass('picker-close', 'Click'),
-  glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL), glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
+  glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL, eventOpen), /* the menu's opening is the event band's opening, one file (issue #1731), so it has no file of the glass's own */ glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
   ...['smooth', 'snappy'].flatMap((f) => ['left', 'right'].flatMap((side) => [glass(`screen-${f}-${side}`, 'Screen slides in'), glass(`strip-${f}-${side}`, 'Screen slides in')])),
   ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`dialog-open-${f}`, 'Dialog opens'), glass(`dialog-close-${f}`, 'Dialog closes')]),
   glass('confirm', 'Click'), glass('primary', 'Click'), glass('secondary', 'Click'), glass('quiet', 'Click'), glass('dead', 'Click'),
+  ...Array.from({ length: 4 }, (_, i) => glass(`fill-text-${i}`, 'Click')), ...Array.from({ length: 4 }, (_, i) => glass(`fill-set-${i}`, 'Click')),
+  ...Array.from({ length: 10 }, (_, i) => glass(`fill-count-${i}`, 'Click')),
   glass('toggle-on', 'Click'), glass('toggle-off', 'Click'), glass('toast', 'Alert chimes'), glass('refusal', 'Refused'),
 ];
 
@@ -197,6 +210,18 @@ export const sounds: SoundsUi = Object.freeze({
     slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)', 'important'),
     slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', 'important', { level: 0.8 }),
     slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', 'important', { level: 0.8 }),
+    /* The event band's sounds (docs/plans/2026-12-14-event-band-plan.md, Task 5) are written by sounds/event/make.mjs and measured like the files: game events, heard under Game sound. The band shows all they say, so each is incidental. */
+    slot('event.open', 'event/event-open.wav', eventOpen, 'The lights drop', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.latch', 'event/event-latch.wav', eventLatch, 'A latch clicks', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.blade', 'event/event-blade.wav', eventBlade, 'A blade is drawn', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.arrive', 'event/event-arrive.wav', eventArrive, 'Steel rushes in', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.empty', 'event/event-empty.wav', eventEmpty, 'An empty mount rings', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-face', 'event/event-hit-face.wav', eventHitFace, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-heel', 'event/event-hit-heel.wav', eventHitHeel, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-jabroni', 'event/event-hit-jabroni.wav', eventHitJabroni, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-technician', 'event/event-hit-technician.wav', eventHitTechnician, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-tweener', 'event/event-hit-tweener.wav', eventHitTweener, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-lurker', 'event/event-hit-lurker.wav', eventHitLurker, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)', 'incidental'),

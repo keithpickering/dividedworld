@@ -454,7 +454,8 @@ export const BOARD = '.kb-preview-post, .kb-profile-preview-post, .kb-hand-board
  * type measurement (docs/plans/2026-10-30-glass-to-the-boards-plan.md, section 7, board 07). A
  * postcard drawn at the slot size is art too (Postcard.tsx marks it so): the name printed on its
  * face is not measured, and the slot's button, named "Buy Stick Around, 1.00 orb, common Move", says it in words.
- * Postcards at the other sizes are glass and are read.
+ * Postcards at the other sizes are glass and are read. The event band's ghost word (the class's name, hollow, behind the face and clipped by the pane) is art too:
+ * the plate in front of it says the class in words.
  */
 export const ART = '[data-kb-art]';
 /**

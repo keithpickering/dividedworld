@@ -1332,7 +1332,7 @@ describe('.kb-glass-earned (the glass screens plan, Task 1)', () => {
     expect(own['isolation']).toBe('isolate');
     const bloom = declsOf(css, '.kb-glass-earned::after');
     expect(bloom['content']).toBe("''");
-    expect(bloom['background']).toBe('var(--kb-glass-bloom-ready)');
+    expect(bloom['background'], 'the ready bloom unless a caller gives it a class\'s fill').toBe('var(--kb-glass-earned-bloom, var(--kb-glass-bloom-ready))');
     expect(bloom['filter']).toBe('blur(12px)');
     expect(bloom['inset']).toBe('-2px');
     expect(bloom['z-index']).toBe('-2');
@@ -1347,6 +1347,7 @@ describe('.kb-glass-earned (the glass screens plan, Task 1)', () => {
     const raw = fs.readFileSync(path.join(here, 'base.css'), 'utf8');
     const at = raw.indexOf('.kb-glass-earned {');
     expect(raw.slice(Math.max(0, at - 1200), at)).toMatch(/Nothing else may be/u);
+    expect(raw.slice(Math.max(0, at - 1200), at), 'the third bloom is drawn behind what was just earned or just named').toMatch(/just earned or just named/u);
   });
 });
 

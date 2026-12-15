@@ -210,7 +210,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
           const statement = said.get(c.id);
           people.current.set(c.id, {
             character: c, posts: stats[c.id]?.posts ?? 0, standing: standings[c.id] ?? null,
-            revealed: statement?.revealed ?? null,
+            revealed: statement?.revealed ?? null, turns: turns.filter((t) => t.character === c.id),
           });
         }
         bump((n) => n + 1);
@@ -245,6 +245,16 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     }
     if (moved) bump((n) => n + 1);
   }, [api, latestLock]);
+
+  /* An author already on the page announced a Turn live: their announced Turns are read again, so a band that says a Turn takes effect can say it took effect once it has. Only the Turns are replaced. */
+  const relearnTurns = useCallback(async (who: Id): Promise<void> => {
+    if (!people.current.has(who)) return;
+    const turns = await api.turnsAnnounced([who]);
+    const held = people.current.get(who);
+    if (!held || JSON.stringify(held.turns) === JSON.stringify(turns)) return;
+    people.current.set(who, { ...held, turns });
+    bump((n) => n + 1);
+  }, [api]);
 
   /* The casters of a page of older plays the Lens read (`kindPlays`' `cast`): people the thread knows by name and face from now on. One the thread already holds is left as its page read it, with its counts. */
   const takeCast = useCallback((cast: readonly Character[]) => {
@@ -351,7 +361,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       const { lockedUntil: _page, ...unlocked } = p.character;
       const person: PostbitPerson = {
         character: lockedUntil === undefined ? unlocked : { ...unlocked, lockedUntil }, posts: p.posts, standing: p.standing,
-        revealed: statement?.revealed ?? null,
+        revealed: statement?.revealed ?? null, turns: p.turns,
       };
       /* A person read again who is as they were stays the same object, so a page read again redraws no post for it. */
       const held = people.current.get(p.character.id);
@@ -844,6 +854,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       onAct(a) {
         /* A draw or a wash is no post and no line of the thread: the surface it is on is told on its own event (`onSurface`). */
         if (a.kind === 'draw' || a.kind === 'wash') return;
+        if (a.kind === 'announce' && a.character !== null) void relearnTurns(a.character).catch(quietly);
         /* A poll, a ballot and a close are no place in the thread: each changes the one poll it names. A voter the poll does not name yet is read once, for the name alone. */
         if (a.kind === 'poll') { polls.pollAct(a); return; }
         if (a.kind === 'poll_close') { polls.closeAct(a); return; }
@@ -969,7 +980,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked]);
+  }, [api, thread, ensurePeople, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it

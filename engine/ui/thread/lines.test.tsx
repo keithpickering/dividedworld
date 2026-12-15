@@ -8,7 +8,8 @@ import { describe, expect, test } from 'vitest';
 import { useKayfa } from '../context.tsx';
 import type { Act } from '../data/api.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
-import { AnnounceLine, when } from './lines.tsx';
+import { eventCard } from './event.ts';
+import { AnnounceLine, announceWords, when } from './lines.tsx';
 
 const lines: readonly { readonly what: 'debut' | 'turn'; readonly ahead?: boolean; readonly was?: string; readonly class?: string; readonly says: string }[] = [
   { what: 'debut', says: 'Spritey debuts.' },
@@ -73,4 +74,18 @@ describe('the post line\'s date', () => {
   test('a phone compares local years, not UTC\'s: a date the evening before New Year\'s UTC keeps its year', () => expect(when('2026-01-01T03:00:00Z', true, Date.parse('2026-02-10T12:00:00Z'))).toBe('Dec 31, 2025, 7:00 PM'));
   test('and drops the year when the clock is already UTC\'s next year but local is still this one', () => expect(when('2026-06-01T12:00:00Z', true, Date.parse('2027-01-01T03:00:00Z'))).toBe('Jun 1, 5:00 AM'));
   test('a phone keeps another year\'s', () => expect(when('2025-10-29T21:14:00Z', true, now)).toMatch(/^Oct 29, 2025, \d+:14 [AP]M$/u));
+});
+
+/* The band's sentence and the board's line are one phrasing: a change to either shows here. */
+describe('eventCard and announceWords', () => {
+  const cn = (k: string): string => `C(${k})`;
+  test.each([
+    ['', ''], ['heel', ''], ['', 'face'], ['heel', 'face'],
+  ])('a Turn from %j to %j reads the same in the band and on the board', (was, to) => {
+    const payload: Record<string, unknown> = { what: 'turn', ...(was ? { was } : {}), ...(to ? { class: to } : {}) };
+    for (const ahead of [false, true]) {
+      const card = eventCard({ id: 'a', kind: 'announce', payload: { ...payload, ahead } }, 'Spritey', cn, []);
+      expect(card?.sentence).toBe(`Spritey ${announceWords('turn', was, to, cn, ahead)}`);
+    }
+  });
 });

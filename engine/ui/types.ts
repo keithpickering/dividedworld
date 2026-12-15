@@ -17,6 +17,11 @@ import type { Alert } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
 
+/**
+ * The cues of an event band's entrance (thread/event-timeline.ts's `EventCue`, which it is held to: the band indexes `eventBand.cues` by that type, so a list that drifts does not compile). Named here, not imported, so this
+ * file stays free of the DOM-typed motion module and the tools' type check does not read it.
+ */
+export type EventBandCue = 'open' | 'latch' | 'blade' | 'arrive' | 'hit' | 'empty';
 /** A group bar's style (docs/plans/2026-12-13-bar-styles-design.md): the gel bar, the flat bar or the pixel bar. */
 export type BarStyle = 'gel' | 'flat' | 'pixel';
 /**
@@ -283,7 +288,7 @@ export interface TrapStruckFacts {
  */
 export type GlassSurface =
   | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending' | 'trading'
-  | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement';
+  | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement' | 'event';
 
 /**
  * Where the glass draws a sheet over the board instead of smoke: the engine's closed list of overlay sheets. An overlay's panel is
@@ -550,6 +555,8 @@ export interface FeelTokens {
   readonly screen: number;
   /** The gap between one item's entrance and the next's, ms; capped so the last starts within `screen`. */
   readonly stagger: number;
+  /** How fast an entrance's clock runs, a finite number above 0: 1 is the beats as written, 0.5 halves them (Smooth 1, Snappy 0.5). */
+  readonly pace: number;
   /** A CSS `cubic-bezier(a, b, c, d)`. */
   readonly ease: string;
   /** Where a thing lands with a spring (stiffness, damping); absent means eased. */
@@ -594,6 +601,13 @@ export interface GlassTheme {
     };
     readonly recipes: Readonly<Record<string, SmokeRecipe>>;
     readonly surfaces: Readonly<Record<GlassSurface, string>>;
+    /**
+     * For a surface, a recipe's name for each class key: a tint is the surface's recipe once a class is named on it (`Smoke`'s `tint`), so the air can
+     * take a class's color. Each names a recipe in `recipes`, for a key in `classes`, on a surface the engine lists; the contrast guard
+     * (tools/check-glass-contrast.mjs) holds each tint's recipe as it holds the surface's own, and the surface's ceilings are the worst over its recipe and its tints.
+     * A key with no tint draws the surface's own recipe.
+     */
+    readonly tints?: Partial<Record<GlassSurface, Readonly<Record<string, string>>>>;
   };
   /** The calm's backing: its opacity and the width of its feathered edge in px. */
   readonly calm: { readonly opacity: number; readonly feather: number };
@@ -668,6 +682,11 @@ export interface InstanceUi {
    * Which cues are captioned, and which voice each plays in, is the engine's (the cue table), not the instance's.
    */
   readonly glassSounds?: { readonly cues: Readonly<Record<string, string>> };
+  /**
+   * The sounds an event band (a reveal or an announced Turn in a thread; docs/plans/2026-12-14-event-band-design.md, section 7) plays: a key of `sounds.slots` for each of its five
+   * cues, and for the hit, one for each class by the class's key (a class with none takes `cues.hit`). A cue it names nothing for is silent; an instance with none has silent bands.
+   */
+  readonly eventBand?: { readonly cues: Partial<Record<EventBandCue, string>>; readonly hits?: Readonly<Record<string, string>> };
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
   /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */

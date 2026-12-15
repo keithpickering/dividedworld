@@ -10,6 +10,7 @@ import { LOAD_LIMIT_MS } from '../router.tsx';
 import { buildWorld, holdReads, renderIn, testInstance } from '../test-world.tsx';
 import { LoadedCharacters } from '../loaded.tsx';
 import { Characters } from './Characters.tsx';
+import { readEntrants } from '../glass/entrants.ts';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
@@ -1887,5 +1888,36 @@ describe('the carousel\'s arrows', () => {
     } finally {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollBy');
     }
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('My characters, as an entrance reads it', () => {
+  const entrants = () => readEntrants(document.querySelector<HTMLElement>('.kb-characters')!, 5000);
+  const insideOf = (found: ReturnType<typeof entrants>, card: HTMLElement) => found.filter((f) => f.within === found.findIndex((g) => g.el === card));
+
+  test('a roster card is a pane holding a picture, a heading (the name), a tag (the class) and text (the rank and the Turn line)', async () => {
+    open(world());
+    await ready();
+    const found = entrants();
+    const card = within(roster()).getByRole('tab', { name: /^Pipewrench/u });
+    expect(found.find((f) => f.el === card)?.role).toBe('pane');
+    const roles = insideOf(found, card).map((f) => [f.role, f.el.className]);
+    expect(roles).toEqual([
+      ['picture', 'kb-roster-portrait'],
+      ['heading', expect.stringContaining('kb-roster-name')],
+      ['tag', expect.stringContaining('kb-glass-tag')],
+      ['text', 'kb-roster-rank'],
+      ['text', 'kb-roster-turn'],
+    ]);
+  });
+
+  test('the new-character tile is a pane, and its frosted face (drawn under it) is not an entrant of its own', async () => {
+    open(world());
+    await ready();
+    const tile = document.querySelector<HTMLElement>('.kb-roster-new')!;
+    const found = entrants();
+    expect(found.find((f) => f.el === tile)?.role).toBe('pane');
+    expect(found.some((f) => f.el.classList.contains('kb-roster-new-face'))).toBe(false);
   });
 });

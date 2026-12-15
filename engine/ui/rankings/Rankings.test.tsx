@@ -21,6 +21,7 @@ import { SignInPrompt } from '../mini.tsx';
 import userEvent from '@testing-library/user-event';
 import { addressOf } from '../router.tsx';
 import { readFileSync } from 'node:fs';
+import { readEntrants } from '../glass/entrants.ts';
 
 function Where() {
   const l = useLocation();
@@ -738,5 +739,21 @@ describe('Rankings on the parts', () => {
     /* The tags keep their own look on a lit row: no rule of theirs reads the row's state. */
     expect(decls(".kb-rankings-table .kb-glass-tag[data-kb-tone='yours']").join(' ')).toMatch(/background: var\(--kb-glass-neon\); color: var\(--kb-glass-ink-neon\)/u);
     expect(decls(".kb-glass-tag.kb-rankings-revealed[data-kb-tone='class']").join(' ')).toMatch(/border-color: var\(--kb-tag-fill\); color: var\(--kb-glass-text\)/u);
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('Rankings, as an entrance reads it', () => {
+  test('each row is a row whose standing is a figure and whose other cells are text', async () => {
+    const w = finished();
+    renderIn(w.fake, <RankingsScreen embedded season={1} />, { path: '/season?tab=rankings&season=1' });
+    await waitFor(() => expect(bodyRows()).toHaveLength(50));
+    const found = readEntrants(document.querySelector<HTMLElement>('.kb-rankings')!, 5000);
+    const first = bodyRows()[0]!;
+    expect(found.find((f) => f.el === first)?.role).toBe('row');
+    const inside = found.filter((f) => f.within === found.findIndex((g) => g.el === first));
+    expect(inside.map((f) => [f.role, f.el.className.split(' ')[0]])).toEqual([
+      ['text', 'kb-rankings-place'], ['text', 'kb-rankings-name'], ['text', 'kb-rankings-rank'], ['figure', 'kb-rankings-num'], ['text', 'kb-rankings-cls'],
+    ]);
   });
 });

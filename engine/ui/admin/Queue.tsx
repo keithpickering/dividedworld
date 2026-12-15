@@ -316,8 +316,8 @@ function ReplaceDescription({ id, about, saved, save, onSaved, lead }: { readonl
         )}
         {/* Always in the page, filled on change, so a reader of the page is told of it. */}
         {/* refusal-line: shows sentence() itself */}
-        <p role="alert" className="kb-queue-failure">{sentence(refusal ?? '', names)}</p>
-        <p role="status" className="kb-small kb-muted">{done}</p>
+        <p role="alert" className="kb-queue-failure" data-kb-enter="none">{sentence(refusal ?? '', names)}</p>
+        <p role="status" className="kb-small kb-muted" data-kb-enter="none">{done}</p>
       </div>
     </>
   );

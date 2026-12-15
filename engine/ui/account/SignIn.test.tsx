@@ -9,6 +9,7 @@ import { LinkHandProvider } from './LinkHand.tsx';
 import { useLocation, useNavigate } from '../router.tsx';
 import { SignInScreen } from './SignIn.tsx';
 import { sentence } from '../glass/sentence.ts';
+import { readEntrants } from '../glass/entrants.ts';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -837,5 +838,18 @@ describe('The emailed link', () => {
       await userEvent.click(screen.getByRole('button', { name: 'Start afresh' }));
       expect(await screen.findByText('This link signs you in. It works once.')).toBeInTheDocument();
     });
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('Sign in, as an entrance reads it', () => {
+  test('the live region that says "Another code was asked for" is empty at first and is not an entrant, so it neither fades in nor ticks', async () => {
+    const w = world();
+    open(w, 'sign-in');
+    await ask('known@example.test');
+    const status = await screen.findByRole('status');
+    const found = readEntrants(document.body, 5000);
+    expect(found.some((f) => f.el === status)).toBe(false);
+    expect(found.some((f) => f.el.contains(status))).toBe(false);
   });
 });

@@ -243,6 +243,97 @@
           { "color": "#9929ff", "opacity": 1 },
           { "color": "#9929ff", "opacity": 1 }
         ]
+      },
+      "event": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#7829ff", "opacity": 0.4 },
+          { "color": "#7829ff", "opacity": 0.4 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#7829ff", "opacity": 0.4 },
+          { "color": "#7829ff", "opacity": 0.4 }
+        ]
+      },
+      "event-face": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#3db8ff", "opacity": 0.3 },
+          { "color": "#3db8ff", "opacity": 0.3 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#3db8ff", "opacity": 0.3 },
+          { "color": "#3db8ff", "opacity": 0.3 }
+        ]
+      },
+      "event-heel": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#ff3d57", "opacity": 0.3 },
+          { "color": "#ff3d57", "opacity": 0.3 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#ff3d57", "opacity": 0.3 },
+          { "color": "#ff3d57", "opacity": 0.3 }
+        ]
+      },
+      "event-jabroni": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#ffd93d", "opacity": 0.3 },
+          { "color": "#ffd93d", "opacity": 0.3 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#ffd93d", "opacity": 0.3 },
+          { "color": "#ffd93d", "opacity": 0.3 }
+        ]
+      },
+      "event-technician": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#2ef0a0", "opacity": 0.3 },
+          { "color": "#2ef0a0", "opacity": 0.3 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#2ef0a0", "opacity": 0.3 },
+          { "color": "#2ef0a0", "opacity": 0.3 }
+        ]
+      },
+      "event-tweener": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#ff4fd8", "opacity": 0.3 },
+          { "color": "#ff4fd8", "opacity": 0.3 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#ff4fd8", "opacity": 0.3 },
+          { "color": "#ff4fd8", "opacity": 0.3 }
+        ]
+      },
+      "event-lurker": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#307fbd", "opacity": 0.29 },
+          { "color": "#b97aff", "opacity": 0.3 },
+          { "color": "#b97aff", "opacity": 0.3 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#b97aff", "opacity": 0.3 },
+          { "color": "#b97aff", "opacity": 0.3 }
+        ]
       }
     },
     "surfaces": {
@@ -259,7 +350,18 @@
       "log": "page",
       "settings": "page",
       "account": "page",
-      "settlement": "settlement"
+      "settlement": "settlement",
+      "event": "event"
+    },
+    "tints": {
+      "event": {
+        "face": "event-face",
+        "heel": "event-heel",
+        "jabroni": "event-jabroni",
+        "technician": "event-technician",
+        "tweener": "event-tweener",
+        "lurker": "event-lurker"
+      }
     }
   },
   "calm": { "opacity": 0.85, "feather": 60 },

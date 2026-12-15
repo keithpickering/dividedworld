@@ -214,7 +214,7 @@ export function SettingsScreen({ doc }: { readonly doc?: ScreenDoc<AccountDoc> }
   const said = (
     <>
       {refusal && <RefusalLine className="kb-acct-refusal">{refusal}</RefusalLine>}
-      <p role="status" className="kb-acct-note">{saved && !refusal ? 'Saved to your account.' : ''}</p>
+      <p role="status" className="kb-acct-note" data-kb-enter="none">{saved && !refusal ? 'Saved to your account.' : ''}</p>
     </>
   );
 

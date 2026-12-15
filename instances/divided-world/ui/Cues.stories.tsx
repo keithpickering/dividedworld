@@ -23,14 +23,22 @@ import { Page } from '../../../engine/ui/glass/Page.tsx';
 import { Stepper } from '../../../engine/ui/glass/Stepper.tsx';
 import { Tabs } from '../../../engine/ui/glass/Tabs.tsx';
 import { LAND_LEAD_MS, cueName, graceTicks, landDelay, type CueVariant, type GlassCue } from '../../../engine/ui/glass/cues.ts';
-import { useCue } from '../../../engine/ui/glass/useCue.ts';
+import { useCue, useFill } from '../../../engine/ui/glass/useCue.ts';
 import { playerWorld } from '../../../engine/ui/story.tsx';
 import { GROUPS, variantsOf } from './cue-groups.ts';
+import { glassSounds } from './glass-sounds.ts';
 
 function CueButton({ cue, variant }: { readonly cue: GlassCue; readonly variant: CueVariant }) {
   const play = useCue();
   const name = cueName(cue, variant);
   return <GlassButton kind="secondary" size="s" cue={null} data-cue={name} onClick={() => play(cue, variant)}>{name}</GlassButton>;
+}
+
+/** A button for one tick of an entrance's fill (`fill.text:2`), played through `useFill` at full level, the way an entrance plays it; the fills are not cues of the table, so they have a section of their own. */
+function FillButton({ name }: { readonly name: string }) {
+  const play = useFill();
+  const [, kind, step] = /^fill\.(text|set|count):(\d+)$/.exec(name)!;
+  return <GlassButton kind="secondary" size="s" cue={null} data-cue={name} onClick={() => play({ entrant: 0, at: 0, kind: kind as 'text' | 'set' | 'count', level: 1, step: Number(step) })}>{name}</GlassButton>;
 }
 
 const QUADRANTS = ['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'] as const;
@@ -113,6 +121,12 @@ function Cues() {
           </div>
         </section>
       ))}
+      <section aria-label="The fill's ticks">
+        <h2>The fill&apos;s ticks</h2>
+        <div style={{ display: 'flex', gap: '0.5em', flexWrap: 'wrap' }}>
+          {Object.keys(glassSounds.cues).filter((n) => n.startsWith('fill.')).map((n) => <FillButton key={n} name={n} />)}
+        </div>
+      </section>
       <section aria-label="Heard in place">
         <h2>Heard in place</h2>
         <MockReactions />

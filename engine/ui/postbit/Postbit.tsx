@@ -16,7 +16,7 @@ import { mentionOf } from '../thread/mention.tsx';
 import { useKayfa } from '../context.tsx';
 import { useAhead } from '../composer/until.ts';
 import { useNarrow } from '../media.ts';
-import type { Character } from '../data/api.ts';
+import type { Character, TurnAnnounced } from '../data/api.ts';
 import { outfitOverhang, pieceShape } from '../../rules/cosmetics.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import { monthYear, shortDate } from './dates.ts';
@@ -35,6 +35,8 @@ export interface PostbitPerson extends Statement {
   readonly posts: number;
   /** Hundredths; null when the season has none for it yet. */
   readonly standing: number | null;
+  /** The character's announced Turns as the page read them (`ThreadPerson.turns`): an event band reads when a Turn announced ahead took effect from it. Not drawn by the postbit. */
+  readonly turns?: readonly TurnAnnounced[];
 }
 
 export type PostbitLayout = 'side' | 'stacked';

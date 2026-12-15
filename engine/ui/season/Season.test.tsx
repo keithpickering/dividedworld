@@ -14,6 +14,7 @@ import { SEASON_NEWS_PAGE } from '../data/api.ts';
 import { firstWords, SeasonScreen } from './Season.tsx';
 import { LoadedSeason } from '../loaded.tsx';
 import { Page } from '../glass/Page.tsx';
+import { readEntrants } from '../glass/entrants.ts';
 
 const entered = vi.hoisted(() => ({ calls: [] as Element[] }));
 vi.mock('motion/react', async (orig) => ({
@@ -530,5 +531,19 @@ describe('a change of tab swaps the panel\'s body only', () => {
     expect(screen.getByRole('tab', { name: 'News' })).toBe(news);
     expect(news).toHaveFocus();
     expect(shown.querySelector('.kb-screen-body > :not([data-kb-exiting]) ul.kb-season-feed')).not.toBeNull();
+  });
+});
+
+/* The entrance's marks (the glass entrances plan, Task 7), read as the entrance reads them. */
+describe('Season, as an entrance reads it', () => {
+  test('each podium place is a pane whose standing is a figure', async () => {
+    const w = world();
+    show(w.fake);
+    const item = await waitFor(() => itemOf('Season 1 results'));
+    const found = readEntrants(item.closest<HTMLElement>('.kb-season')!, 5000);
+    const standings = [...item.querySelectorAll('.kb-season-standing')];
+    expect(standings).toHaveLength(3);
+    for (const el of standings) expect(found.find((f) => f.el === el)?.role).toBe('figure');
+    for (const el of item.querySelectorAll('.kb-season-podium')) expect(found.find((f) => f.el === el)?.role).toBe('pane');
   });
 });

@@ -170,6 +170,12 @@ export const classLargeText: Readonly<Record<GlassSurface, ClassLargeDraw>> = {
   trading: 'none',
   /* 09 settlement names the new class (FACE, 52px Anton) in the heading's calm. */
   settlement: 'calmed',
+  /*
+   * The event band's class words are ink on a class's fill (the plate) and body ink in a class's border (the hollow plate), never a class's large color. This is
+   * the one place the build leaves the bench (docs/research/2026-12-14-event-band/hype-card.html), where the hollow plate's word is the class's color: at that
+   * size it is body text, and a class's `large` color is held only as large text.
+   */
+  event: 'none',
 };
 
 /** Whether this browser can blur what is behind an element (`backdrop-filter`, prefixed in older Safari); false too where CSS cannot be asked (a test's window), so it is no mark there. */

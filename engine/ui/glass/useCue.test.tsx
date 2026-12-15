@@ -11,7 +11,8 @@ import { captions } from '../audio/captions.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import type { SoundSlot } from '../audio/types.ts';
 import type { MixerDeps } from '../audio/mixer.ts';
-import { useCue, useWarmCues } from './useCue.ts';
+import { FILL_CUES } from './cues.ts';
+import { useCue, useFill, useWarmCues } from './useCue.ts';
 
 /** Every `play` and `warm` the page's mixer is asked for. */
 const seen = vi.hoisted(() => ({ plays: [] as { key: string; opts: unknown }[], warms: [] as string[][] }));
@@ -44,7 +45,8 @@ const makeContext = vi.fn((): ReturnType<MixerDeps['makeContext']> => ({
 const fetchBytes = vi.fn(async (_src: string) => new ArrayBuffer(8));
 
 const slot = (key: string): SoundSlot => ({ key, src: `/${key}.mp3`, bus: 'interface', caption: `${key} caption`, captionKind: 'incidental' });
-const SLOTS = ['land', 'land-q', 'press', 'other'].map(slot);
+const SLOTS = ['land', 'land-q', 'press', 'other', 'tick0', 'tick2', 'set'].map(slot);
+const FILLS = { 'fill.text:0': 'tick0', 'fill.text:2': 'tick2', 'fill.set': 'set' } as const;
 const CUES = { 'react.land': 'land', 'react.land:sharp': 'land-q', 'react.press': 'press', 'toast': 'ghost' } as const;
 const wrap = (cues: Readonly<Record<string, string>> | undefined) => ({ children }: { readonly children: ReactNode }) => (
   <KayfaProvider value={{ ui: { sounds: { slots: SLOTS }, ...(cues ? { glassSounds: { cues } } : {}) } } as unknown as Kayfa}>{children}</KayfaProvider>
@@ -174,5 +176,51 @@ describe('useWarmCues', () => {
     pref('on');
     expect(() => renderHook(() => useWarmCues(['react.land']))).not.toThrow();
     expect(fetchBytes).not.toHaveBeenCalled();
+  });
+});
+
+describe('useFill', () => {
+  const fill = (kind: 'text' | 'set' | 'count', step: number, level: number) => ({ entrant: 0, at: 0, kind, level, step });
+
+  test('a fill plays its stepped key in the fill\'s voice at its level, and says no caption', async () => {
+    pref('on');
+    await act(async () => { document.dispatchEvent(new Event('pointerdown', { bubbles: true })); await Promise.resolve(); await Promise.resolve(); });
+    const { result } = renderHook(() => useFill(), { wrapper: wrap(FILLS) });
+    await act(async () => { result.current(fill('text', 3, 0.4)); result.current(fill('set', 0, 1)); for (let i = 0; i < 10; i++) await Promise.resolve(); });
+    expect(seen.plays).toEqual([
+      { key: 'tick2', opts: { group: 'glass.fill', voices: 3, fadeMs: 0, lateMs: 60, gain: 0.4, caption: null } },
+      { key: 'set', opts: { group: 'glass.fill', voices: 3, fadeMs: 0, lateMs: 60, gain: 1, caption: null } },
+    ]);
+    expect(captions.lines()).toEqual([]);
+  });
+
+  test('a fill the map names nothing for is silent, with no glassSounds at all too', async () => {
+    for (const cues of [FILLS, undefined]) {
+      const { result } = renderHook(() => useFill(), { wrapper: wrap(cues) });
+      await act(async () => { expect(() => result.current(fill('count', 2, 1))).not.toThrow(); await Promise.resolve(); });
+    }
+    expect(seen.plays).toEqual([]);
+  });
+
+  test('the function is the same across renders, and reads a later map at its next call', async () => {
+    let cues: Readonly<Record<string, string>> = {};
+    const Wrap = ({ children }: { readonly children: ReactNode }) => (
+      <KayfaProvider value={{ ui: { sounds: { slots: SLOTS }, glassSounds: { cues } } } as unknown as Kayfa}>{children}</KayfaProvider>
+    );
+    const { result, rerender } = renderHook(() => useFill(), { wrapper: Wrap });
+    const first = result.current;
+    cues = FILLS;
+    rerender();
+    expect(result.current).toBe(first);
+    await act(async () => { first(fill('text', 0, 1)); await Promise.resolve(); });
+    expect(seen.plays.map((p) => p.key)).toEqual(['tick0']);
+  });
+});
+
+describe('useWarmCues with the fill\'s cues', () => {
+  test('warms the files the map names for the fill cues beside the pane\'s, and no other', () => {
+    pref('on');
+    renderHook(() => useWarmCues(['pane.screen', ...FILL_CUES]), { wrapper: wrap({ ...FILLS, 'pane.screen:still:right': 'other', 'react.press': 'press' }) });
+    expect(fetched()).toEqual(['/other.mp3', '/set.mp3', '/tick0.mp3', '/tick2.mp3']);
   });
 });

@@ -33,6 +33,9 @@
  *   threads, each paid more with every post. A total a screen shows is a counter a trigger keeps
  *   (board_counts, character_post_counts, season_size) or an index range on the server. Options the
  *   guard cannot read (a variable, a spread) fire as well, since they could hold a count.
+ * - ALLOWED_FIELD_READS is the one way past "a .from read without a call": a plain data field named like a
+ *   client member (the event card's `from`), read as `<receiver>.<member>` in a named file, each entry with
+ *   its reason; calls and destructures are still judged, and an entry no read uses is itself a fault.
  * - `@supabase/supabase-js` is imported, exported from, `import()`-ed or `require()`-d only in
  *   web/src/data/, the one place a client lives ("Portable by construction").
  *
@@ -96,6 +99,20 @@ export const ALLOWED_READS = Object.freeze([
  * is a read whose cost grows with a table, argued in the open. The reason is checked by tools/test-web-reads.mjs.
  */
 export const ALLOWED_COUNTS = Object.freeze(/** @type {readonly { table: string, count: string, why?: string }[]} */ ([]));
+
+/**
+ * Uncalled reads of a plain data field that happens to be named like a client member, each
+ * `{ file, receiver, member, why }`: `<receiver>.<member>` (the receiver an identifier, through `?.`,
+ * parentheses, casts and `!`) read without a call, in exactly that file, is not the fault "a .from read
+ * without a call". It allows nothing else: a CALL on the receiver is still judged as a table read, a
+ * destructure still fires, and the same receiver in another file or another receiver in this one fires.
+ * An entry whose file or read is gone is reported by staleAllowances, so the list cannot rot. The reason
+ * and the staleness are checked by tools/test-web-reads.mjs and on every run of this guard.
+ */
+export const ALLOWED_FIELD_READS = Object.freeze(/** @type {readonly { file: string, receiver: string, member: string, why?: string }[]} */ ([
+  { file: 'engine/ui/thread/EventFace.tsx', receiver: 'card', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
+  { file: 'engine/ui/thread/event.acceptance.test.ts', receiver: 'got', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
+]));
 
 /** The SQL functions a screen may call directly; every other write goes through the `act` function. */
 // intercept (0108): one try to talk a visit down, through a character the caller plays; the server holds every rule (a refusal says why).
@@ -163,7 +180,7 @@ function isBuiltIn(node) {
 }
 
 /** Every fault in one file. */
-function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS) {
+function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS, allowedFields = ALLOWED_FIELD_READS, used = new Set()) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const out = [];
   const lineOf = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -249,7 +266,9 @@ function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS) {
       const name = called ? literal(call.arguments[0]) : null;
       const recv = unwrap(node.expression);
       const storage = member === 'from' && memberName(recv) === 'storage';
-      if (!called) fault(node, member, `a .${member} read without a call: the guard cannot tell what it will name`);
+      const field = !called && ts.isIdentifier(recv) ? allowedFields.findIndex((a) => a.file === file && a.receiver === recv.text && a.member === member) : -1;
+      if (field >= 0) used.add(allowedFields[field]);
+      else if (!called) fault(node, member, `a .${member} read without a call: the guard cannot tell what it will name`);
       else if (storage) {
         if (name === null) fault(call, null, 'a storage bucket the guard cannot read, which could be any bucket');
         else if (!ALLOWED_BUCKETS.includes(name)) fault(call, name, 'not the public avatar bucket');
@@ -288,11 +307,20 @@ function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS) {
  * Every fault in a set of files, as `{ file, line, name, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
  * @param {readonly { table: string, count: string, why?: string }[]} [allowedCounts] the reads that may count (a test passes its own)
+ * @param {readonly { file: string, receiver: string, member: string, why?: string }[]} [allowedFields] the data fields that may be read uncalled
+ * @param {Set<object>} [used] filled with each allowed field entry a read matched
  */
-export function readFaults(files, allowedCounts = ALLOWED_COUNTS) {
+export function readFaults(files, allowedCounts = ALLOWED_COUNTS, allowedFields = ALLOWED_FIELD_READS, used = new Set()) {
   const out = [];
-  for (const [file, text] of Object.entries(files)) if (SOURCE.test(file)) out.push(...fileFaults(file, text, allowedCounts));
+  for (const [file, text] of Object.entries(files)) if (SOURCE.test(file)) out.push(...fileFaults(file, text, allowedCounts, allowedFields, used));
   return out;
+}
+
+/** The allowed field reads no read in `files` uses any more (its file is gone, or the read is): [] is none. */
+export function staleAllowances(files, allowedFields = ALLOWED_FIELD_READS) {
+  const used = new Set();
+  readFaults(files, ALLOWED_COUNTS, allowedFields, used);
+  return allowedFields.filter((a) => !used.has(a));
 }
 
 /** The tracked web, screen and instance-ui sources, read from disk. */
@@ -312,6 +340,7 @@ function main() {
     process.exit(1);
   }
   const faults = readFaults(files);
+  for (const a of staleAllowances(files)) faults.push({ file: a.file, line: 0, name: `${a.receiver}.${a.member}`, why: 'an ALLOWED_FIELD_READS entry no read uses any more; remove it' });
   if (faults.length) {
     console.error(`  web-reads: ${faults.length} read(s) outside the public projections and the player's own rows:`);
     for (const f of faults) console.error(`    ${f.file}:${f.line}  ${f.name ?? '(unreadable)'}  ${f.why}`);

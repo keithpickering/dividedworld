@@ -4,7 +4,7 @@
  * A test file mocks the mixer with `wrapMixer` (vi.mock is hoisted, so the call is made inside the factory) and passes `CUE_WORLD` to the world.
  */
 import type { SoundSlot } from '../audio/types.ts';
-import { GLASS_CUES } from './cues.ts';
+import { FILL_CUES, GLASS_CUES } from './cues.ts';
 
 /** Every play the mixer was asked for, in order. */
 export const recorded: { key: string; opts: unknown; at: number }[] = [];
@@ -29,6 +29,9 @@ for (const cue of GLASS_CUES) {
     for (const side of ['left', 'right']) names.push(`${cue}:${feel}:${side}`);
   }
 }
+
+/* The fills' names too, by step. */
+for (const cue of FILL_CUES) { names.push(cue); for (let n = 0; n < 16; n++) names.push(`${cue}:${n}`); }
 
 /** Every cue name, the key it names being itself. */
 export const CUE_MAP: Readonly<Record<string, string>> = Object.fromEntries(names.map((n) => [n, n]));

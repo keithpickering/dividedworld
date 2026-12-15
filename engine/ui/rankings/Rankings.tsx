@@ -217,7 +217,7 @@ export function Rankings({ season, settledAt, standings, reveals, turns, mine, t
                         {mineHere && <> <Tag tone="yours" className="kb-rankings-yours">Yours</Tag></>}
                       </th>
                       <td role="cell" className="kb-rankings-rank">{rank}</td>
-                      <td role="cell" className="kb-rankings-num kb-rankings-standing kb-num">{figure(s.standing)}</td>
+                      <td role="cell" className="kb-rankings-num kb-rankings-standing kb-num" data-kb-enter="figure">{figure(s.standing)}</td>
                       <td role="cell" className="kb-rankings-cls">
                         {'shown' in s ? <FinalClassCell shown={s.shown} className={className} /> : <ClassCell own={mineHere} stated={stated.get(s.character)} className={className} />}
                       </td>

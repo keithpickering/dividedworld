@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { settled } from './settled.ts';
+import { screenAtRest, settled } from './settled.ts';
 
 /** Tab forward until `target` has focus (a keyboard reaching a control the way a player would). */
 async function tabTo(page: Page, target: ReturnType<Page['locator']>) {
@@ -189,6 +189,8 @@ test('on a phone at 100% text, a roster card is 280px tall with its Turn line 10
   await page.goto('/characters');
   await expect(page.getByRole('tablist', { name: /^Roster, /u })).toBeVisible();
   await page.evaluate(() => document.fonts.ready);
+  /* The screen's entrance (engine/ui/glass/enter.ts) moves each part, the Turn line included, off its rest until its beat ends: the card is read at rest. */
+  await screenAtRest(page);
   const got = await page.evaluate(() => {
     const card = document.querySelector('.kb-roster-card')!.getBoundingClientRect();
     const turn = document.querySelector('.kb-roster-card .kb-roster-turn')!.getBoundingClientRect();

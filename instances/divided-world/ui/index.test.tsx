@@ -907,12 +907,16 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   test('the house theme is first and holds both modes', () => {
     expect(instanceUi.themes[0]?.modes).toBe('both');
   });
-  test('the glass is present: both keys, nine recipes and every surface the engine lists naming one', () => {
+  test("the glass is present: both keys, the nine screens' recipes and the event's, a tint of the event's for each class, and every surface the engine lists naming a recipe", () => {
     const g = instanceUi.glass;
     expect(g).toBeDefined();
     expect(Object.keys(g.keys.standard).sort()).toEqual(Object.keys(g.keys.high).sort());
-    expect(Object.keys(g.smoke.recipes)).toHaveLength(9);
-    expect(Object.keys(g.smoke.surfaces)).toHaveLength(14);
+    expect(Object.keys(g.smoke.recipes).sort()).toEqual(
+      ['page', 'characters', 'turn', 'effect', 'react', 'cards', 'vending', 'settlement', 'hud', 'event', ...instance.classes.map((c) => `event-${c.key}`)].sort(),
+    );
+    expect(Object.keys(g.smoke.surfaces)).toHaveLength(15);
+    expect(Object.keys(g.smoke.tints?.event ?? {}).sort()).toEqual(instance.classes.map((c) => c.key).sort());
+    for (const [cls, recipe] of Object.entries(g.smoke.tints?.event ?? {})) expect(g.smoke.recipes[recipe], cls).toBeDefined();
     for (const [surface, recipe] of Object.entries(g.smoke.surfaces)) expect(g.smoke.recipes[recipe], surface).toBeDefined();
   });
   /* The owner's ink review of 2026-12-10 (the glass look plan's §17 question): Page, Characters and Turn read alike, so Turn takes a
@@ -1659,6 +1663,18 @@ describe('Divided World\'s sounds', () => {
     { key: 'laugh-track.chip-laugh', file: 'chip/chip-laugh.wav', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.chip-cheer', file: 'chip/chip-cheer.wav', caption: 'The audience cheers', ink: 'var(--kb-sweet)', level: 0.8 },
     { key: 'laugh-track.chip-boo', file: 'chip/chip-boo.wav', caption: 'The audience boos', ink: 'var(--kb-salty)', level: 0.8 },
+    /* The event band's (docs/plans/2026-12-14-event-band-plan.md, Task 5): files of sounds/event/, on the game bus at their manifest loudness, incidental, in the glass's caption ink. */
+    { key: 'event.open', file: 'event/event-open.wav', caption: 'The lights drop', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.latch', file: 'event/event-latch.wav', caption: 'A latch clicks', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.blade', file: 'event/event-blade.wav', caption: 'A blade is drawn', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.arrive', file: 'event/event-arrive.wav', caption: 'Steel rushes in', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.empty', file: 'event/event-empty.wav', caption: 'An empty mount rings', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-face', file: 'event/event-hit-face.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-heel', file: 'event/event-hit-heel.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-jabroni', file: 'event/event-hit-jabroni.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-technician', file: 'event/event-hit-technician.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-tweener', file: 'event/event-hit-tweener.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-lurker', file: 'event/event-hit-lurker.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'Chair clangs', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
@@ -1751,7 +1767,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.undo', file: 'glass/undo.wav', caption: 'Click', ink: '' },
     { key: 'glass.picker-open', file: 'glass/picker-open.wav', caption: 'Click', ink: '' },
     { key: 'glass.picker-close', file: 'glass/picker-close.wav', caption: 'Click', ink: '' },
-    { key: 'glass.menu-open', file: 'glass/menu-open.wav', caption: 'Menu opens', ink: '' },
+    { key: 'glass.menu-open', file: 'event/event-open.wav', caption: 'Menu opens', ink: '' },
     { key: 'glass.menu-back', file: 'glass/menu-back.wav', caption: 'Menu closes', ink: '' },
     { key: 'glass.screen-smooth-left', file: 'glass/screen-smooth-left.wav', caption: 'Screen slides in', ink: '' },
     { key: 'glass.strip-smooth-left', file: 'glass/strip-smooth-left.wav', caption: 'Screen slides in', ink: '' },
@@ -1772,6 +1788,25 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.secondary', file: 'glass/secondary.wav', caption: 'Click', ink: '' },
     { key: 'glass.quiet', file: 'glass/quiet.wav', caption: 'Click', ink: '' },
     { key: 'glass.dead', file: 'glass/dead.wav', caption: 'Click', ink: '' },
+    /* The fill's ticks (docs/plans/2026-12-15-glass-entrances-plan.md, Task 6). */
+    { key: 'glass.fill-text-0', file: 'glass/fill-text-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-text-1', file: 'glass/fill-text-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-text-2', file: 'glass/fill-text-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-text-3', file: 'glass/fill-text-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-0', file: 'glass/fill-set-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-1', file: 'glass/fill-set-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-2', file: 'glass/fill-set-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-3', file: 'glass/fill-set-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-0', file: 'glass/fill-count-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-1', file: 'glass/fill-count-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-2', file: 'glass/fill-count-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-3', file: 'glass/fill-count-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-4', file: 'glass/fill-count-4.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-5', file: 'glass/fill-count-5.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-6', file: 'glass/fill-count-6.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-7', file: 'glass/fill-count-7.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-8', file: 'glass/fill-count-8.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-9', file: 'glass/fill-count-9.wav', caption: 'Click', ink: '' },
     { key: 'glass.toggle-on', file: 'glass/toggle-on.wav', caption: 'Click', ink: '' },
     { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
     { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
@@ -1794,7 +1829,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and twenty-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and fifty-seven slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1803,7 +1838,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(128);
+    expect(slots).toHaveLength(157);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;

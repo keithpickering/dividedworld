@@ -15,17 +15,24 @@
  * and low-pass by the Web Audio formulas with the coefficients moved every sample along a sweep, a partial at or above 16,000 Hz left
  * out, and equal-power panning as Web Audio's panner does a mono input. The room is the bench's at its default (two feedback delays,
  * 61 ms at 0.30 and 97 ms at 0.26, each through a 3600 Hz low-pass, fed at 0.27, summed with the dry sound); a file runs until its tail
- * is 60 dB under its own peak. The bench's bus is rendered as the bench ran it (`menu-open` and `menu-back` use the band room (`BAND_ROOM`), not the bench's room, as before): the dry sound and the room summed at the bench's default bus level (BUS), through the
+ * is 60 dB under its own peak. The bench's bus is rendered as the bench ran it (`menu-back` uses the band room (`BAND_ROOM`), not the bench's room, as before): the dry sound and the room summed at the bench's default bus level (BUS), through the
  * bench's dynamics compressor at Web Audio's defaults (ui/chromium-compressor/compressor.mjs, a port of Chromium's; the owner's answer of 2026-12-15 on
  * issue #1726). The compressor starts settled, as it is for every cue after the first of a page (the bench makes its compressor at its first cue, which meets it fresh); each file is a cue alone, and a cue that overlaps an earlier one's release meets a different state. Its 6 ms look-ahead delay is taken out.
  *
  * Every file is that signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS, so the files
- * keep the set's mix and no slot's gain need be taken from a measurement. `menu-open.wav`, not a bench voice but the event band's
- * opening, is brought to -1 dBFS by itself. Noise is drawn from a generator seeded from SEED and the file's name, so adding a file
+ * keep the set's mix and no slot's gain need be taken from a measurement. The menu's opening is not a file of this set: the glass's
+ * `menu-open` slot plays the event band's `event-open.wav` (sounds/event/make.mjs), one file for both (issue #1731). Noise is drawn from a generator seeded from SEED and the file's name, so adding a file
  * leaves the other files' noise alone; the one mix constant, and so every file's level, moves if the new file is the loudest. The script
  * has no dependency but ui/sound-synth.mjs and ui/chromium-compressor/compressor.mjs, so the same script writes the same bytes every time: the test beside the sounds (ui/glass-sounds.test.ts) runs it into a scratch folder and compares those bytes with the
  * committed files. The files are made for Divided World in this repository (ui/credits.ts; ui/sounds/sounds.json). To change a sound,
  * change this script and run it, and commit the files with it.
+ *
+ * The fill's ticks (docs/plans/2026-12-15-glass-entrances-plan.md, Task 6; the Type voice of docs/research/2026-12-15-glass-entrances/bench.js, `VOICES.type`):
+ * `fill-text-0..3` (a 9 ms burst of noise through a band-pass, the four centered from 3200 to 5400 Hz), `fill-set-0..3` (noise at 1500 Hz for 16 ms over a sine
+ * falling from 190 to 120 Hz in 30 ms) and `fill-count-0..9` (a 35 ms sine on the pentatonic scale from D6, then the same five an octave up), each at a low send
+ * of the bench's room. They are levelled against the pane, not by the one constant: each is scaled after its render so its peak is the plan's number of dB under
+ * `screen-smooth-right`'s (17, 14 and 25) and then takes the same constant as every other file; they are far quieter than the loudest file, so they do not move
+ * that constant, and no other file's bytes change.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -326,9 +333,31 @@ for (const [feel, speed] of [['smooth', 1], ['snappy', SNAP]]) {
 }
 add('dialog-open-still', dialogSeat);
 add('dialog-close-still', (s) => { s.click(0, 1700, 6, 0.18, 0.02); s.click(0.045, 2600, 6, 0.16, 0.02); });
-/* The event band's opening and Back to the board, through the band's room. menu-open alone is brought to -1 dBFS by itself. */
-add('menu-open', (s) => { s.thump(0, 120, 36, 0.8, 0.8); s.air(0, 300, 2400, 0.5, 0.16, 1.2); }, BAND_ROOM);
+/* Back to the board, through the band's room. The menu's opening is the event band's own file (sounds/event/event-open.wav), not made here. */
 add('menu-back', (s) => { s.air(0, 2400, 300, 0.45, 0.12, 1.2); s.thump(0.1, 90, 34, 0.6, 0.5); }, BAND_ROOM);
+
+/* The fill's ticks: the bench's Type voice (VOICES.type). The send of the room is low, so a tick sits in the pane's space without a tail of its own. */
+const FILL_ROOM = { delays: ROOM.delays, feed: 0.1 };
+/** The count's scale: D6 E6 F#6 A6 B6, and the same five an octave up. */
+const COUNT_HZ = [1174.66, 1318.51, 1479.98, 1760, 1975.53];
+/** How far under `screen-smooth-right`'s peak each family's peak sits, in dB. */
+const FILL_UNDER_DB = { text: 17, set: 14, count: 25 };
+const fillText = (s, i) => {
+  const x = biquad(s.noise(0.039), 'bandpass', () => 3200 + (i / 3) * 2200, 5);
+  for (let k = 0; k < x.length; k++) x[k] *= envelope(k / RATE, 0, 0.075, 0.009, 0.001);
+  s.put(0, x);
+};
+const fillSet = (s) => {
+  const x = biquad(s.noise(0.046), 'bandpass', () => 1500, 3);
+  for (let k = 0; k < x.length; k++) x[k] *= envelope(k / RATE, 0, 0.11, 0.016, 0.001);
+  s.put(0, x);
+  s.sine(0, (t) => 190 * (120 / 190) ** (Math.min(t, 0.03) / 0.03), 0.05, 0.03, 0.002, 0.05);
+};
+const fillCount = (s, i) => s.sine(0, () => COUNT_HZ[i % 5] * (i >= 5 ? 2 : 1), 0.03, 0.035, 0.002, 0.055);
+const fills = [];
+for (let i = 0; i < 4; i++) fills.push({ name: `fill-text-${i}`, family: 'text', cue: (s) => fillText(s, i) });
+for (let i = 0; i < 4; i++) fills.push({ name: `fill-set-${i}`, family: 'set', cue: fillSet });
+for (let i = 0; i < 10; i++) fills.push({ name: `fill-count-${i}`, family: 'count', cue: (s) => fillCount(s, i) });
 
 /* ---- the mix and the files ---- */
 const peakOf = (sides) => { let top = 0; for (const s of sides) for (const v of s) top = Math.max(top, Math.abs(v)); return top; };
@@ -343,16 +372,25 @@ for (const c of cues) {
 }
 for (const c of cues) if (c.swapOf) made.set(c.name, [...made.get(c.swapOf)].reverse());
 
-/** The one constant: the loudest file of the set (menu-open aside) at TOP_DB. */
+/* The ticks, each at its level against the pane's file (the pane's peak before the one constant is the reference, and the constant is common to both). */
+const paneTop = peakOf(made.get('screen-smooth-right'));
+for (const f of fills) {
+  const scene = new Scene(f.name + '.wav');
+  f.cue(scene);
+  const sides = rendered(scene, FILL_ROOM);
+  const gain = (paneTop * 10 ** (-FILL_UNDER_DB[f.family] / 20)) / peakOf(sides);
+  made.set(f.name, sides.map((side) => side.map((v) => v * gain)));
+}
+
+/** The one constant: the loudest file of the set at TOP_DB. */
 let loudest = 0;
-for (const [name, sides] of made) if (name !== 'menu-open') loudest = Math.max(loudest, peakOf(sides));
+for (const [name, sides] of made) loudest = Math.max(loudest, peakOf(sides));
 const MIX = 10 ** (TOP_DB / 20) / loudest;
 
 const out = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
 fs.mkdirSync(out, { recursive: true });
 for (const [name, sides] of made) {
-  const gain = name === 'menu-open' ? 10 ** (TOP_DB / 20) / peakOf(sides) : MIX;
   /* A file with one voice for both sides is mono; a pane that crosses is the two. */
   const channels = /^(screen|strip)-/.test(name) ? sides : [sides[0]];
-  fs.writeFileSync(path.join(out, `${name}.wav`), wavBytes(channels.map((s) => pcm(s, gain)), RATE));
+  fs.writeFileSync(path.join(out, `${name}.wav`), wavBytes(channels.map((s) => pcm(s, MIX)), RATE));
 }
