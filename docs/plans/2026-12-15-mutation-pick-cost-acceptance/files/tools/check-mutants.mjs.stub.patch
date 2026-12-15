@@ -1,0 +1,38 @@
+--- a/tools/check-mutants.mjs
++++ b/tools/check-mutants.mjs
+@@ -388,6 +388,35 @@ export function vitestGroups(tests, workers) {
+   return groups;
+ }
+ 
++/** Why a pick that runs only as its file loads is held to no test. */
++export const STATIC_REASON =
++  'code that runs only as its file loads: held to no test (CLAUDE.md, "Built means the plan\'s tests pass")';
++/** The most vitest test files one check runs, beyond the PR's own tests and one for each file. */
++export const VITEST_TEST_BUDGET = 120;
++/** The most node test files one check runs, beyond the PR's own tests and one for each file. */
++export const NODE_TEST_BUDGET = 40;
++
++/**
++ * `tests` ranked for the source file `file`: a namesake first, then more shared leading folders, then path order.
++ * @param {string} file
++ * @param {string[]} tests
++ * @returns {string[]}
++ */
++export function rankTests(file, tests) {
++  throw new Error('not built yet');
++}
++
++/**
++ * The tests chosen for each file within `budget`: the PR's own, then each file's first, then round-robin.
++ * @param {{ file: string, tests: string[] }[]} lists
++ * @param {string[]} prTests
++ * @param {number} budget
++ * @returns {{ file: string, tests: string[] }[]}
++ */
++export function budgetTests(lists, prTests, budget) {
++  throw new Error('not built yet');
++}
++
+ /** The most mutants one check samples: one on each line, at most this many lines. */
+ export const SAMPLE_LIMIT = 50;
+ /** Why a string written at module level is held to no test. */
