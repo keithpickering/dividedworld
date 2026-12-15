@@ -117,6 +117,7 @@ export const ALLOWED_FIELD_READS = Object.freeze(/** @type {readonly { file: str
   { file: 'engine/ui/glass/late.acceptance.test.ts', receiver: 'b', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
   { file: 'engine/ui/glass/late.test.ts', receiver: 'a', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
   { file: 'engine/ui/glass/late.test.ts', receiver: 'b', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'instances/divided-world/ui/confetti/paper.acceptance.test.ts', receiver: 'c', member: 'from', why: 'a throw\'s from is where the confetti is thrown from (instances/divided-world/ui/confetti/paper.ts From), a plain object in the test\'s own configuration, not a client member' },
 ]));
 
 /** The SQL functions a screen may call directly; every other write goes through the `act` function. */

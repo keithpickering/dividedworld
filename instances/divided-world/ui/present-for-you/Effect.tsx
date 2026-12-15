@@ -1,24 +1,29 @@
 /**
- * Present For You's box (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12, and docs/plans/2026-12-05-present-renders-design.md, section 3): a rendered present (`Box.tsx`, the giver's paper and
- * ribbon on a sprite sheet) drawn under the post's words. It fills nothing: it is a small block after the words inside the content area, so no effect's frame is broken and nothing it holds covers a
- * reader's controls. The words are drawn exactly as they would be without it.
+ * Present For You's box (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12, docs/plans/2026-12-05-present-renders-design.md, section 3, and docs/plans/2026-12-13-paper-confetti-design.md, section 5): a rendered present
+ * (`Box.tsx`, the giver's paper and ribbon on a sprite sheet) drawn under the post's words, centered, 10.5rem wide and never more than half the content area's width, with nothing beside it. It fills nothing: it is a
+ * block after the words inside the content area, so no effect's frame is broken and nothing it holds covers a reader's controls. The words are drawn exactly as they would be without it.
  *
- * The post's author has an Open button. Pressing it asks the database to open the box (`openGift`), and the box shakes for exactly as long as that request is out: no longer on a refusal, a lost
- * answer or a read-back that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History, for any other reader or under reduced motion.
+ * The box is one button named `BOX_NAME`, drawn the same for every reader (its attributes, its description and the sheet it warms do not depend on who reads), so anyone is tempted to press it. What a press brings is
+ * `pressOf`'s (press.ts): from the reader's own screen, a reader who is not the post's author is denied (the box shakes and rattles for `DENY_MS` and the glass's tooltip says whose it is; no request is made and nothing is
+ * written to the box's memory, so no other effect reads the denial as an open in flight), and the author is asked (the glass's Overlay) before anything is sent. In a moment and in History the box is a picture and no button.
+ *
+ * `Open it` asks the database to open the box (`openGift`), and the box shakes for exactly as long as that request is out: no longer on a refusal, a lost
+ * answer or a read-back that finds the box still shut (it settles on its rest frame and the refusal is said as ever), and not at all in a moment, in History or under reduced motion. The open's shake is the author's screen's alone;
+ * a reader who is not the author gets only a denial's short shake (`DENY_MS`), which is the presser's own screen's.
  * An answer that never came back is not guessed at: the box's own open Act is read (`cardEnds`, #1269 F5), which says whether it opened and what was inside; a read-back that finds it goes on as an answer would.
  *
  * The answer opens the box, in beats a reader can follow (timing.ts): the box settles still for a breath, then pops (its opening frames, the lid thrown by `Lid.tsx`, the pop), then the burst goes off,
  * read from the open Act's `inside` by `burstOf` and from nothing else: confetti (It's Curtains',
  * thrown from the content area) for a sweet card and any gear, Steel Chair's puff from the box's mouth, clearing over 3 s, for a salty one, both for pepperoni, and a small gray fizzle for a gift that
  * came back. Nothing in the unwrap is computed before the answer names what was inside: the shake and the box are the same whatever it holds, and the burst's flags are written by the answer. The open box holds
- * while the burst plays out, then it fades and the gift rises out of it, in the box's own place (`Reveal`; the line that says what it was sits where the box's words were); the gift lands as the giver's play, which the open's answer carries and the thread's channel brings too. A gift that could not land is said in a line that
- * stays while the page does. Every other reader sees the line "A present for {author}" and no control.
+ * while the burst plays out, then it fades and the gift rises out of it, in the box's own place, centered (`Reveal`; the line that says what it was sits under it); the gift lands as the giver's play, which the open's answer carries and the thread's channel brings too. A gift that could not land is said in a line that
+ * stays while the page does, under the box, centered. The Lens says "A present for {author}" to a reader, and its Open control asks the same question the box's press does.
  *
  * Where it fills. The box fills nothing. The lid, the confetti and the fizzle are drawn on one layer placed over the content area (`placeLayer`, as the chairs' layer is: the slot is `position: relative` and
  * the layer is absolutely placed in it, with no clip of its own), so the lid can leave the area through its top, which is the joke; the puff fills the content area border to border, in a thread and in a spun
  * thread's ORIGIN box alike, because Steel Chair's `Puff` finds the area from the slot (`bodyOf`) and `place` is the post's own. All of it takes no pointer and is gone within seconds; only the opener has it.
  *
- * Nothing acts in a moment or in History: the box is drawn as it was and has no button, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`, `reversed`) draws nothing at all.
+ * Nothing acts in a moment or in History: the box is drawn as it was and is a picture, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`, `reversed`) draws nothing at all.
  * Privacy: this screen never holds what the box holds until the answer names it.
  *
  * Sounds (plan Task 9, design section 4), in the group `present-for-you`. The rattle loops for as long as a box's request is out (`unwrapping`, which the memory keeps: an effect starts it when one is and stops it when
@@ -42,16 +47,20 @@ import { CARD_GONE_WHY } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
+import { ButtonRow, GlassButton } from '../../../../engine/ui/glass/Button.tsx';
+import { Overlay } from '../../../../engine/ui/glass/Overlay.tsx';
+import { Tooltip } from '../../../../engine/ui/glass/Tooltip.tsx';
 import { DEFAULT_WRAP, paperOf, ribbonOf, type Wrapping } from '../../cards/present-wrapping.ts';
 import { presentForYou } from '../../cards/present-for-you.ts';
-import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
-import { TUNING } from '../its-curtains/tuning.ts';
+import { throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
 import { Puff } from '../steel-chair/Puff.tsx';
 import manifest from './art/manifest.json';
 import { burstOf, type Did } from './burst.ts';
 import { Box } from './Box.tsx';
 import { Lid } from './Lid.tsx';
-import { warmSheets } from './sheets.ts';
+import { releaseSheet, tintedSheet, warmSheets } from './sheets.ts';
+import { ASK, BOX_NAME, DENY_MS, onlyWords, pressOf } from './press.ts';
 import { BURST_AFTER_MS, FADE_MS, HOLD_MS, HUSH_MS } from './timing.ts';
 import { memoryOf, remember, type Entry, type Geo, type Inside } from './memory.ts';
 import './present.css';
@@ -73,7 +82,6 @@ const forWords = (author: string): string => `A present for ${author}`;
 const endsWords = (author: string): string => `Ends when ${author} opens it, or an admin ends it.`;
 export const LANDED = 'You opened it, and it landed on this post.';
 export const GIVEN_UNSEEN = "You opened it, and what was inside is yours: it's in your hand or your wardrobe.";
-export const OPEN_NOTE = 'Once you open it, everyone can see what was inside.';
 const gotCard = (name: string, was?: string): string => `You got ${endingSentence(name)} It's in your hand.${was === undefined ? '' : ` It was ${was} when it was wrapped.`}`;
 const gotGear = (name: string): string => `You got ${endingSentence(name)} It's in your wardrobe.`;
 /* A card that left the game while in the box went nowhere: card_leaves had already refunded or renamed the giver's copy (0463), so the line says only that. */
@@ -125,6 +133,13 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   /* Whether a box of this post is out (the request) or playing its open: its Open is off until it settles. */
   const busy = (id: Id): boolean => { const e = mine(id); return e !== undefined && (e.unwrapping || e.opening !== null); };
   const [problem, setProblem] = useState<{ readonly box: Id; readonly words: string } | null>(null);
+  /* What a press by a reader the box is not for sets off, kept here and nowhere in the box's shared memory: a denial is the presser's own screen's, so no other effect reads it as an open in flight (the rattle and the busy gate
+     would follow it). `denied` is the box that shakes and rattles for DENY_MS, `tip` the tooltip's box and its restart count, `asking` the box whose question is on screen. */
+  const [denied, setDenied] = useState<Id | null>(null);
+  const [tip, setTip] = useState<{ readonly box: Id; readonly open: boolean; readonly n: number } | null>(null);
+  const [asking, setAsking] = useState<Id | null>(null);
+  const deniedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const tipAt = useRef<HTMLElement | null>(null);
   /* A box this screen opened leaves its place: focus goes to the line that says what became of it, so a keyboard or screen reader reader is not dropped on the page. */
   const said = useRef<HTMLDivElement>(null);
   /* Each box's own Open, so a refusal puts focus back on the box it came from. */
@@ -152,7 +167,9 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
 
   /* A box heard opened is still drawn while this screen's own open of it plays out (its unwrap), and goes with it. */
   const author = nameOf(post.character);
-  const acts = reader.author && moment === null && !still;
+  /* Whether a box can be pressed at all: not in a moment and not in History, where it is a picture. */
+  const pressable = moment === null && !still;
+  const acts = reader.author && pressable;
   /* Only the opener's own screen plays an open: a moment, History and every other reader see the box at rest. */
   const playing = (id: Id): boolean => acts && mine(id)?.opening != null;
   const live: readonly CardPlay[] = plays.filter((p) => (!p.opened || mine(p.id)?.unwrapping === true || playing(p.id)) && !p.reversed && mine(p.id)?.gone !== true);
@@ -269,12 +286,12 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
         if (!host) continue;
         remember(memory, id, post.id, (was) => ({ ...was, confetti: false }));
         const wrapping = wrappingOf(play.config);
-        throwConfetti(bodyOf(host) ?? host, confettiPieces(seedOf(id), { w: geo.area.width, h: geo.area.height }, [paperOf(wrapping.paper).hex, ribbonOf(wrapping.ribbon).hex, TUNING.confetti.gold, TUNING.confetti.white]));
+        throwConfetti(bodyOf(host) ?? host, confettiThrow(seedOf(id), { w: geo.area.width, h: geo.area.height }, colorsOf([paperOf(wrapping.paper).hex, ribbonOf(wrapping.ribbon).hex]), { kind: 'mouth', ...geo.spout }));
       }
     }
   });
-  /* The rattle: one loop while a box of this post has its request out, fading out when none has and on unmount. A remount (the gift's landing) stops this one and starts the next, so one is ever looping. */
-  const rattling = entries.find(([, e]) => e.unwrapping)?.[0] ?? null;
+  /* The rattle: one loop while a box of this post has its request out, or while a denied press shakes one (DENY_MS), fading out when none has and on unmount. A remount (the gift's landing) stops this one and starts the next, so one is ever looping. */
+  const rattling = entries.find(([, e]) => e.unwrapping)?.[0] ?? denied;
   useEffect(() => {
     if (rattling === null) return;
     const h = soundNow.current.loop('present-for-you.rattle', { ...SOUND_GROUP, id: rattling });
@@ -286,16 +303,61 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const warming = live.find((p) => acts && mine(p.id)?.gone !== true);
   const warmKey = warming === undefined ? null : `${warming.id}|${JSON.stringify(warming.config)}`;
   useEffect(() => (warmKey === null || warming === undefined ? undefined : warmSheets(wrappingOf(warming.config))), [warmKey]); // eslint-disable-line react-hooks/exhaustive-deps
-  const openRef = useRef(open);
-  openRef.current = open;
+  /* The shake sheet is warmed when a reader first points at, focuses or presses a box, for every reader alike (a request that depends on who reads would say who can open it). Each answered ask is let go on unmount. */
+  const shakeAsked = useRef(new Set<string>());
+  const shakeHeld = useRef<Wrapping[]>([]);
+  const unmounted = useRef(false);
+  const warmShake = (play: CardPlay): void => {
+    const wrapping = wrappingOf(play.config);
+    const key = `${wrapping.paper}|${wrapping.ribbon}`;
+    if (shakeAsked.current.has(key)) return;
+    shakeAsked.current.add(key);
+    void tintedSheet('shake', wrapping).then((url) => {
+      if (url === null) return;
+      if (unmounted.current) releaseSheet('shake', wrapping); else shakeHeld.current.push(wrapping);
+    });
+  };
+  useEffect(() => {
+    unmounted.current = false;
+    return () => {
+      unmounted.current = true;
+      for (const w of shakeHeld.current.splice(0)) releaseSheet('shake', w);
+      if (deniedTimer.current !== null) clearTimeout(deniedTimer.current);
+    };
+  }, []);
+  /* The question, for the author's press and the Lens's Open: nothing is sent until its Open it. */
+  const ask = (play: CardPlay): void => { if (pressOf({ live: pressable, acts: reader.author, busy: busy(play.id) }) === 'ask') setAsking(play.id); };
+  /* A press by a reader the box is not for: the box shakes and rattles for DENY_MS (not at all under reduced motion, which keeps the tooltip), and a press while it stands gives it a fresh 3 seconds and shakes again. */
+  const deny = (play: CardPlay): void => {
+    tipAt.current = buttons.current.get(play.id) ?? null;
+    setTip((t) => ({ box: play.id, open: true, n: (t?.n ?? 0) + 1 }));
+    setDenied(play.id);
+    if (deniedTimer.current !== null) clearTimeout(deniedTimer.current);
+    deniedTimer.current = setTimeout(() => { deniedTimer.current = null; setDenied(null); }, DENY_MS);
+  };
+  const pressed = (play: CardPlay): void => {
+    warmShake(play);
+    const what = pressOf({ live: pressable, acts: reader.author, busy: busy(play.id) });
+    if (what === 'deny') deny(play);
+    else if (what === 'ask') ask(play);
+  };
+  const askRef = useRef(ask);
+  askRef.current = ask;
   const first = live[0];
+  /* A box that leaves `live` (opened on another screen, reversed, ended by an admin) takes this screen's local state about it along: its tooltip, its denial (and the denial's rattle and timer) and its question. */
+  const stands = (id: Id | null): boolean => id !== null && live.some((p) => p.id === id);
+  useEffect(() => {
+    if (tip !== null && !stands(tip.box)) setTip(null);
+    if (denied !== null && !stands(denied)) { setDenied(null); if (deniedTimer.current !== null) { clearTimeout(deniedTimer.current); deniedTimer.current = null; } }
+    if (asking !== null && !stands(asking)) setAsking(null);
+  }); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* The Lens says what the box is and how it ends; the author's Open is also its control. A moment says it with no control. */
+  /* The Lens says what the box is and how it ends; the author's Open is also its control, and asks the box's question. A moment says it with no control. */
   useEffect(() => {
     if (!shown || !first) { show(null); return; }
     const view: CardView = {
       progress: null, state: acts ? STATE_YOURS : forWords(author), ends: acts ? ENDS_YOURS : endsWords(author), yours: acts, notes: {},
-      controls: acts ? [{ kind: 'press', label: 'Open', run: () => { void openRef.current(first); } }] : [],
+      controls: acts ? [{ kind: 'press', label: 'Open', run: () => { askRef.current(first); } }] : [],
     };
     show(view);
     return () => show(null);
@@ -319,19 +381,37 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
           })}
         </div>
         {slot.current && entries.map(([id, e]) => (acts && e.smoke && e.geo !== null ? <Puff key={id} host={slot.current!} place={place} spout={e.geo.spout} fadeMs={PUFF_FADE_MS} done={() => remember(memory, id, post.id, (was) => ({ ...was, smoke: false }))} /> : null))}
-        {live.map((play) => (
-          <aside key={play.id} ref={(el) => { if (el) asides.current.set(play.id, el); else asides.current.delete(play.id); }} className={`dw-present${mine(play.id)?.opening === 'fade' && acts ? ' is-fading' : ''}`} aria-label={acts ? STATE_YOURS : forWords(author)}>
-            <Box wrapping={wrappingOf(play.config)} state={!acts ? 'rest' : mine(play.id)?.opening === 'hush' ? 'rest' : mine(play.id)?.opening != null ? 'open' : mine(play.id)?.unwrapping === true ? 'shake' : 'rest'} onOpened={mine(play.id)?.opening === 'open' ? () => opened(play) : undefined} />
-            <div className="dw-present-words">
-              <p className="dw-present-line">{acts ? STATE_YOURS : forWords(author)}</p>
-              {acts && <p className="dw-present-note">{OPEN_NOTE}</p>}
-              {acts && (
-                <button type="button" className="dw-present-open" ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} disabled={busy(play.id)} onClick={() => void open(play)} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined}>Open</button>
+        {live.map((play) => {
+          const wrapping = wrappingOf(play.config);
+          const sprite = (state: 'rest' | 'shake' | 'open', onOpened?: () => void) => <Box wrapping={wrapping} state={state} onOpened={onOpened} />;
+          return (
+            <aside key={play.id} ref={(el) => { if (el) asides.current.set(play.id, el); else asides.current.delete(play.id); }} className={`dw-present${mine(play.id)?.opening === 'fade' && acts ? ' is-fading' : ''}`}>
+              {pressable ? (
+                <button type="button" className="dw-present-box" aria-label={BOX_NAME} ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} aria-disabled={busy(play.id) || undefined} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined} onPointerEnter={() => warmShake(play)} onFocus={() => warmShake(play)} onClick={() => pressed(play)}>
+                  {sprite(!acts ? (denied === play.id && !reduced ? 'shake' : 'rest') : mine(play.id)?.opening === 'hush' ? 'rest' : mine(play.id)?.opening != null ? 'open' : mine(play.id)?.unwrapping === true ? 'shake' : 'rest', mine(play.id)?.opening === 'open' ? () => opened(play) : undefined)}
+                </button>
+              ) : (
+                <span className="dw-present-box" role="img" aria-label={BOX_NAME}>{sprite('rest')}</span>
               )}
               {problem?.box === play.id && <RefusalLine id={`${play.id}-present-problem`} className="dw-present-problem">{problem.words}</RefusalLine>}
+            </aside>
+          );
+        })}
+        {tip !== null && <Tooltip key={tip.box} anchor={tipAt} open={tip.open} onClose={() => setTip((t) => (t === null ? t : { ...t, open: false }))} restart={tip.n}>{onlyWords(author)}</Tooltip>}
+        {asking !== null && live.some((p) => p.id === asking) && (
+          <Overlay title={ASK.title} surface="effect" closeAt="none" className="dw-present-ask-overlay" onClose={() => setAsking(null)} returnFocusTo={() => buttons.current.get(asking) ?? null}>
+            <div className="dw-present-ask">
+              <span className="dw-present-ask-box" aria-hidden="true"><Box wrapping={wrappingOf(live.find((p) => p.id === asking)!.config)} state="rest" /></span>
+              <p className="dw-present-ask-words">{ASK.words}</p>
             </div>
-          </aside>
-        ))}
+            <div className="dw-present-ask-foot">
+              <ButtonRow>
+                <GlassButton kind="primary" onClick={() => { const play = live.find((p) => p.id === asking); setAsking(null); if (play) void open(play); }}>{ASK.yes}</GlassButton>
+                <GlassButton onClick={() => setAsking(null)}>{ASK.no}</GlassButton>
+              </ButtonRow>
+            </div>
+          </Overlay>
+        )}
         {outcomes.length > 0 && (
           <div className="dw-present-outcomes" role="status" tabIndex={-1} ref={said}>
             {outcomes.map((o) => (

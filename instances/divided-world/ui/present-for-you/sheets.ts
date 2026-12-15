@@ -3,7 +3,7 @@
  * loads that sheet's layers (art/manifest.json lists them: three, or four with `inside`), tints them once per color pair and sheet, and answers an object URL
  * of the result, or null when a layer would not load, so the caller draws its fallback. The cache holds 24 sheets, drops the least
  * recently asked and revokes its URL. A failed load is retried on the next ask, never cached. Two askers of one pair and sheet share one job. Jobs run one at a time on the one scratch canvas, which is the size of one
- * sheet (at most 12 frames of 192 x 240, never a post's).
+ * sheet (at most 12 frames of 364 x 364, never a post's).
  *
  * Holding: every `tintedSheet` that answers a URL counts one hold on that entry, and eviction never drops a held one, so a mounted Box's image is never revoked
  * under it. Callers MUST call `releaseSheet(sheet, wrapping)` in their cleanup (an effect's teardown) once per answered ask; while every entry is held the cache

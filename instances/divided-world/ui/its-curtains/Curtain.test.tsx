@@ -9,7 +9,9 @@ import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
-import { __stopConfetti } from './confetti.ts';
+import { __stopConfetti, throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf, type From } from '../confetti/paper.ts';
+import { FABRICS } from '../../cards/its-curtains.ts';
 import { drapeSections, pleatSlice, swagArt } from './drawing.ts';
 import { Curtain, __resetPointer, type CurtainProps } from './Curtain.tsx';
 import { TUNING } from './tuning.ts';
@@ -19,6 +21,10 @@ const hub = vi.hoisted(() => ({
   play: vi.fn(async (_key: string, _opts?: unknown) => null),
   loop: vi.fn(),
 }));
+vi.mock('../confetti/canvas.ts', async (original) => {
+  const actual = await original<typeof import('../confetti/canvas.ts')>();
+  return { ...actual, throwConfetti: vi.fn(actual.throwConfetti) };
+});
 vi.mock('./drawing.ts', async (original) => {
   const actual = await original<typeof import('./drawing.ts')>();
   return { ...actual, swagArt: vi.fn(actual.swagArt) };
@@ -56,12 +62,13 @@ const scrollListeners = (spy: { mock: { calls: unknown[][] } }) => spy.mock.call
 
 beforeEach(() => {
   vi.mocked(swagArt).mockClear();
+  vi.mocked(throwConfetti).mockClear();
   hub.loop.mockReset().mockImplementation(() => hub.handle);
   hub.play.mockClear();
   hub.handle.setGain.mockClear();
   hub.handle.stop.mockClear();
   __resetPointer();
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, fillStyle: '' })) as never;
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1 })) as never;
 });
 afterEach(() => {
   cleanup();
@@ -311,6 +318,32 @@ describe('the sounds', () => {
     expect(hub.play.mock.calls).toEqual([['its-curtains.crash', GROUP], ['its-curtains.whoosh', GROUP], ['its-curtains.tada', GROUP]]);
   });
 
+  test('the curtain throws confettiThrow(seedOf(id), its content area\'s size, colorsOf([the fabric\'s light shade]), from both corners), at its own root', () => {
+    vi.useFakeTimers();
+    sizeBoxes(400, 300);
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockReturnValue(BOX(0, 300) as DOMRect);
+    const { container } = mount({ fabric: 'red', seed: 'play-1' });
+    fireEvent.click(label(), { detail: 1 });
+    expect(throwConfetti).not.toHaveBeenCalled();
+    act(() => { vi.advanceTimersByTime(Math.round((TUNING.openMs * TUNING.confetti.startPercent) / 100)); });
+    expect(throwConfetti).toHaveBeenCalledTimes(1);
+    const [at, thrown] = vi.mocked(throwConfetti).mock.calls[0]!;
+    expect(at).toBe(container.querySelector('.dw-curtain'));
+    const expected = (fabric: keyof typeof FABRICS, id: string, from: From) => {
+      const t = confettiThrow(seedOf(id), { w: 400, h: 300 }, colorsOf([FABRICS[fabric].light]), from);
+      t.advance(0.5);
+      return t;
+    };
+    thrown.advance(0.5);
+    const same = expected('red', 'play-1', { kind: 'corners' });
+    expect(thrown.sheets()).toEqual(same.sheets());
+    expect(thrown.ribbons()).toEqual(same.ribbons());
+    /* Each part of the throw is told apart by the others: a swapped fabric, source or seed is a different throw. */
+    for (const other of [expected('gold', 'play-1', { kind: 'corners' }), expected('red', 'play-1', { kind: 'mouth', x: 200, y: 240 }), expected('red', 'play-2', { kind: 'corners' })]) {
+      expect(thrown.sheets()).not.toEqual(other.sheets());
+    }
+  });
+
   test('the drumroll stops when it opens', () => {
     vi.useFakeTimers();
     mount();
@@ -486,6 +519,17 @@ describe('a cover taller than the window', () => {
 });
 
 describe('reduced motion', () => {
+  test('throws no confetti, not even at the moment the throw would be', () => {
+    vi.useFakeTimers();
+    reduce();
+    const { onOpened } = mount();
+    fireEvent.click(label(), { detail: 1 });
+    expect(onOpened).toHaveBeenCalledTimes(1);
+    act(() => { vi.advanceTimersByTime(Math.round((TUNING.openMs * TUNING.confetti.startPercent) / 100) + TUNING.openMs + TUNING.settleMs); });
+    expect(throwConfetti).not.toHaveBeenCalled();
+    expect(canvases()).toHaveLength(0);
+  });
+
   test('runs no spotlight frame loop: the spots are drawn once on a hot change', () => {
     reduce();
     const f = frames();

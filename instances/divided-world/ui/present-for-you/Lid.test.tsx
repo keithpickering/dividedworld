@@ -1,6 +1,6 @@
 /**
  * Present For You's flying lid (docs/plans/2026-12-05-present-renders-design.md, section 3, step 3): a frame of the tinted `lid` sheet drawn at the arc's place, placed from the manifest's `lidFrom`
- * (in the rest frame's pixels, scaled by the box's drawn width over 192), taking no pointer, gone after LID_SECONDS, and never mounted under reduced motion or when the sheet will not tint.
+ * (in the rest frame's pixels, scaled by the box's drawn width over the rest frame's), taking no pointer, gone after LID_SECONDS, and never mounted under reduced motion or when the sheet will not tint.
  */
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';

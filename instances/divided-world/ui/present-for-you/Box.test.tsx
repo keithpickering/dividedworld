@@ -1,5 +1,5 @@
 /**
- * Present For You's Box (docs/plans/2026-12-05-present-renders-plan.md, Task 4): the sprite drawn by background-position from the tinted sheet, the old SVG until it answers,
+ * Present For You's Box (docs/plans/2026-12-05-present-renders-plan.md, Task 4; its width is the stylesheet's, Task 5 of docs/plans/2026-12-13-paper-confetti-plan.md): the sprite drawn by background-position from the tinted sheet, the old SVG until it answers,
  * the shake loop, the open that plays once, and reduced motion. `tintedSheet` is mocked: no canvas, no images.
  */
 import { act, cleanup, render } from '@testing-library/react';
@@ -22,13 +22,13 @@ beforeEach(() => { vi.useFakeTimers(); asked.mockReset(); released.mockReset(); 
 afterEach(() => { cleanup(); vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 
 describe('at rest', () => {
-  test('draws one aria-hidden element, 6rem wide, whose background is the tinted rest sheet', async () => {
+  test('draws one aria-hidden element, sized by the stylesheet and not inline, whose background is the tinted rest sheet', async () => {
     const { container } = render(<Box wrapping={wrap} state="rest" />);
     await flush();
     expect(container.children).toHaveLength(1);
     const el = root(container);
     expect(el).toHaveAttribute('aria-hidden', 'true');
-    expect(el.style.width).toBe('6rem');
+    expect(el.style.width).toBe('');
     expect(el.style.backgroundImage).toContain('blob:rest');
     expect(el.style.backgroundSize).toBe('100% 100%');
     expect(asked).toHaveBeenCalledWith('rest', wrap);
@@ -39,7 +39,7 @@ describe('at rest', () => {
     const { container } = render(<Box wrapping={wrap} state="rest" />);
     const el = root(container);
     expect(el).toHaveClass('dw-present-sprite');
-    expect(el.style.width).toBe('6rem');
+    expect(el.style.width).toBe('');
     expect(el).toHaveAttribute('aria-hidden', 'true');
     expect(el.querySelector('svg')).not.toBeNull();
     expect(container.querySelector<SVGElement>('.dw-present-body')!.style.fill).toBe('rgb(106, 47, 184)');

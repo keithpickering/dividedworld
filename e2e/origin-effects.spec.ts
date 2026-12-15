@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fogAlpha } from '../instances/divided-world/ui/hot-box/smoke.ts';
 import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-chair/chair.ts';
+import { ASK, BOX_NAME, onlyWords } from '../instances/divided-world/ui/present-for-you/press.ts';
 import { inflateSync } from 'node:zlib';
 import { violations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
@@ -1285,20 +1286,22 @@ test("27. AdFlock: the flock's layer is the box's row plus the card's overhang, 
 });
 
 /**
- * 28. Present For You: the box is a small block inside the area after the words, whole within its borders, "A present for" the author with no Open for a reader who is not the author.
- * Poison: the box drawn outside the area, or an Open button for a reader who did not write the post.
+ * 28. Present For You: the box is a block inside the area after the words, whole within its borders, one button named "A present"; a reader who is not the author presses it and is told only the author can open it, and is asked nothing.
+ * Poison: the box drawn outside the area, or the question offered to a reader who did not write the post.
  */
-test("28. Present For You: the box stands inside the box's area after the words, and a reader who is not the author sees no Open", async ({ page }) => {
+test("28. Present For You: the box stands inside the box's area after the words, and a reader who is not the author is told so and asked nothing", async ({ page }) => {
   await openSeasonTwo(page, 'present-for-you');
-  const present = area(page).getByLabel('A present for Kooper Trooper');
+  const present = area(page).getByRole('button', { name: BOX_NAME });
   await expect(present).toBeVisible();
   const a = await padBox(area(page));
   const p = await borderBox(present);
   for (const k of ['left', 'top'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeGreaterThanOrEqual(a[k] - 1);
   for (const k of ['right', 'bottom'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeLessThanOrEqual(a[k] + 1);
-    /* The defect (KB_POISON=season-two): an Open shown to a reader who did not write the post. Fails at the count of Open buttons. */
-  if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.kb-origin-area .dw-present-words')!.append(b); });
-  await expect(present.getByRole('button', { name: 'Open' })).toHaveCount(0);
+  /* The defect (KB_POISON=season-two): the question offered to a reader who did not write the post. Fails at the count of Open it buttons. */
+  if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open it'; document.body.append(b); });
+  await present.click();
+  await expect(page.getByRole('tooltip'), 'the reader is told whose it is').toContainText(onlyWords('Kooper Trooper'));
+  await expect(page.getByRole('button', { name: ASK.yes }), 'the reader is asked nothing').toHaveCount(0);
   const words = await borderBox(area(page).getByText('Anyway the new level editor is fine').first());
   expect(p.top, 'the present is under the words').toBeGreaterThanOrEqual(words.bottom - 1);
 });
