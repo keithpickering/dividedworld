@@ -193,6 +193,7 @@ describe('ending early', () => {
     behind.remove();
   });
   test('the listeners are passive and capture, and are removed when the entrance ends, however it ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const add = vi.spyOn(document, 'addEventListener');
     const remove = vi.spyOn(document, 'removeEventListener');
     const screen = screenOf(1);
@@ -200,10 +201,11 @@ describe('ending early', () => {
     const types = (spy: typeof add) => spy.mock.calls.filter(([t]) => t === 'pointerdown' || t === 'keydown');
     expect(types(add).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true, passive: true }], ['keydown', { capture: true, passive: true }]]);
     finishAll();
-    await settle();
+    await vi.advanceTimersByTimeAsync(300);
     expect(types(remove).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true }], ['keydown', { capture: true }]]);
     await expect(got.ended).resolves.toBeUndefined();
     add.mockRestore(); remove.mockRestore();
+    vi.useRealTimers();
   });
   test('the stop the caller holds does the same, and is idempotent', async () => {
     const screen = screenOf(1);
@@ -449,6 +451,8 @@ describe('the entrance stays open', () => {
     got.stop();
   });
   test('a screen that mounts as one empty element with aria-busy and then fills is played whole, head included, and ended settles only after', async () => {
+    const content = screenOf(2).innerHTML;
+    host.remove();
     host = document.createElement('div');
     host.setAttribute('aria-busy', 'true');
     document.body.append(host);
@@ -456,8 +460,7 @@ describe('the entrance stays open', () => {
     const closed = watch(got);
     expect(anims).toHaveLength(0);
     await advance(100);
-    host.innerHTML = screenOf(2).innerHTML;
-    document.body.append(host);
+    host.innerHTML = content;
     await advance(0);
     const whole = beatsOf(host).made.beats;
     expect(anims.map((a) => a.options.delay), 'the whole entrance, the head unshifted').toEqual(whole.map((b) => b.at));
