@@ -32,6 +32,14 @@ body {
   overflow-y: scroll; /* No jumping around between screens that scroll and don't */
 }
 
+/* Windowed (the browser window is wider than the board's window, 1280px; the query's 1281px is that plus 1) the page's ground is the
+   frame's, inside the window, and the desktop around it is the glass's plain ground. Maximized the body keeps the page's own. */
+@media (min-width: 1281px) {
+  :root:has(.kb-frame) body {
+    background: var(--kb-glass-ground);
+  }
+}
+
 ::selection {
   background: var(--kb-selection-bg);
   color: var(--kb-selection-fg);

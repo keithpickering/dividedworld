@@ -11,6 +11,17 @@
  * Scrolling, keyboard scrolling and the accessibility tree are the browser's, untouched.
  */
 /* world: board */
+/*
+ * Windowed (wider than the board's window, 1280px; the query's 1281px is that plus 1) the document's own bar is not drawn: the window has
+ * its own, in the frame (a later task draws it), and the browser's would stand at the screen's edge, off the window. `scrollbar-width: none`
+ * hides it and `::-webkit-scrollbar { display: none }` says so again where a browser reads that instead. Chromium ignores ::-webkit-scrollbar
+ * wherever `scrollbar-width` is set, which is wanted here: it is how the bar is gone and the 16px rules above stop applying to the document.
+ * Scrolling, by wheel and keyboard, is the browser's, untouched. The boxes inside .kb-frame keep the styled bar, as the rules below say.
+ */
+@media (min-width: 1281px) {
+  :root:has(.kb-frame) { scrollbar-width: none; }
+  :root:has(.kb-frame)::-webkit-scrollbar { display: none; }
+}
 @supports selector(::-webkit-scrollbar) {
   :root:has(.kb-frame)::-webkit-scrollbar,
   .kb-frame ::-webkit-scrollbar {

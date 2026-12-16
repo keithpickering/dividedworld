@@ -27,13 +27,29 @@
  * On a phone (560px and narrower) nothing is fixed: the title bar is in the page's flow at its very top and scrolls away with it, and the
  * toolbar is sticky (toolbar.css), under the title bar at the top of the page and held at the window's top below it. So the chrome that
  * is always there is the toolbar's alone, and `--kb-toolbar-height` is its height. The sticky toolbar is a child of `.kb-frame`, whose
- * `overflow-x: clip` makes no scroll container, so the window stays the one it sticks to.
+ * `overflow-x: clip` makes no scroll container, so the window stays the one it sticks to. Windowed (below), the bars stand inside the
+ * window's sizing frame, which is the frame's own two borders.
  */
 :root:has(.kb-tb) {
   --kb-titlebar-height: 1.125rem;
   /* The two heights summed, written out as one number: toolbarHeight() (glass/place.ts) parses this as a length, which a calc() is not. */
   --kb-toolbar-height: 3rem;
   scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
+  /* The window's width and left edge (the board-window design, section 2): the screen's own while maximized. */
+  --kb-window-width: 100%;
+  --kb-window-left: 0px;
+}
+/*
+ * Windowed (the browser window is wider than --kb-window-max, WINDOW_MAX in window-place.ts; the media query's 1281px is that plus 1,
+ * and window-media.test.ts holds the two equal): the window is --kb-window-max wide and centered, its left edge on a whole pixel.
+ * `100vw` is the browser window's width with its scrollbar, and windowed there is none (scrollbar.css), so it is the layout's width.
+ * The Lens's dock moves the window by setting these two on the root's own style (a later task).
+ */
+@media (min-width: 1281px) {
+  :root:has(.kb-tb) {
+    --kb-window-width: var(--kb-window-max);
+    --kb-window-left: round(down, calc((100vw - var(--kb-window-max)) / 2), 1px);
+  }
 }
 .kb-titlebar {
   position: fixed;
@@ -48,11 +64,47 @@
 
 .kb-frame {
   --kb-hud-height: 3.4em;
+  /* The frame is the window's ground at every width: the theme's page ground, which scrolls with the page. */
+  background: var(--kb-page-bg);
+  min-height: 100dvh;
+  box-sizing: border-box;
+  /* Cuts at the frame's own edges: the screen's while maximized, the window's while windowed (effects that fly free are drawn on layers
+     the size of the screen, outside it, and spill onto the desktop). */
   overflow-x: clip;
   padding-top: var(--kb-toolbar-height, 0px);
 }
 @media (max-width: 560px) {
   .kb-frame { padding-top: 0; }
+}
+
+/*
+ * The window (design, section 2): 1280px, centered, flush with the top of the screen and running down behind the HUD. Left and right it
+ * wears Windows 98's sizing frame, 4px of the gray face, light then white on the left and shadow then dark on the right, the mockup's
+ * lines (docs/research/2026-12-15-board-window/mock.css). They are the border's own image, so they run the page's whole height and
+ * scroll with it; the page's ground shows between. The 16px at the right is the scrollbar's column: a later task draws the bar there.
+ */
+@media (min-width: 1281px) {
+  .kb-frame {
+    width: var(--kb-window-width);
+    margin-left: var(--kb-window-left);
+    border: solid var(--kb-meter-face);
+    border-width: 0 var(--kb-window-edge);
+    border-image: linear-gradient(
+      to right,
+      var(--kb-win-light) 0 1px, var(--kb-tb-white) 1px 2px, var(--kb-meter-face) 2px 4px,
+      transparent 4px calc(100% - 4px),
+      var(--kb-meter-face) calc(100% - 4px) calc(100% - 2px), var(--kb-win-shadow) calc(100% - 2px) calc(100% - 1px), var(--kb-win-dark) calc(100% - 1px)
+    ) 0 4 / 0 var(--kb-window-edge) / 0 stretch;
+    padding-right: 16px;
+  }
+  /* The title bar stands inside the frame's two edges, with no side borders of its own: the frame has them. */
+  :root:has(.kb-tb) .kb-titlebar {
+    left: calc(var(--kb-window-left) + var(--kb-window-edge));
+    width: calc(var(--kb-window-width) - 2 * var(--kb-window-edge));
+    right: auto;
+    border-left: 0;
+    border-right: 0;
+  }
 }
 
 /* world: glass */
@@ -499,6 +551,10 @@
 html[data-kb-float='dock'] .kb-frame {
   padding-right: var(--kb-float-right, 0px);
 }
+/* Windowed the window itself moves aside for the float (a later task, on the root's --kb-window-left), so the page gives up only the scrollbar's column. */
+@media (min-width: 1281px) {
+  html[data-kb-float='dock'] .kb-frame { padding-right: 16px; }
+}
 
 /* A sheet at the foot (a tablet's or a phone's width) lies over the page's end, so the page ends above it: the post it is open on can be scrolled clear of it. */
 html[data-kb-float='sheet'] .kb-frame {
@@ -520,6 +576,9 @@ html[data-kb-float='sheet'] .kb-frame {
  * gutter beside each end of it, so the HUD's glow seems to fall onto the page. The window's top is the browser toolbar's
  * (toolbar.css), a gray face a violet corner looked odd against, so nothing is drawn there or down the sides. One fixed element over
  * the whole window, under the HUD (z-index 30), that takes no click.
+ *
+ * Windowed it is not drawn: its glow was drawn for gutters inside the page, and the gutters beside the window are the desktop's, the glass's
+ * own ground, which the HUD's violet already falls onto. Nothing else of the vignette changes where the window is maximized.
  *
  * The corner glow lies in the gutters and the whole column is clear of it, at every height: at each lower corner, an ellipse as
  * wide as the gutter and 40% of the window tall, at the edge opacity in the corner and transparent at the column's edge, so the
@@ -549,6 +608,9 @@ html[data-kb-float='sheet'] .kb-frame {
 :root[data-kb-contrast='high'] .kb-vignette,
 :root[data-kb-smoke-level='off'] .kb-vignette {
   display: none;
+}
+@media (min-width: 1281px) {
+  .kb-vignette { display: none; }
 }
 
 /* world: glass */
