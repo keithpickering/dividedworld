@@ -68,9 +68,16 @@ export const Tiles: Story = {
   play: async ({ canvasElement }) => { await userEvent.click((await within(canvasElement).findAllByRole('button', { name: /\. React as/u }))[0]!); },
 };
 
-/** The picker open on a desktop, with one of three reactions already left. */
+/** The picker open on a desktop, with one of three reactions already left: the 4 by 4 in the popover, each quadrant's kinds two across at its outer side (docs/plans/2026-12-15-reaction-grid-design.md). */
 export const PickerOpen: Story = {
   parameters: { world: hot },
+  play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
+};
+
+/** The same picker on the phone's sheet, 390 by 844: the same 4 by 4, the kinds two across at their quadrant's outer side. */
+export const PickerOpenSheet: Story = {
+  parameters: { world: hot },
+  globals: { viewport: { value: 'glassPhone390', isRotated: false } },
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
 };
 
