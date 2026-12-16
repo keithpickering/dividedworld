@@ -12,6 +12,8 @@ export function readOut(iso: string): string {
 /** The on-screen display: its arrow, its word, and the date beside it (none while rewinding). */
 export interface Osd { readonly mark: 'rew' | 'play'; readonly word: 'REW' | 'PLAY'; readonly date: string | null }
 /** What the read-out shows for a rewind to `iso`: null where there is no time to show. */
-export function osdOf(_iso: string | undefined, _rewinding: boolean): Osd | null {
-  throw new Error('not built');
+export function osdOf(iso: string | undefined, rewinding: boolean): Osd | null {
+  const date = iso === undefined ? '' : readOut(iso);
+  if (date === '') return null;
+  return rewinding ? { mark: 'rew', word: 'REW', date: null } : { mark: 'play', word: 'PLAY', date };
 }
