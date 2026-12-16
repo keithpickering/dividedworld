@@ -188,14 +188,14 @@ test('the settlement of a season\'s last window announces its old Turns and ends
   const out = await runSettlement(db, instance, at(24));
   assert.equal(out.status, 'applied', JSON.stringify(out));
   // The settlement sends nothing itself: what its transaction queued waits in the outbox, for the outbox function its commit kicked.
-  const sent: { topic: string; event: string; payload: { kind?: string; id?: string } }[] = JSON.parse(sql(`select coalesce(json_agg(json_build_object('topic', topic, 'event', event, 'payload', payload)), '[]') from broadcasts_due`));
+  const queued: { topic: string; event: string; payload: { kind?: string; id?: string } }[] = JSON.parse(sql(`select coalesce(json_agg(json_build_object('topic', topic, 'event', event, 'payload', payload)), '[]') from broadcasts_due`));
   const tally = sql(`select id from acts where kind = 'announce' and character = '${made}' and payload = '{"what": "turn"}'`);
   assert.ok(tally, 'the Turn is announced as the character\'s own Act');
-  assert.ok(sent.some((m) => m.event === 'act' && m.payload.id === tally), 'the announcement is queued to send live');
+  assert.ok(queued.some((m) => m.event === 'act' && m.payload.id === tally), 'the announcement is queued to send live');
   // The season's end writes no Act and opens no thread: its results are rows, and the news of them is sent live.
   assert.equal(sql(`select count(*) from acts where kind = 'reveal' and created_at = '${at(24)}'`), '0', 'a season\'s end writes no reveal Act');
   assert.ok(Number(sql(`select count(*) from season_results r join seasons s on s.id = r.season where s.ends_at = '${at(24)}'`)) > 0, 'the season\'s results are written');
-  assert.ok(sent.some((m) => m.event === 'news' && (m.payload as unknown as { sub?: string }).sub === 'results'), 'the results are queued as news');
+  assert.ok(queued.some((m) => m.event === 'news' && (m.payload as unknown as { sub?: string }).sub === 'results'), 'the results are queued as news');
   sql(`update settings set value = '{"unit": "month", "count": 3}' where key = 'seasonLength'`);
 });
 

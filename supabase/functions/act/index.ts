@@ -37,11 +37,10 @@ Deno.serve(async (request) => {
   if (tooLong) return answer(413, { error: 'that request is too long' });
   const dbs = actDbs({ url: env.url, key: env.secret, publishable: env.publishable, session });
   const live = broadcaster({ url: env.url, key: env.secret });
-  // After the write committed, and after the answer where the runtime lets work outlive it: the write's live updates. What the write
-  // queued in the outbox (an alert) is sent by the `outbox` function its commit kicked, not from here. A reader who misses a send
-  // sees the change on their next load, and neither a slow Realtime nor what was queued ever holds up, or shows in, a player's
-  // answer (afterTheAnswer says why). Without EdgeRuntime, the local
-  // runtime, nothing awaits the work either.
+  // After the write committed, and after the answer where the runtime lets work outlive it: the write's live updates. What the
+  // write queued in the outbox (an alert) is sent by the `outbox` function its commit kicked, not from here. A reader who misses
+  // a send sees the change on their next load, and neither a slow Realtime nor what was queued ever holds up, or shows in, a
+  // player's answer (afterTheAnswer says why). Without EdgeRuntime, the local runtime, nothing awaits the work either.
   const instance = chooseInstance(Deno.env.get('KAYFABB_PROFILE'));
   const out = await handleAction({
     dbs, instance, body,

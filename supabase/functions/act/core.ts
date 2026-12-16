@@ -472,11 +472,12 @@ export async function runAction(dbs: { player: Db; service: Db }, instance: Inst
 }
 
 /**
- * Work that runs once the answer has gone: the live updates the write sent. What the write queued in the outbox (an alert, queued by the
- * write that made it) is sent by the `outbox` function the write's own commit kicked (supabase/functions/outbox), never from here. It runs on a later turn than the one that built
- * the answer, so the answer is never shaped by it, and it is never awaited by the answer, with or without a runtime that lets
- * work outlive it (`waitUntil`, Supabase's EdgeRuntime; the local runtime has none). So neither the answer nor its timing tells
- * whether the write queued an alert, which exists only where the target has an owner (a private fact). Nothing it throws escapes.
+ * Work that runs once the answer has gone: the live updates the write sent. What the write queued in the outbox (an alert, queued by
+ * the write that made it) is sent by the `outbox` function the write's own commit kicked (supabase/functions/outbox), never from
+ * here. It runs on a later turn than the one that built the answer, so the answer is never shaped by it, and it is never awaited by
+ * the answer, with or without a runtime that lets work outlive it (`waitUntil`, Supabase's EdgeRuntime; the local runtime has
+ * none). So neither the answer nor its timing tells whether the write queued an alert, which exists only where the target has an
+ * owner (a private fact). Nothing it throws escapes.
  */
 export interface Afterwards {
   readonly waitUntil?: (work: Promise<unknown>) => void;
@@ -499,17 +500,15 @@ const totalOf = (c: QuadrantCounts): number => c.excitedPositive + c.excitedNega
  * The hint a reaction may have earned (the alerts design's section 5): the window's public counts for the Act reacted to (and, for a
  * card played on a post, the post's), the engine's pick of at most one pattern, and fire_hint, which writes the hint alert for the Act's
  * own player once per Act and pattern. A card that outdraws its post is a hint for both: the post's player and the card's; once the
- * card's thunder has been told, it is judged by its own reactions again. Answers whether any hint was written.
+ * card's thunder has been told, it is judged by its own reactions again.
  *
  * It reads public counts and their times, never who reacted, and runs after the answer (handleAction), so the reactor's answer and
  * its timing cannot depend on whether a hint fired. A reaction sent again reads the same window and asks again, and SQL fires a
  * pattern once. A transport failure is retried by the connection (the calls are safe to repeat); a database error is a fact about
  * the request and is thrown at once, to be logged by the caller.
  */
-export async function fireHints(service: Db, instance: Instance, about: string, now: Date = new Date()): Promise<boolean> {
+export async function fireHints(service: Db, instance: Instance, about: string, now: Date = new Date()): Promise<void> {
   const fire = (on: string, pattern: string) => service.rpc<boolean>('fire_hint', { about: on, pattern });
-  // Whatever is written stays counted if a later call throws: the answer says whether a hint was written, whatever a later call did.
-  let fired = false;
   try {
     const hints = await hintSettings(instance, service, now);
     const since = windowStart(now, hints.window).toISOString();
@@ -519,18 +518,16 @@ export async function fireHints(service: Db, instance: Instance, about: string, 
       const post = await service.rpc<WindowCounts>('act_window_counts', { about: read.cardOn, since });
       if (hintFor(read.counts, hints, { cardCount: totalOf(read.counts), postCount: totalOf(post.counts) }) === 'thunder') {
         const card = await fire(about, 'thunder');
-        fired = card;
-        fired = (await fire(read.cardOn, 'thunder')) || fired;
+        await fire(read.cardOn, 'thunder');
         // A thunder fired once does not hide the card's own pattern for good: when it has already been told, the card is judged by its reactions.
-        if (card) return fired;
+        if (card) return;
       }
     }
     const pattern = hintFor(read.counts, hints);
-    if (pattern) fired = (await fire(about, pattern)) || fired;
+    if (pattern) await fire(about, pattern);
   } catch (e) {
     console.error('hint check threw', e);
   }
-  return fired;
 }
 
 /** The hint settings as the rows hold them, read at most once a minute per instance in this isolate: the act function builds its connections per request, so the cache lives with what outlives one. A retune is felt within the minute. */
@@ -548,9 +545,10 @@ async function hintSettings(instance: Instance, service: Db, now: Date): Promise
 
 /**
  * An action, answered; then, after the answer, the write's live updates, handed to `after` (afterTheAnswer in the edge). It sends no
- * outbox: what the write queued (and the hint's alert, which fire_hint queues) is sent by the `outbox` function that the commit which
- * queued it kicked, so a write that queued nothing does nothing here either, and no answer differs by it. A written reaction is also
- * checked for a hint (fireHints) in that same later work, after the live updates.
+ * outbox: what the write queued (and the hint's alert, which fire_hint queues) is sent by the `outbox` function that the commit
+ * which queued it kicked, so a write that queued nothing does nothing here either, and no answer differs by it. A written reaction
+ * is also checked for a hint (fireHints) in that same later work, after the live updates, and a card that may have texts waiting is
+ * kicked last.
  */
 export async function handleAction(o: {
   readonly dbs: { player: Db; service: Db };

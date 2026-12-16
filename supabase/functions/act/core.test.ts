@@ -1039,6 +1039,19 @@ test('a top-level tokens field of the request is ignored: the play records what 
   assert.equal('tokens' in (await run(instance)), false);
 });
 
+test('the work after a play runs in one order: the live updates, then the card-text kick, and nothing from the outbox', async () => {
+  const thread = '66666666-6666-4666-8666-666666666666';
+  const { dbs, calls } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, play_card: { id: 'k', kind: 'card', thread, payload: { card: 'whoops' } } });
+  const order: string[] = [];
+  let later!: () => Promise<void>;
+  const out = await handleAction({ dbs, instance: kicking, body: { action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } }, send: async () => { order.push('send'); }, after: (w) => { later = w; }, write: async () => { order.push('write'); } });
+  assert.equal(out.status, 200);
+  const before = calls.length;
+  await later();
+  assert.deepEqual(order, ['send', 'write']);
+  assert.deepEqual(calls.slice(before), [], 'no database call is made after the answer');
+});
+
 test('the kick: a play of another card makes no claim at all', async () => {
   // The same play of a card whose rules do not write.
   const plain = await kickedBy({ action: 'playCard', card: 'whoops', character: id, target, config: { color: 'red' } }, { play_card: { id: 'k', kind: 'card' } }, instance);

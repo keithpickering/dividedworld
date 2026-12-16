@@ -37,14 +37,13 @@ test('settle: the Roster Report\'s models are built from the tiers the database 
   const d = fakeDeps((fn) => {
     switch (fn) {
       case 'next_settlement_window': return null;
-      case 'due_broadcasts': return [];
       case 'roster_due': return [end];
       case 'roster_facts': return { window: { start: '2026-11-01T08:17:00.000Z', end }, season: 1, newcomers: [{ character: 'c1', name: 'Fresh', act: 'a1', thread: 't1', seq: 1 }], announced: [], landed: [], reveals: [] };
       case 'current_boss': return dividedWorld.system.firstBoss;
       case 'write_roster_entry': return { written: true, posts: 1 };
       default: throw new Error(`the fake database has no ${fn}`);
     }
-  }, { broadcaster: (() => ({ deliver: async () => 'sent', send: async () => true })) as unknown as JobDeps['broadcaster'] });
+  });
   const res = await handle(post({ until: SLOT }), d.deps);
   assert.equal(res.status, 200);
   assert.deepEqual(await res.json(), { status: 'nothing to settle', until: SLOT }, 'the answer says nothing of the roster');
@@ -62,14 +61,13 @@ test('settle: the instance\'s roster headings reach the run (rosterCopyOf(instan
   const d = fakeDeps((fn) => {
     switch (fn) {
       case 'next_settlement_window': return null;
-      case 'due_broadcasts': return [];
       case 'roster_due': return [end];
       case 'roster_facts': return { window: { start: '2026-11-01T08:17:00.000Z', end }, season: 1, newcomers: [{ character: 'c1', name: 'Fresh', act: 'a1', thread: 't1', seq: 1 }], announced: [], landed: [], reveals: [] };
       case 'current_boss': return dividedWorld.system.firstBoss;
       case 'write_roster_entry': return { written: true, posts: 1 };
       default: throw new Error(`the fake database has no ${fn}`);
     }
-  }, { broadcaster: (() => ({ deliver: async () => 'sent', send: async () => true })) as unknown as JobDeps['broadcaster'] });
+  });
   // Divided World's headings equal the engine's defaults, so the handler is handed an instance whose words differ: the report's bodies carry them only if the handler passes rosterCopyOf(instance.system).
   const words = { ...dividedWorld.system, rosterStockHeading: 'THIS INSTANCE STOCK', rosterHeadings: { ...dividedWorld.system.rosterHeadings, newcomers: 'THIS INSTANCE NEWCOMERS' } };
   const instance = { ...dividedWorld, system: words } as typeof dividedWorld;
@@ -81,7 +79,7 @@ test('settle: the instance\'s roster headings reach the run (rosterCopyOf(instan
 });
 
 test('settle: with no entry due, no model is built', async () => {
-  const d = fakeDeps((fn) => (fn === 'next_settlement_window' ? null : fn === 'due_broadcasts' ? [] : fn === 'roster_due' ? [] : (() => { throw new Error(`the fake database has no ${fn}`); })()), { broadcaster: (() => ({ deliver: async () => 'sent', send: async () => true })) as unknown as JobDeps['broadcaster'] });
+  const d = fakeDeps((fn) => (fn === 'next_settlement_window' ? null : fn === 'roster_due' ? [] : (() => { throw new Error(`the fake database has no ${fn}`); })()));
   const res = await handle(post({ until: SLOT }), d.deps);
   assert.equal(res.status, 200);
   assert.equal(d.built.length, 0);

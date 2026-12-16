@@ -29,7 +29,7 @@ const day: SettlementInput = {
 };
 
 /** A database that holds what has been settled, as apply_settlement() does. */
-function fakeDb(input: SettlementInput = day, databaseSettings: Record<string, unknown> = { economy: instance.settings.economy }, failInput: { at?: string; claim?: boolean } = {}, settledElsewhere: readonly string[] = [], outbox: { id: number; topic: string; event: string; payload: unknown }[] = []) {
+function fakeDb(input: SettlementInput = day, databaseSettings: Record<string, unknown> = { economy: instance.settings.economy }, failInput: { at?: string; claim?: boolean } = {}, settledElsewhere: readonly string[] = []) {
   const settled = new Set<string>();
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
   let lastEnd: string | null = null;
@@ -52,11 +52,6 @@ function fakeDb(input: SettlementInput = day, databaseSettings: Record<string, u
         return null as T;
       }
       if (fn === 'instance_settings') return databaseSettings as T;
-      if (fn === 'due_broadcasts') return outbox.slice(0, Number(args.most)) as T;
-      if (fn === 'broadcasts_sent') { const ids = args.ids as number[]; outbox.splice(0, outbox.length, ...outbox.filter((m) => !ids.includes(m.id))); return ids.length as T; }
-      // A release keeps the rows waiting; a row given up is dead, which the SQL keeps but no longer hands out (0061_account_channel.sql).
-      if (fn === 'broadcasts_release' || fn === 'broadcasts_renew') return (args.ids as number[]).length as T;
-      if (fn === 'broadcasts_dead') { const ids = args.ids as number[]; outbox.splice(0, outbox.length, ...outbox.filter((m) => !ids.includes(m.id))); return ids.length as T; }
       if (fn === 'apply_settlement') {
         const key = `${args.window_start}/${args.window_end}`;
         // Another run applied this window first.
@@ -185,7 +180,7 @@ test('a database with no economy row is refused, never settled on the code\'s nu
   await assert.rejects(runSettlement(db, instance, new Date(TO).toISOString()), /economy/);
 });
 
-test('a run with nothing to settle reads no settings, and sends what still waits to be sent', async () => {
+test('a run with nothing to settle reads no settings and calls nothing but the window check', async () => {
   const { db, calls } = fakeDb();
   await runSettlement(db, instance, new Date(FROM).toISOString());
   assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window']);
