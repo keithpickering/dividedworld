@@ -94,7 +94,7 @@ export const PickerCardKind: Story = { parameters: { world: ONE }, play: press }
 /** Three card kinds spread over three quadrants: each stands as a tall column on its quadrant's inner side, and Heat is left with its four. */
 export const PickerCardKindsSpread: Story = { parameters: { world: SPREAD }, play: press };
 
-/** Three card kinds in Hype: seven kinds in one quadrant, the card kinds in stacks of one beside the house block; the other quadrants stay full. */
+/** Three card kinds in Hype: seven kinds in one quadrant, the card kinds in a stack of two and a stack of one beside the house block (a row of three on the 390px sheet); the other quadrants stay full. */
 export const PickerCardKindsOneQuadrant: Story = { parameters: { world: CROWDED }, play: press };
 
 /** One card kind on the phone's sheet at 390px: a column of its own, as tall as both rows, as in the popover (three columns of 47px fit the quadrant). */

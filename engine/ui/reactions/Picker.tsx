@@ -41,7 +41,7 @@ export const POPOVER_WIDTH = 540;
 /** The room the popover needs: its width with the phone's 16px gutters either side. */
 export const POPOVER_ROOM = POPOVER_WIDTH + 2 * 16;
 
-/** The smallest whole number of equal tracks (the loop ends: every value is a ratio of small whole numbers, the layout's own counts, and a quadrant holds at most two house rows) along one axis that every fraction in `values` lands on (a box's edge, as a share of the quadrant). */
+/** The smallest whole number of equal tracks along one axis that every fraction in `values` lands on (a box's edge, as a share of the quadrant). The loop ends: every value is a ratio of the layout's own small counts. */
 function tracks(values: readonly number[]): number {
   let d = 1;
   while (!values.every((v) => Math.abs(v * d - Math.round(v * d)) < 1e-6)) d++;
@@ -154,7 +154,9 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
     const stop = all.find((b) => b === document.activeElement) ?? all.find((b) => b.tabIndex === 0) ?? all[0];
     all.forEach((b) => { b.tabIndex = b === stop ? 0 : -1; });
     /* The tile that held focus was ended and is gone, and focus went with it (to the body): it goes to the stop, so the keys still work. Focus that had moved elsewhere (Close, the tooltip) stays there. */
-    if (heldFocus.current && !heldFocus.current.isConnected && (!document.activeElement || document.activeElement === document.body)) { heldFocus.current = null; stop?.focus(); }
+    if (heldFocus.current && !heldFocus.current.isConnected && (!document.activeElement || document.activeElement === document.body)) stop?.focus();
+    /* What the next draw checks against: the tile that has focus now, or none, so a tile left long ago never pulls focus back. */
+    heldFocus.current = all.find((b) => b === document.activeElement) ?? null;
   });
 
   const choose = (kind: string, el: HTMLElement) => {

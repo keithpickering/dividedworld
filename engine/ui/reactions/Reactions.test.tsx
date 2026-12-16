@@ -1674,6 +1674,24 @@ describe('a post-local reaction and a blind post', () => {
         expect(close).toHaveFocus();
       });
 
+      test('a tile left long ago does not pull focus back from the page when the picker draws again', async () => {
+        const w = world();
+        const one = skull(w.theirs, w.spritey, 'calmPositive');
+        const two = skull(w.theirs, w.spritey, 'excitedPositive');
+        const v = row(w, w.theirs, w.spritey, [one, two]);
+        const grid = await open();
+        await waitFor(() => expect(grid.getByRole('button', { name: /^Tomato/u })).toHaveFocus());
+        await userEvent.keyboard('{End}');
+        const close = grid.getByRole('button', { name: 'Close' });
+        act(() => { close.focus(); });
+        act(() => { v.plays.setEnded([one.id]); });
+        act(() => { close.blur(); });
+        expect(document.body).toHaveFocus();
+        act(() => { v.plays.setEnded([one.id, two.id]); });
+        await waitFor(() => expect(grid.queryAllByRole('button', { name: /added by a card/u })).toHaveLength(0));
+        expect(document.body).toHaveFocus();
+      });
+
       test('a width the observer reports again changes nothing, and so draws nothing', async () => {
         const o = stubObserver();
         const w = world();

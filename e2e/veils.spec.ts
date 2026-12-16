@@ -90,7 +90,7 @@ test('the picker on a post offers the kind a card added, under the quadrant it s
 
 /*
  * A kind a card added makes its quadrant hold another column or row; the picker's quadrants stay one size, so the cross still runs between them and through
- * none. On the phone's sheet Hype's fifth kind is a third row, which once made the top row taller than the bottom and laid the cross over Hype's kinds.
+ * none. On the phone's sheet Hype's fifth kind is a column beside its house block; when it was a third row it once made the top row taller than the bottom and laid the cross over Hype's kinds.
  */
 for (const [board, viewport] of [...BOARDS, ['phone sheet at 412px', { width: 412, height: 915 }]] as const) {
   test(`with a kind a card added, the picker's quadrants are one size and the cross runs between them, on the ${board}`, async ({ page }) => {
