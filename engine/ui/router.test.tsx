@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { StrictMode, useEffect, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from './context.tsx';
-import { addressOf, Link, RouterProvider, searchOf, useLocation, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, type Location, type NavigationGuard } from './router.tsx';
+import { addressOf, Link, OWN_POP_MS, RouterProvider, searchOf, useBoardMoves, useLocation, useMoveStart, useNavigate, useNavigation, usePendingFrom, usePrefetch, useNavigationGuard, useRouterAccount, useRouterInternals, useStop, type Location, type MoveStart, type NavigationGuard, type RouteLike } from './router.tsx';
 import { Routes, type Route } from './routes.tsx';
 import { ReadFailure } from './data/api.ts';
 import { resetReadAhead } from './ahead.ts';
@@ -1370,5 +1370,107 @@ describe('the navigation guard', () => {
     act(() => proceed());
     await waitFor(() => expect(path()).toBe('/a'));
     expect(screen.getByTestId('path').textContent).toBe('/a');
+  });
+});
+
+describe('the moves the board starts are told to the listeners', () => {
+  const told: MoveStart[] = [];
+  let moves: ReturnType<typeof useBoardMoves>;
+  let navigateTo: ReturnType<typeof useNavigate>;
+  let internals: ReturnType<typeof useRouterInternals>;
+  let loads = 0;
+  let failing = false;
+  const ROUTES: readonly RouteLike[] = [{ path: '/t/:id', load: () => { loads++; return failing ? Promise.reject(new ReadFailure('server')) : Promise.resolve({ ok: true }); } }];
+  function Probe() {
+    useMoveStart((s) => told.push(s));
+    moves = useBoardMoves();
+    navigateTo = useNavigate();
+    internals = useRouterInternals();
+    const { attach } = internals;
+    useEffect(() => { attach(ROUTES); }, [attach]);
+    return null;
+  }
+  function Guarded({ guard }: { readonly guard: NavigationGuard }) { useNavigationGuard(guard); return null; }
+  const popTo = (address: string | null) => act(() => { if (address !== null) window.history.replaceState(null, '', address); window.dispatchEvent(new PopStateEvent('popstate')); });
+  beforeEach(() => { told.length = 0; loads = 0; failing = false; });
+  afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  test('the timer a back() marks its popstate with is cleared when the router unmounts', () => {
+    vi.useFakeTimers();
+    const back = vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    const view = render(<RouterProvider><Probe /></RouterProvider>);
+    act(() => moves.back());
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(1);
+    view.unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  test('a back() followed by a second back() before the first popstate tells each once', () => {
+    vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    render(<RouterProvider><Probe /></RouterProvider>);
+    act(() => { moves.back(); moves.back(); });
+    popTo('/one');
+    popTo('/two');
+    expect(told.map((t) => [t.by, t.to])).toEqual([['back', '/one'], ['back', '/two']]);
+    popTo('/three');
+    expect(told).toHaveLength(2);
+  });
+  test('a back() the browser never answers leaves no mark: the next popstate is the browser\'s own', () => {
+    vi.useFakeTimers();
+    vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    render(<RouterProvider><Probe /></RouterProvider>);
+    act(() => moves.back());
+    act(() => { vi.advanceTimersByTime(OWN_POP_MS); });
+    popTo('/late');
+    expect(told).toEqual([]);
+  });
+  test('a guarded popstate whose place is not known is re-made by proceed through navigate, and told once, as the back it was', () => {
+    vi.spyOn(window.history, 'back').mockImplementation(() => undefined);
+    let proceed: () => void = () => undefined;
+    const guard: NavigationGuard = (p) => { proceed = p; return true; };
+    render(<RouterProvider><Probe /><Guarded guard={guard} /></RouterProvider>);
+    act(() => moves.back());
+    /* An entry this document never made (no state, so no place in its history): proceed cannot step to it, and moves there instead. */
+    popTo('/elsewhere');
+    expect(told).toEqual([]);
+    act(() => proceed());
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ by: 'back', to: '/elsewhere', replace: false, afterAccountChange: false });
+    expect(told[0]!.from.path).toBe('/');
+  });
+  test('a reload() of a page that failed is told once, as a reload, though retry moves by navigate there', async () => {
+    failing = true;
+    window.history.replaceState(null, '', '/t/9?x=1#h');
+    render(<RouterProvider><Probe /></RouterProvider>);
+    await waitFor(() => expect(internals.shown.failure).toBe('server'));
+    expect(loads).toBe(1);
+    failing = false;
+    act(() => moves.reload());
+    expect(told).toHaveLength(1);
+    expect(told[0]).toMatchObject({ by: 'reload', to: '/t/9?x=1#h', replace: true, afterAccountChange: false });
+    await waitFor(() => expect(internals.shown.failure).toBe(null));
+    expect(loads).toBe(2);
+    expect(told).toHaveLength(1);
+  });
+  test('a retry() of a page that failed is not told', async () => {
+    failing = true;
+    window.history.replaceState(null, '', '/t/9');
+    render(<RouterProvider><Probe /></RouterProvider>);
+    await waitFor(() => expect(internals.shown.failure).toBe('server'));
+    failing = false;
+    act(() => internals.retry());
+    await waitFor(() => expect(internals.shown.failure).toBe(null));
+    expect(loads).toBe(2);
+    expect(told).toEqual([]);
+  });
+  test('a navigate with afterAccountChange is not asked of the guard, and is told inside the call', () => {
+    window.history.replaceState(null, '', '/somewhere');
+    const guard = vi.fn(() => true);
+    render(<RouterProvider><Probe /><Guarded guard={guard} /></RouterProvider>);
+    let inside = -1;
+    act(() => { navigateTo('/', { afterAccountChange: true }); inside = told.length; });
+    expect(guard).not.toHaveBeenCalled();
+    expect(inside).toBe(1);
+    expect(told[0]).toMatchObject({ by: 'navigate', to: '/', afterAccountChange: true });
   });
 });

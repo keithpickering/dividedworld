@@ -10,6 +10,16 @@
  * loader and leaves the page, and the address bar, as they are until the answer lands, then changes them together.
  * It also holds the prefetch answers and the history cache of loaded pages, both in memory only. A rest or a focus reads a page
  * ahead only when no other read ahead is in flight (engine/ui/ahead.ts, the warm-reads design, section 4); a press reads at once.
+ *
+ * A move the board itself starts is told to the listeners of `useMoveStart` at the moment it goes ahead, apart from `OnMove`'s telling of
+ * a move when it lands: the board's navigation click plays at the press, and a move that loads lands a while after it. A `navigate` is told
+ * inside `go`, where the router commits to it (so a guard that holds it back tells nothing until `proceed` lets it through, and one that
+ * returns false tells it at once); the board's Back and Forward are told when the popstate that answers them is let through. The history
+ * is the browser's, so the router cannot tell a Back the board asked for from one the browser made except by marking the one it asked for:
+ * `back()` and `forward()` each leave a mark that the next popstate takes, and a mark no popstate answers within OWN_POP_MS goes
+ * (there was nowhere to go), so the browser's own next Back is silent. A guarded popstate carries its mark with it into `proceed`.
+ * A move is told in one place only, so a press that also prefetched, a navigate that joined a prefetch and a reload that falls back to
+ * `navigate` on a page that failed are each told once; `retry`, a landing, `stop`, a prefetch and an account change tell nothing.
  */
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type AnchorHTMLAttributes, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { failureKind } from './data/api.ts';
@@ -102,6 +112,9 @@ interface Router {
   readonly setAccount: (id: string | null) => void;
   /** Register the one navigation guard (null takes it away); see `NavigationGuard`. */
   readonly setGuard: (guard: NavigationGuard | null) => void;
+  /** Adds a listener of moves the board starts (its latest function is read from `ref.current`) and returns its removal. */
+  readonly listen: (ref: { readonly current: OnStart }) => () => void;
+  readonly moves: { readonly back: () => void; readonly forward: () => void; readonly reload: () => void };
 }
 
 /**
@@ -125,6 +138,9 @@ export interface NavigateOptions {
    */
   readonly fresh?: boolean;
 }
+
+/** What a move is told as: a `navigate`'s own, or the board's Back or Forward; none for a move the router makes that is told elsewhere or not at all. */
+type StartBy = 'navigate' | 'back' | 'forward';
 
 const RouterContext = createContext<Router | null>(null);
 
@@ -210,7 +226,14 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   const pendingRef = useRef<Pending | null>(null);
   const guardRef = useRef<NavigationGuard | null>(null);
   const setGuard = useCallback((g: NavigationGuard | null) => { guardRef.current = g; }, []);
-  const goRef = useRef<(to: string, options?: NavigateOptions) => void>(() => undefined);
+  const goRef = useRef<(to: string, options?: NavigateOptions, as?: StartBy | null) => void>(() => undefined);
+  const listeners = useRef(new Set<{ readonly current: OnStart }>());
+  const listen = useCallback((ref: { readonly current: OnStart }) => { listeners.current.add(ref); return () => { listeners.current.delete(ref); }; }, []);
+  const tell = (start: MoveStart) => { for (const l of [...listeners.current]) l.current(start); };
+  /* The marks the board's own Back and Forward leave for the popstates that answer them, oldest first, each with the timer that forgets it. */
+  const ownPops = useRef<{ readonly by: 'back' | 'forward'; readonly timer: ReturnType<typeof setTimeout> }[]>([]);
+  /* What the popstate a Leave causes was asked as, when the board's own Back or Forward was held by the guard. */
+  const allowBy = useRef<'back' | 'forward' | null>(null);
   /* The DOM event inside which the pending load began, if any: the same keydown that began a load (Esc to go Back) must not also stop it. */
   const startedBy = useRef<Event | undefined>(undefined);
   const routesRef = useRef<readonly RouteLike[]>([]);
@@ -412,6 +435,10 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       const guard = guardRef.current;
       const allowed = allowPop.current;
       allowPop.current = false;
+      const mark = ownPops.current.shift();
+      if (mark) clearTimeout(mark.timer);
+      const by = allowed ? allowBy.current : mark?.by ?? null;
+      allowBy.current = null;
       if (guard && !allowed) {
         const popped = w.location.pathname + w.location.search + w.location.hash;
         const l = shownRef.current.location;
@@ -420,8 +447,9 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
         const shownPos = entryRef.current ? positions.current.get(entryRef.current) ?? null : null;
         const delta = poppedAt !== null && shownPos !== null && poppedAt !== shownPos ? shownPos - poppedAt : null;
         const proceed = () => {
-          if (delta === null) { goRef.current(popped); return; }
+          if (delta === null) { goRef.current(popped, undefined, by); return; }
           allowPop.current = true;
+          allowBy.current = by;
           w.history.go(-delta);
         };
         if (popped !== shownAt && guard(proceed)) {
@@ -431,6 +459,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
           return;
         }
       }
+      if (by) tell({ from: shownRef.current.location, to: w.location.pathname + w.location.search + w.location.hash, by, replace: false, afterAccountChange: false });
       const location = read(w, true);
       const found = routeFor(location.path);
       const sh = shownRef.current;
@@ -460,7 +489,8 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     return () => w.removeEventListener('popstate', onPop);
   }, [w, routeFor, cancelPending, leave, commit, startLoad, report]);
 
-  const go = useCallback((to: string, options?: NavigateOptions) => {
+  /* `as` is what the move is told as: a `navigate` by default, a Back or Forward when a guard held one and its proceed re-makes it here, none for a retry. */
+  const go = useCallback((to: string, options?: NavigateOptions, as: StartBy | null = 'navigate') => {
     // An in-app navigation never leaves the site: an address that resolves elsewhere (a stray `next`,
     // a link built from text) is the index. A <Link> to another site is left to the browser instead.
     let url = new URL(to, w.location.href);
@@ -468,6 +498,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     const full = url.pathname + url.search + url.hash;
     const found = routeFor(url.pathname);
     const sh = shownRef.current;
+    if (as) tell({ from: sh.location, to: full, by: as, replace: !!options?.replace, afterAccountChange: !!options?.afterAccountChange });
     const query = new URLSearchParams(url.search);
     const key = found ? keyOf(found.route, found.params, query, url.pathname) : null;
     const same = !!found && sh.ready && !sh.failure && sameRoute(sh.route, found.route) && sh.key === key;
@@ -496,15 +527,16 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     if (refreshing && same) retryRef.current();
   }, [w, routeFor, startLoad, cancelPending, leave, remember, commit, report]);
   goRef.current = go;
-  const navigate = useCallback((to: string, options?: NavigateOptions) => {
+  const guarded = useCallback((to: string, options?: NavigateOptions, as: StartBy | null = 'navigate') => {
     const guard = guardRef.current;
     if (guard && !options?.afterAccountChange) {
       const url = new URL(to, w.location.href);
       const same = url.pathname + url.search + url.hash === w.location.pathname + w.location.search + w.location.hash;
-      if (url.origin === w.location.origin && !same && guard(() => goRef.current(to, options))) return;
+      if (url.origin === w.location.origin && !same && guard(() => goRef.current(to, options, as))) return;
     }
-    go(to, options);
+    go(to, options, as);
   }, [w, go]);
+  const navigate = useCallback((to: string, options?: NavigateOptions) => guarded(to, options), [guarded]);
 
   /*
    * Reads the shown address again. A page that failed is tried as a move; a page that is shown (its screen has done something that changes
@@ -524,8 +556,23 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
       startLoad({ full, replace: true, state: l.state, popped: false, kb: null, silent: true }, found);
       return;
     }
-    navigate(full, { replace: true });
-  }, [navigate, routeFor, startLoad]);
+    guarded(full, { replace: true }, null);
+  }, [guarded, routeFor, startLoad]);
+  /* The board's Refresh: told as a move, then exactly a retry. */
+  const reload = useCallback(() => {
+    const l = shownRef.current.location;
+    tell({ from: l, to: addressOf(l) + (l.hash ? `#${l.hash}` : ''), by: 'reload', replace: true, afterAccountChange: false });
+    retry();
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [retry]);
+  /* Back and Forward use the history as ever; the router marks the popstate that answers, which a mark nothing answers in OWN_POP_MS forgets. */
+  const ownMove = useCallback((by: 'back' | 'forward') => {
+    const mark = { by, timer: setTimeout(() => { ownPops.current = ownPops.current.filter((m) => m !== mark); }, OWN_POP_MS) };
+    ownPops.current.push(mark);
+    if (by === 'back') w.history.back(); else w.history.forward();
+  }, [w]);
+  const moves = useMemo(() => ({ back: () => ownMove('back'), forward: () => ownMove('forward'), reload: () => reload() }), [ownMove, reload]);
+  useEffect(() => () => { for (const m of ownPops.current) clearTimeout(m.timer); ownPops.current = []; }, []);
 
   retryRef.current = retry;
 
@@ -662,7 +709,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   }, [beginInitial]);
 
   const navigation = useMemo(() => ({ pending, tracking, outcome, track }), [pending, tracking, outcome, track]);
-  const value = useMemo(() => ({ location: shown.location, shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard }), [shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard]);
+  const value = useMemo(() => ({ location: shown.location, shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard, listen, moves }), [shown, navigate, retry, stop, prefetch, navigation, attach, setAccount, setGuard, listen, moves]);
   return <RouterContext.Provider value={value}>{children}</RouterContext.Provider>;
 }
 
@@ -825,11 +872,14 @@ export interface MoveStart {
 export type OnStart = (start: MoveStart) => void;
 /** Listens, while the component is mounted, for every move the board starts. Any number may listen. The latest listener given is the one called. */
 export function useMoveStart(listener: OnStart): void {
-  void listener;
+  const { listen } = useRouter();
+  const latest = useRef(listener);
+  latest.current = listener;
+  useEffect(() => listen(latest), [listen]);
 }
 /** The board's own Back, Forward and Refresh. The three functions are the same on every render. */
 export function useBoardMoves(): { readonly back: () => void; readonly forward: () => void; readonly reload: () => void } {
-  return { back: () => undefined, forward: () => undefined, reload: () => undefined };
+  return useRouter().moves;
 }
 /** How long a `back()` or a `forward()` waits for the popstate that answers it before it is forgotten. */
 export const OWN_POP_MS = 1000;
