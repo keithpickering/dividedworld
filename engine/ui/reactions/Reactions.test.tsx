@@ -1410,6 +1410,7 @@ describe('a post-local reaction and a blind post', () => {
   const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}), canApply: () => ok(undefined), alignment: 'pepperoni' as const, reaches: ['post' as const] };
   const veiling: Instance = {
     ...testInstance,
+    reactions: [...testInstance.reactions, { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const }],
     cards: [
       ...testInstance.cards,
       { ...base, key: 'blind-study', name: 'Blind Study', rarity: 'uncommon', lasts: { unit: 'day', count: 3 }, veil: 'totals' },
@@ -1564,6 +1565,14 @@ describe('a post-local reaction and a blind post', () => {
       expect(screen.queryByText(/No other player/u)).toBeNull();
       expect(screen.queryByRole('button', { name: /^Fire/u })).toBeNull();
       expect(await screen.findByRole('button', { name: 'React' })).toBeInTheDocument();
+    });
+
+    test('a retired kind the reader left is plain text "Old hat, yours, retired" and no button', async () => {
+      const w = world();
+      const v = row(w, w.theirs, w.spritey, [blind(w.theirs, w.fake.seed.character(w.fake.seed.account('caster'), 'Caster', 'face'))]);
+      act(() => { v.tallies.merge(w.theirs, { 'old-hat': 2 }); v.mine.add({ act: w.theirs, kind: 'old-hat', character: w.hooligan }); });
+      expect(await screen.findByText('Old hat, yours, retired')).toHaveClass('kb-visually-hidden');
+      expect(screen.queryByRole('button', { name: /^Old hat/u })).toBeNull();
     });
 
     test('useReactionChips hides counts exactly where the row does, and draws every count where the row does', async () => {
