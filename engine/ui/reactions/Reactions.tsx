@@ -132,11 +132,11 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
   const chipOf = (key: string, count: number | null): Chip | null => {
     const known = instance.reactions.find((r) => r.key === key);
     const pending = pendingOf(key);
-    if (known) return { key, name: readable(key), emoji: known.emoji, quadrant: known.quadrant, count, open: true, pending, local: false };
+    if (known) return { key, name: readable(key), emoji: known.emoji, quadrant: known.quadrant, count, open: known.retired !== true, pending, local: false, retired: known.retired === true };
     const emoji = emojiOfKey(key);
     if (emoji === null) return null;
     const kind = kindOf(key);
-    return { key, name: localName(emoji, label(kind), secrets), emoji, quadrant: kind?.quadrant ?? null, count, open: kind?.ended !== true, pending, local: true };
+    return { key, name: localName(emoji, label(kind), secrets), emoji, quadrant: kind?.quadrant ?? null, count, open: kind?.ended !== true, pending, local: true, retired: false };
   };
   /* A pending kind is drawn as its tally's count and one more (its own press), and a kind with no chip yet gets one. */
   const counted = [...new Set([...Object.keys(tally).filter((k) => (tally[k] ?? 0) > 0), ...waiting.map((p) => p.kind)])];
@@ -528,7 +528,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
             } as CSSProperties;
             const stamp = landed?.key === r.key ? (landed.after ? 'after' : 'now') : undefined;
             /* Where the totals are hidden the chip is the reader's own kind with no number; its name says so, as an own kind's does. */
-            const said = n === null ? `${r.name}, yours` : `${r.name}, ${n}${yours ? ', including yours' : ''}`;
+            const said = `${n === null ? `${r.name}, yours` : `${r.name}, ${n}${yours ? ', including yours' : ''}`}${r.retired ? ', retired' : ''}`;
             if (!canReact || !r.open) {
               return (
                 <li key={r.key}>

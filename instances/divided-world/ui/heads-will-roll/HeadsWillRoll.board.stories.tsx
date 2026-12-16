@@ -58,7 +58,7 @@ function Heads({ kinds, width = 640, reduced = false, fall }: Args) {
     return () => root.removeAttribute('data-kb-motion');
   }, [reduced]);
   const deck = useMemo<ReactionDeck>(() => {
-    const chips: Chip[] = kinds.map((k) => ({ key: k.key, name: k.key, emoji: k.emoji, quadrant: null, count: counts[k.key] ?? k.count, open: true, pending: null, local: k.local === true }));
+    const chips: Chip[] = kinds.map((k) => ({ key: k.key, name: k.key, emoji: k.emoji, quadrant: null, count: counts[k.key] ?? k.count, open: true, pending: null, local: k.local === true, retired: false }));
     return {
       chips, own: [], pending: [], canReact: true, refusal: null, landed: null, undo: () => {},
       press: (kind: string) => { setCounts((c) => ({ ...c, [kind]: (c[kind] ?? 0) + 1 })); return 'held' as const; },

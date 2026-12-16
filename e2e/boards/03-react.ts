@@ -20,6 +20,11 @@
  *    emoji's name and quadrant"), so "Tomato" is "Tomato, Heat", and the rival's own Tea is
  *    "Folded hands, Calm, your reaction"; a name is its key made readable, so 'hundred-points' is
  *    "Hundred points";
+ *  - the grid is 4 by 4, where the board draws 8 by 2 (docs/plans/2026-12-15-reaction-grid-design.md): each quadrant holds its four kinds two
+ *    across, the two left quadrants' at their left and the two right quadrants' at their right, so the corner kinds stand in the outer corners
+ *    and the middle is open around the cross. The kinds' places are compared by quadrant group, not by slot: a button is found inside the group
+ *    of its quadrant and its box is not compared (`KINDS` maps the board's buttons to the build's kinds by quadrant); the groups' boxes still are,
+ *    each 30px taller (`GRID_Y`, below), and what stands under a row of quadrants stands lower by as much;
  *  - the buttons' type is not compared: their only text is the emoji, which the board leaves bare
  *    and the build hides from a screen reader behind the button's name, and an emoji's face is the
  *    system's, not the glass's;
@@ -42,15 +47,17 @@
 import type { BoardManifest, Landmark } from '../board-match.ts';
 
 /**
- * Each quadrant's emoji, as the board names its buttons, with the build's quadrant label, and the build's own name where its emoji differs:
- * the instance's set since 2026-11-05 (docs/plans/2026-11-05-reaction-set-design.md) stands in the board's places; the board's 😡 Angry,
- * 🤢 Nauseated since #161, is now 🤮 Vomiting.
+ * Each quadrant's emoji, as the board names its buttons, with the quadrant's group (by its label) and the build's own name where the
+ * build's kind differs. The build lays out the grid of docs/plans/2026-12-15-reaction-grid-design.md, four kinds to a quadrant in reading order
+ * (instances/divided-world/reactions.ts), so each board button stands for the build's kind that holds its place in its quadrant, and the
+ * kinds the build no longer has are dropped: the board's Angry is Vomiting, its Thumbs down in Heat is Red flag (Thumbs down moved to Groan, where
+ * it stands for Trash), and Crickets is retired and not offered, so no button stands for it.
  */
-const KINDS: readonly (readonly [string, string, string?])[] = [
-  ['Tomato', 'Heat'], ['Angry', 'Heat', 'Vomiting'], ['Cursing', 'Heat'], ['Thumbs down', 'Heat'],
-  ['Fire', 'Hype'], ['Heart', 'Hype'], ['Raised hands', 'Hype', 'Laughing'], ['Star-struck', 'Hype', 'Hundred points'],
-  ['Zzz', 'Groan', 'Facepalm'], ['Eye roll', 'Groan'], ['Trash', 'Groan', 'Crickets'], ['Yawn', 'Groan'],
-  ['Relieved', 'Calm', 'Thumbs up'], ['Handshake', 'Calm', 'Salute'], ['Meditating', 'Calm', 'Light bulb'],
+const KINDS: readonly (readonly [name: string, quadrant: string, group: string, built?: string])[] = [
+  ['Tomato', 'Heat', 'heat'], ['Angry', 'Heat', 'heat', 'Vomiting'], ['Cursing', 'Heat', 'heat'], ['Thumbs down', 'Heat', 'heat', 'Red flag'],
+  ['Fire', 'Hype', 'hype'], ['Heart', 'Hype', 'hype'], ['Raised hands', 'Hype', 'hype', 'Laughing'], ['Star-struck', 'Hype', 'hype', 'Hundred points'],
+  ['Zzz', 'Groan', 'groan', 'Facepalm'], ['Eye roll', 'Groan', 'groan'], ['Trash', 'Groan', 'groan', 'Thumbs down'], ['Yawn', 'Groan', 'groan'],
+  ['Relieved', 'Calm', 'calm', 'Thumbs up'], ['Handshake', 'Calm', 'calm', 'Salute'], ['Meditating', 'Calm', 'calm', 'Light bulb'],
 ];
 
 /**
@@ -90,6 +97,13 @@ const ROW_AT_FOOT = 118.8;
  */
 const GRACE_REACH_ROOM = 13.8;
 /**
+ * The 4 by 4 (docs/plans/2026-12-15-reaction-grid-design.md): a quadrant holds its four kinds in two rows of 52px where the board's holds one row of four,
+ * so each quadrant is 30px taller than the board's 134px (its rows are one height, the fuller one's), and what stands under a row of quadrants stands
+ * that much lower: the bottom quadrants by one row (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key, the hint and
+ * the bottom labels (which stand at their quadrant's foot) by two (the same slack, and 4px for the label's own line).
+ */
+const GRID_Y = 30;
+/**
  * What the spacing scale and the type roles moved in the picker (docs/plans/2026-12-03-glass-language-design.md section 10), measured from the picker's corner, each added to the
  * landmark's shift above. Its title
  * is the `subhead` role, 26px where the board draws 30 (the line is 4px shorter and 10.17px narrower, and stands 2px lower on Close's middle line), and the count's tracking is
@@ -102,17 +116,13 @@ const SCALES: Readonly<Record<string, { x?: number; y?: number; width?: number; 
   heading: { y: 2, width: -10.17, height: -4 },
   left: { x: 1.2, width: -1.2 },
   excited: { y: 2 },
-  'low-key': { y: 12 },
-  heat: { y: 6, width: -1 },
-  hype: { x: 1, y: 6, width: -1 },
-  groan: { y: 8, width: -1 },
-  'groan-label': { x: 2, y: 6, width: -5 },
-  calm: { x: 1, y: 8, width: -1 },
-  hint: { y: 12 },
-  'kind-tomato': { x: 2, y: 8 }, 'kind-angry': { x: 2, y: 8 }, 'kind-cursing': { x: 2, y: 8 }, 'kind-thumbs-down': { x: 2, y: 8 },
-  'kind-fire': { x: 3, y: 8 }, 'kind-heart': { x: 3, y: 8 }, 'kind-raised-hands': { x: 3, y: 8 }, 'kind-star-struck': { x: 3, y: 8 },
-  'kind-zzz': { x: 2, y: 6 }, 'kind-eye-roll': { x: 2, y: 6 }, 'kind-trash': { x: 2, y: 6 }, 'kind-yawn': { x: 2, y: 6 },
-  'kind-relieved': { x: 3, y: 6 }, 'kind-handshake': { x: 3, y: 6 }, 'kind-meditating': { x: 3, y: 6 }, 'kind-tea': { x: 3, y: 6 },
+  'low-key': { y: 12 + GRID_Y * 2 - 2 },
+  heat: { y: 6, width: -1, height: GRID_Y },
+  hype: { x: 1, y: 6, width: -1, height: GRID_Y },
+  groan: { y: 8 + GRID_Y - 2, width: -1, height: GRID_Y },
+  'groan-label': { x: 2, y: 6 + GRID_Y * 2 - 4, width: -5 },
+  calm: { x: 1, y: 8 + GRID_Y - 2, width: -1, height: GRID_Y },
+  hint: { y: 12 + GRID_Y * 2 - 2 },
 };
 const scaled = (l: Landmark): Landmark => {
   const m = SCALES[l.id];
@@ -122,8 +132,9 @@ const scaled = (l: Landmark): Landmark => {
   return { ...l, buildShift: Object.fromEntries(Object.entries(shift).filter(([, v]) => v !== undefined)) };
 };
 
-const buttons: Landmark[] = KINDS.map(([name, quadrant, built]) => ({
-  id: `kind-${name.toLowerCase().replace(/\W+/g, '-')}`, role: 'button', name, buildName: `${(built ?? name).replace('-', ' ')}, ${quadrant}`, within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER },
+/* A kind is found inside its quadrant's group and its place is not compared: the build puts each quadrant's kinds at its outer side (the grid design), where the board's 8x2 laid them out in its own slots. */
+const buttons: Landmark[] = KINDS.map(([name, quadrant, group, built]) => ({
+  id: `kind-${name.toLowerCase().replace(/\W+/g, '-')}`, role: 'button', name, buildName: `${(built ?? name).replace('-', ' ')}, ${quadrant}`, within: group, box: 'none', type: false,
 }));
 
 const manifest: BoardManifest = {
@@ -144,7 +155,7 @@ const manifest: BoardManifest = {
     { id: 'groan-label', role: 'text', name: 'Groan', within: 'groan', origin: 'picker', buildSize: 24, buildShift: { y: LOWER } },
     { id: 'calm', role: 'group', name: 'Calm', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
     ...buttons,
-    { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'picker', origin: 'picker', type: false, buildShift: { y: LOWER } },
+    { id: 'kind-tea', role: 'button', name: 'Tea, your reaction', buildName: 'Folded hands, Calm, your reaction', within: 'calm', box: 'none', type: false },
     { id: 'hint', role: 'text', name: 'Arrow keys move, Enter reacts. Outlined: yours.', within: 'picker', origin: 'picker', buildShift: { y: LOWER } },
   ] satisfies Landmark[]).map(scaled),
 };

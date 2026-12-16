@@ -90,7 +90,8 @@ export function instanceSeed(instance: Instance, conduct: ConductSeed) {
       conductSections: conduct.sections.map((c) => c.key),
     } as Record<string, unknown>,
     classes: instance.classes.map((c) => ({ key: c.key, name: c.name })),
-    reactions: instance.reactions.map((r) => ({ key: r.key, emoji: r.emoji, quadrant: r.quadrant })),
+    // A retired kind says so (0489); an offered one carries no `retired` key, so a payload with nothing retired is as it was.
+    reactions: instance.reactions.map((r) => ({ key: r.key, emoji: r.emoji, quadrant: r.quadrant, ...(r.retired === true ? { retired: true } : {}) })),
     // What each card's rules read, by name, so screen_settings can hand the screens those numbers too (0039). A card's price is its slot's.
     cards: instance.cards.map((c) => ({
       key: c.key, name: c.name, alignment: c.alignment, stack: c.stack ?? 1, seeded: c.seeded === true,
