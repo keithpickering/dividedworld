@@ -3,8 +3,8 @@
  * padding that keeps the terminal's words clear of the case, and how long the drive lamp stays lit after a press. Pure: no DOM, no React, no import.
  */
 
-/** The case, CSS px: the bezel's widths; where its picture is cut in nine (each corner piece holds its curve, and the foot's hold the badge and the
- *  button); the room the words keep from the bezel; the screen's corner radius; and the drive lamp's middle, from the area's right and bottom borders,
+/** The case, CSS px: the bezel's widths; where its picture is cut in nine (each corner piece holds its curve, and the foot's right one the button and
+ *  the lamps; the badge is its own picture, `BADGE`); the room the words keep from the bezel; the screen's corner radius; and the drive lamp's middle, from the area's right and bottom borders,
  *  with its width. */
 export const MONITOR = {
   edge: { top: 16, side: 16, foot: 30 },
