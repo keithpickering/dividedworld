@@ -2244,7 +2244,9 @@ describe('live', () => {
     const news = { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' };
     reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: 0 } });
     reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: null } });
-    expect(onNews.mock.calls.map((c) => c[0].queuedMs)).toEqual([0, null]);
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: Number.NaN } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: Number.POSITIVE_INFINITY } });
+    expect(onNews.mock.calls.map((c) => c[0].queuedMs)).toEqual([0, null, null, null]);
   });
 
   it('hears news on reach as its public projection, and not as a play', async () => {
