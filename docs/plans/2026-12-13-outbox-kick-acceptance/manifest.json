@@ -31,7 +31,7 @@
     },
     {
       "source": "files/supabase/tests/0489-outbox-kick.acceptance.sql",
-      "target": "supabase/tests/0489-outbox-kick.acceptance.sql",
+      "target": "supabase/tests/0490-outbox-kick.acceptance.sql",
       "task": "1",
       "kind": "test"
     },

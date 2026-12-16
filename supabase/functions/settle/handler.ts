@@ -25,7 +25,6 @@ export const handle = asJob('kayfabb-settle', async (request: Request, deps: Job
     const db = deps.db(env);
     const instance = choose(deps.env('KAYFABB_PROFILE'));
     const outcome = await runSettlement(db, instance, until, {
-      deliver: deps.broadcaster({ url: env.url, key: env.secret, fetch: deps.fetch }).deliver,
       // The Roster Report's commentary (the staff-board threads plan, Task 7): the models are built as the meeting builds them, from the tiers the database holds, and only when an entry has something to report.
       // Its headings and stock heading are the instance's words (Task 8).
       roster: { models: ({ settings }) => deps.models(deps.env, ledgerWriter(db), { tiers: settings.modelTiers, oldVoice: { window: settings.oldVoiceWindow, count: tokenCounter(settings.oldVoiceTokenizer) }, fetch: deps.fetch }), copy: rosterCopyOf(instance.system) },
