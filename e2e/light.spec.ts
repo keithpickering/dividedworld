@@ -72,8 +72,9 @@ test.describe('with motion', () => {
     await open(page, OVERLAYS[0]!);
     const picker = page.getByRole('dialog', { name: /^React to / });
     await settled(page, { loops: true });
-    /* The hand's drawer is a receiver only while the hand is open (Task 8), so on a board page with the hand shut nothing keeps the light running and the picker has none before the pointer moves. */
-    expect(await lightOf(picker)).toBeNull();
+    /* The thread page holds glass panes of its own (a debut band's window is one, as a reveal's is), so the light is already listening when the click that opened the picker lands and the picker may hold the place of that click. The pointer leaving the window gives it back its resting place, so what is read next is only what a move writes. */
+    await page.evaluate(() => document.body.dispatchEvent(new PointerEvent('pointerout', { bubbles: true, relatedTarget: null })));
+    await expect.poll(() => lightOf(picker)).toBeNull();
     await pointAt(page, picker, 0.5, 0.3);
     await expect.poll(() => lightOf(picker)).not.toBeNull();
     expect(await rootHasLight(page)).toBe(false);
