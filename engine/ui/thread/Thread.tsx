@@ -227,20 +227,21 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
    * An Act heard live, as it bears on its author's entrance (the debut band design, section 4), once its author is held. An author held as not entered enters by their first post or spin, which then draws
    * the band, or by an unmask or an announced Turn, which draw none. The author's read may have been answered before their post was written, or after: either way the first post heard is the entrance, and
    * a post of theirs heard after it is not. Two arriving close together are put in order by number: the entrance an author was given live moves to an earlier post of theirs heard after it. What a page read says
-   * of an author who has entered replaces all of this (`absorb`). No read is made: the entrance is known from the Act.
+   * of an author who has entered replaces all of this (`absorb`). No read is made: the entrance is known from the Act. An entrance by an unmask or a Turn is kept the same way, with no post (`id` null), so
+   * that a read answered before it does not make the author unentered again.
    */
-  const liveEntrance = useRef(new Map<Id, { readonly id: Id; readonly seq: number | null }>());
+  const liveEntrance = useRef(new Map<Id, { readonly id: Id | null; readonly seq: number | null }>());
   const enter = useCallback((a: Act) => {
     if (a.character === null) return;
     const who = a.character;
     const held = people.current.get(who);
     if (!held) return;
     const given = liveEntrance.current.get(who);
-    const current = given !== undefined && held.entrance === given.id ? given : undefined;
+    const current = given !== undefined && given.id !== null && held.entrance === given.id ? given : undefined;
     const earlier = current !== undefined && a.seq !== null && (current.seq === null || a.seq < current.seq);
     if (a.kind === 'unmask' || a.kind === 'announce') {
       if (held.entered !== false && !earlier) return;
-      liveEntrance.current.delete(who);
+      liveEntrance.current.set(who, { id: null, seq: a.seq });
       people.current.set(who, { ...held, entrance: null, entered: true });
     } else if (a.kind === 'post' || a.kind === 'spin') {
       if (held.entered === false) liveEntrance.current.set(who, { id: a.id, seq: a.seq });
@@ -384,16 +385,21 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
    */
   const absorb = useCallback((page: ThreadPage, ticket: number): ThreadPage => {
     const said = reveals(page.people.flatMap((p) => p.reveals), page.people.flatMap((p) => p.turns));
+    const ownVeiled = new Set(page.veiled.map((v) => v.post));
+    const shownAs = new Map([...page.acts, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)].map((a) => [a.id, a.character] as const));
+    const veiledFor = (post: Id, author: Id) => ownVeiled.has(post) || (shownAs.has(post) && shownAs.get(post) !== author);
     for (const p of page.people) {
       const statement = said.get(p.character.id);
       /* The page's own lockout is kept apart, and what the screen holds of springs heard since is laid over it. */
       if (p.character.lockedUntil !== undefined) pageLocks.current.set(p.character.id, p.character.lockedUntil); else pageLocks.current.delete(p.character.id);
       const lockedUntil = latestLock(p.character.id);
       const { lockedUntil: _page, ...unlocked } = p.character;
-      /* An entrance given by a post heard live stays until a read says the author has entered: one answered before that post was written says they had not. */
+      /* An entrance given by an Act heard live stays until a read says the author has entered: one answered before that Act was written says they had not. A read that holds the post as veiled (the reader's
+         own under a veil, or the stand-in's for any other) says what the server says, that the post is no entrance of its author: the live entrance is dropped and the read taken. */
       const given = liveEntrance.current.get(p.character.id);
-      if (given !== undefined && p.entered) liveEntrance.current.delete(p.character.id);
-      const kept = given !== undefined && !p.entered;
+      const veiledPost = given?.id != null && veiledFor(given.id, p.character.id);
+      if (given !== undefined && (p.entered || veiledPost)) liveEntrance.current.delete(p.character.id);
+      const kept = given !== undefined && !p.entered && !veiledPost;
       const person: PostbitPerson = {
         character: lockedUntil === undefined ? unlocked : { ...unlocked, lockedUntil }, posts: p.posts, standing: p.standing,
         revealed: statement?.revealed ?? null, turns: p.turns, entrance: kept ? given.id : p.entrance, entered: kept || p.entered,
@@ -402,6 +408,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       const held = people.current.get(p.character.id);
       if (!held || JSON.stringify(held) !== JSON.stringify(person)) people.current.set(p.character.id, person);
       asked.current.set(p.character.id, Promise.resolve());
+    }
+    /* An author whose live entrance is now a veiled post is no person of this page (the stand-in wrote it there): they are read again, for the entrance the server gives them now. */
+    for (const [who, given] of [...liveEntrance.current]) {
+      if (given.id === null || page.people.some((p) => p.character.id === who) || !veiledFor(given.id, who)) continue;
+      liveEntrance.current.delete(who);
+      asked.current.delete(who);
+      void ensurePeople([who]);
     }
     /* The plays a thread-reach card keeps on this page's posts after its time came with it, as the plays above them do. */
     const played = [...page.plays, ...page.above.map((x) => x.act), ...page.kept.map((x) => x.act)];
