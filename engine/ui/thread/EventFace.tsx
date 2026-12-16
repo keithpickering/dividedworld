@@ -1,5 +1,5 @@
 /**
- * What stands on the event band's pane (the event band design, sections 3 and 4), drawn from an EventCard by props alone: it reads no
+ * What stands on the event band's pane (the event band design, sections 3 and 4), drawn from an EventCard by props alone (a debut draws a glint over the name, a bloom behind it and no story): it reads no
  * context, so a thread, a story and a test draw it the same. Everything but the sentence, the meta and the controls is hidden from a
  * screen reader, because the sentence (visually hidden, and first) says all of it once. The line is text and never markup. A class's
  * colors are its own (`classVars`), drawn from the card, which is public once announced; nothing here reads a private fact.
@@ -33,15 +33,19 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
       <div className="kb-event-head">
         <div className="kb-event-star" aria-hidden="true">{star}</div>
         <div className="kb-event-who">
+          {card.kind === 'debut' ? <i className="kb-event-bloom" aria-hidden="true" /> : null}
           <div className="kb-event-eyebrow">
-            <span className="kb-event-kind" aria-hidden="true">{card.kind === 'reveal' ? 'Reveal' : 'Turn'}</span>
+            <span className="kb-event-kind" aria-hidden="true">{card.kind === 'debut' ? 'Debut' : card.kind === 'reveal' ? 'Reveal' : 'Turn'}</span>
             <span className="kb-event-meta">{meta}</span>
           </div>
-          <div className="kb-event-name" aria-hidden="true" style={{ '--kb-event-word': Math.max(1, ...name.split(/\s+/u).map((w) => w.length)) } as CSSProperties}>{name}</div>
+          <div className="kb-event-name" aria-hidden="true" style={{ '--kb-event-word': Math.max(1, ...name.split(/\s+/u).map((w) => w.length)) } as CSSProperties}>
+            {name}
+            {card.kind === 'debut' ? <i className="kb-event-glint" /> : null}
+          </div>
         </div>
       </div>
       <div className="kb-event-story">
-        {card.from === null ? null : (
+        {card.kind === 'debut' ? null : card.from === null ? null : (
           <>
             <span className="kb-event-from" data-kb-class={card.from} style={classVars(card.from)} aria-hidden="true">
               <span className="kb-event-half">{C(card.from)}</span>
@@ -51,7 +55,7 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
             <span className="kb-event-chevron" aria-hidden="true">»</span>
           </>
         )}
-        {card.to === null ? (
+        {card.kind === 'debut' ? null : card.to === null ? (
           <span className="kb-event-mount" aria-hidden="true">
             Class not named
             {card.from === null ? <i className="kb-event-scan" /> : null}
@@ -68,7 +72,7 @@ export function EventFace({ card, name, className: C, pattern, star, meta, date,
           </span>
         )}
       </div>
-      {card.to === null ? null : <div className="kb-event-ghost" data-kb-art="" aria-hidden="true">{C(card.to)}</div>}
+      {card.kind === 'debut' ? <div className="kb-event-ghost" data-kb-art="" aria-hidden="true">{name}</div> : card.to === null ? null : <div className="kb-event-ghost" data-kb-art="" aria-hidden="true">{C(card.to)}</div>}
       {card.line === '' ? null : <p className="kb-event-line" aria-hidden="true">{`“${card.line}”`}</p>}
       {card.effect === null ? null : (
         <p className="kb-event-effect" aria-hidden="true">

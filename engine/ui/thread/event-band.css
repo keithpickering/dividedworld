@@ -284,6 +284,37 @@
   transform: translateX(-120%);
 }
 
+/* The debut (no class, so no plate): a bloom in the glass's violet behind the name, and a glint that crosses the name; the story row it leaves empty takes no height. */
+.kb-event-who {
+  position: relative;
+  isolation: isolate;
+}
+
+.kb-event-who > .kb-event-bloom {
+  position: absolute;
+  inset: var(--kb-glass-space-s) 0 0;
+  z-index: -1;
+  background: var(--kb-glass-violet);
+  filter: blur(var(--kb-glass-space-xl, 30px));
+  opacity: 0;
+  pointer-events: none;
+}
+
+.kb-event-name:has(> .kb-event-glint) {
+  position: relative;
+  overflow: hidden;
+}
+
+.kb-event-story:empty {
+  display: none;
+}
+
+@media (forced-colors: active) {
+  .kb-event-who > .kb-event-bloom {
+    display: none;
+  }
+}
+
 /* The shutters rest apart (slipped clear of the plate, which clips them); `part` slides them shut-to-open. */
 .kb-event-shutters {
   position: absolute;
