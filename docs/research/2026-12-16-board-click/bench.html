@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The board's navigation click: a bench</title>
+<style>
+  :root { --sky: #dbe7f3; --slate: #3c4f63; --rule: #000; --face: #c0c0c0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; padding: 16px; background: #fff; color: #000; font: 13px/1.45 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  h2 { font-size: 14px; margin: 20px 0 6px; }
+  p { margin: 0 0 8px; max-width: 78ch; }
+  table { border-collapse: collapse; width: 100%; max-width: 980px; }
+  th, td { border: 1px solid var(--rule); padding: 5px 8px; text-align: left; vertical-align: top; }
+  th { background: var(--slate); color: #fff; font-weight: bold; }
+  tr.chosen td { background: var(--sky); }
+  button, select, input { font: inherit; }
+  button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+  .controls { display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: center; max-width: 980px; border: 1px solid var(--rule); padding: 8px 10px; background: var(--sky); }
+  .controls label { display: inline-flex; gap: 6px; align-items: center; }
+  .window { max-width: 980px; border: 2px solid; border-color: #fff #404040 #404040 #fff; background: var(--face); padding: 2px; margin-top: 6px; }
+  .titlebar { display: flex; align-items: center; gap: 6px; padding: 3px 4px; color: #fff; font-weight: bold; background: linear-gradient(90deg, #000080, #1084d0); }
+  .titlebar span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .chrome { min-width: 22px; height: 20px; padding: 0 5px; background: var(--face); color: #000; border: 2px solid; border-color: #fff #404040 #404040 #fff; font-weight: bold; line-height: 1; }
+  .chrome:active { border-color: #404040 #fff #fff #404040; }
+  .chrome[disabled] { color: #808080; }
+  .toolbar { display: flex; gap: 4px; padding: 4px; align-items: center; }
+  .address { flex: 1; background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; padding: 2px 6px; font-family: "Courier New", Courier, monospace; font-weight: bold; overflow: hidden; white-space: nowrap; }
+  .page { background: #fff; border: 2px solid; border-color: #404040 #fff #fff #404040; padding: 10px; min-height: 250px; }
+  .page.loading { opacity: 0.45; }
+  .page a { color: #00c; }
+  .crumbs { margin-bottom: 8px; }
+  .post { border: 1px solid #000; margin-bottom: 8px; }
+  .post .bar { background: var(--slate); color: #fff; padding: 3px 8px; font-weight: bold; display: flex; justify-content: space-between; }
+  .post .body { padding: 8px; }
+  .post .foot { border-top: 1px solid #000; padding: 4px 8px; display: flex; gap: 6px; }
+  .pages { margin-top: 8px; }
+  .note { color: #333; font-size: 12px; }
+  canvas { width: 180px; height: 34px; border: 1px solid #000; background: #fff; display: block; }
+</style>
+</head>
+<body>
+<h1>The board's navigation click: a bench</h1>
+<p>Nine clicks to hear, each made in this page. Nothing here is a recording, and none is a copy of any system's sound: they are short struck-plastic ticks of the kind a late-nineties desktop made when a browser started toward a page.</p>
+<p>Select a click in the table, then use the mock board below: every link, Back, Forward, Home and page number plays it. Reply and Quote stay silent, since they go nowhere.</p>
+
+<div class="controls">
+  <label>Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
+  <label>Pitch <input id="pitch" type="range" min="70" max="140" value="100"> <span id="pitchOut">1.00</span></label>
+  <label>Sound card
+    <select id="card">
+      <option value="clean">Clean</option>
+      <option value="22">22 kHz</option>
+      <option value="22-8" selected>22 kHz, 8-bit</option>
+      <option value="11">11 kHz, 8-bit</option>
+    </select>
+  </label>
+  <label>It plays
+    <select id="when">
+      <option value="press" selected>at the press</option>
+      <option value="arrive">when the page arrives</option>
+    </select>
+  </label>
+  <label>Mock load <input id="load" type="range" min="0" max="600" step="50" value="150"> <span id="loadOut">150ms</span></label>
+</div>
+
+<h2>The knock</h2>
+<p>The three Knock clicks in the table are built from the recipe below, and these controls change all three as they move. The line under them holds the numbers, to copy back.</p>
+<div class="controls" id="knock">
+  <label>Wave <select id="k-wave"><option value="triangle" selected>Triangle</option><option value="sine">Sine</option></select></label>
+  <label>Pitch from <input id="k-from" type="range" min="800" max="2600" step="50" value="2000"> <span></span></label>
+  <label>to <input id="k-to" type="range" min="150" max="900" step="10" value="640"> <span></span></label>
+  <label>Drop <input id="k-drop" type="range" min="2" max="15" step="0.5" value="5"> <span></span></label>
+  <label>Decay <input id="k-decay" type="range" min="3" max="40" step="1" value="8"> <span></span></label>
+  <label>Snap <input id="k-snap" type="range" min="0" max="100" step="5" value="60"> <span></span></label>
+  <label>Filter <input id="k-cut" type="range" min="1500" max="6000" step="100" value="5100"> <span></span></label>
+  <label>Resonance <input id="k-q" type="range" min="0.5" max="4" step="0.1" value="1.7"> <span></span></label>
+  <label>Second knock after <input id="k-gap" type="range" min="10" max="160" step="2" value="80"> <span></span></label>
+  <label>its pitch <input id="k-ratio" type="range" min="0.8" max="1.8" step="0.05" value="1.65"> <span></span></label>
+  <label>its level <input id="k-level" type="range" min="5" max="100" step="5" value="25"> <span></span></label>
+</div>
+<p class="note" id="k-out"></p>
+
+<h2>The clicks</h2>
+<table id="clicks">
+  <thead><tr><th>Use</th><th>Name</th><th>What it is</th><th>Shape</th><th>Hear</th></tr></thead>
+  <tbody></tbody>
+</table>
+
+<h2>The mock board</h2>
+<div class="window">
+  <div class="titlebar"><span id="title">Divided World</span><button class="chrome" disabled aria-label="Minimize">_</button><button class="chrome" disabled aria-label="Restore">&#9633;</button><button class="chrome" disabled aria-label="Close">x</button></div>
+  <div class="toolbar">
+    <button class="chrome" id="back">Back</button>
+    <button class="chrome" id="fwd">Forward</button>
+    <button class="chrome" id="home">Home</button>
+    <div class="address" id="address">dw://index</div>
+  </div>
+  <div class="page" id="page"></div>
+</div>
+<p class="note" id="status" role="status"></p>
+
+<script>
+'use strict';
+const SR = 44100;
+
+// A small seeded generator, so a click is the same samples on every render.
+const seeded = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+
+// One strike: a burst of filtered noise (the contact) and a few damped partials (the plastic it hits), with an optional falling thump.
+// at and the decays are seconds; freqs are Hz.
+// A resonant low-pass (the cookbook biquad), run over one strike in place.
+const lowpass = (buf, cutoff, q) => {
+  const w = 2 * Math.PI * Math.min(cutoff, SR * 0.45) / SR, alpha = Math.sin(w) / (2 * q), cos = Math.cos(w), a0 = 1 + alpha;
+  const b0 = (1 - cos) / 2 / a0, b1 = (1 - cos) / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < buf.length; i++) { const x = buf[i], y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; buf[i] = y; }
+};
+
+// A knock: one oscillator whose pitch falls from `from` to `to` within `drop`, under an envelope with no attack that reaches silence
+// at `decay` and holds nothing, with a 2ms burst of white noise at its start, all through a resonant low-pass.
+const knock = (out, s, pitch, rand) => {
+  const start = Math.round(s.at * SR), n = Math.min(out.length - start, Math.round((s.decay + 0.04) * SR));
+  const tmp = new Float32Array(n);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const f = (s.to + (s.from - s.to) * Math.exp(-t / (s.drop / 4))) * pitch;
+    phase += f / SR;
+    const turn = phase - Math.floor(phase);
+    const osc = s.wave === 'sine' ? Math.sin(2 * Math.PI * turn) : (turn < 0.25 ? 4 * turn : turn < 0.75 ? 2 - 4 * turn : 4 * turn - 4);
+    const env = t < s.decay ? (1 - t / s.decay) ** 2 : 0;
+    tmp[i] = osc * env + s.snap * (rand() * 2 - 1) * Math.exp(-t / 0.002);
+  }
+  lowpass(tmp, s.cut, s.q);
+  for (let i = 0; i < n; i++) out[start + i] += tmp[i] * s.gain;
+};
+
+const strike = (out, s, pitch, rand) => {
+  if (s.knock) return knock(out, s, pitch, rand);
+  const start = Math.round(s.at * SR);
+  const n = Math.min(out.length - start, Math.round(0.12 * SR));
+  let lp = 0, phase = 0;
+  const k = 1 - Math.exp(-2 * Math.PI * (s.noiseLp ?? 6000) * pitch / SR);
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    let v = 0;
+    for (let p = 0; p < s.freqs.length; p++) v += (s.amps?.[p] ?? 1 / (p + 1)) * Math.sin(2 * Math.PI * s.freqs[p] * pitch * t) * Math.exp(-t / s.decay);
+    lp += k * ((rand() * 2 - 1) - lp);
+    v += (s.noise ?? 0) * lp * Math.exp(-t / (s.noiseDecay ?? 0.0015));
+    if (s.thump) {
+      const f = s.thump.to + (s.thump.from - s.thump.to) * Math.exp(-t / 0.012);
+      phase += 2 * Math.PI * f * pitch / SR;
+      v += s.thump.gain * Math.sin(phase) * Math.exp(-t / s.thump.decay);
+    }
+    out[start + i] += v * s.gain;
+  }
+};
+
+// The sound card: fewer samples a second (each held) and, at the lowest, eight bits.
+const throughCard = (buf, card) => {
+  if (card === 'clean') return buf;
+  const hold = card === '11' ? 4 : 2;
+  for (let i = 0; i < buf.length; i += hold) {
+    let sum = 0, c = 0;
+    for (let j = i; j < i + hold && j < buf.length; j++) { sum += buf[j]; c++; }
+    let v = sum / c;
+    if (card !== '22') v = Math.round(v * 127) / 127;
+    for (let j = i; j < i + hold && j < buf.length; j++) buf[j] = v;
+  }
+  return buf;
+};
+
+const render = (strikes, pitch = 1, card = 'clean', seed = 7) => {
+  if (typeof strikes === 'function') strikes = strikes();
+  const last = Math.max(...strikes.map((s) => s.at));
+  const out = new Float32Array(Math.round((last + 0.13) * SR));
+  const rand = seeded(seed);
+  for (const s of strikes) strike(out, s, pitch, rand);
+  for (let i = 0; i < out.length; i++) out[i] = Math.tanh(out[i]);
+  return throughCard(out, card);
+};
+
+// Each click is one or two groups of strikes. A click with an `up` follows the finger: `down` at the press, `up` at the release.
+const K = (id) => Number(document.getElementById('k-' + id).value);
+const oneKnock = (at, ratio, level) => ({ knock: true, at, wave: document.getElementById('k-wave').value, from: K('from') * ratio, to: K('to') * ratio, drop: K('drop') / 1000,
+  decay: K('decay') / 1000, snap: K('snap') / 100 * level, cut: K('cut'), q: K('q'), gain: 0.8 * level });
+const CLICKS = [
+  { id: 'knock', name: 'Knock', what: 'The recipe, once: a falling triangle or sine with a snap of noise, low-passed.',
+    down: () => [oneKnock(0, 1, 1)] },
+  { id: 'knock-knock', name: 'Knock-knock', what: 'The recipe as Click-clack: a second knock after the first, higher and softer.',
+    down: () => [oneKnock(0, 1, 1), oneKnock(K('gap') / 1000, K('ratio'), K('level') / 100)] },
+  { id: 'knock-finger', name: 'Knock, follows the finger', what: 'The first knock at the press and the second at the release.',
+    down: () => [oneKnock(0, 1, 1)], up: () => [oneKnock(0, K('ratio'), K('level') / 100)] },
+  { id: 'tick', name: 'Tick', what: 'One dry tick. The smallest thing that reads as a click.',
+    down: [{ at: 0, freqs: [2100, 3400, 5200], decay: 0.006, noise: 0.9, gain: 0.5 }] },
+  { id: 'click-clack', name: 'Click-clack', what: 'Two ticks 38ms apart, the second higher and softer: a button going down and coming back.',
+    down: [{ at: 0, freqs: [1500, 2600, 4100], decay: 0.008, noise: 0.9, gain: 0.55 },
+           { at: 0.038, freqs: [2300, 3900], decay: 0.005, noise: 0.6, gain: 0.32 }] },
+  { id: 'tack', name: 'Tack', what: 'The same two ticks 16ms apart, so they are heard as one hard consonant.',
+    down: [{ at: 0, freqs: [1800, 3000, 4700], decay: 0.005, noise: 1, gain: 0.5 },
+           { at: 0.016, freqs: [2600, 4300], decay: 0.004, noise: 0.7, gain: 0.36 }] },
+  { id: 'thock', name: 'Thock', what: 'Lower and rounder, with a small thump under it: a heavy key on a beige keyboard.',
+    down: [{ at: 0, freqs: [420, 780, 1500], decay: 0.014, noise: 0.7, noiseLp: 3000, gain: 0.55, thump: { from: 160, to: 80, decay: 0.02, gain: 0.8 } }] },
+  { id: 'switch', name: 'Switch', what: 'A latch: a tick, a faint spring ringing after it, and the seat 22ms later.',
+    down: [{ at: 0, freqs: [1700, 2900], decay: 0.006, noise: 0.9, gain: 0.5 },
+           { at: 0.002, freqs: [3100], amps: [0.25], decay: 0.03, gain: 0.5 },
+           { at: 0.022, freqs: [1200, 2100], decay: 0.007, noise: 0.6, noiseLp: 4000, gain: 0.4 }] },
+  { id: 'finger', name: 'Follows the finger', what: 'Down at the press and up at the release, as long apart as the finger makes them. From the keyboard the two are 45ms apart.',
+    down: [{ at: 0, freqs: [1300, 2300, 3700], decay: 0.008, noise: 0.9, gain: 0.55 }],
+    up: [{ at: 0, freqs: [2200, 3700], decay: 0.005, noise: 0.6, gain: 0.34 }] },
+];
+
+let ctx = null, master = null;
+const audio = () => {
+  if (!ctx) { ctx = new AudioContext(); master = ctx.createGain(); master.connect(ctx.destination); }
+  if (ctx.state === 'suspended') ctx.resume();
+  master.gain.value = Math.pow(vol.value / 100, 2);
+  return ctx;
+};
+const playStrikes = (strikes, delay = 0) => {
+  const c = audio();
+  const data = render(strikes, pitch.value / 100, card.value);
+  const b = c.createBuffer(1, data.length, SR);
+  b.copyToChannel(data, 0);
+  const src = c.createBufferSource();
+  src.buffer = b; src.connect(master); src.start(c.currentTime + delay);
+};
+const playWhole = (click) => { playStrikes(click.down); if (click.up) playStrikes(click.up, 0.045); };
+const list = (x) => (typeof x === 'function' ? x() : x);
+
+const $ = (id) => document.getElementById(id);
+const vol = $('vol'), pitch = $('pitch'), card = $('card'), when = $('when'), load = $('load');
+let chosen = CLICKS[1];
+const UNITS = { from: ' Hz', to: ' Hz', drop: 'ms', decay: 'ms', snap: '%', cut: ' Hz', q: '', gap: 'ms', ratio: 'x', level: '%' };
+
+const draw = (canvas, click) => {
+  const strikes = click.up ? [...list(click.down), ...list(click.up).map((s) => ({ ...s, at: s.at + 0.045 }))] : list(click.down);
+  const data = render(strikes, pitch.value / 100, card.value);
+  const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height, span = Math.round(0.09 * SR);
+  g.clearRect(0, 0, w, h); g.fillStyle = '#000';
+  for (let x = 0; x < w; x++) {
+    let lo = 0, hi = 0;
+    for (let i = Math.floor(x * span / w); i < Math.floor((x + 1) * span / w) && i < data.length; i++) { lo = Math.min(lo, data[i]); hi = Math.max(hi, data[i]); }
+    g.fillRect(x, h / 2 - hi * h / 2, 1, Math.max(1, (hi - lo) * h / 2));
+  }
+};
+
+const tbody = document.querySelector('#clicks tbody');
+const redraw = () => { for (const c of CLICKS) draw($('wave-' + c.id), c); };
+for (const c of CLICKS) {
+  const tr = document.createElement('tr');
+  tr.id = 'row-' + c.id;
+  tr.innerHTML = `<td><input type="radio" name="use" id="use-${c.id}" aria-label="Use ${c.name} on the mock board"></td><td><label for="use-${c.id}"><b>${c.name}</b></label></td><td>${c.what}</td><td><canvas id="wave-${c.id}" width="360" height="68" aria-hidden="true"></canvas></td><td><button id="hear-${c.id}">Play</button></td>`;
+  tbody.append(tr);
+  $('use-' + c.id).addEventListener('change', () => { chosen = c; mark(); playWhole(c); });
+  $('hear-' + c.id).addEventListener('click', () => playWhole(c));
+}
+const mark = () => { for (const c of CLICKS) { $('row-' + c.id).classList.toggle('chosen', c === chosen); $('use-' + c.id).checked = c === chosen; } };
+mark(); redraw();
+pitch.addEventListener('input', () => { $('pitchOut').textContent = (pitch.value / 100).toFixed(2); redraw(); });
+card.addEventListener('change', redraw);
+const knockOut = () => {
+  for (const id of Object.keys(UNITS)) $('k-' + id).nextElementSibling.textContent = $('k-' + id).value + UNITS[id];
+  $('k-out').textContent = `${$('k-wave').value}; pitch ${K('from')} to ${K('to')} Hz in ${K('drop')}ms; decay ${K('decay')}ms; snap ${K('snap')}%; filter ${K('cut')} Hz, Q ${K('q')}; second knock after ${K('gap')}ms at ${K('ratio')}x pitch and ${K('level')}% level; card ${card.options[card.selectedIndex].text}; pitch ${(pitch.value / 100).toFixed(2)}`;
+  redraw();
+};
+for (const el of $('knock').querySelectorAll('input, select')) {
+  el.addEventListener('input', knockOut);
+  el.addEventListener('change', () => { if (chosen.id.startsWith('knock')) playWhole(chosen); });
+}
+card.addEventListener('change', knockOut); pitch.addEventListener('input', knockOut);
+knockOut();
+load.addEventListener('input', () => { $('loadOut').textContent = load.value + 'ms'; });
+
+// The mock board: three kinds of page and a history, enough to click around in.
+const BOARDS = [['general', 'General'], ['the-system', 'The System'], ['off-topic', 'Off Topic']];
+const THREADS = ['Who moved the Aura machine', 'Post your desktop', 'I have been wronged', 'Rate the avatar above you'];
+const pages = {
+  index: () => ({ title: 'Index', html: `<table><tr><th>Board</th><th>Threads</th></tr>${BOARDS.map(([id, name]) => `<tr><td><a href="#" data-go="board/${id}">${name}</a></td><td>${THREADS.length}</td></tr>`).join('')}</table>` }),
+  board: (id, page = '1') => {
+    const name = BOARDS.find((b) => b[0] === id)[1];
+    return { title: name, html: `<div class="crumbs"><a href="#" data-go="index">Index</a> &raquo; ${name}</div><table><tr><th>Thread</th><th>Replies</th></tr>${THREADS.map((t, i) => `<tr><td><a href="#" data-go="thread/${id}/${i}">${t}</a></td><td>${(i + 2) * 7 * Number(page) % 40}</td></tr>`).join('')}</table>${pager(`board/${id}`, page)}` };
+  },
+  thread: (id, i, page = '1') => {
+    const name = BOARDS.find((b) => b[0] === id)[1];
+    return { title: THREADS[i], html: `<div class="crumbs"><a href="#" data-go="index">Index</a> &raquo; <a href="#" data-go="board/${id}">${name}</a> &raquo; ${THREADS[i]}</div>${[1, 2].map((n) => `<div class="post"><div class="bar"><span>Masked character ${(Number(page) - 1) * 2 + n}</span><span>#${(Number(page) - 1) * 2 + n}</span></div><div class="body">A post on page ${page}. Its words do not matter here.</div><div class="foot"><button data-silent>Reply</button><button data-silent>Quote</button></div></div>`).join('')}${pager(`thread/${id}/${i}`, page)}` };
+  },
+};
+const pager = (base, page) => `<div class="pages">Pages: ${[1, 2, 3].map((n) => String(n) === page ? `<b>${n}</b>` : `<a href="#" data-go="${base}/${n}">${n}</a>`).join(' ')}</div>`;
+
+let history = ['index'], at = 0, pending = 0;
+const show = (path) => {
+  const [kind, ...rest] = path.split('/');
+  const p = pages[kind](...rest);
+  $('page').innerHTML = p.html;
+  $('title').textContent = p.title + ' - Divided World';
+  $('address').textContent = 'dw://' + path;
+  $('back').disabled = at === 0;
+  $('fwd').disabled = at === history.length - 1;
+};
+const navigate = (move) => {
+  if (when.value === 'press' && !chosen.up) playStrikes(chosen.down);
+  move();
+  const path = history[at];
+  $('page').classList.add('loading');
+  $('status').textContent = 'Opening ' + path;
+  clearTimeout(pending);
+  pending = setTimeout(() => {
+    $('page').classList.remove('loading');
+    show(path);
+    $('status').textContent = '';
+    if (when.value === 'arrive') playWhole(chosen);
+  }, Number(load.value));
+};
+const go = (path) => navigate(() => { history = [...history.slice(0, at + 1), path]; at = history.length - 1; });
+
+// A click that follows the finger: down at the pointer's press on anything that navigates, up at the click. A click with no press before it (the keyboard) plays both.
+const navigates = (el) => el?.closest?.('[data-go], #back:not(:disabled), #fwd:not(:disabled), #home');
+let pressed = false;
+document.addEventListener('pointerdown', (e) => {
+  if (!navigates(e.target) || !chosen.up || when.value !== 'press') return;
+  pressed = true; playStrikes(chosen.down);
+});
+document.addEventListener('pointerup', () => setTimeout(() => { pressed = false; }, 0));
+const fingerUp = () => {
+  if (!chosen.up || when.value !== 'press') return;
+  if (pressed) playStrikes(chosen.up); else playWhole(chosen);
+  pressed = false;
+};
+$('page').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-go]');
+  if (!a) return;
+  e.preventDefault(); fingerUp(); go(a.dataset.go);
+});
+$('back').addEventListener('click', () => { fingerUp(); navigate(() => { at -= 1; }); });
+$('fwd').addEventListener('click', () => { fingerUp(); navigate(() => { at += 1; }); });
+$('home').addEventListener('click', () => { fingerUp(); go('index'); });
+show('index');
+
+window.__bench = { CLICKS, render };
+</script>
+</body>
+</html>
