@@ -551,8 +551,15 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 
 .kb-picker-kinds {
   display: grid;
-  grid-template-columns: repeat(var(--kb-picker-columns, 4), 52px); /* Picker.tsx's KIND_COLUMNS for the layout */
+  grid-template-columns: repeat(var(--kb-picker-columns, 2), 52px); /* Picker.tsx's KIND_COLUMNS for the layout */
   gap: var(--kb-glass-space-2xs);
+  justify-content: start;
+}
+
+/* The kinds stand at their quadrant's outer side: the left quadrants' to its left, the right quadrants' to its right, so the outer corners hold the corner kinds and the middle of the 4x4 stays open around the cross. */
+.kb-picker-quad[data-kb-quadrant='excitedPositive'] .kb-picker-kinds,
+.kb-picker-quad[data-kb-quadrant='calmPositive'] .kb-picker-kinds {
+  justify-content: end;
 }
 
 /* A kind scrolled into view (the keys, a press) stands the width of its line from the scroller's edge, so the lit frame (3px) and the focus ring (3px) are whole there, not clipped by the dialog's scroll. */

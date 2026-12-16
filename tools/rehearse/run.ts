@@ -6,6 +6,7 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Instance } from "../../engine/rules/types.ts";
+import { offeredReactions } from "../../engine/rules/instance.ts";
 import type { RehearsalContent, RehearsalCorpus, Scenario } from "../../engine/rehearsal/types.ts";
 import { dayActions, DAY_MS, MINUTE, type TimedAction, type World } from "../../engine/rehearsal/generate.ts";
 import { runAction } from "../../supabase/functions/act/core.ts";
@@ -153,7 +154,7 @@ export async function readWorld(conn: Connection, instance: Instance, corpus: Re
   const inThreads = new Set(threads.map((t) => String(t.id)));
   return {
     dayStart,
-    reactions: instance.reactions,
+    reactions: offeredReactions(instance),
     characters,
     boards: boards.map((b) => ({ slug: String(b.slug), name: String(b.name), open: b.closed !== true })),
     // Open to a post or a reaction: no thread on a System board is, and no other thread here is closed to anyone (nothing in the

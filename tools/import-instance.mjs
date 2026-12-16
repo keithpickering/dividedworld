@@ -79,7 +79,7 @@ const foreignKeys = (names) => `do $$ declare k record; orphaned boolean; begin
   end loop;
 end $$;\n`;
 
-/** Every reaction and tally names a kind the instance has or a card added to that post (0359's reaction_kind_known, which a replica's write skips). */
+/** Every reaction and tally names a kind the instance has or a card added to that post (0359's reaction_kind_known, which a replica's write skips). A retired kind (0489) is still one of the instance's kinds, so a restored reaction or tally of it is accepted: the retired refusal is for new reactions only. */
 const reactionKinds = ['reactions', 'reaction_tallies'].map((t) => `do $$ begin
   if exists (select 1 from public.${t} r where not exists (select 1 from public.reaction_kinds k where k.key = r.kind)
       and not (r.kind like 'x-%' and exists (select 1 from public.post_reaction_kinds p where p.post = r.act and p.key = r.kind))) then

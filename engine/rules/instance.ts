@@ -7,7 +7,7 @@ import { LOCAL_PREFIX } from './emoji.ts';
 import { groupsProblems } from './groups.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
-import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
+import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
 import { CATCH_UP_DAYS } from '../system/meeting.ts';
 import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts';
@@ -793,6 +793,10 @@ function cosmeticsProblems(instance: Instance): string[] {
   }
   return out;
 }
+/** The reaction kinds a player is offered: every kind but the retired ones, in list order. A retired kind stays in `reactions`, where the Acts that hold it, the settlement and the earn check still read it. */
+export function offeredReactions(instance: Pick<Instance, 'reactions'>): readonly ReactionKind[] {
+  return instance.reactions.filter((r) => r.retired !== true);
+}
 export function instanceProblems(instance: Instance): string[] {
   const out: string[] = [];
   const lists = ['classes', 'cards', 'reactions', 'boards', 'ranks', 'pipStyles'] as const;
@@ -803,6 +807,7 @@ export function instanceProblems(instance: Instance): string[] {
   for (const r of instance.reactions) {
     if (r.key.startsWith(LOCAL_PREFIX)) out.push(`reaction key "${r.key}" starts with ${LOCAL_PREFIX}, which is kept for reactions a card adds to one post`);
     if (!QUADRANTS.includes(r.quadrant)) out.push(`reaction "${r.key}" has no quadrant (${JSON.stringify(r.quadrant)} is not one of ${QUADRANTS.join(', ')})`);
+    if (r.retired !== undefined && r.retired !== true) out.push(`reaction "${r.key}" has retired ${JSON.stringify(r.retired)}; retired is true or left out`);
   }
   if (!instance.classes.length) out.push('the instance has no class');
   for (const k of duplicates(instance.classes, (c) => c.key)) out.push(`class key "${k}" is used twice`);
@@ -811,7 +816,7 @@ export function instanceProblems(instance: Instance): string[] {
   for (const c of instance.cards) {
     if (c.stack !== undefined && !isWhole(c.stack, 1)) out.push(`card "${c.key}" stacks ${JSON.stringify(c.stack)}; a stack is a whole number, at least 1`);
     out.push(...surfaceProblems(c));
-    out.push(...playProblems(c, new Set(instance.reactions.map((r) => r.key))), ...reachProblems(c, instance.settings), ...drawProblems(c), ...driveProblems(c, instance.settings), ...needsMessageProblems(c), ...wrapsProblems(c));
+    out.push(...playProblems(c, new Set(instance.reactions.map((r) => r.key)), new Set(instance.reactions.filter((r) => r.retired === true).map((r) => r.key))), ...reachProblems(c, instance.settings), ...drawProblems(c), ...driveProblems(c, instance.settings), ...needsMessageProblems(c), ...wrapsProblems(c));
   }
   if (!instance.boards.length) out.push('the instance has no board');
   for (const s of duplicates(instance.boards, (b) => b.slug)) out.push(`board slug "${s}" is used twice`);
@@ -919,7 +924,7 @@ function surfaceProblems(c: CardRules): string[] {
  * A card's rarity, play, trap and gimmick, each refused naming the card (the card types design, sections 4 and 5). Only a set card has a
  * trap, only a use card has a gimmick, and each says its way out. seed_instance holds the same pairings.
  */
-function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set()): string[] {
+function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set(), retiredKeys: ReadonlySet<string> = new Set()): string[] {
   const out: string[] = [];
   const who = `card "${c.key}"`;
   if (c.rarity === undefined) out.push(`${who} has no rarity; a rarity is ${RARITIES.slice(0, -1).join(', ')} or ${RARITIES.at(-1)}`);
@@ -937,11 +942,11 @@ function playProblems(c: CardRules, reactionKeys: ReadonlySet<string> = new Set(
   // A cast earn reaches a character alone or a post alone (reaches left out is a post).
   const castEarn = play === 'cast' && c.gimmick?.kind === 'earn' && (c.reaches === undefined || (Array.isArray(c.reaches) && c.reaches.length === 1 && (c.reaches[0] === 'character' || c.reaches[0] === 'post')));
   if (c.gimmick !== undefined && play !== 'use' && !castEarn) out.push(`${who} has a gimmick, and only a use card has one, or a cast card on a character alone or a post alone an earn`);
-  if (castEarn) out.push(...gimmickProblems(c.gimmick, who, reactionKeys));
+  if (castEarn) out.push(...gimmickProblems(c.gimmick, who, reactionKeys, retiredKeys));
   if (castEarn && postAlone && c.lasts === undefined) out.push(`${who} has an earn with no time up (lasts); an earn on a cast card ends at its time`);
   if (play === 'use') {
     if (c.gimmick === undefined) out.push(`${who} is a use card with no gimmick`);
-    else out.push(...gimmickProblems(c.gimmick, who, reactionKeys));
+    else out.push(...gimmickProblems(c.gimmick, who, reactionKeys, retiredKeys));
     if (c.lasts === undefined) out.push(`${who} is a use card with no time up (lasts); a use card ends at its time`);
     const outside = Array.isArray(c.reaches) ? c.reaches.filter((r) => r !== 'post' && r !== 'character' && r !== 'thread') : [];
     if (outside.length) out.push(`${who} is a use card and reaches ${outside.map((r) => (r === 'board' ? 'a board' : JSON.stringify(r))).join(' and ')}; a use card reaches a post, a character or a thread`);
@@ -1189,7 +1194,7 @@ function matchProblems(match: { flavors?: unknown; upTo?: unknown }, who: string
 }
 
 /** A use card's gimmick: one of the engine's kinds, each with the numbers it needs (the card types design, section 5). */
-function gimmickProblems(g: unknown, who: string, reactionKeys: ReadonlySet<string>): string[] {
+function gimmickProblems(g: unknown, who: string, reactionKeys: ReadonlySet<string>, retiredKeys: ReadonlySet<string> = new Set()): string[] {
   if (typeof g !== 'object' || g === null) return [`${who} has a gimmick that is not an object`];
   const e = g as Record<string, unknown>;
   const out: string[] = [];
@@ -1216,7 +1221,10 @@ function gimmickProblems(g: unknown, who: string, reactionKeys: ReadonlySet<stri
     }
     if (e.reactions !== undefined) {
       if (!list(e.reactions)) out.push(`${who} has an earn naming no reaction`);
-      else for (const r of e.reactions) if (typeof r !== 'string' || !reactionKeys.has(r)) out.push(`${who} has an earn naming the reaction ${JSON.stringify(r)}, which the instance does not have`);
+      else for (const r of e.reactions) {
+        if (typeof r !== 'string' || !reactionKeys.has(r)) out.push(`${who} has an earn naming the reaction ${JSON.stringify(r)}, which the instance does not have`);
+        else if (retiredKeys.has(r)) out.push(`${who} has an earn naming the reaction ${JSON.stringify(r)}, which is retired`);
+      }
     }
   } else if (e.kind === 'price') {
     if (!list(e.flavors) || flavorsBad(e.flavors)) out.push(`${who} has a price with no flavors; name at least one of ${ALIGNMENTS.join(', ')}`);
