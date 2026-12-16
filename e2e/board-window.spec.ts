@@ -256,3 +256,58 @@ for (const width of [1280, 1920]) {
     if (width === 1920) expect(read.plane[0]).not.toBe(read.glass);
   });
 }
+
+/*
+ * The Lens beside the window (the board-window design, section 6; glass/Float.tsx): docked, the Lens stands on the desktop 16px from the
+ * window's right edge and the window slides left only as far as it must. Every place is `windowPlace`'s.
+ */
+const LENS_STORY = '/?fixture=boards&story=boards-01-lens--five-kinds';
+for (const width of [2560, 1920, 1600]) {
+  test.describe(`the Lens docked, ${width} by 1000`, () => {
+    test.use({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
+
+    test('the window is where windowPlace says, the Lens is 16px beside it and on the screen, the post is whole, and closing puts the window back', async ({ page }) => {
+      await page.goto(LENS_STORY);
+      const lens = page.getByRole('dialog', { name: 'Cards on this post' });
+      await expect(lens).toBeVisible({ timeout: 15_000 });
+      await expect(page.locator('html')).toHaveAttribute('data-kb-float', 'dock');
+      const dock = await page.evaluate(() => document.querySelector('.kb-float-box')!.getBoundingClientRect().width);
+      const place = windowPlace(width, Math.round(dock));
+      expect(place.windowed).toBe(true);
+      const moved = windowPlace(width, null).left !== place.left || windowPlace(width, null).width !== place.width;
+      if (width === 2560) expect(moved, 'at 2560 nothing moves').toBe(false);
+      else expect(moved, 'the window moves for the dock').toBe(true);
+      /* The window's frame, its two bars and the drawn scrollbar stand in its place (the Lens places itself a frame after the page narrows). */
+      await expect.poll(async () => (await box(page, '.kb-frame')).x).toBe(place.left);
+      expect((await box(page, '.kb-frame')).width).toBe(place.width);
+      for (const selector of ['.kb-titlebar', '.kb-tb']) {
+        const b = await box(page, selector);
+        expect(b.x, `${selector} left`).toBe(place.left + 4);
+        expect(b.width, `${selector} width`).toBe(place.width - 8);
+      }
+      const bar = await box(page, '.kb-wsb');
+      expect(bar.x, 'the scrollbar').toBe(place.left + place.width - 4 - 16);
+      if (await page.locator('.kb-new-bar').count()) {
+        const n = await box(page, '.kb-new-bar');
+        expect(n.x, 'the new-posts bar').toBeGreaterThanOrEqual(place.left);
+        expect(n.x + n.width, 'the new-posts bar').toBeLessThanOrEqual(place.left + place.width);
+      }
+      /* The Lens: 16px from the window's right edge, and wholly on the screen. */
+      const l = await box(page, '.kb-float-box');
+      expect(l.x - (place.left + place.width), 'the Lens is 16px from the window').toBe(16);
+      expect(l.x + l.width, 'the Lens is on the screen').toBeLessThanOrEqual(width - 16 + 0.5);
+      /* The post it is open on lies whole beside it, inside the window. */
+      const post = await box(page, '#post-41');
+      expect(post.x + post.width).toBeLessThanOrEqual(l.x);
+      expect(post.x).toBeGreaterThanOrEqual(place.left);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+      /* Closing the Lens puts the window back. */
+      await page.keyboard.press('Escape');
+      await expect(lens).toHaveCount(0);
+      const back = windowPlace(width, null);
+      await expect.poll(async () => (await box(page, '.kb-frame')).x).toBe(back.left);
+      expect((await box(page, '.kb-frame')).width).toBe(back.width);
+      expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--kb-window-left'))).toBe('');
+    });
+  });
+}

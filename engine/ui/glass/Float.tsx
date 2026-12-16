@@ -32,6 +32,7 @@ import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { FIELD_PLACED } from './field.ts';
+import { DOCK_GAP, windowPlace, type WindowPlace } from '../frame/window-place.ts';
 import { largeViewportHeight } from './viewport.ts';
 import { isLeaving } from './Held.tsx';
 import { focusFell, useLayer } from './layer.tsx';
@@ -77,7 +78,7 @@ export interface FloatProps {
 const GAP = 8;
 const MARGIN = 4;
 /** The dock's distance from the window's top and right edges and above the HUD (board 28). */
-export const DOCK_INSET = 16;
+export const DOCK_INSET = DOCK_GAP;
 /** The dock's widest and narrowest, and the share of the window it takes between them: 460px at 1440, 360px at a tablet's 834. */
 export const DOCK_MAX = 460;
 export const DOCK_MIN = 360;
@@ -103,6 +104,8 @@ export interface Placement {
   readonly sheetHeight: number | null;
   /** The room the float takes from the page, in px: from the window's right edge for a dock, up from its foot for a sheet. The page gives it up (`publishRoom`). */
   readonly room: { readonly right: number; readonly bottom: number };
+  /** Where the board's window stands beside a dock (windowPlace); null for a sheet and for a maximized window, which the page's styles place as they do without a float. */
+  readonly window: { readonly left: number; readonly width: number } | null;
 }
 
 /** Places `wrap` (the float and its glow) as the module comment says, measured from its unplaced state; returns where it took. */
@@ -133,18 +136,20 @@ export function placeFloat(wrap: HTMLElement, box: HTMLElement, anchor: HTMLElem
     /* The whole post is brought above the sheet where it fits there; a post taller than that keeps its mark above it. */
     const post = keep?.getBoundingClientRect();
     const whole = post !== undefined && post.height > 0 && post.height <= top - GAP - MARGIN;
-    return { at: 'sheet', over: (whole ? Math.max(post.bottom, a.bottom) : a.bottom) - (top - GAP), sheetHeight: hudTop - top, room: { right: 0, bottom: Math.max(0, viewport.height - top) } };
+    return { at: 'sheet', over: (whole ? Math.max(post.bottom, a.bottom) : a.bottom) - (top - GAP), sheetHeight: hudTop - top, room: { right: 0, bottom: Math.max(0, viewport.height - top) }, window: null };
   }
   /* The dock is as tall as its room, whatever it holds: what is more scrolls inside it. */
   /* On a board page the browser toolbar is fixed over the window's top: the dock stands the same inset below it. */
   const top = toolbarHeight() + DOCK_INSET;
   const room = Math.max(0, hudTop - top - DOCK_INSET);
   wrap.style.top = `${top}px`;
-  wrap.style.right = `${DOCK_INSET}px`;
+  /* The window's place says where the dock stands: DOCK_GAP right of a windowed board, the screen's DOCK_INSET from the right of a maximized one (today's place). */
+  const place: WindowPlace = windowPlace(viewport.width, dockWidth(viewport.width));
+  wrap.style.left = `${place.dockLeft}px`;
   wrap.style.width = `${dockWidth(viewport.width)}px`;
   wrap.style.maxWidth = `${Math.max(0, viewport.width - 2 * DOCK_INSET)}px`;
   box.style.height = `${room}px`;
-  return { at: 'dock', over: 0, sheetHeight: null, room: { right: dockWidth(viewport.width) + 2 * DOCK_INSET, bottom: 0 } };
+  return { at: 'dock', over: 0, sheetHeight: null, room: { right: place.room, bottom: 0 }, window: place.windowed ? { left: place.left, width: place.width } : null };
 }
 
 /**
@@ -157,12 +162,23 @@ function publishRoom(placed: Placement): void {
   root.style.setProperty('--kb-float-right', `${placed.room.right}px`);
   root.style.setProperty('--kb-float-bottom', `${placed.room.bottom}px`);
   root.setAttribute('data-kb-float', placed.at);
+  /* A windowed board moves aside for a dock (windowPlace): the frame, the bars and the drawn scrollbar read these two (frame.css). */
+  if (placed.window) {
+    root.style.setProperty('--kb-window-left', `${placed.window.left}px`);
+    root.style.setProperty('--kb-window-width', `${placed.window.width}px`);
+  } else withdrawWindow();
+}
+function withdrawWindow(): void {
+  const root = document.documentElement;
+  root.style.removeProperty('--kb-window-left');
+  root.style.removeProperty('--kb-window-width');
 }
 function withdrawRoom(): void {
   const root = document.documentElement;
   root.style.removeProperty('--kb-float-right');
   root.style.removeProperty('--kb-float-bottom');
   root.removeAttribute('data-kb-float');
+  withdrawWindow();
 }
 
 export function Float({ label, surface, onClose, children, anchor, keep, sheet, low = false, host, returnFocusTo, onPlace, onKeyDown, className, style, data }: FloatProps) {

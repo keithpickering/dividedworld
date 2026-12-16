@@ -7,6 +7,7 @@ import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { testGlass } from '../test-world.tsx';
+import { DOCK_GAP } from '../frame/window-place.ts';
 import { DOCK_INSET, dockWidth, Float, placeFloat } from './Float.tsx';
 import { PROBE_ATTRIBUTE } from './viewport.ts';
 
@@ -59,7 +60,7 @@ describe('where the float stands', () => {
     const s = stage();
     const out = placeFloat(s.wrap, s.box, s.anchor, false);
     expect(out.at).toBe('dock');
-    expect([s.wrap.style.top, s.wrap.style.right]).toEqual([`${DOCK_INSET}px`, `${DOCK_INSET}px`]);
+    expect([s.wrap.style.top, s.wrap.style.left, s.wrap.style.right]).toEqual([`${DOCK_INSET}px`, `${1000 - DOCK_INSET - dockWidth(1000)}px`, '']);
     /* The window is 1000 wide and 800 high, the HUD's top is 700: the panel is as tall as the room between. */
     expect(s.box.style.height).toBe(`${700 - 2 * DOCK_INSET}px`);
     expect(s.wrap.style.width).toBe(`${dockWidth(1000)}px`);
@@ -168,6 +169,63 @@ describe('the room it takes from the page', () => {
     window.dispatchEvent(new Event('resize'));
     await frame();
     expect(scroll).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('the window beside a dock (board-window design, section 6)', () => {
+  const viewportOf = (w: number) => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: w });
+    Object.defineProperty(document.documentElement, 'clientWidth', { configurable: true, value: w });
+  };
+  afterEach(() => {
+    delete (document.documentElement as unknown as Record<string, unknown>).clientWidth;
+    for (const k of ['--kb-window-left', '--kb-window-width']) document.documentElement.style.removeProperty(k);
+  });
+  const prop = (k: string) => document.documentElement.style.getPropertyValue(k);
+
+  test('the dock\'s inset from the window is the window place\'s gap', () => {
+    expect(DOCK_INSET).toBe(DOCK_GAP);
+  });
+
+  test('maximized (1200) the place and the room are what they were: 16px from the right, room the width and both gaps, no window said', () => {
+    viewportOf(1200);
+    const s = stage();
+    const out = placeFloat(s.wrap, s.box, s.anchor, false);
+    expect(s.wrap.style.left).toBe(`${1200 - 16 - 384}px`);
+    expect(out.room).toEqual({ right: 384 + 32, bottom: 0 });
+    const view = mount(stage(), false);
+    expect(prop('--kb-window-left')).toBe('');
+    expect(prop('--kb-window-width')).toBe('');
+    view.unmount();
+  });
+
+  test('at 2560 nothing moves and the dock is 16px right of the window', () => {
+    viewportOf(2560);
+    const s = stage();
+    const out = placeFloat(s.wrap, s.box, s.anchor, false);
+    expect(out.room.right).toBe(2560 - 640 - 1280);
+    expect(s.wrap.style.left).toBe(`${640 + 1280 + 16}px`);
+    const view = mount(stage(), false);
+    expect(prop('--kb-window-left')).toBe('640px');
+    expect(prop('--kb-window-width')).toBe('1280px');
+    view.unmount();
+  });
+
+  test('at 1920 the window slides to 148px, and closing takes both properties back', () => {
+    viewportOf(1920);
+    const view = mount(stage(), false);
+    expect(prop('--kb-window-left')).toBe('148px');
+    expect(prop('--kb-window-width')).toBe('1280px');
+    view.unmount();
+    expect(prop('--kb-window-left')).toBe('');
+    expect(prop('--kb-window-width')).toBe('');
+  });
+
+  test('a sheet says no window', () => {
+    viewportOf(1920);
+    const view = mount(stage(), true);
+    expect(prop('--kb-window-left')).toBe('');
+    view.unmount();
   });
 });
 
