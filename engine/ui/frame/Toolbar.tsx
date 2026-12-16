@@ -6,9 +6,10 @@
  * Left, Right, Home and End over its enabled, shown buttons, as the ARIA toolbar pattern has it. A button the width
  * hides (display: none, set on it or on a parent) is skipped, and the tab stop is re-chosen when the window resizes.
  *
- * Back, Forward and Refresh ask the router (`useBoardMoves`), which tells the listeners of `useMoveStart` of each (the board's click, NavClick) and
- * marks the popstate that answers a Back or Forward as the board's own. Back and Forward use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the
- * browser has one, read again each time the router's location changes; without it both stay enabled. Stop is enabled
+ * Back, Forward and Refresh ask the router (`useBoardMoves`), which tells the listeners of `useMoveStart` of each (the
+ * board's click, NavClick) and marks the popstate that answers a Back or Forward as the board's own. Back and Forward
+ * use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the browser has
+ * one, read again each time the router's location changes; without it both stay enabled. Stop is enabled
  * only while a click's load is out (`phase === 'opening'`). The meter's markup is what `Loading` drew, class names and
  * all, so the tests that find it keep finding it. The status words say `Opening page` and `Waiting for` with the
  * address of the page, its path shortened as the banner's was, and a single trailing ellipsis. The Address is

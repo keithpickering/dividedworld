@@ -64,8 +64,8 @@ describe('NavClick', () => {
   test('a move into the glass, and a replace, play nothing', async () => {
     mount(kayfa({ navigate: 'board.navigate' }));
     await gesture();
+    await go('/b/general', { replace: true });
     await go('/glass/settings');
-    await go('/glass/other', { replace: true });
     expect(seen.plays).toHaveLength(0);
   });
 
