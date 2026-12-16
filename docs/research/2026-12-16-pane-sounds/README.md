@@ -39,3 +39,9 @@ and peaks about 2 to 3 dB under the dialog's opening and 6 to 7 dB under the men
 Which surfaces are panes (the Hand's drawer is silent today; a card's play form is an `Overlay` too), the Snappy and
 still renders, and the level by ear: the design session's. The bench was checked for running without an error in
 Chromium; nobody has listened to it.
+
+## The owner's hearing, 2026-12-16
+
+"Soft landing, yes to the Hand (desktop version too I'd say, though that might deserve its own audio design later for
+flicking through cards etc), play form stays a dialog". The design is
+`docs/plans/2026-12-16-pane-sounds-design.md`.
