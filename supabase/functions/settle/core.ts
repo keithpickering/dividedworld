@@ -15,7 +15,7 @@
  *
  * What a settlement posts (its tally, a season's reveal) is written with it into an outbox
  * (supabase/migrations/0007_seasons.sql's broadcasts_due), and the commit that queued it kicks
- * the `outbox` function, which sends it (supabase/migrations/0489_outbox_kick.sql); the run itself
+ * the `outbox` function, which sends it (supabase/migrations/0490_outbox_kick.sql); the run itself
  * sends nothing. A window is applied once, so nothing is queued twice.
  *
  * **The Roster Report** (the staff-board threads plan, Task 7) follows the windows when the caller gives it (`options.roster`): each applied window of the open season with no entry

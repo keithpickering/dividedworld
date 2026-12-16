@@ -1,4 +1,4 @@
--- The builder's own checks for 0489 (the acceptance pack covers the plan's table): what it does not say.
+-- The builder's own checks for 0490 (the acceptance pack covers the plan's table): what it does not say.
 -- The kick is skipped once the transaction's flag is on, a drained row's queued_ms is a whole number, and the minute job's
 -- command writes its record in the same run when nothing waits.
 do $$

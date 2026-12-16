@@ -1,5 +1,5 @@
 -- The outbox's kick, the claim's age and the minute job (docs/plans/2026-12-13-outbox-kick-plan.md, Task 1; boundary
--- supabase/migrations/0489_outbox_kick.sql). Under the harness: net.http_post inserts into net.http_request_queue,
+-- supabase/migrations/0490_outbox_kick.sql). Under the harness: net.http_post inserts into net.http_request_queue,
 -- vault.decrypted_secrets is a plain table, cron.schedule writes cron.job. "The secrets" are kayfabb_functions_url =
 -- 'https://fn.test' and kayfabb_jobs_key = 'jobs-key'. A new transaction is stood for by resetting kayfabb.outbox_kicked,
 -- since a file runs as one transaction.
