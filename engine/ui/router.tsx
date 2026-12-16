@@ -226,7 +226,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   const pendingRef = useRef<Pending | null>(null);
   const guardRef = useRef<NavigationGuard | null>(null);
   const setGuard = useCallback((g: NavigationGuard | null) => { guardRef.current = g; }, []);
-  const goRef = useRef<(to: string, options?: NavigateOptions, as?: StartBy | null) => void>(() => undefined);
+  const goRef = useRef<(to: string, options: NavigateOptions | undefined, as: StartBy | null) => void>(() => undefined);
   const listeners = useRef(new Set<{ readonly current: OnStart }>());
   const listen = useCallback((ref: { readonly current: OnStart }) => { listeners.current.add(ref); return () => { listeners.current.delete(ref); }; }, []);
   /* Told from a copy, so a listener that unmounts another mid-telling skips nobody; with no listener a move does nothing here. */
@@ -491,7 +491,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   }, [w, routeFor, cancelPending, leave, commit, startLoad, report]);
 
   /* `as` is what the move is told as: a `navigate` by default, a Back or Forward when a guard held one and its proceed re-makes it here, none for a retry. */
-  const go = useCallback((to: string, options?: NavigateOptions, as: StartBy | null = 'navigate') => {
+  const go = useCallback((to: string, options: NavigateOptions | undefined, as: StartBy | null) => {
     // An in-app navigation never leaves the site: an address that resolves elsewhere (a stray `next`,
     // a link built from text) is the index. A <Link> to another site is left to the browser instead.
     let url = new URL(to, w.location.href);

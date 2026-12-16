@@ -1459,10 +1459,13 @@ describe('the moves the board starts are told to the listeners', () => {
     render(<RouterProvider><Probe /></RouterProvider>);
     await waitFor(() => expect(internals.shown.failure).toBe('server'));
     failing = false;
+    const entries = window.history.length;
     act(() => internals.retry());
     await waitFor(() => expect(internals.shown.failure).toBe(null));
     expect(loads).toBe(2);
     expect(told).toEqual([]);
+    /* It reads the same entry again: the history gains none. */
+    expect(window.history.length).toBe(entries);
   });
   test('a navigate with afterAccountChange is not asked of the guard, and is told inside the call', () => {
     window.history.replaceState(null, '', '/somewhere');
