@@ -13,10 +13,11 @@ import {
 } from './cues.ts';
 
 test('every cue has a voice, and the event voice is the four captioned cues', () => {
-  assert.equal(GLASS_CUES.length, 24);
+  assert.equal(GLASS_CUES.length, 26);
+  assert.deepEqual(GLASS_CUES.slice(-3), ['refusal', 'pane.open', 'pane.close']);
   const events = GLASS_CUES.filter((c) => voiceOf(c) === 'event');
   assert.deepEqual(events, ['react.tick', 'react.land', 'toast', 'refusal']);
-  assert.deepEqual(GLASS_CUES.filter((c) => voiceOf(c) === 'pane'), ['menu.back', 'pane.screen', 'pane.strip', 'dialog.close']);
+  assert.deepEqual(GLASS_CUES.filter((c) => voiceOf(c) === 'pane'), ['menu.back', 'pane.screen', 'pane.strip', 'dialog.close', 'pane.close']);
   assert.equal(voiceOf('menu.open'), 'hand');
   assert.equal(voiceOf('dialog.open'), 'hand');
 });
@@ -36,6 +37,7 @@ test('cueName reads only its fields', () => {
   assert.equal(cueName('step', { step: Infinity }), 'step');
   assert.equal(cueName('step', { step: -0.5 }), 'step');
   assert.equal(cueName('dialog.close', { feel: null }), 'dialog.close:still');
+  assert.equal(cueName('pane.open', { feel: null }), 'pane.open:still');
 });
 
 test('inherited map keys are never named, and cuePlay never throws or invents a key', () => {
