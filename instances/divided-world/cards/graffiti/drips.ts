@@ -48,12 +48,14 @@ const lerp = (range: readonly [number, number], t: number): number => range[0] +
 
 /** The drips of one line. `points` are the line's, `cap` its cap, `em` how many of the points' units one em is (1 for a group in ems). */
 export function dripsOf(points: readonly Pt[], cap: string, em = 1): readonly Drip[] {
-  if (!isRunningCap(cap) || points.length === 0 || typeof em !== 'number' || !Number.isFinite(em) || em <= 0) return [];
+  if (!isRunningCap(cap) || !Number.isFinite(em) || em <= 0) return [];
   // Everything is worked in ems, then multiplied by em, so the drips scale with the group exactly.
   const ems = points.map(([x, y]): Pt => [x / em, y / em]);
   const along: number[] = [0];
   for (let i = 1; i < ems.length; i++) along.push(along[i - 1]! + Math.hypot(ems[i]![0] - ems[i - 1]![0], ems[i]![1] - ems[i - 1]![1]));
   const lengthEms = along[along.length - 1]!;
+  // A point at infinity (or not a number) gives a line of no finite length, and no finite place to hang a drip.
+  if (!Number.isFinite(lengthEms)) return [];
   const rng = mulberry32(seedOf(ems, 100));
   // Rounded at random between floor and ceil, so a line's count grows smoothly with its length rather than in a step every perEms.
   const count = Math.min(DRIPS.most, Math.floor(lengthEms / DRIPS.perEms + rng()));
