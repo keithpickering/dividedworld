@@ -81,6 +81,8 @@ export interface OverlayProps {
   readonly style?: CSSProperties;
   /** The dialog's own data attributes, by their names after `data-` (a play's panel says its card, its alignment and whether it is a sheet). */
   readonly data?: Readonly<Record<string, string | undefined>>;
+  /** Which cues the overlay plays as it opens and as it leaves: a dialog's (the default) or a pane's. */
+  readonly sounds?: 'dialog' | 'pane';
 }
 
 /** Whether what is drawn is inside a dialog; the glass's buttons read it to sound as a dialog's buttons do. */
