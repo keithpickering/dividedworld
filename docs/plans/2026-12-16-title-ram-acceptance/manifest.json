@@ -1,0 +1,8 @@
+{
+  "plan": "docs/plans/2026-12-16-title-ram-plan.md",
+  "boundary": { "1": ["engine/ui/glass/moves.ts", "engine/ui/glass/entrance.ts"] },
+  "files": [
+    { "source": "files/engine/ui/glass/moves.ram.acceptance.test.ts", "target": "engine/ui/glass/moves.ram.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/glass/entrance.ram.acceptance.test.ts", "target": "engine/ui/glass/entrance.ram.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}
