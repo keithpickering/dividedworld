@@ -10,6 +10,7 @@ export const GROUPS: readonly { readonly title: string; readonly cues: readonly 
   { title: 'Reactions', cues: ['react.press', 'react.tick', 'react.undo', 'react.land', 'picker.open', 'picker.close'] },
   { title: 'The menu', cues: ['menu.open', 'menu.back', 'tab.major', 'tab.minor', 'pane.screen', 'pane.strip'] },
   { title: 'Dialogs', cues: ['dialog.open', 'dialog.close', 'dialog.confirm'] },
+  { title: 'Panes', cues: ['pane.open', 'pane.close'] },
   { title: 'Controls', cues: ['btn.primary', 'btn.secondary', 'btn.quiet', 'dead', 'toggle.on', 'toggle.off', 'step'] },
   { title: 'Alerts', cues: ['toast', 'refusal'] },
 ];
