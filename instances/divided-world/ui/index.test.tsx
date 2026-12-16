@@ -1783,6 +1783,12 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.dialog-close-snappy', file: 'glass/dialog-close-snappy.wav', caption: 'Dialog closes', ink: '' },
     { key: 'glass.dialog-open-still', file: 'glass/dialog-open-still.wav', caption: 'Dialog opens', ink: '' },
     { key: 'glass.dialog-close-still', file: 'glass/dialog-close-still.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.pane-open-smooth', file: 'glass/pane-open-smooth.wav', caption: 'Pane opens', ink: '' },
+    { key: 'glass.pane-close-smooth', file: 'glass/pane-close-smooth.wav', caption: 'Pane closes', ink: '' },
+    { key: 'glass.pane-open-snappy', file: 'glass/pane-open-snappy.wav', caption: 'Pane opens', ink: '' },
+    { key: 'glass.pane-close-snappy', file: 'glass/pane-close-snappy.wav', caption: 'Pane closes', ink: '' },
+    { key: 'glass.pane-open-still', file: 'glass/pane-open-still.wav', caption: 'Pane opens', ink: '' },
+    { key: 'glass.pane-close-still', file: 'glass/pane-close-still.wav', caption: 'Pane closes', ink: '' },
     { key: 'glass.confirm', file: 'glass/confirm.wav', caption: 'Click', ink: '' },
     { key: 'glass.primary', file: 'glass/primary.wav', caption: 'Click', ink: '' },
     { key: 'glass.secondary', file: 'glass/secondary.wav', caption: 'Click', ink: '' },
@@ -1830,7 +1836,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and fifty-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and sixty-four slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1839,7 +1845,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(158);
+    expect(slots).toHaveLength(164);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);

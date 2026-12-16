@@ -33,6 +33,10 @@
  * of the bench's room. They are levelled against the pane, not by the one constant: each is scaled after its render so its peak is the plan's number of dB under
  * `screen-smooth-right`'s (17, 14 and 25) and then takes the same constant as every other file; they are far quieter than the loudest file, so they do not move
  * that constant, and no other file's bytes change.
+ *
+ * The pane's open and close (docs/plans/2026-12-16-pane-sounds-plan.md, Task 2; docs/research/2026-12-16-pane-sounds/candidates.mjs, B): `pane-open-<feel>` and
+ * `pane-close-<feel>` for `smooth`, `snappy` and `still`, a breath of air swept up (open) or down (close) over a small falling sub (`still` is the sub alone), in the band's two delays at a lower
+ * send (`PANE_ROOM`). The files are mono; they are quieter than the loudest file, so they do not move the one constant, and no other file's bytes change.
  */
 import fs from 'node:fs';
 import path from 'node:path';
@@ -335,6 +339,21 @@ add('dialog-open-still', dialogSeat);
 add('dialog-close-still', (s) => { s.click(0, 1700, 6, 0.18, 0.02); s.click(0.045, 2600, 6, 0.16, 0.02); });
 /* Back to the board, through the band's room. The menu's opening is the event band's own file (sounds/event/event-open.wav), not made here. */
 add('menu-back', (s) => { s.air(0, 2400, 300, 0.45, 0.12, 1.2); s.thump(0.1, 90, 34, 0.6, 0.5); }, BAND_ROOM);
+
+/* The pane's open and close, for a place a player opens to look or to pick, which has no dialog's seat. */
+/** The pane's room: the band's two delays at a lower send, so a pane stands in the menu's space without the menu's size. */
+const PANE_ROOM = { delays: BAND_ROOM.delays, feed: 0.55 };
+/** The menu's sub, small: a sine falling from `f0` to `f1` over 60% of `dur`, swelling in over `attack`, so nothing strikes. */
+const drop = (s, at, f0, f1, dur, peak, attack) => s.sine(at, (t) => f0 * (f1 / f0) ** (Math.min(t, dur * 0.6) / (dur * 0.6)), peak, dur, attack, dur + 0.05);
+const paneOpen = (s, speed) => { s.air(0, 400, 2000, 0.34 * speed, 0.08, 1.2, 0.5); drop(s, 0, 110, 48, 0.45 * speed, 0.18, 0.06 * speed); };
+const paneClose = (s, speed) => { s.air(0, 2000, 400, 0.3 * speed, 0.06, 1.2); drop(s, 0.04 * speed, 80, 44, 0.32 * speed, 0.1, 0.06 * speed); };
+for (const [feel, speed] of [['smooth', 1], ['snappy', SNAP]]) {
+  add(`pane-open-${feel}`, (s) => paneOpen(s, speed), PANE_ROOM);
+  add(`pane-close-${feel}`, (s) => paneClose(s, speed), PANE_ROOM);
+}
+/* Still: the sub alone, from time 0. */
+add('pane-open-still', (s) => drop(s, 0, 110, 48, 0.45, 0.18, 0.06), PANE_ROOM);
+add('pane-close-still', (s) => drop(s, 0, 80, 44, 0.32, 0.1, 0.06), PANE_ROOM);
 
 /* The fill's ticks: the bench's Type voice (VOICES.type). The send of the room is low, so a tick sits in the pane's space without a tail of its own. */
 const FILL_ROOM = { delays: ROOM.delays, feed: 0.1 };

@@ -199,14 +199,14 @@ export function LensProvider({ children, admin = false, onCast = null }: { reado
   const store = useMemo(createLensStore, []);
   useEffect(() => () => store.close(), [store]);
   /* The Lens sounds as the React button does (the owner, 2026-12-15), from the presses that open and close it, and its tabs and controls as buttons: warmed once for the page, not once per post. */
-  useWarmCues(['picker.open', 'picker.close', 'dialog.open', 'dialog.close', 'btn.secondary']);
+  useWarmCues(['picker.open', 'picker.close', 'pane.open', 'pane.close', 'dialog.open', 'dialog.close', 'btn.secondary']);
   return <LensCtx.Provider value={store}><LensAdminCtx.Provider value={admin}><LensCastCtx.Provider value={onCast}>{children}</LensCastCtx.Provider></LensAdminCtx.Provider></LensCtx.Provider>;
 }
 
 /**
  * The Lens's own notes, from the presses that open and close it (never from mount or unmount): the React button's, which is the tap and
  * then a dialog's note in the glass's feel (the owner, 2026-12-15: "a regular button press and dialog open, the same as pressing the 'React'
- * button"). `'open'` is picker.open and dialog.open; `'close'` is picker.close and dialog.close.
+ * button"). `'open'` is picker.open and pane.open; `'close'` is picker.close and pane.close (the Lens is a pane, not a dialog: the pane sounds design, decision 3; End this card inside it is an Overlay and keeps the dialog's two).
  */
 export function useLensCue(): (which: 'open' | 'close') => void {
   const { ui } = useKayfa();
@@ -216,7 +216,7 @@ export function useLensCue(): (which: 'open' | 'close') => void {
   feelNow.current = feel;
   return useCallback((which: 'open' | 'close') => {
     const variant = { feel: feelNow.current?.name ?? null };
-    if (which === 'open') { cue('picker.open'); cue('dialog.open', variant); } else { cue('picker.close'); cue('dialog.close', variant); }
+    if (which === 'open') { cue('picker.open'); cue('pane.open', variant); } else { cue('picker.close'); cue('pane.close', variant); }
   }, [cue]);
 }
 

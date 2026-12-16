@@ -101,6 +101,7 @@ import { Pane } from '../glass/Pane.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { holdSmoke } from '../glass/smoke-hold.ts';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
@@ -455,6 +456,9 @@ export function Hud() {
    * kept shown, inert and hidden from a reader, until its exit ends. Under Off it is hidden at once, as it was.
    */
   const feel = useFeel(ui.glass.motion);
+  const cue = useCue();
+  /* The drawer's two notes (below), fetched for a signed-in HUD only: a signed-out one has no hand. */
+  useWarmCues(signedIn ? ['pane.open', 'pane.close'] : []);
   const [drawerLeaving, setDrawerLeaving] = useState(false);
   /* Marked in the render that closes it (state set while rendering is re-rendered before it commits), so no commit ever hides the drawer that is about to play out, and it is measured where it stands. */
   const [shownOpen, setShownOpen] = useState(handOpen);
@@ -495,6 +499,8 @@ export function Hud() {
   useLayoutEffect(() => {
     if (drawerWas.current === handOpen) return;
     drawerWas.current = handOpen;
+    /* The hand's drawer is a pane: its opening and its closing each sound once, by whatever path changed the state (the button, Esc, a card picked, the backdrop, a route change). A page that mounts with the hand open never gets here, since the ref starts as the state. */
+    cue(handOpen ? 'pane.open' : 'pane.close', { feel: feel?.name ?? null });
     drawerRun.current?.();
     drawerRun.current = null;
     const el = drawer.current;

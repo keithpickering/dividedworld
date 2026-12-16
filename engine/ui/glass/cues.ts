@@ -10,7 +10,7 @@ export const GLASS_CUES = [
   'react.press', 'react.tick', 'react.undo', 'react.land', 'picker.open', 'picker.close',
   'menu.open', 'menu.back', 'tab.major', 'tab.minor', 'pane.screen', 'pane.strip',
   'dialog.open', 'dialog.close', 'dialog.confirm', 'btn.primary', 'btn.secondary', 'btn.quiet',
-  'dead', 'toggle.on', 'toggle.off', 'step', 'toast', 'refusal',
+  'dead', 'toggle.on', 'toggle.off', 'step', 'toast', 'refusal', 'pane.open', 'pane.close',
 ] as const;
 export type GlassCue = (typeof GLASS_CUES)[number];
 export type CueVoice = 'hand' | 'pane' | 'event';
@@ -34,7 +34,7 @@ export interface CuePlay {
 }
 
 const EVENT_CUES: ReadonlySet<GlassCue> = new Set(['react.tick', 'react.land', 'toast', 'refusal']);
-const PANE_CUES: ReadonlySet<GlassCue> = new Set(['menu.back', 'pane.screen', 'pane.strip', 'dialog.close']);
+const PANE_CUES: ReadonlySet<GlassCue> = new Set(['menu.back', 'pane.screen', 'pane.strip', 'dialog.close', 'pane.close']);
 
 export const voiceOf = (cue: GlassCue): CueVoice => (EVENT_CUES.has(cue) ? 'event' : PANE_CUES.has(cue) ? 'pane' : 'hand');
 
@@ -49,7 +49,7 @@ const readsOf = (cue: GlassCue): Reads => {
   switch (cue) {
     case 'react.press': case 'react.land': return 'quadrant';
     case 'react.tick': case 'tab.major': case 'tab.minor': case 'step': return 'step';
-    case 'dialog.open': case 'dialog.close': return 'feel';
+    case 'dialog.open': case 'dialog.close': case 'pane.open': case 'pane.close': return 'feel';
     case 'pane.screen': case 'pane.strip': return 'feel-side';
     default: return 'nothing';
   }

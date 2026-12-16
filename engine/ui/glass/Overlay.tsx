@@ -81,6 +81,8 @@ export interface OverlayProps {
   readonly style?: CSSProperties;
   /** The dialog's own data attributes, by their names after `data-` (a play's panel says its card, its alignment and whether it is a sheet). */
   readonly data?: Readonly<Record<string, string | undefined>>;
+  /** Which cues the overlay plays as it opens and as it leaves: a dialog's (the default) or a pane's. */
+  readonly sounds?: 'dialog' | 'pane';
 }
 
 /** Whether what is drawn is inside a dialog; the glass's buttons read it to sound as a dialog's buttons do. */
@@ -132,7 +134,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
   const id = useId();
   const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
@@ -140,7 +142,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const calm = useSurfaceStyle(surface);
   const { ui } = useKayfa();
   /* Its notes: one as it opens, one as it starts to leave, however it was closed (useDialogCues.ts). */
-  useDialogCues(present);
+  useDialogCues(present, sounds);
   const besideTold = useRef(onBeside);
   besideTold.current = onBeside;
   const besideRef = useCallback((el: HTMLDivElement | null) => { beside.current = el; besideTold.current?.(el); }, [beside]);
