@@ -399,11 +399,15 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
       await page.mouse.click(at.x, at.y);
       count++;
       await expect.poll(() => typed(page), { message: `a press on ${where} (${Math.round(at.x)}, ${Math.round(at.y)}) types one character` }).toBe(count);
+      /* The browser's own mousedown must not take focus from the prompt bar: the next key types, with no focus by hand. */
+      await page.waitForTimeout(700);
+      await page.keyboard.press('k');
+      count++;
+      await expect.poll(() => typed(page), { message: `a key right after a click on ${where} types one more character` }).toBe(count);
     }
     await frames(page, 4);
     expect(await typed(page), 'and no more').toBe(count);
-    /* The way out: Tab from the prompt bar leaves the terminal. */
-    await slogBar(page).focus();
+    /* The way out: Tab from the focus the clicks left (the prompt bar) leaves the terminal. */
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.closest('.dw-slog-term') ?? null), 'Tab leaves the terminal').toBeNull();
   });

@@ -357,19 +357,22 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const drawn = !free && total > 0;
   /* What the area's press needs, current at each press: the terminal's own press, and the covers on the post (read below). */
   const pressNow = useRef<(e: globalThis.PointerEvent) => void>(() => {});
+  /* The mousedown that follows such a press: its default would move focus to the article, off the prompt bar, so it is stopped exactly where the press types. */
+  const keepFocusNow = useRef<(e: globalThis.MouseEvent) => void>(() => {});
   const coversNow = useRef<ReturnType<typeof useCovers>['covers']>([]);
   useLayoutEffect(() => {
     const el = host.current;
     if (!drawn || !el) return;
     let area: HTMLElement | null = null;
     const onArea = (e: globalThis.PointerEvent): void => pressNow.current(e);
+    const onAreaDown = (e: globalThis.MouseEvent): void => keepFocusNow.current(e);
     let placed: BodyBox | null = null;
     let padded = '';
     const measure = (): void => {
       const now = bodyOf(el);
       if (now !== area) {
-        if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); }
-        if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); }
+        if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); area.removeEventListener('mousedown', onAreaDown); }
+        if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); now.addEventListener('mousedown', onAreaDown); }
         area = now;
         el.toggleAttribute('data-kb-bleed', area !== null);
       }
@@ -398,7 +401,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
     measure();
-    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); el.removeAttribute('data-kb-bleed'); };
+    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); area?.removeEventListener('mousedown', onAreaDown); el.removeAttribute('data-kb-bleed'); };
   }, [drawn]);
 
   /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */
@@ -525,17 +528,23 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     press();
   };
   /* The monitor is the whole content area: a press that lands on the area outside the terminal (the case's foot, its badge and button, its edge, the screen below the words) types as one on the terminal does. The gate listens on the words box, inside the area, so it never sees such a press; it is judged here the same way (a lifted thing is its own, a cover over the point holds it), and what is in the area and is not the terminal's (a control, a link, another area's box) keeps its own press. */
-  pressNow.current = (e) => {
+  const areaPress = (e: globalThis.MouseEvent): boolean => {
     const target = e.target instanceof Element ? e.target : null;
     const area = host.current ? bodyOf(host.current) : null;
-    if (!target || !area || target.closest('[data-kb-slog-term]') !== null || target.closest('[data-kb-content-area]') !== area) return;
+    if (!target || !area || target.closest('[data-kb-slog-term]') !== null || target.closest('[data-kb-content-area]') !== area) return false;
     const own = target.closest('a, button, input, select, textarea, label, summary, [role], [tabindex], [contenteditable]');
-    if ((own !== null && own !== area && area.contains(own)) || liftedOver(target, area)) return;
-    if (pressCovered(e) || coversNow.current.some((c) => c.at(e.clientX, e.clientY, e.timeStamp))) return;
-    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if ((own !== null && own !== area && area.contains(own)) || liftedOver(target, area)) return false;
+    if (pressCovered(e) || coversNow.current.some((c) => c.at(e.clientX, e.clientY, e.timeStamp))) return false;
+    if (e.button !== 0) return false;
+    return true;
+  };
+  pressNow.current = (e) => {
+    if (!areaPress(e)) return;
     bar.current?.focus({ preventScroll: true });
     press();
   };
+  /* The browser's default mousedown would focus the article and take focus off the bar the press just gave it, so the next key would type nothing. It is stopped only where the press types: a covered or non-primary press typed nothing, and a control, link, lifted thing, nested area or the terminal itself keeps its default. */
+  keepFocusNow.current = (e) => { if (areaPress(e)) e.preventDefault(); };
   /* An assistive technology's activation arrives as a click with no pointer before it (detail 0); a real click's press was its pointer's (and a covered click never gets here: the gate stops it in capture, so `pressCovered` is defense in depth). */
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
     if (e.detail !== 0 || pressCovered(e.nativeEvent)) return;

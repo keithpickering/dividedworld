@@ -869,6 +869,50 @@ describe('Console Slog, pressed anywhere on the monitor', () => {
     expect(typed()).toBe('a');
   });
 
+  test('a press on something lifted over the area, and one inside a nested content area, type nothing', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    const lifted = document.createElement('div');
+    lifted.setAttribute('data-kb-over-ink', '');
+    area().append(lifted);
+    down(lifted);
+    const nested = document.createElement('div');
+    nested.setAttribute('data-kb-content-area', '');
+    const inner = document.createElement('span');
+    nested.append(inner);
+    area().append(nested);
+    down(inner);
+    down(nested);
+    expect(typed()).toBe('');
+  });
+
+  test('the default mousedown, which would move focus off the bar, is stopped where the press would type, and only there', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    const mouseDown = (target: Element, init: MouseEventInit = {}) => fireEvent.mouseDown(target, { button: 0, clientX: 5, clientY: 5, ...init });
+    /* fireEvent returns false when the event was canceled. */
+    expect(mouseDown(area()), 'the area outside the terminal').toBe(false);
+    expect(mouseDown(document.querySelector('.dw-slog')!), 'the monitor\'s own box').toBe(false);
+    expect(mouseDown(screen.getByRole('button', { name: '+ React' })), 'a control').toBe(true);
+    const link = document.createElement('a');
+    link.href = '#x';
+    link.textContent = 'x';
+    area().append(link);
+    expect(mouseDown(link), 'a link').toBe(true);
+    const lifted = document.createElement('div');
+    lifted.setAttribute('data-kb-over-ink', '');
+    area().append(lifted);
+    expect(mouseDown(lifted), 'a lifted thing').toBe(true);
+    const nested = document.createElement('div');
+    nested.setAttribute('data-kb-content-area', '');
+    area().append(nested);
+    expect(mouseDown(nested), 'a nested content area').toBe(true);
+    expect(mouseDown(region()), 'the terminal itself').toBe(true);
+    expect(mouseDown(area(), { button: 2 }), 'a non-primary button').toBe(true);
+  });
+
   test('the press is heard on the area only while the terminal is drawn, and is let go on unmount', () => {
     measure();
     const added = vi.spyOn(HTMLElement.prototype, 'addEventListener');
@@ -876,8 +920,11 @@ describe('Console Slog, pressed anywhere on the monitor', () => {
     const view = mount({ area: true });
     const heard = (spy: typeof added) => spy.mock.calls.filter((c) => c[0] === 'pointerdown' && (spy.mock.contexts[spy.mock.calls.indexOf(c)] as Element).hasAttribute('data-kb-content-area')).length;
     expect(heard(added)).toBe(1);
+    const heardDown = (spy: typeof added) => spy.mock.calls.filter((c) => c[0] === 'mousedown' && (spy.mock.contexts[spy.mock.calls.indexOf(c)] as Element).hasAttribute('data-kb-content-area')).length;
+    expect(heardDown(added)).toBe(1);
     view.unmount();
     expect(heard(removed)).toBe(1);
+    expect(heardDown(removed)).toBe(1);
     added.mockRestore();
     removed.mockRestore();
   });
