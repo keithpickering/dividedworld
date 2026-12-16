@@ -14,11 +14,9 @@
  * the last settled window ended, so nothing is lost and nothing is counted twice.
  *
  * What a settlement posts (its tally, a season's reveal) is written with it into an outbox
- * (supabase/migrations/0007_seasons.sql's broadcasts_due), and every run ends by sending what
- * waits there and clearing what was sent. A run that fails between the two, or a send that
- * fails, leaves it for the next run; a window is applied once, so nothing is queued twice. A
- * run that dies between a send and its clearing sends that batch again, which a client, keeping
- * each Act by its id, takes as the same Act.
+ * (supabase/migrations/0007_seasons.sql's broadcasts_due), and the commit that queued it kicks
+ * the `outbox` function, which sends it (supabase/migrations/0489_outbox_kick.sql); the run itself
+ * sends nothing. A window is applied once, so nothing is queued twice.
  *
  * **The Roster Report** (the staff-board threads plan, Task 7) follows the windows when the caller gives it (`options.roster`): each applied window of the open season with no entry
  * (`roster_due`, oldest first) is read (`roster_facts`: public facts only), given one light-tier call for its commentary in the Boss's name, and written (`write_roster_entry`: the
