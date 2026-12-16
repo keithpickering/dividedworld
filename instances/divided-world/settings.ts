@@ -251,6 +251,7 @@ export const defaults: Settings = deepFreeze<Settings>({
     'kayfabb-conceal': 10,
     'kayfabb-mail': 10,
     'kayfabb-meet': 30,
+    'kayfabb-outbox': 10,
     'kayfabb-search-rebuild': 10,
     'kayfabb-settle': 30,
     'kayfabb-staff': 15,
