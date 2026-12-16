@@ -18,8 +18,8 @@ const SKY_BARS = {
 
 /* Navy gel pills, for the grounds where the slate pills would read gray. */
 const NAVY_PILLS = {
-  '--kb-button-bg': 'linear-gradient(#5a82b8 0%, #345d95 48%, #1f4479 52%, #38609a 100%)',
-  '--kb-button-hover-bg': 'linear-gradient(#6b93c9 0%, #416ba5 48%, #2a5189 52%, #456eaa 100%)',
+  '--kb-button-bg': 'linear-gradient(#44699e 0%, #2b4f85 48%, #193a6b 52%, #2e538a 100%)',
+  '--kb-button-hover-bg': 'linear-gradient(#4b72a8 0%, #325a92 48%, #204478 52%, #365e97 100%)',
   '--kb-button-edge': '#000',
   '--kb-button-fg': '#fff',
 };
