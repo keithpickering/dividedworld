@@ -65,6 +65,7 @@ describe('splash.css', () => {
      forms are the splash's own vars, layout keywords (the frame's border-image, the arrows' and the track's backgrounds), lengths and calc(). */
   const leftOver = (value: string): string => value
     .replace(/var\(--kb-splash-[a-z-]+\)/gu, '')
+    /* Keywords, not colors: transparent, currentColor and inherit name no color of their own, and a gradient fades to transparent. */
     .replace(/\b(?:solid|none|transparent|currentColor|inherit|inset|underline|repeating-linear-gradient|linear-gradient|to|right|no-repeat|center|stretch|calc)\b/giu, '')
     .replace(/-?[0-9.]+(?:px|%|deg)?/gu, '')
     .replace(/[\s(),/*+-]/gu, '');

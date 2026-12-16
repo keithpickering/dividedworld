@@ -1,6 +1,5 @@
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-
 /**
  * The first-load splash end to end (docs/plans/2026-11-27-first-load-splash-design.md; plan Task 7), under `vite preview`, so the page's
  * real Content-Security-Policy applies: the splash's script and stylesheet are files of the page's own origin, and nothing here may be
