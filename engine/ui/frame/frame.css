@@ -79,8 +79,8 @@
  * The window's ground, at every width: the theme's page ground, over the frame's padding box (inside the borders, so the border-image's
  * edges stay as drawn), scrolling with the page. It lies at z -1 in the root's stacking context, as the page's glitter tiles do
  * (base.css), and comes before them in tree order (they are appended to the body, after the frame), so the tiles paint over it and the
- * posts, which are in the flow, paint over both. Task 5's `.kb-desktop` sibling lies at z -1 before the frame, so in tree order it is
- * under this ground, which is what the desktop is for.
+ * posts, which are in the flow, paint over both. The desktop (`.kb-desktop`, below) is fixed at z -1 too, before the frame in tree order,
+ * so it lies under this ground: the haze shows left and right of the window and the ground covers it inside.
  */
 .kb-frame::before {
   content: '';

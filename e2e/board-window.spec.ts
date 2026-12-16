@@ -233,3 +233,26 @@ test.describe('no desktop when maximized', () => {
     await expect(page.locator('.kb-desktop')).toHaveCount(0);
   });
 });
+
+/* The hype camera's plane takes the window's ground (Camera.tsx `turnBoard`: the frame's `::before`, not its own transparent background). */
+for (const width of [1280, 1920]) {
+  test(`the hype camera's plane wears the frame's ground, ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/?fixture=boards&story=boards-hype-stage--main');
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __kbStage?: unknown }).__kbStage !== undefined)).toBe(true);
+    await expect(page.locator('.kb-frame')).toBeVisible();
+    await page.evaluate(() => { (window as unknown as { __kbStage: { camera: { turn(t: object): void } } }).__kbStage.camera.turn({ rz: 1 }); });
+    const read = await page.evaluate(() => {
+      const plane = getComputedStyle(document.getElementById('kb-plane')!);
+      const ground = getComputedStyle(document.querySelector('.kb-frame')!, '::before');
+      const probe = document.createElement('i');
+      probe.style.background = 'var(--kb-glass-ground)';
+      document.body.append(probe);
+      const glass = getComputedStyle(probe).backgroundColor;
+      probe.remove();
+      return { plane: [plane.backgroundColor, plane.backgroundImage], ground: [ground.backgroundColor, ground.backgroundImage], glass };
+    });
+    expect(read.plane).toEqual(read.ground);
+    if (width === 1920) expect(read.plane[0]).not.toBe(read.glass);
+  });
+}
