@@ -121,3 +121,10 @@ shows `ram` in its strip.
 - A press or a key during the move lands on the page at rest (`e2e/glass-entrance-press.spec.ts` holds as it is).
 - A late batch that plays the head whole (a screen that mounted empty) plays the title by `ram` at its shifted time.
 - The amendment changes the title's move and nothing else.
+
+## Plan gap, found in the build
+
+`engine/ui/thread/event-timeline.acceptance.test.ts`, laid from `docs/plans/2026-12-14-event-band-acceptance/`, holds
+`MOVE_NAMES` to its exact list, so a sixteenth name fails it. The plan missed it. The build writes that pack's second
+amendment, `02-event-timeline.acceptance.test.ts`: its first amendment with `'ram'` added to the list and no other
+change, as the first added `unroll` and `pop`.

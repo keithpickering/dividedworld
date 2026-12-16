@@ -140,7 +140,7 @@
 .kb-page-head-title-text {
   --kb-title-face-pad: 0.28em;
   /* How far past its own width the title's `ram` starts (moves.ts): the head's bleed to the window's left edge, and the lean's reach over the words' face box (0.26em at 10 degrees, rounded up),
-     so the words start wholly outside the window. A head in a panel has no bleed, and its lockup clips on x: there the words come out of the panel's left edge. */
+     so the words start wholly outside the window. A head in a panel has no bleed, and its lockup clips on x: there the words come out of the lockup's left edge, inside the panel. */
   --kb-move-reach: calc(var(--kb-head-bleed) + 0.3em);
   display: block;
   padding-block: var(--kb-title-face-pad);
