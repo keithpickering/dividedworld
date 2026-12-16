@@ -12,7 +12,10 @@
 -- Masks: both are read from acts_public and characters_public, which show every reader the same rows; nothing here reads the caller, a character's owner, a class or who reacted. Ways out: no state is added. A busy instance: the read is a probe of acts_entrances
 -- for each character the page shows (at most the page's cast), whatever the character's number of Acts, and the answer is one row for each character, never one for each Act.
 
-create index acts_entrances on acts (character, created_at, id) where kind in ('post', 'spin', 'unmask', 'announce');
+-- The predicate's `created_at > '-infinity'` is true of every Act and is there so that only a query that says it can use the index: a read of
+-- posts over a window (digest_quotes' `kind = 'post' and created_at >= since`) would otherwise scan the whole of it, every post ever written,
+-- in place of the day's rows by acts_created (0464-digest-parts-scale.sql's bound). character_entrances says it.
+create index acts_entrances on acts (character, created_at, id) where kind in ('post', 'spin', 'unmask', 'announce') and created_at > '-infinity';
 
 -- plpgsql with one generic plan and no JIT, as every read the client calls is (supabase/tests/0320-client-reads-plan-once.sql): the web calls it for the authors it meets live.
 create function character_entrances(chars uuid[]) returns table ("character" uuid, entrance uuid, entered boolean)
@@ -23,7 +26,7 @@ begin
   select c.id, case when f.kind in ('post', 'spin') then f.id end, c.staff is not null or f.id is not null
     from characters_public c
     left join lateral (select a.id, a.kind from acts_public a
-                        where c.staff is null and a."character" = c.id and a.kind in ('post', 'spin', 'unmask', 'announce')
+                        where c.staff is null and a."character" = c.id and a.kind in ('post', 'spin', 'unmask', 'announce') and a.created_at > '-infinity'
                         order by a.created_at, a.id limit 1) f on true
    where c.id = any (chars);
 end $$;
