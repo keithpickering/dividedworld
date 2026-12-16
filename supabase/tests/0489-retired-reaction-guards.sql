@@ -31,6 +31,8 @@ declare
   boo jsonb := pg_temp.kind('boo', '👻', 'excitedNegative');
   calm jsonb := pg_temp.kind('calm', '🌊', 'calmPositive');
   why text;
+  hint text;
+  p2 uuid := tests.post(a, t, 'A post standing in for the card that adds a local kind.');
 begin
   -- A kind seeded without the flag is not retired; the column is false.
   perform seed_instance(pg_temp.payload(jsonb_build_array(up, boo, calm, pg_temp.kind('meh', '😑', 'boredNegative'))));
@@ -49,7 +51,22 @@ begin
   -- An offered kind still goes in.
   insert into reactions (act, reactor_account, reactor_character, kind, slot) values (p, bob, b, 'up', 1);
   insert into reaction_tallies (act, kind, count) values (p, 'up', 1);
-  -- A post-local kind is not the instance's, so retirement does not touch it; an unknown kind keeps its own refusal.
+  -- react refuses it as a refusal (the hint the screens read), as the plan words it.
+  perform tests.become(bob);
+  begin
+    perform react(p, b, 'meh');
+    raise exception 'react of a retired kind went through';
+  exception when others then
+    get stacked diagnostics hint = pg_exception_hint;
+    if sqlstate is distinct from '22023' or sqlerrm is distinct from 'the reaction "meh" is retired' then raise exception 'react of a retired kind was refused wrongly: % %', sqlstate, sqlerrm; end if;
+  end;
+  perform tests.unbecome();
+  if hint is distinct from 'kayfabb.refusal' then raise exception 'react of a retired kind carried the hint %, not kayfabb.refusal', hint; end if;
+  -- A post-local kind is not the instance's, so retirement does not touch it: one a card added to the post (its row, as 0359 writes it) goes in while meh is retired.
+  insert into post_reaction_kinds (post, key, emoji, quadrant, play) values (p, 'x-1f480', '💀', 'excitedNegative', p2);
+  insert into reactions (act, reactor_account, reactor_character, kind, slot) values (p, bob, b, 'x-1f480', 2);
+  insert into reaction_tallies (act, kind, count) values (p, 'x-1f480', 1);
+  -- An unknown kind keeps its own refusal.
   why := pg_temp.refusal(format('insert into reaction_tallies (act, kind, count) values (%L, ''nowhere'', 1)', p));
   if why is null or why not like '23503 %' then raise exception 'an unknown kind lost its refusal: %', why; end if;
   -- A used kind that the list drops is still refused, with its SQLSTATE and the kind named, and now says how to keep it.
