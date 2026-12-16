@@ -888,3 +888,160 @@ describe('hitAt', () => {
     expect(hitAt([], BOX, 300, 200)).toBe(false);
   });
 });
+
+describe('the painter: edges, ends and details of the cells', () => {
+  /** The wall of one long line across the box, ends at the px `from` and `to` along its middle row, and two sponge passes (a row apart, so they leave it thin) over the stretches of it `thin` says. */
+  const across = (from: number, to: number, thin: readonly (readonly [number, number])[], extra: readonly [number, number][][] = []) => {
+    const g = group([[(from - BOX.w / 2) / EM, 0], [(to - BOX.w / 2) / EM, 0]]);
+    for (const points of extra) g.strokes.push({ can: 'red', cap: 'stock', points });
+    const wall = wallOf([draw('a', g)]);
+    expect(wall.groups[0]!.scale, 'the line fits its frame').toBe(1);
+    for (const [a, b] of thin) for (const y of [200, 204]) pass(wall, y, a, b);
+    return wall;
+  };
+  const region = (p: ReturnType<typeof paintOn>, x0: number, x1: number) => {
+    const out: string[] = [];
+    for (let y = 180; y <= 220; y++) for (let x = x0; x <= x1; x++) { const c = p.at(x, y); out.push(`${x},${y}:${c.a.toFixed(5)},${c.r.toFixed(2)},${c.g.toFixed(2)},${c.b.toFixed(2)}`); }
+    return out;
+  };
+
+  test('a drip hangs from the inked cell that holds its point, and a drip of a shrunk group from the nearest inked cell', () => {
+    const cellOf = (f: Wall['groups'][number], root: number): [number, number] => [((root % f.gw) + f.cx0 + 0.5) * 2, (Math.floor(root / f.gw) + f.cy0 + 0.5) * 2];
+    const f = wallOf([draw('a', group(SPAN, {}, 'fat'))]).groups[0]!;
+    expect(f.drips.length).toBeGreaterThan(0);
+    for (const d of f.drips) {
+      const [cx, cy] = cellOf(f, d.root);
+      expect(Math.abs(cx - d.x), `drip at ${d.x}`).toBeLessThanOrEqual(1);
+      expect(Math.abs(cy - d.y), `drip at ${d.x}`).toBeLessThanOrEqual(1);
+    }
+    /* A group shrunk to a few px has no cell under its drips: each hangs from the inked cell nearest it. */
+    const small = wallOf([draw('a', group([[-200, 0], [200, 0]], { at: [0.5, 0.5025] }, 'fat'))]).groups[0]!;
+    expect(small.drips.length).toBeGreaterThan(0);
+    for (const d of small.drips) {
+      const [cx, cy] = cellOf(small, d.root);
+      let nearest = Infinity;
+      for (let gy = 0; gy < small.gh; gy++) for (let gx = 0; gx < small.gw; gx++) {
+        const x = (gx + small.cx0 + 0.5) * 2, y = (gy + small.cy0 + 0.5) * 2;
+        if (small.inked(x, y)) nearest = Math.min(nearest, Math.hypot(x - d.x, y - d.y));
+      }
+      expect(Math.hypot(cx - d.x, cy - d.y), `drip at ${d.x}`).toBeCloseTo(nearest, 6);
+    }
+  });
+
+  test('a legacy line drawn in a taller ellipse is inked out to the top of the ellipse', () => {
+    /* At aspect 3 on a 600 by 400 box the brush is twice as tall as it is wide: its radius down is 9.6 px, and the row of cells 9 px above the line is its top. */
+    const wall = Wall.of([legacy('old', { can: 'red', cap: 'stock', aspect: 3, points: [[0.25, 0.5], [0.75, 0.5]] })], layout());
+    expect(coats(wall, 0, 300, 191)).toBe(COATS.line);
+    expect(coats(wall, 0, 300, 209)).toBe(COATS.line);
+    expect(coats(wall, 0, 300, 187)).toBe(0);
+  });
+
+  test('a line ends in a round cap: no paint shows in the corner past its end, which a square end would fill', () => {
+    const p = paintOn(wallOf([draw('a', group(SPAN))]));
+    /* The line ends at x = 450 with its radius 8 px; the corner 6 px past it and 6 px below its middle is 8.5 px from its end. */
+    expect(p.alpha(450 + 3, 200 + 6), 'the round cap').toBeGreaterThan(0.5);
+    expect(p.alpha(456, 206)).toBeLessThan(0.02);
+    expect(p.alpha(457, 207)).toBeLessThan(0.02);
+  });
+
+  test('the mist lies along the whole line, whichever way it runs: a line running down has mist beside its upper half as well as its lower', () => {
+    const p = paintOn(wallOf([draw('', { ...group([[0, -6], [0, 6]]), live: true } as G)]));
+    /* The line runs from y = 110 to y = 290; the columns 11 to 14 px right of it lie in the mist, short of the speckle. */
+    const beside = (y0: number, y1: number) => { let n = 0; for (let y = y0; y < y1; y++) for (let x = 311; x <= 314; x++) n += p.alpha(x, y); return n; };
+    expect(beside(110, 200), 'the upper half').toBeGreaterThan(2);
+    expect(beside(200, 290), 'the lower half').toBeGreaterThan(2);
+  });
+
+  test('the mist is as many dots as the line\'s ring holds, at most 1200: a short line has no more than its ring, and a very long one stops at the most', () => {
+    const cells = (wall: Wall) => { let n = 0; for (const v of wall.groups[0]!.halo) if (v > 0) n++; return n; };
+    /* A 20 em line's ring holds 243 dots at 0.05 a px; the cells they strengthen cannot be more. */
+    expect(cells(wallOf([draw('', { ...group(SPAN), live: true } as G)]))).toBeLessThanOrEqual(243);
+    const long = (ems: number) => {
+      const g = { ...group([[-ems / 2, 0], [ems / 2, 0]]), live: true } as G;
+      const act: WallAct = { kind: 'draw', id: '', payload: { box: { w: ems + 10, h: 26.7 }, groups: [g] } };
+      return cells(Wall.of([act], layout({ box: { w: (ems + 10) * EM, h: BOX.h } })));
+    };
+    /* 120 em and 240 em lines: both rings hold more than 1200 dots. */
+    expect(long(120)).toBeLessThanOrEqual(1200);
+    expect(long(240)).toBeLessThanOrEqual(1200);
+    expect(long(240)).toBeGreaterThan(900);
+  });
+
+  test('a cell several dots fall in keeps the strongest of their strengths, so adding a line never weakens the mist the line before it made', () => {
+    const lone = wallOf([draw('', { ...group(SPAN), live: true } as G)]).groups[0]!;
+    const both = group(SPAN);
+    both.strokes.push({ can: 'red', cap: 'stock', points: [[-10, 0], [0, 0], [10, 0]] });
+    const two = wallOf([draw('', { ...both, live: true } as G)]).groups[0]!;
+    const haloAt = (f: typeof lone, x: number, y: number) => { const cx = Math.floor(x / 2) - f.cx0, cy = Math.floor(y / 2) - f.cy0; return cx < 0 || cy < 0 || cx >= f.gw || cy >= f.gh ? 0 : f.halo[cy * f.gw + cx]!; };
+    let held = 0;
+    for (let y = 160; y < 240; y += 2) for (let x = 130; x < 470; x += 2) {
+      expect(haloAt(two, x, y), `the cell at ${x},${y}`).toBeGreaterThanOrEqual(haloAt(lone, x, y) - 1e-6);
+      if (haloAt(lone, x, y) > 0) held++;
+    }
+    expect(held).toBeGreaterThan(50);
+  });
+
+  test('a press at a drip\'s root redraws the drip down to its foot, so the picture is the same as one painted once', () => {
+    const small = { w: 300, h: 200 };
+    const acts = [draw('a', group([[-6, 0], [6, 0.05]], { at: [0.5, 0.4] }))];
+    const wall = Wall.of(acts, { box: small, emPx: EM }), once = Wall.of(acts, { box: small, emPx: EM });
+    const root = wall.groups[0]!.drips.reduce((a, d) => (d.length > a.length ? d : a));
+    expect(root.length, 'a drip that runs well past the mist the press redraws').toBeGreaterThan(30);
+    paintOn(wall, small);
+    for (let i = 0; i < 12; i++) { wall.press(root.x, root.y); once.press(root.x, root.y); }
+    const step = paintOn(wall, small), fresh = paintOn(once, small);
+    const diff: string[] = [];
+    step.px.forEach((p, i) => { const q = fresh.px[i]!; if (Math.abs(p.a - q.a) > 1e-9 || Math.abs(p.r - q.r) > 1e-6 || Math.abs(p.g - q.g) > 1e-6 || Math.abs(p.b - q.b) > 1e-6) diff.push(`${i % small.w},${Math.floor(i / small.w)}`); });
+    expect(diff.slice(0, 10)).toEqual([]);
+    expect(step.alpha(Math.round(root.x), Math.round(root.y + root.length - root.bulb)), 'the foot has thinned with its root').toBeLessThan(0.85);
+  });
+
+  test('a press in the middle of a tall line redraws its cells down to the last row of the redraw, so the picture is the same as one painted once', () => {
+    const acts = [draw('a', group([[0, -8], [0, 8]], {}, 'fat'))];
+    const wall = wallOf(acts), once = wallOf(acts);
+    paintOn(wall);
+    for (const w of [wall, once]) { const walker: Walker = { last: null, left: 0 }; for (let y = 180; y <= 220; y += 4) w.walk(walker, [300, y]); }
+    const step = paintOn(wall), fresh = paintOn(once);
+    const diff: string[] = [];
+    step.px.forEach((p, i) => { const q = fresh.px[i]!; if (Math.abs(p.a - q.a) > 1e-9 || Math.abs(p.r - q.r) > 1e-6 || Math.abs(p.g - q.g) > 1e-6 || Math.abs(p.b - q.b) > 1e-6) diff.push(`${i % BOX.w},${Math.floor(i / BOX.w)}`); });
+    expect(diff.slice(0, 10)).toEqual([]);
+  });
+
+  test('a fringe cell between two lines of different colors takes the color of the one above it', () => {
+    const g = group(SPAN);
+    g.strokes.push({ can: 'blue', cap: 'stock', points: [[-10, 1.2], [10, 1.2]] });
+    const p = paintOn(wallOf([draw('a', g)]));
+    /* The lines run along rows 200 and 218; the cell between them (rows 208 and 209) is in no line's core and in both lines' edges. */
+    for (const y of [208, 209]) {
+      const c = p.at(300, y);
+      expect(c.a, `row ${y} is painted`).toBeGreaterThan(0.05);
+      expect(c.r, `row ${y} is the upper line's red`).toBeGreaterThan(c.b);
+    }
+  });
+
+  test('the paint at one end of a line is the same whatever has been done to its far end: the end of a row of cells takes nothing from the other end', () => {
+    /* Left end: the line begins 9.15 px in, so the cell at the box's left edge is fringe, and it ends 8 px short of the right edge, so the cells across the edge are paint. */
+    const leftOnly = paintOn(across(9.15, 592, [[0, 60]])), bothThin = paintOn(across(9.15, 592, [[0, 60], [540, 600]]));
+    expect(region(leftOnly, 0, 30)).toEqual(region(bothThin, 0, 30));
+    /* Right end, the same mirrored. */
+    const rightOnly = paintOn(across(8, 590.85, [[540, 600]])), bothThin2 = paintOn(across(8, 590.85, [[0, 60], [540, 600]]));
+    expect(region(rightOnly, 570, 599)).toEqual(region(bothThin2, 570, 599));
+    /* The sponge did thin each end, so there was something to take. */
+    expect(region(leftOnly, 0, 30)).not.toEqual(region(paintOn(across(9.15, 592, [])), 0, 30));
+  });
+
+  test('thinned paint is smoothed between its cells, along a row as along a column: its alpha ramps through the cells the sponge stopped in', () => {
+    const wall = wallOf([draw('a', group(SPAN))]);
+    pass(wall, 200, 130, 300);
+    const p = paintOn(wall);
+    let within = 0;
+    for (let x = 262; x < 282; x++) {
+      expect(p.alpha(x, 200)).toBeGreaterThan(0.84);
+      expect(p.alpha(x, 200)).toBeLessThan(0.925);
+      expect(p.alpha(x + 1, 200)).toBeGreaterThanOrEqual(p.alpha(x, 200) - 1e-9);
+      if (x % 2 === 0 && p.alpha(x + 1, 200) !== p.alpha(x, 200)) within++;
+    }
+    /* The two px of one cell differ where the cell's neighbor does, as they would not if each cell were flat. */
+    expect(within).toBeGreaterThan(2);
+  });
+});
