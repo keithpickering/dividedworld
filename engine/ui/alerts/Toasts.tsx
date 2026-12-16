@@ -113,6 +113,8 @@ export interface ToastsProps {
   readonly arrivals: readonly Arrival[];
   /** True while the hand is open: nothing is drawn, and the time each toast had left is kept. */
   readonly hold: boolean;
+  /** STUB (acceptance pack, outbox kick, Task 4): the prop exists and is read by nothing. */
+  readonly mark?: string | null;
   /** Where focus goes when the toast that had it goes and no other toast is left (the HUD's Alerts button). */
   readonly returnFocus?: () => void;
 }
