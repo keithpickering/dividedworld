@@ -1053,4 +1053,19 @@ describe('the painter: edges, ends and details of the cells', () => {
     /* The two px of one cell differ where the cell's neighbor does, as they would not if each cell were flat. */
     expect(within).toBeGreaterThan(2);
   });
+  test('every px within half a px of a line\'s edge is painted, whichever way the line runs: a fringe cell is found from any px of its own', () => {
+    const r = (CAPS_EM.stock * EM) / 2;
+    const lines: [number, number][][] = [[[0, -6], [0, 6]], [[-8, -5], [8, 5]], [[-8, 6], [8, -6]], [[-6, 0], [6, 0]], [[0, 0], [0.01, 0.01]]];
+    for (const pts of lines) {
+      const p = paintOn(wallOf([draw('a', group(pts))]));
+      const [a, b] = pts.map(([x, y]) => [300 + x * EM, 200 + y * EM]) as [[number, number], [number, number]];
+      const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy;
+      const missed: string[] = [];
+      for (let y = 100; y < 300; y++) for (let x = 100; x < 500; x++) {
+        const px = x + 0.5, py = y + 0.5, t = Math.max(0, Math.min(1, ((px - a[0]) * dx + (py - a[1]) * dy) / l2));
+        if (r - Math.hypot(a[0] + t * dx - px, a[1] + t * dy - py) >= -0.45 && p.alpha(x, y) < 0.05) missed.push(`${x},${y}`);
+      }
+      expect(missed.slice(0, 5), `the line ${JSON.stringify(pts)}`).toEqual([]);
+    }
+  });
 });
