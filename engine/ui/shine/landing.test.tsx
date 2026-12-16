@@ -343,6 +343,29 @@ describe('where a flake lands', () => {
     expect(cling.falling()).toBeGreaterThan(5);
   });
 
+  it('windowed, a point left of the board frame is the desktop, not the page\'s ground, and takes no glitter', () => {
+    keep(landPage());
+    const frame = box(200, 0, 600, 768, document.body, false);
+    frame.className = 'kb-frame';
+    const outside = box(0, 0, 200, 768);
+    drop(100, 300);
+    settle(0, 3000);
+    expect(outside.isConnected).toBe(true);
+    expect(probe.landed().page).toBe(0);
+    expect(cling.falling()).toBeGreaterThan(5);
+  });
+
+  it('a point inside the board frame that paints no ground of its own is the page\'s', () => {
+    keep(landPage());
+    const frame = box(200, 0, 600, 768, document.body, false);
+    frame.className = 'kb-frame';
+    const inside = box(200, 0, 600, 768, frame);
+    drop(500, 300);
+    settle(0, 3000);
+    expect(inside.isConnected).toBe(true);
+    expect(probe.landed().page).toBeGreaterThan(5);
+  });
+
   /* Landings come in bursts: 400 flakes in the air hit-test in a few frames' worth of checks, each over the same few elements. */
   it('reads an element\'s ground at most once a frame, however many flakes are over it', () => {
     keep(landPage());

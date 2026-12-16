@@ -64,14 +64,31 @@
 
 .kb-frame {
   --kb-hud-height: 3.4em;
-  /* The frame is the window's ground at every width: the theme's page ground, which scrolls with the page. */
-  background: var(--kb-page-bg);
+  /* The frame paints no ground itself: its ground is the ::before below, at z -1. A background on the frame would be painted over the page's
+     glitter tiles (base.css; they are at z -1 in the root's stacking context, and an in-flow box's background paints above that) and would
+     make the frame a ground of its own, which landing.ts's `groundOf` refuses to land on. Positioned so the ::before is laid against it. */
+  position: relative;
   min-height: 100dvh;
   box-sizing: border-box;
   /* Cuts at the frame's own edges: the screen's while maximized, the window's while windowed (effects that fly free are drawn on layers
      the size of the screen, outside it, and spill onto the desktop). */
   overflow-x: clip;
   padding-top: var(--kb-toolbar-height, 0px);
+}
+/*
+ * The window's ground, at every width: the theme's page ground, over the frame's padding box (inside the borders, so the border-image's
+ * edges stay as drawn), scrolling with the page. It lies at z -1 in the root's stacking context, as the page's glitter tiles do
+ * (base.css), and comes before them in tree order (they are appended to the body, after the frame), so the tiles paint over it and the
+ * posts, which are in the flow, paint over both. Task 5's `.kb-desktop` sibling lies at z -1 before the frame, so in tree order it is
+ * under this ground, which is what the desktop is for.
+ */
+.kb-frame::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--kb-page-bg);
+  pointer-events: none;
 }
 @media (max-width: 560px) {
   .kb-frame { padding-top: 0; }

@@ -1,3 +1,8 @@
+/**
+ * The board window plan, Task 2: the scrollbar's arithmetic (`thumb`, `scrollAt`, `step`, `trackSide`). The builder's own tests, written first:
+ * the constants, the spec's table rows and examples, the rules, every RangeError, purity and the round trip.
+ * Run under node's own runner: `node --experimental-strip-types --test <this file>`.
+ */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { LINE, MIN_THUMB, REPEAT_DELAY_MS, REPEAT_EVERY_MS, scrollAt, step, thumb, trackSide } from './scrollbar-model.ts';
