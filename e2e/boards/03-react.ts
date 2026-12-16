@@ -100,8 +100,8 @@ const GRACE_REACH_ROOM = 13.8;
 /**
  * The 4 by 4 (docs/plans/2026-12-15-reaction-grid-design.md, its tiles stretched by docs/plans/2026-12-16-picker-stretch-design.md): a quadrant holds its four kinds in two rows
  * of at least 58px, 4px apart, where the board's holds one row of four, so each quadrant is 42px taller than the board's 134px (its rows are one height, the fuller one's), and what stands under a row of quadrants stands
- * that much lower: the bottom quadrants by one row (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key, the hint and
- * the bottom labels (which stand at their quadrant's foot) by two (the same slack, and 4px for the label's own line).
+ * that much lower: the bottom quadrants by one quadrant's growth, GRID_Y (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key, the hint and
+ * the bottom labels (which stand at their quadrant's foot) by two of them (the same slack, and 4px for the label's own line: SCALES below holds each sum).
  */
 const GRID_Y = 42;
 /**
