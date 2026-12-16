@@ -1,6 +1,7 @@
 /**
  * The window's media query and WINDOW_MAX are one number said twice (the board-window plan, Task 3): every `min-width` that says
- * "windowed" in the engine's and the instances' stylesheets is WINDOW_MAX + 1 px, and the token `--kb-window-max` is WINDOW_MAX.
+ * "windowed" in the engine's stylesheets is WINDOW_MAX + 1 px, and the token `--kb-window-max` is WINDOW_MAX. The engine's alone: it never
+ * reads an instance (CLAUDE.md, "KayfaBB never knows which instance it runs"), and the window is the engine's to draw.
  * Both are read from their sources. A stylesheet that draws the window must hold a windowed query, so a rename cannot empty the check.
  * Run under node's own runner: `node --experimental-strip-types --test <this file>`.
  */
@@ -18,7 +19,7 @@ function cssFiles(dir: string): string[] {
     return e.name.endsWith('.css') ? [p] : [];
   });
 }
-const sheets = [...cssFiles(join(root, 'engine')), ...cssFiles(join(root, 'instances'))];
+const sheets = cssFiles(join(root, 'engine'));
 /** The `min-width` of each media query in a sheet whose width is within a pixel of the window's, so a 1280 or a 1282 is caught as a drift. */
 const windowQueries = (css: string) => [...css.matchAll(/@media[^{]*\(min-width:\s*(\d+(?:\.\d+)?)px\)/g)].map((m) => Number(m[1])).filter((w) => Math.abs(w - (WINDOW_MAX + 1)) <= 2);
 
