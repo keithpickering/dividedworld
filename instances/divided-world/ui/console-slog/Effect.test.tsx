@@ -841,6 +841,50 @@ describe('Console Slog, pressed anywhere on the monitor', () => {
     act(() => { vi.advanceTimersByTime(1000); });
     down(region());
     expect(typed()).toBe('a');
+    /* The terminal's own words are the terminal too: the area's listener must refuse them, or the press types twice. */
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(document.querySelector('[data-kb-slog-out]')!);
+    expect(typed()).toBe('ab');
+  });
+
+  test('a press inside the monitor types once; words in the area the monitor does not own (signature, Last edited) press, select and copy as on any post', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    const sig = document.createElement('div');
+    sig.className = 'kb-sig';
+    sig.textContent = 'words';
+    area().append(sig);
+    down(sig);
+    expect(typed()).toBe('');
+    expect(fireEvent.mouseDown(sig, { button: 0, clientX: 5, clientY: 5 }), 'its mousedown keeps its default').toBe(true);
+    expect(fireEvent.mouseDown(area(), { button: 0, clientX: 5, clientY: 5 }), 'the bare area is prevented').toBe(false);
+    down(area());
+    expect(typed()).toBe('a');
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(document.querySelector('.dw-slog')!);
+    expect(typed()).toBe('ab');
+  });
+
+  test('a press on the empty space of a box of the post\'s other words (the case under the badge) types; one on a word of it does not', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    const sig = document.createElement('div');
+    sig.className = 'kb-sig';
+    sig.textContent = 'words';
+    area().append(sig);
+    /* The words' own boxes: the layout the page draws, which jsdom does not. */
+    const rects = vi.fn(() => [{ left: 0, right: 40, top: 0, bottom: 10 }] as unknown as DOMRectList);
+    Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: rects });
+    try {
+      down(sig, { clientX: 20, clientY: 5 });
+      expect(typed(), 'on a word').toBe('');
+      down(sig, { clientX: 200, clientY: 5 });
+      expect(typed(), 'past the words, in the box').toBe('a');
+      expect(fireEvent.mouseDown(sig, { button: 0, clientX: 20, clientY: 5 }), 'a word keeps its mousedown default').toBe(true);
+      expect(fireEvent.mouseDown(sig, { button: 0, clientX: 200, clientY: 5 }), 'the empty space is prevented').toBe(false);
+    } finally { delete (Range.prototype as { getClientRects?: unknown }).getClientRects; }
   });
 
   test('a press on the engine\'s chip, and on any control or link in the area, is the control\'s own and types nothing', () => {

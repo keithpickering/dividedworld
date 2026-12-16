@@ -13,7 +13,7 @@
  * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`), the badge (its own picture, centered on the foot) and a drive lamp that
  * a press that types lights for `DRIVE_MS` (one timer, restarted by each press). All are `aria-hidden` and take no pointer. The same measure that places them sets the terminal's four paddings from `screenPads`, so the words clear the case from the first paint.
  *
- * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click anywhere on the monitor (the terminal, or the rest of the content area: the case's foot, badge and power button, its edge; a control or a link in the area keeps its own press, and a cover over the point holds it), or an assistive technology's
+ * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click anywhere on the monitor (the terminal, or the monitor's other parts: the case's foot, badge and power button, its edge, the screen's empty space, never the post's own signature, Last edited line, ruling tag or violation notice; a control or a link in the area keeps its own press, and a cover over the point holds it), or an assistive technology's
  * activation of the button, none of them for a press the engine's gate judged covered (a cover over the point: a tap on smoke clears it and types nothing, `pressCovered`). Only typing keys press (a character, Enter, Backspace): modifiers, shortcuts, function keys, arrows, paging, Escape, Tab (the way out of it) and a composing key are left alone. A steady rhythm makes each press worth more (slog.ts). The
  * same for every reader, the post's author and the caster among them: "An accessible path costs what the obstacle costs", so the accessible path is the same
  * mash (a key, a tap or a switch press each reveal the same), and reduced motion changes only the cursor, which holds still, and never what a press costs.
@@ -45,6 +45,21 @@ import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, s
 import { BADGE, DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
 import './slog.css';
+
+/** Whether a point is over a word of the element's own text, judged word by word from the words' own boxes (a block box wider than its words, or the gap between its lines, is not). Where the environment draws no layout to judge by (a Range with no boxes), any text in the element is its words. */
+const overWords = (el: Element, x: number, y: number): boolean => {
+  const range = document.createRange();
+  if (typeof range.getClientRects !== 'function') return (el.textContent ?? '').trim() !== '';
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    for (const word of (node.nodeValue ?? '').matchAll(/\S+/gu)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      for (const q of range.getClientRects()) if (x >= q.left && x <= q.right && y >= q.top && y <= q.bottom) return true;
+    }
+  }
+  return false;
+};
 
 /** The settings' own numbers, used where the screen settings do not hold one (the instance's `cardSettings`). */
 const DEFAULTS: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16, near: 40 };
@@ -532,6 +547,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const target = e.target instanceof Element ? e.target : null;
     const area = host.current ? bodyOf(host.current) : null;
     if (!target || !area || target.closest('[data-kb-slog-term]') !== null || target.closest('[data-kb-content-area]') !== area) return false;
+    /* Only the monitor's own parts type: the area's bare box (its padding, the case's foot and edge), what is inside the slog host, and the case's empty space under a block of the post's other words (the signature, the Last edited line, the ruling tag, the violation notice sit in boxes as wide as the post, under the badge and the power button). A word of those is its own: it keeps its press and its selection. */
+    if (target !== area && !host.current?.contains(target) && overWords(target, e.clientX, e.clientY)) return false;
     const own = target.closest('a, button, input, select, textarea, label, summary, [role], [tabindex], [contenteditable]');
     if ((own !== null && own !== area && area.contains(own)) || liftedOver(target, area)) return false;
     if (pressCovered(e) || coversNow.current.some((c) => c.at(e.clientX, e.clientY, e.timeStamp))) return false;

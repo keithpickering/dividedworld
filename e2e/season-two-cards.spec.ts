@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -48,6 +48,8 @@ interface Setup {
   readonly neighbors?: number;
   /** Reactions on the post, by other players' characters: kind for each. */
   readonly reactions?: readonly string[];
+  /** The post author's signature (BBCode), shown under the post inside its content area. */
+  readonly signature?: string;
 }
 
 /** Plants a defect in the page when the case is poisoned that way: `fn` runs in the page with `arg`. */
@@ -73,10 +75,12 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
   /* `?seed=` is the e2e build's chance source (design section 2); none is the fixed default. */
   await page.goto(seed ? `/b/general?seed=${seed}` : '/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  const thread = await page.evaluate(({ plays, words, neighbors, reactions }) => {
+  const thread = await page.evaluate(({ plays, words, neighbors, reactions, signature }) => {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { characters } = w.__kbDemo;
+    /* The author's signature is the owner's to set (a seed signs in as the owner for it, then back out). */
+    if (signature) { fake.signInAs(w.__kbDemo.other); void fake.setProfile(characters.spritey, '', signature, 'default'); fake.signInAs(w.__kbDemo.me); }
     const made = fake.seed.thread('general', characters.spritey, 'Season Two', 'The thread the cards are on.');
     const filler = (n: number) => Array.from({ length: n }, (_, i) => fake.seed.post(made.thread, characters.spritey, `Neighbor post ${i + 1}: ${'ordinary words '.repeat(30)}`));
     filler(neighbors);
@@ -89,7 +93,7 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
       fake.seed.card(caster, post, p.card, { layer: p.layer ?? i + 1, live: true, config: p.config ?? {}, message: 'Season Two', id: p.id, ...end });
     });
     return made.thread;
-  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [] });
+  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [], signature: setup.signature ?? '' });
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
   await expect(article(page)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
@@ -286,6 +290,8 @@ test.describe('Heads Will Roll under reduced motion', () => {
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Console Slog */
 
 const SLOG: Setup = { plays: [{ card: 'console-slog', id: PLAY.slog }] };
+/** The same post with a signature under it, inside its content area: words the monitor does not own. */
+const SIGNED: Setup = { ...SLOG, signature: 'SIGNATURE-WORDS' };
 const slogBar = (page: Page) => area(page).locator('.dw-slog-bar');
 const out = (page: Page) => area(page).locator('[data-kb-slog-out]');
 /** The characters the terminal has typed: its output, less the hidden rest and the cursor. */
@@ -369,16 +375,20 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
 
 /**
  * Poison `slog-anywhere`: a press on the area outside the terminal stopped before it is heard (the case's foot, badge, power button and edge are dead again).
+ * Poison `slog-sig`: the old behavior, the mousedown on the post's own words in the area is stopped (the signature cannot be selected by a drag).
  */
 for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
   test(`Console Slog: a press anywhere on the monitor types, and Tab still leaves it, at ${name}`, async ({ page }) => {
-    await open(page, SLOG, size);
+    await open(page, SIGNED, size);
     await expect(slogBar(page)).toBeVisible();
+    await expect(area(page).locator('.kb-signature'), 'the post has its signature, inside the area').toBeVisible();
     /* The area high in the viewport, clear of the fixed bars at its bottom. */
     await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
     await frames(page, 2);
     /* The defect: a press on the area outside the terminal never reaches the monitor's own listener. Fails at the first press ("types one character"). */
     await plant(page, 'slog-anywhere', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) a.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('.dw-slog-term')) e.stopImmediatePropagation(); }, true); }, undefined);
+    /* The defect: the mousedown on the post's own words in the area is stopped, so a drag across them selects nothing. Fails at "the drag selects the signature". */
+    await plant(page, 'slog-sig', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) { a.addEventListener('mousedown', (e) => { if ((e.target as Element).closest('.kb-signature')) e.preventDefault(); }); } }, undefined);
     const box = await padBox(area(page));
     const host = await borderBox(area(page).locator('.dw-slog'));
     const { drive } = MONITOR;
@@ -407,6 +417,17 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
     }
     await frames(page, 4);
     expect(await typed(page), 'and no more').toBe(count);
+    /* The post's own words in the area are its own: a drag across the signature selects its words and types nothing. */
+    const sig = await borderBox(area(page).locator('.kb-signature'));
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    const y = (sig.top + sig.bottom) / 2;
+    await page.mouse.move(sig.left + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(Math.min(sig.right - 1, sig.left + 400), y, { steps: 8 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => getSelection()?.toString() ?? ''), 'the drag selects the signature\'s words').toContain('SIGNATURE-WORDS');
+    await frames(page, 4);
+    expect(await typed(page), 'and the drag types nothing').toBe(count);
     /* The way out: Tab from the focus the clicks left (the prompt bar) leaves the terminal. */
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.closest('.dw-slog-term') ?? null), 'Tab leaves the terminal').toBeNull();
