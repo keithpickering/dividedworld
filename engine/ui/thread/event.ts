@@ -2,10 +2,10 @@
  * What a band says (the event band design, section 4): a reveal or an announced Turn read into the card its band shows.
  * Pure. The Turn phrasings are the four of `announceWords` in lines.tsx, held together by a test in lines.test.tsx.
  */
-export type EventStory = 'unseal' | 'cut-slam' | 'cut-mount' | 'slam' | 'scan';
+export type EventStory = 'unseal' | 'cut-slam' | 'cut-mount' | 'slam' | 'scan' | 'debut';
 export type EventEffect = { readonly state: 'ahead' } | { readonly state: 'landed'; readonly at: string };
 export interface EventCard {
-  readonly kind: 'reveal' | 'turn';
+  readonly kind: 'reveal' | 'turn' | 'debut';
   readonly story: EventStory;
   /** The class key a Turn says it leaves, or null. */
   readonly from: string | null;
@@ -16,6 +16,10 @@ export interface EventCard {
   readonly effect: EventEffect | null;
   /** The whole of it in one sentence, for a screen reader. */
   readonly sentence: string;
+}
+/** STUB (the debut band, Task 3): a stub the build replaces. */
+export function debutCard(_name: string): EventCard {
+  throw new Error('not built');
 }
 export interface EventAct { readonly id: string; readonly kind: string; readonly payload: Readonly<Record<string, unknown>> }
 

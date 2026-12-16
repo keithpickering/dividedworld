@@ -5665,6 +5665,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     standingsPage: (offset, limit) => ranking().slice(Math.max(0, Math.floor(offset)), Math.max(0, Math.floor(offset)) + Math.max(0, Math.min(Math.floor(limit), 1000))),
     standingsCount: () => [...characters.values()].filter((c) => c.debutedAt !== null).length,
     lastSettledAt: () => (lastSettled === null ? null : iso(lastSettled)),
+    /* STUB (the debut band, Task 2): the build answers from the Acts. */
+    entrances() { throw new Error('not built'); },
     classReveals: (ids) => [...acts.values()].filter((a) => a.character !== null && ids.includes(a.character) && (a.kind === 'unmask' || (a.kind === 'announce' && typeof a.payload.class === 'string')) && revealedAt(a) !== null)
       .sort((a, b) => revealedAt(a)! - revealedAt(b)! || a.order - b.order)
       .map((a): ClassReveal => ({
@@ -5924,6 +5926,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         people: chars.map((character): ThreadPerson => ({
           character: ((until) => (until === null ? character : { ...character, lockedUntil: iso(until) }))(lockedOutUntil(character.id, thread)), posts: stats[character.id]?.posts ?? 0, standing: standings[character.id] ?? 0,
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
+          /* STUB (the debut band, Task 2): the build reads these from the Acts. */
+          entrance: null, entered: false,
         })),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),

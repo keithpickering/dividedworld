@@ -2033,6 +2033,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const r = await list(() => client.from('settlements').select('ends_at').order('ends_at', { ascending: false }).limit(1));
       return r[0]?.['ends_at'] ?? null;
     },
+    /* STUB (the debut band, Task 2): the build calls character_entrances. */
+    async entrances() { throw new Error('not built'); },
     async classReveals(chars) {
       if (chars.length === 0) return [];
       const rows = await byChunks(chars, (part) => list(() => client.from('class_reveals').select('act,character,class,at,via,thread').in('character', part).order('at', { ascending: true })));
@@ -2219,6 +2221,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
           reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn),
+          /* STUB (the debut band, Task 2): the build reads these from the page's people. */
+          entrance: null, entered: false,
         })),
         visits: rowsOf(d['visits']).map(toVisit),
         plays, counts: rowsOf(d['counts']).map(toCount), surfaces: toSurfaces(d['surfaces']), above, under, cut, kept, faces: Object.fromEntries(rowsOf(d['faces']).map((f) => [f['play'], f['card']])),

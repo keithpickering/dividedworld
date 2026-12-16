@@ -2747,7 +2747,14 @@ export interface ThreadPerson {
   readonly standing: number;
   readonly reveals: readonly ClassReveal[];
   readonly turns: readonly TurnAnnounced[];
+  /** STUB (the debut band, Task 2): the Act the character entered by (its first post or spin), or null. */
+  readonly entrance: Id | null;
+  /** STUB (the debut band, Task 2): whether the character has entered. */
+  readonly entered: boolean;
 }
+
+/** STUB (the debut band, Task 2): where a character entered (character_entrances). */
+export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
 
 /**
  * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
@@ -3258,6 +3265,8 @@ export interface KayfaApi {
   /** When the season's standings were last settled: the latest settlement's end. */
   lastSettledAt(): Promise<string | null>;
   classReveals(characters: readonly Id[]): Promise<readonly ClassReveal[]>;
+  /** STUB (the debut band, Task 2). */
+  entrances(characters: readonly Id[]): Promise<readonly Entrance[]>;
   turnsAnnounced(characters: readonly Id[]): Promise<readonly TurnAnnounced[]>;
   nextSettlementAt(): Promise<string | null>;
 
