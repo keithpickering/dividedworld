@@ -35,7 +35,7 @@
  * that constant, and no other file's bytes change.
  *
  * The pane's open and close (docs/plans/2026-12-16-pane-sounds-plan.md, Task 2; docs/research/2026-12-16-pane-sounds/candidates.mjs, B): `pane-open-<feel>` and
- * `pane-close-<feel>` for `smooth`, `snappy` and `still`, a breath of air swept up (open) or down (close) over a small falling sub, in the band's two delays at a lower
+ * `pane-close-<feel>` for `smooth`, `snappy` and `still`, a breath of air swept up (open) or down (close) over a small falling sub (`still` is the sub alone), in the band's two delays at a lower
  * send (`PANE_ROOM`). The files are mono; they are quieter than the loudest file, so they do not move the one constant, and no other file's bytes change.
  */
 import fs from 'node:fs';
@@ -340,7 +340,7 @@ add('dialog-close-still', (s) => { s.click(0, 1700, 6, 0.18, 0.02); s.click(0.04
 /* Back to the board, through the band's room. The menu's opening is the event band's own file (sounds/event/event-open.wav), not made here. */
 add('menu-back', (s) => { s.air(0, 2400, 300, 0.45, 0.12, 1.2); s.thump(0.1, 90, 34, 0.6, 0.5); }, BAND_ROOM);
 
-/* The pane's open and close, for the pane a player opens or closes without a dialog's seat: a swept breath over a small falling sub, in a room that is the band's at a lower send. */
+/* The pane's open and close, for a place a player opens to look or to pick, which has no dialog's seat. */
 /** The pane's room: the band's two delays at a lower send, so a pane stands in the menu's space without the menu's size. */
 const PANE_ROOM = { delays: BAND_ROOM.delays, feed: 0.55 };
 /** The menu's sub, small: a sine falling from `f0` to `f1` over 60% of `dur`, swelling in over `attack`, so nothing strikes. */
