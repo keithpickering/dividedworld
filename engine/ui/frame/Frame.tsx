@@ -137,6 +137,10 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
         <Desktop />
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
+          {/* The window's ground (frame.css, .kb-frame-ground), first: at z -1 in the page's own stacking order, so every layer inside the frame at the same z,
+              the page's landed glitter and the posts paint over it by tree order. An element, since axe cannot read a pseudo-element's background and reports every
+              text over one as unreadable. It is hidden from the tree and takes no press. */}
+          <div className="kb-frame-ground" aria-hidden="true" />
           <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onClose={session.signedIn ? openMenu : undefined} />
           <Toolbar />
           {/* Outside every jolted part, so a jolt never shakes the bar the reader holds. */}
@@ -203,8 +207,6 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           {/* The glass's violet laid toward the window's edges (frame.css); it is paint, so it is out of the reading order. */}
           <div className="kb-vignette" aria-hidden="true" />
           <Hud />
-          {/* The window's ground, last so the children before it keep their places (frame.css, .kb-frame-ground): an element, since axe cannot read a pseudo-element's background and reports every text over one as unreadable. */}
-          <div className="kb-frame-ground" aria-hidden="true" />
         </div>
         </GlassHostCtx.Provider>
         </PlayProvider>
