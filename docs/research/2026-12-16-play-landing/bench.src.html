@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A play landing: a bench</title>
+<style>
+:root {
+  --fg: #0d1b2e; --bg: #e4ebf4; --muted: #36465c; --link: #123e7a;
+  --grid: #9bb1cd; --frame: #2c5590; --row-1: #f7fafd; --row-2: #ecf2f9; --row-3: #dce6f2;
+  --head-bg: repeating-linear-gradient(0deg, #1d4a85 0 1px, transparent 1px 3px), linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85);
+  --bar-bg: linear-gradient(#ffffff, #e4edf8 50%, #d5e2f2 51%, #c7d8ee);
+  --sweet: #e86fa8; --salty: #3f8fd2; --pepperoni: #d24a2c;
+  --body: Verdana, Geneva, "DejaVu Sans", sans-serif;
+  --mono: "Courier New", Courier, "Liberation Mono", monospace;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--fg); font: 15px/1.5 var(--body); }
+button, select { font: inherit; }
+:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+
+/* The bench's own bar: not the game's look. */
+.bench { position: sticky; top: 0; z-index: 50; background: #14171c; color: #e8eaee; padding: 10px 14px; font: 13px/1.4 system-ui, sans-serif; display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: end; }
+.bench fieldset { border: 0; margin: 0; padding: 0; display: flex; gap: 4px; align-items: center; flex-wrap: wrap; }
+.bench legend { padding: 0; margin-bottom: 3px; font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: #9aa3b2; }
+.bench label.opt { display: inline-flex; }
+.bench label.opt input { position: absolute; opacity: 0; }
+.bench label.opt span { padding: 5px 10px; border: 1px solid #3a4150; border-radius: 4px; cursor: pointer; background: #1e232b; }
+.bench label.opt input:checked + span { background: #e8eaee; color: #14171c; border-color: #e8eaee; }
+.bench label.opt input:focus-visible + span { outline: 2px solid #fff; outline-offset: 2px; }
+.bench button { padding: 6px 14px; border-radius: 4px; border: 1px solid #3a4150; background: #1e232b; color: inherit; cursor: pointer; }
+.bench button.go { background: #f5d442; color: #14171c; border-color: #f5d442; font-weight: 700; }
+.bench button:focus-visible { outline: 2px solid #fff; }
+.bench .note { flex-basis: 100%; color: #9aa3b2; font-size: 12px; }
+
+.page { max-width: 980px; margin: 18px auto 80px; padding: 0 12px; }
+.crumbs { font-size: 13px; margin-bottom: 8px; color: var(--muted); }
+.acts { background: var(--grid); border: 1px solid var(--frame); }
+.acts-head { display: grid; grid-template-columns: 170px 1fr; gap: 1px; background: var(--grid); border-bottom: 1px solid var(--grid); }
+.acts-head span { background: var(--head-bg); color: #fff; text-shadow: 0 1px 0 #10305c; font: bold 13px/1.3 var(--mono); padding: .45em 10px; }
+.act { display: grid; grid-template-columns: 170px 1fr; grid-template-rows: auto 1fr auto; gap: 1px; background: var(--grid); position: relative; }
+.postbit { grid-row: 1 / 4; background: var(--row-2); padding: 8px 10px; font-size: 13px; }
+.postbit b { font-size: 15px; color: var(--link); }
+.avatar { width: 112px; height: 150px; margin: 6px 0; background: linear-gradient(160deg, #7d95b8, #46597a); border: 1px solid var(--frame); display: grid; place-items: center; color: #fff; font: bold 40px var(--mono); }
+.meta { background: var(--bar-bg); padding: 4px 10px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
+.main { background: var(--row-1); padding: .5em 1%; min-height: 22.5em; position: relative; isolation: isolate; display: flex; flex-direction: column; }
+.words p { margin: 0 0 .8em; }
+.reactions { margin-top: auto; display: flex; gap: 6px; position: relative; z-index: 2; width: max-content; }
+.reactions span { border: 1px solid var(--grid); background: #fff; padding: 1px 8px; font-size: 12px; }
+.sig { border-top: 1px solid var(--grid); margin-top: 8px; padding-top: 6px; font-size: 12px; color: var(--muted); }
+.actions { background: var(--row-3); padding: 4px 10px; font-size: 12px; text-align: right; color: var(--link); }
+.act.quiet .main { min-height: 9em; }
+
+/* Stand-ins for three effects at rest. They are sketches: the game's own effects are not on this bench. */
+.fx { position: absolute; inset: 0; pointer-events: none; display: none; z-index: 1; overflow: hidden; }
+.main[data-whoops] .fx-whoops, .main[data-fab] .fx-fab, .main[data-kick] .fx-kick { display: block; }
+.fx-whoops svg { position: absolute; left: 4%; top: -6%; width: 78%; height: 96%; filter: drop-shadow(0 3px 0 #b01450) drop-shadow(0 8px 10px rgb(80 0 30 / .35)); }
+.fx-whoops svg .gloss { opacity: .5; }
+.main[data-flat] .fx-whoops svg { filter: none; }
+.main[data-flat] .fx-whoops svg .gloss { opacity: 0; }
+.fx-fab { background: linear-gradient(115deg, rgb(255 120 190 / .0) 0%, rgb(255 120 190 / .55) 18%, rgb(255 230 120 / .55) 34%, rgb(120 255 200 / .5) 50%, rgb(120 180 255 / .55) 66%, rgb(220 140 255 / .55) 82%, rgb(255 120 190 / 0) 100%); background-size: 220% 100%; mix-blend-mode: multiply; animation: foil 5s linear infinite; }
+.fx-fab::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(115deg, rgb(255 255 255 / .0) 0 14px, rgb(255 255 255 / .5) 15px 17px, rgb(255 255 255 / 0) 18px 40px); mix-blend-mode: screen; }
+@keyframes foil { to { background-position: -220% 0; } }
+.fx-kick { overflow: visible; }
+.fx-kick div { position: absolute; right: 7%; top: 12%; width: 150px; padding: 18px 8px; background: #fff7a8; color: #1a1a1a; font: bold 26px/1 var(--mono); text-align: center; transform: rotate(7deg); box-shadow: 2px 3px 0 rgb(0 0 0 / .25); }
+.fx-kick div::before { content: ""; position: absolute; left: 50%; top: -9px; width: 54px; height: 18px; margin-left: -27px; background: rgb(210 200 170 / .8); transform: rotate(-3deg); }
+
+/* The cover's host fills the content area border to border and clips to it; the thrown card's layer does not clip. */
+.cover, .over { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
+.cover { overflow: hidden; }
+.cover canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.slat { position: absolute; left: 0; right: 0; transform: scaleY(0); background: repeating-linear-gradient(0deg, rgb(0 0 0 / .14) 0 1px, transparent 1px 3px), linear-gradient(var(--c-hi), var(--c) 50%, var(--c-lo) 51%, var(--c-lo)); }
+.flood { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .1) 0 1px, transparent 1px 3px), var(--c); clip-path: circle(0% at 50% 45%); }
+.plate { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); opacity: 0; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; background: #fff; border: 2px solid #000; box-shadow: 4px 4px 0 rgb(0 0 0 / .35); font: bold 22px/1 var(--mono); white-space: nowrap; color: #000; }
+.plate i { width: 14px; height: 30px; background: var(--c); display: block; }
+.plate small { display: block; font: 11px/1 var(--body); margin-top: 4px; color: #333; font-weight: normal; }
+.card { position: absolute; left: 50%; top: 45%; width: 168px; height: 236px; margin: -118px 0 0 -84px; background: #fff; border: 2px solid #000; border-radius: 8px; padding: 7px; box-shadow: 0 10px 0 rgb(0 0 0 / .18); opacity: 0; display: flex; flex-direction: column; gap: 6px; }
+.card::before { content: ""; position: absolute; inset: 0; border: 5px solid var(--c); border-radius: 6px; }
+.card b { font: bold 15px/1.1 var(--mono); padding: 4px 4px 0; position: relative; }
+.card img { flex: 1; min-height: 0; width: 100%; object-fit: cover; border: 1px solid #000; position: relative; }
+.card em { font: normal 10px/1 var(--body); text-transform: uppercase; letter-spacing: .08em; padding: 0 4px 3px; color: var(--c-lo); position: relative; }
+.explain { margin-top: 18px; font-size: 13px; color: var(--muted); max-width: 70ch; }
+</style>
+</head>
+<body>
+<form class="bench" id="bench" onsubmit="return false">
+  <fieldset><legend>Card played</legend>
+    <label class="opt"><input type="radio" name="card" value="whoops" checked><span>Whoops! (salty)</span></label>
+    <label class="opt"><input type="radio" name="card" value="fab"><span>Feelin' Fab (sweet)</span></label>
+    <label class="opt"><input type="radio" name="card" value="kick"><span>Kick Me (pepperoni)</span></label>
+  </fieldset>
+  <fieldset><legend>Cover</legend>
+    <label class="opt"><input type="radio" name="cover" value="slam" checked><span>A. Thrown card</span></label>
+    <label class="opt"><input type="radio" name="cover" value="blinds"><span>B. Blinds</span></label>
+    <label class="opt"><input type="radio" name="cover" value="dissolve"><span>C. Dissolve</span></label>
+    <label class="opt"><input type="radio" name="cover" value="today"><span>Today</span></label>
+  </fieldset>
+  <fieldset><legend>Motion feel</legend>
+    <label class="opt"><input type="radio" name="feel" value="smooth" checked><span>Smooth</span></label>
+    <label class="opt"><input type="radio" name="feel" value="snappy"><span>Snappy</span></label>
+    <label class="opt"><input type="radio" name="feel" value="off"><span>Off</span></label>
+  </fieldset>
+  <fieldset><legend>Post</legend>
+    <label class="opt"><input type="radio" name="size" value="tall" checked><span>Long</span></label>
+    <label class="opt"><input type="radio" name="size" value="quiet"><span>One line</span></label>
+  </fieldset>
+  <fieldset><legend>Sound</legend>
+    <label class="opt"><input type="checkbox" name="sound" checked><span>On</span></label>
+  </fieldset>
+  <fieldset><legend>&nbsp;</legend>
+    <button class="go" type="button" id="play">Play the card</button>
+    <button type="button" id="clear">Clear the post</button>
+  </fieldset>
+  <fieldset><legend>Sting alone</legend>
+    <button type="button" data-sting="sweet">Sweet</button>
+    <button type="button" data-sting="salty">Salty</button>
+    <button type="button" data-sting="pepperoni">Pepperoni</button>
+  </fieldset>
+  <div class="note">Play one card, then another without clearing, to see the cover go from one state of effects to the next. "Today" is the swap as it is now, with Whoops!'s flat frames.</div>
+</form>
+
+<div class="page">
+  <div class="crumbs">Divided World &raquo; General Discussion &raquo; whats everyone playing this weekend</div>
+  <div class="acts">
+    <div class="acts-head"><span>Author</span><span>Message</span></div>
+    <article class="act" id="act">
+      <div class="postbit"><b>CapnCrunchwrap</b><div>Certified Poster</div><div class="avatar">C</div><div>Posts: 1,204</div><div>Aura: 312</div></div>
+      <div class="meta"><span>Posted Dec 16, 2026 4:12 PM</span><span>#3</span></div>
+      <div class="main" id="main">
+        <div class="words" id="words">
+          <p>ok so I finally beat the water temple without a guide and I need everyone here to know that I am now the smartest person on this forum.</p>
+          <p class="long">it only took eleven hours and one (1) thrown controller. the controller is fine. the wall is not.</p>
+          <p class="long">anyway if anyone wants tips I am available for consulting at very reasonable rates. first tip is free: the key you are missing is under the floating block in the middle room. you're welcome.</p>
+        </div>
+        <div class="fx fx-fab"></div>
+        <div class="fx fx-whoops"><svg viewBox="0 -2 108 108" preserveAspectRatio="none" aria-hidden="true"><path fill="#ff3d7f" d="M50 8 C58 8 60 22 68 20 C78 17 80 6 88 12 C95 18 84 28 88 36 C92 44 104 44 100 54 C96 63 84 58 80 66 C76 75 88 86 78 92 C68 98 64 84 56 86 C48 88 46 100 36 96 C26 92 34 80 26 74 C18 68 4 74 4 62 C4 52 18 54 20 46 C22 38 10 30 18 22 C26 14 34 26 40 20 C46 14 42 8 50 8 Z"/><ellipse class="gloss" cx="42" cy="30" rx="16" ry="5" fill="#fff"/><ellipse class="gloss" cx="70" cy="50" rx="6" ry="3" fill="#fff"/></svg></div>
+        <div class="fx fx-kick"><div>KICK ME</div></div>
+        <div class="reactions"><span>&#128077; 4</span><span>&#128293; 2</span></div>
+        <div class="sig">"it's not a phase, mom, it's a lifestyle"</div>
+        <div class="cover" id="cover"></div>
+        <div class="over" id="over"></div>
+      </div>
+      <div class="actions">Quote &middot; Reply &middot; Play a card</div>
+    </article>
+  </div>
+  <p class="explain">A bench, not the game: the post is drawn by hand in the house colors and the three effects are sketches of the real ones. What it is for is the cover (how a post goes from one state of effects to the next) and the three stings.</p>
+</div>
+
+<script>
+const CARDS = {
+  whoops: { name: 'Whoops!', flavor: 'salty', art: '__ART_WHOOPS__' },
+  fab: { name: "Feelin' Fab", flavor: 'sweet', art: '__ART_FAB__' },
+  kick: { name: 'Kick Me', flavor: 'pepperoni', art: '__ART_KICK__' },
+};
+const FLAVORS = {
+  sweet: { c: '#e86fa8', hi: '#f6a3cb', lo: '#b9447c' },
+  salty: { c: '#3f8fd2', hi: '#7db8ea', lo: '#215f9c' },
+  pepperoni: { c: '#d24a2c', hi: '#ef8266', lo: '#96280f' },
+};
+// The beats at Smooth; Snappy plays them at the feel's pace (0.5), as the glass's entrances do.
+const BEATS = { in: 300, hold: 280, out: 440 };
+const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const $ = (id) => document.getElementById(id);
+const main = $('main'), cover = $('cover'), over = $('over'), act = $('act'), form = $('bench');
+const pick = (name) => form.elements[name].value;
+let run = 0;
+
+if (matchMedia('(prefers-reduced-motion: reduce)').matches) form.elements.feel.value = 'off';
+form.addEventListener('change', () => act.classList.toggle('quiet', pick('size') === 'quiet'));
+for (const p of document.querySelectorAll('.long')) p.dataset.long = '';
+const sizeStyle = document.createElement('style');
+sizeStyle.textContent = '.act.quiet .long{display:none}';
+document.head.append(sizeStyle);
+
+function apply(key) { main.setAttribute('data-' + key, ''); }
+function clearCover() { cover.replaceChildren(); over.replaceChildren(); for (const a of act.getAnimations({ subtree: true })) if (a.id === 'bench') a.cancel(); }
+function anim(el, frames, opts) { const a = el.animate(frames, { fill: opts.delay ? 'forwards' : 'both', easing: EASE, ...opts }); a.id = 'bench'; return a; }
+function vars(el, f) { el.style.setProperty('--c', f.c); el.style.setProperty('--c-hi', f.hi); el.style.setProperty('--c-lo', f.lo); }
+function shake(at, scale) {
+  anim(act, [{ transform: 'translate(0,0)' }, { transform: `translate(${-5 * scale}px,${4 * scale}px)` }, { transform: `translate(${4 * scale}px,${-3 * scale}px)` }, { transform: `translate(${-2 * scale}px,${2 * scale}px)` }, { transform: 'translate(0,0)' }], { duration: 220, delay: at, easing: 'linear', fill: 'none' });
+}
+function plate(card, f) {
+  const el = document.createElement('div'); el.className = 'plate'; vars(el, f);
+  el.innerHTML = `<i></i><span>${card.name}<small>${card.flavor} card played</small></span>`;
+  return el;
+}
+
+const COVERS = {
+  // A. The card itself is thrown at the post: it lands, its flavor floods the area from under it, and the card falls off the
+  // bottom of the frame, pulling the flood down with it.
+  slam(card, f, t, swap) {
+    const flood = document.createElement('div'); flood.className = 'flood'; vars(flood, f); cover.append(flood);
+    const c = document.createElement('div'); c.className = 'card'; vars(c, f);
+    c.innerHTML = `<b>${card.name}</b><img alt="" src="${card.art}"><em>${card.flavor}</em>`;
+    over.append(c);
+    const floodMs = Math.max(90, t.in * 0.45);
+    anim(c, [{ opacity: 0, transform: 'scale(3.2) rotate(-22deg)' }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: 'scale(1) rotate(-5deg)' }], { duration: t.in, easing: 'cubic-bezier(0.5, 0, 0.9, 0.4)' });
+    anim(c, [{ transform: 'scale(1) rotate(-5deg)' }, { transform: 'scale(1.06, 0.94) rotate(-5deg)' }, { transform: 'scale(1) rotate(-5deg)' }], { duration: 160, delay: t.in, fill: 'none', composite: 'replace' });
+    anim(flood, [{ clipPath: 'circle(0% at 50% 45%)' }, { clipPath: 'circle(130% at 50% 45%)' }], { duration: floodMs, delay: t.in, easing: 'cubic-bezier(0.2, 0.7, 0.3, 1)' });
+    shake(t.in, 1);
+    swap(t.in + floodMs);
+    const out = t.in + floodMs + t.hold;
+    anim(c, [{ opacity: 1, transform: 'translateY(0) rotate(-5deg)' }, { opacity: 1, transform: 'translateY(140%) rotate(24deg)', offset: 0.85 }, { opacity: 0, transform: 'translateY(170%) rotate(28deg)' }], { duration: t.out, delay: out, easing: 'cubic-bezier(0.5, 0, 0.8, 0.5)', composite: 'replace' });
+    anim(flood, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(100% 0 0 0)' }], { duration: t.out * 0.8, delay: out + t.out * 0.12, easing: 'cubic-bezier(0.5, 0, 0.5, 1)' });
+    return out + t.out;
+  },
+  // B. Horizontal blinds in the flavor's color, a period page transition: they shut from the top down and open the same way.
+  blinds(card, f, t, swap) {
+    const n = Math.max(5, Math.round(main.clientHeight / 34)), h = 100 / n, lag = t.in * 0.5 / n;
+    const slats = [];
+    for (let i = 0; i < n; i++) {
+      const s = document.createElement('div'); s.className = 'slat'; vars(s, f);
+      s.style.top = `calc(${i * h}% - 0.5px)`; s.style.height = `calc(${h}% + 1px)`; s.style.transformOrigin = '50% 0';
+      cover.append(s); slats.push(s);
+      anim(s, [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }], { duration: t.in * 0.5, delay: i * lag, easing: 'cubic-bezier(0.6, 0, 0.9, 0.6)' });
+    }
+    const p = plate(card, f); cover.append(p);
+    anim(p, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.5)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], { duration: 120, delay: t.in });
+    shake(t.in, 0.6);
+    swap(t.in);
+    const out = t.in + t.hold;
+    anim(p, [{ opacity: 1 }, { opacity: 0 }], { duration: t.out * 0.3, delay: out, composite: 'replace' });
+    slats.forEach((s, i) => {
+      anim(s, [{ transform: 'scaleY(1)', transformOrigin: '50% 100%' }, { transform: 'scaleY(0)', transformOrigin: '50% 100%' }], { duration: t.out * 0.55, delay: out + i * (t.out * 0.45 / n), fill: 'forwards' });
+    });
+    return out + t.out;
+  },
+  // C. A random dissolve in tiles of the flavor's color, in and then out.
+  dissolve(card, f, t, swap, mine) {
+    const cv = document.createElement('canvas'); cover.append(cv);
+    const T = 12, w = Math.ceil(main.clientWidth / T), h = Math.ceil(main.clientHeight / T);
+    cv.width = w; cv.height = h;
+    const g = cv.getContext('2d');
+    const a = new Float32Array(w * h), b = new Float32Array(w * h);
+    for (let i = 0; i < a.length; i++) { a[i] = Math.random(); b[i] = Math.random(); }
+    const p = plate(card, f); cover.append(p);
+    anim(p, [{ opacity: 0, transform: 'translate(-50%,-50%) scale(1.5)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)' }], { duration: 120, delay: t.in });
+    const out = t.in + t.hold;
+    anim(p, [{ opacity: 1 }, { opacity: 0 }], { duration: t.out * 0.3, delay: out, composite: 'replace' });
+    shake(t.in, 0.6);
+    swap(t.in);
+    const t0 = performance.now(), cols = [f.c, f.lo, f.hi];
+    (function frame(now) {
+      if (mine() === false) return;
+      const e = now - t0;
+      const pin = Math.min(1, e / t.in), pout = Math.max(0, Math.min(1, (e - out) / t.out));
+      g.clearRect(0, 0, w, h);
+      for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+        const i = y * w + x;
+        if (a[i] <= pin && b[i] >= pout) { g.fillStyle = cols[(x + y * 2 + ((a[i] * 7) | 0)) % 5 === 0 ? 1 : (a[i] > 0.93 ? 2 : 0)]; g.fillRect(x, y, 1, 1); }
+      }
+      if (e < out + t.out) requestAnimationFrame(frame);
+    })(t0);
+    return out + t.out;
+  },
+};
+
+function playCard() {
+  const key = pick('card'), card = CARDS[key], f = FLAVORS[card.flavor], how = pick('cover'), feel = pick('feel');
+  const mine = ++run; clearCover(); main.removeAttribute('data-flat');
+  const sound = form.elements.sound.checked;
+  if (how === 'today') {
+    // Today: nothing announces it, and Whoops! shows its flat stand-in for about three frames.
+    if (key === 'whoops') { main.setAttribute('data-flat', ''); setTimeout(() => main.removeAttribute('data-flat'), 50); }
+    apply(key); return;
+  }
+  if (feel === 'off') { apply(key); if (sound) sting(card.flavor, 0, true); return; }
+  const pace = feel === 'snappy' ? 0.5 : 1;
+  const t = { in: BEATS.in * pace, hold: BEATS.hold * pace, out: BEATS.out * pace };
+  if (sound) sting(card.flavor, t.in, false);
+  const swap = (at) => setTimeout(() => { if (run === mine) apply(key); }, at);
+  const end = COVERS[how](card, f, t, swap, () => run === mine);
+  setTimeout(() => { if (run === mine) clearCover(); }, end + 60);
+}
+$('play').addEventListener('click', playCard);
+$('clear').addEventListener('click', () => { run++; clearCover(); for (const k of Object.keys(CARDS)) main.removeAttribute('data-' + k); });
+for (const b of document.querySelectorAll('[data-sting]')) b.addEventListener('click', () => sting(b.dataset.sting, 300, false));
+
+// The stings, synthesized here. Each is a lead-in that lasts as long as the cover takes to shut, then a hit as it shuts.
+// They are tuned to D, as the glass's sounds are.
+let ac, bus;
+function audio() {
+  if (!ac) {
+    ac = new AudioContext(); bus = ac.createGain(); bus.gain.value = 0.5;
+    const comp = ac.createDynamicsCompressor(); bus.connect(comp); comp.connect(ac.destination);
+    const d = ac.createDelay(); d.delayTime.value = 0.09; const fb = ac.createGain(); fb.gain.value = 0.22; const wet = ac.createGain(); wet.gain.value = 0.18;
+    bus.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(comp);
+  }
+  if (ac.state === 'suspended') ac.resume();
+  return ac;
+}
+function tone(at, dur, type, from, to, gain, opts = {}) {
+  const o = ac.createOscillator(), g = ac.createGain(); o.type = type;
+  o.frequency.setValueAtTime(from, at); if (to !== from) o.frequency.exponentialRampToValueAtTime(to, at + (opts.bend ?? dur));
+  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + (opts.attack ?? 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  let node = o;
+  if (opts.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = opts.lp; o.connect(f); node = f; }
+  if (opts.vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = opts.vib; lg.gain.value = from * 0.06; l.connect(lg); lg.connect(o.frequency); l.start(at); l.stop(at + dur); }
+  node.connect(g); g.connect(bus); o.start(at); o.stop(at + dur + 0.02);
+}
+let noiseBuf;
+function noise(at, dur, kind, from, to, gain, q = 1, attack = 0.01) {
+  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
+  const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
+  const f = ac.createBiquadFilter(); f.type = kind; f.Q.value = q; f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(to, at + dur);
+  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
+  s.connect(f); f.connect(g); g.connect(bus); s.start(at); s.stop(at + dur + 0.02);
+}
+const D = { d2: 73.42, d3: 146.83, f3: 174.61, cs3: 138.59, d4: 293.66, gs4: 415.3, d5: 587.33, fs5: 739.99, a5: 880, d6: 1174.66, e6: 1318.51 };
+function sting(flavor, leadMs, rest) {
+  audio();
+  const now = ac.currentTime + 0.02, lead = leadMs / 1000, hit = now + lead, k = rest ? 0.6 : 1;
+  if (flavor === 'sweet') {
+    // A shimmer rising in, then a bell up the D major chord with a soft bump under it.
+    if (lead > 0) noise(now, lead + 0.05, 'highpass', 1800, 9000, 0.05, 0.7, lead * 0.9);
+    tone(hit, 0.22, 'sine', 160, 70, 0.5 * k);
+    [D.d5, D.fs5, D.a5, D.d6].forEach((n, i) => { const at = hit + i * 0.055; tone(at, 0.7, 'sine', n, n, 0.2 * k); tone(at, 0.35, 'sine', n * 2.01, n * 2.01, 0.07 * k); tone(at, 0.2, 'triangle', n * 3, n * 3, 0.03 * k); });
+    noise(hit + 0.16, 0.5, 'highpass', 6000, 11000, 0.035 * k, 0.5);
+  } else if (flavor === 'salty') {
+    // Air falling in, then a heavy thud and two low minor stabs, the second a half step under: a cold drop.
+    if (lead > 0) noise(now, lead + 0.03, 'bandpass', 3200, 380, 0.12, 1.2, lead * 0.85);
+    tone(hit, 0.32, 'sine', 120, 42, 0.9 * k);
+    noise(hit, 0.16, 'lowpass', 2400, 300, 0.3 * k, 0.8, 0.003);
+    for (const n of [D.d3, D.f3]) tone(hit, 0.26, 'sawtooth', n, n, 0.16 * k, { lp: 1100 });
+    for (const n of [D.cs3, D.d2 * 2 * 0.9439]) tone(hit + 0.15, 0.5, 'sawtooth', n, n * 0.985, 0.16 * k, { lp: 800 });
+  } else {
+    // A slide whistle up, then a tritone clank, a rimshot and a boing that sags: something went sideways.
+    if (lead > 0) tone(now, lead + 0.02, 'sine', 380, 1500, 0.14, { attack: lead * 0.5 });
+    noise(hit, 0.05, 'highpass', 3000, 5000, 0.3 * k, 0.7, 0.002);
+    tone(hit, 0.14, 'square', D.d4, D.d4, 0.1 * k, { lp: 2600 }); tone(hit, 0.14, 'square', D.gs4, D.gs4, 0.1 * k, { lp: 2600 });
+    tone(hit + 0.07, 0.14, 'square', D.gs4 * 1.5, D.gs4 * 1.5, 0.07 * k, { lp: 2600 });
+    tone(hit + 0.1, 0.6, 'triangle', 240, 110, 0.3 * k, { vib: 17, bend: 0.5 });
+    tone(hit, 0.12, 'sine', 150, 60, 0.5 * k);
+  }
+}
+</script>
+</body>
+</html>
