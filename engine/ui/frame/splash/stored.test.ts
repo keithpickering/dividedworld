@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
+import { isPlainColor, parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -121,5 +121,12 @@ describe('the title bar\'s default colors', () => {
   });
   test('are what the real bar falls back to, so the splash and the board draw the same bar', () => {
     assert.match(css, /var\(--kb-titlebar-from, var\(--kb-titlebar-default-from\)\), var\(--kb-titlebar-to, var\(--kb-titlebar-default-to\)\)/u);
+  });
+});
+
+describe('a plain color', () => {
+  test('is at most 64 characters: a color name of 64 letters is held to the pattern, one of 65 is refused before it', () => {
+    assert.equal(isPlainColor('a'.repeat(64)), true);
+    assert.equal(isPlainColor('a'.repeat(65)), false);
   });
 });
