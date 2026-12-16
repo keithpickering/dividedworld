@@ -62,7 +62,11 @@ const worldOf = (long: boolean): World => (fake, instance) => {
 /** The real setTimeout, and how many mounted stories hold the patch over it. */
 let realSetTimeout: typeof window.setTimeout | null = null;
 let holders = 0;
-/** Lets the effect's rewind timer (`STREAK_MS`) go unheard, every other timer running as it does; returns the release. */
+/**
+ * Lets the effect's rewind timer (`STREAK_MS`) go unheard, every other timer running as it does; returns the release. It matches on the delay, so any
+ * other 600 ms timer on the page goes unheard too while a story holds it, and a patch someone else lays over setTimeout meanwhile is undone by the
+ * release: a story's shortcut, never for the effect itself.
+ */
 function holdRewind(): () => void {
   if (holders++ === 0) {
     const real = (realSetTimeout = window.setTimeout);

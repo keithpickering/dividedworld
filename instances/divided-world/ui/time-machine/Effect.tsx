@@ -128,7 +128,11 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
   );
 }
 
-/** The strip above the words, in px: the read-out's bottom edge in the layer (26 where its boxes sit in one row), or the stylesheet's own 26 where there is none. */
+/**
+ * The strip above the words, in px: the read-out's bottom edge in the layer (26 where its boxes sit in one row), or the stylesheet's own 26 where there
+ * is none. The layer is the content area, so this is measured from the area's top; the area's own padding above the host stays as gap, as it did
+ * under the fixed 26.
+ */
 function stripOf(el: HTMLElement, lay: HTMLElement): void {
   const out = lay.querySelector<HTMLElement>('.dw-tm-readout');
   if (out && out.offsetHeight > 0) el.style.setProperty('--dw-tm-strip', `${out.offsetTop + out.offsetHeight}px`);
