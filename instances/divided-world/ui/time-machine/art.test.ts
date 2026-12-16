@@ -2,7 +2,7 @@
  * Time Machine's tape noise (docs/plans/2026-12-13-time-machine-tape-plan.md, Task 2; made by
  * docs/research/2026-12-13-time-machine-tape/tape.py from a fixed seed). This test decodes the pictures (tools/webp-wasm.mjs) and holds: the
  * folder is exactly the files licenses.json lists, each picture's size, every visible pixel is pure white or pure black (its strength is its
- * alpha), the snow is faint enough that the words under it keep their contrast (alpha at most 0.12 anywhere and 0.02 on average), and the
+ * alpha), the snow (`grain.webp`) is faint enough that the words under it keep their contrast (alpha at most 0.12 anywhere and 0.02 on average), and the
  * folder is at most 40 KB. `tintFaults` and `snowFaults` are pure, so the last tests drive them red on a gray pixel and a heavy snow.
  */
 import assert from 'node:assert/strict';
@@ -94,10 +94,21 @@ test('tintFaults finds a gray pixel and passes white and black', () => {
   assert.deepEqual(tintFaults('clear gray', pic(2, 2, [128, 128, 128, 0])), []);
 });
 
-test('snowFaults finds a heavy snow and a dense one', () => {
-  assert.equal(snowFaults('bright', pic(100, 100, [255, 255, 255, 0])).length, 0);
-  const one = pic(100, 100, [255, 255, 255, 0]);
-  one.data[3] = 40;
-  assert.match(snowFaults('peak', one).join(), /alpha reaches/);
-  assert.match(snowFaults('dense', pic(10, 10, [255, 255, 255, 25])).join(), /mean alpha/);
+/** A 100 by 100 snow, clear but for one pixel of alpha `peak` out of 255 and `dots` more of alpha 30, each adding 30/255 of a ten-thousandth to the mean. */
+const snow = (peak: number, dots = 0): Pic => {
+  const p = pic(100, 100, [255, 255, 255, 0]);
+  p.data[3] = peak;
+  for (let i = 1; i <= dots; i += 1) p.data[i * 4 + 3] = 30;
+  return p;
+};
+
+test('snowFaults holds the peak at 0.12: 30 of 255 passes, 31 fails', () => {
+  assert.deepEqual(snowFaults('clear', snow(0)), []);
+  assert.deepEqual(snowFaults('at the peak', snow(30)), []);
+  assert.match(snowFaults('over the peak', snow(31)).join(), /alpha reaches/);
+});
+
+test('snowFaults holds the mean at 0.02: 1650 dots of 30 pass, 1750 fail', () => {
+  assert.deepEqual(snowFaults('mean 0.0194', snow(0, 1650)), []);
+  assert.match(snowFaults('mean 0.0206', snow(0, 1750)).join(), /mean alpha/);
 });
