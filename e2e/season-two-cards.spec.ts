@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -364,6 +364,48 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
     expect(apart, `the badge (${JSON.stringify(badge)}) does not touch the React chip (${JSON.stringify(chip)})`).toBe(true);
     expect(Math.abs((badge.left + badge.right) / 2 - (box.left + box.right) / 2), 'the badge is centered on the area (px off)').toBeLessThanOrEqual(1);
     expect(badge.right - badge.left, 'the badge keeps its size').toBeCloseTo(BADGE.w, 1);
+  });
+}
+
+/**
+ * Poison `slog-anywhere`: a press on the area outside the terminal stopped before it is heard (the case's foot, badge, power button and edge are dead again).
+ */
+for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+  test(`Console Slog: a press anywhere on the monitor types, and Tab still leaves it, at ${name}`, async ({ page }) => {
+    await open(page, SLOG, size);
+    await expect(slogBar(page)).toBeVisible();
+    /* The area high in the viewport, clear of the fixed bars at its bottom. */
+    await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await frames(page, 2);
+    /* The defect: a press on the area outside the terminal never reaches the monitor's own listener. Fails at the first press ("types one character"). */
+    await plant(page, 'slog-anywhere', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) a.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('.dw-slog-term')) e.stopImmediatePropagation(); }, true); }, undefined);
+    const box = await padBox(area(page));
+    const host = await borderBox(area(page).locator('.dw-slog'));
+    const { drive } = MONITOR;
+    /* The button is in the foot's right corner piece, right of the drive lamp (art/bezel.webp: the lamps at 58 and 44, the button at 24 from the right, all 13 from the bottom). */
+    const screenBottom = box.bottom - MONITOR.edge.foot;
+    const points = {
+      'the badge': { x: (box.left + box.right) / 2, y: box.bottom - BADGE.bottom },
+      'the power button': { x: box.right - (drive.right - 34), y: box.bottom - drive.bottom },
+      'the lower screen': { x: (box.left + box.right) / 2, y: Math.max(host.bottom + 4, screenBottom - 12) },
+      'the case\'s left edge': { x: box.left + 8, y: (box.top + box.bottom) / 2 },
+    };
+    expect(points['the lower screen'].y, 'the lower screen is on the screen, below the host or at its foot').toBeLessThan(screenBottom);
+    let count = 0;
+    expect(await typed(page), 'nothing is typed at first').toBe(0);
+    for (const [where, at] of Object.entries(points)) {
+      /* A pause past the rhythm, so each press is worth one character. */
+      await page.waitForTimeout(700);
+      await page.mouse.click(at.x, at.y);
+      count++;
+      await expect.poll(() => typed(page), { message: `a press on ${where} (${Math.round(at.x)}, ${Math.round(at.y)}) types one character` }).toBe(count);
+    }
+    await frames(page, 4);
+    expect(await typed(page), 'and no more').toBe(count);
+    /* The way out: Tab from the prompt bar leaves the terminal. */
+    await slogBar(page).focus();
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.closest('.dw-slog-term') ?? null), 'Tab leaves the terminal').toBeNull();
   });
 }
 

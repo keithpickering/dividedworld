@@ -61,7 +61,7 @@ function measure(): void {
 }
 afterEach(() => { unmeasure?.(); unmeasure = null; });
 
-interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle; readonly covers?: Covers; readonly moment?: { readonly at: number }; readonly followed?: EffectProps['followed'] }
+interface Options { readonly releaseWith?: () => Promise<{ ok: boolean }>; readonly body?: string; readonly released?: boolean; readonly still?: boolean; readonly bands?: number; readonly area?: boolean; readonly reader?: { author: boolean; caster: boolean }; readonly rewound?: string; readonly runs?: readonly TextRun[]; readonly inks?: readonly string[]; readonly sparkle?: Sparkle; readonly covers?: Covers; readonly moment?: { readonly at: number }; readonly followed?: EffectProps['followed'] }
 function mount(o: Options = {}) {
   const release = vi.fn(async (id: string) => (o.releaseWith ? o.releaseWith() : { ok: true as const, value: { play: id, releasedAt: '2026-11-28T12:00:00.000Z' } }));
   const show = vi.fn<(view: CardView | null) => void>();
@@ -83,7 +83,9 @@ function mount(o: Options = {}) {
       </TextLayer>
     );
   }
-  const world = renderInWorld(o.covers ? <CoversCtx.Provider value={o.covers}><WordsBox covers={o.covers}><Host /></WordsBox></CoversCtx.Provider> : <Host />, { settings });
+  const inside = o.covers ? <CoversCtx.Provider value={o.covers}><WordsBox covers={o.covers}><Host /></WordsBox></CoversCtx.Provider> : <Host />;
+  /* The post's content area, with the engine's own "+ React" chip in it beside the words. */
+  const world = renderInWorld(o.area ? <div data-kb-content-area="" data-testid="area">{inside}<button type="button" className="kb-react-button">+ React</button></div> : inside, { settings });
   return { ...world, release, show, again: (body: string, released = false) => act(() => set({ body, released, rewound: null })), rewind: (body: string | null, current = o.body ?? SIXTY) => act(() => set({ body: current, released: false, rewound: body })) };
 }
 const PROMPT = /^C:\\DW\\POSTS> type /u;
@@ -814,5 +816,69 @@ describe('Console Slog in its monitor', () => {
     expect(css).toMatch(/\.dw-slog-ground\s*\{[^}]*background:\s*var\(--dw-slog-ground\)/u);
     expect(css).not.toMatch(/\.dw-slog-(ground|term|out)\s*\{[^}]*url\(/u);
     expect(css).not.toMatch(/mix-blend-mode/u);
+  });
+});
+
+describe('Console Slog, pressed anywhere on the monitor', () => {
+  const area = () => screen.getByTestId('area');
+  const down = (target: Element, init: PointerEventInit = {}) => fireEvent.pointerDown(target, { pointerType: 'mouse', button: 0, clientX: 5, clientY: 5, ...init });
+
+  test('a press on the area outside the terminal (the case\'s foot, its edge) types one character', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(area());
+    expect(typed()).toBe('a');
+    expect(document.activeElement).toBe(region());
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(document.querySelector('.dw-slog')!);
+    expect(typed()).toBe('ab');
+  });
+
+  test('a press on the terminal itself types once, not twice', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(region());
+    expect(typed()).toBe('a');
+  });
+
+  test('a press on the engine\'s chip, and on any control or link in the area, is the control\'s own and types nothing', () => {
+    measure();
+    mount({ area: true });
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(screen.getByRole('button', { name: '+ React' }));
+    const link = document.createElement('a');
+    link.href = '#x';
+    link.textContent = 'x';
+    area().append(link);
+    down(link);
+    expect(typed()).toBe('');
+  });
+
+  test('a press under a cover, and a non-primary press, type nothing', () => {
+    measure();
+    const covers = createCovers();
+    covers.set('smoke', { at: (x) => x >= 150, version: 0 });
+    mount({ area: true, covers });
+    act(() => { vi.advanceTimersByTime(1000); });
+    down(area(), { clientX: 200 });
+    down(area(), { button: 2 });
+    expect(typed()).toBe('');
+    down(area(), { clientX: 50 });
+    expect(typed()).toBe('a');
+  });
+
+  test('the press is heard on the area only while the terminal is drawn, and is let go on unmount', () => {
+    measure();
+    const added = vi.spyOn(HTMLElement.prototype, 'addEventListener');
+    const removed = vi.spyOn(HTMLElement.prototype, 'removeEventListener');
+    const view = mount({ area: true });
+    const heard = (spy: typeof added) => spy.mock.calls.filter((c) => c[0] === 'pointerdown' && (spy.mock.contexts[spy.mock.calls.indexOf(c)] as Element).hasAttribute('data-kb-content-area')).length;
+    expect(heard(added)).toBe(1);
+    view.unmount();
+    expect(heard(removed)).toBe(1);
+    added.mockRestore();
+    removed.mockRestore();
   });
 });

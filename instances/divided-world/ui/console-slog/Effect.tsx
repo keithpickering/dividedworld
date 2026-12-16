@@ -13,7 +13,7 @@
  * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`), the badge (its own picture, centered on the foot) and a drive lamp that
  * a press that types lights for `DRIVE_MS` (one timer, restarted by each press). All are `aria-hidden` and take no pointer. The same measure that places them sets the terminal's four paddings from `screenPads`, so the words clear the case from the first paint.
  *
- * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click on the terminal, or an assistive technology's
+ * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click anywhere on the monitor (the terminal, or the rest of the content area: the case's foot, badge and power button, its edge; a control or a link in the area keeps its own press, and a cover over the point holds it), or an assistive technology's
  * activation of the button, none of them for a press the engine's gate judged covered (a cover over the point: a tap on smoke clears it and types nothing, `pressCovered`). Only typing keys press (a character, Enter, Backspace): modifiers, shortcuts, function keys, arrows, paging, Escape, Tab (the way out of it) and a composing key are left alone. A steady rhythm makes each press worth more (slog.ts). The
  * same for every reader, the post's author and the caster among them: "An accessible path costs what the obstacle costs", so the accessible path is the same
  * mash (a key, a tap or a switch press each reveal the same), and reduced motion changes only the cursor, which holds still, and never what a press costs.
@@ -33,7 +33,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
-import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { judgeWords } from '../../../../engine/ui/cards/judge.ts';
 import { pressCovered, useCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
@@ -355,17 +355,21 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const drive = useRef<HTMLDivElement>(null);
   const pre = useRef<HTMLPreElement>(null);
   const drawn = !free && total > 0;
+  /* What the area's press needs, current at each press: the terminal's own press, and the covers on the post (read below). */
+  const pressNow = useRef<(e: globalThis.PointerEvent) => void>(() => {});
+  const coversNow = useRef<ReturnType<typeof useCovers>['covers']>([]);
   useLayoutEffect(() => {
     const el = host.current;
     if (!drawn || !el) return;
     let area: HTMLElement | null = null;
+    const onArea = (e: globalThis.PointerEvent): void => pressNow.current(e);
     let placed: BodyBox | null = null;
     let padded = '';
     const measure = (): void => {
       const now = bodyOf(el);
       if (now !== area) {
-        if (area) resize?.unobserve(area);
-        if (now) resize?.observe(now);
+        if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); }
+        if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); }
         area = now;
         el.toggleAttribute('data-kb-bleed', area !== null);
       }
@@ -394,7 +398,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
     measure();
-    return () => { resize?.disconnect(); el.removeAttribute('data-kb-bleed'); };
+    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); el.removeAttribute('data-kb-bleed'); };
   }, [drawn]);
 
   /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */
@@ -468,6 +472,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const offsets = useMemo(() => charsOf(units), [units]);
   /* The covers on the post, and the stretches of the words they hold (typed or not), judged (judge.ts) when the covers change, the columns change or the box resizes, never on a press or a pointer move. */
   const { covers } = useCovers();
+  coversNow.current = covers;
   const [held, setHeld] = useState<readonly (readonly [number, number])[]>(NO_RANGES);
   /* The terminal's box resized, which can move a word with the columns unchanged (a font, a zoom, a neighbor): judged again. */
   const [resized, setResized] = useState(0);
@@ -516,6 +521,18 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     if (pressCovered(e.nativeEvent)) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
     if (e.target instanceof Element && e.target.closest('a') !== null) return;
+    bar.current?.focus({ preventScroll: true });
+    press();
+  };
+  /* The monitor is the whole content area: a press that lands on the area outside the terminal (the case's foot, its badge and button, its edge, the screen below the words) types as one on the terminal does. The gate listens on the words box, inside the area, so it never sees such a press; it is judged here the same way (a lifted thing is its own, a cover over the point holds it), and what is in the area and is not the terminal's (a control, a link, another area's box) keeps its own press. */
+  pressNow.current = (e) => {
+    const target = e.target instanceof Element ? e.target : null;
+    const area = host.current ? bodyOf(host.current) : null;
+    if (!target || !area || target.closest('[data-kb-slog-term]') !== null || target.closest('[data-kb-content-area]') !== area) return;
+    const own = target.closest('a, button, input, select, textarea, label, summary, [role], [tabindex], [contenteditable]');
+    if ((own !== null && own !== area && area.contains(own)) || liftedOver(target, area)) return;
+    if (pressCovered(e) || coversNow.current.some((c) => c.at(e.clientX, e.clientY, e.timeStamp))) return;
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
     bar.current?.focus({ preventScroll: true });
     press();
   };
