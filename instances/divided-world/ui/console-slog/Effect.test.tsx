@@ -683,7 +683,7 @@ describe('Console Slog in its monitor', () => {
   const timed = (): void => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }); vi.setSystemTime(new Date('2026-11-28T12:00:00Z')); };
   afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); });
 
-  test('the case is six layers, each hidden from a reader and taking no pointer, in the order the words sit between them', () => {
+  test('the case is seven layers, each hidden from a reader and taking no pointer, in the order the words sit between them', () => {
     sized();
     mount();
     const names = ['ground', 'corners', 'glow', 'scan', 'glass', 'bezel', 'drive'];
@@ -798,6 +798,10 @@ describe('Console Slog in its monitor', () => {
     expect(forced.startsWith('@media (forced-colors: active)')).toBe(true);
     for (const n of ['corners', 'glow', 'glass', 'bezel', 'drive']) expect(forced, n).toMatch(new RegExp(`\\.dw-slog-${n}\\b[^}]*display:\\s*none`, 'u'));
     expect(forced).toMatch(/\.dw-slog-term\s*\{[^}]*padding:\s*0\.4em 0\.5em 0\.6em/u);
+    /* The reset has the base rule's specificity, so it wins only by coming after it: a block moved above the padded rule would leave the pads on. */
+    const base = css.search(/^\.dw-slog-term\s*\{[^}]*--dw-slog-pad-/mu);
+    expect(base).toBeGreaterThanOrEqual(0);
+    expect(css.indexOf('@media (forced-colors: active)')).toBeGreaterThan(base);
   });
 
   test('before any picture loads the terminal is the same one: its ground, its words and its pads need no picture', () => {

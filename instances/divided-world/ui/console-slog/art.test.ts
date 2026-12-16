@@ -130,7 +130,7 @@ test('the folder is at most 80 KB', () => {
   assert.ok(total <= BUDGET, `the art totals ${total} bytes, over the ${BUDGET} budget`);
 });
 
-test('the guards are red on a case color in the opening, a bright glass and a square case', () => {
+test('the guards are red on a case color in the opening, a square case and a glass one step over its cap', () => {
   const blank = (w: number, h: number): Pic => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
   const ok = blank(480, 360);
   for (let y = 0; y < 360; y += 1) for (let x = 0; x < 480; x += 1) {
