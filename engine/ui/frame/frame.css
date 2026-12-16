@@ -94,6 +94,8 @@
   .kb-frame { padding-top: 0; }
 }
 
+/* world: glass */
+
 /*
  * The desktop (Desktop.tsx; the board-window design, section 4): the glass's haze behind the window, drawn only while windowed. Fixed to the
  * screen, at z -1 like the frame's ground but before it in tree order, so the ground paints over it inside the window and the haze shows
@@ -110,6 +112,8 @@
 /* glass/contrast.css already hides every smoke's layers and motion under high contrast; this also hides the desktop's calm, so the ground is
    all that is left. */
 :root[data-kb-contrast='high'] .kb-desktop > .kb-smoke > :not(.kb-smoke-ground) { display: none; }
+
+/* world: board */
 
 /*
  * The window (design, section 2): 1280px, centered, flush with the top of the screen and running down behind the HUD. Left and right it
