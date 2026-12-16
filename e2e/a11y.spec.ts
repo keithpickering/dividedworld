@@ -153,6 +153,14 @@ test('every board story the route serves is one the axe case reads', async ({ pa
   expect(routeStoryIds(await page.locator('body').innerText())).toEqual(STORIES);
 });
 
+/* The debut band's stories (docs/plans/2026-12-15-debut-band-plan.md, Task 8) are board stories like the rest: the loop below reads each; this holds that none is left out of the route's list. */
+test('the debut band\'s stories are among the board stories the axe case reads', () => {
+  expect(STORIES.filter((id) => id.startsWith('boards-30-event-band--debut-'))).toEqual([
+    'boards-30-event-band--debut-mixed', 'boards-30-event-band--debut-mixed-phone', 'boards-30-event-band--debut-opening', 'boards-30-event-band--debut-opening-phone',
+    'boards-30-event-band--debut-reply', 'boards-30-event-band--debut-reply-high-contrast', 'boards-30-event-band--debut-reply-phone',
+  ].sort());
+});
+
 for (const scheme of ['light', 'dark'] as const) {
   for (const [name, width] of [['phone layout, wide', 1000], ['Main board layout, just above the switch', ABOVE_SWITCH], ['phone layout, narrow', 360]] as const) {
     test.describe(`${scheme}, ${name}`, () => {

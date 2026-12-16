@@ -8,12 +8,17 @@
  *  - `SixClasses`: a reveal for each class of the instance, so each class's tint of the air is drawn once (the specs read each under it). `FiveHighContrast`: the five under high contrast.
  *  - `OriginBox`: a thread spun from a reveal, opened on its ORIGIN box, which keeps its one line (the design's section 9).
  *
+ *  - The debut band (docs/plans/2026-12-15-debut-band-plan.md, Task 8): `DebutReply`, a new character's first post, which is a reply, makes its entrance before it; `DebutOpening`, a new character's first post
+ *    that opens the thread; `DebutMixed`, a debut, a reveal and a Turn on one page. Each has its phone's (390 by 844), and `DebutReplyHighContrast` is the first under high contrast. Each character's entrance is
+ *    its first post, written by the fake's own posting; the characters who are to have none have each posted before, in a thread of their own.
+ *
  * A band's entrance plays once it has been framed for a moment; under reduced motion (the specs' own) it is drawn at rest from its first frame, which is how the pictures are taken.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import { LoadedThread } from '../loaded.tsx';
+import type { Id } from '../data/api.ts';
 import type { World } from '../story.tsx';
 import { storyWait, storyWork } from '../story-moves.ts';
 
@@ -25,6 +30,9 @@ const SIX = 'Every class, revealed';
 const LANDED = 'A Turn, and the settlement after it';
 const THREE = 'Three bands on one page';
 const ORIGIN = 'Spun from a reveal';
+const DEBUT_REPLY = 'A newcomer replies';
+const DEBUT_OPENING = 'A newcomer opens a thread';
+const DEBUT_MIXED = 'A debut, a reveal and a Turn';
 
 /** The thread with this title, wherever the world put it. A world with none says so, never a page left loading. */
 function ThreadTitled({ title }: { readonly title: string }) {
@@ -118,6 +126,50 @@ const origin: World = (fake, instance) => {
 };
 
 /**
+ * The cast for the debut stories, in which the player's Pipewrench, Spritey, Gloomba and Mrs. Hooligan have each posted before in a thread of their own (so none makes an entrance in the thread
+ * a story is about) and Thwompson has not: his first post, written by the story, is his debut.
+ */
+function veterans(c: ReturnType<typeof cast>) {
+  const old = (who: Id, title: string, n: number) => c.seed.thread(c.general, who, title, 'Before the story.', { at: T0 - (60 - n) * MIN });
+  old(c.spritey, 'An older thread', 1);
+  old(c.pipe, 'Another older thread', 2);
+  old(c.gloomba, 'A third older thread', 3);
+  old(c.hooligan, 'A fourth older thread', 4);
+}
+
+/** A new character's first post is a reply: the band stands before it, in a thread whose opening post is an old hand's. */
+const debutReply: World = (fake, instance) => {
+  const c = cast(fake, instance);
+  veterans(c);
+  const t = c.seed.thread(c.general, c.spritey, DEBUT_REPLY, 'Anybody new around here?', { at: T0 });
+  c.seed.post(t.thread, c.pipe, 'Only the usual faces.', { at: T0 + MIN });
+  c.seed.post(t.thread, c.thwomp, 'Hello. I am new, and I came to stomp.', { at: T0 + 2 * MIN });
+  c.seed.post(t.thread, c.spritey, 'Welcome, I suppose.', { at: T0 + 3 * MIN });
+  fake.signInAs(c.me);
+};
+
+/** A new character's first post opens the thread: the band stands before its opening post. */
+const debutOpening: World = (fake, instance) => {
+  const c = cast(fake, instance);
+  veterans(c);
+  const t = c.seed.thread(c.general, c.thwomp, DEBUT_OPENING, 'My first post, and it is a whole thread.', { at: T0 });
+  c.seed.post(t.thread, c.pipe, 'Bold.', { at: T0 + MIN });
+  fake.signInAs(c.me);
+};
+
+/** A debut, a reveal and a Turn on one page: the three kinds of band, one after the other. */
+const debutMixed: World = (fake, instance) => {
+  const c = cast(fake, instance);
+  veterans(c);
+  const t = c.seed.thread(c.general, c.pipe, DEBUT_MIXED, 'A busy night on the board.', { at: T0 });
+  c.seed.post(t.thread, c.thwomp, 'First post. Be gentle.', { at: T0 + MIN });
+  c.seed.reveal(c.spritey, t.thread, { class: c.cls(1), message: 'It was me all along.', at: T0 + 2 * MIN });
+  c.seed.announceTurn(c.gloomba, t.thread, { was: c.cls(3), class: c.cls(4), at: T0 + 3 * MIN });
+  c.seed.post(t.thread, c.hooligan, 'What did I miss?', { at: T0 + 4 * MIN });
+  fake.signInAs(c.me);
+};
+
+/**
  * Every story's world. A browser plays a band's entrance (the owner's eye is on it, in Storybook); a document that cannot animate (the sweep's jsdom, web/a11y-stories.tsx, has no Web Animations) is given the
  * player's setting that draws every band at rest, which is how a reader who asks for reduced motion sees it, so the sweep reads the band and not an entrance it cannot play.
  */
@@ -154,3 +206,18 @@ export const TurnLandedPhone: Story = { name: 'Turn landed, phone 390 × 844', a
 export const ThreeBands: Story = { args: { title: THREE }, parameters: { world: told(three) } };
 /** A thread spun from a reveal, opened on its ORIGIN box, which keeps the one line and draws no band. */
 export const OriginBox: Story = { args: { title: ORIGIN }, parameters: { world: told(origin) } };
+
+/** A new character's first post, a reply: the debut band before it, at 1440 wide. */
+export const DebutReply: Story = { args: { title: DEBUT_REPLY }, parameters: { world: told(debutReply) } };
+/** The same, on the Phone board's layout, 390 by 844. */
+export const DebutReplyPhone: Story = { name: 'Debut, a reply, phone 390 × 844', args: { title: DEBUT_REPLY }, parameters: { world: told(debutReply) }, globals: phone };
+/** The same under high contrast, where the glass is an opaque pane with a plain edge. */
+export const DebutReplyHighContrast: Story = { args: { title: DEBUT_REPLY }, parameters: { world: told(debutReply, { contrast: 'high' }) } };
+/** A new character's first post opens the thread: the debut band before the opening post. */
+export const DebutOpening: Story = { args: { title: DEBUT_OPENING }, parameters: { world: told(debutOpening) } };
+/** The same, on the phone. */
+export const DebutOpeningPhone: Story = { name: 'Debut, an opening post, phone 390 × 844', args: { title: DEBUT_OPENING }, parameters: { world: told(debutOpening) }, globals: phone };
+/** A debut, a reveal and a Turn on one page. */
+export const DebutMixed: Story = { args: { title: DEBUT_MIXED }, parameters: { world: told(debutMixed) } };
+/** The same, on the phone. */
+export const DebutMixedPhone: Story = { name: 'Debut, a reveal and a Turn, phone 390 × 844', args: { title: DEBUT_MIXED }, parameters: { world: told(debutMixed) }, globals: phone };
