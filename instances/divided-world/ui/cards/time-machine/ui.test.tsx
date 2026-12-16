@@ -270,6 +270,55 @@ describe('where it is drawn', () => {
     vi.unstubAllGlobals();
   });
 
+  describe('the strip above the words follows the read-out', () => {
+    type Seen = { cb: () => void; seen: Element[]; off: boolean };
+    let observers: Seen[] = [];
+    let readout = { height: 20, top: 6 };
+    const isReadout = (e: unknown): boolean => e instanceof HTMLElement && e.classList.contains('dw-tm-readout');
+    /** Fires the read-out's own observer (the area's observer also re-measures the strip, so it would hide a read-out observer that does nothing). */
+    const fireLive = () => act(() => { for (const o of observers) if (o.seen.some(isReadout) && !o.off) o.cb(); });
+    const ownOf = (name: 'offsetHeight' | 'offsetTop') => Object.getOwnPropertyDescriptor(HTMLElement.prototype, name);
+    let saved: [PropertyDescriptor | undefined, PropertyDescriptor | undefined] = [undefined, undefined];
+    beforeEach(() => {
+      observers = [];
+      readout = { height: 20, top: 6 };
+      saved = [ownOf('offsetHeight'), ownOf('offsetTop')];
+      Object.defineProperty(HTMLElement.prototype, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return isReadout(this) ? readout.height : 0; } });
+      Object.defineProperty(HTMLElement.prototype, 'offsetTop', { configurable: true, get(this: HTMLElement) { return isReadout(this) ? readout.top : 0; } });
+      vi.stubGlobal('ResizeObserver', class {
+        rec: Seen = { cb: () => {}, seen: [], off: false };
+        constructor(cb: () => void) { this.rec.cb = cb; observers.push(this.rec); }
+        observe(el: Element) { this.rec.seen.push(el); }
+        unobserve() {}
+        disconnect() { this.rec.off = true; }
+      });
+    });
+    afterEach(() => {
+      vi.unstubAllGlobals();
+      for (const [name, d] of [['offsetHeight', saved[0]], ['offsetTop', saved[1]]] as const) {
+        if (d) Object.defineProperty(HTMLElement.prototype, name, d); else delete (HTMLElement.prototype as unknown as Record<string, unknown>)[name];
+      }
+    });
+
+    test('when the read-out grows the strip grows with it, as the observer reports it', () => {
+      mount(props([play()]));
+      expect(host().style.getPropertyValue('--dw-tm-strip')).toBe('26px');
+      expect(observers.some((o) => o.seen.some(isReadout)), 'the read-out is watched').toBe(true);
+      readout = { height: 46, top: 6 };
+      fireLive();
+      expect(host().style.getPropertyValue('--dw-tm-strip')).toBe('52px');
+    });
+
+    test('once the effect is gone the read-out is no longer watched', () => {
+      const { unmount } = mount(props([play()]));
+      const mine = observers.filter((o) => o.seen.some(isReadout));
+      expect(mine.length).toBeGreaterThan(0);
+      expect(mine.every((o) => !o.off)).toBe(true);
+      unmount();
+      expect(mine.every((o) => o.off), 'every observer of the read-out is disconnected').toBe(true);
+    });
+  });
+
   test('with no content area above it the layer is the effect\'s own box, from its top-left', () => {
     render(<TimeMachineEffect {...props([play()])} />);
     const l = layer();
