@@ -107,6 +107,17 @@ describe('WindowScrollbar', () => {
     expect(source.to).toEqual([560, 1120, 1680]);
   });
 
+  test('a held track press follows the pointer: moved over the thumb, the repeat stops there', () => {
+    const { container, source } = mount();
+    const track = part(container, 'track');
+    down(track, 400);
+    expect(source.to).toEqual([560]);
+    /* The thumb now spans 64 to 177 along the track; 150 along it is over the thumb, where the original 300 was not. */
+    fireEvent.pointerMove(track, { clientY: 250 });
+    act(() => { vi.advanceTimersByTime(2000); });
+    expect(source.to).toEqual([560]);
+  });
+
   test('a press on the track above the thumb pages up', () => {
     const { container, source } = mount({ view: 1000, content: 5000, scroll: 4000 });
     down(part(container, 'track'), 110);
