@@ -1,9 +1,5 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
 
-/** Where the PR's picture pair is saved (the build session's scratchpad). */
-const PICTURES = '/tmp/claude-0/s/852760434120/scratchpad/shots';
 
 /**
  * The first-load splash end to end (docs/plans/2026-11-27-first-load-splash-design.md; plan Task 7), under `vite preview`, so the page's
@@ -228,8 +224,6 @@ for (const width of [1920, 1921]) {
     });
     expect(grounds.outside, 'the desktop outside the window is the glass\'s ground').toBe(grounds.glass);
     expect(grounds.inside, 'the panel is the page\'s ground').toBe(grounds.page);
-    fs.mkdirSync(PICTURES, { recursive: true });
-    if (width === 1920) await page.screenshot({ path: path.join(PICTURES, 'splash-1920.png') });
     release();
     await expect(page.locator('.kb-tb')).toBeVisible();
     expect(await box(page.locator('.kb-titlebar')), 'the real title bar where the splash\'s was').toEqual(title);
@@ -238,9 +232,9 @@ for (const width of [1920, 1921]) {
     await expect(page.locator('#post-1')).toBeVisible();
     const real = await box(page.locator('.kb-frame'));
     expect({ x: real.x, width: real.width }, 'the real frame\'s two edges where the splash\'s were').toEqual({ x: drawnFrame.x, width: drawnFrame.width });
+    /* The column's foot is not compared, only its x, y and width: the splash's bar runs to the screen's foot, and the app's stops at --kb-hud-band (0 until the HUD mounts), the HUD covering the difference. */
     const realBar = await box(page.locator('.kb-wsb'));
     expect({ x: realBar.x, y: realBar.y, width: realBar.width }, 'the real scrollbar\'s column where the splash\'s was').toEqual({ x: wsb.x, y: wsb.y, width: wsb.width });
-    if (width === 1920) await page.screenshot({ path: path.join(PICTURES, 'handoff-1920.png') });
     expect(violations).toEqual([]);
   });
 }

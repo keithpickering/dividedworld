@@ -10,7 +10,7 @@ import { build } from 'vite';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { splashPlugin } from '../tools/splash.mjs';
+import { splashPlugin, declaredIn, pictureIn, fixedValue } from '../tools/splash.mjs';
 import { themeBlocks } from '../tools/check-theme.mjs';
 
 const made: string[] = [];
@@ -41,7 +41,7 @@ async function viteBuild(theme: string, { base, glassPaths, throbber, glassGroun
     plugins: [splashPlugin({
       fallbackTheme: path.join(dir, 'theme.css'),
       ...(glassPaths ? { glassPaths } : {}),
-      ...(glassGround ? { glassGround } : {}),
+      ...(glassGround !== undefined ? { glassGround } : {}),
       ...(throbber ? { throbber: { strip: path.join(dir, 'strip.webp'), frames: 10 } } : {}),
     })],
     build: { outDir: path.join(dir, 'dist'), emptyOutDir: true },
@@ -59,6 +59,28 @@ async function built(theme: string, options: Options = {}): Promise<{ html: stri
   const js = src ? fs.readFileSync(path.join(dir, 'dist', src.slice((base ?? '/').length)), 'utf8') : '';
   return { html, css, js, dir };
 }
+
+describe('what the plugin copies from the engine fails loudly', () => {
+  test('a declaration is read whole: a quoted data URI with a semicolon inside is not cut, and a commented one is not matched', () => {
+    const css = `/* --kb-sb-x: url("commented"); */\n:root { --kb-sb-x: url("data:image/svg+xml,a;b"); }`;
+    expect(declaredIn(css, '--kb-sb-x', 'f.css')).toBe('url("data:image/svg+xml,a;b")');
+  });
+  test('a name that is not declared, or only in a comment, throws', () => {
+    expect(() => declaredIn('/* --kb-sb-x: 1; */', '--kb-sb-x', 'f.css')).toThrow(/--kb-sb-x/u);
+  });
+  test('a value that reads another property (var()) throws, since the splash cannot resolve it', () => {
+    expect(() => declaredIn(':root { --kb-sb-x: var(--other); }', '--kb-sb-x', 'f.css')).toThrow(/var\(/u);
+    expect(() => fixedValue(new Map([['--kb-win-face', 'var(--x)']]), '--kb-win-face', 't.css')).toThrow(/var\(/u);
+    expect(() => fixedValue(new Map(), '--kb-win-face', 't.css')).toThrow(/not set/u);
+  });
+  test('a scrollbar picture that is not a url() throws', () => {
+    expect(() => pictureIn(':root { --kb-sb-checker: #fff; }', 'checker', 'f.css')).toThrow(/url\(/u);
+    expect(pictureIn(':root { --kb-sb-checker: url("x"); }', 'checker', 'f.css')).toBe('url("x")');
+  });
+  test('a glass ground that is not a plain color fails the build', async () => {
+    for (const bad of ['url(x)', 'var(--x)', 'red;}', '']) await expect(built(LIGHT, { glassGround: bad }), bad).rejects.toThrow(/glassGround/u);
+  });
+});
 
 describe('splashPlugin', () => {
   test('a two-mode theme: external files, ahead of the app, with light on :root and dark under the media query', async () => {

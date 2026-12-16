@@ -61,19 +61,28 @@ describe('splash.css', () => {
   test('writes no color literal anywhere', () => {
     assert.doesNotMatch(css, LITERAL);
   });
+  /* What is left of a color-bearing value once every allowed form is taken out: nothing, or a literal that is not the splash's own. The allowed
+     forms are the splash's own vars, layout keywords (the frame's border-image, the arrows' and the track's backgrounds), lengths and calc(). */
+  const leftOver = (value: string): string => value
+    .replace(/var\(--kb-splash-[a-z-]+\)/gu, '')
+    .replace(/\b(?:solid|none|transparent|currentColor|inherit|inset|underline|repeating-linear-gradient|linear-gradient|to|right|no-repeat|center|stretch|calc)\b/giu, '')
+    .replace(/-?[0-9.]+(?:px|%|deg)?/gu, '')
+    .replace(/[\s(),/*+-]/gu, '');
   test('every color-bearing declaration takes its colors from var(--kb-splash-*)', () => {
     const bad: string[] = [];
     for (const m of css.matchAll(/([a-z-]+)\s*:\s*([^;{}]+)[;}]/giu)) {
       const [, prop, value] = m;
       if (!COLOR_PROPS.test(prop!)) continue;
-      const rest = value!
-        .replace(/var\(--kb-splash-[a-z-]+\)/gu, '')
-        .replace(/\b(?:solid|none|transparent|currentColor|inherit|inset|underline|repeating-linear-gradient|linear-gradient|to|right)\b/giu, '')
-        .replace(/-?[0-9.]+(?:px|%|deg)?/gu, '')
-        .replace(/[\s(),]/gu, '');
-      if (rest !== '') bad.push(`${prop}: ${value}`);
+      if (leftOver(value!) !== '') bad.push(`${prop}: ${value}`);
     }
     assert.deepEqual(bad, []);
+  });
+  test('the scan still refuses a literal beside the new shapes', () => {
+    assert.equal(leftOver('var(--kb-splash-win-face) no-repeat center'), '');
+    assert.equal(leftOver('linear-gradient(to right, var(--kb-splash-win-light) 0 1px, transparent 4px calc(100% - 4px))'), '');
+    assert.notEqual(leftOver('red no-repeat center'), '');
+    assert.notEqual(leftOver('var(--kb-splash-win-face) url(x) 0 0 / 4px 4px'), '');
+    assert.notEqual(leftOver('linear-gradient(to right, var(--kb-win-light) 0 1px, transparent 4px calc(100% - 4px))'), '');
   });
   test('draws the title bar 1.125 rows tall at the top and the toolbar under it, from the saved root font size, in the player\'s two colors', () => {
     const board = css.slice(css.indexOf('html.kb-splash-board .kb-splash-titlebar'));

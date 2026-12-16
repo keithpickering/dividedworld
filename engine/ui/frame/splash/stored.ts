@@ -64,6 +64,11 @@ const SPACES = 'srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz
 const HEX = /^#[0-9a-f]{6}$/u;
 const PLAIN_COLOR = new RegExp(`^(?:#[0-9a-f]{3,8}|${FUNCTION}|color\\((?:${SPACES})\\s${ARGS}\\)|[a-z]+)$`, 'iu');
 
+/** Whether `value` is a plain color by the rule above (at most MAX_LENGTH characters, nothing that could be more than a color). The plugin holds the glass ground to it. */
+export function isPlainColor(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_LENGTH && PLAIN_COLOR.test(value.trim());
+}
+
 /** The stored shape, or null for anything else: bad JSON, a wrong shape, a missing token, a value that is not a plain color. */
 export function parseStored(text: string | null): Stored | null {
   if (text === null) return null;
