@@ -12,10 +12,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { initWebp } from '../../../../tools/webp-wasm.mjs';
 import { CAN_SHEET, CAN_UPRIGHT } from './can-sheet.ts';
 
 const dir = path.dirname(fileURLToPath(import.meta.url));
+/** tools/webp-wasm.mjs has no types, and this file is checked by tsconfig.json, which reads no .mjs: its one call, typed here. */
+const WEBP_WASM = '../../../../tools/webp-wasm.mjs';
+type InitWebp = (o: { encode: boolean }) => Promise<{ decode: (b: ArrayBuffer) => Promise<Pic> }>;
 const PX = 144;
 const REACH = 12;
 const NOZZLE = 3;
@@ -32,7 +34,7 @@ export function sheetFaults(paint: Pic, over: Pic, bytes: number): string[] {
   if (bytes > BUDGET) faults.push(`the pictures weigh ${bytes} bytes, over ${BUDGET}`);
   if (paint.width !== side || paint.height !== side) return faults;
   for (let i = 0; i < paint.data.length; i += 4) {
-    if (paint.data[i + 3] > 0 && (paint.data[i] !== 255 || paint.data[i + 1] !== 255 || paint.data[i + 2] !== 255)) {
+    if (paint.data[i + 3]! > 0 && (paint.data[i] !== 255 || paint.data[i + 1] !== 255 || paint.data[i + 2] !== 255)) {
       faults.push(`can-paint is not white at pixel ${i / 4}`);
       break;
     }
@@ -43,10 +45,10 @@ export function sheetFaults(paint: Pic, over: Pic, bytes: number): string[] {
     for (let col = 0; col < CAN_SHEET.n; col++) {
       let nearest = Infinity;
       // The tip is the nozzle's, above the paint: a sheet whose tip lies inside the body would pass the reach below and be wrong.
-      if (paint.data[(((row * PX + Math.floor(ty)) * side) + col * PX + Math.floor(tx)) * 4 + 3] >= 128) faults.push(`cell (${col}, ${row}): the tip lies on paint`);
+      if (paint.data[(((row * PX + Math.floor(ty)) * side) + col * PX + Math.floor(tx)) * 4 + 3]! >= 128) faults.push(`cell (${col}, ${row}): the tip lies on paint`);
       for (let y = 0; y < PX; y++) {
         for (let x = 0; x < PX; x++) {
-          if (paint.data[(((row * PX + y) * side) + col * PX + x) * 4 + 3] < 128) continue;
+          if (paint.data[(((row * PX + y) * side) + col * PX + x) * 4 + 3]! < 128) continue;
           nearest = Math.min(nearest, Math.hypot(x + 0.5 - tx, y + 0.5 - ty));
         }
       }
@@ -57,7 +59,7 @@ export function sheetFaults(paint: Pic, over: Pic, bytes: number): string[] {
       let sum = 0;
       let count = 0;
       for (let y = 0; y < PX && top < 0; y++) {
-        for (let x = 0; x < PX; x++) if (over.data[(((row * PX + y) * side) + col * PX + x) * 4 + 3] >= 128) { sum += x + 0.5; count++; }
+        for (let x = 0; x < PX; x++) if (over.data[(((row * PX + y) * side) + col * PX + x) * 4 + 3]! >= 128) { sum += x + 0.5; count++; }
         if (count > 0) top = y;
       }
       const off = top < 0 ? Infinity : Math.hypot(sum / count - tx, top + 0.5 - ty);
@@ -68,10 +70,11 @@ export function sheetFaults(paint: Pic, over: Pic, bytes: number): string[] {
 }
 
 async function decoded(): Promise<{ paint: Pic; over: Pic; bytes: number }> {
+  const { initWebp } = (await import(WEBP_WASM)) as { initWebp: InitWebp };
   const { decode } = await initWebp({ encode: false });
   const a = fs.readFileSync(path.join(dir, 'can-paint.webp'));
   const b = fs.readFileSync(path.join(dir, 'can-over.webp'));
-  const toBuf = (f: Buffer) => f.buffer.slice(f.byteOffset, f.byteOffset + f.byteLength);
+  const toBuf = (f: Buffer): ArrayBuffer => new Uint8Array(f).buffer;
   return { paint: await decode(toBuf(a)), over: await decode(toBuf(b)), bytes: a.length + b.length };
 }
 
