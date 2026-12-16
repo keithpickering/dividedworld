@@ -71,7 +71,7 @@ test file runs as one transaction.
 
 `kick_outbox` cannot be executed by anon, authenticated or service_role. `broadcast_later`'s grants are unchanged.
 
-Acceptance: `supabase/tests/0489-outbox-kick.acceptance.sql`
+Acceptance: `supabase/tests/0490-outbox-kick.acceptance.sql`
 
 ## Task 2. The `outbox` function, and the wait in the payload
 

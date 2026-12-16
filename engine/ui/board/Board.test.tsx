@@ -764,8 +764,6 @@ describe('who is browsing', () => {
    page 1's threads, with its mark, without taking a page's slots or moving the pager; it goes when the play ends. A board's own live
    board card is a mark on its banner. The cards are the engine's test cards. */
 describe('pinned threads and the banner', () => {
-  /* The first render of a file parses the house CSS, which takes a few seconds under jsdom. */
-  vi.setConfig({ testTimeout: 20_000 });
   const pinning = {
     key: 'beacon', name: 'Beacon', alignment: 'sweet' as const, rarity: 'rare' as const, reaches: ['thread' as const], lasts: { unit: 'day' as const, count: 1 }, pins: true as const,
     playPrice: () => 0, canApply: () => ({ ok: true as const, value: undefined }), validateConfig: (c: unknown) => ({ ok: true as const, value: c }),
@@ -1089,7 +1087,6 @@ describe('the notice about quotes nested too deep, in the new-thread form', () =
 });
 
 describe('staff stickies', () => {
-  vi.setConfig({ testTimeout: 20_000 });
   const sticky = () => document.querySelector('[data-kb-stickies]') as HTMLElement | null;
 
   function openStaff(page = 1, recent = false) {
