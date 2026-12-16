@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { windowPlace } from '../engine/ui/frame/window-place.ts';
+import type { E2eWindow } from './glass-screens.ts';
 
 /**
  * The board's window (docs/plans/2026-12-15-board-window-design.md, sections 1, 2 and 5): wider than 1280px a board page is a 1280px
@@ -12,6 +13,9 @@ test.use({
   deviceScaleFactor: 1,
   launchOptions: { args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'], ignoreDefaultArgs: ['--hide-scrollbars'] },
 });
+
+/* engine/ui/glass/Float.tsx's `dockWidth` (460px at most, 360px at least, 32% of the screen between), restated here because that module pulls in stylesheets Playwright cannot load: every case that uses it also asserts the dock the page draws is this wide. */
+const dockWidth = (viewport: number): number => Math.round(Math.min(460, Math.max(360, viewport * 0.32)));
 
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).first().boundingBox();
@@ -271,8 +275,9 @@ for (const width of [2560, 1920, 1600]) {
       const lens = page.getByRole('dialog', { name: 'Cards on this post' });
       await expect(lens).toBeVisible({ timeout: 15_000 });
       await expect(page.locator('html')).toHaveAttribute('data-kb-float', 'dock');
-      const dock = await page.evaluate(() => document.querySelector('.kb-float-box')!.getBoundingClientRect().width);
-      const place = windowPlace(width, Math.round(dock));
+      /* The dock is as wide as the Float says for this screen, and that is what the page measures. */
+      expect(await page.evaluate(() => document.querySelector('.kb-float-box')!.getBoundingClientRect().width)).toBe(dockWidth(width));
+      const place = windowPlace(width, dockWidth(width));
       expect(place.windowed).toBe(true);
       const moved = windowPlace(width, null).left !== place.left || windowPlace(width, null).width !== place.width;
       if (width === 2560) expect(moved, 'at 2560 nothing moves').toBe(false);
@@ -287,11 +292,6 @@ for (const width of [2560, 1920, 1600]) {
       }
       const bar = await box(page, '.kb-wsb');
       expect(bar.x, 'the scrollbar').toBe(place.left + place.width - 4 - 16);
-      if (await page.locator('.kb-new-bar').count()) {
-        const n = await box(page, '.kb-new-bar');
-        expect(n.x, 'the new-posts bar').toBeGreaterThanOrEqual(place.left);
-        expect(n.x + n.width, 'the new-posts bar').toBeLessThanOrEqual(place.left + place.width);
-      }
       /* The Lens: 16px from the window's right edge, and wholly on the screen. */
       const l = await box(page, '.kb-float-box');
       expect(l.x - (place.left + place.width), 'the Lens is 16px from the window').toBe(16);
@@ -308,6 +308,53 @@ for (const width of [2560, 1920, 1600]) {
       await expect.poll(async () => (await box(page, '.kb-frame')).x).toBe(back.left);
       expect((await box(page, '.kb-frame')).width).toBe(back.width);
       expect(await page.evaluate(() => document.documentElement.style.getPropertyValue('--kb-window-left'))).toBe('');
+    });
+  });
+}
+
+/*
+ * The new-posts bar is drawn in the frame's glass host, outside the page, and stands in the window's place whether the Lens is docked beside it or not.
+ * The thread is the long one at its last page with a card on post 163 (whose mark opens the Lens) and a post written while the reader was in the glass,
+ * so the bar is there when the reader comes back (the same way e2e/focus.spec.ts holds a new post behind it).
+ */
+async function openWaitingThread(page: Page): Promise<void> {
+  await page.goto('/b/general');
+  await page.getByRole('link', { name: 'The long one', exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Pages, top' }).getByRole('link', { name: 'Page 9' }).click();
+  await expect(page.locator('#post-170')).toBeAttached();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.getByRole('region', { name: 'Game HUD' }).getByRole('button', { name: 'Menu' }).click();
+  await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+  await expect(page.locator('.kb-world')).toHaveCount(1);
+  await page.evaluate(async () => {
+    const { __kbFake: fake, __kbDemo: demo } = globalThis as unknown as E2eWindow;
+    const [on] = await fake.acts(demo.longThread, 163, 163);
+    fake.seed.card(demo.characters.spritey, on!.id, 'heads-will-roll', { layer: 1, live: true, config: {}, message: '' });
+    fake.seed.post(demo.longThread, demo.characters.spritey, 'Post 171, written while you were away.');
+  });
+  await page.getByRole('link', { name: 'Back to the board' }).click();
+  await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
+  await expect(page.locator('.kb-new-bar')).toHaveCount(1);
+}
+
+for (const [width, docked] of [[2560, true], [1920, true], [1600, true], [1920, false]] as const) {
+  test.describe(`the new-posts bar, ${width} by 1000, ${docked ? 'with the Lens docked' : 'windowed'}`, () => {
+    test.use({ viewport: { width, height: 1000 }, reducedMotion: 'reduce' });
+
+    test('its box is the window\'s place, exactly', async ({ page }) => {
+      await openWaitingThread(page);
+      if (docked) {
+        await page.locator('#post-163 .kb-mark[data-kb-card="heads-will-roll"]:not(.kb-ghost-mark)').click();
+        await expect(page.getByRole('dialog', { name: 'Cards on this post' })).toBeVisible({ timeout: 15_000 });
+        await expect(page.locator('html')).toHaveAttribute('data-kb-float', 'dock');
+      }
+      const place = windowPlace(width, docked ? dockWidth(width) : null);
+      await expect.poll(async () => (await box(page, '.kb-frame')).x).toBe(place.left);
+      await expect(page.locator('.kb-new-bar')).toHaveCount(1);
+      const n = await box(page, '.kb-new-bar');
+      expect(n.x, 'the new-posts bar\'s left').toBe(place.left);
+      expect(n.width, 'the new-posts bar\'s width').toBe(place.width);
     });
   });
 }

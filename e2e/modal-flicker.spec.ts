@@ -88,6 +88,11 @@ test.describe('the first open of the React picker over a windowed board', () => 
     await page.locator('#post-3').getByRole('button', { name: 'React' }).waitFor();
     await expect(page.locator('.kb-desktop')).toHaveCount(1);
     await page.waitForTimeout(1500);
+    /* The desktop's haze layers (and the calm, where there is one) are what the hold hides under a modal; a modal that opened without hiding them would draw each as another layer. */
+    const hazeSeen = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-desktop .kb-smoke > .kb-smoke-layers, .kb-desktop .kb-smoke > .kb-smoke-calm')].map((el) => getComputedStyle(el).visibility));
+    const before = await hazeSeen();
+    expect(before.length, 'the desktop draws its haze layers').toBeGreaterThan(0);
+    expect(before.every((v) => v === 'visible'), 'shown before the dialog opens').toBe(true);
     const cdp = await page.context().newCDPSession(page);
     const frames: string[] = [];
     cdp.on('Page.screencastFrame', (f: { data: string; sessionId: number }) => { frames.push(f.data); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); });
@@ -97,6 +102,7 @@ test.describe('the first open of the React picker over a windowed board', () => 
     await dialog.waitFor();
     for (let i = 0; i < 20; i++) { await page.mouse.move(700 + i * 5, 500 + (i % 3) * 7); await page.waitForTimeout(60); }
     await cdp.send('Page.stopScreencast');
+    expect(await hazeSeen(), 'the desktop\'s haze layers are hidden while the dialog is open').toEqual(before.map(() => 'hidden'));
     const box = (await dialog.boundingBox())!;
     expect(frames.length, 'screencast frames').toBeGreaterThan(8);
     const dropped = await page.evaluate(async ({ jpegs, box, view }) => {
@@ -124,5 +130,8 @@ test.describe('the first open of the React picker over a windowed board', () => 
       return out;
     }, { jpegs: frames, box, view: { w: 1920, h: 1080 } });
     expect(dropped, 'frames where the dialog was missing').toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(hazeSeen, { message: 'the haze is shown again once the dialog has closed' }).toEqual(before);
   });
 });
