@@ -20,7 +20,7 @@ vi.mock('../router.tsx', async (orig) => ({
   useLocation: () => place.value,
   useStop: () => vi.fn(),
   useNavigate: () => vi.fn(),
-  useRouterInternals: () => ({ retry: vi.fn() }),
+  useBoardMoves: () => ({ back: vi.fn(), forward: vi.fn(), reload: vi.fn() }),
 }));
 
 /* The toolbar draws the meter; it reads the instance's context only for its words, which these tests do not use. */

@@ -28,7 +28,7 @@ import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
 import { webpInfo } from '../../../tools/art-files.mjs';
-import { gainOf } from './sounds.ts';
+import { BOARD_LEVEL, gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
 import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
@@ -1811,6 +1811,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
     { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
     { key: 'glass.refusal', file: 'glass/refusal.wav', caption: 'Refused', ink: '' },
+    { key: 'board.navigate', file: 'board/board-navigate.wav', caption: 'Page click', ink: '' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1829,7 +1830,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and fifty-seven slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and fifty-eight slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1838,7 +1839,13 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(157);
+    expect(slots).toHaveLength(158);
+  });
+  test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
+    const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
+    expect(click?.key).toBe('board.navigate');
+    expect(click!.bus).toBe('interface');
+    expect(click!.gain).toBe(BOARD_LEVEL);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;
@@ -1859,13 +1866,13 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness. */
-      const want = row.key.startsWith('glass.') ? 0.5 : gainOf(m) * (row.level ?? 1);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL). */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : gainOf(m) * (row.level ?? 1);
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
-  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s, which are on the interface bus (the owner, 2026-12-07)', () => {
-    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') ? 'interface' : 'game');
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s and the board\'s click, which are on the interface bus (the owner, 2026-12-07 and 2026-12-16)', () => {
+    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') || slot.key === 'board.navigate' ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
     for (const row of TABLE) {
