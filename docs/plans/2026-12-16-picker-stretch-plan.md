@@ -36,7 +36,7 @@ Spec:
 
 ```ts
 // engine/ui/reactions/layout.ts
-export const MIN_TILE = 48; // px: the narrowest a tile may be
+export const MIN_TILE = 44; // px: the narrowest a tile may be
 export const TILE_GAP = 4;  // px: between tiles (reactions.css, --kb-glass-space-2xs)
 
 export interface QuadrantLayout {
@@ -84,9 +84,12 @@ export function quadrantWidth(place: 'popover' | 'sheet', windowWidth: number): 
 | `layQuadrant(4, 3, 222)` | `{ mode: 'columns', house: [2, 2], cards: [2, 1] }` |
 | `layQuadrant(4, 4, 222)` | `{ mode: 'columns', house: [2, 2], cards: [2, 2] }` |
 | `layQuadrant(4, 5, 222)` | `{ mode: 'rows', house: [2, 2], cards: [4, 1] }` |
-| `layQuadrant(4, 1, 151)` | `{ mode: 'rows', house: [2, 2], cards: [1] }` |
-| `layQuadrant(4, 3, 151)` | `{ mode: 'rows', house: [2, 2], cards: [2, 1] }` |
-| `layQuadrant(4, 4, 151)` | `{ mode: 'rows', house: [2, 2], cards: [2, 2] }` |
+| `layQuadrant(4, 1, 151)` | `{ mode: 'columns', house: [2, 2], cards: [1] }` |
+| `layQuadrant(4, 2, 151)` | `{ mode: 'columns', house: [2, 2], cards: [2] }` |
+| `layQuadrant(4, 3, 151)` | `{ mode: 'rows', house: [2, 2], cards: [3] }` |
+| `layQuadrant(4, 4, 151)` | `{ mode: 'rows', house: [2, 2], cards: [3, 1] }` |
+| `layQuadrant(4, 1, 136)` | `{ mode: 'rows', house: [2, 2], cards: [1] }` |
+| `layQuadrant(4, 3, 136)` | `{ mode: 'rows', house: [2, 2], cards: [2, 1] }` |
 | `layQuadrant(4, 2, 163)` | `{ mode: 'columns', house: [2, 2], cards: [2] }` |
 | `layQuadrant(3, 0, 222)` | `{ mode: 'columns', house: [2, 1], cards: [] }` |
 | `layQuadrant(2, 1, 222)` | `{ mode: 'columns', house: [2], cards: [1] }` |
@@ -221,14 +224,15 @@ groups' sizes), and any e2e spec that reads a picker tile's size.
 
 Acceptance: by eye: the owner opens the picker's stories in the popover and on the sheet and checks that every
 quadrant is full with no card kinds, with one, with three spread out and with three in one quadrant; that a lone card
-kind's tile is as tall as both rows in the popover; that card kinds share a row on the sheet at 390px; that a card
+kind's tile is as tall as both rows, in the popover and on the sheet at 390px; that three card kinds in one quadrant
+share a row on that sheet; that a card
 kind's edge is dashed; that the `onlyNew` quadrants of three, one and none read well; and that the tiles' height and
 the emoji's size feel right.
 
 ## Review focus
 
 - **The width the layout is given against the width that is drawn.** At a larger text size, a zoomed page or a sheet
-  between 390px and 540px, check that a tile is never drawn narrower than 48px, and that the first paint's fallback
+  between 390px and 540px, check that a tile is never drawn narrower than 44px, and that the first paint's fallback
   and the measured width do not make the picker jump between `columns` and `rows` as it opens.
 - **A layout that changes while the picker is open.** A card's kind lands or is ended by an admin while a player's
   focus is in the grid. Check that focus stays on a tile that still exists and the one tab stop survives.
