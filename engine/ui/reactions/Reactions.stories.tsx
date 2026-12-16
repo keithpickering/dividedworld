@@ -1,11 +1,12 @@
 import type { Decorator, Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { KayfaProvider, useKayfa } from '../context.tsx';
 import type { Id } from '../data/api.ts';
 import type { World } from '../story.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { userEvent, within } from 'storybook/test';
 import { LoadedThread } from '../loaded.tsx';
+import { Picker } from './Picker.tsx';
 import { codewordHash, localKey } from '../../rules/emoji.ts';
 
 /* A made-up codeword and a plain circle for its picture: no real picture is used. */
@@ -74,18 +75,54 @@ export const PickerOpen: Story = {
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
 };
 
-/** The picker on a post an Overreaction was played on: the card's 🎉 is a fifth kind in Hype, and sits on a third row of that quadrant, under the instance's four. */
-export const PickerCardKind: Story = {
-  parameters: {
-    world: ((fake, instance) => {
-      const w = cast(fake, instance);
-      const t = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, w.spritey, 'Hot take', 'The Situation Room should be the Sitcom Room.');
-      fake.seed.react(w.me, w.pipe, t.act, w.kinds[3]!);
-      fake.seed.card(w.hooligan, t.act, 'overreaction', { config: { emoji: '🎉', quadrant: 'excitedPositive' } });
-    }) satisfies World,
-  },
-  play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
+/** Overreactions on a post, one for each [emoji, quadrant] given: the picker lays each card's kind beside its quadrant's four (docs/plans/2026-12-16-picker-stretch-design.md). */
+const overreacted = (cards: readonly (readonly [emoji: string, quadrant: string])[]): World => (fake, instance) => {
+  const w = cast(fake, instance);
+  const t = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, w.spritey, 'Hot take', 'The Situation Room should be the Sitcom Room.');
+  fake.seed.react(w.me, w.pipe, t.act, w.kinds[3]!);
+  for (const [emoji, quadrant] of cards) fake.seed.card(w.hooligan, t.act, 'overreaction', { config: { emoji, quadrant } });
 };
+const press = async ({ canvasElement }: { canvasElement: HTMLElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); };
+const SHEET = { viewport: { value: 'glassPhone390', isRotated: false } } as const;
+const ONE: World = overreacted([['🎉', 'excitedPositive']]);
+const SPREAD: World = overreacted([['🎉', 'excitedPositive'], ['💀', 'boredNegative'], ['🤝', 'calmPositive']]);
+const CROWDED: World = overreacted([['🎉', 'excitedPositive'], ['👀', 'excitedPositive'], ['🫠', 'excitedPositive']]);
+
+/** The picker on a post an Overreaction was played on: the card's 🎉 is a fifth kind in Hype, a column of its own with a dashed edge, as tall as both rows, and Hype's four narrow to make room. */
+export const PickerCardKind: Story = { parameters: { world: ONE }, play: press };
+
+/** Three card kinds spread over three quadrants: each stands as a tall column on its quadrant's inner side, and Heat is left with its four. */
+export const PickerCardKindsSpread: Story = { parameters: { world: SPREAD }, play: press };
+
+/** Three card kinds in Hype: seven kinds in one quadrant, the card kinds in stacks of one beside the house block; the other quadrants stay full. */
+export const PickerCardKindsOneQuadrant: Story = { parameters: { world: CROWDED }, play: press };
+
+/** One card kind on the phone's sheet at 390px: a column of its own, as tall as both rows, as in the popover (three columns of 47px fit the quadrant). */
+export const PickerCardKindSheet: Story = { parameters: { world: ONE }, globals: SHEET, play: press };
+
+/** Three card kinds spread over three quadrants on the sheet: each a tall column on its quadrant's inner side. */
+export const PickerCardKindsSpreadSheet: Story = { parameters: { world: SPREAD }, globals: SHEET, play: press };
+
+/** Three card kinds in Hype on the sheet: four columns would be narrower than a tile may be, so they share a row under Hype's four, each a third of the quadrant. */
+export const PickerCardKindsOneQuadrantSheet: Story = { parameters: { world: CROWDED }, globals: SHEET, play: press };
+
+/** The picker a card that draws the reactions opens (`onlyNew`): only the kinds not yet on the post. Hype has three left, Heat one, Calm none, and Groan all four. */
+function OnlyNewPicker() {
+  const anchor = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useState(true);
+  const onPost = ['laughing', 'cursing', 'tomato', 'vomiting', 'thumbs-up', 'folded-hands', 'light-bulb', 'salute'];
+  return (
+    <>
+      <button ref={anchor} type="button" onClick={() => setOpen(true)}>React</button>
+      {open && <Picker subject="Spritey's post" as={null} own={[]} pending={[]} onlyNew onPost={onPost} press={() => 'held'} undo={() => {}} anchor={anchor} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+export const PickerOnlyNew: Story = { parameters: { world: hot }, render: () => <OnlyNewPicker /> };
+
+/** The same on the phone's sheet. */
+export const PickerOnlyNewSheet: Story = { parameters: { world: hot }, globals: SHEET, render: () => <OnlyNewPicker /> };
 
 /** The same picker on the phone's sheet, 390 by 844: the same 4 by 4, the kinds two across at their quadrant's outer side. */
 export const PickerOpenSheet: Story = {
