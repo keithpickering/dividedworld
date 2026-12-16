@@ -92,6 +92,16 @@ const FEATHER_OUT = 0.75;
 const LIGHT = { toward: 0.34, away: 0.3, sheen: 0.07 } as const;
 /** A drip is this much heavier than the line it runs from, in coats of height. */
 const DRIP_HEIGHT = 1;
+/** An alpha at or below this is bare: 1/255 of a channel is the least a pixel can show, so nothing below it is drawn or counted as paint. */
+const BARE = 0.004;
+/** A line's height is its coats over `COATS.line` times `DOME_EDGE` at its edge, up to `DOME_EDGE + DOME_RISE` along its middle, so a line is heavier mid-stroke than at its rim. */
+const DOME_EDGE = 0.75, DOME_RISE = 0.5;
+/** A drip's run is `DRIP_ROOT` of its radius at the root, narrowing by `DRIP_TAPER` of it by the foot, so it thins as it falls. */
+const DRIP_ROOT = 1.1, DRIP_TAPER = 0.3;
+/** How much of the height's slope the light takes, before it is clamped to a full light: sets how clear a line's lit and shaded edges are. */
+const LIGHT_GAIN = 0.9;
+/** The height (in coats) above which paint takes the sheen: a bit over a single line's middle, so only the thick paint of crossings and drips shines. */
+const SHEEN_FROM = 1.12;
 /** A cell holding less than this many tenths of a coat is clean. */
 export const CLEAN = 1.2;
 /** How far past a core's radius paint can lie: the speckle's farthest dot, in core radii. */
@@ -293,7 +303,7 @@ export class Field {
         strokes.push({ pts, r: (CAPS[s.cap] * box.w) / 2, k, ci, seed: seedOf(s.points, 10_000), lengthEms: 0, widthEms: 0, shares: true });
         /* A drip is drawn in the units of the box's width across and down, with the drawer's aspect, so the same ones fall on every screen; down it is then the brush's `k`. */
         const wide = s.points.map(([x, y]): Pt => [x, y / s.aspect!]);
-        for (const d of dripsOf(wide, s.cap, CAPS[s.cap] / CAPS_EM[s.cap])) hung.push({ x: d.x * box.w, y: d.y * k * box.w, length: d.length * box.w, r: d.r * box.w, bulb: d.bulb * box.w, ci });
+        for (const d of dripsOf(wide, s.cap, CAPS[s.cap] / CAPS_EM[s.cap])) hung.push({ x: d.x * box.w, y: d.y * k * box.w, length: d.length * k * box.w, r: d.r * box.w, bulb: d.bulb * box.w, ci });
       } else {
         const pts = s.points.map(([x, y]): [number, number] => [this.ox + x * this.sx, this.oy + y * this.sy]);
         let length = 0;
@@ -320,7 +330,6 @@ export class Field {
     this.coreColor = new Uint8Array(n); this.touched = new Uint8Array(n); this.rim = new Uint8Array(n);
     this.edge = new Uint8Array(n * this.rs * this.rs);
     this.depthMax = Math.max(0.5, ...strokes.map((s) => s.r));
-    this.drips = hung.map((d) => ({ ...d, root: this.at(d.x, d.y) }));
     if (n > 0) {
       const list: number[] = [];
       for (const s of strokes) this.lay(s, list);
@@ -333,6 +342,8 @@ export class Field {
         for (let k = 0; k < per; k++) if (this.edge[(gy + Math.floor(k / this.rs)) * row + gx + (k % this.rs)]! > 0) { this.rim[i] = 1; break; }
       }
     }
+    /* A drip hangs from the inked cell nearest its root point (a group placement shrank to a few px may have none under it); one with no paint near is dropped. */
+    this.drips = hung.flatMap((d) => { const root = this.rootOf(d.x, d.y); return root < 0 ? [] : [{ ...d, root }]; });
   }
 
   /** How many cells the field holds. */
@@ -342,6 +353,21 @@ export class Field {
   private at(x: number, y: number): number {
     const cx = Math.floor(x / CELL) - this.cx0, cy = Math.floor(y / CELL) - this.cy0;
     return cx < 0 || cy < 0 || cx >= this.gw || cy >= this.gh ? -1 : cy * this.gw + cx;
+  }
+
+  /** The inked cell nearest the px point among the 3 by 3 cells around its own, else among the 5 by 5, or -1 for none. */
+  private rootOf(x: number, y: number): number {
+    const cx = Math.floor(x / CELL) - this.cx0, cy = Math.floor(y / CELL) - this.cy0;
+    for (const reach of [1, 2]) {
+      let best = -1, nearest = Infinity;
+      for (let ny = cy - reach; ny <= cy + reach; ny++) for (let nx = cx - reach; nx <= cx + reach; nx++) {
+        if (nx < 0 || ny < 0 || nx >= this.gw || ny >= this.gh) continue;
+        const i = ny * this.gw + nx, d = Math.hypot((nx + this.cx0 + 0.5) * CELL - x, (ny + this.cy0 + 0.5) * CELL - y);
+        if (this.core[i]! >= CLEAN && d < nearest) { nearest = d; best = i; }
+      }
+      if (best >= 0) return best;
+    }
+    return -1;
   }
 
   /** The tenths of a coat the core holds at a px point (0 where clean or outside). */
@@ -420,9 +446,6 @@ export class Field {
         if (depth <= -FEATHER_OUT) continue;
         const byte = Math.min(255, Math.max(1, Math.round((depth + FEATHER_OUT) * scale))), at = gy * W + gx;
         if (byte > this.edge[at]!) this.edge[at] = byte;
-        /* A cell no core covers takes the color of the line that reaches it. */
-        const cell = Math.floor(gy / rs) * gw + Math.floor(gx / rs);
-        if (this.core[cell]! < CLEAN) this.coreColor[cell] = ci;
       }
     }
   }
@@ -573,12 +596,6 @@ export class Field {
     if (v < CLEAN) return 0;
     return this.touched[i] ? CORE_ALPHA * Math.min(1, 0.35 + (0.65 * (v - CLEAN)) / 10) : CORE_ALPHA;
   }
-  /** The most a dot in a cell shows at (mist or speckle): seen only where the core is clean. A dot is drawn at its own alpha, scaled by its cell's strength over `COATS.line`. */
-  haloAlpha(i: number): number {
-    if (this.core[i]! >= CLEAN) return 0;
-    const a = MIST.alpha * Math.min(1, this.halo[i]! / COATS.line), b = SPECKLE_ALPHA * Math.min(1, this.dot[i]! / COATS.line);
-    return Math.max(a, b);
-  }
 
   /** Draws a pass of the field (its mist, or its cores) onto `ctx` at the field's own bounds: from its bitmap, which is drawn again only if the field changed since. */
   drawTo(ctx: CanvasRenderingContext2D, halos: boolean): void {
@@ -625,7 +642,7 @@ export class Field {
 
   /** Whether any dot shows: its cell holds mist or speckle and the core there is clean. */
   private anyMist(): boolean {
-    for (let d = 0; d < this.dots.length; d += DOT) if (this.dotAlpha(d) > 0.004) return true;
+    for (let d = 0; d < this.dots.length; d += DOT) if (this.dotAlpha(d) > BARE) return true;
     return false;
   }
   /** Whether any core paint, or any drip that still hangs from some, is left. */
@@ -644,7 +661,7 @@ export class Field {
     const { a, c, rgba } = work;
     for (let i = 0; i < n; i++) {
       const v = a[i]!, o = i * 4;
-      if (v <= 0.004) { rgba[o] = 0; rgba[o + 1] = 0; rgba[o + 2] = 0; rgba[o + 3] = 0; continue; }
+      if (v <= BARE) { rgba[o] = 0; rgba[o + 1] = 0; rgba[o + 2] = 0; rgba[o + 3] = 0; continue; }
       const [r, g, b] = this.palette[c[i]!] ?? [0, 0, 0];
       rgba[o] = r; rgba[o + 1] = g; rgba[o + 2] = b; rgba[o + 3] = Math.round(v * 255);
     }
@@ -658,7 +675,7 @@ export class Field {
       const cx = (dots[d]! - X0) / rpx, cy = (dots[d + 1]! - Y0) / rpx, dr = dots[d + 2]! / rpx;
       if (cx + dr + 1 < 0 || cy + dr + 1 < 0 || cx - dr - 1 > w || cy - dr - 1 > h) continue;
       const alpha = this.dotAlpha(d);
-      if (alpha <= 0.004) continue;
+      if (alpha <= BARE) continue;
       const ci = dots[d + 5]!;
       for (let y = Math.max(0, Math.floor(cy - dr - 1)); y <= Math.min(h - 1, Math.ceil(cy + dr + 1)); y++) for (let x = Math.max(0, Math.floor(cx - dr - 1)); x <= Math.min(w - 1, Math.ceil(cx + dr + 1)); x++) {
         const v = clamp01(dr - Math.hypot(x + 0.5 - cx, y + 0.5 - cy) + 0.5) * alpha, i = y * w + x;
@@ -726,7 +743,7 @@ export class Field {
           }
         }
         const rel = clamp01(depth / step), dome = Math.sqrt(rel * (2 - rel));
-        a[i] = al * cover; height[i] = (lv / COATS.line) * (0.75 + 0.5 * dome) * cover; c[i] = cC[cell]!;
+        a[i] = al * cover; height[i] = (lv / COATS.line) * (DOME_EDGE + DOME_RISE * dome) * cover; c[i] = cC[cell]!;
       }
     }
     /* The drips: where the line's own paint is not, at the alpha of the core at the root, lit as the line is. */
@@ -736,10 +753,10 @@ export class Field {
       if (alpha <= 0) continue;
       const thin = alpha / CORE_ALPHA, run = Math.max(1e-6, d.length - d.bulb), footY = d.y + run, wide = d.bulb + 2;
       const gx0 = Math.max(ex0, Math.floor((d.x - wide - X0) / rpx)), gx1 = Math.min(ex1 - 1, Math.ceil((d.x + wide - X0) / rpx));
-      const gy0 = Math.max(ey0, Math.floor((d.y - d.r * 1.1 - 2 - Y0) / rpx)), gy1 = Math.min(ey1 - 1, Math.ceil((d.y + d.length + 2 - Y0) / rpx));
+      const gy0 = Math.max(ey0, Math.floor((d.y - d.r * DRIP_ROOT - 2 - Y0) / rpx)), gy1 = Math.min(ey1 - 1, Math.ceil((d.y + d.length + 2 - Y0) / rpx));
       for (let gy = gy0; gy <= gy1; gy++) for (let gx = gx0; gx <= gx1; gx++) {
         const px = X0 + (gx + 0.5) * rpx, py = Y0 + (gy + 0.5) * rpx;
-        const t = clamp01((py - d.y) / run), radius = d.r * (1.1 - 0.3 * t);
+        const t = clamp01((py - d.y) / run), radius = d.r * (DRIP_ROOT - DRIP_TAPER * t);
         const runDepth = radius - Math.hypot(px - d.x, py - (d.y + t * run)), bulbDepth = d.bulb - Math.hypot(px - d.x, py - footY);
         const depth = Math.max(runDepth, bulbDepth), cover = clamp01(depth / FEATHER + 0.5);
         if (cover <= 0) continue;
@@ -753,12 +770,12 @@ export class Field {
     const per = rs / 2, { rgba } = work;
     for (let gy = y0; gy < y0 + h; gy++) for (let gx = x0; gx < x0 + w; gx++) {
       const i = (gy - ey0) * ew + gx - ex0, o = ((gy - y0) * w + gx - x0) * 4, v = a[i]!;
-      if (v <= 0.004) { rgba[o] = 0; rgba[o + 1] = 0; rgba[o + 2] = 0; rgba[o + 3] = 0; continue; }
+      if (v <= BARE) { rgba[o] = 0; rgba[o + 1] = 0; rgba[o + 2] = 0; rgba[o + 3] = 0; continue; }
       const xl = Math.max(ex0, gx - 1), xr = Math.min(ex1 - 1, gx + 1), yu = Math.max(ey0, gy - 1), yd = Math.min(ey1 - 1, gy + 1);
       const hx = height[(gy - ey0) * ew + xr - ex0]! - height[(gy - ey0) * ew + xl - ex0]!, hy = height[(yd - ey0) * ew + gx - ex0]! - height[(yu - ey0) * ew + gx - ex0]!;
-      const slope = Math.max(-1, Math.min(1, (hx + hy) * 0.9 * per));
+      const slope = Math.max(-1, Math.min(1, (hx + hy) * LIGHT_GAIN * per));
       const lit = slope > 0 ? slope * LIGHT.toward : slope * LIGHT.away;
-      const up = Math.max(0, lit) + clamp01((height[i]! - 1.12) * 5) * LIGHT.sheen, down = Math.max(0, -lit);
+      const up = Math.max(0, lit) + clamp01((height[i]! - SHEEN_FROM) * 5) * LIGHT.sheen, down = Math.max(0, -lit);
       const [r, g, b] = this.palette[c[i]!] ?? [0, 0, 0];
       rgba[o] = (r + (255 - r) * up) * (1 - down); rgba[o + 1] = (g + (255 - g) * up) * (1 - down); rgba[o + 2] = (b + (255 - b) * up) * (1 - down);
       rgba[o + 3] = Math.round(v * 255);

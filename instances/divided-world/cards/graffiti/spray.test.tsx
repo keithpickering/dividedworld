@@ -8,6 +8,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { takesOf, GRID } from '../../../../engine/rules/surface.ts';
 import { CANS, CAPS, CAPS_EM, COATS, SPONGE, SPONGE_EM, graffiti } from '../graffiti.ts';
 import { RASTER, RASTER_AREA, Wall, hitAt, paintWall, wallDensity, type GroupSrc, type Press, type WallAct, type Walker } from './spray.ts';
+import { dripsOf } from './drips.ts';
 import { MAX_CANVAS_PX } from '../whoops/paint.ts';
 import { ROW_PX } from '../whoops/scrub.ts';
 
@@ -576,6 +577,50 @@ describe('the paint: drips', () => {
     const roomy = wallOf([draw('a', group(SPAN, {}, 'fat'))]).groups[0]!;
     const lowest = Math.max(...roomy.drips.map((d) => d.y + d.length));
     expect((roomy.cy0 + roomy.gh) * 2, 'the bounds hold the lowest drip').toBeGreaterThanOrEqual(lowest);
+  });
+});
+
+describe('the paint: drips on shrunk and legacy groups', () => {
+  test('a drip on a group placement shrank to a few px is still drawn, from the nearest inked cell to its root', () => {
+    const wall = wallOf([draw('a', group([[-200, 0], [200, 0]], { at: [0.5, 0.5025] }, 'fat'))]);
+    const f = wall.groups[0]!;
+    expect(f.scale).toBeLessThan(0.1);
+    expect(f.drips.length).toBeGreaterThan(0);
+    for (const d of f.drips) expect(f.inked(d.x, d.y), 'the root point lies in no inked cell').toBe(false);
+    const p = paintOn(wall);
+    const drawn = f.drips.filter((d) => p.alpha(Math.round(d.x), Math.round(d.y + d.length - d.bulb)) > 0.3);
+    expect(drawn.length, 'the drips of a shrunk group show').toBe(f.drips.length);
+  });
+
+  test('a legacy draw at another aspect drips as long as its ellipse is tall: the length takes the brush\'s down factor as the drip\'s y does', () => {
+    const B = { w: 400, h: 200 };
+    const aspect = 1, k = (aspect * B.h) / B.w;
+    expect(k).toBe(0.5);
+    const pts: [number, number][] = [[0.25, 0.5], [0.75, 0.5]];
+    const f = Wall.of([legacy('old', { can: 'red', cap: 'fat', aspect, points: pts })], { box: B, emPx: EM }).groups[0]!;
+    const want = dripsOf(pts.map(([x, y]): [number, number] => [x, y / aspect]), 'fat', CAPS.fat / CAPS_EM.fat);
+    expect(want.length).toBeGreaterThan(0);
+    expect(f.drips).toHaveLength(want.length);
+    f.drips.forEach((d, i) => {
+      expect(d.length, `drip ${i}`).toBeCloseTo(want[i]!.length * k * B.w, 5);
+      expect(d.y, `drip ${i}`).toBeCloseTo(want[i]!.y * k * B.w, 5);
+    });
+  });
+});
+
+describe('the paint: two lines that cross', () => {
+  test('the upper line\'s edge shows on the lower: its lit edge brightens and its shaded edge darkens the lower line\'s paint', () => {
+    const r = FAT_RIM;
+    const wall = wallOf([draw('a', group([[-10, 0], [10, 0]], {}, 'fat', 'red')), draw('b', group([[0, -8], [0, 8]], {}, 'fat', 'blue'))]);
+    const p = paintOn(wall), base = baseOf('blue');
+    const cx = Math.round(BOX.w / 2), y = Math.round(BOX.h / 2);
+    /* The lower line runs along row y; the upper one crosses it at x = cx, r px each way. */
+    const ri = Math.round(r), around = (x: number) => [-1, 0, 1, 2, 3].map((d) => sum(p.at(x + d, y)));
+    const outside = p.at(cx - ri - 4, y), lit = Math.max(...around(cx - ri - 1)), shade = Math.min(...around(cx + ri - 3));
+    expect(outside.a, 'the lower line lies under the crossing').toBeGreaterThan(0.9);
+    expect(lit, 'the upper line\'s lit edge, over the lower line').toBeGreaterThan(base + 40);
+    expect(shade, 'the upper line\'s shaded edge, over the lower line').toBeLessThan(base - 40);
+    expect(lit - sum(outside), 'a step from the lower line\'s flat paint to the upper line\'s lit edge').toBeGreaterThan(60);
   });
 });
 
