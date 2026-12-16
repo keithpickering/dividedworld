@@ -59,7 +59,7 @@ begin
   insert into reactions (act, reactor_account, reactor_character, kind, slot) values (p, bob, b, 'wow', 1);
   insert into reaction_tallies (act, kind, count) values (p, 'wow', 1);
   why := pg_temp.refusal(format('select seed_instance(%L::jsonb)', pg_temp.payload(list)));
-  if why is null or why not like '%wow (1 reactions)%' or why not like '%#216%' then
+  if why is null or why not like '%wow (1 reactions)%' or why not like '%mark it retired instead%' then
     raise exception 'a used kind was dropped without the seed saying so: %', why;
   end if;
   if exists (select 1 from reaction_kinds where key = 'zing') then raise exception 'a refused seed still wrote a kind'; end if;

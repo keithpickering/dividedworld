@@ -78,7 +78,7 @@ export default meta;
 
 type Story = StoryObj<typeof OnePost>;
 
-/** The board at its own size, 900 by 700, with the picker open (the board match presses React itself). */
+/** The board at its own size, 900 by 700, with the picker open (the board match presses React itself): the popover's 4 by 4, each quadrant's kinds two across at its outer side, the corner kinds in the outer corners and the middle open around the cross (docs/plans/2026-12-15-reaction-grid-design.md). */
 export const Board: Story = {
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
 };
