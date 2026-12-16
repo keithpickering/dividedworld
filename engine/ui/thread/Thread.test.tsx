@@ -3515,6 +3515,17 @@ describe('the debut band', () => {
     expect(bands()[0]!.isConnected).toBe(true);
   });
 
+  test('a first spin draws the band before it, as a first post does', async () => {
+    const w = world(3);
+    const spinner = w.fake.seed.character(w.me, 'Spinner', 'face');
+    const spun = await w.fake.spin(w.ids[1]!, spinner, 'Spun off', 'Taking this elsewhere.');
+    if (!spun.ok) throw new Error(spun.error);
+    renderIn(w.fake, <LoadedThread thread={spun.value.thread.id} />, { path: `/t/${spun.value.thread.id}` });
+    const first = await screen.findByRole('article', { name: /^Post 1 by Spinner/u });
+    expect(bands()).toHaveLength(1);
+    expect(first.previousElementSibling).toBe(bands()[0]);
+  });
+
   describe('live', () => {
     test('a first post from an author the page holds as not entered draws the band before it, and their second post does not', async () => {
       const w = world(2);
@@ -3617,6 +3628,91 @@ describe('the debut band', () => {
       expect(post(4).previousElementSibling).toBe(first);
     });
 
+    test('two first posts heard the later one first, from an author the page holds as not entered, draw one band, before the earlier', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      const read = vi.spyOn(w.fake, 'entrances');
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+      await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(newbie))).toBe(true));
+      await act(async () => {});
+      const before = bands().length;
+      const a = await heard(w, w.fake.seed.post(w.thread, newbie, 'first'));
+      const b = await heard(w, w.fake.seed.post(w.thread, newbie, 'second'));
+      deliver(() => { tapped().onAct?.(b); tapped().onAct?.(a); });
+      await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
+      const earlier = await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      expect(bands()).toHaveLength(before + 1);
+      expect(earlier.previousElementSibling).toBe(bands().at(-1));
+      expect(post(4).previousElementSibling).toBe(earlier);
+    });
+
+    test('an author the entrances read does not name has entered: their first post draws no band', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      vi.spyOn(w.fake, 'entrances').mockResolvedValue([]);
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      const before = bands().length;
+      deliver(() => tapped().onAct?.(live(w.thread, 3, newbie)));
+      const first = await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      expect(bands()).toHaveLength(before);
+      expect(first.previousElementSibling).toBe(post(2));
+    });
+
+    test('a post from an author who could not be read is still drawn, with no band', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      const real = w.fake.characters.bind(w.fake);
+      vi.spyOn(w.fake, 'characters').mockImplementation(async (ids) => real(ids.filter((id) => id !== newbie)));
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      const before = bands().length;
+      deliver(() => tapped().onAct?.(live(w.thread, 3, newbie)));
+      await screen.findByRole('article', { name: /^Post 3 /u });
+      expect(bands()).toHaveLength(before);
+    });
+
+    test('an unmask from an author who entered by a post leaves their band where it was', async () => {
+      const w = world(2);
+      const tapped = tapThread(w.fake);
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      expect(bands()).toHaveLength(2);
+      deliver(() => tapped().onAct?.(live(w.thread, 3, w.pipe, { kind: 'unmask', payload: { class: 'heel' }, currentPayload: { class: 'heel' } })));
+      await screen.findByRole('article', { name: /^Post 3 by Pipewrench/u });
+      expect(bands()).toHaveLength(2);
+      expect(post(2).previousElementSibling).toBe(bands()[1]);
+    });
+
+    test('an Act that is neither a post, a spin, an unmask nor a Turn is no entrance', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      const read = vi.spyOn(w.fake, 'entrances');
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+      await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(newbie))).toBe(true));
+      await act(async () => {});
+      const before = bands().length;
+      deliver(() => tapped().onAct?.(live(w.thread, 3, newbie, { kind: 'move' })));
+      await act(async () => { await pause(50); });
+      deliver(() => tapped().onAct?.(live(w.thread, 4, newbie)));
+      await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
+      expect(bands()).toHaveLength(before + 1);
+      expect(post(4).previousElementSibling).toBe(bands().at(-1));
+    });
+
     describe('against what a page read says', () => {
       const okAnswer = <T,>(value: T) => ({ ok: true as const, value });
       const veiling: Instance = {
@@ -3688,6 +3784,66 @@ describe('the debut band', () => {
         deliver(() => tapped().onAct?.(live(w.thread, 4, newbie)));
         const next = await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
         expect(next.previousElementSibling).toBe(post(3));
+      });
+
+      test('a page read that is stale about a post the author is shown on does not take back the entrance a live post gave', async () => {
+        const w = world(2, undefined, veiling);
+        const newbie = newcomer(w);
+        const tapped = tapThread(w.fake);
+        const read = vi.spyOn(w.fake, 'entrances');
+        openVeiling(w);
+        await screen.findByRole('article', { name: /^Post 2 /u });
+        see(sentinel(), true);
+        deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+        await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(newbie))).toBe(true));
+        await act(async () => {});
+        const before = bands().length;
+        const written = w.fake.seed.post(w.thread, newbie, 'hello, I am new');
+        deliver(() => tapped().onAct?.(live(w.thread, 3, newbie, { id: written })));
+        await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+        expect(bands()).toHaveLength(before + 1);
+        /* The page is read again (a veil on another post), and the read was answered before the post: it says the newcomer has not entered, though the post is on the page by them. */
+        const real = w.fake.threadPage.bind(w.fake);
+        const [character] = await w.fake.characters([newbie]);
+        const page = vi.spyOn(w.fake, 'threadPage').mockImplementation(async (...a) => {
+          const doc = (await real(...a))!;
+          return { ...doc, people: [...doc.people.filter((p) => p.character.id !== newbie), { character: character!, posts: 0, standing: 0, reveals: [], turns: [], entrance: null, entered: false }] };
+        });
+        await act(async () => { await veilOn(w, w.spritey, w.other, w.ids[0]!); });
+        await waitFor(() => expect(page).toHaveBeenCalled());
+        await act(async () => {});
+        /* The veil takes the band of the first post (its author is shown as the stand-in there); the newcomer's stays. */
+        expect(bands()).toHaveLength(before);
+        expect(post(3).previousElementSibling).toBe(bands().at(-1));
+      });
+
+      test('an entrance taken back by a veil is read once: a page read again after it reads the author no more', async () => {
+        const w = world(2, undefined, veiling);
+        const newbie = newcomer(w);
+        const tapped = tapThread(w.fake);
+        const read = vi.spyOn(w.fake, 'entrances');
+        openVeiling(w);
+        await screen.findByRole('article', { name: /^Post 2 /u });
+        see(sentinel(), true);
+        deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+        await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(newbie))).toBe(true));
+        await act(async () => {});
+        const written = w.fake.seed.post(w.thread, newbie, 'hello, I am new');
+        deliver(() => tapped().onAct?.(live(w.thread, 3, newbie, { id: written })));
+        await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+        const reads = () => read.mock.calls.filter(([ids]) => ids.includes(newbie)).length;
+        const page = vi.spyOn(w.fake, 'threadPage');
+        await act(async () => { await veilOn(w, newbie, w.other, written); });
+        await screen.findByRole('article', { name: /^Post 3 by Nobody$/u });
+        await waitFor(() => expect(page).toHaveBeenCalled());
+        await act(async () => { await pause(50); });
+        const once = reads();
+        const pages = page.mock.calls.length;
+        /* Another veil, on another post: the page is read again, and the author's entrance is not asked for again. */
+        await act(async () => { await veilOn(w, w.spritey, w.other, w.ids[0]!); });
+        await waitFor(() => expect(page.mock.calls.length).toBeGreaterThan(pages));
+        await act(async () => { await pause(50); });
+        expect(reads()).toBe(once);
       });
     });
   });

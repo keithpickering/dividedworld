@@ -9435,3 +9435,13 @@ describe('the Trading Post in memory: the database\'s refusals in its words', ()
     expect(new Set(seen).size).toBe(4);
   });
 });
+
+describe('entrances: whom the fake answers for', () => {
+  test('an id the directory does not hold, and a character that has not debuted, have no entry', async () => {
+    const { fake, ana, anaFace } = world();
+    const waiting = fake.seed.character(ana, 'Waiting', 'face', { debuted: false });
+    expect(await fake.entrances(['00000000-0000-4000-8000-ffffffffffff'])).toEqual([]);
+    expect(await fake.entrances([waiting])).toEqual([]);
+    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false }]);
+  });
+});
