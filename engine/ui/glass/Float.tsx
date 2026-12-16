@@ -31,6 +31,7 @@ import { pageEscape } from './keys.ts';
 import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
+import { DOCK_MAX, DOCK_MIN, dockWidth } from './dock-width.ts';
 import { FIELD_PLACED } from './field.ts';
 import { windowPlace, type WindowPlace } from '../frame/window-place.ts';
 import { largeViewportHeight } from './viewport.ts';
@@ -79,12 +80,7 @@ const GAP = 8;
 const MARGIN = 4;
 /** The dock's distance from the window's top and right edges and above the HUD (board 28). */
 export const DOCK_INSET = 16;
-/** The dock's widest and narrowest, and the share of the window it takes between them: 460px at 1440, 360px at a tablet's 834. */
-export const DOCK_MAX = 460;
-export const DOCK_MIN = 360;
-const DOCK_SHARE = 0.32;
-/** How wide the dock is in a window `viewport` px wide. */
-export const dockWidth = (viewport: number): number => Math.round(Math.min(DOCK_MAX, Math.max(DOCK_MIN, viewport * DOCK_SHARE)));
+export { DOCK_MAX, DOCK_MIN, dockWidth };
 /** A sheet's share of the room above the HUD, so the post stays in view above it. */
 const SHEET_SHARE = 0.55;
 /**

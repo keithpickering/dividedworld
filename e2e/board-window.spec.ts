@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { windowPlace } from '../engine/ui/frame/window-place.ts';
+import { dockWidth } from '../engine/ui/glass/dock-width.ts';
 import type { E2eWindow } from './glass-screens.ts';
 
 /**
@@ -13,9 +14,6 @@ test.use({
   deviceScaleFactor: 1,
   launchOptions: { args: ['--font-render-hinting=none', '--disable-lcd-text', '--force-color-profile=srgb'], ignoreDefaultArgs: ['--hide-scrollbars'] },
 });
-
-/* engine/ui/glass/Float.tsx's `dockWidth` (460px at most, 360px at least, 32% of the screen between), restated here because that module pulls in stylesheets Playwright cannot load: every case that uses it also asserts the dock the page draws is this wide. */
-const dockWidth = (viewport: number): number => Math.round(Math.min(460, Math.max(360, viewport * 0.32)));
 
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).first().boundingBox();
