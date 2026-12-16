@@ -100,7 +100,7 @@ const DOME_EDGE = 0.75, DOME_RISE = 0.5;
 const DRIP_ROOT = 1.1, DRIP_TAPER = 0.3;
 /** How much of the height's slope the light takes, before it is clamped to a full light: sets how clear a line's lit and shaded edges are. */
 const LIGHT_GAIN = 0.9;
-/** The height (in coats) above which paint takes the sheen: a bit over a single line's middle, so only the thick paint of crossings and drips shines. */
+/** The height (in coats) above which paint takes the sheen: near the top of a single line's dome (DOME_EDGE + DOME_RISE at its middle), so a fat line's middle shines a little and the thicker paint of crossings and drips more. */
 const SHEEN_FROM = 1.12;
 /** A cell holding less than this many tenths of a coat is clean. */
 export const CLEAN = 1.2;
