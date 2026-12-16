@@ -30,7 +30,7 @@ function runs(count: number, size: number): number[] {
   return out;
 }
 
-/** `house` and `cards` count the kinds on offer; `width` is the px the quadrant's tiles share. */
+/** `houseKinds` and `cardKinds` count the kinds on offer; `width` is the px the quadrant's tiles share. */
 export function layQuadrant(houseKinds: number, cardKinds: number, width: number): QuadrantLayout {
   // With no house kinds the card kinds are laid as the house.
   const house = houseKinds === 0 ? cardKinds : houseKinds;
@@ -111,18 +111,18 @@ export function step(all: readonly Box[], at: number, key: 'ArrowLeft' | 'ArrowR
   };
   const f = frame(from);
   let best: { i: number; gap: number; off: number } | null = null;
-  all.forEach((c, i) => {
-    if (i === at) return;
-    const g = frame(c);
-    if (g.lo < f.hi - EPS) return;
-    if (Math.min(f.a1, g.a1) - Math.max(f.a0, g.a0) <= EPS) return;
+  for (let i = 0; i < all.length; i++) {
+    if (i === at) continue;
+    const g = frame(all[i]!);
+    if (g.lo < f.hi - EPS) continue;
+    if (Math.min(f.a1, g.a1) - Math.max(f.a0, g.a0) <= EPS) continue;
     const gap = g.lo - f.hi;
     const off = Math.abs((g.a0 + g.a1) / 2 - (f.a0 + f.a1) / 2);
     // nearer gap wins; gaps within the tolerance tie, and then the nearer center; the first seen (lower index) keeps a tie
     const d = best === null ? -Infinity : gap - best.gap;
     if (d < -EPS || (d <= EPS && off < best!.off - EPS)) best = { i, gap, off };
-  });
-  return best === null ? null : (best as { i: number }).i;
+  }
+  return best === null ? null : best.i;
 }
 
 /** The width a quadrant's tiles share before the screen has been measured. */
