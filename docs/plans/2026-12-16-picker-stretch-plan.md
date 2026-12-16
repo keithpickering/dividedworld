@@ -152,6 +152,9 @@ With Hype `{ columns, [2, 2], [1] }` (its card kind index 8, Groan 9 to 12, Calm
 `quadrantWidth('popover', anything)` is 222. `quadrantWidth('sheet', 390)` is 151 and `quadrantWidth('sheet', 414)` is
 163: `floor((windowWidth - 32 - 8) / 2) - 24`.
 
+The acceptance test is written for `node:test`, as the audio captions' test beside the mixer is: the screens' vitest
+project runs only its tsx tests.
+
 Acceptance: `engine/ui/reactions/layout.acceptance.test.ts`
 
 ## Task 2. The picker draws the layout and moves by it
@@ -190,11 +193,11 @@ quadrant's width is 222.
 - The keys, on a post with one card kind in the top-right quadrant, focus starting on the top-left quadrant's second
   kind: Right focuses the card kind; Right again focuses the top-right quadrant's first kind; from the card kind, Down
   focuses the bottom-right quadrant's first kind.
-- The keys on a post with no card kinds move as Task 1's first table says, by the buttons' names.
-- Opened with `onlyNew` on a post that holds three of a quadrant's four kinds: that group holds one button, and the
-  others are unchanged.
-- Opened with `onlyNew` on a post that holds all four of a quadrant's kinds: that group holds no button and still
-  shows its label.
+- The keys on a post with no card kinds move as Task 1's first table says, by the buttons' names (`[holds]`).
+- Opened with `onlyNew` on a post that holds three of a quadrant's four kinds: that group holds one button, the
+  others hold their four, and every group is `columns`.
+- Opened with `onlyNew` on a post that holds all four of a quadrant's kinds: that group holds no button, still
+  shows its label, and is `columns`.
 
 Acceptance: `engine/ui/reactions/stretch.acceptance.test.tsx`
 
@@ -241,4 +244,7 @@ the emoji's size feel right.
   and `engine/ui/` once more against main.
 - **The screen reader's order.** The DOM order is house kinds then card kinds, while the popover draws a right
   quadrant's card kinds to the left of its house kinds. Check that reading order and Tab still make sense.
+- **The plays the acceptance test hands the row.** `stretch.acceptance.test.tsx` builds its own plays store, shaped
+  as `localKindsOf` reads a play today (`card`, `config.emoji`, `config.quadrant`, `reversed`). A build that changes
+  that reading needs an amendment, not a quiet edit.
 - **The dashed edge** is not told to a screen reader user (design section 4, open).
