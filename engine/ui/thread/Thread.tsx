@@ -202,15 +202,18 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     const need = wanted.filter((id) => !asked.current.has(id));
     if (need.length > 0) {
       const batch = (async () => {
-        const [chars, stats, standings, revealed, turns] = await Promise.all([
-          api.characters(need), api.characterStats(need), api.standingAmounts(need), api.classReveals(need), api.turnsAnnounced(need),
+        /* Where each entered (the debut band design, section 4); a character the read does not name has entered, so no post of theirs draws a band. */
+        const [chars, stats, standings, revealed, turns, entrances] = await Promise.all([
+          api.characters(need), api.characterStats(need), api.standingAmounts(need), api.classReveals(need), api.turnsAnnounced(need), api.entrances(need),
         ]);
         const said = reveals(revealed, turns);
+        const entered = new Map(entrances.map((e) => [e.character, e] as const));
         for (const c of chars) {
           const statement = said.get(c.id);
           people.current.set(c.id, {
             character: c, posts: stats[c.id]?.posts ?? 0, standing: standings[c.id] ?? null,
             revealed: statement?.revealed ?? null, turns: turns.filter((t) => t.character === c.id),
+            entrance: entered.get(c.id)?.entrance ?? null, entered: entered.get(c.id)?.entered ?? true,
           });
         }
         bump((n) => n + 1);
@@ -219,6 +222,34 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     }
     await Promise.all(wanted.map((id) => asked.current.get(id)));
   }, [api]);
+
+  /*
+   * An Act heard live, as it bears on its author's entrance (the debut band design, section 4), once its author is held. An author held as not entered enters by their first post or spin, which then draws
+   * the band, or by an unmask or an announced Turn, which draw none. The author's read may have been answered before their post was written, or after: either way the first post heard is the entrance, and
+   * a post of theirs heard after it is not. Two arriving close together are put in order by number: the entrance an author was given live moves to an earlier post of theirs heard after it. What a page read says
+   * of an author who has entered replaces all of this (`absorb`). No read is made: the entrance is known from the Act.
+   */
+  const liveEntrance = useRef(new Map<Id, { readonly id: Id; readonly seq: number | null }>());
+  const enter = useCallback((a: Act) => {
+    if (a.character === null) return;
+    const who = a.character;
+    const held = people.current.get(who);
+    if (!held) return;
+    const given = liveEntrance.current.get(who);
+    const current = given !== undefined && held.entrance === given.id ? given : undefined;
+    const earlier = current !== undefined && a.seq !== null && (current.seq === null || a.seq < current.seq);
+    if (a.kind === 'unmask' || a.kind === 'announce') {
+      if (held.entered !== false && !earlier) return;
+      liveEntrance.current.delete(who);
+      people.current.set(who, { ...held, entrance: null, entered: true });
+    } else if (a.kind === 'post' || a.kind === 'spin') {
+      if (held.entered === false) liveEntrance.current.set(who, { id: a.id, seq: a.seq });
+      else if (earlier) liveEntrance.current.set(who, { id: a.id, seq: a.seq });
+      else return;
+      people.current.set(who, { ...held, entrance: a.id, entered: true });
+    } else return;
+    bump((n) => n + 1);
+  }, []);
 
   /*
    * Read these characters again, for what a play changed on their postbits as it landed (a heart's warn points, an unban's ban: `barMoves`). Only the character is read: its posts,
@@ -359,9 +390,13 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       if (p.character.lockedUntil !== undefined) pageLocks.current.set(p.character.id, p.character.lockedUntil); else pageLocks.current.delete(p.character.id);
       const lockedUntil = latestLock(p.character.id);
       const { lockedUntil: _page, ...unlocked } = p.character;
+      /* An entrance given by a post heard live stays until a read says the author has entered: one answered before that post was written says they had not. */
+      const given = liveEntrance.current.get(p.character.id);
+      if (given !== undefined && p.entered) liveEntrance.current.delete(p.character.id);
+      const kept = given !== undefined && !p.entered;
       const person: PostbitPerson = {
         character: lockedUntil === undefined ? unlocked : { ...unlocked, lockedUntil }, posts: p.posts, standing: p.standing,
-        revealed: statement?.revealed ?? null, turns: p.turns,
+        revealed: statement?.revealed ?? null, turns: p.turns, entrance: kept ? given.id : p.entrance, entered: kept || p.entered,
       };
       /* A person read again who is as they were stays the same object, so a page read again redraws no post for it. */
       const held = people.current.get(p.character.id);
@@ -938,6 +973,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         void ensurePeople([a.character]).then(() => {
           const latest = inflight.current.get(a.id)!;
           inflight.current.delete(a.id);
+          enter(latest);
           dispatch({ type: 'live', act: latest });
           if (feedRef.current.ready) announce(latest);
         }).catch(() => { inflight.current.delete(a.id); });
@@ -980,7 +1016,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     };
     const off = api.subscribeThread(thread, listener);
     return () => { off(); joined.current.thread = false; };
-  }, [api, thread, ensurePeople, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns]);
+  }, [api, thread, ensurePeople, enter, tallies, polls, plays, effects, rewinding, veils, ui.copy.staffWord, joinedAt, nestedBy, putNested, dropNested, heard, markLocked, relearnTurns]);
 
   /* A play beyond a post is announced on `reach`, which every signed-in page hears, since it is played from a post in some other thread
      as often as this one (a character's) and on The System's announcements thread (a board's). This page keeps the plays whose target it
@@ -1141,6 +1177,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
     announcedIds.current.add(a.id);
     setLines((l) => [...l, { key: ++lineKey.current, text: 'Reply posted' }].slice(-ANNOUNCED));
     try { await ensurePeople([a.character]); } catch { /* shown as "A character"; the post is not lost */ }
+    enter(a);
     dispatch({ type: 'live', act: a });
     if (a.seq !== null) scrollTo.current = { seq: a.seq, scroll: false, focus: true };
     if (feedRef.current.tailLoaded) dispatch({ type: 'release', slide: !motionReduced(), force: true });

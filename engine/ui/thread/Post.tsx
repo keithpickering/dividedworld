@@ -29,7 +29,7 @@ import { Postbit, Signature, type PostbitLayout, type PostbitPerson } from '../p
 import { shortDate } from '../postbit/dates.ts';
 import { Avatar } from '../glass/Avatar.tsx';
 import { EventBand } from './EventBand.tsx';
-import { eventCard, isEvent } from './event.ts';
+import { debutCard, eventCard, isEvent } from './event.ts';
 import { Link } from '../router.tsx';
 import { Origin } from '../spin/Origin.tsx';
 import { SpinForm, useSpinDrafts } from '../spin/SpinForm.tsx';
@@ -268,11 +268,39 @@ export const ActArticle = memo(function ActArticle({ act, person, layout, slid, 
   const cut = useMemo<Cut | undefined>(() => (play === undefined ? undefined : { parent: act.id, seq: act.seq!, play }), [play, act.id, act.seq]);
   return (
     <>
+      {(act.kind === 'post' || act.kind === 'spin') && person?.entrance === act.id && <DebutBand act={act} person={person} />}
       <PostArticle act={act} person={person} layout={layout} slid={slid} />
       {nested && <PostArticle act={nested.act} person={nestedPerson} layout={layout} slid={false} cut={cut} />}
     </>
   );
 });
+
+/**
+ * A character's first post makes an entrance: the debut band (the debut band design, section 4) is a row of its own in the thread's list, before the post's article. It is the Act's own place in the
+ * thread and no Act of its own: no article, no number, no reactions (the post's are under the post), and its id is the post's, which no other band uses, so a band drawn again is the same band.
+ * The row holds the band alone, drawn past the frame as a reveal's is (thread.css); its one sentence for a screen reader is the face's.
+ */
+function DebutBand({ act, person }: { readonly act: Act; readonly person: PostbitPerson | undefined }) {
+  const { thread, perPage, faceOf } = useThread();
+  const { api, ui, instance } = useKayfa();
+  const narrow = useNarrow();
+  const name = nameOf(act, person, ui.copy.staffWord);
+  const className = useCallback((key: string) => instance.classes.find((c) => c.key === key)?.name ?? key, [instance.classes]);
+  const card = useMemo(() => debutCard(name), [name]);
+  const seq = act.seq!;
+  return (
+    <div className="kb-act kb-act-debut" data-kb-event="" data-kb-debut="">
+      <EventBand
+        id={act.id} card={card} name={name} className={className} pattern={(key) => ui.classLooks[key]?.pattern} date={shortDate}
+        star={<Avatar src={faceOf(act.character)} name={name} />}
+        meta={<>
+          <time dateTime={act.createdAt} title={when(act.createdAt)}>{when(act.createdAt, narrow, api.now())}</time>{' '}
+          <Link className="kb-act-number" to={threadHref(thread, pageOf(seq, perPage), seq)} aria-label={`Permalink to post #${seq}`}>#{seq}</Link>
+        </>}
+      />
+    </div>
+  );
+}
 
 const PostArticle = memo(function PostArticle({ act, person, layout, slid, cut }: Props & { readonly cut?: Cut | undefined }) {
   const { thread, perPage, observer, plays, tallies, mine, nameOf: casterName, faceOf, pronounsOf, summary, know, knowAgain, visits, answered, authorOf } = useThread();

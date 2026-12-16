@@ -1942,12 +1942,14 @@ describe('the observers', () => {
     const { unmount } = open(w);
     await screen.findByRole('article', { name: /^Post 20 /u });
     await watched(post(20));
-    expect(MockObserver.all).toHaveLength(2);
+    /* The debut bands (a band for each author's first post) watch for their own framing and haze: the thread's observers are those that watch its posts and its foot. */
+    const thread = () => MockObserver.all.filter((o) => [...o.els].some((el) => el.tagName === 'ARTICLE' || el === sentinel()));
+    expect(thread()).toHaveLength(2);
     see(sentinel(), true);
     deliver(() => tapped().onAct?.(live(w.thread, 21, w.spritey)));
     await screen.findByRole('article', { name: /^Post 21 /u });
     await watched(post(21));
-    expect(MockObserver.all).toHaveLength(2);
+    expect(thread()).toHaveLength(2);
     const reading = MockObserver.all.find((o) => o.els.has(post(1)))!;
     expect(reading.els.size).toBe(21);
     unmount();
@@ -3439,5 +3441,180 @@ describe('the page\'s title', () => {
     const heading = await screen.findByRole('heading', { level: 1 });
     expect(document.title).toBe(`${heading.textContent} - Test`);
     expect(heading.textContent).toBe('A long thread');
+  });
+});
+
+/* ------------------------------------------------------------ the debut band (docs/plans/2026-12-15-debut-band-plan.md, Task 7) ---- */
+describe('the debut band', () => {
+  const bands = () => [...document.querySelectorAll<HTMLElement>('[data-kb-debut]')];
+  /** A character that has made no Act of its own, owned by the other account: a newcomer, which the page does not hold until an Act of theirs is heard. */
+  const newcomer = (w: ReturnType<typeof world>, name = 'Newbie') => w.fake.seed.character(w.other, name, 'face');
+  /** The Act a post the fake holds is, as a live listener hears it. */
+  const heard = async (w: ReturnType<typeof world>, id: Id): Promise<Act> => (await w.fake.actsById([id]))[0]!;
+  const playedBy = (w: ReturnType<typeof world>, who: Id): Act => live(w.thread, null as unknown as number, who, { kind: 'card', seq: null, targetActId: w.ids[0]!, payload: { card: 'whoops', layer: 1, message: 'oops' }, currentPayload: { card: 'whoops', layer: 1, message: 'oops' }, createdAt: '2026-10-29T21:16:00Z' });
+
+  test('a band stands before the post an author entered by, and none before their other posts', async () => {
+    const w = world(3);
+    open(w);
+    await screen.findByRole('article', { name: /^Post 3 /u });
+    expect(bands()).toHaveLength(2);
+    for (const b of bands()) {
+      expect(b).toHaveAttribute('data-kb-event', '');
+      expect(b).toHaveClass('kb-act', 'kb-act-debut');
+      expect(b.querySelector('.kb-event-window')).not.toBeNull();
+      expect(b.tagName).not.toBe('ARTICLE');
+    }
+    expect(bands()[0]!.nextElementSibling).toBe(post(1));
+    expect(bands()[1]!.nextElementSibling).toBe(post(2));
+    expect(post(3).previousElementSibling).toBe(post(2));
+  });
+
+  test('a staff character\'s first post draws none', async () => {
+    const w = world(1);
+    const boss = w.fake.seed.staff('boss', 'The Boss', 'boss');
+    const staffed = w.fake.seed.thread('announcements', null, 'Staff thread', 'The System opens.');
+    w.fake.seed.staffPost(boss, staffed.thread, 'A word from the staff.');
+    renderIn(w.fake, <LoadedThread thread={staffed.thread} />, { path: `/t/${staffed.thread}` });
+    await screen.findByRole('article', { name: /^Post 2 by The Boss/u });
+    expect(bands()).toHaveLength(0);
+    expect(post(2).previousElementSibling).toBe(post(1));
+  });
+
+  test('a person whose entrance is no post (a reveal came first) has none before their post', async () => {
+    const w = world(1);
+    w.fake.seed.reveal(w.pipe, w.thread, { class: 'heel' });
+    w.fake.seed.post(w.thread, w.pipe, 'after the reveal');
+    open(w);
+    await screen.findByRole('article', { name: /^Post 3 /u });
+    expect(bands()).toHaveLength(1);
+    expect(bands()[0]!.nextElementSibling).toBe(post(1));
+    expect(post(3).previousElementSibling).toBe(post(2));
+  });
+
+  test('the band has no reactions and the post it stands before has its own', async () => {
+    const w = world(1);
+    w.fake.seed.tally(w.ids[0]!, { fire: 2 });
+    open(w);
+    const first = await screen.findByRole('article', { name: /^Post 1 /u });
+    const band = bands()[0]!;
+    expect(band.nextElementSibling).toBe(first);
+    expect(band.querySelector('.kb-reactions, [data-kb-reaction]')).toBeNull();
+    expect(within(band).queryByRole('button', { name: /Fire/u })).toBeNull();
+    expect(within(first).getByRole('button', { name: /^Fire, 2/u })).toBeInTheDocument();
+  });
+
+  test('a band that is drawn again with its post (a live reaction on it) is the same element', async () => {
+    const w = world(1);
+    const tapped = tapThread(w.fake);
+    open(w);
+    await screen.findByRole('article', { name: /^Post 1 /u });
+    const before = bands()[0]!;
+    deliver(() => tapped().onTally?.(w.ids[0]!, { fire: 1 }));
+    await waitFor(() => expect(within(post(1)).getByRole('button', { name: /^Fire, 1/u })).toBeInTheDocument());
+    expect(bands()).toEqual([before]);
+    expect(bands()[0]!.isConnected).toBe(true);
+  });
+
+  describe('live', () => {
+    test('a first post from an author the page holds as not entered draws the band before it, and their second post does not', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      const read = vi.spyOn(w.fake, 'entrances');
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      /* The page comes to hold the newcomer by a play of theirs, which is no entrance. */
+      deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+      await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(newbie))).toBe(true));
+      read.mockClear();
+      const before = bands().length;
+      deliver(() => tapped().onAct?.(live(w.thread, 3, newbie)));
+      const first = await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      expect(bands()).toHaveLength(before + 1);
+      expect(first.previousElementSibling).toBe(bands().at(-1));
+      deliver(() => tapped().onAct?.(live(w.thread, 4, newbie)));
+      const second = await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
+      expect(second.previousElementSibling).toBe(first);
+      expect(bands()).toHaveLength(before + 1);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+    test('a first post from an author the page did not hold, whose entrances read names it, draws the band', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      const before = bands().length;
+      const written = w.fake.seed.post(w.thread, newbie, 'hello, I am new');
+      const act = await heard(w, written);
+      deliver(() => tapped().onAct?.(act));
+      const first = await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      expect(bands()).toHaveLength(before + 1);
+      expect(first.previousElementSibling).toBe(bands().at(-1));
+    });
+
+    test('an unmask from an author the page holds as not entered makes them entered, so their next post draws no band', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      const read = vi.spyOn(w.fake, 'entrances');
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+      await waitFor(() => expect(read.mock.calls.some(([ids]) => ids.includes(newbie))).toBe(true));
+      const before = bands().length;
+      deliver(() => tapped().onAct?.(live(w.thread, 3, newbie, { kind: 'unmask', payload: { class: 'face' }, currentPayload: { class: 'face' } })));
+      await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      deliver(() => tapped().onAct?.(live(w.thread, 4, newbie)));
+      const next = await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
+      expect(bands()).toHaveLength(before);
+      expect(next.previousElementSibling).toBe(post(3));
+    });
+
+    test('two first posts from the same new author, close together and the later one first, draw one band, before the earlier', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      const before = bands().length;
+      const a = await heard(w, w.fake.seed.post(w.thread, newbie, 'first'));
+      const b = await heard(w, w.fake.seed.post(w.thread, newbie, 'second'));
+      deliver(() => { tapped().onAct?.(b); tapped().onAct?.(a); });
+      await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
+      const earlier = await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      expect(bands()).toHaveLength(before + 1);
+      expect(earlier.previousElementSibling).toBe(bands().at(-1));
+      expect(post(4).previousElementSibling).toBe(earlier);
+    });
+
+    test('a first post that arrives while the read for its author is still in flight draws one band, before it, whatever that read said', async () => {
+      const w = world(2);
+      const newbie = newcomer(w);
+      const tapped = tapThread(w.fake);
+      let release!: () => void;
+      const gate = new Promise<void>((resolve) => { release = resolve; });
+      /* The read was answered before the post was written: it says the newcomer has not entered. */
+      vi.spyOn(w.fake, 'entrances').mockImplementationOnce(async (ids) => { await gate; return ids.map((character) => ({ character, entrance: null, entered: false })); });
+      open(w);
+      await screen.findByRole('article', { name: /^Post 2 /u });
+      see(sentinel(), true);
+      const before = bands().length;
+      deliver(() => tapped().onAct?.(playedBy(w, newbie)));
+      const a = await heard(w, w.fake.seed.post(w.thread, newbie, 'first'));
+      const b = await heard(w, w.fake.seed.post(w.thread, newbie, 'second'));
+      deliver(() => { tapped().onAct?.(a); tapped().onAct?.(b); });
+      release();
+      await screen.findByRole('article', { name: /^Post 4 by Newbie/u });
+      const first = await screen.findByRole('article', { name: /^Post 3 by Newbie/u });
+      expect(bands()).toHaveLength(before + 1);
+      expect(first.previousElementSibling).toBe(bands().at(-1));
+      expect(post(4).previousElementSibling).toBe(first);
+    });
   });
 });
