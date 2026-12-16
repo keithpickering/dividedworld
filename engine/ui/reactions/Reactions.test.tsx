@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, useLayoutEffect, type ReactElement } from 'react';
+import { Profiler, StrictMode, useLayoutEffect, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
@@ -1658,6 +1658,39 @@ describe('a post-local reaction and a blind post', () => {
         const tiles = [...picker().querySelectorAll<HTMLElement>('button[data-kb-reaction]')];
         expect(tiles).toContain(document.activeElement);
         expect(tiles.filter((b) => b.tabIndex === 0)).toEqual([document.activeElement]);
+      });
+
+      test('a card kind ended after focus moved to Close leaves focus on Close', async () => {
+        const w = world();
+        const one = skull(w.theirs, w.spritey, 'calmPositive');
+        const v = row(w, w.theirs, w.spritey, [one]);
+        const grid = await open();
+        await waitFor(() => expect(grid.getByRole('button', { name: /^Tomato/u })).toHaveFocus());
+        await userEvent.keyboard('{End}');
+        const close = grid.getByRole('button', { name: 'Close' });
+        act(() => { close.focus(); });
+        act(() => { v.plays.setEnded([one.id]); });
+        await waitFor(() => expect(grid.queryByRole('button', { name: /added by a card/u })).toBeNull());
+        expect(close).toHaveFocus();
+      });
+
+      test('a width the observer reports again changes nothing, and so draws nothing', async () => {
+        const o = stubObserver();
+        const w = world();
+        const tallies = createTallies();
+        const mine = createMine();
+        const commits = vi.fn();
+        renderIn(w.fake, <Profiler id="p" onRender={commits}><Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={mine} /></Profiler>);
+        await open();
+        const el = quad('calmPositive').querySelector('.kb-picker-kinds')!;
+        o.give(el, 150);
+        o.give(el, 150);
+        const after = commits.mock.calls.length;
+        o.give(el, 150);
+        o.give(el, 150);
+        expect(commits.mock.calls.length).toBe(after);
+        o.give(el, 160);
+        expect(commits.mock.calls.length).toBe(after + 1);
       });
     });
 
