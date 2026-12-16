@@ -156,3 +156,80 @@ test.describe('no drawn scrollbar when maximized', () => {
     await expect(page.locator('.kb-wsb')).toHaveCount(0);
   });
 });
+
+/*
+ * The desktop (the board-window design, section 4; engine/ui/frame/Desktop.tsx): the glass's haze behind the window, drawn only while
+ * windowed. Inside the window the frame's own ground lies over it; outside, it shows.
+ */
+/** The color of the one pixel at (x, y) of the screen, as "r,g,b". */
+async function pixel(page: Page, x: number, y: number): Promise<string> {
+  const png = await page.screenshot({ clip: { x, y, width: 1, height: 1 } });
+  return page.evaluate(async (b64) => {
+    const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/png' }));
+    const ctx = new OffscreenCanvas(1, 1).getContext('2d')!;
+    ctx.drawImage(bmp, 0, 0);
+    return [...ctx.getImageData(0, 0, 1, 1).data.slice(0, 3)].join(',');
+  }, png.toString('base64'));
+}
+/** A color as the page resolves it ("rgb(r, g, b)" to "r,g,b"), through an element it styles. */
+const resolved = (page: Page, css: string) => page.evaluate((c) => {
+  const el = document.createElement('div');
+  el.style.background = c;
+  document.body.append(el);
+  const rgb = getComputedStyle(el).backgroundColor.match(/[\d.]+/gu)!.slice(0, 3).map((n) => String(Math.round(+n)));
+  el.remove();
+  return rgb.join(',');
+}, css);
+const hazeDrawn = (page: Page) => page.locator('.kb-desktop .kb-smoke-layer, .kb-desktop .kb-smoke-motion').count();
+
+test.describe('the desktop, windowed at 1920 by 1080', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test('the haze is drawn on the desktop outside the window, and the window\'s ground covers it inside', async ({ page }) => {
+    await page.goto('/b/general');
+    await expect(page.locator('.kb-desktop')).toHaveCount(1);
+    expect(await page.locator('.kb-desktop').getAttribute('aria-hidden')).toBe('true');
+    await expect.poll(() => hazeDrawn(page), { timeout: 15_000 }).toBeGreaterThan(0);
+    const place = windowPlace(1920, null);
+    const ground = await resolved(page, 'var(--kb-glass-ground)');
+    const pageBg = await resolved(page, 'var(--kb-page-bg)');
+    /* Outside the window the haze shows over the ground; inside, in the window's gutter, the page's ground is all there is. */
+    const outside = async () => {
+      const seen: string[] = [];
+      for (let y = 40; y < 880; y += 60) for (const x of [60, 1860]) seen.push(await pixel(page, x, y));
+      return seen;
+    };
+    await expect.poll(async () => (await outside()).some((c) => c !== ground), { message: 'the haze tints the desktop' }).toBe(true);
+    expect((await outside()).every((c) => c !== pageBg), 'the window\'s ground is not on the desktop').toBe(true);
+    for (const y of [300, 500, 700]) expect(await pixel(page, place.left + 4 + 6, y), `inside the window at ${y}`).toBe(pageBg);
+  });
+
+  test('with Smoke Off no haze layer is drawn and the plain ground shows', async ({ page }) => {
+    await page.goto('/b/general');
+    await expect.poll(() => hazeDrawn(page), { timeout: 15_000 }).toBeGreaterThan(0);
+    await page.evaluate(() => document.documentElement.setAttribute('data-kb-smoke-level', 'off'));
+    await expect.poll(() => hazeDrawn(page)).toBe(0);
+    expect(await pixel(page, 100, 500)).toBe(await resolved(page, 'var(--kb-glass-ground)'));
+  });
+
+  test('with a modal open the desktop\'s haze is held: its layers and loop are hidden', async ({ page }) => {
+    await page.goto('/b/general');
+    await expect.poll(() => hazeDrawn(page), { timeout: 15_000 }).toBeGreaterThan(0);
+    await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+    await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
+    await expect(page.getByRole('dialog', { name: /^React to / })).toBeVisible();
+    await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+    const shown = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-desktop .kb-smoke-layers, .kb-desktop .kb-smoke-calm, .kb-desktop .kb-smoke-motion')]
+      .filter((el) => getComputedStyle(el).visibility !== 'hidden' && getComputedStyle(el).display !== 'none').map((el) => el.className));
+    expect(shown, 'desktop haze elements still shown').toEqual([]);
+  });
+});
+
+test.describe('no desktop when maximized', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  test('there is no .kb-desktop in the page', async ({ page }) => {
+    await page.goto('/b/general');
+    await expect(page.locator('.kb-frame')).toBeVisible();
+    await expect(page.locator('.kb-desktop')).toHaveCount(0);
+  });
+});

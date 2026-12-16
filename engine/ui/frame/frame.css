@@ -95,6 +95,21 @@
 }
 
 /*
+ * The desktop (Desktop.tsx; the board-window design, section 4): the glass's haze behind the window, drawn only while windowed. Fixed to the
+ * screen, at z -1 like the frame's ground but before it in tree order, so the ground paints over it inside the window and the haze shows
+ * outside. z -1 and not a stacking context on the frame, which would trap the HUD's and the glass host's layers under it. It takes no press.
+ * High contrast draws the plain ground alone (the haze is not drawn, as a glass page's is not, base.css); Smoke Off and Low are the Smoke's.
+ */
+.kb-desktop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--kb-glass-ground);
+}
+:root[data-kb-contrast='high'] .kb-desktop > .kb-smoke > :not(.kb-smoke-ground) { display: none; }
+
+/*
  * The window (design, section 2): 1280px, centered, flush with the top of the screen and running down behind the HUD. Left and right it
  * wears Windows 98's sizing frame, 4px of the gray face, light then white on the left and shadow then dark on the right, the mockup's
  * lines (docs/research/2026-12-15-board-window/mock.css). They are the border's own image, so they run the page's whole height and

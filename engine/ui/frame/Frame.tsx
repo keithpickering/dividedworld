@@ -29,6 +29,7 @@ import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
 import { BannerToy } from './BannerToy.tsx';
+import { Desktop } from './Desktop.tsx';
 import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
@@ -133,6 +134,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       <OpenThreadProvider>
         <PlayProvider>
         <GlassHostCtx.Provider value={host}>
+        {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
+        <Desktop />
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onClose={session.signedIn ? openMenu : undefined} />
           <Toolbar />
