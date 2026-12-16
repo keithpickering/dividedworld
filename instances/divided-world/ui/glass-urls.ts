@@ -35,6 +35,12 @@ import g_land_calmPositive from './sounds/glass/land-calmPositive.wav?url';
 import g_land_excitedNegative from './sounds/glass/land-excitedNegative.wav?url';
 import g_land_excitedPositive from './sounds/glass/land-excitedPositive.wav?url';
 import g_menu_back from './sounds/glass/menu-back.wav?url';
+import g_pane_close_smooth from './sounds/glass/pane-close-smooth.wav?url';
+import g_pane_close_snappy from './sounds/glass/pane-close-snappy.wav?url';
+import g_pane_close_still from './sounds/glass/pane-close-still.wav?url';
+import g_pane_open_smooth from './sounds/glass/pane-open-smooth.wav?url';
+import g_pane_open_snappy from './sounds/glass/pane-open-snappy.wav?url';
+import g_pane_open_still from './sounds/glass/pane-open-still.wav?url';
 import g_picker_close from './sounds/glass/picker-close.wav?url';
 import g_picker_open from './sounds/glass/picker-open.wav?url';
 import g_press_boredNegative from './sounds/glass/press-boredNegative.wav?url';
@@ -119,6 +125,12 @@ export const GLASS_URLS: Readonly<Record<string, string>> = Object.freeze({
   'land-excitedNegative': g_land_excitedNegative,
   'land-excitedPositive': g_land_excitedPositive,
   'menu-back': g_menu_back,
+  'pane-close-smooth': g_pane_close_smooth,
+  'pane-close-snappy': g_pane_close_snappy,
+  'pane-close-still': g_pane_close_still,
+  'pane-open-smooth': g_pane_open_smooth,
+  'pane-open-snappy': g_pane_open_snappy,
+  'pane-open-still': g_pane_open_still,
   'picker-close': g_picker_close,
   'picker-open': g_picker_open,
   'press-boredNegative': g_press_boredNegative,

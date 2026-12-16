@@ -139,6 +139,7 @@ const glassSlots: readonly SoundSlot[] = [
   glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL, eventOpen), /* the menu's opening is the event band's opening, one file (issue #1731), so it has no file of the glass's own */ glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
   ...['smooth', 'snappy'].flatMap((f) => ['left', 'right'].flatMap((side) => [glass(`screen-${f}-${side}`, 'Screen slides in'), glass(`strip-${f}-${side}`, 'Screen slides in')])),
   ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`dialog-open-${f}`, 'Dialog opens'), glass(`dialog-close-${f}`, 'Dialog closes')]),
+  ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`pane-open-${f}`, 'Pane opens'), glass(`pane-close-${f}`, 'Pane closes')]),
   glass('confirm', 'Click'), glass('primary', 'Click'), glass('secondary', 'Click'), glass('quiet', 'Click'), glass('dead', 'Click'),
   ...Array.from({ length: 4 }, (_, i) => glass(`fill-text-${i}`, 'Click')), ...Array.from({ length: 4 }, (_, i) => glass(`fill-set-${i}`, 'Click')),
   ...Array.from({ length: 10 }, (_, i) => glass(`fill-count-${i}`, 'Click')),

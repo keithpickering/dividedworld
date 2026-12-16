@@ -19,6 +19,8 @@ const cues: Record<string, string> = {
   ...Object.fromEntries(FEELS.flatMap((f) => SIDES.map((s) => [`pane.strip:${f}:${s}`, `glass.strip-${f}-${s}`]))),
   ...Object.fromEntries(DIALOG_FEELS.map((f) => [`dialog.open:${f}`, `glass.dialog-open-${f}`])),
   ...Object.fromEntries(DIALOG_FEELS.map((f) => [`dialog.close:${f}`, `glass.dialog-close-${f}`])),
+  ...Object.fromEntries(DIALOG_FEELS.map((f) => [`pane.open:${f}`, `glass.pane-open-${f}`])),
+  ...Object.fromEntries(DIALOG_FEELS.map((f) => [`pane.close:${f}`, `glass.pane-close-${f}`])),
   ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`fill.text:${i}`, `glass.fill-text-${i}`])),
   ...Object.fromEntries(Array.from({ length: 4 }, (_, i) => [`fill.set:${i}`, `glass.fill-set-${i}`])),
   ...Object.fromEntries(Array.from({ length: 10 }, (_, i) => [`fill.count:${i}`, `glass.fill-count-${i}`])),

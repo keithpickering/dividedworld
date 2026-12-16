@@ -702,6 +702,60 @@
     "sha256": "cbf1fcb63c2dac1dc11d0d5b4ea81cab2872262488fed9f6cacf5f08614f6d29"
   },
   {
+    "file": "glass/pane-close-smooth.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -37.9,
+    "peak": -19.1,
+    "sha256": "ff9a1c768df5a31ac55ff684bc91705a0934569d9635650a755ecb59cd66fc21"
+  },
+  {
+    "file": "glass/pane-close-snappy.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -41.6,
+    "peak": -18.6,
+    "sha256": "a21fdf193f3490b575da368846e43e079082d8ef5f819ff92590e6d9b80c6a87"
+  },
+  {
+    "file": "glass/pane-close-still.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -38.4,
+    "peak": -19.2,
+    "sha256": "6f57a3e18593560b1608413bcb4363a51804eed71213b7b210de656a3da77b08"
+  },
+  {
+    "file": "glass/pane-open-smooth.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -32.5,
+    "peak": -13.2,
+    "sha256": "0a7c6cda03c39e8fe6cb1b9436648d614df21b0f1a28dee01e74d32f24c2a952"
+  },
+  {
+    "file": "glass/pane-open-snappy.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -32.8,
+    "peak": -12.8,
+    "sha256": "c910b71ffa41a2d9540bb8db24a57778e192aedf193624cf292b94d2a3f6f2e4"
+  },
+  {
+    "file": "glass/pane-open-still.wav",
+    "source": "Synthesized by ui/sounds/glass/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -32.7,
+    "peak": -13.2,
+    "sha256": "cfb8460e3789ed05c160caa5adc9fc4c56cbc6b3fcd2d514062a16a5a031e0a1"
+  },
+  {
     "file": "glass/picker-close.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
