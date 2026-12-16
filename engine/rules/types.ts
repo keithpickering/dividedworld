@@ -34,7 +34,7 @@ export interface ReactionKind {
   readonly key: string;
   readonly emoji: string;
   readonly quadrant: Quadrant;
-  /** STUB for the build to replace (reaction-grid plan, Task 1): a retired kind is kept, counted and drawn, but no longer offered. */
+  /** A retired kind is no longer offered: a player cannot leave it, and the Acts that hold it keep it, scored and drawn as before. */
   readonly retired?: true;
 }
 
