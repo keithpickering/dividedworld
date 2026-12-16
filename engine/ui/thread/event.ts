@@ -1,5 +1,6 @@
 /**
- * What a band says (the event band design, section 4): a reveal or an announced Turn read into the card its band shows.
+ * What a band says (the event band design, section 4): a reveal or an announced Turn read into the card its band shows, and a
+ * character's debut (the debut band design).
  * Pure. The Turn phrasings are the four of `announceWords` in lines.tsx, held together by a test in lines.test.tsx.
  */
 export type EventStory = 'unseal' | 'cut-slam' | 'cut-mount' | 'slam' | 'scan' | 'debut';
@@ -17,9 +18,13 @@ export interface EventCard {
   /** The whole of it in one sentence, for a screen reader. */
   readonly sentence: string;
 }
-/** STUB (the debut band, Task 3): a stub the build replaces. */
-export function debutCard(_name: string): EventCard {
-  throw new Error('not built');
+/**
+ * The card a character's entrance draws in front of its first post (the debut band design, sections 1 and 4): the debut story,
+ * no class (a debut lands on the character, with no plate), no line and no effect; for a screen reader, the old debut line.
+ * Drawn from the thread's own facts (the author's `entrance`), never read from an Act, so `eventCard` never returns one.
+ */
+export function debutCard(name: string): EventCard {
+  return { kind: 'debut', story: 'debut', from: null, to: null, line: '', effect: null, sentence: `${name} debuts.` };
 }
 export interface EventAct { readonly id: string; readonly kind: string; readonly payload: Readonly<Record<string, unknown>> }
 
