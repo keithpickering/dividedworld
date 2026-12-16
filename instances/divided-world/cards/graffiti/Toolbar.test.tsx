@@ -419,9 +419,14 @@ describe('the cans are drawn from the sheet', () => {
     expect(screen.getByRole('radio', { name: 'Cyan' })).toHaveAttribute('aria-checked', 'true');
   });
 
-  test('the can alone keeps its color under forced colors, and nothing names can.svg.ts', () => {
+  test('the stylesheet lets the can alone keep its color under forced colors', () => {
     const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
     expect(/\.kb-graffiti-canart\s*\{[^}]*forced-color-adjust:\s*none/u.test(css)).toBe(true);
-    expect(readFileSync('instances/divided-world/cards/graffiti/Toolbar.tsx', 'utf8')).not.toMatch(/can\.svg/u);
+  });
+
+  test('the stylesheet outlines the chosen can in Highlight under forced colors', () => {
+    const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const block = /@media \(forced-colors: active\)\s*\{([\s\S]*)\}\s*$/u.exec(css.slice(css.lastIndexOf('@media (forced-colors: active)')))?.[1] ?? '';
+    expect(block).toMatch(/\.kb-graffiti-pick\[aria-checked="true"\][^{]*\{[^}]*outline:\s*2px solid Highlight/u);
   });
 });

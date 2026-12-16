@@ -94,7 +94,7 @@ const PEN_SVG = `<svg viewBox="0 0 48 48" aria-hidden="true" data-kb-cursor="pen
  * The can: one element of two layers (graffiti.css, `.kb-graffiti-canart`), the color the cursor is given (`--kb-can-color`) cut by the sheet's paint
  * mask and the sheet's shading over it, at the cell `--kb-can-pos` names. The sheet's cell is the pose, so the can leans as the pointer crosses the post.
  */
-const CAN_SVG = `<div aria-hidden="true" class="kb-graffiti-canart" data-kb-cursor="can" data-kb-tip-x="${CAN_AT.x}" data-kb-tip-y="${CAN_AT.y}" hidden></div>`;
+const CAN_HTML = `<div aria-hidden="true" class="kb-graffiti-canart" data-kb-cursor="can" data-kb-tip-x="${CAN_AT.x}" data-kb-tip-y="${CAN_AT.y}" hidden></div>`;
 
 type Drop = { x: number; y: number; vx: number; vy: number; r: number; born: number };
 type Puff = { x: number; y: number; vx: number; vy: number; r: number; born: number };
@@ -129,10 +129,10 @@ let draw: () => number = () => 0.5;
 /** Whether the drawn cursor would show for this pointer: a mouse on a fine pointer. An Effect asks it too, so its sounds agree with the cursor. */
 export const canShow = (e: CursorPointer) => e.pointerType === 'mouse' && (window.matchMedia?.(FINE).matches ?? false);
 
-function make(svg: string): SVGSVGElement & HTMLElement {
+function make<E extends Element>(markup: string): E {
   const box = document.createElement('div');
-  box.innerHTML = svg;
-  const el = box.firstElementChild as SVGSVGElement & HTMLElement;
+  box.innerHTML = markup;
+  const el = box.firstElementChild as E & HTMLElement;
   el.classList.add('kb-whoops-cursor');
   el.style.pointerEvents = 'none';
   document.body.append(el);
@@ -168,9 +168,9 @@ function dropSprite(): HTMLCanvasElement | null {
 function ensure(): void {
   clearTimeout(idle);
   idle = undefined;
-  spongeEl ??= make(SPONGE_SVG);
-  penEl ??= make(PEN_SVG);
-  canEl ??= make(CAN_SVG);
+  spongeEl ??= make<SVGSVGElement>(SPONGE_SVG);
+  penEl ??= make<SVGSVGElement>(PEN_SVG);
+  canEl ??= make<HTMLElement>(CAN_HTML);
   if (!canvas) {
     canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');

@@ -591,6 +591,10 @@
     outline: 2px solid Highlight;
   }
 
+  .kb-graffiti-pick[aria-checked="true"] {
+    outline: 2px solid Highlight;
+  }
+
   .kb-graffiti-dock :is(button, [role="radio"], [role="tab"]):focus-visible {
     outline-color: Highlight;
   }
