@@ -33,6 +33,7 @@ const names = (): string[] => [
   ...QUADRANTS.map((q) => `land-${q}`),
   ...['screen', 'strip'].flatMap((k) => FEELS.flatMap((f) => SIDES.map((s) => `${k}-${f}-${s}`))),
   ...['open', 'close'].flatMap((d) => FEELS.map((f) => `dialog-${d}-${f}`)), 'dialog-open-still', 'dialog-close-still',
+  ...['open', 'close'].flatMap((d) => [...FEELS, 'still'].map((f) => `pane-${d}-${f}`)),
   'menu-back',
   ...range(4).map((i) => `fill-text-${i}`), ...range(4).map((i) => `fill-set-${i}`), ...range(10).map((i) => `fill-count-${i}`),
 ].map((n) => `${n}.wav`);
@@ -130,6 +131,7 @@ test('each Snappy is shorter than its Smooth', () => {
   const pairs: [string, string][] = [
     ...['screen', 'strip'].flatMap((k) => SIDES.map((s): [string, string] => [`${k}-snappy-${s}.wav`, `${k}-smooth-${s}.wav`])),
     ...['open', 'close'].map((d): [string, string] => [`dialog-${d}-snappy.wav`, `dialog-${d}-smooth.wav`]),
+    ...['open', 'close'].map((d): [string, string] => [`pane-${d}-snappy.wav`, `pane-${d}-smooth.wav`]),
   ];
   for (const [snappy, smooth] of pairs) assert.ok(frames(snappy) < frames(smooth), `${snappy} is ${frames(snappy)} frames against ${frames(smooth)}`);
 });
@@ -178,7 +180,7 @@ test('every value of the glass map is a slot\'s key', () => {
 });
 
 test('each variant cue maps to the slot carrying the same variant', () => {
-  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close', 'fill.text': 'fill-text', 'fill.set': 'fill-set', 'fill.count': 'fill-count' };
+  const SLOT_OF: Record<string, string> = { 'react.press': 'press', 'react.land': 'land', 'react.tick': 'tick', 'tab.major': 'tab', 'tab.minor': 'subtab', step: 'step', 'pane.screen': 'screen', 'pane.strip': 'strip', 'dialog.open': 'dialog-open', 'dialog.close': 'dialog-close', 'pane.open': 'pane-open', 'pane.close': 'pane-close', 'fill.text': 'fill-text', 'fill.set': 'fill-set', 'fill.count': 'fill-count' };
   const want = (cue: string, variant: string[]): string => {
     const base = SLOT_OF[cue];
     assert.ok(base, `${cue} has a variant and no slot family here`);
@@ -191,7 +193,16 @@ test('each variant cue maps to the slot carrying the same variant', () => {
     seen++;
     assert.equal(key, want(cue!, variant), `${name} maps to ${key}`);
   }
-  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3 + 4 + 4 + 10);
+  assert.equal(seen, 4 + 4 + 3 + 12 + 2 + 12 + 4 + 4 + 3 + 3 + 3 + 3 + 4 + 4 + 10);
+});
+
+test('each of the six pane slots is named by its own pane cue', () => {
+  for (const d of ['open', 'close']) for (const f of ['smooth', 'snappy', 'still']) {
+    assert.ok(glassSlotKeys.includes(`glass.pane-${d}-${f}`), `glass.pane-${d}-${f} is no slot`);
+    assert.equal(glassSounds.cues[`pane.${d}:${f}`], `glass.pane-${d}-${f}`);
+  }
+  assert.equal(glassSounds.cues['pane.open'], undefined);
+  assert.equal(glassSounds.cues['pane.close'], undefined);
 });
 
 test('every glass slot is some cue\'s value', () => {

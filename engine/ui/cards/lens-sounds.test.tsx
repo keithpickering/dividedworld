@@ -2,8 +2,8 @@
  * The Lens's sounds (the glass sounds plan, Task 6's gap; the owner, 2026-12-15: "Marks on a post are not making any noise when tapped -
  * seems logical for them to use the same tap as the 'React' button"; and after it merged: "we should just play a regular button press and
  * dialog open, the same as pressing the 'React' button (not an individual reaction)"). The rule: every press that opens a Lens (a mark,
- * Report, Appeal) sounds as the React button's press does, picker.open then dialog.open in the glass's feel, and every press that closes one
- * without leaving the page (the mark or Report again, Esc, the x, a take-back, a Spin thread) sounds picker.close then dialog.close, each
+ * Report, Appeal) sounds as the React button's press does, picker.open then pane.open in the glass's feel (the pane sounds plan, Task 3: the Lens is a pane, which opens with the soft landing, not a dialog's seat), and every press that closes one
+ * without leaving the page (the mark or Report again, Esc, the x, a take-back, a Spin thread) sounds picker.close then pane.close, each
  * once. Another post's mark or Report swaps with one open and no close. Another tab of the same Lens, and each control in it, sounds as a
  * button (btn.secondary; the owner: "Tabs in the lens, and button controls for each effect don't make noise. Regular button sounds"). An
  * End-card confirm inside it is an Overlay and is a dialog too. Cues come from the press and close handlers, never from mount or unmount:
@@ -16,8 +16,9 @@ import { usePlayer } from '../player.tsx';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Id } from '../data/api.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
-import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { CUE_WORLD, heard, warmed } from '../glass/cue-recorder.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { useLocation, useNavigate } from '../router.tsx';
 import type { CardUi } from './types.ts';
@@ -66,8 +67,8 @@ beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clea
 afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); await new Promise((r) => setTimeout(r, 20)); heard(); });
 
 describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s sounds at %s motion (feel: %s)', (motion, variant) => {
-  const open = ['picker.open', `dialog.open:${variant}`];
-  const close = ['picker.close', `dialog.close:${variant}`];
+  const open = ['picker.open', `pane.open:${variant}`];
+  const close = ['picker.close', `pane.close:${variant}`];
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', motion); });
   const opened = async (strict = false) => {
     show(strict);
@@ -155,9 +156,30 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
  * leaving the page sounds picker.close, the take-back included." Spinning from a play closes the Lens to open the spin form on the post, which
  * is no page change, so it sounds picker.close (the owner: "Any close of the Lens that isn't leaving the page"). The press sounds, never an effect, so StrictMode sounds once.
  */
+/* The page warms the Lens's cues once (not per post): the picker's, the pane's in each feel the map names, the dialog's, and the button's. */
+describe('the Lens\'s page warms its cues', () => {
+  test('with Interface sounds on, the keys the map names for picker, pane, dialog and button cues are warmed, the pane\'s in every feel', async () => {
+    warmed();
+    /* A mixer whose fetches go nowhere, so that warming asks for the files and nothing more. */
+    resetSound({ makeContext: () => { throw new Error('no context'); }, fetchBytes: async () => new ArrayBuffer(8), now: () => 0 });
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    show();
+    await markOf(2, 'Card 2');
+    await settle();
+    const got = new Set(warmed());
+    resetSound();
+    const feels = ['smooth', 'snappy', 'still'];
+    for (const cue of ['picker.open', 'picker.close', 'btn.secondary']) expect(got.has(cue), cue).toBe(true);
+    for (const cue of ['pane.open', 'pane.close', 'dialog.open', 'dialog.close']) {
+      expect(got.has(cue), cue).toBe(true);
+      for (const feel of feels) expect(got.has(`${cue}:${feel}`), `${cue}:${feel}`).toBe(true);
+    }
+  });
+});
+
 describe('the Lens opened and closed by Report, Appeal, a take-back and a spin', () => {
-  const open = ['picker.open', 'dialog.open:smooth'];
-  const close = ['picker.close', 'dialog.close:smooth'];
+  const open = ['picker.open', 'pane.open:smooth'];
+  const close = ['picker.close', 'pane.close:smooth'];
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); });
   const reportOf = async (seq: number) => within(await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') })).findByRole('button', { name: 'Report' });
 

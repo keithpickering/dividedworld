@@ -517,12 +517,12 @@ describe('the overlay\'s sounds', () => {
   beforeEach(() => { heard(); document.documentElement.setAttribute('data-kb-motion', 'full'); });
   /* A removed overlay sounds its close a tick later, and a test's teardown removes it: let that one pass before the next test listens. */
   afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); await new Promise((r) => setTimeout(r, 20)); heard(); });
-  function Held() {
+  function Held({ sounds }: { readonly sounds?: 'dialog' | 'pane' } = {}) {
     const [open, setOpen] = useState(false);
     return (
       <>
         <button type="button" onClick={() => setOpen(true)}>Turn</button>
-        <Layers>{open && <Overlay title="Turn Pipewrench" surface="turn" onClose={() => setOpen(false)}><button type="button">Confirm the Turn</button></Overlay>}</Layers>
+        <Layers>{open && <Overlay title="Turn Pipewrench" surface="turn" onClose={() => setOpen(false)} {...(sounds ? { sounds } : {})}><button type="button">Confirm the Turn</button></Overlay>}</Layers>
       </>
     );
   }
@@ -561,6 +561,26 @@ describe('the overlay\'s sounds', () => {
     await userEvent.keyboard('{Escape}');
     await settle();
     expect(heard()).toEqual(['dialog.close:smooth']);
+  });
+  /* A pane's notes (the pane sounds plan, Task 3): `sounds="pane"` asks for pane.open and pane.close, in the feel, and never a dialog's. */
+  test.each([[false], [true]])('with sounds="pane" it sounds pane.open once, then pane.close once on Esc, and no dialog cue (StrictMode %s)', async (strict) => {
+    const el = <Held sounds="pane" />;
+    renderInWorld(strict ? <StrictMode>{el}</StrictMode> : el, { path: '/characters', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn' }));
+    await settle();
+    expect(heard()).toEqual(['pane.open:smooth']);
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(heard()).toEqual(['pane.close:smooth']);
+  });
+  test('with sounds="pane" and a map that names only the dialog\'s cues, nothing sounds and nothing throws', async () => {
+    const dialogOnly = { 'dialog.open:smooth': 'dialog.open:smooth', 'dialog.close:smooth': 'dialog.close:smooth' };
+    renderInWorld(<Held sounds="pane" />, { path: '/characters', seed: signedIn, sounds: CUE_WORLD.sounds, glassSounds: { cues: dialogOnly } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn' }));
+    await settle();
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(heard()).toEqual([]);
   });
   test('it says a button inside it is in a dialog, and one outside is not', async () => {
     function Probe() { return <output>{useInDialog() ? 'in' : 'out'}</output>; }
