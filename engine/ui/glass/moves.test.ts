@@ -7,8 +7,8 @@ const feel = { ease: 'cubic-bezier(0.1, 0.2, 0.3, 0.4)' };
 const SKEW = 'skewX(var(--kb-glass-skew))';
 
 test('every name has a move with keyframes and the duration given', () => {
-  assert.equal(MOVE_NAMES.length, 15);
-  assert.deepEqual(MOVE_NAMES.slice(-2), ['unroll', 'pop']);
+  assert.equal(MOVE_NAMES.length, 16);
+  assert.deepEqual(MOVE_NAMES.slice(-2), ['pop', 'ram']);
   for (const name of MOVE_NAMES) {
     const m = move(name, 321, feel);
     assert.ok(m.keyframes.length >= 2, name);
@@ -43,6 +43,7 @@ test('every move ends at the rest its element carries in CSS', () => {
     fade: { opacity: 1, translate: '0 0', transform: undefined }, flare: { opacity: 0 },
     drift: { transform: `translateX(0) ${SKEW}`, opacity: 1 },
     unroll: { clipPath: CLEAR }, pop: { opacity: 1, transform: 'scale(1)' },
+    ram: { translate: '0 0', transform: undefined },
   };
   for (const name of MOVE_NAMES) {
     const last = move(name, 100, feel).keyframes.at(-1)! as Record<string, unknown>;
@@ -55,6 +56,17 @@ test('every move ends at the rest its element carries in CSS', () => {
 test('rise moves by `translate` alone and names no transform, so a part keeps its own lean the whole way up: a title upright inside its leaning heading is not leaned twice, and a leaning plate still leans', () => {
   const frames = move('rise', 100, feel).keyframes as Record<string, unknown>[];
   assert.deepEqual(frames, [{ translate: '0 110%' }, { translate: '0 0' }]);
+});
+
+test('ram moves by `translate` alone, in from wholly outside the window and past its rest, and names no transform, opacity, clip or filter', () => {
+  const frames = move('ram', 100, feel).keyframes as Record<string, unknown>[];
+  assert.deepEqual(frames, [
+    { translate: 'calc(-100% - var(--kb-move-reach, 0px)) 0', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
+    { translate: '12px 0', offset: 0.72 },
+    { translate: '0 0' },
+  ]);
+  for (const f of frames) for (const k of ['transform', 'opacity', 'clipPath', 'filter']) assert.equal(k in f, false, k);
+  assert.equal(move('ram', 100, feel).options.fill, 'backwards');
 });
 
 test('fade moves by `translate` alone and names no transform, so a control that leans (a glass button, a tag) leans the whole way in and does not stand upright and then snap to its lean', () => {

@@ -125,8 +125,8 @@ function Swap({ feel }: { feel: ReturnType<typeof useFeel> }) {
   );
 }
 
-/** The moves the strip shows, in the order the entrance's roles reach for them; `unroll` (a pane's roll-down) and `pop` (a count's landing) are the newest. */
-const STRIP: readonly MoveName[] = ['wipe', 'rise', 'unroll', 'fade', 'slam', 'pop', 'drift', 'open'];
+/** The moves the strip shows, in the order the entrance's roles reach for them; `unroll` (a pane's roll-down), `pop` (a count's landing) and `ram` (a page title's arrival from the left) are the newest. */
+const STRIP: readonly MoveName[] = ['wipe', 'rise', 'ram', 'unroll', 'fade', 'slam', 'pop', 'drift', 'open'];
 const STRIP_STEP = 140;
 const STRIP_MS = 520;
 const TILE: React.CSSProperties = { ...CARD, display: 'grid', placeItems: 'center', minHeight: 72, fontFamily: 'var(--kb-glass-font-body)' };
