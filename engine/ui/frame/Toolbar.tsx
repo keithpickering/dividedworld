@@ -6,8 +6,10 @@
  * Left, Right, Home and End over its enabled, shown buttons, as the ARIA toolbar pattern has it. A button the width
  * hides (display: none, set on it or on a parent) is skipped, and the tab stop is re-chosen when the window resizes.
  *
- * Back and Forward use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the
- * browser has one, read again each time the router's location changes; without it both stay enabled. Stop is enabled
+ * Back, Forward and Refresh ask the router (`useBoardMoves`), which tells the listeners of `useMoveStart` of each (the
+ * board's click, NavClick) and marks the popstate that answers a Back or Forward as the board's own. Back and Forward
+ * use the history, and are disabled from the Navigation API's `canGoBack` and `canGoForward` where the browser has
+ * one, read again each time the router's location changes; without it both stay enabled. Stop is enabled
  * only while a click's load is out (`phase === 'opening'`). The meter's markup is what `Loading` drew, class names and
  * all, so the tests that find it keep finding it. The status words say `Opening page` and `Waiting for` with the
  * address of the page, its path shortened as the banner's was, and a single trailing ellipsis. The Address is
@@ -26,7 +28,7 @@
  */
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { usePlayerIfAny } from '../player.tsx';
-import { useLocation, useNavigate, useNavigation, useRouterInternals, useStop } from '../router.tsx';
+import { useBoardMoves, useLocation, useNavigate, useNavigation, useStop } from '../router.tsx';
 import { AddressField } from './AddressField.tsx';
 import { pushRecent, safeStorage } from './recent.ts';
 import { shortenPath } from './address.ts';
@@ -158,7 +160,7 @@ export function Toolbar() {
   const location = useLocation();
   const navigate = useNavigate();
   const stop = useStop();
-  const { retry } = useRouterInternals();
+  const { back, forward, reload } = useBoardMoves();
   const online = useOnline();
   const { outcome } = useNavigation();
   /* This device drew the board signed in: the first-load splash draws the toolbar next time (sign-out removes it, in useRouterAccount). */
@@ -251,16 +253,16 @@ export function Toolbar() {
     <div className="kb-tb" ref={barRef}>
       <span className="kb-tb-grip" aria-hidden="true" />
       <div className="kb-tb-group" role="toolbar" aria-label="Browser" ref={group} onKeyDown={onKeyDown} onFocus={(e) => { const i = buttons().indexOf(e.target as unknown as HTMLButtonElement); if (i >= 0) setActive(i); }}>
-        <button className="kb-tb-btn" type="button" aria-label="Back" disabled={!canBack} onClick={() => history.back()}>
+        <button className="kb-tb-btn" type="button" aria-label="Back" disabled={!canBack} onClick={back}>
           {ICON.back}<span className="kb-tb-label" aria-hidden="true">Back</span>
         </button>
-        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Forward" disabled={!canForward} onClick={() => history.forward()}>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Forward" disabled={!canForward} onClick={forward}>
           {ICON.forward}
         </button>
         <button className="kb-tb-btn kb-tb-hide-md" type="button" aria-label="Stop" disabled={meter.phase !== 'opening'} onClick={() => stop()}>
           {ICON.stop}
         </button>
-        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Refresh" onClick={() => retry()}>
+        <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Refresh" onClick={reload}>
           {ICON.refresh}
         </button>
         <button className="kb-tb-btn kb-tb-hide-sm" type="button" aria-label="Home" onClick={() => navigate('/')}>

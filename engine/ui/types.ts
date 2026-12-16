@@ -687,6 +687,11 @@ export interface InstanceUi {
    * cues, and for the hit, one for each class by the class's key (a class with none takes `cues.hit`). A cue it names nothing for is silent; an instance with none has silent bands.
    */
   readonly eventBand?: { readonly cues: Partial<Record<EventBandCue, string>>; readonly hits?: Readonly<Record<string, string>> };
+  /**
+   * The sounds the board itself makes (docs/plans/2026-12-16-board-click-design.md): `navigate` is a key of `sounds.slots` the board plays when it starts toward a page
+   * (engine/ui/frame/NavClick.tsx). An instance that names none has a silent board.
+   */
+  readonly boardSounds?: { readonly navigate?: string };
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
   /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */

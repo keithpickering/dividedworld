@@ -78,6 +78,7 @@ import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
 import { GLASS_URLS } from './glass-urls.ts';
+import boardNavigate from './sounds/board/board-navigate.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -123,6 +124,8 @@ const made = (key: string, bytes: () => ArrayBuffer, caption: string, captionKin
 export const GLASS_LEVEL = 0.5;
 /** The level of the menu's two sounds, glass.menu-open and glass.menu-back (design section 10): a knob of its own, not GLASS_LEVEL's twin. */
 export const GLASS_MENU_LEVEL = 0.5;
+/** The board's click (docs/plans/2026-12-16-board-click-plan.md, Task 3): the level of board.navigate, a knob of its own. The file is the sound card's whole signal, so this is a level and not its measured loudness; the owner sets it by ear. */
+export const BOARD_LEVEL = 1;
 const glassUrl = (name: string): string => {
   const url = GLASS_URLS[name];
   if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
@@ -273,6 +276,7 @@ export const sounds: SoundsUi = Object.freeze({
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
     ...glassSlots,
+    Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 'important', 0.3),

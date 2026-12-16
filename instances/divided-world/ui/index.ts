@@ -353,6 +353,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   sounds,
   /* The glass's sounds: each cue it asks for, to its slot in sounds.ts (glass-sounds.ts). */
   glassSounds,
+  /* The board's click: the slot it plays as a page starts to open (sounds.ts). */
+  boardSounds: { navigate: 'board.navigate' },
   /* The event band's sounds: its five cues and each class's hit, to their slots in sounds.ts (event-band.ts). */
   eventBand,
   gear: gearUi,

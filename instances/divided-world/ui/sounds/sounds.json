@@ -1411,5 +1411,14 @@
     "lufs": -15.6,
     "peak": -1.2,
     "sha256": "d40903fb7878514cf3d3caa28450d062ab3f8e2eeafb62a784599523aaf7cfff"
+  },
+  {
+    "file": "board/board-navigate.wav",
+    "source": "Synthesized by ui/sounds/board/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -70,
+    "peak": -1.4,
+    "sha256": "8fcafcec06b0884bc5c8466b4c64bb16905fbbded09a76161dc68985cef1b2c6"
   }
 ]
