@@ -1,0 +1,11 @@
+--- a/engine/ui/profile-edit/crops.ts
++++ b/engine/ui/profile-edit/crops.ts
+@@ -28,6 +28,8 @@
+   loadUrl(url: string): Promise<Picture>;
+   /** `cut` of the picture drawn at `out` and encoded as a WebP at `quality` (0 to 1). */
+   encode(picture: Picture, cut: Rect, out: Size, quality: number): Promise<Blob>;
++  /** Acceptance stub: the whole picture encoded as a lossless WebP, at its own size. Optional until the build makes it real. */
++  encodeLossless?(picture: Picture): Promise<Blob>;
+ }
+ 
+ /** A failure with words for the player. */
