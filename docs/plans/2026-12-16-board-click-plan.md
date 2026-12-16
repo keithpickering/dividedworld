@@ -83,11 +83,11 @@ give. "The shown location" is what `useLocation()` returned before the move.
 | `navigate(to)` while a guard takes the move over (returns `true`) | not inside the call. Once, when the guard's `proceed` is called. Never, if `proceed` is never called |
 | `useBoardMoves().back()` | calls `history.back()`. Told once, when the popstate that answers it arrives and is let through: `by: 'back'`, `from` the location shown before the popstate, `to` the address the history moved to, `replace: false`, `afterAccountChange: false` |
 | `useBoardMoves().forward()` | the same with `history.forward()` and `by: 'forward'` |
-| `back()` or `forward()` while a guard takes the popstate over | not told when the popstate arrives. Told once, with the same `by`, when `proceed` is called and the move goes ahead. If `proceed` is never called, never, and the next popstate the browser itself makes is not told |
+| `back()` or `forward()` while a guard takes the popstate over | not told when the popstate arrives. Told once, with the same `by` and with `to` the address that was popped to, after `proceed` is called, when the move goes ahead: when the popstate `proceed` causes arrives, where the router can step the history to it, and inside `proceed` where it re-makes the move instead. If `proceed` is never called, never, and the next popstate the browser itself makes is not told |
 | `back()` or `forward()` that no popstate answers within `OWN_POP_MS` (nowhere to go) | never, and a popstate that arrives after that is the browser's own: not told |
 | a popstate nobody asked the router for (the browser's own Back or Forward, `history.back()` called by anything else) | never |
 | `useBoardMoves().reload()` | told once, inside the call: `by: 'reload'`, `from` the shown location, `to` the shown address with its fragment, `replace: true`, `afterAccountChange: false`. Then it does exactly what `useRouterInternals().retry()` does |
-| `useRouterInternals().retry()` | never |
+| `useRouterInternals().retry()` | never, on a page that loads, on one with no loader, or on one that failed (where `retry` moves by `navigate` on main: that move is not told, and a `reload()` there is told once, as a `reload`) |
 | the document's first load; a load landing or failing; `stop()`; a prefetch; `attach`; an account change | never |
 
 A listener that mounts after a move started is not told of it. A listener that has unmounted is not told. With no
@@ -119,12 +119,13 @@ listener, every move behaves as on main (`[holds]`).
 | `reload` | `/t/4` | `/t/4?page=2` | true | false | none | true |
 | `reload` | `/characters` | `/characters` | true | false | `/characters` | false |
 
-`isGlass` is called with paths only: never with a `?` or a `#` in its argument.
+`isGlass` is called with paths only: never with a `?` or a `#` in its argument. The rule reads the four fields as given: an `afterAccountChange` start is silent whatever its `by`, and `replace` silences a `navigate` alone.
 
-The builder's tests, each driven red first: the rows of both tables the acceptance tests leave to the builder's
-judgment of the code's shape (the mark's timer cleared on unmount; a `back()` followed by a second `back()` before the
+The acceptance tests leave these to the builder's tests, each driven red first (the mark's timer cleared on unmount; a `back()` followed by a second `back()` before the
 first popstate tells each once; a guarded popstate with no known delta, which `proceed` re-makes through `go`, told
-once and by its own `by`, not as a `navigate`).
+once and by its own `by`, not as a `navigate`; a `reload()` of a page that failed; a `navigate` with
+`afterAccountChange` while a guard is registered, which the guard is not asked about on main and which is told inside
+the call).
 
 Acceptance: `engine/ui/router.move-start.acceptance.test.tsx`, `engine/ui/frame/nav-click.acceptance.test.ts`
 
