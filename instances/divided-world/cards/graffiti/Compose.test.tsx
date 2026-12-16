@@ -508,6 +508,19 @@ describe('the Draw tile\'s draw mode', () => {
     expect(vi.mocked(props.onDraft!).mock.calls.at(-1)![0]).toBeNull();
   });
 
+  test('the stroke the pointer is still drawing is marked live for the painter, which lays it with no drips; the lift paints the drawing again without the mark', () => {
+    const { surface, props } = mountDraw();
+    const groups = () => (vi.mocked(props.onDraft!).mock.calls.at(-1)![0]!.payload as { groups: { live?: boolean }[] }).groups;
+    const [first, ...rest] = LINE.map(([x, y]) => px(x, y));
+    act(() => { fireEvent.pointerDown(surface, { clientX: first![0], clientY: first![1], pointerId: 1, button: 0, pointerType: 'mouse' }); });
+    for (const [x, y] of rest) act(() => { fireEvent.pointerMove(surface, { clientX: x, clientY: y, pointerId: 1, pointerType: 'mouse' }); });
+    expect(groups().at(-1)!.live, 'while the pointer is down').toBe(true);
+    const down = vi.mocked(props.onDraft!).mock.calls.at(-1)![0];
+    act(() => { fireEvent.pointerUp(surface, { clientX: rest.at(-1)![0], clientY: rest.at(-1)![1], pointerId: 1, pointerType: 'mouse' }); });
+    expect(groups().every((g) => g.live === undefined), 'after the lift').toBe(true);
+    expect(vi.mocked(props.onDraft!).mock.calls.at(-1)![0], 'the drawing is painted again').not.toBe(down);
+  });
+
   test('sends the draw and is done when it lands, and the can is kept for the account', async () => {
     const user = userEvent.setup();
     const { surface, props } = mountDraw();

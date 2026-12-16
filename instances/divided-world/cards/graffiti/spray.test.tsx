@@ -6,8 +6,8 @@
  */
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { takesOf, GRID } from '../../../../engine/rules/surface.ts';
-import { CAPS, CAPS_EM, COATS, SPONGE, SPONGE_EM, graffiti } from '../graffiti.ts';
-import { Wall, hitAt, paintWall, wallDensity, type GroupSrc, type Press, type WallAct, type Walker } from './spray.ts';
+import { CANS, CAPS, CAPS_EM, COATS, SPONGE, SPONGE_EM, graffiti } from '../graffiti.ts';
+import { RASTER, RASTER_AREA, Wall, hitAt, paintWall, wallDensity, type GroupSrc, type Press, type WallAct, type Walker } from './spray.ts';
 import { MAX_CANVAS_PX } from '../whoops/paint.ts';
 import { ROW_PX } from '../whoops/scrub.ts';
 
@@ -93,9 +93,9 @@ function fakeCanvases() {
         }
       },
       createImageData(w: number, h: number) { return { width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }; },
-      putImageData(img: { width: number; height: number; data: Uint8ClampedArray }) {
+      putImageData(img: { width: number; height: number; data: Uint8ClampedArray }, dx = 0, dy = 0) {
         const p = px();
-        for (let i = 0; i < img.width * img.height; i++) Object.assign(p[i]!, { r: img.data[i * 4]!, g: img.data[i * 4 + 1]!, b: img.data[i * 4 + 2]!, a: img.data[i * 4 + 3]! / 255 });
+        for (let i = 0; i < img.width * img.height; i++) Object.assign(p[(dy + Math.floor(i / img.width)) * cv.width + dx + (i % img.width)]!, { r: img.data[i * 4]!, g: img.data[i * 4 + 1]!, b: img.data[i * 4 + 2]!, a: img.data[i * 4 + 3]! / 255 });
       },
       drawImage(src: HTMLCanvasElement, dx: number, dy: number, dw: number, dh: number) {
         if (src.width === 0 || src.height === 0) throw new DOMException('the source canvas has no size', 'InvalidStateError');
@@ -339,14 +339,19 @@ describe('where a group lands', () => {
 
 describe('the look', () => {
   const acts = [draw('a', group([[-8, -3], [0, 2], [8, -3]], {}, 'fat'))];
-  test('the overspray is at most 0.35 and lies outside the core, and is the same on every paint', () => {
+  test('the mist is at most 0.75 and lies outside the core, and is the same on every paint', () => {
     const a = paintOn(wallOf(acts)), b = paintOn(wallOf(acts));
     expect(b.px.map((p) => p.a)).toEqual(a.px.map((p) => p.a));
     const rim = (CAPS_EM.fat * EM) / 2;
     expect(rim).toBeGreaterThan(0);
     expect(a.px.some((p) => p.a > 0 && p.a < 0.4)).toBe(true);
     expect(a.alpha(300, 200 - 3 * EM)).toBeLessThanOrEqual(0.92 + 1e-6);
-    expect(a.px.map((p) => p.a).filter((v) => v < 0.9).reduce((m, v) => Math.max(m, v), 0)).toBeLessThanOrEqual(1 - (1 - 0.35) * (1 - 0.5) + 0.01);
+    /* Outside the core a dot is at most 0.75 (the mist) or 0.5 (the speckle), and the one on top shows: the strongest is 0.75, where the old glow stopped at 0.35. */
+    const flat = paintOn(wallOf([draw('', { ...group(SPAN, {}, 'fat'), live: true } as G)]));
+    const outside = flat.px.filter((_, i) => Math.abs(Math.floor(i / BOX.w) - 200) > rim + 2).map((p) => p.a);
+    const top = outside.reduce((m, v) => Math.max(m, v), 0);
+    expect(top).toBeLessThanOrEqual(0.75 + 0.01);
+    expect(top).toBeGreaterThan(0.4);
   });
 
   test('thinned paint takes the halo with it: a pass leaves less overspray, two leave none', () => {
@@ -368,6 +373,212 @@ describe('the look', () => {
   });
 });
 
+/* ------------------------------------------------------------------- wet paint (plan Task 2) ---- */
+
+const sum = (c: Px) => c.r + c.g + c.b;
+const baseOf = (can: keyof typeof CANS) => rgb(CANS[can]).reduce((n, v) => n + v, 0);
+const FAT_RIM = (CAPS_EM.fat * EM) / 2;
+
+describe('the paint: a smooth edge', () => {
+  test('a line\'s edge is feathered over a pixel or two, so a row at the edge is neither paint nor bare', () => {
+    const p = paintOn(wallOf([draw('a', group(SPAN))]));
+    const r = (CAPS_EM.stock * EM) / 2;
+    expect(r).toBeCloseTo(8.025, 3);
+    expect(p.alpha(300, 205)).toBeGreaterThan(0.9);
+    /* Row 207's center is half a px inside the edge, row 208's half a px outside it. */
+    expect(p.alpha(300, 207)).toBeGreaterThan(0.6);
+    expect(p.alpha(300, 207)).toBeLessThan(0.9);
+    expect(p.alpha(300, 208)).toBeGreaterThan(0.04);
+    expect(p.alpha(300, 208)).toBeLessThan(0.4);
+  });
+
+  test('paint the sponge has thinned keeps the soft cell-by-cell look: its alpha is the cell\'s, smoothed between cells', () => {
+    const wall = wallOf([draw('a', group(SPAN))]);
+    pass(wall, 200);
+    const p = paintOn(wall);
+    const f = wall.groups[0]!;
+    const a = [300, 301, 302, 303].map((x) => p.alpha(x, 200));
+    const cell = f.coreAlpha(f.cells > 0 ? Math.floor((200 / 2 - f.cy0)) * f.gw + Math.floor(300 / 2 - f.cx0) : 0);
+    expect(cell).toBeLessThan(0.9);
+    for (const v of a) expect(Math.abs(v - cell)).toBeLessThan(0.12);
+  });
+});
+
+describe('the paint: the light', () => {
+  test('the upper edge of a line catches the light, the lower edge falls into shade, and the color never leaves what the can holds by more than the light\'s bounds', () => {
+    const p = paintOn(wallOf([draw('a', group(SPAN))]));
+    const base = baseOf('red');
+    expect(sum(p.at(300, 193))).toBeGreaterThan(base + 15);
+    expect(sum(p.at(300, 207))).toBeLessThan(base - 15);
+    /* At most 0.34 toward white above, at most 0.3 away from it below. */
+    for (const c of [rgb(CANS.red)]) {
+      const up = p.at(300, 193);
+      for (const [i, v] of ([up.r, up.g, up.b] as const).entries()) expect(v).toBeLessThanOrEqual(c[i]! + (255 - c[i]!) * (0.34 + 0.07) + 1.5);
+      const down = p.at(300, 207);
+      for (const [i, v] of ([down.r, down.g, down.b] as const).entries()) expect(v).toBeGreaterThanOrEqual(c[i]! * 0.7 - 1.5);
+    }
+  });
+
+  test('the light is computed in color and written as pixels: no composite operation and no blend mode is set but the reset to source-over', () => {
+    const f = fakeCanvases();
+    void f;
+    const ops: unknown[] = [];
+    const real = HTMLCanvasElement.prototype.getContext;
+    HTMLCanvasElement.prototype.getContext = function (this: HTMLCanvasElement, ...args: unknown[]) {
+      const ctx = (real as unknown as (...a: unknown[]) => object).apply(this, args);
+      return new Proxy(ctx, { set(t, k, v) { if (k === 'globalCompositeOperation' || k === 'filter') ops.push(v); (t as Record<string | symbol, unknown>)[k] = v; return true; } });
+    } as unknown as HTMLCanvasElement['getContext'];
+    const c = canvasOf();
+    paintWall(c.getContext('2d') as CanvasRenderingContext2D, BOX, 1, wallOf([draw('a', group(SPAN, {}, 'fat'), group(SPAN, { at: [0.5, 0.2] }))]));
+    const lit = (buffers.get(c)!() as Px[]).filter((p) => p.a > 0.9);
+    expect(lit.some((p) => sum(p) > baseOf('red') + 10), 'the light brightened something').toBe(true);
+    expect(ops.every((o) => o === 'source-over')).toBe(true);
+  });
+});
+
+describe('the paint: the mist and the speckle', () => {
+  test('a pass of the sponge thins the mist beside a line, and two clear it', () => {
+    const live = { ...group(SPAN, { at: [0.5, 0.5] }), live: true };
+    const wall = wallOf([draw('', live as G)]);
+    /* Rows 211 to 214 lie past the core (8 px) and within the mist's reach (1.9 radii, 15 px), and short of the speckle's. */
+    const mist = (w: Wall) => { const p = paintOn(w); let n = 0; for (let y = 211; y <= 214; y++) for (let x = 200; x < 400; x++) n += p.alpha(x, y); return n; };
+    const before = mist(wall);
+    expect(before).toBeGreaterThan(2);
+    pass(wall, 200);
+    const one = mist(wall);
+    expect(one).toBeLessThan(before * 0.85);
+    expect(one).toBeGreaterThan(0);
+    pass(wall, 200);
+    expect(mist(wall)).toBeLessThan(0.01 * before);
+  });
+
+  test('the speckle is round: no dot lies in the old two-pixel squares', () => {
+    const p = paintOn(wallOf([draw('', { ...group(SPAN, {}, 'fat'), live: true } as G)]));
+    let lit = 0, squares = 0;
+    /* Past the mist (1.9 radii of a 20 px core, 38 px) only the speckle lies, out to 3.1 / cos 45 radii. */
+    for (let y = 200 + 42; y < 200 + 80; y += 2) for (let x = 100; x < 500; x += 2) {
+      const q = [p.at(x, y), p.at(x + 1, y), p.at(x, y + 1), p.at(x + 1, y + 1)];
+      if (q.some((c) => c.a > 0.02)) lit++;
+      if (q.every((c) => c.a > 0.02 && Math.abs(c.a - q[0]!.a) < 1e-9)) squares++;
+    }
+    expect(lit, 'there is speckle to look at').toBeGreaterThan(3);
+    expect(squares).toBe(0);
+  });
+});
+
+describe('the paint: the bitmap', () => {
+  test('a field\'s core pass is rastered at RASTER px to a cell, and its mist at the same', () => {
+    expect(RASTER).toBe(2);
+    fakeCanvases();
+    const wall = wallOf([draw('a', group(SPAN))]);
+    const target = canvasOf();
+    const made = watchCanvases();
+    paintWall(target.getContext('2d') as CanvasRenderingContext2D, BOX, 1, wall);
+    const f = wall.groups[0]!;
+    expect(f.rs).toBe(2);
+    expect(made.map((c) => [c.width, c.height])).toEqual([[f.gw * 2, f.gh * 2], [f.gw * 2, f.gh * 2]]);
+  });
+
+  test('a field that would pass RASTER_AREA px falls back to one px a cell, drawn over the same bounds', () => {
+    const big = { w: 700, h: 500 };
+    const diagonal = group([[-20, -14], [20, 14]]);
+    const wall = wallOf([draw('a', diagonal)], { box: big });
+    const f = wall.groups[0]!;
+    expect(f.gw * f.gh * RASTER * RASTER).toBeGreaterThan(RASTER_AREA);
+    expect(f.rs).toBe(1);
+    fakeCanvases();
+    const target = canvasOf(big);
+    const made = watchCanvases();
+    paintWall(target.getContext('2d') as CanvasRenderingContext2D, big, 1, wall);
+    expect(made.map((c) => [c.width, c.height])).toEqual([[f.gw, f.gh], [f.gw, f.gh]]);
+    /* The same bounds: the paint is where the line is. */
+    const p = buffers.get(target)!();
+    expect(p[250 * big.w + 350]!.a).toBeGreaterThan(0.9);
+    const small = wallOf([draw('a', group(SPAN))]).groups[0]!;
+    expect(small.gw * small.gh * RASTER * RASTER).toBeLessThanOrEqual(RASTER_AREA);
+  });
+});
+
+describe('the paint: drips', () => {
+  /** A group's drips, for a 20 em line. */
+  const dripsOfCap = (cap: string, over: Partial<G> = {}, act = 'a') => wallOf([draw(act, group(SPAN, over, cap))]).groups[0]!.drips;
+
+  test('a stock or fat line runs and a skinny one never does', () => {
+    expect(dripsOfCap('fat').length).toBeGreaterThan(0);
+    expect(dripsOfCap('stock').length).toBeGreaterThan(0);
+    expect(dripsOfCap('skinny')).toHaveLength(0);
+    const f = wallOf([draw('a', group(SPAN, {}, 'fat'))]).groups[0]!;
+    for (const d of f.drips) expect(d.length).toBeLessThanOrEqual(2.5 * EM + 1e-6);
+  });
+
+  test('a drip is drawn: a thin run below the line, a bulb at its foot', () => {
+    const wall = wallOf([draw('a', group(SPAN, {}, 'fat'))]);
+    const p = paintOn(wall);
+    for (const d of wall.groups[0]!.drips) {
+      const foot = d.y + d.length - d.bulb;
+      expect(foot - FAT_RIM, 'the drip hangs from the line').toBeGreaterThan(0);
+      expect(p.alpha(Math.round(d.x), Math.round(foot))).toBeGreaterThan(0.5);
+      expect(p.alpha(Math.round(d.x), Math.round(d.y + (d.length - d.bulb) / 2))).toBeGreaterThan(0.2);
+    }
+  });
+
+  test('a drip lays no coat: what the field holds, hits, spans and counts is the same with and without', () => {
+    const acts = (live: boolean) => [draw('', { ...group(SPAN, {}, 'fat'), ...(live ? { live: true } : {}) } as G)];
+    const dripping = wallOf(acts(false)), plain = wallOf(acts(true));
+    expect(dripping.groups[0]!.drips.length).toBeGreaterThan(0);
+    expect(plain.groups[0]!.drips).toHaveLength(0);
+    for (let y = 100; y < 320; y += 3) for (let x = 100; x < 500; x += 3) {
+      expect(dripping.hitAt(x, y)).toBe(plain.hitAt(x, y));
+      expect(dripping.groups[0]!.coatsAt(x, y)).toBe(plain.groups[0]!.coatsAt(x, y));
+    }
+    for (const [a, b] of [[0, 400], [150, 190], [215, 300]] as const) expect(dripping.spanOf(a, b)).toEqual(plain.spanOf(a, b));
+    expect(dripping.anyPaint()).toBe(plain.anyPaint());
+  });
+
+  test('a drip is drawn at the alpha of the core at its root cell, and is gone once that cell is clean', () => {
+    const wall = wallOf([draw('a', group(SPAN, {}, 'fat'))]);
+    const f = wall.groups[0]!;
+    expect(f.drips.length).toBeGreaterThan(0);
+    const d = f.drips[0]!;
+    const at = () => { const p = paintOn(wall); return p.alpha(Math.round(d.x), Math.round(d.y + d.length - d.bulb)); };
+    const fresh = at();
+    expect(fresh).toBeGreaterThan(0.9);
+    /* Six presses at the root take a coat of the two (a press takes 1.8 tenths): the cell is thin, and the drip with it. */
+    const press = (n: number) => { for (let i = 0; i < n; i++) wall.press(d.x, d.y); };
+    press(6);
+    const thin = at();
+    expect(f.coreAlpha(d.root)).toBeGreaterThan(0.3);
+    expect(f.coreAlpha(d.root)).toBeLessThan(0.9);
+    expect(thin).toBeLessThan(fresh - 0.05);
+    expect(thin).toBeGreaterThan(f.coreAlpha(d.root) - 0.02);
+    press(6);
+    expect(f.coreAlpha(d.root)).toBe(0);
+    expect(at(), 'a drip with no paint at its root is not left standing').toBeLessThan(0.05);
+  });
+
+  test('a live stroke has no drips, and its drips come when it lifts', () => {
+    const live = wallOf([]);
+    const act = (marked: boolean): WallAct => draw('', { ...group(SPAN, {}, 'fat'), ...(marked ? { live: true } : {}) } as G);
+    const drawn = (a: WallAct) => live.fieldsOf([a])[0]!.drips.length;
+    expect(drawn(act(true))).toBe(0);
+    expect(drawn(act(false))).toBeGreaterThan(0);
+    /* A draw that is on the wall is never `live`, whatever its payload says. */
+    expect(wallOf([draw('a', { ...group(SPAN, {}, 'fat'), live: true } as G)]).groups[0]!.drips.length).toBeGreaterThan(0);
+  });
+
+  test('a group placement shrank is dripped at its scale, and the bounds hold the drips inside the box', () => {
+    const wall = wallOf([draw('a', group([[-40, 0], [40, 0]], { at: [0.5, 0.97] }, 'fat'))]);
+    const f = wall.groups[0]!;
+    expect(f.scale).toBeLessThan(0.5);
+    expect(f.drips.length).toBeGreaterThan(0);
+    for (const d of f.drips) expect(d.length).toBeLessThanOrEqual(2.5 * f.sy + 1e-6);
+    expect((f.cy0 + f.gh) * 2).toBeLessThanOrEqual(BOX.h + 2);
+    const roomy = wallOf([draw('a', group(SPAN, {}, 'fat'))]).groups[0]!;
+    const lowest = Math.max(...roomy.drips.map((d) => d.y + d.length));
+    expect((roomy.cy0 + roomy.gh) * 2, 'the bounds hold the lowest drip').toBeGreaterThanOrEqual(lowest);
+  });
+});
+
 describe('a draw and a wash from before groups', () => {
   const B = { w: 400, h: 200 };
   const old = legacy('old', { can: 'red', cap: 'fat', aspect: 2, points: [[0.25, 0.5], [0.75, 0.5]] });
@@ -384,8 +595,10 @@ describe('a draw and a wash from before groups', () => {
     expect(w.hitAt(0.25 * B.w - r + 1, 100)).toBe(true);
     const p = paintOn(w, B);
     expect(p.alpha(200, 100)).toBeGreaterThan(0.9);
-    expect(p.alpha(200, 100 + r + 3)).toBeGreaterThan(0);
-    expect(p.alpha(200, 100 + r + 3)).toBeLessThan(0.5);
+    /* Beside the line lies the mist (round dots, so no one pixel is promised paint as the old glow promised): some pixel in the band past its edge holds a faint one. */
+    const band: number[] = [];
+    for (let y = Math.ceil(100 + r + 2); y <= 100 + 1.9 * r; y++) for (let x = 100; x <= 300; x++) band.push(p.alpha(x, y));
+    expect(band.some((v) => v > 0.05 && v < 0.8)).toBe(true);
   });
 
   test('a legacy wash is an instant cut of the draws before it, as stored, and not of one after it', () => {
@@ -463,7 +676,28 @@ describe('the painter keeps a bitmap for each field', () => {
     fresh.walk({ last: null, left: 0 }, [target.ox + 20, target.oy]);
     fresh.walk({ last: null, left: 0 }, [target.ox + 40, target.oy]);
     const same = paintOn(fresh);
-    expect(after.px.map((p) => [p.a, p.r, p.g, p.b])).toEqual(same.px.map((p) => [p.a, p.r, p.g, p.b]));
+    const diff: string[] = [];
+    after.px.forEach((p, i) => { const q = same.px[i]!; if (p.a !== q.a || p.r !== q.r || p.g !== q.g || p.b !== q.b) diff.push(`${i % BOX.w},${Math.floor(i / BOX.w)}: ${[p.a, p.r, p.g, p.b]} vs ${[q.a, q.r, q.g, q.b]}`); });
+    expect(diff.slice(0, 10)).toEqual([]);
+  });
+
+  test('a scrub painted press by press, which redraws only the cells each press changed, is the same picture as the same presses painted once (drips, mist and fringe included)', () => {
+    const small = { w: 300, h: 200 };
+    const acts = [draw('a', group([[-6, -2], [0, 2], [6, -2]], { at: [0.5, 0.35] }, 'fat'), group([[-8, 0], [8, 0]], { at: [0.5, 0.8] }))];
+    const walkRows = (wall: Wall, every: () => void) => {
+      let n = 0;
+      for (const y of [60, 70, 160, 160]) { const walker: Walker = { last: null, left: 0 }; for (let x = 20; x <= 280; x += 8) { wall.walk(walker, [x, y]); if (n++ % 3 === 0) every(); } }
+    };
+    const wall = Wall.of(acts, { box: small, emPx: EM }), once = Wall.of(acts, { box: small, emPx: EM });
+    expect(wall.groups.some((f) => f.drips.length > 0)).toBe(true);
+    paintOn(wall, small);
+    walkRows(wall, () => { paintOn(wall, small); });
+    walkRows(once, () => {});
+    const step = paintOn(wall, small), fresh = paintOn(once, small);
+    expect(wall.groups.some((f, i) => f.coatsAt(f.ox, f.oy) !== once.groups[i]!.coatsAt(f.ox, f.oy) || f.log.length !== once.groups[i]!.log.length)).toBe(false);
+    const diff: string[] = [];
+    step.px.forEach((p, i) => { const q = fresh.px[i]!; if (Math.abs(p.a - q.a) > 1e-9 || Math.abs(p.r - q.r) > 1e-6 || Math.abs(p.g - q.g) > 1e-6 || Math.abs(p.b - q.b) > 1e-6) diff.push(`${i % small.w},${Math.floor(i / small.w)}`); });
+    expect(diff.slice(0, 10)).toEqual([]);
   });
 
   test('a press that finds no paint rasterizes nothing', () => {
