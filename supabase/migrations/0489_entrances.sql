@@ -5,7 +5,7 @@
 -- developer, the stand-in) has always entered and has no entrance. An unmask or an announcement enters a character and is no entrance to link to.
 --
 -- 1. acts_entrances, a partial index on acts (character, created_at, id) for the four kinds, so that the first of them by a character is one probe of the index and not a read of the character's Acts.
--- 2. character_entrances(chars uuid[]): one row (character, entrance, entered) for each distinct id of chars that characters_public holds. Invoker's rights, stable, read from characters_public and acts_public alone, the same for every signed-in caller.
+-- 2. character_entrances(chars uuid[]): one row (character, entrance, entered) for each distinct id of chars that characters_public holds. Invoker's rights, stable, plpgsql planned once (as every client read), read from characters_public and acts_public alone, the same for every signed-in caller.
 -- 3. thread_page, whole from 0467 (the latest): the same arguments, grants, owner, search_path, plan_cache_mode, jit and stable. The one change is step 8: each element of `people` gains `entrance` (the Act's id as a string, or null) and `entered` (a boolean),
 --    from one call of character_entrances(v_who) read into a variable before the `people` statement. Every other key of the answer is as before.
 --
@@ -14,15 +14,19 @@
 
 create index acts_entrances on acts (character, created_at, id) where kind in ('post', 'spin', 'unmask', 'announce');
 
+-- plpgsql with one generic plan and no JIT, as every read the client calls is (supabase/tests/0320-client-reads-plan-once.sql): the web calls it for the authors it meets live.
 create function character_entrances(chars uuid[]) returns table ("character" uuid, entrance uuid, entered boolean)
-language sql stable security invoker set search_path = public, pg_temp as $$
+language plpgsql stable security invoker set search_path = public, pg_temp set plan_cache_mode = force_generic_plan set jit = off as $$
+#variable_conflict use_column
+begin
+  return query
   select c.id, case when f.kind in ('post', 'spin') then f.id end, c.staff is not null or f.id is not null
     from characters_public c
     left join lateral (select a.id, a.kind from acts_public a
                         where c.staff is null and a."character" = c.id and a.kind in ('post', 'spin', 'unmask', 'announce')
                         order by a.created_at, a.id limit 1) f on true
-   where c.id = any (chars)
-$$;
+   where c.id = any (chars);
+end $$;
 revoke execute on function character_entrances(uuid[]) from public, anon;
 grant execute on function character_entrances(uuid[]) to authenticated, service_role;
 

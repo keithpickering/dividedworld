@@ -9,7 +9,7 @@ begin if ok is not true then raise exception '%', what; end if; end $$;
 create function pg_temp.plan_of(ids uuid[]) returns jsonb language plpgsql as $$
 declare def text := pg_get_functiondef('character_entrances(uuid[])'::regprocedure); stmt text; plan jsonb;
 begin
-  stmt := substring(def from '(?s)AS \$[a-z]*\$\s*(select .*?)\s*\$[a-z]*\$');
+  stmt := substring(def from '(?s)return query\s*(select .*?);\s*end');
   if stmt is null then raise exception 'character_entrances is not one select that can be lifted: %', def; end if;
   stmt := replace(stmt, 'chars', quote_literal(ids::text) || '::uuid[]');
   execute 'explain (format json) ' || stmt into plan;
