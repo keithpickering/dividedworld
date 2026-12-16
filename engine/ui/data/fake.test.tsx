@@ -6537,7 +6537,7 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
     expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true }]);
     const page = (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!;
     const staffPerson = page.people.find((p) => p.character.id === mod);
-    expect(modPost).toBeTruthy();
+    expect(page.acts.some((a) => a.id === modPost && a.character === mod)).toBe(true);
     expect(staffPerson).toMatchObject({ entrance: null, entered: true });
     for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered }).toEqual((await w.fake.entrances([p.character.id]))[0]);
   });
