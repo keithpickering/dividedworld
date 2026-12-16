@@ -444,6 +444,16 @@
   },
   {
     "files": [
+      "cards/graffiti/can-paint.webp",
+      "cards/graffiti/can-over.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Graffiti spray can sprite sheets",
+    "note": "Rendered in Blender from docs/research/2026-12-13-graffiti-paint/can.py, a model written for this game."
+  },
+  {
+    "files": [
       "cards/whoops/sponge-sheet.webp"
     ],
     "maker": "Divided World",
