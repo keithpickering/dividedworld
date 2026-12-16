@@ -7,7 +7,7 @@ import { LOCAL_PREFIX } from './emoji.ts';
 import { groupsProblems } from './groups.ts';
 import { ALERT_KINDS } from './alerts.ts';
 import { JOBS } from './jobs.ts';
-import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
+import type { AnonymousPoster, Beat, DeveloperPersona, EconomyRead, Instance, Persona, ReactionKind, Settings, QuizQuestion, Span, StockLines, SystemContent } from './types.ts';
 import { DIGEST_MOST } from '../system/digest.ts';
 import { CATCH_UP_DAYS } from '../system/meeting.ts';
 import { BEAT_KEY, conditionProblem, dueProblem } from '../system/conditions.ts';
@@ -792,6 +792,10 @@ function cosmeticsProblems(instance: Instance): string[] {
     for (const rarity of Object.keys(events.cardRarity)) if (!instance.cards.some((c) => c.rarity === rarity && !c.eventOnly)) out.push(`events.cardRarity names ${rarity}, and the instance has no card of that rarity that can be drawn`);
   }
   return out;
+}
+/** STUB for the build to replace (reaction-grid plan, Task 1): the kinds a player is offered, which leaves out the retired ones. This stub offers them all. */
+export function offeredReactions(instance: { readonly reactions: readonly ReactionKind[] }): readonly ReactionKind[] {
+  return instance.reactions;
 }
 export function instanceProblems(instance: Instance): string[] {
   const out: string[] = [];

@@ -34,6 +34,8 @@ export interface ReactionKind {
   readonly key: string;
   readonly emoji: string;
   readonly quadrant: Quadrant;
+  /** STUB for the build to replace (reaction-grid plan, Task 1): a retired kind is kept, counted and drawn, but no longer offered. */
+  readonly retired?: true;
 }
 
 /** One secret emoji as the rules see it: the codeword's hash (never the codeword), its name, and the quadrant it scores in. */
