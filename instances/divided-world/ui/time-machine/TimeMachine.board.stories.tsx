@@ -6,7 +6,8 @@
  * - `PlayedDark`: the same on a dark board.
  * - `Rewinding`: the rewind held on screen: seven strips of noise run across, and the read-out says REW with no date. The hold is the story's own (it keeps the effect's 600 ms timer from firing); the real page lets it go.
  * - `LongFirstLine`: a post whose first line is long, so no word lies under the read-out: the words begin under the strip.
- * - `Phone`: `Played` at 390 by 844, where the read-out's boxes wrap within the area.
+ * - `Phone`: `Played` at 390 by 844, where the read-out's boxes wrap within the area if they must.
+ * - `Narrow`: `LongFirstLine` with the thread held to 240 px wide, so the read-out's date surely drops below its word: the strip grows to hold both rows and no word lies under them.
  * - `Reduced`: motion reduced (`data-kb-motion="reduce"`): no band, no rewind; the foot and the snow hold still; the read-out says PLAY and the date from the start.
  *
  * The play is made through the fake's own `playCard`, as the play form does, and the page is then signed in as a reader.
@@ -58,27 +59,38 @@ const worldOf = (long: boolean): World => (fake, instance) => {
   })();
 };
 
+/** The real setTimeout, and how many mounted stories hold the patch over it. */
+let realSetTimeout: typeof window.setTimeout | null = null;
+let holders = 0;
+/** Lets the effect's rewind timer (`STREAK_MS`) go unheard, every other timer running as it does; returns the release. */
+function holdRewind(): () => void {
+  if (holders++ === 0) {
+    const real = (realSetTimeout = window.setTimeout);
+    window.setTimeout = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) => (ms === STREAK_MS ? 0 : (real as (...a: unknown[]) => number).call(window, fn, ms, ...rest))) as typeof window.setTimeout;
+  }
+  return () => {
+    if (--holders === 0 && realSetTimeout) { window.setTimeout = realSetTimeout; realSetTimeout = null; }
+  };
+}
+
 interface Args {
   readonly mode?: 'light' | 'dark';
   readonly reduced?: boolean;
   /** Keep the rewind on screen: its 600 ms timer is not let fire while the story is up. */
   readonly hold?: boolean;
+  /** Hold the thread to this many px wide (the story's own narrow area). */
+  readonly width?: number;
 }
 
-function Taped({ mode = 'light', reduced = false, hold = false }: Args) {
+function Taped({ mode = 'light', reduced = false, hold = false, width }: Args) {
   const { api, instance } = useKayfa();
   const [thread, setThread] = useState<string | null>(null);
-  /* Before any child mounts (its effects would arm the timer first), the page's setTimeout lets the rewind's one timer go unheard; every other timer runs as it does. */
-  useState(() => {
+  /* The rewind's one timer goes unheard while the story is up. The page's setTimeout is patched in an effect (the thread's own effects run only once `made` has resolved, long after
+     this one), and restored when the story goes; a count of the stories holding the patch keeps a double mount from patching the patch or leaking it into the next story. */
+  useEffect(() => {
     if (!hold) return;
-    const real = window.setTimeout.bind(window);
-    window.setTimeout = ((fn: TimerHandler, ms?: number, ...rest: unknown[]) => (ms === STREAK_MS ? 0 : real(fn, ms, ...rest))) as typeof window.setTimeout;
-    (window as { __twRealSetTimeout?: typeof real }).__twRealSetTimeout = real;
-  });
-  useEffect(() => () => {
-    const real = (window as { __twRealSetTimeout?: typeof window.setTimeout }).__twRealSetTimeout;
-    if (real) window.setTimeout = real;
-  }, []);
+    return holdRewind();
+  }, [hold]);
   useEffect(() => {
     let live = true;
     void made.then(async (id) => {
@@ -94,7 +106,7 @@ function Taped({ mode = 'light', reduced = false, hold = false }: Args) {
     root.setAttribute('data-kb-motion', reduced ? 'reduce' : 'full');
     return () => { root.removeAttribute('data-kb-mode'); root.removeAttribute('data-kb-motion'); };
   }, [mode, reduced]);
-  return <Frame>{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
+  return <Frame>{thread === null ? <div aria-busy="true" /> : <div style={width === undefined ? undefined : { width, maxWidth: '100%' }}><LoadedThread thread={thread} /></div>}</Frame>;
 }
 
 const meta: Meta<typeof Taped> = {
@@ -113,4 +125,5 @@ export const PlayedDark: Story = { args: { mode: 'dark' } };
 export const Rewinding: Story = { args: { hold: true } };
 export const LongFirstLine: Story = { parameters: { world: worldOf(true) } };
 export const Phone: Story = { globals: { viewport: { value: 'glassPhone390', isRotated: false } } };
+export const Narrow: Story = { args: { width: 240 }, parameters: { world: worldOf(true) } };
 export const Reduced: Story = { args: { reduced: true } };

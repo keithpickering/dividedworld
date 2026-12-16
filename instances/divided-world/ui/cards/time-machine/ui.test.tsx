@@ -210,7 +210,16 @@ describe('the rewind', () => {
     expect(document.querySelector('.dw-tm-readout')!.textContent).toBe(`PLAY${expected(POINT)}`);
     expect(document.querySelector('.dw-tm-foot'), 'the foot and the snow stay, held still by the stylesheet').not.toBeNull();
     expect(document.querySelector('.dw-tm-snow')).not.toBeNull();
-    expect(sheet).toMatch(/data-kb-motion='reduce'\][^{]*\.dw-tm-foot/u);
+    /* The sheet holds the foot and the snow still in both ways: the device's setting (inside the media query) and the player's own override. Each is read as a rule whose body says `animation: none`. */
+    const media = sheet.slice(sheet.indexOf('@media (prefers-reduced-motion: reduce)'));
+    const inMedia = media.slice(media.indexOf('{') + 1, media.indexOf('\n}'));
+    const held = (text: string, lead: RegExp) => {
+      const m = new RegExp(`${lead.source}[^{}]*\\.dw-tm-foot[^{}]*\\.dw-tm-snow[^{}]*\\{([^{}]*)\\}`, 'u').exec(text);
+      return m === null ? null : m[1]!;
+    };
+    expect(sheet, 'the device setting is a media query').toMatch(/@media \(prefers-reduced-motion: reduce\)/u);
+    expect(held(inMedia, /:root:not\(\[data-kb-motion='full'\]\)/u), 'the media query holds the foot and the snow').toMatch(/animation:\s*none\s*;/u);
+    expect(held(sheet.replace(media.slice(0, media.indexOf('\n}') + 2), ''), /:root\[data-kb-motion='reduce'\]/u), 'the override holds the foot and the snow').toMatch(/animation:\s*none\s*;/u);
   });
 
   test('the seven streaks are strips of the noise band', () => {
@@ -248,15 +257,15 @@ describe('where it is drawn', () => {
   });
 
   test('when the area resizes the layer and the streaks\' travel are placed again', () => {
-    let fire: () => void = () => {};
+    const fires: (() => void)[] = [];
     const seen: Element[] = [];
-    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { fire = cb; } observe(el: Element) { seen.push(el); } unobserve() {} disconnect() {} });
+    vi.stubGlobal('ResizeObserver', class { constructor(cb: () => void) { fires.push(cb); } observe(el: Element) { seen.push(el); } unobserve() {} disconnect() {} });
     render(<div className="kb-act-main" data-kb-content-area><TimeMachineEffect {...props([play()])} /></div>);
     expect(seen.some((e) => e.hasAttribute('data-kb-content-area')), 'the area is watched').toBe(true);
     expect(layer().style.height).toBe('140px');
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-content-area') ? 220 : 0; });
     vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockImplementation(function (this: HTMLElement) { return this.hasAttribute('data-kb-content-area') ? 410 : 0; });
-    act(() => { fire(); });
+    act(() => { for (const f of fires) f(); });
     expect([layer().style.height, layer().style.width, layer().style.getPropertyValue('--dw-tm-w')]).toEqual(['220px', '410px', '410px']);
     vi.unstubAllGlobals();
   });
@@ -279,7 +288,7 @@ describe('where it is drawn', () => {
 describe('the look', () => {
   test('the tape is the design\'s: a strip above the words, a 28 px band, a 9 px foot, the snow at 128 px', () => {
     expect(rule('.dw-tm-scan')).toContain('repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px)');
-    expect(rule('.dw-tm')).toMatch(/padding-top:\s*26px/u);
+    expect(rule('.dw-tm')).toMatch(/padding-top:\s*var\(--dw-tm-strip, 26px\)/u);
     expect(rule('.dw-tm')).toMatch(/padding-bottom:\s*6px/u);
     expect(rule('.dw-tm-track')).toMatch(/height:\s*28px/u);
     expect(rule('.dw-tm-foot')).toMatch(/height:\s*9px/u);

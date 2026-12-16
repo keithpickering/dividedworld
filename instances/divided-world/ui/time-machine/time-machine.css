@@ -4,18 +4,20 @@
  * CSS lifts above the words. The layer clips what it holds, so nothing is drawn outside the area, and every part of it takes no pointer. Its 100% size is only the
  * fallback for the moment before the first measure. Colors are literals, as the instance's CSS is not held to the engine's tokens.
  *
- * The strip: `.dw-tm` pads 26 px at the top so the words begin under the read-out, and 6 px at the bottom for the foot's noise. Every animation here moves a
- * transform or a background position, never a box, so none costs layout. Nothing blends.
+ * The strip: `.dw-tm` pads 26 px at the top so the words begin under the read-out (more where the read-out's boxes wrap onto a second row: Effect.tsx measures their
+ * bottom edge into `--dw-tm-strip`, so the strip always holds them), and 6 px at the bottom for the foot's noise. No animation here moves a box. The band's drift is a
+ * transform; its shiver, the foot and the snow move only a `background-position`; so none costs layout. Nothing blends. Off screen the browser does not paint them,
+ * and no pause is added.
  */
 @font-face {
   font-family: 'DW Tape';
   src: url(../fonts/Silkscreen-Regular.woff2) format('woff2');
-  font-display: block;
+  font-display: block; /* keeps the read-out from showing in `monospace` first: until Silkscreen arrives the boxes are drawn with no letters (the font ships with the instance) */
 }
 
 .dw-tm {
   position: relative;
-  padding-top: 26px;
+  padding-top: var(--dw-tm-strip, 26px);
   padding-bottom: 6px;
 }
 

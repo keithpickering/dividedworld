@@ -81,11 +81,25 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
       lay.style.setProperty('--dw-tm-w', `${box.w}px`);
       /* The band drifts the area's whole height, by transform (time-machine.css), so the drift costs no layout. */
       lay.style.setProperty('--dw-tm-h', `${box.h}px`);
+      stripOf(el, lay);
     }
     size?.observe(el);
     fit();
     return () => size?.disconnect();
   }, []);
+
+  /* The strip holds the read-out: where its boxes wrap (a narrow area), or the face arrives, the strip grows to their bottom edge, so no word lies under them. The read-out's
+     width does not depend on the strip, so the padding it sets cannot change what it measures. */
+  const osdKey = osd === null ? '' : `${osd.word}${osd.date ?? ''}`;
+  useLayoutEffect(() => {
+    const el = host.current!, lay = layer.current!;
+    stripOf(el, lay);
+    const out = lay.querySelector('.dw-tm-readout');
+    if (!out || typeof ResizeObserver !== 'function') return;
+    const seen = new ResizeObserver(() => stripOf(el, lay));
+    seen.observe(out);
+    return () => seen.disconnect();
+  }, [osdKey]);
 
   return (
     <div ref={host} className="dw-tm">
@@ -112,6 +126,13 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
       </div>
     </div>
   );
+}
+
+/** The strip above the words, in px: the read-out's bottom edge in the layer (26 where its boxes sit in one row), or the stylesheet's own 26 where there is none. */
+function stripOf(el: HTMLElement, lay: HTMLElement): void {
+  const out = lay.querySelector<HTMLElement>('.dw-tm-readout');
+  if (out && out.offsetHeight > 0) el.style.setProperty('--dw-tm-strip', `${out.offsetTop + out.offsetHeight}px`);
+  else el.style.removeProperty('--dw-tm-strip');
 }
 
 /** The read-out's arrow: two left triangles for a rewind, one right triangle for a play. Drawn, so it is the same on any face. */
