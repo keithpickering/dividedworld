@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { windowPlace } from '../engine/ui/frame/window-place.ts';
 import { dockWidth } from '../engine/ui/glass/dock-width.ts';
+import { createRequire } from 'node:module';
 import type { E2eWindow } from './glass-screens.ts';
 
 /**
@@ -236,7 +237,7 @@ test.describe('no desktop when maximized', () => {
   });
 });
 
-/* The hype camera's plane takes the window's ground (Camera.tsx `turnBoard`: the frame's `::before`, not its own transparent background). */
+/* The hype camera's plane takes the window's ground (Camera.tsx `turnBoard`: the frame's ground element, not its own transparent background). */
 for (const width of [1280, 1920]) {
   test(`the hype camera's plane wears the frame's ground, ${width} wide`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
@@ -246,7 +247,7 @@ for (const width of [1280, 1920]) {
     await page.evaluate(() => { (window as unknown as { __kbStage: { camera: { turn(t: object): void } } }).__kbStage.camera.turn({ rz: 1 }); });
     const read = await page.evaluate(() => {
       const plane = getComputedStyle(document.getElementById('kb-plane')!);
-      const ground = getComputedStyle(document.querySelector('.kb-frame')!, '::before');
+      const ground = getComputedStyle(document.querySelector('.kb-frame > .kb-frame-ground')!);
       const probe = document.createElement('i');
       probe.style.background = 'var(--kb-glass-ground)';
       document.body.append(probe);
@@ -519,3 +520,40 @@ test.describe('the window, moving about', () => {
     expect(await order(1920, true)).not.toEqual(maximized);
   });
 });
+
+/*
+ * The window's ground is an element, not a pseudo-element: axe-core cannot read a pseudo-element's background, so with a `::before` ground every
+ * text node on a board page came back `incomplete` (`pseudoContent`) and color-contrast found nothing anywhere. These read the page with axe itself.
+ */
+const AXE = createRequire(import.meta.url).resolve('axe-core/axe.min.js');
+for (const width of [1280, 1920]) {
+  test.describe(`axe reads the window's ground, ${width} wide`, () => {
+    test.use({ bypassCSP: true });
+    const arm = async (page: Page) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/b/general');
+      await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
+      await page.addStyleTag({ content: '.kb-smoke-layers { display: none !important; }' });
+      await page.addScriptTag({ path: AXE });
+    };
+    const contrast = (page: Page) => page.evaluate(async () => {
+      const axe = (window as unknown as { axe: { run(c: unknown, o: unknown): Promise<{ violations: { id: string }[]; incomplete: { id: string; nodes: { any: { data?: { messageKey?: string } }[] }[] }[] }> } }).axe;
+      const r = await axe.run(document, { runOnly: ['color-contrast'] });
+      return {
+        violations: r.violations.map((v) => v.id),
+        pseudo: r.incomplete.flatMap((i) => i.nodes).filter((n) => n.any.some((c) => c.data?.messageKey === 'pseudoContent')).length,
+      };
+    });
+
+    test('low-contrast text planted on a board page is a color-contrast violation', async ({ page }) => {
+      await arm(page);
+      await page.addStyleTag({ content: 'body, main, .kb-box, .kb-table { background: #fff !important; } h1, h2, td, th, a, p { color: #ccc !important; }' });
+      expect((await contrast(page)).violations).toContain('color-contrast');
+    });
+
+    test('no text on a plain board page is left incomplete as pseudoContent', async ({ page }) => {
+      await arm(page);
+      expect((await contrast(page)).pseudo).toBe(0);
+    });
+  });
+}

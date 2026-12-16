@@ -64,9 +64,9 @@
 
 .kb-frame {
   --kb-hud-height: 3.4em;
-  /* The frame paints no ground itself: its ground is the ::before below, at z -1. A background on the frame would be painted over the page's
+  /* The frame paints no ground itself: its ground is the .kb-frame-ground element below, at z -1. A background on the frame would be painted over the page's
      glitter tiles (base.css; they are at z -1 in the root's stacking context, and an in-flow box's background paints above that) and would
-     make the frame a ground of its own, which landing.ts's `groundOf` refuses to land on. Positioned so the ::before is laid against it. */
+     make the frame a ground of its own, which landing.ts's `groundOf` refuses to land on. Positioned so the ground is laid against it. */
   position: relative;
   min-height: 100dvh;
   box-sizing: border-box;
@@ -76,14 +76,13 @@
   padding-top: var(--kb-toolbar-height, 0px);
 }
 /*
- * The window's ground, at every width: the theme's page ground, over the frame's padding box (inside the borders, so the border-image's
+ * The window's ground (Frame.tsx's last child, an element and not a `::before`: axe cannot read a pseudo-element's background, so contrast would go unchecked), at every width: the theme's page ground, over the frame's padding box (inside the borders, so the border-image's
  * edges stay as drawn), scrolling with the page. It lies at z -1 in the root's stacking context, as the page's glitter tiles do
  * (base.css), and comes before them in tree order (they are appended to the body, after the frame), so the tiles paint over it and the
  * posts, which are in the flow, paint over both. The desktop (`.kb-desktop`, below) is fixed at z -1 too, before the frame in tree order,
  * so it lies under this ground: the haze shows left and right of the window and the ground covers it inside.
  */
-.kb-frame::before {
-  content: '';
+.kb-frame-ground {
   position: absolute;
   inset: 0;
   z-index: -1;

@@ -203,6 +203,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
           {/* The glass's violet laid toward the window's edges (frame.css); it is paint, so it is out of the reading order. */}
           <div className="kb-vignette" aria-hidden="true" />
           <Hud />
+          {/* The window's ground, last so the children before it keep their places (frame.css, .kb-frame-ground): an element, since axe cannot read a pseudo-element's background and reports every text over one as unreadable. */}
+          <div className="kb-frame-ground" aria-hidden="true" />
         </div>
         </GlassHostCtx.Provider>
         </PlayProvider>

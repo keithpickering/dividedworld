@@ -48,9 +48,9 @@ export function turnBoard({ rx = 0, ry = 0, rz = 0, z = 0, scale = 1, x = 0, y =
   if (kept === null) {
     kept = { html: root.style.background, body: body.style.background };
     /* The page's background goes on the plane, which is what a viewer sees of it, and the page itself goes black.
-       Windowed the body's ground is the desktop's (the glass's plain ground), and the page's is the board frame's (its ::before, frame.css), so the plane takes that. */
-    const frame = document.querySelector('.kb-frame');
-    const ground = frame ? getComputedStyle(frame, '::before') : getComputedStyle(body);
+       Windowed the body's ground is the desktop's (the glass's plain ground), and the page's is the board frame's (its `.kb-frame-ground` element, frame.css), so the plane takes that. */
+    const frame = document.querySelector('.kb-frame-ground');
+    const ground = frame ? getComputedStyle(frame) : getComputedStyle(body);
     const from = ground.backgroundColor === 'rgba(0, 0, 0, 0)' && ground.backgroundImage === 'none' ? getComputedStyle(root) : ground;
     for (const p of BACKGROUND) plane.style[p] = from[p];
     root.style.background = '#000';
