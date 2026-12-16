@@ -192,6 +192,7 @@ describe('the window beside a dock (board-window design, section 6)', () => {
     const s = stage();
     const out = placeFloat(s.wrap, s.box, s.anchor, false);
     expect(s.wrap.style.left).toBe(`${1200 - 16 - 384}px`);
+    expect(s.wrap.style.right).toBe('');
     expect(out.room).toEqual({ right: 384 + 32, bottom: 0 });
     const view = mount(stage(), false);
     expect(prop('--kb-window-left')).toBe('');
@@ -219,6 +220,55 @@ describe('the window beside a dock (board-window design, section 6)', () => {
     view.unmount();
     expect(prop('--kb-window-left')).toBe('');
     expect(prop('--kb-window-width')).toBe('');
+  });
+
+  test('at 1280 the board is not windowed: today\'s place and room, no right, no window properties', () => {
+    viewportOf(1280);
+    const s = stage();
+    const out = placeFloat(s.wrap, s.box, s.anchor, false);
+    expect(s.wrap.style.left).toBe(`${1280 - 16 - dockWidth(1280)}px`);
+    expect(s.wrap.style.right).toBe('');
+    expect(out.room.right).toBe(dockWidth(1280) + 32);
+    const view = mount(stage(), false);
+    expect(prop('--kb-window-left')).toBe('');
+    expect(prop('--kb-window-width')).toBe('');
+    view.unmount();
+  });
+
+  test('at 1281 the board is windowed and says its place', () => {
+    viewportOf(1281);
+    const view = mount(stage(), false);
+    expect(prop('--kb-window-left')).not.toBe('');
+    expect(prop('--kb-window-width')).not.toBe('');
+    view.unmount();
+  });
+
+  test('a dock at 1920 that the window narrows under to 1280 takes both properties back', async () => {
+    viewportOf(1920);
+    const view = mount(stage(), false);
+    expect(prop('--kb-window-left')).toBe('148px');
+    viewportOf(1280);
+    window.dispatchEvent(new Event('resize'));
+    await frame();
+    expect(prop('--kb-window-left')).toBe('');
+    expect(prop('--kb-window-width')).toBe('');
+    view.unmount();
+  });
+
+  test('a dock that becomes a sheet takes both properties back', async () => {
+    viewportOf(1920);
+    const s = stage();
+    const view = mount(s, false);
+    expect(prop('--kb-window-left')).toBe('148px');
+    view.rerender(
+      <KayfaProvider value={kayfa}>
+        <Float label="Lens" surface="effect" anchor={{ current: s.anchor }} sheet onClose={() => {}}><button type="button">x</button></Float>
+      </KayfaProvider>,
+    );
+    await frame();
+    expect(prop('--kb-window-left')).toBe('');
+    expect(prop('--kb-window-width')).toBe('');
+    view.unmount();
   });
 
   test('a sheet says no window', () => {

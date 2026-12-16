@@ -32,7 +32,7 @@ import { hudTopOf, toolbarHeight } from './place.ts';
 import { FRAME, toFrameScroll } from './Frame.tsx';
 import { Pane } from './Pane.tsx';
 import { FIELD_PLACED } from './field.ts';
-import { DOCK_GAP, windowPlace, type WindowPlace } from '../frame/window-place.ts';
+import { windowPlace, type WindowPlace } from '../frame/window-place.ts';
 import { largeViewportHeight } from './viewport.ts';
 import { isLeaving } from './Held.tsx';
 import { focusFell, useLayer } from './layer.tsx';
@@ -78,7 +78,7 @@ export interface FloatProps {
 const GAP = 8;
 const MARGIN = 4;
 /** The dock's distance from the window's top and right edges and above the HUD (board 28). */
-export const DOCK_INSET = DOCK_GAP;
+export const DOCK_INSET = 16;
 /** The dock's widest and narrowest, and the share of the window it takes between them: 460px at 1440, 360px at a tablet's 834. */
 export const DOCK_MAX = 460;
 export const DOCK_MIN = 360;
