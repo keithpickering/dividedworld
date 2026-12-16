@@ -355,15 +355,15 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
   test(`Console Slog: the badge is centered on the area's width and clear of the React chip, at ${name}`, async ({ page }) => {
     await open(page, SLOG, size);
     await expect(slogBar(page)).toBeVisible();
-    /* The defect: the badge sits at the foot's left, where the chip is. Fails at "the badge is centered". */
+    /* The defect: the badge sits at the foot's left, where the chip is. Fails at "does not touch the React chip". */
     await plant(page, 'slog-badge', () => { for (const b of document.querySelectorAll<HTMLElement>('.dw-slog-badge')) b.style.setProperty('left', '8px'); }, undefined);
     const badge = await borderBox(area(page).locator('.dw-slog-badge'));
     const box = await padBox(area(page));
     const chip = await borderBox(article(page).locator('.kb-react-button').first());
-    expect(Math.abs((badge.left + badge.right) / 2 - (box.left + box.right) / 2), 'the badge is centered on the area (px off)').toBeLessThanOrEqual(1);
-    expect(badge.right - badge.left, 'the badge keeps its size').toBeCloseTo(BADGE.w, 1);
     const apart = badge.right <= chip.left || chip.right <= badge.left || badge.bottom <= chip.top || chip.bottom <= badge.top;
     expect(apart, `the badge (${JSON.stringify(badge)}) does not touch the React chip (${JSON.stringify(chip)})`).toBe(true);
+    expect(Math.abs((badge.left + badge.right) / 2 - (box.left + box.right) / 2), 'the badge is centered on the area (px off)').toBeLessThanOrEqual(1);
+    expect(badge.right - badge.left, 'the badge keeps its size').toBeCloseTo(BADGE.w, 1);
   });
 }
 
