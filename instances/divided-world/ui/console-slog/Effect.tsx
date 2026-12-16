@@ -10,6 +10,9 @@
  * (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
  * post has its height from the first press: what has not been typed is laid out hidden after the cursor, so no line breaks later than it will when it has typed.
  *
+ * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`) and a drive lamp that
+ * a press that types lights for `DRIVE_MS` (one timer, restarted by each press). All are `aria-hidden` and take no pointer. The same measure that places them sets the terminal's four paddings from `screenPads`, so the words clear the case from the first paint.
+ *
  * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click on the terminal, or an assistive technology's
  * activation of the button, none of them for a press the engine's gate judged covered (a cover over the point: a tap on smoke clears it and types nothing, `pressCovered`). Only typing keys press (a character, Enter, Backspace): modifiers, shortcuts, function keys, arrows, paging, Escape, Tab (the way out of it) and a composing key are left alone. A steady rhythm makes each press worth more (slog.ts). The
  * same for every reader, the post's author and the caster among them: "An accessible path costs what the obstacle costs", so the accessible path is the same
@@ -39,6 +42,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useTextLayers } from '../../../../engine/ui/bbcode/layers.tsx';
 import { useGround } from '../../../../engine/ui/cards/ground.tsx';
 import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
+import { DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
 import './slog.css';
 
@@ -300,6 +304,13 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   useEffect(() => { if (done) letGo(); }, [done, letGo]);
 
   /* The first character typed is the reader following the cue: a press that types something, never mounting, never a moment's. Said once. */
+  /* The drive lamp: lit by a press that types, put out by one timer that each press restarts (never one for each press), and cleared when the terminal goes. */
+  const reduced = useLessMotion();
+  const reducedNow = useRef(reduced);
+  reducedNow.current = reduced;
+  const [lampAt, setLampAt] = useState<number | null>(null);
+  const lamp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (lamp.current !== null) clearTimeout(lamp.current); }, []);
   const followedOnce = useRef(false);
   const followedNow = useRef(followed);
   followedNow.current = followed;
@@ -311,6 +322,11 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     if (was >= total) { letGo(); return; }
     const next = advance(units, was, pressWorth(streak.current, slog));
     outRef.current = next;
+    if (next > was) {
+      setLampAt(now);
+      if (lamp.current !== null) clearTimeout(lamp.current);
+      lamp.current = setTimeout(() => { lamp.current = null; setLampAt(null); }, reducedNow.current ? DRIVE_MS.hold : DRIVE_MS.flicker);
+    }
     if (live && next > was && !followedOnce.current) { followedOnce.current = true; followedNow.current(); }
     /* Only a press tells the runs: a place that is loaded, or kept past a run, tells no one. */
     tell(laid, counts, was, next, slog.near);
@@ -327,10 +343,15 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   }, [show, typedOut, typedTotal, total, done, free]);
   useEffect(() => () => show(null), [show]);
 
-  /* The two layers, over the content area (or the host where there is none): the ground under the words, the scanlines over them. */
+  /* The layers, over the content area (or the host where there is none): the ground, the dark corners and the glow under the words; the scanlines, the glass, the bezel and the drive lamp over them. */
   const host = useRef<HTMLDivElement>(null);
   const groundLayer = useRef<HTMLDivElement>(null);
+  const corners = useRef<HTMLDivElement>(null);
+  const glow = useRef<HTMLDivElement>(null);
   const scan = useRef<HTMLDivElement>(null);
+  const glass = useRef<HTMLDivElement>(null);
+  const bezel = useRef<HTMLDivElement>(null);
+  const drive = useRef<HTMLDivElement>(null);
   const pre = useRef<HTMLPreElement>(null);
   const drawn = !free && total > 0;
   useLayoutEffect(() => {
@@ -338,6 +359,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     if (!drawn || !el) return;
     let area: HTMLElement | null = null;
     let placed: BodyBox | null = null;
+    let padded = '';
     const measure = (): void => {
       const now = bodyOf(el);
       if (now !== area) {
@@ -347,9 +369,24 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         el.toggleAttribute('data-kb-bleed', area !== null);
       }
       const box = bodyBox(el, area);
-      if (placed && sameBox(box, placed)) return;
+      /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. */
+      const here = el.getBoundingClientRect();
+      const pads = screenPads(box, { w: here.width, h: here.height });
+      const key = `${pads.top} ${pads.right} ${pads.bottom} ${pads.left}`;
+      if (placed && sameBox(box, placed) && key === padded) return;
+      if (key !== padded) {
+        padded = key;
+        for (const side of ['top', 'right', 'bottom', 'left'] as const) el.style.setProperty(`--dw-slog-pad-${side}`, `${pads[side]}px`);
+      }
       placed = box;
-      for (const layer of [groundLayer.current, scan.current]) if (layer) placeLayer(layer, box);
+      const { edge, drive: well } = MONITOR;
+      /* The screen is what the bezel leaves: the corners and the glow lie on it, the glass 2 px further out under the case's lip. */
+      const screen = (out: number): BodyBox => ({ left: box.left + edge.side - out, top: box.top + edge.top - out, w: Math.max(0, box.w - 2 * (edge.side - out)), h: Math.max(0, box.h - edge.top - edge.foot + 2 * out) });
+      for (const layer of [groundLayer.current, scan.current, bezel.current]) if (layer) placeLayer(layer, box);
+      for (const layer of [corners.current, glow.current]) if (layer) placeLayer(layer, screen(0));
+      if (glass.current) placeLayer(glass.current, screen(2));
+      /* The lamp's picture is 24 px (the well's 5 and its glow) about the well's middle, measured from the area's right and bottom borders. */
+      if (drive.current) placeLayer(drive.current, { left: box.left + box.w - well.right - 12, top: box.top + box.h - well.bottom - 12, w: 24, h: 24 });
     };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
@@ -377,7 +414,6 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   /* The ground: each line's color in turn, lifted until it reads on the terminal's ground, and a sparkle in the empty cells (still under reduced motion). */
   const colors = useMemo(() => ground.inks?.map((ink) => lifted(ink, GROUND)), [ground.inks]);
   const [frame, setFrame] = useState(0);
-  const reduced = useLessMotion();
   const moving = drawn && ground.sparkles.some((sp) => !sp.still);
   useEffect(() => {
     if (!moving || reduced) return;
@@ -490,6 +526,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   return (
     <div ref={host} className="dw-slog" data-kb-slog="">
       <div ref={groundLayer} className="dw-slog-ground" aria-hidden="true" />
+      <div ref={corners} className="dw-slog-corners" aria-hidden="true" />
+      <div ref={glow} className="dw-slog-glow" aria-hidden="true" />
       <div className="dw-slog-term" data-kb-slog-term="" onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onClick}>
         <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-describedby={how}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
         <span id={how} hidden>{NAME}</span>
@@ -503,6 +541,9 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         </div>
       </div>
       <div ref={scan} className="dw-slog-scan" aria-hidden="true" />
+      <div ref={glass} className="dw-slog-glass" aria-hidden="true" />
+      <div ref={bezel} className="dw-slog-bezel" aria-hidden="true" />
+      <div ref={drive} className="dw-slog-drive" aria-hidden="true" {...(driveLit(lampAt, Date.now(), reduced) ? { 'data-kb-lit': '' } : {})} />
     </div>
   );
 }

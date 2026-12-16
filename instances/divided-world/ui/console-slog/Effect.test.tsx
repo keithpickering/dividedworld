@@ -661,3 +661,149 @@ describe('Console Slog under a cover', () => {
     expect(bar().hasAttribute('aria-hidden')).toBe(false);
   });
 });
+
+describe('Console Slog in its monitor', () => {
+  /** Smoke over the viewport's x from `from` (the gate judges a tap there covered). */
+  const over = (from: number): Covers => { const covers = createCovers(); covers.set('smoke', { at: (x) => x >= from, version: 0 }); return covers; };
+  const tap = (x: number) => {
+    const init = { bubbles: true, cancelable: true, clientX: x, clientY: 5 };
+    for (const [type, extra] of [['pointerdown', {}], ['mousedown', { detail: 1 }], ['pointerup', {}], ['mouseup', { detail: 1 }], ['click', { detail: 1 }]] as const) fireEvent(region(), new MouseEvent(type, { ...init, ...extra }));
+  };
+  /** The terminal is 400 by 200 px and has no area, so its box is the host's. */
+  const sized = (): void => {
+    measure();
+    vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
+      const [w, h] = this.classList.contains('dw-slog') ? [400, 200] : this.classList.contains('dw-slog-bar') ? [100, 10] : [0, 0];
+      return { left: 0, right: w, top: 0, bottom: h, width: w, height: h, x: 0, y: 0, toJSON: () => ({}) };
+    });
+  };
+  const layer = (name: string) => document.querySelector<HTMLElement>(`.dw-slog-${name}`)!;
+  const lit = () => layer('drive').hasAttribute('data-kb-lit');
+  /** Timers are the test's own: `setTimeout` too, so the lamp's one timer can be counted and advanced. */
+  const timed = (): void => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }); vi.setSystemTime(new Date('2026-11-28T12:00:00Z')); };
+  afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); });
+
+  test('the case is six layers, each hidden from a reader and taking no pointer, in the order the words sit between them', () => {
+    sized();
+    mount();
+    const names = ['ground', 'corners', 'glow', 'scan', 'glass', 'bezel', 'drive'];
+    for (const n of names) {
+      expect(layer(n), n).not.toBeNull();
+      expect(layer(n), n).toHaveAttribute('aria-hidden', 'true');
+      expect(layer(n).children.length, `${n} holds nothing a reader could reach`).toBe(0);
+    }
+    const order = [...document.querySelector('.dw-slog')!.children].map((c) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|drive)$/u.test(k))?.slice(8));
+    expect(order).toEqual(['ground', 'corners', 'glow', 'term', 'scan', 'glass', 'bezel', 'drive']);
+  });
+
+  test('the terminal\'s four paddings are set from screenPads, and the layers are placed by the same measure: the bezel on the whole box, the screen\'s layers inside it, the lamp on its well', () => {
+    sized();
+    mount();
+    const host = document.querySelector<HTMLElement>('.dw-slog')!;
+    expect(['top', 'right', 'bottom', 'left'].map((s) => host.style.getPropertyValue(`--dw-slog-pad-${s}`))).toEqual(['22px', '26px', '38px', '26px']);
+    const at = (n: string) => ['left', 'top', 'width', 'height'].map((k) => layer(n).style[k as 'left']);
+    expect(at('ground')).toEqual(['0px', '0px', '400px', '200px']);
+    expect(at('bezel')).toEqual(['0px', '0px', '400px', '200px']);
+    expect(at('scan')).toEqual(['0px', '0px', '400px', '200px']);
+    /* Inside the bezel (16, 16, 16, 30), and the glass two px further out. */
+    expect(at('corners')).toEqual(['16px', '16px', '368px', '154px']);
+    expect(at('glow')).toEqual(['16px', '16px', '368px', '154px']);
+    expect(at('glass')).toEqual(['14px', '14px', '372px', '158px']);
+    /* The lamp's picture is 24 px, its middle 58 from the right and 13 from the bottom. */
+    expect(at('drive')).toEqual(['330px', '175px', '24px', '24px']);
+  });
+
+  test('a press that types lights the drive lamp for 90 ms and no longer', () => {
+    timed();
+    sized();
+    mount();
+    expect(lit()).toBe(false);
+    act(() => { vi.advanceTimersByTime(1000); });
+    press();
+    expect(lit()).toBe(true);
+    act(() => { vi.advanceTimersByTime(89); });
+    expect(lit()).toBe(true);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lit()).toBe(false);
+  });
+
+  test('a held streak of presses restarts one timer, never one for each press, and the lamp goes out 90 ms after the last', () => {
+    timed();
+    sized();
+    mount();
+    for (let i = 0; i < 6; i++) { act(() => { vi.advanceTimersByTime(40); }); press(); }
+    expect(vi.getTimerCount(), 'one timer').toBe(1);
+    expect(lit()).toBe(true);
+    act(() => { vi.advanceTimersByTime(89); });
+    expect(lit(), 'still lit 89 ms after the last press').toBe(true);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lit()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('the lamp\'s timer is cleared when the terminal goes', () => {
+    timed();
+    sized();
+    const { unmount } = mount();
+    act(() => { vi.advanceTimersByTime(1000); });
+    press();
+    expect(vi.getTimerCount()).toBe(1);
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('a press the gate judged covered lights nothing, and one on open ground does', () => {
+    timed();
+    sized();
+    mount({ covers: over(150) });
+    act(() => { vi.advanceTimersByTime(1000); });
+    tap(200);
+    expect(lit()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+    act(() => { vi.advanceTimersByTime(1000); });
+    tap(50);
+    expect(lit()).toBe(true);
+  });
+
+  test('a press that types nothing because the post is done lights nothing', () => {
+    timed();
+    sized();
+    mount({ body: 'ab', releaseWith: () => new Promise(() => {}) });
+    slow(2);
+    expect(typed()).toBe('ab');
+    act(() => { vi.advanceTimersByTime(1000); });
+    expect(lit()).toBe(false);
+    press();
+    expect(lit()).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  test('under reduced motion the lamp holds for 400 ms, and the same press types the same character', () => {
+    timed();
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    sized();
+    mount();
+    act(() => { vi.advanceTimersByTime(1000); });
+    press();
+    expect(typed()).toBe('a');
+    act(() => { vi.advanceTimersByTime(399); });
+    expect(lit()).toBe(true);
+    act(() => { vi.advanceTimersByTime(1); });
+    expect(lit()).toBe(false);
+  });
+
+  test('in forced colors the corners, glow, glass, bezel and lamp are not drawn, and the pads are not applied', () => {
+    const css = readFileSync('instances/divided-world/ui/console-slog/slog.css', 'utf8');
+    const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
+    expect(forced.startsWith('@media (forced-colors: active)')).toBe(true);
+    for (const n of ['corners', 'glow', 'glass', 'bezel', 'drive']) expect(forced, n).toMatch(new RegExp(`\\.dw-slog-${n}\\b[^}]*display:\\s*none`, 'u'));
+    expect(forced).toMatch(/\.dw-slog-term\s*\{[^}]*padding:\s*0\.4em 0\.5em 0\.6em/u);
+  });
+
+  test('before any picture loads the terminal is the same one: its ground, its words and its pads need no picture', () => {
+    const css = readFileSync('instances/divided-world/ui/console-slog/slog.css', 'utf8');
+    expect(css).toMatch(/\.dw-slog-ground\s*\{[^}]*background:\s*var\(--dw-slog-ground\)/u);
+    expect(css).not.toMatch(/\.dw-slog-(ground|term|out)\s*\{[^}]*url\(/u);
+    expect(css).not.toMatch(/mix-blend-mode/u);
+  });
+});
