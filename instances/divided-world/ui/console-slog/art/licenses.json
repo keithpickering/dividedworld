@@ -1,6 +1,7 @@
 [
   {
     "files": [
+      "badge.webp",
       "bezel.webp",
       "drive-on.webp",
       "glass.webp"
@@ -11,7 +12,7 @@
       "url": "https://creativecommons.org/publicdomain/zero/1.0/"
     },
     "source": "docs/research/2026-12-13-console-slog-renders/monitor.py",
-    "work": "Console Slog's monitor, pre-rendered: the case's bezel, the glass's shine and the drive lamp lit",
+    "work": "Console Slog's monitor, pre-rendered: the case's bezel, the badge plate, the glass's shine and the drive lamp lit",
     "note": "Rendered in Blender (bpy) by monitor.py. The badge's lettering is set in Barlow Condensed (SIL OFL 1.1); the font itself is not shipped."
   }
 ]

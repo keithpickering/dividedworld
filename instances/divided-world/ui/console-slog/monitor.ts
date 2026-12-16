@@ -14,6 +14,12 @@ export const MONITOR = {
   drive: { right: 58, bottom: 13, size: 5 },
 } as const;
 
+/** The badge ("DW-286"), CSS px: its own picture (art/badge.webp, drawn at twice the density) laid over the bezel at the foot's middle, so it keeps its size at every
+ *  width and the bezel's nine-slice is unchanged. `w` and `h` are the picture's size (the plate is 44 by 13, the rest is the room of its shadow); its middle is on the
+ *  area's width centered, and `bottom` is its middle's distance from the area's bottom border (13, as the drive lamp's, a little under the foot's middle, MONITOR.edge.foot / 2 = 15,
+ *  where the render shows the plate sits in the case's flat). It lies clear of the engine's "+ React" chip at the area's bottom-left. */
+export const BADGE = { w: 56, h: 24, bottom: 13 } as const;
+
 /** How long the drive lamp stays lit after a press, ms: a flicker, and the hold under reduced motion. */
 export const DRIVE_MS = { flicker: 90, hold: 400 } as const;
 

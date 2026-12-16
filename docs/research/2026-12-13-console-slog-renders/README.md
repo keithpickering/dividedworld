@@ -47,6 +47,13 @@ What changed from the draft:
 - The script writes `layout.json` (edge, cut, inset, radius, drive: the numbers it shares with the page), which `art.test.ts` holds equal to
   `MONITOR` in `monitor.ts`. The draft's `box` and `px` are no longer written.
 
+Written 2026-12-16, after the owner's answer on issue #1785 (the engine's "+ React" chip covered the badge in the foot's left corner): the badge moved
+to the center of the foot as its own picture, `badge.webp` (56 by 24 CSS px at twice the density, `BADGE` in `monitor.ts`, carried in `layout.json`),
+laid over the bezel so it keeps its size at every width while the nine-slice is unchanged. `monitor.py` now renders the bezel with plain case in
+the foot-left corner, and the badge from the same scene with the case a shadow catcher (the plate's own soft shadow stays) and everything else held
+out, as `drive-on.webp` is. Its middle is 13 px from the area's bottom border, as the drive lamp's: the render puts the plate in the case's flat
+there, a little under the foot's middle (15). `04-badge.jpg` is the by-eye proof at 1280 px and 390 px, clear of the chip.
+
 To run it (Blender 5.3 as a Python module, CPU only, in a scratch venv that is not committed):
 
     python -m venv venv && venv/bin/pip install bpy==5.3.0 pillow fonttools brotli

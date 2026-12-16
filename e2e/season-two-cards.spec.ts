@@ -2,13 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
-import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
+import { borderBox, frames, padBox, sampleHeads, slogTyped } from './boxes.ts';
 import { armCard } from './focus.ts';
 import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
 import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/present-wrapping.ts';
 import { ASK, BOX_NAME, onlyWords } from '../instances/divided-world/ui/present-for-you/press.ts';
-import { MONITOR } from '../instances/divided-world/ui/console-slog/monitor.ts';
+import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monitor.ts';
 
 /**
  * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock and Present For You on a post in a thread, the way a reader
@@ -23,7 +23,7 @@ import { MONITOR } from '../instances/divided-world/ui/console-slog/monitor.ts';
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -345,6 +345,25 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
     }, MONITOR.edge);
     expect(worst.seen, 'the characters were measured').toBeGreaterThan(40);
     expect(worst.past, 'no character lies outside the screen the bezel leaves (px past it)').toBeLessThanOrEqual(0.5);
+  });
+}
+
+/**
+ * Poison `slog-badge`: the badge's picture moved to the foot's left corner, under the engine's "+ React" chip (where it was when it was part of the bezel).
+ */
+for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+  test(`Console Slog: the badge is centered on the area's width and clear of the React chip, at ${name}`, async ({ page }) => {
+    await open(page, SLOG, size);
+    await expect(slogBar(page)).toBeVisible();
+    /* The defect: the badge sits at the foot's left, where the chip is. Fails at "the badge is centered". */
+    await plant(page, 'slog-badge', () => { for (const b of document.querySelectorAll<HTMLElement>('.dw-slog-badge')) b.style.setProperty('left', '8px'); }, undefined);
+    const badge = await borderBox(area(page).locator('.dw-slog-badge'));
+    const box = await padBox(area(page));
+    const chip = await borderBox(article(page).locator('.kb-react-button').first());
+    expect(Math.abs((badge.left + badge.right) / 2 - (box.left + box.right) / 2), 'the badge is centered on the area (px off)').toBeLessThanOrEqual(1);
+    expect(badge.right - badge.left, 'the badge keeps its size').toBeCloseTo(BADGE.w, 1);
+    const apart = badge.right <= chip.left || chip.right <= badge.left || badge.bottom <= chip.top || chip.bottom <= badge.top;
+    expect(apart, `the badge (${JSON.stringify(badge)}) does not touch the React chip (${JSON.stringify(chip)})`).toBe(true);
   });
 }
 

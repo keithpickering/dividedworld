@@ -683,20 +683,20 @@ describe('Console Slog in its monitor', () => {
   const timed = (): void => { vi.useRealTimers(); vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] }); vi.setSystemTime(new Date('2026-11-28T12:00:00Z')); };
   afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); });
 
-  test('the case is seven layers, each hidden from a reader and taking no pointer, in the order the words sit between them', () => {
+  test('the case is eight layers, each hidden from a reader and taking no pointer, in the order the words sit between them', () => {
     sized();
     mount();
-    const names = ['ground', 'corners', 'glow', 'scan', 'glass', 'bezel', 'drive'];
+    const names = ['ground', 'corners', 'glow', 'scan', 'glass', 'bezel', 'badge', 'drive'];
     for (const n of names) {
       expect(layer(n), n).not.toBeNull();
       expect(layer(n), n).toHaveAttribute('aria-hidden', 'true');
       expect(layer(n).children.length, `${n} holds nothing a reader could reach`).toBe(0);
     }
-    const order = [...document.querySelector('.dw-slog')!.children].map((c) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|drive)$/u.test(k))?.slice(8));
-    expect(order).toEqual(['ground', 'corners', 'glow', 'term', 'scan', 'glass', 'bezel', 'drive']);
+    const order = [...document.querySelector('.dw-slog')!.children].map((c) => [...c.classList].find((k) => /^dw-slog-(ground|corners|glow|term|scan|glass|bezel|badge|drive)$/u.test(k))?.slice(8));
+    expect(order).toEqual(['ground', 'corners', 'glow', 'term', 'scan', 'glass', 'bezel', 'badge', 'drive']);
   });
 
-  test('the terminal\'s four paddings are set from screenPads, and the layers are placed by the same measure: the bezel on the whole box, the screen\'s layers inside it, the lamp on its well', () => {
+  test('the terminal\'s four paddings are set from screenPads, and the layers are placed by the same measure: the bezel on the whole box, the screen\'s layers inside it, the badge centered on the box, the lamp on its well', () => {
     sized();
     mount();
     const host = document.querySelector<HTMLElement>('.dw-slog')!;
@@ -709,6 +709,8 @@ describe('Console Slog in its monitor', () => {
     expect(at('corners')).toEqual(['16px', '16px', '368px', '154px']);
     expect(at('glow')).toEqual(['16px', '16px', '368px', '154px']);
     expect(at('glass')).toEqual(['14px', '14px', '372px', '158px']);
+    /* The badge's picture is 56 by 24 px, centered on the area's width (400), its middle 13 from the bottom border (200). */
+    expect(at('badge')).toEqual(['172px', '175px', '56px', '24px']);
     /* The lamp's picture is 24 px, its middle 58 from the right and 13 from the bottom. */
     expect(at('drive')).toEqual(['330px', '175px', '24px', '24px']);
   });
@@ -792,11 +794,14 @@ describe('Console Slog in its monitor', () => {
     expect(lit()).toBe(false);
   });
 
-  test('in forced colors the corners, glow, glass, bezel and lamp are not drawn, and the pads are not applied', () => {
+  test('in forced colors the corners, glow, glass, bezel, badge and lamp are not drawn, and the pads are not applied', () => {
     const css = readFileSync('instances/divided-world/ui/console-slog/slog.css', 'utf8');
     const forced = css.slice(css.indexOf('@media (forced-colors: active)'));
     expect(forced.startsWith('@media (forced-colors: active)')).toBe(true);
-    for (const n of ['corners', 'glow', 'glass', 'bezel', 'drive']) expect(forced, n).toMatch(new RegExp(`\\.dw-slog-${n}\\b[^}]*display:\\s*none`, 'u'));
+    for (const n of ['corners', 'glow', 'glass', 'bezel', 'badge', 'drive']) expect(forced, n).toMatch(new RegExp(`\\.dw-slog-${n}\\b[^}]*display:\\s*none`, 'u'));
+    /* Over the bezel's foot, in the shared rule that takes no pointer. */
+    const shared = css.match(/((?:\.dw-slog-[a-z]+,\s*)+\.dw-slog-drive)\s*\{[^}]*pointer-events:\s*none/u);
+    expect(shared?.[1], 'the badge shares the layers\' rule that takes no pointer').toContain('.dw-slog-badge');
     expect(forced).toMatch(/\.dw-slog-term\s*\{[^}]*padding:\s*0\.4em 0\.5em 0\.6em/u);
     /* The reset has the base rule's specificity, so it wins only by coming after it: a block moved above the padded rule would leave the pads on. */
     const base = css.search(/^\.dw-slog-term\s*\{[^}]*--dw-slog-pad-/mu);

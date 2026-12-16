@@ -27,6 +27,7 @@
 .dw-slog-scan,
 .dw-slog-glass,
 .dw-slog-bezel,
+.dw-slog-badge,
 .dw-slog-drive {
   position: absolute;
   top: 0;
@@ -64,6 +65,7 @@
 /* The glass over the screen, and the case over the glass: both are pictures (art/), stretched over the area, over the scanlines and under what the engine lifts over a post's ink. */
 .dw-slog-glass,
 .dw-slog-bezel,
+.dw-slog-badge,
 .dw-slog-drive {
   z-index: 1;
 }
@@ -76,6 +78,10 @@
   box-sizing: border-box;
   border: 0 solid transparent;
   border-image: url('./art/bezel.webp') 80 144 112 144 / 40px 72px 56px 72px stretch;
+}
+/* The badge is its own picture laid over the bezel's foot, centered on the area's width and placed by the measure (Effect.tsx), so it keeps its size at every width while the bezel's middle stretches under it. */
+.dw-slog-badge {
+  background: url('./art/badge.webp') 0 0 / 100% 100% no-repeat;
 }
 /* The drive lamp lies over its dark well, lit only while a press holds it (`data-kb-lit`); hidden rather than removed so its picture is loaded before the first press. */
 .dw-slog-drive {
@@ -243,6 +249,7 @@
   .dw-slog-glow,
   .dw-slog-glass,
   .dw-slog-bezel,
+  .dw-slog-badge,
   .dw-slog-drive {
     display: none;
   }

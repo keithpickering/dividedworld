@@ -10,7 +10,7 @@
  * (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
  * post has its height from the first press: what has not been typed is laid out hidden after the cursor, so no line breaks later than it will when it has typed.
  *
- * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`) and a drive lamp that
+ * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`), the badge (its own picture, centered on the foot) and a drive lamp that
  * a press that types lights for `DRIVE_MS` (one timer, restarted by each press). All are `aria-hidden` and take no pointer. The same measure that places them sets the terminal's four paddings from `screenPads`, so the words clear the case from the first paint.
  *
  * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click on the terminal, or an assistive technology's
@@ -42,7 +42,7 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useTextLayers } from '../../../../engine/ui/bbcode/layers.tsx';
 import { useGround } from '../../../../engine/ui/cards/ground.tsx';
 import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
-import { DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
+import { BADGE, DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
 import './slog.css';
 
@@ -343,7 +343,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   }, [show, typedOut, typedTotal, total, done, free]);
   useEffect(() => () => show(null), [show]);
 
-  /* The layers, over the content area (or the host where there is none): the ground, the dark corners and the glow under the words; the scanlines, the glass, the bezel and the drive lamp over them. */
+  /* The layers, over the content area (or the host where there is none): the ground, the dark corners and the glow under the words; the scanlines, the glass, the bezel, the badge and the drive lamp over them. */
   const host = useRef<HTMLDivElement>(null);
   const groundLayer = useRef<HTMLDivElement>(null);
   const corners = useRef<HTMLDivElement>(null);
@@ -351,6 +351,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const scan = useRef<HTMLDivElement>(null);
   const glass = useRef<HTMLDivElement>(null);
   const bezel = useRef<HTMLDivElement>(null);
+  const badge = useRef<HTMLDivElement>(null);
   const drive = useRef<HTMLDivElement>(null);
   const pre = useRef<HTMLPreElement>(null);
   const drawn = !free && total > 0;
@@ -385,6 +386,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
       for (const layer of [groundLayer.current, scan.current, bezel.current]) if (layer) placeLayer(layer, box);
       for (const layer of [corners.current, glow.current]) if (layer) placeLayer(layer, screen(0));
       if (glass.current) placeLayer(glass.current, screen(2));
+      /* The badge's picture is centered on the area's width, its middle `BADGE.bottom` from the area's bottom border: it keeps its size at every width, and the bezel's middle stretches under it. */
+      if (badge.current) placeLayer(badge.current, { left: box.left + (box.w - BADGE.w) / 2, top: box.top + box.h - BADGE.bottom - BADGE.h / 2, w: BADGE.w, h: BADGE.h });
       /* The lamp's picture is 24 px (the well's 5 and its glow) about the well's middle, measured from the area's right and bottom borders. */
       if (drive.current) placeLayer(drive.current, { left: box.left + box.w - well.right - 12, top: box.top + box.h - well.bottom - 12, w: 24, h: 24 });
     };
@@ -543,6 +546,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
       <div ref={scan} className="dw-slog-scan" aria-hidden="true" />
       <div ref={glass} className="dw-slog-glass" aria-hidden="true" />
       <div ref={bezel} className="dw-slog-bezel" aria-hidden="true" />
+      <div ref={badge} className="dw-slog-badge" aria-hidden="true" />
       <div ref={drive} className="dw-slog-drive" aria-hidden="true" {...(driveLit(lampAt, Date.now(), reduced) ? { 'data-kb-lit': '' } : {})} />
     </div>
   );

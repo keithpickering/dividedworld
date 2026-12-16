@@ -3,10 +3,10 @@
  * docs/research/2026-12-13-console-slog-renders/monitor.py). The pictures are drawn at twice the density of the CSS px the page lays them in.
  * This test decodes them (tools/webp-wasm.mjs) and holds: layout.json, the numbers the script shares with the page, equals `MONITOR`; the
  * folder is licenses.json, layout.json (neither is media, so licenses.json does not list layout.json) and exactly the pictures licenses.json
- * lists; each picture's size; the bezel's corners outside the case's own rounded outline are clear, and the case is there just inside it; no
+ * lists; each picture's size; the badge's plate and clear corners; the bezel's corners outside the case's own rounded outline are clear, and the case is there just inside it; no
  * case color lies inside the opening (the opening less 2 px, rounded as the screen is), only the case's shadow; the glass's alpha is at most
  * 0.08, so the phosphor (#33ff66 on #050805) keeps 10:1 with that white laid over both; and the folder is at most 80 KB. The faults are
- * pure functions, so the last tests drive them red: a lit pixel in the opening, a case that is not clear at its corners, and a glass one step
+ * pure functions, so the last tests drive them red: a lit pixel in the opening, a badge plate in the foot-left corner (the badge is badge.webp now), a case that is not clear at its corners, and a glass one step
  * over its cap. The 10:1 floor is reached only near an alpha of 0.17, so under the cap it never fails; its helper is held on known pairs instead.
  */
 import assert from 'node:assert/strict';
@@ -15,7 +15,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { initWebp } from '../../../../tools/webp-wasm.mjs';
-import { MONITOR } from './monitor.ts';
+import { BADGE, MONITOR } from './monitor.ts';
 
 const art = path.join(path.dirname(fileURLToPath(import.meta.url)), 'art');
 const BUDGET = 80 * 1024;
@@ -26,6 +26,7 @@ const OUTER = 3;
 const MAX_GLASS = 0.08;
 const SIZES: Record<string, [number, number]> = {
   'bezel.webp': [CASE_W * PX, CASE_H * PX], 'glass.webp': [160 * PX, 120 * PX], 'drive-on.webp': [24 * PX, 24 * PX],
+  'badge.webp': [BADGE.w * PX, BADGE.h * PX],
 };
 
 interface Pic { width: number; height: number; data: Uint8ClampedArray }
@@ -47,7 +48,13 @@ export function isCase([r, g, b, a]: [number, number, number, number]): boolean 
   return a > 64 && 0.2126 * r + 0.7152 * g + 0.0722 * b > 70;
 }
 
-/** Faults of the bezel: its opening (less 2 px, rounded as the screen is) holds no case color, its corners outside the outline are clear, and the
+/** Whether a pixel is the badge plate's or its letters': opaque and neutral gray (the case is warm, red well over blue), neither white nor black. */
+export function isPlate([r, g, b, a]: [number, number, number, number]): boolean {
+  const lum = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  return a > 200 && Math.max(r, g, b) - Math.min(r, g, b) <= 6 && lum > 60 && lum < 200;
+}
+
+/** Faults of the bezel: its foot-left corner piece holds no badge (the badge is badge.webp, laid over the foot's middle), its opening (less 2 px, rounded as the screen is) holds no case color, its corners outside the outline are clear, and the
  *  case is there inside. */
 export function bezelFaults(p: Pic): string[] {
   const out: string[] = [];
@@ -64,6 +71,10 @@ export function bezelFaults(p: Pic): string[] {
   }
   if (lit) out.push(`bezel.webp: ${lit} pixels inside the opening are case color; the middle is transparent but for the case's shadow`);
   if (stray) out.push(`bezel.webp: ${stray} pixels outside the case's rounded outline (radius ${OUTER} px) are not clear`);
+  const { cut } = MONITOR;
+  let plate = 0;
+  for (let y = p.height - cut.foot * PX; y < p.height; y += 1) for (let x = 0; x < cut.side * PX; x += 1) if (isPlate(px(p, x, y))) plate += 1;
+  if (plate > 20) out.push(`bezel.webp: ${plate} pixels in the foot-left corner piece are badge plate gray; the badge is its own picture`);
   const near = px(p, 3 * PX, 3 * PX);
   if (near[3] < 200) out.push(`bezel.webp: the case is not solid just inside its outline (alpha ${near[3]} at ${3 * PX}, ${3 * PX})`);
   return out;
@@ -91,8 +102,8 @@ export function glassFaults(p: Pic): string[] {
   return out;
 }
 
-test('layout.json is MONITOR, the numbers the script shares with the page', () => {
-  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(art, 'layout.json'), 'utf8')), MONITOR);
+test('layout.json is MONITOR and the badge\'s BADGE, the numbers the script shares with the page', () => {
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(art, 'layout.json'), 'utf8')), { ...MONITOR, badge: BADGE });
 });
 
 test('the folder holds licenses.json, layout.json and the pictures licenses.json lists, and no other', () => {
@@ -125,12 +136,21 @@ test('the drive lamp lit has pixels, and none beyond its box is drawn', async ()
   assert.ok(px(p, 0, 0)[3] < 8, 'the glow reaches the corner of its box');
 });
 
+test('the badge has its plate: opaque gray at its middle, and clear at its corners', async () => {
+  const p = await load('badge.webp');
+  assert.ok(isPlate(px(p, p.width / 2 - 20, p.height / 2 - 12)) || isPlate(px(p, p.width / 2 - 30, p.height / 2)), 'the plate is not there');
+  let plate = 0;
+  for (let y = 0; y < p.height; y += 1) for (let x = 0; x < p.width; x += 1) if (isPlate(px(p, x, y))) plate += 1;
+  assert.ok(plate > 1500, `the plate and its letters are ${plate} pixels, under 1500`);
+  for (const [x, y] of [[0, 0], [p.width - 1, 0], [0, p.height - 1], [p.width - 1, p.height - 1]] as const) assert.ok(px(p, x, y)[3] < 8, `the badge's corner ${x}, ${y} is not clear`);
+});
+
 test('the folder is at most 80 KB', () => {
   const total = fs.readdirSync(art).reduce((n, f) => n + fs.statSync(path.join(art, f)).size, 0);
   assert.ok(total <= BUDGET, `the art totals ${total} bytes, over the ${BUDGET} budget`);
 });
 
-test('the guards are red on a case color in the opening, a square case and a glass one step over its cap', () => {
+test('the guards are red on a case color in the opening, a badge in the foot-left corner, a square case and a glass one step over its cap', () => {
   const blank = (w: number, h: number): Pic => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
   const ok = blank(480, 360);
   for (let y = 0; y < 360; y += 1) for (let x = 0; x < 480; x += 1) {
@@ -148,6 +168,9 @@ test('the guards are red on a case color in the opening, a square case and a gla
   const square = { ...ok, data: ok.data.slice() };
   for (let y = 0; y < 3; y += 1) for (let x = 0; x < 3; x += 1) square.data.set([150, 140, 100, 255], (y * 480 + x) * 4);
   assert.deepEqual(bezelFaults(square).map((f) => /outside the case's rounded outline/.test(f)), [true]);
+  const badged = { ...ok, data: ok.data.slice() };
+  for (let y = 330; y < 345; y += 1) for (let x = 40; x < 100; x += 1) badged.data.set([149, 149, 149, 255], (y * 480 + x) * 4);
+  assert.deepEqual(bezelFaults(badged).map((f) => /badge plate gray/.test(f)), [true]);
   const glass = blank(4, 4);
   glass.data.set([255, 255, 255, 20], 0);
   assert.deepEqual(glassFaults(glass), []);
