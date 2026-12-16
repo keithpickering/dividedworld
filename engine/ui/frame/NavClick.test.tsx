@@ -2,14 +2,15 @@
  * The board's click (the board-click design, sections 2 to 4): a move the rule passes plays the instance's `boardSounds.navigate` once in the
  * group `board.navigate` with no caption; a move it refuses, an instance that names no key, and a bare page with no provider say nothing;
  * a key with no slot throws; the key is warmed only while the interface bus is on; a second move while the first sounds leaves one voice.
- * The toolbar's Back, Forward and Refresh are told through the real router, each with its own `by`.
+ * The toolbar's Back, Forward and Refresh are told through the real router, each with its own `by`, and Refresh still reads the page again.
  */
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { useEffect } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { fakeSound } from '../audio/test-sound.ts';
 import { resetSound, setSoundPreference } from '../audio/sound.ts';
-import { RouterProvider, useMoveStart, useNavigate, type MoveStart } from '../router.tsx';
+import { RouterProvider, useMoveStart, useNavigate, useRouterInternals, type MoveStart, type RouteLike } from '../router.tsx';
 import { NavClick } from './NavClick.tsx';
 import { Toolbar } from './Toolbar.tsx';
 
@@ -132,5 +133,18 @@ describe('the toolbar tells the router, which tells the listeners', () => {
     expect(forward).toHaveBeenCalledTimes(1);
     vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  test('Refresh is told once and still reads the page again', async () => {
+    let loads = 0;
+    const routes: readonly RouteLike[] = [{ path: '/t/:id', load: () => { loads++; return Promise.resolve({}); } }];
+    const starts: MoveStart[] = [];
+    const Shell = () => { const { attach } = useRouterInternals(); useEffect(() => { attach(routes); }, [attach]); useMoveStart((s) => starts.push(s)); return null; };
+    window.history.replaceState(null, '', '/t/9');
+    render(<KayfaProvider value={kayfa()}><RouterProvider><Shell /><Toolbar /></RouterProvider></KayfaProvider>);
+    await waitFor(() => expect(loads).toBe(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await waitFor(() => expect(loads).toBe(2));
+    expect(starts.map((s) => [s.by, s.to])).toEqual([['reload', '/t/9']]);
   });
 });
