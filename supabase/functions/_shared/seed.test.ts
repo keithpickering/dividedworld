@@ -26,7 +26,7 @@ test('the seed carries every setting, class, reaction, card and board of the ins
   assert.deepEqual(seed.settings.copy, { ...instance.copy, handoverThreadTitle: instance.system.handoverThreadTitle }, 'the handover\'s title is read from copy (0437, hand_over)');
   assert.deepEqual(seed.settings.seasonLength, instance.settings.seasonLength);
   assert.deepEqual(seed.classes, instance.classes.map((c) => ({ key: c.key, name: c.name })));
-  assert.deepEqual(seed.reactions, instance.reactions.map((r) => ({ key: r.key, emoji: r.emoji, quadrant: r.quadrant })));
+  assert.deepEqual(seed.reactions, instance.reactions.map((r) => ({ key: r.key, emoji: r.emoji, quadrant: r.quadrant, ...(r.retired === true ? { retired: true } : {}) })));
   const readKeys = (c: (typeof instance.cards)[number]) => (c.reads ?? []).map((r) => (typeof r === 'string' ? r : r.key));
   assert.deepEqual(seed.cards, instance.cards.map((c) => ({
     key: c.key, name: c.name, alignment: c.alignment, stack: c.stack ?? 1, seeded: c.seeded === true, reads: readKeys(c),
@@ -80,7 +80,7 @@ test('the seed carries every setting, class, reaction, card and board of the ins
   assert.deepEqual(seed.boards.filter((b) => b.system).map((b) => b.slug), ['announcements'], 'one board is The System\'s, said in the seed');
   assert.deepEqual(seed.pipStyles, instance.pipStyles, 'the pip styles a profile may name');
   assert.equal(seed.classes.length, instance.classes.length);
-  assert.equal(seed.reactions.length, 16);
+  assert.equal(seed.reactions.length, 17);
 });
 
 test('the seed carries the groups: the ladder with its rung indexes and conditions, then the conferred groups with their tones (0128)', () => {
@@ -329,4 +329,13 @@ test('the seed lists the cards Divided World retired by name: Trap Card as Card 
   const seed = instanceSeed(instance, conduct);
   assert.deepEqual(seed.formerly, [{ key: 'trap-card', name: 'Trap Card', became: 'card-collector' }]);
   assert.deepEqual(seed.withdrawn, [{ key: 'bluff', name: 'Bluff', refund: 100 }]);
+});
+
+test('a reaction kind\'s retired flag travels in the seed only when the kind has it (0489)', () => {
+  const seed = instanceSeed(instance, conduct);
+  assert.deepEqual(seed.reactions.filter((r) => 'retired' in r).map((r) => r.key), instance.reactions.filter((r) => r.retired === true).map((r) => r.key), 'the key is on the retired kinds and on no other');
+  const withRetired = instanceSeed({ ...instance, reactions: [instance.reactions[0]!, { ...instance.reactions[1]!, retired: true }] }, conduct).reactions;
+  assert.equal('retired' in withRetired[0]!, false);
+  assert.equal((withRetired[1] as { retired?: boolean }).retired, true);
+  assert.equal(JSON.stringify(withRetired[1]), JSON.stringify({ key: instance.reactions[1]!.key, emoji: instance.reactions[1]!.emoji, quadrant: instance.reactions[1]!.quadrant, retired: true }));
 });
