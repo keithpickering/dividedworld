@@ -88,14 +88,16 @@ const surface = (page: Page) => page.locator(`#post-${POST} [data-kb-draw-surfac
 const swap = (page: Page, name: string) => page.getByLabel(/^(Swap mask|Posting as)$/).selectOption({ label: name });
 
 /** The pixels of the wall's canvas that hold paint. */
-const inked = (page: Page) => page.evaluate((n) => {
+const inked = (page: Page, over = 40) => page.evaluate(([n, min]) => {
   const c = document.querySelector<HTMLCanvasElement>(`#post-${n} .kb-graffiti-ink`);
   if (!c) return 0;
   const d = c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data;
   let count = 0;
-  for (let i = 3; i < d.length; i += 4) if (d[i]! > 40) count++;
+  for (let i = 3; i < d.length; i += 4) if (d[i]! > min!) count++;
   return count;
-}, POST);
+}, [POST, over] as const);
+/** The px of full paint: a pass of the sponge thins a coat, which takes a line's core under this, while the faint mist beside it is never over it. */
+const SOLID = 200;
 
 /** A stroke with the mouse across the drawing surface at `y` (a share of its height), from `x0` to `x1`. */
 async function stroke(page: Page, y: number, x0 = 0.1, x1 = 0.9): Promise<void> {
@@ -206,7 +208,8 @@ test.describe('on a wide screen', () => {
     await openThread(page);
     await expect(wallInk(page)).toBeVisible();
     await expect.poll(() => inked(page)).toBeGreaterThan(1500);
-    const before = await inked(page);
+    /* What a scrub shows is paint thinned: the solid px are counted, since a thinned line is still over the faint threshold. */
+    const before = await inked(page, SOLID);
     const wall = () => page.evaluate(async () => {
       const w = globalThis as E2eWindow;
       const s = (await w.__kbFake.surfaceActs(await w.__kbWall!))!;
@@ -216,7 +219,7 @@ test.describe('on a wide screen', () => {
     const figure = await meter(page);
     /* Washes take coats now, not cells: a pass over a stroke lifts part of its paint, so the hold runs longer than the cell-cutting scrub's 3s. */
     await hold(page, 'Hold to scrub', 6000);
-    await expect.poll(() => inked(page)).toBeLessThan(before * 0.9);
+    await expect.poll(() => inked(page, SOLID)).toBeLessThan(before * 0.9);
     /* The scrub is this screen's: the wall's own Acts and the covered figure are what they were, and the toolbar still reads them. */
     await page.waitForTimeout(1500);
     expect(await wall()).toEqual(saved);
@@ -226,7 +229,7 @@ test.describe('on a wide screen', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'General' })).toBeVisible();
     await page.getByRole('link', { name: THREAD, exact: true }).click();
     await expect(wallInk(page)).toBeVisible();
-    await expect.poll(() => inked(page)).toBeGreaterThan(before * 0.95);
+    await expect.poll(() => inked(page, SOLID)).toBeGreaterThan(before * 0.95);
   });
 
   test('a tag over the limit is refused with the figures, in the toolbar and by the data itself', async ({ page }) => {

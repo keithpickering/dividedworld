@@ -71,9 +71,50 @@
   outline-offset: 3px;
 }
 
+/*
+ * A can (Toolbar.tsx's CanArt, and the cursor's can in whoops/cursor.ts): one element of two layers cut from the can's sheet (can-sheet.ts), 5 by 5 poses,
+ * the pose `--kb-can-pos` names. Under is the can's color, cut by the sheet's paint mask (the standard property and the -webkit- one, which Safari
+ * needs, both positioned in the same percentages); over it, not cut, is the sheet's shading. A mask cuts everything in the element it is on, so the two are
+ * the element's two pseudo-elements. No blend mode. The color is what the control means, so the can keeps it under forced colors.
+ */
+.kb-graffiti-canart {
+  display: block;
+  forced-color-adjust: none;
+}
+
+.kb-graffiti-canart:not(.kb-whoops-cursor) {
+  position: relative;
+}
+
+.kb-graffiti-canart::before,
+.kb-graffiti-canart::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.kb-graffiti-canart::before {
+  background-color: var(--kb-can-color, #000);
+  -webkit-mask-image: url(./can-paint.webp);
+  mask-image: url(./can-paint.webp);
+  -webkit-mask-size: 500% 500%;
+  mask-size: 500% 500%;
+  -webkit-mask-position: var(--kb-can-pos, 50% 100%);
+  mask-position: var(--kb-can-pos, 50% 100%);
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+}
+
+.kb-graffiti-canart::after {
+  background-image: url(./can-over.webp);
+  background-size: 500% 500%;
+  background-position: var(--kb-can-pos, 50% 100%);
+  background-repeat: no-repeat;
+}
+
 .kb-graffiti-can {
-  width: 18px;
-  height: 25px;
+  width: 36px;
+  height: 36px;
   flex: none;
 }
 
@@ -237,6 +278,11 @@
   @media (pointer: fine) {
     .kb-graffiti-cans .kb-graffiti-pick {
       width: 32px;
+    }
+
+    .kb-graffiti-cans .kb-graffiti-pick .kb-graffiti-canart {
+      width: 32px;
+      height: 32px;
     }
   }
 
@@ -430,13 +476,13 @@
   cursor: pointer;
 }
 
-.kb-graffiti-pick svg {
-  width: 21px;
-  height: 52px;
+.kb-graffiti-pick .kb-graffiti-canart {
+  width: 40px;
+  height: 40px;
   transition: transform 120ms ease-out;
 }
 
-.kb-graffiti-pick[aria-checked="true"] svg {
+.kb-graffiti-pick[aria-checked="true"] .kb-graffiti-canart {
   transform: translateY(-9px);
   filter: drop-shadow(0 0 5px var(--kb-glass-neon));
 }
@@ -512,12 +558,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .kb-graffiti-pick svg {
+  .kb-graffiti-pick .kb-graffiti-canart {
     transition: none;
   }
 }
 
-:root[data-kb-motion="reduce"] .kb-graffiti-pick svg {
+:root[data-kb-motion="reduce"] .kb-graffiti-pick .kb-graffiti-canart {
   transition: none;
 }
 
@@ -542,6 +588,10 @@
   .kb-graffiti-stencil[aria-checked="true"],
   .kb-graffiti-spot[aria-checked="true"] {
     border-color: Highlight;
+    outline: 2px solid Highlight;
+  }
+
+  .kb-graffiti-pick[aria-checked="true"] {
     outline: 2px solid Highlight;
   }
 
