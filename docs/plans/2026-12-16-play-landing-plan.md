@@ -215,6 +215,15 @@ has just joined is not framed. A post has one host at a time.
 waiting plays are dropped, and a later `join` of that post starts with nothing. A play beyond a post that was waiting
 goes on waiting on its other hosts.
 
+**Read as** (the test-writer's readings of this spec, kept): a call that changes nothing (`shut` on a covered run,
+`open` on an opened one, `done` with no run) leaves `state(post)` the same object. A play beyond a post that waits on
+a host behind that host's earlier play runs there at that play's `done`, unless its turn came first on another host,
+which takes it off this one. The tests hold that a listener is called at least once for a change, not how often.
+
+**Not decided, and held by no test:** a second `join` for a post that has a host, or a leave called twice or after a
+re-join; whether leaving calls the post's listeners; `again` for a play beyond a post. The build's host joins once and
+leaves once, and only a moment's own play arrives with `again`, on its one host.
+
 **`landingsOf`**: two calls with one store return the same `Landings`; two stores get two. It makes no play store and
 calls nothing on the one it is given.
 
@@ -272,12 +281,16 @@ that arrives marked untaken lands as any play.
 With no host joined, `add(acts, { arrived: true })` changes nothing a host could later see: a host that joins after it
 has the empty state.
 
+The test is a `.tsx` run by vitest, since `plays.ts` imports a `.tsx` module that node's own runner cannot load. A
+thread's play is a `card` Act whose payload names `reach: 'thread'`, the thread and its `ends`, as `playOf` reads it;
+its home is the thread's id.
+
 The pack carries one `stub-patch` on `engine/ui/cards/plays.ts`: the `add` signature's options gain
 `readonly arrived?: true`, and nothing else changes, so the store behaves on the base as it does on main.
 
 The builder's tests, each driven red first: the first row; the `older` row; the row of a play ended before it arrived.
 
-Acceptance: `engine/ui/cards/plays.arrived.acceptance.test.ts`
+Acceptance: `engine/ui/cards/plays.arrived.acceptance.test.tsx`
 
 ## Task 4. A withheld play is not drawn, and the live paths say "arrived"
 
