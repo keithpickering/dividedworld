@@ -40,19 +40,23 @@ waits on #1781 reaching main, since its acceptance pack is proved red against ma
 
 **Decided: one rule on every screen.** A card's kinds take columns of their own on the quadrant's inner side, two to a
 column, the first beside the house block. A kind alone in its column is as tall as both rows. The house tiles narrow to
-make room. This holds while every tile in the quadrant stays at least 48px wide.
+make room. This holds while every tile in the quadrant stays at least 44px wide, the usual smallest press target.
 
-When another column would make a tile narrower than 48px, none of that quadrant's card kinds take columns. They share
+When another column would make a tile narrower than 44px, none of that quadrant's card kinds take columns. They share
 one extra row on the cross's side of the house block instead, and wrap to a further row when they would be narrower
-than 48px there. The grid's rows stay one height, so the other quadrants' tiles grow taller and stay full. A quadrant
+than 44px there. The grid's rows stay one height, so the other quadrants' tiles grow taller and stay full. A quadrant
 is never laid out with both.
 
 - In the popover a quadrant's tiles are about 223px wide in all: columns hold up to four card kinds (four columns of
   about 53px). Divided World reaches three.
-- On the sheet a quadrant is about 153px: no column fits, so the first card kind takes the row, as mocked.
+- On the sheet at 390px a quadrant's tiles share about 151px: one column fits (three tiles of about 48px), so one or
+  two card kinds take it and the grid does not grow. Three share one row of three, as mocked. On a 360px phone no
+  column fits and the first card kind takes the row.
+- The owner first answered 48px. At 48px a 390px phone fits no column and only two to a row, so three card kinds were
+  two extra rows, which the mockup did not show. Asked again with that case, the owner chose 44px.
 - *Rejected:* columns always. Three card kinds in one quadrant on a phone are 35px tiles, under the 44px a press wants.
 - *Rejected:* columns in the popover and a row on the sheet, with no width rule. An instance with more reaction cards
-  than Divided World could push the popover's tiles under 48px with nothing to catch it.
+  than Divided World could push the popover's tiles under 44px with nothing to catch it.
 
 ## 3. Fewer than four: the tiles that remain grow
 
