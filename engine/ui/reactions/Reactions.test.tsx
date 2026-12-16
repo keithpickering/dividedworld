@@ -1008,11 +1008,14 @@ describe('in the glass', () => {
     expect(p.getByRole('group', { name: 'Groan' }).getAttribute('style') ?? '').not.toContain('--kb-glass-class-');
   });
 
-  test('lays a quadrant\'s kinds two across in the popover, a 4x4 grid', async () => {
+  const groups = () => [...picker().querySelectorAll<HTMLElement>('[data-kb-quadrant]')];
+
+  test('lays a post with no card kinds as columns in every quadrant, in the popover', async () => {
     const w = world();
     show(w, w.theirs, w.spritey);
     await open();
-    expect(picker().querySelector('.kb-picker-grid')).toHaveAttribute('data-kb-columns', '2');
+    expect(groups().map((g) => g.dataset.kbLayout)).toEqual(['columns', 'columns', 'columns', 'columns']);
+    expect(picker().querySelector('[data-kb-card]')).toBeNull();
   });
 
   test('and the same on a window too narrow for the popover, where the picker is a sheet', async () => {
@@ -1020,7 +1023,7 @@ describe('in the glass', () => {
     const w = world();
     show(w, w.theirs, w.spritey);
     await open();
-    expect(picker().querySelector('.kb-picker-grid')).toHaveAttribute('data-kb-columns', '2');
+    expect(groups().map((g) => g.dataset.kbLayout)).toEqual(['columns', 'columns', 'columns', 'columns']);
     expect(picker()).toHaveAttribute('data-kb-place', 'sheet');
   });
 });
@@ -1539,8 +1542,69 @@ describe('a post-local reaction and a blind post', () => {
       const grid = await open();
       const mine = grid.getByRole('button', { name: `${SKULL}, Calm, added by a card` });
       const tea = grid.getByRole('button', { name: /^Tea, Calm/u });
-      expect([tea.dataset.kbRow, mine.dataset.kbRow]).toEqual(['1', '1']);
-      expect(Number(mine.dataset.kbCol)).toBeGreaterThan(Number(tea.dataset.kbCol));
+      expect(mine).toHaveAttribute('data-kb-card', '');
+      expect(tea).not.toHaveAttribute('data-kb-card');
+      /* Calm is the bottom right: its card kind stands in a stack on the cross's side of the house block. */
+      await waitFor(() => expect(grid.getByRole('button', { name: /^Tomato/u })).toHaveFocus());
+      await userEvent.keyboard('{End}');
+      expect(mine).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(tea).toHaveFocus();
+      await userEvent.keyboard('{ArrowRight}');
+      expect(tea).toHaveFocus();
+    });
+
+    test('five card kinds in one quadrant lay it as rows, the card kinds after the instance\'s in the page', async () => {
+      const w = world();
+      const five = ['\u{1F480}', '\u{1F389}', '\u{1F921}', '\u{1F47B}', '\u{1F438}'].map((e) => play(w.theirs, 'overreaction', w.spritey, { config: { emoji: e, quadrant: 'calmPositive' } }));
+      row(w, w.theirs, w.spritey, five);
+      await open();
+      const calm = picker().querySelector<HTMLElement>('[data-kb-quadrant="calmPositive"]')!;
+      expect(calm).toHaveAttribute('data-kb-layout', 'rows');
+      const marks = [...calm.querySelectorAll('button')].map((b) => b.hasAttribute('data-kb-card'));
+      expect(marks).toEqual([false, ...Array(5).fill(true)]);
+      expect(picker().querySelector('[data-kb-quadrant="excitedPositive"]')).toHaveAttribute('data-kb-layout', 'columns');
+    });
+
+    test('a quadrant\'s measured width, where the screen can measure, decides its layout', async () => {
+      const seen: { fn: (e: unknown[]) => void; els: Element[] }[] = [];
+      vi.stubGlobal('ResizeObserver', class {
+        els: Element[] = [];
+        constructor(public fn: (e: unknown[]) => void) { seen.push(this); }
+        observe(el: Element) { this.els.push(el); }
+        disconnect() { this.els = []; }
+        unobserve() {}
+      });
+      const w = world();
+      row(w, w.theirs, w.spritey, [skull(w.theirs, w.spritey, 'calmPositive')]);
+      await open();
+      const calm = () => picker().querySelector<HTMLElement>('[data-kb-quadrant="calmPositive"]')!;
+      const kinds = calm().querySelector('.kb-picker-kinds')!;
+      expect(calm()).toHaveAttribute('data-kb-layout', 'columns');
+      const watcher = seen.find((o) => o.els.includes(kinds))!;
+      act(() => { watcher.fn([{ target: kinds, contentRect: { width: 60 } }]); });
+      expect(calm()).toHaveAttribute('data-kb-layout', 'rows');
+      expect(picker().querySelector('[data-kb-quadrant="boredNegative"]')).toHaveAttribute('data-kb-layout', 'columns');
+      act(() => { watcher.fn([{ target: kinds, contentRect: { width: 0 } }]); });
+      expect(calm()).toHaveAttribute('data-kb-layout', 'rows');
+      act(() => { watcher.fn([{ target: kinds, contentRect: { width: 300 } }]); });
+      expect(calm()).toHaveAttribute('data-kb-layout', 'columns');
+    });
+
+    test('a card kind landing while the picker is open keeps focus where it was and leaves one tab stop', async () => {
+      const w = world();
+      const v = row(w, w.theirs, w.spritey, []);
+      const grid = await open();
+      const tea = grid.getByRole('button', { name: /^Tea, Calm/u });
+      await waitFor(() => expect(grid.getByRole('button', { name: /^Tomato/u })).toHaveFocus());
+      await userEvent.keyboard('{End}');
+      expect(tea).toHaveFocus();
+      act(() => { v.plays.add([skull(w.theirs, w.spritey, 'calmPositive')]); });
+      const mine = await grid.findByRole('button', { name: `${SKULL}, Calm, added by a card` });
+      expect(tea).toHaveFocus();
+      const stops = [...picker().querySelectorAll('button[data-kb-reaction]')].filter((b) => (b as HTMLElement).tabIndex === 0);
+      expect(stops).toEqual([tea]);
+      expect(mine.tabIndex).toBe(-1);
     });
   });
 

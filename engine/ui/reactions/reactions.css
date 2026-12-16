@@ -550,16 +550,10 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-picker-kinds {
+  /* Picker.tsx lays the tiles by inline grid lines over the tracks it sets; the tiles share the quadrant's width and stand as tall as their stack needs. Task 3 styles the look. */
   display: grid;
-  grid-template-columns: repeat(var(--kb-picker-columns, 2), 52px); /* Picker.tsx's KIND_COLUMNS for the layout */
-  gap: var(--kb-glass-space-2xs);
-  justify-content: start;
-}
-
-/* The kinds stand at their quadrant's outer side: the left quadrants' to its left, the right quadrants' to its right, so the outer corners hold the corner kinds and the middle of the 4x4 stays open around the cross. */
-.kb-picker-quad[data-kb-quadrant='excitedPositive'] .kb-picker-kinds,
-.kb-picker-quad[data-kb-quadrant='calmPositive'] .kb-picker-kinds {
-  justify-content: end;
+  width: 100%;
+  height: calc(var(--kb-picker-units, 2) * var(--kb-picker-tile, 52px));
 }
 
 /* A kind scrolled into view (the keys, a press) stands the width of its line from the scroller's edge, so the lit frame (3px) and the focus ring (3px) are whole there, not clipped by the dialog's scroll. */
@@ -571,8 +565,9 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  box-sizing: border-box;
+  min-width: 0;
+  margin: calc(var(--kb-glass-space-2xs) / 2); /* half the gap on every side, so tiles stand a gap apart whatever tracks hold them */
   padding: 0;
   font-size: var(--kb-glass-type-subhead-size);
   line-height: var(--kb-glass-leading-solid);
@@ -624,10 +619,5 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-picker[data-kb-place='sheet'] .kb-picker-kinds {
-  grid-template-columns: repeat(var(--kb-picker-columns, 2), 48px);
-}
-
-.kb-picker[data-kb-place='sheet'] .kb-picker-kind {
-  width: 48px;
-  height: 48px;
+  --kb-picker-tile: 48px;
 }
