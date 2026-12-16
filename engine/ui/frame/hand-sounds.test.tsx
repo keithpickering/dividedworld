@@ -1,12 +1,12 @@
 /**
  * The Hand's drawer sounds (the pane sounds plan, Task 3; design decisions 3 and 6): `pane.open` when the hand opens and `pane.close` when it closes,
- * once each, in the glass's feel, by whatever path changed the open state (the hand button, its key, Esc, a card picked, a press on the backdrop),
- * and nothing when a page mounts with the hand open. The Frame here is the real one over a fake API, as hand-modal.test.tsx draws it, through the
- * real `useCue` path.
+ * once each, in the glass's feel, by whatever path changed the open state (a click on the hand button, Enter on it, Esc, a card picked, a press on the
+ * backdrop), and nothing when a HUD mounts with the hand already open. The Frame here is the real one over a fake API, as hand-modal.test.tsx draws it,
+ * through the real `useCue` path; the mounting test draws the Hud itself beneath the real providers, so it can be remounted while the play state lives on.
  */
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode } from 'react';
+import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { KayfaApi, MyCharacter } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
@@ -16,6 +16,10 @@ import { testGlass } from '../test-world.tsx';
 import { forgetBoard } from '../glass/back.ts';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { Frame } from './Frame.tsx';
+import { Hud } from './Hud.tsx';
+import { PlayProvider } from '../cards/play.tsx';
+import { TipsProvider } from '../tips/Tips.tsx';
+import { OpenThreadProvider } from '../thread/open.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
@@ -27,7 +31,7 @@ const mine = (id: string, name: string): MyCharacter => ({
 });
 
 
-function setup(page = <p>page</p>, strict = false, cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues) {
+function world(cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues) {
   const api = {
     now: () => Date.now(),
     jobStatus: async () => [],
@@ -60,10 +64,34 @@ function setup(page = <p>page</p>, strict = false, cues: Readonly<Record<string,
     ui: { glass: testGlass, sounds: CUE_WORLD.sounds, glassSounds: { cues }, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game.' } } },
     settings: { walletCap: 600, registrationMode: 'invite' },
   } as unknown as Kayfa;
+  return { api, kayfa };
+}
+
+function setup(page = <p>page</p>, strict = false, cues: Readonly<Record<string, string>> = CUE_WORLD.glassSounds.cues) {
+  const { kayfa, api } = world(cues);
   const tree = (
     <RouterProvider>
       <KayfaProvider value={kayfa}>
         <PlayerProvider api={api}><Frame>{page}</Frame></PlayerProvider>
+      </KayfaProvider>
+    </RouterProvider>
+  );
+  render(strict ? <StrictMode>{tree}</StrictMode> : tree);
+}
+
+/** The Hud alone beneath the real providers (as Frame lays them), with a button outside it that remounts the Hud while the PlayProvider, and so `handOpen`, stays. */
+function RemountHud() {
+  const [n, setN] = useState(0);
+  return <><button type="button" onClick={() => setN((v) => v + 1)}>remount hud</button><Hud key={n} /></>;
+}
+function setupHud(strict: boolean) {
+  const { kayfa, api } = world();
+  const tree = (
+    <RouterProvider>
+      <KayfaProvider value={kayfa}>
+        <PlayerProvider api={api}>
+          <TipsProvider><OpenThreadProvider><PlayProvider><RemountHud /></PlayProvider></OpenThreadProvider></TipsProvider>
+        </PlayerProvider>
       </KayfaProvider>
     </RouterProvider>
   );
@@ -129,6 +157,15 @@ describe('the hand\'s sounds, the rest', () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');
     setup(<p>page</p>, true);
     await handButton();
+    expect(await sounded()).toEqual([]);
+  });
+  test.each([[false], [true]])('a HUD that mounts with the hand already open sounds nothing (StrictMode %s)', async (strict) => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    setupHud(strict);
+    await userEvent.click(await handButton());
+    expect(await sounded()).toEqual(['pane.open:smooth']);
+    await userEvent.click(screen.getByRole('button', { name: 'remount hud' }));
+    expect(screen.getByRole('dialog', { name: 'Your hand' })).toBeTruthy();
     expect(await sounded()).toEqual([]);
   });
   test('with a map that names no pane.open the hand is silent and nothing throws', async () => {
