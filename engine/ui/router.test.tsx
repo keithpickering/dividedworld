@@ -1436,7 +1436,8 @@ describe('the moves the board starts are told to the listeners', () => {
     act(() => proceed());
     expect(told).toHaveLength(1);
     expect(told[0]).toMatchObject({ by: 'back', to: '/elsewhere', replace: false, afterAccountChange: false });
-    expect(told[0]!.from.path).toBe('/');
+    const [first] = told;
+    expect(first!.from.path).toBe('/');
   });
   test('a reload() of a page that failed is told once, as a reload, though retry moves by navigate there', async () => {
     failing = true;

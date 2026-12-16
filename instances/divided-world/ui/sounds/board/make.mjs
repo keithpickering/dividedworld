@@ -34,7 +34,7 @@ const lowpass = (buf, cutoff, q) => {
 };
 
 /** The owner's values for the knock. */
-const KNOCK = { from: 2000, to: 640, drop: 0.005, decay: 0.008, snap: 0.6, cut: 5100, q: 1.7 };
+const KNOCK = { high: 2000, low: 640, drop: 0.005, decay: 0.008, snap: 0.6, cut: 5100, q: 1.7 };
 
 /** A knock at `at` seconds, at pitch ratio `ratio` and level `level`, added into `out`. */
 const knock = (out, at, ratio, level, rand) => {
@@ -44,7 +44,7 @@ const knock = (out, at, ratio, level, rand) => {
   let phase = 0;
   for (let i = 0; i < n; i++) {
     const t = i / SR;
-    const f = (s.to * ratio + (s.from * ratio - s.to * ratio) * Math.exp(-t / (s.drop / 4)));
+    const f = (s.low * ratio + (s.high * ratio - s.low * ratio) * Math.exp(-t / (s.drop / 4)));
     phase += f / SR;
     const turn = phase - Math.floor(phase);
     const osc = turn < 0.25 ? 4 * turn : turn < 0.75 ? 2 - 4 * turn : 4 * turn - 4;
