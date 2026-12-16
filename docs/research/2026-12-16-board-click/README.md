@@ -13,7 +13,7 @@ late-nineties desktop.
 
 ## What it lets the owner choose between
 
-- **The click**, six of them: Tick (one dry tick), Click-clack (two ticks 38ms apart, the second higher and softer),
+- **The click**, six of them at first (three more after the first hearing, below): Tick (one dry tick), Click-clack (two ticks 38ms apart, the second higher and softer),
   Tack (the same two 16ms apart), Thock (lower, with a thump), Switch (a tick, a faint spring, and a seat 22ms later),
   and Follows the finger (down at the pointer's press, up at its release; 45ms apart from the keyboard).
 - **Pitch**, 0.70 to 1.40.
@@ -30,3 +30,18 @@ What counts as a navigation click on the real board (links in a post's own words
 link that opens the glass), which bus and setting the click is under, whether it needs a caption, whether the browser's
 own Back plays it, and how loud it sits against the game's sounds: those are the design session's. The bench was
 checked for running without an error in Chromium; nobody has listened to it yet.
+
+## The owner's first hearing, 2026-12-16
+
+"Click clack is closest. Can we try something more like": a triangle or sine for the knock with a tiny burst of white
+noise for the snap; a pitch envelope falling from 1.5 to 2 kHz down to 300 to 400 Hz over 5 to 10ms; an amplitude
+envelope with no attack, a decay of 15 to 25ms and no sustain; a low-pass at 2.5 to 4 kHz with a slight resonance; and
+a sample-rate reducer at 11,025 or 22,050 Hz at eight bits.
+
+So the bench gained that recipe as a voice of its own, with a control for each of its numbers (wave, pitch from and to,
+drop, decay, snap, filter, resonance), and three clicks made from it at the head of the table: Knock (once),
+Knock-knock (as Click-clack: a second knock after the first, with its gap, pitch and level under controls) and Knock,
+follows the finger. It opens at the middle of each range the owner gave: triangle, 1750 to 350 Hz in 7ms, a 20ms decay,
+35% snap, 3200 Hz at Q 1.4, the second knock after 38ms at 1.35 times the pitch and 55% of the level. The sound card
+gained 22 kHz at eight bits, which it now opens on. A line under the controls holds the numbers as they stand, to copy
+back. The first six clicks are unchanged.

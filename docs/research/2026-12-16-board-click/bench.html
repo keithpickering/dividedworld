@@ -42,7 +42,7 @@
 </head>
 <body>
 <h1>The board's navigation click: a bench</h1>
-<p>Six clicks to hear, each made in this page. Nothing here is a recording, and none is a copy of any system's sound: they are short struck-plastic ticks of the kind a late-nineties desktop made when a browser started toward a page.</p>
+<p>Nine clicks to hear, each made in this page. Nothing here is a recording, and none is a copy of any system's sound: they are short struck-plastic ticks of the kind a late-nineties desktop made when a browser started toward a page.</p>
 <p>Select a click in the table, then use the mock board below: every link, Back, Forward, Home and page number plays it. Reply and Quote stay silent, since they go nowhere.</p>
 
 <div class="controls">
@@ -51,7 +51,8 @@
   <label>Sound card
     <select id="card">
       <option value="clean">Clean</option>
-      <option value="22" selected>22 kHz</option>
+      <option value="22">22 kHz</option>
+      <option value="22-8" selected>22 kHz, 8-bit</option>
       <option value="11">11 kHz, 8-bit</option>
     </select>
   </label>
@@ -63,6 +64,23 @@
   </label>
   <label>Mock load <input id="load" type="range" min="0" max="600" step="50" value="150"> <span id="loadOut">150ms</span></label>
 </div>
+
+<h2>The knock</h2>
+<p>The three Knock clicks in the table are built from the recipe below, and these controls change all three as they move. The line under them holds the numbers, to copy back.</p>
+<div class="controls" id="knock">
+  <label>Wave <select id="k-wave"><option value="triangle" selected>Triangle</option><option value="sine">Sine</option></select></label>
+  <label>Pitch from <input id="k-from" type="range" min="800" max="2600" step="50" value="1750"> <span></span></label>
+  <label>to <input id="k-to" type="range" min="150" max="700" step="10" value="350"> <span></span></label>
+  <label>Drop <input id="k-drop" type="range" min="2" max="15" step="0.5" value="7"> <span></span></label>
+  <label>Decay <input id="k-decay" type="range" min="8" max="40" step="1" value="20"> <span></span></label>
+  <label>Snap <input id="k-snap" type="range" min="0" max="100" step="5" value="35"> <span></span></label>
+  <label>Filter <input id="k-cut" type="range" min="1500" max="6000" step="100" value="3200"> <span></span></label>
+  <label>Resonance <input id="k-q" type="range" min="0.5" max="4" step="0.1" value="1.4"> <span></span></label>
+  <label>Second knock after <input id="k-gap" type="range" min="10" max="80" step="2" value="38"> <span></span></label>
+  <label>its pitch <input id="k-ratio" type="range" min="0.8" max="1.8" step="0.05" value="1.35"> <span></span></label>
+  <label>its level <input id="k-level" type="range" min="10" max="100" step="5" value="55"> <span></span></label>
+</div>
+<p class="note" id="k-out"></p>
 
 <h2>The clicks</h2>
 <table id="clicks">
@@ -92,7 +110,35 @@ const seeded = (seed) => () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t 
 
 // One strike: a burst of filtered noise (the contact) and a few damped partials (the plastic it hits), with an optional falling thump.
 // at and the decays are seconds; freqs are Hz.
+// A resonant low-pass (the cookbook biquad), run over one strike in place.
+const lowpass = (buf, cutoff, q) => {
+  const w = 2 * Math.PI * Math.min(cutoff, SR * 0.45) / SR, alpha = Math.sin(w) / (2 * q), cos = Math.cos(w), a0 = 1 + alpha;
+  const b0 = (1 - cos) / 2 / a0, b1 = (1 - cos) / a0, a1 = -2 * cos / a0, a2 = (1 - alpha) / a0;
+  let x1 = 0, x2 = 0, y1 = 0, y2 = 0;
+  for (let i = 0; i < buf.length; i++) { const x = buf[i], y = b0 * x + b1 * x1 + b0 * x2 - a1 * y1 - a2 * y2; x2 = x1; x1 = x; y2 = y1; y1 = y; buf[i] = y; }
+};
+
+// A knock: one oscillator whose pitch falls from `from` to `to` within `drop`, under an envelope with no attack that reaches silence
+// at `decay` and holds nothing, with a 2ms burst of white noise at its start, all through a resonant low-pass.
+const knock = (out, s, pitch, rand) => {
+  const start = Math.round(s.at * SR), n = Math.min(out.length - start, Math.round((s.decay + 0.04) * SR));
+  const tmp = new Float32Array(n);
+  let phase = 0;
+  for (let i = 0; i < n; i++) {
+    const t = i / SR;
+    const f = (s.to + (s.from - s.to) * Math.exp(-t / (s.drop / 4))) * pitch;
+    phase += f / SR;
+    const turn = phase - Math.floor(phase);
+    const osc = s.wave === 'sine' ? Math.sin(2 * Math.PI * turn) : (turn < 0.25 ? 4 * turn : turn < 0.75 ? 2 - 4 * turn : 4 * turn - 4);
+    const env = t < s.decay ? (1 - t / s.decay) ** 2 : 0;
+    tmp[i] = osc * env + s.snap * (rand() * 2 - 1) * Math.exp(-t / 0.002);
+  }
+  lowpass(tmp, s.cut, s.q);
+  for (let i = 0; i < n; i++) out[start + i] += tmp[i] * s.gain;
+};
+
 const strike = (out, s, pitch, rand) => {
+  if (s.knock) return knock(out, s, pitch, rand);
   const start = Math.round(s.at * SR);
   const n = Math.min(out.length - start, Math.round(0.12 * SR));
   let lp = 0, phase = 0;
@@ -115,18 +161,19 @@ const strike = (out, s, pitch, rand) => {
 // The sound card: fewer samples a second (each held) and, at the lowest, eight bits.
 const throughCard = (buf, card) => {
   if (card === 'clean') return buf;
-  const hold = card === '22' ? 2 : 4;
+  const hold = card === '11' ? 4 : 2;
   for (let i = 0; i < buf.length; i += hold) {
     let sum = 0, c = 0;
     for (let j = i; j < i + hold && j < buf.length; j++) { sum += buf[j]; c++; }
     let v = sum / c;
-    if (card === '11') v = Math.round(v * 127) / 127;
+    if (card !== '22') v = Math.round(v * 127) / 127;
     for (let j = i; j < i + hold && j < buf.length; j++) buf[j] = v;
   }
   return buf;
 };
 
 const render = (strikes, pitch = 1, card = 'clean', seed = 7) => {
+  if (typeof strikes === 'function') strikes = strikes();
   const last = Math.max(...strikes.map((s) => s.at));
   const out = new Float32Array(Math.round((last + 0.13) * SR));
   const rand = seeded(seed);
@@ -136,7 +183,16 @@ const render = (strikes, pitch = 1, card = 'clean', seed = 7) => {
 };
 
 // Each click is one or two groups of strikes. A click with an `up` follows the finger: `down` at the press, `up` at the release.
+const K = (id) => Number(document.getElementById('k-' + id).value);
+const oneKnock = (at, ratio, level) => ({ knock: true, at, wave: document.getElementById('k-wave').value, from: K('from') * ratio, to: K('to') * ratio, drop: K('drop') / 1000,
+  decay: K('decay') / 1000, snap: K('snap') / 100 * level, cut: K('cut'), q: K('q'), gain: 0.8 * level });
 const CLICKS = [
+  { id: 'knock', name: 'Knock', what: 'The recipe, once: a falling triangle or sine with a snap of noise, low-passed.',
+    down: () => [oneKnock(0, 1, 1)] },
+  { id: 'knock-knock', name: 'Knock-knock', what: 'The recipe as Click-clack: a second knock after the first, higher and softer.',
+    down: () => [oneKnock(0, 1, 1), oneKnock(K('gap') / 1000, K('ratio'), K('level') / 100)] },
+  { id: 'knock-finger', name: 'Knock, follows the finger', what: 'The first knock at the press and the second at the release.',
+    down: () => [oneKnock(0, 1, 1)], up: () => [oneKnock(0, K('ratio'), K('level') / 100)] },
   { id: 'tick', name: 'Tick', what: 'One dry tick. The smallest thing that reads as a click.',
     down: [{ at: 0, freqs: [2100, 3400, 5200], decay: 0.006, noise: 0.9, gain: 0.5 }] },
   { id: 'click-clack', name: 'Click-clack', what: 'Two ticks 38ms apart, the second higher and softer: a button going down and coming back.',
@@ -172,13 +228,15 @@ const playStrikes = (strikes, delay = 0) => {
   src.buffer = b; src.connect(master); src.start(c.currentTime + delay);
 };
 const playWhole = (click) => { playStrikes(click.down); if (click.up) playStrikes(click.up, 0.045); };
+const list = (x) => (typeof x === 'function' ? x() : x);
 
 const $ = (id) => document.getElementById(id);
 const vol = $('vol'), pitch = $('pitch'), card = $('card'), when = $('when'), load = $('load');
 let chosen = CLICKS[1];
+const UNITS = { from: ' Hz', to: ' Hz', drop: 'ms', decay: 'ms', snap: '%', cut: ' Hz', q: '', gap: 'ms', ratio: 'x', level: '%' };
 
 const draw = (canvas, click) => {
-  const strikes = click.up ? [...click.down, ...click.up.map((s) => ({ ...s, at: s.at + 0.045 }))] : click.down;
+  const strikes = click.up ? [...list(click.down), ...list(click.up).map((s) => ({ ...s, at: s.at + 0.045 }))] : list(click.down);
   const data = render(strikes, pitch.value / 100, card.value);
   const g = canvas.getContext('2d'), w = canvas.width, h = canvas.height, span = Math.round(0.09 * SR);
   g.clearRect(0, 0, w, h); g.fillStyle = '#000';
@@ -203,6 +261,17 @@ const mark = () => { for (const c of CLICKS) { $('row-' + c.id).classList.toggle
 mark(); redraw();
 pitch.addEventListener('input', () => { $('pitchOut').textContent = (pitch.value / 100).toFixed(2); redraw(); });
 card.addEventListener('change', redraw);
+const knockOut = () => {
+  for (const id of Object.keys(UNITS)) $('k-' + id).nextElementSibling.textContent = $('k-' + id).value + UNITS[id];
+  $('k-out').textContent = `${$('k-wave').value}; pitch ${K('from')} to ${K('to')} Hz in ${K('drop')}ms; decay ${K('decay')}ms; snap ${K('snap')}%; filter ${K('cut')} Hz, Q ${K('q')}; second knock after ${K('gap')}ms at ${K('ratio')}x pitch and ${K('level')}% level; card ${card.options[card.selectedIndex].text}; pitch ${(pitch.value / 100).toFixed(2)}`;
+  redraw();
+};
+for (const el of $('knock').querySelectorAll('input, select')) {
+  el.addEventListener('input', knockOut);
+  el.addEventListener('change', () => { if (chosen.id.startsWith('knock')) playWhole(chosen); });
+}
+card.addEventListener('change', knockOut); pitch.addEventListener('input', knockOut);
+knockOut();
 load.addEventListener('input', () => { $('loadOut').textContent = load.value + 'ms'; });
 
 // The mock board: three kinds of page and a history, enough to click around in.
