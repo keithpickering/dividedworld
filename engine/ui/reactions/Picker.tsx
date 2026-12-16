@@ -157,7 +157,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   const at = cells(GRID.map((q) => kindsOf(q).length), columns);
   return (
     <Overlay
-      title={<span>React</span>} label={`React to ${subject}`} surface="react" className="kb-picker"
+      title={<span>React</span>} label={`React to ${subject}`} surface="react" className="kb-picker" sounds="pane"
       describedBy={describedId} anchor={anchor} sheetBelow={POPOVER_ROOM} onPlace={setPlaced} onClose={() => onClose(true)}
       aside={<span id={countId} className="kb-picker-left" role="status">{left} of {cap} left</span>}
     >

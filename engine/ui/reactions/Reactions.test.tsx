@@ -2088,6 +2088,19 @@ describe('the glass sounds of a row', () => {
     expect(keys()).toContain('react.press:excitedPositive');
   });
 
+  /* The picker is a pane, not a dialog (the pane sounds plan, Task 3): picker.open then the pane's opening, picker.close then its closing, never a dialog's. */
+  test('the picker opening sounds picker.open then pane.open in the feel, and closing picker.close then pane.close, with no dialog cue', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    try {
+      await setup();
+      await click('open');
+      await advance(400);
+      await click('shut');
+      await advance(400);
+      expect(keys().filter((k) => /^(picker|pane|dialog)\./u.test(k))).toEqual(['picker.open', 'pane.open:smooth', 'picker.close', 'pane.close:smooth']);
+    } finally { document.documentElement.removeAttribute('data-kb-motion'); }
+  });
+
   test('the picker\'s own dismissal, by Escape and by a press outside it, sounds picker.close once', async () => {
     await setup();
     const opened = async () => {

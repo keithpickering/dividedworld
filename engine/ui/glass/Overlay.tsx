@@ -134,7 +134,7 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
   const id = useId();
   const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
@@ -142,7 +142,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
   const calm = useSurfaceStyle(surface);
   const { ui } = useKayfa();
   /* Its notes: one as it opens, one as it starts to leave, however it was closed (useDialogCues.ts). */
-  useDialogCues(present);
+  useDialogCues(present, sounds);
   const besideTold = useRef(onBeside);
   besideTold.current = onBeside;
   const besideRef = useCallback((el: HTMLDivElement | null) => { beside.current = el; besideTold.current?.(el); }, [beside]);

@@ -2,8 +2,8 @@
  * The Lens's sounds (the glass sounds plan, Task 6's gap; the owner, 2026-12-15: "Marks on a post are not making any noise when tapped -
  * seems logical for them to use the same tap as the 'React' button"; and after it merged: "we should just play a regular button press and
  * dialog open, the same as pressing the 'React' button (not an individual reaction)"). The rule: every press that opens a Lens (a mark,
- * Report, Appeal) sounds as the React button's press does, picker.open then dialog.open in the glass's feel, and every press that closes one
- * without leaving the page (the mark or Report again, Esc, the x, a take-back, a Spin thread) sounds picker.close then dialog.close, each
+ * Report, Appeal) sounds as the React button's press does, picker.open then pane.open in the glass's feel (the pane sounds plan, Task 3: the Lens is a pane, which opens with the soft landing, not a dialog's seat), and every press that closes one
+ * without leaving the page (the mark or Report again, Esc, the x, a take-back, a Spin thread) sounds picker.close then pane.close, each
  * once. Another post's mark or Report swaps with one open and no close. Another tab of the same Lens, and each control in it, sounds as a
  * button (btn.secondary; the owner: "Tabs in the lens, and button controls for each effect don't make noise. Regular button sounds"). An
  * End-card confirm inside it is an Overlay and is a dialog too. Cues come from the press and close handlers, never from mount or unmount:
@@ -66,8 +66,8 @@ beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clea
 afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); await new Promise((r) => setTimeout(r, 20)); heard(); });
 
 describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s sounds at %s motion (feel: %s)', (motion, variant) => {
-  const open = ['picker.open', `dialog.open:${variant}`];
-  const close = ['picker.close', `dialog.close:${variant}`];
+  const open = ['picker.open', `pane.open:${variant}`];
+  const close = ['picker.close', `pane.close:${variant}`];
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', motion); });
   const opened = async (strict = false) => {
     show(strict);
@@ -156,8 +156,8 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
  * is no page change, so it sounds picker.close (the owner: "Any close of the Lens that isn't leaving the page"). The press sounds, never an effect, so StrictMode sounds once.
  */
 describe('the Lens opened and closed by Report, Appeal, a take-back and a spin', () => {
-  const open = ['picker.open', 'dialog.open:smooth'];
-  const close = ['picker.close', 'dialog.close:smooth'];
+  const open = ['picker.open', 'pane.open:smooth'];
+  const close = ['picker.close', 'pane.close:smooth'];
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'full'); });
   const reportOf = async (seq: number) => within(await screen.findByRole('article', { name: new RegExp(`^Post ${seq} `, 'u') })).findByRole('button', { name: 'Report' });
 
