@@ -11,7 +11,7 @@ import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
-import { announceAlertsSeen } from './toast-fresh.ts';
+import { announceAlertsSeen, toastsNow, TOAST_FRESH_MS } from './toast-fresh.ts';
 import { REACH_SPREAD_MS, useAlertFeed } from './useAlertFeed.ts';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
@@ -682,6 +682,17 @@ describe('useAlertFeed on its own', () => {
     expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
   });
 
+  test('a seed mark that arrives later for the same account is taken, and never moves the mark backward', async () => {
+    const b = backend();
+    const { result, rerender } = renderHook(({ mark }) => useAlertFeed(b.api, 'a', '/', { boot: null, loader: false, doc: null, mark }), { initialProps: { mark: null as string | null } });
+    expect(result.current.mark).toBeNull();
+    rerender({ mark: '2026-12-13T10:00:00.000Z' });
+    await waitFor(() => expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z'));
+    rerender({ mark: '2026-12-13T09:00:00.000Z' });
+    await act(async () => {});
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+  });
+
   test('without a seed mark, the mark is null', () => {
     const b = backend();
     const { result } = renderHook(() => useAlertFeed(b.api, 'a', '/'));
@@ -711,6 +722,21 @@ describe('useAlertFeed on its own', () => {
     expect(result.current.arrivals).toHaveLength(100);
     await act(async () => { b.heard.account?.onAlert?.(quote('id0')); });
     expect(result.current.arrivals.at(-1)?.id).toBe('id0');
+  });
+});
+
+describe('how late an arrival may be and still toast', () => {
+  test('an unparseable mark counts as no mark', () => {
+    expect(toastsNow({ at: NOW }, 'not a time')).toBe(true);
+  });
+
+  test('one that waited over TOAST_FRESH_MS is not drawn, and one at exactly TOAST_FRESH_MS is', async () => {
+    const b = backend();
+    mount(b);
+    await send(b, { ...quote('late'), queuedMs: TOAST_FRESH_MS + 1 } as never);
+    await send(b, { ...quote('edge'), queuedMs: TOAST_FRESH_MS } as never);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(toasts()).toHaveLength(1);
   });
 });
 

@@ -17,8 +17,15 @@ export const TOAST_FRESH_MS = 600_000;
 /** True when the arrival may toast: not late, and after the mark (compared as instants). */
 export function toastsNow(arrival: { readonly at: string; readonly queuedMs?: number | null }, mark: string | null | undefined): boolean {
   if (arrival.queuedMs != null && arrival.queuedMs > TOAST_FRESH_MS) return false;
-  if (mark == null) return true;
+  if (mark == null || !Number.isFinite(Date.parse(mark))) return true;
   return Date.parse(arrival.at) > Date.parse(mark);
+}
+
+/** The mark to keep when `next` is offered over `current`: `next` only if it is later (compared as instants); the mark never moves backward. */
+export function laterMark(current: string | null, next: string | null): string | null {
+  if (next === null) return current;
+  if (current === null || !(Date.parse(current) >= Date.parse(next))) return next;
+  return current;
 }
 
 /** Says the Alerts page showed the player everything up to `at`. */

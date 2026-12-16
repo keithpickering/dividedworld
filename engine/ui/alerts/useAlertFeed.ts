@@ -17,7 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { AlertKind } from '../../rules/alerts.ts';
-import { onAlertsSeen } from './toast-fresh.ts';
+import { laterMark, onAlertsSeen } from './toast-fresh.ts';
 import type { Id, KayfaApi, LiveAlert, LiveNews, LiveSettled } from '../data/api.ts';
 
 /** An alert or an item of news as it arrived. */
@@ -154,8 +154,13 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
     };
   }, [api, account, countSoon, chance]);
 
+  /* A boot that arrives after the feed opened (a sign-in on this page) brings the account's mark, as it brings the count. */
+  useEffect(() => {
+    if (seedMark !== null) setMarked((m) => (m.account === account ? { ...m, mark: laterMark(m.mark, seedMark) } : m));
+  }, [account, seedMark]);
+
   /* The Alerts page says what it showed; the mark only moves forward. */
-  useEffect(() => onAlertsSeen((at) => setMarked((m) => (m.account === account && (m.mark === null || Date.parse(at) > Date.parse(m.mark)) ? { ...m, mark: at } : m))), [account]);
+  useEffect(() => onAlertsSeen((at) => setMarked((m) => (m.account === account ? { ...m, mark: laterMark(m.mark, at) } : m))), [account]);
 
   /* A boot read for this account after the feed opened (a sign-in on this page) is its count. */
   useEffect(() => {
