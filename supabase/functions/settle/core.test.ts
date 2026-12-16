@@ -116,7 +116,6 @@ test('a run settles the next window: reads its input, runs the instance\'s class
   const out = await runSettlement(db, instance, new Date(TO).toISOString());
   assert.equal(out.status, 'applied');
   assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window', 'claim_settlement_window', 'instance_settings', 'settlement_input', 'apply_settlement', 'next_settlement_window']);
-  // With no sender, the outbox is not even claimed: a claim nobody sends would hold the rows for its lease (a run that sends comes after).
   const apply = calls[4]!.args;
   assert.deepEqual(apply.entries, [
     // Heat: Cat's, Eve's and Fay's whole votes and half of Dee's, each paying the Heel two votes' worth (heel.heatVotes); a shrug: the other half of Dee's.
@@ -192,63 +191,6 @@ test('a run with nothing to settle reads no settings, and sends what still waits
   assert.deepEqual(calls.map((c) => c.fn), ['next_settlement_window']);
 });
 
-test('what a settlement posted is sent live from the outbox, then cleared; a failed send leaves it for the next run', async () => {
-  const outbox = Array.from({ length: 3 }, (_, i) => ({ id: i + 1, topic: 'thread:t', event: 'act', payload: { id: `a${i}` } }));
-  const { db, calls } = fakeDb(day, undefined, {}, [], outbox);
-  const sent: unknown[][] = [];
-  let up = false;
-  const send = async (m: readonly unknown[]) => { if (!up) return 'unreachable' as const; sent.push([...m]); return 'sent' as const; };
-  await runSettlement(db, instance, new Date(TO).toISOString(), { deliver: send });
-  assert.equal(outbox.length, 3, 'a send that failed leaves every broadcast waiting');
-  assert.ok(!calls.some((c) => c.fn === 'broadcasts_sent'));
-  up = true;
-  const out = await runSettlement(db, instance, new Date(TO).toISOString(), { deliver: send });
-  assert.equal(out.status, 'nothing to settle');
-  assert.deepEqual(sent, [[{ topic: 'thread:t', event: 'act', payload: { id: 'a0' } }, { topic: 'thread:t', event: 'act', payload: { id: 'a1' } }, { topic: 'thread:t', event: 'act', payload: { id: 'a2' } }]]);
-  assert.equal(outbox.length, 0, 'sent, they are cleared');
-});
-
-test('the announcement of a settlement (queued by the SQL as it is applied) goes out on reach once, with only its id and time, then is cleared', async () => {
-  const outbox: { id: number; topic: string; event: string; payload: unknown }[] = [{ id: 1, topic: 'reach', event: 'settled', payload: { id: 7, at: '2026-11-02T08:00:01Z' } }];
-  const { db } = fakeDb(day, undefined, {}, [], outbox);
-  const sent: unknown[][] = [];
-  await runSettlement(db, instance, new Date(TO).toISOString(), { deliver: async (m) => { sent.push([...m]); return 'sent' as const; } });
-  assert.deepEqual(sent, [[{ topic: 'reach', event: 'settled', payload: { id: 7, at: '2026-11-02T08:00:01Z' } }]]);
-  assert.equal(outbox.length, 0);
-});
-
-test('a reveal larger than one send goes out in batches, every one of it', async () => {
-  const outbox = Array.from({ length: 1201 }, (_, i) => ({ id: i + 1, topic: 'thread:r', event: 'act', payload: { id: `r${i}` } }));
-  const { db } = fakeDb(day, undefined, {}, [], outbox);
-  const batches: number[] = [];
-  await runSettlement(db, instance, new Date(FROM).toISOString(), { deliver: async (m) => { batches.push(m.length); return 'sent' as const; } });
-  assert.deepEqual(batches, [500, 500, 201]);
-  assert.equal(outbox.length, 0);
-});
-
-test('a broadcast Realtime refuses for good is given up alone, and every other is sent; an unreachable Realtime leaves them all waiting', async () => {
-  const make = () => Array.from({ length: 5 }, (_, i) => ({ id: i + 1, topic: 'thread:t', event: 'act', payload: { id: `a${i}`, bad: i === 1 } }));
-  const outbox = make();
-  const { db } = fakeDb(day, undefined, {}, [], outbox);
-  const sent: unknown[] = [];
-  const deliver = async (m: readonly { payload: unknown }[]) => {
-    if (m.some((x) => (x.payload as { bad: boolean }).bad)) return 'refused' as const;
-    sent.push(...m.map((x) => (x.payload as { id: string }).id));
-    return 'sent' as const;
-  };
-  const errors: unknown[] = [];
-  const log = console.error;
-  console.error = (...a: unknown[]) => { errors.push(a); };
-  try { await runSettlement(db, instance, new Date(FROM).toISOString(), { deliver }); } finally { console.error = log; }
-  assert.deepEqual(sent, ['a0', 'a2', 'a3', 'a4']);
-  assert.equal(outbox.length, 0, 'the refused one is given up, not left to block every run after');
-  assert.ok(errors.some((e) => JSON.stringify(e).includes('thread:t')), 'and its giving up is logged');
-  const waiting = make();
-  const down = fakeDb(day, undefined, {}, [], waiting);
-  await runSettlement(down.db, instance, new Date(FROM).toISOString(), { deliver: async () => 'unreachable' as const });
-  assert.equal(waiting.length, 5);
-});
-
 test('a settlement whose tally or reveal could not be written says so in the log and the outcome', async () => {
   const { db } = fakeDb();
   const apply = db.rpc;
@@ -265,12 +207,11 @@ test('a settlement whose tally or reveal could not be written says so in the log
   assert.ok(errors.some((e) => JSON.stringify(e).includes('copy.rosterThreadTitle')), 'logged for an operator');
 });
 
-test('a run that stops behind still sends what waits', async () => {
-  const outbox = [{ id: 1, topic: 'thread:t', event: 'act', payload: { id: 'x' } }];
-  const { db } = fakeDb(day, undefined, {}, [], outbox);
-  const out = await runSettlement(db, instance, new Date(FROM + 40 * 24 * H).toISOString(), { deliver: async () => 'sent' as const });
+test('a run that stops behind says so, and still sends no outbox', async () => {
+  const { db, calls } = fakeDb();
+  const out = await runSettlement(db, instance, new Date(FROM + 40 * 24 * H).toISOString());
   assert.equal(out.status === 'applied' && out.behind, true);
-  assert.equal(outbox.length, 0);
+  assert.ok(!calls.some((c) => c.fn === 'due_broadcasts'));
 });
 
 test('settings rows that would make the instance not whole are refused before anything is settled', async () => {
@@ -413,7 +354,7 @@ const until = new Date(TO).toISOString();
 test('the Roster Report: after the windows, a due window with something to report is read, commented on by one light chat call in the Boss\'s name, and written', async () => {
   const { db, written, calls } = withRoster();
   const { models, asked } = fakeModels(() => ({ commentary: 'Fresh meat, everyone.' }));
-  await runSettlement(db, instance, until, { roster: { models: () => models }, deliver: async () => 'sent' as const });
+  await runSettlement(db, instance, until, { roster: { models: () => models } });
   assert.equal(asked.length, 1);
   assert.equal(asked[0]!.duty, 'roster');
   assert.equal(asked[0]!.tier, 'light');
@@ -425,12 +366,12 @@ test('the Roster Report: after the windows, a due window with something to repor
   assert.ok(bodies[0]!.startsWith('Fresh meat, everyone.\n'), bodies[0]);
   assert.ok(bodies[0]!.includes(`[url=/t/${THREAD}?page=1#post-3]Fresh Meat[/url]`));
   assert.equal((written[0]!.record as { commentary: string }).commentary, 'Fresh meat, everyone.');
-  // After the settlement's own work, before the outbox is sent.
+  // After the settlement's own work; the outbox is the outbox function's, never touched here.
   const order = calls.map((c) => c.fn);
   const write = order.indexOf('write_roster_entry');
   assert.ok(write >= 0, `the entry is written: ${order.join(', ')}`);
   assert.ok(write > order.lastIndexOf('apply_settlement'), `after the last settlement: ${order.join(', ')}`);
-  assert.ok(order.includes('due_broadcasts') && write < order.indexOf('due_broadcasts'), `before the outbox is sent: ${order.join(', ')}`);
+  assert.ok(!order.includes('due_broadcasts'), `the settlement sends no outbox: ${order.join(', ')}`);
 });
 
 test('the commentary call is given the Boss\'s persona and the list, and nothing else: no id, no link, no player', async () => {

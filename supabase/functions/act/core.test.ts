@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, coalesced, forgetHintSettings, handleAction, runAction } from './core.ts';
+import { NOT_THOSE_WORDS, REFUSAL_HINT, SAFE_TO_REPEAT, actDbs, afterTheAnswer, forgetHintSettings, handleAction, runAction } from './core.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { instance } from '../_shared/instance.ts';
 import { landsOn } from '../../../engine/rules/cards.ts';
@@ -648,47 +648,36 @@ test('a target card_target_reach does not find is refused in its reach\'s words'
   assert.deepEqual(out.body, { field: 'target', error: 'there is no such character' });
 });
 
-// The drain after every write (docs/plans/2026-11-02-alerts-plan.md, Task 6): an alert is queued in the outbox by the write itself,
-// and sent from there after the answer. What a player sees of an action, and when, must not tell whether it queued an alert (which
-// exists only when the quoted or targeted character has an owner), so the answer is made before the drain starts, and the drain
-// is never awaited by the answer, with or without a runtime that lets work outlive it.
+// The outbox after a write (docs/plans/2026-12-13-outbox-kick-plan.md, Task 3): an alert is queued in the outbox by the write itself,
+// and sent by the `outbox` function its commit kicked. What a player sees of an action, and when, must not tell whether it queued an
+// alert (which exists only when the quoted or targeted character has an owner), so the answer is made before the work after it starts,
+// the work is never awaited by the answer, and it sends no outbox at all.
 const quoting = { action: 'post', thread: id, character: id, body: 'Hello.', quote: target };
 const wait = (ms = 0) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-test('the answer to a quoting post is made before the drain starts, and is the same whether the drain finds an alert or nothing', async () => {
-  const outcomes: { answer: string; before: string[] }[] = [];
-  for (const waiting of [[], [{ id: 1, topic: `account:${whoami}`, event: 'alert', payload: { kind: 'quote' } }]]) {
-    const log: string[] = [];
-    const db: Db = { rpc: async <T>(fn: string) => { log.push(`rpc:${fn}`); return { id: 'q', kind: 'post', thread: id } as T; } };
-    let later: (() => Promise<void>) | undefined;
-    const answer = await handleAction({
-      dbs: { player: db, service: db }, instance, body: quoting,
-      send: async () => { log.push('send'); },
-      drain: async () => { log.push(`drain:${waiting.length}`); },
-      after: (work) => { later = work; },
-    });
-    const before = [...log];
-    assert.ok(later, 'the drain is handed on to run after the answer');
-    await later();
-    outcomes.push({ answer: JSON.stringify(answer), before });
-    assert.deepEqual(log.slice(before.length), ['send', `drain:${waiting.length}`], 'the live updates go out, then the outbox is drained');
-  }
-  assert.equal(outcomes[0]!.answer, outcomes[1]!.answer, 'the answer is byte for byte the same');
-  assert.deepEqual(outcomes[0]!.before, ['rpc:post']);
-  assert.deepEqual(outcomes[0]!.before, outcomes[1]!.before, 'nothing the drain does has happened when the answer is made');
+test('the answer to a quoting post is made before the work after it starts, and that work only sends the live updates', async () => {
+  const log: string[] = [];
+  const db: Db = { rpc: async <T>(fn: string) => { log.push(`rpc:${fn}`); return { id: 'q', kind: 'post', thread: id } as T; } };
+  let later: (() => Promise<void>) | undefined;
+  await handleAction({ dbs: { player: db, service: db }, instance, body: quoting, send: async () => { log.push('send'); }, after: (work) => { later = work; } });
+  const before = [...log];
+  assert.ok(later, 'the work is handed on to run after the answer');
+  assert.deepEqual(before, ['rpc:post']);
+  await later();
+  assert.ok(log.slice(before.length).every((c) => c === 'send'), `only the live updates: ${log.join(', ')}`);
 });
 
-test('a write that is refused is drained after too, so that no answer differs by whether anything was queued', async () => {
+test('a write that is refused schedules its work after too, so that no answer differs by whether anything was queued', async () => {
   const db: Db = { rpc: async () => { throw new DatabaseError('post: no', '42501', 403, 'no', REFUSAL_HINT); } };
   let later = 0;
-  const answer = await handleAction({ dbs: { player: db, service: db }, instance, body: quoting, send: async () => {}, drain: async () => {}, after: () => { later++; } });
+  const answer = await handleAction({ dbs: { player: db, service: db }, instance, body: quoting, send: async () => {}, after: () => { later++; } });
   assert.equal(answer.status, 403);
   assert.equal(later, 1);
 });
 
 test('after the answer, the work starts on a later turn, and without EdgeRuntime the answer does not wait for it', async () => {
-  // The local runtime has no waitUntil: the answer must not be held by a drain that finds an alert (a slower drain) any more than by
-  // one that finds nothing.
+  // The local runtime has no waitUntil: the answer must not be held by work that is slow any more than by
+  // work that is quick.
   for (const takes of [0, 50]) {
     const log: string[] = [];
     let release!: () => void;
@@ -729,26 +718,6 @@ test('a play beyond a post is also sent on reach, as the public Act and nothing 
   assert.ok(!plain.broadcasts?.some((b) => b.topic === 'reach'));
 });
 
-test('drains started while one is in flight are one follow-up, not one each; a drain that throws does not stop the next', async () => {
-  let runs = 0;
-  let release!: () => void;
-  const gate = new Promise<void>((resolve) => { release = resolve; });
-  const drain = coalesced(async () => { runs++; await gate; });
-  const first = drain();
-  await wait();
-  assert.equal(runs, 1);
-  const many = [drain(), drain(), drain(), drain()];
-  await wait();
-  assert.equal(runs, 1, 'writes during a drain start no drain of their own');
-  release();
-  await Promise.all([first, ...many]);
-  assert.equal(runs, 2, 'one follow-up covers every write that came meanwhile');
-  const quiet = coalesced(async () => { throw new Error('realtime is down'); });
-  const log = console.error;
-  console.error = () => {};
-  try { await quiet(); await quiet(); } finally { console.error = log; }
-});
-
 // ---- Hints (the alerts plan, Task 12): checked after a reaction's answer, from public counts, fired once per Act and pattern ----
 const reacting = { action: 'react', act: target, character: id, kind: 'tomato' };
 const post = '66666666-6666-4666-8666-666666666666';
@@ -758,7 +727,7 @@ const heat = { counts: { ...zero, excitedNegative: 12 }, cardOn: null };
 function hinting(windows: Record<string, unknown>, o: { fired?: boolean } = {}) {
   forgetHintSettings();
   const calls: { fn: string; args: Record<string, unknown> }[] = [];
-  /** Hint calls, sends and drains in the order they happened. */
+  /** Hint calls and sends in the order they happened. */
   const seq: string[] = [];
   const hints = { least: 8, share: 0.6, split: 0.3, window: { unit: 'minute', count: 360 } };
   const db: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>) => {
@@ -777,12 +746,12 @@ async function reactedWith(db: Db, request: unknown = reacting, log: string[] = 
   let later: (() => Promise<void>) | undefined;
   const answer = await handleAction({
     dbs: { player: db, service: db }, instance, body: request,
-    send: async () => { log.push('send'); }, drain: async () => { log.push('drain'); }, after: (work) => { later = work; },
+    send: async () => { log.push('send'); }, after: (work) => { later = work; },
   });
   return { answer, later: later!, log };
 }
 
-test('a reaction whose window shows a pattern fires its hint, after the answer and before the drain', async () => {
+test('a reaction whose window shows a pattern fires its hint, after the answer and the live updates', async () => {
   const { db, calls, seq } = hinting({ [target]: heat });
   const { answer, later } = await reactedWith(db, reacting, seq);
   assert.deepEqual(calls.map((c) => c.fn), ['react'], 'the answer was made from the reaction alone');
@@ -794,8 +763,8 @@ test('a reaction whose window shows a pattern fires its hint, after the answer a
     { fn: 'act_window_counts', args: { about: target, since } },
     { fn: 'fire_hint', args: { about: target, pattern: 'leading:excitedNegative' } },
   ]);
-  // The reaction's own broadcasts and alerts go out first, never held by the hint's reads; the hint's alert is drained once more.
-  assert.deepEqual(seq, ['send', 'drain', `act_window_counts:${target}`, `fire_hint:${target}:leading:excitedNegative`, 'drain']);
+  // The reaction's own broadcasts go out first, never held by the hint's reads; the hint's alert is sent by the outbox function its commit kicked.
+  assert.deepEqual(seq, ['send', `act_window_counts:${target}`, `fire_hint:${target}:leading:excitedNegative`]);
 });
 
 test('the answer is the same whether a hint fires or not, and made before any hint work', async () => {
@@ -835,7 +804,7 @@ test('a reaction sent again fires the same hint again, which the database answer
   await again.later();
   assert.equal(hintCalls(first.calls).filter((c) => c.fn === 'fire_hint').length, 1);
   assert.deepEqual(hintCalls(first.calls).filter((c) => c.fn === 'fire_hint'), hintCalls(second.calls).filter((c) => c.fn === 'fire_hint'), 'the same call both times, so SQL\'s once-per-Act-and-pattern decides');
-  assert.deepEqual(again.log, ['send', 'drain'], 'a hint that did not fire is no error, and the drain still runs');
+  assert.deepEqual(again.log, ['send'], 'a hint that did not fire is no error');
 });
 
 test('a card reacted to is compared with the post it landed on: more than the post is stealing the thunder, for both players', async () => {
@@ -865,7 +834,7 @@ test('a card that has not outdrawn its post is judged by its own reactions, and 
   assert.equal(calls.filter((c) => c.fn === 'act_window_counts').length, 2);
 });
 
-test('an error in the hint work is logged and does not stop the drain; a database error is not retried', async () => {
+test('an error in the hint work is logged and is no error for the answer; a database error is not retried', async () => {
   forgetHintSettings();
   const seen: string[] = [];
   const fetch = (async (url: string) => {
@@ -881,13 +850,11 @@ test('an error in the hint work is logged and does not stop the drain; a databas
   const was = console.error;
   console.error = (...a: unknown[]) => { logged.push(a); };
   let later!: () => Promise<void>;
-  const drained: string[] = [];
   try {
-    await handleAction({ dbs, instance, body: reacting, send: async () => {}, drain: async () => { drained.push('drain'); }, after: (w) => { later = w; } });
+    await handleAction({ dbs, instance, body: reacting, send: async () => {}, after: (w) => { later = w; } });
     await later();
   } finally { console.error = was; }
   assert.equal(seen.filter((f) => f === 'fire_hint').length, 1, 'a database error is a fact about the request: thrown at once');
-  assert.deepEqual(drained, ['drain']);
   assert.ok(logged.some((l) => /hint/.test(String(l[0]))), 'and logged');
 });
 
@@ -945,14 +912,14 @@ test('the hint settings are held across requests: two connections built per requ
   for (let request = 0; request < 2; request++) {
     const dbs = actDbs({ url: 'https://p.example', key: 'service', publishable: 'sb_publishable_p', session: 'tok', fetch, sleep: async () => {} });
     let later!: () => Promise<void>;
-    await handleAction({ dbs, instance, body: reacting, send: async () => {}, drain: async () => {}, after: (w) => { later = w; } });
+    await handleAction({ dbs, instance, body: reacting, send: async () => {}, after: (w) => { later = w; } });
     await later();
   }
   assert.equal(seen.filter((f) => f === 'instance_settings').length, 1);
   assert.equal(seen.filter((f) => f === 'act_window_counts').length, 2);
 });
 
-test('a thunder told to the card and then refused to the post is still a hint written: the second drain runs', async () => {
+test('a thunder told to the card and then refused to the post is logged, and the card\'s hint stands', async () => {
   const card = { counts: { ...zero, excitedPositive: 10 }, cardOn: post };
   const h = hinting({ [target]: card, [post]: { counts: { ...zero, calmPositive: 2 }, cardOn: null } });
   const rpc = h.db.rpc;
@@ -963,12 +930,11 @@ test('a thunder told to the card and then refused to the post is still a hint wr
   const was = console.error;
   console.error = () => {};
   try { await (await reactedWith(db, reacting, h.seq)).later(); } finally { console.error = was; }
-  assert.deepEqual(h.seq.slice(-3), [`fire_hint:${target}:thunder`, 'fire_hint:post threw', 'drain']);
-  assert.equal(h.seq.filter((s) => s === 'drain').length, 2);
+  assert.deepEqual(h.seq.slice(-2), [`fire_hint:${target}:thunder`, 'fire_hint:post threw']);
 });
 
 // The gate (docs/plans/2026-11-02-api-keys-design.md, section 2): with verify_jwt off, any caller reaches the handler, so nothing
-// is done as the service, and no drain or hint check is scheduled, until whoami(), read with the caller's session, names an account.
+// is done as the service, and no work after the answer or hint check is scheduled, until whoami(), read with the caller's session, names an account.
 const badBearer = (fn: string) => new DatabaseError(`${fn}: JWSError (CompactDecodeError Invalid number of parts: Expected 3 parts; got 1)`, 'PGRST301', 401);
 /** A player's and the service's Db, recording each call; `refuse` names the player's call PostgREST refuses the bearer on, else whoami answers `whoami`. */
 function gated(o: { refuse?: string; whoami?: unknown }) {
@@ -985,20 +951,20 @@ test('a session the database does not take is refused at whoami(), with nothing 
   for (const [name, world] of [['a bad bearer', { refuse: 'whoami' }], ['no account', { whoami: null }]] as const) {
     const { dbs, calls } = gated(world);
     let later = 0;
-    const out = await handleAction({ dbs, instance, body: { action: 'buyCard', slot: id, price: 100 }, send: async () => {}, drain: async () => {}, after: () => { later++; } });
+    const out = await handleAction({ dbs, instance, body: { action: 'buyCard', slot: id, price: 100 }, send: async () => {}, after: () => { later++; } });
     assert.deepEqual({ status: out.status, body: out.body }, { status: 401, body: { error: 'sign in to act' } }, name);
     assert.deepEqual(calls, ['player:whoami'], `${name}: the service received no call`);
-    assert.equal(later, 0, `${name}: no drain and no hint check`);
+    assert.equal(later, 0, `${name}: nothing after the answer`);
   }
 });
 
 test('a player\'s own call with a session the database does not take is refused as signed out, and the service is never called', async () => {
   const { dbs, calls } = gated({ refuse: 'post' });
   let later = 0;
-  const out = await handleAction({ dbs, instance, body: { action: 'post', thread: id, character: id, body: 'Hello.' }, send: async () => {}, drain: async () => {}, after: () => { later++; } });
+  const out = await handleAction({ dbs, instance, body: { action: 'post', thread: id, character: id, body: 'Hello.' }, send: async () => {}, after: () => { later++; } });
   assert.deepEqual({ status: out.status, body: out.body }, { status: 401, body: { error: 'sign in to act' } });
   assert.deepEqual(calls, ['player:post'], 'the player\'s call is the one made');
-  assert.equal(later, 0, 'no drain');
+  assert.equal(later, 0, 'nothing after the answer');
 });
 
 test('a request that names no account schedules nothing after: a body refused before whoami(), or a call the database refuses for having no account', async () => {
@@ -1006,16 +972,16 @@ test('a request that names no account schedules nothing after: a body refused be
   {
     const { dbs, calls } = gated({ refuse: 'whoami' });
     let later = 0;
-    const out = await handleAction({ dbs, instance, body: {}, send: async () => {}, drain: async () => {}, after: () => { later++; } });
+    const out = await handleAction({ dbs, instance, body: {}, send: async () => {}, after: () => { later++; } });
     assert.equal(out.status, 400);
     assert.deepEqual(calls, [], 'nothing is read');
-    assert.equal(later, 0, 'a refused body schedules no drain');
+    assert.equal(later, 0, 'a refused body schedules nothing after the answer');
   }
   // A barred account (0340's refuse_if_barred: 28000 with the hint kayfabb.barred): answered with a recognizable hint, so the client reads its session again.
   {
     const barred: Db = { rpc: async () => { throw new DatabaseError('post: this account is banned', '28000', 401, 'this account is banned', 'kayfabb.barred'); } };
     const out = await handleAction({ dbs: { player: barred, service: barred }, instance, body: { action: 'post', thread: id, character: id, body: 'Hello.' },
-      send: async () => {}, drain: async () => {}, after: () => {} });
+      send: async () => {}, after: () => {} });
     assert.deepEqual({ status: out.status, body: out.body }, { status: 403, body: { error: 'this account is banned', hint: 'kayfabb.barred' } });
     assert.equal(out.nobodyNamed, undefined, 'a barred account is not an account with no name');
   }
@@ -1024,9 +990,9 @@ test('a request that names no account schedules nothing after: a body refused be
     const noAccount: Db = { rpc: async () => { throw new DatabaseError('post: sign in to act', '28000', 401, 'sign in to act', REFUSAL_HINT); } };
     let later = 0;
     const out = await handleAction({ dbs: { player: noAccount, service: noAccount }, instance, body: { action: 'post', thread: id, character: id, body: 'Hello.' },
-      send: async () => {}, drain: async () => {}, after: () => { later++; } });
+      send: async () => {}, after: () => { later++; } });
     assert.deepEqual({ status: out.status, body: out.body }, { status: 401, body: { error: 'sign in to act', code: '28000' } });
-    assert.equal(later, 0, 'a caller with no account schedules no drain');
+    assert.equal(later, 0, 'a caller with no account schedules nothing after the answer');
   }
 });
 
@@ -1040,7 +1006,7 @@ async function kickedBy(body: unknown, answers: Record<string, unknown>, who: ty
   const { dbs } = pair({ whoami, card_target_reach: { reach: 'post', act: target, kind: 'post', length: 10, body: 'x'.repeat(10), effects: [] }, ...answers });
   const posts: string[] = [];
   let later!: () => Promise<void>;
-  const out = await handleAction({ dbs, instance: who, body, send: async () => {}, drain: async () => {}, after: (w) => { later = w; }, write: async (p) => { posts.push(p); } });
+  const out = await handleAction({ dbs, instance: who, body, send: async () => {}, after: (w) => { later = w; }, write: async (p) => { posts.push(p); } });
   await later();
   return { out, posts };
 }
@@ -1091,13 +1057,13 @@ test('the kick: a refused play or edit kicks nothing, and a kick that throws is 
   const refusing: Db = { rpc: async () => { throw new DatabaseError('x', '55000', 400, 'no', REFUSAL_HINT); } };
   let later!: () => Promise<void>;
   const posts: string[] = [];
-  await handleAction({ dbs: { player: refusing, service: refusing }, instance: kicking, body: { action: 'edit', post: target, character: id, body: 'y' }, send: async () => {}, drain: async () => {}, after: (w) => { later = w; }, write: async (p) => { posts.push(p); } });
+  await handleAction({ dbs: { player: refusing, service: refusing }, instance: kicking, body: { action: 'edit', post: target, character: id, body: 'y' }, send: async () => {}, after: (w) => { later = w; }, write: async (p) => { posts.push(p); } });
   await later();
   assert.deepEqual(posts, []);
   const { dbs } = pair({ edit_post: { id: 'e', thread: id } });
   const was = console.error; console.error = () => {};
   try {
-    await handleAction({ dbs, instance: kicking, body: { action: 'edit', post: target, character: id, body: 'y' }, send: async () => {}, drain: async () => {}, after: (w) => { later = w; }, write: async () => { throw new Error('endpoint down'); } });
+    await handleAction({ dbs, instance: kicking, body: { action: 'edit', post: target, character: id, body: 'y' }, send: async () => {}, after: (w) => { later = w; }, write: async () => { throw new Error('endpoint down'); } });
     await later();
   } finally { console.error = was; }
 });

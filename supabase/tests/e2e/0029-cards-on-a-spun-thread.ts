@@ -123,7 +123,7 @@ test('cards land on a spun thread\'s opening post and on the spun thread, settle
   give('Cat', 'mooch', 2);
 
   // ---- The act path as the edge wires it. ----
-  const act = (n: Who | 'Admin', body: Record<string, unknown>) => handleAction({ dbs: { player: as(n), service: db }, instance, body, send: async () => undefined, drain: async () => undefined, after: () => undefined });
+  const act = (n: Who | 'Admin', body: Record<string, unknown>) => handleAction({ dbs: { player: as(n), service: db }, instance, body, send: async () => undefined, after: () => undefined });
   const ok = async (n: Who | 'Admin', body: Record<string, unknown>) => {
     const out = await act(n, body);
     assert.equal(out.status, 200, `${n} does ${String(body.action)}${body.card ? ` ${String(body.card)}` : ''}: ${JSON.stringify(out.body)}`);

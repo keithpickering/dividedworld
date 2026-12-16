@@ -34,8 +34,6 @@ import { COMMENTARY_MOST, DEFAULT_ROSTER_COPY, rosterBodies, rosterCommentary, r
 import type { Trim } from '../../../engine/system/validate.ts';
 import { DatabaseError, TransportError, type Db } from '../_shared/rpc.ts';
 import { LedgerWriteFailed } from '../_shared/models/index.ts';
-import type { Broadcast, Delivery } from '../_shared/broadcast.ts';
-import { sendWaiting } from '../_shared/outbox.ts';
 import { withDatabaseSettings } from '../_shared/settings.ts';
 
 type Window = { readonly start: string; readonly end: string };
@@ -58,8 +56,6 @@ export type SettlementOutcome =
 /** What a run is given beside its database: a clock, and how it sends what waits to be broadcast. */
 export interface RunOptions {
   readonly clock?: () => number;
-  /** Sends live updates and says how it ended (supabase/functions/_shared/broadcast.ts); none sends nothing, and leaves them waiting. */
-  readonly deliver?: (messages: readonly Broadcast[]) => Promise<Delivery>;
   /** The Roster Report's commentary: the models, built from the instance as the database's settings tune it (the tiers are a setting), and the words of its headings. None writes no entries. */
   readonly roster?: RosterRun;
 }
@@ -88,9 +84,6 @@ const MOST_ROSTER_WINDOWS = MOST_WINDOWS_PER_RUN;
 
 export async function runSettlement(db: Db, instance: Instance, until: string, options: RunOptions = {}): Promise<SettlementOutcome> {
   const clock = options.clock ?? Date.now;
-  // With no sender nothing is claimed from the outbox: a claim that is never sent holds its rows for its lease, away from the next run that sends.
-  const deliver = options.deliver;
-  const sendOutbox = async () => { if (deliver) await sendWaiting(db, deliver); };
   if (Number.isNaN(Date.parse(until))) throw new Error(`settle: until is not a time: ${JSON.stringify(until)}`);
   const windows: (Window & { applied: boolean; entries: number; masks?: string; reveal?: string })[] = [];
   const started = clock();
@@ -102,7 +95,6 @@ export async function runSettlement(db: Db, instance: Instance, until: string, o
     const window = await db.rpc<Window | null>('next_settlement_window', { until });
     if (!window) break;
     if (windows.length === MOST_WINDOWS_PER_RUN || (windows.length && clock() - started >= MOST_RUN_MS)) {
-      await sendOutbox();
       return outcome(windows, true);
     }
     // The run's claim on the window, before it reads the window (the core loop design, section 4, #22): a reveal waits while a
@@ -143,7 +135,6 @@ export async function runSettlement(db: Db, instance: Instance, until: string, o
       console.error('settle: the Roster Report stopped; its windows stay due for the next run', e instanceof Error ? e.message : String(e));
     }
   }
-  await sendOutbox();
   return windows.length ? outcome(windows, false) : { status: 'nothing to settle', until };
 }
 
