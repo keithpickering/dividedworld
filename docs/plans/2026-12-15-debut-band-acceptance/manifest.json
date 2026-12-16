@@ -1,0 +1,22 @@
+{
+  "plan": "docs/plans/2026-12-15-debut-band-plan.md",
+  "boundary": {
+    "1": ["supabase/migrations/0489_entrances.sql"],
+    "2": ["engine/ui/data/api.ts", "engine/ui/data/fake.ts"],
+    "3": ["engine/ui/thread/event.ts"],
+    "4": ["engine/ui/thread/event-timeline.ts", "engine/ui/thread/event.ts"],
+    "5": ["engine/ui/thread/EventFace.tsx", "engine/ui/thread/event.ts"]
+  },
+  "files": [
+    { "source": "files/supabase/migrations/0489_entrances.sql", "target": "supabase/migrations/0489_entrances.sql", "task": "1", "kind": "stub" },
+    { "source": "files/supabase/tests/0489-entrances.acceptance.sql", "target": "supabase/tests/0489-entrances.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/data/api.ts.patch", "target": "engine/ui/data/api.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/data/fake.ts.patch", "target": "engine/ui/data/fake.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/web/src/data/supabase.ts.patch", "target": "web/src/data/supabase.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/data/entrances.acceptance.test.tsx", "target": "engine/ui/data/entrances.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/thread/event.ts.patch", "target": "engine/ui/thread/event.ts", "task": "3", "kind": "stub-patch" },
+    { "source": "files/engine/ui/thread/debut.acceptance.test.ts", "target": "engine/ui/thread/debut.acceptance.test.ts", "task": "3", "kind": "test" },
+    { "source": "files/engine/ui/thread/debut-timeline.acceptance.test.ts", "target": "engine/ui/thread/debut-timeline.acceptance.test.ts", "task": "4", "kind": "test" },
+    { "source": "files/engine/ui/thread/EventFace.debut.acceptance.test.tsx", "target": "engine/ui/thread/EventFace.debut.acceptance.test.tsx", "task": "5", "kind": "test" }
+  ]
+}

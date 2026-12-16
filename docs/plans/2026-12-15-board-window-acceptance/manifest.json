@@ -1,0 +1,10 @@
+{
+  "plan": "docs/plans/2026-12-15-board-window-plan.md",
+  "boundary": { "1": ["engine/ui/frame/window-place.ts"], "2": ["engine/ui/frame/scrollbar-model.ts"] },
+  "files": [
+    { "source": "files/engine/ui/frame/window-place.ts", "target": "engine/ui/frame/window-place.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/frame/window-place.acceptance.test.ts", "target": "engine/ui/frame/window-place.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/frame/scrollbar-model.ts", "target": "engine/ui/frame/scrollbar-model.ts", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/frame/scrollbar-model.acceptance.test.ts", "target": "engine/ui/frame/scrollbar-model.acceptance.test.ts", "task": "2", "kind": "test" }
+  ]
+}
