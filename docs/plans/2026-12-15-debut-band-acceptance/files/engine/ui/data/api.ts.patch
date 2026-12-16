@@ -1,0 +1,29 @@
+diff --git a/engine/ui/data/api.ts b/engine/ui/data/api.ts
+index 8aab94c..a70206e 100644
+--- a/engine/ui/data/api.ts
++++ b/engine/ui/data/api.ts
+@@ -2747,8 +2747,15 @@ export interface ThreadPerson {
+   readonly standing: number;
+   readonly reveals: readonly ClassReveal[];
+   readonly turns: readonly TurnAnnounced[];
++  /** STUB (the debut band, Task 2): the Act the character entered by (its first post or spin), or null. */
++  readonly entrance: Id | null;
++  /** STUB (the debut band, Task 2): whether the character has entered. */
++  readonly entered: boolean;
+ }
+ 
++/** STUB (the debut band, Task 2): where a character entered (character_entrances). */
++export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
++
+ /**
+  * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
+  * the origin Act, the plays the page reads for it (`postPlays`: those in force, each kind's two stand-ins, and the Acts that end or spring them) and the count of each kind, the moment of a play on a post
+@@ -3258,6 +3265,8 @@ export interface KayfaApi {
+   /** When the season's standings were last settled: the latest settlement's end. */
+   lastSettledAt(): Promise<string | null>;
+   classReveals(characters: readonly Id[]): Promise<readonly ClassReveal[]>;
++  /** STUB (the debut band, Task 2). */
++  entrances(characters: readonly Id[]): Promise<readonly Entrance[]>;
+   turnsAnnounced(characters: readonly Id[]): Promise<readonly TurnAnnounced[]>;
+   nextSettlementAt(): Promise<string | null>;
+ 
