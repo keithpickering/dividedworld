@@ -1,0 +1,28 @@
+diff --git a/engine/ui/thread/event.ts b/engine/ui/thread/event.ts
+index 73ea85a..c68046e 100644
+--- a/engine/ui/thread/event.ts
++++ b/engine/ui/thread/event.ts
+@@ -2,10 +2,10 @@
+  * What a band says (the event band design, section 4): a reveal or an announced Turn read into the card its band shows.
+  * Pure. The Turn phrasings are the four of `announceWords` in lines.tsx, held together by a test in lines.test.tsx.
+  */
+-export type EventStory = 'unseal' | 'cut-slam' | 'cut-mount' | 'slam' | 'scan';
++export type EventStory = 'unseal' | 'cut-slam' | 'cut-mount' | 'slam' | 'scan' | 'debut';
+ export type EventEffect = { readonly state: 'ahead' } | { readonly state: 'landed'; readonly at: string };
+ export interface EventCard {
+-  readonly kind: 'reveal' | 'turn';
++  readonly kind: 'reveal' | 'turn' | 'debut';
+   readonly story: EventStory;
+   /** The class key a Turn says it leaves, or null. */
+   readonly from: string | null;
+@@ -17,6 +17,10 @@ export interface EventCard {
+   /** The whole of it in one sentence, for a screen reader. */
+   readonly sentence: string;
+ }
++/** STUB (the debut band, Task 3): a stub the build replaces. */
++export function debutCard(_name: string): EventCard {
++  throw new Error('not built');
++}
+ export interface EventAct { readonly id: string; readonly kind: string; readonly payload: Readonly<Record<string, unknown>> }
+ 
+ /** A payload field that is a string and not empty, or null. */
