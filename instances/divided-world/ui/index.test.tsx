@@ -1675,6 +1675,7 @@ describe('Divided World\'s sounds', () => {
     { key: 'event.hit-technician', file: 'event/event-hit-technician.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'event.hit-tweener', file: 'event/event-hit-tweener.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'event.hit-lurker', file: 'event/event-hit-lurker.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-debut', file: 'event/event-hit-debut.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'Chair clangs', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
@@ -1836,7 +1837,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and sixty-four slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and sixty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1845,7 +1846,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(164);
+    expect(slots).toHaveLength(165);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);

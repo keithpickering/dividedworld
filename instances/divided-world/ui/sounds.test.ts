@@ -72,7 +72,7 @@ test('the chip crowd: one murmur loop and a laugh, a cheer and a boo, on the gam
   }
 });
 
-test('the autocorrect tape: eleven slots on the game bus, captioned as the design says, loops where it says, and the loops share their two files', () => {
+test('the autocorrect tape: twelve slots on the game bus, captioned as the design says, loops where it says, and the loops share their two files', () => {
   const tape = sounds.slots.filter((s) => s.key.startsWith('autocorrect.'));
   assert.deepEqual(tape.map((s) => s.key), [
     'autocorrect.peek-start', 'autocorrect.peek-fast-1', 'autocorrect.peek-fast-2', 'autocorrect.peek',
@@ -110,14 +110,14 @@ test('the banner toy: a jump, a bump, a rise, a coin, a bounce and a game over, 
   assert.equal(boo.bus, 'game', 'Laugh Track\'s own stays on the game bus');
 });
 
-/* The event band (docs/plans/2026-12-14-event-band-plan.md, Task 5): eleven slots on the game bus, each incidental, one for each WAV of sounds/event/, in the glass's inks, with the plan's captions. */
-test('the event band: eleven slots on the game bus, one per WAV of sounds/event/, each incidental and captioned as the plan says, and they are in the manifest', () => {
+/* The event band (docs/plans/2026-12-14-event-band-plan.md, Task 5): twelve slots on the game bus, each incidental, one for each WAV of sounds/event/, in the glass's inks, with the plan's captions. */
+test('the event band: twelve slots on the game bus, one per WAV of sounds/event/, each incidental and captioned as the plan says, and they are in the manifest', () => {
   const eventDir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'sounds', 'event');
   const files = fs.readdirSync(eventDir).filter((f) => f.endsWith('.wav')).sort();
   const event = sounds.slots.filter((s) => s.key.startsWith('event.'));
   assert.deepEqual(event.map((s) => s.key), [
     'event.open', 'event.latch', 'event.blade', 'event.arrive', 'event.empty',
-    ...['face', 'heel', 'jabroni', 'technician', 'tweener', 'lurker'].map((c) => `event.hit-${c}`),
+    ...['face', 'heel', 'jabroni', 'technician', 'tweener', 'lurker', 'debut'].map((c) => `event.hit-${c}`),
   ]);
   assert.deepEqual(event.map((s) => `event-${s.key.slice('event.'.length)}.wav`).sort(), files);
   const captions: Record<string, string> = { 'event.open': 'The lights drop', 'event.latch': 'A latch clicks', 'event.blade': 'A blade is drawn', 'event.arrive': 'Steel rushes in', 'event.empty': 'An empty mount rings' };
