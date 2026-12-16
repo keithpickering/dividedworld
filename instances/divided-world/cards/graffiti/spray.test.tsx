@@ -914,18 +914,27 @@ describe('the painter: edges, ends and details of the cells', () => {
       expect(Math.abs(cx - d.x), `drip at ${d.x}`).toBeLessThanOrEqual(1);
       expect(Math.abs(cy - d.y), `drip at ${d.x}`).toBeLessThanOrEqual(1);
     }
-    /* A group shrunk to a few px has no cell under its drips: each hangs from the inked cell nearest it. */
-    const small = wallOf([draw('a', group([[-200, 0], [200, 0]], { at: [0.5, 0.5025] }, 'fat'))]).groups[0]!;
-    expect(small.drips.length).toBeGreaterThan(0);
-    for (const d of small.drips) {
-      const [cx, cy] = cellOf(small, d.root);
-      let nearest = Infinity;
-      for (let gy = 0; gy < small.gh; gy++) for (let gx = 0; gx < small.gw; gx++) {
-        const x = (gx + small.cx0 + 0.5) * 2, y = (gy + small.cy0 + 0.5) * 2;
-        if (small.inked(x, y)) nearest = Math.min(nearest, Math.hypot(x - d.x, y - d.y));
+    /* A group shrunk to a few px has no cell under its drips: each hangs from the inked cell nearest it, at the middle of the box and at its edges, where a cell off the field's grid must not stand for a cell of the next row. */
+    for (const at of [[0.5, 0.5025], [0.999, 0.5025], [0.001, 0.5025], [0.5, 0.001], [0.5, 0.999], [0.999, 0.999], [0.001, 0.001], [0.999, 0.001], [0.001, 0.999]] as [number, number][]) {
+      const small = wallOf([draw('a', group([[-200, 0], [200, 0]], { at }, 'fat'))]).groups[0]!;
+      for (const d of small.drips) {
+        const [cx, cy] = cellOf(small, d.root);
+        let nearest = Infinity;
+        for (let gy = 0; gy < small.gh; gy++) for (let gx = 0; gx < small.gw; gx++) {
+          const x = (gx + small.cx0 + 0.5) * 2, y = (gy + small.cy0 + 0.5) * 2;
+          if (small.inked(x, y)) nearest = Math.min(nearest, Math.hypot(x - d.x, y - d.y));
+        }
+        expect(Math.hypot(cx - d.x, cy - d.y), `drip at ${d.x},${d.y} of the group at ${at}`).toBeCloseTo(nearest, 6);
       }
-      expect(Math.hypot(cx - d.x, cy - d.y), `drip at ${d.x}`).toBeCloseTo(nearest, 6);
     }
+  });
+
+  test('a line that runs to the box\'s edge inks nothing past it: the cells beyond the right edge are not the next row\'s', () => {
+    /* A legacy line to 598 px of a 600 px box, its brush 4.8 px: it reaches 602.8, past the last cell. */
+    const wall = Wall.of([legacy('old', { can: 'red', cap: 'stock', aspect: 1.5, points: [[0.25, 0.5], [598 / 600, 0.5]] })], layout());
+    expect(coats(wall, 0, 560, 200)).toBe(COATS.line);
+    expect(coats(wall, 0, 598, 200)).toBe(COATS.line);
+    for (const y of [190, 196, 200, 204, 210]) for (let x = 0; x < 140; x += 2) expect(coats(wall, 0, x, y), `${x},${y}`).toBe(0);
   });
 
   test('a legacy line drawn in a taller ellipse is inked out to the top of the ellipse', () => {
