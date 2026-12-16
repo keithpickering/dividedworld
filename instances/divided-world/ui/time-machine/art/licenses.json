@@ -1,0 +1,17 @@
+[
+  {
+    "files": [
+      "grain.webp",
+      "noise-band.webp",
+      "noise-foot.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-13-time-machine-tape/tape.py",
+    "work": "Time Machine tape noise",
+    "note": "Made from numbers by tape.py with a fixed seed (no render): the tracking band's torn streaks, the noise along a played tape's bottom edge, and a tile of fine snow. Each is white or black, its strength its alpha."
+  }
+]
