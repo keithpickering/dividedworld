@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { enterRows, enterScreen } from './enter.ts';
 import { entrance } from './entrance.ts';
 import { readEntrants } from './entrants.ts';
+import { lateShift } from './late.ts';
 import { feelTokens, type ActiveFeel } from './motion.ts';
 
 const played: Array<{ el: Element; delay: number }> = [];
@@ -57,7 +58,8 @@ const finishAll = () => anims.forEach((a) => a.finish());
 const feel: ActiveFeel = { name: 'smooth', ...feelTokens('smooth') };
 let host: HTMLElement;
 beforeEach(installAnimate);
-afterEach(() => { host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
+/* Fake timers are never left on for the next test, whether an assertion failed or not. */
+afterEach(() => { vi.useRealTimers(); host?.remove(); played.length = 0; ends.length = 0; anims.length = 0; Element.prototype.animate = realAnimate; });
 
 function screenOf(rows: number): HTMLElement {
   host = document.createElement('div');
@@ -192,6 +194,7 @@ describe('ending early', () => {
     behind.remove();
   });
   test('the listeners are passive and capture, and are removed when the entrance ends, however it ends', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
     const add = vi.spyOn(document, 'addEventListener');
     const remove = vi.spyOn(document, 'removeEventListener');
     const screen = screenOf(1);
@@ -199,7 +202,7 @@ describe('ending early', () => {
     const types = (spy: typeof add) => spy.mock.calls.filter(([t]) => t === 'pointerdown' || t === 'keydown');
     expect(types(add).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true, passive: true }], ['keydown', { capture: true, passive: true }]]);
     finishAll();
-    await settle();
+    await vi.advanceTimersByTimeAsync(300);
     expect(types(remove).map(([t, , o]) => [t, o])).toEqual([['pointerdown', { capture: true }], ['keydown', { capture: true }]]);
     await expect(got.ended).resolves.toBeUndefined();
     add.mockRestore(); remove.mockRestore();
@@ -415,5 +418,437 @@ describe('the rows a press brought', () => {
     const rows = Array.from(screenOf(3).querySelectorAll<HTMLElement>('tr'));
     enterRows(null, rows)();
     expect(played).toHaveLength(0);
+  });
+});
+
+/**
+ * The entrance stays open (enter.ts, entrance coverage design section 4): a part that lands while it is open is played as a late batch, shifted so a body
+ * part never starts before the head's rhythm; once it has closed a part that lands is an ordinary change. Time is the fake clock's; the observer's own
+ * delivery is a microtask, so `advance` lets it run.
+ */
+describe('the entrance stays open', () => {
+  const PANE = '<section class="kb-glass-pane"><h2>Late</h2><p>words</p></section>';
+  const batchOf = [{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }, { role: 'text', within: 0, head: false }] as const;
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] }); });
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
+  /** Whether `ended` has settled yet. */
+  const watch = (e: { readonly ended: Promise<void> }) => { const w = { settled: false }; void e.ended.then(() => { w.settled = true; }); return w; };
+
+  test('a part appended while the entrance plays is played, shifted to start no sooner than the body\'s start', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const before = anims.length;
+    await advance(30);
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    const made = entrance([...batchOf], { kind: 'full', pace: 1 });
+    const shift = lateShift(30, { pace: 1, kind: 'full', headPlayed: true, headInBatch: false });
+    expect(shift).toBe(170);
+    const late = anims.slice(before);
+    expect(late.map((a) => a.el.localName === 'i' ? 'bar' : a.el.localName)).toEqual(expect.arrayContaining(['section', 'h2', 'p']));
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + shift));
+    got.stop();
+  });
+  test('a screen that mounts as one empty element with aria-busy and then fills is played whole, head included, and ended settles only after', async () => {
+    const content = screenOf(2).innerHTML;
+    host.remove();
+    host = document.createElement('div');
+    host.setAttribute('aria-busy', 'true');
+    document.body.append(host);
+    const got = enterScreen(feel, host, 'full');
+    const closed = watch(got);
+    expect(anims).toHaveLength(0);
+    await advance(100);
+    host.innerHTML = content;
+    await advance(0);
+    const whole = beatsOf(host).made.beats;
+    expect(anims.map((a) => a.options.delay), 'the whole entrance, the head unshifted').toEqual(whole.map((b) => b.at));
+    expect(anims.some((a) => a.el.classList.contains('kb-page-head-slab'))).toBe(true);
+    await advance(3000);
+    finishAll();
+    await advance(0);
+    expect(closed.settled, 'still busy').toBe(false);
+    host.removeAttribute('aria-busy');
+    await advance(0);
+    expect(closed.settled).toBe(true);
+  });
+  test('it closes at the first moment when nothing runs, nothing is busy and the body\'s start has passed: not before', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const closed = watch(got);
+    finishAll();
+    await advance(100);
+    expect(closed.settled, 'the body\'s start (260ms) has not passed').toBe(false);
+    await advance(200);
+    expect(closed.settled).toBe(true);
+  });
+  test('a late batch\'s running animation holds the close: ended settles only when it finishes', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const closed = watch(got);
+    const first = anims.length;
+    await advance(30);
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    const late = anims.slice(first);
+    expect(late.length, 'the batch played').toBeGreaterThan(0);
+    anims.slice(0, first).forEach((a) => a.finish());
+    await advance(400);
+    expect(closed.settled, 'the late batch still runs past the body\'s start').toBe(false);
+    late.forEach((a) => a.finish());
+    await advance(0);
+    expect(closed.settled).toBe(true);
+  });
+  test('a descendant that says aria-busy="true" holds the close, and it closes when that is removed', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    const closed = watch(got);
+    const p = screen.querySelector('p')!;
+    p.setAttribute('aria-busy', 'true');
+    finishAll();
+    await advance(400);
+    expect(closed.settled, 'a part of the screen is still busy').toBe(false);
+    p.removeAttribute('aria-busy');
+    await advance(0);
+    expect(closed.settled).toBe(true);
+  });
+  test('a text node added inside a taken element is no part landing: nothing is read; an added element is', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    const read = vi.spyOn(Element.prototype, 'getBoundingClientRect');
+    screen.querySelector('h2')!.append(document.createTextNode(' more'));
+    await advance(0);
+    expect(read, 'a text node holds no element').not.toHaveBeenCalled();
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    expect(read, 'an added element is read').toHaveBeenCalled();
+    got.stop();
+  });
+  test('a part appended after it closed is not played', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    finishAll();
+    await advance(400);
+    await expect(got.ended).resolves.toBeUndefined();
+    const count = anims.length;
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(100);
+    expect(anims).toHaveLength(count);
+  });
+  test('a part already taken and moved in the tree is not played twice', async () => {
+    const screen = screenOf(1);
+    const got = enterScreen(feel, screen, 'full');
+    const count = anims.length;
+    const pane = screen.querySelector('.kb-glass-pane')!;
+    screen.append(pane);
+    await advance(0);
+    expect(anims).toHaveLength(count);
+    got.stop();
+  });
+  test('a press closes it, and a part appended after is not played', async () => {
+    const screen = screenOf(0);
+    const got = enterScreen(feel, screen, 'full');
+    press(screen.querySelector('button')!);
+    await expect(got.ended).resolves.toBeUndefined();
+    const count = anims.length;
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    expect(anims).toHaveLength(count);
+  });
+  test('stop disconnects the observer', () => {
+    const disconnect = vi.spyOn(MutationObserver.prototype, 'disconnect');
+    const got = enterScreen(feel, screenOf(0), 'full');
+    expect(disconnect).not.toHaveBeenCalled();
+    got.stop();
+    expect(disconnect).toHaveBeenCalled();
+  });
+  test('under Off nothing is watched', () => {
+    const observe = vi.spyOn(MutationObserver.prototype, 'observe');
+    enterScreen(null, screenOf(0), 'full').stop();
+    expect(observe).not.toHaveBeenCalled();
+  });
+  test('onLate is called with the batch\'s fills, each at moved by the shift, and a batch with no fill makes no call', async () => {
+    const screen = screenOf(0);
+    const onLate = vi.fn();
+    const got = enterScreen(feel, screen, 'full', onLate);
+    await advance(30);
+    screen.insertAdjacentHTML('beforeend', PANE);
+    await advance(0);
+    const made = entrance([...batchOf], { kind: 'full', pace: 1 });
+    expect(made.fills.length, 'the batch has fills').toBeGreaterThan(0);
+    expect(onLate).toHaveBeenCalledTimes(1);
+    expect(onLate.mock.calls[0]![0]).toEqual(made.fills.map((f) => ({ ...f, at: f.at + 170 })));
+    onLate.mockClear();
+    screen.insertAdjacentHTML('beforeend', '<span data-kb-enter="count"></span>');
+    await advance(0);
+    expect(onLate).not.toHaveBeenCalled();
+    got.stop();
+  });
+});
+
+/**
+ * A layout shift is read as a change to the markup is (enter.ts): the screen's size changing, and the faces landing, each make one read, and a part that was below
+ * the window at the first read and is in it now is played as a late batch. The observer and the fonts are this file's own stand-ins; boxes are stubbed as above.
+ */
+describe('a screen that is sliding in', () => {
+  test('a row that rests inside the window but is drawn below it by the screen\'s own scale and move is read; one that rests below it is not', () => {
+    const screen = screenOf(2);
+    const rows = Array.from(screen.querySelectorAll<HTMLElement>('tr'));
+    /* The window is 768 high. The screen's center is at 1000, scaled to 0.9 and moved down 0: its edge as drawn is 1000 + 0.9 * (768 - 1000) = 791.2. */
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === screen ? ({ transform: 'matrix(0.9, 0, 0, 0.9, 0, 0)' } as CSSStyleDeclaration) : real(el, pseudo)));
+    screen.getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 2000, width: 400, height: 2000 }) as DOMRect;
+    rows[0]!.getBoundingClientRect = () => ({ top: 780, bottom: 820 }) as DOMRect;
+    rows[1]!.getBoundingClientRect = () => ({ top: 800, bottom: 840 }) as DOMRect;
+    const got = enterScreen(feel, screen, 'full');
+    expect(anims.some((a) => rows[0]!.contains(a.el)), 'the row drawn at 780').toBe(true);
+    expect(anims.some((a) => rows[1]!.contains(a.el)), 'the row drawn at 800').toBe(false);
+    got.stop();
+    vi.restoreAllMocks();
+  });
+  /** Two rows of a screen centered at 1000 and drawn with `transform`, at the given tops: which of them an entrance reads. The window is 768 high. */
+  function readWith(transform: string, tops: readonly [number, number]): readonly [boolean, boolean] {
+    const screen = screenOf(2);
+    const rows = Array.from(screen.querySelectorAll<HTMLElement>('tr'));
+    const real = window.getComputedStyle;
+    vi.spyOn(window, 'getComputedStyle').mockImplementation((el, pseudo) => (el === screen ? ({ transform } as CSSStyleDeclaration) : real(el, pseudo)));
+    screen.getBoundingClientRect = () => ({ left: 0, right: 400, top: 0, bottom: 2000, width: 400, height: 2000 }) as DOMRect;
+    rows.forEach((r, i) => { r.getBoundingClientRect = () => ({ top: tops[i]!, bottom: tops[i]! + 40 }) as DOMRect; });
+    const got = enterScreen(feel, screen, 'full');
+    const read = rows.map((r) => anims.some((a) => r.contains(a.el)));
+    got.stop();
+    vi.restoreAllMocks();
+    return [read[0]!, read[1]!];
+  }
+  test('the screen\'s move counts: moved down 100, a row drawn at 800 rests inside the window and is read, one at 900 is not (the edge is 1000 + 1 * (768 - 1000 + 100) = 868)', () => {
+    expect(readWith('matrix(1, 0, 0, 1, 0, 100)', [800, 900])).toEqual([true, false]);
+  });
+  test('the screen\'s move counts: moved up 100, a row drawn at 650 is read and one at 690 is not (the edge is 668, not the window\'s 768)', () => {
+    expect(readWith('matrix(1, 0, 0, 1, 0, -100)', [650, 690])).toEqual([true, false]);
+  });
+  test('a matrix that flattens the screen (a scale of 0) falls back to the window\'s edge: a row drawn at 760 is read, one at 780 is not', () => {
+    expect(readWith('matrix(1, 0, 0, 0, 0, 0)', [760, 780])).toEqual([true, false]);
+  });
+  test('a transform this cannot read (matrix3d) falls back to the window\'s edge: a row drawn at 760 is read, one at 780 is not', () => {
+    expect(readWith('matrix3d(0.9, 0, 0, 0, 0, 0.9, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1)', [760, 780])).toEqual([true, false]);
+  });
+});
+
+describe('a layout shift', () => {
+  const advance = (ms: number) => vi.advanceTimersByTimeAsync(ms);
+  const watchers: Array<{ cb: () => void; observed: Element[]; disconnected: boolean }> = [];
+  let fonts: EventTarget;
+  const box = (top: number, height = 100) => ({ left: 0, right: 500, top, bottom: top + height, width: 500, height }) as DOMRect;
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] });
+    watchers.length = 0;
+    vi.stubGlobal('ResizeObserver', class {
+      readonly w: { cb: () => void; observed: Element[]; disconnected: boolean };
+      constructor(cb: () => void) { this.w = { cb, observed: [], disconnected: false }; watchers.push(this.w); }
+      observe(el: Element) { this.w.observed.push(el); }
+      disconnect() { this.w.disconnected = true; }
+    });
+    fonts = new EventTarget();
+    Object.defineProperty(document, 'fonts', { value: fonts, configurable: true });
+  });
+  afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals(); vi.restoreAllMocks(); Reflect.deleteProperty(document, 'fonts'); });
+  /** A screen of one pane in the window and one pane below it, 500 high. */
+  function tall() {
+    const screen = screenOf(0);
+    const below = document.createElement('section');
+    below.className = 'kb-glass-pane';
+    below.innerHTML = '<h2>Below</h2>';
+    screen.append(below);
+    let top = 2000;
+    below.getBoundingClientRect = () => box(top);
+    let height = 500;
+    screen.getBoundingClientRect = () => box(0, height);
+    /* The layout size, which no transform changes (jsdom has none of its own). */
+    Object.defineProperty(screen, 'offsetWidth', { get: () => 500, configurable: true });
+    Object.defineProperty(screen, 'offsetHeight', { get: () => height, configurable: true });
+    return { screen, below, lift: () => { top = 100; height = 560; }, resize: (h: number) => { height = h; } };
+  }
+  const shift = () => { expect(watchers, 'the screen is watched').toHaveLength(1); watchers[0]!.cb(); };
+  const playedOn = (el: Element, from: number) => anims.slice(from).filter((a) => a.el === el || el.contains(a.el));
+
+  test('a part below the window at the first read that is in it when the screen\'s size changes is played as a late batch, shifted', async () => {
+    const { screen, below, lift } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    expect(playedOn(below, 0), 'below the window: not read').toHaveLength(0);
+    await advance(30);
+    lift();
+    shift();
+    const late = playedOn(below, first);
+    expect(late.length).toBeGreaterThan(0);
+    const made = entrance([{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }], { kind: 'full', pace: 1 });
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + 170));
+    got.stop();
+  });
+  test('the screen is watched by one observer, on the screen', () => {
+    const { screen } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    expect(watchers).toHaveLength(1);
+    expect(watchers[0]!.observed).toEqual([screen]);
+    got.stop();
+  });
+  test('a size callback with no change in the size makes no read (the observer\'s first delivery is one): what is now in the window waits for a change', async () => {
+    const { screen, below } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    below.getBoundingClientRect = () => box(100);
+    const count = anims.length;
+    shift();
+    expect(anims, 'the screen\'s size is what it was at the first read').toHaveLength(count);
+    got.stop();
+  });
+  test('a screen drawn scaled by its own slide but with the layout size it had is no size change: the callback makes no read', async () => {
+    const { screen, below } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    below.getBoundingClientRect = () => box(100);
+    screen.getBoundingClientRect = () => box(0, 450);
+    const count = anims.length;
+    shift();
+    expect(anims, 'the transform changed the bounding box, not the layout').toHaveLength(count);
+    got.stop();
+  });
+  test('a part already taken is not played again on a shift', async () => {
+    const { screen, lift, resize } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    lift();
+    shift();
+    const count = anims.length;
+    resize(900);
+    shift();
+    expect(anims).toHaveLength(count);
+    got.stop();
+  });
+  test('the faces landing makes the same read, and plays what was below the window and is in it now', async () => {
+    const { screen, below, lift } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    await advance(30);
+    lift();
+    fonts.dispatchEvent(new Event('loadingdone'));
+    expect(playedOn(below, first).length).toBeGreaterThan(0);
+    got.stop();
+  });
+  test('a face still loading holds the close, and the faces landing asks again: it closes then, though that read finds nothing fresh', async () => {
+    Object.assign(fonts, { status: 'loading' });
+    const got = enterScreen(feel, screenOf(0), 'full');
+    let settled = false;
+    void got.ended.then(() => { settled = true; });
+    finishAll();
+    await advance(400);
+    expect(settled, 'a face is still loading').toBe(false);
+    Object.assign(fonts, { status: 'loaded' });
+    fonts.dispatchEvent(new Event('loadingdone'));
+    await advance(0);
+    expect(settled).toBe(true);
+  });
+  test('a drawn part is never hidden again: a link riding in a taken row becomes an entrant when a part lands in the row, is not played by that read, and is not played by a later shift', async () => {
+    const screen = screenOf(0);
+    screen.insertAdjacentHTML('beforeend', '<ul><li><a href="/x">link</a></li></ul>');
+    const li = screen.querySelector('li')!;
+    const link = li.querySelector('a')!;
+    let height = 500;
+    Object.defineProperty(screen, 'offsetHeight', { get: () => height, configurable: true });
+    const got = enterScreen(feel, screen, 'full');
+    expect(playedOn(link, 0), 'it rides with the row').toHaveLength(0);
+    await advance(30);
+    const first = anims.length;
+    li.insertAdjacentHTML('beforeend', '<p>part</p>');
+    await advance(0);
+    expect(playedOn(li.querySelector('p')!, first).length, 'the part plays').toBeGreaterThan(0);
+    expect(playedOn(link, first), 'the link stands in no added node').toHaveLength(0);
+    const count = anims.length;
+    height = 900;
+    shift();
+    expect(anims, 'a drawn part is not hidden for its fade').toHaveLength(count);
+    /* The link moved in the tree stands in an added node, and is still not played: it was taken when it rode. */
+    li.append(link);
+    await advance(0);
+    expect(playedOn(link, count), 'a rider is taken, so a move in the tree does not play it').toHaveLength(0);
+    got.stop();
+  });
+  test('a part below the window at the first read, brought into it by a mutation elsewhere (the screen\'s size unchanged), is played by that mutation\'s read, shifted', async () => {
+    const { screen, below } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    await advance(30);
+    /* The pane above gains an element with no part in it, and the layout moves `below` into the window; the screen's own size is what it was, so no shift read comes. */
+    below.getBoundingClientRect = () => box(100);
+    screen.querySelector('.kb-glass-pane')!.insertAdjacentHTML('beforeend', '<span>plain</span>');
+    await advance(0);
+    const late = playedOn(below, first);
+    expect(late.length, 'played by the mutation read').toBeGreaterThan(0);
+    const made = entrance([{ role: 'pane', within: -1, head: false }, { role: 'heading', within: 0, head: false }], { kind: 'full', pace: 1 });
+    expect(late.map((a) => a.options.delay)).toEqual(made.beats.map((b) => b.at + lateShift(30, { pace: 1, kind: 'full', headPlayed: true, headInBatch: false })));
+    got.stop();
+  });
+  test('nothing is played twice across a mutation read followed by a shift read', async () => {
+    const { screen, below, lift, resize } = tall();
+    const got = enterScreen(feel, screen, 'full');
+    const first = anims.length;
+    await advance(30);
+    lift();
+    screen.querySelector('.kb-glass-pane')!.insertAdjacentHTML('beforeend', '<span>plain</span>');
+    await advance(0);
+    const once = playedOn(below, first).length;
+    expect(once, 'played by the mutation read').toBeGreaterThan(0);
+    const count = anims.length;
+    resize(900);
+    shift();
+    expect(anims, 'the shift read finds it taken').toHaveLength(count);
+    expect(playedOn(below, first)).toHaveLength(once);
+    got.stop();
+  });
+  test('a part that stands in an added node inside a taken row plays, and the link riding in the row does not', async () => {
+    const screen = screenOf(0);
+    screen.insertAdjacentHTML('beforeend', '<ul><li><a href="/x">link</a></li></ul>');
+    const li = screen.querySelector('li')!;
+    const link = li.querySelector('a')!;
+    const got = enterScreen(feel, screen, 'full');
+    await advance(30);
+    const first = anims.length;
+    li.insertAdjacentHTML('beforeend', '<div><span class="kb-glass-tag">new</span></div>');
+    await advance(0);
+    expect(playedOn(li.querySelector('.kb-glass-tag')!, first).length, 'the tag in the added node plays').toBeGreaterThan(0);
+    expect(playedOn(link, first), 'the link rides').toHaveLength(0);
+    got.stop();
+  });
+  test('after it closed a shift plays nothing, and the observer and the fonts listener are gone', async () => {
+    const { screen, below, lift } = tall();
+    const removed = vi.spyOn(fonts, 'removeEventListener');
+    const got = enterScreen(feel, screen, 'full');
+    press(screen.querySelector('button')!);
+    await expect(got.ended).resolves.toBeUndefined();
+    expect(watchers, 'the screen was watched').toHaveLength(1);
+    expect(watchers[0]!.disconnected).toBe(true);
+    expect(removed).toHaveBeenCalledWith('loadingdone', expect.any(Function));
+    const count = anims.length;
+    lift();
+    shift();
+    fonts.dispatchEvent(new Event('loadingdone'));
+    expect(anims).toHaveLength(count);
+    expect(playedOn(below, 0)).toHaveLength(0);
+  });
+  test('stop disconnects it, and under Off nothing is watched', () => {
+    const got = enterScreen(feel, tall().screen, 'full');
+    got.stop();
+    expect(watchers, 'the screen was watched').toHaveLength(1);
+    expect(watchers[0]!.disconnected).toBe(true);
+    watchers.length = 0;
+    enterScreen(null, tall().screen, 'full').stop();
+    expect(watchers).toHaveLength(0);
+  });
+  test('where there is no ResizeObserver, and no document.fonts, it goes without them', () => {
+    vi.unstubAllGlobals();
+    Reflect.deleteProperty(document, 'fonts');
+    expect(() => enterScreen(feel, tall().screen, 'full').stop()).not.toThrow();
   });
 });

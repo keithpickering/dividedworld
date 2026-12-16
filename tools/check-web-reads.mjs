@@ -112,6 +112,11 @@ export const ALLOWED_COUNTS = Object.freeze(/** @type {readonly { table: string,
 export const ALLOWED_FIELD_READS = Object.freeze(/** @type {readonly { file: string, receiver: string, member: string, why?: string }[]} */ ([
   { file: 'engine/ui/thread/EventFace.tsx', receiver: 'card', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
   { file: 'engine/ui/thread/event.acceptance.test.ts', receiver: 'got', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
+  { file: 'engine/ui/glass/enter.ts', receiver: 'batch', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.acceptance.test.ts', receiver: 'batch', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.acceptance.test.ts', receiver: 'b', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.test.ts', receiver: 'a', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.test.ts', receiver: 'b', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
   { file: 'instances/divided-world/ui/confetti/paper.acceptance.test.ts', receiver: 'c', member: 'from', why: 'a throw\'s from is where the confetti is thrown from (instances/divided-world/ui/confetti/paper.ts From), a plain object in the test\'s own configuration, not a client member' },
 ]));
 

@@ -40,7 +40,7 @@ test('every move ends at the rest its element carries in CSS', () => {
     punch: { transform: 'scale(1)' }, glint: { transform: 'translateX(420%)' },
     drain: { background: 'transparent', transform: undefined }, part: { transform: 'translateX(var(--kb-move-part, 102%))' },
     cross: { transform: 'rotate(var(--kb-move-turn, 0deg)) scaleX(1)', opacity: undefined }, sweep: { opacity: 0, transform: 'translateX(0)' },
-    fade: { opacity: 1, transform: 'none' }, flare: { opacity: 0 },
+    fade: { opacity: 1, translate: '0 0', transform: undefined }, flare: { opacity: 0 },
     drift: { transform: `translateX(0) ${SKEW}`, opacity: 1 },
     unroll: { clipPath: CLEAR }, pop: { opacity: 1, transform: 'scale(1)' },
   };
@@ -55,6 +55,11 @@ test('every move ends at the rest its element carries in CSS', () => {
 test('rise moves by `translate` alone and names no transform, so a part keeps its own lean the whole way up: a title upright inside its leaning heading is not leaned twice, and a leaning plate still leans', () => {
   const frames = move('rise', 100, feel).keyframes as Record<string, unknown>[];
   assert.deepEqual(frames, [{ translate: '0 110%' }, { translate: '0 0' }]);
+});
+
+test('fade moves by `translate` alone and names no transform, so a control that leans (a glass button, a tag) leans the whole way in and does not stand upright and then snap to its lean', () => {
+  const frames = move('fade', 100, feel).keyframes as Record<string, unknown>[];
+  assert.deepEqual(frames, [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }]);
 });
 
 test('no move leans the wrong way: a skew is the glass token or a multiple of it, never negated', () => {

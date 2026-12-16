@@ -85,6 +85,16 @@ describe('entering the glass from a board', () => {
     expect(scrolled).toHaveBeenCalledWith(0, 0);
   });
 
+  test('the scroll to the top is made before the entrance reads the screen, so the head is read in the window', async () => {
+    vi.mocked(enter.enterScreen).mockClear();
+    renderInWorld(<Crossing />, { path: '/', seed: signedIn });
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByText('glass');
+    const read = vi.mocked(enter.enterScreen).mock.invocationCallOrder[0];
+    expect(read, 'the entrance ran').toBeDefined();
+    expect(scrolled.mock.invocationCallOrder[0], 'scrolled').toBeLessThan(read!);
+  });
+
   test('an address with a fragment, or the browser\'s back and forward, keeps its own scroll', async () => {
     renderInWorld(<Crossing />, { path: '/', seed: signedIn });
     await userEvent.click(await screen.findByRole('link', { name: 'to invites' }));
@@ -630,6 +640,20 @@ describe('the entrance\'s fills', () => {
     skew = 60;
     await run(60);
     expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+  });
+  test('a late batch\'s fills reach the page\'s fill player, from the batch\'s landing', async () => {
+    let late: ((fills: readonly Fill[]) => void) | undefined;
+    let settle: () => void = () => {};
+    const ended = new Promise<void>((resolve) => { settle = resolve; });
+    entered().mockImplementationOnce(((_f: unknown, _s: unknown, _k: unknown, onLate: typeof late) => { late = onLate; return { fills: [], stop: () => settle(), ended }; }) as never);
+    world();
+    await run(500);
+    expect(fillsHeard()).toEqual([]);
+    expect(late, 'the page hands the entrance an onLate').toBeTypeOf('function');
+    const t0 = Date.now();
+    late!([at(0, 'text', 0), at(120, 'set', 1)]);
+    await run(300);
+    expect(fillsHeard().map((h) => [h.key, h.at - t0])).toEqual([['fill.text:0', 0], ['fill.set:1', 120]]);
   });
   describe('from the real entrance', () => {
     /* jsdom has no Web Animations: a bare one lets the real `enterScreen` run its beats and return its fills. */

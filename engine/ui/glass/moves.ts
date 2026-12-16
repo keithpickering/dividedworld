@@ -11,7 +11,7 @@
  * Easing is the active feel's, resolved with the instance's overrides and passed in (`useFeel`, motion.ts); `slam` alone carries a harder ease on its first run, so that it stops dead.
  *
  * `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
- * the band's plates do, so each ends on it. `rise` assumes nothing: it names no transform, so its element keeps the one
+ * the band's plates do, so each ends on it. `rise` and `fade` assume nothing: each names no transform, so its element keeps the one
  * its CSS gives it, leaning or upright. `drain` and `part` end where the element's CSS rests (hollow and slipped
  * along the cut; open). `drain` starts whole, with no slip, and its last frame names none, so each piece it is played on slips to
  * its own rest: the two halves of a cut plate part in two directions. It is played on the pieces, never on what holds them. The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
@@ -60,7 +60,8 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
     { opacity: 1, transform: 'translateX(0)' },
     { opacity: 0, transform: 'translateX(0)' },
   ],
-  fade: [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }],
+  /* By `translate` alone, as `rise` is: a control that leans (a glass button, a tag) keeps its own transform the whole way in. Naming a transform stood it upright for the fade and snapped it to its lean at the end. */
+  fade: [{ opacity: 0, translate: '0 10px' }, { opacity: 1, translate: '0 0' }],
   flare: [{ opacity: 0 }, { opacity: 0.95, offset: 0.08 }, { opacity: 0 }],
   drift: [{ opacity: 0, transform: 'translateX(140px) skewX(var(--kb-glass-skew))' }, { opacity: 1, transform: 'translateX(0) skewX(var(--kb-glass-skew))' }],
   unroll: [{ clipPath: 'inset(0 0 100% 0)' }, { clipPath: CLEAR }],

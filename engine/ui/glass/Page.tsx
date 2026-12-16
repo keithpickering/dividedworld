@@ -170,17 +170,28 @@ export function Page({ surface, menu = true, children }: PageProps) {
     // Per screen or place: the feel and the direction are those of the render that changed it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenKey, place.entry, place.page]);
-  const first = useRef(true);
-  useEffect(() => {
+  /*
+   * The scroll to the top is a layout effect, declared before the entrance's (below), so it runs before the entrance reads the screen: the entrance
+   * reads which parts are in the window, and a scroll made after the read (a passive effect runs after every layout effect) leaves the head above the
+   * window when it was read and the page at its top when it is shown. A child's layout effect (the roster scrolling its chosen card into view) runs
+   * before any of the page's, so the page's scroll is the last before the read, as it was the last after it.
+   */
+  const scrolled = useRef(true);
+  useLayoutEffect(() => {
     /* As the frame's: a fragment is the page's to scroll to, and back or forward keeps the browser's scroll. */
     const toTop = !hash && !popped;
     /*
      * The page's first screen: a move from a board into the glass mounts this page afresh, with the window still scrolled where the board
      * was (the board has already been pinned there, Held.tsx), so the glass starts at its top too. On the document's own first page the
-     * window is at its top already and nothing moves; focus stays where the crossing and the load leave it.
+     * window is at its top already and nothing moves.
      */
-    if (first.current) { first.current = false; if (toTop && globalThis.scrollY > 0) globalThis.scrollTo?.(0, 0); return; }
+    if (scrolled.current) { scrolled.current = false; if (toTop && globalThis.scrollY > 0) globalThis.scrollTo?.(0, 0); return; }
     if (toTop) globalThis.scrollTo?.(0, 0);
+  }, [screenKey]);
+  /* Focus is on the new screen's main after it is on show; on the first screen it stays where the crossing and the load leave it. */
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
     main.current?.focus({ preventScroll: true });
   }, [screenKey]);
   /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
@@ -197,9 +208,11 @@ export function Page({ surface, menu = true, children }: PageProps) {
     visited.current.add(resolved);
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
     if (!screenEl) return undefined;
-    const entering = enterScreen(feel, screenEl, decided.current.kind);
+    /* A part that lands while the entrance is open has its fills played from its landing, a chain of its own (fills.ts). */
+    const late: Array<() => void> = [];
+    const entering = enterScreen(feel, screenEl, decided.current.kind, (fills) => { late.push(playFills({ fills, ended: entering.ended }, fill)); });
     const stopFills = playFills(entering, fill);
-    return () => { entering.stop(); stopFills(); };
+    return () => { entering.stop(); stopFills(); late.forEach((s) => s()); };
     // Per screen: a change of feel mid-screen does not replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenKey]);

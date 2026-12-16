@@ -1,5 +1,16 @@
 // Reading a screen's markup into the entrants an entrance plays (the glass entrances plan, Task 2).
 // It reads only: it starts no animation, changes nothing in the document, and imports types alone.
+//
+// A control by its tag (a button, an a with an href, an input that is not hidden, a select, a textarea, a label, a summary: the
+// last line of the table, after every class) is a `control` entrant only in these places (the entrance coverage plan, Task 1):
+// with no entrant above it, or inside a pane, a group, or a row that holds a part, and when it holds no part itself. It is
+// measured as any entrant is.
+// It is no entrant, and what is inside it is read with the entrant above as the nearest, in any other place: inside a heading,
+// text, tab, tag, control or the like (a link in a sentence rides with the sentence), inside a row that holds no part (a list
+// item that is one link fades whole), or when it holds a part itself (a label around a glass tab). A control that is no
+// entrant is not measured.
+// A part is an element inside, not left out, that the table or `data-kb-enter` gives a role. Holding a part looks only inside
+// the element, never at the element itself, and is answered once per element in a read (a cache made in readEntrants).
 import type { EntranceRole } from './entrance.ts';
 
 export const MAX_ENTRANTS = 240;
@@ -15,7 +26,7 @@ const PROSE_HOSTS: ReadonlySet<EntranceRole> = new Set<EntranceRole>(['heading',
 const TEXT_CLASSES = ['kb-page-head-lead', 'kb-page-head-eyebrow', 'kb-page-head-count', 'kb-glass-choice-hint'];
 
 /** The role the table gives an element, ignoring `data-kb-enter` (which the caller reads first). */
-function tableRole(el: HTMLElement): EntranceRole | null {
+function tableRole(el: HTMLElement, withControls: boolean = true): EntranceRole | null {
   const c = el.classList;
   if (c.contains('kb-page-head-slab')) return 'slab';
   if (c.contains('kb-page-head-title-text')) return 'title';
@@ -31,7 +42,35 @@ function tableRole(el: HTMLElement): EntranceRole | null {
   if (['p', 'dt', 'dd', 'th', 'td', 'legend'].includes(tag) || TEXT_CLASSES.some((k) => c.contains(k))) return 'text';
   // Reached only by a strip that is not a Pane: the real PageHead's strip is a Pane kind="bar", which reads as `pane` above.
   if (c.contains('kb-page-head-strip')) return 'control';
-  return null;
+  return withControls && isControlTag(el) ? 'control' : null;
+}
+
+/** The table's last line: an element that is a control by its tag, whatever its classes (the caller checks earlier first). */
+function isControlTag(el: HTMLElement): boolean {
+  const tag = el.localName;
+  if (tag === 'a') return el.hasAttribute('href');
+  if (tag === 'input') return (el.getAttribute('type') ?? '').toLowerCase() !== 'hidden';
+  return tag === 'button' || tag === 'select' || tag === 'textarea' || tag === 'label' || tag === 'summary';
+}
+
+/**
+ * Whether something inside `el`, at any depth, is a part: a role from `data-kb-enter` or a line of the table other than the
+ * control line, and nothing between left out. `seen` holds each element's answer for one read, so every subtree is scanned once.
+ */
+function holdsPart(el: HTMLElement, seen: Map<HTMLElement, boolean>): boolean {
+  const known = seen.get(el);
+  if (known !== undefined) return known;
+  let held = false;
+  for (const child of Array.from(el.children) as HTMLElement[]) {
+    if (isLeftOut(child)) continue;
+    const given = child.getAttribute('data-kb-enter');
+    if ((given !== null && ROLES.has(given)) || tableRole(child, false) !== null || holdsPart(child, seen)) {
+      held = true;
+      break;
+    }
+  }
+  seen.set(el, held);
+  return held;
 }
 
 function isLeftOut(el: HTMLElement): boolean {
@@ -46,6 +85,8 @@ function isLeftOut(el: HTMLElement): boolean {
 
 export function readEntrants(screen: HTMLElement, viewport: number = window.innerHeight): Found[] {
   const out: Found[] = [];
+  // Per read, never kept between reads: the document changes between them.
+  const seen = new Map<HTMLElement, boolean>();
 
   /** `host` is the index of the nearest entrant above, -1 for none. */
   function walk(parent: HTMLElement, host: number, inHead: boolean): void {
@@ -61,6 +102,18 @@ export function readEntrants(screen: HTMLElement, viewport: number = window.inne
       if (role === null) {
         walk(el, host, head);
         continue;
+      }
+
+      // A control by its tag rides with what carries it, or wraps parts: it is no entrant, and what is inside it is read.
+      if (!fromData && role === 'control' && tableRole(el, false) === null) {
+        const above = host >= 0 ? out[host]! : null;
+        const rides =
+          above !== null &&
+          (!['pane', 'group', 'row'].includes(above.role) || (above.role === 'row' && !holdsPart(above.el, seen)));
+        if (rides || holdsPart(el, seen)) {
+          walk(el, host, head);
+          continue;
+        }
       }
 
       // Prose inside prose is never measured: what is inside it is still read.

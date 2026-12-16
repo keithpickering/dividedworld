@@ -35,7 +35,7 @@ export function ProfilePreview({ character, title, signature, pipStyle, facts }:
   return (
     <CalmRegion as="aside" className="kb-profile-preview" aria-labelledby="pe-preview-head">
       <h3 id="pe-preview-head" className="kb-profile-preview-head">What everyone will see</h3>
-      <div className="kb-profile-preview-post">
+      <div className="kb-profile-preview-post" data-kb-enter="picture">
         <div className="kb-profile-preview-side">
           <Postbit person={{ character: shown, posts: facts.posts, standing: facts.standing, revealed: facts.revealed }} layout="side" link={false} />
         </div>

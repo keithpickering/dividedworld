@@ -77,9 +77,11 @@ export function ScreenBody({ at, axis, className, children, ...rest }: HTMLAttri
     const kind = decided.current.kind!;
     const body = holder.current?.querySelector<HTMLElement>(':scope > :not([data-kb-exiting])');
     if (!body) return;
-    const entering = enterScreen(feel, body, kind);
+    /* A part that lands while the entrance is open has its fills played from its landing, a chain of its own (fills.ts). */
+    const late: Array<() => void> = [];
+    const entering = enterScreen(feel, body, kind, (fills) => { late.push(playFills({ fills, ended: entering.ended }, fill)); });
     const stopFills = playFills(entering, fill);
-    const stop = () => { entering.stop(); stopFills(); };
+    const stop = () => { entering.stop(); stopFills(); late.forEach((s) => s()); };
     if (!popped) {
       /* The holder's top, not the body's: the arriving body may start offset by its motion, the holder never moves. */
       const over = (holder.current?.getBoundingClientRect().top ?? 0) - menuHeight();

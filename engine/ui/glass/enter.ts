@@ -4,11 +4,28 @@
  * moves (`play`, moves.ts), so every part of a screen arrives on its own beat. It lives here, in the shared parts, so every glass screen gets it
  * from `Page` (a screen) and `ScreenBody` (a body that swaps) with no code of its own.
  *
+ * A part is read where it is drawn, and the screen sliding in is scaled and moved, so the window's edge it is judged against is the edge as the screen's
+ * own transform draws it (`restEdge`): a part resting inside the window is read even while the slide has it drawn below.
+ *
  * The animations are Web Animations, each filled backwards (moves.ts): a part waiting for its beat shows its first frame, in the tree and
  * pressable, never removed. Nothing of the entrance is left on an element at rest: no inline style, clip, filter or kept animation (moves.ts
  * cancels each one as it ends; the second beats' overlays below are removed, and the one style they borrow is put back). Under Off nothing is
  * read and nothing plays. A press or a key inside the screen ends the entrance in that event (every animation finished and cancelled), so the
  * press lands on the page at rest; the fills it returns are played by `playFills` (fills.ts), which Page.tsx and ScreenBody.tsx call, and a caller drops them when `ended` settles.
+ *
+ * The entrance stays open (docs/plans/2026-12-15-entrance-coverage-design.md, section 4). From the screen's mount it watches the screen's markup with one
+ * `MutationObserver`, and a layout shift with one `ResizeObserver` on the screen (a callback that finds the screen's size as it was at the last read reads
+ * nothing, so the observer's first delivery costs none) and the faces landing (`document.fonts`' `loadingdone`, where it exists). A mutation that adds elements
+ * and a shift each make one read of the screen, and one rule holds for every read while it is open: every entrant of the read not taken before is played, as a late batch
+ * (`lateBatch`, `lateShift`, late.ts; timed by the same `entrance`, held so a body part never starts before the head's rhythm, and played whole, head included,
+ * where the screen mounted empty and filled), and joins the taken. A part is never left unplayed for standing outside the added nodes: a mutation can itself move the
+ * layout (a pane loads and changes height), so a part that was below the window is in it by the time the read sees it. The one exception is the rider: an untaken
+ * entrant that stands in no added node of the read and whose nearest entrant is a row already taken (a control by its tag that rode with a row already drawn and
+ * became an entrant because a part landed in its row) was drawn with its row, so it is taken without playing and is never hidden for a fade. A part that itself
+ * stands in an added node always plays, inside a taken row too. A shift read has no added nodes, so there the exception is any part within a taken row. Closing removes both observers.
+ * A late batch's fills go to `onLate`, which the caller plays as a chain of its own (fills.ts). It closes, once, at the first moment when none of its animations
+ * is running, no element of the screen (itself included) says `aria-busy="true"`, no face is still loading (`document.fonts.status` is not `loading`; `loadingdone` asks again), and the body's start (`OPEN_MS`, by the feel's pace) has passed; a press or a
+ * key inside the screen, or `stop`, closes it at once. Once closed it watches nothing, and a part that lands is an ordinary change.
  *
  * The second beats of a `tag` (`glint`) and a `figure` (`flare`) are not the part's own: a glint is a bar that crosses the tag and a flare is
  * light over the figure, so each plays on a hidden, inert `<i>` this module lays inside the part for the beat and removes after. It is the
@@ -25,6 +42,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from 're
 import { useKayfa } from '../context.tsx';
 import { entrance, type EntranceFill } from './entrance.ts';
 import { readEntrants } from './entrants.ts';
+import { lateBatch, lateShift, OPEN_MS } from './late.ts';
 import { play } from './moves.ts';
 import { stagger, staggerItem, useFeel, type ActiveFeel } from './motion.ts';
 
@@ -83,7 +101,10 @@ export interface Entering {
   readonly fills: readonly EntranceFill[];
   /** Ends it now: every animation finished and cancelled, so the screen is at rest. Idempotent. */
   readonly stop: () => void;
-  /** Settles once the entrance has ended, however it ended (its last beat, a press or key, or `stop`). */
+  /**
+   * Settles once the entrance has closed, however it closed: after its last beat, once no element of the screen says `aria-busy="true"` and the body's start has
+   * passed (so later than the last beat where a part was still to land), or at a press or key, or `stop`. A part that lands after it closed is an ordinary change.
+   */
   readonly ended: Promise<void>;
 }
 
@@ -144,32 +165,78 @@ function keepPress(doc: Document, e: PointerEvent, was: Node): void {
 }
 
 /**
+ * The window's bottom edge as the screen's own transform draws it: where a part that rests at the window's bottom stands now. A screen that is
+ * sliding in is scaled and moved (motion.ts `screen`), and a part is read where it is drawn, so a part resting just inside the window is drawn
+ * below it for the first 300ms or so, and would never be read. The screen's matrix is applied to the edge about the screen's own center (a transform's
+ * origin); with no transform, or one this cannot read (a `matrix3d`), the edge is the window's.
+ */
+function restEdge(screen: HTMLElement): number {
+  const win = screen.ownerDocument.defaultView!;
+  const edge = win.innerHeight;
+  const m = /^matrix\(([^)]+)\)$/.exec(win.getComputedStyle(screen).transform ?? '');
+  if (!m) return edge;
+  const [, , , d, , f] = m[1]!.split(',').map(Number);
+  if (!(d! > 0) || !Number.isFinite(f)) return edge;
+  const box = screen.getBoundingClientRect();
+  const center = box.top + box.height / 2;
+  return center + d! * (edge - center + f!);
+}
+
+/**
  * Plays the entrance of `screen`, full or brief (`entranceKind`). Under Off nothing is read and nothing plays. A `pointerdown` or `keydown` in
  * the screen ends it in that event (a key with focus on a holder of the screen, the `main` or the body, too, so a first Tab does not land on a
- * part still waiting), and the listeners (passive, capture) are removed when it ends.
+ * part still waiting), and the listeners (passive, capture) are removed when it ends. `onLate`, where given, is called with the fills of each late batch,
+ * each `at` counted from the batch's landing and already moved by the batch's shift; a batch with no fill makes no call.
  */
-export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief'): Entering {
+export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' | 'brief', onLate?: (fills: readonly EntranceFill[]) => void): Entering {
   if (!feel || typeof screen.animate !== 'function') return NONE;
-  const found = readEntrants(screen);
+  const found = readEntrants(screen, restEdge(screen));
   const { beats, fills } = entrance(found.map((f) => ({ role: f.role, within: f.within, head: f.head })), { kind, pace: feel.pace });
+  const taken = new Set<HTMLElement>(found.map((f) => f.el));
+  const headPlayed = found.some((f) => f.head);
+  const doc = screen.ownerDocument;
+  const win = doc.defaultView!;
+  const began = performance.now();
+  const openMs = Math.round(OPEN_MS * feel.pace);
   const running: Animation[] = [];
   const undo: Array<() => void> = [];
-  const overlays = layAll(beats.flatMap((b) => (b.move === 'glint' || b.move === 'flare' ? [{ part: found[b.entrant]!.el, move: b.move }] : [])), undo);
-  for (const beat of beats) {
-    const part = found[beat.entrant]!.el;
-    const second = beat.move === 'glint' || beat.move === 'flare';
-    const overlay = second ? overlays.get(part)?.[beat.move] : null;
-    if (second && !overlay) continue;
-    running.push(play(overlay ?? part, beat.move, beat.ms, beat.at, feel));
-  }
-  if (running.length === 0) { undo.forEach((u) => u()); return { ...NONE, fills }; }
-  const doc = screen.ownerDocument;
+  /** The animations not yet finished: the entrance cannot close while one is. */
+  let pending = 0;
   let over = false;
+  let timeUp = false;
+  let timer = 0;
+  let observer: MutationObserver | null = null;
+  let resizer: ResizeObserver | null = null;
   let done: () => void = () => {};
   const ended = new Promise<void>((resolve) => { done = resolve; });
+
+  /* Busy: the screen or a part of it says so, or a face is still on its way (the page is about to change size under the read). */
+  const busy = () => screen.getAttribute('aria-busy') === 'true' || screen.querySelector('[aria-busy="true"]') !== null || doc.fonts?.status === 'loading';
+  const closeIfRested = () => { if (!over && timeUp && pending === 0 && !busy()) end(); };
+  /** Plays `list` of `parts` (each beat's entrant indexes `parts`), every beat `shift` later than its own time, and asks to close when each one finishes. */
+  const playAll = (list: typeof beats, parts: readonly HTMLElement[], shift: number) => {
+    const overlays = layAll(list.flatMap((b) => (b.move === 'glint' || b.move === 'flare' ? [{ part: parts[b.entrant]!, move: b.move }] : [])), undo);
+    for (const beat of list) {
+      const part = parts[beat.entrant]!;
+      const second = beat.move === 'glint' || beat.move === 'flare';
+      const overlay = second ? overlays.get(part)?.[beat.move] : null;
+      if (second && !overlay) continue;
+      const a = play(overlay ?? part, beat.move, beat.ms, beat.at + shift, feel);
+      running.push(a);
+      pending++;
+      const finished = () => { pending--; closeIfRested(); };
+      a.finished.then(finished, finished);
+    }
+  };
+  playAll(beats, found.map((f) => f.el), 0);
+
   const end = () => {
     if (over) return;
     over = true;
+    observer?.disconnect();
+    resizer?.disconnect();
+    doc.fonts?.removeEventListener?.('loadingdone', shifted);
+    win.clearTimeout(timer);
     for (const a of running) { try { a.finish(); } catch { /* Not running. */ } a.cancel(); }
     undo.forEach((u) => u());
     doc.removeEventListener('pointerdown', press, { capture: true });
@@ -188,7 +255,65 @@ export function enterScreen(feel: ActiveFeel, screen: HTMLElement, kind: 'full' 
   };
   doc.addEventListener('pointerdown', press, { capture: true, passive: true });
   doc.addEventListener('keydown', press, { capture: true, passive: true });
-  void Promise.all(running.map((a) => a.finished.catch(() => undefined))).then(end);
+
+  /*
+   * One late batch, however it was found: one read of the screen (`added` are the nodes a mutation landed, none for a shift), every entrant not taken played unless it rides
+   * (the header), joined to the taken, the fills handed to `onLate`. A mutation and a layout shift both come here, so there is one path and one rule.
+   */
+  /* The screen's layout size: offsetWidth and offsetHeight ignore a transform, and the screen's own slide scales it (getBoundingClientRect would see that as a change of size). */
+  const sized = () => `${screen.offsetWidth}x${screen.offsetHeight}`;
+  /** The screen's size at the last read: a size callback that finds it unchanged reads nothing. */
+  let size = sized();
+  const lateRead = (added: readonly Element[]) => {
+    const read = readEntrants(screen, restEdge(screen));
+    size = sized();
+    const standsInAdded = (el: HTMLElement) => added.some((n) => n.contains(el));
+    /* A rider: no added node holds it and its nearest entrant is a row already drawn. It was drawn with the row, and became an entrant when a part landed in the row. */
+    const rides = (f: (typeof read)[number]) => f.within >= 0 && read[f.within]!.role === 'row' && taken.has(read[f.within]!.el) && !standsInAdded(f.el);
+    /* Both are settled against the taken as it stood before this read, and only then does anything join it. */
+    const riders = new Set(read.filter(rides));
+    const batch = lateBatch(read, read.map((f) => !taken.has(f.el) && !riders.has(f)));
+    for (const f of riders) taken.add(f.el);
+    if (batch.entrants.length === 0) return;
+    const made = entrance(batch.entrants, { kind, pace: feel.pace });
+    const shift = lateShift(performance.now() - began, { pace: feel.pace, kind, headPlayed, headInBatch: batch.entrants.some((e) => e.head) });
+    const parts = batch.from.map((i) => read[i]!.el);
+    playAll(made.beats, parts, shift);
+    for (const p of parts) taken.add(p);
+    const late = made.fills.map((f) => ({ ...f, at: f.at + shift }));
+    if (late.length > 0) onLate?.(late);
+  };
+  /* What lands while it is open: the nodes added and still in the screen make one read. */
+  observer = new win.MutationObserver((records) => {
+    if (over) return;
+    const added: Element[] = [];
+    for (const r of records) {
+      for (const n of Array.from(r.addedNodes)) {
+        /* Only an element can be or hold a fresh entrant: a text node (React rewriting a label) costs no read. */
+        if (!(n instanceof Element)) continue;
+        /* The bars this entrance lays for its own second beats are not a part landing. */
+        if (n.hasAttribute('data-kb-entrance')) continue;
+        if (screen.contains(n)) added.push(n);
+      }
+    }
+    if (added.length > 0) lateRead(added);
+    closeIfRested();
+  });
+  observer.observe(screen, { childList: true, subtree: true, attributes: true, attributeFilter: ['aria-busy'] });
+  /* A layout shift: a part that was below the window when the screen was read can be in it now. The observer's first delivery always comes and finds the size unchanged. */
+  const shifted = () => {
+    if (over) return;
+    lateRead([]);
+    closeIfRested();
+  };
+  const resized = () => { if (!over && sized() !== size) shifted(); };
+  if (typeof win.ResizeObserver === 'function') {
+    resizer = new win.ResizeObserver(resized);
+    resizer.observe(screen);
+  }
+  /* The faces landing can move the page without a change of the screen's own size being seen first. */
+  doc.fonts?.addEventListener?.('loadingdone', shifted);
+  timer = win.setTimeout(() => { timeUp = true; closeIfRested(); }, openMs);
   return { fills, stop: end, ended };
 }
 

@@ -207,7 +207,7 @@ export function Carousel<T extends { readonly key: string }>({ role, label, item
       </CalmRegion>
       {row.overflow && (
         <CalmRegion className="kb-class-nav">
-          <span className="kb-class-count">{`${row.first}–${row.last} of ${count}`}</span>
+          <span className="kb-class-count" data-kb-enter="text">{`${row.first}–${row.last} of ${count}`}</span>
           <GlassButton ref={earlier} size="s" className="kb-class-arrow" aria-label={tabs ? 'Earlier characters' : 'Earlier classes'} disabled={!row.before} onClick={() => move(-1)}>
             <span aria-hidden="true">‹</span>
           </GlassButton>

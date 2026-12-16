@@ -221,3 +221,48 @@ describe('the scroll after a swap', () => {
     expect(scrollBy).not.toHaveBeenCalled();
   });
 });
+
+/* A part that lands while the body's entrance is open has its fills played from its landing, a chain of its own that the body's cleanup stops (fills.ts). */
+describe('a late batch\'s fills', () => {
+  type Fill = { entrant: number; at: number; kind: 'text' | 'set' | 'count'; level: number; step: number };
+  const at = (ms: number, step: number): Fill => ({ entrant: 0, at: ms, kind: 'text', level: 1, step });
+  let late: ((fills: readonly Fill[]) => void) | undefined;
+  const open = () => {
+    late = undefined;
+    vi.mocked(enter.enterScreen).mockImplementationOnce(((_f: unknown, _s: unknown, _k: unknown, onLate: typeof late) => {
+      late = onLate;
+      return { fills: [], stop: () => {}, ended: new Promise<void>(() => {}) };
+    }) as never);
+  };
+  const run = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  test('reach the body\'s fill player, from the batch\'s landing', async () => {
+    const play = vi.fn();
+    vi.mocked(useCue.useFill).mockReturnValue(play);
+    open();
+    renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    await run(500);
+    expect(late, 'the body hands the entrance an onLate').toBeTypeOf('function');
+    expect(play).not.toHaveBeenCalled();
+    late!([at(0, 0), at(120, 1)]);
+    await run(50);
+    expect(play.mock.calls.map((c) => (c[0] as Fill).step)).toEqual([0]);
+    await run(300);
+    expect(play.mock.calls.map((c) => (c[0] as Fill).step)).toEqual([0, 1]);
+  });
+  test('stop with the body: nothing is played after the effect\'s cleanup', async () => {
+    const play = vi.fn();
+    vi.mocked(useCue.useFill).mockReturnValue(play);
+    open();
+    const { unmount } = renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    await run(500);
+    late!([at(200, 0)]);
+    unmount();
+    await run(1000);
+    expect(play).not.toHaveBeenCalled();
+  });
+});
