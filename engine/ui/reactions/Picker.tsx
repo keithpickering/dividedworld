@@ -118,7 +118,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
     if (typeof ResizeObserver === 'undefined' || !grid.current) return;
     const watch = new ResizeObserver((entries) => {
       setMeasured((was) => {
-        let next = was;
+        let next: (number | undefined)[] = was as (number | undefined)[];
         for (const entry of entries) {
           const q = Number((entry.target as HTMLElement).dataset.kbSlot);
           const width = entry.contentRect.width;
