@@ -90,9 +90,9 @@ button, select { font: inherit; }
     <label class="opt"><input type="radio" name="card" value="kick"><span>Kick Me (pepperoni)</span></label>
   </fieldset>
   <fieldset><legend>Cover</legend>
-    <label class="opt"><input type="radio" name="cover" value="slam" checked><span>A. Thrown card</span></label>
-    <label class="opt"><input type="radio" name="cover" value="blinds"><span>B. Blinds</span></label>
-    <label class="opt"><input type="radio" name="cover" value="dissolve"><span>C. Dissolve</span></label>
+    <label class="opt"><input type="radio" name="cover" value="slam" checked><span>Thrown card</span></label>
+    <label class="opt"><input type="radio" name="cover" value="blinds"><span>Blinds (left)</span></label>
+    <label class="opt"><input type="radio" name="cover" value="dissolve"><span>Dissolve (left)</span></label>
     <label class="opt"><input type="radio" name="cover" value="today"><span>Today</span></label>
   </fieldset>
   <fieldset><legend>Motion feel</legend>
@@ -276,62 +276,60 @@ $('play').addEventListener('click', playCard);
 $('clear').addEventListener('click', () => { run++; clearCover(); for (const k of Object.keys(CARDS)) main.removeAttribute('data-' + k); });
 for (const b of document.querySelectorAll('[data-sting]')) b.addEventListener('click', () => sting(b.dataset.sting, 300, false));
 
-// The stings, synthesized here. Each is a lead-in that lasts as long as the cover takes to shut, then a hit as it shuts.
-// They are tuned to D, as the glass's sounds are.
-let ac, bus;
+// The stings. The synth is the glass bench's (docs/research/2026-12-14-glass-sounds/bench.html, by way of the class chords' bench):
+// the struck pane and the struck steel plate, the click, air, the thump and the room, which the reactions' landings and the
+// reveal's hits are made of. Each sting is air for as long as the cover takes to shut, then one chord on D struck a note at a
+// time from the moment it shuts, and the whole chord together in glass an octave up one beat after the last strike.
+let ac, bus, wet;
 function audio() {
   if (!ac) {
-    ac = new AudioContext(); bus = ac.createGain(); bus.gain.value = 0.5;
-    const comp = ac.createDynamicsCompressor(); bus.connect(comp); comp.connect(ac.destination);
-    const d = ac.createDelay(); d.delayTime.value = 0.09; const fb = ac.createGain(); fb.gain.value = 0.22; const wet = ac.createGain(); wet.gain.value = 0.18;
-    bus.connect(d); d.connect(fb); fb.connect(d); d.connect(wet); wet.connect(comp);
+    ac = new AudioContext(); bus = ac.createGain(); wet = ac.createGain(); bus.gain.value = 0.8; wet.gain.value = 0.3;
+    const comp = ac.createDynamicsCompressor(); bus.connect(comp).connect(ac.destination); bus.connect(wet);
+    for (const [dt, fb] of [[.061, .3], [.097, .26]]) { const d = ac.createDelay(), g = ac.createGain(), lp = ac.createBiquadFilter(); d.delayTime.value = dt; g.gain.value = fb; lp.type = 'lowpass'; lp.frequency.value = 3600; wet.connect(d); d.connect(lp).connect(g).connect(d); g.connect(comp); }
   }
   if (ac.state === 'suspended') ac.resume();
   return ac;
 }
-function tone(at, dur, type, from, to, gain, opts = {}) {
-  const o = ac.createOscillator(), g = ac.createGain(); o.type = type;
-  o.frequency.setValueAtTime(from, at); if (to !== from) o.frequency.exponentialRampToValueAtTime(to, at + (opts.bend ?? dur));
-  g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + (opts.attack ?? 0.005)); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  let node = o;
-  if (opts.lp) { const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = opts.lp; o.connect(f); node = f; }
-  if (opts.vib) { const l = ac.createOscillator(), lg = ac.createGain(); l.frequency.value = opts.vib; lg.gain.value = from * 0.06; l.connect(lg); lg.connect(o.frequency); l.start(at); l.stop(at + dur); }
-  node.connect(g); g.connect(bus); o.start(at); o.stop(at + dur + 0.02);
+function env(g, t, peak, dur, attack = .003) { g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(Math.max(peak, .0002), t + attack); g.gain.exponentialRampToValueAtTime(0.0001, t + dur); }
+function noiseSrc(dur) { const b = ac.createBuffer(1, Math.ceil(ac.sampleRate * dur), ac.sampleRate), d = b.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; const s = ac.createBufferSource(); s.buffer = b; return s; }
+const MATERIALS = {
+  glass: { parts: [[1, 1], [2.32, .5], [4.25, .3], [6.63, .16], [9.38, .08]], tri: 0, fall: .7, hammer: 2400, knock: .35 },
+  steel: { parts: [[1, 1], [2.76, .6], [5.4, .42], [8.93, .28], [13.34, .16]], tri: 2, fall: .55, hammer: 900, knock: .8 },
+};
+function ping(mat, at, root, dur = .3, peak = .12, bright = 1) {
+  const t = ac.currentTime + at, m = MATERIALS[mat];
+  m.parts.forEach(([r, a], i) => { if (root * r > 16000) return; const o = ac.createOscillator(), g = ac.createGain(); o.type = i < m.tri ? 'triangle' : 'sine'; o.frequency.value = root * r * (1 + (i % 2 ? .003 : -.002)); env(g, t, peak * a * (i > 1 ? bright : 1), dur / (1 + i * m.fall)); o.connect(g).connect(bus); o.start(t); o.stop(t + dur + .05); });
+  const s = noiseSrc(.03), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'lowpass'; f.frequency.value = m.hammer; env(g, t, peak * m.knock, .025, .001); s.connect(f).connect(g).connect(bus); s.start(t);
 }
-let noiseBuf;
-function noise(at, dur, kind, from, to, gain, q = 1, attack = 0.01) {
-  if (!noiseBuf) { noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const d = noiseBuf.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1; }
-  const s = ac.createBufferSource(); s.buffer = noiseBuf; s.loop = true;
-  const f = ac.createBiquadFilter(); f.type = kind; f.Q.value = q; f.frequency.setValueAtTime(from, at); f.frequency.exponentialRampToValueAtTime(to, at + dur);
-  const g = ac.createGain(); g.gain.setValueAtTime(0.0001, at); g.gain.exponentialRampToValueAtTime(gain, at + attack); g.gain.exponentialRampToValueAtTime(0.0001, at + dur);
-  s.connect(f); f.connect(g); g.connect(bus); s.start(at); s.stop(at + dur + 0.02);
-}
-const D = { d2: 73.42, d3: 146.83, f3: 174.61, cs3: 138.59, d4: 293.66, gs4: 415.3, d5: 587.33, fs5: 739.99, a5: 880, d6: 1174.66, e6: 1318.51 };
+function click(at, freq = 2600, q = 6, peak = .2, dur = .025) { const t = ac.currentTime + at, s = noiseSrc(dur + .01), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q; env(g, t, peak, dur, .001); s.connect(f).connect(g).connect(bus); s.start(t); }
+function air(at, from, to, dur, peak = .06, q = 1.4, swell = .5) { const t = ac.currentTime + at, s = noiseSrc(dur + .05), f = ac.createBiquadFilter(), g = ac.createGain(); f.type = 'bandpass'; f.Q.value = q; f.frequency.setValueAtTime(from, t); f.frequency.exponentialRampToValueAtTime(to, t + dur); env(g, t, peak, dur, dur * swell); s.connect(f).connect(g).connect(bus); s.start(t); }
+function thump(at, f0 = 150, f1 = 60, dur = .2, peak = .35) { const t = ac.currentTime + at, o = ac.createOscillator(), g = ac.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f1, t + dur * .6); env(g, t, peak, dur); o.connect(g).connect(bus); o.start(t); o.stop(t + dur + .05); }
+
+// One chord and one shape for each flavor, written as the class chords are: `tones` are semitones above D, `strikes` are
+// [beat, semitones, level, material], a beat being `gap` seconds, and strikes on one beat sound together.
+const STINGS = {
+  // D major 7th (D F# A C#), all glass from D4, rising to the seventh, the last strike the brightest.
+  sweet: { root: 293.66, tones: [0, 4, 7, 11], gap: .06, ring: 1.2, bright: 1.3, body: .5, lead: [1400, 5200],
+    strikes: [[0, 0, 1, 'glass'], [1, 4, .85, 'glass'], [2, 7, .85, 'glass'], [3, 11, 1.1, 'glass']], sparkle: true },
+  // D half-diminished 7th (D F A-flat C), steel from D3: it falls from the seventh through the flat fifth and the root drops
+  // in an octave low, late and heavy.
+  salty: { root: 146.83, tones: [0, 3, 6, 10], gap: .07, ring: 1.3, bright: 1.1, body: 1.3, lead: [3200, 500],
+    strikes: [[0, 10, 1, 'steel'], [1, 6, .9, 'steel'], [2, 3, .85, 'steel'], [3.3, -12, 1.25, 'steel']] },
+  // D dominant 7th suspended 4th (D G A C), steel under glass from D4: root and fifth together, the fourth and the seventh
+  // off the beat, and the fourth again on top where a third would settle it.
+  pepperoni: { root: 293.66, tones: [0, 5, 7, 10], gap: .065, ring: 1, bright: 1.2, body: .9, lead: [700, 4200],
+    strikes: [[0, -12, 1, 'steel'], [0, 7, .8, 'glass'], [1, 5, .85, 'glass'], [1.6, 10, .9, 'steel'], [3, 17, 1, 'glass'], [3, 12, .7, 'glass']] },
+};
 function sting(flavor, leadMs, rest) {
   audio();
-  const now = ac.currentTime + 0.02, lead = leadMs / 1000, hit = now + lead, k = rest ? 0.6 : 1;
-  if (flavor === 'sweet') {
-    // A shimmer rising in, then a bell up the D major chord with a soft bump under it.
-    if (lead > 0) noise(now, lead + 0.05, 'highpass', 1800, 9000, 0.05, 0.7, lead * 0.9);
-    tone(hit, 0.22, 'sine', 160, 70, 0.5 * k);
-    [D.d5, D.fs5, D.a5, D.d6].forEach((n, i) => { const at = hit + i * 0.055; tone(at, 0.7, 'sine', n, n, 0.2 * k); tone(at, 0.35, 'sine', n * 2.01, n * 2.01, 0.07 * k); tone(at, 0.2, 'triangle', n * 3, n * 3, 0.03 * k); });
-    noise(hit + 0.16, 0.5, 'highpass', 6000, 11000, 0.035 * k, 0.5);
-  } else if (flavor === 'salty') {
-    // Air falling in, then a heavy thud and two low minor stabs, the second a half step under: a cold drop.
-    if (lead > 0) noise(now, lead + 0.03, 'bandpass', 3200, 380, 0.12, 1.2, lead * 0.85);
-    tone(hit, 0.32, 'sine', 120, 42, 0.9 * k);
-    noise(hit, 0.16, 'lowpass', 2400, 300, 0.3 * k, 0.8, 0.003);
-    for (const n of [D.d3, D.f3]) tone(hit, 0.26, 'sawtooth', n, n, 0.16 * k, { lp: 1100 });
-    for (const n of [D.cs3, D.d2 * 2 * 0.9439]) tone(hit + 0.15, 0.5, 'sawtooth', n, n * 0.985, 0.16 * k, { lp: 800 });
-  } else {
-    // A slide whistle up, then a tritone clank, a rimshot and a boing that sags: something went sideways.
-    if (lead > 0) tone(now, lead + 0.02, 'sine', 380, 1500, 0.14, { attack: lead * 0.5 });
-    noise(hit, 0.05, 'highpass', 3000, 5000, 0.3 * k, 0.7, 0.002);
-    tone(hit, 0.14, 'square', D.d4, D.d4, 0.1 * k, { lp: 2600 }); tone(hit, 0.14, 'square', D.gs4, D.gs4, 0.1 * k, { lp: 2600 });
-    tone(hit + 0.07, 0.14, 'square', D.gs4 * 1.5, D.gs4 * 1.5, 0.07 * k, { lp: 2600 });
-    tone(hit + 0.1, 0.6, 'triangle', 240, 110, 0.3 * k, { vib: 17, bend: 0.5 });
-    tone(hit, 0.12, 'sine', 150, 60, 0.5 * k);
-  }
+  const c = STINGS[flavor], lead = leadMs / 1000, k = rest ? 0.6 : 1, hz = (semi) => c.root * 2 ** (semi / 12);
+  if (lead > 0) air(0, c.lead[0], c.lead[1], lead + .03, .07, 1.6, .85);
+  thump(lead, 170, 55, .22, .45 * c.body * k);
+  click(lead, 1800, 4, .28 * Math.min(c.body, 1) * k, .03);
+  for (const [beat, semi, level, mat] of c.strikes) ping(mat, lead + beat * c.gap, hz(semi), (mat === 'steel' ? 1.1 : .8) * c.ring, (mat === 'steel' ? .24 : .2) * level * k, c.bright);
+  const end = lead + (Math.max(...c.strikes.map((s) => s[0])) + 1) * c.gap;
+  for (const tone of c.tones) ping('glass', end, hz(tone + 12) * (c.root < 200 ? 2 : 1), 1.1 * c.ring, .05 * k, .8);
+  if (c.sparkle) for (let i = 0; i < 5; i++) ping('glass', end + .04 + Math.random() * .24, Math.min(hz(c.tones[Math.floor(Math.random() * 4)] + 36), 5200), .14, .03 * k);
 }
 </script>
 </body>
