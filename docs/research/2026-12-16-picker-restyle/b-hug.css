@@ -1,0 +1,27 @@
+/* B, Hug: the popover is as wide as a tight 4x4. The quadrants' names leave their boxes for the axis rows, so a quadrant is its tiles and nothing else. */
+.kb-glass-dialog.kb-picker:not([data-kb-place='sheet']) { width: 324px; }
+.kb-picker-field { padding: 34px 0; width: max-content; margin-inline: auto; }
+.kb-picker-grid { grid-auto-rows: auto; grid-template-columns: repeat(2, max-content); }
+.kb-picker-quad { padding: 10px; justify-content: flex-start; }
+.kb-picker-quad[data-kb-quadrant='boredNegative'], .kb-picker-quad[data-kb-quadrant='calmPositive'] { justify-content: flex-start; flex-direction: column; }
+.kb-picker-quad[data-kb-quadrant='excitedNegative'], .kb-picker-quad[data-kb-quadrant='excitedPositive'] { justify-content: flex-start; }
+.kb-picker-kinds, .kb-picker[data-kb-place='sheet'] .kb-picker-kinds { grid-template-columns: repeat(2, var(--mock-tile)) !important; }
+.kb-picker { --mock-tile: 56px; }
+.kb-picker[data-kb-place='sheet'] { --mock-tile: 68px; }
+.kb-picker-kind, .kb-picker[data-kb-place='sheet'] .kb-picker-kind { width: var(--mock-tile); height: var(--mock-tile); }
+.kb-picker[data-kb-place='sheet'] .kb-picker-kind { font-size: 34px; }
+.kb-picker-label { position: absolute; z-index: 2; line-height: 1 !important; }
+.kb-picker-quad[data-kb-quadrant^='excited'] .kb-picker-label { top: 2px; }
+.kb-picker-quad[data-kb-quadrant='boredNegative'] .kb-picker-label, .kb-picker-quad[data-kb-quadrant='calmPositive'] .kb-picker-label { bottom: 2px; }
+.kb-picker-quad[data-kb-quadrant$='Negative'] .kb-picker-label { left: 0; }
+.kb-picker-quad[data-kb-quadrant$='Positive'] .kb-picker-label { right: 0; }
+.kb-picker-axis[data-kb-axis='top'] { top: 8px; }
+.kb-picker-axis[data-kb-axis='bottom'] { bottom: 8px; }
+.kb-picker-cross[data-kb-cross='down'] { top: 34px; bottom: 34px; }
+/* The strip: up to three of a card's kinds in a row under the grid, each in its quadrant's colors over the quadrant's name, so the grid never changes shape. */
+.mock-strip { width: 276px; margin: 10px auto 0; padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-mid), transparent); }
+.kb-picker[data-kb-place='sheet'] .mock-strip { width: 324px; }
+.mock-strip-title { font-size: var(--kb-glass-type-label-size); font-weight: var(--kb-glass-weight-strong); letter-spacing: var(--kb-glass-tracking-wide); text-transform: uppercase; color: var(--kb-glass-text-2); text-align: center; margin-bottom: 8px; }
+.mock-strip-kinds { display: flex; gap: 4px; justify-content: center; }
+.mock-strip-item { flex: 0 0 calc((100% - 8px) / 3); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 4px 6px; box-sizing: border-box; background: color-mix(in srgb, var(--kb-picker-fill) var(--kb-glass-strength-soft), transparent); box-shadow: inset 0 0 0 var(--kb-glass-line-edge) var(--kb-picker-fill); }
+.mock-strip-item > span { font-size: 18px; line-height: 1; color: var(--kb-picker-large); }

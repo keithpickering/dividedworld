@@ -1,0 +1,11 @@
+/* A, Stretch: a quadrant is always full. Its kinds share its whole width and both rows, and a card's kind takes a column of its own on the inner side. */
+.kb-picker-grid { grid-auto-rows: auto; }
+.kb-picker-kinds { grid-template-columns: repeat(var(--mock-cols, 2), minmax(0, 1fr)) !important; grid-template-rows: 58px 58px; justify-content: stretch !important; }
+.kb-picker-kind { width: auto !important; height: auto !important; font-size: 30px; }
+.kb-picker-kind[data-mock-guest] { border: var(--kb-glass-line-edge) dashed var(--kb-glass-pale); }
+/* The phone's sheet: four across would be 35px tiles, so a card's kinds take a third row there, sharing its width. */
+.kb-picker[data-kb-place='sheet'] .kb-picker-kinds { display: flex; flex-wrap: wrap; }
+.kb-picker[data-kb-place='sheet'] .kb-picker-kind { flex: 1 1 calc(50% - 2px); min-height: 52px; }
+.kb-picker[data-kb-place='sheet'] .kb-picker-kind[data-mock-guest] { flex: 1 1 0; order: 1; }
+.kb-picker[data-kb-place='sheet'] .kb-picker-quad { justify-content: stretch; }
+.kb-picker[data-kb-place='sheet'] .kb-picker-kinds { flex: 1; }
