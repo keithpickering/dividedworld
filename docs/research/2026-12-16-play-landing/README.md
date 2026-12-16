@@ -37,8 +37,20 @@ shuts, and the whole chord together in glass an octave up a beat after the last 
 | Flavor | Chord | On D | Shape |
 | --- | --- | --- | --- |
 | Sweet | major 7th | D F♯ A C♯ | Glass from D4, rising, the seventh the brightest, sparkle over the tail |
-| Salty | half-diminished 7th | D F A♭ C | Steel from D3, falling from the seventh, the root an octave low, late and heavy |
+| Salty | chosen on the bar | see below | Steel from D3 |
 | Pepperoni | dominant 7th sus4 | D G A C | Steel under glass: root and fifth together, the fourth and seventh off the beat, the fourth again on top |
+
+The owner on salty's first chord, the half-diminished 7th falling to a late low root: "m7♭5 leans tragic—it sounds like
+being on the receiving end of sabotage rather than enjoying the dig. Could we try a minor 6th, dominant 7b5, or dominant
+7b9, something like that?" The bar now has four for salty. The three new ones keep the low heavy root on the hit and
+climb to their sour note, struck last and hardest:
+
+| Salty's chord | On D | Top note |
+| --- | --- | --- |
+| Minor 6th | D F A B | The sixth |
+| Dominant 7th ♭5 | D F♯ A♭ C | The flat fifth an octave up, a tritone over the root |
+| Dominant 7th ♭9 | D F♯ A C E♭ | The flat ninth, a half step over the octave |
+| Half-diminished 7th (the first try) | D F A♭ C | Falls from the seventh; the root drops in late |
 
 The beats at Smooth are 300ms shutting, 280ms held and 440ms opening; Snappy plays them at half the time, as the
 glass's entrances do; Off swaps at once and plays the hit alone, quieter.
