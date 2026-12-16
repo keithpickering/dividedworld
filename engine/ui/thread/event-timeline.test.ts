@@ -45,3 +45,16 @@ test('the mount of a cut waits as the bench does, and the plain slam ends 800 af
   const line = slam.beats.find((x) => x.part === 'line')!;
   assert.equal(line.at, plate.at + 800);
 });
+
+test('the debut slams its name at 1400, hits 215 after, and keeps the air out of it', () => {
+  const t = eventTimeline('debut');
+  const name = t.beats.filter((x) => x.part === 'name');
+  assert.deepEqual(name.map((x) => [x.at, x.move]), [[1400, 'slam']]);
+  assert.equal(t.hitAt, 1615);
+  assert.ok(t.beats.some((x) => x.part === 'pane' && x.at === 1615));
+  assert.ok(t.beats.some((x) => x.part === 'bloom' && x.at === 1615));
+  assert.ok(!t.beats.some((x) => x.part === 'air' || x.part === 'plate'));
+  assert.ok(t.beats.some((x) => x.part === 'ghost' && x.move === 'drift'));
+  assert.equal(t.thickensAt, null);
+  assert.equal(restCue('debut'), 'hit');
+});
