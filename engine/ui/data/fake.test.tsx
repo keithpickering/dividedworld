@@ -365,6 +365,17 @@ describe('reacting', () => {
     const { fake, anaFace, opener } = world();
     expect(await fake.react(opener, anaFace, 'rocket')).toEqual(refused('there is no reaction "rocket"', 'kind'));
   });
+  test('a retired kind is refused with its own words', async () => {
+    const withRetired: Instance = { ...instance, reactions: [...instance.reactions, { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative', retired: true }] };
+    const fake = createFake({ instance: withRetired });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: opener } = fake.seed.thread('general', boFace, 'Hello', 'First post');
+    fake.signInAs(ana);
+    expect(await fake.react(opener, anaFace, 'old-hat')).toEqual(refused('the reaction "old-hat" is retired', 'kind'));
+  });
   test('your characters cannot react to each other', async () => {
     const { fake, anaFace, anaHeel, thread } = world();
     const mine = must(await fake.post(thread, anaFace, 'mine', null));

@@ -299,6 +299,11 @@ describe('instanceUiProblems', () => {
   test('refuses a reaction key the instance does not have, naming the post', () => {
     assert.deepEqual(door((d) => { d.posts = [{ ...d.posts[0]!, reactions: { nope: 1 } }, d.posts[1]!]; }), ['front door post 0 has a reaction "nope", which the instance does not have']);
   });
+  test('refuses a reaction key the instance has retired, naming the post', () => {
+    const retired = { ...(rules as { reactions: object[] }), reactions: [{ key: 'fire' }, { key: 'tea', retired: true }] } as never;
+    const d = goodDoor();
+    assert.deepEqual(instanceUiProblems(ui({ tips: tips(), letter: 'Hi.' }, d), retired), ['front door post 1 has a reaction "tea", which is retired']);
+  });
   test('refuses a play id the thread uses twice, naming both places', () => {
     const problems = door((d) => {
       d.posts = [{ ...d.posts[0]!, plays: [{ id: 'x', card: 'whoops', by: 'a', config: {} }] }, { ...d.posts[1]!, plays: [{ id: 'x', card: 'whoops', by: 'a', config: {} }] }];

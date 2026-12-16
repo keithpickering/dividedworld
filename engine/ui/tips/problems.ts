@@ -386,6 +386,7 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
     }
   }
   const reactions = new Set(instance.reactions.map((r) => r.key));
+  const retired = new Set(instance.reactions.filter((r) => r.retired === true).map((r) => r.key));
   const cards = new Set(ui.cards.map((c) => c.key));
   if (!door.posts?.length) out.push('the front door has no posts');
   /* A named play's id is its Act's: two of one name would be one play to the thread's stores (front-door/ids.ts). */
@@ -405,7 +406,10 @@ function frontDoorProblems(ui: Pick<InstanceUi, 'frontDoor' | 'cards'>, instance
       const emoji = singleEmoji(play.config.emoji);
       if (emoji !== null && QUADRANTS.includes(play.config.quadrant as Quadrant)) local.add(localKey(emoji));
     }
-    for (const key of Object.keys(post.reactions ?? {})) if (!reactions.has(key) && !local.has(key)) out.push(`front door post ${i} has a reaction "${key}", which the instance does not have`);
+    for (const key of Object.keys(post.reactions ?? {})) {
+      if (retired.has(key)) out.push(`front door post ${i} has a reaction "${key}", which is retired`);
+      else if (!reactions.has(key) && !local.has(key)) out.push(`front door post ${i} has a reaction "${key}", which the instance does not have`);
+    }
     /* Where a play lands is judged as a thread would judge it: on the post's visible text, with the plays before it on the post as its effects. */
     const seen = visibleWalk(parse(post.body));
     const target: CardTarget = { reach: 'post', act: frontDoorId(String(i)), kind: 'post', length: post.body.length, text: seen.text, links: seen.links };

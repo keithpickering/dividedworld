@@ -9,6 +9,7 @@
  */
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import type { Instance, Quadrant } from '../../rules/types.ts';
+import { offeredReactions } from '../../rules/instance.ts';
 import type { Fake } from '../data/fake.ts';
 
 const DAY = 86_400_000;
@@ -64,7 +65,7 @@ export function seedMoves(fake: Fake, instance: Instance, options: { readonly si
     demand: distinct(first.slug, 12), at: ago(1), expiresAt: now + 5 * DAY,
   });
   /* Its tally, one kind of each quadrant read from the instance, so the world names none of its kinds. */
-  const kindIn = (q: Quadrant) => instance.reactions.find((r) => r.quadrant === q)!.key;
+  const kindIn = (q: Quadrant) => offeredReactions(instance).find((r) => r.quadrant === q)!.key;
   fake.seed.tally(inForce, { [kindIn('excitedPositive')]: 9, [kindIn('excitedNegative')]: 6, [kindIn('calmPositive')]: 3, [kindIn('boredNegative')]: 1 });
 
   /* Five different characters have posted on the board since the move landed. */

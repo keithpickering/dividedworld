@@ -35,7 +35,7 @@ vi.mock('./orbit.ts', async (original) => {
 import { HeadsWillRollEffect } from './Effect.tsx';
 
 const post = { id: 'post-1', character: 'author', kind: 'post', thread: 't', payload: { body: 'Hello.' }, currentPayload: { body: 'Hello.' }, targetActId: null, seq: 1, createdAt: '2026-11-27T10:00:00.000Z', editedAt: null, shownEditedAt: null } as unknown as Act;
-const chip = (key: string, emoji: string, count: number, extra: Partial<Chip> = {}): Chip => ({ key, name: key, emoji, quadrant: null, count, open: true, pending: null, local: false, ...extra });
+const chip = (key: string, emoji: string, count: number, extra: Partial<Chip> = {}): Chip => ({ key, name: key, emoji, quadrant: null, count, open: true, pending: null, local: false, retired: false, ...extra });
 /* Three kinds: the heaviest first is "fire" (6), then the Overreaction "wow" (2 x 2 = 4 by default), then "tea" (1). */
 const CHIPS = [chip('tea', 'T', 1), chip('wow', 'W', 2, { local: true }), chip('fire', 'F', 6)];
 

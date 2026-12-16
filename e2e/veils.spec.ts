@@ -81,8 +81,9 @@ test('the picker on a post offers the kind a card added, under the quadrant it s
   const hype = picker.getByRole('group', { name: 'Hype' });
   await expect(hype.getByRole('button', { name: '💀, Hype, added by a card' })).toBeVisible();
   for (const other of ['Heat', 'Groan', 'Calm']) await expect(picker.getByRole('group', { name: other }).getByRole('button', { name: /added by a card/u })).toHaveCount(0);
-  /* Reached by the keyboard as every other kind is: the arrows move through the grid, and Down from Fire (the Hype row above it) lands on it. */
-  await hype.getByRole('button', { name: 'Fire, Hype' }).focus();
+  /* Reached by the keyboard as every other kind is: the arrows move through the grid, and Down from Hundred points (the Hype row above
+     it, two across since the 4×4 of docs/plans/2026-12-15-reaction-grid-design.md) lands on it. */
+  await hype.getByRole('button', { name: 'Hundred points, Hype' }).focus();
   await page.keyboard.press('ArrowDown');
   await expect(hype.getByRole('button', { name: '💀, Hype, added by a card' })).toBeFocused();
 });
