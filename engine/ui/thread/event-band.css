@@ -291,8 +291,8 @@
   position: absolute;
   inset: var(--kb-glass-space-s) 0 0;
   z-index: -1;
-  background: var(--kb-glass-violet);
-  filter: blur(var(--kb-glass-space-xl));
+  /* Soft by its gradient, not a filter: a filter blurs even at no opacity, and nothing blurs at rest but the pane's face and the seams' bloom. */
+  background: radial-gradient(closest-side, var(--kb-glass-violet), transparent);
   opacity: 0;
   pointer-events: none;
 }
