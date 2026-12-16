@@ -40,8 +40,12 @@ describe('layQuadrant boundaries', () => {
   });
   test('rows k edge: width 44 holds one, 140 holds three', () => {
     assert.deepEqual(layQuadrant(4, 5, 44).cards, [1, 1, 1, 1, 1]);
-    assert.deepEqual(layQuadrant(4, 7, 140).cards, [3, 3, 1]); // 3 cols would need 4 columns... stacks 4: rows mode
+    assert.deepEqual(layQuadrant(4, 7, 140).cards, [3, 3, 1]); // 4 stacks would be 6 columns: rows, (140+4)/48 = 3
     assert.deepEqual(layQuadrant(4, 7, 139).cards, [2, 2, 2, 1]);
+  });
+  test('a width that is not a number falls to one kind a row', () => {
+    assert.deepEqual(layQuadrant(4, 2, NaN), L('rows', [2, 2], [1, 1]));
+    assert.deepEqual(layQuadrant(4, 2, -Infinity), L('rows', [2, 2], [1, 1]));
   });
   test('house block counts', () => {
     for (const [n, want] of [[0, []], [1, [1]], [2, [2]], [3, [2, 1]], [4, [2, 2]], [5, [2, 2, 1]]] as const) {
@@ -77,6 +81,22 @@ describe('boxes', () => {
       const ox = q;
       near(boxes(four(l))[q]!, [B(ox, 0, 0.5, 1 / 3), B(ox + 0.5, 0, 0.5, 1 / 3), B(ox, 1 / 3, 1, 1 / 3), B(ox, 2 / 3, 1, 1 / 3)]);
     }
+  });
+  test('rows: Groan puts the card rows over the house, the row beside the house just above it', () => {
+    near(boxes(four(L('rows', [2], [1, 2, 1])))[2]!, [
+      B(0, 1.75, 0.5, 0.25), B(0.5, 1.75, 0.5, 0.25), // house, the bottom band
+      B(0, 1.5, 1, 0.25), // cards[0], just above the house
+      B(0, 1.25, 0.5, 0.25), B(0.5, 1.25, 0.5, 0.25), // cards[1]
+      B(0, 1, 1, 0.25), // cards[2], the top band
+    ]);
+  });
+  test('columns: Hype with several stacks puts them inward, in order', () => {
+    near(boxes(four(L('columns', [2, 2], [2, 2, 1])))[1]!, [
+      B(1.6, 0, 0.2, 0.5), B(1.8, 0, 0.2, 0.5), B(1.6, 0.5, 0.2, 0.5), B(1.8, 0.5, 0.2, 0.5),
+      B(1.4, 0, 0.2, 0.5), B(1.4, 0.5, 0.2, 0.5),
+      B(1.2, 0, 0.2, 0.5), B(1.2, 0.5, 0.2, 0.5),
+      B(1, 0, 0.2, 1),
+    ]);
   });
   test('rows: Calm puts the card rows over the house, the row beside the house nearest it', () => {
     const l = L('rows', [2], [2, 1]);
@@ -131,15 +151,16 @@ describe('step', () => {
     assert.equal(step(all, 0, 'ArrowRight'), 1);
   });
   test('equal gaps (within tolerance) go to the nearer center across, then the lower index', () => {
-    const all = [B(0, 0.4, 1, 0.2), B(1, 0, 1, 0.3), B(1 + 5e-10, 0.3, 1, 0.3), B(1, 0.6, 1, 0.3)];
-    assert.equal(step(all, 0, 'ArrowRight'), 2); // center .45 vs .15 / .75 : 2 is nearest
-    const tie = [B(0, 0.4, 1, 0.2), B(1, 0.1, 1, 0.3), B(1, 0.5, 1, 0.3)]; // centers .25 and .65 vs .5: equal distance .25 vs .15?
-    assert.equal(step(tie, 0, 'ArrowRight'), 2);
-    const exact = [B(0, 0.4, 1, 0.2), B(1, 0.2, 1, 0.3), B(1, 0.3, 1, 0.3)]; // centers .35 and .45 vs .5
-    assert.equal(step(exact, 0, 'ArrowRight'), 2);
-    const equal = [B(0, 0.4, 1, 0.2), B(1, 0.5, 1, 0.5), B(1, 0, 1, 0.5)]; // centers .75 and .25: both .25 away
+    // from's center is .5; the three candidates' centers are .15, .45 and .75, and 2 starts 5e-10 later than the rest
+    const near3 = [B(0, 0.4, 1, 0.2), B(1, 0, 1, 0.3), B(1 + 5e-10, 0.3, 1, 0.3), B(1, 0.6, 1, 0.3)];
+    assert.equal(step(near3, 0, 'ArrowRight'), 2);
+    // a farther gap loses even to a better-centered tile; a gap just past the tolerance loses to the nearer one
+    const past = [B(0, 0.4, 1, 0.2), B(1 + 2e-9, 0.4, 1, 0.2), B(1, 0.3, 1, 0.3)];
+    assert.equal(step(past, 0, 'ArrowRight'), 2);
+    // two tiles .25 away on either side: the lower index wins, whichever box it is
+    const equal = [B(0, 0.4, 1, 0.2), B(1, 0.5, 1, 0.5), B(1, 0, 1, 0.5)];
     assert.equal(step(equal, 0, 'ArrowRight'), 1);
-    assert.equal(step([equal[0]!, equal[2]!, equal[1]!], 0, 'ArrowRight'), 1); // lower index wins, whichever box it is
+    assert.equal(step([equal[0]!, equal[2]!, equal[1]!], 0, 'ArrowRight'), 1);
   });
   test('the four keys mirror each other', () => {
     const all = [B(1, 1, 1, 1), B(2, 1, 1, 1), B(0, 1, 1, 1), B(1, 0, 1, 1), B(1, 2, 1, 1)];
@@ -174,7 +195,7 @@ describe('quadrantWidth', () => {
     assert.equal(quadrantWidth('popover', 100), 222);
     assert.equal(quadrantWidth('popover', 2000), 222);
   });
-  test('sheet is floor((window - 40) / 2) - 24', () => {
+  test('sheet is floor((windowWidth - 32 - 8) / 2) - 24', () => {
     assert.equal(quadrantWidth('sheet', 390), 151);
     assert.equal(quadrantWidth('sheet', 414), 163);
     assert.equal(quadrantWidth('sheet', 415), 163);

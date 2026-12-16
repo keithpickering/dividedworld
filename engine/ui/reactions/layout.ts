@@ -7,6 +7,12 @@ export const MIN_TILE = 44; // px: the narrowest a tile may be
 export const TILE_GAP = 4; // px: between tiles (reactions.css, --kb-glass-space-2xs)
 
 const EPS = 1e-9;
+// The widths before the screen is measured (design section 3): the popover's quadrant is 222px; the sheet has 32px of side
+// padding and an 8px gap between its two quadrants, and each quadrant spends 24px of its width on its own padding and border.
+const POPOVER_QUADRANT_WIDTH = 222;
+const SHEET_SIDE_PADDING = 32;
+const SHEET_QUADRANT_GAP = 8;
+const QUADRANT_CHROME = 24;
 
 export interface QuadrantLayout {
   /** `columns`: card kinds stand in stacks beside the house block. `rows`: they stand in rows on the cross's side of it. */
@@ -25,17 +31,17 @@ function runs(count: number, size: number): number[] {
 }
 
 /** `house` and `cards` count the kinds on offer; `width` is the px the quadrant's tiles share. */
-export function layQuadrant(house: number, cards: number, width: number): QuadrantLayout {
-  if (house === 0) {
-    house = cards;
-    cards = 0;
-  }
+export function layQuadrant(houseKinds: number, cardKinds: number, width: number): QuadrantLayout {
+  // With no house kinds the card kinds are laid as the house.
+  const house = houseKinds === 0 ? cardKinds : houseKinds;
+  const cards = houseKinds === 0 ? 0 : cardKinds;
   const houseRows = runs(house, 2);
   if (cards === 0) return { mode: 'columns', house: houseRows, cards: [] };
   const stacks = runs(cards, houseRows.length);
   const n = (house === 1 ? 1 : 2) + stacks.length;
   if ((width - TILE_GAP * (n - 1)) / n >= MIN_TILE) return { mode: 'columns', house: houseRows, cards: stacks };
-  const k = Math.max(1, Math.floor((width + TILE_GAP) / (MIN_TILE + TILE_GAP)));
+  const fit = Math.floor((width + TILE_GAP) / (MIN_TILE + TILE_GAP));
+  const k = Number.isFinite(fit) ? Math.max(1, fit) : 1; // a width that is not a number is one kind a row
   return { mode: 'rows', house: houseRows, cards: runs(cards, k) };
 }
 
@@ -49,7 +55,7 @@ function band(out: Box[], count: number, x: number, y: number, w: number, h: num
 function quadrantBoxes(layout: QuadrantLayout, ox: number, oy: number, outerRight: boolean, cardsAbove: boolean): Box[] {
   const out: Box[] = [];
   const { house, cards } = layout;
-  if (house.length === 0) return out;
+  if (house.length === 0) return out; // only a hand-built layout gets here: layQuadrant never leaves a house empty with cards
   if (layout.mode === 'columns') {
     const hc = house.some((c) => c > 1) ? 2 : 1;
     const n = hc + cards.length;
@@ -104,9 +110,7 @@ export function step(all: readonly Box[], at: number, key: 'ArrowLeft' | 'ArrowR
       : { lo: pos, hi: pos + len, a0: apos, a1: apos + alen };
   };
   const f = frame(from);
-  let best = -1;
-  let bestGap = 0;
-  let bestOff = 0;
+  let best: { i: number; gap: number; off: number } | null = null;
   all.forEach((c, i) => {
     if (i === at) return;
     const g = frame(c);
@@ -114,17 +118,15 @@ export function step(all: readonly Box[], at: number, key: 'ArrowLeft' | 'ArrowR
     if (Math.min(f.a1, g.a1) - Math.max(f.a0, g.a0) <= EPS) return;
     const gap = g.lo - f.hi;
     const off = Math.abs((g.a0 + g.a1) / 2 - (f.a0 + f.a1) / 2);
-    if (best < 0 || gap < bestGap - EPS || (Math.abs(gap - bestGap) <= EPS && off < bestOff - EPS)) {
-      best = i;
-      bestGap = gap;
-      bestOff = off;
-    }
+    // nearer gap wins; gaps within the tolerance tie, and then the nearer center; the first seen (lower index) keeps a tie
+    const d = best === null ? -Infinity : gap - best.gap;
+    if (d < -EPS || (d <= EPS && off < best!.off - EPS)) best = { i, gap, off };
   });
-  return best < 0 ? null : best;
+  return best === null ? null : (best as { i: number }).i;
 }
 
 /** The width a quadrant's tiles share before the screen has been measured. */
 export function quadrantWidth(place: 'popover' | 'sheet', windowWidth: number): number {
-  if (place === 'popover') return 222;
-  return Math.floor((windowWidth - 32 - 8) / 2) - 24;
+  if (place === 'popover') return POPOVER_QUADRANT_WIDTH;
+  return Math.floor((windowWidth - SHEET_SIDE_PADDING - SHEET_QUADRANT_GAP) / 2) - QUADRANT_CHROME;
 }
