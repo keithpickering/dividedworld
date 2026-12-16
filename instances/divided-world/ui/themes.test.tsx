@@ -68,6 +68,19 @@ describe('Divided World\'s themes', () => {
     }
   });
 
+  test('House in dark is the black skin, under the light version\'s column heads, boards\' bar and primary button', () => {
+    const tokens = tokensOf(readFileSync('instances/divided-world/ui/theme.css', 'utf8'));
+    const bars = [
+      '--kb-head-bg', '--kb-head-fg', '--kb-head-shadow', '--kb-nav-bg', '--kb-nav-fg',
+      '--kb-button-primary-bg', '--kb-button-primary-fg', '--kb-button-primary-hover-bg', '--kb-button-primary-hover-fg',
+    ];
+    for (const mode of ['dark', 'dark (device)'] as const) {
+      const t = tokens[mode];
+      expect(t['--kb-bg'], `${mode} --kb-bg`).toBe('#000');
+      for (const name of bars) expect(t[name], `${mode} ${name}`).toBe(tokens.light[name]);
+    }
+  });
+
   test('Fan Site draws its primary and creating buttons as red blocks, search as yellow, the rest blue, and its heads with no bronze block', () => {
     const tokens = tokensOf(readFileSync('engine/ui/tokens.css', 'utf8'), readFileSync('instances/divided-world/ui/themes/fan-site.css', 'utf8'));
     /* The hue of every stop a face paints, its rivets included: 0 to 360. */

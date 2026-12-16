@@ -1,8 +1,10 @@
 /*
- * Divided World's house theme: the 2003 board in a period default skin's colors, sky blue in light and cool slate in dark
- * (docs/plans/2026-12-05-house-sky-design.md, which replaces the grayscale Silver house of the board-look design), with the
- * game's pieces in their own colors. The masthead is the sky in both modes: the dark blocks leave its banner, logo and tagline
- * tokens to :root's, since the banner is a ground of its own that already holds in light (the owner, 2026-12-11). It sets the
+ * Divided World's house theme: the 2003 board in a period default skin's colors, sky blue in light
+ * (docs/plans/2026-12-05-house-sky-design.md, which replaces the grayscale Silver house of the board-look design) and the
+ * black skin in dark (docs/plans/2026-12-16-house-black-design.md, which replaces the house-sky design's slate), with the
+ * game's pieces in their own colors. The dark blocks leave to :root's the banner, the logo and the tagline (the owner,
+ * 2026-12-11), and now the column heads, the boards' bar and the primary button, so the bars are one value in both modes:
+ * sky over a black page, with navy section bars and pills. It sets the
  * tokens engine/ui/tokens.css names, in the shape every theme follows: light on :root, dark under the device's
  * prefers-color-scheme unless the player chose light, and again for a player who chose dark.
  * The orbs are the six from the owner's TTYD pen (docs/research/2026-10-29-screens/).
@@ -161,13 +163,13 @@
 
 @media (prefers-color-scheme: dark) {
   :root:not([data-kb-mode="light"]) {
-    --kb-fg: #e3e8ef;
-    --kb-bg: #111418;
+    --kb-fg: #f0f0f0;
+    --kb-bg: #000;
     --kb-visit-ink: #f5d442;
-    --kb-rule: #e3e8ef;
-    --kb-muted: #a3aebc;
-    --kb-link: #a8cff7;
-    --kb-link-visited: #c6baf0;
+    --kb-rule: #f0f0f0;
+    --kb-muted: #a9b1bd;
+    --kb-link: #8ec4ff;
+    --kb-link-visited: #c3b4f5;
     --kb-focus: #fff;
     --kb-selection-fg: #0b1726;
     --kb-selection-bg: #a8cff7;
@@ -176,27 +178,22 @@
     --kb-orb-loss: rgb(0 0 0 / 0.55);
     --kb-pip: #fff;
     --kb-pip-empty: #555;
-    --kb-chip-bg: #1a1f26;
+    --kb-chip-bg: #111115;
     --kb-chip-own: #fff;
     --kb-vignette-color: #3c1478;
     --kb-vignette-edge: 0.55;
     --kb-vignette-foot-color: #5a1fb0;
     --kb-vignette-foot: 0.45;
 
-    --kb-grid: #3a434f;
-    --kb-frame: #05070a;
-    --kb-row-1: #1d2229;
-    --kb-row-2: #181c22;
-    --kb-row-3: #242a32;
-    --kb-head-bg: repeating-linear-gradient(0deg, #1a2029 0 1px, transparent 1px 3px), linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
-    --kb-head-fg: #fff;
-    --kb-head-shadow: 0 1px 0 #000;
-    --kb-bar-bg: linear-gradient(#323a45, #2a313a 50%, #232931 51%, #1e232a);
+    --kb-grid: #27477a;
+    --kb-frame: #2c5590;
+    --kb-row-1: #0a0a0c;
+    --kb-row-2: #111115;
+    --kb-row-3: #19191f;
+    --kb-bar-bg: linear-gradient(#1e3a66, #172f55 50%, #122746 51%, #0d1e38);
     --kb-bar-fg: #fff;
     --kb-bar-shadow: 0 1px 0 #000;
-    --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
-    --kb-nav-fg: #fff;
-    --kb-link-hover: #cfe4fb;
+    --kb-link-hover: #fff;
     --kb-icon-ink: #000;
     --kb-icon-back: #5c6b7e;
     --kb-icon-front: #c9d3df;
@@ -204,25 +201,19 @@
     --kb-icon-hi: #f4f8fc;
     --kb-icon-line: #7d8ea3;
     --kb-icon-hot: #8ec4f6;
-    --kb-input-bg: #0c0f13;
-    --kb-input-edge: #55616f;
+    --kb-input-bg: #000;
+    --kb-input-edge: #4a6fa8;
     --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-    --kb-button-bg: linear-gradient(#5d6a7b 0%, #435061 48%, #2f3946 52%, #465363 100%);
+    --kb-button-bg: linear-gradient(#44699e 0%, #2b4f85 48%, #193a6b 52%, #2e538a 100%);
     --kb-button-edge: #000;
     --kb-button-fg: #fff;
     --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
     --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
-    --kb-button-primary-shadow: var(--kb-button-shadow);
-    --kb-button-primary-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
     --kb-button-weight: bold;
     --kb-button-tracking: 0.06em;
     --kb-button-tracking-small: 0.04em;
-    --kb-button-primary-bg: linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
-    --kb-button-primary-fg: #fff;
-    --kb-button-hover-bg: linear-gradient(#66748a 0%, #4b586b 48%, #36414f 52%, #4d5a6c 100%);
+    --kb-button-hover-bg: linear-gradient(#4b72a8 0%, #325a92 48%, #204478 52%, #365e97 100%);
     --kb-button-hover-fg: #fff;
-    --kb-button-primary-hover-bg: linear-gradient(#56657a, #3d4a5a 50%, #323d4b 51%, #262f3b);
-    --kb-button-primary-hover-fg: #fff;
     /* House: Factory (period-themes plan): the heads' pinstripes, the gel pills and their glyph discs. */
     --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #4f88cc, #0f2847 70%);
     --kb-button-disc-edge: #000;
@@ -238,22 +229,22 @@
     --kb-button-disc-fg: #fff;
     --kb-badge-a: #e3e8ef;
     --kb-badge-a-fg: #000;
-    --kb-badge-b: #242a32;
+    --kb-badge-b: #19191f;
     --kb-badge-b-fg: #e3e8ef;
-    --kb-tag-bg: #1a1f26;
-    --kb-mini-bg: #1a1f26;
+    --kb-tag-bg: #111115;
+    --kb-mini-bg: #111115;
     --kb-mini-rule: #e3e8ef;
   }
 }
 
 :root[data-kb-mode="dark"] {
-  --kb-fg: #e3e8ef;
-  --kb-bg: #111418;
+  --kb-fg: #f0f0f0;
+  --kb-bg: #000;
   --kb-visit-ink: #f5d442;
-  --kb-rule: #e3e8ef;
-  --kb-muted: #a3aebc;
-  --kb-link: #a8cff7;
-  --kb-link-visited: #c6baf0;
+  --kb-rule: #f0f0f0;
+  --kb-muted: #a9b1bd;
+  --kb-link: #8ec4ff;
+  --kb-link-visited: #c3b4f5;
   --kb-focus: #fff;
   --kb-selection-fg: #0b1726;
   --kb-selection-bg: #a8cff7;
@@ -262,27 +253,22 @@
   --kb-orb-loss: rgb(0 0 0 / 0.55);
   --kb-pip: #fff;
   --kb-pip-empty: #555;
-  --kb-chip-bg: #1a1f26;
+  --kb-chip-bg: #111115;
   --kb-chip-own: #fff;
   --kb-vignette-color: #3c1478;
   --kb-vignette-edge: 0.55;
   --kb-vignette-foot-color: #5a1fb0;
   --kb-vignette-foot: 0.45;
 
-  --kb-grid: #3a434f;
-  --kb-frame: #05070a;
-  --kb-row-1: #1d2229;
-  --kb-row-2: #181c22;
-  --kb-row-3: #242a32;
-  --kb-head-bg: repeating-linear-gradient(0deg, #1a2029 0 1px, transparent 1px 3px), linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
-  --kb-head-fg: #fff;
-  --kb-head-shadow: 0 1px 0 #000;
-  --kb-bar-bg: linear-gradient(#323a45, #2a313a 50%, #232931 51%, #1e232a);
+  --kb-grid: #27477a;
+  --kb-frame: #2c5590;
+  --kb-row-1: #0a0a0c;
+  --kb-row-2: #111115;
+  --kb-row-3: #19191f;
+  --kb-bar-bg: linear-gradient(#1e3a66, #172f55 50%, #122746 51%, #0d1e38);
   --kb-bar-fg: #fff;
   --kb-bar-shadow: 0 1px 0 #000;
-  --kb-nav-bg: linear-gradient(#36414f, #262e39 50%, #1f262f 51%, #171c23);
-  --kb-nav-fg: #fff;
-  --kb-link-hover: #cfe4fb;
+  --kb-link-hover: #fff;
   --kb-icon-ink: #000;
   --kb-icon-back: #5c6b7e;
   --kb-icon-front: #c9d3df;
@@ -290,25 +276,19 @@
   --kb-icon-hi: #f4f8fc;
   --kb-icon-line: #7d8ea3;
   --kb-icon-hot: #8ec4f6;
-  --kb-input-bg: #0c0f13;
-  --kb-input-edge: #55616f;
+  --kb-input-bg: #000;
+  --kb-input-edge: #4a6fa8;
   --kb-input-shadow: inset 1px 1px 2px rgb(0 0 0 / 0.6);
-  --kb-button-bg: linear-gradient(#5d6a7b 0%, #435061 48%, #2f3946 52%, #465363 100%);
+  --kb-button-bg: linear-gradient(#44699e 0%, #2b4f85 48%, #193a6b 52%, #2e538a 100%);
   --kb-button-edge: #000;
   --kb-button-fg: #fff;
   --kb-button-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
   --kb-button-shadow: inset 0 1px 0 rgb(255 255 255 / 0.55), inset 0 -1px 0 rgb(0 0 0 / 0.25), 1px 2px 3px rgb(0 0 0 / 0.35);
-  --kb-button-primary-shadow: var(--kb-button-shadow);
-  --kb-button-primary-fg-shadow: 0 1px 0 #000, 0 0 5px rgb(255 255 255 / 0.35);
   --kb-button-weight: bold;
   --kb-button-tracking: 0.06em;
   --kb-button-tracking-small: 0.04em;
-  --kb-button-primary-bg: linear-gradient(#4d5b6f, #36424f 50%, #2b3542 51%, #1f2731);
-  --kb-button-primary-fg: #fff;
-  --kb-button-hover-bg: linear-gradient(#66748a 0%, #4b586b 48%, #36414f 52%, #4d5a6c 100%);
+  --kb-button-hover-bg: linear-gradient(#4b72a8 0%, #325a92 48%, #204478 52%, #365e97 100%);
   --kb-button-hover-fg: #fff;
-  --kb-button-primary-hover-bg: linear-gradient(#56657a, #3d4a5a 50%, #323d4b 51%, #262f3b);
-  --kb-button-primary-hover-fg: #fff;
   /* House: Factory (period-themes plan): the heads' pinstripes, the gel pills and their glyph discs. */
   --kb-button-disc-bg: radial-gradient(circle at 35% 30%, #4f88cc, #0f2847 70%);
   --kb-button-disc-edge: #000;
@@ -324,9 +304,9 @@
   --kb-button-disc-fg: #fff;
   --kb-badge-a: #e3e8ef;
   --kb-badge-a-fg: #000;
-  --kb-badge-b: #242a32;
+  --kb-badge-b: #19191f;
   --kb-badge-b-fg: #e3e8ef;
-  --kb-tag-bg: #1a1f26;
-  --kb-mini-bg: #1a1f26;
+  --kb-tag-bg: #111115;
+  --kb-mini-bg: #111115;
   --kb-mini-rule: #e3e8ef;
 }
