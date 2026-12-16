@@ -23,6 +23,7 @@ import { ProfileScreen } from '../../engine/ui/profile/Profile.tsx';
 import { RecordScreen } from '../../engine/ui/profile/Record.tsx';
 import { Frame } from '../../engine/ui/frame/Frame.tsx';
 import { keepBoardPlace } from '../../engine/ui/glass/back.ts';
+import { NavClick } from '../../engine/ui/frame/NavClick.tsx';
 import { Leaving, useRest } from '../../engine/ui/glass/Held.tsx';
 import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/motion.ts';
 import { hudTabRect } from '../../engine/ui/frame/hud-tab.ts';
@@ -418,6 +419,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
           <Gate routes={routes} ready={first !== null}>
             {first && initial && (
               <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
+                <NavClick isGlass={isGlass} />
                 <PlayerProvider api={api} initial={initial}>
                   <Booted api={api} known={known.current} first={first.boot}>
                     <Shell routes={routes} />
