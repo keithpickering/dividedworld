@@ -178,7 +178,8 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   /* The real glass is no brighter than the glass it replaced, on any surface, full or calmed, wide or narrow. */
   const was = recipeWorsts(legacy());
   const now = recipeWorsts(real);
-  /* The event band's recipes and the desktop's are new (the event band plan, Task 3; the board-window plan, Task 5): there is no glass before the haze to hold them to; the event ones are read by the tints' own checks, the desktop's by the glass check. */
+  /* The event band's recipes and the desktop's are new (the event band plan, Task 3; the board-window plan, Task 5): there is no glass before the haze to hold them to; the event ones are read by the tints' own checks; the desktop's carries no text (apply.ts gives it no large-text class), so no
+     check reads it and its darkness is the owner's to judge by eye. */
   for (const name of Object.keys(was).filter((n) => !/^(event|desktop)/.test(n))) {
     const w = was[name], n = now[name], wn = w.narrow ?? w, nn = n.narrow ?? n;
     check(`the ${name} recipe is no brighter than before the haze (worst, calmed, and on a phone)`,

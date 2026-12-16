@@ -107,6 +107,8 @@
   pointer-events: none;
   background: var(--kb-glass-ground);
 }
+/* glass/contrast.css already hides every smoke's layers and motion under high contrast; this also hides the desktop's calm, so the ground is
+   all that is left. */
 :root[data-kb-contrast='high'] .kb-desktop > .kb-smoke > :not(.kb-smoke-ground) { display: none; }
 
 /*
