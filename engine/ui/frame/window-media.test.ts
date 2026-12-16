@@ -29,9 +29,9 @@ describe('the windowed media query', () => {
     }
   });
 
-  test('is in the five stylesheets that draw the window', () => {
+  test('is in the six stylesheets that draw the window', () => {
     const has = (rel: string) => windowQueries(readFileSync(join(root, rel), 'utf8')).length > 0;
-    for (const rel of ['engine/ui/frame/frame.css', 'engine/ui/frame/toolbar.css', 'engine/ui/frame/scrollbar.css', 'engine/ui/base.css', 'engine/ui/thread/thread.css']) {
+    for (const rel of ['engine/ui/frame/frame.css', 'engine/ui/frame/toolbar.css', 'engine/ui/frame/scrollbar.css', 'engine/ui/base.css', 'engine/ui/thread/thread.css', 'engine/ui/frame/splash/splash.css']) {
       assert.ok(has(rel), `${rel} has no windowed query`);
     }
   });

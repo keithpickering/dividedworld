@@ -16,6 +16,8 @@ export const SPLASH_TOKENS = [
   '--kb-meter-hi',
   '--kb-meter-dark',
   '--kb-meter-fill',
+  /** The desktop the window stands on outside its frame (the board-window design, section 8): the glass's, which no theme sets (the instance's glass.json does), so the plugin's fallback comes from its option. */
+  '--kb-glass-ground',
 ] as const;
 
 export type SplashToken = (typeof SPLASH_TOKENS)[number];

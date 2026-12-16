@@ -24,9 +24,9 @@ const DARK = `
 :root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; }
 `;
 
-type Options = { base?: string; glassPaths?: string[]; throbber?: boolean };
+type Options = { base?: string; glassPaths?: string[]; throbber?: boolean; glassGround?: string };
 
-async function viteBuild(theme: string, { base, glassPaths, throbber }: Options = {}): Promise<string> {
+async function viteBuild(theme: string, { base, glassPaths, throbber, glassGround }: Options = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'splash-plugin-'));
   made.push(dir);
   fs.writeFileSync(path.join(dir, 'theme.css'), theme);
@@ -41,6 +41,7 @@ async function viteBuild(theme: string, { base, glassPaths, throbber }: Options 
     plugins: [splashPlugin({
       fallbackTheme: path.join(dir, 'theme.css'),
       ...(glassPaths ? { glassPaths } : {}),
+      ...(glassGround ? { glassGround } : {}),
       ...(throbber ? { throbber: { strip: path.join(dir, 'strip.webp'), frames: 10 } } : {}),
     })],
     build: { outDir: path.join(dir, 'dist'), emptyOutDir: true },
@@ -88,6 +89,30 @@ describe('splashPlugin', () => {
     expect(darkPart).toMatch(/--kb-splash-page-bg:\s*#bb0001/u);
     expect(darkPart).toMatch(/--kb-splash-meter-fill:\s*#bb0007/u);
     expect(css).toContain('.kb-splash-meter');
+  });
+
+  test("the desktop's ground is the option's, the instance's glass ground, in the stylesheet's fallback", async () => {
+    const { css } = await built(LIGHT, { glassGround: '#123456' });
+    expect(css).toContain('--kb-splash-glass-ground: #123456;');
+  });
+
+  test('a build with no glass ground still draws the desktop in black, the glass tokens\' own default', async () => {
+    const { css } = await built(LIGHT);
+    expect(css).toContain('--kb-splash-glass-ground: #000;');
+  });
+
+  test("the window's sizes and the scrollbar's pictures are the engine's, read from tokens.css and scrollbar.css", async () => {
+    const { css } = await built(LIGHT);
+    const tokens = themeBlocks(fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8')).root;
+    for (const [own, theirs] of [['win-face', '--kb-win-face'], ['win-light', '--kb-win-light'], ['win-shadow', '--kb-win-shadow'], ['win-dark', '--kb-win-dark']] as const) {
+      expect(css).toContain(`--kb-splash-${own}: ${tokens.get(theirs)};`);
+    }
+    const sb = fs.readFileSync(path.join(__dirname, '../engine/ui/frame/scrollbar.css'), 'utf8');
+    for (const name of ['checker', 'up-off', 'down-off']) {
+      const want = new RegExp(`--kb-sb-${name}:\\s*([^;]+);`, 'u').exec(sb)?.[1];
+      expect(want, name).toBeTruthy();
+      expect(css).toContain(`--kb-splash-sb-${name}: ${want};`);
+    }
   });
 
   test("the throbber box's color is the engine's --kb-tb-throbber-bg, not a literal of the plugin's", async () => {

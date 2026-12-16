@@ -25,6 +25,20 @@ const ACCEPTED = [
   'color(srgb 0.5 none 1 / 0.5)', 'oklch(0.7 0.1 120)', 'hsl(120 50% 50%)', 'color(display-p3 1 0 0)',
 ];
 
+describe('the glass ground', () => {
+  const SEVEN = ['--kb-page-bg', '--kb-fg', '--kb-meter-face', '--kb-meter-lo', '--kb-meter-hi', '--kb-meter-dark', '--kb-meter-fill'];
+  const record = (names: readonly string[]) => JSON.stringify({ v: 2, mode: 'light', fixed: false, motion: null, titlebarFrom: '#000080', titlebarTo: '#1084d0', tokens: Object.fromEntries(names.map((t) => [t, 'red'])) });
+  test('is one of the saved tokens', () => {
+    assert.ok((SPLASH_TOKENS as readonly string[]).includes('--kb-glass-ground'));
+  });
+  test('a record saved before it was kept, with the seven tokens and no ground, is refused once', () => {
+    assert.equal(parseStored(record(SEVEN)), null);
+  });
+  test('a record with it is read back', () => {
+    assert.equal(parseStored(record([...SEVEN, '--kb-glass-ground']))?.tokens['--kb-glass-ground'], 'red');
+  });
+});
+
 describe('parseStored', () => {
   for (const value of REJECTED) {
     test(`rejects ${JSON.stringify(value.length > 20 ? `${value.length} characters` : value)}`, () => {

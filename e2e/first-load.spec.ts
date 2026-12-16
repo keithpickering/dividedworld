@@ -1,4 +1,9 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import { expect, test, type Page, type Route } from '@playwright/test';
+
+/** Where the PR's picture pair is saved (the build session's scratchpad). */
+const PICTURES = '/tmp/claude-0/s/852760434120/scratchpad/shots';
 
 /**
  * The first-load splash end to end (docs/plans/2026-11-27-first-load-splash-design.md; plan Task 7), under `vite preview`, so the page's
@@ -182,6 +187,60 @@ for (const [label, size] of [['desk', { width: 1280, height: 800 }], ['mid', { w
     expect(await box(real), 'and still, once the splash is gone').toEqual(before);
     expect(await box(realTitle), 'and the title bar too').toEqual(beforeTitle);
     await expect(page.locator('#post-1')).toBeVisible();
+    expect(violations).toEqual([]);
+  });
+}
+
+/**
+ * Windowed (the board-window design, section 8; plan Task 7): wider than the board's window the splash draws the window as the app does, and the
+ * hand-off moves nothing: the title bar, the toolbar, the frame's two edges and the scrollbar's column each stand where the real ones will. 1921 is
+ * odd, where the window's left edge is rounded down (frame.css) and the splash must round the same way.
+ */
+for (const width of [1920, 1921]) {
+  test(`${width} wide: the splash's window, bars and scrollbar stand where the real ones do, and the hand-off moves none`, async ({ page }) => {
+    const violations = watch(page);
+    await page.setViewportSize({ width, height: 1080 });
+    await visitSignedIn(page);
+    const release = await hold(page, FAKE);
+    await page.goto(THREAD, { waitUntil: 'commit' });
+    await expect(page.locator('html')).toHaveClass(/kb-splash-board/u);
+    const left = Math.floor((width - 1280) / 2);
+    const frame = page.locator('.kb-splash-window');
+    await expect(frame).toBeVisible();
+    const title = await box(page.locator('.kb-splash-titlebar'));
+    const bar = await box(page.locator('.kb-splash-tb'));
+    const drawnFrame = await box(frame);
+    const wsb = await box(page.locator('.kb-splash-wsb'));
+    expect(drawnFrame, 'the panel is the window, 1280 wide, on a whole pixel').toMatchObject({ x: left, y: 0, width: 1280 });
+    expect(title, 'the title bar inside the frame\'s edges').toMatchObject({ x: left + 4, y: 0, width: 1272 });
+    expect(bar, 'the toolbar inside them, under the title bar').toMatchObject({ x: left + 4, y: 18, width: 1272 });
+    expect(wsb, 'the scrollbar column in the right edge, from under the toolbar').toMatchObject({ x: left + 1280 - 4 - 16, y: 48, width: 16 });
+    /* Outside the panel the desktop's ground, inside it the page's: read off the splash's own pixels. */
+    const grounds = await page.evaluate(() => {
+      const css = getComputedStyle(document.documentElement);
+      const paint = (v: string) => { const p = document.createElement('i'); p.style.color = v; document.body.append(p); const c = getComputedStyle(p).color; p.remove(); return c; };
+      return {
+        outside: getComputedStyle(document.querySelector('.kb-splash')!).backgroundColor,
+        glass: paint(css.getPropertyValue('--kb-splash-glass-ground')),
+        inside: getComputedStyle(document.querySelector('.kb-splash-window')!).backgroundColor,
+        page: paint(css.getPropertyValue('--kb-splash-page-bg')),
+      };
+    });
+    expect(grounds.outside, 'the desktop outside the window is the glass\'s ground').toBe(grounds.glass);
+    expect(grounds.inside, 'the panel is the page\'s ground').toBe(grounds.page);
+    fs.mkdirSync(PICTURES, { recursive: true });
+    if (width === 1920) await page.screenshot({ path: path.join(PICTURES, 'splash-1920.png') });
+    release();
+    await expect(page.locator('.kb-tb')).toBeVisible();
+    expect(await box(page.locator('.kb-titlebar')), 'the real title bar where the splash\'s was').toEqual(title);
+    expect(await box(page.locator('.kb-tb')), 'the real toolbar where the splash\'s was').toEqual(bar);
+    await expect(splash(page)).toHaveCount(0);
+    await expect(page.locator('#post-1')).toBeVisible();
+    const real = await box(page.locator('.kb-frame'));
+    expect({ x: real.x, width: real.width }, 'the real frame\'s two edges where the splash\'s were').toEqual({ x: drawnFrame.x, width: drawnFrame.width });
+    const realBar = await box(page.locator('.kb-wsb'));
+    expect({ x: realBar.x, y: realBar.y, width: realBar.width }, 'the real scrollbar\'s column where the splash\'s was').toEqual({ x: wsb.x, y: wsb.y, width: wsb.width });
+    if (width === 1920) await page.screenshot({ path: path.join(PICTURES, 'handoff-1920.png') });
     expect(violations).toEqual([]);
   });
 }

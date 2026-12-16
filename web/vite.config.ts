@@ -15,6 +15,7 @@ import { splashPlugin } from '../tools/splash.mjs';
 import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from './headers.ts';
 import { GLASS } from './src/glass-paths.ts';
+import glassData from '../instances/divided-world/ui/glass.json' with { type: 'json' };
 
 const repo = fileURLToPath(new URL('..', import.meta.url));
 
@@ -39,6 +40,8 @@ export default defineConfig({
     splashPlugin({
       fallbackTheme: fileURLToPath(new URL('../instances/divided-world/ui/theme.css', import.meta.url)),
       glassPaths: Object.keys(GLASS),
+      /* The desktop outside a windowed board's frame: the glass's ground, the value applyGlass puts on the root for the standard key (glass.json). */
+      glassGround: glassData.keys.standard['--kb-glass-ground'].value,
       throbber: { strip: fileURLToPath(new URL('../instances/divided-world/ui/throbber/flip.webp', import.meta.url)), frames: 10 },
     }),
     react(),
