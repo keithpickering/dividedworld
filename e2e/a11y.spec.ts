@@ -361,6 +361,7 @@ for (const scheme of ['light', 'dark'] as const) {
     for (const [label, path] of BOARD_PAGES) {
       test(`${label} is a window, has no axe violation (color contrast included), does not scroll sideways, and its Game HUD fits`, async ({ page }) => {
         await page.goto(path);
+        if (label === 'the long thread') await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
         await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
         await expect(page.locator('.kb-desktop')).toHaveCount(1);
         await expect(page.locator('.kb-hud-orbs .kb-orb').first()).toBeVisible();

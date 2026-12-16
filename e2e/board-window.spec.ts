@@ -380,9 +380,10 @@ test.describe('the board at 1920 by 1080', () => {
     const curtain = page.locator('.kb-row-cover .dw-curtain-button');
     await expect(curtain).toBeVisible({ timeout: 20_000 });
     await expect(page.locator('.kb-desktop')).toHaveCount(1);
+    expect(await page.locator('canvas.dw-confetti').count(), 'no confetti before the press').toBe(0);
     await curtain.click();
     const canvas = () => page.evaluate(() => {
-      const c = [...document.querySelectorAll('canvas')].find((k) => { const s = getComputedStyle(k); return s.position === 'fixed' && s.pointerEvents === 'none'; });
+      const c = document.querySelector('canvas.dw-confetti');
       if (!c) return null;
       const r = c.getBoundingClientRect();
       return { x: r.x, w: r.width, h: r.height };
@@ -403,7 +404,7 @@ test.describe('the board at 1920 by 1080', () => {
     await page.evaluate(() => document.documentElement.setAttribute('data-kb-smoke-level', 'off'));
     await expect.poll(() => hazeDrawn(page)).toBe(0);
     const hit = page.locator('.dw-ac-hit').first();
-    await hit.scrollIntoViewIfNeeded();
+    await hit.evaluate((el) => el.scrollIntoView({ block: 'center', behavior: 'instant' }));
     const b = (await hit.boundingBox())!;
     const y = b.y + b.height / 2;
     await page.mouse.move(b.x + 4, y);
@@ -418,9 +419,14 @@ test.describe('the board at 1920 by 1080', () => {
     expect(await overflow(page)).toBe(0);
     /* On the desktop right of the frame, down the flap's rows, only the plain ground is seen. */
     const ground = await resolved(page, 'var(--kb-glass-ground)');
+    const band = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-hud-band')) || 0);
+    expect(flap.y + flap.height, 'the flap is above the HUD').toBeLessThan(1080 - band);
     const seen = new Set<string>();
     for (let dy = 2; dy < flap.height; dy += 4) for (const x of [edge + 6, edge + 30, edge + 50]) seen.add(await pixel(page, x, Math.round(flap.y + dy)));
     expect([...seen]).toEqual([ground]);
+    /* Inside the window the flap is drawn: a pixel of it is not the page's ground and not what lies beside it. */
+    const inside = await pixel(page, edge - 25, Math.round(flap.y + flap.height / 2));
+    expect(inside, 'the flap is painted inside the window').not.toBe(await pixel(page, edge - 25, Math.round(flap.y + flap.height + 30)));
     await page.mouse.up();
   });
 });
@@ -479,6 +485,7 @@ test.describe('the window, moving about', () => {
       await page.goto(`${path}?page=9#post-165`);
       await expect(page.locator('#post-165')).toBeVisible();
       await expect.poll(async () => { const a = (await box(page, '#post-165')).y; await page.waitForTimeout(150); return a === (await box(page, '#post-165')).y; }).toBe(true);
+      expect(await page.evaluate(() => window.scrollY < document.documentElement.scrollHeight - window.innerHeight), `post 165 is not held by the page's end at ${width}`).toBe(true);
       const toolbar = await box(page, '.kb-tb');
       return { gap: (await box(page, '#post-165')).y - (toolbar.y + toolbar.height), toolbarTop: toolbar.y };
     };
@@ -490,16 +497,17 @@ test.describe('the window, moving about', () => {
   });
 
   test('the title bar\'s and the toolbar\'s keyboard order is the same as at 1280', async ({ page }) => {
-    const order = async (width: number) => {
+    /* A fresh load, no click: Tab starts from the top of the document at either width. Only the title bar's and the toolbar's stops are read. */
+    const order = async (width: number, extra = false) => {
       await page.setViewportSize({ width, height: 1080 });
       await page.goto('/b/general');
       await expect(page.locator('.kb-tb')).toBeVisible();
-      await page.locator('body').click({ position: { x: 1, y: 300 } });
-      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      if (extra) await page.evaluate(() => { const b = document.createElement('button'); b.setAttribute('aria-label', 'Extra'); document.querySelector('.kb-tb')!.prepend(b); });
       const seen: string[] = [];
-      for (let i = 0; i < 14; i++) {
+      for (let i = 0; i < 12; i++) {
         await page.keyboard.press('Tab');
-        seen.push(await page.evaluate(() => { const e = document.activeElement!; return e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 24) ?? e.tagName; }));
+        const stop = await page.evaluate(() => { const e = document.activeElement!; return e.closest('.kb-titlebar, .kb-tb') ? (e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 24) ?? e.tagName) : null; });
+        if (stop !== null) seen.push(stop);
       }
       return seen;
     };
@@ -507,5 +515,7 @@ test.describe('the window, moving about', () => {
     /* The disabled buttons (Minimize, and Back, Forward and Stop with nothing to go to or stop) are passed by Tab; the first stop is the title bar's and the toolbar follows. */
     expect(maximized.slice(0, 3)).toEqual(['Maximize', 'Refresh', 'Address']);
     expect(await order(1920)).toEqual(maximized);
+    /* The comparison goes red when the window's toolbar has a stop the maximized one does not. */
+    expect(await order(1920, true)).not.toEqual(maximized);
   });
 });
