@@ -2,10 +2,11 @@
  * Sends what waits in the outbox (broadcasts_due, supabase/migrations/0007_seasons.sql), a batch at
  * a time, and clears each batch once it went. One function drains it, the `outbox` function
  * (outbox/handler.ts), and two things call it: each commit that queued something kicks it, and the
- * minute job calls it so that what a kick missed is still sent. Runs may overlap: due_broadcasts claims what it
- * returns for a lease and counts the claim as an attempt (0061_account_channel.sql), so each row goes to one of them.
- * A claimed row says how long it waited (queued_ms), and a message whose payload is an object carries
- * that as `queuedMs`, so a screen can tell a late alert from a fresh one.
+ * minute job calls it so that what a kick missed is still sent. Runs may overlap: due_broadcasts
+ * claims what it returns for a lease and counts the claim as an attempt (0061_account_channel.sql),
+ * so each row goes to one of them. A claimed row says how long it waited (queued_ms), and a message
+ * whose payload is an object carries that as `queuedMs`, so a screen can tell a late alert from a
+ * fresh one.
  *
  * A send that fails never loses a row and never holds one up for good:
  * - Unreachable (no answer, a 5xx): the claim is released with a backoff that grows with the

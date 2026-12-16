@@ -3,29 +3,42 @@ import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
 import { fakeDeps, post } from '../_shared/handler-test-kit.ts';
 
-test('a call without the jobs key is refused and the database is not asked', async () => {
-  const kit = fakeDeps(() => []);
-  const res = await handle(post({}, null), kit.deps);
-  assert.equal(res.status, 401);
-  assert.equal(kit.calls.length, 0);
+test('a call without the jobs key, or with a wrong one, is refused and the database is not asked', async () => {
+  for (const key of [null, 'not-the-key']) {
+    const kit = fakeDeps(() => []);
+    const res = await handle(post({}, key), kit.deps);
+    assert.equal(res.status, 401, String(key));
+    assert.equal(kit.calls.length + kit.dbs.length, 0, String(key));
+  }
 });
 
-test('a drain that works answers { ok: true }', async () => {
-  const kit = fakeDeps(() => [], { broadcaster: (() => ({ deliver: async () => 'sent' })) as never });
+test('a drain that works sends what waited, marks it sent, and records the run last', async () => {
+  const rows = [{ id: 4, topic: 'account:a', event: 'alert', payload: { n: 4 } }];
+  let due = 0;
+  const delivered: unknown[][] = [];
+  const kit = fakeDeps((fn) => (fn === 'due_broadcasts' ? (++due === 1 ? rows : []) : 1), {
+    broadcaster: (() => ({ deliver: async (m: unknown[]) => { delivered.push(m); return 'sent'; } })) as never,
+  });
   const res = await handle(post({}), kit.deps);
   assert.deepEqual([res.status, await res.json()], [200, { ok: true }]);
+  assert.deepEqual(kit.calls.map((c) => c.fn), ['due_broadcasts', 'broadcasts_sent', 'record_job_run']);
+  assert.deepEqual(kit.calls.at(-1)!.args, { job: 'kayfabb-outbox' });
+  assert.deepEqual(delivered, [[{ topic: 'account:a', event: 'alert', payload: { n: 4 } }]]);
 });
 
-test('a drain that throws answers 500 with the plain sentence, and the cause stays in the log', async () => {
-  const kit = fakeDeps((fn) => { if (fn === 'due_broadcasts') throw new Error('secret detail'); return null; });
+test('a drain that throws answers 500 with the plain sentence, records nothing, and logs the cause', async () => {
+  const kit = fakeDeps((fn) => { if (fn === 'due_broadcasts') throw new Error('secret detail'); return null; }, {
+    broadcaster: (() => ({ deliver: async () => 'sent' })) as never,
+  });
   const logged: unknown[][] = [];
   const original = console.error;
   console.error = (...a: unknown[]) => { logged.push(a); };
   try {
     const res = await handle(post({}), kit.deps);
-    const body = await res.json();
     assert.equal(res.status, 500);
-    assert.deepEqual(body, { error: 'the outbox drain failed; what waits stays for the next' });
+    assert.deepEqual(await res.json(), { error: 'the outbox drain failed; what waits stays for the next' });
   } finally { console.error = original; }
-  assert.ok(logged.length > 0);
+  assert.equal(kit.calls.some((c) => c.fn === 'record_job_run'), false);
+  assert.ok(logged[0]!.some((x) => x instanceof Error && x.message === 'secret detail'));
+  assert.equal(kit.calls.filter((c) => c.fn === 'due_broadcasts').length, 1, 'the drain was tried');
 });
