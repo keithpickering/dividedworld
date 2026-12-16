@@ -23,11 +23,19 @@ function fakeSource(init: { view: number; content: number; scroll: number }) {
 }
 
 let windowed = true;
+let changed: (() => void) | null = null;
+/** The browser window crossing the windowed width, as matchMedia reports it. */
+const cross = (to: boolean) => act(() => { windowed = to; changed?.(); });
 const heights: Record<string, number> = { 'kb-wsb': 600, 'kb-wsb-track': 568 };
 beforeEach(() => {
   windowed = true;
   vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'setInterval', 'clearInterval', 'requestAnimationFrame', 'cancelAnimationFrame'] });
-  vi.stubGlobal('matchMedia', () => ({ matches: windowed, addEventListener: () => {}, removeEventListener: () => {} }));
+  changed = null;
+  vi.stubGlobal('matchMedia', () => ({
+    get matches() { return windowed; },
+    addEventListener: (_: string, f: () => void) => { changed = f; },
+    removeEventListener: () => { changed = null; },
+  }));
   vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockImplementation(function (this: HTMLElement) { return heights[this.className.split(' ')[0]!] ?? 0; });
   vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
     const top = this.classList.contains('kb-wsb-track') ? 100 : 0;
@@ -74,10 +82,10 @@ describe('WindowScrollbar', () => {
     down(thumb, 110);
     expect(thumb.setPointerCapture).toHaveBeenCalledWith(1);
     expect(thumb.hasAttribute('data-kb-pressed')).toBe(true);
-    fireEvent.pointerMove(thumb, { clientY: 210, pointerId: 1 });
+    fireEvent.pointerMove(thumb, { clientY: 210, pointerId: 1, buttons: 1 });
     /* The thumb's start is 100 along the track (210 - 100 - the 10 grabbed), of a room of 454, over a range of 4000. */
     expect(source.to.at(-1)).toBe(881);
-    fireEvent.pointerMove(thumb, { clientY: 9999, pointerId: 1 });
+    fireEvent.pointerMove(thumb, { clientY: 9999, pointerId: 1, buttons: 1 });
     expect(source.to.at(-1)).toBe(4000);
     fireEvent.pointerUp(thumb, { pointerId: 1 });
     expect(thumb.hasAttribute('data-kb-pressed')).toBe(false);
@@ -178,5 +186,69 @@ describe('WindowScrollbar', () => {
     expect(listeners.size).toBe(1);
     unmount();
     expect(listeners.size).toBe(0);
+  });
+
+  describe('letting go', () => {
+    const drag = (c: HTMLElement) => { const thumb = part(c, 'thumb'); down(thumb, 110); return thumb; };
+    const bareMove = (el: Element) => fireEvent.pointerMove(el, { clientY: 300, pointerId: 1, buttons: 0 });
+
+    test('a canceled drag scrolls nothing on a later bare move', () => {
+      const { container, source } = mount();
+      const thumb = drag(container);
+      fireEvent.pointerCancel(thumb, { pointerId: 1 });
+      bareMove(thumb);
+      fireEvent.pointerMove(thumb, { clientY: 300, pointerId: 1, buttons: 1 });
+      expect(source.to).toEqual([]);
+    });
+
+    test('losing the pointer capture ends the drag', () => {
+      const { container, source } = mount();
+      const thumb = drag(container);
+      fireEvent.lostPointerCapture(thumb, { pointerId: 1 });
+      fireEvent.pointerMove(thumb, { clientY: 300, pointerId: 1, buttons: 1 });
+      expect(source.to).toEqual([]);
+      expect(thumb.hasAttribute('data-kb-pressed')).toBe(false);
+    });
+
+    test('a move with no button held does not drag', () => {
+      const { container, source } = mount();
+      const thumb = drag(container);
+      bareMove(thumb);
+      expect(source.to).toEqual([]);
+    });
+
+    test('leaving windowed during a drag ends it, even when the thumb comes back', () => {
+      const { container, source } = mount();
+      drag(container);
+      cross(false);
+      cross(true);
+      frame();
+      const thumb = part(container, 'thumb');
+      expect(thumb.hasAttribute('data-kb-pressed')).toBe(false);
+      fireEvent.pointerMove(thumb, { clientY: 300, pointerId: 1, buttons: 1 });
+      expect(source.to).toEqual([]);
+    });
+
+    test('the page ceasing to scroll during a drag ends it', () => {
+      const { container, source, state, notify } = mount();
+      drag(container);
+      state.content = state.view;
+      notify();
+      frame();
+      state.content = 5000;
+      notify();
+      frame();
+      fireEvent.pointerMove(part(container, 'thumb'), { clientY: 300, pointerId: 1, buttons: 1 });
+      expect(source.to).toEqual([]);
+    });
+
+    test.each([['a held track press', 'track', 400], ['a held arrow', 'down', 0]] as const)('leaving windowed stops %s', (_, which, y) => {
+      const { container, source } = mount();
+      down(part(container, which), y);
+      const pages = source.to.length;
+      cross(false);
+      act(() => { vi.advanceTimersByTime(2000); });
+      expect(source.to).toHaveLength(pages);
+    });
   });
 });

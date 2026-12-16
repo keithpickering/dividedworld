@@ -26,6 +26,8 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
   const [pressed, setPressed] = useState<Part | null>(null);
   const hold = useRef<{ stop: () => void } | null>(null);
   const grab = useRef<number | null>(null);
+  /* Where the pointer is while a track press is held. */
+  const pointerY = useRef(0);
 
   useEffect(() => {
     if (!windowed) return;
@@ -36,6 +38,8 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
       const next: Snap = { view: r.view, content: r.content, scroll: r.scroll, track: trackEl.current?.clientHeight ?? 0, page: root.current?.clientHeight ?? 0 };
       if (same(next, latest.current)) return;
       latest.current = next;
+      /* A drag outlives neither its thumb nor the page's scrolling. */
+      if (thumb(barOf(next)) === null) grab.current = null;
       setSnap(next);
     };
     const schedule = () => { if (frame === 0) frame = requestAnimationFrame(measure); };
@@ -49,6 +53,9 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
       watch?.disconnect();
       if (frame !== 0) cancelAnimationFrame(frame);
       hold.current?.stop();
+      grab.current = null;
+      latest.current = EMPTY;
+      setPressed(null);
     };
   }, [windowed, source]);
 
@@ -85,17 +92,16 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
   };
   const end = () => hold.current?.stop();
 
-  let pointerY = 0;
   const onTrackDown = (e: ReactPointerEvent<HTMLSpanElement>) => {
     if (!primary(e)) return;
-    pointerY = e.clientY;
+    pointerY.current = e.clientY;
     const track = e.currentTarget;
     /* The pointer's place follows it while held; the press stops where it is over the thumb. */
-    const move = (ev: PointerEvent) => { pointerY = ev.clientY; };
+    const move = (ev: PointerEvent) => { pointerY.current = ev.clientY; };
     track.addEventListener('pointermove', move);
     startHold('track', () => {
       const bar = barOf(latest.current);
-      const side = trackSide(bar, pointerY - track.getBoundingClientRect().top);
+      const side = trackSide(bar, pointerY.current - track.getBoundingClientRect().top);
       if (side === 0) return false;
       source.scrollTo(step(bar, 'page', side));
       return true;
@@ -111,7 +117,8 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
     setPressed('thumb');
   };
   const onThumbMove = (e: ReactPointerEvent<HTMLSpanElement>) => {
-    if (grab.current === null) return;
+    /* No button held means the release was missed: the drag is over. */
+    if (grab.current === null || (e.buttons & 1) === 0) { grab.current = null; return; }
     const room = e.currentTarget.parentElement!.getBoundingClientRect().top;
     source.scrollTo(scrollAt(barOf(latest.current), e.clientY - room - grab.current));
   };
@@ -134,6 +141,7 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
             onPointerMove={onThumbMove}
             onPointerUp={onThumbEnd}
             onPointerCancel={onThumbEnd}
+            onLostPointerCapture={onThumbEnd}
           />
         )}
       </span>

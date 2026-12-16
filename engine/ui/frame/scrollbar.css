@@ -155,8 +155,10 @@
     border: 1px solid ButtonBorder;
     box-sizing: border-box;
   }
+  /* A pressed part's bevel (0,2,0) would out-rank the rule above, so the sunk look is a ButtonText border instead. */
+  .kb-wsb-arrow[data-kb-pressed], .kb-wsb-thumb[data-kb-pressed] { box-shadow: none; border-color: ButtonText; }
   .kb-wsb-track { background: ButtonFace; border: 1px solid ButtonBorder; box-sizing: border-box; }
-  .kb-wsb .kb-wsb-arrow, .kb-wsb[data-kb-empty] .kb-wsb-arrow { background-image: none !important; }
+  .kb-wsb .kb-wsb-arrow, .kb-wsb[data-kb-empty] .kb-wsb-arrow { background-image: none; }
   /* The glyph is a mask over ButtonText, since an image cannot take a system color. */
   .kb-wsb-arrow::before { content: ""; position: absolute; inset: 0; background: ButtonText; mask: var(--kb-sb-up) center / 16px 16px no-repeat; }
   .kb-wsb-down::before { mask-image: var(--kb-sb-down); }
