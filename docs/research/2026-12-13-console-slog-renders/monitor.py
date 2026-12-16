@@ -21,6 +21,7 @@ def opt(name, default):
     return argv[argv.index(name) + 1] if name in argv else default
 OUT = argv[0] if argv and not argv[0].startswith('--') else 'out'
 FONT = opt('--font', None)
+if not FONT: sys.exit('--font <BarlowCondensed-SemiBold.woff2> is needed')
 SAMPLES = int(opt('--samples', '96')); PX = float(opt('--px', '2')); CASE = opt('--case', 'beige')
 os.makedirs(OUT, exist_ok=True)
 
@@ -133,7 +134,6 @@ open_at = lambda grow, r: rrect(ow + 2 * grow, oh + 2 * grow, r, 0, ocy)
 out_at = lambda d, r: rrect(W - 2 * d, H - 2 * d, r)
 frame('case', [(out_at(0, OUTER), -1), (out_at(0, OUTER), 6.2), (out_at(1.6, OUTER - 1.6), 7.6), (open_at(6.5, RADIUS + 6.5), 7.6), (open_at(5.6, RADIUS + 5.6), 7.0)], case)
 frame('lip', [(open_at(5.6, RADIUS + 5.6), 7.0), (open_at(0.8, RADIUS + 0.8), 0.9), (open_at(0, RADIUS), 0.6), (open_at(0, RADIUS), -1)], lip)
-if not FONT: sys.exit('--font <BarlowCondensed-SemiBold.woff2> is needed')
 glass = slab('glass', [(-W, -H), (W, -H), (W, H), (-W, H)], -1.1, -1, bpy.data.materials.new('none')); glass.is_shadow_catcher = True
 fy = -H / 2 + EDGE['foot'] / 2 - 2                                      # the foot's middle line
 # the power button and its lamp, in the right corner piece

@@ -6,7 +6,8 @@
  * lists; each picture's size; the bezel's corners outside the case's own rounded outline are clear, and the case is there just inside it; no
  * case color lies inside the opening (the opening less 2 px, rounded as the screen is), only the case's shadow; the glass's alpha is at most
  * 0.08, so the phosphor (#33ff66 on #050805) keeps 10:1 with that white laid over both; and the folder is at most 80 KB. The faults are
- * pure functions, so the last tests drive them red with a lit pixel in the opening, a bright glass and a case that is not clear at its corners.
+ * pure functions, so the last tests drive them red: a lit pixel in the opening, a case that is not clear at its corners, and a glass one step
+ * over its cap. The 10:1 floor is reached only near an alpha of 0.17, so under the cap it never fails; its helper is held on known pairs instead.
  */
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -46,7 +47,8 @@ export function isCase([r, g, b, a]: [number, number, number, number]): boolean 
   return a > 64 && 0.2126 * r + 0.7152 * g + 0.0722 * b > 70;
 }
 
-/** Faults of the bezel: its opening (less 2 px, rounded as the screen is) holds no case color, its corners outside the outline are clear and the case is there inside. */
+/** Faults of the bezel: its opening (less 2 px, rounded as the screen is) holds no case color, its corners outside the outline are clear, and the
+ *  case is there inside. */
 export function bezelFaults(p: Pic): string[] {
   const out: string[] = [];
   const { edge, radius } = MONITOR;
@@ -117,9 +119,9 @@ test('the glass is at most 0.08 in alpha, and the phosphor under it stays above 
 
 test('the drive lamp lit has pixels, and none beyond its box is drawn', async () => {
   const p = await load('drive-on.webp');
-  const centre = px(p, p.width / 2, p.height / 2);
-  assert.ok(centre[3] > 200, `the lit lamp is not opaque at its middle (alpha ${centre[3]})`);
-  assert.ok(centre[0] > 200, `the lit lamp is not bright at its middle (red ${centre[0]})`);
+  const middle = px(p, p.width / 2, p.height / 2);
+  assert.ok(middle[3] > 200, `the lit lamp is not opaque at its middle (alpha ${middle[3]})`);
+  assert.ok(middle[0] > 200, `the lit lamp is not bright at its middle (red ${middle[0]})`);
   assert.ok(px(p, 0, 0)[3] < 8, 'the glow reaches the corner of its box');
 });
 
@@ -132,21 +134,29 @@ test('the guards are red on a case color in the opening, a bright glass and a sq
   const blank = (w: number, h: number): Pic => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) });
   const ok = blank(480, 360);
   for (let y = 0; y < 360; y += 1) for (let x = 0; x < 480; x += 1) {
-    if (rrectDistance(x + 0.5, y + 0.5, 240, 180, 480, 360, OUTER * PX) < 0 && rrectDistance(x + 0.5, y + 0.5, 240, 164, 416, 268, MONITOR.radius * PX) > 0) ok.data.set([150, 140, 100, 255], (y * 480 + x) * 4);
+    const inCase = rrectDistance(x + 0.5, y + 0.5, 240, 180, 480, 360, OUTER * PX) < 0;
+    const inOpening = rrectDistance(x + 0.5, y + 0.5, 240, 164, 416, 268, MONITOR.radius * PX) <= 0;
+    if (inCase && !inOpening) ok.data.set([150, 140, 100, 255], (y * 480 + x) * 4);
   }
   assert.deepEqual(bezelFaults(ok), []);
   const lit = { ...ok, data: ok.data.slice() };
   lit.data.set([200, 190, 150, 255], (180 * 480 + 240) * 4);
-  assert.equal(bezelFaults(lit).length, 1);
+  assert.deepEqual(bezelFaults(lit).map((f) => /inside the opening/.test(f)), [true]);
   const shadow = { ...ok, data: ok.data.slice() };
   shadow.data.set([0, 0, 0, 120], (180 * 480 + 240) * 4);
   assert.deepEqual(bezelFaults(shadow), []);
   const square = { ...ok, data: ok.data.slice() };
   for (let y = 0; y < 3; y += 1) for (let x = 0; x < 3; x += 1) square.data.set([150, 140, 100, 255], (y * 480 + x) * 4);
-  assert.equal(bezelFaults(square).length >= 1, true);
+  assert.deepEqual(bezelFaults(square).map((f) => /outside the case's rounded outline/.test(f)), [true]);
   const glass = blank(4, 4);
   glass.data.set([255, 255, 255, 20], 0);
   assert.deepEqual(glassFaults(glass), []);
-  glass.data.set([255, 255, 255, 60], 4);
-  assert.equal(glassFaults(glass).length >= 1, true);
+  glass.data.set([255, 255, 255, 21], 4);
+  assert.deepEqual(glassFaults(glass).map((f) => /over 0\.08/.test(f)), [true]);
+});
+
+test('the contrast helper is WCAG\'s, so the 10:1 floor is measured as the plan means it', () => {
+  assert.ok(Math.abs(ratio([255, 255, 255], [0, 0, 0]) - 21) < 1e-9);
+  assert.ok(Math.abs(ratio([0, 0, 0], [255, 255, 255]) - 21) < 1e-9);
+  assert.ok(Math.abs(ratio([119, 119, 119], [255, 255, 255]) - 4.48) < 0.01);
 });
