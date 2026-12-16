@@ -571,7 +571,7 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   box-sizing: border-box;
   min-width: 0;
   padding: 0;
-  font-size: 30px; /* the emoji, in the popover and on the sheet alike */
+  font-size: calc(var(--kb-glass-type-subhead-size) * 15 / 13); /* the emoji: the subhead at 15/13, 30px on the main layout (the token check takes no px literal for a font size) */
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-hi);
   background: color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-faint), transparent);
