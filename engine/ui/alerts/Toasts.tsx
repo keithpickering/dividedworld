@@ -30,6 +30,7 @@ import { useCue } from '../glass/useCue.ts';
 import { Pane } from '../glass/Pane.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
 import { useToastKinds } from './toast-kinds.ts';
+import { toastsNow } from './toast-fresh.ts';
 import { remember, type Arrival } from './useAlertFeed.ts';
 import { readTrapActs } from './trap-reads.ts';
 import { plainText, wordsFor, type Way, type WordsContext } from './words.ts';
@@ -113,13 +114,13 @@ export interface ToastsProps {
   readonly arrivals: readonly Arrival[];
   /** True while the hand is open: nothing is drawn, and the time each toast had left is kept. */
   readonly hold: boolean;
-  /** STUB (acceptance pack, outbox kick, Task 4): the prop exists and is read by nothing. */
+  /** The newest time the Alerts page showed the player: an arrival at or before it, or one that waited over ten minutes in the outbox, is never drawn (toast-fresh.ts). */
   readonly mark?: string | null;
   /** Where focus goes when the toast that had it goes and no other toast is left (the HUD's Alerts button). */
   readonly returnFocus?: () => void;
 }
 
-export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
+export function Toasts({ arrivals, hold, mark, returnFocus }: ToastsProps) {
   const { api, instance, ui, settings } = useKayfa();
   const keepsOnToast = useToastKinds();
   /* A toast's entrance and exit take the feel's times and ease, so the Motion setting moves them; under Off there is no motion. */
@@ -133,6 +134,8 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
   const live = useRef(true);
   const choice = useRef(keepsOnToast);
   choice.current = keepsOnToast;
+  const marked = useRef(mark);
+  marked.current = mark;
 
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -141,6 +144,8 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
       if (taken.current.has(a.id)) continue;
       remember(taken.current, a.id);
       if (!choice.current(a.kind)) continue;
+      /* Judged once, as it is first taken: a late or already-seen arrival is never drawn, and stays taken. */
+      if (!toastsNow(a, marked.current)) continue;
       const mine = ++order.current;
       void read(api, a, { instance, ui, perPage: settings.postsPerPage }).then(({ row, ctx }) => {
         if (!live.current) return;

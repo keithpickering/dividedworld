@@ -17,6 +17,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { AlertKind } from '../../rules/alerts.ts';
+import { onAlertsSeen } from './toast-fresh.ts';
 import type { Id, KayfaApi, LiveAlert, LiveNews, LiveSettled } from '../data/api.ts';
 
 /** An alert or an item of news as it arrived. */
@@ -29,6 +30,8 @@ export interface Arrival {
   readonly at: string;
   /** A settlement's count of the player's characters it moved (from their own row); absent otherwise. */
   readonly count?: number | null;
+  /** How long it waited in the outbox, as the drain measured it; a late one does not toast (toast-fresh.ts). */
+  readonly queuedMs?: number | null;
 }
 
 /** The longest a client waits before reading back what reached everyone alike (news, a settlement); each picks a moment of its own within it. */
@@ -57,13 +60,19 @@ export interface UnreadSeed {
   readonly boot: number | null;
   readonly loader: boolean;
   readonly doc: number | null;
+  /** The newest time the Alerts page showed this account (`alertsSeenAt`), from boot; arrivals at or before it do not toast. */
+  readonly mark?: string | null;
 }
 
-export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, seed: UnreadSeed = { boot: null, loader: false, doc: null }): { readonly unread: number | null; readonly arrivals: readonly Arrival[] } {
+export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, seed: UnreadSeed = { boot: null, loader: false, doc: null, mark: null }): { readonly unread: number | null; readonly arrivals: readonly Arrival[]; readonly mark: string | null } {
   const { chance } = useKayfa();
   const [held, setHeld] = useState<{ readonly account: Id | null; readonly unread: number | null; readonly arrivals: readonly Arrival[] }>({ account, unread: seed.boot, arrivals: [] });
   const bootUnread = useRef(seed.boot);
   bootUnread.current = seed.boot;
+  const seedMark = seed.mark ?? null;
+  const bootMark = useRef(seedMark);
+  bootMark.current = seedMark;
+  const [marked, setMarked] = useState<{ readonly account: Id | null; readonly mark: string | null }>({ account, mark: seedMark });
   const seen = useRef(new Set<string>());
   const asked = useRef(0);
   const soon = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -87,6 +96,7 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
   useEffect(() => {
     seen.current = new Set();
     setHeld({ account, unread: bootUnread.current, arrivals: [] });
+    setMarked({ account, mark: bootMark.current });
     if (account === null) return undefined;
     const timers = new Set<ReturnType<typeof setTimeout>>();
     const pending = new Set<string>();
@@ -133,7 +143,7 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
     };
     const offAccount = api.subscribeAccount({ onAlert: (a: LiveAlert) => heard('account', a) });
     const offReach = api.subscribeReach({
-      onNews: (n) => heard('news', { id: newsKey(n), kind: n.kind, sub: n.sub, act: n.act, character: null, at: n.at }),
+      onNews: (n) => heard('news', { id: newsKey(n), kind: n.kind, sub: n.sub, act: n.act, character: null, at: n.at, queuedMs: n.queuedMs ?? null }),
       onSettled: settled,
     });
     return () => {
@@ -143,6 +153,9 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
       offAccount(); offReach();
     };
   }, [api, account, countSoon, chance]);
+
+  /* The Alerts page says what it showed; the mark only moves forward. */
+  useEffect(() => onAlertsSeen((at) => setMarked((m) => (m.account === account && (m.mark === null || Date.parse(at) > Date.parse(m.mark)) ? { ...m, mark: at } : m))), [account]);
 
   /* A boot read for this account after the feed opened (a sign-in on this page) is its count. */
   useEffect(() => {
@@ -164,5 +177,5 @@ export function useAlertFeed(api: KayfaApi, account: Id | null, path: string, se
   }, [count, path, seed.loader, seed.doc]);
 
   const mine = held.account === account;
-  return { unread: mine ? held.unread : null, arrivals: mine ? held.arrivals : [] };
+  return { unread: mine ? held.unread : null, arrivals: mine ? held.arrivals : [], mark: marked.account === account ? marked.mark : null };
 }
