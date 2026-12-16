@@ -349,6 +349,30 @@ for (const scheme of ['light', 'dark'] as const) {
   }
 }
 
+/*
+ * The board's pages in the window (the board-window plan, Task 8): at 1920 by 1080 the board is a 1280px window on the desktop, and its pages are read as they are at the other widths.
+ * The window is held by the thread's own address as well as the Index and a board: the long thread is the one that scrolls and draws the window's own scrollbar.
+ */
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`${scheme}, windowed at 1920 by 1080`, () => {
+    test.use({ colorScheme: scheme, viewport: { width: 1920, height: 1080 } });
+    const BOARD_PAGES = [['index', '/'], ['board', '/b/general'], ['the long thread', '/t/00000000-0000-4000-8000-00000000000f']] as const;
+
+    for (const [label, path] of BOARD_PAGES) {
+      test(`${label} is a window, has no axe violation (color contrast included), does not scroll sideways, and its Game HUD fits`, async ({ page }) => {
+        await page.goto(path);
+        await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
+        await expect(page.locator('.kb-desktop')).toHaveCount(1);
+        await expect(page.locator('.kb-hud-orbs .kb-orb').first()).toBeVisible();
+        await settled(page, { loops: true });
+        expect(await violations(page)).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+        expect(await hudCut(page)).toEqual([]);
+      });
+    }
+  });
+}
+
 test.describe('between the boards\' widths', () => {
   test(`the switch is worked out from the size tokens: 1440 × 16 / 20 = ${SWITCH}px`, () => {
     expect(SWITCH).toBe(1152);

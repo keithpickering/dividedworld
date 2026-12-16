@@ -358,3 +358,156 @@ for (const [width, docked] of [[2560, true], [1920, true], [1600, true], [1920, 
     });
   });
 }
+
+/*
+ * What flies free of a post, and what is cut (the board-window design, section 5; plan Task 8): Its Curtains' confetti is drawn on a layer the size of the
+ * screen and leaves the window, and Autocorrect's flap, which hangs past the column, is cut at the window's frame, so nothing of it is on the desktop.
+ */
+test.describe('the board at 1920 by 1080', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  test('Its Curtains\' confetti is thrown on a canvas the size of the screen, wider than the window', async ({ page }) => {
+    await page.addInitScript(() => { try { sessionStorage.setItem('kb-demo-preferences', JSON.stringify({ gameSound: 'off' })); } catch { /* not kept */ } });
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    const thread = await page.evaluate(() => {
+      const w = globalThis as E2eWindow;
+      const { characters } = w.__kbDemo;
+      const made = w.__kbFake.seed.thread('general', characters.spritey, 'Ranking every Mario Kart', 'Ranking every Mario Kart, worst to best.');
+      const post = w.__kbFake.seed.post(made.thread, characters.hooligan, 'THE-WORDS-UNDER-THE-CURTAIN. Double Dash is the greatest game ever made.\n\nA second paragraph, so the row has some height to hang its pleats from.');
+      w.__kbFake.seed.card(characters.spritey, post, 'its-curtains', { layer: 1, live: true, config: { fabric: 'red' }, message: 'A red curtain' });
+      return made.thread;
+    });
+    await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
+    const curtain = page.locator('.kb-row-cover .dw-curtain-button');
+    await expect(curtain).toBeVisible({ timeout: 20_000 });
+    await expect(page.locator('.kb-desktop')).toHaveCount(1);
+    await curtain.click();
+    const canvas = () => page.evaluate(() => {
+      const c = [...document.querySelectorAll('canvas')].find((k) => { const s = getComputedStyle(k); return s.position === 'fixed' && s.pointerEvents === 'none'; });
+      if (!c) return null;
+      const r = c.getBoundingClientRect();
+      return { x: r.x, w: r.width, h: r.height };
+    });
+    await expect.poll(canvas, { timeout: 3000 }).not.toBeNull();
+    const c = (await canvas())!;
+    expect(c.w, 'as wide as the screen').toBe(1920);
+    expect(c.h).toBe(1080);
+    expect(c.x).toBe(0);
+    expect(c.w, 'wider than the window').toBeGreaterThan(windowPlace(1920, null).width);
+  });
+
+  test('a flap that hangs past the window\'s right frame is cut there: nothing of it is drawn on the desktop', async ({ page }) => {
+    await page.goto('/?fixture=boards&story=boards-11-autocorrect--wider-light');
+    await page.waitForSelector('[data-kb-ac-piece]');
+    await page.evaluate(() => document.fonts.ready.then(() => undefined));
+    await expect(page.locator('.kb-desktop')).toHaveCount(1);
+    await page.evaluate(() => document.documentElement.setAttribute('data-kb-smoke-level', 'off'));
+    await expect.poll(() => hazeDrawn(page)).toBe(0);
+    const hit = page.locator('.dw-ac-hit').first();
+    await hit.scrollIntoViewIfNeeded();
+    const b = (await hit.boundingBox())!;
+    const y = b.y + b.height / 2;
+    await page.mouse.move(b.x + 4, y);
+    await page.mouse.down();
+    for (let s = 1; s <= 10; s++) { await page.mouse.move(b.x + 4 + s * 30, y); await page.waitForTimeout(16); }
+    /* The flap is hung past the window's frame: pushed out as far as a long replacement would fold it. */
+    const place = windowPlace(1920, null);
+    const edge = place.left + place.width;
+    await page.evaluate((over) => { const f = document.querySelector<HTMLElement>('.dw-ac-flap')!; f.style.translate = `${over}px 0`; }, edge - (await page.locator('.dw-ac-flap').evaluate((f) => f.getBoundingClientRect().left)) - 40);
+    const flap = (await page.locator('.dw-ac-flap').boundingBox())!;
+    expect(flap.x + flap.width, 'the flap runs past the window').toBeGreaterThan(edge + 100);
+    expect(await overflow(page)).toBe(0);
+    /* On the desktop right of the frame, down the flap's rows, only the plain ground is seen. */
+    const ground = await resolved(page, 'var(--kb-glass-ground)');
+    const seen = new Set<string>();
+    for (let dy = 2; dy < flap.height; dy += 4) for (const x of [edge + 6, edge + 30, edge + 50]) seen.add(await pixel(page, x, Math.round(flap.y + dy)));
+    expect([...seen]).toEqual([ground]);
+    await page.mouse.up();
+  });
+});
+
+/*
+ * Moving between pages windowed (plan Task 8): Back and Forward between two threads give each its place back, a permalink lands its post under the
+ * toolbar as it does maximized, and the toolbar's and the title bar's keyboard order is the same in the window as at 1280.
+ */
+test.describe('the window, moving about', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+
+  for (const width of [1920, 1280]) test(`Back and Forward between two threads restore each one's place (${width})`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 1080 });
+    await page.goto('/b/general');
+    await page.waitForFunction(() => '__kbFake' in globalThis);
+    await page.evaluate(() => {
+      const w = globalThis as E2eWindow;
+      const c = w.__kbDemo.characters;
+      const made = w.__kbFake.seed.thread('general', c.spritey, 'A second long one', 'Opening.');
+      for (let i = 0; i < 12; i++) w.__kbFake.seed.post(made.thread, c.spritey, `Filler ${i + 1}: ${'ordinary words '.repeat(60)}`);
+    });
+    await page.getByRole('button', { name: 'Refresh' }).click();
+    await page.getByRole('link', { name: 'The long one', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
+    await page.mouse.move(960, 500);
+    await page.mouse.wheel(0, 1500);
+    await expect.poll(() => scrollY(page)).toBe(1500);
+    /* The crumb is scrolled away: pressed where it stands, so the page does not scroll to it first. */
+    await page.getByRole('main').getByRole('link', { name: 'General', exact: true }).evaluate((a: HTMLElement) => a.click());
+    await expect(page.getByRole('link', { name: 'A second long one', exact: true })).toBeVisible();
+    await page.getByRole('link', { name: 'A second long one', exact: true }).click();
+    await expect(page.getByRole('heading', { level: 1, name: 'A second long one' })).toBeVisible();
+    await page.mouse.move(960, 500);
+    await page.mouse.wheel(0, 700);
+    await expect.poll(() => scrollY(page)).toBe(700);
+    /* Back twice: the board, then the long one where it was left; Forward twice: the second one where it was left. */
+    await page.goBack();
+    await expect(page.getByRole('link', { name: 'A second long one', exact: true })).toBeVisible();
+    await page.goBack();
+    await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
+    await expect.poll(() => scrollY(page), { message: 'the long one is where it was left' }).toBe(1500);
+    await page.goForward();
+    await page.goForward();
+    await expect(page.getByRole('heading', { level: 1, name: 'A second long one' })).toBeVisible();
+    await expect.poll(() => scrollY(page), { message: 'the second one is where it was left' }).toBe(700);
+  });
+
+  test('a permalink lands its post under the toolbar, as it does maximized', async ({ page }) => {
+    const under = async (width: number) => {
+      await page.setViewportSize({ width, height: 1080 });
+      await page.goto('/b/general');
+      await page.getByRole('link', { name: 'The long one', exact: true }).click();
+      await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
+      const path = new URL(page.url()).pathname;
+      await page.goto(`${path}?page=9#post-165`);
+      await expect(page.locator('#post-165')).toBeVisible();
+      await expect.poll(async () => { const a = (await box(page, '#post-165')).y; await page.waitForTimeout(150); return a === (await box(page, '#post-165')).y; }).toBe(true);
+      const toolbar = await box(page, '.kb-tb');
+      return { gap: (await box(page, '#post-165')).y - (toolbar.y + toolbar.height), toolbarTop: toolbar.y };
+    };
+    const maximized = await under(1280);
+    const windowed = await under(1920);
+    expect(windowed.gap, 'the post is not under the toolbar').toBeGreaterThanOrEqual(0);
+    expect(windowed.gap, 'it stands as far from the toolbar as it does maximized').toBe(maximized.gap);
+    expect(windowed.toolbarTop, 'the toolbar is where it is maximized').toBe(maximized.toolbarTop);
+  });
+
+  test('the title bar\'s and the toolbar\'s keyboard order is the same as at 1280', async ({ page }) => {
+    const order = async (width: number) => {
+      await page.setViewportSize({ width, height: 1080 });
+      await page.goto('/b/general');
+      await expect(page.locator('.kb-tb')).toBeVisible();
+      await page.locator('body').click({ position: { x: 1, y: 300 } });
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur());
+      const seen: string[] = [];
+      for (let i = 0; i < 14; i++) {
+        await page.keyboard.press('Tab');
+        seen.push(await page.evaluate(() => { const e = document.activeElement!; return e.getAttribute('aria-label') ?? e.textContent?.trim().slice(0, 24) ?? e.tagName; }));
+      }
+      return seen;
+    };
+    const maximized = await order(1280);
+    /* The disabled buttons (Minimize, and Back, Forward and Stop with nothing to go to or stop) are passed by Tab; the first stop is the title bar's and the toolbar follows. */
+    expect(maximized.slice(0, 3)).toEqual(['Maximize', 'Refresh', 'Address']);
+    expect(await order(1920)).toEqual(maximized);
+  });
+});
