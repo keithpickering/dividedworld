@@ -2747,13 +2747,17 @@ export interface ThreadPerson {
   readonly standing: number;
   readonly reveals: readonly ClassReveal[];
   readonly turns: readonly TurnAnnounced[];
-  /** STUB (the debut band, Task 2): the Act the character entered by (its first post or spin), or null. */
+  /** `entrances([id])`'s `entrance`: the Act the character entered by (its first post or spin), or null (the debut band, docs/plans/2026-12-15-debut-band-design.md, section 3). */
   readonly entrance: Id | null;
-  /** STUB (the debut band, Task 2): whether the character has entered. */
+  /** `entrances([id])`'s `entered`: whether the character has entered. */
   readonly entered: boolean;
 }
 
-/** STUB (the debut band, Task 2): where a character entered (character_entrances). */
+/**
+ * Where a character entered (`character_entrances`, 0489; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
+ * (a post under a live author veil is the stand-in's). `entrance` is that Act's id when it is a post or a spin, else null; `entered` is whether there is such an Act, and is always true for a staff character.
+ * The same for every caller, and computed from nothing private.
+ */
 export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
 
 /**
@@ -3265,7 +3269,7 @@ export interface KayfaApi {
   /** When the season's standings were last settled: the latest settlement's end. */
   lastSettledAt(): Promise<string | null>;
   classReveals(characters: readonly Id[]): Promise<readonly ClassReveal[]>;
-  /** STUB (the debut band, Task 2). */
+  /** Where each of these characters entered (the debut band): one entry for each distinct id the directory holds, none for another. */
   entrances(characters: readonly Id[]): Promise<readonly Entrance[]>;
   turnsAnnounced(characters: readonly Id[]): Promise<readonly TurnAnnounced[]>;
   nextSettlementAt(): Promise<string | null>;
