@@ -1053,6 +1053,15 @@ describe('the painter: edges, ends and details of the cells', () => {
     /* The two px of one cell differ where the cell's neighbor does, as they would not if each cell were flat. */
     expect(within).toBeGreaterThan(2);
   });
+  test('a text size the group does not use, or one that is no number, is no part of it: the field is the one a group without it has, and paints the same', () => {
+    for (const [unit, em] of [['em', 7], ['image', 'x'], ['image', Number.NaN], ['image', Infinity]] as const) {
+      const plain = [draw('a', group(SPAN, { unit }))], odd = [draw('a', group(SPAN, { unit, em: em as number }))];
+      const before = Wall.of(plain, layout());
+      expect(Wall.of(odd, layout(), [], before).groups[0], `${unit} with em ${String(em)}`).toBe(before.groups[0]);
+      expect(paintOn(Wall.of(odd, layout())).px.map((p) => p.a)).toEqual(paintOn(before).px.map((p) => p.a));
+    }
+  });
+
   test('every px within half a px of a line\'s edge is painted, whichever way the line runs: a fringe cell is found from any px of its own', () => {
     const r = (CAPS_EM.stock * EM) / 2;
     const lines: [number, number][][] = [[[0, -6], [0, 6]], [[-8, -5], [8, 5]], [[-8, 6], [8, -6]], [[-6, 0], [6, 0]], [[0, 0], [0.01, 0.01]]];
