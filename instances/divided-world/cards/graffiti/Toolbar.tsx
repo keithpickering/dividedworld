@@ -11,9 +11,9 @@
  * screen reader reaches and reads its reason from. Everything it draws is `data-kb-over-ink`: a press on it is the toolbar's and starts no
  * stroke, on this card or any other that is scrubbed.
  */
-import { createElement, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react';
 import { CANS, CAPS, type Can, type Cap } from '../graffiti.ts';
-import { CAN_VIEWBOX, canShapes } from './can.svg.ts';
+import { CAN_SHEET, CAN_UPRIGHT } from './can-sheet.ts';
 import { overWords, percent, type Meter } from './draft.ts';
 import { STENCILS, STENCIL_KEYS, type StencilKey } from './stencils.ts';
 import { CAN_NAMES, CAP_NAMES, SPOT_NAMES, STENCIL_NAMES } from './words.ts';
@@ -55,13 +55,11 @@ export interface ToolbarProps {
   readonly focusOnMount?: boolean;
 }
 
-/** A drawn can, in the color it holds. Decoration: the control it is on names it. */
+/** A can, the sheet's upright cell in the color it holds. Decoration: the control it is on names it. */
 export function CanArt({ color, className }: { readonly color: string; readonly className?: string }) {
-  return (
-    <svg className={className} viewBox={CAN_VIEWBOX} aria-hidden="true" focusable="false">
-      {canShapes(color).map(({ tag, attrs }, i) => createElement(tag, { key: i, ...Object.fromEntries(Object.entries(attrs).map(([k, v]) => [k.replace(/-(\w)/g, (_, c: string) => c.toUpperCase()), v])) }))}
-    </svg>
-  );
+  const share = (n: number) => `${(n / (CAN_SHEET.n - 1)) * 100}%`;
+  const style = { '--kb-can-color': color, '--kb-can-pos': `${share(CAN_UPRIGHT.col)} ${share(CAN_UPRIGHT.row)}` } as CSSProperties;
+  return <span className={className ? `kb-graffiti-canart ${className}` : 'kb-graffiti-canart'} style={style} aria-hidden="true" />;
 }
 
 /** A stencil drawn from its own strokes in a unit box, at the widths its caps spray over a third of a post's width. */

@@ -4,6 +4,8 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { seededRng } from '../../../../engine/ui/chance.ts';
+import { existsSync, readFileSync } from 'node:fs';
+import { CAN_SHEET } from '../graffiti/can-sheet.ts';
 import { cursor, IDLE_MS } from './cursor.ts';
 
 const FINE = '(hover: hover) and (pointer: fine)';
@@ -136,8 +138,10 @@ describe('the sponge', () => {
     test('warm asks for the sponge sheet once, however many effects mount, so the first hover never shows an empty sponge', () => {
       cursor.warm();
       cursor.warm();
-      expect(asked).toHaveLength(1);
+      expect(asked).toHaveLength(3);
       expect(asked[0]).toMatch(/sponge-sheet.*\.webp/u);
+      expect(asked.some((u) => /can-paint.*\.webp/u.test(u))).toBe(true);
+      expect(asked.some((u) => /can-over.*\.webp/u.test(u))).toBe(true);
     });
   });
 
@@ -241,7 +245,13 @@ describe('the pen', () => {
 });
 
 describe('the can', () => {
-  test('shows in the color of the can held, in place of the sponge and the pen, tilted 20 degrees', () => {
+  const posOf = () => can()!.style.getPropertyValue('--kb-can-pos');
+  /** The sheet's cell shown, as (column, row) of the 5 by 5, from the position the cursor writes (a share of the sheet's travel). */
+  const cell = () => posOf().split(' ').map((v) => Math.round(parseFloat(v) / 25));
+  const at = (left: number, top: number, width: number, height: number) =>
+    vi.spyOn(host, 'getBoundingClientRect').mockReturnValue({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON() {} } as DOMRect);
+
+  test('shows in the color of the can held, in place of the sponge and the pen, one element of two layers', () => {
     over(host, mouse(), 'sponge');
     over(host, mouse(), 'can', '#ff3d9a');
     expect(shown(can())).toBe(true);
@@ -250,16 +260,60 @@ describe('the can', () => {
     expect(can()?.style.getPropertyValue('--kb-can-color')).toBe('#ff3d9a');
     expect(can()?.getAttribute('aria-hidden')).toBe('true');
     expect(can()?.style.pointerEvents).toBe('none');
-    expect(can()?.querySelector('g')?.getAttribute('transform')).toMatch(/^rotate\(20 /);
+    expect(can()?.classList.contains('kb-graffiti-canart')).toBe(true);
+    expect(can()?.querySelector('svg, g')).toBeNull();
     expect(host.style.cursor).toBe('none');
   });
 
-  test('its nozzle is at the pointer', () => {
+  test('its cell follows the pointer across the post, as the sponge\'s does', () => {
+    vi.stubGlobal('innerHeight', 1000);
+    at(100, 100, 400, 200);
+    over(host, mouse(100, 100), 'can', '#000');
+    expect(cell()).toEqual([0, 0]);
+    over(host, mouse(500, 300), 'can', '#000');
+    expect(cell()).toEqual([4, 4]);
+    over(host, mouse(300, 300), 'can', '#000');
+    expect(cell()).toEqual([2, 4]);
+    over(host, mouse(400, 150), 'can', '#000');
+    expect(cell()).toEqual([3, 1]);
+  });
+
+  test('the cell is written only when it changes', () => {
+    vi.stubGlobal('innerHeight', 1000);
+    at(100, 100, 400, 200);
+    over(host, mouse(100, 100), 'can', '#000');
+    const writes = vi.spyOn(can()!.style, 'setProperty');
+    over(host, mouse(105, 103), 'can', '#000');
+    over(host, mouse(110, 106), 'can', '#000');
+    expect(writes.mock.calls.filter(([name]) => name === '--kb-can-pos')).toEqual([]);
+    over(host, mouse(500, 300), 'can', '#000');
+    expect(writes.mock.calls.filter(([name]) => name === '--kb-can-pos')).toHaveLength(1);
+  });
+
+  test('its nozzle is at the pointer: the hot spot is the sheet\'s tip at 72 px a cell', () => {
     over(host, mouse(200, 150), 'can', '#000');
     const el = can()!;
-    const dx = Number(el.dataset.kbTipX), dy = Number(el.dataset.kbTipY);
-    expect(Number.isFinite(dx) && Number.isFinite(dy)).toBe(true);
-    expect(el.style.transform).toBe(`translate(${200 - dx}px, ${150 - dy}px)`);
+    expect(Number(el.dataset.kbTipX)).toBeCloseTo(CAN_SHEET.tip.x * 72);
+    expect(Number(el.dataset.kbTipY)).toBeCloseTo(CAN_SHEET.tip.y * 72);
+    expect(el.style.transform).toBe(`translate(${200 - CAN_SHEET.tip.x * 72}px, ${150 - CAN_SHEET.tip.y * 72}px)`);
+  });
+
+  test('its two layers are masked with both the standard and the -webkit- property, at 500% of the sheet, and keep their color under forced colors', () => {
+    const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const rule = /\.kb-graffiti-canart::before\s*\{([^}]*)\}/u.exec(css)?.[1] ?? '';
+    expect(rule).toMatch(/(?<!-)mask-image:\s*url\([^)]*can-paint\.webp/u);
+    expect(rule).toMatch(/-webkit-mask-image:\s*url\([^)]*can-paint\.webp/u);
+    expect(rule).toMatch(/(?<!-)mask-size:\s*500% 500%/u);
+    expect(rule).toMatch(/-webkit-mask-size:\s*500% 500%/u);
+    expect(rule).toMatch(/background-color:\s*var\(--kb-can-color/u);
+    expect(/\.kb-graffiti-canart\s*\{[^}]*forced-color-adjust:\s*none/u.test(css)).toBe(true);
+    expect(css).toMatch(/\.kb-graffiti-canart::after\s*\{[^}]*can-over\.webp[^}]*500% 500%/u);
+    expect(css).not.toMatch(/blend/u);
+  });
+
+  test('can.svg.ts is gone', () => {
+    expect(existsSync('instances/divided-world/cards/graffiti/can.svg.ts')).toBe(false);
+    expect(readFileSync('instances/divided-world/cards/whoops/cursor.ts', 'utf8')).not.toMatch(/can\.svg/u);
   });
 
   test('the next can shown takes the color it is given, and the sponge comes back in its place', () => {

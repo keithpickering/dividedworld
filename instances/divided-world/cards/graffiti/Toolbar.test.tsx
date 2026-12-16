@@ -8,7 +8,9 @@ import { act, fireEvent, render, screen, waitFor, within } from '@testing-librar
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { CANS, type Can, type Cap } from '../graffiti.ts';
+import { CAN_UPRIGHT } from './can-sheet.ts';
 import { STENCIL_KEYS, type StencilKey } from './stencils.ts';
 import { dockHostOf, Toolbar, type ToolbarProps } from './Toolbar.tsx';
 
@@ -398,5 +400,28 @@ describe('the dock collapses to its header', () => {
     expect(screen.getByRole('radio', { name: 'Red' })).toBeChecked();
     await user.click(screen.getByRole('tab', { name: 'Spray' }));
     expect(screen.getByRole('radio', { name: 'Fat' })).toBeChecked();
+  });
+});
+
+describe('the cans are drawn from the sheet', () => {
+  test('each can shows the upright cell in its own color, aria-hidden, and the control keeps its name and pressed state', () => {
+    render(<Toolbar {...propsOf({ can: 'cyan' })} />);
+    const radios = screen.getAllByRole('radio').filter((r) => r.closest('.kb-graffiti-cans'));
+    expect(radios).toHaveLength(Object.keys(CANS).length);
+    radios.forEach((r, i) => {
+      const art = r.querySelector<HTMLElement>('.kb-graffiti-canart')!;
+      expect(art.getAttribute('aria-hidden')).toBe('true');
+      expect(art.style.getPropertyValue('--kb-can-color')).toBe(Object.values(CANS)[i]);
+      const [x, y] = art.style.getPropertyValue('--kb-can-pos').split(' ').map((v) => parseFloat(v) / 25);
+      expect([x, y]).toEqual([CAN_UPRIGHT.col, CAN_UPRIGHT.row]);
+      expect(r.querySelector('svg')).toBeNull();
+    });
+    expect(screen.getByRole('radio', { name: 'Cyan' })).toHaveAttribute('aria-checked', 'true');
+  });
+
+  test('the can alone keeps its color under forced colors, and nothing names can.svg.ts', () => {
+    const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(/\.kb-graffiti-canart\s*\{[^}]*forced-color-adjust:\s*none/u.test(css)).toBe(true);
+    expect(readFileSync('instances/divided-world/cards/graffiti/Toolbar.tsx', 'utf8')).not.toMatch(/can\.svg/u);
   });
 });
