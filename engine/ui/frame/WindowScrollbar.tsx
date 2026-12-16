@@ -39,7 +39,7 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
       if (same(next, latest.current)) return;
       latest.current = next;
       /* A drag outlives neither its thumb nor the page's scrolling. */
-      if (thumb(barOf(next)) === null) grab.current = null;
+      if (thumb(barOf(next)) === null) { grab.current = null; setPressed((p) => (p === 'thumb' ? null : p)); }
       setSnap(next);
     };
     const schedule = () => { if (frame === 0) frame = requestAnimationFrame(measure); };
@@ -118,7 +118,8 @@ export function WindowScrollbar({ source }: { readonly source: ScrollSource }) {
   };
   const onThumbMove = (e: ReactPointerEvent<HTMLSpanElement>) => {
     /* No button held means the release was missed: the drag is over. */
-    if (grab.current === null || (e.buttons & 1) === 0) { grab.current = null; return; }
+    if (grab.current === null) return;
+    if ((e.buttons & 1) === 0) { onThumbEnd(); return; }
     const room = e.currentTarget.parentElement!.getBoundingClientRect().top;
     source.scrollTo(scrollAt(barOf(latest.current), e.clientY - room - grab.current));
   };

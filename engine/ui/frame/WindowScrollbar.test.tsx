@@ -214,6 +214,8 @@ describe('WindowScrollbar', () => {
       const { container, source } = mount();
       const thumb = drag(container);
       bareMove(thumb);
+      expect(thumb.hasAttribute('data-kb-pressed')).toBe(false);
+      fireEvent.pointerMove(thumb, { clientY: 300, pointerId: 1, buttons: 1 });
       expect(source.to).toEqual([]);
     });
 
@@ -238,7 +240,9 @@ describe('WindowScrollbar', () => {
       state.content = 5000;
       notify();
       frame();
-      fireEvent.pointerMove(part(container, 'thumb'), { clientY: 300, pointerId: 1, buttons: 1 });
+      const thumb = part(container, 'thumb');
+      expect(thumb.hasAttribute('data-kb-pressed')).toBe(false);
+      fireEvent.pointerMove(thumb, { clientY: 300, pointerId: 1, buttons: 1 });
       expect(source.to).toEqual([]);
     });
 
