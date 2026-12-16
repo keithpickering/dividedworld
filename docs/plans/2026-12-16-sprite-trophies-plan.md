@@ -35,8 +35,10 @@ owns a character, a class, or who reacted.
 Model: sonnet
 
 **Files:**
-- A new `supabase/migrations/0489_sprite_trophies.sql`. If main has gained an 0489 by the time of the build, renumber
-  it above main's newest.
+- A new `supabase/migrations/0491_sprite_trophies.sql`. The pack carries a stub of it (a 6-argument `make_trophy`
+  that ignores the size), which the build replaces by the same name. If main has gained an 0491 by the time of the
+  build, renumber it and its test above main's newest, by an amendment.
+- `supabase/tests/0005-default-deny.sql` names `make_trophy`'s new signature in place of the old.
 - The builder's SQL case beside `supabase/tests/0167-trophies.sql`, and the export fixture in
   `supabase/tests/e2e/0003-export.ts`: its made kind (`'exp-trophy.webp'`) gains `art_width` 16 and `art_height` 14,
   so the round trip carries the columns. `tools/instance-files.mjs` is unchanged: it copies the file by `art`.
@@ -59,16 +61,19 @@ The migration's header names each part, as the copied migrations do:
 4. `admin_awards`, copied whole from its newest definition (`0367_cursor_bounds.sql`). Each award's object and each
    kind's object gains the same `'sprite'` expression.
 
-Boundary: supabase/migrations/0489_sprite_trophies.sql
+Boundary: supabase/migrations/0491_sprite_trophies.sql
 
 Spec: one SQL file, one case, through `make_trophy`, `admin_awards` and `trophies_of` as an admin (the `tests.*`
-fixtures, `tests.become`, as `supabase/tests/0171-admin-awards.sql` uses them). Storage is not installed in the test
-database, so `make_trophy` takes any well-formed key.
+fixtures, `tests.become`, as `supabase/tests/0171-admin-awards.sql` uses them). Storage is installed in the test
+database and `make_trophy` refuses a key with no stored file, so the case first inserts a `storage.objects` row in the
+`trophies` bucket for each key it uses (`a.webp` to `i.webp`).
 
 | call | expected |
 | --- | --- |
 | `make_trophy('Pixel Cup', null, 'a.webp', false, 16, 14)` | succeeds; `admin_awards(null, 50) -> 'kinds'` holds that kind with `sprite` `{"width": 16, "height": 14}` |
 | an admin awards that kind to a character (`award_trophy`); `trophies_of` that character | its item has `sprite` `{"width": 16, "height": 14}`, and `admin_awards`' award object has the same |
+| `make_trophy('Square', null, 'h.webp', false, 16, 16)` | succeeds; its `sprite` is `{"width": 16, "height": 16}` |
+| `make_trophy('Tall', null, 'i.webp', false, 16, 17)` | succeeds; its `sprite` is JSON null |
 | `make_trophy('Big', null, 'b.webp', false, 48, 20)` | succeeds; its `sprite` is JSON null |
 | `make_trophy('Wide', null, 'c.webp', false, 17, 16)` | succeeds; its `sprite` is JSON null |
 | `make_trophy('Old', null, 'd.webp', false)` | succeeds; its `sprite` is JSON null |
@@ -79,7 +84,7 @@ database, so `make_trophy` takes any well-formed key.
 | `make_trophy('Huge', null, 'g.webp', false, 16, 49)` | refused: `a trophy's picture is 1 to 48 pixels a side` |
 | an instance kind (its `art` null) awarded and read through `trophies_of` | its item's `sprite` is JSON null |
 
-Acceptance: `supabase/tests/0489-sprite-trophies.acceptance.sql`
+Acceptance: `supabase/tests/0491-sprite-trophies.acceptance.sql`
 
 ## Task 2. An admin's small picture is kept pixel for pixel, and the trophy-art function answers its size
 
@@ -106,7 +111,9 @@ Spec:
 
 `trophyArt(io, file)`, with `io` a `PictureIo` the test builds whose `loadFile` answers a picture of the given size
 (a `release` it counts), whose `encode(picture, cut, out, quality)` and `encodeLossless(picture)` record their calls
-and answer a well-formed WebP (VP8L for lossless, VP8 for lossy) of the size asked, with no color profile:
+and answer a well-formed WebP (VP8L for lossless, VP8 for lossy) of the size asked, with no color profile. `trophyArt`
+answers `{ blob, width, height }`: `blob` the WebP to send, `width` and `height` its size.
+`encodeLossless` is a required member of `PictureIo`.
 
 | picture | expected |
 | --- | --- |
@@ -115,9 +122,10 @@ and answer a well-formed WebP (VP8L for lossless, VP8 for lossy) of the size ask
 | 17 by 16 | `encode` called (not `encodeLossless`) with `out` 17 by 16; `{ width: 17, height: 16 }` |
 | 96 by 48 `[holds]` (the size of today's result) | `encode` called with `out` 48 by 24 |
 | 96 by 48 | answers `{ width: 48, height: 24 }` |
-| 16 by 16, `encodeLossless` answering 16 KB + 1 byte | rejects with a `CropError` whose message is `The picture is too large (16 KB at most), so nothing was sent. Choose a smaller picture.` |
+| 16 by 16, `encodeLossless` answering a WebP of more than 16 KB (a RIFF file is an even length: 16 KB + 2 bytes) | rejects with a `CropError` whose message is `The picture is too large (16 KB at most), so nothing was sent. Choose a smaller picture.` |
 | 16 by 16, `encodeLossless` answering a 15 by 16 WebP | rejects: `The picture came out a different size than asked, so nothing was sent.` |
-| any | `release` is called once, whatever happens |
+| 96 by 48 `[holds]` | `release` is called once |
+| 16 by 16, `encodeLossless` answering a 15 by 16 WebP | `release` is called once, and the call rejects |
 
 `runTrophyArt(dbs, storage, { file }, name)`, as `supabase/functions/trophy-art/core.test.ts` builds its world, with
 an admin caller:
@@ -181,14 +189,19 @@ Spec: each case renders `<TrophyBadge trophy={t} />` with `renderIn(buildWorld()
 | `t` | options | expected |
 | --- | --- | --- |
 | `{ trophy: 'spr', name: 'Sprite Cup', art: null, belt: false, sprite: null }` | `{ trophies: S }` | one `img`, alt and title `Sprite Cup`, `src` ending `spr.png`, classes `kb-trophy` and `kb-trophy-sprite`, attributes `width` `14` and `height` `16`, style properties `--kb-sprite-w` `14` and `--kb-sprite-h` `16` |
-| `{ trophy: 'flat', name: 'Flat', art: null, belt: false, sprite: null }` | `{ trophies: S }` | `img` with class `kb-trophy`, not `kb-trophy-sprite`; no `width` attribute |
+| `{ trophy: 'flat', name: 'Flat', art: null, belt: false, sprite: null }` `[holds]` | `{ trophies: S }` | `img` with class `kb-trophy`, not `kb-trophy-sprite`; no `width` attribute |
 | `{ trophy: 'p1', name: 'P1', art: null, belt: false, sprite: null }` `[holds]` | none | `img` alt `P1`, `src` ending `p1.svg`, class `kb-trophy` |
 | `{ trophy: 'made-1', name: 'Made', art: 'https://t.test/a.webp', belt: false, sprite: { width: 16, height: 14 } }` | none | `src` `https://t.test/a.webp`; class `kb-trophy-sprite`; `width` `16`, `height` `14` |
-| `{ trophy: 'spr', name: 'Own', art: 'https://t.test/b.webp', belt: false, sprite: null }` | `{ trophies: S }` | `src` `https://t.test/b.webp`; not `kb-trophy-sprite` (a trophy's own art never takes its key's sprite) |
+| `{ trophy: 'spr', name: 'Own', art: 'https://t.test/b.webp', belt: false, sprite: null }` `[holds]` | `{ trophies: S }` | `src` `https://t.test/b.webp`; not `kb-trophy-sprite` (a trophy's own art never takes its key's sprite) |
 | `{ trophy: 'spr', name: 'Belt', art: null, belt: true, sprite: null }` | `{ trophies: S }` | classes `kb-trophy`, `kb-trophy-belt` and `kb-trophy-sprite` |
 | `{ trophy: 'none', name: 'No Art', art: null, belt: false, sprite: null }` `[holds]` | none | no `img`; a `span` with class `kb-trophy` and text `No Art` |
 
-The fake, signed in as its admin (`buildWorld()`'s admin, as the fake's own admin-page tests sign in):
+`WorldOptions.trophies` is applied by `renderIn` in the pack's stub (it is test harness, not behavior), so the rows
+above are red for the sprite and not for a missing picture.
+
+The fake, signed in as an admin (`fake.seed.account('root', { admin: true })`, a seeded character, and
+`fake.signInAs(root)`, as `engine/ui/admin/Trophies.test.tsx` does). `makeTrophy`'s new `art` shape is changed in
+`api.ts` and `web/src/data/supabase.ts` together by the build; the test casts the call until then:
 
 | call | expected |
 | --- | --- |
