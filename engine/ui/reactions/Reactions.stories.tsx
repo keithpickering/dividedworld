@@ -74,6 +74,19 @@ export const PickerOpen: Story = {
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
 };
 
+/** The picker on a post an Overreaction was played on: the card's 🎉 is a fifth kind in Hype, and sits on a third row of that quadrant, under the instance's four. */
+export const PickerCardKind: Story = {
+  parameters: {
+    world: ((fake, instance) => {
+      const w = cast(fake, instance);
+      const t = fake.seed.thread(instance.boards.find((b) => !b.system)!.slug, w.spritey, 'Hot take', 'The Situation Room should be the Sitcom Room.');
+      fake.seed.react(w.me, w.pipe, t.act, w.kinds[3]!);
+      fake.seed.card(w.hooligan, t.act, 'overreaction', { config: { emoji: '🎉', quadrant: 'excitedPositive' } });
+    }) satisfies World,
+  },
+  play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: 'React' })); },
+};
+
 /** The same picker on the phone's sheet, 390 by 844: the same 4 by 4, the kinds two across at their quadrant's outer side. */
 export const PickerOpenSheet: Story = {
   parameters: { world: hot },

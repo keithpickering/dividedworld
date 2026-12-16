@@ -23,7 +23,8 @@
  *  - the grid is 4 by 4, where the board draws 8 by 2 (docs/plans/2026-12-15-reaction-grid-design.md): each quadrant holds its four kinds two
  *    across, the two left quadrants' at their left and the two right quadrants' at their right, so the corner kinds stand in the outer corners
  *    and the middle is open around the cross. The kinds' places are compared by quadrant group, not by slot: a button is found inside the group
- *    of its quadrant and its box is not compared (`KINDS` maps the board's buttons to the build's kinds by quadrant); the groups' boxes still are;
+ *    of its quadrant and its box is not compared (`KINDS` maps the board's buttons to the build's kinds by quadrant); the groups' boxes still are,
+ *    each 30px taller (`GRID_Y`, below), and what stands under a row of quadrants stands lower by as much;
  *  - the buttons' type is not compared: their only text is the emoji, which the board leaves bare
  *    and the build hides from a screen reader behind the button's name, and an emoji's face is the
  *    system's, not the glass's;
