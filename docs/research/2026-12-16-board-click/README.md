@@ -45,3 +45,11 @@ follows the finger. It opens at the middle of each range the owner gave: triangl
 35% snap, 3200 Hz at Q 1.4, the second knock after 38ms at 1.35 times the pitch and 55% of the level. The sound card
 gained 22 kHz at eight bits, which it now opens on. A line under the controls holds the numbers as they stand, to copy
 back. The first six clicks are unchanged.
+
+## The owner's second hearing, 2026-12-16
+
+"Knock knock is good. I like these values: triangle; pitch 2000 to 640 Hz in 5ms; decay 8ms; snap 60%; filter 5100 Hz,
+Q 1.7; second knock after 80ms at 1.65x pitch and 25% level; card 22 kHz, 8-bit; pitch 1.00".
+
+The bench now opens on those. Two of them sat at the end of their sliders (the 8ms decay at its lowest, the 80ms gap at
+its highest), so those two ranges were widened, to 3ms and to 160ms, in case the owner wanted to go past them.
