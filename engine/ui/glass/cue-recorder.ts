@@ -8,14 +8,17 @@ import { FILL_CUES, GLASS_CUES } from './cues.ts';
 
 /** Every play the mixer was asked for, in order. */
 export const recorded: { key: string; opts: unknown; at: number }[] = [];
+/** Every key the mixer was asked to warm, in order. */
+export const warmedKeys: string[] = [];
 
 export function wrapMixer<M extends { createMixer: (deps: never) => { play: (...a: never[]) => unknown } }>(real: M): M {
   return {
     ...real,
     createMixer: (deps: never) => {
-      const mixer = real.createMixer(deps) as unknown as { play: (slot: { key: string }, opts: unknown) => unknown };
+      const mixer = real.createMixer(deps) as unknown as { play: (slot: { key: string }, opts: unknown) => unknown; warm: (slots: never) => unknown };
       const play = mixer.play.bind(mixer);
-      return { ...mixer, play: (slot: { key: string }, opts: unknown) => { recorded.push({ key: slot.key, opts, at: Date.now() }); return play(slot, opts); } };
+      const warm = mixer.warm.bind(mixer);
+      return { ...mixer, warm: (slots: readonly { key: string }[]) => { for (const s of slots) warmedKeys.push(s.key); return warm(slots as never); }, play: (slot: { key: string }, opts: unknown) => { recorded.push({ key: slot.key, opts, at: Date.now() }); return play(slot, opts); } };
     },
   } as unknown as M;
 }
@@ -42,6 +45,11 @@ export const CUE_WORLD = { sounds: { slots: SLOTS }, glassSounds: { cues: CUE_MA
 /** The keys heard since the last call to `heard`, then forgotten. */
 export function heard(): string[] {
   return recorded.splice(0).map((p) => p.key);
+}
+
+/** The keys the mixer was asked to warm since the last call, once each, then forgotten. */
+export function warmed(): string[] {
+  return [...new Set(warmedKeys.splice(0))];
 }
 
 /** Like `heard`, but each key comes with `Date.now()` as the play was asked for (the fake clock's, under fake timers), not as a test got round to collecting it. */

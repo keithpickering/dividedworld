@@ -10,11 +10,12 @@ import { StrictMode, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { KayfaApi, MyCharacter } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { PlayerProvider } from '../player.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
 import { forgetBoard } from '../glass/back.ts';
-import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { CUE_WORLD, heard, warmed } from '../glass/cue-recorder.ts';
 import { Frame } from './Frame.tsx';
 import { Hud } from './Hud.tsx';
 import { PlayProvider } from '../cards/play.tsx';
@@ -106,6 +107,21 @@ const card = (name: RegExp) => within(screen.getByRole('dialog', { name: 'Your h
 
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); forgetBoard(); heard(); window.history.replaceState(null, '', '/'); });
 afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); document.documentElement.removeAttribute('data-kb-text-size'); await new Promise((r) => setTimeout(r, 20)); heard(); });
+
+describe('the signed-in HUD warms the pane\'s cues', () => {
+  test('with Interface sounds on, pane.open and pane.close are warmed in every feel the map names', async () => {
+    warmed();
+    resetSound({ makeContext: () => { throw new Error('no context'); }, fetchBytes: async () => new ArrayBuffer(8), now: () => 0 });
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    try {
+      setup();
+      await handButton();
+      await settle();
+      const got = new Set(warmed());
+      for (const cue of ['pane.open', 'pane.close']) for (const key of [cue, `${cue}:smooth`, `${cue}:snappy`, `${cue}:still`]) expect(got.has(key), key).toBe(true);
+    } finally { resetSound(); }
+  });
+});
 
 describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the hand\'s sounds at %s motion (feel: %s)', (motion, variant) => {
   beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', motion); });

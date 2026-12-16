@@ -16,8 +16,9 @@ import { usePlayer } from '../player.tsx';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Id } from '../data/api.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
-import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { CUE_WORLD, heard, warmed } from '../glass/cue-recorder.ts';
 import { LoadedThread } from '../loaded.tsx';
+import { resetSound, setSoundPreference } from '../audio/sound.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { useLocation, useNavigate } from '../router.tsx';
 import type { CardUi } from './types.ts';
@@ -155,6 +156,27 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
  * leaving the page sounds picker.close, the take-back included." Spinning from a play closes the Lens to open the spin form on the post, which
  * is no page change, so it sounds picker.close (the owner: "Any close of the Lens that isn't leaving the page"). The press sounds, never an effect, so StrictMode sounds once.
  */
+/* The page warms the Lens's cues once (not per post): the picker's, the pane's in each feel the map names, the dialog's, and the button's. */
+describe('the Lens\'s page warms its cues', () => {
+  test('with Interface sounds on, the keys the map names for picker, pane, dialog and button cues are warmed, the pane\'s in every feel', async () => {
+    warmed();
+    /* A mixer whose fetches go nowhere, so that warming asks for the files and nothing more. */
+    resetSound({ makeContext: () => { throw new Error('no context'); }, fetchBytes: async () => new ArrayBuffer(8), now: () => 0 });
+    setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'all' });
+    show();
+    await markOf(2, 'Card 2');
+    await settle();
+    const got = new Set(warmed());
+    resetSound();
+    const feels = ['smooth', 'snappy', 'still'];
+    for (const cue of ['picker.open', 'picker.close', 'btn.secondary']) expect(got.has(cue), cue).toBe(true);
+    for (const cue of ['pane.open', 'pane.close', 'dialog.open', 'dialog.close']) {
+      expect(got.has(cue), cue).toBe(true);
+      for (const feel of feels) expect(got.has(`${cue}:${feel}`), `${cue}:${feel}`).toBe(true);
+    }
+  });
+});
+
 describe('the Lens opened and closed by Report, Appeal, a take-back and a spin', () => {
   const open = ['picker.open', 'pane.open:smooth'];
   const close = ['picker.close', 'pane.close:smooth'];
