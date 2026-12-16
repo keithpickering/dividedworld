@@ -2033,7 +2033,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const r = await list(() => client.from('settlements').select('ends_at').order('ends_at', { ascending: false }).limit(1));
       return r[0]?.['ends_at'] ?? null;
     },
-    /* character_entrances (0489; docs/plans/2026-12-15-debut-band-design.md, section 4): where each character entered, one row for each distinct id the directory holds. */
+    /* character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, section 4): where each character entered, one row for each distinct id the directory holds. */
     async entrances(chars) {
       if (chars.length === 0) return [];
       const rows = await byChunks(chars, async (part) => rowsOf((await read(() => client.rpc('character_entrances', { chars: part }))).data));

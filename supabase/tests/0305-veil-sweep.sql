@@ -382,7 +382,7 @@ select 'function', n, m, w from (values
   ('surface_places_now', 'no author', 'a draw''s places (group and spot) for a post''s current version: public Act data a viewer already sees drawn, with no character, owner, class or reaction'),
   ('surface_shares', 'no author', 'each live draw''s painted cells, by the draw''s id: a count, no character'),
   ('thread_page', 'swept', 'a thread''s page'),
-  ('character_entrances', 'swept', 'a character''s entrance (0489), read from acts_public: a veiled first post is the stand-in''s, so it is never its author''s entrance while the veil is live; here A entered before P, so the probe can only show absence, and a veiled first post is 0489-entrances.acceptance.sql''s'),
+  ('character_entrances', 'swept', 'a character''s entrance (0491), read from acts_public: a veiled first post is the stand-in''s, so it is never its author''s entrance while the veil is live; here A entered before P, so the probe can only show absence, and a veiled first post is 0491-entrances.acceptance.sql''s'),
   ('tip_keys_ok', 'no author', 'a pure function of its argument'),
   ('surface_coat_string_ok', 'no author', 'a pure function of its argument'),
   ('surface_takes_ok', 'no author', 'a pure function of its argument'),

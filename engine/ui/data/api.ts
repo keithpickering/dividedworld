@@ -2754,7 +2754,7 @@ export interface ThreadPerson {
 }
 
 /**
- * Where a character entered (`character_entrances`, 0489; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
+ * Where a character entered (`character_entrances`, 0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
  * (a post under a live author veil is the stand-in's). `entrance` is that Act's id when it is a post or a spin, else null; `entered` is whether there is such an Act, and is always true for a staff character.
  * The same for every caller, and computed from nothing private.
  */

@@ -1,6 +1,6 @@
 -- character_entrances, the builder's own tests (the debut band plan, Task 1): the plan of its one read goes through the partial index acts_entrances on both arms of acts_public, a character with many Acts
 -- is one row and not one for each, a staff character on a thread page has entered, and the function is a plain invoker's read that only the signed-in roles call. The acceptance test
--- (0489-entrances.acceptance.sql) holds the table of what each kind of character answers.
+-- (0491-entrances.acceptance.sql) holds the table of what each kind of character answers.
 
 create function pg_temp.expect(ok boolean, what text) returns void language plpgsql as $$
 begin if ok is not true then raise exception '%', what; end if; end $$;

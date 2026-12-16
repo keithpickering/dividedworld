@@ -996,7 +996,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     return veiled || walled || sprung || opened ? standIn().id : a.character;
   }
   /**
-   * character_entrances (0489; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): one entry for each distinct id of a character the directory shows (a debuted one), none for another. A staff character has entered with no entrance;
+   * character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): one entry for each distinct id of a character the directory shows (a debuted one), none for another. A staff character has entered with no entrance;
    * a player's has entered by its first Act of kind post, spin, unmask or announce by creation time, then id, as `shownAuthor` shows the Act's character (a post under a live author veil is the stand-in's, so it is not its author's
    * entrance until the veil is over); the entrance is that Act's id when it is a post or a spin, else null.
    */
