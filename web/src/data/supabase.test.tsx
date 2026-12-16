@@ -2196,7 +2196,7 @@ describe('live', () => {
     expect(s.channels[0]?.opts).toEqual({ config: { private: true } });
     expect(s.order).toEqual([`channel:account:${A}`, 'auth:true', `subscribe:account:${A}`]);
     s.channels[0]?.handlers.get('alert')?.({ payload: { id: '7b1d6c1e-0000-4000-8000-000000000007', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z' } });
-    expect(onAlert).toHaveBeenCalledWith({ id: '7b1d6c1e-0000-4000-8000-000000000007', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z' });
+    expect(onAlert).toHaveBeenCalledWith({ id: '7b1d6c1e-0000-4000-8000-000000000007', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z', queuedMs: null });
     off();
     expect(s.client.removeChannel).toHaveBeenCalledTimes(1);
   });
@@ -2227,6 +2227,28 @@ describe('live', () => {
     expect(onSettled).toHaveBeenCalledWith({ id: '41', at: '2026-11-02T08:00:01Z' });
   });
 
+  it('passes queuedMs from an alert and from news where it is a finite number, else null', async () => {
+    const s = stub();
+    const onAlert = vi.fn();
+    const onNews = vi.fn();
+    s.api.subscribeAccount({ onAlert });
+    s.api.subscribeReach({ onNews });
+    await settle();
+    const account = s.channels.find((c) => c.topic === `account:${A}`);
+    const reach = s.channels.find((c) => c.topic === 'reach');
+    const alert = { id: 'x', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z' };
+    account?.handlers.get('alert')?.({ payload: { ...alert, queuedMs: 900000 } });
+    account?.handlers.get('alert')?.({ payload: { ...alert, queuedMs: 'soon' } });
+    account?.handlers.get('alert')?.({ payload: alert });
+    expect(onAlert.mock.calls.map((c) => c[0].queuedMs)).toEqual([900000, null, null]);
+    const news = { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' };
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: 0 } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: null } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: Number.NaN } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: Number.POSITIVE_INFINITY } });
+    expect(onNews.mock.calls.map((c) => c[0].queuedMs)).toEqual([0, null, null, null]);
+  });
+
   it('hears news on reach as its public projection, and not as a play', async () => {
     const s = stub();
     const onPlay = vi.fn();
@@ -2236,8 +2258,8 @@ describe('live', () => {
     s.channels[0]?.handlers.get('news')?.({ payload: { kind: 'seasonNews', sub: 'tally', act: B, at: '2026-11-02T10:00:00Z' } });
     s.channels[0]?.handlers.get('news')?.({ payload: { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' } });
     expect(onNews.mock.calls.map((c) => c[0])).toEqual([
-      { kind: 'seasonNews', sub: 'tally', act: B, at: '2026-11-02T10:00:00Z' },
-      { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' },
+      { kind: 'seasonNews', sub: 'tally', act: B, at: '2026-11-02T10:00:00Z', queuedMs: null },
+      { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z', queuedMs: null },
     ]);
     expect(onPlay).not.toHaveBeenCalled();
   });

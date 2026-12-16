@@ -3,12 +3,13 @@
  * every player gets, newest first, with a divider at the account's mark, filters by character, cards on one target batched among the new, Older to
  * page, Unfollow on a followed row, and plain words that name no caster and no reactor. Opening the page moves the mark, forward only.
  */
-import { screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { ALERTS_PAGE, type Alert } from '../data/api.ts';
 import { buildWorld, holdReads, renderIn } from '../test-world.tsx';
+import { onAlertsSeen } from './toast-fresh.ts';
 
 const must = <T,>(a: { readonly ok: boolean; readonly value?: T }) => { expect(a.ok).toBe(true); return a.value as T; };
 import { LoadedAlerts } from '../loaded.tsx';
@@ -174,6 +175,27 @@ describe('opening the page', () => {
     expect((await w.fake.preferences()).alertsSeenAt).toBe(iso(T0 + 9 * H));
     expect(await w.fake.alertsUnread()).toBe(0);
     expect(screen.getByRole('heading', { level: 2, name: 'New since you last looked, Nov 2 · 04:30 UTC' })).toBeInTheDocument();
+  });
+
+  test('announces the newest row\'s time once the mark is saved, and announces nothing when saving fails', async () => {
+    const w = world();
+    const heard: string[] = [];
+    const off = onAlertsSeen((at) => heard.push(at));
+    await show(w);
+    await screen.findByText('A settlement is in');
+    await waitFor(() => expect(heard).toEqual([iso(T0 + 9 * H)]));
+    off();
+    cleanup();
+    const failing = world();
+    await failing.fake.seeAlerts(iso(failing.mark as number));
+    vi.spyOn(failing.fake, 'seeAlerts').mockRejectedValue(new Error('down'));
+    const again: string[] = [];
+    const off2 = onAlertsSeen((at) => again.push(at));
+    renderIn(failing.fake, <LoadedAlerts />, { path: '/alerts', boot: await failing.fake.boot() });
+    await screen.findByText('A settlement is in');
+    await act(async () => { await new Promise((r) => setTimeout(r, 100)); });
+    expect(again).toEqual([]);
+    off2();
   });
 
   test('for an account that never looked, the first time passed is the newest row\'s, not the oldest', async () => {

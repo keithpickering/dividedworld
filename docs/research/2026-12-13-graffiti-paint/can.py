@@ -16,7 +16,7 @@ def opt(name, default):
 OUT = sys.argv[1]
 SAMPLES, PX, N = opt('--samples', 48), opt('--px', 144), opt('--n', 5)
 REF = 0.5      # the tone the paint is rendered in
-TIP = (0.5, 0.14)  # where the nozzle's tip sits in a cell, as shares of it
+TIP = (0.5, 0.12)  # where the nozzle's tip sits in a cell, as shares of it
 
 def reset():
     bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -29,7 +29,7 @@ def reset():
     w = bpy.data.worlds.new('w'); sc.world = w; w.use_nodes = True
     w.node_tree.nodes['Background'].inputs[0].default_value = (0.75, 0.78, 0.85, 1); w.node_tree.nodes['Background'].inputs[1].default_value = 0.42
     cam = bpy.data.objects.new('cam', bpy.data.cameras.new('cam')); sc.collection.objects.link(cam); sc.camera = cam
-    cam.data.type = 'ORTHO'; cam.data.ortho_scale = 6.5; cam.location = (0, -20, 0); cam.rotation_euler = (math.pi / 2, 0, 0)
+    cam.data.type = 'ORTHO'; cam.data.ortho_scale = 7.0; cam.location = (0, -20, 0); cam.rotation_euler = (math.pi / 2, 0, 0)
     for name, energy, rot, ang in (('key', 2.1, (math.radians(50), 0, math.radians(-38)), 18), ('fill', 0.5, (math.radians(70), 0, math.radians(60)), 40)):
         l = bpy.data.objects.new(name, bpy.data.lights.new(name, 'SUN')); sc.collection.objects.link(l)
         l.data.energy = energy; l.data.angle = math.radians(ang); l.rotation_euler = rot
@@ -114,7 +114,7 @@ def main():
                 u, v = (col / (N - 1) - 0.5) * 2, (row / (N - 1) - 0.5) * 2
                 # Held at the wall: its foot toward the reader and a little down, leaning away from the post's middle.
                 lean_out = math.radians(-26 * u)          # roll in the screen's plane: the foot swings left at the left of the post
-                toward = math.radians(-38 + 10 * v)       # pitch: the foot toward the reader, more at the top of the post
+                toward = math.radians(-26 + 8 * v)       # pitch: the foot toward the reader, more at the top of the post; small enough that the body always shows
                 turn = math.radians(-22 * u)              # the nozzle turned to face the wall's middle
                 can.rotation_euler = (toward, lean_out, turn)
                 a = shoot(sc, f'{OUT}/_{kind}.png')
@@ -135,5 +135,6 @@ def main():
     for name in ('paint', 'over'):
         Image.fromarray((np.clip(sheets[name], 0, 1) * 255).astype(np.uint8), 'RGBA').save(f'{OUT}/can-{name}.webp', quality=90, method=6)
     json.dump({'cell': PX, 'n': N, 'tip': TIP}, open(f'{OUT}/can.json', 'w'))
+    print('can.json:', json.dumps({'cell': PX, 'n': N, 'tip': {'x': TIP[0], 'y': TIP[1]}}))
 
 main()

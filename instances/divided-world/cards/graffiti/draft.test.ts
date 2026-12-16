@@ -161,6 +161,17 @@ test('the painter is given the drawing as a draw Act in the new shape, and nothi
   assert.equal((paintAct({ kind: 'stencil', stencil: 'x', can: 'blue', spot: 4 }, nothing)?.payload as { groups: { strokes: unknown[] }[] }).groups[0]!.strokes.length, 2);
 });
 
+test('the stroke the pointer is still drawing is marked live in the Act the painter is given, and no other group is; it is never in what is sent', () => {
+  const draft = freehand(stripe(200), stripe(300));
+  const groups = (live: boolean) => (paintAct(draft, nothing, live)?.payload as { groups: { live?: boolean }[] }).groups;
+  assert.deepEqual(groups(false).map((g) => g.live), groups(false).map(() => undefined));
+  const moving = groups(true);
+  assert.ok(moving.length >= 1);
+  assert.equal(moving.at(-1)!.live, true);
+  assert.deepEqual(moving.slice(0, -1).map((g) => g.live), moving.slice(0, -1).map(() => undefined));
+  assert.equal(JSON.stringify(inputOf(draft, nothing, true)).includes('"live"'), false);
+});
+
 /* ---------------------------------------------------------------- the bounds ---- */
 
 test('a stroke grows by points, and past 300 a stroke goes on in another that starts where it ended', () => {

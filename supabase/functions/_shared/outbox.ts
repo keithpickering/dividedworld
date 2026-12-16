@@ -1,9 +1,12 @@
 /**
  * Sends what waits in the outbox (broadcasts_due, supabase/migrations/0007_seasons.sql), a batch at
- * a time, and clears each batch once it went. Two kinds of run drain it: the settlement job, on
- * its schedule, and the act function, after every write (an alert is queued by the write that made
- * it, and sent from here). They may run at once: due_broadcasts claims what it returns for a lease
- * and counts the claim as an attempt (0061_account_channel.sql), so each row goes to one of them.
+ * a time, and clears each batch once it went. One function drains it, the `outbox` function
+ * (outbox/handler.ts), and two things call it: each commit that queued something kicks it, and the
+ * minute job calls it so that what a kick missed is still sent. Runs may overlap: due_broadcasts
+ * claims what it returns for a lease and counts the claim as an attempt (0061_account_channel.sql),
+ * so each row goes to one of them. A claimed row says how long it waited (queued_ms), and a message
+ * whose payload is an object carries that as `queuedMs`, so a screen can tell a late alert from a
+ * fresh one.
  *
  * A send that fails never loses a row and never holds one up for good:
  * - Unreachable (no answer, a 5xx): the claim is released with a backoff that grows with the
@@ -46,7 +49,7 @@ export const GIVE_WAY_AFTER = 3;
 /** How long a one-at-a-time pass may run: well inside the lease (two minutes), renewed before each send. */
 export const FALLBACK_MS = 60_000;
 
-interface Waiting { id: number; topic: string; event: string; payload: unknown; attempts?: number; failures?: number }
+interface Waiting { id: number; topic: string; event: string; payload: unknown; queued_ms?: number; attempts?: number; failures?: number }
 
 export async function sendWaiting(
   db: Db,
@@ -54,7 +57,7 @@ export async function sendWaiting(
   options: { readonly clock?: () => number } = {},
 ): Promise<void> {
   const clock = options.clock ?? Date.now;
-  const shape = (m: Waiting) => ({ topic: m.topic, event: m.event, payload: m.payload });
+  const shape = (m: Waiting) => ({ topic: m.topic, event: m.event, payload: withWait(m) });
   for (;;) {
     const due = await db.rpc<Waiting[]>('due_broadcasts', { most: BROADCASTS_PER_SEND });
     if (!due.length) return;
@@ -117,6 +120,13 @@ async function oneAtATime(
   }
   const release = [...unreached, ...stuck.filter((m) => !doomed.includes(m))];
   if (release.length) await db.rpc('broadcasts_release', { ids: ids(release) });
+}
+
+/** The payload as sent: an object payload gains `queuedMs` when the row says how long it waited; anything else goes as it was. */
+function withWait(m: Waiting): unknown {
+  const p = m.payload;
+  if (typeof p !== 'object' || p === null || Array.isArray(p) || typeof m.queued_ms !== 'number' || !Number.isFinite(m.queued_ms)) return p;
+  return { ...p, queuedMs: m.queued_ms };
 }
 
 const ids = (rows: readonly Waiting[]) => rows.map((m) => m.id);
