@@ -24,3 +24,11 @@ display is, so it reads on any theme. Nothing blends, and every part takes no po
 ## What the draft does not show
 
 The rewind's first streaks, reduced motion, and the ORIGIN box.
+
+## The build
+
+The build (`docs/plans/2026-12-13-time-machine-tape-plan.md`, Task 2) ran `tape.py` as it stands, with numpy 2.5.3 and
+pillow 13.0.0, into `instances/divided-world/ui/time-machine/art/`: `noise-band.webp` (1024 by 56), `noise-foot.webp`
+(1024 by 18) and `grain.webp` (256 by 256), each drawn at half that size, about 24 KB in all. Their terms are that
+folder's `licenses.json` (CC0, the instance's own), and its `art.test.ts` holds their sizes, that every visible pixel
+is pure white or pure black, that the snow stays faint, and the folder's budget.

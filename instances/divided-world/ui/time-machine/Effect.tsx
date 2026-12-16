@@ -1,7 +1,7 @@
 /**
  * Time Machine's effect (docs/plans/2026-11-21-time-machine-design.md, section 4.6): the post is drawn as a tape of itself. The engine has already swapped
  * in the rewound words and hidden the plays the rewind hides (engine/ui/cards/Effects.tsx), so this wraps `children` and draws only the tape: scanlines
- * and a soft tracking line over the whole content area, a read-out ("◀◀ PLAY" and the point's date) at its top right, and, the first time a play is drawn on
+ * and a soft tracking line over the whole content area, a read-out (REW while the rewind runs, then PLAY and the point's date) at its top right, and, the first time a play is drawn on
  * a page, a 600 ms rewind of streaks running right to left.
  *
  * Where. One layer fills the post's content area border to border, placed the way Feelin' Fab's foil is (engine/ui/cards/body.ts: `bodyOf`, `bodyBox`,
@@ -20,7 +20,7 @@ import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { inPlayOrder, playOver, useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
-import { readOut } from './readout.ts';
+import { osdOf, readOut } from './readout.ts';
 import './time-machine.css';
 
 /** How long the rewind's streaks run on a play's first draw, in ms. */
@@ -59,6 +59,9 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
     return () => clearTimeout(t);
   }, [fresh, id]);
 
+  /* The read-out: REW while the rewind runs (never under reduced motion, which has no rewind), PLAY with the date otherwise. */
+  const osd = osdOf(at, fresh && !reduced);
+
   /* The layer is the content area's box, placed again whenever the area's size changes. */
   useLayoutEffect(() => {
     const el = host.current!, lay = layer.current!;
@@ -76,11 +79,27 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
       placeLayer(lay, box);
       /* The streaks travel the area's whole width (time-machine.css). */
       lay.style.setProperty('--dw-tm-w', `${box.w}px`);
+      /* The band drifts the area's whole height, by transform (time-machine.css), so the drift costs no layout. */
+      lay.style.setProperty('--dw-tm-h', `${box.h}px`);
+      stripOf(el, lay);
     }
     size?.observe(el);
     fit();
     return () => size?.disconnect();
   }, []);
+
+  /* The strip holds the read-out: where its boxes wrap (a narrow area), or the face arrives, the strip grows to their bottom edge, so no word lies under them. The read-out's
+     width does not depend on the strip, so the padding it sets cannot change what it measures. */
+  const osdKey = osd === null ? '' : `${osd.word}${osd.date ?? ''}`;
+  useLayoutEffect(() => {
+    const el = host.current!, lay = layer.current!;
+    stripOf(el, lay);
+    const out = lay.querySelector('.dw-tm-readout');
+    if (!out || typeof ResizeObserver !== 'function') return;
+    const seen = new ResizeObserver(() => stripOf(el, lay));
+    seen.observe(out);
+    return () => seen.disconnect();
+  }, [osdKey]);
 
   return (
     <div ref={host} className="dw-tm">
@@ -88,7 +107,9 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
       {date !== '' && <span className="kb-visually-hidden">Showing this post as it was on {date}</span>}
       <div ref={layer} className="dw-tm-layer" data-kb-effect-ink="" aria-hidden="true">
         <div className="dw-tm-scan" />
-        <div className="dw-tm-track" data-still={reduced ? '' : undefined} />
+        {!reduced && <div className="dw-tm-track" />}
+        <div className="dw-tm-foot" />
+        <div className="dw-tm-snow" />
         {fresh && !reduced && (
           <div className="dw-tm-streaks">
             {Array.from({ length: STREAKS }, (_, i) => (
@@ -96,8 +117,31 @@ function Taped({ id, at, moment, still, children }: EffectProps & { id: string; 
             ))}
           </div>
         )}
-        {date !== '' && <div className="dw-tm-readout" aria-hidden="true">◀◀ PLAY {date}</div>}
+        {osd && (
+          <div className="dw-tm-readout" aria-hidden="true">
+            <span className="dw-tm-osd"><Arrow mark={osd.mark} />{osd.word}</span>
+            {osd.date !== null && <span className="dw-tm-osd">{osd.date}</span>}
+          </div>
+        )}
       </div>
     </div>
   );
+}
+
+/**
+ * The strip above the words, in px: the read-out's bottom edge in the layer (26 where its boxes sit in one row), or the stylesheet's own 26 where there
+ * is none. The layer is the content area, so this is measured from the area's top; the area's own padding above the host stays as gap, as it did
+ * under the fixed 26.
+ */
+function stripOf(el: HTMLElement, lay: HTMLElement): void {
+  const out = lay.querySelector<HTMLElement>('.dw-tm-readout');
+  if (out && out.offsetHeight > 0) el.style.setProperty('--dw-tm-strip', `${out.offsetTop + out.offsetHeight}px`);
+  else el.style.removeProperty('--dw-tm-strip');
+}
+
+/** The read-out's arrow: two left triangles for a rewind, one right triangle for a play. Drawn, so it is the same on any face. */
+function Arrow({ mark }: { mark: 'rew' | 'play' }) {
+  return mark === 'rew'
+    ? <svg className="dw-tm-arrow" viewBox="0 0 16 10" width="16" height="10" aria-hidden="true" focusable="false"><polygon points="7,0 7,10 0,5" /><polygon points="16,0 16,10 9,5" /></svg>
+    : <svg className="dw-tm-arrow" viewBox="0 0 8 10" width="8" height="10" aria-hidden="true" focusable="false"><polygon points="0,0 0,10 8,5" /></svg>;
 }
