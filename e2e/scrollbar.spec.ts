@@ -47,3 +47,12 @@ test('on a board page the glass laid over the body keeps its themed colors, and 
   expect(colors[1]).toBe('auto');
   expect(colors[2]).toBe('auto');
 });
+
+test('windowed (1400 wide) the document\'s own bar takes no width: the window draws its own', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 500 });
+  await page.goto('/b/general');
+  await expect(page.locator('.kb-frame')).toBeVisible();
+  await page.evaluate(() => { document.body.style.minHeight = '4000px'; });
+  expect(await barWidth(page)).toBe(0);
+  await expect(page.locator('.kb-wsb')).toBeVisible();
+});

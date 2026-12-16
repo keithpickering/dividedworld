@@ -22,6 +22,25 @@
   :root:has(.kb-frame) { scrollbar-width: none; }
   :root:has(.kb-frame)::-webkit-scrollbar { display: none; }
 }
+/*
+ * The values that draw a bar, said once: the document's (the ::-webkit-scrollbar rules below) and the window's own (WindowScrollbar.tsx,
+ * the .kb-wsb rules at the end) read these, so one set of values draws both. They are set on the root and the frame, which every part of
+ * either bar inherits from. The disabled arrows are the same glyphs in the dark gray, for a page that does not scroll.
+ */
+:root:has(.kb-frame),
+.kb-frame {
+  --kb-sb-face: var(--kb-win-face);
+  --kb-sb-bevel: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
+  --kb-sb-bevel-pressed: inset 1px 1px var(--kb-win-dark), inset -1px -1px var(--kb-tb-white), inset 2px 2px var(--kb-win-shadow);
+  --kb-sb-checker: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='4'%20height='4'%3E%3Crect%20width='4'%20height='4'%20fill='%23fff'/%3E%3Cpath%20d='M0%200h2v2H0zM2%202h2v2H2z'%20fill='%23c0c0c0'/%3E%3C/svg%3E");
+  --kb-sb-up: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M8%205%20L12%2010%20L4%2010%20Z'%20fill='%23000'/%3E%3C/svg%3E");
+  --kb-sb-down: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M4%206%20L12%206%20L8%2011%20Z'%20fill='%23000'/%3E%3C/svg%3E");
+  --kb-sb-left: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M5%208%20L10%204%20L10%2012%20Z'%20fill='%23000'/%3E%3C/svg%3E");
+  --kb-sb-right: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M11%208%20L6%204%20L6%2012%20Z'%20fill='%23000'/%3E%3C/svg%3E");
+  --kb-sb-up-off: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M8%205%20L12%2010%20L4%2010%20Z'%20fill='%23808080'/%3E%3C/svg%3E");
+  --kb-sb-down-off: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M4%206%20L12%206%20L8%2011%20Z'%20fill='%23808080'/%3E%3C/svg%3E");
+}
+
 @supports selector(::-webkit-scrollbar) {
   :root:has(.kb-frame)::-webkit-scrollbar,
   .kb-frame ::-webkit-scrollbar {
@@ -30,36 +49,36 @@
   }
   :root:has(.kb-frame)::-webkit-scrollbar-track,
   .kb-frame ::-webkit-scrollbar-track {
-    background: var(--kb-tb-white) url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='4'%20height='4'%3E%3Crect%20width='4'%20height='4'%20fill='%23fff'/%3E%3Cpath%20d='M0%200h2v2H0zM2%202h2v2H2z'%20fill='%23c0c0c0'/%3E%3C/svg%3E") 0 0 / 4px 4px;
+    background: var(--kb-tb-white) var(--kb-sb-checker) 0 0 / 4px 4px;
   }
   :root:has(.kb-frame)::-webkit-scrollbar-thumb,
   .kb-frame ::-webkit-scrollbar-thumb {
-    background: var(--kb-win-face);
-    box-shadow: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
+    background: var(--kb-sb-face);
+    box-shadow: var(--kb-sb-bevel);
   }
   :root:has(.kb-frame)::-webkit-scrollbar-corner,
   .kb-frame ::-webkit-scrollbar-corner {
-    background: var(--kb-win-face);
+    background: var(--kb-sb-face);
   }
   :root:has(.kb-frame)::-webkit-scrollbar-button,
   .kb-frame ::-webkit-scrollbar-button {
     display: block;
     width: 16px;
     height: 16px;
-    background-color: var(--kb-win-face);
+    background-color: var(--kb-sb-face);
     background-repeat: no-repeat;
     background-position: center;
-    box-shadow: inset -1px -1px var(--kb-win-dark), inset 1px 1px var(--kb-tb-white), inset -2px -2px var(--kb-win-shadow), inset 2px 2px var(--kb-win-light);
+    box-shadow: var(--kb-sb-bevel);
   }
   /* Single-button bars: the start button before the track, the end button after it; the doubled ones are not drawn. */
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:decrement,
-  .kb-frame ::-webkit-scrollbar-button:vertical:start:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M8%205%20L12%2010%20L4%2010%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  .kb-frame ::-webkit-scrollbar-button:vertical:start:decrement { background-image: var(--kb-sb-up); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:end:increment,
-  .kb-frame ::-webkit-scrollbar-button:vertical:end:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M4%206%20L12%206%20L8%2011%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  .kb-frame ::-webkit-scrollbar-button:vertical:end:increment { background-image: var(--kb-sb-down); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:start:decrement,
-  .kb-frame ::-webkit-scrollbar-button:horizontal:start:decrement { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M5%208%20L10%204%20L10%2012%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  .kb-frame ::-webkit-scrollbar-button:horizontal:start:decrement { background-image: var(--kb-sb-left); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:horizontal:end:increment,
-  .kb-frame ::-webkit-scrollbar-button:horizontal:end:increment { background-image: url("data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20width='16'%20height='16'%3E%3Cpath%20d='M11%208%20L6%204%20L6%2012%20Z'%20fill='%23000'/%3E%3C/svg%3E"); }
+  .kb-frame ::-webkit-scrollbar-button:horizontal:end:increment { background-image: var(--kb-sb-right); }
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:start:increment,
   .kb-frame ::-webkit-scrollbar-button:vertical:start:increment,
   :root:has(.kb-frame)::-webkit-scrollbar-button:vertical:end:decrement,
@@ -77,4 +96,69 @@
   .kb-frame * {
     scrollbar-color: var(--kb-win-face) var(--kb-win-light);
   }
+}
+
+/*
+ * The window's own bar (WindowScrollbar.tsx), drawn while windowed with the values above: a 16px column fixed in the window's right frame
+ * from under the toolbar to the top of the HUD's band, an arrow at each end, the dithered track and the raised thumb. It is paint for a
+ * pointer: aria-hidden, no tab stop. A pressed part is sunk (data-kb-pressed). A page that does not scroll shows the track and the arrows
+ * in gray and no thumb.
+ */
+.kb-wsb {
+  position: fixed;
+  left: calc(var(--kb-window-left) + var(--kb-window-width) - var(--kb-window-edge) - 16px);
+  top: var(--kb-toolbar-height);
+  bottom: var(--kb-hud-band, 0px);
+  width: 16px;
+  z-index: 25;
+  display: flex;
+  flex-direction: column;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.kb-wsb-arrow {
+  position: relative;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  background: var(--kb-sb-face) no-repeat center;
+  box-shadow: var(--kb-sb-bevel);
+}
+.kb-wsb-up { background-image: var(--kb-sb-up); }
+.kb-wsb-down { background-image: var(--kb-sb-down); }
+.kb-wsb[data-kb-empty] .kb-wsb-up { background-image: var(--kb-sb-up-off); }
+.kb-wsb[data-kb-empty] .kb-wsb-down { background-image: var(--kb-sb-down-off); }
+.kb-wsb-arrow[data-kb-pressed] {
+  box-shadow: var(--kb-sb-bevel-pressed);
+  background-position: calc(50% + 1px) calc(50% + 1px);
+}
+.kb-wsb-track {
+  position: relative;
+  flex: 1 1 0;
+  min-height: 0;
+  background: var(--kb-tb-white) var(--kb-sb-checker) 0 0 / 4px 4px;
+}
+.kb-wsb-thumb {
+  position: absolute;
+  left: 0;
+  right: 0;
+  background: var(--kb-sb-face);
+  box-shadow: var(--kb-sb-bevel);
+  touch-action: none;
+}
+.kb-wsb-thumb[data-kb-pressed] { box-shadow: var(--kb-sb-bevel-pressed); }
+@media (forced-colors: active) {
+  .kb-wsb, .kb-wsb * { forced-color-adjust: none; }
+  .kb-wsb-arrow, .kb-wsb-thumb {
+    background: ButtonFace;
+    box-shadow: none;
+    border: 1px solid ButtonBorder;
+    box-sizing: border-box;
+  }
+  .kb-wsb-track { background: ButtonFace; border: 1px solid ButtonBorder; box-sizing: border-box; }
+  .kb-wsb .kb-wsb-arrow, .kb-wsb[data-kb-empty] .kb-wsb-arrow { background-image: none !important; }
+  /* The glyph is a mask over ButtonText, since an image cannot take a system color. */
+  .kb-wsb-arrow::before { content: ""; position: absolute; inset: 0; background: ButtonText; mask: var(--kb-sb-up) center / 16px 16px no-repeat; }
+  .kb-wsb-down::before { mask-image: var(--kb-sb-down); }
+  .kb-wsb[data-kb-empty] .kb-wsb-arrow::before { background: GrayText; }
 }

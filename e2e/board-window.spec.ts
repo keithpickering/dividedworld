@@ -90,3 +90,69 @@ for (const width of [1280, 390]) {
     });
   });
 }
+
+/*
+ * The window's drawn scrollbar (the board-window design, section 3; engine/ui/frame/WindowScrollbar.tsx): on the long thread, at 1920 by 1080.
+ * Every distance is read from the page, so the cases hold whatever the thread's length.
+ */
+test.describe('the drawn scrollbar, windowed at 1920 by 1080', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const scrollY = (page: Page) => page.evaluate(() => Math.round(window.scrollY));
+  const maxScroll = (page: Page) => page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight);
+
+  test('dragging the thumb to the track\'s end reaches the page\'s end', async ({ page }) => {
+    await openThread(page);
+    const thumb = await box(page, '.kb-wsb-thumb');
+    const track = await box(page, '.kb-wsb-track');
+    await page.mouse.move(thumb.x + 8, thumb.y + thumb.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(thumb.x + 8, track.y + track.height / 2, { steps: 5 });
+    await page.mouse.move(thumb.x + 8, track.y + track.height + 200, { steps: 5 });
+    await page.mouse.up();
+    await expect.poll(() => scrollY(page)).toBe(await maxScroll(page));
+  });
+
+  test('a click below the thumb pages by the bar\'s height less 40', async ({ page }) => {
+    await openThread(page);
+    const bar = await box(page, '.kb-wsb');
+    const track = await box(page, '.kb-wsb-track');
+    expect(await scrollY(page)).toBe(0);
+    await page.mouse.click(track.x + 8, track.y + track.height - 20);
+    await expect.poll(() => scrollY(page)).toBe(Math.round(bar.height) - 40);
+  });
+
+  test('a click on the down arrow steps 40', async ({ page }) => {
+    await openThread(page);
+    const down = await box(page, '.kb-wsb-down');
+    await page.mouse.click(down.x + 8, down.y + 8);
+    await expect.poll(() => scrollY(page)).toBe(40);
+  });
+
+  test('the bar stands from under the toolbar to the HUD\'s band, in the window\'s right frame', async ({ page }) => {
+    await openThread(page);
+    const bar = await box(page, '.kb-wsb');
+    const toolbar = await box(page, '.kb-tb');
+    const band = await page.evaluate(() => parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--kb-hud-band')) || 0);
+    const place = windowPlace(1920, null);
+    expect(bar.width).toBe(16);
+    expect(bar.y).toBeCloseTo(toolbar.y + toolbar.height, 0);
+    expect(bar.y + bar.height).toBeCloseTo(1080 - band, 0);
+    expect(bar.x).toBe(place.left + place.width - 4 - 16);
+    expect(await page.locator('.kb-wsb').getAttribute('aria-hidden')).toBe('true');
+  });
+
+  test('the wheel with the pointer over the desktop scrolls the page', async ({ page }) => {
+    await openThread(page);
+    await page.mouse.move(40, 500);
+    await page.mouse.wheel(0, 600);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+  });
+});
+
+test.describe('no drawn scrollbar when maximized', () => {
+  test.use({ viewport: { width: 1280, height: 900 } });
+  test('the bar is not in the page', async ({ page }) => {
+    await openThread(page);
+    await expect(page.locator('.kb-wsb')).toHaveCount(0);
+  });
+});

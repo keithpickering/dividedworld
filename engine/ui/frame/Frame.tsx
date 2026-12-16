@@ -15,7 +15,7 @@
  * hand is open and for which post, and the play form, so the HUD's hand and every post's own buttons read
  * one state. It also holds the page's one tip (engine/ui/tips/Tips.tsx), above the HUD and the page both so a spotlight can cut out either.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
 import { useMotionReduced, useThemeKey } from '../appearance.ts';
 import { useBoot } from '../boot.tsx';
@@ -33,6 +33,8 @@ import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Toolbar } from './Toolbar.tsx';
+import { WindowScrollbar } from './WindowScrollbar.tsx';
+import { documentSource } from './scroll-source.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { useFullScreen } from './fullscreen.ts';
 import { useOpenMenu } from './open-menu.ts';
@@ -122,6 +124,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const active = useWindowActive();
   const fullScreen = useFullScreen();
   const { open: openMenu } = useOpenMenu();
+  /* The window's drawn scrollbar reads the document's scroll (WindowScrollbar.tsx); it is drawn only while the board is windowed. */
+  const scroll = useMemo(() => documentSource(), []);
 
   return (
     <TipsProvider>
@@ -132,6 +136,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
           <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onClose={session.signedIn ? openMenu : undefined} />
           <Toolbar />
+          {/* Outside every jolted part, so a jolt never shakes the bar the reader holds. */}
+          <WindowScrollbar source={scroll} />
           <Wobble />
           <header className="kb-banner" data-kb-jolt="" data-kb-toy={toy && toyReady ? '' : undefined}>
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). The name links home, except at home, where a link
