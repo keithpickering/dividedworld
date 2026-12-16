@@ -1,11 +1,22 @@
 /*
- * Time Machine's tape (Effect.tsx, docs/plans/2026-11-21-time-machine-design.md, section 4.6): one layer over the post's content area, border to
- * border, placed by `placeLayer` (the page allows no inline style sheet) and marked `data-kb-effect-ink`, which the engine's thread CSS lifts above the
- * words. The layer clips what it holds, so nothing is drawn outside the area, and every part of it takes no pointer. Its 100% size is only the
+ * Time Machine's tape (Effect.tsx, docs/plans/2026-11-21-time-machine-design.md, section 4.6; docs/plans/2026-12-13-time-machine-tape-design.md): one layer over the
+ * post's content area, border to border, placed by `placeLayer` (the page allows no inline style sheet) and marked `data-kb-effect-ink`, which the engine's thread
+ * CSS lifts above the words. The layer clips what it holds, so nothing is drawn outside the area, and every part of it takes no pointer. Its 100% size is only the
  * fallback for the moment before the first measure. Colors are literals, as the instance's CSS is not held to the engine's tokens.
+ *
+ * The strip: `.dw-tm` pads 26 px at the top so the words begin under the read-out, and 6 px at the bottom for the foot's noise. Every animation here moves a
+ * transform or a background position, never a box, so none costs layout. Nothing blends.
  */
+@font-face {
+  font-family: 'DW Tape';
+  src: url(../fonts/Silkscreen-Regular.woff2) format('woff2');
+  font-display: block;
+}
+
 .dw-tm {
   position: relative;
+  padding-top: 26px;
+  padding-bottom: 6px;
 }
 
 .dw-tm-layer {
@@ -25,28 +36,69 @@
   pointer-events: none;
 }
 
-/* The tracking line drifts from the top of the area to its bottom over 9 s and wraps; held still (a third of the way down) where motion is reduced. */
+/* The snow: grain tiled at 128 px over the area, its position stepping. */
+.dw-tm-snow {
+  position: absolute;
+  inset: 0;
+  background-image: url(./art/grain.webp);
+  background-size: 128px 128px;
+  animation: dw-tm-snow 500ms steps(4) infinite;
+  pointer-events: none;
+}
+@keyframes dw-tm-snow {
+  from { background-position: 0 0; }
+  to { background-position: -128px -64px; }
+}
+
+/* The band drifts from the top of the area to its bottom over 9 s and wraps, and shivers sideways in 3 steps; it is not rendered where motion is reduced. */
 .dw-tm-track {
   position: absolute;
   left: 0;
   right: 0;
   top: 0;
-  height: 7px;
-  background: linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.7), rgba(0, 0, 0, 0.12), transparent);
-  filter: blur(1px);
-  animation: dw-tm-drift 9s linear infinite;
+  height: 28px;
+  background-image: url(./art/noise-band.webp);
+  background-size: 512px 28px;
+  background-repeat: repeat-x;
+  animation: dw-tm-drift 9s linear infinite, dw-tm-shiver 240ms steps(3) infinite;
   pointer-events: none;
 }
-.dw-tm-track[data-still] {
-  top: 33%;
-  animation: none;
-}
 @keyframes dw-tm-drift {
-  from { top: -7px; }
-  to { top: 100%; }
+  from { transform: translateY(-28px); }
+  to { transform: translateY(var(--dw-tm-h, 100vh)); }
+}
+@keyframes dw-tm-shiver {
+  from { background-position-x: 0; }
+  to { background-position-x: -192px; }
 }
 
-/* The rewind: streaks run right to left across the area once, 600 ms (Effect.tsx `STREAK_MS`). */
+/* The foot: noise along the area's bottom, stepping sideways in 4 steps. */
+.dw-tm-foot {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 9px;
+  background-image: url(./art/noise-foot.webp);
+  background-size: 512px 9px;
+  background-repeat: repeat-x;
+  animation: dw-tm-foot 200ms steps(4) infinite;
+  pointer-events: none;
+}
+@keyframes dw-tm-foot {
+  from { background-position-x: 0; }
+  to { background-position-x: -256px; }
+}
+
+/* Motion reduced (the device's setting, or the player's own override as the cursor rules do): the foot and the snow hold still. */
+@media (prefers-reduced-motion: reduce) {
+  :root:not([data-kb-motion='full']) .dw-tm-foot,
+  :root:not([data-kb-motion='full']) .dw-tm-snow { animation: none; }
+}
+:root[data-kb-motion='reduce'] .dw-tm-foot,
+:root[data-kb-motion='reduce'] .dw-tm-snow { animation: none; }
+
+/* The rewind: seven strips of the noise band run right to left across the area once, 600 ms (Effect.tsx `STREAK_MS`); each is 6 to 14 px tall. */
 .dw-tm-streaks {
   position: absolute;
   inset: 0;
@@ -55,22 +107,45 @@
 .dw-tm-streak {
   position: absolute;
   left: 100%;
-  height: 2px;
-  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.85), rgba(0, 0, 0, 0.25));
+  height: 10px;
+  background-image: url(./art/noise-band.webp);
+  background-size: 512px 28px;
+  background-position: 0 center;
   animation: dw-tm-rewind 0.6s linear both; /* the effect sets each streak's own duration, so its delay and duration end together at 600 ms */
   pointer-events: none;
 }
+.dw-tm-streak:nth-child(3n) { height: 6px; }
+.dw-tm-streak:nth-child(3n + 1) { height: 14px; }
 @keyframes dw-tm-rewind {
   from { transform: translateX(0); }
   to { transform: translateX(calc(-1 * (var(--dw-tm-w, 100vw) + 100%))); }
 }
 
-/* The read-out, top right: a picture of the status; its words are given to assistive technology by the label beside it. #0b7a5e is 5.4:1 on white. */
+/* The read-out, top right: black boxes with white letters, a picture of the status; its words are given to assistive technology by the label beside it.
+   The boxes wrap within the area (the date drops below the word where the area is narrow) and never run past it. */
 .dw-tm-readout {
   position: absolute;
-  top: 4px;
-  right: 6px;
-  font: bold 13px Courier, 'Courier New', monospace;
-  color: #0b7a5e;
+  top: 6px;
+  right: 8px;
+  max-width: calc(100% - 16px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
   pointer-events: none;
+}
+.dw-tm-osd {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 6px;
+  background: #000;
+  color: #fff;
+  font: 16px 'DW Tape', monospace;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.dw-tm-arrow {
+  fill: currentColor;
+  flex: 0 0 auto;
 }

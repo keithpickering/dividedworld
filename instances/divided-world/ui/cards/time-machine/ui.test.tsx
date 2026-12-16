@@ -66,7 +66,8 @@ describe('the effect', () => {
     expect(process.env.TZ ?? Intl.DateTimeFormat().resolvedOptions().timeZone).toBe('America/Los_Angeles');
     expect(readOut(POINT)).toBe('NOV 14 1:02PM');
     render(<TimeMachineEffect {...props([play()])} />);
-    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe('◀◀ PLAY NOV 14 1:02PM');
+    act(() => { vi.advanceTimersByTime(STREAK_MS + 1); });
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe('PLAYNOV 14 1:02PM');
     expect(document.querySelector('.kb-visually-hidden')!.textContent).toBe('Showing this post as it was on NOV 14 1:02PM');
     expect(ui.logPlay!({ to: 'v1' }, { rewindsTo: POINT })).toBe('That post shows as it was on Nov 14, 1:02 PM until it ends.');
   });
@@ -75,9 +76,11 @@ describe('the effect', () => {
     render(<TimeMachineEffect {...props([play()])} />);
     expect(host().textContent).toContain('Old words.');
     expect(readOut(POINT)).toBe(expected(POINT));
+    act(() => { vi.advanceTimersByTime(STREAK_MS + 1); });
     const out = document.querySelector('.dw-tm-readout')!;
     expect(out.getAttribute('aria-hidden')).toBe('true');
-    expect(out.textContent).toBe(`◀◀ PLAY ${expected(POINT)}`);
+    expect(out.textContent).toBe(`PLAY${expected(POINT)}`);
+    expect(out.querySelector('svg[aria-hidden="true"]'), 'the arrow is a drawn mark').not.toBeNull();
     const label = document.querySelector('.kb-visually-hidden')!;
     expect(label.textContent).toBe(`Showing this post as it was on ${expected(POINT)}`);
     expect(label.closest('[aria-hidden="true"]'), 'the label is for assistive technology, so it is not inside what is hidden from it').toBeNull();
@@ -133,8 +136,10 @@ describe('a play that is over', () => {
     const older = play({ ends: at(fake, 60_000), rewindAt: '2026-11-10T20:00:00.000Z', playedAt: at(fake, -5000) });
     const newer = play({ ends: at(fake, 60_000), rewindAt: POINT, playedAt: at(fake, -1000) });
     draw(fake, older, newer);
+    act(() => { vi.advanceTimersByTime(STREAK_MS + 1); });
     expect(document.querySelector('.dw-tm-readout')!.textContent).toContain(readOut(POINT));
     draw(fake, older, { ...newer, reversed: true });
+    act(() => { vi.advanceTimersByTime(STREAK_MS + 1); });
     expect(document.querySelector('.dw-tm-readout')!.textContent).toContain(readOut('2026-11-10T20:00:00.000Z'));
   });
 });
@@ -170,19 +175,55 @@ describe('the rewind', () => {
     expect(streaks().length).toBeGreaterThan(0);
   });
 
-  test('under reduced motion there is no streak, and the tracking line is held still', () => {
+  test('while the rewind runs the read-out says REW with no date, then PLAY with the date', () => {
+    render(<TimeMachineEffect {...props([play()])} />);
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe('REW');
+    expect(document.querySelectorAll('.dw-tm-osd').length, 'one box, no date').toBe(1);
+    expect(document.querySelectorAll('.dw-tm-readout svg polygon').length, 'rew is two left triangles').toBe(2);
+    act(() => { vi.advanceTimersByTime(STREAK_MS + 1); });
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe(`PLAY${expected(POINT)}`);
+    expect(document.querySelectorAll('.dw-tm-osd').length, 'the arrow and word, and the date').toBe(2);
+    expect(document.querySelectorAll('.dw-tm-readout svg polygon').length, 'play is one right triangle').toBe(1);
+    expect(document.querySelector('.kb-visually-hidden')!.textContent, 'the label is the same throughout').toBe(`Showing this post as it was on ${expected(POINT)}`);
+  });
+
+  test('a moment, a History row and a play already seen say PLAY with the date from the start', () => {
+    render(<TimeMachineEffect {...props([play()], { moment: { at: Date.parse('2026-11-21T00:00:00Z') } })} />);
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe(`PLAY${expected(POINT)}`);
+    cleanup();
+    render(<TimeMachineEffect {...props([play()], { still: true })} />);
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe(`PLAY${expected(POINT)}`);
+    cleanup();
+    const p = play();
+    render(<TimeMachineEffect {...props([p])} />);
+    act(() => { vi.advanceTimersByTime(STREAK_MS + 1); });
+    cleanup();
+    render(<TimeMachineEffect {...props([p])} />);
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe(`PLAY${expected(POINT)}`);
+  });
+
+  test('under reduced motion there is no streak and no band, and the read-out says PLAY from the start', () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     render(<TimeMachineEffect {...props([play()])} />);
     expect(streaks().length).toBe(0);
-    const track = document.querySelector('.dw-tm-track')!;
-    expect(track.hasAttribute('data-still')).toBe(true);
-    expect(rule('.dw-tm-track[data-still]')).toMatch(/animation:\s*none/u);
+    expect(document.querySelector('.dw-tm-track'), 'the band is not rendered').toBeNull();
+    expect(document.querySelector('.dw-tm-readout')!.textContent).toBe(`PLAY${expected(POINT)}`);
+    expect(document.querySelector('.dw-tm-foot'), 'the foot and the snow stay, held still by the stylesheet').not.toBeNull();
+    expect(document.querySelector('.dw-tm-snow')).not.toBeNull();
+    expect(sheet).toMatch(/data-kb-motion='reduce'\][^{]*\.dw-tm-foot/u);
   });
 
-  test('with motion allowed the tracking line drifts for 9 s, wrapping', () => {
+  test('the seven streaks are strips of the noise band', () => {
     render(<TimeMachineEffect {...props([play()])} />);
-    expect(document.querySelector('.dw-tm-track')!.hasAttribute('data-still')).toBe(false);
-    expect(rule('.dw-tm-track')).toMatch(/animation:\s*dw-tm-drift 9s linear infinite/u);
+    expect(streaks().length).toBe(7);
+    expect(rule('.dw-tm-streak')).toMatch(/noise-band\.webp/u);
+  });
+
+  test('with motion allowed the band drifts for 9 s, wrapping, and shivers in 3 steps', () => {
+    render(<TimeMachineEffect {...props([play()])} />);
+    expect(document.querySelector('.dw-tm-track')).not.toBeNull();
+    expect(rule('.dw-tm-track')).toMatch(/animation:\s*dw-tm-drift 9s linear infinite,\s*dw-tm-shiver 240ms steps\(3\) infinite/u);
+    expect(rule('.dw-tm-track')).toMatch(/noise-band\.webp/u);
   });
 
   test('a moment and a History row draw no streak', () => {
@@ -231,26 +272,35 @@ describe('where it is drawn', () => {
     expect(rule('.dw-tm-layer')).toMatch(/pointer-events:\s*none/u);
     expect(rule('.dw-tm-layer')).toMatch(/overflow:\s*hidden/u);
     expect(rule('.dw-tm-layer')).not.toMatch(/margin/u);
-    for (const cls of ['.dw-tm-scan', '.dw-tm-track', '.dw-tm-readout', '.dw-tm-streaks']) expect(rule(cls), cls).toMatch(/pointer-events:\s*none/u);
+    for (const cls of ['.dw-tm-scan', '.dw-tm-track', '.dw-tm-foot', '.dw-tm-snow', '.dw-tm-readout', '.dw-tm-streaks']) expect(rule(cls), cls).toMatch(/pointer-events:\s*none/u);
   });
 });
 
 describe('the look', () => {
-  test('the scanlines and the tracking line are the design\'s', () => {
+  test('the tape is the design\'s: a strip above the words, a 28 px band, a 9 px foot, the snow at 128 px', () => {
     expect(rule('.dw-tm-scan')).toContain('repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.05) 0 1px, transparent 1px 3px)');
-    const track = rule('.dw-tm-track');
-    expect(track).toContain('linear-gradient(90deg, transparent, rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.7), rgba(0, 0, 0, 0.12), transparent)');
-    expect(track).toMatch(/height:\s*7px/u);
-    expect(track).toMatch(/filter:\s*blur\(1px\)/u);
+    expect(rule('.dw-tm')).toMatch(/padding-top:\s*26px/u);
+    expect(rule('.dw-tm')).toMatch(/padding-bottom:\s*6px/u);
+    expect(rule('.dw-tm-track')).toMatch(/height:\s*28px/u);
+    expect(rule('.dw-tm-foot')).toMatch(/height:\s*9px/u);
+    expect(rule('.dw-tm-foot')).toMatch(/animation:[^;]*steps\(4\)/u);
+    expect(rule('.dw-tm-snow')).toMatch(/background-size:\s*128px/u);
+    expect(rule('.dw-tm-snow')).toMatch(/animation:[^;]*500ms steps\(4\)/u);
+    expect(sheet).not.toMatch(/mix-blend-mode/u);
   });
 
-  test('the read-out is bold 13px Courier in #0b7a5e, which is at least 4.5:1 on white', () => {
+  test('the read-out is white 16px Silkscreen on black, at the top right, with monospace behind it, and wraps within the area', () => {
+    expect(sheet).toMatch(/@font-face\s*\{[^}]*font-family:\s*'DW Tape'[^}]*Silkscreen-Regular\.woff2[^}]*font-display:\s*block/u);
     const out = rule('.dw-tm-readout');
-    expect(out).toMatch(/color:\s*#0b7a5e/u);
-    expect(out).toMatch(/font:\s*bold 13px[^;]*Courier/u);
-    expect(out).toMatch(/top:/u);
-    expect(out).toMatch(/right:/u);
-    expect(ratio('#0b7a5e', '#ffffff')).toBeGreaterThanOrEqual(4.5);
+    expect(out).toMatch(/top:\s*6px/u);
+    expect(out).toMatch(/right:\s*8px/u);
+    expect(out).toMatch(/flex-wrap:\s*wrap/u);
+    expect(out).toMatch(/max-width:/u);
+    const box = rule('.dw-tm-osd');
+    expect(box).toMatch(/background:\s*#000/u);
+    expect(box).toMatch(/color:\s*#fff/u);
+    expect(box).toMatch(/font:\s*16px\s*'DW Tape',\s*monospace/u);
+    expect(ratio('#ffffff', '#000000')).toBeGreaterThanOrEqual(4.5);
   });
 });
 
