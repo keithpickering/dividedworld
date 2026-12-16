@@ -9,7 +9,7 @@
 -- kicks only when a live, unclaimed row waits, and otherwise records its own run, as the three SQL jobs do (0450).
 --
 -- Latest definitions copied: broadcast_later (0007, never re-created), due_broadcasts (0061, never re-created; adds queued_ms).
--- Both keep their grants (0007 line 316-318): create or replace leaves them as they are.
+-- Both keep their grants (0007, lines 315-318): create or replace leaves them as they are.
 -- settings_held (0484, its latest) is copied with the outbox job added to the names jobGraceMinutes may give.
 
 create or replace function kick_outbox() returns void
@@ -85,7 +85,7 @@ begin
   perform note_job_scheduled('kayfabb-outbox');
   return id;
 end $$;
-revoke execute on function schedule_outbox() from public, anon, authenticated;
+revoke execute on function schedule_outbox() from public, anon, authenticated, service_role;
 select schedule_outbox();
 
 -- settings_held (a trigger function, no grants), copied whole from 0484_trade_moves.sql (its latest) with `kayfabb-outbox` among the jobs jobGraceMinutes may name.

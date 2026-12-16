@@ -18,6 +18,8 @@ begin
   perform broadcast_later('reach', 'effect', '{"n": 2}');
   select count(*) into q from net.http_request_queue;
   if q <> 1 then raise exception 'a new transaction kicks, made %', q; end if;
+  select max(timeout_milliseconds) into q from net.http_request_queue;
+  if q is distinct from 75000 then raise exception 'the kick waits 75 s for the drain, not the default, got %', q; end if;
   -- queued_ms is a whole number
   r := due_broadcasts(10) -> 0;
   if jsonb_typeof(r -> 'queued_ms') <> 'number' or (r ->> 'queued_ms') !~ '^[0-9]+$' then raise exception 'queued_ms is a whole number, got %', r -> 'queued_ms'; end if;
