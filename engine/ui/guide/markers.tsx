@@ -23,6 +23,7 @@ import { Marks } from '../characters/ClassCards.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { readable } from '../reactions/Reactions.tsx';
 import type { Quadrant } from '../../rules/types.ts';
+import { offeredReactions } from '../../rules/instance.ts';
 import '../characters/characters.css';
 import { Blocks } from './render.tsx';
 import { parse } from './markdown.ts';
@@ -53,7 +54,7 @@ export function ReactionGrid() {
                 <td key={q}>
                   <b className="kb-guide-grid-name">{ui.quadrantLabels[q]}</b>
                   <span className="kb-guide-grid-set">
-                    {instance.reactions.filter((r) => r.quadrant === q).map((r) => <span key={r.key} role="img" aria-label={readable(r.key)}>{r.emoji}</span>)}
+                    {offeredReactions(instance).filter((r) => r.quadrant === q).map((r) => <span key={r.key} role="img" aria-label={readable(r.key)}>{r.emoji}</span>)}
                   </span>
                 </td>
               ))}

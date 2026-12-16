@@ -6,12 +6,13 @@
  * its foot. Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
  * tint, and its label in the class's large text.
  *
+ * The grid is 4x4 on every screen: each quadrant's four kinds sit two across and two down, and the popover pushes them to the quadrant's outer side (the left quadrants' to their left, the right quadrants' to their right), so the kinds gather at the grid's outer corners and the labels keep the inner ones. A retired kind is not offered (`offeredReactions`).
+ *
  * One tab stop; the arrow keys move through the buttons in the grid as it looks: Left and Right
  * along a row of the whole grid, Up and Down along a column of it (across into the quadrant above
  * or below), Home and End to the first and last. Where the window has the popover's room (its
- * 540px with the phone's 16px gutters) the picker opens by its post and a quadrant's kinds are four
- * across, as the board draws them in its 900px window; in a narrower window (a phone) it is a sheet
- * above the HUD and they are two across. The overlay holds focus and Tab, closes on Esc, Close or a
+ * 540px with the phone's 16px gutters) the picker opens by its post; in a narrower window (a phone)
+ * it is a sheet above the HUD. The overlay holds focus and Tab, closes on Esc, Close or a
  * press on the dimmed page, and returns focus to React; a choice made closes it at once (it starts the row's grace, which sends nothing yet).
  * A kind the player has already sent is aria-disabled and not disabled: the arrow keys reach it, and a press shows the glass tooltip
  * "Reactions can't be taken back." and leaves the picker open. A pending kind is drawn as theirs, and a press on it undoes it. The first time it opens, the grid tip is drawn over it (engine/ui/tips).
@@ -21,6 +22,7 @@ import { useKayfa } from '../context.tsx';
 import type { MyCharacter, MyReaction } from '../data/api.ts';
 import type { Pending } from './mine.ts';
 import type { Quadrant } from '../../rules/types.ts';
+import { offeredReactions } from '../../rules/instance.ts';
 import { Overlay, type Placed } from '../glass/Overlay.tsx';
 import { useTip } from '../tips/Tips.tsx';
 import { CANT_TAKE_BACK, localName, readable } from './Reactions.tsx';
@@ -31,8 +33,8 @@ import { RefusalLine } from '../glass/RefusalLine.tsx';
 
 /** Top-left, top-right, bottom-left, bottom-right. */
 const GRID: readonly Quadrant[] = ['excitedNegative', 'excitedPositive', 'boredNegative', 'calmPositive'];
-/** How many kinds a quadrant holds side by side: four in the popover, two on the sheet (reactions.css lays them so). */
-export const KIND_COLUMNS = { popover: 4, sheet: 2 } as const;
+/** How many kinds a quadrant holds side by side: two on every screen, so a quadrant is a 2x2 block and the grid is 4x4 (reactions.css lays them so). */
+export const KIND_COLUMNS = { popover: 2, sheet: 2 } as const;
 /** The popover's width, the board's: reactions.css draws it at this (Reactions.test.tsx holds the two together). */
 export const POPOVER_WIDTH = 540;
 /** The room the popover needs: its width with the phone's 16px gutters either side. */
@@ -151,7 +153,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   /* A quadrant's kinds: the instance's, then the ones cards added to this post that are still live. */
   const taken = onlyNew ? new Set(onPost) : null;
   const kindsOf = (q: Quadrant) => [
-    ...instance.reactions.filter((r) => r.quadrant === q && !taken?.has(r.key)).map((r) => ({ key: r.key, emoji: r.emoji, name: `${readable(r.key)}, ${ui.quadrantLabels[q]}` })),
+    ...offeredReactions(instance).filter((r) => r.quadrant === q && !taken?.has(r.key)).map((r) => ({ key: r.key, emoji: r.emoji, name: `${readable(r.key)}, ${ui.quadrantLabels[q]}` })),
     ...local.filter((k) => k.quadrant === q && !k.ended && !onlyNew).map((k) => ({ key: k.key, emoji: k.emoji, name: localName(k.emoji, ui.quadrantLabels[q], secrets) })),
   ];
   const at = cells(GRID.map((q) => kindsOf(q).length), columns);

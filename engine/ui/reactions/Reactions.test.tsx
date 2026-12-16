@@ -76,6 +76,28 @@ const open = async () => {
   return within(picker());
 };
 
+describe('a retired kind\'s chip', () => {
+  const RETIRED = { ...testInstance, reactions: [...testInstance.reactions, { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const }] };
+  const showRetired = (own: boolean) => {
+    const w = world();
+    const tallies = createTallies();
+    const mine = createMine();
+    renderIn(w.fake, <Reactions act={w.theirs} author={w.spritey} authorName="Spritey" tallies={tallies} mine={mine} />, { instance: RETIRED });
+    act(() => { tallies.merge(w.theirs, { 'old-hat': 2 }); if (own) mine.add({ act: w.theirs, kind: 'old-hat', character: w.pipe }); });
+  };
+  test('is plain text ending ", retired", and no button', async () => {
+    showRetired(false);
+    const words = await screen.findByText('Old hat, 2, retired');
+    expect(words).toHaveClass('kb-visually-hidden');
+    expect(screen.queryByRole('button', { name: /^Old hat/u })).toBeNull();
+  });
+  test('says "including yours" before ", retired" when the reader left it', async () => {
+    showRetired(true);
+    expect(await screen.findByText('Old hat, 2, including yours, retired')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Old hat/u })).toBeNull();
+  });
+});
+
 describe('the chips', () => {
   /* The reactions are meta tiles (the meta acts design, sections 1, 5 and 6): buttons where the player can react, plain tiles where not. */
   describe('as tiles', () => {
@@ -553,27 +575,28 @@ describe('the picker', () => {
     const on = () => document.activeElement?.getAttribute('data-kb-reaction');
     const press = async (...keys: string[]) => { for (const k of keys) await userEvent.keyboard(`{${k}}`); return on(); };
 
-    /* In the popover a quadrant's four kinds are a row, as the React board draws them. */
+    /* In the popover and on the sheet alike a quadrant's four kinds are two rows of two (the grid is 4x4). */
     test('Left and Right go along a row of the whole grid, across into the next quadrant', async () => {
       await openBig();
       await waitFor(() => expect(on()).toBe('e1'));
-      expect(await press('ArrowRight', 'ArrowRight', 'ArrowRight')).toBe('e4');
+      expect(await press('ArrowRight')).toBe('e2');
       expect(await press('ArrowRight')).toBe('p1');
-      expect(await press('ArrowRight', 'ArrowRight', 'ArrowRight')).toBe('p4');
-      expect(await press('ArrowRight')).toBe('p4');
-      expect(await press('ArrowLeft', 'ArrowLeft', 'ArrowLeft', 'ArrowLeft')).toBe('e4');
+      expect(await press('ArrowRight')).toBe('p2');
+      expect(await press('ArrowRight')).toBe('p2');
+      expect(await press('ArrowLeft', 'ArrowLeft')).toBe('e2');
     });
 
     test('Up and Down go along a column of the whole grid, across into the quadrant below and above', async () => {
       await openBig();
       await waitFor(() => expect(on()).toBe('e1'));
+      expect(await press('ArrowDown')).toBe('e3');
       expect(await press('ArrowDown')).toBe('b1');
-      expect(await press('ArrowDown')).toBe('b1');
-      expect(await press('ArrowUp')).toBe('e1');
-      expect(await press('ArrowUp')).toBe('e1');
-      expect(await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight')).toBe('p1');
-      expect(await press('ArrowDown')).toBe('c1');
-      expect(await press('ArrowLeft')).toBe('b4');
+      expect(await press('ArrowDown')).toBe('b3');
+      expect(await press('ArrowDown')).toBe('b3');
+      expect(await press('ArrowUp', 'ArrowUp', 'ArrowUp')).toBe('e1');
+      expect(await press('ArrowRight', 'ArrowRight', 'ArrowRight')).toBe('p2');
+      expect(await press('ArrowDown', 'ArrowDown')).toBe('c2');
+      expect(await press('ArrowLeft')).toBe('c1');
     });
 
     test('Home and End go to the first and the last, and a kind already left is reached like any other', async () => {
@@ -581,8 +604,9 @@ describe('the picker', () => {
       await waitFor(() => expect(on()).toBe('e1'));
       expect(await press('End')).toBe('c4');
       expect(await press('Home')).toBe('e1');
-      expect(await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown')).toBe('c1');
-      expect(await press('ArrowRight')).toBe('c2');
+      await press('ArrowRight', 'ArrowRight', 'ArrowRight', 'ArrowDown');
+      expect(on()).toBe('p4');
+      expect(await press('ArrowDown')).toBe('c2');
     });
 
     /* On the phone's sheet there is room for two across, so a quadrant's kinds are two rows of two (the grid before the glass). */
@@ -984,14 +1008,14 @@ describe('in the glass', () => {
     expect(p.getByRole('group', { name: 'Groan' }).getAttribute('style') ?? '').not.toContain('--kb-glass-class-');
   });
 
-  test('lays a quadrant\'s kinds four across in the popover', async () => {
+  test('lays a quadrant\'s kinds two across in the popover, a 4x4 grid', async () => {
     const w = world();
     show(w, w.theirs, w.spritey);
     await open();
-    expect(picker().querySelector('.kb-picker-grid')).toHaveAttribute('data-kb-columns', '4');
+    expect(picker().querySelector('.kb-picker-grid')).toHaveAttribute('data-kb-columns', '2');
   });
 
-  test('and two across in a window too narrow for the popover, where the picker is a sheet', async () => {
+  test('and the same on a window too narrow for the popover, where the picker is a sheet', async () => {
     onAPhone();
     const w = world();
     show(w, w.theirs, w.spritey);
