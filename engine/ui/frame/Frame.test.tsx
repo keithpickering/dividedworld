@@ -345,7 +345,8 @@ describe('the toolbar keeps Windows Classic\'s gray in every theme, read from th
 
   test('the splash\'s toolbar layout draws from no saved page color either', () => {
     const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
-    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    /* The toolbar's rules, up to the window's panel, which is the page ground's own (the board-window plan, Task 7). */
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'), sheet.indexOf('.kb-splash-window,'));
     expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
   });
 });
