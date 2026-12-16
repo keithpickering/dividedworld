@@ -1605,6 +1605,62 @@ describe('a post-local reaction and a blind post', () => {
       expect(calm()).toHaveAttribute('data-kb-layout', 'columns');
     });
 
+    describe('the picker\'s observer and tab stop', () => {
+      const stubObserver = () => {
+        const seen: { fn: (e: unknown[]) => void; els: Set<Element> }[] = [];
+        vi.stubGlobal('ResizeObserver', class {
+          els = new Set<Element>();
+          constructor(public fn: (e: unknown[]) => void) { seen.push(this); }
+          observe(el: Element) { this.els.add(el); }
+          disconnect() { this.els.clear(); }
+          unobserve() {}
+        });
+        const watching = () => seen.filter((o) => [...o.els].some((e) => e.classList.contains('kb-picker-kinds')));
+        const give = (el: Element, width: number) => act(() => { watching().find((o) => o.els.has(el))!.fn([{ target: el, contentRect: { width } }]); });
+        return { watching, give };
+      };
+      const quad = (q: string) => picker().querySelector<HTMLElement>(`[data-kb-quadrant="${q}"]`)!;
+
+      test('taking the picker down disconnects what watched its quadrants', async () => {
+        const o = stubObserver();
+        const w = world();
+        const v = row(w, w.theirs, w.spritey, []);
+        await open();
+        expect(o.watching().flatMap((x) => [...x.els].filter((e) => e.classList.contains('kb-picker-kinds')))).toHaveLength(4);
+        v.unmount();
+        expect(o.watching()).toHaveLength(0);
+      });
+
+      test('each quadrant is laid by its own measured width', async () => {
+        const o = stubObserver();
+        const w = world();
+        row(w, w.theirs, w.spritey, [skull(w.theirs, w.spritey, 'calmPositive'), play(w.theirs, 'overreaction', w.spritey, { config: { emoji: '\u{1F389}', quadrant: 'excitedNegative' } })]);
+        await open();
+        o.give(quad('calmPositive').querySelector('.kb-picker-kinds')!, 60);
+        expect(quad('calmPositive')).toHaveAttribute('data-kb-layout', 'rows');
+        expect(quad('excitedNegative')).toHaveAttribute('data-kb-layout', 'columns');
+        o.give(quad('excitedNegative').querySelector('.kb-picker-kinds')!, 60);
+        o.give(quad('calmPositive').querySelector('.kb-picker-kinds')!, 300);
+        expect(quad('calmPositive')).toHaveAttribute('data-kb-layout', 'columns');
+        expect(quad('excitedNegative')).toHaveAttribute('data-kb-layout', 'rows');
+      });
+
+      test('a card kind ended while it holds focus hands focus and the one tab stop to a tile that is still there', async () => {
+        const w = world();
+        const one = skull(w.theirs, w.spritey, 'calmPositive');
+        const v = row(w, w.theirs, w.spritey, [one]);
+        const grid = await open();
+        await waitFor(() => expect(grid.getByRole('button', { name: /^Tomato/u })).toHaveFocus());
+        await userEvent.keyboard('{End}');
+        expect(grid.getByRole('button', { name: `${SKULL}, Calm, added by a card` })).toHaveFocus();
+        act(() => { v.plays.setEnded([one.id]); });
+        await waitFor(() => expect(grid.queryByRole('button', { name: /added by a card/u })).toBeNull());
+        const tiles = [...picker().querySelectorAll<HTMLElement>('button[data-kb-reaction]')];
+        expect(tiles).toContain(document.activeElement);
+        expect(tiles.filter((b) => b.tabIndex === 0)).toEqual([document.activeElement]);
+      });
+    });
+
     test('a card kind landing while the picker is open keeps focus where it was and leaves one tab stop', async () => {
       const w = world();
       const v = row(w, w.theirs, w.spritey, []);

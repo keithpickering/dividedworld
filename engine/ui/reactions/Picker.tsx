@@ -6,11 +6,13 @@
  * its foot. Each quadrant wears the class the instance gives it (`InstanceUi.quadrantClasses`): its
  * tint, and its label in the class's large text.
  *
- * The grid is 4x4 on every screen: each quadrant's four kinds sit two across and two down, and the popover pushes them to the quadrant's outer side (the left quadrants' to their left, the right quadrants' to their right), so the kinds gather at the grid's outer corners and the labels keep the inner ones. A retired kind is not offered (`offeredReactions`).
+ * Each quadrant is laid by `layQuadrant` (./layout.ts) from its instance kinds and its live card kinds: `columns`,
+ * where card kinds stand in stacks beside the instance's block, or `rows` once the quadrant's measured width (a
+ * ResizeObserver; `quadrantWidth` until it has been measured or where there is none) cannot hold the stacks. The
+ * tiles are drawn at the boxes `boxes` gives them. A retired kind is not offered (`offeredReactions`).
  *
- * One tab stop; the arrow keys move through the buttons in the grid as it looks: Left and Right
- * along a row of the whole grid, Up and Down along a column of it (across into the quadrant above
- * or below), Home and End to the first and last. Where the window has the popover's room (its
+ * One tab stop; the arrow keys call `step` over those boxes, so they move as the grid looks, into the quadrant
+ * beside, above or below (the card kinds are reached like any kind), Home and End to the first and last. Where the window has the popover's room (its
  * 540px with the phone's 16px gutters) the picker opens by its post; in a narrower window (a phone)
  * it is a sheet above the HUD. The overlay holds focus and Tab, closes on Esc, Close or a
  * press on the dimmed page, and returns focus to React; a choice made closes it at once (it starts the row's grace, which sends nothing yet).
@@ -41,8 +43,9 @@ export const POPOVER_ROOM = POPOVER_WIDTH + 2 * 16;
 
 /** The smallest whole number of equal tracks along one axis that every fraction in `values` lands on (a box's edge, as a share of the quadrant). */
 function tracks(values: readonly number[]): number {
-  for (let d = 1; d <= 720; d++) if (values.every((v) => Math.abs(v * d - Math.round(v * d)) < 1e-6)) return d;
-  return 720;
+  let d = 1;
+  while (!values.every((v) => Math.abs(v * d - Math.round(v * d)) < 1e-6)) d++;
+  return d;
 }
 
 /** Where a quadrant's tiles stand in the grid of its `.kb-picker-kinds`: each box as a share of the quadrant, as grid lines over the fewest equal tracks that hold them. */
@@ -91,6 +94,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   const secrets = useSecrets();
   const [placed, setPlaced] = useState<Placed | null>(null);
   const grid = useRef<HTMLDivElement>(null);
+  const heldFocus = useRef<HTMLElement | null>(null);
   const [refusal, setRefusal] = useState<string | null>(given);
   /* The tooltip of an own sent kind: the kind it stands on, the button it stands by, and a count that restarts its 3 seconds. */
   const [tipKind, setTipKind] = useState<string | null>(null);
@@ -119,7 +123,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
           const q = Number((entry.target as HTMLElement).dataset.kbSlot);
           if (entry.contentRect.width > 0) next[q] = entry.contentRect.width;
         }
-        return next.length === was.length && next.every((w, i) => w === was[i]) ? was : next;
+        return next;
       });
     });
     grid.current.querySelectorAll('.kb-picker-kinds').forEach((el) => watch.observe(el));
@@ -148,6 +152,8 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
     const all = buttons();
     const stop = all.find((b) => b === document.activeElement) ?? all.find((b) => b.tabIndex === 0) ?? all[0];
     all.forEach((b) => { b.tabIndex = b === stop ? 0 : -1; });
+    /* The tile that held focus was ended and is gone: focus goes to the stop, so the keys still work. */
+    if (heldFocus.current && !heldFocus.current.isConnected) { heldFocus.current = null; stop?.focus(); }
   });
 
   const choose = (kind: string, el: HTMLElement) => {
@@ -164,9 +170,10 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
     if (press(kind) === 'held') onClose(true);
   };
 
-  let first = true;
   /* A quadrant's kinds: the instance's, then the ones cards added to this post that are still live. */
   const taken = onlyNew ? new Set(onPost) : null;
+  /* The first tile starts as the tab stop so the overlay has a tile to focus as it opens (it looks for a tabbable one before this component's layout effect runs); from then on the layout effect owns the stop. */
+  let first = true;
   const kindsOf = (q: Quadrant) => [
     ...offeredReactions(instance).filter((r) => r.quadrant === q && !taken?.has(r.key)).map((r) => ({ key: r.key, emoji: r.emoji, name: `${readable(r.key)}, ${ui.quadrantLabels[q]}` })),
     ...local.filter((k) => k.quadrant === q && !k.ended && !onlyNew).map((k) => ({ key: k.key, emoji: k.emoji, name: localName(k.emoji, ui.quadrantLabels[q], secrets), card: true })),
@@ -191,7 +198,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
         {left > 0 && (
           <div className="kb-picker-field">
             <span className="kb-picker-axis" data-kb-axis="top" aria-hidden="true">Excited</span>
-            <div ref={grid} className="kb-picker-grid">
+            <div ref={grid} className="kb-picker-grid" onFocus={(e) => { heldFocus.current = e.target; }}>
               {GRID.map((q, qi) => {
                 const cls = ui.quadrantClasses?.[q];
                 const place = placing(placed4[qi]!);
