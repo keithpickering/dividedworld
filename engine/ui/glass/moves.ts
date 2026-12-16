@@ -2,25 +2,25 @@
  * The glass's named moves: the small vocabulary an entrance is cut from (docs/plans/2026-12-14-event-band-design.md,
  * sections 5 and 6). Each is a pure description, `move(name, ms, feel)`, of the keyframes and options one element
  * animates with (Web Animations), and `play` runs it. They are the glass's, not the band's: the band is the first to
- * use them and the glass's entrances (docs/plans/2026-12-15-glass-entrances-plan.md) append `unroll` and `pop`.
+ * use them and the glass's entrances (docs/plans/2026-12-15-glass-entrances-plan.md, docs/plans/2026-12-16-title-ram-design.md) append `unroll`, `pop` and `ram`.
  *
  * Every move ends at the element's rest state, and `play` cancels the animation when it finishes, so nothing is left on
  * the element at rest. That matters most for `clip-path` and `filter` (motion.ts's header): a filter makes an element
  * the containing block of the glass's fixed smoke, and a clip left on would cut a glow. A move that clips therefore
  * ends on `CLEAR`, a clip that clips nothing, and one that filters ends on `none`; the cancel then drops the rest.
- * Easing is the active feel's, resolved with the instance's overrides and passed in (`useFeel`, motion.ts); `slam` alone carries a harder ease on its first run, so that it stops dead.
+ * Easing is the active feel's, resolved with the instance's overrides and passed in (`useFeel`, motion.ts); `slam` and `ram` alone carry a harder ease on their first run, so that each stops dead.
  *
  * `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
- * the band's plates do, so each ends on it. `rise` and `fade` assume nothing: each names no transform, so its element keeps the one
+ * the band's plates do, so each ends on it. `rise`, `fade` and `ram` assume nothing: each names no transform, so its element keeps the one
  * its CSS gives it, leaning or upright. `drain` and `part` end where the element's CSS rests (hollow and slipped
  * along the cut; open). `drain` starts whole, with no slip, and its last frame names none, so each piece it is played on slips to
  * its own rest: the two halves of a cut plate part in two directions. It is played on the pieces, never on what holds them. The caller's parameters are custom properties on the element: `--kb-move-fill` (drain's fill,
  * default currentColor), `--kb-move-ink` (drain's ink while filled, default `--kb-glass-pane-solid`), `--kb-move-part` (how far
- * `part` slides, default 102%), `--kb-move-span` (how far `sweep` runs, default 100%) and `--kb-move-turn` (the angle `cross` is drawn at, default 0deg; the event band's blade sets -64deg).
+ * `part` slides, default 102%), `--kb-move-span` (how far `sweep` runs, default 100%), `--kb-move-turn` (the angle `cross` is drawn at, default 0deg; the event band's blade sets -64deg) and `--kb-move-reach` (how far past its own width a `ram` starts, default 0px).
  */
 import type { FeelTokens } from '../types.ts';
 
-export const MOVE_NAMES = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift', 'unroll', 'pop'] as const;
+export const MOVE_NAMES = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift', 'unroll', 'pop', 'ram'] as const;
 export type MoveName = (typeof MOVE_NAMES)[number];
 
 /** A clip-path that clips nothing, even a glow outside the box; what a clipping move ends on. */
@@ -69,6 +69,12 @@ const KEYFRAMES: Readonly<Record<MoveName, readonly Keyframe[]>> = {
     { opacity: 0, transform: 'scale(0.4)' },
     { opacity: 1, transform: 'scale(1.12)', offset: 0.6 },
     { opacity: 1, transform: 'scale(1)' },
+  ],
+  /* By `translate` alone, as `rise` is, so the element keeps its own lean: in along its row from wholly outside the window (its own width and `--kb-move-reach` past its rest), overshooting 12px and settling. The first run carries `slam`'s hard ease, so it stops dead. */
+  ram: [
+    { translate: 'calc(-100% - var(--kb-move-reach, 0px)) 0', easing: 'cubic-bezier(0.7, 0, 0.6, 1)' },
+    { translate: '12px 0', offset: 0.72 },
+    { translate: '0 0' },
   ],
 };
 

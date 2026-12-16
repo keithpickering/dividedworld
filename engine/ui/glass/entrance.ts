@@ -7,7 +7,7 @@ export const ENTRANCE_ROLES = [
   'slab', 'title', 'pane', 'group', 'row', 'heading', 'text', 'tab', 'bar', 'tag', 'figure', 'count', 'picture', 'control',
 ] as const;
 export type EntranceRole = (typeof ENTRANCE_ROLES)[number];
-export type EntranceMove = 'wipe' | 'rise' | 'unroll' | 'fade' | 'slam' | 'pop' | 'cross' | 'glint' | 'flare';
+export type EntranceMove = 'wipe' | 'rise' | 'unroll' | 'fade' | 'slam' | 'pop' | 'cross' | 'glint' | 'flare' | 'ram';
 export type FillKind = 'text' | 'set' | 'count';
 export interface Entrant {
   readonly role: EntranceRole;
@@ -32,7 +32,7 @@ interface RoleSpec {
 
 const ROLES: Readonly<Record<EntranceRole, RoleSpec>> = {
   slab: { beat: { move: 'wipe', ms: 480 }, step: 0, inside: 100, late: 0, fill: null },
-  title: { beat: { move: 'rise', ms: 600 }, step: 0, inside: 100, late: 0, fill: null },
+  title: { beat: { move: 'ram', ms: 600 }, step: 0, inside: 100, late: 0, fill: null },
   pane: { beat: { move: 'unroll', ms: 580 }, step: 120, inside: 140, late: 0, fill: null },
   group: { beat: null, step: 110, inside: 0, late: 0, fill: null },
   row: { beat: { move: 'fade', ms: 340 }, step: 70, inside: 0, late: 0, fill: 'text' },
@@ -93,7 +93,7 @@ export function entrance(entrants: readonly Entrant[], opts?: EntranceOptions): 
     entrants.forEach((e, i) => {
       if (e.within !== -1) return;
       const [t, ms, move]: [number, number, EntranceMove] =
-        e.role === 'slab' ? [0, 240, 'wipe'] : e.role === 'title' ? [0, 300, 'rise'] : [60, 240, 'fade'];
+        e.role === 'slab' ? [0, 240, 'wipe'] : e.role === 'title' ? [0, 300, 'ram'] : [60, 240, 'fade'];
       beats.push({ entrant: i, at: at(t), ms: span(ms), move });
     });
     return finish();

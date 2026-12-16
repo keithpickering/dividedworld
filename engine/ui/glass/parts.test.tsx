@@ -122,6 +122,10 @@ describe('PageHead', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Your characters (3 of 6)' })).toBe(container.querySelector('h1'));
   });
 
+  test("the title's words say how far their ram comes: the head's bleed to the window's edge and the lean's reach over their face box", () => {
+    expect(declsOf(sheet('parts.css'), '.kb-page-head-title-text')['--kb-move-reach']).toBe('calc(var(--kb-head-bleed) + 0.3em)');
+  });
+
   test('leaves out what it is not given', () => {
     const { container } = renderInWorld(<PageHead title="Log" />);
     expect(container.querySelector('p')).toBeNull();

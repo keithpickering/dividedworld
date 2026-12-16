@@ -15,7 +15,7 @@ const HIT_STORIES: readonly EventStory[] = ['unseal', 'cut-slam', 'slam'];
 const MISS_STORIES: readonly EventStory[] = ['cut-mount', 'scan'];
 const PARTS: readonly EventPart[] = ['window', 'seams', 'star', 'eyebrow', 'name', 'ghost', 'from', 'blade', 'chevron',
   'plate', 'shutters', 'mount', 'scan', 'pane', 'bloom', 'glint', 'air', 'line', 'foot'];
-const MOVES: readonly string[] = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift', 'unroll', 'pop'];
+const MOVES: readonly string[] = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift', 'unroll', 'pop', 'ram'];
 
 const beatsOf = (t: EventTimeline, part: EventPart): Beat[] => t.beats.filter((b) => b.part === part);
 const stingsOf = (t: EventTimeline, cue: EventCue): Sting[] => t.stings.filter((s) => s.cue === cue);

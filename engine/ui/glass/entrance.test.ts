@@ -117,7 +117,7 @@ describe('entranceKind', () => {
 describe('the moves an entrance names', () => {
   test('every EntranceMove is one of MOVE_NAMES', () => {
     /* A Record over the union fails the type check if a move is added to EntranceMove and left out here. */
-    const all: Record<EntranceMove, true> = { wipe: true, rise: true, unroll: true, fade: true, slam: true, pop: true, cross: true, glint: true, flare: true };
+    const all: Record<EntranceMove, true> = { wipe: true, rise: true, unroll: true, fade: true, slam: true, pop: true, cross: true, glint: true, flare: true, ram: true };
     for (const name of Object.keys(all)) assert.ok((MOVE_NAMES as readonly string[]).includes(name), name);
   });
 });

@@ -1,4 +1,3 @@
 # Amendments
 
-(None yet. A test found wrong is an amendment, `amendments/<NN>-<test file's base name>`, with a line here:
-`<NN> <target> (Task <n>): <reason>`.)
+01 engine/ui/glass/entrance.acceptance.test.ts (Task 1): the title's move is ram, the owner's choice of 2026-12-16 (docs/plans/2026-12-16-title-ram-design.md)

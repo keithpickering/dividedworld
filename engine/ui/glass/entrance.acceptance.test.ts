@@ -91,7 +91,7 @@ describe('the worked example', () => {
     assert.deepEqual(entrance(WORKED), {
       beats: [
         beat(0, 60, 480, 'wipe'),
-        beat(1, 160, 600, 'rise'),
+        beat(1, 160, 600, 'ram'),
         beat(3, 260, 580, 'unroll'),
         beat(2, 360, 340, 'fade'),
         beat(4, 400, 420, 'rise'),
@@ -110,7 +110,7 @@ describe('the worked example', () => {
     assert.deepEqual(entrance(WORKED, { pace: 0.5 }), {
       beats: [
         beat(0, 30, 240, 'wipe'),
-        beat(1, 80, 300, 'rise'),
+        beat(1, 80, 300, 'ram'),
         beat(3, 130, 290, 'unroll'),
         beat(2, 180, 170, 'fade'),
         beat(4, 200, 210, 'rise'),
@@ -127,7 +127,7 @@ describe('the worked example', () => {
     assert.deepEqual(entrance(WORKED, { pace: 2 }), {
       beats: [
         beat(0, 120, 960, 'wipe'),
-        beat(1, 320, 1200, 'rise'),
+        beat(1, 320, 1200, 'ram'),
         beat(3, 520, 1160, 'unroll'),
         beat(2, 720, 680, 'fade'),
         beat(4, 800, 840, 'rise'),
@@ -142,7 +142,7 @@ describe('the worked example', () => {
 
   test('as a brief entrance', () => {
     assert.deepEqual(entrance(WORKED, { kind: 'brief' }), {
-      beats: [beat(0, 0, 240, 'wipe'), beat(1, 0, 300, 'rise'), beat(2, 60, 240, 'fade'), beat(3, 60, 240, 'fade')],
+      beats: [beat(0, 0, 240, 'wipe'), beat(1, 0, 300, 'ram'), beat(2, 60, 240, 'fade'), beat(3, 60, 240, 'fade')],
       fills: [],
       endsAt: 300,
     });
@@ -153,7 +153,7 @@ describe('a head entrant by its role (full)', () => {
   // [role, beats of entrant 0, fills of entrant 0]
   const rows: Array<[EntranceRole, EntranceBeat[], EntranceFill[]]> = [
     ['slab', [beat(0, 60, 480, 'wipe')], []],
-    ['title', [beat(0, 160, 600, 'rise')], []],
+    ['title', [beat(0, 160, 600, 'ram')], []],
     ['tab', [beat(0, 340, 340, 'wipe')], [fill(0, 340, 'text', 0.2, 0)]], // (340 - 250) / 450 = 0.2
     ['bar', [beat(0, 600, 300, 'cross')], []],
     ['text', [beat(0, 360, 340, 'fade')], [fill(0, 360, 'text', 0.24, 0)]], // 110 / 450 = 0.244
@@ -200,7 +200,7 @@ describe('a body entrant by its role (full)', () => {
   // [role, beats of entrant 1, fills of entrant 1]
   const rows: Array<[EntranceRole, EntranceBeat[], EntranceFill[]]> = [
     ['slab', [beat(1, 260, 480, 'wipe')], []],
-    ['title', [beat(1, 260, 600, 'rise')], []],
+    ['title', [beat(1, 260, 600, 'ram')], []],
     ['pane', [beat(1, 260, 580, 'unroll')], []],
     ['group', [], []],
     ['row', [beat(1, 260, 340, 'fade')], [fill(1, 260, 'text', 0.02, 0)]], // (260 - 250) / 450 = 0.022
@@ -348,7 +348,7 @@ describe('compression', () => {
   test('head starts never change under compression', () => {
     const e = entrance([head('slab'), head('title'), ...many('text', 40)]);
     assert.deepEqual(beatsOf(e, 0), [beat(0, 60, 480, 'wipe')]);
-    assert.deepEqual(beatsOf(e, 1), [beat(1, 160, 600, 'rise')]);
+    assert.deepEqual(beatsOf(e, 1), [beat(1, 160, 600, 'ram')]);
     // B is 260, M = 260 + 45 * 39 = 2015; the last text lands on 1500 and the first stays at B.
     assert.equal(beatsOf(e, 2)[0]!.at, 260);
     assert.equal(beatsOf(e, 41)[0]!.at, 1500);
@@ -484,7 +484,7 @@ describe('a brief entrance', () => {
     const e = entrance(list, { kind: 'brief' });
     assert.deepEqual(e.beats, [
       beat(0, 0, 240, 'wipe'),
-      beat(1, 0, 300, 'rise'),
+      beat(1, 0, 300, 'ram'),
       beat(2, 60, 240, 'fade'),
       beat(3, 60, 240, 'fade'),
       beat(4, 60, 240, 'fade'),
@@ -497,7 +497,7 @@ describe('a brief entrance', () => {
 
   test('a head entrant is within -1 and has a beat; the order is by time, then entrant', () => {
     const e = entrance([head('text'), head('slab'), head('title'), body('figure')], { kind: 'brief' });
-    assert.deepEqual(e.beats, [beat(1, 0, 240, 'wipe'), beat(2, 0, 300, 'rise'), beat(0, 60, 240, 'fade'), beat(3, 60, 240, 'fade')]);
+    assert.deepEqual(e.beats, [beat(1, 0, 240, 'wipe'), beat(2, 0, 300, 'ram'), beat(0, 60, 240, 'fade'), beat(3, 60, 240, 'fade')]);
     assert.equal(e.endsAt, 300);
   });
 
@@ -506,9 +506,9 @@ describe('a brief entrance', () => {
     assert.deepEqual(half.beats, [beat(0, 0, 120, 'wipe'), beat(1, 30, 120, 'fade')]);
     assert.equal(half.endsAt, 150);
     const tiny = entrance([body('title'), body('text')], { kind: 'brief', pace: 0.001 });
-    assert.deepEqual(tiny.beats, [beat(0, 0, 1, 'rise'), beat(1, 0, 1, 'fade')]);
+    assert.deepEqual(tiny.beats, [beat(0, 0, 1, 'ram'), beat(1, 0, 1, 'fade')]);
     const twice = entrance([body('slab'), body('title'), body('text')], { kind: 'brief', pace: 2 });
-    assert.deepEqual(twice.beats, [beat(0, 0, 480, 'wipe'), beat(1, 0, 600, 'rise'), beat(2, 120, 480, 'fade')]);
+    assert.deepEqual(twice.beats, [beat(0, 0, 480, 'wipe'), beat(1, 0, 600, 'ram'), beat(2, 120, 480, 'fade')]);
     assert.equal(twice.endsAt, 600);
   });
 
