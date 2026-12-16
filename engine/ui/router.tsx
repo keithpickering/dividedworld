@@ -229,7 +229,8 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
   const goRef = useRef<(to: string, options?: NavigateOptions, as?: StartBy | null) => void>(() => undefined);
   const listeners = useRef(new Set<{ readonly current: OnStart }>());
   const listen = useCallback((ref: { readonly current: OnStart }) => { listeners.current.add(ref); return () => { listeners.current.delete(ref); }; }, []);
-  const tell = (start: MoveStart) => { for (const l of [...listeners.current]) l.current(start); };
+  /* Told from a copy, so a listener that unmounts another mid-telling skips nobody; with no listener a move does nothing here. */
+  const tell = useCallback((start: MoveStart) => { if (listeners.current.size) for (const l of [...listeners.current]) l.current(start); }, []);
   /* The marks the board's own Back and Forward leave for the popstates that answer them, oldest first, each with the timer that forgets it. */
   const ownPops = useRef<{ readonly by: 'back' | 'forward'; readonly timer: ReturnType<typeof setTimeout> }[]>([]);
   /* What the popstate a Leave causes was asked as, when the board's own Back or Forward was held by the guard. */
@@ -563,8 +564,7 @@ export function RouterProvider({ children, window: w = globalThis.window, onMove
     const l = shownRef.current.location;
     tell({ from: l, to: addressOf(l) + (l.hash ? `#${l.hash}` : ''), by: 'reload', replace: true, afterAccountChange: false });
     retry();
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [retry]);
+  }, [retry, tell]);
   /* Back and Forward use the history as ever; the router marks the popstate that answers, which a mark nothing answers in OWN_POP_MS forgets. */
   const ownMove = useCallback((by: 'back' | 'forward') => {
     const mark = { by, timer: setTimeout(() => { ownPops.current = ownPops.current.filter((m) => m !== mark); }, OWN_POP_MS) };
