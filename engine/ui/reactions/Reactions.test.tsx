@@ -1,6 +1,6 @@
 import { act, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { StrictMode, type ReactElement } from 'react';
+import { StrictMode, useLayoutEffect, type ReactElement } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act, Id } from '../data/api.ts';
 import { createPlays } from '../cards/plays.ts';
@@ -871,6 +871,20 @@ describe('from the Task 6 quality review', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     act(() => v.probe.player!.setHudCharacter(w.hooligan));
     expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  /* The race: a picker opened in the very commit the HUD's character first resolves (a layout effect runs before the row's passive effect on the character) must not be closed by that effect. */
+  test('stays open when it is opened in the commit where the HUD\'s character first loads', async () => {
+    const w = world();
+    const Opener = () => {
+      const r = useReactionRow({ act: w.theirs, author: w.spritey, tallies: createTallies(), mine: createMine() });
+      useLayoutEffect(() => { if (r.canReact) r.picker.open(document.body); }, [r.canReact]); // eslint-disable-line react-hooks/exhaustive-deps
+      return <>{r.picker.node}</>;
+    };
+    renderIn(w.fake, <Opener />);
+    await screen.findByRole('dialog', { name: /^React to / });
+    await act(async () => { await Promise.resolve(); });
+    expect(screen.getByRole('dialog', { name: /^React to / })).toBeInTheDocument();
   });
 
   test('dims a kind already left by its emoji alone, so its border keeps its contrast', async () => {
