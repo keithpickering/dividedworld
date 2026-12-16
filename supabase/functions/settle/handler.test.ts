@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { handle } from './handler.ts';
 import { DEFAULT_ROSTER_COPY } from '../../../engine/system/roster.ts';
 import { instance as dividedWorld } from '../_shared/instance.ts';
-import type { JobDeps } from '../_shared/handler.ts';
 import { KEY, SLOT, TIERS, fakeDeps, post, refusals } from '../_shared/handler-test-kit.ts';
 
 test('settle: the refusals', () => refusals(handle, 'until', 'the settlement is run by the service'));
