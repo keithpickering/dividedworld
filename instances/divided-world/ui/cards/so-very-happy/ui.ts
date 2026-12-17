@@ -38,6 +38,8 @@ export const ui: CardUi = {
   },
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `The first Move, ${match().upTo} or lower, played on your post that isn't ${notWords()} still lands, but locks its player out of that thread for ${lockedFor()}.`,
   describe: (settings: Settings) =>
     `A ${alignmentTag(soVeryHappy.alignment)} card, ${soVeryHappy.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first Move played on that post that isn't ${notWords()}, up to ${match().upTo}, springs it and shows it: that Move lands as usual, and whoever played it is locked out of that post's thread for ${lockedFor()}. A rarer Move passes over it, and a Move your post's ward turns away never reaches it. It springs once, or ends by itself after ${setLastsWords(settings)}. It costs nothing more to set.`,
 };

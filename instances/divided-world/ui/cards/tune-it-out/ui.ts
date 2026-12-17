@@ -30,6 +30,9 @@ export const ui: CardUi = {
   summary: 'Tunes a post to static. A reader turns two dials to find it.',
   status: 'Tuned to static',
   cue: { words: 'Change the channel!', gesture: 'turn' },
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => 'Turns the post into a TV tuned to static. Each reader turns two dials to find the post on their own station; once found, it stays tuned in for them on every device.',
+  lasts: () => 'Until each reader tunes it in',
   describe: (_settings: Settings) =>
     `A Salty card, ${tuneItOut.rarity}. It turns a post's row into an old TV tuned to static, and each reader turns two dials to find the post. Every reader's station is their own, so no two readers' dials match. Once a reader has found the post it stays tuned in for them, the post's author and whoever played the card among them, on every device. A reader's dials are kept in their browser. One fits on a post. ${setMoveWords('the quoting post')}`,
 };

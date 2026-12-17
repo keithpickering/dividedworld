@@ -26,6 +26,9 @@ export const ui: CardUi = {
   summary: 'Folds a post behind a bar. Any reader opens it with one press.',
   status: 'Folded behind a bar',
   cue: { words: 'Unfold the post!', gesture: 'tap' },
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => 'Folds the post under a bar. Pressing the bar opens the post for a reader until they leave the page; pressing it again slams it shut.',
+  lasts: () => 'No limit',
   describe: () =>
     `A Salty card, ${belowTheFold.rarity}. It folds a post behind a bar, for every reader alike: the post's words are still there, and anyone opens them with one press of the bar, which lasts until they leave the page. One fold fits on a post. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
 };

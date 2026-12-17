@@ -8,7 +8,7 @@ import { ConfigForm as HotBoxConfigForm } from '../../hot-box/ConfigForm.tsx';
 import hotBoxCanvas from './art.webp?url';
 import hotBoxMark from './mark.svg?url';
 import hotBoxArt from './art.json';
-import { setMoveWords, spanWords } from '../words.ts';
+import { setMoveWords, spanWords, afterHours } from '../words.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 
 /*
@@ -41,6 +41,9 @@ export const ui: CardUi = {
       return undefined;
     }
   },
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: (settings: Settings) => `Fills the post with smoke in a color you choose. Readers wave it away to read, but it rolls back in. Over ${spanWords(HOT_BOX_THINS)} it thins to a haze. ${afterHours(settings.economy['hotBox.holdHours'])} author can air it out permanently.`,
+  lasts: () => 'Until the author airs it out',
   describe: (settings: Settings) => {
     const hours = settings.economy['hotBox.holdHours'];
     const airs = `the post's author can hold Air it out to clear it for good, and once it is all aired out the post can be smoked again.`;

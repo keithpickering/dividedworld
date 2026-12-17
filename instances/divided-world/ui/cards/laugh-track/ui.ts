@@ -1,13 +1,13 @@
 /** Laugh Track's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
-import { laughTrack } from '../../../cards/laugh-track.ts';
+import { CUES, laughTrack } from '../../../cards/laugh-track.ts';
 import { ConfigForm as LaughTrackConfigForm } from '../../laugh-track/ConfigForm.tsx';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import laughTrackCanvas from './art.webp?url';
 import laughTrackMark from './mark.svg?url';
 import laughTrackArt from './art.json';
-import { orbs, setMoveWords } from '../words.ts';
+import { orbs, setMoveWords, countWords } from '../words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -35,6 +35,11 @@ export const ui: CardUi = {
     'laugh-track.titter', 'laugh-track.ooh', 'laugh-track.grumble',
   ],
   surcharge: (s: Settings) => `Many places, +${orbs(s.economy['laughTrack.perPlace'] ?? 0)} per place past ${s.economy['laughTrack.freePlaces'] ?? 0}`,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `Pick up to ${countWords(CUES.most)} phrases in the post and give each a laugh, cheer or boo. Readers set the audience off wherever a phrase appears. Captions show every sound unless a reader turns them off.`,
+  lasts: () => 'No limit',
+  extra: (settings: Settings) => `+${orbs(settings.economy['laughTrack.perPlace'] ?? 0)} per place past ${settings.economy['laughTrack.freePlaces'] ?? 0}`,
+  setNote: 'A set one waits for a quote that says its first phrase.',
   describe: () =>
     `A Pepperoni card, ${laughTrack.rarity}. You choose up to five phrases in a post and give each a sound: the audience laughs, cheers or boos. Wherever a phrase appears in the post's own words, a reader can set the audience off. Every reaction is also shown as a caption unless a reader has turned captions off, so it works with sound off. One audience fits on a post. ${setMoveWords('the quoting post')} Set face down, it waits for a quote that says its first phrase. It costs more to play the more places its phrases cover.`,
   logPlay: () => 'It gave the post a studio audience.',

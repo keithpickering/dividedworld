@@ -25,6 +25,10 @@ export const ui: CardUi = {
   status: 'Notes on its words',
   Effect: ThisEffect,
   ConfigForm: ThisConfigForm,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `Choose words in the post and pin a note under them: THIS, an arrow, and up to ${THIS_WORDS.most} characters of your own. The note names nobody, but the Lens shows who played it. If the author edits the words out, the note moves to the bottom and quotes them.`,
+  lasts: () => 'No limit',
+  setNote: 'A set one waits for a quote whose own words hold its phrase.',
   describe: () =>
     `A Pepperoni card, ${thisCard.rarity}. You choose words in a post, and the post gets a note under them: THIS, an arrow, and up to ${THIS_WORDS.most} characters of your own after it, or none. The note names nobody; the Lens says who played it. Up to ${thisCard.stack} fit on a post, and they stay. If the author edits the words out, the note moves to the foot of the post and quotes them. ${setMoveWords('the quoting post')} A set one lands only when the quote's own words hold its phrase. It costs nothing more to play.`,
   logPlay: (config) => {

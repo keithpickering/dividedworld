@@ -272,15 +272,15 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
   });
   test('Card Collector names the one card it catches, from the cards cast on a post at or below its rarity, and takes it; it pays nothing', () => {
     const t = face('card-collector');
-    expect(t.says).toMatch(/you take it into your hand/u);
+    expect(t.says).toMatch(/it goes into your hand instead of landing/u);
     expect(t.summary).toMatch(/takes it into the card's player's hand/u);
-    expect(t.says).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
+    expect(t.says).toMatch(/Name one card played on posts, uncommon or lower\./u);
     for (const text of [t.says, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
   });
   test('Present For You says a Move that writes is paid for its words at the wrap, and a failed write after it lands is refunded as any is', () => {
     const t = face('present-for-you');
-    expect(t.says).toMatch(/A Move that writes is paid for its words when you leave the box/u);
-    expect(t.says).toMatch(/if those words fail after it lands you get its card and its price back, as with any failed write/u);
+    expect(t.says).toMatch(/A wrapped Move plays as yours when the box is opened\. You pay for it when you leave the box, and it isn't refunded if the box is never opened/u);
+    expect(t.says).toMatch(/if it can't land, you get it back with its price/u);
   });
   /* Where a set card lands is its reach, said in the instance's own words for it: a post, that post's character, or that post's thread. */
   const LANDS_ON: Readonly<Record<string, string>> = { post: 'the quoting post', character: "the quoting post's character", thread: "the quoting post's thread" };
@@ -291,15 +291,15 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
       expect(reachesOf(c), `${c.key} reaches one thing`).toHaveLength(1);
       const reach = LANDS_ON[reachesOf(c)[0]!];
       expect(reach, `${c.key}'s reach is one the rule has words for`).toBeDefined();
-      expect(face(c.key).says, c.key).toContain(`You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on ${reach} at no further cost, using up the card.`);
+      expect(face(c.key).says, c.key).toContain(`Set it face down on your own post instead. It springs on the next quote of that post and lands on ${reach} at no extra cost, using up the card.`);
     }
     /* A card that cuts is faceUpOnly: it is no row of the table above, and its sheet holds no face-down offer or landing place. */
     const cut = instance.cards.find((c) => c.key === 'buzzkill')!;
     expect(settable.map((c) => c.key)).not.toContain('buzzkill');
     expect(faceUpOnly(cut)).toBe(true);
-    expect(face('buzzkill').says).not.toMatch(/You can also set it face down/u);
-    expect(face('autocorrect').says).toMatch(/set one lands only when the quote's own words hold its phrase/u);
-    expect(face('this').says).toMatch(/set one lands only when the quote's own words hold its phrase/u);
+    expect(face('buzzkill').says).not.toMatch(/Set it face down on your own post instead/u);
+    expect(face('autocorrect').says).toMatch(/A set one waits for a quote whose own words hold its phrase/u);
+    expect(face('this').says).toMatch(/A set one waits for a quote whose own words hold its phrase/u);
   });
   test('Line Cutter holds no face-down sentence, and every word of its face is the plan\'s, true to its rules', () => {
     const t = face('line-cutter');
@@ -311,13 +311,12 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(ui.status).toBe('A reply cut in under it');
     expect(ui.logPlay?.({}, {})).toBe('It put a reply right under the post.');
     expect(t.says).not.toMatch(/face down on one of your own posts/u);
-    expect(t.says).toMatch(/^A Pepperoni card, rare\. /u);
+    expect(t.says).toMatch(/^Rarity: Rare\. Flavor: Pepperoni\. /u);
     expect(lineCutter.rarity).toBe('rare');
     expect(lineCutter.replies).toBe(true);
     expect(lineCutter.lasts).toBeUndefined();
-    expect(t.says).toContain('It is only ever cast face up.');
-    expect(t.says).toContain('One fits under a post.');
-    expect(t.says).not.toContain('takes none under it');
+    expect(t.says).toContain('Face down: No.');
+    expect(t.says).toContain('Max: 1 per post.');
   });
   test("Feelin' Glam's words say its rarity, its span and Feelin' Fab's three, from the rules, and it draws through Feelin' Fab", () => {
     const t = face('feelin-glam');
@@ -331,9 +330,10 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(feelinGlam.keeps).toBe(true);
     expect(feelinFab.stack).toBe(3);
     expect(t.summary).toBe("Cast on a thread. Every post there gets one more level of Feelin' Fab's rainbow for a week, and posts written in that time keep it.");
-    expect(t.says).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three\. It takes none/u);
+    expect(t.says).toMatch(/^Rarity: Rare\. Flavor: Sweet\. /u);
+    expect(t.says).toContain('Lasts: A week.');
     expect(t.says).not.toContain('make the full prism');
-    expect(t.says).toContain("It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time.");
+    expect(t.says).toContain("Effect: Gives every post in a thread a Feelin' Fab rainbow, or a flashier one for posts that already have one, up to Feelin' Fab's flashiest. Posts written that week keep it; the rest lose it when the week is up.");
     expect(typeof ui.status === 'function' && [ui.status([{} as never]), ui.status([])]).toEqual(['One more rainbow level here', 'Kept by posts from its week']);
   });
   test("Glitter Bomb's words say what the week leaves, and never promise more than an admin's end allows (issue #635)", () => {
@@ -370,9 +370,9 @@ describe('Divided World\'s Gimmick cards in plain words', () => {
     expect(say('publicity-tour'), 'publicity-tour').toMatch(/3 days[\s\S]*positive vote[\s\S]*pays half a vote more/u);
     expect(say('heat-magnet'), 'heat-magnet').toMatch(/3 days[\s\S]*negative vote[\s\S]*pays three quarters of a vote more/u);
     expect(say('hype-up')).toMatch(/3 days[\s\S]*positive vote[\s\S]*pays its author a vote more/u);
-    expect(say('sugar-coat')).toMatch(/a week[\s\S]*Salty or Pepperoni/u);
-    expect(say('last-word')).toMatch(/a week[\s\S]*refused before it is written/u);
-    expect(say('class-clown')).toMatch(/3 days[\s\S]*each 😂 and each 🙄 on its posts pays a vote more/u);
+    expect(say('sugar-coat')).toMatch(/A week[\s\S]*Salty and Pepperoni/u);
+    expect(say('last-word')).toMatch(/A week[\s\S]*a reply without the quote goes through/u);
+    expect(say('class-clown')).toMatch(/3 days[\s\S]*Each 😂 and 🙄 on your character's posts earns a vote more/u);
     for (const key of ['publicity-tour', 'heat-magnet', 'hype-up', 'class-clown']) expect(say(key), key).not.toMatch(/%|doubled|higher/u);
     expect(say('good-vibes')).toMatch(/3 days[\s\S]*costs 0\.25 more/u);
   });

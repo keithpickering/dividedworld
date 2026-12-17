@@ -45,6 +45,10 @@ export const ui: CardUi = {
       return undefined;
     }
   },
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => 'Splats the post in an ink you choose. Readers can scrub it off for themselves; the author can wash it off for everyone.',
+  lasts: () => 'Until the author washes it',
+  extra: (settings: Settings) => `On a long post: +${orbs(settings.economy['whoops.perLength'] ?? 0)} per ${settings.economy['whoops.lengthStep'] ?? 0} characters, ${orbs(settings.economy['whoops.mostAdded'] ?? 0)} at most`,
   describe: (settings: Settings) => {
     const e = settings.economy;
     return `A Salty card. It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink. ${setMoveWords('the quoting post')} Playing it on a long post costs ${orbs(e['whoops.perLength'] ?? 0)} more for every ${e['whoops.lengthStep'] ?? 0} characters, ${orbs(e['whoops.mostAdded'] ?? 0)} at most.`;

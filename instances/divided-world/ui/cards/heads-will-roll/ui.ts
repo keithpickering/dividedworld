@@ -20,9 +20,12 @@ export const ui: CardUi = {
   key: 'heads-will-roll',
   Effect: HeadsWillRollEffect,
   drawsReactions: true,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Knock the reactions loose.' },
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Send the reactions into orbit.' },
   summary: "Knocks a post's reactions loose. A reader catches one to react.",
   status: 'Reactions loose',
   cue: { words: 'Catch an emoji!', gesture: 'catch' },
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => "The post's reactions become a solar system of floating heads. React by catching one; by keyboard, press Enter or Space to reel it in.",
+  lasts: () => 'No limit',
   describe: describeWords,
 };

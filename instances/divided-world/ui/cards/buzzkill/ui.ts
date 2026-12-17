@@ -23,6 +23,8 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: buzzkillCanvas, mark: buzzkillMark, credit: buzzkillArt.credit, tagline: 'End a Gimmick early.' },
   status: 'Ended a Gimmick early',
   summary: `Played on a post or a character. Ends one chosen Gimmick there, up to ${upTo}.`,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `Ends one Gimmick you pick, ${upTo} or lower. The Gimmick isn't refunded, and what it already did stands. Doesn't work against effects that turn away Salty cards, and doesn't guard against traps.`,
   describe: (_settings: Settings) =>
     `A Salty card, ${buzzkill.rarity}, played on a post or a character. It ends one Gimmick there, up to ${upTo}, which you pick. The Gimmick isn't refunded, and what it did before it ended stands. A card that would turn a Salty card away still does, and on a post a card set face down there can still catch it. It is played face up, never set face down.`,
 };

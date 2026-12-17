@@ -24,6 +24,8 @@ export const ui: CardUi = {
   summary: 'Cast on a character. Every post by that character sparkles for a week, and posts written in that time keep it.',
   status: 'Sparkling every post by that character',
   logPlay: () => 'Posts that character writes before it ends keep their sparkle after it ends.',
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => "Makes every one of a character's posts sparkle with glitter, even posts written before the card was played. Posts written while this card is active keep their glitter permanently; the rest stop when it ends.",
   describe: (settings: Settings) =>
     `A Pepperoni card, ${glitterBomb.rarity}, cast from any post by the character it lands on. For ${spanWords(glitterBomb.lasts!)}, every one of that character's posts sparkles, wherever it is. When the week is up, the posts written during it keep their sparkle after it ends, settled; every other post stops. It falls on that mask alone. ${setMoveWords("the quoting post's character")} It costs nothing more to play.`,
 };

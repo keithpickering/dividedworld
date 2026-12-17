@@ -11,7 +11,7 @@ import { classWords, setMoveWords } from '../words.ts';
 
 export const ui: CardUi = {
   key: 'off-day',
-  art: { color: '#ff3d7f', ink: '#14030a', canvas: offDayCanvas, mark: offDayMark, credit: offDayArt.credit, tagline: 'Give a character somebody else\'s day.' },
+  art: { color: '#ff3d7f', ink: '#14030a', canvas: offDayCanvas, mark: offDayMark, credit: offDayArt.credit, tagline: "Give a character somebody else's day." },
   summary: 'Cast on a character, naming a class. From the next settlement to the one after, that character scores as that class.',
   /* The window in force now, if one is; else the next one named. A play is checked with no record, so it never assumes a class or a time. */
   status: (plays) => {
@@ -22,6 +22,10 @@ export const ui: CardUi = {
     return open !== undefined ? `Scoring as ${as} now` : `Scores as ${as} next window`;
   },
   ConfigForm: OffDayConfigForm,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => "Name a class. From the next settlement to the one after, a character is scored as that class; its real class doesn't change. Everyone sees which class you named, but only the character's player learns whether it made a difference.",
+  lasts: () => 'One settlement window',
+  max: '1 per character per window',
   describe: (_settings: Settings) =>
     `A Salty card, ${offDay.rarity}, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change and no Turn is used. You are never told whether it made a difference; the character's player is told exactly what happened. A character takes one Off Day for each window. ${setMoveWords("the quoting post's character")} It costs nothing more to play.`,
   /* The window is the one the server recorded with the play, in UTC, as the log says its times. */

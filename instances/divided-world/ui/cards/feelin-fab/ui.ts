@@ -6,7 +6,7 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
 import feelinFabCanvas from './art.webp?url';
 import feelinFabMark from './mark.svg?url';
 import feelinFabArt from './art.json';
-import { setMoveWords } from '../words.ts';
+import { setMoveWords, countWords } from '../words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -25,6 +25,9 @@ export const ui: CardUi = {
   /* Up to the rules' `stack` can be on a post; the status counts the plays there. */
   status: (plays) => `${Math.min(plays.length, feelinFab.stack!)} of ${feelinFab.stack} stacked`,
   summary: 'Gives a post a rainbow behind its words. Up to three can stack, and each makes it grander.',
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `Puts a rainbow behind the post's words. Up to ${countWords(feelinFab.stack!)} can be stacked, and each one makes the rainbow flashier.`,
+  lasts: () => 'No limit',
   describe: (_settings: Settings) =>
     `A Sweet card, common. It gives a post a rainbow behind its words, which stay as readable as ever, and each one more on the post makes it grander. Up to three can be on one post, and it stays as long as the post does. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
 };
