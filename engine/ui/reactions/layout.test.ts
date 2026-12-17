@@ -66,6 +66,9 @@ describe('layQuadrant boundaries', () => {
 });
 
 describe('boxes', () => {
+  test('a hand-built layout with no kinds has no boxes', () => {
+    for (const mode of ['columns', 'rows'] as const) assert.deepEqual(boxes(four(L(mode, [], []))).flat(), []);
+  });
   test('Heat columns [2,1] with a stack: house at the left, stack inward', () => {
     near(boxes(four(L('columns', [2, 1], [2])))[0]!, [B(0, 0, 1 / 3, 0.5), B(1 / 3, 0, 1 / 3, 0.5), B(0, 0.5, 2 / 3, 0.5), B(2 / 3, 0, 1 / 3, 0.5), B(2 / 3, 0.5, 1 / 3, 0.5)]);
   });

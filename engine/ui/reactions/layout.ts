@@ -55,7 +55,6 @@ function band(out: Box[], count: number, x: number, y: number, w: number, h: num
 function quadrantBoxes(layout: QuadrantLayout, ox: number, oy: number, outerRight: boolean, cardsAbove: boolean): Box[] {
   const out: Box[] = [];
   const { house, cards } = layout;
-  if (house.length === 0) return out; // only a hand-built layout gets here: layQuadrant never leaves a house empty with cards
   if (layout.mode === 'columns') {
     const hc = house.some((c) => c > 1) ? 2 : 1;
     const n = hc + cards.length;

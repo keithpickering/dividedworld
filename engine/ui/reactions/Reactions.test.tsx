@@ -1692,6 +1692,45 @@ describe('a post-local reaction and a blind post', () => {
         expect(document.body).toHaveFocus();
       });
 
+      const holdAll = (v: ReturnType<typeof row>, w: ReturnType<typeof world>) => act(() => {
+        for (const kind of ['fire', 'tea', 'zzz']) v.mine.hold({ act: w.theirs, kind, character: w.pipe, due: Date.now() + REACTION_GRACE_MS });
+      });
+
+      test('a grid that unmounts at none left and mounts again at one left has its new quadrants watched', async () => {
+        const o = stubObserver();
+        const w = world();
+        const v = row(w, w.theirs, w.spritey, [skull(w.theirs, w.spritey, 'calmPositive')]);
+        await open();
+        holdAll(v, w);
+        expect(screen.getByText('You have left all 3 of your reactions on this post. You cannot leave another.')).toBeInTheDocument();
+        expect(picker().querySelector('.kb-picker-kinds')).toBeNull();
+        act(() => { v.mine.release(w.theirs, 'zzz'); });
+        const kinds = quad('calmPositive').querySelector('.kb-picker-kinds')!;
+        expect(o.watching().some((x) => x.els.has(kinds))).toBe(true);
+        o.give(kinds, 60);
+        expect(quad('calmPositive')).toHaveAttribute('data-kb-layout', 'rows');
+      });
+
+      test('the grid unmounting under a tile that holds focus, at none left, throws nothing and says so', async () => {
+        const w = world();
+        const v = row(w, w.theirs, w.spritey, []);
+        const grid = await open();
+        await waitFor(() => expect(grid.getByRole('button', { name: /^Tomato/u })).toHaveFocus());
+        holdAll(v, w);
+        expect(grid.getByText('You have left all 3 of your reactions on this post. You cannot leave another.')).toBeInTheDocument();
+      });
+
+      test('a picker opened at a plain element is placed by that element', async () => {
+        const w = world();
+        const Opener = () => {
+          const r = useReactionRow({ act: w.theirs, author: w.spritey, tallies: createTallies(), mine: createMine() });
+          return <><button type="button" data-testid="anchor" onClick={(e) => r.picker.open(e.currentTarget)}>anchor</button>{r.picker.node}</>;
+        };
+        renderIn(w.fake, <Opener />);
+        await userEvent.click(await screen.findByTestId('anchor'));
+        await waitFor(() => expect(picker().closest('[data-kb-place]')).not.toBeNull());
+      });
+
       test('a width the observer reports again changes nothing, and so draws nothing', async () => {
         const o = stubObserver();
         const w = world();
