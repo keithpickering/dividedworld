@@ -435,6 +435,23 @@ describe('a history version whose card code is still loading', () => {
   });
 });
 
+describe('a moment whose card code is still loading', () => {
+  test('says its content area is loading (not merely busy) until the effect lands, then clears it', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const Effect = lazy(async () => { await gate; return { default: wrap('late-moment') }; });
+    const kayfa = kayfaOf([ui('one', { Effect })]);
+    const moment: PlayMoment = { version: words, layers: [{ act: play('one', 1), state: null }], above: [], recorded: true, at: play('one', 1).createdAt };
+    const view = render(<KayfaProvider value={kayfa}><CueProvider memory={null}><div data-kb-content-area><MomentEffects moment={moment} place="thread" nameOf={() => 'x'} onView={() => {}}><span data-kb-words>hi</span></MomentEffects></div></CueProvider></KayfaProvider>);
+    const area = view.container.querySelector('[data-kb-content-area]')!;
+    expect(area.hasAttribute('data-kb-settling')).toBe(true);
+    expect(area.hasAttribute('data-kb-loading')).toBe(true);
+    await act(async () => { open(); await Promise.resolve(); });
+    await waitFor(() => expect(view.container.querySelector('[data-kb-wrap="late-moment"]')).not.toBeNull());
+    await waitFor(() => expect(area.hasAttribute('data-kb-loading')).toBe(false));
+  });
+});
+
 describe('a play is handed how many casts name it (the refund outcome)', () => {
   test('an Effect on a post with a sign play and two casts naming it is given the sign\'s play with handedOut: 2', () => {
     const seen = new Map<string, number | undefined>();

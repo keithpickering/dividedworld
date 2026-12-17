@@ -177,6 +177,15 @@ describe('the store: loading', () => {
     expect(heard).toHaveBeenCalledTimes(3);
   });
 
+  test('an ordinary busy key that clears leaves the load count alone, so a later load still says loading', () => {
+    const s = createSettling();
+    s.set('post:x', true); s.set('post:x', false);
+    s.set('load:y', true);
+    expect(s.loading()).toBe(true);
+    s.set('load:y', false);
+    expect(s.loading()).toBe(false);
+  });
+
   test('a loading key cleared that was never set, or set twice and cleared once, keeps loading() true to the busy keys', () => {
     const s = createSettling();
     const heard = vi.fn();
