@@ -336,3 +336,43 @@ test('the pictures under a shut fold load before it opens, and the row opens to 
   expect(await body(page).evaluate((g) => g.style.height)).toBe('');
   expect(Math.abs(swung - rests)).toBeLessThanOrEqual(1);
 });
+
+/*
+ * Issue #1893: a reader on a slow connection may open the fold before an `[img]` with no size has arrived. The open measures the row at the press, so the
+ * picture lands mid-swing; the swing still reaches the height the row rests at, rather than stopping short and jumping when the picture's size is known.
+ */
+test('a picture that lands while the fold opens is in the height the swing reaches', async ({ page }) => {
+  const picture = solidPng(400, 600);
+  let release!: () => void;
+  const held = new Promise<void>((done) => { release = done; });
+  await page.route(`${PICTURE_HOST}/**`, async (route) => {
+    await held;
+    await route.fulfill({ body: picture, contentType: 'image/png' });
+  });
+  await page.goto('/?fixture=boards&story=e2e-fold-pictured--folded');
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'false');
+  await page.evaluate(() => document.fonts.ready);
+  await settled(page, { loops: true });
+  const pictures = body(page).locator('img');
+  const late = body(page).locator(`img[src^="${PICTURE_HOST}"]`);
+  await expect(late).toHaveCount(1);
+  /* Every other picture has its size; the `[img]` is still held back, so it has none at the press. */
+  await expect.poll(() => pictures.evaluateAll((all) => all.filter((i) => !(i as HTMLImageElement).complete || (i as HTMLImageElement).naturalWidth === 0).map((i) => (i as HTMLImageElement).src)), { timeout: 5000 }).toEqual([`${PICTURE_HOST}/desk.png`]);
+  await body(page).evaluate((g) => {
+    const seen: number[] = [];
+    (window as unknown as { kbFoldSeen: number[] }).kbFoldSeen = seen;
+    const tick = () => { if (g.style.height) seen.push(parseFloat(g.style.height)); requestAnimationFrame(tick); };
+    requestAnimationFrame(tick);
+  });
+  await bar(page).click();
+  await expect(bar(page)).toHaveAttribute('aria-expanded', 'true');
+  /* The picture arrives a little way into the swing. */
+  await page.waitForTimeout(120);
+  release();
+  await expect.poll(() => late.evaluate((i) => (i as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+  await settled(page, { loops: true });
+  expect(await body(page).evaluate((g) => g.style.height)).toBe('');
+  const swung = await page.evaluate(() => Math.max(...(window as unknown as { kbFoldSeen: number[] }).kbFoldSeen));
+  const rests = await body(page).evaluate((g) => g.getBoundingClientRect().height);
+  expect(Math.abs(swung - rests)).toBeLessThanOrEqual(1);
+});
