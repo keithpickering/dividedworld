@@ -30,11 +30,11 @@ const rules = (key: string): CardRules => ({
   key, name: key, alignment: 'sweet', rarity: 'common', reaches: ['post'], stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), lasts: { unit: 'day', count: 1 },
   canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post'] }, t, e, now),
 });
-const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('folder')] };
+const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('folder'), rules('curtain')] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, describe: () => `${key}.`, ...extra });
 const wrap = ({ children }: EffectProps): ReactNode => <div data-kb-wrap="fab">{children}</div>;
-const cards = [look('fab', { Effect: wrap }), look('folder', { foldsRow: true })];
+const cards = [look('fab', { Effect: wrap }), look('folder', { foldsRow: true }), look('curtain', { foldsRow: true, entrance: true })];
 
 const T0 = '2026-10-29T12:00:00.000Z';
 const post: Act = { id: 'p1', character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: T0, payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null };
@@ -130,5 +130,30 @@ describe('a row with a withheld play', () => {
     expect(folding).toBe(false);
     act(() => { landings.framed('p1', true); landings.shut('p1'); });
     expect(folding).toBe(true);
+  });
+  /* The moment's row replays a landing, and its play is withheld for a frame or two; a bar that dropped and came back would unmount its MarkStrip, whose cleanup closes the Lens and the moment with it (fold.spec.ts, "As it landed"). */
+  test('a card that folds the row and draws its own entrance counts while withheld, so its bar is there before shut', () => {
+    const fake = buildWorld({}, instance);
+    const kayfa = { api: fake, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    const landings = landingsOf(store);
+    landings.join('p1', { homes: [], rank: 0 });
+    let folding = false;
+    render(<KayfaProvider value={kayfa}><Row store={store} on={(f) => { folding = f; }} /></KayfaProvider>);
+    act(() => { store.add([play('a', 'curtain')], { arrived: true }); });
+    expect([...landings.state('p1').withheld]).toEqual(['a']);
+    expect(folding).toBe(true);
+  });
+  test('a card that folds the row without an entrance still does not fold while withheld', () => {
+    const fake = buildWorld({}, instance);
+    const kayfa = { api: fake, instance, ui: { cards, glass: {} }, settings: {} } as unknown as Kayfa;
+    const store = createPlays();
+    const landings = landingsOf(store);
+    landings.join('p1', { homes: [], rank: 0 });
+    let folding = false;
+    render(<KayfaProvider value={kayfa}><Row store={store} on={(f) => { folding = f; }} /></KayfaProvider>);
+    act(() => { store.add([play('a', 'folder')], { arrived: true }); });
+    expect([...landings.state('p1').withheld]).toEqual(['a']);
+    expect(folding).toBe(false);
   });
 });

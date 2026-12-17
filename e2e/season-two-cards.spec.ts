@@ -1242,6 +1242,8 @@ test('Present For You: the wrapping picked in the form is the wrapping of the pl
   /* The defect: the box goes out in the default wrapping whatever was picked (the page's play is changed to send none). */
   await plant(page, 'present-wrap', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const real = fake.playCard.bind(fake); fake.playCard = ((card: string, who: string, target: string, config: unknown, ...rest: unknown[]) => (real as (...a: unknown[]) => unknown)(card, who, target, {}, ...rest)) as typeof fake.playCard; }, undefined);
   await dialog.getByRole('button', { name: /^Play\b/ }).click();
+  /* A play that arrives is thrown at its post once the post's content area has been framed, and drawn only after (docs/plans/2026-12-16-play-landing-plan.md, Tasks 4 and 5), so the post played on, the last, is brought to the middle of the window. */
+  await page.locator('article').last().locator('[data-kb-content-area]').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const box = page.locator('.dw-present').first();
   await expect(box, 'the box is on the post').toBeVisible({ timeout: 10_000 });
   expect(await wrappingDrawn(page, box), 'the played box is drawn in Grape and Sky').toEqual({ paper: 'grape', ribbon: 'sky' });

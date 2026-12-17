@@ -94,6 +94,8 @@ async function playWhoops(page: Page) {
   await settled(page, { loops: true });
   await form.getByRole('button', { name: /^Play as Pipewrench$/ }).click();
   await expect(form).toBeHidden();
+  /* A play that arrives is thrown at its post once the post's content area has been framed, and drawn only after (docs/plans/2026-12-16-play-landing-plan.md, Tasks 4 and 5): the opening post's own area, not the box's, is brought to the middle of the window first. */
+  await opening(page).locator('[data-kb-content-area]:not(.kb-origin *)').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await expect(opening(page).locator('canvas.kb-whoops-ink').first(), 'the opening post wears the ink').toBeAttached({ timeout: 15_000 });
   await built(page);
 }

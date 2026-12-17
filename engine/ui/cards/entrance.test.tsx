@@ -171,7 +171,8 @@ describe('a folding card with entrance', () => {
     let open: boolean | undefined;
     render(<KayfaProvider value={kayfa()}><Row store={store} on={(o) => { open = o; }} /></KayfaProvider>);
     act(() => { store.add([play('a', 'foldenter')], { arrived: true }); });
-    expect(open).toBeUndefined();
+    /* Withheld, the play still has its row open and its bar drawn, so a moment's row never loses its bar for its first frames (its marks unmounting closes the Lens). */
+    expect(open).toBe(true);
     act(() => { landings.framed('p1', true); });
     act(() => { landings.shut('p1'); });
     expect(open).toBe(true);

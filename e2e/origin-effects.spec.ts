@@ -251,7 +251,8 @@ test("3c. scrubbing in the box's Whoops! moment washes ink, Reset brings it back
   /* The backend is the page's own fake, so a save is no network request: it is counted where the fake takes it (the story's `__kbOriginSaves`). */
   const saves = () => page.evaluate(() => window.__kbOriginSaves!());
   const savesBefore = await saves();
-  page.on('request', (r) => { requests.push(`${r.method()} ${r.resourceType()} ${r.url()}`); });
+  /* Reset replays the landing (docs/plans/2026-12-16-play-landing-plan.md, Task 7), which throws the card: the card's art is the bundle's own static file, loaded from `/assets/`, and no data leaves the page with it. Everything else is still counted. */
+  page.on('request', (r) => { if (r.resourceType() === 'image' && new URL(r.url()).pathname.startsWith('/assets/')) return; requests.push(`${r.method()} ${r.resourceType()} ${r.url()}`); });
   const [from, to, y] = along!;
   const mid = (from + to) / 2;
   await page.mouse.move(mid, y);
@@ -393,10 +394,10 @@ async function openChair(page: Page, name: string, seed: number, timeout = REST_
   /* The run's seed is named in the address (e2e/seeds.ts), as e2e/steel-chair.spec.ts names it. */
   await page.goto(withSeeds(STORY(name), [seed]));
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
-  await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  /* Centered, not merely scrolled to: a throw starts once the area is framed (85% of it in the clear view), and the debut band above the box leaves it partly below the fold at load, where a scroll that only reveals it would leave it. */
+  /* Centered, not merely scrolled to: a throw starts once the area is framed (85% of it in the clear view), and the debut band above the box leaves it partly below the fold at load, where a scroll that only reveals it would leave it. This comes before the wait for the chair: a box's play lands when its area is framed, and its effect is drawn only after (docs/plans/2026-12-16-play-landing-plan.md, Task 7: "plays the landing in its ORIGIN box when the box is framed"). */
   await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await expect(page.locator('.dw-chair').first()).toBeAttached();
   /* The throw has entered, and then the effect says it is settling on the box's content area until every body sleeps. */
   await expect.poll(() => page.locator('.kb-origin .dw-chair-group').count(), { timeout, message: 'one chair drawn' }).toBe(1);
   await settledPost(page, page.locator('.kb-origin .dw-chair').first(), { timeout });

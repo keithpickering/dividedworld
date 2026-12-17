@@ -47,7 +47,8 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
   key, name: key, alignment: 'sweet', rarity: 'common', reaches: ['post', 'thread'], stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), lasts: { unit: 'day', count: 1 },
   canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post', 'thread'] }, t, e, now), ...extra,
 });
-const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('tapper', { alignment: 'salty' })] };
+const instanceCards: CardRules[] = [rules('fab'), rules('tapper', { alignment: 'salty' })];
+const instance: Instance = { ...testInstance, cards: instanceCards };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
 const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, describe: () => `${key}.`, ...extra });
 const Draws = ({ children }: EffectProps): ReactNode => <div>{children}</div>;
@@ -442,7 +443,7 @@ describe('what a run draws, measured', () => {
   });
 
   test('a face-down play draws the back even where the instance has a card under the back\'s own key', () => {
-    instance.cards.push(rules(CARD_BACK));
+    instanceCards.push(rules(CARD_BACK));
     try {
       const { store } = mount([post('p1')]);
       frame('p1');
@@ -450,7 +451,7 @@ describe('what a run draws, measured', () => {
       expect(document.querySelector('.kb-landing-layer .kb-postcard-back')).not.toBeNull();
       expect(document.querySelector('.kb-landing-layer .kb-postcard:not(.kb-postcard-back)')).toBeNull();
     } finally {
-      instance.cards.pop();
+      instanceCards.pop();
     }
   });
 });
