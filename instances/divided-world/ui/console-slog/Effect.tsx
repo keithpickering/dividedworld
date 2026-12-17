@@ -33,7 +33,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
-import { bodyBox, bodyOf, liftedOver, markBrightInk, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { judgeWords } from '../../../../engine/ui/cards/judge.ts';
 import { pressCovered, useCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
@@ -44,6 +44,7 @@ import { useGround } from '../../../../engine/ui/cards/ground.tsx';
 import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
 import { BADGE, DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
+import '../bright-ink.css';
 import './slog.css';
 
 /** Whether a point is over a word of the element's own text, judged word by word from the words' own boxes (a block box wider than its words, or the gap between its lines, is not). Where the environment draws no layout to judge by (a Range with no boxes), any text in the element is its words. */
@@ -385,8 +386,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const onAreaDown = (e: globalThis.MouseEvent): void => keepFocusNow.current(e);
     let placed: BodyBox | null = null;
     let padded = '';
-    /* The area's room for the post's other words, and their bright ink: marked here, before the area is measured, so the first measure is of the area as it will stand. */
-    const room = (to: HTMLElement, on: boolean): void => { to.toggleAttribute(ROOM, on); markBrightInk(to, on); };
+    /* The area's room for the post's other words, and (slog.css) their bright ink, which is drawn under this card's own mark, never the engine's shared one that Feelin' Fab owns: marked here, before the area is measured, so the first measure is of the area as it will stand. */
+    const room = (to: HTMLElement, on: boolean): void => { to.toggleAttribute(ROOM, on); };
     const measure = (): void => {
       const now = bodyOf(el);
       if (now !== area) {

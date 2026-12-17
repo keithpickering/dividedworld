@@ -33,7 +33,7 @@ const DESK = { width: 1280, height: 800 } as const;
 const PHONE = { width: 390, height: 844 } as const;
 
 /** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
-const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8' } as const;
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8', fab: '00000000-0000-4000-8000-000000000a09' } as const;
 
 const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
 const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
@@ -438,7 +438,7 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
 }
 
 /**
- * Poison `slog-room`: the area without the room (issue #1806): its mark and the bright ink are taken off, so the signature and the "Last edited" line sit under the case's foot again.
+ * Poison `slog-room`: the area without the room (issue #1806): its mark is taken off (the ink is drawn under it), so the signature and the "Last edited" line sit under the case's foot again.
  * The words are the post's, in the content area after the terminal; they are on the screen, clear of the case, readable on its black in the light board and the dark one, and a drag still selects them.
  */
 const SIGNED_EDITED: Setup = { ...SIGNED, edited: true };
@@ -446,28 +446,17 @@ const SIGNED_EDITED: Setup = { ...SIGNED, edited: true };
 const channels = (c: string): number[] => (c.startsWith('#') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number));
 const lum = ([r, g, b]: number[]): number => { const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!); };
 const contrastOf = (a: string, b: string): number => { const [x, y] = [lum(channels(a)), lum(channels(b))]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
-/** What a block of the post's other words is on the screen: where its words are (every line box of its text), whether its first word is what a point on it finds, and its ink against the terminal's ground. */
+/** What a block of the post's other words is on the screen: where its words are (every line box of its text) and its ink against the terminal's ground. (A point-on-the-word hit test is not here: the case's layers take no pointer, so it could never find one.) */
 const wordsOn = (block: Locator) => block.evaluate((el) => {
   const range = document.createRange();
   range.selectNodeContents(el);
   const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
-  const first = document.createRange();
   const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   let node = walk.nextNode();
   while (node && !/\S/u.test(node.nodeValue ?? '')) node = walk.nextNode();
-  let hit = false;
-  if (node) {
-    const at = (node.nodeValue ?? '').search(/\S/u);
-    first.setStart(node, at);
-    first.setEnd(node, at + ((node.nodeValue ?? '').slice(at).match(/^\S+/u)?.[0].length ?? 1));
-    const q = first.getBoundingClientRect();
-    const found = document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2);
-    hit = found !== null && (el.contains(found) || found.contains(el)) && !found.closest('.dw-slog-bezel, .dw-slog-ground, .dw-slog-scan, .dw-slog-glass');
-  }
   const host = el.closest('[data-kb-content-area]')!.querySelector('.dw-slog')!;
   return {
     rects: rects.map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
-    hit,
     color: getComputedStyle(node?.parentElement ?? el).color,
     ground: getComputedStyle(host).getPropertyValue('--dw-slog-ground').trim(),
   };
@@ -483,7 +472,7 @@ for (const scheme of ['light', 'dark'] as const) {
       await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
       await frames(page, 3);
       /* The defect: the area without the room and without the bright ink, as on main before the room. Fails at "above the case's foot" (and, in the light theme, at the contrast). */
-      await plant(page, 'slog-room', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) { a.removeAttribute('data-dw-slog-room'); a.removeAttribute('data-kb-bright-ink'); } }, undefined);
+      await plant(page, 'slog-room', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) { a.removeAttribute('data-dw-slog-room'); } }, undefined);
       await frames(page, 3);
       const box = await padBox(area(page));
       for (const [what, selector] of [['the signature', '.kb-signature'], ['the Last edited line', '.kb-post-edited']] as const) {
@@ -494,7 +483,6 @@ for (const scheme of ['light', 'dark'] as const) {
           expect(r.left, `${what}'s words are inside the left edge`).toBeGreaterThanOrEqual(box.left + MONITOR.edge.side - 0.5);
           expect(r.right, `${what}'s words are inside the right edge`).toBeLessThanOrEqual(box.right - MONITOR.edge.side + 0.5);
         }
-        expect(w.hit, `${what}'s first word is what a point on it finds, with no case layer over it`).toBe(true);
         const ratio = contrastOf(w.color, w.ground);
         console.log(`slog-room ${scheme} ${size.width}: ${what} ${w.color} on ${w.ground} = ${ratio.toFixed(2)}`);
         expect(ratio, `${what}'s ink (${w.color}) on the terminal's ground (${w.ground})`).toBeGreaterThanOrEqual(4.5);
@@ -513,6 +501,36 @@ for (const scheme of ['light', 'dark'] as const) {
     });
   }
 }
+
+/**
+ * Console Slog with Feelin' Fab on the same post (issue #1806, the owner's answer): the engine's bright-ink mark has one owner, Feelin' Fab, which sets and clears it on setup and on
+ * every board change, so Console Slog draws its own ink under its own mark. The signature is still the bright ink on the terminal's black in the light theme. Poison `slog-room`
+ * (the room taken off) turns it red as above. Where the two stack in this world Fab's host does not paint the body (it is not `data-kb-bleed`, so it marks and clears nothing), so this case
+ * was already green before the fix: it guards the stacked arrangement, and the clash itself is held by Effect.test.tsx (Fab's mark and release on the room's area).
+ */
+test('Console Slog with Feelin\' Fab on the post: the signature is still readable on the screen in the light theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, { ...SIGNED, plays: [...SLOG.plays, { card: 'feelin-fab', id: PLAY.fab }] });
+  await expect(slogBar(page)).toBeVisible();
+  /* The board changes under both cards (the theme, and the player's brighter-effects setting on and off again): Feelin' Fab reads its band again and marks or clears the engine's shared ink for it each time. */
+  await page.emulateMedia({ colorScheme: 'light' });
+  await frames(page, 3);
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-effects', 'bright'));
+  await frames(page, 5);
+  await page.evaluate(() => document.documentElement.removeAttribute('data-kb-effects'));
+  await frames(page, 5);
+  await expect(article(page).locator('[data-kb-fab]'), "Feelin' Fab is drawn on the post").toHaveCount(1);
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await frames(page, 10);
+  await plant(page, 'slog-room', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) a.removeAttribute('data-dw-slog-room'); }, undefined);
+  await frames(page, 3);
+  expect(await area(page).evaluate((el) => el.hasAttribute('data-dw-slog-room')), 'the room is still marked with Fab beside it').toBe(true);
+  const w = await wordsOn(area(page).locator('.kb-signature'));
+  expect(w.rects.length, 'the signature has words').toBeGreaterThan(0);
+  const ratio = contrastOf(w.color, w.ground);
+  console.log(`slog+fab light: signature ${w.color} on ${w.ground} = ${ratio.toFixed(2)}`);
+  expect(ratio, `the signature's ink (${w.color}) on the terminal's ground (${w.ground})`).toBeGreaterThanOrEqual(4.5);
+});
 
 /**
  * Poison `slog-hold`: a held key's repeats arriving as fresh presses.

@@ -17,6 +17,7 @@ import { WordsBox } from '../../../../engine/ui/cards/Effects.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
+import { markBrightInk } from '../../../../engine/ui/cards/body.ts';
 import { contrast } from './forms.ts';
 import { MONITOR } from './monitor.ts';
 import { ConsoleSlogEffect } from './Effect.tsx';
@@ -831,19 +832,32 @@ describe('Console Slog, room for the post\'s other words (issue #1806)', () => {
   };
   afterEach(() => { vi.unstubAllGlobals(); document.querySelectorAll('[data-testid="other"]').forEach((e) => e.remove()); });
 
-  test('while the terminal is drawn the content area carries the room\'s mark and the bright ink, and both go with it (a release, an unmount)', () => {
+  test('while the terminal is drawn the content area carries the room\'s mark, and it goes with it (a release, an unmount)', () => {
     measure();
     const view = mount({ area: true });
     expect(area(), 'the room is marked').toHaveAttribute('data-dw-slog-room');
-    expect(area(), 'the post\'s other words get the engine\'s bright ink').toHaveAttribute('data-kb-bright-ink');
+    expect(area(), 'the ink is slog.css\'s own, scoped to the room: the engine\'s shared mark is not Console Slog\'s to set').not.toHaveAttribute('data-kb-bright-ink');
     view.again(SIXTY, true);
     expect(area(), 'a released reader sees the post as written: no room').not.toHaveAttribute('data-dw-slog-room');
-    expect(area(), 'and no bright ink').not.toHaveAttribute('data-kb-bright-ink');
     cleanup();
     measure();
     mount({ area: true }).unmount();
     expect(document.querySelector('[data-dw-slog-room]'), 'an unmount leaves no mark').toBeNull();
-    expect(document.querySelector('[data-kb-bright-ink]'), 'and no ink').toBeNull();
+  });
+
+  test('the engine\'s bright-ink mark has one owner, Feelin\' Fab: its marking and unmarking leave the room alone, and the room\'s release leaves its mark alone', () => {
+    measure();
+    const view = mount({ area: true });
+    const on = area();
+    markBrightInk(on, true);
+    markBrightInk(on, false);
+    expect(on, 'Fab\'s release (or a board change) does not take the room').toHaveAttribute('data-dw-slog-room');
+    markBrightInk(on, true);
+    view.again(SIXTY, true);
+    expect(on, 'the room goes with the release').not.toHaveAttribute('data-dw-slog-room');
+    expect(on, 'and Fab\'s mark is still Fab\'s').toHaveAttribute('data-kb-bright-ink');
+    view.unmount();
+    expect(on, 'an unmount leaves it too').toHaveAttribute('data-kb-bright-ink');
   });
 
   test('a terminal with no content area (a moment, History) marks nothing', () => {
@@ -873,7 +887,7 @@ describe('Console Slog, room for the post\'s other words (issue #1806)', () => {
     expect(seen).toContain(area());
   });
 
-  test('when the area the terminal is in changes, the mark and the ink move to the new one and leave the old', () => {
+  test('when the area the terminal is in changes, the mark moves to the new one and leave the old', () => {
     measure();
     const dog = watched();
     mount({ area: true });
@@ -885,9 +899,7 @@ describe('Console Slog, room for the post\'s other words (issue #1806)', () => {
     second.append(document.querySelector('.dw-slog')!);
     dog.fire(document.querySelector('.dw-slog')!);
     expect(second).toHaveAttribute('data-dw-slog-room');
-    expect(second).toHaveAttribute('data-kb-bright-ink');
     expect(first, 'the old one lost the mark').not.toHaveAttribute('data-dw-slog-room');
-    expect(first, 'and the ink').not.toHaveAttribute('data-kb-bright-ink');
   });
 
   test('the room is the foot and its inset tall, the last block of the marked area; the terminal\'s own words keep their green, and the bright ink is the instance\'s white on black', () => {
@@ -898,8 +910,29 @@ describe('Console Slog, room for the post\'s other words (issue #1806)', () => {
     expect(after, 'the bezel\'s foot and the room the terminal\'s own words keep from it').toMatch(new RegExp(`height:\\s*calc\\(${MONITOR.edge.foot}px \\+ ${MONITOR.inset.foot}px\\)`, 'u'));
     expect(after).toMatch(/pointer-events:\s*none/u);
     expect(rule('.dw-slog'), 'the engine\'s outline is not drawn around the terminal\'s own words').toMatch(/text-shadow:\s*none/u);
-    expect(rule('[data-dw-slog-room]')).toMatch(/--kb-bright-ink:\s*#ffffff/u);
-    expect(rule('[data-dw-slog-room]')).toMatch(/--kb-bright-outline:\s*#000000/u);
+  });
+
+  test('the ink is the engine\'s bright ink, restated under the room\'s own mark from thread.css\'s rule, outside forced colors; the two variables are declared once, in the instance\'s shared sheet', () => {
+    const bare = (path: string) => readFileSync(path, 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    const sheet = css().replace(/\/\*[\s\S]*?\*\//gu, '');
+    const media = sheet.slice(sheet.indexOf('@media not (forced-colors: active)'));
+    const engine = bare('engine/ui/thread/thread.css');
+    /* The engine's rule is the source: its declarations are the room's, with only the selector changed. */
+    const ink = engine.match(/\[data-kb-content-area\]\[data-kb-bright-ink\]\s*\{([^}]*)\}/u)![1]!.replace(/\s+/gu, ' ').trim();
+    const out = engine.match(/\[data-kb-content-area\]\[data-kb-bright-ink\] (:is\([^{]*\))\s*\{([^}]*)\}/u)!;
+    const norm = (t: string) => t.replace(/\s+/gu, ' ').trim();
+    const own = media.match(/\[data-kb-content-area\]\[data-dw-slog-room\]\s*\{([^}]*--kb-fg[^}]*)\}/u);
+    expect(own, 'a rule on the marked area that draws the ink').not.toBeNull();
+    expect(norm(own![1]!)).toContain(ink);
+    const exempt = media.match(/\[data-kb-content-area\]\[data-dw-slog-room\] (:is\([^{]*\))\s*\{([^}]*)\}/u);
+    expect(exempt, 'and the same exemptions').not.toBeNull();
+    expect(norm(exempt![1]!)).toBe(norm(out[1]!));
+    expect(norm(exempt![2]!)).toBe(norm(out[2]!));
+    expect(sheet, 'the terminal itself keeps its own green').toMatch(/\.dw-slog\s*\{[^}]*text-shadow:\s*none/u);
+    const shared = bare('instances/divided-world/ui/bright-ink.css');
+    expect(shared).toMatch(/:root\s*\{[^}]*--kb-bright-ink:\s*#ffffff;[^}]*--kb-bright-outline:\s*#000000;/u);
+    for (const file of ['instances/divided-world/ui/console-slog/slog.css', 'instances/divided-world/ui/feelin-fab/fab.css']) expect(bare(file), `${file} declares neither`).not.toMatch(/--kb-bright-(?:ink|outline):\s*[^v\s]/u);
+    for (const file of ['console-slog/Effect.tsx', 'feelin-fab/Effect.tsx']) expect(readFileSync(`instances/divided-world/ui/${file}`, 'utf8'), `${file} loads the shared sheet`).toMatch(/import '\.\.\/bright-ink\.css';/u);
   });
 
   test('the room has the case\'s sides too: the other words keep the bezel\'s width and the inset the terminal\'s own words keep, at a higher specificity than the engine\'s padding', () => {

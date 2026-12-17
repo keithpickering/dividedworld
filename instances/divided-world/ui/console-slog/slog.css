@@ -99,13 +99,10 @@
  * violation notice; the case's foot lies over the area's last `MONITOR.edge.foot` px, opaque, so they would sit under it. While the terminal is drawn Effect.tsx marks the
  * area, and its last block is the foot and the inset the terminal's own words keep from it (monitor.ts `inset.foot`), so those words sit on the screen, above the case, and the
  * case stays border to border. Static, as Steel Chair's room is: the area grows by it, and the measure (a resize observer on the area) places the layers over the grown area.
- * The marked area also asks for the engine's bright ink (`markBrightInk`, thread.css), since the words are on a black ground whatever the board's theme: the engine's white on
- * its black outline, as Feelin' Fab's, which is the instance's (declared here too, so the ink does not depend on that card's stylesheet being the one loaded).
+ * The marked area also draws its words in the engine's bright ink (restated below), since they are on a black ground whatever the board's theme: the instance's white on its
+ * black outline, as Feelin' Fab's, declared once in ../bright-ink.css. The ink is this card's own, under its own mark: the engine's `data-kb-bright-ink` has one owner,
+ * Feelin' Fab, and a second card setting and clearing it would wipe the other's.
  */
-[data-dw-slog-room] {
-  --kb-bright-ink: #ffffff;
-  --kb-bright-outline: #000000;
-}
 /*
  * The room is the case's, so it is made only where the case is drawn (not under forced colors, below). The area's last block is the foot and its inset; its sides keep the
  * bezel's width and the inset the terminal's own words keep (the engine's own `1%` where that is more), as the terminal's pads do, so a signature's first letter is not under the
@@ -115,6 +112,28 @@
   [data-kb-content-area][data-dw-slog-room] {
     padding-left: max(1%, 26px);
     padding-right: max(1%, 26px);
+  }
+  /*
+   * The bright ink, restated from engine/ui/thread/thread.css (`[data-kb-content-area][data-kb-bright-ink]` and its `:is(...)` exemptions: the source, kept in step by
+   * Effect.test.tsx), under this card's mark. The terminal (`.dw-slog`) keeps its own green below.
+   */
+  [data-kb-content-area][data-dw-slog-room] {
+    --kb-fg: var(--kb-bright-ink);
+    --kb-link: var(--kb-bright-ink);
+    --kb-link-visited: var(--kb-bright-ink);
+    --kb-muted: var(--kb-bright-ink);
+    --kb-quote-rule: var(--kb-bright-ink);
+    color: var(--kb-bright-ink);
+    text-shadow: -1px -1px 0 var(--kb-bright-outline), 1px -1px 0 var(--kb-bright-outline), -1px 1px 0 var(--kb-bright-outline), 1px 1px 0 var(--kb-bright-outline), 0 0 3px var(--kb-bright-outline);
+  }
+  [data-kb-content-area][data-dw-slog-room] :is(.kb-tally, .kb-origin, .kb-moment-list, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
+    --kb-fg: var(--kb-board-fg);
+    --kb-link: var(--kb-board-link);
+    --kb-link-visited: var(--kb-board-link-visited);
+    --kb-muted: var(--kb-board-muted);
+    --kb-quote-rule: var(--kb-rule);
+    color: var(--kb-board-fg);
+    text-shadow: none;
   }
   [data-dw-slog-room]::after {
     content: '';
