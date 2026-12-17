@@ -2,10 +2,9 @@
  * A folded post with pictures in it, for e2e/fold.spec.ts (issue #1880): the middle post of three, under a Below the Fold played by another mask, written by a
  * mask with an avatar, a portrait, worn gear and chosen trophies, and with an `[img]` in its words. Every picture under the fold is one the engine draws, so the
  * spec can ask whether they have loaded while the row is shut and whether the row opens to its real height. The `[img]` is on `PICTURE_HOST`, which the spec
- * serves; the avatar and portrait are a file of this build's, fetched from the server as an uploaded avatar is, so the spec asks of a real fetch whether it
- * happens under the shut fold (a data: URL is no shortcut either way: a lazy one under a hidden row is not loaded, as the gear's and trophy's were not in
- * #1880's red run). The story is the end-to-end
- * build's alone: web/src/data/fixtures/stories.tsx adds `e2e/*.board.stories.tsx` to its globs, and Storybook's own catalogue never reads this folder.
+ * serves; the avatar and portrait are a file of this build's, fetched from the server as an uploaded avatar is, so the spec asks whether a real fetch
+ * happens under the shut fold. (A lazy data: URL under a hidden row is not loaded either: the gear's and trophy's were not, in #1880's red run.)
+ * The story is the end-to-end build's alone: web/src/data/fixtures/stories.tsx adds `e2e/*.board.stories.tsx` to its globs, and Storybook's own catalogue never reads this folder.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
