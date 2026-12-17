@@ -26,7 +26,7 @@ export function MoveFace({ card, star, meta, line, controls }: MoveFaceProps): R
   const { chip, plate } = card;
   const meterStyle = chip.meter === null ? undefined : ({ '--kb-move-meter': `${Number((chip.meter * 100).toFixed(2))}%` } as CSSProperties);
   return (
-    <div className="kb-move-face" data-kb-move-story={card.story} data-kb-move-state={card.state}>
+    <div className="kb-event-face kb-move-face" data-kb-move-story={card.story} data-kb-move-state={card.state}>
       <p className="kb-event-said kb-visually-hidden">{card.said}</p>
       <div className="kb-event-head">
         <div className="kb-event-star" aria-hidden="true">{star}</div>

@@ -6,22 +6,7 @@
  * move face or is a `kb-move-*` class, so the event band and the Random Event dialog are untouched. The colors are the glass's tokens; the steel is made of them.
  */
 
-.kb-move-face {
-  position: relative;
-  isolation: isolate;
-  display: grid;
-  gap: var(--kb-glass-space-m);
-  padding: var(--kb-glass-space-l);
-  overflow: hidden;
-  color: var(--kb-glass-text);
-}
-
-.kb-move-face .kb-event-line {
-  margin: 0;
-  max-width: 46ch;
-  font: var(--kb-glass-type-lead);
-  color: var(--kb-glass-text);
-}
+/* The face's root is also .kb-event-face, so its grid, padding, line and phone padding are event-band.css's. */
 
 .kb-move-sub {
   margin: 0;
@@ -123,13 +108,6 @@
 
 .kb-move-face .kb-event-plate[data-kb-hollow][data-kb-cap] .kb-event-cap {
   background-color: transparent;
-}
-
-/* A phone: the face is tighter, as the event face is. */
-@media (max-width: 600px) {
-  .kb-move-face {
-    padding: var(--kb-glass-space-m);
-  }
 }
 
 /* Forced colors: the chip and the plate are system colors with a border, and the patterns are not drawn. */
