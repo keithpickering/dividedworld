@@ -39,6 +39,7 @@ export const BADGES_MAX = 6;
 function cardWordsProblems(card: CardUi, rules: CardRules | undefined, settings: Instance['settings']): string[] {
   const out: string[] = [];
   const who = `the card "${card.key}"`;
+  /* `summary` is required by the type, but an instance's cards are read at run time: one that left it out is an empty face line. */
   const line: string = faceLineOf(card, settings) ?? '';
   const n = [...line].length;
   if (line.trim() === '') out.push(`${who} has an empty face line (its summary)`);
