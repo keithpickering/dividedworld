@@ -58,6 +58,18 @@ const keysFor = (cues: Readonly<Record<string, string>> | undefined, wanted: rea
   return [...out];
 };
 
+/**
+ * Warms the one sound a cue would play now (`cuePlay`'s key for the cue and its variant), while the interface bus is on and each time it turns on, so
+ * the part that will ask for the cue has its file before the press or the arrival that plays it: a first play that waits for its file is later than
+ * the cue's bound and is dropped (docs/plans/2026-12-17-cold-cues-design.md). `null`, or a cue the map leaves silent, warms nothing. A lookup, never a
+ * scan of the map, since every glass button calls it.
+ */
+export function useWarmCue(cue: GlassCue | null, variant?: CueVariant): void {
+  const cues = useKayfaIfAny()?.ui.glassSounds?.cues;
+  const key = cue === null ? null : cuePlay(cues, cue, variant)?.key;
+  useWarmSoundsWhenInterfaceOn(key ? [key] : undefined);
+}
+
 /* A literal `cues` array argument is safe: the shared hook keys its effect on the joined key string, so `cues` must not be added to a deps list. */
 export function useWarmCues(cues: readonly (GlassCue | FillCue)[]): void {
   useWarmSoundsWhenInterfaceOn(keysFor(useKayfaIfAny()?.ui.glassSounds?.cues, cues));

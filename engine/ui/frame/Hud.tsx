@@ -459,8 +459,8 @@ export function Hud() {
    */
   const feel = useFeel(ui.glass.motion);
   const cue = useCue();
-  /* The drawer's two notes (below), fetched for a signed-in HUD only: a signed-out one has no hand. */
-  useWarmCues(signedIn ? ['pane.open', 'pane.close'] : []);
+  /* The glass's arrival, which every crossing from a board plays as the glass mounts, too late to fetch it then; and the drawer's two notes (below), for a signed-in HUD only: a signed-out one has no hand. */
+  useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close'] : ['menu.open']);
   const [drawerLeaving, setDrawerLeaving] = useState(false);
   /* Marked in the render that closes it (state set while rendering is re-rendered before it commits), so no commit ever hides the drawer that is about to play out, and it is measured where it stands. */
   const [shownOpen, setShownOpen] = useState(handOpen);
