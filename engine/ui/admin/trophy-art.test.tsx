@@ -65,4 +65,26 @@ describe('a trophy\'s picture, from a file', () => {
   test('a file that is no picture says so in the browser\'s words, and nothing is released twice', async () => {
     await expect(trophyArt(io({ width: 1, height: 1 }, { fail: true }), new File(['x'], 'a.txt'))).rejects.toThrow('That file is not a picture this browser can read.');
   });
+
+  test('a picture the browser made with metadata in it is refused in words, and nothing is sent', async () => {
+    const i = Object.assign(io({ width: 48, height: 48 }), { encode: async () => webpBlob(48, 48, { exif: true }) });
+    await expect(trophyArt(i, new File(['x'], 'a.png'))).rejects.toThrow('The picture carries metadata (EXIF), which an avatar is sent without, so nothing was sent.');
+  });
+
+  test('a picture that comes out a different size than asked is refused in words, and nothing is sent', async () => {
+    const i = Object.assign(io({ width: 48, height: 48 }), { encode: async () => webpBlob(40, 48) });
+    await expect(trophyArt(i, new File(['x'], 'a.png'))).rejects.toThrow('The picture came out a different size than asked, so nothing was sent.');
+  });
+
+  test('a sprite picture goes out lossless at its own size when it fits', async () => {
+    const i = Object.assign(io({ width: 16, height: 9 }), { encodeLossless: async () => webpBlob(16, 9) });
+    const { blob, ...size } = await trophyArt(i, new File(['x'], 's.png'));
+    expect(size).toEqual({ width: 16, height: 9 });
+    expect(webpSize(await bytes(blob))).toEqual({ width: 16, height: 9 });
+  });
+
+  test('a sprite picture over the size limit is refused in words, and nothing is sent', async () => {
+    const i = Object.assign(io({ width: 16, height: 9 }), { encodeLossless: async () => webpBlob(16, 9, { pad: TROPHY_ART.bytes }) });
+    await expect(trophyArt(i, new File(['x'], 's.png'))).rejects.toThrow('The picture is too large (16 KB at most), so nothing was sent. Choose a smaller picture.');
+  });
 });

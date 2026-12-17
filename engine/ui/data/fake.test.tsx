@@ -4832,6 +4832,7 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => [t.name, t.held])).toEqual([['The Belt', true]]);
     expect(must(await fake.showTrophies(a1, [pet, first]))).toEqual({ shown: 2 });
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => t.name)).toEqual(['Pet', 'First', 'The Belt']);
+    expect((await fake.characters([a1]))[0]!.trophies.map((t) => [t.name, t.held])).toEqual([['Pet', false], ['First', false], ['The Belt', true]]);
     expect(await fake.showTrophies(a1, [pet, first, pet])).toEqual(refused('3 trophies are shown; at most 2'));
     expect(await fake.showTrophies(a1, [pet, pet])).toEqual(refused('a trophy is shown once'));
     expect(await fake.showTrophies(a1, [fake.seed.award(b1, 'p2')])).toEqual(refused('that trophy is not this character\'s'));

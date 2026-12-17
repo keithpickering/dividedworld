@@ -29,6 +29,7 @@ describe('browserIo.encodeLossless', () => {
   test('draws the picture 1:1 on a canvas of its own size with smoothing off', async () => {
     encodeWebpWasm.mockResolvedValue(new Blob(['x'], { type: 'image/webp' }));
     await browserIo.encodeLossless!(picture);
+    expect(document.createElement).toHaveBeenCalledWith('canvas');
     expect(canvas.width).toBe(37);
     expect(canvas.height).toBe(21);
     expect(canvas.getContext).toHaveBeenCalledWith('2d');

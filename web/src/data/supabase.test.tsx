@@ -722,6 +722,8 @@ describe('reads and their rows', () => {
     expect(h.to('rpc/reverse_award')[0]?.body).toEqual({ of_award: A });
     expect(h.to('rpc/make_trophy').map((r) => r.body)).toEqual([{ trophy_name: 'Mine', said: 'words', art_key: 'art.webp', art_width: 16, art_height: 14, is_belt: true }, { trophy_name: 'Plain', said: null, art_key: null, art_width: null, art_height: null, is_belt: false }]);
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/trophy-art')).toHaveLength(1);
+    const sent = h.log.find((r) => r.url.pathname === '/functions/v1/trophy-art')?.body as FormData;
+    expect((sent.get('file') as File).name).toBe('art.webp');
     /* A stored picture that answers no key is no picture: the kind is not made without it. */
     const keyless = harness((r) => (r.url.pathname === '/functions/v1/trophy-art' ? json({}) : undefined));
     expect(await keyless.api.makeTrophy('Mine', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toMatchObject({ ok: false });
@@ -762,6 +764,13 @@ describe('reads and their rows', () => {
     expect(h.to('rpc/admin_awards')[0]?.body).toEqual({ before: '2026-10-02T00:00:00+00:00', before_id: A, most: 20 });
     expect(await h.api.adminCharacterNamed('Bea')).toEqual({ ok: true, value: { id: B, name: 'Bea' } });
     expect(await h.api.adminCharacterNamed('Nobody')).toEqual({ ok: true, value: null });
+  });
+
+  it('an admin\'s award reads as reversed only where the database says true', async () => {
+    const row = (reversed: unknown) => ({ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed });
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_awards') ? json({ awards: [row(false), row(true), row(null)], kinds: [], more: false }) : undefined));
+    const got = await h.api.adminAwards();
+    expect(got.ok && got.value.awards.map((a) => a.reversed)).toEqual([false, true, false]);
   });
 
   it('reads a sprite only where both sides are whole numbers from 1 to 16', async () => {

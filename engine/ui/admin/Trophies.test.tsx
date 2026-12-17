@@ -193,6 +193,16 @@ describe('the trophies admin page', () => {
     expect(pictures.filter((i) => i !== small).every((i) => !i.hasAttribute('width'))).toBe(true);
   });
 
+  test('an award of a kind with no picture shows no picture in its row', async () => {
+    const w = world();
+    await w.fake.awardTrophy('belt', w.pipe);
+    renderIn(w.fake, <TrophiesScreen />, { instance: shop, path: '/admin/trophies', trophies: {} });
+    const table = await section('Recent awards');
+    await within(table).findAllByRole('row');
+    expect(table.querySelectorAll('.kb-trophies-art').length).toBeGreaterThan(0);
+    expect(table.querySelectorAll('.kb-trophies-art img').length).toBe(0);
+  });
+
   test('a picture the browser could not make is said in words and nothing is made', async () => {
     const w = world();
     const made = vi.spyOn(w.fake, 'makeTrophy');
