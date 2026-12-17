@@ -3,7 +3,7 @@ import { describe, test } from 'node:test';
 import type { CardRules } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
 import { faceOf, refundedFace, unknownFace, type CardKinds } from './faces.ts';
-import { cardInfo, infoWords } from './info.ts';
+import { cardFacts, factsWords } from './facts.ts';
 import type { CardUi } from './types.ts';
 
 const settings = { setLasts: { unit: 'day', count: 7 }, economy: {} } as unknown as Settings;
@@ -14,20 +14,20 @@ const setRules = { ...rules, key: 'set-in', play: 'set', lasts: undefined } as u
 /** A card's words. `describe` is what a face still reads today, and the build is free to stop reading it (and to drop it from `CardUi`: the cast allows both). */
 const uiOf = (over: Record<string, unknown> = {}): CardUi => ({ key: 'stand-in', art: { color: '#f00', ink: '#000', tagline: 'Short.' }, effect: () => 'Folds the post under a bar.', summary: 'One sentence.', describe: () => 'In full.', ...over }) as unknown as CardUi;
 
-describe('a card\'s face carries its info', () => {
-  test('info is what cardInfo says of the card, and says is that read out', () => {
+describe('a card\'s face carries its facts', () => {
+  test('facts is what cardFacts says of the card, and says is that read out', () => {
     for (const [r, ui] of [[rules, uiOf()], [setRules, uiOf({ key: 'set-in' })]] as const) {
       const face = faceOf(r, ui, settings, kinds);
-      const info = cardInfo(r, ui, settings, kinds);
-      assert.ok(face.info, 'the face has no info');
-      assert.deepEqual(face.info, info);
-      assert.equal(face.says, infoWords(info));
+      const info = cardFacts(r, ui, settings, kinds);
+      assert.ok(face.facts, 'the face has no facts');
+      assert.deepEqual(face.facts, info);
+      assert.equal(face.says, factsWords(info));
     }
   });
 
   test('says holds the table facts and the effect', () => {
     const face = faceOf(rules, uiOf(), settings, kinds);
-    assert.ok((face.says ?? '').startsWith('Rarity: Uncommon. Alignment: Salty. Type: Move.'));
+    assert.ok((face.says ?? '').startsWith('Rarity: Uncommon. Flavor: Salty. Type: Move.'));
     assert.ok((face.says ?? '').endsWith('Effect: Folds the post under a bar.'));
   });
 
@@ -41,15 +41,15 @@ describe('a card\'s face carries its info', () => {
 });
 
 describe('a face with no card of its own', () => {
-  test('an unknown card has no info and says so plainly', () => {
+  test('an unknown card has no facts and says so plainly', () => {
     const face = unknownFace('gone', undefined);
-    assert.equal(face.info, undefined);
+    assert.equal(face.facts, undefined);
     assert.equal(face.says, 'A card this machine no longer has');
   });
 
-  test('a withdrawn card has no info and says its refund line', () => {
+  test('a withdrawn card has no facts and says its refund line', () => {
     const face = refundedFace('bluff', undefined, 100);
-    assert.equal(face.info, undefined);
+    assert.equal(face.facts, undefined);
     assert.equal(face.says, 'Withdrawn: refunded 1.00 orb.');
     assert.equal(refundedFace('bluff', undefined, 250).says, 'Withdrawn: refunded 2.50 orbs.');
   });

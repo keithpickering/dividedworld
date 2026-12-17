@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { CardRules, Reach } from '../../rules/cards.ts';
 import type { Settings } from '../../rules/types.ts';
-import { cardInfo, infoWords, ROW_LABELS, type CardInfo, type InfoRow } from './info.ts';
+import { cardFacts, factsWords, FACT_LABELS, type CardFacts, type Fact } from './facts.ts';
 import type { CardKinds } from './faces.ts';
 import type { CardUi } from './types.ts';
 
@@ -18,29 +18,29 @@ const rulesOf = (over: Record<string, unknown> = {}): CardRules => ({
 /** A card's words, with no `describe` (a later task removes it). */
 const uiOf = (over: Record<string, unknown> = {}): CardUi => ({ key: 'stand-in', art: { color: '#f00', ink: '#000' }, effect: () => 'Does a thing.', ...over }) as unknown as CardUi;
 
-const rowOf = (info: CardInfo, key: InfoRow['key']): InfoRow => {
+const rowOf = (info: CardFacts, key: Fact['key']): Fact => {
   const row = info.rows.find((r) => r.key === key);
   assert.ok(row, `no ${key} row`);
   return row;
 };
-const valueOf = (rules: CardRules, key: InfoRow['key'], ui: CardUi = uiOf(), s: Settings = settings, k: CardKinds | undefined = kinds): string => rowOf(cardInfo(rules, ui, s, k), key).value;
+const valueOf = (rules: CardRules, key: Fact['key'], ui: CardUi = uiOf(), s: Settings = settings, k: CardKinds | undefined = kinds): string => rowOf(cardFacts(rules, ui, s, k), key).value;
 
 describe('the labels and the eight rows', () => {
-  test('ROW_LABELS says each row in sentence case', () => {
-    assert.deepEqual({ ...ROW_LABELS }, { rarity: 'Rarity', alignment: 'Alignment', type: 'Type', landsOn: 'Lands on', lasts: 'Lasts', max: 'Max', faceDown: 'Face down', extra: 'Extra Aura to play' });
+  test('FACT_LABELS says each row in sentence case', () => {
+    assert.deepEqual({ ...FACT_LABELS }, { rarity: 'Rarity', alignment: 'Flavor', type: 'Type', landsOn: 'Lands on', lasts: 'Lasts', max: 'Max', faceDown: 'Face down', extra: 'Extra Aura to play' });
   });
 
   test('every card has all eight rows, in order, each with its label', () => {
     for (const rules of [rulesOf(), rulesOf({ play: 'set', lasts: undefined }), rulesOf({ cuts: { upTo: 'common' }, lasts: undefined })]) {
-      const info = cardInfo(rules, uiOf(), settings, kinds);
+      const info = cardFacts(rules, uiOf(), settings, kinds);
       assert.deepEqual(info.rows.map((r) => r.key), ['rarity', 'alignment', 'type', 'landsOn', 'lasts', 'max', 'faceDown', 'extra']);
-      for (const row of info.rows) assert.equal(row.label, ROW_LABELS[row.key]);
+      for (const row of info.rows) assert.equal(row.label, FACT_LABELS[row.key]);
     }
   });
 
   test('the effect is the card\'s effect under the settings it was given', () => {
     const seen: Settings[] = [];
-    const info = cardInfo(rulesOf(), uiOf({ effect: (s: Settings) => { seen.push(s); return 'Folds the post under a bar.'; } }), settings, kinds);
+    const info = cardFacts(rulesOf(), uiOf({ effect: (s: Settings) => { seen.push(s); return 'Folds the post under a bar.'; } }), settings, kinds);
     assert.equal(info.effect, 'Folds the post under a bar.');
     assert.equal(seen[0], settings);
   });
@@ -48,10 +48,10 @@ describe('the labels and the eight rows', () => {
 
 describe('rarity, alignment and type', () => {
   test('the rarity row says the rarity and carries the gem, and no other row has a gem', () => {
-    const info = cardInfo(rulesOf({ rarity: 'uncommon' }), uiOf(), settings, kinds);
+    const info = cardFacts(rulesOf({ rarity: 'uncommon' }), uiOf(), settings, kinds);
     assert.equal(rowOf(info, 'rarity').value, 'Uncommon');
     assert.equal(rowOf(info, 'rarity').gem, '◆');
-    assert.equal(cardInfo(rulesOf({ rarity: 'common' }), uiOf(), settings, kinds).rows[0]?.gem, '●');
+    assert.equal(cardFacts(rulesOf({ rarity: 'common' }), uiOf(), settings, kinds).rows[0]?.gem, '●');
     assert.deepEqual(info.rows.filter((r) => r.gem !== undefined).map((r) => r.key), ['rarity']);
   });
 
@@ -133,7 +133,7 @@ describe('how long a card lasts', () => {
   });
 
   test('a card with no span, no words for one and no set or instant play is refused by name', () => {
-    assert.throws(() => cardInfo(rulesOf({ key: 'lost-card', lasts: undefined }), uiOf({ key: 'lost-card' }), settings, kinds), (e: unknown) => e instanceof Error && e.message.includes('lost-card'));
+    assert.throws(() => cardFacts(rulesOf({ key: 'lost-card', lasts: undefined }), uiOf({ key: 'lost-card' }), settings, kinds), (e: unknown) => e instanceof Error && e.message.includes('lost-card'));
   });
 });
 
@@ -168,7 +168,7 @@ describe('face down', () => {
   test('a card that can be set explains it, in the place it lands and the span it waits', () => {
     const tail = ' If nobody quotes it within 7 days, it comes back to your hand.';
     const head = (where: string): string => `Set it face down on your own post instead. It springs on the next quote of that post and lands on ${where} at no extra cost, using up the card.`;
-    const explain = (rules: CardRules, ui: CardUi = uiOf(), s: Settings = settings): string | undefined => rowOf(cardInfo(rules, ui, s, kinds), 'faceDown').explain;
+    const explain = (rules: CardRules, ui: CardUi = uiOf(), s: Settings = settings): string | undefined => rowOf(cardFacts(rules, ui, s, kinds), 'faceDown').explain;
     assert.equal(explain(rulesOf()), `${head('the quoting post')}${tail}`);
     assert.equal(explain(rulesOf({ reaches: ['post', 'character'] as Reach[] })), `${head('the quoting post')}${tail}`);
     assert.equal(explain(rulesOf({ reaches: ['character'] })), `${head('the quoting post\'s character')}${tail}`);
@@ -178,10 +178,10 @@ describe('face down', () => {
   });
 
   test('a set-only card explains what a card back does, and a card that cannot be set explains nothing', () => {
-    assert.equal(rowOf(cardInfo(rulesOf({ play: 'set' }), uiOf(), settings, kinds), 'faceDown').explain, 'Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.');
-    assert.equal(rowOf(cardInfo(rulesOf({ play: 'use', reaches: ['character'] }), uiOf(), settings, kinds), 'faceDown').explain, undefined);
-    assert.equal(rowOf(cardInfo(rulesOf({ replies: true }), uiOf(), settings, kinds), 'faceDown').explain, undefined);
-    assert.equal(cardInfo(rulesOf(), uiOf(), settings, kinds).rows.filter((r) => r.key !== 'faceDown').some((r) => r.explain !== undefined), false);
+    assert.equal(rowOf(cardFacts(rulesOf({ play: 'set' }), uiOf(), settings, kinds), 'faceDown').explain, 'Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.');
+    assert.equal(rowOf(cardFacts(rulesOf({ play: 'use', reaches: ['character'] }), uiOf(), settings, kinds), 'faceDown').explain, undefined);
+    assert.equal(rowOf(cardFacts(rulesOf({ replies: true }), uiOf(), settings, kinds), 'faceDown').explain, undefined);
+    assert.equal(cardFacts(rulesOf(), uiOf(), settings, kinds).rows.filter((r) => r.key !== 'faceDown').some((r) => r.explain !== undefined), false);
   });
 });
 
@@ -195,10 +195,10 @@ describe('the extra Aura to play', () => {
 });
 
 describe('what a screen reader is told', () => {
-  const info: CardInfo = {
+  const info: CardFacts = {
     rows: [
       { key: 'rarity', label: 'Rarity', value: 'Common', gem: '●' },
-      { key: 'alignment', label: 'Alignment', value: 'Salty' },
+      { key: 'alignment', label: 'Flavor', value: 'Salty' },
       { key: 'max', label: 'Max', value: 'Lots!' },
       { key: 'faceDown', label: 'Face down', value: 'Can set', explain: 'Set it face down. It comes back to your hand.' },
       { key: 'extra', label: 'Extra Aura to play', value: 'None' },
@@ -207,16 +207,16 @@ describe('what a screen reader is told', () => {
   };
 
   test('each row is "label: value." with its explanation after it, then the effect, joined by single spaces', () => {
-    assert.equal(infoWords(info), 'Rarity: Common. Alignment: Salty. Max: Lots! Face down: Can set. Set it face down. It comes back to your hand. Extra Aura to play: None. Effect: Folds the post under a bar.');
+    assert.equal(factsWords(info), 'Rarity: Common. Flavor: Salty. Max: Lots! Face down: Can set. Set it face down. It comes back to your hand. Extra Aura to play: None. Effect: Folds the post under a bar.');
   });
 
   test('a value that ends in a period or a question mark takes no second one', () => {
-    const words = infoWords({ rows: [{ key: 'lasts', label: 'Lasts', value: 'As long as it takes.' }, { key: 'max', label: 'Max', value: 'Who knows?' }], effect: 'Does it.' });
+    const words = factsWords({ rows: [{ key: 'lasts', label: 'Lasts', value: 'As long as it takes.' }, { key: 'max', label: 'Max', value: 'Who knows?' }], effect: 'Does it.' });
     assert.equal(words, 'Lasts: As long as it takes. Max: Who knows? Effect: Does it.');
   });
 
   test('a whole card reads in the order of its screen', () => {
-    const words = infoWords(cardInfo(rulesOf({ alignment: 'salty' }), uiOf({ effect: () => 'Folds the post under a bar.' }), settings, kinds));
-    assert.equal(words, `Rarity: Common. Alignment: Salty. Type: Move. Lands on: Any post. Lasts: A week. Max: 1 per post. Face down: Can set. ${'Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.'} Extra Aura to play: None. Effect: Folds the post under a bar.`);
+    const words = factsWords(cardFacts(rulesOf({ alignment: 'salty' }), uiOf({ effect: () => 'Folds the post under a bar.' }), settings, kinds));
+    assert.equal(words, `Rarity: Common. Flavor: Salty. Type: Move. Lands on: Any post. Lasts: A week. Max: 1 per post. Face down: Can set. ${'Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.'} Extra Aura to play: None. Effect: Folds the post under a bar.`);
   });
 });

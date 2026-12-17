@@ -6,7 +6,7 @@ index 5e34a9d9..7486e719 100644
  import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
  import type { Alignment, Settings } from '../../rules/types.ts';
  import type { CardArt, CardUi } from './types.ts';
-+import type { CardInfo } from './info.ts';
++import type { CardFacts } from './facts.ts';
  
  /** A post long enough that any length-based price has reached its most. */
  const VERY_LONG = 1_000_000;
@@ -14,7 +14,7 @@ index 5e34a9d9..7486e719 100644
    readonly tagline: string;
    /** The card's rules in one sentence, for a large face; the full `describe` where the instance gave none. */
    readonly summary: string;
-+  readonly info?: CardInfo;
++  readonly facts?: CardFacts;
 +  readonly says?: string;
    /** The card's rules in plain words. */
    readonly describe: string;

@@ -2,7 +2,10 @@ Record, written 2026-12-17.
 
 # The card info screen: a table of what every card shares, and EFFECT for what only this card does: plan
 
-Carries out `docs/plans/2026-12-17-card-info-design.md`. One PR from `main`. Its acceptance pack is
+Carries out `docs/plans/2026-12-17-card-info-design.md`. One PR from `main`, built after the build of
+`docs/plans/2026-12-17-card-browser-plan.md` has merged (the owner's order, 2026-12-17): that plan makes the card
+dialog one component, `CardInfo` (`engine/ui/cards/CardInfo.tsx`), for the Vending Machine and the Cards page, and this
+plan puts its table and EFFECT in that dialog. Its acceptance pack is
 `docs/plans/2026-12-17-card-info-acceptance/`, laid as the build's first commit
 (`node tools/acceptance.mjs lay docs/plans/2026-12-17-card-info-acceptance`). The approved copy is the
 `COPY` list in the pack's Task 2 test (`instances/divided-world/ui/cards.card-info.acceptance.test.tsx`): the owner's, exported from the review page, and
@@ -18,7 +21,7 @@ Every task goes test first: the builder's own failing test, its red run, then th
 **Release order.** Screens and copy only: no migration, no setting changes shape. One release.
 
 **The layers.** Tasks 1, 3, 4 and 5 are engine (`engine/ui/cards/`, `engine/ui/tips/problems.ts`,
-`engine/ui/vending/`) and name no card. Task 2 is Divided World's copy (`instances/divided-world/ui/cards/`), carried
+`engine/ui/cards/CardInfo.tsx`, `engine/ui/cards/finder.ts`, `engine/ui/guide/CardBrowser.tsx`) and name no card. Task 2 is Divided World's copy (`instances/divided-world/ui/cards/`), carried
 to the engine by `CardUi`. Task 6 is a spec.
 
 **The masks.** Every row and string is a public fact about a card, the same for every reader. Nothing here reads who
@@ -29,30 +32,30 @@ owns, reacted to or played anything.
 **Order.** `describe` stays on `CardUi`, unused by the end of Task 4, until Task 5 removes it from the type and every
 card. Task 2 lays the copy before Task 3's checks hold every card to it, so the build is green after each task.
 
-## Task 1. `cardInfo` and `infoWords`, and the words a card gives its own rows
+## Task 1. `cardFacts` and `factsWords`, and the words a card gives its own rows
 
 Model: sonnet
 
-**Files:** `engine/ui/cards/info.ts` (new), `engine/ui/cards/types.ts` (`CardUi`: `effect`, `landsOn`, `lasts`, `max`,
-`extra`, `setNote`, all optional in this task), `engine/ui/cards/info.test.ts` (new, the builder's).
+**Files:** `engine/ui/cards/facts.ts` (new), `engine/ui/cards/types.ts` (`CardUi`: `effect`, `landsOn`, `lasts`, `max`,
+`extra`, `setNote`, all optional in this task), `engine/ui/cards/facts.test.ts` (new, the builder's).
 
-`cardInfo` reads the rules through `playOf`, `reachesOf`, `instant` and `faceUpOnly` (`engine/rules/cards.ts`), the
+`cardFacts` reads the rules through `playOf`, `reachesOf`, `instant` and `faceUpOnly` (`engine/rules/cards.ts`), the
 rarity and alignment words through `rarityName`, `gemOf` and `alignmentTag`, and the type through `playWord`
-(`engine/ui/cards/faces.ts`). It names no card. While `effect` is optional, a card with none is a mistake `cardInfo`
+(`engine/ui/cards/faces.ts`). It names no card. While `effect` is optional, a card with none is a mistake `cardFacts`
 throws on, naming the card's key.
 
 Builder's tests, each driven red first: every row of the table below on a stand-in card; a card's own words winning on
-each row it can word; `infoWords` on a card with and without an explanation.
+each row it can word; `factsWords` on a card with and without an explanation.
 
-Boundary: engine/ui/cards/info.ts, engine/ui/cards/types.ts, engine/ui/cards/faces.ts, engine/rules/cards.ts, engine/rules/types.ts
+Boundary: engine/ui/cards/facts.ts, engine/ui/cards/types.ts, engine/ui/cards/faces.ts, engine/rules/cards.ts, engine/rules/types.ts
 
 Spec:
 
 ```ts
-// engine/ui/cards/info.ts
-export type InfoRowKey = 'rarity' | 'alignment' | 'type' | 'landsOn' | 'lasts' | 'max' | 'faceDown' | 'extra';
-export interface InfoRow {
-  readonly key: InfoRowKey;
+// engine/ui/cards/facts.ts
+export type FactKey = 'rarity' | 'alignment' | 'type' | 'landsOn' | 'lasts' | 'max' | 'faceDown' | 'extra';
+export interface Fact {
+  readonly key: FactKey;
   /** Sentence case; the screen draws it in capitals. */
   readonly label: string;
   readonly value: string;
@@ -61,10 +64,10 @@ export interface InfoRow {
   /** The face-down row only, where its value is 'Can set' or 'Set only'. */
   readonly explain?: string;
 }
-export interface CardInfo { readonly rows: readonly InfoRow[]; readonly effect: string }
-export const ROW_LABELS: Readonly<Record<InfoRowKey, string>>;
-export function cardInfo(rules: CardRules, ui: CardUi, settings: Settings, kinds?: CardKinds): CardInfo;
-export function infoWords(info: CardInfo): string;
+export interface CardFacts { readonly rows: readonly Fact[]; readonly effect: string }
+export const FACT_LABELS: Readonly<Record<FactKey, string>>;
+export function cardFacts(rules: CardRules, ui: CardUi, settings: Settings, kinds?: CardKinds): CardFacts;
+export function factsWords(facts: CardFacts): string;
 
 // engine/ui/cards/types.ts, CardUi gains (optional in this task):
 readonly effect?: (settings: Settings) => string;
@@ -76,7 +79,7 @@ readonly extra?: (settings: Settings) => string;
 readonly setNote?: string;
 ```
 
-`ROW_LABELS`: rarity `Rarity`, alignment `Alignment`, type `Type`, landsOn `Lands on`, lasts `Lasts`, max `Max`,
+`FACT_LABELS`: rarity `Rarity`, alignment `Flavor`, type `Type`, landsOn `Lands on`, lasts `Lasts`, max `Max`,
 faceDown `Face down`, extra `Extra Aura to play`. `rows` holds all eight, in that order, every time.
 
 Each row's value, where the card gives no words of its own for it (`ui.landsOn`, `ui.lasts(settings)`, `ui.max`,
@@ -94,7 +97,7 @@ Each row's value, where the card gives no words of its own for it (`ui.landsOn`,
 | lasts, a set card | `Until it springs, or <setLasts> (then back to your hand)`, `<setLasts>` as a lowercase span: `7 days` |
 | lasts, an instant card (`instant(rules)`) | `Instant` |
 | lasts, a card with `rules.lasts` | the span, capitalized: `A week` (7 days or 1 week), `A day`, `An hour`, `3 days`, `2 weeks` |
-| lasts, any other card | none: `cardInfo` throws an Error that names the card's key |
+| lasts, any other card | none: `cardFacts` throws an Error that names the card's key |
 | max, an instant card | `—` (U+2014) |
 | max, any other | `<stack> per <noun>`, stack `rules.stack ?? 1`; noun `post` for a set card, else each reach's noun (`post`, `character`, `thread`, `board`) joined with ` or ` |
 | faceDown | `Set only` for a set card; `No` for a use card or `faceUpOnly(rules)`; else `Can set` |
@@ -114,12 +117,12 @@ The lowercase span, for a count of 1: `a day`, `a week`, `an hour`; 7 days is `7
 
 `effect` is `ui.effect(settings)`.
 
-`infoWords(info)`: each row as `<label>: <value>.`, with ` <explain>` after it where the row has one, then
+`factsWords(facts)`: each row as `<label>: <value>.`, with ` <explain>` after it where the row has one, then
 `Effect: <effect>`, all joined with single spaces. A value that already ends in `.`, `!` or `?` takes no second period.
-Example: `Rarity: Common. Alignment: Salty. Type: Move. Lands on: Any post. Lasts: No limit. Max: 1 per post. Face down:
+Example: `Rarity: Common. Flavor: Salty. Type: Move. Lands on: Any post. Lasts: No limit. Max: 1 per post. Face down:
 Can set. Set it face down … it comes back to your hand. Extra Aura to play: None. Effect: Folds the post under a bar. …`
 
-Acceptance: `engine/ui/cards/info.acceptance.test.ts`
+Acceptance: `engine/ui/cards/facts.acceptance.test.ts`
 
 ## Task 2. Divided World's 57 cards in the new words
 
@@ -131,7 +134,7 @@ the standard sentence; new helpers as numbers need them), each card's `ui.test.t
 caption-levels amendment below.
 
 The copy is the `COPY` list in `instances/divided-world/ui/cards.card-info.acceptance.test.tsx`, as the pack lays it. For each card, under Divided World's default settings:
-`effect(settings)`, `summary` and `art.tagline` equal its `effect`, `summary` and `tagline`, and `cardInfo`'s rows equal
+`effect(settings)`, `summary` and `art.tagline` equal its `effect`, `summary` and `tagline`, and `cardFacts`'s rows equal
 its `rows` and its face-down `explain` its `faceDownNote` (`null` where the row is `No`). Every number in a string is read
 from the card's rules or the settings through `words.ts` (`spanWords`, `earnWords`, `orbs`, `shareWords` and their
 kind), as today's `describe` reads them; none is typed. `describe` stays on each card in this task, unchanged.
@@ -159,7 +162,7 @@ turns them off.` Write `docs/plans/2026-12-11-caption-levels-acceptance/amendmen
 (the next number), asserting `effect` holds the new sentence, with its README line. The PR lists it and waits on the
 owner (CLAUDE.md, "Built means the plan's tests pass").
 
-Boundary: instances/divided-world/index.ts, instances/divided-world/ui/index.ts, instances/divided-world/ui/cards.ts, engine/ui/cards/info.ts
+Boundary: instances/divided-world/index.ts, instances/divided-world/ui/index.ts, instances/divided-world/ui/cards.ts, engine/ui/cards/facts.ts
 
 Spec:
 
@@ -176,9 +179,9 @@ For every card of `instance.cards` (Divided World's, `instances/divided-world/in
 `cardsUi` and kinds from `instanceUi.copy.cardKinds`, under `instance.settings`:
 
 - the copy has exactly one entry with its key, and names no other key;
-- `cardInfo(rules, ui, settings, kinds).rows` map to the entry's `rows` by key, value for value;
+- `cardFacts(rules, ui, settings, kinds).rows` map to the entry's `rows` by key, value for value;
 - the face-down row's `explain` is the entry's `faceDownNote`, and is absent where `faceDownNote` is `null`;
-- `cardInfo(...).effect` is the entry's `effect`;
+- `cardFacts(...).effect` is the entry's `effect`;
 - `ui.summary` (called with `settings` where it is a function) is the entry's `summary`;
 - `ui.art.tagline` is the entry's `tagline`.
 
@@ -237,42 +240,59 @@ card with `rules.lasts` and no own `lasts` words raise none of these.
 
 Acceptance: `engine/ui/cards/face-line.acceptance.test.tsx`
 
-## Task 4. A card's face carries its info, and the hand reads it
+## Task 4. A card's face carries its facts, and the hand reads it
 
 Model: sonnet
 
-**Files:** `engine/ui/cards/faces.ts` (`CardFace`: `info` and `says` in place of `describe`; `faceOf`; the plain faces),
+**Files:** `engine/ui/cards/faces.ts` (`CardFace`: `facts` and `says` in place of `describe`; `faceOf`; the plain faces),
 `engine/ui/cards/Hand.tsx` (the visually hidden description reads `face.says`), `engine/ui/cards/Hand.board.stories.tsx`
-(the same), every other reader of `face.describe` the typecheck finds, and their tests.
+(the same), `engine/ui/cards/finder.ts` (the search reads a card's EFFECT, `face.facts?.effect`, where it read
+`describe`; the card-browser plan's finder section otherwise unchanged), every other reader of `face.describe` the
+typecheck finds, and their tests.
 
-Boundary: engine/ui/cards/faces.ts, engine/ui/cards/info.ts, engine/ui/cards/types.ts, engine/rules/cards.ts, engine/rules/types.ts
+**The finder's amendment.** The card-browser plan's laid `engine/ui/cards/finder.acceptance.test.ts` builds faces with
+a `describe` and searches it. Write `docs/plans/2026-12-17-card-browser-acceptance/amendments/<NN>-finder.acceptance.test.ts`
+(the next number): its faces carry `says` and, where a case searched `describe`, `facts` whose `effect` holds the same
+words, and the case that names `describe` as a searched field names the effect. Nothing else in it changes. Its README
+line, and the PR lists it and waits on the owner (CLAUDE.md, "Built means the plan's tests pass").
+
+Boundary: engine/ui/cards/faces.ts, engine/ui/cards/facts.ts, engine/ui/cards/types.ts, engine/rules/cards.ts, engine/rules/types.ts
 
 Spec:
 
 ```ts
 // engine/ui/cards/faces.ts, CardFace gains, and loses `describe`:
 /** The card's info screen: undefined on a face with no card of its own (`unknownFace`, a withdrawn card). */
-readonly info?: CardInfo;
-/** What a screen reader is told about the card: `infoWords(info)`, or a plain face's words. */
+readonly facts?: CardFacts;
+/** What a screen reader is told about the card: `factsWords(facts)`, or a plain face's words. */
 readonly says: string;
 ```
 
-- `faceOf(rules, ui, settings, kinds)`, for a card with a `CardUi`: `info` deep-equals `cardInfo(rules, ui, settings,
-  kinds)`, `says` is `infoWords(info)`, and `summary` is the face line under `settings`.
-- `unknownFace(key, back)`: no `info`; `says` is `A card this machine no longer has`.
-- A withdrawn card's face: no `info`; `says` is its refund line, as `describe` held it.
+- `faceOf(rules, ui, settings, kinds)`, for a card with a `CardUi`: `facts` deep-equals `cardFacts(rules, ui, settings,
+  kinds)`, `says` is `factsWords(facts)`, and `summary` is the face line under `settings`.
+- `unknownFace(key, back)`: no `facts`; `says` is `A card this machine no longer has`.
+- A withdrawn card's face: no `facts`; `says` is its refund line, as `describe` held it.
 - No `CardFace` has a `describe` key.
 
 Acceptance: `engine/ui/cards/faces.card-info.acceptance.test.ts`
 
-## Task 5. The info screen in the Vending Machine, and `describe` gone
+## Task 5. The facts table in the card dialog, and `describe` gone
 
 Model: sonnet
 
-**Files:** `engine/ui/cards/CardInfo.tsx` (new), `engine/ui/cards/card-info.css` (new, the glass's tokens only),
-`engine/ui/vending/Vending.tsx` (the card dialog: `kb-vending-about-says` gives way to `CardInfo`; the price line stays
-above it), `engine/ui/cards/types.ts` (`describe` removed; `effect` required), every card's `ui.ts` (`describe` removed),
-`engine/ui/cards/plays.ts` and `faces.ts` (any `describe` left), and their tests.
+**Files:** `engine/ui/cards/FactsTable.tsx` (new), `engine/ui/cards/facts-table.css` (new, the glass's tokens only),
+`engine/ui/cards/CardInfo.tsx` (the card-browser plan's dialog: the card's words, `face.describe`, give way to
+`FactsTable` with `face.facts`, under the price line, at heading level 3 under the dialog's title; so the Vending
+Machine and the Cards page both show it), `engine/ui/guide/CardBrowser.tsx` (the finder's `Kind` group is named
+`Type`, the word the table and the Strategy Guide use; the query's key stays `kind`), `engine/ui/cards/types.ts`
+(`describe` removed; `effect` required), every card's `ui.ts` (`describe` removed), `engine/ui/cards/plays.ts` and
+`faces.ts` (any `describe` left), and their tests.
+
+**The Cards page's amendment.** The card-browser plan's laid `engine/ui/guide/card-browser.acceptance.test.tsx` gives
+its stand-in cards a `describe`, finds the dialog's words by it, and names the group `Kind`. Write
+`docs/plans/2026-12-17-card-browser-acceptance/amendments/<NN>-card-browser.acceptance.test.tsx`: its cards carry an
+`effect` with the words their `describe` held, and no `describe`; the dialog is found holding that effect; the group is
+`Type`. Nothing else in it changes. Its README line, and the PR lists it and waits on the owner.
 
 The screen is the glass (`docs/plans/2026-10-29-two-worlds-design.md`), in its tokens: a ruled table, labels in the
 glass's small capitals, the value in body text, the gem beside the rarity word, the "(?)" a small round glass control
@@ -283,16 +303,16 @@ value.
 Builder's tests, each driven red first: the component's structure below; the dialog draws it for a card and not for a
 pack.
 
-Boundary: engine/ui/cards/CardInfo.tsx, engine/ui/cards/info.ts, engine/ui/cards/types.ts
+Boundary: engine/ui/cards/FactsTable.tsx, engine/ui/cards/facts.ts, engine/ui/cards/types.ts
 
 Spec:
 
 ```tsx
-// engine/ui/cards/CardInfo.tsx
-export function CardInfo(props: { readonly info: CardInfo; readonly headingLevel?: 2 | 3 | 4 }): JSX.Element;
+// engine/ui/cards/FactsTable.tsx
+export function FactsTable(props: { readonly facts: CardFacts; readonly headingLevel?: 2 | 3 | 4 }): JSX.Element;
 ```
 
-- A `table` with one row for each of `info.rows`, in order. Each row has a row header (`th` with `scope="row"`) whose
+- A `table` with one row for each of `facts.rows`, in order. Each row has a row header (`th` with `scope="row"`) whose
   text is the row's `label`, and a cell whose text holds the row's `value`.
 - The rarity row's cell holds the gem in an element with `aria-hidden="true"`, so the cell's accessible text is the
   value alone.
@@ -305,8 +325,8 @@ export function CardInfo(props: { readonly info: CardInfo; readonly headingLevel
 - After the table, a heading at `headingLevel` (default 3) whose text is `Effect`, then the `effect` text.
 - No other button.
 
-Acceptance: `engine/ui/cards/CardInfo.acceptance.test.tsx`; and by eye: the owner opens a card in the Vending Machine on
-a phone and a desktop: the table reads in the glass, the (?) opens and closes its line, and the large card's face line
+Acceptance: `engine/ui/cards/FactsTable.acceptance.test.tsx`; and by eye: the owner opens a card in the Vending Machine and
+on the Cards page, on a phone and a desktop: the table reads in the glass, the (?) opens and closes its line, and the large card's face line
 fits whole, a long one at the smaller size.
 
 ## Task 6. The card words in the copy spec
@@ -327,7 +347,7 @@ Acceptance: by eye: the owner reads the section in the PR.
   it agrees with the copy today and drifts the first time an instance's settings change.
 - A card whose Lasts words claim an end the card does not have ("No limit" on a card the author can clear), which the
   checks cannot see: the copy is the owner's word, and the reviewer reads the card's rules beside it.
-- `cardInfo`'s Can set explanation on a Move that reaches only a character or a thread (Glitter Bomb, Off Day, Feelin'
+- `cardFacts`'s Can set explanation on a Move that reaches only a character or a thread (Glitter Bomb, Off Day, Feelin'
   Glam, Main Event): the landing it names is the one the spring takes.
 - The face line's size step at 85 code points on a card whose line wraps to a fifth line in a narrow font: the sheet
   at 5cqw holds five lines, and nothing measures it.

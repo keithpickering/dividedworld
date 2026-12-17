@@ -23,7 +23,7 @@ The large card with its face line, the price line as today, then a table, then E
 | Row | Example values | Where the value comes from |
 | --- | --- | --- |
 | Rarity | Uncommon, with the card's gem (◆) beside it | `rules.rarity` |
-| Alignment | Salty | `rules.alignment`, as the tag says it |
+| Flavor | Salty | `rules.alignment`, as the tag says it |
 | Type | Move, Gimmick, Reversal | how the card is played, in the instance's words |
 | Lands on | Any post · Your own character · A thread, from its title | the play and `rules.reaches`; a card may word its own |
 | Lasts | 3 days · A week · Instant · Until it springs, or 7 days (then back to your hand) | `rules.lasts`, `instant()`, `settings.setLasts`; a card with no time words its own ("Until the author washes it") |
@@ -36,6 +36,10 @@ does not fit cards played on a character or a thread, so the row is "Max" and sa
 reads as a free card, when every card costs its price at the machine; the row is the Aura a play costs on top of that.
 A checkmark for face down cannot tell a Move that can be set from a Reversal that can only be set, so the row has three
 values. Type was added to the owner's rows because the hand shows no kicker that says it.
+
+**One word for each.** The owner's first proposal said ALIGNMENT, and the owner's rewrite of the Strategy Guide
+(`docs/plans/2026-12-17-card-browser-design.md`) says "flavors" and "types of cards". The owner's word, 2026-12-17:
+Flavor and Type, on every screen, so the Cards page's finder groups are Flavor and Type too.
 
 The rarity's gem sits beside its word, never alone, so color and shape are never the only way it is told. The labels
 are drawn in capitals by the stylesheet and are written in sentence case.
@@ -84,7 +88,7 @@ both an Arial-metric font and the wider Linux fallback.
 
 ### 1.4 What a screen reader hears in the hand
 
-The same facts as the info screen, in one passage built from the same rows: "Rarity: Uncommon. Alignment: Salty. Type:
+The same facts as the info screen, in one passage built from the same rows: "Rarity: Uncommon. Flavor: Salty. Type:
 Move. Lands on: Any post. … Effect: …". One function builds both, so they cannot disagree. The face line alone was
 weighed (it matches what a sighted player sees on the large card) and refused: the full facts are what the old
 description gave.
@@ -111,10 +115,13 @@ Screens and copy only. No migration, no setting changes shape, so it is one rele
 - `CardUi` gains `effect(settings)` in place of `describe(settings)`, and the words a card may give its own rows:
   `landsOn`, `lasts(settings)`, `max`, `extra(settings)` and `setNote`. `summary` becomes required and may be a
   function of settings, so its numbers follow an instance's settings as `describe`'s did.
-- `info.ts`: `cardInfo(rules, ui, settings, kinds)` computes the rows and EFFECT, a card's own words first and its
-  rules otherwise; `infoWords(info)` is the screen reader's passage.
-- `CardInfo.tsx` draws the table, the face-down button and EFFECT, in the Vending Machine's card dialog.
-- `faces.ts`: a `CardFace` carries its `info` and its passage (`says`) in place of `describe`; the hand reads `says`.
+- `facts.ts`: `cardFacts(rules, ui, settings, kinds)` computes the rows and EFFECT, a card's own words first and its
+  rules otherwise; `factsWords(facts)` is the screen reader's passage.
+- `FactsTable.tsx` draws the table, the face-down button and EFFECT, inside the card dialog the card browser's design
+  makes one component (`CardInfo`, section 3.5 of `docs/plans/2026-12-17-card-browser-design.md`), so the Vending
+  Machine and the Cards page both show it. That plan is built first (the owner's order); the Cards page's search reads
+  EFFECT where it read the old description.
+- `faces.ts`: a `CardFace` carries its `facts` and its passage (`says`) in place of `describe`; the hand reads `says`.
 - `plays.ts`: the Lens's heading falls back from `status` to the face line to the name, no longer to the first sentence
   of the description.
 - `Postcard.tsx` and `postcard.css`: the sheet marks a long face line and sets it at 5cqw.
@@ -138,7 +145,6 @@ private fact.
 
 ## 4. Open
 
-- The Strategy Guide's line "A card nothing meets ends by itself when its time is up" should say it comes back to the
-  hand. A follow-up issue, filed with the plan's PR.
-- 37 of the 57 cards' copy is drafted and waits for the owner's review on the review page. The copy is exported
-  again into the Task 2 test when the owner says the review is done, before the plan's PR merges.
+- None. The owner reviewed all 57 cards' copy (2026-12-17). The Strategy Guide's old line that an unsprung card "ends
+  by itself" is gone in the guide's rewrite (`docs/plans/2026-12-17-card-browser-plan.md`, Appendix A), so no
+  follow-up is needed.

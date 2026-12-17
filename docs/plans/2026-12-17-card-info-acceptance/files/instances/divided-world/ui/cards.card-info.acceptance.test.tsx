@@ -5,7 +5,7 @@
  * default settings. This file is the only copy: a build never edits it, and a string it finds wrong is an amendment.
  */
 import { describe, expect, test } from 'vitest';
-import { cardInfo } from '../../../engine/ui/cards/info.ts';
+import { cardFacts } from '../../../engine/ui/cards/facts.ts';
 import { instance } from '../index.ts';
 import { instanceUi } from './index.ts';
 import { cardsUi } from './cards.ts';
@@ -42,7 +42,7 @@ describe('Divided World\'s cards in the owner\'s words', () => {
       const rules = instance.cards.find((c) => c.key === key)!;
       const ui = uiOf(key);
       if (ui === undefined) return `${key}: no CardUi`;
-      const rows = cardInfo(rules, ui, settings, kinds).rows;
+      const rows = cardFacts(rules, ui, settings, kinds).rows;
       const said = Object.fromEntries(rows.map((r) => [r.key, r.value]));
       const keys = Object.keys(entry.rows);
       const same = rows.length === keys.length && keys.every((k) => said[k] === entry.rows[k]);
@@ -54,7 +54,7 @@ describe('Divided World\'s cards in the owner\'s words', () => {
   test('every card\'s face-down explanation is the copy\'s note, and absent where the copy has none', () => {
     const wrong = each((entry, key) => {
       const rules = instance.cards.find((c) => c.key === key)!;
-      const row = cardInfo(rules, uiOf(key)!, settings, kinds).rows.find((r) => r.key === 'faceDown')!;
+      const row = cardFacts(rules, uiOf(key)!, settings, kinds).rows.find((r) => r.key === 'faceDown')!;
       const said = row.explain ?? null;
       return said === entry.faceDownNote ? undefined : `${key}: ${JSON.stringify(said)} is not ${JSON.stringify(entry.faceDownNote)}`;
     });
@@ -63,7 +63,7 @@ describe('Divided World\'s cards in the owner\'s words', () => {
 
   test('every card\'s effect is the copy\'s', () => {
     const wrong = each((entry, key) => {
-      const said = cardInfo(instance.cards.find((c) => c.key === key)!, uiOf(key)!, settings, kinds).effect;
+      const said = cardFacts(instance.cards.find((c) => c.key === key)!, uiOf(key)!, settings, kinds).effect;
       return said === entry.effect ? undefined : `${key}: ${JSON.stringify(said)} is not ${JSON.stringify(entry.effect)}`;
     });
     expect(wrong).toEqual([]);
