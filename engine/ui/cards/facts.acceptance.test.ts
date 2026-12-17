@@ -64,8 +64,8 @@ describe('rarity, alignment and type', () => {
     assert.equal(valueOf(rulesOf(), 'type'), 'Move');
     assert.equal(valueOf(rulesOf({ play: 'set' }), 'type'), 'Reversal');
     assert.equal(valueOf(rulesOf({ play: 'use', reaches: ['character'] }), 'type'), 'Gimmick');
-    assert.equal(valueOf(rulesOf(), 'type', uiOf(), settings, undefined), 'Cast');
-    assert.equal(valueOf(rulesOf({ play: 'set' }), 'type', uiOf(), settings, undefined), 'Set');
+    assert.equal(rowOf(cardFacts(rulesOf(), uiOf(), settings), 'type').value, 'Cast');
+    assert.equal(rowOf(cardFacts(rulesOf({ play: 'set' }), uiOf(), settings), 'type').value, 'Set');
   });
 });
 
