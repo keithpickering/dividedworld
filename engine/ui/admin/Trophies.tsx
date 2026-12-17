@@ -32,7 +32,8 @@ import './trophies.css';
 /** Turns the file an admin chose into the WebP the trophy-art function takes; the browser's own io, loaded only when a picture is chosen. */
 async function browserArt(file: File): Promise<Blob> {
   const { browserIo } = await import('../profile-edit/picture.ts');
-  return trophyArt(browserIo, file);
+  /* Task 3 passes the size on to makeTrophy; until then only the picture is used. */
+  return (await trophyArt(browserIo, file)).blob;
 }
 
 /** The largest file chosen for a picture: bigger is refused before the browser decodes it. */

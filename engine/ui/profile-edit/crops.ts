@@ -28,8 +28,8 @@ export interface PictureIo {
   loadUrl(url: string): Promise<Picture>;
   /** `cut` of the picture drawn at `out` and encoded as a WebP at `quality` (0 to 1). */
   encode(picture: Picture, cut: Rect, out: Size, quality: number): Promise<Blob>;
-  /** Acceptance stub: the whole picture encoded as a lossless WebP, at its own size. Optional until the build makes it real. */
-  encodeLossless?(picture: Picture): Promise<Blob>;
+  /** The whole picture at its own size, pixel for pixel, as a lossless WebP. */
+  encodeLossless(picture: Picture): Promise<Blob>;
 }
 
 /** A failure with words for the player. */

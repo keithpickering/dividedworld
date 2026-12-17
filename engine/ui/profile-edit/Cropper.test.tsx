@@ -18,6 +18,7 @@ function io(loaded: { file?: Picture; stored?: Picture | Error; exif?: boolean }
     loadFile: vi.fn(() => Promise.resolve(loaded.file ?? pic(400, 2000))),
     loadUrl: vi.fn(() => (loaded.stored instanceof Error ? Promise.reject(loaded.stored) : Promise.resolve(loaded.stored ?? pic(400, 800, 'https://avatars.fake.test/p.webp')))),
     encode,
+    encodeLossless: () => Promise.reject(new Error('not used')),
   };
   return { api, encode };
 }

@@ -113,9 +113,23 @@ export const browserIo: PictureIo = {
     }
     /* Safari gives a PNG for a WebP request; the WebAssembly encoder then writes the WebP. */
     try {
-      return await webpFrom(native, () => encodeWebpWasm(canvas, out, quality));
+      return await webpFrom(native, () => encodeWebpWasm(canvas, out, { quality }));
     } catch {
       throw new CropError('This browser could not save the crop as a picture.');
+    }
+  },  async encodeLossless(picture) {
+    const canvas = document.createElement('canvas');
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new CropError('This browser cannot cut pictures.');
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(picture.source, 0, 0, picture.width, picture.height);
+    /* The canvas's own WebP is lossy; only the WebAssembly encoder keeps every pixel. */
+    try {
+      return await encodeWebpWasm(canvas, picture, { lossless: true });
+    } catch {
+      throw new CropError('This browser could not save the picture.');
     }
   },
 };
