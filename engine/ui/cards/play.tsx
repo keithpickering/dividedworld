@@ -293,9 +293,12 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
         /* The caster's own play, as the form's is (PlayForm.tsx): the post is brought into view where it is not framed, and the landing starts on it at once. */
         bringFramed(contentAreaOfPost(post.seq));
         /* The post is held until the compose is off the page (`landHeld`, released once the compose ends), so the landing does not start over a compose that is still drawn. */
-        const landings = landingsOf(c.target.plays);
-        landings.hold(post.id, 'compose', true);
-        landHeld.current.set(post.id, { landings, post: post.id });
+        /* Only while this compose still stands: one dropped while its play was out has no ending left to release a hold taken now. */
+        if (composeNow.current === c) {
+          const landings = landingsOf(c.target.plays);
+          landings.hold(post.id, 'compose', true);
+          landHeld.current.set(post.id, { landings, post: post.id });
+        }
         c.target.plays.add([act], { arrived: true, own: post.id });
         await playerNow.current.refresh();
       } catch { /* the play has landed; the page catches up from its channel */ }

@@ -151,4 +151,19 @@ describe('a hold the play form took on the post is let go', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cutter', hidden: true })).toBeNull(), { timeout: 3000 });
     expect(probe(post)).toBe(true);
   });
+
+  test('Esc while the play\'s answer is still out, the answer arriving after the form is gone: the post\'s landings are not withheld', async () => {
+    const { fake, user, form, post } = await cutOn(2);
+    const real = fake.playCard.bind(fake);
+    let answer!: () => void;
+    const late = new Promise<void>((resolve) => { answer = resolve; });
+    const out = vi.spyOn(fake, 'playCard').mockImplementationOnce(async (...args) => { await late; return real(...args); });
+    await user.click(within(form).getByRole('button', { name: /^Play as Pipewrench/u }));
+    await waitFor(() => expect(out).toHaveBeenCalled());
+    await user.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Cutter', hidden: true })).toBeNull(), { timeout: 3000 });
+    answer();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    expect(probe(post)).toBe(true);
+  });
 });

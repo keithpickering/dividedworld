@@ -339,17 +339,20 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
    * only once the form is gone from the page (`PlayForm`'s unmount, after the close has played out), not while it still covers the post (issue #1833, and the owner's follow-up).
    */
   const held = useRef(new Set<Id>());
+  /* A hold is taken only while the form is mounted: a form closed while its play was out has nothing left to wait for, and nothing would release a hold taken after it. */
+  const mounted = useRef(false);
   const landOwn = (acts: readonly Act[], pressed: Id) => {
     bringFramed(contentAreaOfPost(target.post?.seq));
-    const landings = landingsOf(target.plays);
-    landings.hold(pressed, 'play-form', true);
-    held.current.add(pressed);
+    if (mounted.current) {
+      landingsOf(target.plays).hold(pressed, 'play-form', true);
+      held.current.add(pressed);
+    }
     target.plays.add(acts, { arrived: true, own: pressed });
   };
   /* Let go of what the form held: at the form's unmount (its close is over), and at once on any path that goes on without closing it (a caught cast, an account that changed, a read that failed), so a form that stays open never withholds a landing. */
   const store = target.plays;
   const release = useCallback(() => { const landings = landingsOf(store); for (const post of held.current) landings.hold(post, 'play-form', false); held.current.clear(); }, [store]);
-  useEffect(() => release, [release]);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; release(); }; }, [release]);
   /* Set where the form goes on to close (`onPlayed`): the hold then lasts until the form is gone. */
   const closing = useRef(false);
 
