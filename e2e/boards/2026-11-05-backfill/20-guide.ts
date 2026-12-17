@@ -8,7 +8,10 @@
  *
  * Record (docs/plans/2026-12-17-card-browser-plan.md, Task 1): the board's lede ("How the game works, from the people who made it...") is no
  * longer a landmark, because the build's guide has no lede now: the owner's new Introduction opens the article, so the contents column starts
- * at its list. The first link's shift below was measured with the lede above it and is the one to re-measure on the next run.
+ * at its list. The first link, measured from the menu's foot, stands 125px (-125 in its shift, with the scales' 6 and the lockup's -8 added: 127 in all) nearer the foot than the board draws it, the lede and its room no longer being above it; re-measured on 2026-12-17.
+ *
+ * Record (same plan, Task 4): the Guide tab has two pages now (the Strategy Guide and Cards), so on /guide the menu bar draws the page row under its tabs, as the Market's pages do (e2e/boards/07-vending.ts): the menu is 68px taller than the board's 85,
+ * held as a departure, and the title and the first link are measured from the menu's foot, so the row, which the board does not draw, never moves them.
  *
  * Departures: the contents column is 300px wide where the board draws 290; the first link is the section the guide opens at, which
  * the build marks in the neon (its type is not compared, the board marks Classes); and the section's heading is the glass's `4rem`, 64px where
@@ -22,9 +25,9 @@ const manifest: BoardManifest = {
   size: { width: 1440, height: 1320 },
   build: { story: 'boards-02-guide--top' },
   landmarks: [
-    { id: 'menu', role: 'navigation', name: 'Menu', type: false },
-    { id: 'title', role: 'heading', name: 'STRATEGY GUIDE' },
-    { id: 'first', role: 'link', name: 'Welcome letter', buildName: 'Introduction', box: 'position', type: false, buildShift: { y: 25 } },
+    { id: 'menu', role: 'navigation', name: 'Menu', type: false, buildShift: { height: 68 } },
+    { id: 'title', role: 'heading', name: 'STRATEGY GUIDE', origin: 'menu', originEdge: 'bottom' },
+    { id: 'first', role: 'link', name: 'Welcome letter', buildName: 'Introduction', box: 'position', type: false, buildShift: { y: -125 }, origin: 'menu', originEdge: 'bottom' },
   ],
   also: [
     {

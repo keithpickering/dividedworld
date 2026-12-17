@@ -142,7 +142,7 @@ export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
  * "wraps or shrinks to fit before it truncates"; the phone's row cannot hold the whole name on one line beside the bell, Menu and Hand); the welcome's parts are compared from the Before you start heading (the board draws the page scrolled to it, the build from its
  * top), the options wrap one row more in the build's 326px column than the board's 358px, so the label stands 32px higher and the notes 32 and 19px
  * lower (`buildShift`, as the first run measured); the theme row is the tiles, three across (the board look's Task 16), six of them in three rows of two with Divided World's six themes (Task 17, and Minimal Green, docs/plans/2026-11-23-minimal-green-plan.md; two rows of three at 1440, the phone's 323px row holding two at a time), so its sentence
- * is not on this page and Motion and its sentence stand about 183px and 186px lower than the board draws them (Text size is measured from the sentence); the guide is compared from its top (the build is one long article, the board draws Classes alone);
+ * is not on this page and Motion and its sentence stand about 183px and 186px lower than the board draws them (Text size is measured from the sentence); the guide is compared from its top (its menu is 75px taller than the board's 125, the page row the Guide tab's two pages draw under the tabs, plan Task 4; its Contents button stands 75px nearer the menu's foot than the board's, the guide's lede being gone, plan Task 1, held as the run measured) (the build is one long article, the board draws Classes alone);
  * and the tour's tip, whose top and height follow how its longer words wrap (docked by its bottom, so it is compared across only, and its Got it button by its place), is the owner's new Orbs tip (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7), longer than the board's, with the docking above the build's own HUD, as the run measured.
  */
 const PHONE = '2026-11-05-backfill/22-onboarding-phone';
@@ -178,8 +178,8 @@ const phoneDrawn: BoardManifest = withMoves({
       name: 'The guide',
       build: { story: 'boards-02-guide--top-phone' },
       landmarks: [
-        { id: 'menu', role: 'navigation', name: 'Menu', nth: 1, buildNth: 0, type: false, box: 'size' },
-        { id: 'contents', role: 'button', name: 'CONTENTS · CLASSES', buildName: 'Contents · Introduction', origin: 'menu', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 0 } },
+        { id: 'menu', role: 'navigation', name: 'Menu', nth: 1, buildNth: 0, type: false, box: 'size', buildShift: { height: 75 } },
+        { id: 'contents', role: 'button', name: 'CONTENTS · CLASSES', buildName: 'Contents · Introduction', origin: 'menu', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: -75 } },
       ],
     },
     {
