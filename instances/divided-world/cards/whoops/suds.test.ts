@@ -12,13 +12,15 @@ import { MAX_PARTS, probe, puff as puffWith, register, unregister, wash as washW
 interface Drawn { x: number; y: number; w: number; h: number; img: unknown; alpha: number }
 interface Canvas {
   width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[];
-  drawn: Drawn[]; fills: Array<{ op: string; style: string }>; strokes: number; moves: Array<{ x: number; y: number }>; puts: Array<{ width: number; height: number; data: Uint8ClampedArray }>; reads: number;
+  drawn: Drawn[]; fills: Array<{ op: string; style: string; tf: number[] }>; strokes: number; moves: Array<{ x: number; y: number }>; puts: Array<{ width: number; height: number; data: Uint8ClampedArray }>; reads: number;
   getContext(kind: string): unknown;
 }
 const canvas = (w = 400, h = 300): Canvas => {
   const cv: Canvas = {
     width: w, height: h, draws: 0, clears: 0, throwOnDraw: false, tf: [1, 0, 0, 1, 0, 0], drawn: [], fills: [], strokes: 0, moves: [], puts: [], reads: 0,
-    getContext() {
+    getContext(kind: string) {
+      /* A real canvas answers only the contexts it knows; these are all 2d. */
+      if (kind !== '2d') return null;
       const grad = { addColorStop() {} };
       let alpha = 1, op = 'source-over', style = '';
       return new Proxy({}, {
@@ -38,8 +40,8 @@ const canvas = (w = 400, h = 300): Canvas => {
           if (name === 'moveTo') return (x: number, y: number) => { cv.moves.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y }); };
           if (name === 'setTransform') return (...a: number[]) => { cv.tf = a; };
           if (name === 'clearRect') return () => { cv.clears++; };
-          if (name === 'fillRect') return () => { cv.fills.push({ op, style }); };
-          if (name === 'stroke') return () => { cv.strokes++; cv.fills.push({ op, style: 'stroke' }); };
+          if (name === 'fillRect') return () => { cv.fills.push({ op, style, tf: cv.tf }); };
+          if (name === 'stroke') return () => { cv.strokes++; cv.fills.push({ op, style: 'stroke', tf: cv.tf }); };
           if (name === 'globalAlpha') return alpha;
           if (name === 'createRadialGradient' || name === 'createLinearGradient' || name === 'createConicGradient') return () => grad;
           return () => {};
@@ -243,13 +245,15 @@ test('the sheen fades out over its last second instead of vanishing at once', ()
   wash(host, A, { x: A.x + 4, y: A.y }, true);
   assert.equal(probe.count('drip'), 0);
   /* The film is the sheen drawn across the whole box; its alpha each frame, from the wash until the sheen is let go. */
-  const film: Array<{ ms: number; alpha: number }> = [];
+  const film: Array<{ ms: number; alpha: number; edges: number[] }> = [];
   let ms = 0;
   while (probe.sheens() > 0 && ms < 10000) {
     cv.drawn.length = 0;
     tick(50); ms += 50;
     const d = cv.drawn.find((x) => x.w === BOX.w);
-    if (d) film.push({ ms, alpha: d.alpha });
+    const edge = sheens()[1];
+    const edges = cv.drawn.filter((x) => edge !== undefined && x.img === edge).map((x) => x.alpha);
+    if (d) film.push({ ms, alpha: d.alpha, edges });
   }
   const at = (t: number) => film.find((f) => f.ms === t)!.alpha;
   assert.equal(at(1000), 0.2, 'full strength while freshly wet');
@@ -258,9 +262,10 @@ test('the sheen fades out over its last second instead of vanishing at once', ()
   const last = film.at(-1)!;
   assert.ok(last.alpha <= 0.2 * (50 / 1000) + 1e-9, `the last frame drawn, one 50ms frame from dry, is all but gone, not ${last.alpha}`);
   for (let i = 1; i < film.length; i++) assert.ok(film[i]!.alpha <= film[i - 1]!.alpha, `never brighter as it dries: ${film[i - 1]!.ms}ms ${film[i - 1]!.alpha} then ${film[i]!.alpha}`);
-  /* The edges fade with the film. */
-  const edges = cv.drawn.filter((x) => x.w !== BOX.w && x.w < BOX.w * 0.9 && x.alpha !== 1);
-  for (const e of edges) assert.ok(e.alpha <= 0.5 * 0.05 + 1e-9, `an edge on the last frame at ${e.alpha}`);
+  /* The edges fade with the film: the lit one at 0.5 and the shaded one at 0.22 while wet, a twentieth of that on the last frame. */
+  assert.deepEqual(film.find((f) => f.ms === 1000)!.edges, [0.5, 0.22]);
+  assert.equal(last.edges.length, 2);
+  assert.ok(Math.abs(last.edges[0]! - 0.5 * 0.05) < 1e-9 && Math.abs(last.edges[1]! - 0.22 * 0.05) < 1e-9, `the edges on the last frame: ${last.edges}`);
 });
 
 test('a wash over a sheen that is drying keeps what has faded faded: the fade is laid into the sheen before the new mark', () => {
@@ -278,6 +283,8 @@ test('a wash over a sheen that is drying keeps what has faded faded: the fade is
   assert.ok(Math.abs(a - 0.5) < 0.02, `half dry, so half taken out: ${a}`);
   const i = sheen!.fills.indexOf(fades[0]!), j = sheen!.fills.findIndex((f) => f.style === 'stroke');
   assert.ok(i < j, 'before the new mark is stroked');
+  assert.deepEqual(fades[0]!.tf, [1, 0, 0, 1, 0, 0], 'over the whole sheen, untransformed');
+  assert.equal(sheen!.fills[j]!.op, 'source-over', 'and the new mark is laid on, not cut out');
 });
 
 test('a wash over a sheen that is still fully wet lays no fade in', () => {
@@ -686,6 +693,23 @@ test('the sheen has a lit edge up and to the left and a shaded one down and to t
   const small = cv.drawn.filter((d) => (d.img as Canvas) === edge);
   assert.equal(small.length, 2, 'two edges drawn');
   for (const d of small) assert.ok(d.w < BOX.w * 0.9, `only the marked box: ${d.w}px of ${BOX.w}`);
+});
+
+test('the sheen\'s edges are drawn where the wet marks are, in the box\'s px', () => {
+  /* Away from the box's left edge, where the worked box would start at 0 however it was scaled. */
+  const C = { x: 200, y: 150 }, D = { x: 300, y: 150 };
+  const { host, cv } = mount();
+  wash(host, C, D, true);
+  tick(16);
+  const edge = sheens()[1]!;
+  const drawn = cv.drawn.filter((d) => d.img === edge);
+  assert.equal(drawn.length, 2);
+  /* The suds canvas is at density 2, so a box px is two of its px; the edge starts just left of the brush's reach past C. */
+  for (const d of drawn) {
+    const x = d.x / 2, right = x + d.w;
+    assert.ok(x < C.x && x > C.x - 40, `the edge starts at ${x}, by C at ${C.x}`);
+    assert.ok(right > D.x && right < D.x + 40, `and ends at ${right}, by D at ${D.x}`);
+  }
 });
 
 test('a remake of the sheen does not restart its fade: it is gone 3.5s after the wash, not after the remake', () => {
