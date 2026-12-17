@@ -1,0 +1,15 @@
+diff --git a/engine/rules/packs.ts b/engine/rules/packs.ts
+--- a/engine/rules/packs.ts
++++ b/engine/rules/packs.ts
+@@ -86,6 +86,11 @@ export function packOdds(pack: PullPack, cards: readonly CardRules[], settings:
+   });
+ }
+ 
++/** The keys of the packs that can hand out `card`, in `packs`' order. */
++export function packsHolding(_card: string, _packs: readonly PackRules[], _cards: readonly CardRules[], _settings: Pick<Settings, 'oldVoice'>): readonly string[] {
++  throw new Error('not built');
++}
++
+ /**
+  * One card key per pull, in pull order; a fixed pack's contents as they are, with nothing drawn. Each pull takes two draws
+  * from `random` (a number from 0 up to, not including, 1): the first picks the rarity by weight, the second a card of it, evenly.

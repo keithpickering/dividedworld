@@ -214,6 +214,18 @@ describe('what the screen says', () => {
     expect(pic.closest('[aria-hidden="true"]')).not.toBeNull();
     expect(pic.closest('[inert]')).not.toBeNull();
   });
+
+  test('the picture\'s copies of the row carry none of the engine\'s settling and loading marks, even when the row bore them as it was copied', () => {
+    keep({ station: STATION, dials: { x: 0.3, y: 0.1 }, channels: [] });
+    const { container } = renderInWorld(
+      <div className="kb-act-grid" data-kb-post-row=""><div data-kb-content-area="" data-kb-settling="" data-kb-loading=""><p>The words of the post</p></div><div className="kb-row-cover"><TuneItOutCover plays={[play]} cover={cover()} post="p1" released={new Set()} release={release()} settling={() => {}} /></div></div>,
+      { settings: { cardSettings: NO_CHANNELS } as never },
+    );
+    near(true);
+    const pic = container.querySelector('[data-dw-pic]')!;
+    expect(within(pic as HTMLElement).getAllByText('The words of the post').length).toBeGreaterThan(0);
+    expect(pic.querySelectorAll('[data-kb-settling], [data-kb-loading]')).toHaveLength(0);
+  });
 });
 
 describe('the lock', () => {
