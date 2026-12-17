@@ -53,14 +53,18 @@ export function playIn(el: HTMLElement, p: MotionProps, end?: () => void): Stop 
   } catch { done(); return NOTHING; }
 }
 
-/** Plays `p`'s exit on `el` (from wherever it stands) and calls `end` once it is over and the element is cleared, unless the run was stopped first. Returns the run's stop. */
-export function playOut(el: HTMLElement, p: MotionProps, end: () => void): Stop {
+/**
+ * Plays `p`'s exit on `el` (from wherever it stands) and calls `end` once it is over and the element is cleared, unless the run was stopped first. Returns the
+ * run's stop. A held exit (`hold`) is not cleared: the element keeps the exit's final values, and the caller gives it back to its stylesheet when it is
+ * shown again (a hand card that has gathered stays gathered while the last cards still gather, engine/ui/frame/Hud.tsx).
+ */
+export function playOut(el: HTMLElement, p: MotionProps, end: () => void, { hold = false }: { readonly hold?: boolean } = {}): Stop {
   if (!p.exit || typeof p.exit === 'string') { end(); return NOTHING; }
   const { values, transition } = split(p.exit);
   const { transformOrigin, ...rest } = values;
   if (typeof transformOrigin === 'string') el.style.transformOrigin = transformOrigin;
   let stopped = false;
-  const over = () => requestAnimationFrame(() => { if (stopped) return; clear(el, Object.keys(values)); end(); });
+  const over = () => requestAnimationFrame(() => { if (stopped) return; if (!hold) clear(el, Object.keys(values)); end(); });
   try {
     const a = animate(el, rest as never, transition as never);
     a.then(over, over);

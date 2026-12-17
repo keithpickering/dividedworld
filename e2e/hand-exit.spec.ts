@@ -107,6 +107,72 @@ test.describe('under Smooth', () => {
     expect(closing.some((p) => dist(p) < dist(from) - 40)).toBe(true);
     await expect(hand).toBeHidden();
   });
+
+  /*
+   * Every card's gather is its own play, staggered so the first card dealt is the last in, and the drawer stays shown until that last one lands. A card
+   * that is in before the last stays gathered, at the button and unseen: it is never given back to its slot's stylesheet while the drawer is shown,
+   * whose eased transform would fly it back to its slot, at full opacity, and then the drawer would hide it there (#1870). So the gathers are caught as
+   * they are made, and the first to end plays on while the others are paused before any has played a frame, which holds the drawer shown for as long as the test looks, and the card that is
+   * in is sampled on each of the frames that follow: it moves no further from the button than where its gather left it, and it is not drawn.
+   */
+  test('a card whose gather is in stays gathered, unseen at the button, until the last card is in', async ({ page }) => {
+    await openThread(page, 'smooth');
+    const button = page.getByRole('button', { name: BUTTON });
+    const hand = page.getByRole('dialog', { name: 'Your hand' });
+    await button.click();
+    await expect(hand).toBeVisible();
+    await expect(hand).not.toHaveAttribute('data-kb-dealing');
+    await page.evaluate(() => {
+      type Run = { li: Element; a: Animation };
+      const w = window as unknown as { __kbGathers?: Promise<{ first: Run; held: Run[] } | string>; Animation: typeof Animation };
+      const Made = w.Animation;
+      const runs: Run[] = [];
+      w.__kbGathers = new Promise((resolve) => {
+        w.Animation = class Caught extends Made {
+          constructor(effect?: AnimationEffect | null, timeline?: AnimationTimeline | null) {
+            super(effect, timeline);
+            const li = (effect as KeyframeEffect | null)?.target;
+            if (!(li instanceof Element) || !li.matches('li.kb-hand-card') || !(effect as KeyframeEffect).getKeyframes().some((k) => 'transform' in k)) return;
+            runs.push({ li, a: this });
+            /* Motion makes a card's play and starts it in the same turn; each is paused a microtask later, before it has played a frame. */
+            queueMicrotask(() => {
+              this.pause();
+              if (runs.length < document.querySelectorAll('li.kb-hand-card').length) return;
+              w.Animation = Made;
+              /* Motion waits out each card's stagger before it makes its play, so the one made first is the first to end; the others stay paused. */
+              const [first, ...held] = runs;
+              first!.a.play();
+              resolve(held.length > 0 ? { first: first!, held } : 'one card was caught: there is no other to wait on');
+            });
+          }
+        };
+      });
+    });
+    await button.click();
+    const seen = await page.evaluate(async () => {
+      const w = window as unknown as { __kbGathers: Promise<{ first: { li: Element; a: Animation }; held: { a: Animation }[] } | string> };
+      const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
+      const caught = await w.__kbGathers;
+      if (typeof caught === 'string') return caught;
+      const { first, held } = caught;
+      await first.a.finished;
+      const bt = Array.from(document.querySelectorAll('button')).find((e) => /^Hand, \d+ postcard/.test(e.getAttribute('aria-label') ?? ''))!.getBoundingClientRect();
+      const out: { far: number; shown: boolean }[] = [];
+      for (let i = 0; i < 30; i++) {
+        const r = first.li.getBoundingClientRect();
+        const s = getComputedStyle(first.li);
+        out.push({ far: Math.round(Math.hypot(r.left + r.width / 2 - (bt.left + bt.width / 2), r.top + r.height / 2 - (bt.top + bt.height / 2))), shown: s.visibility !== 'hidden' && Number(s.opacity) > 0 && r.width > 0 });
+        await frame();
+      }
+      for (const r of held) r.a.play();
+      return out;
+    });
+    if (typeof seen === 'string') throw new Error(seen);
+    const landed = seen[0]!.far;
+    expect(seen.map((s) => s.far).filter((far) => far > landed + 2), 'frames on which the gathered card moved away from the button').toEqual([]);
+    expect(seen.filter((s) => s.shown).length, 'frames on which the gathered card was drawn while the drawer waited').toBe(0);
+    await expect(hand).toBeHidden();
+  });
 });
 
 test.describe('under reduced motion', () => {
