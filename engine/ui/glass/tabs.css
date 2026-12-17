@@ -74,7 +74,8 @@
   color: var(--kb-glass-text);
   cursor: pointer;
   border-color: var(--kb-glass-control-edge);
-  background: var(--kb-glass-control-uses-fill);
+  background: color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill));
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-tab {
@@ -124,6 +125,7 @@
   background: var(--kb-glass-pane-solid);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
 }
 
 /* The current tab: the neon text color and a bar (below), never a fill. `aria-selected` is a tab list's; `aria-current` a nav's (a page, or a place in it); `aria-pressed` a toggle's. */
@@ -362,9 +364,16 @@
   color: var(--kb-glass-text);
 }
 
+/* Under a moving element a tab is solid at once, as a pane's face is (base.css, the stand-in); the marked rule is two classes' worth and outranks the tab's own transition. */
+[data-kb-cut-off] .kb-glass-tab {
+  --kb-stand-in: 100%;
+  transition-duration: 0s;
+}
+
 /* A tab inside a modal's blurred frame, or on the page behind a modal, does not blur (base.css, #1505). */
 .kb-glass-dialog .kb-glass-tab,
 :root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
 }

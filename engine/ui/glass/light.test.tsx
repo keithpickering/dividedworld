@@ -5,12 +5,12 @@
  * e2e/light.spec.ts's, in a real browser.
  */
 import { cleanup, render } from '@testing-library/react';
-import { useCallback, useState } from 'react';
+import { useCallback, useLayoutEffect, useState } from 'react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createLight, LIT_SELECTOR, useLight, type LightWindow } from './light.ts';
 
 /** A stand-in window: listeners and frames counted, a clock the test turns, and media the test sets. */
-function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { hover: true, reduce: false }) {
+function standIn(media: { hover: boolean; reduce: boolean; io?: boolean; mo?: boolean } = { hover: true, reduce: false }) {
   const listeners = new Map<string, Set<EventListener>>();
   let next = 1;
   const frames = new Map<number, FrameRequestCallback>();
@@ -33,12 +33,12 @@ function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { ho
     removeEventListener: (type: string, fn: EventListener) => { listeners.get(type)?.delete(fn); },
     requestAnimationFrame: (fn: FrameRequestCallback) => { frames.set(next, fn); return next++; },
     cancelAnimationFrame: (id: number) => { frames.delete(id); },
-    MutationObserver: globalThis.MutationObserver,
+    ...(media.mo === false ? {} : { MutationObserver: globalThis.MutationObserver }),
     ...(media.io ? { IntersectionObserver: FakeIntersectionObserver } : {}),
     matchMedia: (q: string) => ({
       get matches() { return q.includes('hover') ? media.hover : media.reduce; },
       addEventListener: (_: string, fn: () => void) => { (queries.get(q) ?? queries.set(q, new Set()).get(q)!).add(fn); },
-      removeEventListener: (_: string, fn: () => void) => { queries.get(q)?.delete(fn); },
+      removeEventListener: (type: string, fn: () => void) => { if (type === 'change') queries.get(q)?.delete(fn); },
     }),
   } as unknown as LightWindow;
   const count = (type: string) => listeners.get(type)?.size ?? 0;
@@ -60,6 +60,9 @@ function boxed(left: number, top: number, width = 200, height = 100): HTMLElemen
   el.getBoundingClientRect = () => ({ left, top, right: left + width, bottom: top + height, width, height, x: left, y: top, toJSON: () => ({}) });
   return el;
 }
+
+/** Lets the task that is running end, as a React commit's does: what waits on it (a queued microtask) runs. */
+const settle = () => new Promise<void>((done) => { setTimeout(done, 0); });
 
 /** Runs frames until the light has arrived (there is no frame pending). */
 function arrive(s: ReturnType<typeof standIn>) { for (let i = 0; i < 200 && s.pending() > 0; i++) s.tick(); }
@@ -147,7 +150,7 @@ describe('the light', () => {
     expect(touch.count('pointermove')).toBe(0);
   });
 
-  test('the last receiver leaving removes every listener and cancels the frame', () => {
+  test('the last receiver leaving removes every listener and cancels the frame', async () => {
     const s = standIn();
     const light = createLight(s.win);
     const off1 = light.register(boxed(0, 0), vi.fn());
@@ -157,8 +160,107 @@ describe('the light', () => {
     off1();
     expect(s.count('pointermove')).toBe(1);
     off2();
+    /* It parks once the commit that removed it is over (#1866): a receiver registered in the same commit keeps it running. */
+    await settle();
     expect(s.total()).toBe(0);
     expect(s.pending()).toBe(0);
+  });
+
+  test('the last receiver leaving in the same task as a condition stopping hold parks the light and leaves no watcher behind', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const off = light.register(boxed(0, 0), vi.fn());
+    s.move(30, 30);
+    arrive(s);
+    /* Reduced motion is set and the pane unmounts before the media's change event has run. */
+    s.media.reduce = true;
+    off();
+    await settle();
+    expect(s.total()).toBe(0);
+  });
+
+  test('the light parks again each time its last receiver leaves, not only the first', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    for (let round = 0; round < 2; round++) {
+      const off = light.register(boxed(0, 0), vi.fn());
+      expect(s.count('pointermove')).toBe(1);
+      off();
+      await settle();
+      expect(s.total()).toBe(0);
+    }
+  });
+
+  test('where the window has no MutationObserver the light still runs, and parks', async () => {
+    const s = standIn({ hover: true, reduce: false, mo: false });
+    const light = createLight(s.win);
+    const w = vi.fn();
+    const off = light.register(boxed(0, 0), w);
+    s.move(30, 20);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(30, 20);
+    off();
+    await settle();
+    expect(s.total()).toBe(0);
+  });
+
+  test('a receiver registered while the light is lit is written at once, in its own box, with no move and no frame (#1866)', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    light.register(boxed(0, 0), vi.fn());
+    s.move(300, 200);
+    arrive(s);
+    const w = vi.fn();
+    light.register(boxed(100, 50), w);
+    expect(w).toHaveBeenLastCalledWith(200, 150);
+    expect(s.pending()).toBe(0);
+  });
+
+  test('a receiver registered before the light has a place, or off the screen, is written nothing at once', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const first = vi.fn();
+    light.register(boxed(0, 0), first);
+    expect(first).not.toHaveBeenCalled();
+    s.move(300, 200);
+    arrive(s);
+    const off = vi.fn();
+    light.register(boxed(2000, 50), off);
+    expect(off).not.toHaveBeenCalled();
+  });
+
+  test('a screen change that removes every receiver and registers the next in one go never parks the light (#1866)', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const leaving = light.register(boxed(0, 0), vi.fn());
+    s.move(300, 200);
+    arrive(s);
+    /* One commit: the leaving screen's panes go, then the arriving screen's register. */
+    leaving();
+    const w = vi.fn();
+    light.register(boxed(100, 50), w);
+    expect(w).toHaveBeenLastCalledWith(200, 150);
+    await settle();
+    expect(s.count('pointermove')).toBe(1);
+    expect(s.count('pointerout')).toBe(1);
+    expect(w).not.toHaveBeenCalledWith(null);
+  });
+
+  test('the last receiver leaving and a new one registering after the commit is over parks, and the new one waits for a move', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const leaving = light.register(boxed(0, 0), vi.fn());
+    s.move(300, 200);
+    arrive(s);
+    leaving();
+    await settle();
+    expect(s.total()).toBe(0);
+    const w = vi.fn();
+    light.register(boxed(100, 50), w);
+    expect(w).not.toHaveBeenCalled();
+    s.move(150, 100);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(50, 50);
   });
 
   test('a pointer leaving the window clears each receiver, and the next move writes again', () => {
@@ -426,7 +528,7 @@ describe('useLight', () => {
     if (el) el.getBoundingClientRect = () => ({ left, top, right: left + 200, bottom: top + 100, width: 200, height: 100, x: left, y: top, toJSON: () => ({}) });
   }
 
-  test('registers for the component\'s life and writes the element\'s own two properties, never the root\'s', () => {
+  test('registers for the component\'s life and writes the element\'s own two properties, never the root\'s', async () => {
     const s = standIn();
     const light = createLight(s.win);
     function Lit() {
@@ -446,6 +548,7 @@ describe('useLight', () => {
     s.out(null);
     expect(el.style.getPropertyValue('--kb-light-x')).toBe('');
     unmount();
+    await settle();
     expect(s.total()).toBe(0);
   });
 
@@ -470,6 +573,48 @@ describe('useLight', () => {
     s.move(9, 9);
     arrive(s);
     expect(calls.at(-1)).toBe('c:9');
+  });
+
+  test('an element mounting while the light is lit is written before the browser paints it: in the commit, ahead of any passive effect (#1866)', () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const off = light.register(boxed(0, 0), vi.fn());
+    s.move(120, 60);
+    arrive(s);
+    const seen: string[] = [];
+    function Lit() {
+      const [node, setNode] = useState<HTMLDivElement | null>(null);
+      const ref = useCallback((n: HTMLDivElement | null) => { stubBox(n); setNode(n); }, []);
+      useLight(node, undefined, light);
+      /* A layout effect declared after the light's runs in the same commit, before paint: what it reads of the pane is what the first frame draws. */
+      useLayoutEffect(() => { if (node) seen.push(node.style.getPropertyValue('--kb-light-x')); }, [node]);
+      return <div ref={ref} data-testid="lit" />;
+    }
+    render(<Lit />);
+    expect(seen).toEqual(['100px']);
+    off();
+  });
+
+  test('a screen change swaps every pane in one commit and the arriving pane is lit where the pointer already is, with no move (#1866)', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    function Lit({ name }: { readonly name: string }) {
+      const [node, setNode] = useState<HTMLDivElement | null>(null);
+      const ref = useCallback((n: HTMLDivElement | null) => { stubBox(n); setNode(n); }, []);
+      useLight(node, undefined, light);
+      return <div ref={ref} data-testid={name} />;
+    }
+    const { getByTestId, rerender } = render(<Lit key="a" name="a" />);
+    s.move(120, 60);
+    arrive(s);
+    expect(getByTestId('a').style.getPropertyValue('--kb-light-x')).toBe('100px');
+    rerender(<Lit key="b" name="b" />);
+    const arriving = getByTestId('b');
+    expect(arriving.style.getPropertyValue('--kb-light-x')).toBe('100px');
+    expect(arriving.style.getPropertyValue('--kb-light-y')).toBe('50px');
+    await settle();
+    expect(s.count('pointermove')).toBe(1);
+    expect(arriving.style.getPropertyValue('--kb-light-x')).toBe('100px');
   });
 
   test('when the element changes, the old one is unregistered and the new one is registered', () => {

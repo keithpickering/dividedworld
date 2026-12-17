@@ -60,10 +60,10 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean }
+interface Setup { readonly hold?: (held: boolean) => void; readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
   post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
-  show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
+  show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, holdLandings: o.hold ?? (() => {}), marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
   nameOf: (c: string | null) => (c ? names[c] ?? 'Someone' : 'Someone'), give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: false, children: <p>Hello.</p>,
 }) as unknown as EffectProps;
 
@@ -269,7 +269,7 @@ describe('the box, for the post\'s author', () => {
     renderInWorld(<ThreadCtx.Provider value={{ plays: { add } } as never}><PresentEffect {...propsOf({ author: true })} /></ThreadCtx.Provider>, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
     vi.spyOn(held!, 'openGift').mockImplementation((async () => ({ ok: true, value: { box: 'box1', did: 'landed', gift, why: null } })) as never);
     await press();
-    expect(add).toHaveBeenCalledWith([gift]);
+    expect(add).toHaveBeenCalledWith([gift], { arrived: true });
   });
 
   test('after an open that lands on the post the box is gone, no line is drawn and focus goes to where the outcome is said; after a refusal focus is back on the button', async () => {
@@ -1362,5 +1362,108 @@ describe('what a press leaves behind', () => {
     const line = screen.getByRole('alert');
     expect(line.id).not.toBe('');
     expect(openButton()).toHaveAttribute('aria-describedby', line.id);
+  });
+});
+
+/*
+ * The gift is thrown as the box fades (docs/plans/2026-12-16-play-landing-plan.md, Task 9): the effect holds the post's landings (`holdLandings`) from the answer until the box is gone,
+ * so the gift the answer carried lands at the end of the unwrap and not on top of it, and it releases on every path that ends the unwrap.
+ */
+describe('holding the post\'s landings while the box unwraps', () => {
+  const gift = { id: 'gift1', kind: 'card', character: 'giver', payload: { card: 'whoops', opened: 'open1' } } as unknown as Act;
+  const given = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift, why: null } };
+  /** Every `holdLandings` call and every `plays.add` call, in order, so the hold can be seen to come before the gift is added. */
+  function watch(open: () => Promise<unknown>, extra: Partial<Setup> = {}) {
+    const log: string[] = [];
+    const add = vi.fn((_acts: unknown, _how?: unknown) => { log.push('add'); });
+    const hold = vi.fn((held: boolean) => { log.push(held ? 'hold' : 'release'); });
+    let fake: Fake | undefined;
+    const view = renderInWorld(<ThreadCtx.Provider value={{ plays: { add } } as never}><PresentEffect {...propsOf({ author: true, hold, ...extra })} /></ThreadCtx.Provider>, { instance, cards: cardsUi, seed: (f) => { fake = f; return f; } });
+    vi.spyOn(fake!, 'openGift').mockImplementation(open as never);
+    vi.spyOn(fake!, 'cardEnds').mockImplementation((async () => []) as never);
+    /** Whether the post's landings are held now: the last call decides. */
+    const held = (): boolean => hold.mock.calls.at(-1)?.[0] === true;
+    return { ...view, add, hold, log, held };
+  }
+
+  test('with motion, it holds from the answer and keeps the hold until the box is gone, then releases; the gift is added with `arrived` after the hold', async () => {
+    const w = watch(async () => given);
+    await later(0);
+    expect(w.hold).not.toHaveBeenCalled();
+    await press();
+    expect(w.add).toHaveBeenCalledWith([gift], { arrived: true });
+    expect(w.log.indexOf('hold')).toBeGreaterThanOrEqual(0);
+    expect(w.log.indexOf('hold')).toBeLessThan(w.log.indexOf('add'));
+    expect(w.held()).toBe(true);
+    await later(HUSH_MS + 1);
+    expect(w.held()).toBe(true);
+    await later(BURST_AFTER_MS + HOLD_MS);
+    expect(w.held()).toBe(true);
+    await later(PLAYED);
+    expect(document.querySelector('.dw-present')).toBeNull();
+    expect(w.held()).toBe(false);
+    expect(w.log.at(-1)).toBe('release');
+  });
+
+  test('a gift that went back (a refusal the open answered) holds the same and releases when the box is gone', async () => {
+    const w = watch(async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'this post is warded' } }));
+    await press();
+    expect(w.held()).toBe(true);
+    await later(PLAYED);
+    expect(w.held()).toBe(false);
+  });
+
+  test('an open the database refuses never leaves the post held', async () => {
+    const w = watch(async () => ({ ok: false, error: 'this present was already opened or ended' }));
+    await press();
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(w.held()).toBe(false);
+    await later(PLAYED);
+    expect(w.held()).toBe(false);
+  });
+
+  test('a lost answer that is not read back leaves nothing held', async () => {
+    const w = watch(async () => { throw new Error('offline'); });
+    await press();
+    expect(w.held()).toBe(false);
+  });
+
+  test('under reduced motion the box goes with the answer and the hold is released at once', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const w = watch(async () => given);
+    await press();
+    expect(w.add).toHaveBeenCalledWith([gift], { arrived: true });
+    expect(w.held()).toBe(false);
+    expect(w.log.indexOf('add')).toBeLessThan(w.log.lastIndexOf('release'));
+    expect(document.querySelector('.dw-present')).toBeNull();
+  });
+
+  test('an open answered after the effect unmounted never takes the hold (nothing is left to release it)', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const w = watch(() => new Promise((r) => { answer = r; }));
+    await press();
+    w.unmount();
+    await act(async () => { answer(given); });
+    await later(PLAYED);
+    expect(w.log, 'no hold is taken once unmounted').not.toContain('hold');
+    expect(w.held()).toBe(false);
+  });
+
+  test('a hold released when the box is gone is released once: unmounting afterwards releases nothing more', async () => {
+    const w = watch(async () => given);
+    await press();
+    await later(PLAYED);
+    expect(w.held()).toBe(false);
+    w.unmount();
+    expect(w.log.filter((x) => x === 'release')).toHaveLength(1);
+  });
+
+  test('unmounting mid-unwrap releases the hold', async () => {
+    const w = watch(async () => given);
+    await press();
+    await later(HUSH_MS + 1);
+    expect(w.held()).toBe(true);
+    w.unmount();
+    expect(w.held()).toBe(false);
   });
 });

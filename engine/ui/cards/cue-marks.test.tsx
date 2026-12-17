@@ -17,6 +17,9 @@ import { CUE_DELAY_MS } from './cues.ts';
 import { stubViewport, type Viewport } from './cue-view-fake.ts';
 import type { CardUi, EffectProps } from './types.ts';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
+vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+
 const KEYS = ['k1', 'k2', 'k3', 'folder'] as const;
 const sparkle: CardRules = {
   playPrice: () => 0, validateConfig: (c: unknown) => ok(c), key: 'sparkle', name: 'Sparkle', alignment: 'pepperoni', rarity: 'uncommon', reaches: ['character'], lasts: { unit: 'day', count: 1 },

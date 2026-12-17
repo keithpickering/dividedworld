@@ -27,11 +27,16 @@ describe('the season places and the Boss\'s Pet are the owner\'s sprites', () =>
     expect(pathOf(entry('bosss-pet').art).endsWith('bosss-pet.png')).toBe(true);
   });
 
-  test.each(['employee-of-the-month', 'met-the-bosss-demand', 'hardcore-belt'])('[holds] %s stays smooth', (key) => {
-    expect(entry(key).sprite).toBeUndefined();
+  test.each([
+    ['employee-of-the-month', { width: 16, height: 16 }],
+    ['met-the-bosss-demand', { width: 16, height: 16 }],
+    ['hardcore-belt', { width: 16, height: 13 }],
+  ] as const)('%s is the owner\'s sprite too', (key, size) => {
+    expect(entry(key).sprite).toEqual(size);
+    expect(pathOf(entry(key).art).endsWith(`${key}.png`)).toBe(true);
   });
 
-  test.each(['season-champion', 'season-runner-up', 'season-third', 'bosss-pet'])('%s: the PNG\'s own size is its entry\'s sprite', (key) => {
+  test.each(['season-champion', 'season-runner-up', 'season-third', 'bosss-pet', 'employee-of-the-month', 'met-the-bosss-demand', 'hardcore-belt'])('%s: the PNG\'s own size is its entry\'s sprite', (key) => {
     const file = path.join(dir, `${key}.png`);
     expect(fs.existsSync(file), `${key}.png is in the folder`).toBe(true);
     expect(pngSize(file)).toEqual(entry(key).sprite);

@@ -19,6 +19,7 @@ export const ui: CardUi = {
   key: 'below-the-fold',
   Effect: BelowTheFoldEffect,
   foldsRow: true,
+  entrance: true,
   sounds: ['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam'],
   art: { color: '#ff3d7f', ink: '#14030a', canvas: belowTheFoldCanvas, mark: belowTheFoldMark, credit: belowTheFoldArt.credit, tagline: 'Fold a post away.' },
   summary: 'Folds a post under a bar. Any reader opens it with a press, and can slam it shut again.',

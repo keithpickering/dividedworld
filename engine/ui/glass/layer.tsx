@@ -18,6 +18,7 @@ import { AnimatePresence, useIsPresent } from 'motion/react';
 import { useLayoutEffect, useMemo, type ReactNode, type RefObject } from 'react';
 import { backdrop, modal, overlay, useFeel, type MotionProps } from './motion.ts';
 import type { GlassMotion } from '../types.ts';
+import { useCutOffHold } from './Held.tsx';
 
 /** The wrapper every caller of an overlay, a float or a modal puts around it, so its close can play. */
 export function Layers({ children }: { readonly children?: ReactNode }) {
@@ -68,10 +69,15 @@ export function useLayer(
 ): Lifted {
   const feel = useFeel(overrides);
   const present = useIsPresent();
-  const motions = useMemo(() => ({
-    root: rootOnly ? {} : (backdrop(feel) as Values),
-    box: trimmed(kind === 'modal' ? modal(feel) : overlay(feel)),
-  }), [feel, kind, rootOnly]);
+  /* The dialog's box holds the cut-off mark while its own move runs (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.4); never the dim, whose opacity cuts off nothing inside the box. */
+  const cut = useCutOffHold(box, true);
+  const motions = useMemo(() => {
+    const preset = trimmed(kind === 'modal' ? modal(feel) : overlay(feel));
+    return {
+      root: rootOnly ? {} : (backdrop(feel) as Values),
+      box: preset.initial === undefined && preset.animate === undefined && preset.exit === undefined ? preset : ({ ...preset, ...cut } as MotionProps),
+    };
+  }, [feel, kind, rootOnly, cut]);
   /* The box scales from the anchor: the origin is a point in the box's own frame, measured with the preset's transform off it (at its first render it already wears the preset's `initial`). It is measured again as the close starts (`present` turns false), so the exit scales from where the anchor and the box stand then. */
   useLayoutEffect(() => {
     const el = box.current;

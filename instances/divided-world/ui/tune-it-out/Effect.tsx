@@ -13,29 +13,31 @@ import { useDialTurned, useSetWords } from './status.ts';
 /** The Lens's way out of a set that is tuned to static. */
 export const LENS_ENDS = 'Ends when you turn both dials to the station.';
 
-export function TuneItOutEffect({ cover, ...props }: EffectProps) {
-  return cover ? <SetWords cover={cover} {...props} /> : <>{props.children}</>;
-}
-
-function SetWords({ plays, cover, released, show, followed, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
+/**
+ * One component whether or not the engine gives a `cover`, so the words it holds are never mounted again when the cover comes or goes: a moment's play is withheld while it lands, then
+ * its row's cover arrives, and a moment mounted again would land its play again, for good. With no cover it draws the words alone and says nothing.
+ */
+export function TuneItOutEffect({ plays, cover, released, show, followed, moment, children }: EffectProps) {
   const id = plays[0]?.id;
+  const has = cover !== undefined;
   const said = useSetWords(id);
   const through = id !== undefined && released.has(id);
-  const shut = cover.shut > 0 && !through;
+  const shut = has && cover.shut > 0 && !through;
   /* A dial turned is the reader following the cue: said once, and never in a moment. */
   const followed1 = useRef(false);
   useDialTurned(id, () => {
-    if (followed1.current || moment !== null) return;
+    if (!has || followed1.current || moment !== null) return;
     followed1.current = true;
     followed();
   });
   const state = shut ? said ?? 'Static on the screen' : 'Tuned in';
 
   useEffect(() => {
+    if (!has) return;
     const view: CardView = { progress: null, state, ...(shut ? { ends: LENS_ENDS } : {}), yours: shut, controls: [], notes: {} };
     show(view);
-  }, [show, state, shut]);
-  useEffect(() => () => show(null), [show]);
+  }, [show, has, state, shut]);
+  useEffect(() => () => { if (has) show(null); }, [show, has]);
 
   /* The engine draws the set over the row; this draws the words alone. */
   return <>{children}</>;

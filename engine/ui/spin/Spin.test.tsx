@@ -382,6 +382,10 @@ describe('the ORIGIN box', () => {
     /* A card played on some other Act is no effect of this one. */
     await act(async () => { for (const l of listeners) l.onAct?.({ ...played, id: '99999999-0000-4000-8000-000000000002', targetActId: w.ids[0]!, payload: { card: 'whoops', message: 'elsewhere' } }); });
     expect(box.querySelector('.kb-mark')).toHaveAttribute('data-kb-plays', '2');
+    /* Nor is an Act of another kind that names the origin (a card set face down on it is no card play heard here). */
+    await act(async () => { for (const l of listeners) l.onAct?.({ ...played, id: '99999999-0000-4000-8000-000000000003', kind: 'set', payload: {}, currentPayload: {} }); });
+    expect(box.querySelector('.kb-mark')).toHaveAttribute('data-kb-plays', '2');
+    expect(box.querySelectorAll('.kb-mark')).toHaveLength(1);
   });
 
   test('draws the origin\'s card effects around its words, as the thread does', async () => {
@@ -965,7 +969,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
     lens = screen.getByRole('dialog', { name: 'Cards on this post' });
     expect(await within(lens).findByText('whoops view')).toBeInTheDocument();
     const fold = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-    /* The spun play's row is open on its own (the box's own play), the other's is folded until pressed. */
+    /* The Lens starts folded. Closing the smear Lens and opening this one is two store changes: whether React unmounts the first Lens between them or keeps it (and its unfolded Who) depends on when its render lands, so the test unfolds Who itself instead of inheriting the smear Lens's state. */
+    if (fold.getAttribute('aria-expanded') !== 'true') await userEvent.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'true');
     expect(within(lens).getByRole('button', { name: 'React' })).toBeEnabled();
     expect(within(lens).getByRole('button', { name: 'Spin thread' })).toBeInTheDocument();

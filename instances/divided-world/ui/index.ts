@@ -20,6 +20,7 @@ import { packsUi } from './packs.ts';
 import { sounds } from './sounds.ts';
 import { glassSounds } from './glass-sounds.ts';
 import { eventBand } from './event-band.ts';
+import { landing } from './landing-sounds.ts';
 import { gearUi, trophiesUi } from './cosmetics.ts';
 import theme from './theme.css?url';
 import themePreview from './theme.css?preview';
@@ -357,6 +358,8 @@ export const instanceUi: InstanceUi = Object.freeze({
   boardSounds: { navigate: 'board.navigate' },
   /* The event band's sounds: its five cues and each class's hit, to their slots in sounds.ts (event-band.ts). */
   eventBand,
+  /* The play landing's sounds: each flavor's throw and hit, and a card face down's, to their slots in sounds.ts (landing-sounds.ts). */
+  landing,
   gear: gearUi,
   trophies: trophiesUi,
   /* The back of a card wears the favicon's coin (the owner's word, 2026-11-07). */

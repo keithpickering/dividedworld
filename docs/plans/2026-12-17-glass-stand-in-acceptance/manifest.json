@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-17-glass-stand-in-plan.md",
+  "boundary": {
+    "1": ["engine/ui/glass/cutoff.ts"],
+    "2": ["engine/ui/glass/moves.ts", "engine/ui/glass/cutoff.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/glass/cutoff.acceptance.test.tsx", "target": "engine/ui/glass/cutoff.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/glass/cutoff.ts", "target": "engine/ui/glass/cutoff.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/glass/moves.cutoff.acceptance.test.tsx", "target": "engine/ui/glass/moves.cutoff.acceptance.test.tsx", "task": "2", "kind": "test" }
+  ]
+}

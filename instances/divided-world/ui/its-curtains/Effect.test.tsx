@@ -3,6 +3,7 @@
  * draws the words alone and only tells the Lens. The ORIGIN box, the front door and a moment have the row too, so it is given `cover` there as well; where a post has none (History) it
  * draws the words alone and says nothing.
  */
+import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
@@ -35,7 +36,7 @@ function mount(over: Partial<EffectProps> = {}) {
   const props: EffectProps = {
     covered: false, settling: () => {}, obscure: () => {},
     post, plays: [play('a', 1)], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-    show, followed, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show, followed, ink: NO_INK, holdScreen: () => {}, holdLandings: () => {}, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <Probe />, ...over,
   };
   const view = renderInWorld(<div data-kb-content-area=""><ItsCurtainsEffect {...props} /></div>);
@@ -56,6 +57,39 @@ afterEach(() => {
   vi.restoreAllMocks();
   for (const k of ['clientWidth', 'clientHeight', 'clientLeft', 'clientTop']) delete (HTMLElement.prototype as unknown as Record<string, unknown>)[k];
   document.documentElement.removeAttribute('data-kb-motion');
+});
+
+/** Counts the times it is mounted: a mount is what a moment's landing runs again on (`MomentEffects` arrives its play on each mount). */
+function Mounted({ mounts }: { readonly mounts: () => void }) {
+  useEffect(() => { mounts(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as it mounts
+  return <p>The words of the post.</p>;
+}
+
+describe('the words under the effect', () => {
+  test('are never mounted again when the engine gives the cover after the first draw (a moment whose play is still landing): the landing would run again, and again', () => {
+    const mounts = vi.fn();
+    let set!: (cover: RowCover | undefined) => void;
+    function Host({ props }: { readonly props: EffectProps }) {
+      const [cover, setCover] = useState<RowCover | undefined>(undefined);
+      set = setCover;
+      return <ItsCurtainsEffect {...props} {...(cover ? { cover } : {})} />;
+    }
+    const { props } = mount({ children: <Mounted mounts={mounts} /> });
+    cleanup();
+    mounts.mockClear();
+    renderInWorld(<div data-kb-content-area=""><Host props={props} /></div>);
+    expect(mounts).toHaveBeenCalledTimes(1);
+    mounts.mockClear();
+    act(() => set(rowCover(1, 1)));
+    act(() => set(rowCover(0, 1)));
+    act(() => set(undefined));
+    expect(mounts).not.toHaveBeenCalled();
+  });
+
+  test('say nothing to the Lens while the engine gives no cover', () => {
+    const { show } = mount();
+    expect(show).not.toHaveBeenCalled();
+  });
 });
 
 describe('with the engine\'s cover (a post in a thread)', () => {

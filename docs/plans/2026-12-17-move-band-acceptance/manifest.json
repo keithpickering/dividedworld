@@ -1,0 +1,26 @@
+{
+  "plan": "docs/plans/2026-12-17-move-band-plan.md",
+  "boundary": {
+    "1": ["supabase/migrations/0493_move_bands.sql"],
+    "2": ["engine/ui/data/api.ts", "engine/ui/data/fake.ts"],
+    "3": ["engine/ui/thread/move-card.ts"],
+    "4": ["engine/ui/thread/move-timeline.ts", "engine/ui/thread/move-card.ts"],
+    "5": ["engine/ui/thread/MoveFace.tsx", "engine/ui/thread/MoveStrip.tsx", "engine/ui/thread/move-card.ts"]
+  },
+  "files": [
+    { "source": "files/supabase/migrations/0493_move_bands.sql", "target": "supabase/migrations/0493_move_bands.sql", "task": "1", "kind": "stub" },
+    { "source": "files/supabase/tests/0493-move-bands.acceptance.sql", "target": "supabase/tests/0493-move-bands.acceptance.sql", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/data/api.ts.patch", "target": "engine/ui/data/api.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/data/fake.ts.patch", "target": "engine/ui/data/fake.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/web/src/data/supabase.ts.patch", "target": "web/src/data/supabase.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/data/moves-now.acceptance.test.tsx", "target": "engine/ui/data/moves-now.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/thread/move-card.ts", "target": "engine/ui/thread/move-card.ts", "task": "3", "kind": "stub" },
+    { "source": "files/engine/ui/thread/move-card.acceptance.test.ts", "target": "engine/ui/thread/move-card.acceptance.test.ts", "task": "3", "kind": "test" },
+    { "source": "files/engine/ui/thread/move-timeline.ts", "target": "engine/ui/thread/move-timeline.ts", "task": "4", "kind": "stub" },
+    { "source": "files/engine/ui/thread/move-timeline.acceptance.test.ts", "target": "engine/ui/thread/move-timeline.acceptance.test.ts", "task": "4", "kind": "test" },
+    { "source": "files/engine/ui/thread/MoveFace.tsx", "target": "engine/ui/thread/MoveFace.tsx", "task": "5", "kind": "stub" },
+    { "source": "files/engine/ui/thread/MoveStrip.tsx", "target": "engine/ui/thread/MoveStrip.tsx", "task": "5", "kind": "stub" },
+    { "source": "files/engine/ui/thread/MoveFace.acceptance.test.tsx", "target": "engine/ui/thread/MoveFace.acceptance.test.tsx", "task": "5", "kind": "test" },
+    { "source": "files/engine/ui/thread/MoveStrip.acceptance.test.tsx", "target": "engine/ui/thread/MoveStrip.acceptance.test.tsx", "task": "5", "kind": "test" }
+  ]
+}

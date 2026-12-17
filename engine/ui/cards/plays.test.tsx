@@ -13,6 +13,7 @@ import type { CardPlay, CardUi, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
 import type { KayfaApi, Rewind } from '../data/api.ts';
 import { endable } from './Lens.tsx';
+import { landingsOf } from './landings.ts';
 
 const POST = '11111111-0000-4000-8000-000000000001';
 const OTHER = '11111111-0000-4000-8000-000000000002';
@@ -1451,5 +1452,75 @@ describe('whether a post\'s totals are withheld from a reader (totalsWithheld)',
     ['blind, a stranger: withheld', blind, false, false, true],
   ] as const)('%s', (_name, plays, isAuthor, isCaster, want) => {
     expect(totalsWithheld(plays, isAuthor, isCaster)).toBe(want);
+  });
+});
+
+describe('add with arrived tells the landings which plays arrived', () => {
+  const hosted = () => {
+    const plays = createPlays();
+    const landings = landingsOf(plays);
+    landings.join(POST, { homes: [], rank: 0 });
+    landings.framed(POST, true);
+    return { plays, landings };
+  };
+
+  test('a card Act that arrived lands: the run is the Act, leading, flying', () => {
+    const { plays, landings } = hosted();
+    const a = card();
+    plays.add([a], { arrived: true });
+    expect(landings.state(POST).run).toEqual({ play: a.id, index: 0, lead: true, phase: 'flying' });
+  });
+
+  test('older plays, and plays added with no option, land nothing', () => {
+    const { plays, landings } = hosted();
+    plays.add([card()], { older: true, arrived: true });
+    plays.add([card()]);
+    expect(landings.state(POST).run).toBeNull();
+    expect(landings.state(POST).withheld.size).toBe(0);
+  });
+
+  test('a play that arrives already ended does not land', () => {
+    const { plays, landings } = hosted();
+    const a = card();
+    plays.add([card({ kind: 'card_end', targetActId: a.id, payload: { why: 'reversed', by: 'admin' } })], { arrived: true });
+    plays.add([a], { arrived: true });
+    expect(landings.state(POST).run).toBeNull();
+    expect(landings.state(POST).withheld.size).toBe(0);
+  });
+  test('a box that arrives already opened does not land: its open came first, so it is over', () => {
+    const { plays, landings } = hosted();
+    const box = card({ payload: { card: 'present' } });
+    plays.add([card({ id: 'open-box', kind: 'open_gift', targetActId: box.id, payload: { box: box.id, did: 'landed', gift: 'g1', why: null } })], { arrived: true });
+    plays.add([box], { arrived: true });
+    expect(landings.state(POST).run).toBeNull();
+    expect(landings.state(POST).withheld.size).toBe(0);
+  });
+});
+
+describe('the caster\'s own answer, after a plain read already drew the play', () => {
+  const hostedOn = (framed: boolean) => {
+    const plays = createPlays();
+    const landings = landingsOf(plays);
+    landings.join(POST, { homes: [], rank: 0 });
+    landings.framed(POST, framed);
+    return { plays, landings };
+  };
+
+  test('the play a plain read drew is not thrown again by the answer: nothing is withheld and nothing runs', () => {
+    const { plays, landings } = hostedOn(false);
+    const a = card();
+    plays.add([a]);
+    plays.add([a], { arrived: true, own: POST });
+    expect(landings.state(POST).run).toBeNull();
+    expect(landings.state(POST).withheld.size).toBe(0);
+  });
+
+  test('a play the channel brought first and the store still withholds starts at once on the answer', () => {
+    const { plays, landings } = hostedOn(false);
+    const a = card();
+    plays.add([a], { arrived: true });
+    expect(landings.state(POST).withheld.has(a.id)).toBe(true);
+    plays.add([a], { arrived: true, own: POST });
+    expect(landings.state(POST).run?.play).toBe(a.id);
   });
 });

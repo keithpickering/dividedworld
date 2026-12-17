@@ -6,6 +6,7 @@
  */
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { Loading } from '../cards/Loading.tsx';
 import { createSettling, LOAD_PREFIX, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
 import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
@@ -17,6 +18,21 @@ export type { CoverProps, RowCover };
  * happens in a test), which sorts outside every listed one, as the latest play did before the order existed.
  */
 export const rowRank = (order: readonly string[] | undefined, key: string): number => order?.indexOf(key) ?? -1;
+
+/**
+ * Whether a play of `card` would be drawn under the row's shut covers (`shut`, outermost first). A card that folds the row draws its bar outside the grid, so never. A card that covers or fills the row is under a shut cover ranked outside it
+ * (a play of a shut card's own key is its latest, so outermost). Any other card, or one this machine does not have, is under any shut cover.
+ */
+export function behindCovers(card: { readonly key: string; readonly coversRow?: true; readonly fillsRow?: true; readonly foldsRow?: true } | undefined, shut: readonly string[], order: readonly string[] | undefined): boolean {
+  if (shut.length === 0 || card?.foldsRow) return false;
+  if (card?.coversRow || card?.fillsRow) { const own = rowRank(order, card.key); return shut.some((k) => rowRank(order, k) < own); }
+  return true;
+}
+
+/** The row's shut cards, outermost first (`RowCovering.shutCards`): what a play landing in the row is drawn under. Empty outside a row. */
+export const ShutCardsCtx = createContext<readonly string[]>([]);
+
+export const useShutCards = (): readonly string[] => useContext(ShutCardsCtx);
 
 /** The key of the live row's state (`useRowFolding`, `useRowCovering`): a row shown for a moment is given another, so what the reader opened in it is its own. */
 export const LIVE_STATE = 'live';
@@ -89,7 +105,8 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   readonly moment?: boolean;
 }): RowCovering {
   const here = usePlays(plays, actId);
-  const own = here.plays;
+  /* A play that has not landed yet covers nothing (`useLanding.ts`). */
+  const own = drawnNow(here.plays, usePostLanding(plays, actId).withheld);
   /* Outermost first: by the instance's rank, and the latest play first among the plays of one card (the sort is stable, and the plays run latest first before it). */
   const covering = eligible ? livePlays(own, now).filter((p) => !p.reach && cards.find((c) => c.key === p.card)?.coversRow === true).reverse().sort((a, b) => rowRank(order, a.card) - rowRank(order, b.card)) : [];
   const total = covering.length;

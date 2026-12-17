@@ -1,0 +1,10 @@
+{
+  "plan": "docs/plans/2026-12-17-landing-row-plan.md",
+  "boundary": {
+    "1": ["engine/ui/cards/landing-place.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/cards/landing-place.ts", "target": "engine/ui/cards/landing-place.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/cards/landing-place.acceptance.test.ts", "target": "engine/ui/cards/landing-place.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

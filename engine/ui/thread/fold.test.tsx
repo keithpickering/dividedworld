@@ -2,13 +2,15 @@
  * A post wearing a live play of a card that folds the row (`CardUi.foldsRow`) is drawn as one bar (`FoldBar`) with its row behind it.
  * The cards here are the engine's own test cards, never an instance's.
  */
-import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { CardUi, EffectProps } from '../cards/types.ts';
+import { ShutCardsCtx, type RowCovering } from './cover.tsx';
+import { FoldedRow } from './fold.tsx';
 import { LoadedThread } from '../loaded.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 
@@ -358,5 +360,24 @@ describe('the newspaper unfold', () => {
     expect(grid(second)).toBe(node);
     expect(node).not.toHaveAttribute('hidden');
     rest(second);
+  });
+});
+
+describe('the row gives its children the shut cards', () => {
+  const Reads = () => <ShutCardsCtx.Consumer>{(v) => <p data-testid="shut">{v.join(',')}</p>}</ShutCardsCtx.Consumer>;
+  const fold = { folding: false, folded: true, toggle: () => {}, rowFold: null, grid: { current: null } };
+  const bar = { person: undefined, name: 'Someone', spoken: 'someone', seq: 1, marks: null };
+  const covering = (shutCards: string[]): RowCovering => ({ covering: true, shut: shutCards.length, rowCover: null, shutCards, overZ: 0, host: null });
+
+  test('its covers\' shut cards, outermost first, and an empty list where it has none', () => {
+    const { rerender } = render(<FoldedRow fold={fold} id="r" bar={bar} cover={covering(['a', 'b'])}><Reads /></FoldedRow>);
+    expect(screen.getByTestId('shut').textContent).toBe('a,b');
+    rerender(<FoldedRow fold={fold} id="r" bar={bar}><Reads /></FoldedRow>);
+    expect(screen.getByTestId('shut').textContent).toBe('');
+  });
+
+  test('a reader outside any row reads an empty list', () => {
+    render(<ShutCardsCtx.Consumer>{(v) => <p data-testid="shut">{v.length}</p>}</ShutCardsCtx.Consumer>);
+    expect(screen.getByTestId('shut').textContent).toBe('0');
   });
 });

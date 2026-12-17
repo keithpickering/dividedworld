@@ -198,7 +198,7 @@ describe('Divided World\'s gear and trophy art', () => {
   test('every sprite is two whole numbers from 1 to 16, and is its PNG\'s own size from the IHDR', () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'trophies');
     const sprited = Object.entries(instanceUi.trophies).filter(([, ui]) => ui.sprite !== undefined);
-    expect(sprited.map(([key]) => key).sort()).toEqual(['bosss-pet', 'season-champion', 'season-runner-up', 'season-third']);
+    expect(sprited.map(([key]) => key).sort()).toEqual(['bosss-pet', 'employee-of-the-month', 'hardcore-belt', 'met-the-bosss-demand', 'season-champion', 'season-runner-up', 'season-third']);
     for (const [key, ui] of sprited) {
       const { width, height } = ui.sprite!;
       for (const n of [width, height]) expect(Number.isInteger(n) && n >= 1 && n <= 16, `${key}'s sprite ${width} by ${height}`).toBe(true);
@@ -1627,6 +1627,14 @@ describe('Divided World\'s sounds', () => {
     { key: 'event.hit-tweener', file: 'event/event-hit-tweener.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'event.hit-lurker', file: 'event/event-hit-lurker.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'event.hit-debut', file: 'event/event-hit-debut.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'landing.throw-sweet', file: 'landing/landing-throw-sweet.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'landing.throw-salty', file: 'landing/landing-throw-salty.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'landing.throw-pepperoni', file: 'landing/landing-throw-pepperoni.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'landing.throw-back', file: 'landing/landing-throw-back.wav', caption: 'A card is thrown', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'landing.hit-sweet', file: 'landing/landing-hit-sweet.wav', caption: 'A sweet card lands', ink: 'var(--kb-glass-sweet)' },
+    { key: 'landing.hit-salty', file: 'landing/landing-hit-salty.wav', caption: 'A salty card lands', ink: 'var(--kb-glass-salty)' },
+    { key: 'landing.hit-pepperoni', file: 'landing/landing-hit-pepperoni.wav', caption: 'A pepperoni card lands', ink: '#d24a2c' },
+    { key: 'landing.hit-back', file: 'landing/landing-hit-back.wav', caption: 'A card lands face down', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'Chair clangs', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
@@ -1788,7 +1796,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the one hundred and sixty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and seventy-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1797,7 +1805,7 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(165);
+    expect(slots).toHaveLength(173);
   });
   test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
     const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
@@ -1824,8 +1832,8 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL). */
-      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : gainOf(m) * (row.level ?? 1);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL); so is a landing throw's, played as made (the air's quiet is its place under the hit's). */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : row.key.startsWith('landing.throw-') ? 1 : gainOf(m) * (row.level ?? 1);
       expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });

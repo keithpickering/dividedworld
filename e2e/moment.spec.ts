@@ -20,6 +20,8 @@ for (const { story, size } of [
     await expect(list).toBeVisible();
     expect(await list.evaluate((el) => el.closest('[data-kb-content-area]'))).toBeNull();
     expect(await list.evaluate((el) => el.parentElement!.firstElementChild === el || getComputedStyle(el).order === '-1')).toBe(true);
+    /* "As it landed" replays the landing, then the card thrown (docs/plans/2026-12-16-play-landing-plan.md, Task 7). The thrown card (`.kb-landing-layer`, aria-hidden, no pointer) carries its own words and is over the post while it flies: measure once the landing has ended. */
+    await page.waitForFunction(() => document.querySelector('.kb-landing-layer, .kb-landing-flood') === null, null, { timeout: 15_000 });
     const covered = await page.evaluate(() => {
       const box = document.querySelector('#post-41 .kb-moment')!;
       const strip = document.querySelector<HTMLElement>('#post-41 .kb-moment-list')!;
