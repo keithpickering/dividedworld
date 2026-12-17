@@ -2,12 +2,12 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Move band bench: a move's end, on the glass</title>
+<title>Move band bench: a move on the glass, as it stands now</title>
 <!--
-  The move band's bench (docs/research/2026-12-17-move-band/README.md): the debut band's bench
-  (docs/research/2026-12-15-debut-band/bench.html) with its class stories taken out and the moves of Staff Announcements put in:
-  a move's end (move_end), and for the owner to weigh, a move's landing and a move kept. The window, the air, the pane, the seams
-  and the steel-and-glass synth are copied from that bench unchanged. Self-contained and throwaway: no engine code, no instance
+  The move band's bench (docs/research/2026-12-17-move-band/README.md), second version: one live band at each move, in front of
+  the move's own post, showing the move as it stands now (in force, or how it ended), with the end's place kept below in the
+  thread's order. Built from the debut band's bench (docs/research/2026-12-15-debut-band/bench.html): the window, the air, the
+  pane, the seams and the steel-and-glass synth are copied unchanged. Self-contained and throwaway: no engine code, no instance
   import. Its words are the engine's where the engine has them (engine/ui/board/move-words.ts, engine/system/moves.ts), its memos
   are FanGaME's stock lines (instances/divided-world/system/personas/fangame.ts), and its avatars, emblems and sounds are stand-ins.
 -->
@@ -189,15 +189,27 @@ a { color: var(--link); }
 .notes h2 { font-size: 15px; margin: 18px 0 6px; }
 .notes li { margin: 3px 0; }
 .chip.whole .h.a, .chip.whole .h.b { transform: none; }
+/* the move in force: the chip stands filled */
+.chip.m.live .h { background: #d6dee8; color: #07080c; }
+.chip.m.live .h.a, .chip.m.live .h.b { transform: none; }
+/* the end's place: a slim glass strip in the thread's order */
+.strip { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; padding: 9px 14px; background: linear-gradient(90deg, #0c0a18, #120d24); color: var(--ink); font: 800 15px/1.2 var(--cloth); letter-spacing: .07em; text-transform: uppercase; border-top: 1px solid var(--line); box-shadow: inset 0 1px 0 rgb(143 239 255 / .55), inset 0 -1px 0 rgb(176 120 255 / .35); }
+.strip .kind { background: var(--ink); color: #0b0914; padding: 2px 9px; transform: skewX(-12deg); }
+.strip .kind b, .strip .mini b { display: inline-block; transform: skewX(12deg); }
+.strip .mini { background: linear-gradient(180deg, #f4f7fb, #c9d3df 48%, #aeb9c7 52%, #dfe6ee); color: #07080c; padding: 2px 10px; transform: skewX(-12deg); font-style: italic; }
+.strip .what { font: 500 17px/1.2 var(--cloth); text-transform: none; letter-spacing: 0; color: var(--ink); }
+.strip .meta2 { margin-left: auto; display: inline-flex; gap: 12px; color: var(--ink-2); }
+.strip a { color: var(--cyan-text); }
+.strip a:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 </style>
 
 <div class="bench" role="region" aria-label="Prototype controls">
   <strong>Move band bench</strong>
   <label>Case
     <select id="case">
-      <option value="end" selected>A move ends (move_end)</option>
-      <option value="land">A move lands (the move's own post)</option>
-      <option value="keep">A move is kept (move_keep)</option>
+      <option value="end" selected>The move has ended</option>
+      <option value="land">The move is in force</option>
+      <option value="keep">The move was kept, and is in force</option>
     </select>
   </label>
   <label>How it ended
@@ -232,29 +244,26 @@ a { color: var(--link); }
       <option value="bleed">Edge to edge</option>
     </select>
   </label>
-  <label><input id="today" type="checkbox"> Today's line instead</label>
+  <label>The end's place
+    <select id="place">
+      <option value="strip" selected>A slim glass strip</option>
+      <option value="line">A board line, in the engine's words</option>
+      <option value="today">Today's line, as it is</option>
+    </select>
+  </label>
   <label><input id="rm" type="checkbox"> Reduced motion</label>
   <label><input id="snd" type="checkbox" checked> Sound</label>
   <label><input id="dark" type="checkbox"> Dark board</label>
   <label><input id="narrow" type="checkbox"> Phone width</label>
   <button id="go" type="button">Play entrance</button>
   <button id="rest" type="button">Show at rest</button>
+  <button id="live" type="button">The end arrives live</button>
 </div>
 
 <div class="page" id="page">
   <div class="crumbs"><a href="#">Divided World</a> › <a href="#">Staff Announcements</a> › <span id="crumb"></span></div>
   <div class="thread-head" id="head"></div>
   <div class="acts">
-    <article class="post" id="first">
-      <div class="bit"><img class="av" alt="" id="av1"><div><b>FanGaME</b>Fanatical GML and Mario Expert</div></div>
-      <div class="main"><div class="meta"><span>Dec 10, 2026, 6:00 AM</span><span>#1</span></div>
-        <div class="words"><span class="tag" id="tag1"></span><br><span id="memo1"></span></div>
-        <div class="foot" style="padding:4px 10px;border-top:1px dashed var(--line)"><span>😮 6</span><span>😴 2</span><span>Quote</span><span>Spin</span></div></div>
-    </article>
-    <div class="gap" id="gap">Staff Announcements takes no replies: a reader replies by spinning a thread.</div>
-
-    <div class="today" id="todayLine"><div class="who2" id="todayWho">The System · Dec 17, 2026, 6:00 AM · #2</div><span id="todayWords"></span></div>
-
     <article class="band moveband" id="band" data-width="past" aria-labelledby="band-said">
       <p class="sr" id="band-said"></p>
       <canvas class="air" id="air" aria-hidden="true"></canvas>
@@ -263,7 +272,7 @@ a { color: var(--link); }
         <i class="glass" id="glass" aria-hidden="true"><span class="ghost" id="ghost"></span></i>
         <div class="star" id="star" aria-hidden="true"><svg id="avatar" viewBox="0 0 16 16" shape-rendering="crispEdges"></svg><span class="emblem" id="emblem"></span><i class="wipe" id="wipe"></i></div>
         <div class="who">
-          <div class="eyebrow" id="eyebrow"><span class="kind"><b id="kind">Move ended</b></span><span id="bdate">Dec 17, 2026, 6:00 AM</span><a href="#" id="bnum">#2</a></div>
+          <div class="eyebrow" id="eyebrow"><span class="kind"><b id="kind">Move</b></span><span id="bdate">Dec 10, 2026, 6:00 AM</span><a href="#" id="bnum">#1</a></div>
           <div class="mask" aria-hidden="true"><div class="name" id="name"></div><i class="glint" id="nglint"></i></div>
         </div>
         <div class="story" aria-hidden="true">
@@ -271,15 +280,24 @@ a { color: var(--link); }
           <p class="line" id="line"></p>
         </div>
         <div class="foot" id="foot">
-          <a class="btn" href="#" id="toMove"><b>The move ›</b></a>
+          <a class="btn" href="#end" id="toEnd"><b id="toEndWords">How it ended ↓</b></a>
           <button class="btn replay" id="replay" type="button"><b>Replay</b></button>
         </div>
       </div>
     </article>
+    <article class="post" id="first">
+      <div class="bit"><img class="av" alt="" id="av1"><div><b>FanGaME</b>Fanatical GML and Mario Expert</div></div>
+      <div class="main"><div class="meta"><span>Dec 10, 2026, 6:00 AM</span><span>#1</span></div>
+        <div class="words"><span id="memo1"></span></div>
+        <div class="foot" style="padding:4px 10px;border-top:1px dashed var(--line)"><span>😮 6</span><span>😴 2</span><span>Quote</span><span>Spin</span></div></div>
+    </article>
+    <div class="gap">Staff Announcements takes no replies: a reader replies by spinning a thread.</div>
+
+    <div id="endslot"></div>
 
     <article class="post" id="after">
       <div class="bit"><img class="av" alt="" id="av2"><div><b id="after-name">FanGaME</b><span id="after-title">Fanatical GML and Mario Expert</span></div></div>
-      <div class="main"><div class="meta"><span>Dec 17, 2026, 6:00 AM</span><span id="after-num">#3</span></div>
+      <div class="main"><div class="meta"><span id="after-date">Dec 17, 2026, 6:00 AM</span><span id="after-num">#3</span></div>
         <div class="words" id="after-words"></div>
         <div class="foot" style="padding:4px 10px;border-top:1px dashed var(--line)"><span>😮 1</span><span>Quote</span><span>Spin</span></div></div>
     </article>
@@ -287,18 +305,16 @@ a { color: var(--link); }
 </div>
 
 <div class="notes">
-  <h2>What this bench is</h2>
+  <h2>What this bench is (second version)</h2>
   <ul>
-    <li>The event band (reveal, Turn) and the debut band, carried to the moves in Staff Announcements. Each decision has its own thread there: the move's post at #1, then, when it ends, The System's plain record (<code>move_end</code>) and the mover's memo in its own voice.</li>
-    <li><b>A move ends</b> is the band in place of “A move has ended: …”. The headline is the move's label, as the move's tag says it; the plate row is the move as it stood (its way out, a steel chip with its meter) and how it ended (a plate of bare steel). The line is the move in one sentence and when it landed and ended, in the engine's words.</li>
-    <li>Five stories, by how it ended: <b>met</b> (the meter fills, the chip is cut, “Demand met” slams), <b>expired</b> (the clock drains, the chip goes hollow, “Ran out” settles without a hit), <b>reversed / overturned</b> (the plate drops on the chip like a stamp and cuts it), <b>unmet</b> (a light runs the meter and finds it short; cut; “Stripped”), and <b>handover</b> (superseded, spent: the chip goes hollow and slides, the plate mounts hollow).</li>
-    <li><b>A move lands</b> and <b>a move is kept</b> are offered for the owner to weigh: the same band in front of the move's post (in place of its tag), and in place of “… kept a move of an earlier Boss.”</li>
-    <li>No class color is used: the outcome plates are bare steel, told apart by their word and the cap's pattern, so a move band is never read as a class. The air stays the house's.</li>
-    <li>Sounds are stand-in shapes in the same steel and glass, with no class chord: met rises (D G A D), expired falls and fades, a reversal is one heavy D over its octave, stripped is a minor-second clang, a handover two soft strikes, a landing a power chord, a keep the same note struck twice.</li>
+    <li><b>One live band at each move</b> (the owner chose it): the band stands in front of the move's own post (#1), in place of its tag, and shows the move as it is now. In force, it holds the way out as the tick last counted it. Once ended, it holds how it ended, and its entrance is that ending's story, which opens on the move standing, so one entrance tells the whole arc.</li>
+    <li><b>The star is whoever holds the move now</b> (the owner chose it): the mover, or after a keep, the Boss who kept it.</li>
+    <li><b>The end arrives live</b> (the owner chose it): press “The end arrives live” to see a reader on the thread when a move ends. The band turns over and plays its ending; the end's place appears below.</li>
+    <li><b>The end's place</b> keeps the end's moment in the thread's order, so the memo after it follows something. The question open now is how it looks: a slim glass strip, a line on the board in the engine's words, or today's line (for comparison).</li>
   </ul>
   <h2>Found on the way</h2>
   <ul>
-    <li>Today's line cannot say which move ended, and it has no words for <code>unmet</code> or <code>overturned</code>: both read “A move has ended: it was reversed.” (<code>engine/ui/thread/lines.tsx</code>, <code>MoveEndLine</code>). Turn on “Today's line instead” with either to see it. The band's words would come from <code>endedWords</code> in <code>engine/ui/board/move-words.ts</code>, which has them.</li>
+    <li>Today's line cannot say which move ended, and it has no words for <code>unmet</code> or <code>overturned</code>: both read “A move has ended: it was reversed.” (<code>engine/ui/thread/lines.tsx</code>, <code>MoveEndLine</code>). <code>endedWords</code> in <code>engine/ui/board/move-words.ts</code> has the right words.</li>
   </ul>
 </div>
 
@@ -354,75 +370,76 @@ function state() {
 }
 const labelOf = (s) => s.mv.label.replace('{role}', s.role);
 
-/* The chip's count before and after its story, and its meter (0..1). */
+/* The chip's count as it stood, before and after its story, and its meter (0..1). In force, the count is the tick's last. */
 function chipAt(s, phase) {
   const d = s.mv.demand;
-  if (s.c === 'keep') return { text: 'FanGaME’s', w: 0 };
+  if (s.c === 'land' || s.c === 'keep') return d ? { text: wayOut(d, Math.ceil(d.of * 7 / 12) - (d.of === 1 ? 1 : 0)), w: d.of === 1 ? .04 : 7 / 12 } : { text: 'Runs out Dec 17', w: .5, clock: true };
   if (s.why === 'expired' || (!d && s.why !== 'superseded' && s.why !== 'spent')) return { text: 'Runs out Dec 17', w: phase === 'end' ? 0 : .34, clock: true };
   if (s.why === 'superseded' || s.why === 'spent') return { text: d ? wayOut(d, Math.floor(d.of / 2)) : 'In force', w: d ? .5 : 1 };
   if (s.why === 'met') { const n = phase === 'end' ? d.of : d.of - 1; return { text: wayOut(d, n), w: n / d.of, full: phase === 'end' }; }
   const n = d.of === 1 ? 0 : Math.round(d.of / 4);
   return { text: wayOut(d, n), w: Math.max(n / d.of, .04) };
 }
+const kept = (s) => s.c === 'keep';
 
 /* The band's one sentence: what a screen reader gets, whatever the art does. */
 function sentence(s) {
-  if (s.c === 'land') return `${labelOf(s)}: ${s.mv.sentence} ${wayOut(s.mv.demand, 0)}.`;
-  if (s.c === 'keep') return `Quality Control kept a move of an earlier Boss: ${s.mv.sentence} The move is now theirs.`;
-  return `A move has ended: ${s.end.how}. ${labelOf(s)}: ${s.mv.sentence}`;
+  const head = `${labelOf(s)}: ${s.mv.sentence}`;
+  if (s.c === 'end') return `${head} The move has ended: ${s.end.how}.`;
+  return `${head} ${chipAt(s).text}, as last counted.${kept(s) ? ' Kept by Quality Control.' : ''}`;
+}
+
+/* The end's place, below: a slim glass strip, a line on the board in the engine's words, or today's line. */
+function endPlace(s) {
+  const place = $('place').value, k = kept(s);
+  const kind = k ? 'Move kept' : 'Move ended', word = k ? 'Kept by Quality Control' : s.end.plate;
+  if (place === 'strip') return `<div class="strip" id="end" role="article" aria-label="${kind}: ${k ? 'Quality Control kept this move.' : `${s.end.how}.`}">
+      <span class="kind"><b>${kind}</b></span><span class="mini"><b>${word}</b></span>
+      <span class="what">${s.mv.sentence}</span>
+      <span class="meta2"><a href="#band">↑ The move</a><span>Dec ${k ? 14 : 17}</span><a href="#end">#2</a></span></div>`;
+  const words = place === 'today'
+    ? (k ? 'Quality Control kept a move of an earlier Boss. The move is now theirs.' : `A move has ended: ${s.end.today}.`)
+    : (k ? `Quality Control kept a move of an earlier Boss: <a href="#band">${s.mv.sentence.replace(/\.$/, '')}</a>. The move is now theirs.` : `A move has ended: ${s.end.how}. <a href="#band">${s.mv.sentence.replace(/\.$/, '')}</a>.`);
+  return `<div class="today" id="end"><div class="who2">${k ? 'Quality Control' : 'The System'} · Dec ${k ? 14 : 17}, 2026, 6:00 AM · #2</div>${words}</div>`;
 }
 
 function build(s) {
-  const todayOn = $('today').checked;
   $('band-said').textContent = sentence(s);
   $('crumb').textContent = s.mv.thread; $('head').textContent = s.mv.thread;
-  $('av1').src = svgUrl(FANGAME); $('av1').style.imageRendering = 'pixelated';
-  $('tag1').textContent = labelOf(s); $('tag1').style.display = s.c === 'land' && !todayOn ? 'none' : '';
+  for (const [id, art] of [['av1', FANGAME]]) { $(id).src = svgUrl(art); $(id).style.imageRendering = 'pixelated'; }
   const moveWords = s.mv.memo;
-  /* {move} at a sentence's start takes a capital, as the stock line's filler would */
   const fill = (t) => t.replace(/(^|[.:] )\{move\}/, (_m, pre) => pre + moveWords[0].toUpperCase() + moveWords.slice(1)).replace('{move}', moveWords);
   $('memo1').textContent = fill(LANDED);
-  /* the order on the page: a landing's band stands in front of #1; an end's and a keep's come after it */
-  const acts = document.querySelector('.acts');
-  if (s.c === 'land') acts.insertBefore($('band'), $('first')); else acts.insertBefore($('band'), $('after'));
-  acts.insertBefore($('todayLine'), $('band'));
-  $('todayLine').style.display = todayOn && s.c !== 'land' ? '' : 'none';
-  $('band').style.display = todayOn ? 'none' : '';
-  $('gap').style.display = s.c === 'land' ? 'none' : '';
-  $('after').style.display = s.c === 'land' ? 'none' : '';
-  const qcSpeaks = s.c === 'keep' || s.end.by === 'qc';
+  /* the end's place and what follows it: for a move in force with no keep, nothing yet */
+  const later = s.c !== 'land';
+  $('endslot').innerHTML = later ? endPlace(s) : '';
+  $('after').style.display = later ? '' : 'none';
+  const qcSpeaks = kept(s) || s.end.by === 'qc';
   $('after-name').textContent = qcSpeaks ? 'Quality Control' : 'FanGaME';
   $('after-title').textContent = qcSpeaks ? 'Head of Standards' : 'Fanatical GML and Mario Expert';
   $('av2').src = svgUrl(qcSpeaks ? QC : FANGAME); $('av2').style.imageRendering = 'pixelated';
-  $('after-words').textContent = s.c === 'keep' ? 'Upon review, I am keeping this one. It meets the standard. Barely.' : fill(s.end.memo);
-  $('after-num').textContent = s.c === 'keep' ? '#3' : '#3';
-  $('todayWho').textContent = s.c === 'keep' ? 'Quality Control · Dec 17, 2026, 6:00 AM · #2' : 'The System · Dec 17, 2026, 6:00 AM · #2';
-  $('todayWords').textContent = s.c === 'keep' ? 'Quality Control kept a move of an earlier Boss. The move is now theirs.' : `A move has ended: ${s.end.today}.`;
+  $('after-words').textContent = kept(s) ? 'Upon review, I am keeping this one. It meets the standard. Barely.' : fill(s.end.memo);
+  $('after-date').textContent = `Dec ${kept(s) ? 14 : 17}, 2026, 6:00 AM`;
 
-  /* the band */
-  $('kind').textContent = s.c === 'land' ? 'Move' : s.c === 'keep' ? 'Move kept' : 'Move ended';
-  $('bnum').textContent = s.c === 'land' ? '#1' : '#2';
-  $('bdate').textContent = s.c === 'land' ? 'Dec 10, 2026, 6:00 AM' : 'Dec 17, 2026, 6:00 AM';
-  $('toMove').style.display = s.c === 'land' ? 'none' : '';
+  /* the band: always at the move, always the move as it is now */
+  $('kind').textContent = 'Move';
   $('name').textContent = labelOf(s);
-  $('ghost').textContent = s.c === 'land' ? 'In force' : s.c === 'keep' ? 'Kept' : s.end.ghost;
-  $('avatar').innerHTML = s.c === 'keep' ? QC : FANGAME;
+  $('ghost').textContent = s.c === 'end' ? s.end.ghost : 'In force';
+  $('avatar').innerHTML = kept(s) ? QC : FANGAME;
   $('avatar').style.display = s.emblem ? 'none' : '';
   $('emblem').innerHTML = s.emblem ? EMBLEMS[s.mv.emblem] : '';
+  $('toEnd').style.display = later ? '' : 'none';
+  $('toEndWords').textContent = kept(s) ? 'The keep ↓' : 'How it ended ↓';
 
-  const parts = [];
-  if (s.c !== 'land') {
-    const ch = chipAt(s, 'end'), whole = s.c === 'keep' || (s.c === 'end' && (s.end.story === 'drain' || s.end.story === 'handover'));
-    parts.push(`<span class="chip m${whole ? ' whole' : ''}" id="from"><span class="h a"><b>${ch.text}</b></span><span class="h b"><b>${ch.text}</b></span><i class="blade"></i>${ch.w !== undefined && s.c !== 'keep' ? `<span class="meter"><i style="--w:${ch.w * 100}%" class="${ch.full ? 'cy' : ''}"></i></span>` : ''}<i class="scan" style="position:absolute;inset:0 auto 0 0;width:3px;background:var(--cyan-text);opacity:0"></i></span>`, `<span class="chev" id="chev">›</span>`);
-  }
-  const word = s.c === 'land' ? 'In force' : s.c === 'keep' ? 'Kept' : s.end.plate;
-  const cap = s.c === 'land' ? 'hand' : s.c === 'keep' ? 'met' : s.end.cap;
-  const hollow = s.c === 'end' && s.end.story === 'handover';
-  parts.push(`<i class="bloom" id="bloom" style="background:${s.c === 'end' && s.why === 'met' ? '#19e3ff' : '#7a35ff'}"></i><span class="plate steel${hollow ? ' hollow' : ''}" id="to"><i class="cap ${cap}"></i><b>${word}</b><i class="glint"></i></span>`);
+  const ch = chipAt(s, 'end'), ended = s.c === 'end';
+  const hollow = ended && s.end.story !== 'met' && s.end.story !== 'struck' && s.end.story !== 'short' ? ' whole' : '';
+  const parts = [`<span class="chip m${ended ? hollow : ' live'}" id="from"><span class="h a"><b>${ch.text}</b></span><span class="h b"><b>${ch.text}</b></span><i class="blade"></i><span class="meter"><i style="--w:${ch.w * 100}%" class="${ch.full ? 'cy' : ''}"></i></span><i class="scan" style="position:absolute;inset:0 auto 0 0;width:3px;background:var(--cyan-text);opacity:0"></i></span>`];
+  if (ended) parts.push(`<span class="chev" id="chev">›</span><i class="bloom" id="bloom" style="background:${s.why === 'met' ? '#19e3ff' : '#7a35ff'}"></i><span class="plate steel${s.end.story === 'handover' ? ' hollow' : ''}" id="to"><i class="cap ${s.end.cap}"></i><b>${s.end.plate}</b><i class="glint"></i></span>`);
+  else parts.push(`<i class="bloom" id="bloom" style="background:#7a35ff"></i>`);
   $('plates').innerHTML = parts.join('');
-  const sub = s.c === 'land' ? wayOut(s.mv.demand, 0) + (s.mv.demand ? '' : '')
-    : s.c === 'keep' ? 'Kept by Quality Control · First made by FanGaME, Dec 10'
-    : `Landed Dec 10 · Ended Dec 17${s.why === 'met' ? ` · Undone: ${s.mv.demand.met}` : ''}`;
+  const counted = s.mv.demand ? ' · Counted Dec 16, 6:00 AM' : '';
+  const sub = ended ? `Landed Dec 10 · Ended Dec 17${s.why === 'met' ? ` · Undone: ${s.mv.demand.met}` : ''}`
+    : kept(s) ? `Landed Dec 10 · Kept by Quality Control Dec 14${counted}` : `Landed Dec 10${counted}`;
   $('line').innerHTML = `${s.mv.sentence}<span class="sub">${sub}</span>`;
 }
 
@@ -543,7 +560,7 @@ function chord(at, key) {
   const chordAt = at + (Math.max(...c.strikes.map((k) => k[0])) + 1) * beat;
   for (const tone of c.tones) pane(chordAt, hz(tone + 12), 1.4 * c.ring, .05);
 }
-const hitKey = (s) => s.c === 'land' ? 'land' : s.c === 'keep' ? 'keep' : s.end.story === 'drain' ? 'expired' : s.end.story;
+const hitKey = (s) => s.c !== 'end' ? 'land' : s.end.story === 'drain' ? 'expired' : s.end.story;
 
 function rest(s) {
   stop(); build(s);
@@ -553,7 +570,6 @@ function rest(s) {
 
 function play(s) {
   rest(s);
-  if ($('today').checked) return;
   if ($('rm').checked) { chord(0, hitKey(s)); return; }                 // reduced motion: the band at rest at once; its hit still sounds
   air.floor = [...HOUSE]; air.want = [...HOUSE]; air.dens = .5; air.wantDens = 1;
   // 0.00  the window opens from its middle line; the seams' hot spot runs the width; a sub drop
@@ -569,8 +585,11 @@ function play(s) {
   latch(.56);
   anim($('ghost'), [{ opacity: 0, transform: 'translateX(140px) skewX(-7deg)' }, { opacity: 1, transform: 'translateX(0) skewX(-7deg)' }], { duration: 2600, delay: 500, easing: 'cubic-bezier(.1,.7,.2,1)' });
   const B = 1200;
-  const st = s.c === 'land' ? 'land' : s.c === 'keep' ? 'keep' : s.end.story;
-  const end = { met, drain, struck, short, handover, land, keep }[st](s, B);
+  tell(s, B);
+}
+/* The story by the move's state now, then the line and the foot. */
+function tell(s, B) {
+  const end = s.c === 'end' ? { met, drain, struck, short, handover }[s.end.story](s, B) : land(s, B);
   anim($('line'), [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 520, delay: end });
   anim($('foot'), [{ opacity: 0 }, { opacity: 1 }], { duration: 520, delay: end + 150 });
 }
@@ -587,14 +606,15 @@ function hit(s, at, key = hitKey(s)) {
 }
 
 /* The chip arrives whole and filled, with its count as it stood; the outcome plate and the chevron wait. */
+let liveTurn = false;
 const STEEL = '#d6dee8', DARK = '#07080c';
 function chipIn(s, at, hold) {
   const from = $('from'), [a, b] = from.querySelectorAll('.h'), start = chipAt(s, 'start');
   for (const el of from.querySelectorAll('.h b')) el.textContent = start.text;
   const m = from.querySelector('.meter i');
   if (m) { m.classList.remove('cy'); m.style.setProperty('--w', start.w * 100 + '%'); }
-  anim(from, [{ clipPath: 'inset(-20% 100% -40% 0)' }, { clipPath: 'inset(-20% -20% -40% -20%)' }], { duration: 380, delay: at });
-  whoosh(at / 1000, 500, 1500, .3, .12);
+  /* the chip wipes in, unless it is already standing (the end arriving live) */
+  if (!liveTurn) { anim(from, [{ clipPath: 'inset(-20% 100% -40% 0)' }, { clipPath: 'inset(-20% -20% -40% -20%)' }], { duration: 380, delay: at }); whoosh(at / 1000, 500, 1500, .3, .12); }
   for (const h of [a, b]) anim(h, [{ background: STEEL, color: DARK, transform: 'none' }, { background: STEEL, color: DARK, transform: 'none' }], { duration: hold });
   return { from, a, b, m };
 }
@@ -682,22 +702,40 @@ function handover(s, at) {
   return at + 2200;
 }
 
-/* A landing: "In force" slams at speed and stops dead, as a Turn's new class does. */
-function land(s, at) { return slamPlate(s, at + 200); }
+/* In force: the chip, its way out as last counted, arrives at speed and stops dead; the bloom flares behind it. */
+function land(s, at) {
+  const from = $('from'), go = at + 200, h = go + 215;
+  anim(from, [{ opacity: 0, transform: 'skewX(-34deg) translateX(260px) scaleX(1.5)' }, { opacity: 1, transform: 'skewX(-10deg) translateX(-6px) scaleX(1)', offset: .72 }, { opacity: 1, transform: 'skewX(-10deg)' }], { duration: 300, delay: go, easing: 'cubic-bezier(.7,0,.6,1)' });
+  whoosh(go / 1000, 3000, 400, .24, .2);
+  const m = from.querySelector('.meter i'), w = m.style.getPropertyValue('--w');
+  anim(m, [{ width: '0%' }, { width: w }], { duration: 700, delay: h + 100 });
+  later(h, () => { const bl = $('bloom'); Object.assign(bl.style, { left: from.offsetLeft + 'px', width: from.offsetWidth + 'px', top: from.offsetTop + 'px' }); air.dens = 1.9; air.sweep = performance.now(); });
+  anim($('pane'), [{ transform: 'scale(1.018)' }, { transform: 'none' }], { duration: 420, delay: h, fill: 'none' });
+  anim($('bloom'), [{ opacity: 0 }, { opacity: .9, offset: .08 }, { opacity: 0 }], { duration: 1500, delay: h, easing: 'ease-out' });
+  for (const sm of [$('seamT'), $('seamF')]) anim(sm, [{ filter: 'brightness(3)' }, { filter: 'none' }], { duration: 600, delay: h, fill: 'none' });
+  chord(h / 1000, 'land');
+  return h + 700;
+}
 
-/* A keep: the earlier Boss's chip drains hollow where it stands, and "Kept" slams beside it. */
-function keep(s, at) {
-  const c = chipIn(s, at, at + 1300);
-  drainChip(c, at + 500, 600);
-  showChev(at + 1100);
-  return slamPlate(s, at + 1250);
+/* The end arrives live: the band stands in force; the move ends; the band turns over and plays its ending where it stands, and the end's place appears below. */
+function liveEnd() {
+  const s0 = { ...state(), c: 'land' };
+  rest(s0);
+  $('band').scrollIntoView({ block: 'center' });
+  later(1600, () => {
+    const s = { ...state(), c: 'end' }; build(s);
+    anim($('end'), [{ opacity: 0, transform: 'translateY(-8px)' }, { opacity: 1, transform: 'none' }], { duration: 500, delay: 200 });
+    anim($('after'), [{ opacity: 0 }, { opacity: 1 }], { duration: 500, delay: 600 });
+    liveTurn = true; tell(s, 100); liveTurn = false;
+  });
 }
 
 /* ---- the bench ---- */
 const go = () => play(state());
 $('go').onclick = go; $('replay').onclick = go;
 $('rest').onclick = () => rest(state());
-for (const id of ['case', 'why', 'move', 'star-of', 'today']) $(id).addEventListener('change', () => rest(state()));
+$('live').onclick = liveEnd;
+for (const id of ['case', 'why', 'move', 'star-of', 'place']) $(id).addEventListener('change', () => rest(state()));
 $('width').onchange = (e) => { $('band').dataset.width = e.target.value; };
 $('dark').onchange = (e) => document.documentElement.classList.toggle('dark', e.target.checked);
 const narrowNow = () => document.documentElement.classList.toggle('narrowed', $('narrow').checked || innerWidth < 640);
@@ -705,8 +743,8 @@ $('narrow').onchange = (e) => { $('page').style.maxWidth = e.target.checked ? '3
 addEventListener('resize', narrowNow); narrowNow();
 if (matchMedia('(prefers-reduced-motion: reduce)').matches) $('rm').checked = true;
 const q = new URLSearchParams(location.search);
-for (const id of ['case', 'why', 'move', 'star-of', 'width']) if (q.get(id)) { $(id).value = q.get(id); $(id).dispatchEvent(new Event('change')); }
-for (const id of ['narrow', 'dark', 'rm', 'today']) if (q.has(id)) { $(id).checked = true; $(id).dispatchEvent(new Event('change')); }
+for (const id of ['case', 'why', 'move', 'star-of', 'width', 'place']) if (q.get(id)) { $(id).value = q.get(id); $(id).dispatchEvent(new Event('change')); }
+for (const id of ['narrow', 'dark', 'rm']) if (q.has(id)) { $(id).checked = true; $(id).dispatchEvent(new Event('change')); }
 
 let seen = false;
 new IntersectionObserver(([e]) => { inView = e.isIntersecting; }).observe($('band'));
