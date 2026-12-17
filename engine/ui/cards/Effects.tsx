@@ -33,7 +33,7 @@
  * writing card's tail drawn whole from one version's rows, with no input.
  */
 import { createPortal } from 'react-dom';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
@@ -64,6 +64,7 @@ import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
 import { landingsOf } from './landings.ts';
+import { OWED_START, stepOwed } from './owed.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
 import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
@@ -682,6 +683,9 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
+/** Where no animation frame comes (a hidden tab), the timer that ends the frame an owed entrance is given. */
+const OWED_FRAME_MS = 250;
+
 function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally' | 'landing' | 'holdLandings'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
@@ -694,15 +698,46 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const holdScreen = useHoldScreen();
   const covered = useCovered();
   /* A card that draws its own arrival is told where the post's landing run is, while the run is one of the plays it draws (`CardUi.entrance`). The one subscription is the post's own (`useLanding.ts`). */
-  const entrance = useKayfa().ui.cards.find((c) => c.key === card)?.entrance === true;
+  const cardUi = useKayfa().ui.cards.find((c) => c.key === card);
+  const entrance = cardUi?.entrance === true;
   const run = usePostLanding(store, post).run;
   const landingPlay = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? run.play : null;
   const landingPhase = landingPlay !== null && run !== null && run.phase !== 'flying' ? run.phase : null;
+  /* An entrance that is not a fold is owed while the post is covered: a run that reaches `opened` under a cover gives the effect nothing, and the effect is given that beat once the post is uncovered, one play at a time (owed.ts). A fold's never waits. */
+  const owing = entrance && own && cardUi?.foldsRow !== true;
+  const [owed, owe] = useReducer(stepOwed, covered, (c) => ({ ...OWED_START, covered: c }));
+  /* The plays whose `opened` beat came under a cover: the live run no longer gives them, it is the owed state that does. */
+  const deferred = useRef<Set<string>>(new Set());
+  useEffect(() => { if (owing) owe({ kind: 'covered', covered }); }, [owing, covered]);
+  useEffect(() => {
+    if (!owing || landingPlay === null || landingPhase !== 'opened' || !covered) return;
+    deferred.current.add(landingPlay);
+    owe({ kind: 'opened', play: landingPlay });
+  }, [owing, landingPlay, landingPhase, covered]);
+  /* A play that left the effect is no longer owed. */
+  useEffect(() => {
+    if (!owing) return;
+    for (const id of [...owed.owed, ...(owed.giving === null ? [] : [owed.giving])]) if (!props.plays.some((p) => p.id === id)) { deferred.current.delete(id); owe({ kind: 'gone', play: id }); }
+  }, [owing, owed.owed, owed.giving, props.plays]);
+  /* The effect is given the beat for a frame, the animation frame after it was set or a timer where none comes (a hidden tab), as Landing.tsx ends its run. */
+  const waiting = owed.giving !== null || (owed.owed.length > 0 && !owed.covered && !owed.held);
+  useEffect(() => {
+    if (!waiting) return;
+    let done = false;
+    const end = (): void => { if (!done) { done = true; owe({ kind: 'frame' }); } };
+    const frame = requestAnimationFrame(end);
+    const timer = setTimeout(end, OWED_FRAME_MS);
+    return () => { done = true; cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [waiting, owed.giving]);
+  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (covered || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
+  const liveHere = live ? landingPlay : null;
+  const livePhase = live ? landingPhase : null;
+  const givingPlay = owing ? owed.giving : null;
   /* One object while the run stands where it was, so an effect may list it among its dependencies. */
-  const landing = useMemo(() => (landingPlay !== null && landingPhase !== null ? { play: landingPlay, phase: landingPhase } : undefined), [landingPlay, landingPhase]);
-  /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). */
+  const landing = useMemo(() => (givingPlay !== null ? { play: givingPlay, phase: 'opened' as const } : liveHere !== null && livePhase !== null ? { play: liveHere, phase: livePhase } : undefined), [givingPlay, liveHere, livePhase]);
+  /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). An arrival that holds the post holds the next owed one too. */
   const holdKey = `${props.reach}:${card}`;
-  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); }, [store, post, holdKey]);
+  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); if (owing) owe({ kind: 'held', held }); }, [store, post, holdKey, owing]);
   useEffect(() => () => { landingsOf(store).hold(post, holdKey, false); }, [store, post, holdKey]);
   /* The post's counts, read here so a reaction wakes only the effects that read them (`CardUi.readsTally`), never the rest of the post's. */
   const tally = useTallyIf(tallies ?? null, props.post.id);
