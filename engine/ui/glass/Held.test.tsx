@@ -42,6 +42,14 @@ for (const strict of [false, true]) {
   });
 }
 
+test('a pinned tree keeps the scroll it read as its exit started through later renders, after the page arriving has scrolled to its top', () => {
+  const { rerender, getByTestId } = render(worlds('a'));
+  act(() => { rerender(worlds('b')); });
+  act(() => { window.scrollTo(0, 0); });
+  act(() => { rerender(worlds('b')); });
+  expect(getByTestId('a').style.top).toBe('-300px');
+});
+
 test('a pinned tree present again is in the layout again, and pinned afresh at its next exit', () => {
   const { rerender, getByTestId } = render(worlds('a'));
   act(() => { rerender(worlds('b')); });
