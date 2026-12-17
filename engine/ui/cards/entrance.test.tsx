@@ -311,6 +311,17 @@ describe('an entrance behind a cover is owed', () => {
     expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened']);
   });
 
+  test('an owed play whose run is still at opened when it has been given is not given again by the live run', async () => {
+    const w = covered(true);
+    reachOpened(w, 'a', 'entering');
+    w.setCovered(false);
+    await frames();
+    await frames();
+    expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened']);
+    /* Its beat was given for its frame and is over, though the run still stands at opened. */
+    expect(given['entering']!.landing).toBeUndefined();
+  });
+
   test('a foldsRow entrance card under a shut cover is given opened at once', () => {
     const w = covered(true);
     reachOpened(w, 'a', 'foldenter');
