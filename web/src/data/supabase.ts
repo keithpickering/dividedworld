@@ -48,7 +48,7 @@ import type { Career } from '../../../engine/system/career.ts';
 import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveNow, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
@@ -605,6 +605,19 @@ function toTodo(r: Row): HandoverTodo {
     outgoingName: orNull(r['outgoingName']), outgoingPronouns: pronounsOrDefault(r['outgoingPronouns']), outgoingOffice: orNull(r['outgoingOffice']), how: String(r['how'] ?? ''), landedAt: String(r['landedAt'] ?? ''),
     note: orNull(r['note']), facts: toHandoffFacts(r['facts']),
   };
+}
+
+/** A move as `moves_now` answers it (0493); an end's or a keep's absence, and an end's missing count, read as null. */
+function toMoveNow(r: Row): MoveNow {
+  const e = isObject(r['end']) ? (r['end'] as Row) : null;
+  const k = isObject(r['keep']) ? (r['keep'] as Row) : null;
+  return {
+    act: r['act'], seq: num(r['seq']), thread: r['thread'], character: orNull(r['character']), office: r['office'] === 'boss' || r['office'] === 'mod' ? r['office'] : null,
+    kind: String(r['kind'] ?? ''), params: params(r['params']), demand: toDemand(r['demand']), landedAt: String(r['landedAt'] ?? ''), expiresAt: orNull(r['expiresAt']),
+    progress: isObject(r['progress']) ? toProgress(r['progress']) : null,
+    end: e === null ? null : { act: e['act'], why: e['why'], by: String(e['by'] ?? ''), at: String(e['at'] ?? ''), progress: isObject(e['progress']) ? toProgress(e['progress']) : null },
+    keep: k === null ? null : { act: k['act'], character: k['character'], at: String(k['at'] ?? '') },
+  } as MoveNow;
 }
 
 function toInForce(r: Row): MoveInForce {
@@ -2040,8 +2053,11 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return r[0]?.['ends_at'] ?? null;
     },
     /* character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, section 4): where each character entered, one row for each distinct id the directory holds. */
-    /* STUB (the move band, Task 2): the build calls moves_now. */
-    async movesNow() { return []; },
+    /* moves_now (0493; docs/plans/2026-12-17-move-band-design.md): what each distinct id that is a move is now, ended or in force, one answer for every caller. */
+    async movesNow(acts) {
+      if (acts.length === 0) return [];
+      return byChunks(acts, async (part) => rowsOf((await read(() => client.rpc('moves_now', { acts: part }))).data).map(toMoveNow));
+    },
     async entrances(chars) {
       if (chars.length === 0) return [];
       const rows = await byChunks(chars, async (part) => rowsOf((await read(() => client.rpc('character_entrances', { chars: part }))).data));
@@ -2230,7 +2246,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const reading: Record<Id, number> = typeof d['reading'] === 'number' ? { [thread]: d['reading'] } : {};
       return {
         thread: summary, page: num(d['page'], 1), acts, boardCards,
-        moves: [], /* STUB (the move band, Task 2): the build reads the page's moves */
+        moves: rowsOf(d['moves']).map(toMoveNow),
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
           reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn),

@@ -58,7 +58,7 @@ import { micros, readLogPageNow, type LedgerRow, type ShareRow } from './log-pag
 import type {
   SurfaceLogRow,
   AdminReport, AdminReview, ConductLogRow, DecideOutcome, FailedMail, PastDecision, ReportOutcome, ReportsPage,
-  AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
+  AdminJob, AdminJobs, AdminQueue, BoardName, Demand, HandoverTodo, MoveEnded, MoveEnd, MoveInForce, MoveNow, MoveLogRow, MovesCursor, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
   Act, Apology, Bar, AccountListener, PlayAbove, Tail, ActKind, Alert, ContactLink, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResult, SeasonResultRow, TallyName, SeasonShown, Update, UpdateChange, Answer, AvatarUpload, Bought, Unsealed, SealedPack, Board, BoardListener, IndexListener, BoardSummary, CardEvent, PackEvent, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, EffectState, PlayMoment, Rewind, PageOrigin,
   Estimate, EstimateLine, FollowedThread, Frame, HeldCard, Id, KayfaApi, LogShare, MyCharacter, MyInvite, MyReaction, PendingTurn, Preferences, PreferencesPatch, Refusal,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
@@ -1428,6 +1428,36 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   const demandOf = (id: Id): Demand | null => toDemand(acts.get(id)?.payload['demand']);
 
+  /**
+   * The payload of a `move_end` the fake writes, as end_move writes it (0493): `{why, by}`, and `progress` (`{done, of, met, checkedAt}`) as the move's
+   * progress stood just before, where the move has a demand and it was counted (a non-null `checkedAt`) without an error; no `progress` key otherwise.
+   */
+  function endPayload(move: ActRec, why: string, by: string): Record<string, unknown> {
+    const p = progressOf(move);
+    const counted = toDemand(move.payload['demand']) !== null && p.checkedAt !== null && !('error' in p) && p.done !== undefined && p.of !== undefined && p.met !== undefined;
+    return { why, by, ...(counted ? { progress: { done: p.done, of: p.of, met: p.met, checkedAt: p.checkedAt } } : {}) };
+  }
+  const isObject = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === 'object' && v !== null && !Array.isArray(v);
+  const latestOf = (kind: ActKind, move: Id): ActRec | undefined => [...acts.values()].filter((a) => a.kind === kind && a.target === move).sort((x, y) => y.at - x.at || y.order - x.order)[0];
+  /** `moves_now` (0493): what each distinct id that is a `move` Act is now; the same for every caller. */
+  function movesNowOf(ids: readonly Id[]): MoveNow[] {
+    return [...new Set(ids)].flatMap((id): MoveNow[] => {
+      const a = acts.get(id);
+      if (!a || a.kind !== 'move') return [];
+      const demand = toDemand(a.payload['demand']);
+      const e = latestOf('move_end', id);
+      const k = latestOf('move_keep', id);
+      const ep = e && isObject(e.payload['progress']) ? toProgress(e.payload['progress']) : null;
+      return [{
+        act: id, seq: a.seq ?? 0, thread: a.thread, character: a.character, office: a.payload['office'] === 'boss' || a.payload['office'] === 'mod' ? a.payload['office'] : null,
+        kind: typeof a.payload['kind'] === 'string' ? a.payload['kind'] : '', params: isObject(a.payload['params']) ? a.payload['params'] : {}, demand, landedAt: iso(a.at), expiresAt: moveEndsAt(a),
+        progress: e === undefined && demand !== null ? toProgress(progressOf(a)) : null,
+        end: e ? { act: e.id, why: e.payload['why'] as MoveEnd['why'], by: String(e.payload['by'] ?? ''), at: iso(e.at), progress: ep } : null,
+        keep: k && k.character !== null ? { act: k.id, character: k.character, at: iso(k.at) } : null,
+      }];
+    });
+  }
+
   const tallyOf = (act: Id): Tally => {
     const counts: Record<string, number> = {};
     for (const r of reactions) if (r.act === act) counts[r.kind] = (counts[r.kind] ?? 0) + 1;
@@ -2760,7 +2790,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const a = acts.get(m.act);
       if (a && a.kind === 'move' && !moveEnds.has(m.act)) {
         moveEnds.set(m.act, { why: 'reversed', by: 'admin', at: now() });
-        write({ character: null, kind: 'move_end', thread: a.thread, target: m.act, payload: { why: 'reversed', by: 'admin' } });
+        write({ character: null, kind: 'move_end', thread: a.thread, target: m.act, payload: endPayload(a, 'reversed', 'admin') });
       }
       r.availability = adminAvailability(r);
       r.move = null;
@@ -4841,8 +4871,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return [[i.act ?? i.thread, { title: t.title, left }] as const];
     })),
     boardNames: () => boards.map((b): BoardName => ({ id: b.id, slug: b.slug, name: boardNow(b).name, was: b.name })),
-    /* STUB (the move band, Task 2): the build answers from the Acts. */
-    movesNow: () => [],
+    movesNow: (ids) => movesNowOf(ids),
     moveNotice(id) {
       const a = acts.get(id);
       if (!a || a.kind !== 'move') return null;
@@ -5108,7 +5137,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (!a || a.kind !== 'move') return refuse('that is not a move');
       if (moveEnds.has(act)) return refuse('that move has already ended');
       moveEnds.set(act, { why: 'reversed', by: 'admin', at: now() });
-      const end = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: { why: 'reversed', by: 'admin' } });
+      const end = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: endPayload(a, 'reversed', 'admin') });
       sendSelfFor(end);
       /* What builds on it follows: a landed part is reversed with an end of its own, and a part still waiting is held. */
       const root = queue.find((x) => x.landed === act);
@@ -5118,7 +5147,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         if (f.landed !== null && !moveEnds.has(f.landed)) {
           const fa = acts.get(f.landed)!;
           moveEnds.set(f.landed, { why: 'reversed', by: 'admin', at: now() });
-          sendSelfFor(write({ character: null, kind: 'move_end', thread: fa.thread, target: f.landed, payload: { why: 'reversed', by: 'admin' } }));
+          sendSelfFor(write({ character: null, kind: 'move_end', thread: fa.thread, target: f.landed, payload: endPayload(fa, 'reversed', 'admin') }));
           alsoEnded.push(f.landed);
         } else if (f.landed === null && f.heldAt === null && !f.refusal) {
           f.heldAt = now();
@@ -5340,10 +5369,10 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (movePunishes) {
         if (verdict === 'overturned') {
           moveEnds.set(pun.id, { why: 'overturned', by: 'appeal', at: now() });
-          sendSelfFor(write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: { why: 'overturned', by: 'appeal' } }));
+          sendSelfFor(write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: endPayload(pun, 'overturned', 'appeal') }));
         } else if (verdict === 'reduced' && until !== undefined && Date.parse(until) <= now()) {
           moveEnds.set(pun.id, { why: 'expired', by: 'appeal', at: now() });
-          sendSelfFor(write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: { why: 'expired', by: 'appeal' } }));
+          sendSelfFor(write({ character: null, kind: 'move_end', thread: pun.thread, target: pun.id, payload: endPayload(pun, 'expired', 'appeal') }));
         }
       }
       const refunded = verdict === 'overturned' ? settings.modBots.appealPrice : 0;
@@ -5953,7 +5982,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
           entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
         })),
-        moves: [], /* STUB (the move band, Task 2) */
+        moves: movesNowOf([...new Set([...shownActs.filter((a) => a.kind === 'move').map((a) => a.id), ...shownActs.filter((a) => (a.kind === 'move_end' || a.kind === 'move_keep') && a.targetActId !== null).map((a) => a.targetActId!)])]),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),
         visits,
@@ -7087,8 +7116,9 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       if (!a || a.kind !== 'move') throw new Error(`no such move ${act}`);
       if (moveEnds.has(act)) throw new Error('that move has ended');
       const at = end.at ?? now();
-      moveEnds.set(act, { why: end.why, by: end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick'), at });
-      const ended = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: { why: end.why, by: end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick') }, at });
+      const by = end.by ?? (end.why === 'reversed' ? 'admin' : end.why === 'superseded' ? 'boss' : end.why === 'spent' ? 'handover' : 'tick');
+      moveEnds.set(act, { why: end.why, by, at });
+      const ended = write({ character: null, kind: 'move_end', thread: a.thread, target: act, payload: endPayload(a, end.why, by), at });
       sendSelfFor(ended);
       return ended.id;
     },

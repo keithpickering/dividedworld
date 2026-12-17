@@ -9474,3 +9474,72 @@ describe('entrances: whom the fake answers for', () => {
     expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false }]);
   });
 });
+
+describe('a move\'s end carries the count it ended on (0493), whichever way it ends', () => {
+  const demand = { kind: 'postsOnBoard', params: { board: 'general', count: 2 } };
+  async function movesWorld() {
+    const w = world();
+    w.fake.seed.staff('boss', 'The Boss', 'boss');
+    const root = w.fake.seed.account('root', { admin: true });
+    const move = w.fake.seed.move('boss', { board: 'general', name: 'Toast Palace', demand });
+    const post = async () => {
+      w.fake.clock.advance(1000);
+      w.fake.signInAs(w.ana);
+      must(await w.fake.startThread('general', w.anaFace, `T${w.fake.clock.now() % 1e6}`, 'A post to count.'));
+    };
+    const endOf = async (m: string) => (await w.fake.movesNow([m]))[0]!.end!;
+    return { ...w, root, move, post, endOf };
+  }
+
+  test('the count an end carries is the one at the end: posts made after it do not change it', async () => {
+    const w = await movesWorld();
+    await w.post();
+    w.fake.clock.advance(1000);
+    w.fake.seed.endMove(w.move, { why: 'expired' });
+    const kept = (await w.endOf(w.move)).progress;
+    expect(kept).toMatchObject({ done: 1, of: 2, met: false });
+    await w.post();
+    await w.post();
+    expect((await w.endOf(w.move)).progress).toEqual(kept);
+    expect((await w.fake.movesNow([w.move]))[0]!.progress).toBeNull();
+  });
+
+  test('an admin\'s reversal of a move never counted, and of one with no demand, carries no progress key', async () => {
+    const w = await movesWorld();
+    const fresh = w.fake.seed.move('boss', { board: 'general', name: 'Fresh Toast', demand, uncounted: true });
+    const kid = w.fake.seed.character(w.bo, 'Kid', 'face');
+    const asked = w.fake.seed.groupMove('boss', { character: kid, group: 'trialMembers', demand: false });
+    w.fake.signInAs(w.root);
+    for (const m of [fresh, asked]) {
+      must(await w.fake.reverseMove(m));
+      const e = await w.endOf(m);
+      expect(e).toMatchObject({ why: 'reversed', by: 'admin', progress: null });
+      const { acts } = (await w.fake.threadPage((await w.fake.movesNow([m]))[0]!.thread, { page: 1 }, 50, []))!;
+      expect(acts.find((a) => a.kind === 'move_end' && a.targetActId === m)!.payload).not.toHaveProperty('progress');
+    }
+  });
+
+  test('an appeal that overturns a move ends it with the count it stood on', async () => {
+    const w = await movesWorld();
+    const kid = w.boFace;
+    const landed = w.fake.seed.groupMove('boss', { character: kid, group: 'trialMembers' });
+    const before = (await w.fake.moveNotice(landed))!.progress!;
+    w.fake.seed.judging({ appeal: 'overturned' });
+    w.fake.signInAs(w.bo);
+    w.fake.seed.wallet(w.bo, 500);
+    must(await w.fake.fileAppeal(kid, landed, 'Not me.'));
+    const e = await w.endOf(landed);
+    expect(e).toMatchObject({ why: 'overturned', by: 'appeal' });
+    expect(e.progress).toEqual({ done: before.done, of: before.of, met: before.met, checkedAt: before.checkedAt });
+  });
+
+  test('a page of the move\'s thread, an end read after a keep, has the latest end and the latest keep', async () => {
+    const w = await movesWorld();
+    w.fake.seed.keepMove(w.move, 'boss');
+    w.fake.clock.advance(1000);
+    const ended = w.fake.seed.endMove(w.move, { why: 'superseded', by: 'boss' });
+    const now = (await w.fake.movesNow([w.move]))[0]!;
+    expect(now.end).toMatchObject({ act: ended, why: 'superseded', by: 'boss' });
+    expect(now.keep).not.toBeNull();
+  });
+});

@@ -2678,6 +2678,39 @@ describe('reads by many ids', () => {
     expect(got.find((e) => e.character === asked[0]![1])).toEqual({ character: asked[0]![1], entrance: null, entered: false });
   });
 
+  it('movesNow calls moves_now by rpc with acts, in chunks of distinct ids, and reads each move: its end, its keep and its progress', async () => {
+    const asked: string[][] = [];
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/moves_now`) return undefined;
+      const acts = (r.body as { acts: string[] }).acts;
+      asked.push(acts);
+      return json(acts.map((a, n) => ({
+        act: a, seq: n + 1, thread: T, character: B, office: n === 0 ? 'boss' : n === 1 ? 'mod' : 'other', kind: 'renameBoard', params: { name: 'X' }, demand: n === 0 ? { kind: 'postsOnBoard', params: { count: 2 } } : null,
+        landedAt: '2026-10-01T10:00:00+00:00', expiresAt: n === 0 ? '2026-10-04T10:00:00+00:00' : null,
+        progress: n === 0 ? { done: 1, of: 2, met: false, checkedAt: '2026-10-01T11:00:00+00:00' } : null,
+        end: n === 2 ? { act: C, why: 'expired', by: 'tick', at: '2026-10-03T10:00:00+00:00', progress: { done: 2, of: 2, met: true, checkedAt: '2026-10-03T09:00:00+00:00' } } : n === 3 ? { act: C, why: 'reversed', by: 'admin', at: '2026-10-03T10:00:00+00:00', progress: null } : null,
+        keep: n === 4 ? { act: A, character: B, at: '2026-10-02T10:00:00+00:00' } : null,
+      })));
+    });
+    expect(await h.api.movesNow([])).toEqual([]);
+    expect(asked).toEqual([]);
+    const got = await h.api.movesNow([...ids, ids[0]!]);
+    expect(asked.length).toBe(5);
+    expect(asked.flat().sort()).toEqual([...ids].sort());
+    expect(got).toHaveLength(450);
+    const first = asked[0]!;
+    const at = (n: number) => got.find((m) => m.act === first[n])!;
+    expect(at(0)).toEqual({
+      act: first[0], seq: 1, thread: T, character: B, office: 'boss', kind: 'renameBoard', params: { name: 'X' }, demand: { kind: 'postsOnBoard', params: { count: 2 } },
+      landedAt: '2026-10-01T10:00:00+00:00', expiresAt: '2026-10-04T10:00:00+00:00', progress: { done: 1, of: 2, met: false, checkedAt: '2026-10-01T11:00:00+00:00' }, end: null, keep: null,
+    });
+    expect(at(1)).toMatchObject({ office: 'mod', demand: null, expiresAt: null, progress: null });
+    expect(at(2).office).toBeNull();
+    expect(at(2).end).toEqual({ act: C, why: 'expired', by: 'tick', at: '2026-10-03T10:00:00+00:00', progress: { done: 2, of: 2, met: true, checkedAt: '2026-10-03T09:00:00+00:00' } });
+    expect(at(3).end).toEqual({ act: C, why: 'reversed', by: 'admin', at: '2026-10-03T10:00:00+00:00', progress: null });
+    expect(at(4).keep).toEqual({ act: A, character: B, at: '2026-10-02T10:00:00+00:00' });
+  });
+
   it('effectsAbove asks effects_above in chunks of characters, the thread and the board once, and joins the answer in order', async () => {
     const asked: Record<string, unknown>[] = [];
     const h = harness((r) => {
@@ -3474,6 +3507,14 @@ describe('a screen in one call', () => {
     const bare = once('search_suggest', { threads: [], characters: [], boards: [] });
     await bare.api.suggest('');
     expect(only(bare, 'search_suggest')).toEqual({ prefix: '', kinds: null, board: null, exclude_system: false, most: null });
+  });
+
+  it('thread_page: reads moves off the answer as moves_now rows, and an answer without them (an older database) reads as none', async () => {
+    const base = { summary: THREAD_ROW, page: 1, acts: [ACT_ROW], people: [] };
+    const move = { act: A, seq: 2, thread: T, character: B, office: 'boss', kind: 'renameBoard', params: {}, demand: null, landedAt: '2026-10-01T10:00:00+00:00', expiresAt: null, progress: null, end: null, keep: null };
+    const page = await once('thread_page', { ...base, moves: [move] }).api.threadPage(T, { page: 1 }, 20, []);
+    expect(page?.moves).toEqual([{ ...move, office: 'boss' }]);
+    expect((await once('thread_page', base).api.threadPage(T, { page: 1 }, 20, []))?.moves).toEqual([]);
   });
 
   it('thread_page: sends the thread, page or seq and per page by name, and maps the document', async () => {
