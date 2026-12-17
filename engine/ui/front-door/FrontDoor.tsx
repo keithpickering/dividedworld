@@ -123,7 +123,7 @@ function Post({ staged, stores, nameOf, faceOf }: { readonly staged: Staged; rea
         <header className="kb-act-meta">{!fold.folding && marks}<span className="kb-act-number">#{seq}</span></header>
         <div className="kb-act-main" data-kb-content-area>
           <PostEffects plays={stores.plays} post={act} place="thread" marks={marks} nameOf={nameOf}><BbCode text={body} forged={forgedList(act.currentPayload)} /></PostEffects>
-          <Reactions act={act.id} author={act.character} authorName={name} tallies={stores.tallies} mine={stores.mine} />
+          <Reactions act={act.id} author={act.character} authorName={name} tallies={stores.tallies} mine={stores.mine} plays={stores.plays} />
         </div>
         <WriteLateNote plays={stores.plays} post={act} />
       </FoldedRow>
