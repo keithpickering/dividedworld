@@ -861,7 +861,9 @@ describe('from the Task 3 quality review', () => {
       act(() => w.fake.signInAs(w.other));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       act(() => w.fake.signInAs(w.me));
-      await screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+      /* Waited for on the button's label, a plain attribute read: findByRole recomputes every role and name on the page at each DOM change, which on a slow runner (Stryker's instrumented one) is most of the wait, and its timeout then fires before the hand has loaded. */
+      await waitFor(() => expect(document.querySelector('button[aria-label^="Hand, 3 postcards"]')).not.toBeNull());
+      expect(screen.getByRole('button', { name: /^Hand, 3 postcards/u })).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(here(1)).toBeNull();
       expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('');
