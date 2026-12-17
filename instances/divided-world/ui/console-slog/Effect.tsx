@@ -44,7 +44,7 @@ import { useGround } from '../../../../engine/ui/cards/ground.tsx';
 import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
 import { BADGE, DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
-import '../bright-ink.css';
+import '../ink/bright-ink.css';
 import './slog.css';
 
 /** Whether a point is over a word of the element's own text, judged word by word from the words' own boxes (a block box wider than its words, or the gap between its lines, is not). Where the environment draws no layout to judge by (a Range with no boxes), any text in the element is its words. */

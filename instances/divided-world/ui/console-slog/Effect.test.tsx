@@ -929,10 +929,10 @@ describe('Console Slog, room for the post\'s other words (issue #1806)', () => {
     expect(norm(exempt![1]!)).toBe(norm(out[1]!));
     expect(norm(exempt![2]!)).toBe(norm(out[2]!));
     expect(sheet, 'the terminal itself keeps its own green').toMatch(/\.dw-slog\s*\{[^}]*text-shadow:\s*none/u);
-    const shared = bare('instances/divided-world/ui/bright-ink.css');
+    const shared = bare('instances/divided-world/ui/ink/bright-ink.css');
     expect(shared).toMatch(/:root\s*\{[^}]*--kb-bright-ink:\s*#ffffff;[^}]*--kb-bright-outline:\s*#000000;/u);
     for (const file of ['instances/divided-world/ui/console-slog/slog.css', 'instances/divided-world/ui/feelin-fab/fab.css']) expect(bare(file), `${file} declares neither`).not.toMatch(/--kb-bright-(?:ink|outline):\s*[^v\s]/u);
-    for (const file of ['console-slog/Effect.tsx', 'feelin-fab/Effect.tsx']) expect(readFileSync(`instances/divided-world/ui/${file}`, 'utf8'), `${file} loads the shared sheet`).toMatch(/import '\.\.\/bright-ink\.css';/u);
+    for (const file of ['console-slog/Effect.tsx', 'feelin-fab/Effect.tsx']) expect(readFileSync(`instances/divided-world/ui/${file}`, 'utf8'), `${file} loads the shared sheet`).toMatch(/import '\.\.\/ink\/bright-ink\.css';/u);
   });
 
   test('the room has the case\'s sides too: the other words keep the bezel\'s width and the inset the terminal\'s own words keep, at a higher specificity than the engine\'s padding', () => {

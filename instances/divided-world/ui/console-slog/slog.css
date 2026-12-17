@@ -100,7 +100,7 @@
  * area, and its last block is the foot and the inset the terminal's own words keep from it (monitor.ts `inset.foot`), so those words sit on the screen, above the case, and the
  * case stays border to border. Static, as Steel Chair's room is: the area grows by it, and the measure (a resize observer on the area) places the layers over the grown area.
  * The marked area also draws its words in the engine's bright ink (restated below), since they are on a black ground whatever the board's theme: the instance's white on its
- * black outline, as Feelin' Fab's, declared once in ../bright-ink.css. The ink is this card's own, under its own mark: the engine's `data-kb-bright-ink` has one owner,
+ * black outline, as Feelin' Fab's, declared once in ../ink/bright-ink.css. The ink is this card's own, under its own mark: the engine's `data-kb-bright-ink` has one owner,
  * Feelin' Fab, and a second card setting and clearing it would wipe the other's.
  */
 /*

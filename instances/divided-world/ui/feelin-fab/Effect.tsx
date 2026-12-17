@@ -72,7 +72,7 @@ import { type Light } from '../../../../engine/ui/shine/light.ts';
 import { register, unregister, wake, type Span } from '../../../../engine/ui/shine/loop.ts';
 import { GroundLayer } from '../../../../engine/ui/cards/ground.tsx';
 import type { EffectProps } from '../../../../engine/ui/cards/types.ts';
-import '../bright-ink.css';
+import '../ink/bright-ink.css';
 import './fab.css';
 
 /** The rainbow's stops, red to violet, for each board: pastels for the light board, deep colors for the dark one. */
