@@ -25,7 +25,7 @@ export const FACT_LABELS: Readonly<Record<FactKey, string>> = {
   rarity: 'Rarity', alignment: 'Flavor', type: 'Type', landsOn: 'Lands on', lasts: 'Lasts', max: 'Max', faceDown: 'Face down', extra: 'Extra Aura to play',
 };
 
-/** A span as a lowercase phrase: "a day", "a week", "an hour", "7 days". */
+/** A span as a lowercase phrase: "a day", "a week", "an hour", "7 days". Not characters/format.ts's spanWords, which says "1 day". */
 function spanWords(span: Span): string {
   if (span.count === 1) return `${span.unit === 'hour' ? 'an' : 'a'} ${span.unit}`;
   return `${span.count} ${span.unit}s`;
@@ -45,8 +45,13 @@ function landsOnOf(rules: CardRules): string {
   const play = playOf(rules);
   const reaches = reachesOf(rules);
   if (play === 'set') return 'Your own post';
-  const first = reaches[0] ?? 'post';
-  if (play === 'use') return USE_REACH[first] ?? 'Your own post';
+  const first = reaches[0];
+  if (first === undefined) throw new Error(`card "${rules.key}" has no reaches, so its landing cannot be worded: give its ui a landsOn`);
+  if (play === 'use') {
+    const said = USE_REACH[first];
+    if (said === undefined) throw new Error(`card "${rules.key}" is a use card that reaches a ${first}, which has no words: give its ui a landsOn`);
+    return said;
+  }
   if (reaches.length === 1) return ONE_REACH[first];
   const said = reaches.map((r) => `a ${NOUN[r]}`).join(' or ');
   return said.charAt(0).toUpperCase() + said.slice(1);
@@ -62,7 +67,9 @@ function lastsOf(rules: CardRules, ui: CardUi, settings: Settings): string {
 
 function maxOf(rules: CardRules): string {
   if (instant(rules)) return '\u2014';
-  const nouns = playOf(rules) === 'set' ? 'post' : reachesOf(rules).map((r) => NOUN[r]).join(' or ');
+  const reaches = reachesOf(rules);
+  if (playOf(rules) !== 'set' && reaches.length === 0) throw new Error(`card "${rules.key}" has no reaches, so its max cannot be worded: give its ui a max`);
+  const nouns = playOf(rules) === 'set' ? 'post' : reaches.map((r) => NOUN[r]).join(' or ');
   return `${rules.stack ?? 1} per ${nouns}`;
 }
 
