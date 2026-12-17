@@ -733,7 +733,7 @@ const COPY: readonly Entry[] = [
       "extra": "None for the box; a wrapped Move costs its own price"
     },
     "faceDownNote": null,
-    "effect": "Wrap a card or a piece of gear in a box and leave it on a post. Only the author can open it, and nobody else sees what's inside until they do. A wrapped Move plays as yours when the box is opened. You pay for it when you leave the box, and it isn't refunded if the box is never opened; if it can't land, you get it back with its price. If an admin ends the box, what's inside comes back to you.",
+    "effect": "Wrap a card or a piece of gear in a box and leave it on a post. Only the author can open it, and no other player sees what's inside until they do. A wrapped Move plays as yours when the box is opened. You pay for it when you leave the box, and it isn't refunded if the box is never opened; if it can't land, you get it back with its price. If an admin ends the box, what's inside comes back to you.",
     "summary": "Wraps a card or a piece of gear in a box on a post. Only the post's author can open it.",
     "tagline": "Shhh, it's a surprise!"
   },

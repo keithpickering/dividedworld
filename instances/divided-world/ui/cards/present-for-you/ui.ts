@@ -28,7 +28,7 @@ export const ui: CardUi = {
   sounds: ['present-for-you.rattle', 'present-for-you.pop', 'present-for-you.fizzle', 'its-curtains.tada', 'steel-chair.extinguisher-hiss'],
   ConfigForm: PresentConfigForm,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
-  effect: () => "Wrap a card or a piece of gear in a box and leave it on a post. Only the author can open it, and nobody else sees what's inside until they do. A wrapped Move plays as yours when the box is opened. You pay for it when you leave the box, and it isn't refunded if the box is never opened; if it can't land, you get it back with its price. If an admin ends the box, what's inside comes back to you.",
+  effect: () => "Wrap a card or a piece of gear in a box and leave it on a post. Only the author can open it, and no other player sees what's inside until they do. A wrapped Move plays as yours when the box is opened. You pay for it when you leave the box, and it isn't refunded if the box is never opened; if it can't land, you get it back with its price. If an admin ends the box, what's inside comes back to you.",
   lasts: () => 'Until the author opens it',
   extra: () => 'None for the box; a wrapped Move costs its own price',
 };
