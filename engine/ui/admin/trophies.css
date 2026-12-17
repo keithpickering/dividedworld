@@ -166,6 +166,12 @@ input[type='file'].kb-trophies-field {
   image-rendering: pixelated;
 }
 
+/* A sprite is drawn at twice its own size (its width and height attributes say so), so the box's limits do not apply. */
+.kb-trophies-art img.kb-trophies-sprite {
+  max-width: none;
+  max-height: none;
+}
+
 .kb-trophies-sub {
   display: block;
   font-size: var(--kb-glass-type-label-size);

@@ -167,13 +167,23 @@ test('profile_page answers the same document after 0470 as before it, for plain 
       end $c$;`).join('\n');
     // The comparison runs as a function over the case's number, since a setting's name is built from it.
     const compare = `
+      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0470 too; the comparison is of what 0470 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key).
+      create function pg_temp.no_sprite(j jsonb) returns jsonb language plpgsql as $s$
+      begin
+        if jsonb_typeof(j) = 'object' then
+          return (select coalesce(jsonb_object_agg(e.key, pg_temp.no_sprite(e.value)), '{}'::jsonb) from jsonb_each(case when j ? 'trophy' then j - 'sprite' else j end) e);
+        elsif jsonb_typeof(j) = 'array' then
+          return (select coalesce(jsonb_agg(pg_temp.no_sprite(e.value) order by e.ord), '[]'::jsonb) from jsonb_array_elements(j) with ordinality e(value, ord));
+        end if;
+        return j;
+      end $s$;
       create function pg_temp.pf_doc(phase text, g integer) returns jsonb language plpgsql as $f$
       declare v text := current_setting('pf.' || phase || g);
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
         -- The list the old function gave in no order (it had no ORDER BY) is compared as a set, each element sorted by its text; the staged function gives it in id order.
         return (select coalesce(jsonb_object_agg(e.key, case when e.key in (${UNORDERED.map((k) => `'${k}'`).join(', ')}) and jsonb_typeof(e.value) = 'array'
-                                                          then (select coalesce(jsonb_agg(m order by m::text), '[]'::jsonb) from jsonb_array_elements(e.value) m) else e.value end), '{}'::jsonb) from jsonb_each(v::jsonb) e);
+                                                          then (select coalesce(jsonb_agg(m order by m::text), '[]'::jsonb) from jsonb_array_elements(e.value) m) else e.value end), '{}'::jsonb) from jsonb_each(pg_temp.no_sprite(v::jsonb)) e);
       end $f$;`;
     const n = cases.length - 1;
     const final = `

@@ -5,7 +5,7 @@
  */
 import type { Size } from './frames.ts';
 
-type Encode = (data: ImageData, options: { quality: number }) => Promise<ArrayBuffer>;
+type Encode = (data: ImageData, options: { quality: number } | { lossless: 1; exact: 1 }) => Promise<ArrayBuffer>;
 
 /* The encoder, fetched, compiled and initialized once; a failure is forgotten so the next encode tries again. */
 let ready: Promise<Encode> | null = null;
@@ -26,11 +26,14 @@ function load(): Promise<Encode> {
   return ready;
 }
 
-export async function encodeWebpWasm(canvas: HTMLCanvasElement, out: Size, quality: number): Promise<Blob> {
+/** Lossy at a quality (0 to 1), or lossless with exact set so even a clear pixel keeps its color. */
+export type WebpMode = { readonly quality: number } | { readonly lossless: true };
+
+export async function encodeWebpWasm(canvas: HTMLCanvasElement, out: Size, mode: WebpMode): Promise<Blob> {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('no 2d context');
   const pixels = ctx.getImageData(0, 0, out.width, out.height);
   const encode = await load();
-  const buffer = await encode(pixels, { quality: Math.round(quality * 100) });
+  const buffer = await encode(pixels, 'lossless' in mode ? { lossless: 1, exact: 1 } : { quality: Math.round(mode.quality * 100) });
   return new Blob([buffer], { type: 'image/webp' });
 }

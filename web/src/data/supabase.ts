@@ -49,7 +49,7 @@ import type { HandoffFacts } from '../../../engine/system/meeting.ts';
 import type {
   SurfaceAct, SurfaceNow, SurfaceWritten, Ballot, Poll, PollCounts, PollEvent, PollVoter, PollWritten,
   AdminJob, AdminJobs, AdminQueue, Apology, Bar, BoardName, CrowdDay, HandoverTodo, MoveEnded, MoveInForce, MoveLogRow, MovesLog, QueuedMove, StaffCardPlay, StaffProfile,
-  Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
+  Act, ActKind, AdminAward, AdminKind, Answer, AvatarUpload, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyItem, TrophySprite, WardrobeItem, Board, Bought, Unsealed, SealedPack, Donated, DriveGift, DriveGifts, BoardSummary, CardEnded, ScoredAs, CardEvent, PackEvent, SurfaceLogRow, WrittenOnMine, CaughtPlay, Character, CharacterCounts, Office, ClassReveal, CreatedCharacter, Estimate, EstimateLine, FaceDownEnd,
   Alert, ContactLink, EffectState, Tail, KindCount, KindPage, PostHit, SearchCursor, SearchPage, SearchQuery, Suggestions, ThreadHit, SeasonFinished, SeasonNewsItem, SeasonRecordRow, SeasonResultRow, SeasonShown, TallyName, Update, FollowedThread, Frame, HeldCard, Id, KayfaApi, MyCharacter, MyInvite, MyReaction, PendingTurn, PinnedThread, PlayAbove, PageOrigin, PlayMoment, Preferences, Rewind, Refusal, ScreenSettings, Season, Session, Standing,
   Tally, StandingPlace, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, TurnAsked, Wallet, WalletEvent, CrowdPaid,
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn,
@@ -1238,8 +1238,14 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const toView = (v: unknown): GearView | null => ((GEAR_VIEWS as readonly unknown[]).includes(v) ? (v as GearView) : null);
   /** A piece worn as gear_worn or a profile's `outfit` has it, in layer order. */
   const toPieces = (v: unknown): Piece[] => rowsOf(v).map((w): Piece => ({ gear: w['gear'], x: num(w['x']), y: num(w['y']), w: num(w['w']), turn: num(w['turn']), layer: num(w['layer']), view: toView(w['view']) })).sort((a, b) => a.layer - b.layer);
+  /** A kind's sprite as the reads carry it: an object whose width and height are whole numbers from 1 to 16, else null. */
+  const spriteOf = (v: unknown): TrophySprite | null => {
+    const o = v !== null && typeof v === 'object' ? (v as Row) : null;
+    const side = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 16;
+    return o !== null && side(o['width']) && side(o['height']) ? { width: o['width'], height: o['height'] } : null;
+  };
   /** An award as `trophy_item` has it; `held` is a belt's alone, null otherwise. */
-  const toShownTrophy = (t: Row): ShownTrophy => ({ award: t['award'], trophy: t['trophy'], name: t['name'], art: trophyArtUrl(str(t['art'])), belt: t['belt'] === true, held: t['held'] === true });
+  const toShownTrophy = (t: Row): ShownTrophy => ({ award: t['award'], trophy: t['trophy'], name: t['name'], art: trophyArtUrl(str(t['art'])), belt: t['belt'] === true, held: t['held'] === true, sprite: spriteOf(t['sprite']) });
   const toTrophyItem = (t: Row): TrophyItem => ({ ...toShownTrophy(t), line: str(t['line']), at: t['at'], by: t['by'], season: typeof t['season'] === 'number' ? t['season'] : null,
     move: ((m: Row | null) => (m ? { act: m['act'], thread: m['thread'], seq: m['seq'] } : null))(typeof t['move'] === 'object' ? (t['move'] as Row | null) : null), shown: t['shown'] === true });
 
@@ -2771,16 +2777,23 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async makeTrophy(name, line, art, belt) {
       /* The picture is stored first, by the trophy-art function (an admin's alone), and make_trophy is given the key it answers; a kind that fails after leaves a file nobody names. */
       let key: string | null = null;
+      let width: number | null = null;
+      let height: number | null = null;
       if (art !== null) {
         const form = new FormData();
-        form.append('file', art, 'art.webp');
+        form.append('file', art.file, 'art.webp');
         const stored = await edge('trophy-art', form, LOST);
         if (!stored.ok) return stored;
         key = str(stored.value['key']);
         /* A 200 with no key is no stored picture: a kind made without it would be pictureless, which is not what was asked. */
         if (key === null) return refusal(NOT_DONE);
+        /* The size is the function's own reading of the file, never the client's number; a function that answers none (the release window) is no refusal, and the kind is then no sprite. */
+        const w = stored.value['width'];
+        const h = stored.value['height'];
+        /* One number alone is no reading: the kind is smooth, and the stored file is no reason to refuse. */
+        if (typeof w === 'number' && typeof h === 'number') { width = w; height = h; }
       }
-      const a = await rpcWrite(() => client.rpc('make_trophy', { trophy_name: name, said: line, art_key: key, is_belt: belt }));
+      const a = await rpcWrite(() => client.rpc('make_trophy', { trophy_name: name, said: line, art_key: key, art_width: width, art_height: height, is_belt: belt }));
       return a.ok ? { ok: true, value: { trophy: a.value['trophy'] } } : a;
     },
     async trophyAwardFailures(cursor) {
@@ -2800,8 +2813,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     async adminAwards(cursor) {
       const a = await rpcWrite(() => client.rpc('admin_awards', { before: cursor?.before ?? null, before_id: cursor?.beforeId ?? null, most: ADMIN_AWARDS_PAGE }));
       return a.ok ? { ok: true, value: {
-        awards: rowsOf(a.value['awards']).map((x): AdminAward => ({ award: x['award'], trophy: x['trophy'], name: x['name'], art: str(x['art']), belt: x['belt'] === true, character: x['character'], to: x['to'], by: x['by'], at: x['at'], line: str(x['line']), reversed: x['reversed'] === true })),
-        kinds: rowsOf(a.value['kinds']).map((k): AdminKind => ({ key: k['key'], name: k['name'], belt: k['belt'] === true, made: k['made'] === true, art: str(k['art']) })),
+        awards: rowsOf(a.value['awards']).map((x): AdminAward => ({ award: x['award'], trophy: x['trophy'], name: x['name'], art: str(x['art']), sprite: spriteOf(x['sprite']), belt: x['belt'] === true, character: x['character'], to: x['to'], by: x['by'], at: x['at'], line: str(x['line']), reversed: x['reversed'] === true })),
+        kinds: rowsOf(a.value['kinds']).map((k): AdminKind => ({ key: k['key'], name: k['name'], belt: k['belt'] === true, made: k['made'] === true, art: str(k['art']), sprite: spriteOf(k['sprite']) })),
         more: a.value['more'] === true,
       } } : a;
     },

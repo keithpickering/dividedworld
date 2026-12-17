@@ -4832,6 +4832,7 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => [t.name, t.held])).toEqual([['The Belt', true]]);
     expect(must(await fake.showTrophies(a1, [pet, first]))).toEqual({ shown: 2 });
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => t.name)).toEqual(['Pet', 'First', 'The Belt']);
+    expect((await fake.characters([a1]))[0]!.trophies.map((t) => [t.name, t.held])).toEqual([['Pet', false], ['First', false], ['The Belt', true]]);
     expect(await fake.showTrophies(a1, [pet, first, pet])).toEqual(refused('3 trophies are shown; at most 2'));
     expect(await fake.showTrophies(a1, [pet, pet])).toEqual(refused('a trophy is shown once'));
     expect(await fake.showTrophies(a1, [fake.seed.award(b1, 'p2')])).toEqual(refused('that trophy is not this character\'s'));
@@ -4905,6 +4906,23 @@ describe('gear, trophies and Random Events', () => {
     const award = must(await fake.awardTrophy(made, a1, '  Well done '));
     expect((await fake.trophies(a1)).awards).toMatchObject([{ award: award.award, name: 'Mine', belt: true, held: true, line: 'Well done', by: 'an admin' }]);
     expect(await fake.awardTrophy('pet', a1, 'x'.repeat(201))).toEqual(refused('a trophy\'s words are at most 200 characters'));
+  });
+
+  test('a made kind keeps the size it was given as its sprite where both sides are 16 or less, and an award shows it', async () => {
+    const { fake, ana, a1 } = dressing();
+    fake.seed.admin(ana);
+    const made = async (name: string, art: { file: Blob; width: number; height: number } | null) => must(await fake.makeTrophy(name, null, art, false)).trophy;
+    const sprite = await made('Pixel', { file: new Blob(['x']), width: 16, height: 14 });
+    const big = await made('Big', { file: new Blob(['x']), width: 20, height: 20 });
+    const plain = await made('Plain', null);
+    const kinds = must(await fake.adminAwards()).kinds;
+    expect(kinds.find((k) => k.key === sprite)?.sprite).toEqual({ width: 16, height: 14 });
+    expect(kinds.find((k) => k.key === big)?.sprite).toBeNull();
+    expect(kinds.find((k) => k.key === plain)?.sprite).toBeNull();
+    expect(kinds.filter((k) => !k.made).every((k) => k.sprite === null)).toBe(true);
+    const award = must(await fake.awardTrophy(sprite, a1));
+    expect((await fake.trophies(a1)).awards.find((t) => t.award === award.award)?.sprite).toEqual({ width: 16, height: 14 });
+    expect(must(await fake.adminAwards()).awards.find((t) => t.award === award.award)?.sprite).toEqual({ width: 16, height: 14 });
   });
 
   test('failed awards: unresolved first and paged, a hand give is recorded once, and what the failure was not for is refused, as give_failed_award does', async () => {

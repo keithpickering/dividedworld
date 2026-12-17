@@ -6,11 +6,12 @@
  * e2e/boards/2026-11-04-cosmetics/03-trophy-case.ts.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Piece } from '../../rules/cosmetics.ts';
-import { useKayfa } from '../context.tsx';
+import { KayfaProvider, useKayfa } from '../context.tsx';
 import { Frame } from '../frame/Frame.tsx';
 import { LoadedProfile } from '../loaded.tsx';
+import testCup from '../postbit/test-cup.png?url';
 import type { World } from '../story.tsx';
 import { storyWork } from '../story-moves.ts';
 
@@ -57,11 +58,20 @@ const world: World = (fake, instance) => {
   fake.signInAs(reader);
 };
 
+/** The case with one award drawn as a sprite: a neutral 14 by 16 cup in place of that award's picture, so the story shows a sprite at the case's scale. */
 function PipewrenchProfile() {
-  const { api } = useKayfa();
+  const kayfa = useKayfa();
+  const { api } = kayfa;
+  const withSprite = useMemo(() => ({
+    ...kayfa,
+    api: { ...api, trophies: async (...args: Parameters<typeof api.trophies>) => {
+      const page = await api.trophies(...args);
+      return { ...page, awards: page.awards.map((a) => (a.trophy === 'employee-of-the-month' ? { ...a, art: testCup, sprite: { width: 14, height: 16 } } : a)) };
+    } },
+  }), [kayfa, api]);
   const [id, setId] = useState<string | null>(null);
   useEffect(() => { void storyWork(api.standingsPage(0, 1)).then((r) => setId(r[0]?.character ?? 'nobody')); }, [api]);
-  return <Frame>{id === null ? null : <LoadedProfile id={id} />}</Frame>;
+  return <KayfaProvider value={withSprite}><Frame>{id === null ? null : <LoadedProfile id={id} />}</Frame></KayfaProvider>;
 }
 
 const meta: Meta<typeof PipewrenchProfile> = {

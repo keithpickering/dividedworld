@@ -669,7 +669,7 @@ describe('the group bar on the postbit', () => {
 });
 
 describe('trophies on the postbit', () => {
-  const t = (award: string, trophy: string, name: string, over: Partial<ShownTrophy> = {}): ShownTrophy => ({ award, trophy, name, art: null, belt: false, held: false, ...over });
+  const t = (award: string, trophy: string, name: string, over: Partial<ShownTrophy> = {}): ShownTrophy => ({ award, trophy, name, art: null, belt: false, held: false, sprite: null, ...over });
   const four = [t('a1', 'p1', 'First'), t('a2', 'p2', 'Second'), t('a3', 'p3', 'Third'), t('a4', 'met', 'Fourth')];
   const belt = t('b1', 'belt', 'Test Belt', { belt: true, held: true });
   const bit = () => screen.getByRole('group', { name: 'About Pipewrench' });

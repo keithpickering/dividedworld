@@ -130,7 +130,7 @@ test('an instance exported and imported into a fresh database is the same instan
       -- Trophies (0206): an instance's kind with a place, a belt, and a kind an admin made with its picture's key; an award each by an admin, the season and the Boss (naming the post as its move Act),
       -- the admin's taken back, and the Boss's shown on a postbit. Each is carried as it was, and the picture is a file the export fetches from the trophies bucket.
       insert into trophy_kinds (key, name, line, belt, season_place) values ('exptrophy', 'Exported Trophy', 'Carried across.', false, null), ('expbelt', 'Exported Belt', null, true, null);
-      insert into trophy_kinds (key, name, made_by, art) values ('made-00000000-0000-4000-8000-0000000000e1', 'Exported Made', ann, 'exp-trophy.webp');
+      insert into trophy_kinds (key, name, made_by, art, art_width, art_height) values ('made-00000000-0000-4000-8000-0000000000e1', 'Exported Made', ann, 'exp-trophy.webp', 16, 14);
       insert into trophy_awards (id, trophy, character, by, line) values ('00000000-0000-4000-8000-0000000000a1', 'made-00000000-0000-4000-8000-0000000000e1', a, 'admin', 'By hand.');
       insert into trophy_awards (id, trophy, character, by, season) values ('00000000-0000-4000-8000-0000000000a2', 'exptrophy', b, 'season', (select id from seasons order by number limit 1));
       insert into trophy_awards (id, trophy, character, by, act) values ('00000000-0000-4000-8000-0000000000a3', 'expbelt', a, 'boss', p);
@@ -1174,6 +1174,7 @@ test('an instance exported and imported into a fresh database is the same instan
       union all select to_jsonb(sh)::text from trophies_shown sh union all select to_jsonb(f)::text from trophy_award_failures f
       union all select to_jsonb(fr)::text from trophy_failure_resolutions fr) q`);
     assert.match(trophyRows(from), /"art": "exp-trophy\.webp"/, 'the admin\'s kind names its picture');
+    assert.match(trophyRows(from), /"art_width": 16, "art_height": 14/, 'the admin\'s kind carries its picture\'s size');
     assert.match(trophyRows(from), /"by": "boss"/, 'the Boss\'s award is in the export');
     assert.equal(trophyRows(fresh.toString()), trophyRows(from), 'the trophies survive the round trip');
     // What the imported instance shows is what the old one did: the admin's taken back, the Boss's belt held and shown.
