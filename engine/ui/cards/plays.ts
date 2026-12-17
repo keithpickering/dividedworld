@@ -456,8 +456,7 @@ export function sameView(a: CardView, b: CardView): boolean {
 
 /**
  * The engine's view for a card with no effect, or before its effect has said anything: its State is the card's `status`,
- * else its `summary`, else the first sentence of what `describe` says under `settings`, else (no settings to describe under)
- * its name; no edge, no notch, no controls. `summary` is required on a `CardUi`, so the first sentence is reached only by a
+ * else its `summary`, else its name; no edge, no notch, no controls. `summary` is required on a `CardUi`, so the name is reached only by a
  * `ui` whose summary is missing at run time; a call with no `ui` at all says the card's name.
  * A play that ends on a timer (`endsAt`, a Use's `ends`) gives the view its way out,
  * "Ends Nov 7, 9:14 PM", in the reader's zone; a card that keeps (`rules.keeps`) whose end has passed at `now` says "Ended Nov 7, 9:14 PM. Posts written while it was up keep it." A status that is a function is given the card's `plays` on the post.

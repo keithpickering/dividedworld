@@ -4,7 +4,6 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import adflockCanvas from './art.webp?url';
 import adflockMark from './mark.svg?url';
 import adflockArt from './art.json';
-import { describeWords } from '../../adflock/words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -28,5 +27,4 @@ export const ui: CardUi = {
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => 'Cover a post with pop-up ads, which can be dragged and/or closed. Some close buttons are false. Every reader gets ads, the author included, and a fresh load always brings them back.',
   lasts: () => 'No limit',
-  describe: describeWords,
 };

@@ -21,10 +21,10 @@ const cards: CardRules[] = [
 ];
 const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
 const uis = [
-  { key: 'ember', art: { ...art, tagline: 'Burn it.' }, summary: 'Burns a post.', describe: () => 'A Salty card. Burns a post to ash.' },
-  { key: 'frost', art, summary: 'Chills a post.', describe: () => 'A Sweet card. Chills a post for a day.' },
-  { key: 'gloom', art, summary: 'Darkens a post.', describe: () => 'A Pepperoni card. Darkens a post for good.' },
-  { key: 'drift', art, summary: 'Moves a post.', describe: () => 'A Sweet card. Moves a post along.' },
+  { key: 'ember', art: { ...art, tagline: 'Burn it.' }, summary: 'Burns a post.', lasts: () => 'Until it ends', effect: () => 'A Salty card. Burns a post to ash.' },
+  { key: 'frost', art, summary: 'Chills a post.', lasts: () => 'Until it ends', effect: () => 'A Sweet card. Chills a post for a day.' },
+  { key: 'gloom', art, summary: 'Darkens a post.', lasts: () => 'Until it ends', effect: () => 'A Pepperoni card. Darkens a post for good.' },
+  { key: 'drift', art, summary: 'Moves a post.', lasts: () => 'Until it ends', effect: () => 'A Sweet card. Moves a post along.' },
 ];
 /* Ember and Frost are on sale; Gloom and Drift have no slot. */
 const shop = {
@@ -86,7 +86,7 @@ describe('the Cards page', () => {
     open();
     const flavor = await screen.findByRole('group', { name: 'Flavor' });
     expect(within(flavor).getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['Pepperoni', 'Salty', 'Sweet']);
-    const kind = screen.getByRole('group', { name: 'Kind' });
+    const kind = screen.getByRole('group', { name: 'Type' });
     expect(within(kind).getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['Cast', 'Set', 'Use']);
     const rarity = screen.getByRole('group', { name: 'Rarity' });
     expect(within(rarity).getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['Common', 'Uncommon']);
@@ -101,7 +101,7 @@ describe('the Cards page', () => {
     open('', two);
     const flavor = await screen.findByRole('group', { name: 'Flavor' });
     expect(within(flavor).getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['Salty', 'Sweet']);
-    expect(within(screen.getByRole('group', { name: 'Kind' })).getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['Cast', 'Use']);
+    expect(within(screen.getByRole('group', { name: 'Type' })).getAllByRole('button').map((b) => b.textContent).sort()).toEqual(['Cast', 'Use']);
   });
 
   test('offers Hide out of print when a card is retired, and not otherwise', async () => {
@@ -119,7 +119,7 @@ describe('the Cards page', () => {
     await screen.findByRole('list', { name: 'The cards' });
     expect(pressed('Sweet', 'Flavor')).toBe('true');
     expect(pressed('Salty', 'Flavor')).toBe('false');
-    expect(pressed('Set', 'Kind')).toBe('true');
+    expect(pressed('Set', 'Type')).toBe('true');
     expect(screen.getByRole('button', { name: 'On sale' })).toHaveAttribute('aria-pressed', 'true');
     // Sweet + Set + on sale: Drift is sweet and set but is not on sale.
     expect(screen.getByText('No card matches.')).toBeInTheDocument();

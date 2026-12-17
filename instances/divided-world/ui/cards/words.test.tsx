@@ -2,7 +2,7 @@
 /** The words the cards' EFFECT entries share (docs/plans/2026-12-17-card-info-plan.md, Task 2): numbers read, never typed. */
 import { describe, expect, test } from 'vitest';
 import { instance } from '../../index.ts';
-import { afterHours, cushionVote, hoursWords, ONLY_FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
+import { afterHours, cushionVote, hoursWords, FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
 
 describe('spanUnit', () => {
   test('is the span without its article, a week for seven days', () => {
@@ -31,9 +31,9 @@ describe('warnPoints', () => {
   });
 });
 
-describe('ONLY_FIRST_REACTORS', () => {
+describe('FIRST_REACTORS', () => {
   test('is the standard sentence of every earn card', () => {
-    expect(ONLY_FIRST_REACTORS).toBe('Only counts players who first react to the post while this card is active.');
+    expect(FIRST_REACTORS).toBe('Only counts players who first react to the post while this card is active.');
   });
 });
 

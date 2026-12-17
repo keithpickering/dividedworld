@@ -26,7 +26,7 @@ const page = <T,>(results: readonly T[], o: Partial<SearchPage<T>> = {}): Search
 const cursor = (n: number): SearchCursor => ({ rank: null, at: '2026-10-05T00:00:00.000Z', act: `act-${n}` });
 
 const art = { color: '#ff3d8b', ink: '#19061a', canvas: '/whoops-card.svg', mark: '/whoops.svg', credit: 'test' };
-const whoops: CardUi = { key: 'whoops', describe: () => 'Does a thing.', summary: 'Does a thing.', art };
+const whoops: CardUi = { key: 'whoops', lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art };
 
 function open(path: string, canned: { posts?: SearchPage<PostHit> | Error; threads?: SearchPage<ThreadHit> | Error; seed?: (f: ReturnType<typeof buildWorld>) => void } = {}, settings: Record<string, unknown> = {}) {
   const fake = buildWorld();

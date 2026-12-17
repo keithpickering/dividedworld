@@ -54,17 +54,17 @@ function Pick({ config, onChange, id, castable }: ConfigFormProps) {
 }
 const art = (color: string) => ({ color, ink: '#000', canvas: '', mark: `/${color}.svg`, credit: 'Test' });
 const cards: CardUi[] = [
-  { key: 'blot', art: art('pink'), summary: 'x', describe: () => 'Splats.', ConfigForm: Ink },
-  { key: 'spark', art: art('cyan'), summary: 'x', describe: () => 'Sparkles.' },
-  { key: 'snare', art: art('red'), summary: 'x', describe: () => 'Catches.', ConfigForm: Pick },
-  { key: 'lure', art: art('red'), summary: 'x', describe: () => 'Lures.' },
-  { key: 'pass', art: art('blue'), summary: 'x', describe: () => 'Passes.' },
-  { key: 'dud', art: art('orange'), summary: 'x', describe: () => 'Nothing.' },
-  { key: 'shield', art: art('green'), summary: 'x', describe: () => 'Shields.' },
-  { key: 'scribe', art: art('gray'), summary: 'x', describe: () => 'Writes.' },
-  { key: 'plea', art: art('gray'), summary: 'x', describe: () => 'Pleads.' },
-  { key: 'dealer', art: art('gray'), summary: 'x', describe: () => 'Draws.' },
-  { key: 'appeal', art: art('gray'), summary: 'x', describe: () => 'Appeals.' },
+  { key: 'blot', art: art('pink'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Splats.', ConfigForm: Ink },
+  { key: 'spark', art: art('cyan'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Sparkles.' },
+  { key: 'snare', art: art('red'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Catches.', ConfigForm: Pick },
+  { key: 'lure', art: art('red'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Lures.' },
+  { key: 'pass', art: art('blue'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Passes.' },
+  { key: 'dud', art: art('orange'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Nothing.' },
+  { key: 'shield', art: art('green'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Shields.' },
+  { key: 'scribe', art: art('gray'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Writes.' },
+  { key: 'plea', art: art('gray'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Pleads.' },
+  { key: 'dealer', art: art('gray'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Draws.' },
+  { key: 'appeal', art: art('gray'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Appeals.' },
 ];
 
 class Observer {

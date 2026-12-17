@@ -37,7 +37,7 @@ const instance = {
   cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })),
 };
 const art = { color: 'red', ink: 'white', mark: '/mark.svg' };
-const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, describe: () => 'Does a thing. And more.', summary: 'Does a thing.', art, ...extra });
+const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing. And more.', summary: 'Does a thing.', art, ...extra });
 const cards: CardUi[] = KEYS.map((k) => cardUi(k));
 
 function world() {

@@ -326,7 +326,7 @@ describe('the default view', () => {
     expect(defaultView(rules, { summary: 'Splats ink on a post.' }, settings)).toEqual({ progress: null, state: 'Splats ink on a post.', yours: false, controls: [], notes: {} });
   });
   test('a function summary is called with the settings, and with none it is skipped to the card\'s name; describe is never read', () => {
-    const ui = { summary: (s: unknown) => `Splats ink for ${(s as { n: number }).n} days.`, describe: () => { throw new Error('describe was read'); } };
+    const ui = { summary: (s: unknown) => `Splats ink for ${(s as { n: number }).n} days.`, lasts: () => 'Until it ends', effect: () => { throw new Error('describe was read'); } };
     expect(defaultView(rules, ui, { n: 7 } as never).state).toBe('Splats ink for 7 days.');
     expect(defaultView(rules, ui).state).toBe('Whoops!');
   });

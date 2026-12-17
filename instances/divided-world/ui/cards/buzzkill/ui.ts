@@ -3,7 +3,6 @@
  * cutting play already says "It ended the {card} there." from the play's public `cut`, so a line here would say it twice.
  */
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
-import type { Settings } from '../../../../../engine/rules/types.ts';
 import { buzzkill } from '../../../cards/buzzkill.ts';
 import { ConfigForm as BuzzkillConfigForm } from '../../../cards/buzzkill/ConfigForm.tsx';
 import buzzkillCanvas from './art.webp?url';
@@ -25,6 +24,4 @@ export const ui: CardUi = {
   summary: () => `Ends one chosen Gimmick on a post or a character, ${upTo} or lower.`,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Ends one Gimmick you pick, ${upTo} or lower. The Gimmick isn't refunded, and what it already did stands. Doesn't work against effects that turn away Salty cards, and doesn't guard against traps.`,
-  describe: (_settings: Settings) =>
-    `A Salty card, ${buzzkill.rarity}, played on a post or a character. It ends one Gimmick there, up to ${upTo}, which you pick. The Gimmick isn't refunded, and what it did before it ended stands. A card that would turn a Salty card away still does, and on a post a card set face down there can still catch it. It is played face up, never set face down.`,
 };

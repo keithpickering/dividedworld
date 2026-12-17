@@ -31,7 +31,7 @@ const many: CardRules[] = Array.from({ length: 40 }, (_, i) => rules({
   key: `c${String(i).padStart(2, '0')}`, name: `Card ${String(i).padStart(2, '0')}`, alignment: (['salty', 'sweet', 'pepperoni'] as const)[i % 3]!, rarity: i % 2 ? 'uncommon' : 'common',
   ...(i === 39 ? { retired: true as const } : {}),
 }));
-const manyUi = many.map((c) => ({ key: c.key, art: { ...art, canvas: `/art/${c.key}.png` }, summary: `What ${c.name} does.`, describe: () => `The words of ${c.name}.` }));
+const manyUi = many.map((c) => ({ key: c.key, art: { ...art, canvas: `/art/${c.key}.png` }, summary: `What ${c.name} does.`, lasts: () => 'Until it ends', effect: () => `The words of ${c.name}.` }));
 const crowd = {
   ...testInstance, cards: many,
   machine: many.filter((_, i) => i % 3 === 0 && i !== 39).map((c) => ({ item: { card: c.key }, availability: 'onSale' as const, price: 100 })),

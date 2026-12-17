@@ -45,8 +45,8 @@ function BoxForm({ wrap }: ConfigFormProps) {
 }
 const art = { color: '#d24a2c', ink: '#0d0301', canvas: '', mark: '', credit: 'Test' };
 const cards: CardUi[] = [
-  { key: 'blot', art, summary: 'x', describe: () => 'Blots.' }, { key: 'inky', art, summary: 'x', describe: () => 'Inks.' }, { key: 'shield', art, summary: 'x', describe: () => 'Shields.' },
-  { key: 'box', art, summary: 'x', describe: () => 'Wraps.', ConfigForm: BoxForm },
+  { key: 'blot', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'Blots.' }, { key: 'inky', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'Inks.' }, { key: 'shield', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'Shields.' },
+  { key: 'box', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'Wraps.', ConfigForm: BoxForm },
 ];
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }

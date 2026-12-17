@@ -1,12 +1,11 @@
 /**
  * So Very Happy's entry in the screens' card list: its tagline, summary and status are the glass's plain words, its colors are Salty's,
- * and its describe says what springs it, what it does to the player who played that Move, and how long it stays set.
+ * and its effect says what springs it and what it does to the player who played that Move.
  */
 import { describe, expect, test } from 'vitest';
 import { ui } from './ui.ts';
 import { instance } from '../../../index.ts';
 import { soVeryHappy } from '../../../cards/so-very-happy.ts';
-import { defaults as settings } from '../../../settings.ts';
 
 describe('So Very Happy', () => {
   test('its tagline, summary and status are the glass\'s plain words', () => {
@@ -22,18 +21,12 @@ describe('So Very Happy', () => {
     expect(ui.ConfigForm).toBeUndefined();
   });
 
-  test('its describe says what springs it, what the Move and its player get, and how long it stays set', () => {
-    const said = ui.describe!(instance.settings);
-    expect(said.startsWith('A Salty card, rare, set face down on one of your own posts.')).toBe(true);
-    expect(said).toContain('The first Move played on that post that isn\'t Sweet, up to rare, springs it');
-    expect(said).toContain('that Move lands as usual, and whoever played it is locked out of that post\'s thread for 24 hours');
-    expect(said).toContain('It springs once, or ends by itself after 7 days.');
-    expect(said).toContain('It costs nothing more to set.');
-    expect(ui.describe!({ ...settings, setLasts: { unit: 'day', count: 1 } })).toContain('after 1 day.');
+  test('its effect says what springs it, what the Move and its player get, and how long the lockout lasts', () => {
+    expect(ui.effect(instance.settings)).toBe('The first Move, rare or lower, played on your post that isn\'t Sweet still lands, but locks its player out of that thread for 24 hours.');
   });
 
-  test('its describe uses "play" and "Move", never "cast"', () => {
-    expect(ui.describe!(instance.settings)).not.toMatch(/\bcast/iu);
+  test('its effect uses "play" and "Move", never "cast"', () => {
+    expect(ui.effect(instance.settings)).not.toMatch(/\bcast/iu);
     expect(ui.summary).not.toMatch(/\bcast/iu);
   });
 
@@ -50,15 +43,15 @@ describe('So Very Happy', () => {
     }
   });
 
-  test('its summary and describe read the flavor it does not spring on, the rarity and the hours from its rules, so a retuned rule changes the words', () => {
+  test('its summary and effect read the flavor it does not spring on, the rarity and the hours from its rules, so a retuned rule changes the words', () => {
     const trap = soVeryHappy.trap! as Record<string, unknown>;
     const held = { match: trap.match, outcome: trap.outcome };
     try {
       trap.match = { flavors: ['sweet', 'pepperoni'], upTo: 'uncommon' };
       trap.outcome = { kind: 'lockout', hours: 1 };
       expect(ui.summary).toBe('Set face down. The first non-Salty Move here (uncommon or lower) lands, and locks its player out of the thread for 1 hour.');
-      expect(ui.describe!(instance.settings)).toContain('The first Move played on that post that isn\'t Salty, up to uncommon, springs it');
-      expect(ui.describe!(instance.settings)).toContain('locked out of that post\'s thread for 1 hour.');
+      expect(ui.effect(instance.settings)).toContain('The first Move, uncommon or lower, played on your post that isn\'t Salty');
+      expect(ui.effect(instance.settings)).toContain('locks its player out of that thread for 1 hour.');
     } finally {
       trap.match = held.match;
       trap.outcome = held.outcome;

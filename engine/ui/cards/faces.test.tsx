@@ -7,14 +7,15 @@ import { RARITIES } from '../../rules/cards.ts';
 import { alignmentTag, faceOf, facesOf, gemOf, orbs, priceOf, refundedFace, saleOf, unknownFace, withCardEconomy } from './faces.ts';
 import type { Slot } from '../data/api.ts';
 import { cardLabel, Postcard } from './Postcard.tsx';
+import { factsWords } from './facts.ts';
 import type { CardUi } from './types.ts';
 
 const ok = { ok: true as const, value: undefined };
-const settings = { economy: { 'a.price': 100, 'b.price': 250 } } as unknown as Settings;
+const settings = { economy: { 'a.price': 100, 'b.price': 250 }, setLasts: { unit: 'day', count: 7 } } as unknown as Settings;
 const plain: CardRules = { key: 'a', name: 'A card', alignment: 'sweet', rarity: 'common', playPrice: () => 0, canApply: () => ok, validateConfig: (c) => ({ ok: true, value: c }) };
 const longer: CardRules = { ...plain, key: 'b', name: 'B card', alignment: 'salty', rarity: 'common', stack: 3, playPrice: (_s, t) => Math.min(200, t.reach === 'post' ? t.length : 0) };
 const writer: CardRules = { ...plain, key: 'w', name: 'W card', rarity: 'rare', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
-const ui: CardUi = { key: 'b', art: { color: '#f00', ink: '#000', canvas: '', mark: '', tagline: 'Short.', credit: 'Test' }, summary: 'One sentence.', describe: () => 'In full.' };
+const ui: CardUi = { key: 'b', art: { color: '#f00', ink: '#000', canvas: '', mark: '', tagline: 'Short.', credit: 'Test' }, summary: 'One sentence.', lasts: () => 'Until it ends', effect: () => 'In full.' };
 
 describe('what every screen knows of a card', () => {
   test('its face has no buy price, and a price is said in orbs, with a plus where playing it on a long post costs more', () => {
@@ -34,8 +35,10 @@ describe('what every screen knows of a card', () => {
   });
 
   test('the instance\'s words and art come with it, and a card it drew nothing for still has a face and an empty line', () => {
-    expect(faceOf(longer, ui, settings)).toMatchObject({ tagline: 'Short.', summary: 'One sentence.', says: 'In full.', art: { color: '#f00' } });
-    expect(faceOf(longer, ui, settings).facts).toBeUndefined();
+    expect(faceOf(longer, ui, settings)).toMatchObject({ tagline: 'Short.', summary: 'One sentence.', art: { color: '#f00' } });
+    const said = faceOf(longer, ui, settings);
+    expect(said.facts?.effect).toBe('In full.');
+    expect(said.says).toBe(factsWords(said.facts!));
     const bare = faceOf(plain, undefined, settings);
     expect(bare).toMatchObject({ tagline: '', summary: '', says: '' });
     expect(bare).not.toHaveProperty('describe');
@@ -43,7 +46,7 @@ describe('what every screen knows of a card', () => {
   });
 
   test('a card whose words give an effect carries its facts and says them; a function summary is called with the settings', () => {
-    const withEffect = { ...ui, effect: () => 'Folds the post.', summary: (s: Settings) => `Folds for ${typeof s}.` } as unknown as CardUi;
+    const withEffect = { ...ui, lasts: () => 'Until it ends', effect: () => 'Folds the post.', summary: (s: Settings) => `Folds for ${typeof s}.` } as unknown as CardUi;
     const face = faceOf({ ...longer, lasts: { unit: 'day', count: 1 } }, withEffect, { ...settings, setLasts: { unit: 'day', count: 7 } } as Settings);
     expect(face.facts?.effect).toBe('Folds the post.');
     expect(face.says).toMatch(/^Rarity: Common\./u);

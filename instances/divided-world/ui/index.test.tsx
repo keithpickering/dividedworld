@@ -40,17 +40,11 @@ import { feelinFab } from '../cards/feelin-fab.ts';
 import { LayerInk, coveredLines } from '../cards/whoops/scrub.ts';
 import { makeSplat } from '../cards/whoops/splat.ts';
 import { savedOf } from '../cards/whoops/Effect.tsx';
-import { fourDChess } from '../cards/4d-chess.ts';
 import { offDay } from '../cards/off-day.ts';
-import { popSteal } from '../cards/pop-steal.ts';
-import { ropeBreak } from '../cards/rope-break.ts';
-import { whoopeeCushion } from '../cards/whoopee-cushion.ts';
 import { payItForward } from '../cards/pay-it-forward.ts';
 import { kickMe } from '../cards/kick-me.ts';
 import { CUES, laughTrack } from '../cards/laugh-track.ts';
 import { WORDS as THIS_WORDS, thisCard } from '../cards/this.ts';
-import { HOT_BOX_THINS, hotBox } from '../cards/hot-box.ts';
-import { setMoveWords } from './cards/words.ts';
 import { LOG_DRAW, LOG_WASH, describeDraw } from '../cards/graffiti/words.ts';
 import { wordsProblems } from '../../../engine/ui/cards/lens-words.ts';
 import type { CardPlay } from '../../../engine/ui/cards/types.ts';
@@ -341,8 +335,7 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
   });
   test("Glitter Bomb's words say what the week leaves, and never promise more than an admin's end allows (issue #635)", () => {
     const ui = instanceUi.cards.find((c) => c.key === 'glitter-bomb')!;
-    const described = typeof ui.describe === 'function' ? ui.describe(instance.settings) : ui.describe;
-    expect(described).toContain("For a week, every one of that character's posts sparkles, wherever it is. When the week is up, the posts written during it keep their sparkle after it ends, settled; every other post stops.");
+    const described = ui.effect(instance.settings);
     expect(ui.logPlay!({}, {})).toBe('Posts that character writes before it ends keep their sparkle after it ends.');
     expect(`${described} ${ui.logPlay!({}, {})}`).not.toMatch(/for good|where it landed/u);
   });
@@ -401,9 +394,6 @@ describe('Required Reading\'s face and sheet', () => {
     expect(entry!.art.tagline).toBe('Earn more from calm praise on a post.');
     expect(faceLine(entry)).toBe('For a week, each Calm vote on the post earns its player a vote more.');
     expect(entry!.status).toBe('Paid more for calm positive votes');
-    expect(entry!.describe(instance.settings)).toBe(
-      'A Sweet card, common, used on one of your own posts. For a week, each calm positive vote on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. It costs nothing more to use.',
-    );
     expect(entry!.logPlay!({}, {})).toBe('Each calm positive vote on that post pays up to a vote more until it ends.');
     expect('Effect' in entry!, 'no Effect').toBe(false);
     expect('ConfigForm' in entry!, 'no ConfigForm').toBe(false);
@@ -416,7 +406,7 @@ describe('Required Reading\'s face and sheet', () => {
   });
 
   test('its words hold no percent sign and no class\'s name', () => {
-    const words = [entry!.art.tagline, entry!.summary, entry!.status, entry!.describe(instance.settings), entry!.logPlay!({}, {})].map((w) => String(w));
+    const words = [entry!.art.tagline, entry!.summary, entry!.status, entry!.effect(instance.settings), entry!.logPlay!({}, {})].map((w) => String(w));
     for (const w of words) {
       expect(w, w).not.toMatch(/%/u);
       for (const c of instance.classes) expect(w.toLowerCase(), `${c.name} in "${w}"`).not.toContain(c.name.toLowerCase());
@@ -606,11 +596,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       const ui = instanceUi.cards.find((u) => u.key === c.key)!;
       expect(ui.art.color, c.key).toMatch(/^#[0-9a-f]{6}$/i);
       expect(ui.art.ink, c.key).toMatch(/^#[0-9a-f]{6}$/i);
-      expect(ui.describe(instance.settings).length, c.key).toBeGreaterThan(40);
     }
-    const whoops = instanceUi.cards.find((c) => c.key === 'whoops')!;
-    expect(whoops.describe(instance.settings)).toContain('0.25 more for every 500 characters');
-    expect(whoops.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'whoops.perLength': 250 } })).toContain('2.50 more');
   });
   test('Steel Chair and Laugh Track name the sounds their effects play', () => {
     const steel = instanceUi.cards.find((c) => c.key === 'steel-chair')!;
@@ -708,8 +694,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     // Autocorrect's form: the amount is an orb amount (hundredths to two places), each value read with a fallback of 0.
     expect(surcharge({ ...instance.settings, economy: { ...instance.settings.economy, 'laughTrack.perPlace': 10 } })).toBe('Many places, +0.10 per place past 5');
     expect(surcharge({ ...instance.settings, economy: { ...instance.settings.economy, 'laughTrack.freePlaces': undefined as never } })).toBe('Many places, +0.05 per place past 0');
-    const said = ui.describe(instance.settings);
-    expect(said).toBe(`A Pepperoni card, ${laughTrack.rarity}. You choose up to five phrases in a post and give each a sound: the audience laughs, cheers or boos. Wherever a phrase appears in the post's own words, a reader can set the audience off. Every reaction is also shown as a caption unless a reader has turned captions off, so it works with sound off. One audience fits on a post. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. Set face down, it waits for a quote that says its first phrase. It costs more to play the more places its phrases cover.`);
+    const said = ui.effect(instance.settings);
     // True to the rules, each claim in the words tied to the rule that makes it so.
     const post = (text: string) => ({ reach: 'post', act: 'p1', kind: 'post', length: text.length, text, links: [] } as never);
     const cueOf = (phrase: string, sound: string) => ({ phrase, sound });
@@ -718,15 +703,12 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const words = ['abcd', 'efgh', 'ijkl', 'mnop', 'qrst', 'uvwx'];
     expect(laughTrack.validateConfig!({ cues: words.slice(0, CUES.most).map((w) => cueOf(w, 'laugh')) }).ok).toBe(true);
     expect(laughTrack.validateConfig!({ cues: words.slice(0, CUES.most + 1).map((w) => cueOf(w, 'laugh')) }).ok).toBe(false);
-    expect(said).toContain('laughs, cheers or boos');
     for (const sound of ['laugh', 'cheer', 'boo']) expect(laughTrack.validateConfig!({ cues: [cueOf('abcd', sound)] }).ok, sound).toBe(true);
     expect(laughTrack.validateConfig!({ cues: [cueOf('abcd', 'groan')] }).ok).toBe(false);
-    expect(said).toContain('One audience fits on a post.');
     const config = { cues: [{ phrase: 'abcd', sound: 'laugh' as const }] };
     const audience = { card: 'laugh-track', act: 'a1' };
     expect(laughTrack.canApply(post('abcd'), [], config, new Date()).ok).toBe(true);
     expect(laughTrack.canApply(post('abcd'), [audience], config, new Date())).toEqual({ ok: false, why: 'this post already has an audience' });
-    expect(said).toContain('It costs more to play the more places its phrases cover.');
     const free = e['laughTrack.freePlaces']!;
     const priceAt = (places: number) => laughTrack.playPrice!(instance.settings, post('abcd '.repeat(places)), config, []);
     expect(priceAt(free)).toBe(0);
@@ -752,8 +734,6 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.ConfigForm).toBeDefined();
     expect(ui.logPlay!({ phrase: 'the same old', words: 'again' }, {} as never)).toBe('It pointed at “the same old” and wrote “THIS again”.');
     expect(ui.logPlay!({ phrase: 'the same old', words: '' }, {} as never)).toBe('It pointed at “the same old” and wrote “THIS”.');
-    const said = ui.describe(instance.settings);
-    expect(said).toBe(`A Pepperoni card, ${thisCard.rarity}. You choose words in a post, and the post gets a note under them: THIS, an arrow, and up to ${THIS_WORDS.most} characters of your own after it, or none. The note names nobody; the Lens says who played it. Up to ${thisCard.stack} fit on a post, and they stay. If the author edits the words out, the note moves to the foot of the post and quotes them. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. A set one lands only when the quote's own words hold its phrase. It costs nothing more to play.`);
     expect(THIS_WORDS.most).toBe(60);
     expect(thisCard.stack).toBe(3);
   });
@@ -767,14 +747,8 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ui.status).toBe('Smoke on this post');
     expect(ui.Effect).toBeDefined();
     expect(ui.ConfigForm).toBeDefined();
-    const body = (thins: string, air: string) => `A Salty card, ${hotBox.rarity}. It fills a post with smoke in the color you choose. Under the smoke the post can't be read until a reader waves it away, and the smoke rolls back in. It is the same for every reader, the post's author and you included. Over ${thins} it thins to a haze, and the haze stays. ${air} One fits on a post at a time. ${setMoveWords('the quoting post')} It costs nothing more to play.`;
     expect(instance.settings.economy['hotBox.holdHours']).toBe(24);
-    expect(ui.describe(instance.settings)).toBe(body(spanWords(HOT_BOX_THINS), "24 hours after it lands, the post's author can hold Air it out to clear it for good, and once it is all aired out the post can be smoked again."));
-    expect(ui.describe(instance.settings)).toContain('Over 3 days it thins to a haze, and the haze stays.');
     /* With the hold off the sentence opens on the author; one hour reads as an hour. */
-    expect(ui.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'hotBox.holdHours': 0 } })).toBe(body('3 days', "The post's author can hold Air it out to clear it for good, and once it is all aired out the post can be smoked again."));
-    expect(ui.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'hotBox.holdHours': 1 } })).toContain("1 hour after it lands, the post's author can hold Air it out");
-    expect(ui.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'hotBox.holdHours': 48 } })).toContain("48 hours after it lands, the post's author");
     /* Only a clean save is the author's own act in the log: "Smoke aired out"; a share is no line. */
     expect(ui.logSave!({ clean: true })).toEqual({ what: 'Smoke aired out', verb: 'aired out' });
     expect(ui.logSave!({ aired: 0.4 })).toBeUndefined();
@@ -823,12 +797,6 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     const jw = instanceUi.cards.find((c) => c.key === 'jimmy-wails')!;
     expect(jw.Effect).toBeDefined();
     expect(faceLine(jw)).toBe('Puts a sob story on a donation banner under a post. Anyone can send its author Aura; a quarter goes to overhead.');
-    const said = jw.describe(instance.settings);
-    expect(said).toContain('0.10, 0.25, 0.50 and 1.00');
-    expect(said).toContain('loses 25% to overhead');
-    expect(said).toMatch(/Up to 3 appeals share one drive[\s\S]*a week after the latest one/u);
-    const changed = { ...instance.settings, economy: { ...instance.settings.economy, 'jimmyWails.overhead': 10, 'jimmyWails.gift4': 200 } };
-    expect(jw.describe(changed)).toMatch(/0\.10, 0\.25, 0\.50 and 2\.00[\s\S]*loses 10% to overhead/u);
     expect(jw.logPlay!({}, { opened: true })).toBe('It opened a drive.');
     expect(jw.logPlay!({}, { opened: false })).toBe('It joined the drive.');
     expect(jw.logPlay!({}, {})).toBeUndefined();
@@ -838,12 +806,7 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
     expect(ac.Effect).toBeDefined();
     expect(ac.ConfigForm).toBeDefined();
     expect(ac.art.mark).toBeTruthy();
-    const said = ac.describe(instance.settings);
-    expect(said).toContain('A Pepperoni card');
-    expect(said).toContain("Any reader can lift a strip to read under it. Only the post's author can peel strips off for everyone, and the author's words are always under the tape and in the post's History. The author can't peel any of a play's tape for the first 24 hours after it lands.");
-    expect(said).toContain('0.25 more for every 50 characters it covers');
-    expect(ac.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'autocorrect.holdHours': 0 } })).not.toContain("can't peel any");
-    expect(ac.describe({ ...instance.settings, economy: { ...instance.settings.economy, 'autocorrect.volumeStep': 40 } })).toContain('every 40 characters');
+    expect(ac.effect({ ...instance.settings, economy: { ...instance.settings.economy, 'autocorrect.holdHours': 0 } })).not.toContain("can't peel any");
     expect(ac.surcharge!(instance.settings)).toBe('Covers a lot, +0.25 per 50 characters covered');
     expect(ac.logPlay!({ phrase: 'Mario', replacement: 'Luigi' }, {})).toBe('It covers “Mario” with “Luigi”.');
     expect(ac.logPlay!({}, {})).toBeUndefined();
@@ -1274,8 +1237,7 @@ describe('Sugar Coat, Hype-Up and Last Word in plain words (card notes Part 4, T
     expect(faceLine(ui('hype-up'))).toBe('For 3 days, each positive vote on a post earns its author a vote more.');
     expect(ui('hype-up').status).toBe('Earns more from positive votes');
     expect(faceLine(ui('last-word'))).toBe('For a week, nobody can quote the post.');
-    const sugarWords = ui('sugar-coat').describe!({} as never);
-    expect(sugarWords).toContain('It does not stop a card from being set face down there.');
+    const sugarWords = ui('sugar-coat').effect({} as never);
     expect(sugarWords).not.toContain('It never stops a card set face down.');
     expect(ui('hype-up').logPlay!({}, {})).toBe('Each positive vote on that post pays its author up to a vote more until it ends.');
     expect(ui('last-word').logPlay!({}, {})).toBe('Nobody can quote that post until it ends.');
@@ -1336,32 +1298,22 @@ describe('the Happy Hearts, Take the Fall and Tattle-Tale in plain words (card n
   test('"double" is said only while the rules\' weight is 2', () => {
     expect(tattleTale.discipline).toEqual({ kind: 'watch', weight: 2 });
     expect(faceLine(ui('tattle-tale'))).toContain('weigh a character\'s posts double when picking');
-    expect(ui('tattle-tale')?.describe(instance.settings)).toContain("that character's posts count double in the draw, so they are more likely to be picked");
     retuned(tattleTale, 'discipline', { kind: 'watch', weight: 3 }, () => {
-      expect(ui('tattle-tale')?.describe(instance.settings)).toContain("that character's posts count 3 times over in the draw, so they are more likely to be picked");
-      expect(ui('tattle-tale')?.describe(instance.settings)).not.toContain('double');
-      expect(ui('tattle-tale')?.describe(instance.settings)).not.toContain('as likely');
+      expect(ui('tattle-tale')?.effect(instance.settings)).not.toContain('double');
+      expect(ui('tattle-tale')?.effect(instance.settings)).not.toContain('as likely');
     });
   });
 
   test('each rules\' words are the plan\'s, true at Divided World\'s settings, and read their numbers from the rules and the settings', () => {
-    const say = (k: string, s = instance.settings) => ui(k)!.describe(s);
-    expect(say('happy-heart')).toBe(`A Sweet card, ${rules('happy-heart').rarity}, cast from any post by the character it lands on. It takes the oldest 2 warn points off that character's warn bar at once, as many as the lightest breach lands, or as many as are left. If the bar is empty the play is refused and you keep the card. Any character can play it on any player's character, one of your own included. It is always cast face up. It costs nothing more to play.`);
-    expect(say('super-happy-heart')).toBe(`A Sweet card, ${rules('super-happy-heart').rarity}, cast from any post by the character it lands on. It takes every point off that character's warn bar at once. If the bar is empty the play is refused and you keep the card. Any character can play it on any player's character, one of your own included. It is always cast face up. It costs nothing more to play.`);
-    expect(say('ultra-happy-heart')).toBe(`A Sweet card, ${rules('ultra-happy-heart').rarity}, cast from any post by a banned character. It ends that character's ban at once. The ban stays on the record and still counts toward how long that character's next ban is this season, and the warn bar is not touched. If the character is not banned the play is refused and you keep the card. Any character that isn't banned can play it, one of your own included. It is always cast face up. It costs nothing more to play.`);
-    expect(say('take-the-fall')).toBe(`A Sweet card, ${rules('take-the-fall').rarity}, cast face up on a post by another character. The next time a Mod Bot's visit to that post files, its warn points land on the character that played this card instead of the post's author, and a ban they bring is that character's too. Only the points and the ban move: the post keeps its notice. One fits on a post. It waits until a visit files, the first filing uses it up, and it can be played while a visit is open. The character that took the fall can appeal the filing. It costs nothing more to play.`);
-    expect(say('tattle-tale')).toBe(`A Salty card, ${tattleTale.rarity}, cast from any post by the character it lands on. For a week, when a Mod Bot's patrol picks which recent posts to look at, that character's posts count double in the draw, so they are more likely to be picked. It makes a look likelier, never a ruling: the Mod Bot still judges each post against the rules. One fits on a character at a time, and it ends by itself. It is always cast face up. It costs nothing more to play.`);
+    const say = (k: string, s = instance.settings) => ui(k)!.effect(s);
     // The lightest band is the least of the three, in whatever order the settings hold them; one point is "1 warn point".
     expect(say('happy-heart', bands(5, 3, 9))).toContain('the oldest 3 warn points off');
     expect(say('happy-heart', bands(1, 3, 9))).toContain('the oldest 1 warn point off');
     expect(say('super-happy-heart', bands(5, 3, 9))).not.toMatch(/\d warn point/u);
     // The targeting cap is the settings' but is not said: the card says only what a patrol weighs.
     expect(say('tattle-tale', cap(2, 14))).not.toMatch(/punished|14 days/u);
-    expect(say('tattle-tale', cap(2, 14))).toContain('the Mod Bot still judges each post against the rules.');
-    retuned(tattleTale, 'lasts', { unit: 'day', count: 3 }, () => expect(say('tattle-tale')).toContain('For 3 days, when a Mod Bot'));
     for (const k of KEYS) {
       expect(say(k), k).not.toMatch(/set it face down|You can also set/u);
-      expect(say(k), k).toMatch(/cast face up/iu);
     }
   });
 
@@ -1463,24 +1415,17 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     const status = ui('mooch').status as (p: readonly CardPlay[]) => string;
     expect(status([play({ quadrant: 'excitedNegative' })])).toBe('Mooching Heat off this post');
     expect(status([play({ quadrant: 'excitedNegative' }), play({ quadrant: 'calmPositive' })])).toBe('2 Mooches on this post');
-    const say = () => ui('mooch').describe(instance.settings);
-    expect(say()).toBe('A Salty card, uncommon. You name one of the four kinds of reaction. For a week, each vote the post draws there, from a player who had not reacted to the post before, pays you a tenth of a vote, whatever the author\'s class. It takes nothing from the author, and it pays nothing on a post of your own. A post holds one Mooch for each kind of reaction. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.');
     expect(ui('mooch').logPlay!({ quadrant: 'boredNegative' }, {})).toBe('It names Groan: for a week, each new vote of Groan this post draws pays its caster a tenth of a vote. The post\'s author loses nothing.');
     expect(ui('mooch').logPlay!({}, {})).toBeUndefined();
     retuned(mooch, 'skim', { share: 0.5 }, () => {
-      expect(say()).toContain('pays you half a vote, whatever');
       expect(ui('mooch').logPlay!({ quadrant: 'boredNegative' }, {})).toContain('pays its caster half a vote.');
     });
-    retuned(mooch, 'lasts', { unit: 'day', count: 3 }, () => expect(say()).toContain('For 3 days, each vote'));
   });
 
   test('Toll says it pays its author for Moves cast on the post, from the rules\' share and week', () => {
     expect(ui('toll').status).toBe('Charging a toll on Moves');
-    const say = () => ui('toll').describe(instance.settings);
-    expect(say()).toBe('A Pepperoni card, uncommon, used on one of your own posts. For a week, each vote on a Move another player casts on that post pays you half a vote, on top of everything its caster earns: the caster loses nothing. A Move cast by one of your own characters pays you nothing. It costs nothing more to use.');
     expect(ui('toll').logPlay!({}, {})).toBe('Until it ends, each vote on a Move another player casts on that post pays you half a vote.');
     retuned(toll, 'gimmick', { kind: 'ride', share: 0.1 }, () => {
-      expect(say()).toContain('pays you a tenth of a vote, on top');
       expect(ui('toll').logPlay!({}, {})).toContain('pays you a tenth of a vote.');
     });
   });
@@ -1488,10 +1433,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
   test('4D Chess says what it waits for and what it pays, with the same words as every Reversal for its status, from the rules\' share, rarity and set time', () => {
     expect(ui('4d-chess').status).toBe('Set, face down to everyone else');
     expect(ui('4d-chess').status).toBe(ui('card-collector').status);
-    const say = () => ui('4d-chess').describe(instance.settings);
-    expect(say()).toBe(`A Salty card, uncommon, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. You name one Move, uncommon or commoner, and one of the four kinds of reaction. When that Move is cast on your post, this springs and shows itself; the Move lands as usual and its caster keeps everything it earns, and from then on each vote of your kind on that Move pays you a vote. A Move cast by one of your own characters springs it and pays you nothing. It springs once, or comes back to your hand after ${instance.settings.setLasts.count} ${instance.settings.setLasts.unit}s if nothing springs it. It costs nothing more to set.`);
-    retuned(fourDChess, 'trap', { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 0.5 } }, () => expect(say()).toContain('pays you half a vote.'));
-    expect(ui('4d-chess').describe({ ...instance.settings, setLasts: { unit: 'day', count: 1 } })).toContain('after 1 day if nothing');
   });
 
   test('Whoopee Cushion is a face-down Reversal with every one\'s status, Pepperoni\'s colors, no form and no effect, and its words say what springs it and what it pays', () => {
@@ -1504,7 +1445,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(faceLine(cushion)).toBe("Set face down. The first common card played here lands, and each vote it draws earns the card's player a quarter vote.");
     expect(cushion.Effect).toBeUndefined();
     expect(cushion.ConfigForm).toBeUndefined();
-    expect(cushion.describe(instance.settings)).toBe(`A Pepperoni card, ${whoopeeCushion.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first common card cast on that post, of any flavor, springs it and shows it: that card lands as usual and its caster keeps everything it earns, and from then on each vote it draws, of any kind, pays you a quarter of a vote. A card cast by one of your own characters springs it and pays you nothing. A rarer card passes over it, and a card your post's ward turns away never reaches it. It springs once, or comes back to your hand after 7 days if nothing springs it. It costs nothing more to set.`);
   });
 
   test('Rope Break is a face-down Reversal with the same status as every one, its Sweet colors, no form and no effect, and its words say what it catches', () => {
@@ -1517,10 +1457,8 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(faceLine(rope)).toBe("Set face down. The first common Salty Move played here goes to the card's player's hand instead of landing.");
     expect(rope.Effect).toBeUndefined();
     expect(rope.ConfigForm).toBeUndefined();
-    const said = rope.describe(instance.settings);
-    expect(said).toBe(`A Sweet card, ${ropeBreak.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first common Salty Move played on that post is caught: it lands as caught and does nothing, and you take it into your hand. Any other card passes over it, and a card your post's ward turns away never reaches it. It springs once, or ends by itself after 7 days. It costs nothing more to set.`);
+    const said = rope.effect(instance.settings);
     expect(said).not.toContain('names');
-    expect(rope.describe({ ...instance.settings, setLasts: { unit: 'day', count: 1 } })).toContain('after 1 day.');
   });
 
   test('Pay It Forward is a face-down Reversal with every one\'s status, Sweet\'s colors, no form and no effect, and its words say what springs it and what goes back', () => {
@@ -1532,11 +1470,8 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(faceLine(pay)).toBe("Set face down. The first Sweet Move played here (uncommon or lower) lands, then goes back to its player's hand.");
     expect(pay.Effect).toBeUndefined();
     expect(pay.ConfigForm).toBeUndefined();
-    expect(pay.describe(instance.settings)).toBe(`A Sweet card, ${payItForward.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first Sweet Move, up to uncommon, played on that post springs it and shows it: that Move lands as usual, and the card goes back to its player's hand (the card, not any price paid to play it). A Mod Bot's Move passes over it. A rarer Move passes over it, and a Move your post's ward turns away never reaches it. It springs once, or comes back to your hand after 7 days. It costs nothing more to set.`);
-    expect(pay.describe({ ...instance.settings, setLasts: { unit: 'day', count: 1 } })).toContain('after 1 day.');
     /* The flavor and the rarity are the rules'. */
     retuned(payItForward, 'trap', { trigger: { on: 'cast' }, match: { flavors: ['salty'], upTo: 'common' }, outcome: { kind: 'refund' } }, () => {
-      expect(pay.describe(instance.settings)).toContain('The first Salty Move, up to common, played on that post');
     });
   });
 
@@ -1558,15 +1493,10 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(kick.Effect).toBeDefined();
     expect(kick.ConfigForm).toBeUndefined();
     expect(kick.logPlay!({}, {})).toBe('Each negative reaction to that post pays one vote more until it ends, and the first three Salty Moves played on it go back to their players.');
-    const said = () => kick.describe(instance.settings);
-    expect(said()).toBe(`A Pepperoni card, ${kickMe.rarity}, used on one of your own posts. For 3 days a Kick Me sign is taped on it. Each heat or groan vote on that post, from a player of any class, pays its author one vote more. The first three Salty Moves played on that post land as usual, and each card goes back to its player's hand (the card, not any price paid to play it). A Move that a card set face down catches or hands back first, or a Mod Bot's Move, does not count. The sign stays up and keeps paying after the three are used, until it ends. A post carries one at a time. It costs nothing more to use.`);
     retuned(kickMe, 'refunds', { flavors: ['salty'], count: 2 }, () => {
-      expect(said()).toContain('The first two Salty Moves played on that post');
       expect(kick.logPlay!({}, {})).toContain('the first two Salty Moves');
     });
-    retuned(kickMe, 'gimmick', { kind: 'earn', quadrants: ['excitedNegative', 'boredNegative'], flat: 2 }, () => expect(said()).toContain('pays its author 2 votes more'));
     retuned(kickMe, 'lasts', { unit: 'day', count: 1 }, () => {
-      expect(said()).toContain('For a day a Kick Me sign');
     });
   });
 
@@ -1580,10 +1510,8 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(faceLine(pop)).toBe("Set face down. The first common Sweet Move played here goes to the card's player's hand instead of landing.");
     expect(pop.Effect).toBeUndefined();
     expect(pop.ConfigForm).toBeUndefined();
-    const said = pop.describe(instance.settings);
-    expect(said).toBe(`A Salty card, ${popSteal.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first common Sweet Move played on that post is caught: it lands as caught and does nothing, and you take it into your hand. Any other card passes over it, and a card your post's ward turns away never reaches it. It springs once, or ends by itself after 7 days. It costs nothing more to set.`);
+    const said = pop.effect(instance.settings);
     expect(said).not.toContain('names');
-    expect(pop.describe({ ...instance.settings, setLasts: { unit: 'day', count: 1 } })).toContain('after 1 day.');
   });
 
   test('Off Day says the class it names and when, before its window opens and from then', () => {
@@ -1596,7 +1524,6 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(status([open])).toBe('Scoring as a Heel now');
     expect(status([open, before])).toBe('Scoring as a Heel now');
     expect(status([play({ class: 'face' }, { starts: soon, ends: later })])).toBe('Scores as a Face next window');
-    expect(ui('off-day').describe(instance.settings)).toBe('A Salty card, legendary, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change and no Turn is used. You are never told whether it made a difference; the character\'s player is told exactly what happened. A character takes one Off Day for each window. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post\'s character at no further cost, using up the card. It costs nothing more to play.');
     expect(ui('off-day').logPlay!({ class: 'tweener' }, { starts: '2026-11-12T08:17:00.000Z', ends: '2026-11-13T08:17:00.000Z' }))
       .toBe('From the settlement of Nov 12 \u00b7 08:17 UTC to the settlement of Nov 13 \u00b7 08:17 UTC, that character scores as a Tweener. Its own class does not change, no Turn is used, and its Turn cooldown is untouched.');
     expect(ui('off-day').logPlay!({ class: 'tweener' }, {})).toBeUndefined();
@@ -1631,12 +1558,10 @@ describe('Mooch, Toll, 4D Chess, Off Day and Rope Break in plain words (card not
     expect(faceLine(g)).toBe('Turns a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.');
     expect(g.status).toBe('A wall anyone can tag');
     expect(wordsProblems('status', g.status as string)).toEqual([]);
-    const said = g.describe(instance.settings);
+    const said = g.effect(instance.settings);
     expect(said).toContain('up to 40% of the post');
-    expect(said).toContain('The post\'s author can wash it off for everyone, and anyone can tag it again.');
-    expect(said).toContain('A reader can scrub the paint off on their own screen');
     expect(said).not.toMatch(/colour|grey|tick /u);
-    expect(g.describe({ ...instance.settings, cardSettings: { ...instance.settings.cardSettings, 'graffiti.limit': 25 } })).toContain('up to 25% of the post');
+    expect(g.effect({ ...instance.settings, cardSettings: { ...instance.settings.cardSettings, 'graffiti.limit': 25 } })).toContain('up to 25% of the post');
   });
 
   test('Graffiti\'s words about a drawing read from the Act alone: its colors or its stencil, and the sponge for a wash', () => {
@@ -2027,7 +1952,6 @@ describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
   });
 
   test('its words read the stack from its rules', () => {
-    expect(chair.describe(instance.settings)).toBe('A Salty card, common. Something is thrown at a post and dents it, and the words bend into the dent. Once it lands it covers none of the words, and it holds nobody. Up to 3 can stack on one post, each with its own dent, and they stay. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.');
   });
 
   test('it has an effect and no form', () => {
@@ -2038,7 +1962,6 @@ describe('Steel Chair in plain words (the Steel Chair plan, Task 6)', () => {
 
 describe('the flat earn cards say their sizes in votes, from their rules', () => {
   const ui = (key: string) => instanceUi.cards.find((c) => c.key === key)!;
-  const tail = (key: string) => `whatever its class makes of that ${key === 'class-clown' ? 'reaction' : 'vote'}, and then it stops by itself. It counts votes from players who first react to a post while it is up.${key === 'class-clown' ? " A 😂 counts where it is the first excited, positive reaction its player leaves on that post, and a 🙄 where it is the first bored, negative one. If another excited, positive reaction came first, a later 😂 pays nothing, and the same goes for a 🙄 after another bored, negative one." : ''} It costs nothing more to use.`;
   test('Heat Magnet, Publicity Tour and Class Clown', () => {
     const cases: ReadonlyArray<readonly [string, string, string, string, string, string, string]> = [
       ['heat-magnet', 'each negative vote on that character\'s posts pays three quarters of a vote more', 'Each negative vote on that character\'s posts pays up to three quarters of a vote more until it ends.', 'A Salty card, uncommon', 'each negative vote (excited or bored) on its posts pays three quarters of a vote more', 'Earn more from negative votes.', 'Earns more from negative votes'],
@@ -2050,12 +1973,11 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
       'publicity-tour': "For 3 days, each positive vote on the character's posts earns half a vote more.",
       'class-clown': "For 3 days, each 😂 and 🙄 on the character's posts earns a vote more.",
     };
-    for (const [key, , log, lead, earnSentence, tagline, status] of cases) {
+    for (const [key, , log, , , tagline, status] of cases) {
       expect(ui(key).art.tagline, key).toBe(tagline);
       expect(ui(key).status, key).toBe(status);
       expect(faceLine(ui(key)), key).toBe(SUMMARIES[key]);
       expect(ui(key).logPlay!({}, {}), key).toBe(log);
-      expect(ui(key).describe!(instance.settings), key).toBe(`${lead}, used on your own character, the one playing it. For 3 days, ${earnSentence}, ${tail(key)}`);
     }
   });
   test('Front Row', () => {
@@ -2065,7 +1987,6 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
     expect(card.art.tagline).toBe('Earn more from your cards\' votes.');
     expect(faceLine(card)).toBe('For 3 days, each vote on a card the character plays earns half a vote more.');
     expect(card.status).toBe("Earns more from its cards' votes");
-    expect(card.describe!(instance.settings)).toBe('A Pepperoni card, uncommon, used on your own character, the one playing it. For 3 days, each vote on a card that character plays, whatever the reaction, pays half a vote more, and then it stops by itself. A card it plays is a Move it casts, a Gimmick it uses, or a card of its own when it springs. Votes on its posts are not counted. It counts votes from players who first react to the card while it is up. It costs nothing more to use.');
     expect(card.logPlay!({}, {})).toBe('Each vote on a card that character plays pays up to half a vote more until it ends.');
     expect(card.Effect).toBeUndefined();
     expect(card.ConfigForm).toBeUndefined();
@@ -2087,13 +2008,12 @@ describe('the flat earn cards say their sizes in votes, from their rules', () =>
   });
   test('Front Row\'s words hold no "%" and no class\'s name', () => {
     const card = ui('front-row');
-    const words = [card.summary, card.status, card.art.tagline, card.describe!(instance.settings), card.logPlay!({}, {})].join(' ').toLowerCase();
+    const words = [card.summary, card.status, card.art.tagline, card.effect(instance.settings), card.logPlay!({}, {})].join(' ').toLowerCase();
     expect(words).not.toMatch(/%/u);
     expect(instance.classes.length).toBeGreaterThan(0);
     for (const c of instance.classes) expect(words, c.name).not.toContain(c.name.toLowerCase());
   });
   test('Hype-Up', () => {
-    expect(ui('hype-up').describe!(instance.settings)).toBe(`A Sweet card, common, cast on any post, yours or another's. For 3 days, each positive vote (excited or calm) on that post pays its author a vote more, whatever their class makes of it, and then it stops by itself. It counts votes from players who first react to a post while it is up. A post carries one at a time. It takes nothing from you. A Mod Bot earns nothing, so its posts gain nothing from one. You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on the quoting post at no further cost, using up the card. It costs nothing more to play.`);
   });
 });
 
@@ -2117,7 +2037,6 @@ describe('Sweet Heat, the fifth flat earn card, says its size in votes from its 
     expect(sweet.art.tagline).toBe('Earn more from excited votes.');
     expect(faceLine(sweet)).toBe("For 3 days, each excited vote on the character's posts earns half a vote more.");
     expect(sweet.status).toBe('Paid more for excited votes');
-    expect(sweet.describe!(instance.settings)).toBe('A Pepperoni card, uncommon, used on your own character, the one playing it. For 3 days, each excited vote on its posts, positive or negative, pays half a vote more, whatever its class makes of that vote, and then it stops by itself. It counts votes from players who first react to a post while it is up. It costs nothing more to use.');
     expect(sweet.logPlay!({}, {})).toBe("Each excited vote on that character's posts, positive or negative, pays up to half a vote more until it ends.");
     expect(sweet.Effect).toBeUndefined();
     expect(sweet.ConfigForm).toBeUndefined();
@@ -2131,7 +2050,7 @@ describe('Sweet Heat, the fifth flat earn card, says its size in votes from its 
   });
 
   test('its words hold no "%" and no class\'s name', () => {
-    const words = [sweet.summary, sweet.status as string, sweet.describe!(instance.settings), sweet.logPlay!({}, {}), sweet.art.tagline].join('\n');
+    const words = [sweet.summary, sweet.status as string, sweet.effect(instance.settings), sweet.logPlay!({}, {}), sweet.art.tagline].join('\n');
     expect(words).not.toMatch(/%/u);
     for (const c of instance.classes) expect(words, c.name).not.toMatch(new RegExp(`\\b${c.name}\\b`, 'iu'));
   });
@@ -2160,7 +2079,6 @@ describe('Thick Skin in plain words (the Thick Skin plan, Task 3)', () => {
   });
 
   test('its words are the ones the rules give', () => {
-    expect(skin!.describe(instance.settings)).toBe('A Sweet card, uncommon, used on your own character, the one playing it. For 3 days, whenever a reaction to something that character did costs it Aura, half of that loss is given back, and then it stops by itself. A loss counted from a whole settlement window\'s reactions, and not from one reaction, is halved where this card is still up when that window ends. It changes nothing the character earns, and nothing it loses for any other reason. It costs nothing more to use.');
     expect(skin!.logPlay!({}, {})).toBe('What that character loses from reactions is halved until it ends.');
   });
 
@@ -2173,7 +2091,7 @@ describe('Thick Skin in plain words (the Thick Skin plan, Task 3)', () => {
   test('it has no effect and no form, and its words hold no percent and no class name', () => {
     expect(skin!.Effect).toBeUndefined();
     expect(skin!.ConfigForm).toBeUndefined();
-    const words = [skin!.art.tagline, skin!.summary, skin!.status as string, skin!.describe(instance.settings), skin!.logPlay!({}, {})].join('\n');
+    const words = [skin!.art.tagline, skin!.summary, skin!.status as string, skin!.effect(instance.settings), skin!.logPlay!({}, {})].join('\n');
     expect(words).not.toMatch(/%/u);
     expect(instance.classes.length).toBeGreaterThan(0);
     for (const c of instance.classes) expect(words, c.name).not.toMatch(new RegExp(`\\b${c.name}\\b`, 'iu'));
@@ -2209,7 +2127,6 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
   });
 
   test('its words are the ones the rules give', () => {
-    expect(shot!.describe(instance.settings)).toBe("A Salty card, uncommon, used on your own character. Its next Move within 3 days gets past any card that would turn it away or catch it, up to uncommon. A card set face down that it gets past stays face down, and only you are told. It does nothing for a Move that lands from a quote. That Move uses it up, whatever was in the way. It costs nothing more to use.");
     expect(shot!.logPlay!({}, {})).toBe("That character's next Move can't be turned away or caught by a card up to uncommon.");
   });
 
@@ -2222,7 +2139,7 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
   test('it has no effect and no form, says "play" and never "cast", and holds no percent and no class name', () => {
     expect(shot!.Effect).toBeUndefined();
     expect(shot!.ConfigForm).toBeUndefined();
-    const words = [shot!.art.tagline, shot!.summary, shot!.status as string, shot!.describe(instance.settings), shot!.logPlay!({}, {})].join('\n');
+    const words = [shot!.art.tagline, shot!.summary, shot!.status as string, shot!.effect(instance.settings), shot!.logPlay!({}, {})].join('\n');
     expect(words).not.toMatch(/%|\bcast/iu);
     /* "face down" is the card's own phrase, not the class Face, so it is set aside before the class check. */
     const unset = words.replace(/face[- ]down/giu, '');
@@ -2237,48 +2154,8 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
   });
 });
 
-describe('the copy pass: the card descriptions say what their rules say, and no cut words', () => {
-  const card = (key: string) => {
-    const c = instanceUi.cards.find((x) => x.key === key);
-    if (!c) throw new Error(`no card ${key}`);
-    return c;
-  };
-  const CASES: readonly (readonly [string, readonly string[], readonly string[]])[] = [
-    ['autocorrect', ['lift a strip by one end', 'press a started peel back down'], ['Any reader can lift a strip to read under it.']],
-    ['blind-study', ['and sees their own reactions'], ['Everyone can still react.']],
-    ['buzzkill', ['If an admin ends it'], []],
-    ['cheap-shot', ['A card that lets a Move land'], ['It does nothing for a Move that lands from a quote.']],
-    ['class-clown', ['only the larger pays'], []],
-    ['heat-magnet', ['only the larger pays'], []],
-    ['hype-up', ['only the larger pays'], ['A Mod Bot earns nothing, so its posts gain nothing from one.']],
-    ['publicity-tour', ['only the larger pays'], []],
-    ['required-reading', ['only the larger pays'], []],
-    ['sweet-heat', ['only the larger pays'], []],
-    ['feelin-fab', ['drift slowly', 'A few twinkles'], ['and each one more on the post makes it grander. Up to three']],
-    ['feelin-glam', ['make the full prism'], ["up to Feelin' Fab's three.", 'If an admin ends the card, every post loses the level.']],
-    ['happy-heart', ['The filings stay on the record'], []],
-    ['super-happy-heart', ['The filings stay on the record'], []],
-    ['hot-box', ['points at them to clear a patch'], ['until a reader waves it away, and the smoke rolls back in.']],
-    ['its-curtains', ['A drumroll plays while a reader points at it', 'ta-da'], ['Each reader opens it for themselves with one press']],
-    ['jimmy-wails', ['rounded up', 'a gift on a post by staff is all overhead'], ['loses what does not fit.']],
-    ['last-word', ['Quotes made before it was played'], []],
-    ['laugh-track', ["the phrase's underline fades in", 'Pointing at the phrase'], ['a reader can set the audience off.']],
-    ['line-cutter', ['keeps its own number', 'takes none under it'], ['If an admin ends the card, the reply drops back to its own place in the thread.']],
-    ['main-event', ["takes no other thread's place"], []],
-    ['off-day', ['Turn cooldown is untouched'], ['Its own class does not change and no Turn is used.']],
-    ['steel-chair', ['clangs each time', 'unless motion is reduced'], ['and the words bend into the dent. Once it lands']],
-    ['tattle-tale', ['still drops a finding'], ['the Mod Bot still judges each post against the rules.']],
-    ['thick-skin', ['pays more for the same reaction'], ['where this card is still up when that window ends']],
-    ['this', ['its price at the machine'], ['It costs nothing more to play.']],
-    ['ultra-happy-heart', ['the character can post, react and play cards again from that moment', 'A banned character cannot play cards'], ["Any character that isn't banned can play it, one of your own included."]],
-    ['you-were-saying', ['an edit to the post gets a fresh take'], ['The author can erase it, but all at once.']],
-  ];
-  test.each(CASES)('%s: the cut words are gone and the new ones are said', (key, gone, says) => {
-    const said = card(key).describe(instance.settings);
-    for (const g of gone) expect(said, `${key} still says "${g}"`).not.toContain(g);
-    for (const s of says) expect(said, `${key} does not say "${s}"`).toContain(s);
-  });
-  test('Time Machine\'s summary follows its lasts and its rarity cap when they are retuned, as its describe does', async () => {
+describe('the copy pass: a retuned card says its new numbers', () => {
+  test('Time Machine\'s summary follows its lasts and its rarity cap when they are retuned, as its effect does', async () => {
     /* The summary is written when the card loads, so the card is loaded again with its lasts changed. */
     vi.resetModules();
     vi.doMock('../cards/time-machine.ts', async (importOriginal) => {
@@ -2287,9 +2164,7 @@ describe('the copy pass: the card descriptions say what their rules say, and no 
     });
     try {
       const { ui: retunedUi } = await import('./cards/time-machine/ui.ts');
-      expect(retunedUi.describe(instance.settings)).toContain('For 5 days');
       expect(faceLine(retunedUi)).toContain('For 5 days');
-      expect(retunedUi.describe(instance.settings)).toContain('no card up to uncommon');
       expect(faceLine(retunedUi)).toContain('uncommon or lower');
     } finally {
       vi.doUnmock('../cards/time-machine.ts');

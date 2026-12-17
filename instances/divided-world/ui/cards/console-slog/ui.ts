@@ -2,11 +2,10 @@
 import { lazy } from 'react';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
-import { consoleSlog } from '../../../cards/console-slog.ts';
 import consoleSlogCanvas from './art.webp?url';
 import consoleSlogMark from './mark.svg?url';
 import consoleSlogArt from './art.json';
-import { orbs, setMoveWords } from '../words.ts';
+import { orbs } from '../words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -36,8 +35,4 @@ export const ui: CardUi = {
   effect: () => 'Turns the post into a blank command prompt. Each reader types it out by mashing keys or tapping; a steady rhythm types faster. Once they finish, it stays typed out for them on every device.',
   lasts: () => 'Until each reader types it out',
   extra: (settings: Settings) => `On a long post: +${orbs(settings.economy['consoleSlog.perLength'] ?? 0)} per ${settings.economy['consoleSlog.lengthStep'] ?? 0} characters, ${orbs(settings.economy['consoleSlog.mostAdded'] ?? 0)} at most`,
-  describe: (settings: Settings) => {
-    const e = settings.economy;
-    return `A Salty card, ${consoleSlog.rarity}. It turns a post into an empty command prompt, and a reader types the post out by pressing keys or tapping. A steady rhythm types faster. Each reader works through the post once on their own screen, the post's author and whoever played the card among them, and then has it as written for good, on every device. A reader's place is kept in their browser. Links work once all of it is typed. One fits on a post. ${setMoveWords('the quoting post')} Playing it on a long post costs ${orbs(e['consoleSlog.perLength'] ?? 0)} more for every ${e['consoleSlog.lengthStep'] ?? 0} characters, ${orbs(e['consoleSlog.mostAdded'] ?? 0)} at most.`;
-  },
 };

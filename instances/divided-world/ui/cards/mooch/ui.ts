@@ -2,11 +2,10 @@
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as MoochConfigForm } from '../../../cards/mooch/ConfigForm.tsx';
 import { mooch } from '../../../cards/mooch.ts';
-import type { Settings } from '../../../../../engine/rules/types.ts';
 import moochCanvas from './art.webp?url';
 import moochMark from './mark.svg?url';
 import moochArt from './art.json';
-import { quadrantOf, setMoveWords, skimShare, spanWords } from '../words.ts';
+import { quadrantOf, skimShare, spanWords } from '../words.ts';
 
 /*
  * The payout cards (docs/plans/2026-11-11-card-notes-part-6-plan.md, "The cards"): Mooch, 4D Chess and Off Day are Salty's pink; Toll is Pepperoni's color.
@@ -22,8 +21,6 @@ export const ui: CardUi = {
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Name a reaction type. Each vote of that type on the post, from a player reacting to it for the first time, earns you ${skimShare()}. It takes nothing from the author, and pays nothing on your own posts.`,
   max: `${mooch.stack} per post, one per kind of reaction`,
-  describe: (settings: Settings) =>
-    `A Salty card, ${mooch.rarity}. You name one of the four kinds of reaction. For ${spanWords(mooch.lasts!)}, each vote the post draws there, from a player who had not reacted to the post before, pays you ${skimShare()}, whatever the author's class. It takes nothing from the author, and it pays nothing on a post of your own. A post holds one Mooch for each kind of reaction. ${setMoveWords('the quoting post')} It costs nothing more to play.`,
   logPlay: (config) => {
     const l = quadrantOf(config);
     return l === undefined ? undefined : `It names ${l}: for ${spanWords(mooch.lasts!)}, each new vote of ${l} this post draws pays its caster ${skimShare()}. The post's author loses nothing.`;

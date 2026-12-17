@@ -140,9 +140,9 @@ export function faceLineOf(ui: Pick<CardUi, 'summary'>, settings: Settings): str
 
 /** One card's face, from its rules and what the instance gave it. */
 export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Settings, kinds?: CardKinds): CardFace {
-  /* Until Divided World's cards give `effect`, a card without one has no facts and is read out by its `describe` (both go in Task 5). */
-  const facts = ui?.effect ? cardFacts(rules, ui, settings, kinds) : undefined;
-  const says = facts ? factsWords(facts) : ui ? ui.describe(settings) : '';
+  /* A card with a `CardUi` always has facts (its `effect` is required); one with none, a pack, has no table and says nothing. */
+  const facts = ui ? cardFacts(rules, ui, settings, kinds) : undefined;
+  const says = facts ? factsWords(facts) : '';
   return {
     key: rules.key,
     name: rules.name,

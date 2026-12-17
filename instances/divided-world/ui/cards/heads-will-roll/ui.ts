@@ -4,7 +4,6 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import headsWillRollCanvas from './art.webp?url';
 import headsWillRollMark from './mark.svg?url';
 import headsWillRollArt from './art.json';
-import { describeWords } from '../../heads-will-roll/words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -27,5 +26,4 @@ export const ui: CardUi = {
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => "The post's reactions become a solar system of floating heads. React by catching one; by keyboard, press Enter or Space to reel it in.",
   lasts: () => 'No limit',
-  describe: describeWords,
 };

@@ -24,7 +24,7 @@ const sparkle: CardRules = {
 };
 const instance = { ...testInstance, cards: [...KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })), sparkle] };
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, describe: () => 'Does a thing.', summary: 'Does a thing.', art, ...extra });
+const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art, ...extra });
 const WORDS = { k1: 'Do the first thing!', k2: 'Do the second thing!', k3: 'Do the third thing!', sparkle: 'Shine on!' } as const;
 /** An effect that follows its card's cue when a button in its words is pressed. */
 const Follows = (props: EffectProps) => <>{props.children}<button type="button" data-testid={`follow-${props.post.id}`} onClick={() => props.followed()}>follow</button></>;

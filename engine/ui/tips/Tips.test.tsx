@@ -357,7 +357,7 @@ describe('the spotlight', () => {
 
 describe('the card cues join the tips', () => {
   const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-  const cards: CardUi[] = [{ key: 'k1', describe: () => 'Does a thing.', summary: 'Does a thing.', art, cue: { words: 'Do the first thing!', gesture: 'tap' } }];
+  const cards: CardUi[] = [{ key: 'k1', lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art, cue: { words: 'Do the first thing!', gesture: 'tap' } }];
   const instance = { ...testInstance, cards: [{ ...testInstance.cards[0]!, key: 'k1', name: 'Card 1' }] };
   let view: Viewport;
   beforeEach(() => { view = stubViewport(); });

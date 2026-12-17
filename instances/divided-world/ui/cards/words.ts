@@ -12,12 +12,6 @@ import { toll } from '../../cards/toll.ts';
 import { fourDChess } from '../../cards/4d-chess.ts';
 import { whoopeeCushion } from '../../cards/whoopee-cushion.ts';
 
-/**
- * The sentence a Move's words gain on setting it (the face-down Moves design, section 3): set face down on your own post, it springs on the
- * next quote of that post and lands, at no further cost, on what quoted it, at the card's own reach (the quoting post, its character, its thread).
- */
-export const setMoveWords = (lands: string) => `You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on ${lands} at no further cost, using up the card.`;
-
 /** A span in words: "a week", "3 days". */
 export const spanWords = (s: { readonly unit: string; readonly count: number }) => (s.unit === 'day' && s.count === 7 ? 'a week' : s.count === 1 ? `${s.unit === 'hour' ? 'an' : 'a'} ${s.unit}` : `${s.count} ${s.unit}s`);
 
@@ -48,14 +42,11 @@ export const earnWords = (c: { readonly gimmick?: GimmickEffect }) => {
   return `${shareWords(c.gimmick.flat)} more`;
 };
 
-/** Whose votes a timed earn card counts, said by every card that earns for a span: the settlement pays per vote, and a player's first reaction to the post decides whether theirs counts. */
-export const FIRST_REACTORS = 'It counts votes from players who first react to a post while it is up.';
-
 /**
  * The sentence every earn card's EFFECT closes on, for a card that counts a post's votes: the settlement pays per vote, and a player's first reaction
- * decides whether theirs counts. `FIRST_REACTORS` is `describe`'s wording of the same rule, which goes when `describe` does.
+ * decides whether theirs counts.
  */
-export const ONLY_FIRST_REACTORS = 'Only counts players who first react to the post while this card is active.';
+export const FIRST_REACTORS = 'Only counts players who first react to the post while this card is active.';
 
 /** What a ride Gimmick's share of a vote is as a fraction in a short line: "a quarter vote". */
 export const cushionVote = () => {
@@ -107,9 +98,6 @@ export const classWords = (config: Readonly<Record<string, unknown>> | undefined
   const name = classes.find((c) => c.key === config?.class)?.name;
   return name === undefined ? undefined : `${/^[aeiou]/iu.test(name) ? 'an' : 'a'} ${name}`;
 };
-
-/** The days a set card stays face down, as the machine says it. */
-export const setLastsWords = (settings: Settings) => `${settings.setLasts.count} ${settings.setLasts.unit}${settings.setLasts.count === 1 ? '' : 's'}`;
 
 /** A price of a whole number of hundredths, as the shop says it: "1.00". */
 export const orbs = (hundredths: number) => (hundredths / 100).toFixed(2);

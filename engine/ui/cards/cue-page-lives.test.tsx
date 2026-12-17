@@ -16,7 +16,7 @@ import { stubViewport, type Viewport } from './cue-view-fake.ts';
 import type { CardUi } from './types.ts';
 
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-const cardUi = (key: string, words: string): CardUi => ({ key, describe: () => 'Does a thing.', summary: 'Does a thing.', art, cue: { words, gesture: 'tap' } });
+const cardUi = (key: string, words: string): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art, cue: { words, gesture: 'tap' } });
 const cards = [cardUi('k1', 'Do the first thing!'), cardUi('k2', 'Do the second thing!')];
 
 /** A post's date row with one mark of `card`, as `useCue` finds it, that says its cue's words while it shows and has a button for the effect's `followed()`. */

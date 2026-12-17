@@ -117,7 +117,7 @@ describe('the registry on a post', () => {
       seen[key] = ink;
       return <div data-kb-wrap={key}>{children}</div>;
     };
-    const ui = (key: string, Effect: CardUi['Effect']): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => `${key}.`, Effect });
+    const ui = (key: string, Effect: CardUi['Effect']): CardUi => ({ key, art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, lasts: () => 'Until it ends', effect: () => `${key}.`, Effect });
     const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('under', Holder('under', 0, 100)), ui('over', Holder('over', 20, 60))], glass: {} }, settings: {} } as unknown as Kayfa;
     const store = createPlays();
     store.add([play('under', 1), play('over', 2)]);

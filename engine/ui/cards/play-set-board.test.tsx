@@ -25,7 +25,7 @@ const hush: CardRules<{ pick: string }> = {
   },
 };
 const served: Instance = { ...testInstance, cards: [hush] };
-const faces: CardUi[] = [{ key: 'hush', art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, summary: 'A test card, said short.', describe: () => 'A test card.' }];
+const faces: CardUi[] = [{ key: 'hush', art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, summary: 'A test card, said short.', lasts: () => 'Until it ends', effect: () => 'A test card.' }];
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
 beforeEach(() => { vi.stubGlobal('IntersectionObserver', Observer); Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); window.history.replaceState(null, '', '/'); });

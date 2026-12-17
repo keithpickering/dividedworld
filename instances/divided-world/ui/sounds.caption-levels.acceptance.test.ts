@@ -49,7 +49,7 @@ describe("Divided World's sounds say their kind", () => {
     assert.deepEqual(mine.filter((s) => kindOf(s) !== 'incidental').map((s) => s.key), []);
   });
 
-  test("Laugh Track's description says its reactions are shown as captions unless a reader has turned captions off", () => {
-    assert.ok(ui.describe({} as never).includes('Every reaction is also shown as a caption unless a reader has turned captions off, so it works with sound off.'));
+  test("Laugh Track's effect says its reactions are shown as captions unless a reader has turned captions off", () => {
+    assert.ok(ui.effect({} as never).includes('Captions show every sound unless a reader turns them off.'));
   });
 });

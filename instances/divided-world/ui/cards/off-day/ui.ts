@@ -1,13 +1,11 @@
 /** Off Day's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import { ConfigForm as OffDayConfigForm } from '../../../cards/off-day/ConfigForm.tsx';
-import { offDay } from '../../../cards/off-day.ts';
 import { utcWhen } from '../../../../../engine/ui/log/lines.ts';
-import type { Settings } from '../../../../../engine/rules/types.ts';
 import offDayCanvas from './art.webp?url';
 import offDayMark from './mark.svg?url';
 import offDayArt from './art.json';
-import { classWords, setMoveWords } from '../words.ts';
+import { classWords } from '../words.ts';
 
 export const ui: CardUi = {
   key: 'off-day',
@@ -26,8 +24,6 @@ export const ui: CardUi = {
   effect: () => "Name a class. From the next settlement to the one after, a character is scored as that class; its real class doesn't change. Everyone sees which class you named, but only the character's player learns whether it made a difference.",
   lasts: () => 'One settlement window',
   max: '1 per character per window',
-  describe: (_settings: Settings) =>
-    `A Salty card, ${offDay.rarity}, cast from any post by the character it lands on. You name a class, and everyone can see which. From the next settlement until the one after it, that character is scored as that class, whatever its own. Its own class does not change and no Turn is used. You are never told whether it made a difference; the character's player is told exactly what happened. A character takes one Off Day for each window. ${setMoveWords("the quoting post's character")} It costs nothing more to play.`,
   /* The window is the one the server recorded with the play, in UTC, as the log says its times. */
   logPlay: (config, { starts, ends }) => {
     const as = classWords(config);

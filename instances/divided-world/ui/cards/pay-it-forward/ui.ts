@@ -1,9 +1,7 @@
 /** Pay It Forward's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { alignmentTag } from '../../../../../engine/ui/cards/faces.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
-import type { Settings } from '../../../../../engine/rules/types.ts';
 import { payItForward } from '../../../cards/pay-it-forward.ts';
-import { setLastsWords } from '../words.ts';
 import payItForwardCanvas from './art.webp?url';
 import payItForwardMark from './mark.svg?url';
 import payItForwardArt from './art.json';
@@ -25,6 +23,4 @@ export const ui: CardUi = {
   status: 'Set, face down to everyone else',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `The first ${flavor()} Move, ${match().upTo} or lower, played on your post still lands, then goes back to its player's hand.`,
-  describe: (settings: Settings) =>
-    `A ${alignmentTag(payItForward.alignment)} card, ${payItForward.rarity}, set face down on one of your own posts. Everyone sees a card back there, the same as any card set face down. The first ${flavor()} Move, up to ${match().upTo}, played on that post springs it and shows it: that Move lands as usual, and the card goes back to its player's hand (the card, not any price paid to play it). A Mod Bot's Move passes over it. A rarer Move passes over it, and a Move your post's ward turns away never reaches it. It springs once, or comes back to your hand after ${setLastsWords(settings)}. It costs nothing more to set.`,
 };
