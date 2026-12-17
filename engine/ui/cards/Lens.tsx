@@ -1032,6 +1032,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const host = useLensHost();
   const now = useUntil(here.billed);
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
+  const economy = useMemo(() => withCardEconomy(instance.settings, settings.cardEconomy), [instance.settings, settings.cardEconomy]);
   const billed = markedPlays(shownPlays(asThen(here.billed, then), api.now()), now, keeping, postAt);
   const admin = useLensAdmin();
   const cardKinds = kindsOf(billed);
@@ -1126,7 +1127,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const allButton = useRef<HTMLButtonElement>(null);
   const showAll = overflows && !onForm;
   const gridOn = grid && showAll;
-  const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays, withCardEconomy(instance.settings, settings.cardEconomy));
+  const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays, economy);
   useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card]);
   useEffect(() => {
     const el = tabRow.current;

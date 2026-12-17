@@ -201,7 +201,8 @@ export function lensAbout(cards: readonly Pick<CardUi, 'key' | 'summary'>[], kin
   const summary = (key: string): string | null => {
     const card = cards.find((c) => c.key === key);
     if (card === undefined) return null;
-    return typeof card.summary === 'function' && settings === undefined ? null : faceLineOf(card, settings as Settings);
+    if (typeof card.summary === 'string') return card.summary;
+    return settings === undefined ? null : faceLineOf(card, settings);
   };
   if (kind === BACK_KIND) return LENS_BACK_ABOUT;
   if (!kind.startsWith(`${BACK_KIND}:`)) return summary(kind);
