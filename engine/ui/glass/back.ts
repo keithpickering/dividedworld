@@ -154,26 +154,48 @@ const MOST_FRAMES = 600;
 const SETTLED_FRAMES = 60;
 const INPUTS = ['wheel', 'touchstart', 'keydown'] as const;
 
+/** The pages a scroll is being brought back on now, one entry per restore that is out (restoringOn). */
+const restoring: string[] = [];
+
+/** Whether a kept scroll is being brought back on this path: the frame's first page leaves the window to it rather than take it to its top (engine/ui/frame/Frame.tsx). */
+export function restoringOn(path: string): boolean {
+  return restoring.includes(path);
+}
+
 /**
- * Brings the scroll back to `y` on a page with no posts, once the page has drawn: its content loads
- * after the route changes, so this tries each frame until the page is tall enough. It stops there;
- * at the reader's first wheel, touch or key, which leaves the scroll theirs; when the route changes
- * under it; on a page that has held one height for a second without reaching `y`, which it leaves
- * at its bottom; and after ten seconds in any case. It lives outside any component, since the menu
- * bar that starts it unmounts as Back leaves the glass. It returns a function that calls it off.
+ * Brings the scroll back to `y` on the page at `path` (the window's own page when none is named), a
+ * page with no posts, once the page has drawn: a board route loads its document before the router
+ * moves to it, so while the address is still another page's (the glass page Back was pressed on) this
+ * scrolls nothing and waits; once the page is there its content may still be drawing, so this tries
+ * each frame until the page is tall enough. It stops there; at the reader's first wheel, touch or
+ * key, which leaves the scroll theirs (heard from its first frame, since the key that pressed Back,
+ * Escape, is still on its way up to the window as this starts); when the route changes away from the page once it was there;
+ * on a page that has held one height for a second without reaching `y`, which it leaves at its
+ * bottom; and after ten seconds in any case. It lives outside any component, since the menu bar that
+ * starts it unmounts as Back leaves the glass. It returns a function that calls it off.
  */
-export function restoreScroll(win: Window, y: number): () => void {
-  const path = win.location.pathname;
+export function restoreScroll(win: Window, y: number, path: string = win.location.pathname): () => void {
+  let arrived = win.location.pathname === path;
   let id = 0;
   let frames = 0;
   let height = -1;
   let held = 0;
+  let out = true;
+  let listening = false;
+  restoring.push(path);
   const stop = () => {
     win.cancelAnimationFrame(id);
     for (const input of INPUTS) win.removeEventListener(input, stop);
+    if (out) { out = false; restoring.splice(restoring.indexOf(path), 1); }
   };
   const step = () => {
-    if (win.location.pathname !== path) { stop(); return; }
+    if (!listening) { listening = true; for (const input of INPUTS) win.addEventListener(input, stop, { passive: true }); }
+    if (win.location.pathname !== path) {
+      if (arrived || ++frames >= MOST_FRAMES) { stop(); return; }
+      id = win.requestAnimationFrame(step);
+      return;
+    }
+    arrived = true;
     const now = win.document.documentElement.scrollHeight;
     win.scrollTo(0, Math.min(y, Math.max(0, now - win.innerHeight)));
     held = now === height ? held + 1 : 0;
@@ -181,7 +203,6 @@ export function restoreScroll(win: Window, y: number): () => void {
     if (Math.abs(win.scrollY - y) <= 1 || held >= SETTLED_FRAMES || ++frames >= MOST_FRAMES) { stop(); return; }
     id = win.requestAnimationFrame(step);
   };
-  for (const input of INPUTS) win.addEventListener(input, stop, { passive: true });
   id = win.requestAnimationFrame(step);
   return stop;
 }
@@ -227,6 +248,6 @@ export function useBackToBoard(source?: string): () => void {
     const place = boardPlace();
     forgetBoard();
     navigate(backHref(place), { ...(place?.thread ? { state: returnState(place.thread) } : {}), ...(source !== undefined ? { source } : {}) });
-    if (place && !place.post && place.scrollY > 0) restoreScroll(window, place.scrollY);
+    if (place && !place.post && place.scrollY > 0) restoreScroll(window, place.scrollY, new URL(place.href, window.location.href).pathname);
   }, [navigate, source]);
 }

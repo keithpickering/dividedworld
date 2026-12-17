@@ -7,7 +7,7 @@
 import { act, render } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { RouterProvider, useLocation, useNavigate, type Location } from '../router.tsx';
-import { backHref, boardPlace, forgetBoard, keepBoardPlace, postInView, rememberBoard, restoreScroll, returnOf, returnState, useBackToBoard } from './back.ts';
+import { backHref, boardPlace, forgetBoard, keepBoardPlace, postInView, rememberBoard, restoreScroll, restoringOn, returnOf, returnState, useBackToBoard } from './back.ts';
 
 /** Posts at these viewport rects, read down to `scrollY`. */
 function posts(rects: readonly [number, number][], scrollY = 500) {
@@ -316,6 +316,43 @@ describe('the scroll coming back on a page with no posts', () => {
     w.frame(1);
     expect(w.win.scrollTo).not.toHaveBeenCalled();
     expect(w.pending()).toBe(0);
+  });
+  it('waits for the page it belongs to: while the board\'s load is out it scrolls nothing (the glass page is still shown), then scrolls the board once it is there', () => {
+    const w = fakeWindow({ grows: [3000], path: '/license' });
+    restoreScroll(w.win, 1200, '/b/general');
+    w.frame(3);
+    expect(w.win.scrollTo).not.toHaveBeenCalled();
+    expect(w.pending()).toBe(1);
+    (w.win.location as { pathname: string }).pathname = '/b/general';
+    w.frame(2);
+    expect(w.win.scrollY).toBe(1200);
+    expect(w.pending()).toBe(0);
+  });
+  it('says which page a scroll is being brought back on, until it stops', () => {
+    const w = fakeWindow({ grows: [3000], path: '/license' });
+    expect(restoringOn('/b/general')).toBe(false);
+    restoreScroll(w.win, 1200, '/b/general');
+    expect(restoringOn('/b/general')).toBe(true);
+    expect(restoringOn('/')).toBe(false);
+    (w.win.location as { pathname: string }).pathname = '/b/general';
+    w.frame(1);
+    expect(restoringOn('/b/general')).toBe(false);
+  });
+  it('is not called off by the key that pressed Back: Escape\'s handler is the document\'s, and the key goes on up to the window', async () => {
+    const scrolled = vi.fn();
+    vi.stubGlobal('scrollTo', scrolled);
+    const tall = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
+    const onKey = () => { restoreScroll(window, 700); };
+    document.addEventListener('keydown', onKey);
+    try {
+      document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await new Promise((r) => requestAnimationFrame(() => r(null)));
+      expect(scrolled).toHaveBeenCalledWith(0, 700);
+    } finally {
+      document.removeEventListener('keydown', onKey);
+      tall.mockRestore();
+      vi.unstubAllGlobals();
+    }
   });
   it('can be called off', () => {
     const w = fakeWindow({ grows: [600] });
