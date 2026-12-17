@@ -43,7 +43,7 @@ import { endingSentence } from '../../../../engine/ui/log/lines.ts';
 import { cardNameOf } from '../../../../engine/rules/card-names.ts';
 import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
-import { CARD_GONE_WHY } from '../../../../engine/ui/cards/marks.ts';
+import { CARD_GONE_WHY, markOf } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
@@ -80,7 +80,7 @@ export const LOST_SHUT = 'No answer came back, and the box is still shut. Press 
 export const LOST_UNREAD = 'No answer came back, and the box could not be checked. Press Open to check again.';
 const forWords = (author: string): string => `A present for ${author}`;
 const endsWords = (author: string): string => `Ends when ${author} opens it, or an admin ends it.`;
-/* A gift that landed on the post is told by the post's marks and drawn by its own effect, so its outcome says nothing (#1829): the empty line keeps the outcome region, where focus goes, and draws no row. */
+/* A gift that landed on the post is told by the post's marks and drawn by its own effect, so its outcome says nothing (#1829): the empty line keeps the outcome region and draws no row, and focus goes to the post's present mark (#1844). */
 const LANDED = '';
 export const GIVEN_UNSEEN = "You opened it, and what was inside is yours: it's in your hand or your wardrobe.";
 const gotCard = (name: string, was?: string): string => `You got ${endingSentence(name)} It's in your hand.${was === undefined ? '' : ` It was ${was} when it was wrapped.`}`;
@@ -141,7 +141,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const [asking, setAsking] = useState<Id | null>(null);
   const deniedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const tipAt = useRef<HTMLElement | null>(null);
-  /* A box this screen opened leaves its place: focus goes to the line that says what became of it, so a keyboard or screen reader reader is not dropped on the page. */
+  /* A box this screen opened leaves its place: focus goes to the line that says what became of it (or, for a gift that landed and says none, the post's present mark), so a keyboard or screen reader reader is not dropped on the page. */
   const said = useRef<HTMLDivElement>(null);
   /* Each box's own Open, so a refusal puts focus back on the box it came from. */
   const buttons = useRef(new Map<Id, HTMLButtonElement>());
@@ -152,7 +152,8 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   const entries = [...boxes].filter(([, e]) => e.post === post.id);
   /* What became of a box is said once the box has opened: its line and the gift rising wait for the open's last frame (a box opening is still drawn). */
   const outcomes = entries.flatMap(([box, e]) => (e.said === null || e.opening === 'hush' || e.opening === 'open' || e.opening === 'held' ? [] : [{ box, words: e.said, inside: e.inside }]));
-  /* While a box fades the line and the gift are drawn over it, in its place, so the gift rises out of the box and nothing below moves. */
+  /* While a box fades the line and the gift are drawn over it, in its place, so the gift rises out of the box and nothing below moves. A gift that landed on the post has no line and no gift to take the
+     box's place, so its box fades in its place, in the slot's flow (`is-in-place`, #1844): it draws nothing below the post, and the box and the slot's margin go together when the fade ends. */
   const revealing = entries.some(([, e]) => e.opening === 'fade');
   const moved = entries.some(([, e]) => e.moved);
 
@@ -255,7 +256,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   useEffect(() => { if (problem !== null && !problemOut) buttons.current.get(problem.box)?.focus(); }, [problem, problemOut]);
   useEffect(() => {
     if (!moved || !said.current) return;
-    said.current.focus();
+    /* A gift that landed on the post says nothing here, so focus goes to the post's present mark, which says what the box held and where it went (the owner's answer on #1844), not to a region with nothing in it.
+       Where any box that left says something, or the post has no such mark, focus goes to the line. */
+    const quiet = entries.every(([, e]) => !e.moved || e.said === LANDED);
+    (quiet ? markOf(said.current, presentForYou.key) ?? said.current : said.current).focus();
     for (const [box, e] of entries) if (e.moved) remember(memory, box, post.id, (was) => ({ ...was, moved: false }));
   }, [moved]); // eslint-disable-line react-hooks/exhaustive-deps
   /* The box's parts, in the content area's px: where it is drawn and where its mouth is. The area is the post's content area (a post's body, or an ORIGIN box's), or the slot where there is none. */
@@ -388,7 +392,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
           const wrapping = wrappingOf(play.config);
           const sprite = (state: 'rest' | 'shake' | 'open', onOpened?: () => void) => <Box wrapping={wrapping} state={state} onOpened={onOpened} />;
           return (
-            <aside key={play.id} ref={(el) => { if (el) asides.current.set(play.id, el); else asides.current.delete(play.id); }} className={`dw-present${mine(play.id)?.opening === 'fade' && acts ? ' is-fading' : ''}`}>
+            <aside key={play.id} ref={(el) => { if (el) asides.current.set(play.id, el); else asides.current.delete(play.id); }} className={`dw-present${mine(play.id)?.opening === 'fade' && acts ? ` is-fading${mine(play.id)?.said === LANDED ? ' is-in-place' : ''}` : ''}`}>
               {pressable ? (
                 <button type="button" className="dw-present-box" aria-label={BOX_NAME} ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} aria-disabled={busy(play.id) || undefined} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined} onPointerEnter={() => warmShake(play)} onFocus={() => warmShake(play)} onClick={() => pressed(play)}>
                   {sprite(!acts ? (denied === play.id && !reduced ? 'shake' : 'rest') : mine(play.id)?.opening === 'hush' ? 'rest' : mine(play.id)?.opening != null ? 'open' : mine(play.id)?.unwrapping === true ? 'shake' : 'rest', mine(play.id)?.opening === 'open' ? () => opened(play) : undefined)}

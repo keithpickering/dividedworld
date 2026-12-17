@@ -35,6 +35,9 @@ button.dw-present-box:focus-visible { outline: 3px solid currentColor; outline-o
  * and the box is laid over that slot, so the gift rises out of the box, the box's going moves nothing, and the post has its final height from the fade's start. It takes no pointer.
  */
 .dw-present.is-fading { pointer-events: none; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+/* A gift that landed on the post has no line and no gift to take the box's place (Effect.tsx), so its box fades where it stands, in the slot's flow: laid over a slot with nothing in it, it would draw below
+   the post, over what follows, and the slot's margin would drop on its own when the fade ends (#1844). The box and the margin go together. */
+.dw-present.is-fading.is-in-place { position: static; }
 .dw-present.is-fading .dw-present-sprite { animation: dw-present-fade 450ms cubic-bezier(0.4, 0, 1, 1) forwards; }
 @keyframes dw-present-fade { to { opacity: 0; transform: translateY(0.4rem) scale(0.94); } }
 /*
