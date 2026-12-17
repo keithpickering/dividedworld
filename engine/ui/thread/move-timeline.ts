@@ -2,9 +2,9 @@
  * What a move band does, and when (docs/plans/2026-12-17-move-band-design.md): the beats of its entrance, the stings, when the hit lands, and when it all
  * ends. Pure; the band plays it and the story's tests read it. The times are the bench's (docs/research/2026-12-17-move-band/bench.html: `play`, `met`,
  * `drain`, `struck`, `short`, `handover`, `land`, `hit`), kept whole and under five seconds, except that the `short` story's were compressed to stay under
- * five seconds: the bench cuts its chip at S+1750, slides in the chevron at S+2350 and slams the plate at S+2500 (the hit at S+2715, the end at S+3300),
- * and here the cut is at S+1350, the chevron at S+1900, the plate at S+2050, the hit at S+2265 and the end at S+2850. The other five stories' times
- * are the bench's as they stand. The `short` scan's start and length were not compared against the bench's, whose scan runs inside a long keyframe list.
+ * five seconds: the bench starts its scan at S+500, cuts its chip at S+1750, slides in the chevron at S+2350 and slams the plate at S+2500 (the hit at
+ * S+2715, the end at S+3300), and here the scan starts at S+400 (its 1000ms kept), the cut is at S+1350, the chevron at S+1900, the plate at S+2050, the
+ * hit at S+2265 and the end at S+2850. The other five stories' times are the bench's as they stand.
  * Everything that is the story's waits for `STORY` (1200ms), after the window, the star, the eyebrow and the name have settled.
  *
  * Left out, because the spec's parts have no beat for them: the seams' brightening at the hit, the pane's own fade-in (the window's opening carries it),
