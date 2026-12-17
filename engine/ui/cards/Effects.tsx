@@ -63,6 +63,7 @@ import { WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
+import { landingsOf } from './landings.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
 import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
@@ -681,7 +682,7 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
-function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
+function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally' | 'landing' | 'holdLandings'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
   const own = props.reach === 'post';
@@ -692,12 +693,20 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const followed = useFollowed(card);
   const holdScreen = useHoldScreen();
   const covered = useCovered();
+  /* A card that draws its own arrival is told where the post's landing run is, while the run is one of the plays it draws (`CardUi.entrance`). The one subscription is the post's own (`useLanding.ts`). */
+  const entrance = useKayfa().ui.cards.find((c) => c.key === card)?.entrance === true;
+  const run = usePostLanding(store, post).run;
+  const landing = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? { play: run.play, phase: run.phase } : undefined;
+  /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). */
+  const holdKey = `${props.reach}:${card}`;
+  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); }, [store, post, holdKey]);
+  useEffect(() => () => { landingsOf(store).hold(post, holdKey, false); }, [store, post, holdKey]);
   /* The post's counts, read here so a reaction wakes only the effects that read them (`CardUi.readsTally`), never the rest of the post's. */
   const tally = useTallyIf(tallies ?? null, props.post.id);
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={<Loading settles={settles} id={`load:${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`load:${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} /></Suspense>;
 }
 
 /**
@@ -1032,7 +1041,7 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface'> & {
+function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
   readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly at: number; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
 }) {
   const { instance, ui } = useKayfa();
@@ -1049,14 +1058,14 @@ function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: O
   const obscure = useObscure(covers, card, own);
   const settling = useSettle(settles, `${props.reach}:${card}`);
   useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
-  return <Suspense fallback={<Loading settles={settles} id={`load:${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`load:${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 /**
  * One card's effect on a History version, still: it draws a writing card's tail whole from that version's own rows and takes no input
  * (`EffectProps.still`). Nothing it does is saved or sent, and it says nothing to any frame.
  */
-function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink'> & {
+function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink' | 'landing' | 'holdLandings'> & {
   readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly covers: Covers; readonly settles: Settling;
 }) {
   const { instance } = useKayfa();
@@ -1064,7 +1073,7 @@ function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectPro
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
   const obscure = useObscure(covers, card, true);
   const settling = useSettle(settles, `post:${card}`);
-  return <Suspense fallback={<Loading settles={settles} id={`load:post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`load:post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';

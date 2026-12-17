@@ -232,7 +232,7 @@ function Host({ o }: { o: Options }) {
   const props: EffectProps = {
     covered, settling: tellSettling, obscure: () => {},
     post, plays, states: {}, released: new Set(), written: new Map(), tally: null, reader: o.reader ?? { author: false, caster: false }, place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
-    show: made.show, followed: made.followed, ink: NO_INK, holdScreen: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+    show: made.show, followed: made.followed, ink: NO_INK, holdScreen: () => {}, holdLandings: () => {}, marks: null, save: made.save, release: made.release, nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
     children: <div data-kb-words-box><p data-kb-words>The words of the post.</p></div>,
   };
   const inner = <SteelChairEffect {...props} />;

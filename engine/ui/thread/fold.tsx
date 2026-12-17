@@ -152,10 +152,13 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article, sta
   readonly stateKey?: string;
 }): RowFolding {
   /* A play that has not landed yet folds nothing (`useLanding.ts`). */
-  const own = drawnNow(usePlays(plays, actId).plays, usePostLanding(plays, actId).withheld);
+  const { withheld, run } = usePostLanding(plays, actId);
+  const own = drawnNow(usePlays(plays, actId).plays, withheld);
   const folding = eligible && livePlays(own, now).some((p) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const folded = openKeys.has(stateKey);
+  /* A card that draws its own arrival (`CardUi.entrance`) and folds the row has the row open through its landing, so what it draws is seen: its play is drawn at `shut` with the row open, which moves nothing, and at `opened` the row shuts by the fold's own close motion. */
+  const entering = run !== null && run.phase !== 'opened' && own.some((p) => p.id === run.play && !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true && cards.find((c) => c.key === p.card)?.entrance === true);
+  const folded = entering || openKeys.has(stateKey);
   const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(stateKey)) next.add(stateKey); return next; }), [stateKey]);
   const grid = useRef<HTMLDivElement>(null);
   useFoldMotion(folded, folding, grid, article);
