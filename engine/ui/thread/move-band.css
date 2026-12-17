@@ -42,7 +42,7 @@
   transform: none;
 }
 
-/* The meter along the chip's foot: a track and the share of the way out that is done; lit in the glass's cyan where the demand is met. */
+/* The meter along the chip's foot: a track and the share of the way out that is done; lit in the glass's neon where the demand is met. */
 .kb-move-face .kb-move-meter {
   position: absolute;
   inset: auto 0 calc(-1 * var(--kb-glass-space-s)) 0;
@@ -61,6 +61,11 @@
 
 .kb-move-face .kb-move-chip[data-kb-lit] .kb-move-meter::before {
   background: var(--kb-glass-neon);
+}
+
+/* Lit is told by the bar's weight as well as its fill: a met meter stands twice as tall (the glass draws no glow to mark a state). */
+.kb-move-face .kb-move-chip[data-kb-lit] .kb-move-meter {
+  height: var(--kb-glass-space-2xs);
 }
 
 /* The outcome plate: bare steel, the word on it, and its cap's pattern by what ended the move. */
@@ -130,7 +135,12 @@
     -webkit-text-fill-color: currentColor;
   }
 
-  .kb-move-face .kb-move-meter,
+  /* The track is the canvas in an outline and the share done is filled, so the share still reads. */
+  .kb-move-face .kb-move-meter {
+    background: Canvas;
+    outline: var(--kb-glass-line-frame) solid CanvasText;
+  }
+
   .kb-move-face .kb-move-meter::before,
   .kb-move-face .kb-move-chip[data-kb-lit] .kb-move-meter::before {
     background: CanvasText;
@@ -148,6 +158,10 @@
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
   border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   color: var(--kb-glass-text);
+}
+
+.kb-move-strip-said {
+  margin: 0;
 }
 
 .kb-move-strip-tag {
@@ -200,8 +214,4 @@
     color: CanvasText;
     border: var(--kb-glass-line-frame) solid CanvasText;
   }
-}
-
-.kb-move-strip-said {
-  margin: 0;
 }

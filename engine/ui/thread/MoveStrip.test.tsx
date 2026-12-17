@@ -19,5 +19,7 @@ describe('MoveStrip', () => {
 
   test('the stylesheet gives the strip, its tag, its plate and its meta a rule', () => {
     for (const c of ['.kb-move-strip', '.kb-move-strip-tag', '.kb-move-strip-plate', '.kb-move-strip-line', '.kb-move-strip-meta']) expect(css, c).toContain(c);
+    const forced = css.split('@media (forced-colors: active)').slice(1).join('\n');
+    for (const c of ['.kb-move-strip', '.kb-move-strip-tag', '.kb-move-strip-plate']) expect(forced, c).toContain(c);
   });
 });

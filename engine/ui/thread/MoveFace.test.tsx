@@ -20,6 +20,11 @@ const bare = css.replace(/\/\*[\s\S]*?\*\//gu, '');
 describe('MoveFace', () => {
   test('the meter is a clean percentage, with no float tail', () => {
     expect(draw().querySelector<HTMLElement>('.kb-move-meter')!.style.getPropertyValue('--kb-move-meter')).toBe('7%');
+    const at = (meter: number) => draw({ ...card, chip: { ...card.chip, meter } }).querySelector<HTMLElement>('.kb-move-meter')!.style.getPropertyValue('--kb-move-meter');
+    cleanup();
+    expect(at(0.125)).toBe('12.5%');
+    cleanup();
+    expect(at(0.3)).toBe('30%');
   });
 
   test('no class color is drawn: the plate carries no class variable or class attribute', () => {
@@ -38,6 +43,17 @@ describe('MoveFace', () => {
 });
 
 describe('move-band.css', () => {
+  test('forced colors draw the chip, the plate and the meter in system colors, and the meter keeps its share as a filled part of an outlined track', () => {
+    const forced = bare.split('@media (forced-colors: active)').slice(1).join('\n');
+    for (const c of ['.kb-move-chip', '.kb-event-plate', '.kb-move-meter']) expect(forced, c).toContain(c);
+    expect(forced).toMatch(/\.kb-move-meter \{[^}]*background: Canvas;[^}]*outline:[^}]*CanvasText/u);
+  });
+
+  test('a lit meter stands taller as well as filling with the neon, so lit is not told by color alone', () => {
+    expect(bare).toMatch(/\.kb-move-chip\[data-kb-lit\] \.kb-move-meter::before \{[^}]*background: var\(--kb-glass-neon\);/u);
+    expect(bare).toMatch(/\.kb-move-chip\[data-kb-lit\] \.kb-move-meter \{[^}]*height: var\(--kb-glass-space-2xs\);/u);
+  });
+
   test('is the glass\'s, and says so on its first line', () => {
     expect(css.split('\n')[0]).toBe('/* world: glass */');
   });
