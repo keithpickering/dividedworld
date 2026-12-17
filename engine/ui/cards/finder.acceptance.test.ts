@@ -7,7 +7,7 @@ import { NO_FINDER, findCards, finderFrom, finderQuery, type Findable, type Find
 /* A face of the test's own: nothing here is any instance's card. */
 function face(over: Partial<CardFace> & { readonly key: string }): CardFace {
   return {
-    name: over.key, alignment: 'sweet', tag: 'Sweet', extra: 0, stack: 1, art: { color: 'c', ink: 'i' }, tagline: '', summary: '', describe: '',
+    name: over.key, alignment: 'sweet', tag: 'Sweet', extra: 0, stack: 1, art: { color: 'c', ink: 'i' }, tagline: '', summary: '', says: '',
     rarity: 'common', play: 'cast', kind: 'Cast', ...over,
   };
 }
@@ -195,7 +195,7 @@ describe('findCards', () => {
 
   describe('the search', () => {
     test('ignores punctuation in the search and in the cards', () => {
-      const w = card({ key: 'w', name: 'Whoops!', describe: "Don't look." });
+      const w = card({ key: 'w', name: 'Whoops!', facts: { rows: [], effect: "Don't look." } });
       const other = card({ key: 'o', name: 'Other' });
       assert.deepEqual(keys(findCards([w, other], finder({ q: 'WHOOPS' }))), ['w']);
       assert.deepEqual(keys(findCards([w, other], finder({ q: 'dont' }))), ['w']);
@@ -214,7 +214,7 @@ describe('findCards', () => {
 
     test('every word must be found, in any of the card\'s words', () => {
       const splat = card({ key: 'splat', name: 'Splat', summary: 'Covers a post in ink.' });
-      const ink = card({ key: 'inkwell', name: 'Inkwell', describe: 'Only ink.' });
+      const ink = card({ key: 'inkwell', name: 'Inkwell', facts: { rows: [], effect: 'Only ink.' } });
       assert.deepEqual(keys(findCards([splat, ink], finder({ q: 'splat ink' }))), ['splat']);
       assert.deepEqual(keys(findCards([splat, ink], finder({ q: 'ink splat' }))), ['splat']);
       assert.deepEqual(keys(findCards([splat, ink], finder({ q: 'ink' }))), ['inkwell', 'splat']);
@@ -227,7 +227,7 @@ describe('findCards', () => {
       ['rarity', { rarity: 'legendary' as Rarity }, 'legend'],
       ['tagline', { tagline: 'Quibbleword here.' }, 'quibbleword'],
       ['summary', { summary: 'Snorkelword here.' }, 'snorkelword'],
-      ['describe', { describe: 'Wobbleword here.' }, 'wobbleword'],
+      ['effect', { facts: { rows: [], effect: 'Wobbleword here.' } }, 'wobbleword'],
     ] as const) {
       test(`reads the card's ${field}`, () => {
         const target = card({ key: 'target', ...over });
@@ -250,7 +250,7 @@ describe('findCards', () => {
     test('with a search, the cards whose name holds every word come first, then the rest, each by name', () => {
       const list = [
         card({ key: 'zeta', name: 'Zeta Ink' }),
-        card({ key: 'alpha', name: 'Alpha', describe: 'Spills ink.' }),
+        card({ key: 'alpha', name: 'Alpha', facts: { rows: [], effect: 'Spills ink.' } }),
         card({ key: 'mid', name: 'Mid Ink' }),
         card({ key: 'beta', name: 'Beta', summary: 'ink again' }),
         card({ key: 'nope', name: 'Nope' }),
@@ -260,7 +260,7 @@ describe('findCards', () => {
 
     test('a name that holds only some of the words does not lead', () => {
       const list = [
-        card({ key: 'a', name: 'Alpha Splat', describe: 'ink' }),
+        card({ key: 'a', name: 'Alpha Splat', facts: { rows: [], effect: 'ink' } }),
         card({ key: 'b', name: 'Beta Splat Ink' }),
         card({ key: 'c', name: 'Gamma', tagline: 'splat ink' }),
       ];
@@ -268,7 +268,7 @@ describe('findCards', () => {
     });
 
     test('the name\'s punctuation is stripped when it is matched first', () => {
-      const list = [card({ key: 'z', name: 'Zed' , describe: 'dont'}), card({ key: 'a', name: "Don't Stop" })];
+      const list = [card({ key: 'z', name: 'Zed' , facts: { rows: [], effect: 'dont' }}), card({ key: 'a', name: "Don't Stop" })];
       assert.deepEqual(keys(findCards(list, finder({ q: 'dont' }))), ['a', 'z']);
     });
   });
