@@ -65,6 +65,10 @@ describe('CardInfo', () => {
     expect(container.querySelector('.kb-vending-about-price')).toHaveTextContent(/^1\.00 to buy$/u);
     expect(container.querySelector('.kb-vending-about-says')).toHaveTextContent('Splats a post in your ink.');
   });
+  test('a face with no facts and no words draws no empty words paragraph', () => {
+    const { container } = render(<CardInfo face={face({ says: '' })} price="x" />);
+    expect(container.querySelector('.kb-vending-about-says')).toBeNull();
+  });
   test('draws steps under the words only when given', () => {
     const none = render(<CardInfo face={face()} price="x" />);
     expect(none.container.querySelector('.kb-vending-about-text')!.children).toHaveLength(2);

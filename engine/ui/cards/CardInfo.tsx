@@ -15,7 +15,7 @@ export function CardInfo({ face, price, steps }: { readonly face: CardFace; read
       <Postcard as="article" face={face} size="sheet" aria-label={cardLabel(face, 'sheet')} />
       <div className="kb-vending-about-text">
         <p className="kb-vending-about-price kb-num">{price}</p>
-        {face.facts ? <FactsTable facts={face.facts} headingLevel={3} /> : <p className="kb-vending-about-says">{face.says}</p>}
+        {face.facts ? <FactsTable facts={face.facts} headingLevel={3} /> : face.says !== '' && <p className="kb-vending-about-says">{face.says}</p>}
         {steps}
       </div>
     </div>

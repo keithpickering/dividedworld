@@ -601,6 +601,17 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(ui.art.ink, c.key).toMatch(/^#[0-9a-f]{6}$/i);
     }
   });
+  test('no card\'s rules are in British spelling', () => {
+    for (const u of instanceUi.cards) expect(u.effect(instance.settings), u.key).not.toMatch(/colour|grey|favour|behaviour|armour|honour|labour|centre|metre|cancelled|travelled/iu);
+  });
+  test('AdFlock\'s rules still say what it does to a post, that a fresh load brings the ads back and that some close buttons are false, with no number a setting owns', () => {
+    const said = instanceUi.cards.find((u) => u.key === 'adflock')!.effect(instance.settings);
+    expect(said).toMatch(/pop-up ads/u);
+    expect(said).toMatch(/dragged and\/or closed/u);
+    expect(said).toMatch(/a fresh load always brings them back/u);
+    expect(said).toMatch(/Some close buttons are false/u);
+    expect(said).not.toMatch(/\d/u);
+  });
   test('Steel Chair and Laugh Track name the sounds their effects play', () => {
     const steel = instanceUi.cards.find((c) => c.key === 'steel-chair')!;
     expect(steel.sounds).toEqual([
