@@ -282,6 +282,67 @@ describe('a play key that changes while it is mounted', () => {
   });
 });
 
+describe('the face while an ending waits', () => {
+  const plate = () => document.querySelector('.kb-move-face .kb-event-plate');
+  const ghost = () => document.querySelector('.kb-move-face .kb-event-ghost')?.textContent;
+  const said = () => document.querySelector('.kb-move-face .kb-event-said')?.textContent ?? '';
+
+  test('stands as it was, with no plate and the ghost still saying In force, until the ending plays', async () => {
+    const view = render(bands(mband(inForce)));
+    await unlock();
+    frameAll();
+    await elapse(300 + END_LAND + 200);
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    expect(plate()).toBeNull();
+    expect(ghost()).toBe('In force');
+    expect(said()).toContain('has ended');
+    frameAll();
+    await elapse(299);
+    expect(plate()).toBeNull();
+    await elapse(10);
+    expect(plate()).not.toBeNull();
+    expect(ghost()).toBe('Demand met');
+  });
+
+  test('stands as it was while another band plays, until its own turn', async () => {
+    const view = render(bands(band('a'), mband(inForce)));
+    await unlock();
+    frameAll();
+    await elapse(305);
+    view.rerender(bands(band('a'), mband(aMove({ end: ended('e1', 'met') }))));
+    frameAll();
+    await elapse(1000);
+    expect(plate()).toBeNull();
+    expect(ghost()).toBe('In force');
+    await elapse(END_EVENT + 400);
+    expect(plate()).not.toBeNull();
+  });
+
+  test('under reduced motion shows the ended look at rest at once', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const view = render(bands(mband(inForce)));
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    expect(plate()).not.toBeNull();
+    expect(ghost()).toBe('Demand met');
+  });
+
+  test('a band that leaves the view before it is framed long enough still holds its look until it plays', async () => {
+    const view = render(bands(mband(inForce)));
+    await unlock();
+    frameAll();
+    await elapse(300 + END_LAND + 200);
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    frameAll();
+    await elapse(100);
+    for (const p of panes()) report(p, false);
+    expect(plate()).toBeNull();
+    await elapse(500);
+    frameAll();
+    await elapse(300 + 10);
+    expect(plate()).not.toBeNull();
+  });
+});
+
 describe('a keep', () => {
   test('changes the star and plays nothing', async () => {
     const view = render(bands(mband(inForce, 'one')));

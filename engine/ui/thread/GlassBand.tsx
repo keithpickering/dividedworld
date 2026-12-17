@@ -149,13 +149,15 @@ export interface GlassBandProps {
   readonly restCue: string;
   /** The sound key the instance gives a cue, if any. */
   readonly soundKey: (cue: string) => string | undefined;
+  /** Told a key's entrance has begun, or that the band is at rest at that key without playing it (given up, reduced motion, seen): a face that held the band's last look for a turnover shows the key's now. */
+  readonly onReveal?: (id: string) => void;
 }
 
 /** What the air is: whether it has turned to the class's color, and whether it is thin (the story that names no class thickens). */
 interface Air { readonly turned: boolean; readonly thin: boolean }
 const RESTING: Air = { turned: true, thin: false };
 
-export function GlassBand({ id, air: story, face, parts, timeline, restCue, soundKey }: GlassBandProps): ReactElement {
+export function GlassBand({ id, air: story, face, parts, timeline, restCue, soundKey, onReveal }: GlassBandProps): ReactElement {
   const { ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
   const reduced = useMotionReduced();
@@ -174,8 +176,8 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
   const [air, setAir] = useState<Air>(() => (start === 'rest' ? RESTING : { turned: false, thin: story?.thin ?? false }));
   const [near, setNear] = useState(false);
   const [inView, setInView] = useState(false);
-  const latest = useRef({ story, feel, entrance, sound, timeline, restCue, soundKey });
-  latest.current = { story, feel, entrance, sound, timeline, restCue, soundKey };
+  const latest = useRef({ story, feel, entrance, sound, timeline, restCue, soundKey, onReveal });
+  latest.current = { story, feel, entrance, sound, timeline, restCue, soundKey, onReveal };
   const control = useRef<{ replay(): void; settle(): void } | null>(null);
   const lights = useMemo(seamLight, []);
   const mountedAt = useRef<string | null>(null);
@@ -224,8 +226,10 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
       const key = keyOf(cue);
       if (key !== undefined) void s.play(key);
     };
+    const reveal = (): void => latest.current.onReveal?.(id);
     const settle = (): void => {
       const waited = inLine;
+      reveal();
       halt();
       phase('rest');
       setAir(RESTING);
@@ -234,7 +238,12 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
       /* It waited its turn and cannot play now: it rings its rest cue in turn, once. */
       if (waited && !seen.has(id)) { inLine = true; enter(self); }
     };
-    if (changed) { phase('rest'); setAir(RESTING); }
+    if (changed) {
+      phase('rest');
+      setAir(RESTING);
+      /* A key that will not be played (seen, no observer, or motion off) is shown at rest at once; otherwise the face holds its last look until the entrance begins. */
+      if (seen.has(id) || !watched || !latest.current.entrance) reveal();
+    }
 
     /* The entrance: a beat is a move on a part, a stage move, or a sting, all from this moment. */
     const enterNow = (): void => {
@@ -244,6 +253,7 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
       seen.add(id);
       inLine = false;
       phase('play');
+      reveal();
       /* A turnover is the first run after the key changed; a Replay after it is a whole entrance. */
       const over = turnover;
       turnover = false;
@@ -272,6 +282,7 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
     const ring = (): void => {
       seen.add(id);
       inLine = false;
+      reveal();
       say(latest.current.restCue);
       later(() => leave(self), REST_MS);
     };
@@ -293,7 +304,7 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
         }
         if (waitFor !== null) { clearTimeout(waitFor); waitFor = null; }
         /* Left the view while it waited its turn: out of the line, at rest, and not played later. */
-        if (inLine && running !== self) { leave(self); inLine = false; seen.add(id); phase('rest'); setAir(RESTING); }
+        if (inLine && running !== self) { leave(self); inLine = false; seen.add(id); phase('rest'); setAir(RESTING); reveal(); }
       });
     }
     return () => {

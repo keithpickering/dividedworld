@@ -10,7 +10,7 @@
  * The air is the house's, in every story: it never turns to a color and never thickens, because a move has no class. The sound of a cue: `hit` is the instance's `moveHits` for the story, else its `hit`;
  * every other cue is the instance's own for it.
  */
-import type { ReactElement, ReactNode } from 'react';
+import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { officeRole } from '../board/move-words.ts';
 import { useKayfa } from '../context.tsx';
 import type { MoveNow } from '../data/api.ts';
@@ -18,7 +18,7 @@ import { shortDate } from '../postbit/dates.ts';
 import type { MoveBandStory } from '../types.ts';
 import { GlassBand } from './GlassBand.tsx';
 import { MoveFace } from './MoveFace.tsx';
-import { moveCard, type MoveStory } from './move-card.ts';
+import { moveCard, type MoveCard, type MoveStory } from './move-card.ts';
 import { moveRestCue, moveTimeline } from './move-timeline.ts';
 
 /* The instance's story names (types.ts) and the card's are one list: this does not compile if either gains or loses one. */
@@ -49,12 +49,18 @@ export interface MoveBandProps {
 export function MoveBand({ move, star, meta, line, keeper, down }: MoveBandProps): ReactElement {
   const { ui } = useKayfa();
   const card = moveCard({ move, role: officeRole(ui.copy, move.office ?? undefined), keeper, date: shortDate });
+  /* The look the face shows: a turnover plays from the chip standing, so a new key's card waits for the band to say its entrance has begun (or that it rests there). Its `said` is the log-like truth for a screen reader and is never held. */
+  const [revealed, setRevealed] = useState(card.playKey);
+  const held = useRef<MoveCard>(card);
+  if (revealed === card.playKey) held.current = card;
+  const visual: MoveCard = revealed === card.playKey ? card : { ...held.current, said: card.said };
   return (
     <GlassBand
       id={card.playKey}
+      onReveal={setRevealed}
       face={(controls) => (
         <MoveFace
-          card={card} star={star} meta={meta} line={line}
+          card={visual} star={star} meta={meta} line={line}
           {...(controls === undefined && down === undefined ? {} : { controls: <>{controls}{down}</> })}
         />
       )}
