@@ -12,15 +12,15 @@ animation is usually a 'cover' of sorts." The earlier discussion is #1687.
 
 - `play-landing.html`: the bench, one file with nothing to fetch. Open it in a browser.
 - `bench.src.html`: its source. `build.mjs` packs it with three cards' art
-  (`instances/divided-world/ui/cards/<key>/art.webp`) into `play-landing.html`.
+  (`instances/divided-world/ui/cards/<key>/art.webp`) and the glass's two faces into `play-landing.html`.
 
 ## What it shows
 
 One post, and a card played on it. The cover shuts over the post's content area, the effects change under it, and it
 opens on the new state. Three covers:
 
-- **Thrown card.** The played card is thrown at the post and lands; its flavor's color floods the area from under
-  it; the card falls off the bottom of the frame and pulls the flood down with it.
+- **Thrown card.** The played card is thrown at the post and lands; its own color floods the area from under
+  it, a pane of the glass; the card falls off the bottom of the frame and pulls the flood down with it.
 - **Blinds.** Horizontal blinds in the flavor's color, a period page transition, with a plate naming the card.
 - **Dissolve.** A random dissolve in tiles of the flavor's color, in and then out, with the same plate.
 - **Today**: the swap as it is now, with Whoops!'s flat frames, to compare.
@@ -52,11 +52,21 @@ climb to their sour note, struck last and hardest:
 | Dominant 7th ♭9 | D F♯ A C E♭ | The flat ninth, a half step over the octave |
 | Half-diminished 7th (the first try) | D F A♭ C | Falls from the seventh; the root drops in late |
 
+The owner, 2026-12-17: "the bench, if I recall, has blue for salty and pink for sweet, which is the opposite of the
+actual color scheme. It's also a bit board-themed, when these meta stings on the board should be Glassy." So the
+landing is now drawn in the glass over the board's post: the thrown card is a stand-in for the engine's `Postcard` (a
+near-black card ringed and glowing in its own color, the flavor's tag skewed, the name in Anton on a skewed plate),
+and the flood is a frosted pane in the card's own color (sweet cards the glass's cyan, salty its Salty pink, pepperoni
+`#d24a2c`), lit from above and violet from the floor, with the glass's seam along its top edge as it falls. The
+blinds' and the dissolve's plate became a glass tag in the same way. `build.mjs` packs the glass's two faces (Anton and
+Barlow Condensed, from `instances/divided-world/ui/fonts/`) with the art. The post, the effects' sketches and the
+sounds are unchanged.
+
 The beats at Smooth are 300ms shutting, 280ms held and 440ms opening; Snappy plays them at half the time, as the
 glass's entrances do; Off swaps at once and plays the hit alone, quieter.
 
 ## How real it is
 
-Not real: the post is drawn by hand in the house colors, the three effects are sketches, the card's face is a stand-in
+Not real: the post is drawn by hand in the house colors (the landing over it in the glass's), the three effects are sketches, the card's face is a stand-in
 around the card's own art, and the sounds are made in the page and are not rendered files. One width; no phone layout;
 no ORIGIN box.

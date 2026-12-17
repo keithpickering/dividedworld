@@ -16,8 +16,10 @@ PR. No database, bucket or connector is touched.
 The engine reaches the instance's sounds through `InstanceUi.landing` (Task 5) and a card's own arrival through
 `CardUi.entrance`, `EffectProps.landing` and `EffectProps.holdLandings` (Task 6). No engine file names a card.
 
-**The world.** Everything here is the board, in the house style: the thrown card is the game's own piece
-(`Postcard`), and the flood is the flavor's token. Nothing is glass.
+**The world.** The post is the board's; the landing is the glass's, drawn over it (the design, section 1, item 8): the
+thrown card is the engine's `Postcard`, a glass piece, and the flood is a pane of the glass in the card's own color.
+`landing.css` opens with `/* world: glass */`, as `postcard.css` does, and reads only glass tokens and the card's
+color.
 
 **The bench** is `docs/research/2026-12-16-play-landing/play-landing.html` (source `bench.src.html`): the look of the
 throw, the hit, the flood and the fall, and the three stings' voices and shapes. Where this plan gives a number, the
@@ -357,7 +359,16 @@ Model: sonnet
      (1.06 by 0.94) for 160ms; from `openAt` for `fallMs` it drops by 170% of its own height, turning to 28 degrees,
      clear over the last 15%. Its width is 168px, or 42% of the content area's width where that is less.
    - **The flood** (`cover` only). A layer in the content area, `inset: 0`, above the ink and the lifted controls
-     (`[data-kb-over-ink]`), the flavor's token with the house pinstripe over it, clipped to the area. From `hitAt` for
+     (`[data-kb-over-ink]`), clipped to the area: a pane of the glass in the card's own color, as the bench's
+     `.flood`. It takes `--kb-card-color` from `face.art.color` (as `Postcard` does) and draws, from the glass's
+     tokens alone: the card's color mixed 78% into `--kb-glass-ground` under the light's highlight from above
+     (`--kb-glass-light`) and `--kb-glass-violet` from the floor; a frost behind it, `backdrop-filter` with the pane
+     kind's blur and saturate (`--kb-glass-pane-blur`, `--kb-glass-pane-saturate`), and none where the browser
+     cannot blur (`data-kb-pane-solid` on the root, as `engine/ui/glass/base.css` does) or under the high key, where
+     the fill is the card's color unmixed with no highlight (the fill alone hides the words, so nothing else changes);
+     under forced colors, `Canvas`; its top edge
+     (`--kb-glass-edge-hi`); and along that edge the glass's seam, `--kb-glass-seam-dim` at its ends, `-mid`, and
+     `-hot` at its middle with the bloom over it (`--kb-glass-bloom`), which rides down as the flood leaves. From `hitAt` for
      `floodMs` a circle opens from the card's center to past every corner; from `recedeAt` for `recedeMs` its top edge
      falls to its foot (`inset(100% 0 0 0)`).
    - **The shake.** At `hitAt`, where `run.lead`, the content area moves by `translate` (the property, never
@@ -393,8 +404,8 @@ post puts the card's layer in the row and takes it out again, and the post wears
 no layer appears.
 
 Acceptance: by eye: in the `Boards/NN Landing` stories with game sounds on, each landing reads as the bench's thrown
-card does: the played card's own face comes in from outside the frame, hits, the flavor's color fills the content area
-border to border, and the card falls out through the foot with the flood following, opening on the post with the
+card does: the played card's own face comes in from outside the frame, hits, a frosted pane of the glass in the card's
+color fills the content area border to border, the board's words blurred out under it, and the card falls out through the foot with the flood following, opening on the post with the
 effect already whole (Whoops! shows no flat frame). A card with no effect hits and falls with no flood and its mark is
 in the header. A face-down set throws the card back with no color. The second play lands over the first's effect. The
 cascade runs top to bottom with one sting. The ORIGIN box's flood fills its own area. Snappy is the same in half the
@@ -483,8 +494,10 @@ Model: sonnet
 - **The test**, driven red first: two runs write the same bytes as the committed files; each is the format above and
   under 300 KB; each hit's first strike is at 0; the three flavors' hits differ; the back's has no pitched strike
   (its energy above 400 Hz is gone within 60ms).
-- **The slots** in `sounds.ts`, on the game bus, `incidental`, each hit's ink its flavor's token (`var(--kb-sweet)`
-  and so on; the back's and the throws' the caption's default ink): `landing.throw-<flavor>` and
+- **The slots** in `sounds.ts`, on the game bus, `incidental`, each hit's ink the glass's color for its flavor, since
+  the caption bar is the glass's: sweet's `var(--kb-glass-sweet)`, salty's `var(--kb-glass-salty)`, and pepperoni's
+  `'#d24a2c'`, the color Divided World's pepperoni cards are drawn in, as a named constant in `landing-sounds.ts` (the
+  glass has no pepperoni token; the design, section 1, item 8); the back's and the throws' the caption's default ink: `landing.throw-<flavor>` and
   `landing.hit-<flavor>`. Draft captions, for the owner's review in the PR: "A sweet card lands", "A salty card
   lands", "A pepperoni card lands", "A card lands face down"; the throws', which are played uncaptioned, "A card is
   thrown".
@@ -547,3 +560,5 @@ unwrap and then the gift is thrown at the post as the box fades. A Whoops! landi
   starts none.
 - Present For You's hold is released on every path, so no post is left unable to land a play.
 - Sounds: two landings at once do not cut each other off or exceed two voices, and a cascade sounds once.
+- The flood's frost is a `backdrop-filter` on each post in a cascade at once: on a thread of many posts in view, the
+  frames it costs on a phone, and that the fill alone still hides the words where the frost is not drawn.

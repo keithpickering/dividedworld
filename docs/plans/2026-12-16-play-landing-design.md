@@ -18,7 +18,8 @@ that its play arrived), and the hype video's storyboard, which noted that "a liv
 shows a flat placeholder for about three frames".
 
 The bench is `docs/research/2026-12-16-play-landing/play-landing.html`; its README holds the owner's words on each
-round. The plan is `docs/plans/2026-12-16-play-landing-plan.md`.
+round. A revision round on 2026-12-17 moved the landing from the board's house style into the glass (section 1, item 8);
+the sections below are written as revised. The plan is `docs/plans/2026-12-16-play-landing-plan.md`.
 
 ## 0. What is there today
 
@@ -38,8 +39,8 @@ round. The plan is `docs/plans/2026-12-16-play-landing-plan.md`.
 
 1. **The cover is the thrown card.** The owner chose it over horizontal blinds and a tile dissolve, both in the
    flavor's color, which stay on the bench. The played card, its own face, is thrown at the post from outside the
-   frame and lands on it; the flavor's color floods the content area from under it; the card falls off the bottom of
-   the frame and the flood follows it down, opening on the post with the play. The card tells a passing reader which
+   frame and lands on it; the card's own color floods the content area from under it, a pane of the glass (item 8);
+   the card falls off the bottom of the frame and the flood follows it down, opening on the post with the play. The card tells a passing reader which
    card hit; the other two looked the same for every card of a flavor.
 2. **Three stings, chords on D struck in the glass's own voices.** The owner, on a first set made of plain
    oscillators: "lean into the metallic/glassy/musical feel of the reaction and reveal themes. Maybe a major 7th for
@@ -96,6 +97,27 @@ round. The plan is `docs/plans/2026-12-16-play-landing-plan.md`.
    | "As it landed": the Lens's, and a play-spun ORIGIN box | Yes, when the view is framed; Reset plays it again |
    | "As it was spun" (a post frozen when it was spun), History | No: no card landed at that instant |
    | The front door | Not here (section 5) |
+8. **The landing is the glass's, drawn over the board.** The first bench drew the landing in the board's house style,
+   with the board themes' flavor colors (sweet pink, salty blue), and the plan said "Nothing is glass". The owner,
+   2026-12-17: "the bench, if I recall, has blue for salty and pink for sweet, which is the opposite of the actual
+   color scheme. It's also a bit board-themed, when these meta stings on the board should be Glassy." So the post
+   stays the board's, and what is thrown at it is the game's own interface, as the reveal's and the turn's fanfare and
+   the stings' voices already are:
+   - **The card** is unchanged: it was already the engine's `Postcard`, which is a glass piece (a near-black card
+     ringed and glowing in its own color, its tag skewed, its name in the glass's display face).
+   - **The flood** is a pane of the glass, tinted the thrown card's own color (`--kb-card-color`, from the card's
+     `CardArt.color`, which `Postcard` already sets), not a board token over the house pinstripe. Frosted, so the
+     words blur out under it; lit from above with a bright top edge and violet from the floor, as the glass's panes
+     are; and its top edge carries the glass's seam, with its hot spot, which rides down the area as the flood leaves.
+     The card's color is the flavor's for every card Divided World draws: sweet cards in the glass's sweet cyan
+     (`#2ee6ff`), salty in its Salty pink (`#ff3d7f`), pepperoni in `#d24a2c`, with It's Curtains' red the one card
+     drawn in its own. So the flood needs no flavor token, and the glass, which has no pepperoni color, gains none.
+     It was weighed against the glass's flavor tokens (`--kb-glass-sweet`, `--kb-glass-salty`), which would need a
+     new `--kb-glass-pepperoni` in the glass's closed list and its contrast check, and would flood It's Curtains in
+     pink where its card is red.
+   - **The stings and the beats** are unchanged: the chords were already struck in the glass's voices.
+   - **The captions' dots** for the hits are the glass's: `--kb-glass-sweet` and `--kb-glass-salty`, and pepperoni's
+     the `#d24a2c` its cards are drawn in (section 3).
 
 ## 2. How a landing runs
 
@@ -138,14 +160,15 @@ screen's entrance ends. Nothing is taken out of a screen reader's tree. The hit 
 
 ## 3. The layers
 
-**Engine.** The arrival mark and the store of landings; the withholding; the beats; the cover, drawn with the
-engine's own `Postcard` and `PostcardBack` and filled with the flavor's token (`--kb-sweet`, `--kb-salty`,
-`--kb-pepperoni`, which every theme sets); `CardUi.entrance`, `EffectProps.landing` and `EffectProps.holdLandings`;
+**Engine.** The arrival mark and the store of landings; the withholding; the beats; the cover, in the glass: the
+engine's own `Postcard` and `PostcardBack`, and the flood, a pane drawn from the glass's tokens (its light, edge and
+seam) in the card's own color (`face.art.color`, as `Postcard` reads it); `CardUi.entrance`, `EffectProps.landing` and `EffectProps.holdLandings`;
 the fold that starts open for a landing card with an entrance; and the names of the sounds it asks for. Flavor is the
 engine's own concept (`Alignment`).
 
 **Instance.** Divided World supplies the eight sound files (a throw and a hit for each flavor and for the back),
-rendered by a script from the voices its event hits use; their slots and captions; and `InstanceUi.landing`, the map
+rendered by a script from the voices its event hits use; their slots and captions, each hit's dot in the glass's
+color for its flavor; and `InstanceUi.landing`, the map
 from what the engine asks for to a slot. Below the Fold's slam and Present For You's hold are its cards' code. An
 instance that names no sounds has silent landings.
 
@@ -156,7 +179,7 @@ instance that names no sounds has silent landings.
   every other reader's play the same landing, so it says nothing of who cast. A face-down play shows the back and
   sounds no flavor. The sound files are public and the same for every reader, and are warmed for every thread alike.
 - **An effect fills the post, border to border.** The flood fills the content area, in a thread and in the ORIGIN
-  box. The card overlaps the frame and leaves through its foot, which is the joke: it is thrown at the post from
+  box, border to border: a pane of the glass laid on the board's frame, which keeps the frame's borders. The card overlaps the frame and leaves through its foot, which is the joke: it is thrown at the post from
   outside it.
 - **An obstacle blocks only what it sits on.** A landing is an entrance, not an obstacle: it covers the words for
   under a second, holds no input, and a press ends it. The cover contract does not apply to it.

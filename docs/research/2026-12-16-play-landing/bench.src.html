@@ -5,12 +5,21 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>A play landing: a bench</title>
 <style>
+@font-face { font-family: "Anton"; src: url(__FONT_ANTON__) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 800; font-style: italic; src: url(__FONT_BARLOW_XBI__) format("woff2"); }
+@font-face { font-family: "Barlow Condensed"; font-weight: 600; src: url(__FONT_BARLOW_SB__) format("woff2"); }
 :root {
   --fg: #0d1b2e; --bg: #e4ebf4; --muted: #36465c; --link: #123e7a;
   --grid: #9bb1cd; --frame: #2c5590; --row-1: #f7fafd; --row-2: #ecf2f9; --row-3: #dce6f2;
   --head-bg: repeating-linear-gradient(0deg, #1d4a85 0 1px, transparent 1px 3px), linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85);
   --bar-bg: linear-gradient(#ffffff, #e4edf8 50%, #d5e2f2 51%, #c7d8ee);
-  --sweet: #e86fa8; --salty: #3f8fd2; --pepperoni: #d24a2c;
+  /* The glass, for the landing alone: the post is the board's, and what is thrown at it is the game's own interface
+     (instances/divided-world/ui/glass.json, standard key; engine/ui/cards/postcard.css). */
+  --g-ground: #07050d; --g-card: #050505; --g-pane-solid: #07050d; --g-text: #eee; --g-text-hi: #fff;
+  --g-edge-hi: rgb(255 255 255 / .55); --g-seam-dim: #3a3550; --g-seam-mid: #b9b2d8; --g-seam-hot: #fff;
+  --g-skew: -12deg;
+  --g-display: "Anton", Impact, "Arial Narrow", sans-serif;
+  --g-label: "Barlow Condensed", "Arial Narrow", sans-serif;
   --body: Verdana, Geneva, "DejaVu Sans", sans-serif;
   --mono: "Courier New", Courier, "Liberation Mono", monospace;
 }
@@ -69,16 +78,28 @@ button, select { font: inherit; }
 .cover, .over { position: absolute; inset: 0; z-index: 6; pointer-events: none; }
 .cover { overflow: hidden; }
 .cover canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
-.slat { position: absolute; left: 0; right: 0; transform: scaleY(0); background: repeating-linear-gradient(0deg, rgb(0 0 0 / .14) 0 1px, transparent 1px 3px), linear-gradient(var(--c-hi), var(--c) 50%, var(--c-lo) 51%, var(--c-lo)); }
-.flood { position: absolute; inset: 0; background: repeating-linear-gradient(0deg, rgb(0 0 0 / .1) 0 1px, transparent 1px 3px), var(--c); clip-path: circle(0% at 50% 45%); }
-.plate { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); opacity: 0; display: flex; align-items: center; gap: 10px; padding: 8px 16px 8px 10px; background: #fff; border: 2px solid #000; box-shadow: 4px 4px 0 rgb(0 0 0 / .35); font: bold 22px/1 var(--mono); white-space: nowrap; color: #000; }
-.plate i { width: 14px; height: 30px; background: var(--c); display: block; }
-.plate small { display: block; font: 11px/1 var(--body); margin-top: 4px; color: #333; font-weight: normal; }
-.card { position: absolute; left: 50%; top: 45%; width: 168px; height: 236px; margin: -118px 0 0 -84px; background: #fff; border: 2px solid #000; border-radius: 8px; padding: 7px; box-shadow: 0 10px 0 rgb(0 0 0 / .18); opacity: 0; display: flex; flex-direction: column; gap: 6px; }
-.card::before { content: ""; position: absolute; inset: 0; border: 5px solid var(--c); border-radius: 6px; }
-.card b { font: bold 15px/1.1 var(--mono); padding: 4px 4px 0; position: relative; }
-.card img { flex: 1; min-height: 0; width: 100%; object-fit: cover; border: 1px solid #000; position: relative; }
-.card em { font: normal 10px/1 var(--body); text-transform: uppercase; letter-spacing: .08em; padding: 0 4px 3px; color: var(--c-lo); position: relative; }
+.slat { position: absolute; left: 0; right: 0; transform: scaleY(0); background: linear-gradient(rgb(255 255 255 / .16), transparent 45%), color-mix(in srgb, var(--c) 70%, var(--g-ground)); box-shadow: inset 0 1px 0 var(--g-edge-hi); }
+/* The flood is a pane of the glass tinted the card's color: frosted, so the words blur out under it, lit from above
+   (a highlight down its face and a bright top edge) and violet from the floor, as the glass's panes are. Its top edge carries the glass's seam, which rides down as it leaves. */
+.flood { position: absolute; inset: 0; clip-path: circle(0% at 50% 45%);
+  background: linear-gradient(rgb(255 255 255 / .2), rgb(255 255 255 / 0) 38%), radial-gradient(120% 60% at 50% 115%, rgb(167 139 250 / .38), transparent 70%), color-mix(in srgb, var(--c) 78%, var(--g-ground));
+  backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4); box-shadow: inset 0 1px 0 var(--g-edge-hi); }
+.flood::before { content: ""; position: absolute; left: 0; right: 0; top: 0; height: 2px; background: linear-gradient(90deg, var(--g-seam-dim), var(--g-seam-mid) 30%, var(--g-seam-hot) 50%, var(--g-seam-mid) 70%, var(--g-seam-dim)); }
+.flood::after { content: ""; position: absolute; left: 30%; right: 30%; top: -10px; height: 22px; background: radial-gradient(closest-side, rgb(255 255 255 / .55), transparent); }
+/* The blinds' and the dissolve's plate: a glass tag, skewed, in the card's color, with the card's name in the display face. */
+.plate { position: absolute; left: 50%; top: 45%; transform: translate(-50%, -50%); opacity: 0; display: flex; align-items: center; gap: 12px; padding: 10px 20px 10px 14px; background: var(--g-pane-solid); box-shadow: inset 0 0 0 1.5px var(--c), 0 0 22px color-mix(in srgb, var(--c) 55%, transparent); clip-path: polygon(0 0, calc(100% - 10px) 0, 100% 10px, 100% 100%, 10px 100%, 0 calc(100% - 10px)); white-space: nowrap; color: var(--g-text-hi); font: 400 30px/1 var(--g-display); letter-spacing: .02em; text-transform: uppercase; }
+.plate i { width: 10px; height: 34px; background: var(--c); display: block; transform: skewX(var(--g-skew)); }
+.plate small { display: block; font: italic 800 13px/1 var(--g-label); letter-spacing: .1em; margin-top: 5px; color: var(--c); }
+/* The thrown card: a stand-in for the engine's Postcard (engine/ui/cards/postcard.css, layout A), which is a glass piece:
+   a near-black card ringed and glowing in the card's own color, its art on the canvas, the flavor's tag skewed on the top
+   border, and the name in Anton on a skewed plate across the foot. */
+.card { position: absolute; left: 50%; top: 45%; width: 168px; height: 252px; margin: -126px 0 0 -84px; border-radius: 9px; opacity: 0; background: var(--g-card); box-shadow: 0 0 0 1.5px var(--c), 0 0 24px color-mix(in srgb, var(--c) 60%, transparent), 0 22px 34px color-mix(in srgb, var(--g-ground) 85%, transparent); container-type: inline-size; }
+.card .canvas { position: absolute; inset: 5px; border-radius: 6px; overflow: hidden; background: radial-gradient(circle at 50% 36%, color-mix(in srgb, var(--c) 32%, transparent), transparent 62%), var(--g-card); }
+.card .canvas::after { content: ""; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 50%, transparent); }
+.card img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.card .tag { position: absolute; left: 6cqw; top: 2.2cqw; transform: skewX(var(--g-skew)); padding: .12em .6em; background: var(--c); color: var(--ink); box-shadow: 0 0 0 1.5px var(--g-card), 0 0 10px color-mix(in srgb, var(--c) 60%, transparent); font: italic 800 11px/1.15 var(--g-label); letter-spacing: .08em; text-transform: uppercase; }
+.card .name { position: absolute; left: 4cqw; right: 4cqw; bottom: 6cqw; transform: skewX(var(--g-skew)); background: var(--g-pane-solid); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 70%, transparent); padding: 3px 8px 4px; text-align: center; }
+.card .name b { display: block; transform: skewX(calc(-1 * var(--g-skew))); font: 400 22px/1.05 var(--g-display); color: var(--g-text-hi); text-transform: uppercase; letter-spacing: .01em; text-shadow: 0 0 6px color-mix(in srgb, var(--c) 80%, transparent), 0 1px 0 var(--g-ground); }
 .explain { margin-top: 18px; font-size: 13px; color: var(--muted); max-width: 70ch; }
 </style>
 </head>
@@ -149,7 +170,7 @@ button, select { font: inherit; }
       <div class="actions">Quote &middot; Reply &middot; Play a card</div>
     </article>
   </div>
-  <p class="explain">A bench, not the game: the post is drawn by hand in the house colors and the three effects are sketches of the real ones. What it is for is the cover (how a post goes from one state of effects to the next) and the three stings.</p>
+  <p class="explain">A bench, not the game: the post is drawn by hand in the house colors and the three effects are sketches of the real ones. The landing is the glass's, drawn over the board: the thrown card is a stand-in for the engine's glass <code>Postcard</code>, and the flood is a frosted pane in the card's own color, the glass's sweet cyan, Salty pink, or the pepperoni cards' red. What it is for is the cover (how a post goes from one state of effects to the next) and the three stings.</p>
 </div>
 
 <script>
@@ -158,10 +179,13 @@ const CARDS = {
   fab: { name: "Feelin' Fab", flavor: 'sweet', art: '__ART_FAB__' },
   kick: { name: 'Kick Me', flavor: 'pepperoni', art: '__ART_KICK__' },
 };
+// The card's own color and ink (each card's `art.color` and `art.ink` in instances/divided-world/ui/cards/<key>/ui.ts):
+// Divided World draws every sweet card in the glass's sweet cyan, every salty card in its Salty pink, and every pepperoni
+// card in #d24a2c. The flood is the thrown card's color, so it needs no token of its own.
 const FLAVORS = {
-  sweet: { c: '#e86fa8', hi: '#f6a3cb', lo: '#b9447c' },
-  salty: { c: '#3f8fd2', hi: '#7db8ea', lo: '#215f9c' },
-  pepperoni: { c: '#d24a2c', hi: '#ef8266', lo: '#96280f' },
+  sweet: { c: '#2ee6ff', ink: '#03141a', hi: '#9ef4ff', lo: '#0f8fa3' },
+  salty: { c: '#ff3d7f', ink: '#14030a', hi: '#ff9cc0', lo: '#b0144d' },
+  pepperoni: { c: '#d24a2c', ink: '#0d0301', hi: '#ef8266', lo: '#96280f' },
 };
 // The beats at Smooth; Snappy plays them at the feel's pace (0.5), as the glass's entrances do.
 const BEATS = { in: 300, hold: 280, out: 440 };
@@ -181,7 +205,7 @@ document.head.append(sizeStyle);
 function apply(key) { main.setAttribute('data-' + key, ''); }
 function clearCover() { cover.replaceChildren(); over.replaceChildren(); for (const a of act.getAnimations({ subtree: true })) if (a.id === 'bench') a.cancel(); }
 function anim(el, frames, opts) { const a = el.animate(frames, { fill: opts.delay ? 'forwards' : 'both', easing: EASE, ...opts }); a.id = 'bench'; return a; }
-function vars(el, f) { el.style.setProperty('--c', f.c); el.style.setProperty('--c-hi', f.hi); el.style.setProperty('--c-lo', f.lo); }
+function vars(el, f) { el.style.setProperty('--c', f.c); el.style.setProperty('--ink', f.ink); el.style.setProperty('--c-hi', f.hi); el.style.setProperty('--c-lo', f.lo); }
 function shake(at, scale) {
   anim(act, [{ transform: 'translate(0,0)' }, { transform: `translate(${-5 * scale}px,${4 * scale}px)` }, { transform: `translate(${4 * scale}px,${-3 * scale}px)` }, { transform: `translate(${-2 * scale}px,${2 * scale}px)` }, { transform: 'translate(0,0)' }], { duration: 220, delay: at, easing: 'linear', fill: 'none' });
 }
@@ -197,7 +221,7 @@ const COVERS = {
   slam(card, f, t, swap) {
     const flood = document.createElement('div'); flood.className = 'flood'; vars(flood, f); cover.append(flood);
     const c = document.createElement('div'); c.className = 'card'; vars(c, f);
-    c.innerHTML = `<b>${card.name}</b><img alt="" src="${card.art}"><em>${card.flavor}</em>`;
+    c.innerHTML = `<div class="canvas"><img alt="" src="${card.art}"></div><span class="tag">${card.flavor}</span><div class="name"><b>${card.name}</b></div>`;
     over.append(c);
     const floodMs = Math.max(90, t.in * 0.45);
     anim(c, [{ opacity: 0, transform: 'scale(3.2) rotate(-22deg)' }, { opacity: 1, offset: 0.35 }, { opacity: 1, transform: 'scale(1) rotate(-5deg)' }], { duration: t.in, easing: 'cubic-bezier(0.5, 0, 0.9, 0.4)' });
@@ -245,7 +269,7 @@ const COVERS = {
     anim(p, [{ opacity: 1 }, { opacity: 0 }], { duration: t.out * 0.3, delay: out, composite: 'replace' });
     shake(t.in, 0.6);
     swap(t.in);
-    const t0 = performance.now(), cols = [f.c, f.lo, f.hi];
+    const t0 = performance.now(), cols = [f.c, f.lo, f.hi]; // the glass's three steps of the card's color
     (function frame(now) {
       if (mine() === false) return;
       const e = now - t0;
