@@ -1,13 +1,13 @@
 diff --git a/engine/ui/cards/types.ts b/engine/ui/cards/types.ts
-index 1d0f7924..f2ad8a30 100644
+index 535e37b8..cd2a8704 100644
 --- a/engine/ui/cards/types.ts
 +++ b/engine/ui/cards/types.ts
-@@ -562,7 +562,14 @@ export interface CardUi {
+@@ -565,7 +565,14 @@ export interface CardUi {
+    * What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet), and the Lens's line under the tab bar.
+    * Written so any reader can read it, with no "you" or "your".
     */
-   readonly describe: (settings: Settings) => string;
-   /** What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet); `describe`'s words when none is given. */
--  readonly summary?: string;
-+  readonly summary?: string | ((settings: Settings) => string);
+-  readonly summary: string;
++  readonly summary: string | ((settings: Settings) => string);
 +  readonly effect?: (settings: Settings) => string;
 +  readonly landsOn?: string;
 +  readonly lasts?: (settings: Settings) => string;
