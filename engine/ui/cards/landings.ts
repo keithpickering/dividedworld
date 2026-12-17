@@ -121,8 +121,6 @@ export function createLandings(): Landings {
       leaveHost(play, other);
       touched.add(other);
     }
-    const on = live.get(play);
-    if (on !== undefined) { on.clear(); on.add(post); }
   }
 
   function settle(touched: Set<Id>): void {

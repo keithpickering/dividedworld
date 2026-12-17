@@ -1369,6 +1369,15 @@ describe('holding the post\'s landings while the box unwraps', () => {
     expect(w.held()).toBe(false);
   });
 
+  test('a hold released when the box is gone is released once: unmounting afterwards releases nothing more', async () => {
+    const w = watch(async () => given);
+    await press();
+    await later(PLAYED);
+    expect(w.held()).toBe(false);
+    w.unmount();
+    expect(w.log.filter((x) => x === 'release')).toHaveLength(1);
+  });
+
   test('unmounting mid-unwrap releases the hold', async () => {
     const w = watch(async () => given);
     await press();

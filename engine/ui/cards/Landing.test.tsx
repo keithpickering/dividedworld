@@ -17,7 +17,7 @@ import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { Landing } from './Landing.tsx';
 import { landingBeats, LANDING_FRAMED_MS, SETTLE_CAP_MS } from './landing-beats.ts';
 import { landingsOf } from './landings.ts';
-import { createPlays } from './plays.ts';
+import { CARD_BACK, createPlays } from './plays.ts';
 import { createSettling, type Settling } from './settling.ts';
 import type { CardUi, EffectProps } from './types.ts';
 
@@ -372,6 +372,89 @@ describe('a run', () => {
   });
 });
 
+describe('what a run draws, measured', () => {
+  const rect = (left: number, top: number, width: number, height: number): DOMRect => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) });
+  /** The row and the content area of a post, given the boxes jsdom cannot lay out. */
+  function measured(id: string): { row: HTMLElement; area: HTMLElement } {
+    const row = document.querySelector<HTMLElement>(`[data-testid="row-${id}"]`)!;
+    const area = document.querySelector<HTMLElement>(`[data-testid="area-${id}"]`)!;
+    row.getBoundingClientRect = () => rect(20, 10, 800, 400);
+    area.getBoundingClientRect = () => rect(100, 50, 300, 200);
+    Object.defineProperty(row, 'clientLeft', { value: 3 });
+    Object.defineProperty(row, 'clientTop', { value: 2 });
+    Object.defineProperty(area, 'clientWidth', { value: 300 });
+    Object.defineProperty(area, 'clientHeight', { value: 200 });
+    return { row, area };
+  }
+
+  test('the card is placed at the center of the content area, 45% down it, in the row\'s own coordinates, 42% of the area wide', () => {
+    const { store } = mount([post('p1')]);
+    measured('p1');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const card = document.querySelector<HTMLElement>('.kb-landing-card')!;
+    /* width 0.42 * 300 = 126; left 100 - 20 - 3 + 150 - 63; top 50 - 10 - 2 + 0.45 * 200 - 94.5. */
+    expect(card.style.left).toBe('164px');
+    expect(card.style.top).toBe('33.5px');
+    expect(card.style.getPropertyValue('--kb-pc-w')).toBe('126px');
+  });
+
+  test('the flood opens from the card\'s center to a circle that reaches past every corner of the area', () => {
+    const { store } = mount([post('p1')]);
+    measured('p1');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const flood = animations.find((a) => a.frames.some((f) => typeof f.clipPath === 'string' && f.clipPath.startsWith('circle(')))!;
+    /* ceil(hypot(300 / 2, 0.55 * 200)) + 2 = ceil(186.01) + 2 */
+    expect(flood.frames.map((f) => f.clipPath)).toEqual(['circle(0px at 50% 45%)', 'circle(189px at 50% 45%)']);
+  });
+
+  test('the fall takes the flood and its seam down the area, the seam to the area\'s foot', () => {
+    const { store } = mount([post('p1')]);
+    measured('p1');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(animations.filter((a) => a.frames.some((f) => f.clipPath === 'inset(100% 0 0 0)'))).toHaveLength(0);
+    tick(BEATS.openAt);
+    const recede = animations.filter((a) => a.frames.some((f) => f.clipPath === 'inset(100% 0 0 0)'));
+    expect(recede).toHaveLength(1);
+    expect(recede[0]!.options).toMatchObject({ duration: BEATS.recedeMs, delay: BEATS.recedeAt - BEATS.openAt });
+    const seam = animations.find((a) => a.el.classList.contains('kb-landing-seam'))!;
+    expect(seam.frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(200px)' }]);
+  });
+
+  test('the throw ends upright at full size and opacity', () => {
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const thrown = animations.find((a) => a.el.classList.contains('kb-landing-card') && a.options.duration === BEATS.throwMs)!;
+    expect(thrown.frames.at(-1)).toEqual({ opacity: 1, transform: 'scale(1) rotate(-5deg)' });
+  });
+
+  test('a press and a key are heard in the capture phase and never block the page', () => {
+    const { store } = mount([post('p1')]);
+    const row = document.querySelector('[data-testid="row-p1"]')!;
+    const listen = vi.spyOn(row, 'addEventListener');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(listen).toHaveBeenCalledWith('pointerdown', expect.any(Function), { capture: true, passive: true });
+    expect(listen).toHaveBeenCalledWith('keydown', expect.any(Function), { capture: true, passive: true });
+  });
+
+  test('a face-down play draws the back even where the instance has a card under the back\'s own key', () => {
+    instance.cards.push(rules(CARD_BACK));
+    try {
+      const { store } = mount([post('p1')]);
+      frame('p1');
+      arrive(store, [setFaceDown('x1')]);
+      expect(document.querySelector('.kb-landing-layer .kb-postcard-back')).not.toBeNull();
+      expect(document.querySelector('.kb-landing-layer .kb-postcard:not(.kb-postcard-back)')).toBeNull();
+    } finally {
+      instance.cards.pop();
+    }
+  });
+});
+
 describe('the sounds', () => {
   test('a lead throws at the start and hits at hitAt, in the landing group with two voices, the throw uncaptioned', () => {
     const { store } = mount([post('p1')]);
@@ -383,6 +466,22 @@ describe('the sounds', () => {
     expect(sound.play).toHaveBeenCalledTimes(1);
     tick(1);
     expect(sound.play).toHaveBeenLastCalledWith('hit-sweet', expect.objectContaining({ group: 'landing', voices: 2 }));
+  });
+
+  test('a flavor with no throw sound throws nothing, and its hit still sounds', () => {
+    const kept = landingUi.throws.sweet;
+    delete (landingUi.throws as Partial<typeof landingUi.throws>).sweet;
+    try {
+      const { store } = mount([post('p1')]);
+      frame('p1');
+      arrive(store, [play('x1')]);
+      expect(sound.play).not.toHaveBeenCalled();
+      tick(BEATS.hitAt);
+      expect(sound.play).toHaveBeenCalledTimes(1);
+      expect(sound.play).toHaveBeenLastCalledWith('hit-sweet', expect.anything());
+    } finally {
+      landingUi.throws.sweet = kept;
+    }
   });
 
   test('a landing that is not the lead is silent', () => {

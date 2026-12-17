@@ -47,4 +47,26 @@ describe('landings, the builder\'s own tests', () => {
     assert.equal(l.state('p').withheld.size, 0);
     assert.ok(calls > 0);
   });
+
+  test('a post is told when its run is replaced by the next play, though both are flying, and not when nothing about it changed', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.framed('p', true);
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    l.arrive({ play: 'b', home: 'p', beyond: false });
+    let calls = 0;
+    l.subscribe('p', () => { calls += 1; });
+    const before = l.state('p');
+    /* The host leaving the frame changes nothing the post draws: no call, and the same state. */
+    l.framed('p', false);
+    assert.equal(calls, 0);
+    assert.equal(l.state('p'), before);
+    l.framed('p', true);
+    assert.equal(calls, 0);
+    /* The run ends while it is still flying, and the next play, flying from its start, takes its place. */
+    l.done('p');
+    assert.equal(calls, 1);
+    assert.notEqual(l.state('p'), before);
+    assert.equal(l.state('p').run?.play, 'b');
+  });
 });
