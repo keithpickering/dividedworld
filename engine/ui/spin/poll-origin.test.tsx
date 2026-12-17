@@ -122,6 +122,23 @@ describe('a thread spun from a poll', () => {
     expect(within(poll).getByText('6 characters voted')).toBeInTheDocument();
   });
 
+  test('a card set face down on the origin, heard on its channel, adds no mark to the box (the origin here is a post beside the poll)', async () => {
+    const w = world();
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'oops' });
+    const heard = new Map<Id, ThreadListener>();
+    const real = w.fake.subscribeThread.bind(w.fake);
+    w.fake.subscribeThread = (t, l) => { heard.set(t, l); return real(t, l); };
+    const made = await w.fake.spin(w.ids[1]!, w.zed, 'About the post', 'Taking this elsewhere.');
+    if (!made.ok) throw new Error(made.error);
+    open(w, made.value.thread.id);
+    const b = await box();
+    await waitFor(() => expect(b.querySelectorAll('.kb-mark')).toHaveLength(1));
+    await waitFor(() => expect(heard.has(w.thread)).toBe(true));
+    const back = { id: '99999999-0000-4000-8000-000000000001', character: w.spritey, kind: 'set', thread: w.thread, targetActId: w.ids[1]!, seq: null, createdAt: new Date(w.fake.clock.now()).toISOString(), payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, endsAt: null } as unknown as Act;
+    await act(async () => { heard.get(w.thread)!.onAct?.(back); });
+    expect(b.querySelectorAll('.kb-mark'), 'a card back is no card play on the origin').toHaveLength(1);
+  });
+
   test('the Spin in the poll\'s foot spins from the poll', async () => {
     const w = world();
     const spin = vi.spyOn(w.fake, 'spin');

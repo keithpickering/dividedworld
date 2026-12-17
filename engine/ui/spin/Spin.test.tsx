@@ -970,7 +970,8 @@ describe('the ORIGIN box of a play-spun thread', () => {
     lens = screen.getByRole('dialog', { name: 'Cards on this post' });
     expect(await within(lens).findByText('whoops view')).toBeInTheDocument();
     const fold = within(lens).getByRole('button', { name: /^1 play · Spritey/u });
-    /* The spun play's row is open on its own (the box's own play), the other's is folded until pressed. */
+    /* The Lens starts folded. Closing the smear Lens and opening this one is two store changes: whether React unmounts the first Lens between them or keeps it (and its unfolded Who) depends on when its render lands, so the test unfolds Who itself instead of inheriting the smear Lens's state. */
+    if (fold.getAttribute('aria-expanded') !== 'true') await userEvent.click(fold);
     expect(fold).toHaveAttribute('aria-expanded', 'true');
     expect(within(lens).getByRole('button', { name: 'React' })).toBeEnabled();
     expect(within(lens).getByRole('button', { name: 'Spin thread' })).toBeInTheDocument();

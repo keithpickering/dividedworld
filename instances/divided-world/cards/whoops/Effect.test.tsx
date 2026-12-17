@@ -3590,6 +3590,30 @@ describe('the ink field: the picture a layer is drawn from', () => {
       fail.mockRestore();
     });
 
+    test('one band with its picture and another whose answer cannot be read leave nothing to wait for: not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const fail = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      const asks = [...held.asks];
+      expect(asks.length, 'two bands are waiting').toBeGreaterThan(1);
+      expect(busyNow(settling)).toBe(true);
+      const [first, second] = asks;
+      held.asks.delete(first![0]);
+      act(() => { first![1].onDone(buildLayer(first![1].input)); });
+      expect(busyNow(settling), 'the second band still waits').toBe(true);
+      held.asks.delete(second![0]);
+      act(() => { const built = buildLayer(second![1].input); second![1].onDone({ ...built, field: built.field.slice(1) }); });
+      for (const [k, a] of [...held.asks]) { held.asks.delete(k); act(() => { const built = buildLayer(a.input); a.onDone({ ...built, field: built.field.slice(1) }); }); }
+      expect(fail).toHaveBeenCalled();
+      expect(busyNow(settling), 'a band with its picture is no band waiting').toBe(false);
+      fail.mockRestore();
+    });
+
     test('unmounting while a band waits says it is not busy', () => {
       clock();
       fakeCanvases();
