@@ -139,7 +139,7 @@ test.describe('under Smooth', () => {
               this.pause();
               if (runs.length < document.querySelectorAll('li.kb-hand-card').length) return;
               w.Animation = Made;
-              /* Motion waits out each card's stagger before it makes its play, so the one made first is the first to end; the others stay paused. */
+              /* Motion waits out each card's stagger before it makes its play (each one's own timing has no delay), so the one made first is the one whose stagger was shortest, the first to end, and the last card dealt; the others stay paused. */
               const [first, ...held] = runs;
               first!.a.play();
               resolve(held.length > 0 ? { first: first!, held } : 'one card was caught: there is no other to wait on');
