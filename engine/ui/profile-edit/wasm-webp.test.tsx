@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 
 const init = vi.fn(async () => ({}));
-const encode = vi.fn(async () => new ArrayBuffer(4));
+const encode = vi.fn(async (_image: unknown, _options?: unknown) => new ArrayBuffer(4));
 vi.mock('@jsquash/webp/encode.js', () => ({ init, default: encode }));
 vi.mock('@jsquash/webp/codec/enc/webp_enc.wasm?url', () => ({ default: '/enc.wasm' }));
 
