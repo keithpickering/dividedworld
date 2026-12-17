@@ -29,7 +29,7 @@ const rules = (key: string): CardRules => ({
 });
 const instance: Instance = { ...testInstance, cards: [rules('entering'), rules('plain'), rules('foldenter')] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, ...extra });
+const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, ...extra });
 
 /** What each effect was last given, by card, and the `holdLandings` it was given. */
 const given: Record<string, EffectProps | undefined> = {};

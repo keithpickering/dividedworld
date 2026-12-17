@@ -5,7 +5,6 @@
  */
 import { useEffect, useState } from 'react';
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
-import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps, RowCover } from '../../../../engine/ui/cards/types.ts';
