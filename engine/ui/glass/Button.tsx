@@ -5,7 +5,7 @@ import { plainClick } from './keys.ts';
 import { useInDialog } from './Overlay.tsx';
 import type { GlassCue } from './cues.ts';
 import { Spinner } from './Spinner.tsx';
-import { useCue } from './useCue.ts';
+import { useCue, useWarmCue } from './useCue.ts';
 
 export type GlassButtonKind = 'primary' | 'secondary' | 'quiet';
 export type GlassButtonSize = 'm' | 's';
@@ -52,10 +52,11 @@ export function GlassButton(props: GlassButtonProps) {
   const inDialog = useInDialog();
   const asked = props.cue;
   const disabledNow = props['aria-disabled'] === true || props['aria-disabled'] === 'true' || (props.to !== undefined && props.disabled === true);
-  /* The note of a press that is not busy. */
+  /* The note of a press that is not busy, fetched while the button is drawn so its first press is not dropped as late. */
+  const note: GlassCue | null = asked === null ? null : asked ?? (disabledNow ? 'dead' : kind === 'primary' && inDialog ? 'dialog.confirm' : `btn.${kind}`);
+  useWarmCue(note);
   const sound = () => {
-    if (asked === null) return;
-    play(asked ?? (disabledNow ? 'dead' : kind === 'primary' && inDialog ? 'dialog.confirm' : `btn.${kind}`));
+    if (note !== null) play(note);
   };
   const busyAttr = busy ? { 'aria-busy': true as const } : {};
   if (props.to !== undefined) {

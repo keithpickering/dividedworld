@@ -197,6 +197,18 @@ describe('Divided World\'s gear and trophy art', () => {
     expect(Object.keys(instanceUi.trophies).sort()).toEqual(instance.trophies.kinds.map((k) => k.key).sort());
     for (const k of instance.trophies.kinds) expect(instanceUi.trophies[k.key]?.art, `${k.key}'s badge`).toEqual(expect.any(String));
   });
+
+  test('every sprite is two whole numbers from 1 to 16, and is its PNG\'s own size from the IHDR', () => {
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'trophies');
+    const sprited = Object.entries(instanceUi.trophies).filter(([, ui]) => ui.sprite !== undefined);
+    expect(sprited.map(([key]) => key).sort()).toEqual(['bosss-pet', 'season-champion', 'season-runner-up', 'season-third']);
+    for (const [key, ui] of sprited) {
+      const { width, height } = ui.sprite!;
+      for (const n of [width, height]) expect(Number.isInteger(n) && n >= 1 && n <= 16, `${key}'s sprite ${width} by ${height}`).toBe(true);
+      const png = fs.readFileSync(path.join(dir, `${key}.png`));
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }, `${key}.png's size`).toEqual({ width, height });
+    }
+  });
 });
 
 describe('Divided World\'s Vending Machine words', () => {

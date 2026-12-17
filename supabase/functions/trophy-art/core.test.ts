@@ -38,7 +38,7 @@ function world(answers: Record<string, unknown>) {
 
 test('an admin\'s 48 by 48 WebP is stored under a random name, and the name is the answer', async () => {
   const w = world({ is_admin: true });
-  assert.deepEqual(await runTrophyArt(w.dbs, w.storage, { file: async () => webp(48, 48) }, w.name), { status: 200, body: { key: 'art1.webp' } });
+  assert.deepEqual(await runTrophyArt(w.dbs, w.storage, { file: async () => webp(48, 48) }, w.name), { status: 200, body: { key: 'art1.webp', width: 48, height: 48 } });
   assert.deepEqual([...w.stored.keys()], ['art1.webp']);
   assert.equal(w.stored.get('art1.webp'), webp(48, 48).length, 'the file\'s own bytes are stored');
   assert.deepEqual(w.calls, ['is_admin:{}'], 'the caller is asked whether it is an admin, with its own session');

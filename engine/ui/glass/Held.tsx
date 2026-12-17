@@ -50,11 +50,21 @@ export function Leaving({ pin = false, holdUntil, tag, children, ...props }: Omi
     if (present || !holdUntil) return;
     return holdUntil(() => safeToRemove?.());
   }, [present, holdUntil, safeToRemove]);
-  /* Lifted out where it stood: the window's scroll, as the tree last drew it, becomes its offset. Before paint, ahead of any scroll to the top. */
+  /*
+   * Lifted out where it stood: the window's scroll, as the tree last drew it, becomes its offset. It is read in the render that starts the exit,
+   * while the tree is still in the layout (#1836). The commit that marks the exit lifts it out (shell.css), and from then the document is only as
+   * tall as the tree arriving, so by any effect the browser has cut the window's scroll down to that: a board left for a short glass page would
+   * be pinned near its top, and a long glass page left for a board near the board's foot. Read once per exit, so a later render of the leaving
+   * tree (after the arriving page has scrolled to its top) keeps it; set before paint, ahead of any scroll to the top.
+   */
+  const [pinnedAt, setPinnedAt] = useState<number | null>(null);
+  const lifted = pin && !present;
+  if (lifted && pinnedAt === null) setPinnedAt(globalThis.scrollY);
+  if (!lifted && pinnedAt !== null) setPinnedAt(null);
   useLayoutEffect(() => {
     if (!pin || !el.current) return;
-    el.current.style.top = present ? '' : `${-globalThis.scrollY}px`;
-  }, [pin, present]);
+    el.current.style.top = pinnedAt === null ? '' : `${-pinnedAt}px`;
+  }, [pin, pinnedAt]);
   const marks = present ? {} : { inert: true, 'aria-hidden': true as const, 'data-kb-exiting': true as const };
   const Tag = tag ?? motion.div;
   return (

@@ -1,0 +1,14 @@
+{
+  "plan": "docs/plans/2026-12-17-sweep-settle-plan.md",
+  "boundary": {
+    "1": ["instances/divided-world/ui/heads-will-roll/Effect.tsx", "engine/ui/cards/types.ts", "engine/ui/reactions/deck.ts"],
+    "2": ["engine/ui/cards/settling.ts", "engine/ui/cards/Loading.tsx"],
+    "3": ["web/a11y-stories.tsx"]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/heads-will-roll/Effect.room.acceptance.test.tsx", "target": "instances/divided-world/ui/heads-will-roll/Effect.room.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/settling.ts.stub.patch", "target": "engine/ui/cards/settling.ts", "task": "2", "kind": "stub-patch" },
+    { "source": "files/engine/ui/cards/settling.loading.acceptance.test.tsx", "target": "engine/ui/cards/settling.loading.acceptance.test.tsx", "task": "2", "kind": "test" },
+    { "source": "files/web/a11y-stories.settle.acceptance.test.tsx", "target": "web/a11y-stories.settle.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}

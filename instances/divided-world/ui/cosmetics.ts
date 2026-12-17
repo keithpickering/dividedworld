@@ -1,18 +1,19 @@
 /**
  * The art for Divided World's gear and trophy kinds (`InstanceUi.gear`, `InstanceUi.trophies`), by the rules' keys (gear.ts, trophies.ts).
  * The two caps and their colors are the owner's renders, five views each, made from a model by `gear/rig.py`; the season's three
- * trophies are the owner's cup in gold, silver and bronze, rendered by `trophies/season/render.py`; the other pieces are placeholders,
- * copied from docs/research/2026-11-04-cosmetics/art.svg, which the owner's Minus World art replaces. A gear is a folder,
+ * places and the Boss's Pet are the owner's pixel sprites, drawn at a whole scale (`trophies/*.png`, each with the `sprite` size
+ * its badge is drawn at); the other three trophies are placeholders, copied from docs/research/2026-11-04-cosmetics/art.svg, which the
+ * owner's Minus World art replaces. A gear is a folder,
  * `gear/<key>/`: a `views.json` (its default view, and for each view shipped its size and its pivot) and a picture for each view, a
  * `<view>.webp` or a `<view>.svg`. Every folder is read by a glob, so a new item needs no line here; each entry is built from its pictures'
  * URLs and its folder's `views.json` by `gearOf`, which throws when they disagree, so no number is typed twice.
  */
 import type { GearView } from '../../../engine/rules/cosmetics.ts';
 import type { GearViewArt, InstanceUi } from '../../../engine/ui/types.ts';
-import seasonChampion from './trophies/season-champion.webp?url';
-import seasonRunnerUp from './trophies/season-runner-up.webp?url';
-import seasonThird from './trophies/season-third.webp?url';
-import bosssPet from './trophies/bosss-pet.svg?url';
+import seasonChampion from './trophies/season-champion.png?url';
+import seasonRunnerUp from './trophies/season-runner-up.png?url';
+import seasonThird from './trophies/season-third.png?url';
+import bosssPet from './trophies/bosss-pet.png?url';
 import employeeOfTheMonth from './trophies/employee-of-the-month.svg?url';
 import metTheBosssDemand from './trophies/met-the-bosss-demand.svg?url';
 import hardcoreBelt from './trophies/hardcore-belt.svg?url';
@@ -53,10 +54,10 @@ function gearFolders(): InstanceUi['gear'] {
 export const gearUi: InstanceUi['gear'] = Object.freeze(gearFolders());
 
 export const trophiesUi: InstanceUi['trophies'] = Object.freeze({
-  'season-champion': { art: seasonChampion },
-  'season-runner-up': { art: seasonRunnerUp },
-  'season-third': { art: seasonThird },
-  'bosss-pet': { art: bosssPet },
+  'season-champion': { art: seasonChampion, sprite: { width: 14, height: 16 } },
+  'season-runner-up': { art: seasonRunnerUp, sprite: { width: 14, height: 16 } },
+  'season-third': { art: seasonThird, sprite: { width: 14, height: 16 } },
+  'bosss-pet': { art: bosssPet, sprite: { width: 16, height: 14 } },
   'employee-of-the-month': { art: employeeOfTheMonth },
   'met-the-bosss-demand': { art: metTheBosssDemand },
   'hardcore-belt': { art: hardcoreBelt },

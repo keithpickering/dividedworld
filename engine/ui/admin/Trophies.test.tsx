@@ -26,7 +26,7 @@ function world(as: 'admin' | 'player' = 'admin'): World {
   fake.signInAs(as === 'admin' ? root : ana);
   return { fake, pipe, bones, ana };
 }
-const open = (w: World, makeArt?: (file: File) => Promise<Blob>) => renderIn(w.fake, <TrophiesScreen {...(makeArt ? { makeArt } : {})} />, { instance: shop, path: '/admin/trophies' });
+const open = (w: World, makeArt?: (file: File) => Promise<{ blob: Blob; width: number; height: number }>) => renderIn(w.fake, <TrophiesScreen {...(makeArt ? { makeArt } : {})} />, { instance: shop, path: '/admin/trophies' });
 const section = async (name: string) => screen.findByRole('region', { name });
 const rows = async () => (await within(await section('Recent awards')).findAllByRole('row')).slice(1);
 
@@ -157,7 +157,7 @@ describe('the trophies admin page', () => {
     const w = world();
     const made = vi.spyOn(w.fake, 'makeTrophy');
     const webp = new Blob(['webp'], { type: 'image/webp' });
-    const makeArt = vi.fn(async () => webp);
+    const makeArt = vi.fn(async () => ({ blob: webp, width: 16, height: 14 }));
     open(w, makeArt);
     const form = await section('Make a trophy');
     await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Sprite Contest 2026');
@@ -167,9 +167,40 @@ describe('the trophies admin page', () => {
     await userEvent.click(within(form).getByRole('button', { name: 'Make it' }));
     await waitFor(() => expect(within(form).getByRole('status')).toHaveTextContent('Made Sprite Contest 2026.'));
     expect(makeArt).toHaveBeenCalledTimes(1);
-    expect(made).toHaveBeenCalledWith('Sprite Contest 2026', 'Best sprite.', webp, true);
+    expect(made).toHaveBeenCalledWith('Sprite Contest 2026', 'Best sprite.', { file: webp, width: 16, height: 14 }, true);
     const award = await section('Award a trophy');
     expect(within(award).getByRole('option', { name: 'Sprite Contest 2026 (belt, made here)' })).toBeInTheDocument();
+  });
+
+  test('a sprite made here is previewed in the recent awards at twice its size, pixelated; a smooth picture keeps its own size', async () => {
+    const w = world();
+    const made = async (name: string, width: number, height: number) => {
+      const a = await w.fake.makeTrophy(name, null, { file: new Blob(['x']), width, height }, false);
+      if (!a.ok) throw new Error(a.error);
+      return a.value.trophy;
+    };
+    const sprite = await made('Pixel Cup', 16, 14);
+    const smooth = await made('Smooth Cup', 48, 48);
+    await w.fake.awardTrophy(sprite, w.pipe);
+    await w.fake.awardTrophy(smooth, w.bones);
+    open(w);
+    const table = await section('Recent awards');
+    await within(table).findAllByRole('row');
+    const pictures = Array.from(table.querySelectorAll<HTMLImageElement>('.kb-trophies-art img'));
+    const small = pictures.find((i) => i.getAttribute('width') === '32');
+    expect(small?.getAttribute('height')).toBe('28');
+    expect(small?.classList.contains('kb-trophies-sprite')).toBe(true);
+    expect(pictures.filter((i) => i !== small).every((i) => !i.hasAttribute('width'))).toBe(true);
+  });
+
+  test('an award of a kind with no picture shows no picture in its row', async () => {
+    const w = world();
+    await w.fake.awardTrophy('belt', w.pipe);
+    renderIn(w.fake, <TrophiesScreen />, { instance: shop, path: '/admin/trophies', trophies: {} });
+    const table = await section('Recent awards');
+    await within(table).findAllByRole('row');
+    expect(table.querySelectorAll('.kb-trophies-art').length).toBeGreaterThan(0);
+    expect(table.querySelectorAll('.kb-trophies-art img').length).toBe(0);
   });
 
   test('a picture the browser could not make is said in words and nothing is made', async () => {
@@ -187,7 +218,7 @@ describe('the trophies admin page', () => {
   test('a chosen file over 10 MB is refused in plain words before it is decoded, and nothing is made', async () => {
     const w = world();
     const made = vi.spyOn(w.fake, 'makeTrophy');
-    const makeArt = vi.fn(async () => new Blob(['webp'], { type: 'image/webp' }));
+    const makeArt = vi.fn(async () => ({ blob: new Blob(['webp'], { type: 'image/webp' }), width: 16, height: 14 }));
     open(w, makeArt);
     const form = await section('Make a trophy');
     await userEvent.type(within(form).getByRole('textbox', { name: 'Name' }), 'Huge');

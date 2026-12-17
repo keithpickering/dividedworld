@@ -57,7 +57,7 @@ const BUDGET_FILE = /^instances\/([^/]+)\/ui\/EffectBudget\.board\.stories\.tsx$
  */
 export const CANVASES = {
   /* ---- stay: a canvas that is not a post's size, by what it is for ---- */
-  'engine/ui/profile-edit/picture.ts': { count: 4, why: 'the avatar editor: a 4 px probe for whether the browser honors a bitmap resize, the shrunk picture it shows, the picture it opens, and the encoded crop' },
+  'engine/ui/profile-edit/picture.ts': { count: 5, why: 'the avatar editor: a 4 px probe for whether the browser honors a bitmap resize, the shrunk picture it shows, the picture it opens, and the encoded crop; and a small trophy picture at its own size, encoded pixel for pixel' },
   'engine/ui/vending/packLight.ts': { count: 2, why: 'a scratch canvas to read the pixels of a pack\'s art, to light it, and the light\'s own canvas laid over the pack\'s picture (a bare createElement), a bitmap never past the relief\'s 540 by 840' },
   'instances/divided-world/cards/whoops/ConfigForm.tsx': { count: 1, why: 'the ink\'s preview in the card\'s config form, a fixed small box (PREVIEW_BOX)' },
   'instances/divided-world/cards/whoops/cursor.ts': { count: 2, why: 'the bench\'s drop, a 24 by 36 sprite drawn once, and the one fixed overlay for the drips, sized to the window and shared by the whole page' },

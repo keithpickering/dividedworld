@@ -13,6 +13,7 @@ function recorder(shape: (out: Size, quality: number) => { size?: Size; options?
   const io: PictureIo = {
     loadFile: () => Promise.reject(new Error('not used')),
     loadUrl: () => Promise.reject(new Error('not used')),
+    encodeLossless: () => Promise.reject(new Error('not used')),
     encode(_p, cut, out, quality) {
       calls.push({ cut, out, quality });
       const made = shape(out, quality);
@@ -63,7 +64,7 @@ describe('cutting an avatar', () => {
   });
 
   test('refuses a file that is not a WebP (a browser that cannot encode one falls back to PNG)', async () => {
-    const io: PictureIo = { loadFile: () => Promise.reject(new Error('x')), loadUrl: () => Promise.reject(new Error('x')), encode: () => Promise.resolve(new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])], { type: 'image/png' })) };
+    const io: PictureIo = { loadFile: () => Promise.reject(new Error('x')), loadUrl: () => Promise.reject(new Error('x')), encodeLossless: () => Promise.reject(new Error('x')), encode: () => Promise.resolve(new Blob([Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20])], { type: 'image/png' })) };
     await expect(cutAvatar(io, picture(400, 400), { portrait: null, square: { x: 0, y: 0, w: 1, h: 1 } })).rejects.toThrow('did not make a WebP');
   });
 

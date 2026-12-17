@@ -26,5 +26,14 @@
     "terms": "layer",
     "work": "Bar face",
     "note": "The pixel lettering of a group's rank bar, written by tools/make-bar-face.mjs from the glyph table in engine/rules/bar-face.ts (docs/plans/2026-12-13-group-bars-design.md)."
+  },
+  {
+    "files": [
+      "ui/postbit/test-cup.png"
+    ],
+    "maker": "KayfaBB",
+    "terms": "layer",
+    "work": "Sprite test cup",
+    "note": "A neutral 14 by 16 pixel cup committed beside the board stories' sprite trophy, a test fixture in the engine and not an instance's art (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 3)."
   }
 ]

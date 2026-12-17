@@ -43,30 +43,28 @@
 .kb-postbit-belts {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.25em;
 }
 
 .kb-postbit-belts {
   margin-left: 0.4em;
   vertical-align: middle;
+  /* Beside the name a badge is one step smaller than on the shelf (1x at normal text), so it sits with the name. */
+  --kb-trophy-step: calc(var(--kb-trophy-scale) - 1);
 }
 
+/* Every badge that is no sprite sits in one box, 16 sprite pixels tall at the scale (a sprite is drawn from its own size, base.css), bottom-aligned with the rest of its row. */
 .kb-postbit .kb-trophy {
-  height: 1.6em;
+  height: calc(16px * var(--kb-trophy-step, var(--kb-trophy-scale)));
   width: auto;
-  max-width: 1.6em;
+  max-width: calc(16px * var(--kb-trophy-step, var(--kb-trophy-scale)));
   object-fit: contain;
 }
 
-/* A belt is twice a trophy's width (board 01: 40px against 20px), under the rank at the trophy's height; beside the name it is 32 by 16. */
+/* A belt may be up to two boxes wide, under the rank and beside the name alike. */
 .kb-postbit .kb-trophy-belt {
-  max-width: 3.2em;
-}
-
-.kb-postbit-belts .kb-trophy-belt {
-  height: 1.3em;
-  max-width: 2.6em;
+  max-width: calc(32px * var(--kb-trophy-step, var(--kb-trophy-scale)));
 }
 
 /* A trophy with no picture is its name in words: no image box, so its height and width limits do not apply. */

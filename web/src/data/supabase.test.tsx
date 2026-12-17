@@ -642,27 +642,27 @@ describe('reads and their rows', () => {
       outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null }],
       trophies: [
         { award: A, trophy: 'belt', name: 'The Belt', line: 'x', art: null, belt: true, at: '2026-10-01T00:00:00+00:00', by: 'the Boss', season: null, held: true },
-        { award: T, trophy: 'made-1', name: 'Mine', line: null, art: 'k.webp', belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, held: null },
+        { award: T, trophy: 'made-1', name: 'Mine', line: null, art: 'k.webp', sprite: { width: 16, height: 14 }, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, held: null },
       ],
     }) : json({ id: B, name: 'Bea', joined: '2026-10-01' })));
     const set = await h.api.setProfile(B, 'T', 's', 'default');
     expect(set).toMatchObject({ ok: true, value: {
       portraitTallness: 2, outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null }],
-      trophies: [{ award: A, trophy: 'belt', name: 'The Belt', art: null, belt: true, held: true }, { award: T, trophy: 'made-1', name: 'Mine', art: `${URL_}/storage/v1/object/public/trophies/k.webp`, belt: false, held: false }],
+      trophies: [{ award: A, trophy: 'belt', name: 'The Belt', art: null, belt: true, held: true, sprite: null }, { award: T, trophy: 'made-1', name: 'Mine', art: `${URL_}/storage/v1/object/public/trophies/k.webp`, belt: false, held: false, sprite: { width: 16, height: 14 } }],
     } });
   });
 
   it('reads the wardrobe, a page of trophies and a belt\'s lineage through their functions, and keeps the words of a refusal', async () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/my_wardrobe')) return json([{ gear: 'hat', rarity: 'rare', held: 2, worn_by: [B] }]);
-      if (r.url.pathname.endsWith('/rpc/trophies_of')) return json({ awards: [{ award: A, trophy: 'p1', name: 'First', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, held: null }, { award: T, trophy: 'pet', name: 'Pet', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, held: null }], more: true });
+      if (r.url.pathname.endsWith('/rpc/trophies_of')) return json({ awards: [{ award: A, trophy: 'p1', name: 'First', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, held: null }, { award: T, trophy: 'pet', name: 'Pet', line: null, art: null, sprite: { width: 3, height: 5, extra: 1 }, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, held: null }], more: true });
       if (r.url.pathname.endsWith('/rpc/belt_lineage')) return r.body && (r.body as { trophy_key: string }).trophy_key === 'pet' ? json({ code: '22023', message: '"pet" is not a belt', details: null, hint: 'kayfabb.refusal' }, 400) : json({ reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true });
       return undefined;
     });
     expect(await h.api.wardrobe()).toEqual({ ok: true, value: [{ gear: 'hat', rarity: 'rare', held: 2, wornBy: [B] }] });
     expect(await h.api.trophies(B, { before: '2026-10-02T00:00:00+00:00', beforeId: T })).toEqual({
-      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
-        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
+      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, sprite: null, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
+        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, sprite: { width: 3, height: 5 }, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
     });
     expect(h.to('rpc/trophies_of')[0]?.body).toEqual({ of_character: B, before: '2026-10-02T00:00:00+00:00', before_id: T, most: 50 });
     expect(await h.api.beltLineage('belt')).toEqual({ ok: true, value: { reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true } });
@@ -703,7 +703,7 @@ describe('reads and their rows', () => {
 
   it('an admin gives gear and trophies through their functions, and makes a trophy by storing its art first', async () => {
     const h = harness((r) => {
-      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'art.webp' });
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'art.webp', width: 16, height: 14 });
       if (r.url.pathname.endsWith('/rpc/grant_gear')) return json({ granted: 2 });
       if (r.url.pathname.endsWith('/rpc/award_trophy')) return json({ award: A });
       if (r.url.pathname.endsWith('/rpc/reverse_award')) return json({ reversed: A });
@@ -715,17 +715,35 @@ describe('reads and their rows', () => {
     expect(await h.api.grantGear(B, 'hat', 2)).toEqual({ ok: true, value: { granted: 2 } });
     expect(await h.api.awardTrophy('pet', B, 'good')).toEqual({ ok: true, value: { award: A } });
     expect(await h.api.reverseAward(A)).toEqual({ ok: true, value: { reversed: A } });
-    expect(await h.api.makeTrophy('Mine', 'words', new Blob(['x'], { type: 'image/webp' }), true)).toEqual({ ok: true, value: { trophy: 'made-1' } });
+    expect(await h.api.makeTrophy('Mine', 'words', { file: new Blob(['x'], { type: 'image/webp' }), width: 5, height: 5 }, true)).toEqual({ ok: true, value: { trophy: 'made-1' } });
     expect(await h.api.makeTrophy('Plain', null, null, false)).toEqual({ ok: true, value: { trophy: 'made-1' } });
     expect(h.to('rpc/grant_gear')[0]?.body).toEqual({ of_character: B, gear_key: 'hat', copies: 2 });
     expect(h.to('rpc/award_trophy')[0]?.body).toEqual({ trophy_key: 'pet', of_character: B, said: 'good' });
     expect(h.to('rpc/reverse_award')[0]?.body).toEqual({ of_award: A });
-    expect(h.to('rpc/make_trophy').map((r) => r.body)).toEqual([{ trophy_name: 'Mine', said: 'words', art_key: 'art.webp', is_belt: true }, { trophy_name: 'Plain', said: null, art_key: null, is_belt: false }]);
+    expect(h.to('rpc/make_trophy').map((r) => r.body)).toEqual([{ trophy_name: 'Mine', said: 'words', art_key: 'art.webp', art_width: 16, art_height: 14, is_belt: true }, { trophy_name: 'Plain', said: null, art_key: null, art_width: null, art_height: null, is_belt: false }]);
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/trophy-art')).toHaveLength(1);
+    const sent = h.log.find((r) => r.url.pathname === '/functions/v1/trophy-art')?.body as FormData;
+    expect((sent.get('file') as File).name).toBe('art.webp');
     /* A stored picture that answers no key is no picture: the kind is not made without it. */
     const keyless = harness((r) => (r.url.pathname === '/functions/v1/trophy-art' ? json({}) : undefined));
-    expect(await keyless.api.makeTrophy('Mine', null, new Blob(['x'], { type: 'image/webp' }), false)).toMatchObject({ ok: false });
+    expect(await keyless.api.makeTrophy('Mine', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toMatchObject({ ok: false });
     expect(keyless.to('rpc/make_trophy')).toHaveLength(0);
+    /* The release window: an old function answers a key and no size, which is no refusal; the size sent is null, never the client's own numbers. */
+    const old = harness((r) => {
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'old.webp' });
+      if (r.url.pathname.endsWith('/rpc/make_trophy')) return json({ trophy: 'made-2' });
+      return undefined;
+    });
+    expect(await old.api.makeTrophy('Old', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toEqual({ ok: true, value: { trophy: 'made-2' } });
+    expect(old.to('rpc/make_trophy')[0]?.body).toEqual({ trophy_name: 'Old', said: null, art_key: 'old.webp', art_width: null, art_height: null, is_belt: false });
+    /* Only one number answered: the kind is smooth and both are sent null, with no refusal after the file is stored. */
+    const half = harness((r) => {
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'half.webp', width: 16 });
+      if (r.url.pathname.endsWith('/rpc/make_trophy')) return json({ trophy: 'made-3' });
+      return undefined;
+    });
+    expect(await half.api.makeTrophy('Half', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toEqual({ ok: true, value: { trophy: 'made-3' } });
+    expect(half.to('rpc/make_trophy')[0]?.body).toEqual({ trophy_name: 'Half', said: null, art_key: 'half.webp', art_width: null, art_height: null, is_belt: false });
     expect(await h.api.trophyAwardFailures({ before: '2026-10-02T00:00:00+00:00', beforeId: C, beforeOpen: true })).toEqual({ ok: true, value: { more: true, failures: [
       { id: A, move: T, season: null, at: '2026-10-01T00:00:00+00:00', error: 'x', trophy: 'met', open: true, characters: [{ id: B, name: 'Bea', given: false }, { id: C, name: 'Cy', place: 2, given: true }] },
       { id: B, move: null, season: 3, at: '2026-10-01T00:00:00+00:00', error: 'y', trophy: null, open: false, characters: null }] } });
@@ -736,16 +754,30 @@ describe('reads and their rows', () => {
 
   it('an admin reads the awards given and finds a character by name, through their functions', async () => {
     const h = harness((r) => {
-      if (r.url.pathname.endsWith('/rpc/admin_awards')) return json({ awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }], kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null }], more: true });
+      if (r.url.pathname.endsWith('/rpc/admin_awards')) return json({ awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: { width: 16, height: 14 }, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }], kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null, sprite: { width: '16', height: 14 } }], more: true });
       if (r.url.pathname.endsWith('/rpc/admin_character_named')) return json(r.body && (r.body as { of_name: string }).of_name === 'Bea' ? { id: B, name: 'Bea' } : null);
       return undefined;
     });
     expect(await h.api.adminAwards({ before: '2026-10-02T00:00:00+00:00', beforeId: A })).toEqual({ ok: true, value: {
-      awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }],
-      kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null }], more: true } });
+      awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: { width: 16, height: 14 }, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }],
+      kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null, sprite: null }], more: true } });
     expect(h.to('rpc/admin_awards')[0]?.body).toEqual({ before: '2026-10-02T00:00:00+00:00', before_id: A, most: 20 });
     expect(await h.api.adminCharacterNamed('Bea')).toEqual({ ok: true, value: { id: B, name: 'Bea' } });
     expect(await h.api.adminCharacterNamed('Nobody')).toEqual({ ok: true, value: null });
+  });
+
+  it('an admin\'s award reads as reversed only where the database says true', async () => {
+    const row = (reversed: unknown) => ({ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed });
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_awards') ? json({ awards: [row(false), row(true), row(null)], kinds: [], more: false }) : undefined));
+    const got = await h.api.adminAwards();
+    expect(got.ok && got.value.awards.map((a) => a.reversed)).toEqual([false, true, false]);
+  });
+
+  it('reads a sprite only where both sides are whole numbers from 1 to 16', async () => {
+    const row = (sprite: unknown) => ({ award: A, trophy: 'p1', name: 'N', line: null, art: null, sprite, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, move: null, shown: false, held: null });
+    const cases: [unknown, unknown][] = [[{ width: 16, height: 1 }, { width: 16, height: 1 }], [{ width: 0, height: 5 }, null], [{ width: 20, height: 5 }, null], [{ width: 5, height: 17 }, null], [{ width: 2.5, height: 5 }, null], [{ width: 5 }, null], [null, null]];
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: cases.map(([s]) => row(s)), more: false }) : undefined));
+    expect((await h.api.trophies(B)).awards.map((a) => a.sprite)).toEqual(cases.map(([, want]) => want));
   });
 
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {
