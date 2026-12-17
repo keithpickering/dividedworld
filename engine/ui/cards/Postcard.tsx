@@ -13,7 +13,7 @@
  * reduced.
  */
 import type { CSSProperties, ElementType, HTMLAttributes, Ref } from 'react';
-import { gemOf, priceOf, rarityName, type CardFace } from './faces.ts';
+import { FACE_LINE_ROOMY, gemOf, priceOf, rarityName, type CardFace } from './faces.ts';
 import { nameLines } from './nameLines.ts';
 import { templateVars, type PostcardSize } from './template.ts';
 import './postcard.css';
@@ -69,6 +69,7 @@ export function Postcard({ face, size, price = null, as: As = 'span', armed = fa
       data-kb-card={face.key}
       data-kb-alignment={face.unknown ? undefined : face.alignment}
       data-kb-play={face.unknown ? undefined : face.play}
+      data-kb-line={size === 'sheet' && [...face.summary].length > FACE_LINE_ROOMY ? 'long' : undefined}
       data-armed={armed ? '' : undefined}
       data-kb-art={size === 'slot' ? '' : undefined}
     >

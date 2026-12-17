@@ -121,7 +121,7 @@ export function priceWords(look: { readonly slots: readonly Slot[] | null; reado
 /** The face a card with no `CardUi` has: the tokens' own, no picture. */
 const PLAIN: FaceArt = { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' };
 
-function extraOf(rules: CardRules, settings: Settings): number {
+export function extraOf(rules: CardRules, settings: Settings): number {
   try {
     return Math.max(0, rules.playPrice(settings, { reach: 'post', act: '', kind: 'post', length: VERY_LONG, text: '', links: [] }, {}, []));
   } catch {
@@ -129,9 +129,14 @@ function extraOf(rules: CardRules, settings: Settings): number {
   }
 }
 
-export const FACE_LINE_MOST = 0;
-export const FACE_LINE_ROOMY = 0;
-export function faceLineOf(_ui: Pick<CardUi, 'summary'>, _settings: Settings): string { throw new Error('not built'); }
+/** The most characters (code points) a face line may run: what the large card's plate holds at its smaller type. */
+export const FACE_LINE_MOST = 120;
+/** The most a face line may run and still be set at the sheet's full size; a longer one is set smaller (`data-kb-line`). */
+export const FACE_LINE_ROOMY = 85;
+/** The face line under `settings`: `summary` called where it is a function. */
+export function faceLineOf(ui: Pick<CardUi, 'summary'>, settings: Settings): string {
+  return typeof ui.summary === 'function' ? ui.summary(settings) : ui.summary;
+}
 
 /** One card's face, from its rules and what the instance gave it. */
 export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Settings, kinds?: CardKinds): CardFace {
@@ -147,7 +152,7 @@ export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Setti
     stack: rules.stack ?? 1,
     art: ui?.art ?? PLAIN,
     tagline: ui?.art.tagline ?? '',
-    summary: typeof ui?.summary === 'string' ? ui.summary : typeof ui?.summary === 'function' ? ui.summary(settings) : says,
+    summary: ui ? faceLineOf(ui, settings) : says,
     ...(facts ? { facts } : {}),
     says,
     rarity: rules.rarity,

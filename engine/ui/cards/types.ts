@@ -562,8 +562,10 @@ export interface CardUi {
    */
   readonly describe: (settings: Settings) => string;
   /**
-   * What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet), and the Lens's line under the tab bar.
-   * Written so any reader can read it, with no "you" or "your".
+   * The face line: the card in one or two sentences, standing alone, numbers included, for the face of a large card (the hand's sheet), under
+   * the hand and as the Lens's line under the tab bar. It must work without the info screen's table, so it carries the numbers; a function of the
+   * settings reads them from there. At most 120 characters (`FACE_LINE_MOST`; over 85 it is set smaller on the sheet, `FACE_LINE_ROOMY`), and
+   * `instanceUiProblems` holds every card to it. Written so any reader can read it, with no "you" or "your".
    */
   readonly summary: string | ((settings: Settings) => string);
   readonly effect?: (settings: Settings) => string;

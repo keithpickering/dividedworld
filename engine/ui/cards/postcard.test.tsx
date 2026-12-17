@@ -373,3 +373,10 @@ function ringFaults(root: string): string[] {
   }
   return faults;
 }
+
+describe('the sheet sets a long face line smaller', () => {
+  test('a face line over the roomy limit is set at 5cqw and 1.28, and the roomy one stays at 6cqw and 1.3', () => {
+    expect(styles.get(`.kb-postcard[data-size='sheet'][data-kb-line='long'] .kb-postcard-line`)).toMatch(/font-size:\s*5cqw;\s*line-height:\s*1\.28/u);
+    expect(styles.get(`.kb-postcard[data-size='sheet'] .kb-postcard-line`)).toMatch(/font-size:\s*6cqw;\s*line-height:\s*1\.3/u);
+  });
+});
