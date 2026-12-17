@@ -8,6 +8,9 @@
  * the element at rest. That matters most for `clip-path` and `filter` (motion.ts's header): a filter makes an element
  * the containing block of the glass's fixed smoke, and a clip left on would cut a glow. A move that clips therefore
  * ends on `CLEAR`, a clip that clips nothing, and one that filters ends on `none`; the cancel then drops the rest.
+ * While a move that names opacity, a filter, a clip or a mask runs, its element wears the cut-off mark (cutoff.ts), so
+ * the blurred surfaces inside it draw their solid stand-in instead of a haze; `drain`, `rise`, `ram` and the other moves
+ * that name none of those leave the mark alone.
  * Easing is the active feel's, resolved with the instance's overrides and passed in (`useFeel`, motion.ts); `slam` and `ram` alone carry a harder ease on their first run, so that each stops dead.
  *
  * `drift` and `slam` assume the element rests at the glass skew (`--kb-glass-skew`, base.css, which is negative), as
@@ -19,6 +22,7 @@
  * `part` slides, default 102%), `--kb-move-span` (how far `sweep` runs, default 100%), `--kb-move-turn` (the angle `cross` is drawn at, default 0deg; the event band's blade sets -64deg) and `--kb-move-reach` (how far past its own width a `ram` starts, default 0px).
  */
 import type { FeelTokens } from '../types.ts';
+import { cutsOff, holdCutOff } from './cutoff.ts';
 
 export const MOVE_NAMES = ['open', 'wipe', 'rise', 'slam', 'punch', 'glint', 'drain', 'part', 'cross', 'sweep', 'fade', 'flare', 'drift', 'unroll', 'pop', 'ram'] as const;
 export type MoveName = (typeof MOVE_NAMES)[number];
@@ -85,11 +89,13 @@ export function move(name: MoveName, ms: number, feel: Pick<FeelTokens, 'ease'>)
 
 /**
  * Plays a move on an element after `delay` ms. The first frame is shown through the delay (not for `punch` and `glint`, which would hold a scale or a bar), and when it finishes the
- * animation is cancelled, so the element is left as its styles draw it.
+ * animation is cancelled, so the element is left as its styles draw it. A move whose keyframes cut the element off from
+ * the smoke (`cutsOff`) holds the cut-off mark on it from the start, through the delay, until it finishes or is cancelled.
  */
 export function play(el: Element, name: MoveName, ms: number, delay: number, feel: Pick<FeelTokens, 'ease'>): Animation {
   const { keyframes, options } = move(name, ms, feel);
   const animation = el.animate(keyframes as Keyframe[], { ...options, delay });
-  void animation.finished.then(() => animation.cancel(), () => undefined);
+  const release = cutsOff(keyframes) ? holdCutOff(el) : () => undefined;
+  void animation.finished.then(() => { animation.cancel(); release(); }, release);
   return animation;
 }

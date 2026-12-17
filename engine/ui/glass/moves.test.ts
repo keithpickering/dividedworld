@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CLEAR, MOVE_NAMES, move, play } from './moves.ts';
+import { CUT_OFF_ATTR, cutsOff } from './cutoff.ts';
 import type { MoveName } from './moves.ts';
 
 const feel = { ease: 'cubic-bezier(0.1, 0.2, 0.3, 0.4)' };
@@ -120,12 +121,72 @@ test('every --kb-move-* a move reads carries a fallback, and a drain has glass o
   assert.ok(drain.includes('--kb-glass-pane-solid') && !drain.includes('--kb-ink-black'));
 });
 
+/** The attribute calls the cut-off mark makes, for a fake element under node (no DOM); `log` records each write in order. */
+function attributes(log: string[] = []) {
+  const attrs = new Map<string, string>();
+  return {
+    attrs,
+    setAttribute(name: string, value: string) { log.push(`set ${name}`); attrs.set(name, value); },
+    removeAttribute(name: string) { log.push(`remove ${name}`); attrs.delete(name); },
+    getAttribute(name: string) { return attrs.get(name) ?? null; },
+    hasAttribute(name: string) { return attrs.has(name); },
+  };
+}
+
+/** A fake element whose animate returns a settleable `finished`; `log` records the mark's writes and each cancel, in order. */
+function playable() {
+  const log: string[] = [];
+  let resolve!: () => void;
+  let reject!: () => void;
+  const finished = new Promise<void>((res, rej) => { resolve = res; reject = () => rej(new Error('aborted')); });
+  const el = { ...attributes(log), animate: () => ({ finished, cancel: () => { log.push('cancel'); } }) };
+  return { el, log, resolve, reject };
+}
+
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+test('play marks a move that cuts off while it runs, and unmarks it once, after its own cancel', async () => {
+  const { el, log, resolve } = playable();
+  play(el as unknown as Element, 'wipe', 400, 250, feel);
+  assert.equal(el.attrs.get(CUT_OFF_ATTR), '');
+  await tick();
+  assert.equal(el.attrs.get(CUT_OFF_ATTR), '', 'held through the delay');
+  resolve();
+  await tick();
+  assert.deepEqual(log, [`set ${CUT_OFF_ATTR}`, 'cancel', `remove ${CUT_OFF_ATTR}`]);
+});
+
+test('play unmarks a move cancelled from outside, once', async () => {
+  const { el, log, reject } = playable();
+  play(el as unknown as Element, 'pop', 400, 0, feel);
+  reject();
+  await tick();
+  assert.deepEqual(log, [`set ${CUT_OFF_ATTR}`, `remove ${CUT_OFF_ATTR}`]);
+});
+
+test('play never writes the mark for a move that cuts nothing off: ram, rise and drain', async () => {
+  for (const name of ['ram', 'rise', 'drain'] as const) {
+    assert.equal(cutsOff(move(name, 100, feel).keyframes), false, name);
+    const { el, log, resolve } = playable();
+    play(el as unknown as Element, name, 100, 0, feel);
+    resolve();
+    await tick();
+    assert.deepEqual(log, ['cancel'], name);
+  }
+});
+
+test('play leaves no hold behind when animate throws', () => {
+  const el = { ...attributes(), animate: () => { throw new Error('no animations here'); } };
+  assert.throws(() => play(el as unknown as Element, 'wipe', 100, 0, feel), /no animations here/);
+  assert.equal(el.attrs.has(CUT_OFF_ATTR), false);
+});
+
 test('play delays the animation and cancels it when it finishes', async () => {
   let cancelled = 0;
   let resolve!: () => void;
   const finished = new Promise<void>((r) => { resolve = r; });
   let seen: { options: { delay?: number; duration?: number; easing?: string } } | null = null;
-  const el = { animate: (_k: unknown, options: { delay?: number; duration?: number; easing?: string }) => { seen = { options }; return { finished, cancel: () => { cancelled++; } }; } };
+  const el = { ...attributes(), animate: (_k: unknown, options: { delay?: number; duration?: number; easing?: string }) => { seen = { options }; return { finished, cancel: () => { cancelled++; } }; } };
   play(el as unknown as Element, 'wipe', 400, 250, feel);
   assert.equal(seen!.options.delay, 250);
   assert.equal(seen!.options.duration, 400);
@@ -139,7 +200,7 @@ test('play delays the animation and cancels it when it finishes', async () => {
 
 test('play does not cancel a move that is cancelled itself', async () => {
   let cancelled = 0;
-  const el = { animate: () => ({ finished: Promise.reject(new Error('aborted')), cancel: () => { cancelled++; } }) };
+  const el = { ...attributes(), animate: () => ({ finished: Promise.reject(new Error('aborted')), cancel: () => { cancelled++; } }) };
   play(el as unknown as Element, 'fade', 100, 0, feel);
   await new Promise((r) => setTimeout(r, 0));
   assert.equal(cancelled, 0);
