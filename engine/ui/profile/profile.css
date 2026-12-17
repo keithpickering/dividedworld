@@ -519,11 +519,24 @@
 }
 
 @media (max-width: 40em) {
-  /* On a phone the column was 48px; a belt's box is 64px at the smallest scale, so the column is the box's width and only
-     its padding narrows. */
+  /* On a phone the column is one box wide, so a 4x sprite (64px) fits and the name keeps its room at 200% text. A belt is
+     fitted inside that box: a smooth one is shrunk to it, and a belt's sprite (up to 32 pixels wide) is drawn at the
+     largest whole scale that fits, as the belts beside a name are drawn a step smaller. */
   .kb-table.kb-trophies td.kb-trophy-badge {
-    width: calc(32px * var(--kb-trophy-scale));
+    width: calc(16px * var(--kb-trophy-scale));
     padding: 8px 4px;
+  }
+
+  .kb-trophies .kb-trophy-belt {
+    max-width: calc(16px * var(--kb-trophy-scale));
+  }
+
+  .kb-trophies .kb-trophy-belt.kb-trophy-sprite {
+    --kb-trophy-step: 1;
+  }
+
+  :root[data-kb-text-size='200'] .kb-trophies .kb-trophy-belt.kb-trophy-sprite {
+    --kb-trophy-step: 2;
   }
 
   .kb-lineage .kb-lineage-span {
