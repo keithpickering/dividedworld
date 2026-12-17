@@ -5,9 +5,10 @@ import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { AccountListener, Character, KayfaApi, MyCharacter } from '../data/api.ts';
+import type { AccountListener, Boot, Character, KayfaApi, MyCharacter } from '../data/api.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { BootProvider } from '../boot.tsx';
 import { seededChance } from '../chance.ts';
 import { PlayerProvider, hudKey, usePlayer } from '../player.tsx';
 import { RouterProvider, useRouterInternals } from '../router.tsx';
@@ -48,7 +49,7 @@ const jobRows = (): JobRow[] => {
 
 const accountListeners = new Set<AccountListener>();
 
-function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600) {
+function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600, boot: Boot | null = null) {
   const api = {
     now: () => Date.now(),
     session: async () => ({ signedIn, account: signedIn ? 'acc' : null }),
@@ -102,7 +103,7 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
     <RouterProvider onMove={keepBoardPlace(isGlass)}>
       <KayfaProvider value={kayfa}>
         <PlayerProvider api={api}>
-          <Frame>{page}</Frame>
+          <BootProvider boot={boot}><Frame>{page}</Frame></BootProvider>
         </PlayerProvider>
       </KayfaProvider>
     </RouterProvider>,
@@ -1344,6 +1345,20 @@ describe('the HUD\'s Alerts button and the toasts (the alerts plan, Task 10)', (
     await act(async () => { alerts.account!.onAlert?.({ ...quoted('q1'), kind: 'hint', sub: 'leading:x' }); });
     await waitFor(() => expect(screen.getByRole('link', { name: 'Alerts 2 new' })).toBeInTheDocument());
     expect(alerts.subscribed).toBe(1);
+  });
+
+  test('boot\'s alertsSeenAt is the toasts\' mark: an alert at or before it does not toast, a later one does, and both count', async () => {
+    const chars = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')];
+    const boot = { preferences: { alertsSeenAt: '2026-10-31T08:00:00Z' }, unread: 0, faces: chars.map((c) => pub(c.id, c.id)), characters: chars, boards: [], nextSettlementAt: '2026-10-31T08:17:00Z', lastSettledAt: null, newestSettlement: null, settings: {}, account: 'acc', wallet: { balance: 240, cap: 600 }, cards: [], admin: false } as unknown as Boot;
+    setup(true, chars, <p>page</p>, 'invite', 240, (id) => pub(id, id), 600, boot);
+    await alertsLink();
+    await waitFor(() => expect(alerts.account).not.toBeNull());
+    await act(async () => { alerts.account!.onAlert?.(quoted('old')); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(screen.queryByRole('article')).toBeNull();
+    await act(async () => { alerts.account!.onAlert?.({ ...quoted('new'), at: '2026-10-31T08:00:01Z' }); });
+    expect(await screen.findByRole('article')).toHaveTextContent('your post was quoted');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
   test('signed out there is no Alerts button and no channel', async () => {

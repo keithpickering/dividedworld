@@ -21,6 +21,7 @@ import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import type { Can, Cap } from '../../cards/graffiti.ts';
+import { Wall as Sprayed, paintWall, wallDensity, type WallAct } from '../../cards/graffiti/spray.ts';
 import { storyLater, storyWork, useStoryMove } from '../../../../engine/ui/story-moves.ts';
 
 const MINUTE = 60_000;
@@ -131,6 +132,61 @@ function Wall({ drawing, post }: { readonly drawing: boolean; readonly post: num
   );
 }
 
+/* ---------------------------------------------------------------------------------- the paint ---- */
+
+const PAINT = { w: 640, h: 300, em: 15 } as const;
+const row = (y: number, x0: number, x1: number, amp: number, n = 24): [number, number][] => wave(y, x0, x1, amp, n);
+/** The ring a loop of paint makes, a little more than once around. */
+const loop = (cx: number, cy: number, rx: number, ry: number, n = 28): [number, number][] =>
+  Array.from({ length: n + 1 }, (_, i) => { const t = (i / n) * Math.PI * 2.15; return [Math.round((cx + Math.cos(t) * rx) * 1e4) / 1e4, Math.round((cy + Math.sin(t) * ry) * 1e4) / 1e4] as [number, number]; });
+const PAINT_BOX = { w: PAINT.w / PAINT.em, h: PAINT.h / PAINT.em };
+const inEms = (points: [number, number][]): [number, number][] => points.map(([x, y]) => [Math.round((x - 0.5) * PAINT_BOX.w * 100) / 100, Math.round((y - 0.5) * PAINT_BOX.h * 100) / 100]);
+/** The six lines of the wet-paint draft (docs/research/2026-12-13-graffiti-paint): two fat waves, a stock loop, a skinny scribble, a fat zigzag, and a stock dab. */
+const SIX: readonly { can: Can; cap: Cap; points: [number, number][] }[] = [
+  { can: 'red', cap: 'fat', points: inEms(row(0.3, 0.05, 0.6, 0.12)) },
+  { can: 'cyan', cap: 'fat', points: inEms(row(0.68, 0.25, 0.93, 0.1)) },
+  { can: 'yellow', cap: 'stock', points: inEms(loop(0.78, 0.3, 0.1, 0.18)) },
+  { can: 'black', cap: 'skinny', points: inEms(row(0.5, 0.08, 0.5, 0.05, 40)) },
+  { can: 'silver', cap: 'fat', points: inEms([[0.1, 0.8], [0.2, 0.62], [0.3, 0.86]]) },
+  { can: 'pink', cap: 'stock', points: inEms([[0.62, 0.86], [0.63, 0.86]]) },
+];
+const SIX_ACT: WallAct = { kind: 'draw', id: 'six', payload: { box: PAINT_BOX, groups: [{ at: [0.5, 0.5], anchor: { kind: 'box' }, unit: 'em', strokes: SIX }] } };
+
+/** The six lines painted on a canvas as a post's wall is, with the left of it scrubbed by the sponge: two passes over the first quarter, one over the second. */
+function PaintedPost({ label, scrub, ground, ink }: { readonly label: string; readonly scrub: boolean; readonly ground: string; readonly ink: string }) {
+  const canvas = useRef<HTMLCanvasElement>(null);
+  useEffect(() => {
+    const cv = canvas.current, ctx = cv?.getContext('2d');
+    if (!cv || !ctx) return;
+    const box = { w: PAINT.w, h: PAINT.h }, q = wallDensity(box, window.devicePixelRatio || 1);
+    cv.width = Math.ceil(box.w * q); cv.height = Math.ceil(box.h * q);
+    const wall = Sprayed.of([SIX_ACT], { box, emPx: PAINT.em });
+    if (scrub) {
+      const sweep = (x0: number, x1: number) => {
+        for (let y = 14; y < box.h; y += 22) { const walker = { last: null, left: 0 }; for (let x = x0; x <= x1; x += 5) wall.walk(walker, [x, y]); }
+      };
+      sweep(0, box.w / 4); sweep(0, box.w / 4); sweep(box.w / 4, box.w / 2);
+    }
+    paintWall(ctx, box, window.devicePixelRatio || 1, wall);
+  }, [scrub]);
+  return (
+    <figure style={{ margin: 0, padding: 16, background: ground, color: ink }}>
+      <figcaption style={{ marginBottom: 8, font: '14px/1.4 system-ui, sans-serif' }}>{label}</figcaption>
+      <canvas ref={canvas} role="img" aria-label={`${label}: six lines of spray paint`} style={{ display: 'block', width: '100%', maxWidth: PAINT.w, aspectRatio: `${PAINT.w} / ${PAINT.h}` }} />
+    </figure>
+  );
+}
+
+/** The paint itself, off the board: the same six lines on a light post and on a dark one, the dark one's left half scrubbed (thinned by one pass, gone by two, drips and all). */
+function PaintSheet() {
+  return (
+    <div style={{ display: 'grid', gap: 16, padding: 16 }}>
+      <PaintedPost label="A light post" scrub={false} ground="#f4efe6" ink="#1a1a1a" />
+      <PaintedPost label="A dark post, its left half scrubbed" scrub ground="#16181d" ink="#f2f2f2" />
+    </div>
+  );
+}
+
 const meta: Meta<typeof Wall> = {
   title: 'Boards/01 Graffiti wall',
   component: Wall,
@@ -147,3 +203,5 @@ export const DrawingPhone: Story = { args: { drawing: true, post: 42 }, ...phone
 /** The same wall under the fixture's Whoops! splat on #41: the splat covers the paint. */
 export const UnderASplat: Story = { args: { drawing: false, post: 41 } };
 export const UnderASplatPhone: Story = { args: { drawing: false, post: 41 }, ...phone };
+/** The wet paint (docs/plans/2026-12-13-graffiti-wet-paint-design.md): smooth edges, the light on the lines, the mist and the drips, on a light and a dark post. No board draws this. */
+export const Paint: Story = { args: { drawing: false, post: 0 }, parameters: { moment: undefined }, render: () => <PaintSheet /> };

@@ -2838,7 +2838,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         if (!id || closed) return;
         off = join(`account:${id}`, ['alert', 'self'], (event, p) => {
           if (event === 'self') { l.onSelf?.(); return; }
-          l.onAlert?.({ id: p['id'], kind: p['kind'], sub: p['sub'] ?? null, act: p['act'] ?? null, character: p['character'] ?? null, at: p['at'] });
+          l.onAlert?.({ id: p['id'], kind: p['kind'], sub: p['sub'] ?? null, act: p['act'] ?? null, character: p['character'] ?? null, at: p['at'], queuedMs: typeof p['queuedMs'] === 'number' && Number.isFinite(p['queuedMs']) ? p['queuedMs'] : null });
         });
       })();
       return () => { closed = true; off?.(); };
@@ -2846,7 +2846,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
     /* Plays beyond a post, and news, on `reach`: every signed-in player hears every one. A play's Act is the public one its thread carries; news is an update or an item of season news, as 0063 announces it. */
     subscribeReach(l) {
       return join('reach', ['effect', 'news', 'settled'], (event, p) => {
-        if (event === 'news') l.onNews?.({ kind: p['kind'], sub: p['sub'] ?? null, act: p['act'] ?? null, at: p['at'] });
+        if (event === 'news') l.onNews?.({ kind: p['kind'], sub: p['sub'] ?? null, act: p['act'] ?? null, at: p['at'], queuedMs: typeof p['queuedMs'] === 'number' && Number.isFinite(p['queuedMs']) ? p['queuedMs'] : null });
         else if (event === 'settled') l.onSettled?.({ id: String(p['id']), at: p['at'] });
         else l.onPlay?.(toAct(p));
       }, l.onJoined);

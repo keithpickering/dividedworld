@@ -210,10 +210,18 @@ export function inputOf(draft: Draft, t: Tagging, live = false): unknown {
   return drawOf(draft.strokes, t, live);
 }
 
-/** The drawing as the painter takes a draw (spray.ts), to be drawn into the wall's layer: where it was drawn, whatever it is attached to; null for no drawing. */
+/**
+ * The drawing as the painter takes a draw (spray.ts), to be drawn into the wall's layer: where it was drawn, whatever it is attached to; null for no drawing. While a
+ * stroke is `live` it is the last group, and its group says so (`live: true`, which only the painter reads, never what is sent): the painter lays it with no drips,
+ * which fall when the pointer lifts and the drawing is painted again.
+ */
 export function paintAct(draft: Draft | null, t: Tagging, live = false): WallAct | null {
   if (!draft) return null;
-  if (draft.kind === 'freehand') return { kind: 'draw', payload: drawOf(draft.strokes, bare(t.box, t.emPx), live) };
+  if (draft.kind === 'freehand') {
+    const drawn = drawOf(draft.strokes, bare(t.box, t.emPx), live);
+    if (live && drawn.groups.length > 0) drawn.groups[drawn.groups.length - 1] = { ...(drawn.groups.at(-1) as object), live: true };
+    return { kind: 'draw', payload: drawn };
+  }
   const v = graffiti.surface!.validateDraw({ stencil: draft.stencil, can: draft.can, spot: draft.spot });
   return v.ok ? { kind: 'draw', payload: (v.value as { payload: unknown }).payload } : null;
 }

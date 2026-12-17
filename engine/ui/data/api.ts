@@ -2528,13 +2528,18 @@ export interface IndexListener {
 export type LiveAlert = Pick<Alert, 'kind' | 'sub' | 'act' | 'character' | 'at'> & {
   /** The alert's own id (`alerts.id`, a uuid), so a client that hears one twice, or hears it and reads the list, can tell it is the same. */
   readonly id: string;
+  /** How long it waited in the outbox, in milliseconds, as the drain measured it on the server; absent or null where unknown. A late one does not toast (alerts/toast-fresh.ts). */
+  readonly queuedMs?: number | null;
 };
 
 /**
  * News for everyone as the `reach` topic announces it (`news`, supabase/migrations/0063_season_news.sql): an update or an item of season news as it lands. Public, and the same for every
  * listener; no account, no character of a player's. It has no id of its own: its kind, sub, Act and time are its identity, so one heard twice is one.
  */
-export type LiveNews = Pick<Alert, 'kind' | 'sub' | 'act' | 'at'>;
+export type LiveNews = Pick<Alert, 'kind' | 'sub' | 'act' | 'at'> & {
+  /** How long it waited in the outbox, in milliseconds, as the drain measured it on the server; absent or null where unknown. */
+  readonly queuedMs?: number | null;
+};
 
 /**
  * A settlement applied, as the `reach` topic announces it (`settled`, supabase/migrations/0063_season_news.sql): its id and when it was applied. Public and

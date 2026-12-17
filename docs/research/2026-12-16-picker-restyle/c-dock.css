@@ -1,0 +1,20 @@
+/* C, Dock: the popover and the tiles keep their sizes. The house 2x2 holds the outer corner; the inner half is the quadrant's name, large, until a card's kinds dock there beside the house kinds. */
+.kb-picker:not([data-kb-place='sheet']) .kb-picker-grid { grid-auto-rows: 150px; }
+.kb-picker:not([data-kb-place='sheet']) .kb-picker-quad { flex-direction: row; padding: 10px; gap: 8px; align-items: flex-start; }
+.kb-picker:not([data-kb-place='sheet']) .kb-picker-quad[data-kb-quadrant$='Positive'] { flex-direction: row-reverse; }
+.kb-picker:not([data-kb-place='sheet']) :is(.kb-picker-quad[data-kb-quadrant='boredNegative'], .kb-picker-quad[data-kb-quadrant='calmPositive']) { align-items: flex-end; }
+.mock-dock { flex: 1; align-self: stretch; display: flex; flex-direction: column; gap: 4px; justify-content: center; align-items: flex-end; min-width: 0; }
+.kb-picker-quad[data-kb-quadrant$='Positive'] .mock-dock { align-items: flex-start; }
+.kb-picker:not([data-kb-place='sheet']) .kb-picker-quad .kb-picker-label { font-size: 40px; white-space: nowrap; }
+.mock-dock-tiles { display: grid; grid-template-columns: repeat(2, 52px); gap: var(--kb-glass-space-2xs); direction: ltr; align-self: flex-start; }
+.kb-picker-quad[data-kb-quadrant$='Positive'] .mock-dock-tiles { direction: rtl; align-self: flex-end; }
+.mock-dock-tiles:empty { display: none; }
+.kb-picker-kind[data-mock-guest] { border: var(--kb-glass-line-edge) dashed var(--kb-glass-pale); }
+/* With kinds docked the name steps back to its ordinary size, in the band on the cross's side. */
+.kb-picker:not([data-kb-place='sheet']) .kb-picker-quad:not([data-mock-guests='0']) .kb-picker-label { font-size: var(--kb-glass-type-lead-size); align-self: flex-end; }
+.kb-picker:not([data-kb-place='sheet']) .kb-picker-quad[data-kb-quadrant$='Positive']:not([data-mock-guests='0']) .kb-picker-label { align-self: flex-start; }
+.kb-picker-quad:not([data-mock-guests='0']) .mock-dock { justify-content: space-between; flex-direction: column-reverse; }
+:is(.kb-picker-quad[data-kb-quadrant='boredNegative'], .kb-picker-quad[data-kb-quadrant='calmPositive']):not([data-mock-guests='0']) .mock-dock { flex-direction: column; }
+/* The phone's sheet has no room beside the house 2x2: there the name is as today, and a card's kinds take a third row. */
+.kb-picker[data-kb-place='sheet'] .mock-dock { display: contents; }
+.kb-picker[data-kb-place='sheet'] .mock-dock-tiles { display: contents; }

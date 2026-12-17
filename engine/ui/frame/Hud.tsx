@@ -229,7 +229,7 @@ export function Hud() {
   const { shown } = useRouterInternals();
   const loader = shown.route?.load !== undefined;
   const docUnread = loader && shown.ready ? (shown.doc as { readonly unread?: unknown } | null | undefined)?.unread : undefined;
-  const feed = useAlertFeed(api, player.session.account, location.path, { boot: boot?.unread ?? null, loader, doc: typeof docUnread === 'number' ? docUnread : null });
+  const feed = useAlertFeed(api, player.session.account, location.path, { boot: boot?.unread ?? null, loader, doc: typeof docUnread === 'number' ? docUnread : null, mark: boot?.preferences.alertsSeenAt ?? null });
   const unread = unreadText(feed.unread);
 
   /* The welcome is read once by the TipsProvider; the HUD tour's gate is the HUD's acting character (debuted, not retired), narrower than "the account has a character" because the plate and the hand need it. */
@@ -924,6 +924,7 @@ export function Hud() {
           key={player.session.account ?? ''}
           arrivals={feed.arrivals}
           hold={handOpen}
+          mark={feed.mark}
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />
       )}
