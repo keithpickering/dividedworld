@@ -386,7 +386,7 @@ async function hudOutlinesCut(page: Page): Promise<string[]> {
         return v.trim().endsWith('%') ? (parseFloat(v) / 100) * side : parseFloat(v);
       };
       const parts = (v: string) => v.split(/\s+(?![^(]*\))/).filter(Boolean);
-      const inside = (x: number, y: number, a: Element): boolean => {
+      const inside = (x: number, y: number, a: Element, overflowClips: boolean): boolean => {
         const z = (a as Element & { currentCSSZoom?: number }).currentCSSZoom ?? 1;
         const ar = a.getBoundingClientRect();
         const cs = getComputedStyle(a);
@@ -394,8 +394,8 @@ async function hudOutlinesCut(page: Page): Promise<string[]> {
         const ly = (y - ar.top) / z;
         const w = ar.width / z;
         const h = ar.height / z;
-        if ((cs.overflowX === 'clip' || cs.overflowX === 'hidden') && (lx < -0.5 || lx > w + 0.5)) return false;
-        if ((cs.overflowY === 'clip' || cs.overflowY === 'hidden') && (ly < -0.5 || ly > h + 0.5)) return false;
+        if (overflowClips && (cs.overflowX === 'clip' || cs.overflowX === 'hidden') && (lx < -0.5 || lx > w + 0.5)) return false;
+        if (overflowClips && (cs.overflowY === 'clip' || cs.overflowY === 'hidden') && (ly < -0.5 || ly > h + 0.5)) return false;
         const poly = /^polygon\((.*)\)$/.exec(cs.clipPath);
         if (poly) {
           const pts = poly[1]!.split(/,(?![^(]*\))/).map((p) => { const [px, py] = parts(p); return [len(px!, w), len(py!, h)] as const; });
@@ -424,9 +424,18 @@ async function hudOutlinesCut(page: Page): Promise<string[]> {
       };
       const name = el.getAttribute('aria-label') ?? (el.textContent?.trim() || el.tagName.toLowerCase());
       const out: string[] = [];
+      /* A fixed box escapes the overflow of every ancestor that is not its containing block (one with a transform, a filter, a perspective or a
+         containment makes itself one); a clip-path still clips it. The HUD is fixed inside the board's frame, which is the window's width while
+         windowed and clips its overflow sideways, and the HUD is drawn the screen's width over it all the same. */
+      const holdsFixed = (cs: CSSStyleDeclaration) => cs.transform !== 'none' || cs.filter !== 'none' || cs.perspective !== 'none' || /paint|layout|strict|content/.test(cs.contain);
+      let escaped = getComputedStyle(el).position === 'fixed';
       for (let a: Element | null = el.parentElement; a && a !== document.documentElement; a = a.parentElement) {
         const host = a;
-        if (points.some(([x, y]) => !inside(x, y, host))) out.push(`${name}: its focus outline is cut by .${[...host.classList].join('.') || host.tagName.toLowerCase()}`);
+        const hs = getComputedStyle(host);
+        if (escaped && holdsFixed(hs)) escaped = false;
+        const clips = !escaped;
+        if (hs.position === 'fixed') escaped = true;
+        if (points.some(([x, y]) => !inside(x, y, host, clips))) out.push(`${name}: its focus outline is cut by .${[...host.classList].join('.') || host.tagName.toLowerCase()}`);
       }
       return { key: el.outerHTML.slice(0, 120), out };
     });

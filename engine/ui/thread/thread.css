@@ -677,6 +677,14 @@
 .kb-new-bar > * {
   pointer-events: auto;
 }
+/* Windowed it stands over the window, not the screen (the board-window design's section 5). */
+@media (min-width: 1281px) {
+  .kb-new-bar {
+    left: var(--kb-window-left, 0px);
+    width: var(--kb-window-width, 100%);
+    right: auto;
+  }
+}
 
 /* A new post slides in at the bottom; not for a reader who reduced motion. */
 @media (prefers-reduced-motion: no-preference) {

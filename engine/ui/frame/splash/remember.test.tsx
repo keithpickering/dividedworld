@@ -11,6 +11,7 @@ const PALETTE: Record<string, string> = {
   '--kb-meter-hi': '#ff8800',
   '--kb-meter-dark': '#000011',
   '--kb-meter-fill': '#33aa55',
+  '--kb-glass-ground': '#07050d',
 };
 
 function memory(): Storage & { data: Map<string, string> } {
@@ -42,6 +43,7 @@ describe('remembering the splash colors', () => {
     expect(Object.keys(stored!.tokens).sort()).toEqual([...SPLASH_TOKENS].sort());
     expect(stored!.tokens['--kb-page-bg']).toBe('rgb(16, 32, 48)');
     expect(stored!.tokens['--kb-meter-face']).toBe('rgb(10, 20, 30)');
+    expect(stored!.tokens['--kb-glass-ground']).toBe('rgb(7, 5, 13)');
     expect(document.body.children.length).toBe(0);
   });
 

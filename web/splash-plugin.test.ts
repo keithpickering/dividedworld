@@ -10,7 +10,7 @@ import { build } from 'vite';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { splashPlugin } from '../tools/splash.mjs';
+import { splashPlugin, declaredIn, pictureIn, fixedValue } from '../tools/splash.mjs';
 import { themeBlocks } from '../tools/check-theme.mjs';
 
 const made: string[] = [];
@@ -24,9 +24,9 @@ const DARK = `
 :root[data-kb-mode="dark"] { --kb-page-bg: #bb0001; --kb-fg: #bb0002; --kb-meter-face: #bb0003; --kb-meter-lo: #bb0004; --kb-meter-hi: #bb0005; --kb-meter-dark: #bb0006; --kb-meter-fill: #bb0007; }
 `;
 
-type Options = { base?: string; glassPaths?: string[]; throbber?: boolean };
+type Options = { base?: string; glassPaths?: string[]; throbber?: boolean; glassGround?: string };
 
-async function viteBuild(theme: string, { base, glassPaths, throbber }: Options = {}): Promise<string> {
+async function viteBuild(theme: string, { base, glassPaths, throbber, glassGround }: Options = {}): Promise<string> {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'splash-plugin-'));
   made.push(dir);
   fs.writeFileSync(path.join(dir, 'theme.css'), theme);
@@ -41,6 +41,7 @@ async function viteBuild(theme: string, { base, glassPaths, throbber }: Options 
     plugins: [splashPlugin({
       fallbackTheme: path.join(dir, 'theme.css'),
       ...(glassPaths ? { glassPaths } : {}),
+      ...(glassGround !== undefined ? { glassGround } : {}),
       ...(throbber ? { throbber: { strip: path.join(dir, 'strip.webp'), frames: 10 } } : {}),
     })],
     build: { outDir: path.join(dir, 'dist'), emptyOutDir: true },
@@ -58,6 +59,28 @@ async function built(theme: string, options: Options = {}): Promise<{ html: stri
   const js = src ? fs.readFileSync(path.join(dir, 'dist', src.slice((base ?? '/').length)), 'utf8') : '';
   return { html, css, js, dir };
 }
+
+describe('what the plugin copies from the engine fails loudly', () => {
+  test('a declaration is read whole: a quoted data URI with a semicolon inside is not cut, and a commented one is not matched', () => {
+    const css = `/* --kb-sb-x: url("commented"); */\n:root { --kb-sb-x: url("data:image/svg+xml,a;b"); }`;
+    expect(declaredIn(css, '--kb-sb-x', 'f.css')).toBe('url("data:image/svg+xml,a;b")');
+  });
+  test('a name that is not declared, or only in a comment, throws', () => {
+    expect(() => declaredIn('/* --kb-sb-x: 1; */', '--kb-sb-x', 'f.css')).toThrow(/--kb-sb-x/u);
+  });
+  test('a value that reads another property (var()) throws, since the splash cannot resolve it', () => {
+    expect(() => declaredIn(':root { --kb-sb-x: var(--other); }', '--kb-sb-x', 'f.css')).toThrow(/var\(/u);
+    expect(() => fixedValue(new Map([['--kb-win-face', 'var(--x)']]), '--kb-win-face', 't.css')).toThrow(/var\(/u);
+    expect(() => fixedValue(new Map(), '--kb-win-face', 't.css')).toThrow(/not set/u);
+  });
+  test('a scrollbar picture that is not a url() throws', () => {
+    expect(() => pictureIn(':root { --kb-sb-checker: #fff; }', 'checker', 'f.css')).toThrow(/url\(/u);
+    expect(pictureIn(':root { --kb-sb-checker: url("x"); }', 'checker', 'f.css')).toBe('url("x")');
+  });
+  test('a glass ground that is not a plain color fails the build', async () => {
+    for (const bad of ['url(x)', 'var(--x)', 'red;}', '']) await expect(built(LIGHT, { glassGround: bad }), bad).rejects.toThrow(/glassGround/u);
+  });
+});
 
 describe('splashPlugin', () => {
   test('a two-mode theme: external files, ahead of the app, with light on :root and dark under the media query', async () => {
@@ -88,6 +111,30 @@ describe('splashPlugin', () => {
     expect(darkPart).toMatch(/--kb-splash-page-bg:\s*#bb0001/u);
     expect(darkPart).toMatch(/--kb-splash-meter-fill:\s*#bb0007/u);
     expect(css).toContain('.kb-splash-meter');
+  });
+
+  test("the desktop's ground is the option's, the instance's glass ground, in the stylesheet's fallback", async () => {
+    const { css } = await built(LIGHT, { glassGround: '#123456' });
+    expect(css).toContain('--kb-splash-glass-ground: #123456;');
+  });
+
+  test('a build with no glass ground still draws the desktop in black, the glass tokens\' own default', async () => {
+    const { css } = await built(LIGHT);
+    expect(css).toContain('--kb-splash-glass-ground: #000;');
+  });
+
+  test("the window's sizes and the scrollbar's pictures are the engine's, read from tokens.css and scrollbar.css", async () => {
+    const { css } = await built(LIGHT);
+    const tokens = themeBlocks(fs.readFileSync(path.join(__dirname, '../engine/ui/tokens.css'), 'utf8')).root;
+    for (const [own, theirs] of [['win-face', '--kb-win-face'], ['win-light', '--kb-win-light'], ['win-shadow', '--kb-win-shadow'], ['win-dark', '--kb-win-dark']] as const) {
+      expect(css).toContain(`--kb-splash-${own}: ${tokens.get(theirs)};`);
+    }
+    const sb = fs.readFileSync(path.join(__dirname, '../engine/ui/frame/scrollbar.css'), 'utf8');
+    for (const name of ['checker', 'up-off', 'down-off']) {
+      const want = new RegExp(`--kb-sb-${name}:\\s*([^;]+);`, 'u').exec(sb)?.[1];
+      expect(want, name).toBeTruthy();
+      expect(css).toContain(`--kb-splash-sb-${name}: ${want};`);
+    }
   });
 
   test("the throbber box's color is the engine's --kb-tb-throbber-bg, not a literal of the plugin's", async () => {

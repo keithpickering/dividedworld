@@ -61,7 +61,7 @@ const glass = {
       air: { colors: [color('#204060', 0.3), color('#204060', 0.2), color('#4020a0', 0.1)] },
       'air-heel': { colors: [color('#204060', 0.3), color('#204060', 0.2), color('#c02040', 0.5)] },
     },
-    surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm', event: 'air' },
+    surfaces: { hud: 'deep', hand: 'calm', play: 'calm', react: 'calm', turn: 'calm', effect: 'calm', vending: 'calm', characters: 'calm', rankings: 'calm', log: 'deep', settings: 'calm', account: 'calm', settlement: 'calm', event: 'air', desktop: 'air' },
     tints: { event: { heel: 'air-heel', ghost: 'no-such-recipe' } },
   },
   calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },

@@ -907,14 +907,14 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   test('the house theme is first and holds both modes', () => {
     expect(instanceUi.themes[0]?.modes).toBe('both');
   });
-  test("the glass is present: both keys, the nine screens' recipes and the event's, a tint of the event's for each class, and every surface the engine lists naming a recipe", () => {
+  test("the glass is present: both keys, the nine screens' recipes, the event's and the desktop's, a tint of the event's for each class, and every surface the engine lists naming a recipe", () => {
     const g = instanceUi.glass;
     expect(g).toBeDefined();
     expect(Object.keys(g.keys.standard).sort()).toEqual(Object.keys(g.keys.high).sort());
     expect(Object.keys(g.smoke.recipes).sort()).toEqual(
-      ['page', 'characters', 'turn', 'effect', 'react', 'cards', 'vending', 'settlement', 'hud', 'event', ...instance.classes.map((c) => `event-${c.key}`)].sort(),
+      ['page', 'characters', 'turn', 'effect', 'react', 'cards', 'vending', 'settlement', 'hud', 'event', 'desktop', ...instance.classes.map((c) => `event-${c.key}`)].sort(),
     );
-    expect(Object.keys(g.smoke.surfaces)).toHaveLength(15);
+    expect(Object.keys(g.smoke.surfaces)).toHaveLength(16);
     expect(Object.keys(g.smoke.tints?.event ?? {}).sort()).toEqual(instance.classes.map((c) => c.key).sort());
     for (const [cls, recipe] of Object.entries(g.smoke.tints?.event ?? {})) expect(g.smoke.recipes[recipe], cls).toBeDefined();
     for (const [surface, recipe] of Object.entries(g.smoke.surfaces)) expect(g.smoke.recipes[recipe], surface).toBeDefined();

@@ -34,7 +34,7 @@ describe.each([true, false])('splashHtml(%s) as parsed', (globe) => {
 
   test('#kb-splash holds the words, the meter, the title bar and the toolbar row, and the noscript line is outside it', () => {
     const splash = doc.getElementById('kb-splash')!;
-    expect([...splash.children].map((c) => c.id || c.className)).toEqual(['kb-splash-text', 'kb-splash-meter', 'kb-splash-titlebar', 'kb-splash-tb']);
+    expect([...splash.children].map((c) => c.id || c.className)).toEqual(['kb-splash-text', 'kb-splash-meter', 'kb-splash-window', 'kb-splash-wsb', 'kb-splash-titlebar', 'kb-splash-tb']);
     expect(splash.querySelector('noscript')).toBeNull();
     expect(doc.body.querySelector(':scope > noscript')).not.toBeNull();
   });

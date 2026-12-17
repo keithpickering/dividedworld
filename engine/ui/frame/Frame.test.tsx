@@ -129,6 +129,9 @@ function width(px: number) {
 beforeEach(() => { accountListeners.clear(); settleLastOk = null; document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete (document.documentElement as { clientWidth?: number }).clientWidth; });
 
+/** The frame's children a reader meets, in order: the window's ground (aria-hidden, drawn under them all) is none of them. */
+const drawn = (): Element[] => [...document.querySelector('.kb-frame')!.children].filter((c) => !c.classList.contains('kb-frame-ground'));
+
 describe('the counterfeit quote\'s filter', () => {
   test('is drawn once by the frame, hidden from the reading order, for every post on the page to use', () => {
     setup(true, undefined, <><p>post one</p><p>post two</p></>);
@@ -145,7 +148,7 @@ describe('the toolbar: the frame wears it', () => {
     setup();
     expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
     /* The title bar is drawn first, and the toolbar right under it. */
-    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.children[1]);
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(drawn()[1]);
     expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
     expect(screen.getAllByRole('progressbar')).toHaveLength(1);
     expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
@@ -346,7 +349,8 @@ describe('the toolbar keeps Windows Classic\'s gray in every theme, read from th
 
   test('the splash\'s toolbar layout draws from no saved page color either', () => {
     const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
-    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    /* The toolbar's rules, up to the window's panel, which is the page ground's own (the board-window plan, Task 7). */
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'), sheet.indexOf('.kb-splash-window,'));
     expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
   });
 });
@@ -1700,7 +1704,7 @@ describe('the title bar: the frame wears it', () => {
   test('is drawn first, with the document\'s title in it', () => {
     setup(true, undefined, <PageTitle page="General" />);
     const bar = document.querySelector('.kb-titlebar')!;
-    expect(bar).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(bar).toBe(drawn()[0]);
     expect(bar).toHaveTextContent('General - Divided World');
     expect(document.title).toBe('General - Divided World');
   });
