@@ -8,6 +8,7 @@ import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { LoadedCharacters } from '../loaded.tsx';
 import { ProfileEdit } from './ProfileEdit.tsx';
 import type { MyCharactersPage } from '../data/api.ts';
+import { readEntrants } from '../glass/entrants.ts';
 
 beforeEach(() => { localStorage.clear(); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
@@ -301,5 +302,16 @@ describe('profile edit', () => {
     const frames = document.querySelectorAll('.kb-avatar-frame');
     expect([...frames].map((f) => f.getAttribute('data-kb-frame'))).toEqual(['portrait', 'square']);
     expect(screen.getByText('No picture yet.')).toBeInTheDocument();
+  });
+});
+
+/* The entrance's marks (the entrance coverage plan, Task 5), read as the entrance reads them. */
+describe('Edit profile, as an entrance reads it', () => {
+  test('the preview post (the postbit beside a made-up post) is a picture, so its words enter with it', async () => {
+    await open(world());
+    await screen.findByLabelText('Title');
+    const post = document.querySelector<HTMLElement>('.kb-profile-preview-post')!;
+    const found = readEntrants(document.querySelector<HTMLElement>('.kb-profile-edit')!, 5000);
+    expect(found.find((f) => f.el === post)?.role).toBe('picture');
   });
 });

@@ -3,6 +3,7 @@ import type { Character, ShownTrophy } from '../data/api.ts';
 import { Postbit, type PostbitPerson } from './Postbit.tsx';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import type { Piece } from '../../rules/cosmetics.ts';
+import { useEffect } from 'react';
 import { useKayfa } from '../context.tsx';
 
 const meta: Meta<typeof Postbit> = {
@@ -31,7 +32,7 @@ export const SquareInTheTallSlot: Story = { args: { person: person({}, { avatarP
 export const NoAvatar: Story = { args: { person: person({}, { avatarSquare: null, avatarPortrait: null }), layout: 'side' } };
 export const ClassRevealed: Story = { args: { person: person({ revealed: { class: 'heel', at: '2026-10-03T12:00:00Z' } }), layout: 'side' } };
 
-/* A staff character at each of the three offices a postbit shows: the staff rung's bar at every office, the office's title beside it for the Boss and a mod. */
+/* A staff character at each of the three offices a postbit shows: the staff rung's bar at every office, the office's bar under it for the Boss and a mod. */
 const staffPerson = (c: Partial<Character>): PostbitPerson => person({ standing: null }, { avatarPortrait: null, ...c });
 export const StaffBoss: Story = { args: { person: staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' }), layout: 'side' } };
 export const StaffMod: Story = { args: { person: staffPerson({ name: 'Hall Monitor', title: 'Hall monitor', staff: 'hall-monitor', office: 'mod', group: 'personalityCores' }), layout: 'side' } };
@@ -43,7 +44,7 @@ export const WarnMeterStacked: Story = { args: { person: person({}, { warnPoints
 export const FullBar: Story = { args: { person: person({}, { warnPoints: 10 }), layout: 'side' } };
 export const Banned: Story = { args: { person: person({}, { bannedUntil: '2099-01-01T00:00:00Z' }), layout: 'side' } };
 
-/* The group bar under the name, for a member, a Trial Member (striped) and a staff character (the staff rung's bar with the office title beside it). */
+/* The group bar under the name, for a member, a Trial Member (striped) and a staff character (the staff rung's bar with the office bar under it). */
 export const Member: Story = { args: { person: person({}, { group: 'members' }), layout: 'side' } };
 export const TrialMember: Story = { args: { person: person({}, { group: 'trialMembers', warnPoints: 6 }), layout: 'side' } };
 export const Staff: Story = { args: { person: staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' }), layout: 'side' } };
@@ -65,7 +66,26 @@ export const WearingGearStacked: Story = { render: () => <Wearing layout="stacke
 
 /* Trophies drawn here as plain badges, so a story needs no file: three chosen and a held belt (the fourth chosen is past `shownMost` and is not drawn). */
 const badge = (fill: string, w = 24) => `data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} 24"><rect width="${w}" height="24" rx="4" fill="${fill}"/></svg>`;
-const trophy = (n: number, name: string, fill: string, belt = false): ShownTrophy => ({ award: `story-award-${n}`, trophy: `story-${n}`, name, art: badge(fill, belt ? 48 : 24), belt, held: belt });
+const trophy = (n: number, name: string, fill: string, belt = false): ShownTrophy => ({ award: `story-award-${n}`, trophy: `story-${n}`, name, art: badge(fill, belt ? 48 : 24), belt, held: belt, sprite: null });
 const shelf = [trophy(1, 'First Place', 'goldenrod'), trophy(2, 'Second Place', 'silver'), trophy(3, 'Third Place', 'peru'), trophy(4, 'Fourth Place', 'steelblue'), trophy(5, 'Story Belt', 'maroon', true)];
 export const WithTrophiesAndABelt: Story = { args: { person: person({}, { trophies: shelf }), layout: 'side' } };
 export const StackedHeldBeltOnly: Story = { args: { person: person({}, { trophies: shelf }), layout: 'stacked' } };
+
+/* The bar in each of its three styles: the story sets the root's data-kb-bars for its life and takes it off after. A member, a Trial Member (striped) and a Boss's two stacked bars. */
+function InStyle({ style }: { readonly style: 'gel' | 'flat' | 'pixel' }) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (style === 'gel') root.removeAttribute('data-kb-bars'); else root.setAttribute('data-kb-bars', style);
+    return () => root.removeAttribute('data-kb-bars');
+  }, [style]);
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 'var(--kb-glass-space-m)' }}>
+      <Postbit person={person({}, { group: 'members' })} layout="side" />
+      <Postbit person={person({}, { group: 'trialMembers', warnPoints: 6 })} layout="side" />
+      <Postbit person={staffPerson({ name: 'The Clerk', title: 'Head of Board Operations', staff: 'the-clerk', office: 'boss', group: 'personalityCores' })} layout="side" />
+    </div>
+  );
+}
+export const BarsGel: Story = { render: () => <InStyle style="gel" /> };
+export const BarsFlat: Story = { render: () => <InStyle style="flat" /> };
+export const BarsPixel: Story = { render: () => <InStyle style="pixel" /> };

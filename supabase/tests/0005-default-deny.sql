@@ -73,7 +73,7 @@ declare
                            -- A player's wardrobe and an admin's grant of gear (0205): each asks who is calling inside.
                            'my_wardrobe()', 'grant_gear(uuid,text,integer)',
                            -- Trophies (0206): a character's standing awards and a belt's line of holders, each a public fact of its argument, and an admin's three (give, take back, make), which check the caller inside.
-                           'trophies_of(uuid,timestampwithtimezone,integer,uuid)', 'trophy_award_failures(timestampwithtimezone,integer,uuid,boolean)', 'give_failed_award(uuid,uuid)', 'belt_lineage(text,timestampwithtimezone,integer,uuid)', 'award_trophy(text,uuid,text)', 'reverse_award(uuid)', 'make_trophy(text,text,text,boolean)',
+                           'trophies_of(uuid,timestampwithtimezone,integer,uuid)', 'trophy_award_failures(timestampwithtimezone,integer,uuid,boolean)', 'give_failed_award(uuid,uuid)', 'belt_lineage(text,timestampwithtimezone,integer,uuid)', 'award_trophy(text,uuid,text)', 'reverse_award(uuid)', 'make_trophy(text,text,text,boolean,integer,integer)',
                            -- The trophies admin page's two reads (0212), each asking who is calling inside.
                            'admin_awards(timestampwithtimezone,integer,uuid)', 'admin_character_named(text)',
                            -- A finished season's results (0099): its list, a page of 50 and a character's place, invoker reads for a signed-in player.
@@ -191,6 +191,8 @@ declare
                            'spin_answer_place(uuid)',
                            -- The board a spin of an Act lands on, and what the spin form reads (0444): a board is public and so are the caller's own character's bars; spin_places asks acting() first.
                            'spin_board(uuid)', 'spin_places(uuid,uuid)',
+                           -- Who has entered, and where (0491): thread_page is a security invoker and asks it as the signed-in player; it reads characters_public and acts_public alone, so it answers what both already show every reader.
+                           'character_entrances(uuid[])',
                            -- The jobs' health (0450): job_status() is the schedule, the active flag, the first and last good run and the grace of each kayfabb- job, the same for every caller and readable by a visitor; admin_jobs() adds pg_cron's last run and whether two Vault secrets exist (never a value) and refuses anyone who is not an admin.
                            'job_status()', 'admin_jobs()',
                            -- What an Alerts page's ruling, gift and drew rows name, merged into the page (0423): alerts_page is read as its caller and calls it; public Acts and public names, from the caller's own page.

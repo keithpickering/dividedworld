@@ -18,10 +18,12 @@ import { useId, type CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
 import { facesOf, priceWords, rarityName, withCardEconomy } from '../cards/faces.ts';
 import { useMachine } from '../cards/machine.ts';
-import { classVars } from '../characters/ClassChip.tsx';
+import { classVars } from '../characters/classVars.ts';
 import { Marks } from '../characters/ClassCards.tsx';
+import { Tag } from '../glass/Tag.tsx';
 import { readable } from '../reactions/Reactions.tsx';
 import type { Quadrant } from '../../rules/types.ts';
+import { offeredReactions } from '../../rules/instance.ts';
 import '../characters/characters.css';
 import { Blocks } from './render.tsx';
 import { parse } from './markdown.ts';
@@ -52,7 +54,7 @@ export function ReactionGrid() {
                 <td key={q}>
                   <b className="kb-guide-grid-name">{ui.quadrantLabels[q]}</b>
                   <span className="kb-guide-grid-set">
-                    {instance.reactions.filter((r) => r.quadrant === q).map((r) => <span key={r.key} role="img" aria-label={readable(r.key)}>{r.emoji}</span>)}
+                    {offeredReactions(instance).filter((r) => r.quadrant === q).map((r) => <span key={r.key} role="img" aria-label={readable(r.key)}>{r.emoji}</span>)}
                   </span>
                 </td>
               ))}
@@ -90,7 +92,7 @@ export function Classes() {
           <div key={c.key} className="kb-guide-class" role="group" aria-labelledby={name} data-kb-class={c.key} style={classVars(c.key) as CSSProperties}>
             {look?.marks ? <Marks marks={look.marks} id={`${group}-${c.key}-marks`} /> : <span />}
             <div className="kb-guide-class-words">
-              <h3 id={name} className="kb-guide-class-name"><span className="kb-class-chip kb-glass-skew"><span className="kb-glass-upright">{c.name}</span></span></h3>
+              <h3 id={name} className="kb-guide-class-name"><Tag tone={{ class: c.key }}>{c.name}</Tag></h3>
               {look?.description && <p>{look.description(economy, settings.settlementLength)} {look.hurtsBy(economy, settings.settlementLength)}</p>}
               {hint && <p className="kb-guide-hint"><span className="kb-guide-hint-label">{hintLabel}</span>{' '}<span>{hint}</span></p>}
             </div>

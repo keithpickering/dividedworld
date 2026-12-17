@@ -15,7 +15,7 @@
  * hand is open and for which post, and the play form, so the HUD's hand and every post's own buttons read
  * one state. It also holds the page's one tip (engine/ui/tips/Tips.tsx), above the HUD and the page both so a spotlight can cut out either.
  */
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { signInHref } from '../account/next.ts';
 import { useMotionReduced, useThemeKey } from '../appearance.ts';
 import { useBoot } from '../boot.tsx';
@@ -28,11 +28,15 @@ import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
+import { restoringOn } from '../glass/back.ts';
 import { BannerToy } from './BannerToy.tsx';
+import { Desktop } from './Desktop.tsx';
 import { Hud } from './Hud.tsx';
 import { GlassHostCtx } from './glass-host.ts';
 import { OpenThreadProvider } from '../thread/open.tsx';
 import { Toolbar } from './Toolbar.tsx';
+import { WindowScrollbar } from './WindowScrollbar.tsx';
+import { documentSource } from './scroll-source.ts';
 import { TitleBar } from './TitleBar.tsx';
 import { useFullScreen } from './fullscreen.ts';
 import { useOpenMenu } from './open-menu.ts';
@@ -76,7 +80,13 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    /*
+     * The frame's first page: a move from the glass to a board mounts the frame afresh (web/src/App.tsx, Shell), with the window still scrolled
+     * where the glass was, so the board starts at its top too (#1838). On the document's own first page the window is at its top already and
+     * nothing moves, and focus stays where the load or the crossing leaves it. A kept place that Back is bringing back on this page
+     * (glass/back.ts, restoreScroll) is left to it, so the board is never shown at its top on the way.
+     */
+    if (first.current) { first.current = false; if (!hash && !popped && globalThis.scrollY > 0 && !restoringOn(path)) globalThis.scrollTo?.(0, 0); return; }
     if (!hash && !popped) globalThis.scrollTo?.(0, 0);
     /*
      * A screen that came with the move may have put focus where it means it (a spun thread's ORIGIN box). A screen's effects run before this
@@ -122,6 +132,8 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const active = useWindowActive();
   const fullScreen = useFullScreen();
   const { open: openMenu } = useOpenMenu();
+  /* The window's drawn scrollbar reads the document's scroll (WindowScrollbar.tsx); it is drawn only while the board is windowed. */
+  const scroll = useMemo(() => documentSource(), []);
 
   return (
     <TipsProvider>
@@ -129,9 +141,17 @@ export function Frame({ children }: { readonly children: ReactNode }) {
       <OpenThreadProvider>
         <PlayProvider>
         <GlassHostCtx.Provider value={host}>
+        {/* The glass's haze behind the board's window, drawn only while windowed (Desktop.tsx). A sibling before the frame, so it is under the frame's own ground by tree order (frame.css). */}
+        <Desktop />
         <div className="kb-frame" data-kb-loading={pending ? true : undefined}>
+          {/* The window's ground (frame.css, .kb-frame-ground), first: at z -1 in the page's own stacking order, so every layer inside the frame at the same z,
+              the page's landed glitter and the posts paint over it by tree order. An element, since axe cannot read a pseudo-element's background and reports every
+              text over one as unreadable. It is hidden from the tree and takes no press. */}
+          <div className="kb-frame-ground" aria-hidden="true" />
           <TitleBar title={title} active={active} canMaximize={fullScreen.supported} maximized={fullScreen.on} onMaximize={fullScreen.toggle} onClose={session.signedIn ? openMenu : undefined} />
           <Toolbar />
+          {/* Outside every jolted part, so a jolt never shakes the bar the reader holds. */}
+          <WindowScrollbar source={scroll} />
           <Wobble />
           <header className="kb-banner" data-kb-jolt="" data-kb-toy={toy && toyReady ? '' : undefined}>
             {/* The name and, under it, the tagline: the masthead (frame.css, .kb-masthead). The name links home, except at home, where a link

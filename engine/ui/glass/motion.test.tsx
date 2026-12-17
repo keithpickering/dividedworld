@@ -214,6 +214,13 @@ describe('recast: the HUD\'s plate taking another mask', () => {
     expect(to(recast(snappy, 1, [0], 0)).transition).toMatchObject({ type: 'spring' });
   });
 
+  it('each feel has a pace, a finite number above 0: Smooth 1, Snappy 0.5, overridable', () => {
+    expect(feelTokens('smooth').pace).toBe(1);
+    expect(feelTokens('snappy').pace).toBe(0.5);
+    expect(feelTokens('snappy', { snappy: { pace: 0.8 } }).pace).toBe(0.8);
+    expect(feelTokens('smooth', { snappy: { pace: 0.8 } }).pace).toBe(1);
+  });
+
   it('starts each part at its place in the stagger', () => {
     const delays = stagger(smooth, 3);
     expect(to(recast(smooth, 1, delays, 0)).transition.delay).toBe(0);

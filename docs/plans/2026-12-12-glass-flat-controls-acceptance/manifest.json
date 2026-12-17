@@ -1,0 +1,8 @@
+{
+  "plan": "docs/plans/2026-12-12-glass-flat-controls-plan.md",
+  "boundary": { "1": ["engine/ui/glass/ink.ts"] },
+  "files": [
+    { "source": "files/engine/ui/glass/ink.ts", "target": "engine/ui/glass/ink.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/glass/ink.acceptance.test.tsx", "target": "engine/ui/glass/ink.acceptance.test.tsx", "task": "1", "kind": "test" }
+  ]
+}

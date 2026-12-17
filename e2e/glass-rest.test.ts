@@ -7,21 +7,20 @@
  * asserts the clean element passes.
  *
  * The poisons are the plan's (docs/plans/2026-12-03-glass-screens-plan.md, Task 2): a button whose background is the neon at rest; a
- * heading with a blurred text-shadow; the same heading inside a drawn object passing; the earned bloom passing; and a REST_PENDING
- * screen with no fault, which fails.
+ * heading with a blurred text-shadow; the same heading inside a drawn object passing; the earned bloom passing; and, with the list of screens
+ * not yet converted gone (Task 11), a glow at rest failing on any glass screen.
  */
 import { describe, expect, test } from 'vitest';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
 
 const NEON = 'rgb(0, 229, 255)';
 const LIT_HI = 'rgb(120, 240, 255)';
-const LIT_LO = 'rgb(0, 160, 200)';
-const LIT = [NEON, LIT_HI, LIT_LO] as const;
+const LIT = [NEON, LIT_HI] as const;
 
 /** A heading with no shadow and no filter: it passes. */
 const heading: RestFact = {
   who: 'h1.kb-glass-title "Rankings"', control: false, controlPane: false, exempt: false, background: 'rgba(0, 0, 0, 0) none',
-  boxShadow: 'none', textShadow: 'none', filter: 'none', backdropFilter: 'none', lit: LIT,
+  boxShadow: 'none', textShadow: 'none', filter: 'none', backdropFilter: 'none', lit: LIT, primary: false, primaryFills: [],
 };
 /** A button at rest: a face of a gradient over the control's fill, no shadow. */
 const button: RestFact = {
@@ -42,9 +41,17 @@ describe('the at-rest rule: no blur and no lit fill on a screen with nothing und
     expect(r[0]).toMatch(/lit fill|neon/);
   });
 
-  test('a lit fill drawn as a gradient (the lit-hi stop) fails too, and so does the lit-lo', () => {
-    expect(faults({ ...button, background: `rgba(0, 0, 0, 0) linear-gradient(${LIT_HI}, ${NEON}, ${LIT_LO})` })).toHaveLength(1);
-    expect(faults({ ...button, background: `${LIT_LO} none` })).toHaveLength(1);
+  test('a lit fill drawn as a gradient (the lit-hi stop) fails too, and so does a flat lit-hi', () => {
+    expect(faults({ ...button, background: `rgba(0, 0, 0, 0) linear-gradient(${LIT_HI}, ${NEON})` })).toHaveLength(1);
+    expect(faults({ ...button, background: `${LIT_HI} none` })).toHaveLength(1);
+  });
+
+  test('a primary rests on its tone\'s color: the neon (or the gold) is no fault on a primary, and stays one on any other control and on a lit fill', () => {
+    const primary = { ...button, primary: true, primaryFills: [NEON, 'rgb(255, 200, 0)'] };
+    expect(faults({ ...primary, background: `${NEON} none` })).toEqual([]);
+    expect(faults({ ...primary, background: 'rgb(255, 200, 0) none' })).toEqual([]);
+    expect(faults({ ...primary, background: `${LIT_HI} none` })).toHaveLength(1);
+    expect(faults({ ...button, primaryFills: [NEON], background: `${NEON} none` })).toHaveLength(1);
   });
 
   test('a Salty fill at rest is not read: a spend is filled', () => {
@@ -112,19 +119,16 @@ describe('the at-rest rule: no blur and no lit fill on a screen with nothing und
   });
 });
 
-describe('REST_PENDING: a screen not yet converted may fail, and a pending screen that passes fails', () => {
-  const pending = new Set(['Alerts']);
-  test('a screen outside the list must be clean', () => {
-    expect(restVerdict('Settings', [], pending)).toBeNull();
-    expect(restVerdict('Settings', ['h1 text-shadow blurs'], pending)).toMatch(/Settings.*h1 text-shadow blurs/s);
+describe('no list to hide in (the glass screens plan, Task 11): a glow at rest fails on any glass screen', () => {
+  test('a screen with a fault fails, whatever its name, and says what it holds', () => {
+    for (const name of ['Settings', 'Alerts', 'The Vending Machine']) {
+      expect(restVerdict(name, ['h1 text-shadow blurs'])).toMatch(new RegExp(`${name} at rest:\\n  h1 text-shadow blurs`, 'u'));
+    }
   });
-  test('a pending screen that still has a fault is let through', () => {
-    expect(restVerdict('Alerts', ['h1 text-shadow blurs'], pending)).toBeNull();
+  test('a screen with none passes, and is never told to come off a list', () => {
+    expect(restVerdict('Alerts', [])).toBeNull();
   });
-  test('a pending screen with no fault fails, saying to take it off the list', () => {
-    const r = restVerdict('Alerts', [], pending);
-    expect(r).toMatch(/REST_PENDING/);
-    expect(r).toMatch(/Alerts/);
-    expect(r).toMatch(/passes|no fault/);
+  test('the judgment of a heading that glows at rest is a fault on a screen that was once pending', () => {
+    expect(restVerdict('Alerts', glassRestFaults([{ ...heading, who: 'h1.kb-x "One"', textShadow: 'rgb(0, 0, 0) 0px 0px 9px' }]))).toMatch(/Alerts at rest/u);
   });
 });

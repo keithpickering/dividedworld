@@ -50,27 +50,6 @@
   position: relative;
 }
 
-/* The glow marks a play that has landed; a ghost is not one, so it has none and its dashed tint reads as not landed. */
-.kb-mark.kb-meta-tile:not(:focus-visible, .kb-ghost-mark, [data-kb-spent='true']) {
-  box-shadow: 0 0 8px color-mix(in srgb, var(--kb-meta-line) 55%, transparent);
-}
-
-/* A mark that takes the lit state (the visit's) has its resting glow go while it is lit: the lit state draws the one bloom, and the focus ring's ink layer stays. */
-@media (hover: hover) {
-  .kb-mark.kb-meta-tile.kb-glass-lit:hover:not(:focus-visible) {
-    box-shadow: none;
-  }
-}
-
-.kb-mark.kb-meta-tile.kb-glass-lit:active:not(:focus-visible) {
-  box-shadow: none;
-}
-
-/* A mark keeps its card's color on a hover: its own line brightened, not the glass's white. */
-.kb-mark.kb-meta-tile:hover:not([aria-disabled="true"]) {
-  border-color: color-mix(in srgb, var(--kb-meta-line) 60%, var(--kb-glass-text-hi));
-}
-
 .kb-mark[data-kb-alignment="salty"] {
   --kb-mark-line: var(--kb-glass-salty);
 }
@@ -137,13 +116,8 @@
 .kb-mark.kb-ghost-mark {
   --kb-mark-line: var(--kb-mark-color, var(--kb-glass-sweet));
   border-style: dashed;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  color: var(--kb-glass-text-hi);
   background: color-mix(in srgb, var(--kb-mark-line) 28%, var(--kb-glass-field));
-}
-
-/* The shared hover would otherwise beat the expanded fill and make a hovered open mark look less open. */
-.kb-mark.kb-meta-tile[aria-expanded="true"]:hover:not([aria-disabled="true"]) {
-  background: color-mix(in srgb, var(--kb-meta-line) 34%, var(--kb-glass-field));
 }
 
 .kb-mark-plus {
@@ -182,15 +156,6 @@
 
 /* Forced colors drop the fills: a mark is outlined in a system color, and its notch and sign are drawn in one. */
 @media (forced-colors: active) {
-  .kb-mark.kb-meta-tile:not(:focus-visible) {
-    box-shadow: none;
-  }
-
-  /* Chromium already forces this border to a system color, so no test can see this rule; it is here for engines that do not. */
-  .kb-mark.kb-meta-tile:hover:not([aria-disabled="true"]) {
-    border-color: Highlight;
-  }
-
   /* The edge keeps its gradient, so progress survives: Highlight is its color, not its whole fill. */
   .kb-mark-edge {
     forced-color-adjust: none;
@@ -203,7 +168,10 @@
     background: Highlight;
   }
 
+  /* Open is two lines (a double border), which a lit mark, one solid Highlight outline, never is (e2e/glass-lit-ink.spec.ts). */
   .kb-mark[aria-expanded="true"] {
+    border-style: double;
+    border-width: var(--kb-glass-line-mark);
     border-color: Highlight;
   }
 
@@ -214,6 +182,8 @@
 
   /* Open still lifts a spent mark, as it lifts any mark (spent-marks design, section 2). */
   .kb-mark.kb-meta-tile[data-kb-spent='true'][aria-expanded="true"] {
+    border-style: double;
+    border-width: var(--kb-glass-line-mark);
     border-color: Highlight;
   }
 }
@@ -275,24 +245,40 @@
  * look alike. The mark is the face-down card itself (the card template design's amendment of 2026-11-07, "The mark's back"):
  * its tile keeps its shape and a white border, and a layer under the border is filled with the postcard back's cloud, by the back's
  * own rules in postcard.css (which load first). Nothing is drawn on it but a count; the setter's own card is named in the Lens. A
- * hover or an open Lens brightens the cloud, since the tile's own fills would sit under it. A sprung back shows its card instead.
+ * hover is the lit state's (#1633: the cloud is an element of its own, and a lit back lays the lit state's tint over it, below), and an open Lens brightens the cloud. A sprung back shows its card instead.
  */
 .kb-mark[data-kb-back='down'] {
   --kb-mark-line: var(--kb-glass-text-hi);
 }
-.kb-mark[data-kb-back='down']::before {
-  content: '';
+.kb-mark[data-kb-back='down'] > .kb-mark-cloud {
   position: absolute;
   inset: 0;
+  /* Under everything the lit state draws (its sheen and its ink at -1), so both stand over the cloud. */
+  z-index: -3;
   pointer-events: none;
   /* The cloud drawn larger than a card's, so a tile this small shows a few soft clouds rather than fine grain (the owner's ask);
      the noise keeps a card's 540:840, which its SVG does not hold by itself, and the tint keeps the tile's whole size, so its colors still run corner to corner. */
   background-size: 100% 100%, 5rem 7.8rem, 5rem 7.8rem;
   background-position: center;
 }
-.kb-mark[data-kb-back='down']:hover:not([aria-disabled="true"])::before,
-.kb-mark[data-kb-back='down'][aria-expanded="true"]::before {
+/* An open Lens brightens the cloud (a state, which the lit state does not draw); a hover is the lit state's tint over the cloud (#1633). */
+.kb-mark[data-kb-back='down'][aria-expanded="true"] > .kb-mark-cloud {
   filter: brightness(1.3);
+}
+/* A lit back is the lit state's flat tint: the tile's own background is the tint, but the cloud is a child under it that paints over that background, so the tint is laid over the cloud itself, and the cloud shows through it (the flat controls plan, Task 5; the lit fill used to be a solid block over it). As on a lit control, the soft tint under the keys and the pointer, the mid tint pressed, and none in the high key, which draws a lit control's edge alone. */
+.kb-mark[data-kb-back='down']:focus-visible > .kb-mark-cloud {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
+}
+@media (hover: hover) {
+  .kb-mark[data-kb-back='down']:hover > .kb-mark-cloud {
+    box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), transparent);
+  }
+}
+.kb-mark[data-kb-back='down']:active > .kb-mark-cloud {
+  box-shadow: inset 0 0 0 100vmax color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-mid), transparent);
+}
+:root[data-kb-contrast='high'] .kb-mark[data-kb-back='down'] > .kb-mark-cloud {
+  box-shadow: none;
 }
 /* The tile's contents stand over the cloud: an icon-sized space, so a back is as wide as any mark, and a count when there is one. */
 .kb-mark[data-kb-back='down'] > .kb-meta-tile-in {
@@ -305,26 +291,30 @@
   width: 1.45rem;
   height: 1.45rem;
 }
-/* A spent kind (spent-marks design, section 2): every play over. Unlit: no glow, a gray solid border (never dashed, the ghost's sign), the ground under
+/* A spent kind (spent-marks design, section 2): every play over. Unlit: a gray solid border (never dashed, the ghost's sign), the ground under
    it, the icon grayed. It stays a button, so its border is held to 3:1 on the ground (web/src/contrast.test.ts). */
 .kb-mark.kb-meta-tile[data-kb-spent='true'] {
   --kb-meta-line: color-mix(in srgb, var(--kb-glass-text) 60%, transparent);
   background: var(--kb-glass-ground);
-  box-shadow: none;
 }
 .kb-mark[data-kb-spent='true'] .kb-mark-icon,
 .kb-mark[data-kb-spent='true'] .kb-mark-swatch {
   filter: grayscale(1);
   opacity: 0.6;
 }
-/* A hover lifts a spent mark the way the shared hover lifts any tile: the glass's white border, and the ground lifted a little toward the text. */
-.kb-mark.kb-meta-tile[data-kb-spent='true']:hover:not([aria-disabled="true"]) {
-  border-color: var(--kb-glass-text-hi);
-  background: color-mix(in srgb, var(--kb-glass-text) 10%, var(--kb-glass-ground));
+/* A spent mark under the pointer, the keys or a press is lit, and its icon grayed at 60% would be dimmer than the tint lets a graphic be: its art stays gray and is drawn whole and brighter (e2e/glass-lit-ink.spec.ts). */
+.kb-mark[data-kb-spent='true']:is(:focus-visible, :active) :is(.kb-mark-icon, .kb-mark-swatch) {
+  filter: grayscale(1) brightness(1.6);
+  opacity: 1;
+}
+@media (hover: hover) {
+  .kb-mark[data-kb-spent='true']:hover :is(.kb-mark-icon, .kb-mark-swatch) {
+    filter: grayscale(1) brightness(1.6);
+    opacity: 1;
+  }
 }
 /* A spent mark's Lens open: a faint fill, as the ground lifted toward the text. */
-.kb-mark.kb-meta-tile[data-kb-spent='true'][aria-expanded="true"],
-.kb-mark.kb-meta-tile[data-kb-spent='true'][aria-expanded="true"]:hover:not([aria-disabled="true"]) {
+.kb-mark.kb-meta-tile[data-kb-spent='true'][aria-expanded="true"] {
   background: color-mix(in srgb, var(--kb-glass-text) 18%, var(--kb-glass-ground));
 }
 

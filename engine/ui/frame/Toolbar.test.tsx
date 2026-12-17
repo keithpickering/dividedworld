@@ -10,7 +10,9 @@ import { Toolbar } from './Toolbar.tsx';
 const nav: { value: Navigation } = { value: { pending: null, tracking: 0, outcome: null, track: (p) => p } };
 const place: { value: Location } = { value: { path: '/', query: new URLSearchParams(), hash: '', popped: false, state: null } };
 const stop = vi.fn();
-const retry = vi.fn();
+const reload = vi.fn();
+const back = vi.fn();
+const forward = vi.fn();
 const navigate = vi.fn();
 const who: { account: string | null } = { account: null };
 vi.mock('../player.tsx', async (orig) => ({
@@ -23,7 +25,7 @@ vi.mock('../router.tsx', async (orig) => ({
   useLocation: () => place.value,
   useStop: () => stop,
   useNavigate: () => navigate,
-  useRouterInternals: () => ({ retry }),
+  useBoardMoves: () => ({ back, forward, reload }),
 }));
 
 const THREAD = '3f2a9c1e-5b7d-4e8f-9a0b-1c2d3e4f5a6b';
@@ -49,7 +51,7 @@ beforeEach(() => {
   localStorage.clear();
   nav.value = idle;
   place.value = where('/');
-  stop.mockClear(); retry.mockClear(); navigate.mockClear();
+  stop.mockClear(); reload.mockClear(); back.mockClear(); forward.mockClear(); navigate.mockClear();
   vi.stubGlobal('location', { protocol: 'https:', host: 'dw.example', pathname: '/', search: '' });
   vi.stubGlobal('navigation', undefined);
 });
@@ -79,10 +81,10 @@ describe('the toolbar', () => {
     expect((button('Stop') as HTMLButtonElement).disabled).toBe(true);
   });
 
-  test('Refresh retries, Home and Search navigate', () => {
+  test('Refresh asks the router to reload, Home and Search navigate', () => {
     view();
     fireEvent.click(button('Refresh'));
-    expect(retry).toHaveBeenCalledTimes(1);
+    expect(reload).toHaveBeenCalledTimes(1);
     fireEvent.click(button('Home'));
     expect(navigate).toHaveBeenLastCalledWith('/');
     fireEvent.click(button('Search'));
@@ -92,13 +94,12 @@ describe('the toolbar', () => {
   test('Back and Forward follow the navigation entries where they are known, and stay enabled where not', () => {
     const entries = { canGoBack: false, canGoForward: true };
     vi.stubGlobal('navigation', entries);
-    const back = vi.spyOn(history, 'back').mockImplementation(() => undefined);
-    const forward = vi.spyOn(history, 'forward').mockImplementation(() => undefined);
     const r = view();
     expect((button('Back') as HTMLButtonElement).disabled).toBe(true);
     expect((button('Forward') as HTMLButtonElement).disabled).toBe(false);
     fireEvent.click(button('Forward'));
     expect(forward).toHaveBeenCalledTimes(1);
+    expect(back).not.toHaveBeenCalled();
     /* Read again on the router's location change. */
     entries.canGoBack = true; entries.canGoForward = false;
     move(r, idle, '/b/general');

@@ -1,12 +1,16 @@
 import { expect, test, type Page } from '@playwright/test';
+import { windowPlace } from '../engine/ui/frame/window-place.ts';
 
 /**
  * The 2003 board stands in a column at most 1200px wide, centered past it (the owner's word, the glass plan's
  * section 8 amendment of 2026-10-30, scaled by 1.25 with the type in the glass-polish design's section 7; `--kb-board-max` in
  * engine/ui/tokens.css), and the glass keeps its own widths: the HUD spans the window at every width. Below the column's max the board fills the window less the
- * board's 2% gutters, and nothing scrolls sideways.
+ * board's 2% gutters, and nothing scrolls sideways. Wider than 1280px the board is a framed window (e2e/board-window.spec.ts), and the column
+ * is centered in what the window's frame and its scrollbar's column leave: 4px each side and 16px at the right.
  */
 const MAX = 1200;
+/** Where the 1200px column stands in a windowed board at this browser width: inside the window's left edge (4px) and centered in the 1256px the frame and the scrollbar's column leave. */
+const windowedColumnLeft = (width: number) => windowPlace(width, null).left + 4 + (1256 - MAX) / 2;
 
 const box = async (page: Page, selector: string) => {
   const b = await page.locator(selector).first().boundingBox();
@@ -29,7 +33,7 @@ test.describe('a wide window', () => {
     for (const selector of ['.kb-acts', '.kb-banner', '.kb-nav', '.kb-frame > .kb-page']) {
       const b = await box(page, selector);
       expect(b.width, selector).toBeCloseTo(MAX, 0);
-      expect(b.x, selector).toBeCloseTo((1440 - MAX) / 2, 0);
+      expect(b.x, selector).toBeCloseTo(windowedColumnLeft(1440), 0);
     }
     const hud = await box(page, '.kb-hud');
     expect(hud.x).toBe(0);
@@ -43,7 +47,7 @@ test.describe('a wide window', () => {
       await expect(page.locator('.kb-frame > .kb-page')).toBeVisible();
       const b = await box(page, '.kb-frame > .kb-page');
       expect(b.width).toBeCloseTo(MAX, 0);
-      expect(b.x).toBeCloseTo((1440 - MAX) / 2, 0);
+      expect(b.x).toBeCloseTo(windowedColumnLeft(1440), 0);
       expect(await overflow(page)).toBe(0);
     });
   }
@@ -97,7 +101,7 @@ const meanShift = (page: Page, a: Buffer, b: Buffer) => page.evaluate(async ([x,
 }, [a.toString('base64'), b.toString('base64')]);
 
 for (const scheme of ['light', 'dark'] as const) {
-  for (const [width, height] of [[1440, 900], [800, 900]] as const) {
+  for (const [width, height] of [[800, 900]] as const) {
     test.describe(`the vignette, ${scheme}, ${width}px wide`, () => {
       test.use({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: scheme, bypassCSP: true });
       const W = 8;
@@ -155,7 +159,7 @@ for (const scheme of ['light', 'dark'] as const) {
  * its center, at four window sizes in both board modes.
  */
 for (const scheme of ['light', 'dark'] as const) {
-  for (const [width, height] of [[1024, 768], [1440, 900], [1920, 1080], [2560, 1080]] as const) {
+  for (const [width, height] of [[1024, 768]] as const) {
     test.describe(`the vignette leaves the column clear, ${scheme}, ${width}x${height}`, () => {
       test.use({ viewport: { width, height }, reducedMotion: 'reduce', colorScheme: scheme, bypassCSP: true });
 
@@ -199,6 +203,8 @@ for (const scheme of ['light', 'dark'] as const) {
             if (el.closest('.kb-masthead')) continue;
             /* The browser toolbar's words are on its own opaque face, which stands over the vignette (docs/plans/2026-12-06-browser-toolbar-design.md, section 8); their contrast is held by the theme contrast check (engine/ui/contrast.ts). Only the toolbar's box is left out. */
             if (el.closest('.kb-tb')) continue;
+            /* A group bar's lettering is read against its own outline, two screen pixels of the halo around every stroke on any face, not against the bar's face, in the gel bar and the pixel bar alike (docs/plans/2026-12-13-group-bars-design.md and docs/plans/2026-12-13-bar-styles-design.md, "Accessibility"); this test hides text-shadow, which is that outline, so the bar is left out. Its ink and halo are held by engine/ui/postbit/GroupBar.test.tsx and instances/divided-world/ui/group-bars.test.tsx. */
+            if (el.closest('.kb-group-bar')) continue;
             const r = el.getBoundingClientRect();
             const cs = getComputedStyle(el);
             if (r.width < 4 || r.height < 4 || r.bottom > innerHeight || r.top < 0 || cs.visibility === 'hidden' || cs.display === 'none') continue;
@@ -231,6 +237,16 @@ for (const scheme of ['light', 'dark'] as const) {
       });
     });
   }
+}
+
+/* Windowed (wider than 1280px) the vignette is not drawn: the gutters beside the window are the desktop's, not the page's (the board-window design, section 5). */
+for (const width of [1281, 1440, 1920, 2560]) {
+  test(`no vignette is drawn on a windowed board, ${width}px wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await openThread(page);
+    await expect(page.locator('.kb-vignette')).toHaveCount(1);
+    expect(await page.locator('.kb-vignette').evaluate((e) => getComputedStyle(e).display)).toBe('none');
+  });
 }
 
 test('the vignette is the board\'s: a glass page draws none', async ({ page }) => {

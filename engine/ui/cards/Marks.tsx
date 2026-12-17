@@ -35,7 +35,7 @@ import type { Mine } from '../reactions/mine.ts';
 import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, useNarrow, useOnInk, useUntil } from './Effects.tsx';
 import { PlacedCue, useCue } from './Cue.tsx';
-import { Lens, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
+import { Lens, togglesShut, useLensCue, useLensFor, useLensHost, useLensStore, useMomentThen, useResolvedView } from './Lens.tsx';
 import { GhostMark, ReachGhost, type ReachAt } from './PlayActions.tsx';
 import type { LensForm } from './Forms.tsx';
 import { VisitMark } from './Visit.tsx';
@@ -143,14 +143,16 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
     if (cardUi?.cue) cue.hide();
     onOpen(kind, e.currentTarget);
   };
+  /* A landed mark is a control on the glass's lit state (#1630, #1633), a face-down back too: its cloud is an element of its own (`.kb-mark-cloud`), so the tile's ::before and ::after are the lit state's. */
   return (
     <>
     <button
-      ref={button} type="button" className="kb-mark kb-meta-tile" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={back && !revealed ? undefined : rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
+      ref={button} type="button" className="kb-mark kb-meta-tile kb-glass-lit" data-kb-card={kind} data-kb-plays={counted} data-kb-alignment={rules?.alignment} data-kb-edge={progress === null || spent ? undefined : 'true'}
       data-kb-back={back ? (revealed ? 'sprung' : 'down') : undefined} data-kb-spent={spent ? 'true' : undefined}
       aria-label={markName({ card: name, plays: counted, state: back ? '' : view.state, more, yours: view.yours, where })} aria-haspopup="dialog" aria-expanded={expanded} aria-describedby={cueId ?? undefined} data-kb-cued={cueId ? '' : undefined}
       style={style} onClick={press}
     >
+      {back && !revealed && <span className="kb-mark-cloud" aria-hidden="true" />}
       <span className="kb-meta-tile-in" aria-hidden="true">
         {/* A back is the face-down card itself, its cloud drawn by the tile (marks.css), and the same for every reader, its setter too, whose card the Lens names (the card template design's amendment of 2026-11-07). */}
         {back && !revealed ? <span className="kb-card-back" /> : icon ? <img className="kb-mark-icon" src={icon} alt="" draggable={false} /> : <span className="kb-mark-swatch" />}
@@ -169,7 +171,7 @@ const Mark = memo(function Mark({ post, kind, plays, store, tallies, postTotal, 
 function More({ hidden, first, expanded, onOpen }: { readonly hidden: number; readonly first: string; readonly expanded: boolean; readonly onOpen: Open }) {
   return (
     <button
-      type="button" className="kb-mark kb-meta-tile kb-mark-more" aria-label={moreName(hidden)} aria-haspopup="dialog" aria-expanded={expanded}
+      type="button" className="kb-mark kb-meta-tile kb-mark-more kb-glass-lit" aria-label={moreName(hidden)} aria-haspopup="dialog" aria-expanded={expanded}
       onClick={(e) => onOpen(first, e.currentTarget)}
     >
       <span className="kb-meta-tile-in" aria-hidden="true"><span className="kb-mark-count">+{hidden}</span></span>
@@ -296,7 +298,7 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
  * first kind it hides, and the same mark again closes it. One Lens is open on a page, so a strip subscribes to whether it is
  * the one and is redrawn for its own opening and closing alone.
  */
-export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghost, reachAt, where = reachAt?.reach ?? 'post', postAt, compare = true, moments = true, then, onSpin, visit, on = 'post', modPronouns = ENGINE_DEFAULT_PRONOUNS, author = null, thread, onSpinAct, ask = null, reportTo }: {
+export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghost, reachAt, where = reachAt?.reach ?? 'post', postAt, compare = true, moments = true, then, onSpin, visit, on = 'post', modPronouns = ENGINE_DEFAULT_PRONOUNS, author = null, thread, onSpinAct, ask = null, reportTo, askOwner }: {
   readonly post: Id; readonly ghost?: Act; readonly reachAt?: ReachAt; readonly where?: string; readonly postAt?: string; readonly compare?: boolean; readonly plays: Plays;
   /** Where the Lens's Go to post leads: null where the Lens is on the page the post is on (a thread page's post, postbit and head), so none is drawn. */
   readonly to: string | null; readonly nameOf: (character: Id | null) => string;
@@ -321,6 +323,8 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   readonly ask?: FormAsk | null;
   /** The post's Report to admins, offered at the foot of its Lens (the conduct plan, Task 6). */
   readonly reportTo?: ReportTo;
+  /** Set to this strip's Lens owner while the strip is on the post's date row, the one strip a form asked for opens on, and null otherwise: the post reads it to sound a press as the store will toggle it. */
+  readonly askOwner?: { current: string | null };
 }) {
   const owner = useId();
   /* The end the Lens read for the visit, so the mark and the tab follow a visit that ended after the page was read (a try that worked). */
@@ -331,10 +335,20 @@ export function PostMarks({ post, plays, to, nameOf, faceOf, tallies, mine, ghos
   const anchor = useRef<HTMLSpanElement>(null);
   /* Gone with its Lens open (the post left the page): the page's Lens is closed with it. */
   useEffect(() => () => { if (store.get()?.owner === owner) store.close(); }, [store, owner]);
-  const onOpen = useCallback<Open>((kind, opener) => store.toggle({ owner, card: kind, opener }), [store, owner]);
+  const cue = useLensCue();
+  /* A mark's press sounds as the React button does (useLensCue): its open as it opens a Lens (another post's included), its close as the same mark closes it. Never from mount or unmount. */
+  const onOpen = useCallback<Open>((kind, opener) => {
+    cue(togglesShut(store.get(), { owner, card: kind }) ? 'close' : 'open');
+    store.toggle({ owner, card: kind, opener });
+  }, [store, owner, cue]);
   const strip = useCallback(() => anchor.current, []);
   /* A form asked for: only the strip on the post's date row opens it (a card that lifts the post out of its thread draws the same strip again, and its Lens is its own). */
   const asked = useRef(0);
+  useLayoutEffect(() => {
+    if (askOwner === undefined || anchor.current?.closest('header.kb-act-meta') == null) return;
+    askOwner.current = owner;
+    return () => { if (askOwner.current === owner) askOwner.current = null; };
+  }, [askOwner, owner]);
   useEffect(() => {
     if (ask === null || ask.n === asked.current) return;
     asked.current = ask.n;

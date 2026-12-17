@@ -43,30 +43,28 @@
 .kb-postbit-belts {
   display: inline-flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-end;
   gap: 0.25em;
 }
 
 .kb-postbit-belts {
   margin-left: 0.4em;
   vertical-align: middle;
+  /* Beside the name a badge is one step smaller than on the shelf (1x at normal text), so it sits with the name. */
+  --kb-trophy-step: calc(var(--kb-trophy-scale) - 1);
 }
 
+/* Every badge that is no sprite sits in one box, 16 sprite pixels tall at the scale (a sprite is drawn from its own size, base.css), bottom-aligned with the rest of its row. */
 .kb-postbit .kb-trophy {
-  height: 1.6em;
+  height: calc(16px * var(--kb-trophy-step, var(--kb-trophy-scale)));
   width: auto;
-  max-width: 1.6em;
+  max-width: calc(16px * var(--kb-trophy-step, var(--kb-trophy-scale)));
   object-fit: contain;
 }
 
-/* A belt is twice a trophy's width (board 01: 40px against 20px), under the rank at the trophy's height; beside the name it is 32 by 16. */
+/* A belt may be up to two boxes wide, under the rank and beside the name alike. */
 .kb-postbit .kb-trophy-belt {
-  max-width: 3.2em;
-}
-
-.kb-postbit-belts .kb-trophy-belt {
-  height: 1.3em;
-  max-width: 2.6em;
+  max-width: calc(32px * var(--kb-trophy-step, var(--kb-trophy-scale)));
 }
 
 /* A trophy with no picture is its name in words: no image box, so its height and width limits do not apply. */
@@ -317,64 +315,222 @@
 }
 
 /*
- * The group bar (GroupBar.tsx): the group's color is inline (a game piece, the same in every theme); the shape is the theme's, through the
- * --kb-group-bar-* tokens. The shares in the gradient are the ones group-bar-face.ts measures the lettering on (GroupBar.test.tsx holds them together).
+ * The group bar (GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md): a game piece drawn whole, 72 by 11 art pixels shown at two screen
+ * pixels each (144 by 22), so no theme restyles it. Only the group's color is the instance's, inline as --kb-group-color. The lettering is
+ * the bar's own pixel face (bar-face.otf, 16px so one art pixel is two screen pixels) in capitals, outlined in the halo.
+ * Layout, in screen pixels: a 2px edge, 2px of padding, and the 2px the 16px line leaves above the face's 12px (ascender to descender), so
+ * the capitals' top three art pixels sit under the bar's top (6px) with 10px of capitals and 6px below. The face is one of three (data-kb-face): the hatch, the stripe, or the group's own picture.
  */
-.kb-group-bar {
+@font-face {
+  font-family: "KayfaBB Bar";
+  src: url("./bar-face.otf") format("opentype");
+  font-display: block;
+}
+
+/* The bar has three styles (docs/plans/2026-12-13-bar-styles-design.md), chosen by the root's data-kb-bars: "pixel", "flat", or none, which is the gel bar.
+   The pixel bar reads data-kb-face and nothing else; the gel and flat bars read data-kb-ground and data-kb-smooth and never the face. */
+
+/* The pixel bar: 72 by 11 art pixels shown at 144 by 22. */
+:root[data-kb-bars="pixel"] .kb-group-bar {
+  position: relative;
+  isolation: isolate;
   display: block;
   box-sizing: border-box;
-  width: var(--kb-group-bar-width);
+  width: 144px;
   max-width: 100%;
-  height: var(--kb-group-bar-height);
+  height: 22px;
   margin: 2px 0;
-  border: 1px solid var(--kb-group-bar-edge);
-  border-radius: var(--kb-group-bar-radius);
-  background: linear-gradient(
-    color-mix(in srgb, var(--kb-group-color) 90%, var(--kb-group-bar-gloss)),
-    var(--kb-group-color) 50%,
-    color-mix(in srgb, var(--kb-group-color) 80%, var(--kb-group-bar-halo)) 51%,
-    var(--kb-group-color)
-  );
-  font: var(--kb-group-bar-font);
-  letter-spacing: 0.08em;
+  padding: 2px 0 0;
+  border: 2px solid color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%);
+  background: var(--kb-group-color);
+  font: 16px/1 var(--kb-font-bar);
+  text-transform: uppercase;
+  text-align: center;
+  white-space: nowrap;
+  overflow: hidden;
+  color: var(--kb-group-bar-ink);
+  /* The outline: the glyph's eight neighbors at one art pixel (2px), hard-edged, in the halo. */
+  text-shadow:
+    -2px -2px 0 var(--kb-group-bar-halo), 0 -2px 0 var(--kb-group-bar-halo), 2px -2px 0 var(--kb-group-bar-halo),
+    -2px 0 0 var(--kb-group-bar-halo), 2px 0 0 var(--kb-group-bar-halo),
+    -2px 2px 0 var(--kb-group-bar-halo), 0 2px 0 var(--kb-group-bar-halo), 2px 2px 0 var(--kb-group-bar-halo);
+}
+
+/* A staff office's bar takes the instance's color inline where it names one, else this neutral gray, in every style. */
+.kb-group-bar[data-kb-office] {
+  --kb-group-color: var(--kb-office-bar-color);
+}
+
+/* The hatch and the stripe: the color, a one-art-pixel bevel inside the edge (the top and left lit, the bottom and right shaded; the right and bottom over the others as drawn), and a pattern under the words. */
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="hatch"],
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="stripe"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%), color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%)) right top / 2px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%), color-mix(in srgb, var(--kb-group-color) 75%, var(--kb-group-bar-halo) 25%)) left bottom / 100% 2px no-repeat,
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%), color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%)) left top / 2px 100% no-repeat,
+    linear-gradient(color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%), color-mix(in srgb, var(--kb-group-color) 60%, var(--kb-group-bar-ink) 40%)) left top / 100% 2px no-repeat,
+    var(--kb-group-color);
+}
+
+/* The pattern sits inside the bevel (from the bar's third art pixel), under the lettering. Its tile is a mask of whole pixels, so none is blended. */
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="hatch"]::before,
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="stripe"]::before {
+  content: "";
+  position: absolute;
+  inset: 2px;
+  z-index: -1;
+  mask-repeat: repeat;
+  mask-position: 0 0;
+}
+
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="hatch"]::before {
+  background-color: color-mix(in srgb, var(--kb-group-color) 72%, var(--kb-group-bar-ink) 28%);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='8' viewBox='0 0 4 4' shape-rendering='crispEdges'%3E%3Cpath d='M0 3h1v1H0zM1 2h1v1H1zM2 1h1v1H2zM3 0h1v1H3z'/%3E%3C/svg%3E");
+  mask-size: 8px 8px;
+}
+
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="stripe"]::before {
+  background-color: color-mix(in srgb, var(--kb-group-color) 55%, var(--kb-group-bar-halo) 45%);
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 8 8' shape-rendering='crispEdges'%3E%3Cpath d='M4 0h1v1H4zM5 0h1v1H5zM6 0h1v1H6zM7 0h1v1H7zM3 1h1v1H3zM4 1h1v1H4zM5 1h1v1H5zM6 1h1v1H6zM2 2h1v1H2zM3 2h1v1H3zM4 2h1v1H4zM5 2h1v1H5zM1 3h1v1H1zM2 3h1v1H2zM3 3h1v1H3zM4 3h1v1H4zM0 4h1v1H0zM1 4h1v1H1zM2 4h1v1H2zM3 4h1v1H3zM0 5h1v1H0zM1 5h1v1H1zM2 5h1v1H2zM7 5h1v1H7zM0 6h1v1H0zM1 6h1v1H1zM6 6h1v1H6zM7 6h1v1H7zM0 7h1v1H0zM5 7h1v1H5zM6 7h1v1H6zM7 7h1v1H7z'/%3E%3C/svg%3E");
+  mask-size: 16px 16px;
+}
+
+/* The group's picture, 72 by 11 shown at 144 by 22 from the border box; the edge is drawn over its outer pixel; no hatch and no bevel. */
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="art"] {
+  background: var(--kb-bar-art) 0 0 / 144px 22px no-repeat var(--kb-group-color);
+  background-origin: border-box;
+  image-rendering: pixelated;
+}
+
+:root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face="art"]::before {
+  display: none;
+}
+
+/* The gel and flat bars: 144 by 19, a 1px edge, bold 10px capitals in the smooth face, outlined at 1px; the words end in an ellipsis where they overrun. */
+:root:not([data-kb-bars="pixel"]) .kb-group-bar {
+  position: relative;
+  display: block;
+  box-sizing: border-box;
+  width: 144px;
+  max-width: 100%;
+  height: 19px;
+  margin: 2px 0;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--kb-group-color) 45%, var(--kb-group-bar-halo) 55%);
+  background: var(--kb-group-color);
+  font: bold 10px/17px var(--kb-font-bar-smooth);
+  letter-spacing: 0.09em;
   text-transform: uppercase;
   text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
   color: var(--kb-group-bar-ink);
-  /* A crisp 1px outline (the glyph's eight neighbors), so lettering reads on a color too light for white alone; group-bar-face.ts measures it. */
-  text-shadow:
-    -1px -1px 0 var(--kb-group-bar-halo), 0 -1px 0 var(--kb-group-bar-halo), 1px -1px 0 var(--kb-group-bar-halo),
-    -1px 0 0 var(--kb-group-bar-halo), 1px 0 0 var(--kb-group-bar-halo),
-    -1px 1px 0 var(--kb-group-bar-halo), 0 1px 0 var(--kb-group-bar-halo), 1px 1px 0 var(--kb-group-bar-halo);
+  /* The outline: the glyph's eight neighbors at 1px, hard-edged, in the color 65% toward the halo. */
+  text-shadow: -1px -1px 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), 0 -1px 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), 1px -1px 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), -1px 0 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), 1px 0 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), -1px 1px 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), 0 1px 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%), 1px 1px 0 color-mix(in srgb, var(--kb-group-color) 35%, var(--kb-group-bar-halo) 65%);
 }
 
-.kb-group-bar[data-kb-stripe] {
-  background: repeating-linear-gradient(135deg, var(--kb-group-color) 0 8px, color-mix(in srgb, var(--kb-group-color) 70%, var(--kb-group-bar-halo)) 8px 16px);
+/* Gel: rounded, a highlight inside the top edge and a shadow under the bar, over the four-stop gloss. */
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar {
+  border-radius: 3px;
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--kb-group-bar-ink) 45%, transparent), 0 1px 0 color-mix(in srgb, var(--kb-group-bar-halo) 25%, transparent);
 }
 
-/* The bar and the staff office's title side by side (Postbit.tsx): the title is the badge's. */
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="plain"] {
+  background: linear-gradient(color-mix(in srgb, var(--kb-group-color) 62%, var(--kb-group-bar-ink) 38%), color-mix(in srgb, var(--kb-group-color) 92%, var(--kb-group-bar-ink) 8%) 48%, var(--kb-group-color) 52%, color-mix(in srgb, var(--kb-group-color) 80%, var(--kb-group-bar-halo) 20%));
+}
+
+/* A striped group: 45 degree bands 7px wide, the gel gloss laid over them as a translucent overlay. */
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="stripe"] {
+  background: linear-gradient(color-mix(in srgb, var(--kb-group-bar-ink) 38%, transparent), color-mix(in srgb, var(--kb-group-bar-ink) 8%, transparent) 48%, transparent 52%, color-mix(in srgb, var(--kb-group-bar-halo) 20%, transparent)), repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px);
+}
+
+/* The group's picture, 144 by 19 from the border box, in place of the ground; gel lays the same overlay over it. */
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-smooth] {
+  background: linear-gradient(color-mix(in srgb, var(--kb-group-bar-ink) 38%, transparent), color-mix(in srgb, var(--kb-group-bar-ink) 8%, transparent) 48%, transparent 52%, color-mix(in srgb, var(--kb-group-bar-halo) 20%, transparent)), var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, var(--kb-group-color);
+  background-origin: border-box;
+}
+
+:root:not([data-kb-bars="pixel"], [data-kb-bars="flat"]) .kb-group-bar[data-kb-ground="stripe"][data-kb-smooth] {
+  background: linear-gradient(color-mix(in srgb, var(--kb-group-bar-ink) 38%, transparent), color-mix(in srgb, var(--kb-group-bar-ink) 8%, transparent) 48%, transparent 52%, color-mix(in srgb, var(--kb-group-bar-halo) 20%, transparent)), var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px), var(--kb-group-color);
+  background-origin: border-box;
+}
+
+/* Flat: the gel bar with no corners, no highlight, no shadow and no gloss. */
+:root[data-kb-bars="flat"] .kb-group-bar {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="plain"] {
+  background: var(--kb-group-color);
+}
+
+:root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="stripe"] {
+  background: repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px);
+}
+
+:root[data-kb-bars="flat"] .kb-group-bar[data-kb-smooth] {
+  background: var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, var(--kb-group-color);
+  background-origin: border-box;
+}
+
+:root[data-kb-bars="flat"] .kb-group-bar[data-kb-ground="stripe"][data-kb-smooth] {
+  background: var(--kb-bar-smooth) 0 0 / 144px 19px no-repeat, repeating-linear-gradient(135deg, var(--kb-group-color) 0 7px, color-mix(in srgb, var(--kb-group-color) 50%, var(--kb-group-bar-halo) 50%) 7px 14px), var(--kb-group-color);
+  background-origin: border-box;
+}
+
+@media (prefers-contrast: more) {
+  :root[data-kb-bars="pixel"] .kb-group-bar {
+    border-color: var(--kb-group-bar-halo);
+  }
+
+  :root[data-kb-bars="pixel"] .kb-group-bar::before {
+    display: none;
+  }
+
+  /* Gel and flat: the edge and the outline are the halo, and the stripe, the gloss (its highlight and shadow too) and the picture go, leaving the color. */
+  :root:not([data-kb-bars="pixel"]) .kb-group-bar[data-kb-ground][data-kb-smooth],
+  :root:not([data-kb-bars="pixel"]) .kb-group-bar[data-kb-ground] {
+    border-color: var(--kb-group-bar-halo);
+    background: var(--kb-group-color);
+    box-shadow: none;
+    text-shadow: -1px -1px 0 var(--kb-group-bar-halo), 0 -1px 0 var(--kb-group-bar-halo), 1px -1px 0 var(--kb-group-bar-halo), -1px 0 0 var(--kb-group-bar-halo), 1px 0 0 var(--kb-group-bar-halo), -1px 1px 0 var(--kb-group-bar-halo), 0 1px 0 var(--kb-group-bar-halo), 1px 1px 0 var(--kb-group-bar-halo);
+  }
+}
+
+@media (forced-colors: active) {
+  :root:not([data-kb-bars="pixel"]) .kb-group-bar[data-kb-ground][data-kb-smooth],
+  :root:not([data-kb-bars="pixel"]) .kb-group-bar[data-kb-ground],
+  :root[data-kb-bars="pixel"] .kb-group-bar,
+  :root[data-kb-bars="pixel"] .kb-group-bar[data-kb-face] {
+    forced-color-adjust: none;
+    border-color: CanvasText;
+    color: CanvasText;
+    background: Canvas;
+    text-shadow: none;
+    box-shadow: none;
+  }
+
+  :root[data-kb-bars="pixel"] .kb-group-bar::before {
+    display: none;
+  }
+}
+
+/* The group's bar and, for a Boss or a Mod Bot, the office's bar under it (Postbit.tsx): a column with a 2px gap, side by side and on a phone alike. */
 .kb-postbit-group {
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.3em;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
 }
 
-/*
- * A staff character's badge (StaffBadge.tsx): the group as a game piece, a chip with a small orb in the board's ink, and the office's title
- * beside it in capitals on the board's ink reversed. Both are at the board's full contrast (text on the chip's ground, text on reversed ink).
- */
-.kb-staff-badge {
-  display: inline-flex;
-  align-items: center;
-  gap: 0.3em;
-  vertical-align: middle;
-  font: bold var(--kb-size-fine) / 1.6 var(--kb-font-body);
-  letter-spacing: 0.1em;
+/* The gap is the whole spacing between the two bars: the bar's own 2px margin would make it 6px. */
+.kb-postbit-group .kb-group-bar {
+  margin: 0;
 }
 
+/* The group as a chip with a small orb in the board's ink (StaffBadge.tsx's StaffGroup), for the presence boxes, whose line has no room for a bar. At the board's full contrast. */
 .kb-staff-group {
   display: inline-flex;
   align-items: center;
@@ -395,19 +551,6 @@
   border-radius: 50%;
   border: 1px solid var(--kb-orb-rim);
   background: radial-gradient(circle at 32% 28%, var(--kb-orb-shine), transparent 48%), var(--kb-gold);
-}
-
-.kb-staff-office {
-  padding: 0 0.4em;
-  background: var(--kb-fg);
-  color: var(--kb-bg);
-}
-
-/* A staff character's badges (the board look's Task 10): the group's chip over the office's title, each on its line, as the board draws them. */
-.kb-postbit .kb-staff-badge {
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 4px;
 }
 
 /* The warn meter (WarnMeter.tsx): its words over a small thermometer, in the board's own muted words. Side by side it follows the avatar, ahead of the counts. */

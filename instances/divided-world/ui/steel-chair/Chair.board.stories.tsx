@@ -7,11 +7,12 @@
  * waits for it to rest. Open them at 1440 by 1120.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { useEffect } from 'react';
+import { useEffect, useLayoutEffect } from 'react';
 import { Frame } from '../../../../engine/ui/frame/Frame.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { cardOf, type World } from '../../../../engine/ui/story.tsx';
 import { objectOf } from './objects.ts';
+import { allowSoftware, forcePieces } from './solid.ts';
 import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
 /** The thread the world seeded: a story's world is made before it renders. */
@@ -58,9 +59,19 @@ const worldOf = (words: string, throwers: number, fab: false | 'chair-first' | '
   thread = made.thread;
 };
 
-interface Args { readonly mode: 'light' | 'dark'; readonly reduced?: boolean }
+/**
+ * `drawing` is which drawing the story asks for: `solid` lets a software renderer draw the meshes (a story runs headless on SwiftShader, which a reader's page never lets,
+ * solid.ts `allowSoftware`), and `pieces` forces the flat pieces whatever the browser has (solid.ts `forcePieces`: even a real GPU draws none). A story that says neither is the page as it is.
+ */
+interface Args { readonly mode: 'light' | 'dark'; readonly reduced?: boolean; readonly drawing?: 'solid' | 'pieces' }
 
-function Chaired({ mode, reduced = false }: Args) {
+function Chaired({ mode, reduced = false, drawing }: Args) {
+  useLayoutEffect(() => {
+    if (drawing === undefined) return;
+    allowSoftware(drawing === 'solid');
+    forcePieces(drawing === 'pieces');
+    return () => { allowSoftware(false); forcePieces(false); };
+  }, [drawing]);
   useEffect(() => {
     const root = document.documentElement;
     root.setAttribute('data-kb-mode', mode);
@@ -109,3 +120,19 @@ export const MixedAtRest: Story = { args: { mode: 'light', reduced: true }, para
 export const MixedThreeAtRest: Story = { args: { mode: 'light', reduced: true }, parameters: { world: worldOf(WORDS, 3, false, [ID.chair, ID.can, ID.extinguisher]) } };
 /** The same three, thrown on the reader's own screen: the extinguisher's puff starts at its first floor contact. */
 export const MixedThree: Story = { args: { mode: 'light' }, parameters: { world: worldOf(WORDS, 3, false, [ID.chair, ID.can, ID.extinguisher]) } };
+
+/**
+ * The solids (docs/plans/2026-12-13-steel-chair-solids-design.md): each object drawn as a mesh with a shadow, in flight and at rest, `allowSoftware(true)` so that
+ * the headless browser's software renderer draws them. `Pieces` is the same throw with the fallback forced, as the page draws it where there is no WebGL.
+ * e2e/steel-chair.spec.ts holds the tile to hold drawn pixels where the group's box is and none above the room.
+ */
+export const SolidChairInFlight: Story = { args: { mode: 'light', drawing: 'solid' } };
+export const SolidChairAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'solid' } };
+export const SolidLadderInFlight: Story = { args: { mode: 'light', drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.ladder]) } };
+export const SolidLadderAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.ladder]) } };
+export const SolidCanInFlight: Story = { args: { mode: 'light', drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.can]) } };
+export const SolidCanAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.can]) } };
+export const SolidExtinguisherInFlight: Story = { args: { mode: 'light', drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.extinguisher]) } };
+export const SolidExtinguisherAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'solid' }, parameters: { world: worldOf(WORDS, 1, false, [ID.extinguisher]) } };
+export const Pieces: Story = { args: { mode: 'light', drawing: 'pieces' } };
+export const PiecesAtRest: Story = { args: { mode: 'light', reduced: true, drawing: 'pieces' } };

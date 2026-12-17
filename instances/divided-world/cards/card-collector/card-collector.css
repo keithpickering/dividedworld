@@ -54,7 +54,7 @@
   height: 100%;
   padding: 8px;
   border: 1px solid color-mix(in srgb, var(--kb-card-color) 55%, transparent);
-  background: var(--kb-glass-sheet);
+  background: var(--kb-glass-card);
   color: var(--kb-glass-text);
   line-height: 1.2;
 }
@@ -103,10 +103,21 @@
 .kb-trap-face input:checked + .kb-trap-face-in {
   border-color: var(--kb-card-color);
   box-shadow: inset 0 0 0 2px var(--kb-card-color);
-  background: color-mix(in srgb, var(--kb-card-color) 16%, var(--kb-glass-sheet));
+  background: color-mix(in srgb, var(--kb-card-color) 16%, var(--kb-glass-card));
 }
 
 .kb-trap-face input:focus-visible + .kb-trap-face-in {
   outline: 2px solid var(--kb-glass-ready-text);
   outline-offset: 2px;
+}
+
+/*
+ * Forced colors drops the inset ring and holds the border to one color, so the chosen face is the one with a 3px system border. It is a border and not an outline, so a focused
+ * chosen face (the radio's focus is on the chosen face) keeps the focus ring above; the padding gives back the two pixels a side the wider border takes, so the face stays its size.
+ */
+@media (forced-colors: active) {
+  .kb-trap-face input:checked + .kb-trap-face-in {
+    border: 3px solid Highlight;
+    padding: 6px;
+  }
 }

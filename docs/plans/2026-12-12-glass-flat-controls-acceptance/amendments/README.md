@@ -1,0 +1,2 @@
+# Amendments
+01 engine/ui/glass/ink.acceptance.test.tsx (Task 1): the owner's word of 2026-12-13 on #1654 approves a fourth listener, `animationcancel`, which clears a cancelled ink's mark as `animationend` does, and no ink at all in the high key (root `data-kb-contrast='high'`), so no mark is left where the `::after` is hidden. The listener count goes from three to four and the cases for the cancel and the high key are added. No other case's meaning changes.

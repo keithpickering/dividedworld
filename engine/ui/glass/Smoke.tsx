@@ -23,6 +23,9 @@
  * 1440px is drawn with CSS `zoom`) the layers are sized and moved in the window's own pixels, the
  * zoom taken from its box, so they are still the viewport's size and place on the screen.
  *
+ * A surface may be given a tint, a class key (`GlassTheme.smoke.tints`): the recipe the instance names for that surface and class replaces the surface's own, and
+ * a change of tint is a change of color on the same elements, as a change of surface is. The calm (`useSurfaceStyle`) is the surface's, not the tint's.
+ *
  * Moving between surfaces keeps the elements and changes only their color, which base.css fades
  * over the motion feel's screen duration. A layer a recipe gives opacity 0 is still drawn, in
  * transparent color, so a crossing to a surface that uses it fades it in. Under the `low`
@@ -54,6 +57,11 @@ export type SmokeLevel = 'full' | 'low' | 'off';
 
 export interface SmokeProps {
   readonly surface: GlassSurface;
+  /**
+   * A class key. With one, and a tint the theme names for this surface and the key (`GlassTheme.smoke.tints`), the smoke takes that recipe's colors; otherwise the
+   * surface's own. A tint is a surface's recipe once a class is named on it. The layers' elements are kept and only their color changes, as when `surface` changes.
+   */
+  readonly tint?: string;
   /** Fixes the level; left out, it is the player's preference (Settings, Accessibility). */
   readonly level?: SmokeLevel;
   /**
@@ -130,13 +138,15 @@ function usePlacement(ref: { readonly current: HTMLElement | null }, active: boo
   return at;
 }
 
-export function Smoke({ surface, level: asked, children, holder, loop, layer }: SmokeProps) {
+export function Smoke({ surface, tint, level: asked, children, holder, loop, layer }: SmokeProps) {
   const { ui } = useKayfa();
   /* The player's preference, as the root is marked (appearance.ts), unless the caller fixes one. */
   const chosen = useSmokeLevel();
   const level = asked ?? chosen;
-  const { recipes, surfaces, field } = ui.glass.smoke;
-  const recipe: SmokeRecipe | undefined = recipes[surfaces[surface]];
+  const { recipes, surfaces, field, tints } = ui.glass.smoke;
+  /* A tint the theme names for this surface and class, if it names a recipe the theme has; else the surface's own recipe. */
+  const tinted = tint === undefined ? undefined : tints?.[surface]?.[tint];
+  const recipe: SmokeRecipe | undefined = (tinted === undefined ? undefined : recipes[tinted]) ?? recipes[surfaces[surface]];
   const env = useFieldEnv();
   /* Below 600px, the field's narrow layers, in the recipe's narrow colors or its first colors (check-glass-contrast.mjs's narrowColorsOf). */
   const isNarrow = env.narrow && field.narrow !== undefined && field.narrow.length > 0;

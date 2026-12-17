@@ -65,6 +65,9 @@ check('a fallback inside var() still fires: it is a literal a theme cannot reach
 /* ---- fonts in stylesheets ---- */
 check('a quoted family fires', fires('engine/ui/base.css', `.a { font-family: "Courier New", monospace; }`).length === 1);
 check('a generic family alone fires: it is still a family', fires('engine/ui/base.css', `.a { font-family: monospace; }`).length === 1);
+check('an @font-face names the face it declares: its family descriptor is not a use', fires('engine/ui/postbit/postbit.css', `@font-face {\n  font-family: "KayfaBB Bar";\n  src: url("./bar-face.otf") format("opentype");\n}`).length === 0);
+check('a family beside an @font-face still fires in its own rule', fires('engine/ui/postbit/postbit.css', `@font-face { font-family: "KayfaBB Bar"; }\n.a { font-family: "KayfaBB Bar"; }`).length === 1);
+check('a color inside an @font-face still fires', fires('engine/ui/postbit/postbit.css', `@font-face { font-family: "X"; color: #fff; }`).length === 1);
 check('a family in the font shorthand fires', fires('engine/ui/base.css', `.a { font: bold 12px Verdana, sans-serif; }`).length === 1);
 
 /* ---- colors and fonts in components ---- */
@@ -377,7 +380,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     '.a { --kb-cut: var(--kb-glass-chamfer-0); --kb-border: 1px; --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858); padding-left: calc(var(--kb-cut-in) - var(--kb-border)); }',
     '.a { margin: calc(0.5lh - var(--kb-glass-space-xs) / 2) 0 0; }',
     '.a { --kb-border: 1.5px; --kb-cut: var(--kb-glass-chamfer-1); margin: calc(-1 * var(--kb-border)) calc(var(--kb-border) * -1) 0 var(--kb-border); }',
-    '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
+    '.a { transform: skewX(var(--kb-glass-skew-slam)); }', '.a { transform: skewX(var(--kb-glass-skew)); }', '.a { transform: skewX(var(--kb-glass-skew-tag)) translateY(2px); }',
     '.a { transform: skewX(calc(var(--kb-glass-skew) * -1)); }', '.a { transform: skewX(calc(-1 * var(--kb-glass-skew-tag))); }',
     '.a { width: 22px; height: 6px; top: 10px; border-radius: 3px; transform: rotate(-4deg); }',
   ];
@@ -522,12 +525,12 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   }
   check('LIGHT is exported, names base.css and calm.css and a reason for each', Object.keys(ui.LIGHT ?? {}).sort().join() === 'engine/ui/glass/base.css,engine/ui/glass/calm.css' && Object.values(ui.LIGHT ?? {}).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.LIGHT ?? {}).join());
   {
-    const r = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: {}, computed: [], light: { 'engine/ui/x/gone.css': 'where the blur is drawn' }, lookPending: [], whole: true }).filter((f) => f.tier);
+    const r = tokenFaults({ 'engine/ui/x/a.css': g('.a { top: 0; }') }, { objects: {}, computed: [], light: { 'engine/ui/x/gone.css': 'where the blur is drawn' }, whole: true }).filter((f) => f.tier);
     check('a path in LIGHT that is no tracked file fails', r.length === 1 && r[0].file === 'engine/ui/x/gone.css' && /LIGHT/.test(r[0].why) && /no tracked/.test(r[0].why), JSON.stringify(r));
   }
   /* In a script. */
   {
-    const s = (src, file = 'engine/ui/x/o.tsx') => tokenFaults({ [file]: src }, { objects: {}, computed: [], lookPending: [], whole: false }).filter((f) => f.look);
+    const s = (src, file = 'engine/ui/x/o.tsx') => tokenFaults({ [file]: src }, { objects: {}, computed: [], whole: false }).filter((f) => f.look);
     const r = s(`const a = 1;\nconst st = { boxShadow: '0 0 12px red' };`);
     check('a style object with boxShadow: 0 0 12px red fires as a bloom, on its line', r.length === 1 && r[0].look === 'bloom' && r[0].line === 2 && /0 0 12px red/.test(r[0].literal), JSON.stringify(r));
     check('textShadow, filter and backdropFilter strings fire, and so do kebab-case keys', s(`const a = { textShadow: '0 0 4px var(--kb-glass-neon)' }; const b = { filter: 'blur(2px)' }; const c = { backdropFilter: 'blur(3px)' }; const d = { 'box-shadow': '0 0 5px x' };`).length === 4);
@@ -544,7 +547,7 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
   /* The pointer's lit state: a :hover reaching a lit control or a glass button sits inside @media (hover: hover) (the Task 8 final review). */
   {
     const F2 = 'engine/ui/x/hover.css';
-    const h = (css, file = F2, objects = {}) => tokenFaults({ [file]: g(css) }, { objects, computed: [], light: {}, lookPending: [], whole: false }).filter((f) => f.hover);
+    const h = (css, file = F2, objects = {}) => tokenFaults({ [file]: g(css) }, { objects, computed: [], light: {}, whole: false }).filter((f) => f.hover);
     const poison = '.kb-hud-turn .kb-hud-class.kb-glass-lit:hover { background: none; }';
     check('a :hover on a lit control outside @media (hover: hover) fires, naming the selector and the line', (() => { const r = h(`\n${poison}`); return r.length === 1 && /kb-glass-lit:hover/.test(r[0].literal) && r[0].line >= 2 && /hover: hover/.test(r[0].why); })(), JSON.stringify(h(poison)));
     check('a :hover on a glass button, in a selector list, outside the media fires once for each selector that reaches it', h('.kb-glass-button:disabled:hover, .kb-glass-button[aria-disabled="true"]:hover, .a:hover { background: none; }').length === 2);
@@ -555,31 +558,30 @@ poison('unset where the plan allows inherit only', '.a { font-weight: unset; }',
     check('a :hover on a glass tab outside the media fires (the light lights a tab too), and inside it is clean', h('.kb-glass-tab:hover { background: none; }').length === 1 && h('@media (hover: hover) { .kb-glass-tab:hover { background: none; } }').length === 0);
     check('@media not all and (hover: hover) is not hover media, so a lit :hover inside it fires', h(`@media not all and (hover: hover) { ${poison} }`).length === 1);
   }
-  /* LOOK_PENDING: a pending file is skipped; a pending file with nothing left fails; a path that is no file fails. */
+  /* No list to add to (the glass screens plan, Task 11): a literal in any tier fails in any glass section, and nothing exempts a file. */
   {
-    const P = 'engine/ui/x/pending.css';
-    const run = (css, pending, whole = true) => tokenFaults({ [P]: g(css) }, { objects: {}, computed: [], light: {}, lookPending: pending, whole });
-    check('a LOOK_PENDING file is not read for the look', run('.a { box-shadow: 0 0 18px var(--kb-glass-neon); }', [P]).filter((f) => f.look).length === 0);
-    const dead = run('.a { top: 0; }', [P]).filter((f) => f.tier);
-    check('a LOOK_PENDING file with nothing left to convert fails', dead.length === 1 && dead[0].file === P && /LOOK_PENDING/.test(dead[0].why) && /no fault/.test(dead[0].why), JSON.stringify(dead));
-    const gone = run('.a { box-shadow: 0 0 18px var(--kb-glass-neon); }', [P, 'engine/ui/x/gone.css']).filter((f) => f.tier);
-    check('a LOOK_PENDING path that is no tracked file fails', gone.length === 1 && gone[0].file === 'engine/ui/x/gone.css' && /LOOK_PENDING/.test(gone[0].why) && /no tracked/.test(gone[0].why), JSON.stringify(gone));
-    const S = 'engine/ui/x/pending.tsx';
-    const sRun = (src, pending) => tokenFaults({ [S]: src }, { objects: {}, computed: [], light: {}, lookPending: pending, whole: true });
-    check('a LOOK_PENDING script is not read for its shadows, and one with none left fails', sRun(`const a = { boxShadow: '0 0 12px x' };`, [S]).filter((f) => f.look).length === 0 && sRun('const a = 1;', [S]).filter((f) => f.tier && /LOOK_PENDING/.test(f.why)).length === 1);
-    check('a partial set of files opts out of the pending check', run('.a { top: 0; }', [P], false).filter((f) => f.tier).length === 0);
-    check('LOOK_PENDING is exported as a list of paths, each a stylesheet or a script', Array.isArray(ui.LOOK_PENDING) && ui.LOOK_PENDING.every((p) => /^engine\/ui\/.*\.(css|tsx?)$/.test(p)), JSON.stringify(ui.LOOK_PENDING));
+    const P = 'engine/ui/x/screen.css';
+    const run = (css, file = P, extra = {}) => tokenFaults({ [file]: g(css) }, { objects: {}, computed: [], light: {}, whole: true, ...extra });
+    check('LOOK_PENDING is gone: it is no export, and a path given as one is read like any other', /** @type {Record<string, unknown>} */ (ui).LOOK_PENDING === undefined && run('.a { box-shadow: 0 0 18px var(--kb-glass-neon); }', P, { lookPending: [P] }).filter((f) => f.look === 'bloom').length === 1);
+    check('a planted glow in a glass stylesheet fails with no list to hide in', run('.a { box-shadow: 0 0 18px var(--kb-glass-neon); }').filter((f) => f.look === 'bloom').length === 1);
+    check('a planted var(--kb-glass-panel) fails with no list to hide in', run('.a { background: var(--kb-glass-panel); }').filter((f) => f.look === 'fills').length === 1);
+    check('a planted .kb-glass-cut-panel selector fails with no list to hide in', run('.kb-glass-cut-panel { top: 0; }').filter((f) => f.look === 'fills').length === 1);
+    check('the glass\'s own base.css has no exemption: its retired classes and fills fail there too', run('.kb-glass-cut-panel { top: 0; }\n.kb-glass-cut-dialog::after { background: var(--kb-glass-panel); }', 'engine/ui/glass/base.css').filter((f) => f.look === 'fills').length === 3);
+    check('a literal in a tier fails in a glass stylesheet: a literal strength and a 1.5px edge', run('.a { background: color-mix(in srgb, var(--kb-glass-neon) 14%, transparent); border: 1.5px solid var(--kb-glass-neon); }').filter((f) => f.look === 'strength' || f.look === 'edge-weight').length === 2);
+    const S = 'engine/ui/x/screen.tsx';
+    check('a planted glow in a glass script fails with no list to hide in', tokenFaults({ [S]: `const a = { boxShadow: '0 0 12px x' };` }, { objects: {}, computed: [], light: {}, whole: true }).filter((f) => f.look === 'bloom').length === 1);
+    check('a partial set of files names nothing missing', run('.a { top: 0; }', P, { whole: false }).filter((f) => f.tier).length === 0);
   }
   /* SCRIPT_SKIP: scriptFaults skips a script by exact name (issue #1545: a post's rendered BBCode is the board's world). */
   {
     const R = 'engine/ui/bbcode/render.tsx';
     const src = 'const a = { textShadow: `0 0 0.2em ${c}, 0 0 0.45em ${c}` };';
-    const run = (file, extra = {}) => tokenFaults({ [file]: src }, { objects: {}, computed: [], light: {}, lookPending: [], whole: false, ...extra });
-    check('the BBCode renderer holding a text-shadow is clean, and is not in LOOK_PENDING', run(R).filter((f) => f.look).length === 0 && !ui.LOOK_PENDING.includes(R), JSON.stringify(run(R)));
+    const run = (file, extra = {}) => tokenFaults({ [file]: src }, { objects: {}, computed: [], light: {}, whole: false, ...extra });
+    check('the BBCode renderer holding a text-shadow is clean, and is no pending file', run(R).filter((f) => f.look).length === 0, JSON.stringify(run(R)));
     check('the same text-shadow in a glass script still fires', run('engine/ui/glass/X.tsx').filter((f) => f.look === 'bloom').length === 1, JSON.stringify(run('engine/ui/glass/X.tsx')));
     check('a similarly named path still fires (render2, and a glass/bbcode/render)', run('engine/ui/bbcode/render2.tsx').filter((f) => f.look).length === 1 && run('engine/ui/glass/bbcode/render.tsx').filter((f) => f.look).length === 1);
     check('SCRIPT_SKIP is exported, names only the BBCode renderer and gives a reason', Object.keys(ui.SCRIPT_SKIP ?? {}).join() === R && Object.values(ui.SCRIPT_SKIP ?? {}).every((why) => typeof why === 'string' && why.length > 20), Object.keys(ui.SCRIPT_SKIP ?? {}).join());
-    const gone = tokenFaults({ [R]: 'const a = 1;' }, { objects: {}, computed: [], light: {}, lookPending: [], scriptSkip: { [R]: 'a reason that is long enough', 'engine/ui/x/gone.tsx': 'a reason that is long enough' }, whole: true }).filter((f) => f.tier);
+    const gone = tokenFaults({ [R]: 'const a = 1;' }, { objects: {}, computed: [], light: {}, scriptSkip: { [R]: 'a reason that is long enough', 'engine/ui/x/gone.tsx': 'a reason that is long enough' }, whole: true }).filter((f) => f.tier);
     check('a path in SCRIPT_SKIP that is no tracked file fails', gone.length === 1 && gone[0].file === 'engine/ui/x/gone.tsx' && /SCRIPT_SKIP/.test(gone[0].why) && /no tracked/.test(gone[0].why), JSON.stringify(gone));
   }
 }

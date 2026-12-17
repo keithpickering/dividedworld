@@ -36,6 +36,14 @@
   /* The words sit on a light face in every theme, so the controls inside it (the Address's caret, the recent list's scrollbar) are drawn light too. */
   color-scheme: light;
 }
+/* Windowed it stands inside the window's sizing frame, as the title bar does (frame.css, the board-window design's section 2). */
+@media (min-width: 1281px) {
+  .kb-tb {
+    left: calc(var(--kb-window-left) + var(--kb-window-edge));
+    width: calc(var(--kb-window-width) - 2 * var(--kb-window-edge));
+    right: auto;
+  }
+}
 .kb-tb * { box-sizing: border-box; }
 .kb-tb-group { display: contents; }
 /* The grip, the ridge a 2003 toolbar band was dragged by. */

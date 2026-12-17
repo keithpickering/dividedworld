@@ -16,7 +16,8 @@
  * A reaction this screen just left lands with the stamp (reactions.css), when the server answers and not at the press: the tile gives
  * under the press, the emoji leaps and slams back, a ring in its quadrant's class color stamps down onto the tile and settles into the
  * player's own ring, shards burst from it and the count rolls up. It plays on the reactor's screen alone, for their own press, and
- * never for a reaction that arrives from anyone else, so it says nothing about who reacted.
+ * never for a reaction that arrives from anyone else, so it says nothing about who reacted. The cues share that property: they follow the
+ * player's own press, undo and send, never a tally. The landing's sound waits for the stamp's hit (and the picker's exit, for a pick).
  * Under Off (the player's Motion setting, or the device's reduced motion) nothing moves: the ring and the count are simply there, and
  * a pending tile shows the seconds left as text, for the same 5 seconds.
  */
@@ -36,6 +37,9 @@ import type { Chip, Landed, ReactionDeck } from './deck.ts';
 export type { Chip, Landed, ReactionDeck };
 import { useReactionSend, type Answered } from './send.ts';
 import { Tooltip } from '../glass/index.ts';
+import { graceTicks, landDelay } from '../glass/cues.ts';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
+import { useFeel } from '../glass/motion.ts';
 import { EmojiText, secretOf, useSecrets, type SecretEntry } from '../emoji/SecretEmoji.tsx';
 import '../cards/kit.css';
 import '../glass/meta-tile.css';
@@ -128,11 +132,11 @@ export function useReactionChips(act: Id, author: Id | null, tallies: Tallies, m
   const chipOf = (key: string, count: number | null): Chip | null => {
     const known = instance.reactions.find((r) => r.key === key);
     const pending = pendingOf(key);
-    if (known) return { key, name: readable(key), emoji: known.emoji, quadrant: known.quadrant, count, open: true, pending, local: false };
+    if (known) return { key, name: readable(key), emoji: known.emoji, quadrant: known.quadrant, count, open: known.retired !== true, pending, local: false, retired: known.retired === true };
     const emoji = emojiOfKey(key);
     if (emoji === null) return null;
     const kind = kindOf(key);
-    return { key, name: localName(emoji, label(kind), secrets), emoji, quadrant: kind?.quadrant ?? null, count, open: kind?.ended !== true, pending, local: true };
+    return { key, name: localName(emoji, label(kind), secrets), emoji, quadrant: kind?.quadrant ?? null, count, open: kind?.ended !== true, pending, local: true, retired: false };
   };
   /* A pending kind is drawn as its tally's count and one more (its own press), and a kind with no chip yet gets one. */
   const counted = [...new Set([...Object.keys(tally).filter((k) => (tally[k] ?? 0) > 0), ...waiting.map((p) => p.kind)])];
@@ -178,16 +182,44 @@ interface RowArgs {
 }
 
 /** What a picker is open for: where it opens, whether it offers only new kinds, and where focus goes back to. */
-interface PickerAt { readonly anchor: RefObject<HTMLElement | null>; readonly onlyNew: boolean; readonly back: RefObject<HTMLElement | null> | null }
+interface PickerAt { readonly anchor: RefObject<HTMLElement | null>; readonly onlyNew: boolean; readonly back: RefObject<HTMLElement | null> | null;
+  /** The HUD character the picker was opened for (undefined while it has not loaded, or on a staged page). */
+  readonly forAs: string | undefined }
 
 /**
  * What a post's reactions row does: the chips, the reader's own and pending kinds, the grace and its undo, the cap and the one-of-a-kind rule, the send queue (one for the row and its picker), the
  * refusal under the row, the stamp's landed kind and the picker's open state. `Reactions` draws it as tiles; a card that draws the reactions is given it as `EffectProps.reactions` (design, section 1.3).
  */
 export function useReactionRow({ act, author, authorName = 'this character', tallies, mine, subject, plays = NO_PLAYS }: RowArgs): ReactionRow {
-  const { settings } = useKayfa();
+  const { settings, instance, ui } = useKayfa();
   const player = usePlayer();
   const { shown, line, kinds0, own, waiting } = useReactionChips(act, author, tallies, mine, plays);
+  /* The glass's sounds of the row: a press, the grace's last three seconds, an undo, the landing, the picker's opening and its close without a pick. */
+  const cue = useCue();
+  useWarmCues(['react.press', 'react.tick', 'react.undo', 'react.land', 'picker.open', 'picker.close', 'dead']);
+  const feel = useFeel(ui.glass.motion);
+  /* A kind's quadrant as the picker reads it: the instance's list, then the kinds cards added to this post. */
+  const quadrantOf = (kind: string): string | undefined => instance.reactions.find((r) => r.key === kind)?.quadrant ?? kinds0.find((k) => k.key === kind)?.quadrant;
+  /* The ticks of each held kind, on its own hold's due time, and the landings waiting out their delay. */
+  const ticks = useRef(new Map<Pending, ReturnType<typeof setTimeout>[]>());
+  const landings = useRef(new Set<ReturnType<typeof setTimeout>>());
+  /* The kinds pressed in the picker whose landing is still ahead: the picker's exit is part of their wait. */
+  const fromPicker = useRef(new Set<string>());
+  /* Set by a pick the picker is about to close on, so that close is not the sound of a close without one. */
+  const pickedNow = useRef(false);
+  const clearTicks = (p: Pending): void => { for (const t of ticks.current.get(p) ?? []) clearTimeout(t); ticks.current.delete(p); };
+  useEffect(() => () => {
+    for (const ts of ticks.current.values()) for (const t of ts) clearTimeout(t);
+    ticks.current.clear();
+    for (const t of landings.current) clearTimeout(t);
+    landings.current.clear();
+  }, []);
+  /* A hold that ended for any reason (an undo anywhere, the send, a release) has no more ticks. */
+  useEffect(() => {
+    for (const p of [...ticks.current.keys()]) if (!waiting.includes(p)) clearTicks(p);
+    /* A picker-pressed kind that is neither held nor sent any more (released, refused) will never land: its wait for the picker's exit goes. One that was sent is in `own` until it lands. */
+    for (const k of [...fromPicker.current]) if (!waiting.some((p) => p.kind === k) && !own.some((o) => o.kind === k)) fromPicker.current.delete(k);
+  }, [waiting, own]);
   const [picking, setPicking] = useState<PickerAt | null>(null);
   /* The server's words for a reaction refused at its send: under the row until the next press on it. */
   const [rowRefusal, setRowRefusal] = useState<string | null>(null);
@@ -204,7 +236,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
   openNow.current = picking !== null;
   /* A picker is for the character it was opened for: another character in the HUD closes it, and what was said of a reaction as the last one goes. */
   const asId = as?.id;
-  useEffect(() => { setPicking(null); setSaid(''); }, [asId]);
+  useEffect(() => { setPicking((p) => (p !== null && p.forAs !== asId ? null : p)); setSaid(''); }, [asId]);
   /* What an answer that comes back late is checked against: the HUD character and whether a press is possible now. */
   const live = useRef({ asId, canReact });
   live.current = { asId, canReact };
@@ -216,10 +248,19 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
     stamped.current = setTimeout(() => setLanded(null), STAMP_MS);
     const who = staged ? undefined : player.characters.find((c) => c.id === character)?.name;
     setSaid(`Reacted with ${readable(kind)}${who ? ` as ${who}` : ''}`);
+    /* Its sound meets the stamp's hit: after the picker's exit where the kind came from the picker. */
+    const exit = fromPicker.current.delete(kind) && feel !== null ? feel.exit : 0;
+    const quadrant = quadrantOf(kind);
+    const variant = quadrant === undefined ? undefined : { quadrant };
+    const ms = landDelay(feel === null ? null : feel.name, exit);
+    if (ms <= 0) { cue('react.land', variant); return; }
+    const t = setTimeout(() => { landings.current.delete(t); cue('react.land', variant); }, ms);
+    landings.current.add(t);
   };
   /* The send at the grace's end (the hook's `onAnswer`): the stamp for a reaction that counted, the server's words under the row for one refused (it opens nothing). */
   const answered = ({ kind, character, answer }: Answered): void => {
     if (answer === 'sent') { landedNow(kind, character); return; }
+    fromPicker.current.delete(kind);
     setSaid('');
     setRowRefusal(answer.refusal);
   };
@@ -270,45 +311,67 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
 
   const kinds = new Set([...own.map((o) => o.kind), ...waiting.map((p) => p.kind)]);
   const left = Math.max(0, cap - kinds.size);
+  /* The ticks of a fresh hold, each on the hold's own due time and sounding only while it is still held. */
+  const scheduleTicks = (held: Pending): void => {
+    ticks.current.set(held, graceTicks(held.due - Date.now()).map(({ inMs, step }) => setTimeout(() => {
+      if (mine.pending(act).includes(held)) cue('react.tick', { step });
+    }, inMs)));
+  };
   /* A free kind starts its grace. The cap is read from `mine` as it is now, not as the last render drew it: two presses in one tick are each decided on what the one before left. */
   const start = (key: string): 'held' | 'busy' => {
-    if (!canReact) return 'busy';
-    if (mine.get(act).length + mine.pending(act).length >= cap) return 'busy';
+    /* Who sounds `dead` when !canReact: `press` does, and returns before `start`; this guard is for the picker's pick, which calls `start` directly. */
+    if (!canReact) { cue('dead'); return 'busy'; }
+    if (mine.get(act).length + mine.pending(act).length >= cap) { cue('dead'); return 'busy'; }
     const r = staged ? stagedPress(key) : sent.press(key);
+    const quadrant = quadrantOf(key);
+    if (r === 'busy') cue('dead');
+    else {
+      cue('react.press', quadrant === undefined ? undefined : { quadrant });
+      const held = mine.pending(act).find((p) => p.kind === key);
+      if (held !== undefined) scheduleTicks(held);
+    }
     if (r === 'held') setSaid(`Reacting with ${readable(key)}${as ? ` as ${as.name}` : ''} in ${REACTION_GRACE_MS / 1000} seconds`);
     return r;
   };
   /* A pending kind's press is its undo: it sends nothing, ever. */
   const undo = (key: string): void => {
     setRowRefusal(null);
-    if (staged ? stagedUndo(key) : sent.undo(key)) setSaid(`${readable(key)} undone`);
+    const held = mine.pending(act).find((p) => p.kind === key);
+    fromPicker.current.delete(key);
+    if (staged ? stagedUndo(key) : sent.undo(key)) {
+      if (held !== undefined) clearTicks(held);
+      cue('react.undo');
+      setSaid(`${readable(key)} undone`);
+    }
   };
   const press = (key: string): 'held' | 'busy' | 'undone' | 'kept' => {
-    if (!canReact) return 'busy';
+    if (!canReact) { cue('dead'); return 'busy'; }
     setRowRefusal(null);
     if (mine.pending(act).some((p) => p.kind === key)) { undo(key); return 'undone'; }
-    if (mine.get(act).some((o) => o.kind === key)) return 'kept';
+    if (mine.get(act).some((o) => o.kind === key)) { cue('dead'); return 'kept'; }
     return start(key);
   };
   const openAt = (anchor: HTMLElement | RefObject<HTMLElement | null>, onlyNew: boolean, back: RefObject<HTMLElement | null> | null) => {
     if (!canReact) return;
     setRowRefusal(null);
-    setPicking({ anchor: anchor instanceof HTMLElement ? { current: anchor } : anchor, onlyNew, back });
+    cue('picker.open');
+    setPicking({ anchor: anchor instanceof HTMLElement ? { current: anchor } : anchor, onlyNew, back, forAs: asId });
   };
   const node = (
     <Layers>
       {picking !== null && canReact && (
         <Picker
-          subject={subject ?? `${authorName}'s post`} as={as} own={own} pending={waiting} local={kinds0} press={(k) => { setRowRefusal(null); return start(k); }} undo={undo} anchor={picking.anchor}
+          subject={subject ?? `${authorName}'s post`} as={as} own={own} pending={waiting} local={kinds0} press={(k) => { setRowRefusal(null); const r = start(k); if (r === 'held') { fromPicker.current.add(k); pickedNow.current = true; } return r; }} undo={undo} anchor={picking.anchor}
+          dead={() => cue('dead')}
           {...(picking.onlyNew ? { onlyNew: true as const, onPost: shown.map((c) => c.key) } : {})}
-          onClose={(refocus) => { setPicking(null); if (refocus) picking.back?.current?.focus(); }}
+          onClose={(refocus) => { if (!pickedNow.current) cue('picker.close'); pickedNow.current = false; setPicking(null); if (refocus) picking.back?.current?.focus(); }}
         />
       )}
     </Layers>
   );
   return {
     chips: shown, line, local: kinds0, own, pending: waiting, canReact, as, busy, said, cap, kinds, left, press, start, undo, clearRefusal: () => setRowRefusal(null), refusal: rowRefusal, landed,
-    picker: { isOpen: picking !== null, open: (anchor, onlyNew) => openAt(anchor, onlyNew === true, null), openFor: (anchor, back) => openAt(anchor, false, back), close: () => setPicking(null), node },
+    picker: { isOpen: picking !== null, open: (anchor, onlyNew) => openAt(anchor, onlyNew === true, null), openFor: (anchor, back) => openAt(anchor, false, back), close: () => { if (picking !== null) cue('picker.close'); setPicking(null); }, node },
   };
 }
 
@@ -369,6 +432,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
   const player = usePlayer();
   const { chips: shown, line, canReact, as, busy, said, cap, kinds, left, landed, refusal: rowRefusal } = row;
   const waiting = row.pending;
+  const cue = useCue();
   /* The row's one tab stop: the last tile focused, else React where there is one, else the first tile. */
   const [stop, setStop] = useState<string | null>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -413,6 +477,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
     if (waiting.some((p) => p.kind === key)) { row.undo(key); return; }
     /* Your own sent kind: it can't be taken back, and the tooltip says so; a press while it is open gives it a fresh 3 seconds. */
     if (row.own.some((o) => o.kind === key)) {
+      cue('dead');
       tipAt.current = el;
       if (tipOpen && tipKind === key) setTipRestart((n) => n + 1); else { setTipKind(key); setTipOpen(true); }
       return;
@@ -465,7 +530,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
             } as CSSProperties;
             const stamp = landed?.key === r.key ? (landed.after ? 'after' : 'now') : undefined;
             /* Where the totals are hidden the chip is the reader's own kind with no number; its name says so, as an own kind's does. */
-            const said = n === null ? `${r.name}, yours` : `${r.name}, ${n}${yours ? ', including yours' : ''}`;
+            const said = `${n === null ? `${r.name}, yours` : `${r.name}, ${n}${yours ? ', including yours' : ''}`}${r.retired ? ', retired' : ''}`;
             if (!canReact || !r.open) {
               return (
                 <li key={r.key}>
@@ -483,15 +548,18 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
               : yours ? `${r.name}, ${n}, including yours, can't be taken back`
                 : left === 0 ? `${r.name}, ${n}. You have left all ${cap} of your reactions on this post`
                   : `${r.name}, ${n}. React${as ? ` as ${as.name}` : ''}`;
+            /* A tile is a control on the lit state while a press does something: not once shut (your own kind, or no reaction left). A tile waiting out its grace is lit, and a press on it undoes it; its ring is its own child element (reactions.css), so the lit state's pseudo-elements are free. */
+            const shut = waits === null && (yours || left === 0);
             return (
               <li key={r.key}>
                 <button
-                  type="button" className="kb-meta-tile kb-reaction" {...common} aria-label={name} aria-disabled={waits === null && (yours || left === 0) ? 'true' : undefined}
+                  type="button" className={`kb-meta-tile kb-reaction${shut ? '' : ' kb-glass-lit'}`} {...common} aria-label={name} aria-disabled={shut ? 'true' : undefined}
                   data-kb-stop={r.key} tabIndex={current === r.key ? 0 : -1} onClick={(e) => pressed(r.key, e.currentTarget)}
                   data-kb-landed={stamp} data-kb-pending={waits === null ? undefined : ''}
                   data-kb-sending={waits !== null && busy && waits.due <= Date.now() ? '' : undefined} style={style}
                 >
                   {face}
+                  {waits !== null && <span className="kb-reaction-ring" aria-hidden="true" />}
                   {stamp !== undefined && !reduced && (
                     <span className="kb-reaction-stamp" aria-hidden="true">
                       <span className="kb-reaction-seal" />
@@ -509,7 +577,7 @@ function RowView({ pickerAt = 'row', row, loose }: Props & { readonly row: React
       )}
       {canReact && (
         <button
-          ref={button} type="button" className="kb-meta-tile kb-reaction kb-react-button" aria-haspopup="dialog" aria-expanded={row.picker.isOpen}
+          ref={button} type="button" className="kb-meta-tile kb-reaction kb-react-button kb-glass-lit" aria-haspopup="dialog" aria-expanded={row.picker.isOpen}
           data-kb-stop={REACT_STOP} tabIndex={current === REACT_STOP ? 0 : -1} onClick={() => { row.clearRefusal(); if (row.picker.isOpen) row.picker.close(); else row.picker.openFor(pickerAt === 'button' ? button : rowEl, button); }}
         >
           <span className="kb-meta-tile-in"><span aria-hidden="true">+ </span>React</span>

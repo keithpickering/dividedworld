@@ -133,3 +133,45 @@ test('with nothing at all going through, the probe fails too and the pass gives 
   assert.equal(singles, 6 * 4, 'three singles and one probe a pass');
   assert.deepEqual(rows.map((r) => [r.dead ?? null, r.failures]), Array(8).fill([null, 0]));
 });
+
+test('queuedMs is merged into a copy: the claimed row keeps its own payload, and each message in a batch carries its own wait', async () => {
+  const seen: { payload: unknown }[][] = [];
+  const rows = [{ id: 1, topic: 't', event: 'e', payload: { a: 1 }, queued_ms: 5 }, { id: 2, topic: 't', event: 'e', payload: { b: 2 }, queued_ms: 9 }];
+  let given = false;
+  const db = { rpc: async <T>(fn: string): Promise<T> => (fn === 'due_broadcasts' ? (given ? [] : (given = true, rows)) : 1) as T } as unknown as Db;
+  await sendWaiting(db, async (m) => { seen.push([...m]); return 'sent'; });
+  assert.deepEqual(seen[0]!.map((m) => m.payload), [{ a: 1, queuedMs: 5 }, { b: 2, queuedMs: 9 }]);
+  assert.deepEqual(rows[0]!.payload, { a: 1 }, 'the row as claimed is not changed');
+});
+
+/** One claimed row through a batch ('sent'), or through a refused batch and then alone. */
+async function deliveredOf(row: Record<string, unknown>, firstAnswer: Delivery): Promise<unknown[]> {
+  let given = false;
+  const db = { rpc: async <T>(fn: string): Promise<T> => (fn === 'due_broadcasts' ? (given ? [] : (given = true, [row])) : 1) as T } as unknown as Db;
+  const payloads: unknown[] = [];
+  let first = true;
+  await sendWaiting(db, async (m) => { payloads.push(...m.map((x) => x.payload)); const a = first ? firstAnswer : 'sent'; first = false; return a; });
+  return payloads;
+}
+const base = { id: 1, topic: 't', event: 'e' };
+
+test('a payload that is not an object, or a queued_ms that is not a finite number, goes unchanged, in a batch and alone', async () => {
+  const cases: [string, Record<string, unknown>][] = [
+    ['array', { ...base, payload: [1], queued_ms: 5 }],
+    ['string', { ...base, payload: 's', queued_ms: 5 }],
+    ['null', { ...base, payload: null, queued_ms: 5 }],
+    ['missing', { ...base, payload: { a: 1 } }],
+    ['NaN', { ...base, payload: { a: 1 }, queued_ms: Number.NaN }],
+    ['Infinity', { ...base, payload: { a: 1 }, queued_ms: Number.POSITIVE_INFINITY }],
+    ['string wait', { ...base, payload: { a: 1 }, queued_ms: '5' }],
+  ];
+  for (const [name, row] of cases) {
+    assert.deepEqual(await deliveredOf(row, 'sent'), [row.payload], `${name}, batch`);
+    assert.deepEqual(await deliveredOf(row, 'refused'), [row.payload, row.payload], `${name}, alone`);
+  }
+});
+
+test('a refused batch goes one at a time, and each single send carries queuedMs', async () => {
+  const payloads = await deliveredOf({ ...base, payload: { a: 1 }, queued_ms: 7 }, 'refused');
+  assert.deepEqual(payloads, [{ a: 1, queuedMs: 7 }, { a: 1, queuedMs: 7 }]);
+});

@@ -38,6 +38,9 @@ import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { Float, type FloatPlace } from '../glass/Float.tsx';
 import { CloseCross, DialogBar, FRAME_SCROLLS } from '../glass/Frame.tsx';
 import { Overlay } from '../glass/Overlay.tsx';
+import { useFeel } from '../glass/motion.ts';
+import { plainClick } from '../glass/keys.ts';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { tabbables } from '../modal.tsx';
 import { usePlayer } from '../player.tsx';
 import { Reactions, useReactionChips } from '../reactions/Reactions.tsx';
@@ -80,6 +83,9 @@ export interface LensOpen {
   readonly card: string;
   readonly opener: HTMLElement;
 }
+
+/** Whether `toggle(next)` closes the open Lens rather than opening `next`: the same strip's same tab. The one predicate the store and the sounds of a press both read, so a press sounds what the store does. */
+export const togglesShut = (now: LensOpen | null, next: Pick<LensOpen, 'owner' | 'card'>): boolean => now?.owner === next.owner && now.card === next.card;
 
 export interface LensStore {
   get(): LensOpen | null;
@@ -141,7 +147,7 @@ function createLensStore(): LensStore {
   return {
     get: () => open,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
-    toggle(next) { set(open?.owner === next.owner && open.card === next.card ? null : next); },
+    toggle(next) { set(togglesShut(open, next) ? null : next); },
     select(card) { if (open && open.card !== card) set({ ...open, card }); },
     close() { set(null); },
     moment: () => (presenting ? null : shown),
@@ -193,7 +199,26 @@ const useLensCast = (): ((cast: readonly Character[]) => void) | null => useCont
 export function LensProvider({ children, admin = false, onCast = null }: { readonly children: ReactNode; readonly admin?: boolean; readonly onCast?: ((cast: readonly Character[]) => void) | null }) {
   const store = useMemo(createLensStore, []);
   useEffect(() => () => store.close(), [store]);
+  /* The Lens sounds as the React button does (the owner, 2026-12-15), from the presses that open and close it, and its tabs and controls as buttons: warmed once for the page, not once per post. */
+  useWarmCues(['picker.open', 'picker.close', 'pane.open', 'pane.close', 'dialog.open', 'dialog.close', 'btn.secondary']);
   return <LensCtx.Provider value={store}><LensAdminCtx.Provider value={admin}><LensCastCtx.Provider value={onCast}>{children}</LensCastCtx.Provider></LensAdminCtx.Provider></LensCtx.Provider>;
+}
+
+/**
+ * The Lens's own notes, from the presses that open and close it (never from mount or unmount): the React button's, which is the tap and
+ * then a dialog's note in the glass's feel (the owner, 2026-12-15: "a regular button press and dialog open, the same as pressing the 'React'
+ * button"). `'open'` is picker.open and pane.open; `'close'` is picker.close and pane.close (the Lens is a pane, not a dialog: the pane sounds design, decision 3; End this card inside it is an Overlay and keeps the dialog's two).
+ */
+export function useLensCue(): (which: 'open' | 'close') => void {
+  const { ui } = useKayfa();
+  const cue = useCue();
+  const feel = useFeel(ui.glass.motion);
+  const feelNow = useRef(feel);
+  feelNow.current = feel;
+  return useCallback((which: 'open' | 'close') => {
+    const variant = { feel: feelNow.current?.name ?? null };
+    if (which === 'open') { cue('picker.open'); cue('pane.open', variant); } else { cue('picker.close'); cue('pane.close', variant); }
+  }, [cue]);
 }
 
 /* Marks drawn where no page gave a provider (a story that draws a post alone) share one store: a document has one Lens in any case. */
@@ -433,8 +458,9 @@ interface RowProps {
 function ReturnToPresent({ play }: { readonly play: Id }) {
   const store = useLensStore();
   const pressed = useSyncExternalStore(store.subscribe, () => store.present() === play, () => false);
+  const cue = useCue();
   return (
-    <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} onClick={() => store.showPresent(pressed ? null : play)}>
+    <button type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-pressed={pressed} onClick={() => { cue('btn.secondary'); store.showPresent(pressed ? null : play); }}>
       <span className="kb-kit-tile-label">{PRESENT_TILE}</span>
     </button>
   );
@@ -470,8 +496,10 @@ function AsItLanded({ play }: { readonly play: Id }) {
   /* The moment is read before it shows (the glass-load design, section 4): the button is busy over `playMoment`, and the post's body changes once it is in. */
   const read = usePrepared<true>(async () => { await store.readMoment(play, () => api.playMoment(play)); return true; }, () => play);
   const rest = useRest(() => (!pressed && store.kept(play) === undefined ? read.early() : undefined));
+  const cue = useCue();
   const press = () => {
     if (read.busy) return;
+    cue('btn.secondary');
     if (pressed) { store.showMoment(null); return; }
     /* An earlier failure's note clears in `open`, which a kept answer's shortcut would skip; `open` on a kept answer reads nothing. */
     if (store.kept(play) !== undefined && !read.failed) { store.showMoment(play); return; }
@@ -540,9 +568,10 @@ function EndCard({ play, end, card, caster, store }: { readonly play: Id; /** Wh
   const opener = useRef<HTMLButtonElement>(null);
   const [asking, setAsking] = useState(false);
   const close = () => setAsking(false);
+  const cue = useCue();
   return (
     <>
-      <button ref={opener} type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-haspopup="dialog" onClick={() => setAsking(true)}><span className="kb-kit-tile-label">End this card</span></button>
+      <button ref={opener} type="button" className="kb-kit-tile kb-lens-action kb-glass-lit" aria-haspopup="dialog" onClick={() => { cue('btn.secondary'); setAsking(true); }}><span className="kb-kit-tile-label">End this card</span></button>
       <Layers>
       {asking && (
         <EndCardDialog
@@ -568,15 +597,20 @@ function EndCard({ play, end, card, caster, store }: { readonly play: Id; /** Wh
 function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Plays }) {
   const { api } = useKayfa();
   const lens = useLensStore();
+  const lensCue = useLensCue();
+  const cue = useCue();
   const [busy, setBusy] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const said = useId();
   const once = useRef(false);
   const press = async () => {
     if (once.current || play.caster === null) return;
+    cue('btn.secondary');
     once.current = true;
     setBusy(true);
     setRefusal(null);
+    /* The Lens this press was made in: the call takes a while, and the player may close it (or leave the page) meanwhile. */
+    const pressedIn = lens.get()?.owner;
     try {
       const answer = await api.takeBack(play.caster, play.id);
       if (!answer.ok) { setRefusal(answer.error); return; }
@@ -584,7 +618,11 @@ function TakeBack({ play, store }: { readonly play: CardPlay; readonly store: Pl
       const mark = document.querySelector<HTMLElement>('.kb-mark[aria-expanded="true"]');
       const post = mark?.closest<HTMLElement>('article') ?? null;
       store.add([answer.value]);
-      lens.close();
+      /* The card is gone and the Lens with it, by the player's own press: the close sounds as any deliberate close does, if the Lens is still open. A Lens already closed (the ×, Esc, leaving the page) sounded its own close or none, and another post's Lens is not this press's to close. */
+      if (pressedIn !== undefined && lens.get()?.owner === pressedIn) {
+        lensCue('close');
+        lens.close();
+      }
       setTimeout(() => { (mark?.isConnected ? mark : post)?.focus(); }, 0);
     } catch {
       setRefusal('That could not be sent. Check your connection and look at the card before you try again.');
@@ -655,6 +693,7 @@ function PlayHead({ play, caster, face }: { readonly play: CardPlay; readonly ca
 /** Everything of a row under its head: the words, the notes, the reactions with React, the action tiles and the threads spun. An up-now row draws it always; an ended row, once it is opened. */
 function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, moments, onSpin, store, admin, now, then, head }: Omit<RowProps, 'face' | 'ink'> & { readonly head?: ReactNode }) {
   const past = then?.has(play.id) === true;
+  const cue = useCue();
   const { characters } = usePlayer();
   const { instance } = useKayfa();
   const name = playName(caster, card);
@@ -695,7 +734,7 @@ function PlayDetail({ play, caster, card, view, tallies, mine, compare, to, mome
           {!past && moments && !play.reach && rewinds && <ReturnToPresent play={play.id} />}
           {!past && backTakeable && <TakeBack play={play} store={store} />}
           {!past && admin && endable(play, now, instance.cards.find((c) => c.key === play.card)?.keeps === true, lockout) && <EndCard play={play.id} end={lockout ? play.revealed!.spring : play.id} card={card} caster={caster} store={store} />}
-          {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to}><span className="kb-kit-tile-label">Go to post</span></Link>}
+          {to && <Link className="kb-kit-tile kb-lens-action kb-glass-lit" to={to} onClick={(e) => { if (plainClick(e)) cue('btn.secondary'); }}><span className="kb-kit-tile-label">Go to post</span></Link>}
         </div>
       </div>
       {!staged && !past && <Spun play={play.id} />}
@@ -807,6 +846,7 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
   readonly plays: readonly CardPlay[]; readonly nameOf: (character: Id | null) => string; readonly faceOf: (character: Id | null) => string | null; readonly unfolded: boolean; readonly onToggle: () => void;
 }) {
   const id = useId();
+  const cue = useCue();
   /* Each caster once by id, with the first play of each, so two characters that share a name each get a face; the words dedupe by name. */
   const { instance } = useKayfa();
   /* Up now and Ended, by `inForce`. A play a moment holds (`then`, an ORIGIN box) is judged as it stood, up then; so a moment's rows draw no heading, as today. */
@@ -865,7 +905,7 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
             {showEnded && (
               <li className="kb-lens-group">
                 <h3 className="kb-lens-group-head kb-glass-display-face">Ended · {ended.length + paged.length + more}</h3>
-                <ul ref={endedList} className="kb-lens-rows">{[...ended, ...paged].map((p) => <EndedRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} open={openRow === p.id} onToggle={() => setOpenRow((o) => (o === p.id ? null : p.id))} />)}</ul>
+                <ul ref={endedList} className="kb-lens-rows">{[...ended, ...paged].map((p) => <EndedRow key={p.id} {...row} card={card} play={p} ink={inkOfPlay(p)} caster={nameOf(p.caster)} face={faceOf(p.caster)} open={openRow === p.id} onToggle={() => { cue('btn.secondary'); setOpenRow((o) => (o === p.id ? null : p.id)); }} />)}</ul>
                 {more > 0 && <OlderButton more={more} busy={older.busy} failed={older.failed} onPress={older.press} />}
               </li>
             )}
@@ -998,7 +1038,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* A form is the panel's one tab while it is open; a visit's tab is ahead of the cards'. */
   const onForm = form !== undefined && open.card === form.kind;
   /* A form's answer spins a thread from the post's host: the Lens closes first, as it does for a card's or a visit's Spin thread. */
-  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { store.close(); onSpinAct(act, label, open.opener); } } : {};
+  const spinAnswer = onSpinAct ? { onSpin: (act: Id, label: string) => { lensCue('close'); store.close(); onSpinAct(act, label, open.opener); } } : {};
   const kinds = useMemo(() => (onForm ? [form.kind] : visit ? [VISIT_KIND, ...cardKinds] : cardKinds), [onForm, form?.kind, visit, cardKinds.join('\u0000')]); // eslint-disable-line react-hooks/exhaustive-deps
   const card = kinds.includes(open.card) ? open.card : null;
   const onVisit = !onForm && card === VISIT_KIND && visit !== undefined;
@@ -1055,7 +1095,10 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* Whether Who is unfolded, per kind: undecided (absent) takes the tab's default below, which is recorded once the tab is first shown. */
   const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
   /* Esc and × are a deliberate close: focus goes back to the mark whatever held it (a press on the post moves it to the post). */
+  const lensCue = useLensCue();
+  const cue = useCue();
   const dismiss = () => {
+    lensCue('close');
     store.close();
     queueMicrotask(() => { anchor.current?.focus(); });
   };
@@ -1152,6 +1195,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   /* Esc closes the grid and not the Lens (the float asks `onClose`), and the All button that opened it has focus again. */
   const closeGrid = () => { setGrid(false); allButton.current?.focus(); };
   const pick = (kind: string) => {
+    cue('btn.secondary');
     setGrid(false);
     /* Once the select has landed: the tab is brought into view (it may be the one already open, which the tab-row effect would not move) and takes focus. */
     void choose(kind).then((took) => {
@@ -1178,6 +1222,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
     if (to_ < 0) return;
     e.preventDefault();
     const next = kinds[to_]!;
+    cue('btn.secondary');
     void choose(next);
     tabs.current.get(next)?.focus();
   };
@@ -1216,7 +1261,6 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       label={onForm ? (form.kind === REPORT_KIND ? `Report this ${where}` : `Appeal on this ${where}`) : visit ? (cardKinds.length === 0 ? `Visit to this ${where}` : `Visit and cards on this ${where}`) : `Cards on this ${where}`} surface="effect" anchor={anchor} keep={keep} sheet={narrow} low={replaying} host={host}
       returnFocusTo={() => anchor.current} onClose={gridOn ? closeGrid : dismiss} onPlace={setPlaced} onKeyDown={leave} className="kb-lens"
       style={ink ? ({ '--kb-lens-ink': ink } as CSSProperties) : undefined}
-      wrapStyle={{ '--kb-float-glow': 'var(--kb-lens-ink)' } as CSSProperties}
       data={{ 'kb-lens': placed, 'kb-card': card, 'kb-alignment': rules?.alignment, 'kb-tinted': ink ? 'true' : undefined, 'kb-more': more ? 'true' : 'false', 'kb-above': above ? 'true' : 'false' }}
     >
       <DialogBar close={<CloseCross onClick={dismiss} />}>
@@ -1228,14 +1272,14 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
             return (
               <PreparedTab
                 key={kind} ref={(el) => { if (el) tabs.current.set(kind, el); else tabs.current.delete(kind); }}
-                id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { void choose(kind); }}
+                id={tabId(kind)} kind={kind} selected={selected} controls={selected ? panelId : undefined} read={readOf(kind)} onChoose={() => { cue('btn.secondary'); void choose(kind); }}
               ><TabIcon art={tabArtOf(kind)} /><span className="kb-lens-tab-name">{label}</span></PreparedTab>
             );
           })}
         </div>
         </div>
         {showAll && (
-          <button ref={allButton} type="button" id={allId} className="kb-lens-all kb-glass-skew kb-glass-lit" aria-expanded={gridOn} aria-controls={panelId} onClick={() => (gridOn ? closeGrid() : setGrid(true))}>
+          <button ref={allButton} type="button" id={allId} className="kb-lens-all kb-glass-skew kb-glass-lit" aria-expanded={gridOn} aria-controls={panelId} onClick={() => { cue('btn.secondary'); if (gridOn) closeGrid(); else setGrid(true); }}>
             <span className="kb-glass-upright">All {kinds.length}</span>
           </button>
         )}
@@ -1255,7 +1299,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
         {onVisit && visitP.data && (
           <VisitPanel first={visitP.data}
             visit={visit.visit} thread={visit.thread} author={visit.author} nameOf={nameOf} modPronouns={modPronouns} tallies={tallies} mine={mine} onEnded={visit.onEnded} fall={fall === null ? null : { id: fall.id, caster: fall.caster! }} onFallSpent={(id) => { plays.setSpent([id]); }}
-            onSpin={(act, label) => { store.close(); visit.onSpinAct?.(act, label, open.opener); }}
+            onSpin={(act, label) => { lensCue('close'); store.close(); visit.onSpinAct?.(act, label, open.opener); }}
           />
         )}
         {!onVisit && !onForm && <div className="kb-lens-section kb-lens-state">
@@ -1267,8 +1311,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
           <div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div>
         )}
         {!onVisit && !onForm && <Who
-          key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => setFolds((f) => ({ ...f, [card]: !(f[card] ?? firstUnfolded) }))} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
-          onSpin={(play, spinName) => { store.close(); onSpin(play, spinName, open.opener); }}
+          key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => { cue('btn.secondary'); setFolds((f) => ({ ...f, [card]: !(f[card] ?? firstUnfolded) })); }} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
+          onSpin={(play, spinName) => { lensCue('close'); store.close(); onSpin(play, spinName, open.opener); }}
         />}
         {reportTo && <p className="kb-report-foot"><ReportLink post={reportTo.post} version={reportTo.version} kicker={reportTo.kicker} className="kb-report-link" /></p>}
         {!onVisit && !onForm && rules?.surface !== undefined && rowPlays[0] !== undefined && (

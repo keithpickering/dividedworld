@@ -1,0 +1,3 @@
+# Amendments
+
+01 instances/divided-world/ui/confetti/paper.acceptance.test.ts (Task 1): the law 16 case asked every piece that landed after 7.0 s to be at `alpha` 1 at 8.9167 s, but law 15 starts a landed piece's fade 1.6 s after it lands, so a piece that lands between 7.0 s and 7.3167 s is rightly below 1 by then, and a throw from a 1500 px box lands several there for any seed. The `alpha` 1 assertion at 8.9167 s is now made only for a piece whose own fade has not begun by then (`landT + 1.6 >= 8.9167`). The loop below it still holds every piece that landed after 7.0 s to its straight-line fade from `min(landT + 1.6, 9)`, so no piece is left unchecked.

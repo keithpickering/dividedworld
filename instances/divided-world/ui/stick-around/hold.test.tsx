@@ -444,6 +444,33 @@ describe('for a keyboard and a screen reader', () => {
     expect(within(dialog).getByRole('progressbar', { name: 'Break free' })).toHaveAttribute('aria-valuenow', '0');
   });
 
+  test('the release check is a Pane label', async () => {
+    await openView();
+    const dialog = view()!;
+    const check = within(dialog).getByRole('checkbox', { name: /Check to be released/u }).closest('label')!;
+    expect(check).toHaveClass('kb-hold-check', 'kb-glass-pane');
+    expect(check).toHaveAttribute('data-kb-pane', 'pane');
+    expect(check).not.toHaveClass('kb-glass-cut-panel');
+  });
+
+  test('the Break free bar is a Pane', async () => {
+    await openView();
+    const foot = within(view()!).getByRole('progressbar', { name: 'Break free' }).closest('.kb-glass-pane')!;
+    expect(foot).toHaveClass('kb-hold-bar');
+    expect(foot).toHaveAttribute('data-kb-pane', 'pane');
+    expect(foot).not.toHaveClass('kb-glass-cut-panel');
+  });
+
+  test('Break free is a gold primary GlassButton that keeps its name and its description', async () => {
+    await openView();
+    const button = within(view()!).getByRole('button', { name: 'Break free' });
+    expect(button).toHaveClass('kb-glass-button', 'kb-hold-button');
+    expect(button).not.toHaveClass('kb-glass-cut-button');
+    expect(button).toHaveAttribute('data-kb-kind', 'primary');
+    expect(button).toHaveAttribute('data-kb-tone', 'ready');
+    expect(document.getElementById(button.getAttribute('aria-describedby') ?? '')).toHaveTextContent(/Press it again and again/u);
+  });
+
   test('certifying calls the server, releases the reader, and a refusal leaves the view up with its words', async () => {
     const w = world();
     await openView(w);
@@ -560,15 +587,23 @@ describe('the pull', () => {
   });
 
   test('two held posts on a page share one set of listeners', async () => {
-    const w = world();
-    const second = w.fake.seed.post(w.thread, w.spritey, 'A second post, held too.');
-    w.fake.seed.card(w.gloomba, second, 'stick-around', { config: { sentence: SENTENCE } });
-    const add = vi.spyOn(window, 'addEventListener');
-    await openThread(w);
-    expect(screen.getByText(/A second post, held too/u)).toBeInTheDocument();
-    expect(document.querySelectorAll('.kb-hold')).toHaveLength(2);
-    const scrollListeners = add.mock.calls.filter(([type]) => type === 'scroll');
-    expect(scrollListeners).toHaveLength(1);
+    /* Counted against the same page with one held post: the rest of the page (the thread's opening post is Spritey's debut, whose band listens for its own scroll) listens as it does there. */
+    const scrollsOf = async (held: 1 | 2): Promise<number> => {
+      const w = world();
+      if (held === 2) w.fake.seed.card(w.gloomba, w.fake.seed.post(w.thread, w.spritey, 'A second post, held too.'), 'stick-around', { config: { sentence: SENTENCE } });
+      const add = vi.spyOn(window, 'addEventListener');
+      const { unmount } = await openThread(w);
+      expect(document.querySelectorAll('.kb-hold')).toHaveLength(held);
+      const count = add.mock.calls.filter(([type]) => type === 'scroll').length;
+      add.mockRestore();
+      unmount();
+      document.body.innerHTML = '';
+      vi.useRealTimers();
+      return count;
+    };
+    const one = await scrollsOf(1);
+    expect(one).toBeGreaterThanOrEqual(1);
+    expect(await scrollsOf(2)).toBe(one);
   });
 });
 

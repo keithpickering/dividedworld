@@ -1,6 +1,7 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
 import { fogAlpha } from '../instances/divided-world/ui/hot-box/smoke.ts';
 import { FLOOR_DEPTH, roomHeightOf } from '../instances/divided-world/ui/steel-chair/chair.ts';
+import { ASK, BOX_NAME, onlyWords } from '../instances/divided-world/ui/present-for-you/press.ts';
 import { inflateSync } from 'node:zlib';
 import { violations } from './axe.ts';
 import { watchPuff } from './puff-watch.ts';
@@ -61,6 +62,8 @@ async function open(page: Page, name: string, o: { readonly frozen?: boolean; re
   await page.evaluate(() => document.fonts.ready);
   /* What the story seeds once its page is up (the opening post's plays) is waited for before the clock is stopped, which would stop the seeding's own timers. */
   await o.ready?.();
+  /* The box is brought into the middle of the window, as a reader scrolls to it: the debut band above it pushes it down, partly below the fold at load, and what these cases read (a point on the list, a pixel below the box, a throw that waits for its area to be framed) is read in the window. */
+  await box(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settled(page, { loops: true });
   if (o.frozen) await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
@@ -392,7 +395,8 @@ async function openChair(page: Page, name: string, seed: number, timeout = REST_
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* Centered, not merely scrolled to: a throw starts once the area is framed (85% of it in the clear view), and the debut band above the box leaves it partly below the fold at load, where a scroll that only reveals it would leave it. */
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   /* The throw has entered, and then the effect says it is settling on the box's content area until every body sleeps. */
   await expect.poll(() => page.locator('.kb-origin .dw-chair-group').count(), { timeout, message: 'one chair drawn' }).toBe(1);
   await settledPost(page, page.locator('.kb-origin .dw-chair').first(), { timeout });
@@ -1005,7 +1009,8 @@ async function openObject(page: Page, name: string, seed = OBJECT_SEED) {
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* Centered, as `openChair` brings its area: a throw waits for its area to be framed, and the debut band above the box leaves it partly below the fold. */
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
 }
 
 test('20. the extinguisher\'s puff is drawn in the box\'s area from its floor contact, fills it border to border, and is gone within its life and 500 ms', async ({ page }) => {
@@ -1033,7 +1038,8 @@ test('21. the can\'s lid leaves the box\'s area and is seen outside it', async (
   if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-origin-area { overflow: hidden; }' });
   await expect(page.locator('.dw-chair').first(), 'the card\'s chunk loaded within 30 s').toBeAttached({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* Centered: the lid's throw starts once its area is framed, and the debut band above the box leaves it partly below the fold. */
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const seen = await page.evaluate(([lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
     const a = document.querySelector<HTMLElement>('.kb-origin-area:has(.dw-chair)')!;
     const out = { lids: 0, outside: 0, seen: 0, gone: false };
@@ -1194,7 +1200,7 @@ test("25. Console Slog: the terminal fills the box's area, and a press on it typ
 
 /**
  * 26. Tune It Out: the set is the box's row's cover (docs/plans/2026-11-29-origin-row-design.md, decision 2), so it stands over everything under the band, border to border, and nothing of it past a border. A set needs a screen and its dials,
- * so while it is up the host gives the area room (`data-dw-tune-room`, 14rem, 22rem on a phone) and takes it back when the set opens; a short post's set no longer stands out past the row's bottom border.
+ * so while it is up the host gives the area room (`data-dw-tune-room`, 19rem, 22rem on a phone) and takes it back when the set opens; a short post's set no longer stands out past the row's bottom border.
  * Poison (KB_POISON=season-two): the overlay held 600 px tall, past the row. */
 test("26. Tune It Out: the set fills the box's row, border to border, and nothing of it stands past a border", async ({ page }) => {
   await openBox(page, 'tune-it-out');
@@ -1214,6 +1220,24 @@ test("26. Tune It Out: the set fills the box's row, border to border, and nothin
     const r = await borderBox(part);
     expect(r.left >= a.left - 1 && r.top >= a.top - 1 && r.right <= a.right + 1 && r.bottom <= a.bottom + 1, `a part of the set (${await part.getAttribute('class')}) is inside the row`).toBe(true);
   }
+  /* The set needs room for the plate and the grille under it: the row is at least 19rem, and the plate and the grille (pictures of a fixed size) stand wholly inside the panel, on the desktop page and at 360px wide, where the panel is the strip under the screen and holds the plate alone. */
+  expect(a.bottom - a.top, 'the row is at least 19rem tall while the set is up').toBeGreaterThanOrEqual(19 * 16 - 1);
+  const insidePanel = async (where: string, parts: number) => {
+    const p = await borderBox(rowEl(page).locator('.dw-tune-panel'));
+    const shown = [];
+    for (const part of await rowEl(page).locator('.dw-tune-plate, .dw-tune-grille').all()) if (await part.isVisible()) shown.push(part);
+    expect(shown, `${where}: the plate${parts > 1 ? ' and the grille are' : ' is'} drawn`).toHaveLength(parts);
+    for (const part of shown) {
+      const r = await borderBox(part);
+      expect(r.left >= p.left - 1 && r.top >= p.top - 1 && r.right <= p.right + 1 && r.bottom <= p.bottom + 1, `${where}: the ${await part.getAttribute('class')} stands inside the panel`).toBe(true);
+    }
+  };
+  await insidePanel('desktop', 2);
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect.poll(async () => (await borderBox(rowEl(page).locator('.dw-tune-panel'))).bottom - (await borderBox(rowEl(page).locator('.dw-tune-panel'))).top, { message: 'the panel lies under the screen at 360px' }).toBeLessThan(120);
+  await insidePanel('360px', 1);
+  await page.setViewportSize({ width: 320, height: 800 });
+  await insidePanel('320px', 1);
 });
 
 /**
@@ -1270,20 +1294,22 @@ test("27. AdFlock: the flock's layer is the box's row plus the card's overhang, 
 });
 
 /**
- * 28. Present For You: the box is a small block inside the area after the words, whole within its borders, "A present for" the author with no Open for a reader who is not the author.
- * Poison: the box drawn outside the area, or an Open button for a reader who did not write the post.
+ * 28. Present For You: the box is a block inside the area after the words, whole within its borders, one button named "A present"; a reader who is not the author presses it and is told only the author can open it, and is asked nothing.
+ * Poison: the box drawn outside the area, or the question offered to a reader who did not write the post.
  */
-test("28. Present For You: the box stands inside the box's area after the words, and a reader who is not the author sees no Open", async ({ page }) => {
+test("28. Present For You: the box stands inside the box's area after the words, and a reader who is not the author is told so and asked nothing", async ({ page }) => {
   await openSeasonTwo(page, 'present-for-you');
-  const present = area(page).getByLabel('A present for Kooper Trooper');
+  const present = area(page).getByRole('button', { name: BOX_NAME });
   await expect(present).toBeVisible();
   const a = await padBox(area(page));
   const p = await borderBox(present);
   for (const k of ['left', 'top'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeGreaterThanOrEqual(a[k] - 1);
   for (const k of ['right', 'bottom'] as const) expect(p[k], `the present's ${k} is inside the area`).toBeLessThanOrEqual(a[k] + 1);
-    /* The defect (KB_POISON=season-two): an Open shown to a reader who did not write the post. Fails at the count of Open buttons. */
-  if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.kb-origin-area .dw-present-words')!.append(b); });
-  await expect(present.getByRole('button', { name: 'Open' })).toHaveCount(0);
+  /* The defect (KB_POISON=season-two): the question offered to a reader who did not write the post. Fails at the count of Open it buttons. */
+  if (POISON === 'season-two') await page.evaluate(() => { const b = document.createElement('button'); b.textContent = 'Open it'; document.body.append(b); });
+  await present.click();
+  await expect(page.getByRole('tooltip'), 'the reader is told whose it is').toContainText(onlyWords('Kooper Trooper'));
+  await expect(page.getByRole('button', { name: ASK.yes }), 'the reader is asked nothing').toHaveCount(0);
   const words = await borderBox(area(page).getByText('Anyway the new level editor is fine').first());
   expect(p.top, 'the present is under the words').toBeGreaterThanOrEqual(words.bottom - 1);
 });

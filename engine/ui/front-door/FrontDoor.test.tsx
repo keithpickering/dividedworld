@@ -256,6 +256,20 @@ describe('the front door\'s impact', () => {
     expect(gameBus()).toBe(true);
   });
 
+  test('the visitor\'s mute outlives the door: a door drawn again after a trip to a signed-out screen reads off and holds the buses off', async () => {
+    resetSound(unlockingDeps());
+    const first = drawNoisy();
+    const button = screen.getByRole('button', { name: /^Sound: (on|off)$/ });
+    await userEvent.click(button);
+    await settled();
+    await userEvent.click(button);
+    expect(button).toHaveTextContent('Sound: off');
+    first.unmount();
+    drawNoisy();
+    expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toHaveTextContent('Sound: off');
+    expect(gameBus()).toBe(false);
+  });
+
   test('a card with no sounds but a theme\'s interface slot draws the toggle', () => {
     renderInWorld(<FrontDoor />, { cards: [test_card], sounds: { slots: [{ key: 'chime', src: '/chime.mp3', bus: 'interface' as const, caption: 'A chime', captionKind: 'incidental' as const }] } });
     expect(screen.getByRole('button', { name: /^Sound: (on|off)$/ })).toBeInTheDocument();
@@ -350,7 +364,7 @@ describe('the front door', () => {
   test('a post with a play of a card draws that card\'s effect around its words, once, and not on the other post', () => {
     draw();
     const effect = screen.getByTestId('effect');
-    expect(effect).toHaveTextContent('It plays up to 3 characters.');
+    expect(effect).toHaveTextContent('It plays up to three characters.');
     expect(screen.getAllByTestId('effect')).toHaveLength(1);
     expect(seen!.plays).toHaveLength(1);
     expect(seen!.plays[0]).toMatchObject({ card: 'whoops', layer: 1, config: { seed: 7 }, message: '' });
@@ -381,19 +395,29 @@ describe('the front door', () => {
   test('a card with no effect draws the words alone', () => {
     renderInWorld(<FrontDoor />);
     expect(screen.queryByTestId('effect')).toBeNull();
-    expect(screen.getByText('It plays up to 3 characters.')).toBeInTheDocument();
+    expect(screen.getByText('It plays up to three characters.')).toBeInTheDocument();
   });
 
   test('a setting marker in a post is filled from the settings', () => {
     draw();
     expect(screen.queryByText(/\{\{setting/)).toBeNull();
-    expect(screen.getByText(/plays up to 3 characters/)).toBeInTheDocument();
+    expect(screen.getByText(/plays up to three characters/)).toBeInTheDocument();
   });
 
   test('the persona\'s note is a glass post with a hidden heading, and shows its filled text', () => {
     draw();
     expect(screen.getByRole('heading', { level: 2, name: /^A note from / })).toBeInTheDocument();
     expect(screen.getByText('A note. It is by invite.')).toBeInTheDocument();
+  });
+
+  test('the note is a solid Pane cut as a dialog (it stands on the board, not the air), in the glass world, and no retired cut piece', () => {
+    draw();
+    const note = screen.getByRole('heading', { level: 2, name: /^A note from / }).closest('section')!;
+    expect(note).toHaveClass('kb-glass', 'kb-glass-pane', 'kb-front-door-note');
+    expect(note).toHaveAttribute('data-kb-pane', 'pane');
+    expect(note).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(note).toHaveAttribute('data-kb-solid');
+    expect(note).not.toHaveClass('kb-glass-cut-dialog');
   });
 
   test('an icon in the note is the instance\'s prose icon, hidden from a screen reader, and marks its list item; one the instance lacks draws nothing', () => {
@@ -528,10 +552,10 @@ describe('the front door with an effect that loads on first use', () => {
     const gate = new Promise<void>((resolve) => { land = resolve; });
     const Effect = lazy(async () => { await gate; return { default: (props: EffectProps) => <div data-testid="effect">{props.children}</div> }; });
     renderInWorld(<FrontDoor />, { cards: [{ ...test_card, Effect }] });
-    expect(screen.getByText('It plays up to 3 characters.')).toBeInTheDocument();
+    expect(screen.getByText('It plays up to three characters.')).toBeInTheDocument();
     expect(screen.queryByTestId('effect')).toBeNull();
     await act(async () => { land(); await gate; });
-    expect(screen.getByTestId('effect')).toHaveTextContent('It plays up to 3 characters.');
+    expect(screen.getByTestId('effect')).toHaveTextContent('It plays up to three characters.');
   });
 });
 

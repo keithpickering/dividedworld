@@ -16,7 +16,7 @@ import { mentionOf } from '../thread/mention.tsx';
 import { useKayfa } from '../context.tsx';
 import { useAhead } from '../composer/until.ts';
 import { useNarrow } from '../media.ts';
-import type { Character } from '../data/api.ts';
+import type { Character, Id, TurnAnnounced } from '../data/api.ts';
 import { outfitOverhang, pieceShape } from '../../rules/cosmetics.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import { monthYear, shortDate } from './dates.ts';
@@ -35,6 +35,12 @@ export interface PostbitPerson extends Statement {
   readonly posts: number;
   /** Hundredths; null when the season has none for it yet. */
   readonly standing: number | null;
+  /** The character's announced Turns as the page read them (`ThreadPerson.turns`): an event band reads when a Turn announced ahead took effect from it. Not drawn by the postbit. */
+  readonly turns?: readonly TurnAnnounced[];
+  /** Where the character entered (`ThreadPerson.entrance`): the Act of its first post or spin, or null. The debut band reads it before that post; the postbit draws neither this nor `entered`. */
+  readonly entrance?: Id | null;
+  /** Whether the character has entered (`ThreadPerson.entered`). */
+  readonly entered?: boolean;
 }
 
 export type PostbitLayout = 'side' | 'stacked';
@@ -130,8 +136,8 @@ export const Postbit = memo(function Postbit({ person, layout, marks = null, lin
       <Avatar character={c} layout={shape} />
       <div className="kb-postbit-text">
         <span className="kb-postbit-name">{link ? <Link to={`/c/${encodeURIComponent(c.id)}`}>{c.name}</Link> : c.name}{belts.length > 0 && <span className="kb-postbit-belts">{belts.map((t) => <TrophyBadge key={t.award} trophy={t} />)}</span>}</span>
-        {/* The group's bar under the name; a staff character's has its office title beside it. */}
-        {!standIn && (group || showsStaffBadge(c)) && <span className="kb-postbit-group">{group && <GroupBar look={group} />}<StaffBadge character={c} /></span>}
+        {/* The group's bar under the name; a staff character's has its office bar under it. */}
+        {!standIn && (group || showsStaffBadge(c)) && <span className="kb-postbit-group">{group && <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} />}<StaffBadge character={c} /></span>}
         {marks && <span className="kb-postbit-marks">{marks}</span>}
         {(c.title || banned || locked) && (
           <span className="kb-postbit-title kb-small kb-muted">

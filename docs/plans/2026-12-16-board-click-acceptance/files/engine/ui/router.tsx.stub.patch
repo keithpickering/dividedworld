@@ -1,0 +1,33 @@
+diff --git a/engine/ui/router.tsx b/engine/ui/router.tsx
+index d37cee6..049b5d2 100644
+--- a/engine/ui/router.tsx
++++ b/engine/ui/router.tsx
+@@ -808,3 +808,28 @@ export function useNavigationGuard(guard: NavigationGuard): void {
+     return () => setGuard(null);
+   }, [setGuard, guard]);
+ }
++
++/** A move the board itself started, told at the moment it goes ahead. */
++export interface MoveStart {
++  /** The location shown when the move started. */
++  readonly from: Location;
++  /** The address moved to: its path, query and fragment, as the address bar will hold it. */
++  readonly to: string;
++  /** What started it: `navigate` (a Link, or a call of `navigate`), or the board's own Back, Forward or Refresh. */
++  readonly by: 'navigate' | 'back' | 'forward' | 'reload';
++  /** A `navigate` asked with `replace`; always true for a `reload`, always false for a `back` or a `forward`. */
++  readonly replace: boolean;
++  /** A `navigate` asked with `afterAccountChange`. */
++  readonly afterAccountChange: boolean;
++}
++export type OnStart = (start: MoveStart) => void;
++/** Listens, while the component is mounted, for every move the board starts. Any number may listen. The latest listener given is the one called. */
++export function useMoveStart(listener: OnStart): void {
++  void listener;
++}
++/** The board's own Back, Forward and Refresh. The three functions are the same on every render. */
++export function useBoardMoves(): { readonly back: () => void; readonly forward: () => void; readonly reload: () => void } {
++  return { back: () => undefined, forward: () => undefined, reload: () => undefined };
++}
++/** How long a `back()` or a `forward()` waits for the popstate that answers it before it is forgotten. */
++export const OWN_POP_MS = 1000;

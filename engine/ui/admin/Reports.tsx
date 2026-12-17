@@ -20,6 +20,7 @@ import { useKayfa } from '../context.tsx';
 import { isNotAdminDoc, type NotAdminDoc } from '../glass-docs.ts';
 import { isSignedOutDoc, type ScreenDoc } from '../screen-docs.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { Link } from '../router.tsx';
@@ -94,11 +95,11 @@ function Reports({ page }: { readonly page: ReportsPage }) {
       {failedRead && <CalmRegion as="p" className="kb-queue-note" role="alert">The page could not be read again. Reload it to see where things stand.</CalmRegion>}
       <div role="status" className="kb-write-update-status">{said}</div>
       {!shown.addressSet && (
-        <CalmRegion as="section" role="status" aria-label="Mail waiting" className="kb-reports-notice">
+        <Pane as="section" cut="none" role="status" aria-label="Mail waiting" className="kb-reports-notice">
           {shown.waiting > 0
             ? `Mail is waiting: no admin reply-to address is set (Settings.conduct.adminAddress). ${shown.waiting} ${shown.waiting === 1 ? 'mail goes' : 'mails go'} out once it is set.`
             : 'No admin reply-to address is set (Settings.conduct.adminAddress). Mail will wait until it is.'}
-        </CalmRegion>
+        </Pane>
       )}
       <LateNote job="kayfabb-mail" lead={({ ran }) => `Mail is late: the job that sends it ${ran}.`} tail="Nothing is lost, and it catches up as soon as the job runs again." />
       <CalmRegion as="section" className="kb-queue-group" aria-labelledby="reports-open">
@@ -190,7 +191,7 @@ function ReportItem({ report, section, onDecided }: { readonly report: AdminRepo
   };
 
   return (
-    <article className="kb-reports-item" aria-labelledby={`${id}-h`}>
+    <Pane as="article" solid cut="none" className="kb-reports-item" aria-labelledby={`${id}-h`}>
       <h3 id={`${id}-h`}>Report {report.id}: {section}</h3>
       <p>Reported {when(report.at)}.{report.note !== null && <> The reporter wrote: “{report.note}”</>}</p>
       <blockquote className="kb-reports-words" aria-label="The reported words">{report.words}</blockquote>
@@ -230,7 +231,7 @@ function ReportItem({ report, section, onDecided }: { readonly report: AdminRepo
         <ButtonRow><GlassButton type="submit" kind="primary" busy={busy}>Decide</GlassButton></ButtonRow>
         {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
       </form>
-    </article>
+    </Pane>
   );
 }
 
@@ -261,7 +262,7 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
   };
 
   return (
-    <article className="kb-reports-item" aria-labelledby={`${id}-h`}>
+    <Pane as="article" solid cut="none" className="kb-reports-item" aria-labelledby={`${id}-h`}>
       <h3 id={`${id}-h`}>Edited {when(review.editedAt)}</h3>
       <blockquote className="kb-reports-words" aria-label="The edit">{review.words}</blockquote>
       <ThreadLink thread={review.thread} post={review.post} />
@@ -275,15 +276,15 @@ function ReviewItem({ review, onDecided }: { readonly review: AdminReview; reado
         <GlassButton busy={busy} onClick={() => void decide('hideUntilEdited')}>Hide again until edited</GlassButton>
       </ButtonRow>
       {refusal !== null && <RefusalLine className="kb-write-update-refusal">{refusal}</RefusalLine>}
-    </article>
+    </Pane>
   );
 }
 
 function FailedItem({ mail }: { readonly mail: FailedMail }) {
   return (
-    <article className="kb-reports-item">
+    <Pane as="article" solid cut="none" className="kb-reports-item">
       <p>{when(mail.at)}: the {mail.template} mail to account <code>{mail.account}</code> {mail.kind === 'failed' ? 'failed and will be tried again' : 'was refused and will not be tried again'}.</p>
       <p>{mail.error}</p>
-    </article>
+    </Pane>
   );
 }

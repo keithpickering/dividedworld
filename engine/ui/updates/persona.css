@@ -18,9 +18,8 @@
   width: 76px;
   height: 76px;
   overflow: hidden;
-  border: 2px solid var(--kb-glass-pale);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-pale);
   background: var(--kb-glass-field);
-  box-shadow: 0 0 16px color-mix(in srgb, var(--kb-glass-pale) 50%, transparent);
 }
 
 .kb-updates-ava img {

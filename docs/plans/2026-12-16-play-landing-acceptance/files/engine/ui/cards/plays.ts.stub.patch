@@ -1,0 +1,13 @@
+diff --git a/engine/ui/cards/plays.ts b/engine/ui/cards/plays.ts
+index e19938e..c4aef9f 100644
+--- a/engine/ui/cards/plays.ts
++++ b/engine/ui/cards/plays.ts
+@@ -475,7 +475,7 @@ export interface Plays {
+   get(post: Id): PostPlays;
+   /** Take in card Acts, and the `card_end` of a play (it marks its play reversed, or is held for when the play arrives); anything else is ignored. True when a play was new or ended. A play is its Act's id: the same again is the same play.
+    * `older`: plays a kind's page read (`kindPlays`), which the server's count already holds and the billing never named: they are kept, and neither move a kind's count nor take a place in the billing, so a paged back is no mark of its own. */
+-  add(acts: readonly Act[], options?: { readonly older?: true }): boolean;
++  add(acts: readonly Act[], options?: { readonly older?: true; readonly arrived?: true }): boolean;
+   /** Keep each play's newest saved state, by when it was saved; true when any was newer. A state for a play not here is kept for when it is. */
+   setStates(states: Readonly<Record<Id, EffectState>>): boolean;
+   /** Mark each of these plays reversed in place, as its `card_end` would (one not held yet is remembered, as an early `card_end` is); true when a play was marked or newly remembered. */

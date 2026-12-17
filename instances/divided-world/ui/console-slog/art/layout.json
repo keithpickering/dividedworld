@@ -1,0 +1,28 @@
+{
+ "edge": {
+  "top": 16,
+  "side": 16,
+  "foot": 30
+ },
+ "cut": {
+  "top": 40,
+  "side": 72,
+  "foot": 56
+ },
+ "inset": {
+  "top": 6,
+  "side": 10,
+  "foot": 8
+ },
+ "radius": 9,
+ "drive": {
+  "right": 58,
+  "bottom": 13,
+  "size": 5
+ },
+ "badge": {
+  "w": 56,
+  "h": 24,
+  "bottom": 13
+ }
+}

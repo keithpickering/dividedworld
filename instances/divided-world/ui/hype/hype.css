@@ -22,7 +22,6 @@
   cursor: pointer;
   perspective: 240px;
   color: var(--kb-fg, #111);
-  filter: drop-shadow(0 0 9px color-mix(in srgb, var(--kb-fg, #111) 55%, transparent));
   animation: dw-hype-bob 2.4s ease-in-out infinite;
 }
 .dw-hype-node:focus-visible {
@@ -47,6 +46,9 @@
   stroke: var(--kb-fg, #111);
   stroke-width: 2.5;
   stroke-linejoin: round;
+}
+.dw-hype-node:hover .dw-hype-node-bubble {
+  stroke-width: 4;
 }
 .dw-hype-node-dot {
   fill: currentColor;

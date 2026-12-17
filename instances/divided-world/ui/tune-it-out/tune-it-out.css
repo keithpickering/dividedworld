@@ -1,14 +1,21 @@
 /*
- * Tune It Out's set (Cover.tsx; docs/plans/2026-11-27-season-two-cards-design.md, section 4). The set is a game piece, so its look is its own and not the theme's: a wood cabinet,
- * brass dials, a CRT screen with its snow. The cover fills the row the engine draws it over (`.kb-row-cover`, which is positioned), and every level in it stays far under the
- * row layers' base (100, engine/ui/thread/cover.tsx). Nothing here blends with what is behind it (tools/check-effect-blend.mjs): the vignette and the scan lines are plain alpha.
+ * Tune It Out's set (Cover.tsx; docs/plans/2026-11-27-season-two-cards-design.md, section 4; drawn as docs/plans/2026-12-13-tune-it-out-renders-design.md says). The set is a game piece, so its look is its
+ * own and not the theme's: a television in a walnut cabinet, its CRT behind a gold-beaded bezel and a pane of shine, beside a champagne control plate with two knobs and a lamp over a speaker grille
+ * (or, under the screen on a phone, a strip with the plate laid on its side). Every one of those is a rendered picture in art/ (made by docs/research/2026-12-13-tune-it-out-renders/tune-set.py, one set at
+ * 3 px a unit, lit from the upper left), so this file draws no wood, brass or glow: it places the pictures, and it is the only place that names them, which is why a page fetches them once however many sets it holds.
+ * A knob is two pictures: its body (a strip of frames that Dial.tsx picks one of, `--dw-knob-frame`, so the light stays where it is as the flutes go by) under the slider's own element, which turns and carries
+ * only the pointer's paint. The plate's places come from art/manifest.json by way of the custom properties Cover.tsx sets on the panel (`--dw-v-*` beside the screen, `--dw-h-*` under it), which the 600px query swaps
+ * without a script reading the window. A device that forces its colors drops every picture and gets the set as it was before the art: system colors, borders and the names as live text.
+ *
+ * The cover fills the row the engine draws it over (`.kb-row-cover`, which is positioned), and every level in it stays far under the row layers' base (100, engine/ui/thread/cover.tsx). Nothing here blends with
+ * what is behind it (tools/check-effect-blend.mjs): the vignette, the scan lines, the bezel and the shine are plain alpha.
  *
  * The screen is as tall as the row and draws the post at the row's own width (`--dw-tune-w`), so when the frame and the dials leave, the screen grows to the whole row and the
  * picture is where the post is: it becomes the post without a jump. On a phone the dials sit under the screen instead of beside it.
  */
 .dw-tune {
-  --dw-tune-panel: 7rem;
-  --dw-tune-panel-h: 6.75rem;
+  --dw-tune-panel: max(7rem, 112px); /* never narrower than the plate's picture, whatever the root font size */
+  --dw-tune-panel-h: max(6.75rem, 108px);
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -18,8 +25,8 @@
   font: 13px/1.4 Verdana, Geneva, sans-serif;
 }
 
-/* A TV needs a screen and its dials, whatever the post's length. */
-[data-kb-post-row][data-dw-tune-set] { min-height: 14rem; }
+/* A TV needs a screen, its dials and the grille under them, whatever the post's length. */
+[data-kb-post-row][data-dw-tune-set] { min-height: max(19rem, 266px); } /* 266: the plate to its foot (228) and a grille's cap, foot and 2px */
 
 .dw-tune-screen {
   container-type: size;
@@ -79,8 +86,8 @@
   position: absolute;
   left: 0;
   right: 0;
-  /* Clears the status bubble (.dw-tune-cap): its 10px offset plus its height, 13px * 1.3 line-height + 2 * 2px padding = 20.9px, and a little air. Fixed, so it does not scale with this box's own clamped font. */
-  bottom: calc(10px + 2.6 * 13px);
+  /* Clears the status bubble (.dw-tune-cap): its 24px offset (clear of the bezel) plus its height, 13px * 1.3 line-height + 2 * 2px padding = 20.9px, and a little air. Fixed, so it does not scale with this box's own clamped font. */
+  bottom: calc(24px + 2.6 * 13px);
   margin: 0 auto;
   width: fit-content;
   max-width: 92%;
@@ -118,11 +125,24 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  box-shadow: inset 0 0 60px 20px rgba(0, 0, 0, 0.75);
+  box-shadow: inset 0 0 50px 14px rgba(0, 0, 0, 0.6);
   background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.18) 2px 3px);
   transition: opacity 0.6s ease;
 }
 
+/* The screen's two pictures over its picture and its vignette: the bezel (cut in nine at its border plus its radius, so its corners keep their size while its sides stretch with the screen) with the shadow it throws on the
+   glass, and the glass's shine, one picture stretched over any screen. Neither takes a press. */
+.dw-tune-bezel,
+.dw-tune-glass {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  transition: opacity 0.6s ease;
+}
+.dw-tune-bezel { border: 0 solid transparent; border-image: url(art/bezel.webp) 84 / 28px / 0 stretch; }
+.dw-tune-glass { background: url(art/glass.webp) 0 0 / 100% 100% no-repeat; }
+
+/* The panel is the cabinet's veneer, repeating down its length (along it on a phone) over today's brown, with a dark inner edge toward the screen. The plate and the grille lie on it. */
 .dw-tune-panel {
   position: absolute;
   top: 0;
@@ -130,24 +150,76 @@
   bottom: 0;
   width: var(--dw-tune-panel);
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.5rem;
-  padding: 6px 10px;
-  background: linear-gradient(#3a2a1a, #23180d);
-  border-left: 2px solid #120b05;
+  background: url(art/wood-v.webp) 50% 0 / 128px 256px repeat-y, #23180d;
+  box-shadow: inset 3px 0 4px -1px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.5);
   transition: transform 0.6s ease, opacity 0.6s ease;
 }
 
-.dw-tune-dial {
-  display: grid;
-  justify-items: center;
-  gap: 4px;
+/* The control plate: one picture of a fixed size at the panel's top, centered across it. What stands on it is placed from the manifest's numbers, which Cover.tsx sets on the panel as `--dw-v-*` and `--dw-h-*`: the
+   plate's size, and for each of the first dial, the lamp and the second dial the offset of its box's corner from the plate's. The plate itself takes no press; its dials do. */
+.dw-tune-plate {
+  --dw-width: var(--dw-v-width);
+  --dw-height: var(--dw-v-height);
+  --dw-a: var(--dw-v-a);
+  --dw-lamp: var(--dw-v-lamp);
+  --dw-b: var(--dw-v-b);
+  position: absolute;
+  left: 50%;
+  top: 0;
+  width: var(--dw-width);
+  height: var(--dw-height);
+  margin-left: calc(var(--dw-width) / -2);
+  background: url(art/plate-v.webp) 0 0 / 100% 100% no-repeat;
+  pointer-events: none;
+}
+.dw-tune-plate > :nth-child(1) { translate: var(--dw-a); }
+.dw-tune-plate > :nth-child(2) { translate: var(--dw-lamp); }
+.dw-tune-plate > :nth-child(3) { translate: var(--dw-b); }
+
+/* The speaker grille under the plate, from 4px above the plate's foot (its picture's own margin) to 2px above the panel's bottom: cut in three down its length, the cap with the coin and the foot at their own size, the rows of slots between them repeating. */
+.dw-tune-grille {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--dw-v-height) - 4px);
+  bottom: 2px;
+  width: var(--dw-v-width);
+  margin-left: calc(var(--dw-v-width) / -2);
+  box-sizing: border-box;
+  border: 0 solid transparent;
+  border-image: url(art/grille.webp) 78 3 30 3 fill / 26px 1px 10px 1px / 0 stretch round; /* the side cuts are not 0: they give the rows their scale (CSS Backgrounds 3) */
+  pointer-events: none;
 }
 
+/* A dial: a 64px box at its place on the plate holding the knob's body, and in the box's middle the 48px slider, which has no ground, border or shadow of its own. */
+.dw-tune-dial {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 64px;
+  height: 64px;
+}
+
+/* The knob's body shows the strip's frame the dial names (`--dw-knob-frame`, one 64px frame each): the highlights stay where the light is and the flutes go by under them. */
+.dw-tune-body {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: url(art/knob.webp) 0 0 / auto 64px no-repeat;
+  background-position-x: calc(var(--dw-knob-frame, 0) * -64px);
+}
+
+/* The names are in the plate's picture. Their elements stay in the page, hidden as the how-to is and shown again where colors are forced. */
 .dw-tune-name {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
   font-size: 10px;
   font-weight: bold;
   letter-spacing: 0.12em;
@@ -156,41 +228,56 @@
 }
 
 .dw-tune-knob {
-  position: relative;
-  width: 44px;
-  height: 44px;
+  position: absolute;
+  left: 8px;
+  top: 8px;
+  width: 48px;
+  height: 48px;
   box-sizing: border-box;
   border-radius: 50%;
-  border: 2px solid #120b05;
-  background: radial-gradient(circle at 35% 30%, #e6d9a8, #a08a4a 55%, #4a3e1a);
-  box-shadow: 0 3px 6px rgba(0, 0, 0, 0.6);
   cursor: grab;
   touch-action: none;
+  pointer-events: auto;
 }
 
+/* The pointer's paint is the one thing that turns: this box is the dial's, so it turns with the slider. */
 .dw-tune-knob::after {
   content: '';
   position: absolute;
-  left: 50%;
-  top: 4px;
-  width: 4px;
-  height: 13px;
-  margin-left: -2px;
-  border-radius: 2px;
-  background: #120b05;
+  left: -8px;
+  top: -8px;
+  width: 64px;
+  height: 64px;
+  background: url(art/pointer.webp) 0 0 / 100% 100% no-repeat;
+  pointer-events: none; /* a press on the 64px box's corners, outside the 48px slider, is not the slider's */
 }
 
-.dw-tune-knob:focus-visible { outline: 3px solid #19e3ff; outline-offset: 3px; }
-
-.dw-tune-lamp {
-  width: 10px;
-  height: 10px;
+/* Two rings, so the ring holds 3 to 1 on the plate's gold, where the game's cyan alone is about 1.5 to 1: a dark ring at 31 to 33px from the dial's middle, and the cyan outline round it. */
+.dw-tune-knob:focus-visible { outline: 3px solid #19e3ff; outline-offset: 9px; }
+.dw-tune-knob:focus-visible::before {
+  content: '';
+  position: absolute;
+  left: -9px;
+  top: -9px;
+  width: 66px;
+  height: 66px;
+  box-sizing: border-box;
+  border: 2px solid #120b05;
   border-radius: 50%;
-  background: #4a1010;
-  box-shadow: inset 0 0 2px #000;
+  pointer-events: none;
 }
 
-[data-dw-lamp][data-on='true'] .dw-tune-lamp { background: #ff3b3b; box-shadow: 0 0 8px #ff3b3b; }
+/* The lamp is the plate's own unlit one, with the lit patch (the red it throws on the plate, feathered) laid over it: a 56px box centered on the lamp, faded in. */
+.dw-tune-dial[data-dw-lamp] { width: 56px; height: 56px; }
+.dw-tune-lamp {
+  position: absolute;
+  inset: 0;
+  background: url(art/lamp-v.webp) 0 0 / 100% 100% no-repeat;
+  opacity: 0;
+  transition: opacity 0.12s ease-out;
+}
+[data-dw-lamp][data-on='true'] .dw-tune-lamp { opacity: 1; }
+.dw-tune[data-dw-still='true'] .dw-tune-lamp { transition: none; }
 
 /* Said to a screen reader once, and not shown. */
 .dw-tune-how {
@@ -208,7 +295,7 @@
   position: absolute;
   left: 0;
   right: var(--dw-tune-panel);
-  bottom: 10px;
+  bottom: 24px;
   margin: 0 auto;
   width: fit-content;
   max-width: 92%;
@@ -224,11 +311,14 @@
 }
 
 @media (max-width: 600px) {
-  [data-kb-post-row][data-dw-tune-set] { min-height: 22rem; }
+  [data-kb-post-row][data-dw-tune-set] { min-height: max(22rem, 300px); }
   .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
-  .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); flex-direction: row; justify-content: space-around; border-left: 0; border-top: 2px solid #120b05; }
-  .dw-tune-knob { width: 48px; height: 48px; }
-  .dw-tune-cap { right: 0; bottom: calc(var(--dw-tune-panel-h) + 10px); }
+  .dw-tune-panel { top: auto; left: 0; width: auto; height: var(--dw-tune-panel-h); background: url(art/wood-h.webp) 0 50% / 256px 128px repeat-x, #23180d; box-shadow: inset 0 3px 4px -1px rgba(0, 0, 0, 0.7), inset 0 0 0 1px rgba(0, 0, 0, 0.5); }
+  /* The plate lies on its side, centered both ways, and carries the coin itself, so there is no grille. */
+  .dw-tune-plate { --dw-width: var(--dw-h-width); --dw-height: var(--dw-h-height); --dw-a: var(--dw-h-a); --dw-lamp: var(--dw-h-lamp); --dw-b: var(--dw-h-b); top: 50%; margin-top: calc(var(--dw-height) / -2); background-image: url(art/plate-h.webp); }
+  .dw-tune-grille { display: none; }
+  .dw-tune-lamp { background-image: url(art/lamp-h.webp); }
+  .dw-tune-cap { right: 0; bottom: calc(var(--dw-tune-panel-h) + 24px); }
 }
 
 /* The degauss: a brief color warp, as a set's coil gives when it is switched on. */
@@ -242,10 +332,12 @@
   100% { filter: none; transform: none; }
 }
 
-/* The reveal: the frame and the dials fade and slide away, and the screen grows to the whole row, with the picture where it was. */
+/* The reveal: the frame and the dials fade and slide away (the bezel and the shine fade with the vignette), and the screen grows to the whole row, with the picture where it was. */
 .dw-tune[data-phase='fade'] { background: transparent; transition: background 0.6s ease; }
 .dw-tune[data-phase='fade'] .dw-tune-screen { right: 0; bottom: 0; }
 .dw-tune[data-phase='fade'] .dw-tune-vignette,
+.dw-tune[data-phase='fade'] .dw-tune-bezel,
+.dw-tune[data-phase='fade'] .dw-tune-glass,
 .dw-tune[data-phase='fade'] .dw-tune-cap,
 .dw-tune[data-phase='fade'] .dw-tune-sub { opacity: 0; }
 .dw-tune[data-phase='fade'] .dw-tune-panel { transform: translateX(100%); opacity: 0; }
@@ -255,19 +347,33 @@
 .dw-tune[data-dw-crossfade='true'] { opacity: 0; transition: opacity 0.6s ease; }
 .dw-tune[data-dw-crossfade='true'] .dw-tune-screen { right: var(--dw-tune-panel); bottom: 0; transition: none; }
 .dw-tune[data-dw-crossfade='true'] .dw-tune-panel { transform: none; opacity: 1; transition: none; }
+.dw-tune[data-dw-crossfade='true'] .dw-tune-bezel,
+.dw-tune[data-dw-crossfade='true'] .dw-tune-glass { opacity: 1; transition: none; }
 @media (max-width: 600px) {
   .dw-tune[data-dw-crossfade='true'] .dw-tune-screen { right: 0; bottom: var(--dw-tune-panel-h); }
   .dw-tune[data-dw-crossfade='true'] .dw-tune-panel { transform: none; }
 }
 
-/* A device that forces its colors takes away the wood, the brass and the lamp's glow: the knob, its notch, the lamp and the panel are drawn in system colors, so each is still seen. */
+/* Where colors are forced the panel's one edge is on the side that faces the screen: left of it beside the screen, above it under the screen. */
+@media (forced-colors: active) and (max-width: 600px) { .dw-tune .dw-tune-panel { border-left-width: 0; border-top-width: 2px; } }
+
+/* A device that forces its colors takes away the wood, the brass and the lamp's glow, and every picture is dropped with them: the set is drawn as it was before the art. The knob, its notch, the lamp, the panel and the focus ring
+   are in system colors, so each is still seen, and the names are live text again. The dials and the lamp stay where the plate puts them. */
 @media (forced-colors: active) {
-  .dw-tune-panel { background: Canvas; border-color: CanvasText; }
+  .dw-tune-body,
+  .dw-tune-grille,
+  .dw-tune-bezel,
+  .dw-tune-glass { display: none; }
+  .dw-tune-plate { background-image: none; }
+  .dw-tune-panel { background: Canvas; background-image: none; border: 0 solid CanvasText; border-left-width: 2px; }
   .dw-tune-knob { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
-  .dw-tune-knob::after { background: CanvasText; }
-  .dw-tune-knob:focus-visible { outline: 3px solid Highlight; }
-  .dw-tune-lamp { background: Canvas; border: 2px solid CanvasText; box-shadow: none; }
-  [data-dw-lamp][data-on='true'] .dw-tune-lamp { background: Highlight; border-color: Highlight; }
+  .dw-tune-knob::after { left: 50%; top: 4px; width: 4px; height: 13px; margin-left: -2px; border-radius: 2px; background: CanvasText; }
+  .dw-tune-knob:focus-visible { outline: 3px solid Highlight; outline-offset: 3px; }
+  .dw-tune-knob:focus-visible::before { display: none; }
+  .dw-tune-lamp { left: 50%; top: 50%; width: 10px; height: 10px; right: auto; bottom: auto; margin: -5px 0 0 -5px; border-radius: 50%; background-image: none; background-color: Canvas; border: 2px solid CanvasText; box-shadow: none; box-sizing: content-box; opacity: 1; transition: none; }
+  [data-dw-lamp][data-on='true'] .dw-tune-lamp { background-color: Highlight; border-color: Highlight; }
+  .dw-tune-name { left: 50%; top: calc(50% + 32px); width: max-content; height: auto; margin: 0; overflow: visible; clip-path: none; translate: -50% 0; }
+  .dw-tune-dial[data-dw-lamp] .dw-tune-name { top: calc(50% + 10px); }
   .dw-tune-cap,
   .dw-tune-sub { background: Canvas; color: CanvasText; border: 1px solid CanvasText; }
 }

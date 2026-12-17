@@ -1,7 +1,7 @@
 /**
  * A staff character's profile (the system plan, Task 12; mock-s2-director-profile.html C): the ordinary profile with a staff member's
- * fields in Task 9's card, and its moderation log under it as one full-width table (the board look's Task 10). A Boss and a Mod Bot are the same screen; the Boss has ADMINISTRATOR on its badge and
- * the bot MODERATOR, each with its own title. It has no standing, class or season record (a staff character is not scored), so none of
+ * fields in Task 9's card, and its moderation log under it as one full-width table (the board look's Task 10). A Boss and a Mod Bot are the same screen; the Boss has an Administrator bar and
+ * the bot a Moderator bar, each with its own title. It has no standing, class or season record (a staff character is not scored), so none of
  * those reads is made here.
  *
  * Two voices, kept apart. The table (interests, favorites, mood) and the signature are what the staff member says about itself, in
@@ -41,7 +41,7 @@ interface Said {
 }
 
 export function StaffProfile({ character: c }: { readonly character: Character }) {
-  const { api, settings } = useKayfa();
+  const { api, settings, ui } = useKayfa();
   const staff = c.staff!;
   const pw = pronounWords(c.pronouns);
   const [said, setSaid] = useState<Said | 'failed' | null>(null);
@@ -65,7 +65,7 @@ export function StaffProfile({ character: c }: { readonly character: Character }
   const facts: readonly Fact[] = [
     ...(badge ? [{ key: 'staff', label: 'Staff', lead: true, value: <StaffBadge character={c} /> }] : []),
     ...(c.title ? [{ key: 'title', label: 'Title', lead: true, value: c.title }] : []),
-    ...(group ? [{ key: 'group', label: 'Group', value: <GroupBar look={group} /> }] : []),
+    ...(group ? [{ key: 'group', label: 'Group', value: <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} /> }] : []),
     { key: 'pronouns', label: 'Pronouns', value: <span className="kb-profile-pronouns kb-muted">{pronounLabel(c.pronouns)}</span> },
     ...(data
       ? [

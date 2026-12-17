@@ -86,6 +86,15 @@
    */
   --kb-board-max: 1200px;
 
+  /*
+   * The board's window on a desktop (docs/plans/2026-12-15-board-window-design.md): a browser window wider than --kb-window-max shows
+   * the board as a window this wide, centered, with a sizing frame --kb-window-edge thick along its left and right (frame/frame.css).
+   * In px, as the column is, whatever the player's text size. frame/window-place.ts holds the same width as WINDOW_MAX, and the media
+   * queries in the stylesheets that draw the window say it plus 1px (engine/ui/frame/window-media.test.ts holds the two equal).
+   */
+  --kb-window-max: 1280px;
+  --kb-window-edge: 4px;
+
   /* The game's pieces: the only color on the board. */
   --kb-orb-1: #777;
   --kb-orb-2: #777;
@@ -167,18 +176,16 @@
   --kb-rainbow-6: #7a00b8;
 
   /*
-   * The member group's rank bar (postbit/GroupBar.tsx, the member groups design): a 2003 rank image under the name. Its color is the
-   * group's, a game piece from the settings, and no theme's; a theme restyles only the shape here. Its lettering is `ink` on the face
-   * with a `halo` shadow, because a group's color may be too light to hold white lettering alone (postbit/group-bar-face.ts measures it).
+   * The group bar (postbit/GroupBar.tsx, docs/plans/2026-12-13-group-bars-design.md, docs/plans/2026-12-13-bar-styles-design.md) is a game piece
+   * drawn whole, in one of three styles (gel, flat, pixel): its size, edge, face and lettering are the game's, and a theme picks a style by name and
+   * sets none of these. These two are its ink and its outline (the halo), the same in every theme, which the contrast reading holds. The pixel
+   * style's face is --kb-font-bar; the gel and flat styles' is --kb-font-bar-smooth; the office bar's color, where an instance names none, is gray.
    */
-  --kb-group-bar-width: 160px;
-  --kb-group-bar-height: 18px;
-  --kb-group-bar-radius: 0;
-  --kb-group-bar-edge: var(--kb-group-bar-halo);
-  --kb-group-bar-font: bold 10.5px / 16px var(--kb-font-body);
   --kb-group-bar-ink: #fff;
   --kb-group-bar-halo: #000;
-  --kb-group-bar-gloss: #fff;
+  --kb-office-bar-color: #6b6b6b;
+  --kb-font-bar: "KayfaBB Bar";
+  --kb-font-bar-smooth: Verdana, Geneva, "DejaVu Sans", sans-serif;
 
   /*
    * The period skin (docs/plans/2026-11-06-board-look-plan.md, Task 1). Each default draws the plain black-and-white board, by

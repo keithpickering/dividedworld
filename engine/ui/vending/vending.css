@@ -361,8 +361,8 @@ button.kb-vending-slot {
   letter-spacing: var(--kb-glass-tracking-hair);
   text-transform: uppercase;
   white-space: nowrap;
-  /* The plate's ink: its card's own at rest; lit, the lit ink (the instance prints the plate in `--kb-card-ink`, which wins over the lit state's color by its selector). */
-  --kb-card-ink: var(--kb-glass-lit-ink, var(--kb-slot-ink));
+  /* The plate's ink: its card's own, lit or not (the instance prints the plate in `--kb-card-ink`). */
+  --kb-card-ink: var(--kb-slot-ink);
 }
 
 /* The plate stands above the card's own layers (postcard.css stacks them up to 3), so its reach is the pointer's first answer over the card's own plate and badges. */

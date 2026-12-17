@@ -291,7 +291,7 @@ test('Overreaction is a common Pepperoni Move on a post, three to a post, that a
   assert.deepEqual(overreaction.validateConfig({ emoji: '🦀', quadrant: 'sideways' }), { ok: false, why: 'choose the quadrant it scores in' });
   assert.deepEqual(overreaction.validateConfig({ emoji: 'crab', quadrant: 'calmPositive' }), { ok: false, why: 'choose one emoji' });
   assert.deepEqual(overreaction.validateConfig({ emoji: '🦀🐙', quadrant: 'calmPositive' }), { ok: false, why: 'that is more than one emoji' });
-  assert.equal(reactions.length, 16);
+  assert.equal(reactions.length, 17); // sixteen offered and 🦗 retired; a retired kind's emoji stays the forum's own
   for (const r of reactions) assert.deepEqual(overreaction.validateConfig({ emoji: r.emoji, quadrant: r.quadrant }), { ok: false, why: 'this forum already has that reaction' }, r.key);
 });
 

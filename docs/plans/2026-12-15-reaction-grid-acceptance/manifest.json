@@ -1,0 +1,70 @@
+{
+  "plan": "docs/plans/2026-12-15-reaction-grid-plan.md",
+  "boundary": {
+    "1": [
+      "engine/rules/instance.ts",
+      "engine/rules/actions.ts",
+      "engine/rules/types.ts"
+    ],
+    "2": [
+      "supabase/functions/_shared/seed.ts",
+      "instances/divided-world/index.ts"
+    ],
+    "3": [
+      "engine/ui/reactions/Picker.tsx",
+      "engine/ui/reactions/Reactions.tsx",
+      "engine/ui/guide/markers.tsx",
+      "engine/ui/test-world.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/rules/instance.ts"
+    ],
+    "5": [
+      "instances/divided-world/reactions.ts",
+      "engine/rules/instance.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/rules/reactions-retired.acceptance.test.ts",
+      "target": "engine/rules/reactions-retired.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0489-retired-reactions.acceptance.sql",
+      "target": "supabase/tests/0489-retired-reactions.acceptance.sql",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/_shared/seed.retired.acceptance.test.ts",
+      "target": "supabase/functions/_shared/seed.retired.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/reactions/retired.acceptance.test.tsx",
+      "target": "engine/ui/reactions/retired.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/reaction-grid.acceptance.test.ts",
+      "target": "instances/divided-world/reaction-grid.acceptance.test.ts",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/types.ts.stub.patch",
+      "target": "engine/rules/types.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/rules/instance.ts.stub.patch",
+      "target": "engine/rules/instance.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    }
+  ]
+}

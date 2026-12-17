@@ -38,7 +38,11 @@
  * post's top border are the grid lines on either side of the spacer.
  */
 .kb-acts {
-  --kb-postbit-column: minmax(8em, min(18%, 14em));
+  /* The postbit's horizontal padding a side, as a fraction of its column, which the head's cells repeat so their text sits over it. */
+  --kb-postbit-pad: 0.06;
+  /* The column is never narrower than a group bar (144px in every style, .kb-group-bar in postbit.css: a game piece drawn on an art grid, which must not
+     be cut) plus that padding on both sides, about 164px. Where that exceeds the maximum, minmax takes the minimum. */
+  --kb-postbit-column: minmax(max(8em, calc(144px / (1 - 2 * var(--kb-postbit-pad)))), min(18%, 14em));
   background: var(--kb-grid);
   border: 1px solid var(--kb-frame);
   border-radius: var(--kb-radius);
@@ -67,8 +71,8 @@
 /* The type is on the cells, so the column's em is the posts' and the rules line up. */
 .kb-acts-head > span {
   font: bold var(--kb-size-small) / 1.3 var(--kb-font-heading);
-  /* The cells' own horizontal padding below (the postbit's 6%, the words' 1%), so the head's text sits over theirs. */
-  padding: 0.45em 6%;
+  /* The cells' own horizontal padding below (the postbit's --kb-postbit-pad, the words' 1%), so the head's text sits over theirs. */
+  padding: 0.45em calc(var(--kb-postbit-pad) * 100%);
   background: var(--kb-head-bg);
   color: var(--kb-head-fg);
   text-shadow: var(--kb-head-shadow);
@@ -142,33 +146,33 @@
 
 /* One column at every width (stacked, and an unmask line with no postbit): a full-width cell at each end. */
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit,
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-postbit-system {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-postbit-system {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):first-child > .kb-act-grid > .kb-act-meta {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-act-meta {
   border-top-right-radius: 0;
 }
 
-.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child > .kb-act-grid > .kb-act-meta {
+.kb-acts > .kb-act:is([data-kb-kind="unmask"], [data-kb-event]):first-child > .kb-act-grid > .kb-act-meta {
   border-top-left-radius: var(--kb-acts-corner-left);
   border-top-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit,
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-postbit-system {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-postbit,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-postbit-system {
   border-bottom-left-radius: 0;
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-foot,
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-act-foot,
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid > .kb-act-panels:has(> :not(:empty)) {
   border-bottom-left-radius: var(--kb-acts-corner-left);
   border-bottom-right-radius: var(--kb-acts-corner);
 }
 
-.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
+.kb-acts > .kb-act:is([data-kb-postbit="stacked"], [data-kb-kind="unmask"], [data-kb-event]):last-child > .kb-act-grid:has(> .kb-act-panels > :not(:empty)) > .kb-act-foot {
   border-bottom-left-radius: 0;
   border-bottom-right-radius: 0;
 }
@@ -275,7 +279,7 @@
 .kb-act-grid > .kb-postbit,
 .kb-act-grid > .kb-postbit-system {
   grid-area: bit;
-  padding: 0.5em 6%;
+  padding: 0.5em calc(var(--kb-postbit-pad) * 100%);
 }
 
 /*
@@ -445,8 +449,8 @@
   text-shadow: none;
 }
 
-/* A line of the game's (an unmask): no postbit, the words across the whole width. */
-.kb-act[data-kb-kind="unmask"] > .kb-act-grid {
+/* A line of the game's (an unmask, a band): no postbit, the words across the whole width. */
+.kb-act:is([data-kb-kind="unmask"], [data-kb-event]) > .kb-act-grid {
   grid-template-columns: minmax(0, 1fr);
   grid-template-areas:
     "meta"
@@ -454,6 +458,51 @@
     "foot"
     "panels";
   grid-template-rows: none;
+}
+
+/*
+ * An event band (EventBand.tsx, the event band design section 4): the glass's window set in the thread, its cell with no padding, its reactions and "Spin thread" the thread's own row under it.
+ * At a desk the window reaches past the frame of `.kb-acts` by the same length on both sides, 28px and never more than the page's gutter (the page is 96% of the window, so the gutter is 2vw);
+ * on the Phone board it reaches nearly the window's edges. The page never scrolls sideways for it: the reach is the gutter or less, and none where the thread has no frame. A band that is the first or the last of a page has square corners, since it
+ * reaches past the frame's rounded ones.
+ */
+.kb-act[data-kb-event] {
+  --kb-event-reach: 0px;
+}
+
+/* Only where the frame's page leaves its 2% gutters (a thread set flush to the window, as a story sets it, has none to reach into); a hair under 2vw, for a scrollbar's width. */
+.kb-frame > .kb-page .kb-act[data-kb-event] {
+  --kb-event-reach: min(28px, 1.9vw);
+}
+
+.kb-act[data-kb-event] > .kb-act-grid > .kb-act-main {
+  padding: 0;
+}
+
+.kb-act[data-kb-event] .kb-event-window {
+  margin-inline: calc(-1 * var(--kb-event-reach));
+}
+
+.kb-act[data-kb-event] .kb-act-main > .kb-reactions {
+  margin: 0;
+  padding: 0.5em 1%;
+}
+
+/* Two more steps of specificity than the frame's corner rules (here and on the Phone board), so the band at either end of a page is never cut by them. */
+.kb-acts > .kb-act[data-kb-event]:is(:first-child, :last-child, .kb-acts-head + .kb-act) > .kb-act-grid {
+  border-radius: 0;
+}
+
+/*
+ * The debut band (Post.tsx, DebutBand; the debut band design, section 4): a character's first post makes an entrance, a row of its own before the post's article. It is a band as a reveal's is, so it takes
+ * the reach and the window's margins above (`data-kb-event`), and it has no grid, no postbit, no date row and no reactions: the window is the row. It is the page's first row where the post is the first,
+ * and the post after it is then no first child, so the frame's top corners are the band's (square, past the frame) and the post takes none; the rule that rounds the first post's cells on a phone names
+ * the column head's next sibling, which is the band. The row's ground is the frame's, which the window covers edge to edge.
+ */
+.kb-act-debut {
+  background: var(--kb-grid);
+  padding-block: 0;
+  overflow-wrap: anywhere;
 }
 
 .kb-act-line {
@@ -478,6 +527,10 @@
 }
 
 @media (max-width: 40em) {
+  .kb-frame > .kb-page .kb-act[data-kb-event] {
+    --kb-event-reach: 1.9vw;
+  }
+
   .kb-acts-head {
     display: none;
   }
@@ -520,7 +573,7 @@
     border-top-right-radius: 0;
   }
 
-  :is(.kb-acts > .kb-act[data-kb-kind="unmask"]:first-child, .kb-acts > .kb-acts-head + .kb-act[data-kb-kind="unmask"]) > .kb-act-grid > .kb-act-meta {
+  :is(.kb-acts > .kb-act:is([data-kb-kind="unmask"], [data-kb-event]):first-child, .kb-acts > .kb-acts-head + .kb-act:is([data-kb-kind="unmask"], [data-kb-event])) > .kb-act-grid > .kb-act-meta {
     border-top-left-radius: var(--kb-acts-corner-left);
     border-top-right-radius: var(--kb-acts-corner);
   }
@@ -536,7 +589,7 @@
     border-bottom-right-radius: var(--kb-acts-corner);
   }
 
-  .kb-act[data-kb-kind="unmask"] > .kb-act-grid {
+  .kb-act:is([data-kb-kind="unmask"], [data-kb-event]) > .kb-act-grid {
     grid-template-areas:
       "meta"
       "main"
@@ -635,6 +688,14 @@
 
 .kb-new-bar > * {
   pointer-events: auto;
+}
+/* Windowed it stands over the window, not the screen (the board-window design's section 5). */
+@media (min-width: 1281px) {
+  .kb-new-bar {
+    left: var(--kb-window-left, 0px);
+    width: var(--kb-window-width, 100%);
+    right: auto;
+  }
 }
 
 /* A new post slides in at the bottom; not for a reader who reduced motion. */

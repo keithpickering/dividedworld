@@ -14,12 +14,12 @@
  * The first block pins the math to the numbers the plans give (the worst pixel of each recipe, and
  * the poisons' ratios), so a model that drifts from the audit's fails before any poison does.
  */
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CLASS_LARGE, OVERLAYS, OVERLAY_READINGS, OVERLAY_RULES, SURFACES, calmOf, ceilingsFile, ceilingsStale, classLargeFaults, contrastRatio, glassCeilings, glassFaults, luminance, overlayCeilings, overlayRuleFaults, overlayWorst, PLATE_READINGS, plateFaults, plateReadFaults, readClassLarge, readPlates, readScrim, recipeWorsts, treeGlass, paneWorsts, PANE_KINDS } from './check-glass-contrast.mjs';
+import { CLASS_LARGE, OVERLAYS, OVERLAY_READINGS, OVERLAY_RULES, SURFACES, calmOf, ceilingsFile, ceilingsStale, classLargeFaults, contrastRatio, glassCeilings, glassFaults, luminance, overlayCeilings, overlayReadFaults, overlayRuleFaults, overlayWorst, readOverlay, PLATE_READINGS, plateFaults, plateReadFaults, readClassLarge, readPlates, readScrim, recipeWorsts, treeGlass, paneWorsts, PANE_KINDS } from './check-glass-contrast.mjs';
 
 let pass = 0;
 const failures = [];
@@ -51,7 +51,12 @@ const OLD_RECIPES = {
   cards: { colors: [{ color: '#801ff2', opacity: 0.85 }, { color: '#ff2e8c', opacity: 0.5 }, { color: '#1ad9ff', opacity: 0.4 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#ff2bd6', opacity: 0.55 }, { color: '#000000', opacity: 0 }] },
   vending: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#ff2bd6', opacity: 0.45 }, { color: '#ffd93d', opacity: 0.3 }, { color: '#000000', opacity: 0 }] },
   settlement: { colors: [{ color: '#8c24fa', opacity: 0.85 }, { color: '#ffd93d', opacity: 0.35 }, { color: '#14d9ff', opacity: 0.3 }, { color: '#000000', opacity: 0 }] },
-  hud: { colors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.55 }, { color: '#ff2bd6', opacity: 0.5 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }] }
+  hud: { colors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.55 }, { color: '#ff2bd6', opacity: 0.5 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }] },
+  /* The event band's air (the event band plan, Task 3): the page's two colors at the bench's dimness, and a tint for each class, the floor layers in the class's fill. These are not the audit's; they are what the poisons below start clean from. */
+  event: { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  /* The desktop behind the board's window (the board-window plan, Task 5): nothing is written on it, so it is clean at the event air's dimness. */
+  desktop: { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  ...Object.fromEntries(Object.entries({ face: '#3db8ff', heel: '#ff3d57', jabroni: '#ffd93d', technician: '#2ef0a0', tweener: '#ff4fd8', lurker: '#b97aff' }).map(([k, fill]) => [`event-${k}`, { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: fill, opacity: 0.12 }, { color: fill, opacity: 0.1 }] }]))
 };
 /**
  * A fresh copy of Divided World's glass, for a poison to change: with the recipes as they stood before the haze, every layer at max 1,
@@ -61,6 +66,9 @@ const fresh = () => {
   const g = structuredClone(real);
   for (const l of [...g.smoke.field.layers, ...g.smoke.field.narrow]) l.max = 1;
   g.smoke.recipes = structuredClone(OLD_RECIPES);
+  /* The event surface and its tints are named here as the instance names them, over the legacy recipes above. */
+  g.smoke.surfaces.event = 'event';
+  g.smoke.tints = { event: Object.fromEntries(Object.keys(g.classes).map((k) => [k, `event-${k}`])) };
   /* The legacy recipes are the audit's, brighter than the real ones: the panes over them are dimmed hard, so a poison of a recipe is about the recipe and the pane checks (below) start clean. */
   for (const k of Object.keys(g.panes)) g.panes[k].dim = 0.3;
   return g;
@@ -72,7 +80,7 @@ const text = (faults) => faults.map((f) => `${f.where}: ${f.why}`).join('\n');
 /** Every fault whose line holds all the given words. */
 const named = (faults, ...words) => faults.filter((f) => words.every((w) => `${f.where}: ${f.why}`.includes(w)));
 
-check('the real glass is read', real !== undefined && Object.keys(real.smoke?.recipes ?? {}).length === 9, JSON.stringify(Object.keys(real?.smoke?.recipes ?? {})));
+check('the real glass is read', real !== undefined && Object.keys(real.smoke?.recipes ?? {}).length === 17, JSON.stringify(Object.keys(real?.smoke?.recipes ?? {})));
 check('the real glass is clean', glassFaults(real).length === 0, text(glassFaults(real)));
 
 /* ---- the math, against the numbers the plans give ---- */
@@ -170,7 +178,9 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   /* The real glass is no brighter than the glass it replaced, on any surface, full or calmed, wide or narrow. */
   const was = recipeWorsts(legacy());
   const now = recipeWorsts(real);
-  for (const name of Object.keys(was)) {
+  /* The event band's recipes and the desktop's are new (the event band plan, Task 3; the board-window plan, Task 5): there is no glass before the haze to hold them to; the event ones are read by the tints' own checks; the desktop's carries no text (apply.ts gives it no large-text class), so no
+     check reads it and its darkness is the owner's to judge by eye. */
+  for (const name of Object.keys(was).filter((n) => !/^(event|desktop)/.test(n))) {
     const w = was[name], n = now[name], wn = w.narrow ?? w, nn = n.narrow ?? n;
     check(`the ${name} recipe is no brighter than before the haze (worst, calmed, and on a phone)`,
       n.full.luminance <= w.full.luminance + 1e-9 && n.calmed.luminance <= w.calmed.luminance + 1e-9 && nn.full.luminance <= wn.full.luminance + 1e-9 && nn.calmed.luminance <= wn.calmed.luminance + 1e-9,
@@ -428,7 +438,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   const e = fresh();
   e.smoke.surfaces.lobby = 'page';
   check('a surface the engine does not list fires', named(glassFaults(e), 'surface lobby').length > 0);
-  check('the engine\'s closed list is read from engine/ui/types.ts: fourteen surfaces', SURFACES.length === 14 && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud'), JSON.stringify(SURFACES));
+  check('the engine\'s closed list is read from engine/ui/types.ts: sixteen surfaces', SURFACES.length === 16 && SURFACES.includes('event') && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud') && SURFACES.includes('desktop'), JSON.stringify(SURFACES));
 }
 {
   const g = fresh();
@@ -592,14 +602,27 @@ check('a size of 0px fires', poisoned((g) => { g.type.body.px = 0; }, 'type body
   check('a sixth strength fires: the five are the list', extra.length === 1 && extra[0].why.includes('not one of'), text(extra));
 }
 
+/* The motion's pace (the glass entrances plan, Task 3): a finite number above 0, or the theme is refused. */
+{
+  for (const [label, bad] of [['0', 0], ['a negative', -1], ['NaN', Number.NaN], ['Infinity', Infinity], ['a string', '2']]) {
+    const f = poisoned((g) => { g.motion = { snappy: { pace: bad } }; }, 'motion snappy pace');
+    check(`a pace of ${label} fires, naming it`, f.length === 1 && f[0].why.includes('finite number above 0'), text(f));
+  }
+  const ok = poisoned((g) => { g.motion = { smooth: { pace: 1.5 }, snappy: { pace: 0.25 } }; }, 'motion');
+  check('a finite pace above 0 passes', ok.length === 0, text(ok));
+}
+
 /* A lit Salty fill the Salty ink falls under 4.5:1 on fires, as the neon's does; the high key asks 7:1. */
 {
   const dark = poisoned((g) => { g.keys.standard['--kb-glass-lit-salty-hi'].value = '#6b1a3a'; }, 'ink --kb-glass-ink-salty', '--kb-glass-lit-salty-hi');
   check('a lit Salty fill under 4.5:1 for its ink fires, naming the ink, the fill and the ratio', dark.length === 1 && /needs 4\.5/.test(dark[0].why), text(dark));
-  const gold = poisoned((g) => { g.keys.standard['--kb-glass-lit-ready-lo'].value = '#4a3a05'; }, 'ink --kb-glass-ink-ready', '--kb-glass-lit-ready-lo');
+  const gold = poisoned((g) => { g.keys.standard['--kb-glass-lit-ready-hi'].value = '#4a3a05'; }, 'ink --kb-glass-ink-ready', '--kb-glass-lit-ready-hi');
   check('a lit gold fill under 4.5:1 for its ink fires', gold.length === 1, text(gold));
-  const names = ['salty-hi', 'salty-lo'].every((n) => real.keys.standard['--kb-glass-ink-salty'].on.includes(`--kb-glass-lit-${n}`)) && ['ready-hi', 'ready-lo'].every((n) => real.keys.standard['--kb-glass-ink-ready'].on.includes(`--kb-glass-lit-${n}`));
-  check('the real glass holds each ink on its lit fills, in both keys', names && ['--kb-glass-ink-salty', '--kb-glass-ink-ready'].every((t) => real.keys.high[t].on.some((o) => o.includes('lit'))));
+  const names = ['salty', 'ready'].every((n) => ['standard', 'high'].every((k) => { const on = real.keys[k][`--kb-glass-ink-${n}`].on; return on.includes(`--kb-glass-${n}`) && on.includes(`--kb-glass-lit-${n}-hi`) && on.length === 2; })) && ['standard', 'high'].every((k) => { const on = real.keys[k]['--kb-glass-ink-neon'].on; return on.includes('--kb-glass-lit-hi') && !on.some((o) => o.endsWith('-lo')); });
+  check('the real glass holds each ink on its tone\'s rest color and its lit-high color, in both keys, and on no lit-low (the flat controls plan, Task 5)', names);
+  /* A token that left (the lit-low fills) still named by an ink fires: the list is closed. */
+  const left = poisoned((g) => { g.keys.standard['--kb-glass-ink-neon'].on.push('--kb-glass-lit-lo'); }, '--kb-glass-ink-neon', 'not in the key');
+  check('an ink set on a lit-low fill, a token that left, fires: not in the key', left.length === 1, text(left));
 }
 check('a token whose value is not a color fires', poisoned((g) => { g.keys.standard['--kb-glass-text'].value = 'white'; }, '--kb-glass-text', 'not a color').length > 0);
 check('a class with no fill fires', poisoned((g) => { delete g.classes.face.fill; }, 'class face', 'needs a fill').length === 1);
@@ -749,85 +772,142 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   s.keys.standard['--kb-glass-ink-neon'].value = hexOf(ink);
   /* The ink is held on the lit fills too (the glass look plan, Task 3), the darker of which this middling ink does not clear; the cyan it was chosen on is the one read. */
   check('the same ink in the standard key passes on the cyan: it asks 4.5:1', named(glassFaults(s), '--kb-glass-ink-neon', 'on --kb-glass-neon ').length === 0 && named(glassFaults(s), '--kb-glass-ink-neon', 'on --kb-glass-sweet ').length === 0);
-  check('and the ink is held on both lit fills: an ink that is too pale for the darker lit fill fires, naming it', (() => {
+  check('and the ink is held on the lit-high fill: an ink that is too pale for it fires, naming it', (() => {
     const lit = fresh();
     lit.keys.standard['--kb-glass-ink-neon'].value = '#1a8aa0';
     const r = glassFaults(lit);
-    return named(r, '--kb-glass-ink-neon', 'on --kb-glass-lit-lo').length > 0;
+    return named(r, '--kb-glass-ink-neon', 'on --kb-glass-lit-hi').length > 0;
   })(), text(glassFaults(s)).slice(0, 300));
 }
 
 
 /*
- * Overlay sheets (the onboarding follow-ups design, section 3): the spotlight's panel stands on none of the smoke surfaces. It is
- * `--kb-glass-ground` over a base (the panel's own `--kb-glass-violet` background, which the ground's ::after is laid on) and, outside the
- * panel, a scrim of the ground at N% over whatever page is behind, which can be white. The worst pixel under the text is the ground
- * over the brighter of the two bases; the panel's border (violet) is read against the scrim over white. Colors are rounded to bytes at
- * each composite, as the browser draws them.
+ * Overlay sheets (the onboarding follow-ups design, section 3; the glass screens plan, Task 6): the spotlight's panel is a solid pane
+ * (`--kb-glass-pane-solid`, no filter) and, outside the panel, a scrim of the ground at a strength step over whatever page is behind, which can
+ * be white. The scrim's share is the step's value in glass.json's `strengths`, read by name from the sheet. The worst pixel under the panel's text
+ * is the pane's face at its alpha over the scrim over white, with the pane's light at full strength over it; the panel's frame is the pane's edge
+ * (#1652), so the face is held to stand apart from the scrim at a decorative floor instead. Colors are rounded to bytes at each composite, as the browser draws them.
  */
 {
   const tipsCss = fs.readFileSync(new URL('../engine/ui/tips/tips.css', import.meta.url), 'utf8');
   const reading = OVERLAY_READINGS.tips;
-  const at = (percent, base = reading?.base) => ({ tips: { percent, base } });
-  const faultsOf = (glass, scrims = at(reading?.percent)) => glassFaults(glass, undefined, scrims);
+  const at = (step) => ({ tips: { step } });
+  const faultsOf = (glass, scrims = at(reading?.step)) => glassFaults(glass, undefined, scrims);
 
   check('the engine lists the tips overlay, and the guard has a rule for it', JSON.stringify(OVERLAYS) === '["tips"]' && OVERLAY_RULES.tips !== undefined, JSON.stringify(OVERLAYS));
-  check('the scrim is read from tips.css as 72, and the panel\'s base as --kb-glass-violet', reading?.percent === 72 && reading?.base === '--kb-glass-violet', JSON.stringify(reading));
-  check('readScrim reads the .kb-tips-dim rule\'s color-mix percentage', readScrim(tipsCss, '.kb-tips-dim') === 72);
-  check('readScrim finds no rule when the class is renamed', readScrim(tipsCss.replace('.kb-tips-dim {', '.kb-tips-veil {'), '.kb-tips-dim') === null);
-  check('readScrim finds none when the rule no longer mixes the ground', readScrim(tipsCss.replace('var(--kb-glass-ground) 72%', 'black 72%'), '.kb-tips-dim') === null);
+  check('the scrim is read from tips.css as the step dense, 80% in glass.json\'s strengths', reading?.step === 'dense' && real.strengths.dense === 80, JSON.stringify(reading));
+  check('the panel is a pane of the glass\'s own recipe, and nothing reads a border: the frame is the pane\'s edge (#1652)', OVERLAY_RULES.tips.pane === 'pane' && !('face' in OVERLAY_RULES.tips) && !('light' in OVERLAY_RULES.tips) && !('border' in OVERLAY_RULES.tips), JSON.stringify(OVERLAY_RULES.tips));
+  check('readScrim reads the .kb-tips-dim rule\'s strength step and takes its value from the strengths', readScrim(tipsCss, '.kb-tips-dim', real.strengths) === 80);
+  check('readScrim finds no rule when the class is renamed', readScrim(tipsCss.replace('.kb-tips-dim {', '.kb-tips-veil {'), '.kb-tips-dim', real.strengths) === null);
+  check('readScrim finds none when the rule no longer mixes the ground', readScrim(tipsCss.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'black var(--kb-glass-strength-dense)'), '.kb-tips-dim', real.strengths) === null);
+  /* The poison the plan names: a scrim at a literal 72% is refused, not read as 72. */
+  const literal = tipsCss.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'var(--kb-glass-ground) 72%');
+  check('a scrim at a literal 72% is not read', readScrim(literal, '.kb-tips-dim', real.strengths) === null, String(readScrim(literal, '.kb-tips-dim', real.strengths)));
+  check('a scrim at a literal 72% fails the guard, naming the sheet', overlayReadFaults({ tips: readOverlay(literal, OVERLAY_RULES.tips) }).some((f) => /overlay tips/.test(f.where) && /strength/.test(f.why)), text(overlayReadFaults({ tips: readOverlay(literal, OVERLAY_RULES.tips) })));
+  check('a scrim written in a var() that is no strength step is not read', readScrim(tipsCss.replace('var(--kb-glass-strength-dense)', 'var(--kb-scrim)'), '.kb-tips-dim', real.strengths) === null);
+  const thick = tipsCss.replace('var(--kb-glass-strength-dense)', 'var(--kb-glass-strength-thick)');
+  check('a step the glass does not define is not read', readScrim(thick, '.kb-tips-dim', real.strengths) === null && readOverlay(thick, OVERLAY_RULES.tips).step === 'thick');
+  check('a scrim in the sheet and a real reading pass the read check', overlayReadFaults(OVERLAY_READINGS).length === 0, text(overlayReadFaults(OVERLAY_READINGS)));
+  check('a step the glass does not define fails the guard, naming it', named(faultsOf(real, at('thick')), 'overlay tips', 'thick').length >= 1, text(faultsOf(real, at('thick'))));
 
-  /* Divided World's numbers, with their arithmetic. Standard key: ground #07050d = (7, 5, 13), violet #a78bfa = (167, 139, 250). */
-  const w = overlayWorst(real, 'standard', 72, '--kb-glass-violet');
-  /* The scrim over white: 255 * 0.28 + ground * 0.72 = (76.44, 75.0, 80.76) -> (76, 75, 81), the border's ground. */
-  check('the scrim over white is rgb(76,75,81)', JSON.stringify(w?.scrim) === '[76,75,81]', JSON.stringify(w?.scrim));
-  /* The tip stands on the glass's opaque ground #07050d, laid inside its violet edge: the worst pixel is the ground itself, rgb(7,5,13), whatever is under it. */
-  check('the ground is the worst pixel, rgb(7,5,13)', JSON.stringify(w?.rgb) === '[7,5,13]', JSON.stringify(w?.rgb));
-  check('the worst luminance is 0.0018', near(w?.luminance, 0.0018, 0.00005), String(w?.luminance));
-  const high = overlayWorst(real, 'high', 72, '--kb-glass-violet');
-  check('under the high key the ground is the same #07050d, so the worst is rgb(7,5,13)', JSON.stringify(high?.rgb) === '[7,5,13]', JSON.stringify(high?.rgb));
+  /* Divided World's numbers, with their arithmetic. Standard key: ground #07050d = (7, 5, 13); the pane's face is the same at alpha 0.9, its light rgba(150, 205, 255, 0.11). */
+  const w = overlayWorst(real, 'standard', 80, '--kb-glass-pane-solid', '--kb-glass-light');
+  /* The scrim over white: 255 * 0.2 + ground * 0.8 = (56.6, 55, 61.4) -> (57, 55, 61). */
+  check('the scrim over white is rgb(57,55,61)', JSON.stringify(w?.scrim) === '[57,55,61]', JSON.stringify(w?.scrim));
+  /* The face over it: 0.9 * (7, 5, 13) + 0.1 * (57, 55, 61) = (12.0, 10.0, 17.8) -> (12, 10, 18), the fill the floor is judged on. */
+  check('the face\'s fill over the scrim is rgb(12,10,18)', JSON.stringify(w?.fill) === '[12,10,18]', JSON.stringify(w?.fill));
+  /* The light at full strength over the fill: 0.11 * (150, 205, 255) + 0.89 * (12, 10, 18) = (27.2, 31.5, 44.1) -> (27, 31, 44): the text's worst pixel. */
+  check('the worst pixel under the text is the fill with the light at full strength, rgb(27,31,44)', JSON.stringify(w?.rgb) === '[27,31,44]', JSON.stringify(w?.rgb));
+  check('the worst luminance is 0.0139', near(w?.luminance, 0.0139, 0.00005), String(w?.luminance));
+  const high = overlayWorst(real, 'high', 80, '--kb-glass-pane-solid', '--kb-glass-light');
+  check('under the high key the face is the opaque #07050d and its light is clear, so the worst is rgb(7,5,13)', JSON.stringify(high?.rgb) === '[7,5,13]', JSON.stringify(high?.rgb));
   const ratios = Object.fromEntries(['--kb-glass-text', '--kb-glass-text-hi', '--kb-glass-text-2', '--kb-glass-pale'].map((t) => [t, [contrastRatio(real.keys.standard[t].value, w.rgb), contrastRatio(real.keys.high[t].value, high.rgb)]]));
   /*
    * PINNED: contrast on the worst, standard / high, to two places, as (L_fg + 0.05) / (L_bg + 0.05) with the luminances to four places.
-   * Standard, L_bg 0.0018 (rgb(7,5,13), the opaque ground): text #f1ecff 0.9091 / 0.0518 = 17.54; text-hi #ffffff 1.05 / 0.0518 = 20.26;
-   * text-2 #e4def7 0.8045 / 0.0518 = 15.52; pale #c9f8ff 0.9177 / 0.0518 = 17.71.
-   * High, the same ground: text #ffffff 20.26; text-hi 20.26; text-2 #f1ecff 17.54; pale 17.71.
+   * Standard, L_bg 0.0139 (rgb(27,31,44)): text #f1ecff 0.9091 / 0.0639 = 14.22; text-hi #ffffff 1.05 / 0.0639 = 16.42;
+   * text-2 #e4def7 0.8045 / 0.0639 = 12.58; pale #c9f8ff 0.9177 / 0.0639 = 14.35.
+   * High, L_bg 0.0018 (rgb(7,5,13), opaque): text #ffffff 20.26; text-hi 20.26; text-2 #f1ecff 17.54; pale 17.71.
    */
-  const pin = { '--kb-glass-text': [17.54, 20.26], '--kb-glass-text-hi': [20.26, 20.26], '--kb-glass-text-2': [15.52, 17.54], '--kb-glass-pale': [17.71, 17.71] };
+  const pin = { '--kb-glass-text': [14.22, 20.26], '--kb-glass-text-hi': [16.42, 20.26], '--kb-glass-text-2': [12.58, 17.54], '--kb-glass-pale': [14.35, 17.71] };
   for (const [t, [s2, h2]] of Object.entries(pin)) check(`${t} on the worst is ${s2}:1 standard and ${h2}:1 high`, near(ratios[t][0], s2, 0.006) && near(ratios[t][1], h2, 0.006), JSON.stringify(ratios[t]));
-  /* The border: violet #a78bfa (luminance 0.3319) against the scrim over white rgb(76,75,81), luminance 0.0716: 0.3819 / 0.1216 = 3.17 (the pin is the computed ratio). */
-  check('the border violet on the scrim over white is 3.17:1, over its 3:1', near(contrastRatio(real.keys.standard['--kb-glass-violet'].value, w.scrim), 3.17, 0.006), String(contrastRatio(real.keys.standard['--kb-glass-violet'].value, w.scrim)));
-  const dimViolet = fresh();
-  dimViolet.keys.standard['--kb-glass-violet'].value = '#6d5aa8';
-  check('a violet border below 3:1 on the scrim is named', named(faultsOf(dimViolet), 'overlay tips', 'border').length >= 1, text(faultsOf(dimViolet)));
+  /*
+   * The face stands apart from the scrim (#1652, the owner's answer: the frame is the pane's edge, so the guard holds the face). It is a decorative floor of 1.5:1 on the face's own
+   * fill, not a WCAG number: the light fades out by 360px and the lit face reads about 1.4:1, so the floor is about the fill. Standard: (12,10,18) 0.0034 against the scrim
+   * (57,55,61) 0.0394: 0.0894 / 0.0534 = 1.67. High: the opaque (7,5,13) 0.0018: 0.0894 / 0.0518 = 1.72.
+   */
+  check('the face\'s fill stands 1.67:1 apart from the scrim in the standard key, over the 1.5 floor', near(contrastRatio(w.fill, w.scrim), 1.67, 0.006), String(contrastRatio(w.fill, w.scrim)));
+  check('and 1.72:1 in the high key', near(contrastRatio(high.fill, high.scrim), 1.72, 0.006), String(contrastRatio(high.fill, high.scrim)));
+  check('the lit face reads about 1.4:1 against the scrim, which is why the floor is judged on the fill', near(contrastRatio(w.rgb, w.scrim), 1.4, 0.006), String(contrastRatio(w.rgb, w.scrim)));
   check('the real glass passes the overlay rules', named(faultsOf(real), 'overlay').length === 0, text(named(faultsOf(real), 'overlay')));
 
-  /* The poisons, each red before the guard knew overlays. */
+  /* The poisons, each red before the guard read the pane. */
+  /* The floor: a face weakened to alpha 0.5 reads (32,30,37) against the scrim (57,55,61), 1.40:1, under 1.5. The old guard, which read no floor, passed it. */
+  const weakFace = fresh();
+  weakFace.keys.standard['--kb-glass-pane-solid'].value = 'rgba(7, 5, 13, 0.5)';
+  const weakFaults = named(faultsOf(weakFace), 'overlay tips', 'standard key', 'stand');
+  check('a face weakened to alpha 0.5 falls under the 1.5:1 floor against the scrim, and says it is not a WCAG number', weakFaults.length === 1 && /1\.5:1/.test(weakFaults[0].why) && /not a WCAG/.test(weakFaults[0].why), text(weakFaults));
+  /* A scrim at the step dense made 99%: it is the ground itself over white, (9,8,15), and the face (7,5,13) disappears into it. */
+  const darkScrim = fresh();
+  darkScrim.strengths = { faint: 1, soft: 2, mid: 3, strong: 4, dense: 99 };
+  check('a scrim as dark as the face fails the floor', named(faultsOf(darkScrim), 'overlay tips', 'stand').length >= 1, text(faultsOf(darkScrim)));
+  /* A thin scrim lightens the page behind the panel, and the dark face stands further apart from it: no fault. */
+  check('a scrim at the step faint is no fault of the floor', named(faultsOf(real, at('faint')), 'overlay tips', 'stand').length === 0, text(faultsOf(real, at('faint'))));
+  /* A translucent text token reads well as its opaque color and fails composited over the worst pixel: #e4def7 at alpha 0.3 over (27,31,44) is (87,88,105), 2.35:1. The old guard read the color whole and passed it. */
+  const ghost = fresh();
+  ghost.keys.standard['--kb-glass-text-2'].value = 'rgba(228, 222, 247, 0.3)';
+  const ghostFaults = named(faultsOf(ghost), 'overlay tips', '--kb-glass-text-2', 'standard key');
+  check('a translucent text token is read composited, and fails at 2.35:1', ghostFaults.length === 1 && /needs 4\.5:1/.test(ghostFaults[0].why), text(ghostFaults));
+  /* The pane's light at full strength is part of the worst pixel: a light of white at alpha 0.5 puts (135,143,150) under the text, which text-2 cannot stand on at 4.5:1; the face alone (12,10,18) would pass. */
+  const bright = fresh();
+  bright.keys.standard['--kb-glass-light'].value = 'rgba(255, 255, 255, 0.5)';
+  check('a bright light fails the text it would sit under, which the face alone would pass', named(faultsOf(bright), 'overlay tips', '--kb-glass-text-2', 'standard key').length === 1 && overlayWorst(bright, 'standard', 80, '--kb-glass-pane-solid').luminance < 0.01, text(faultsOf(bright)));
+  /* A face with alpha 0.2 over a scrim at soft (14%): the worst is nearly the scrim, and text-2 falls under 4.5:1 on it. */
   const half = fresh();
-  half.keys.standard['--kb-glass-ground'].value = 'rgba(7, 5, 13, 0.3)';
-  const halfFaults = named(faultsOf(half), 'overlay tips', '--kb-glass-text-2');
-  check('a ground at alpha 0.3 fails --kb-glass-text-2 on the worst', halfFaults.length === 1 && /standard key/.test(halfFaults[0].why) && /needs 4\.5:1/.test(halfFaults[0].why), text(halfFaults));
-  check('the 0.3 ground would pass over the scrim alone: it is the violet base under it that makes it the worst', overlayWorst(half, 'standard', 72, null).luminance < 0.05 && overlayWorst(half, 'standard', 72, '--kb-glass-violet').luminance > 0.12, '');
-  const thin = faultsOf(real, at(30));
-  check('a scrim read as 30% fails the panel\'s border at 3:1', named(thin, 'overlay tips', 'border').length >= 1 && /needs 3:1/.test(text(named(thin, 'overlay tips', 'border'))), text(thin));
+  half.keys.standard['--kb-glass-pane-solid'].value = 'rgba(7, 5, 13, 0.2)';
+  const halfFaults = named(faultsOf(half, at('soft')), 'overlay tips', '--kb-glass-text-2');
+  check('a face at alpha 0.2 over a thin scrim fails --kb-glass-text-2 on the worst', halfFaults.length >= 1 && /standard key/.test(halfFaults[0].why) && /needs 4\.5:1/.test(halfFaults[0].why), text(halfFaults));
+  check('the 0.2 face would pass over the real scrim: it is the thin scrim under it that makes the worst bright', overlayWorst(half, 'standard', 80, '--kb-glass-pane-solid').luminance < 0.05 && overlayWorst(half, 'standard', 14, '--kb-glass-pane-solid').luminance > 0.12, '');
+  /* Under the high key the face is the ground, as contrast.css draws it (a pane is the opaque ground, no light), so the key's own pane-solid token and light are not read there. */
   const high7 = fresh();
-  high7.keys.high['--kb-glass-ground'].value = 'rgba(9, 5, 18, 0.5)';
-  check('under the high key a ground that is not opaque fails text-2 at 7:1', named(faultsOf(high7), 'overlay tips', 'high key', '--kb-glass-text-2', 'needs 7:1').length === 1, text(faultsOf(high7)));
+  high7.keys.high['--kb-glass-ground'].value = 'rgba(9, 5, 18, 0.3)';
+  check('under the high key a ground that is not opaque, over a thin scrim, fails text-2 at 7:1', named(faultsOf(high7, at('soft')), 'overlay tips', 'high key', '--kb-glass-text-2', 'needs 7:1').length >= 1, text(faultsOf(high7, at('soft'))));
+  const highFace = fresh();
+  highFace.keys.high['--kb-glass-pane-solid'].value = 'rgba(9, 5, 18, 0.3)';
+  check('a weak pane-solid in the high key is not what is drawn there, and is no fault of the overlay', named(faultsOf(highFace, at('soft')), 'overlay tips', 'high key').length === 0, text(named(faultsOf(highFace, at('soft')), 'overlay tips')));
+  const highLight = fresh();
+  highLight.keys.high['--kb-glass-light'].value = 'rgba(255, 255, 255, 0.5)';
+  check('a light in the high key is not drawn (contrast.css: no highlight), so it is no fault of the overlay', named(faultsOf(highLight), 'overlay tips', 'high key').length === 0, text(named(faultsOf(highLight), 'overlay tips')));
+  /* The face and the light are the glass's solid pane recipe's, as paneOver reads them, not tokens the guard names. */
+  const recipe = fresh();
+  recipe.keys.standard['--kb-glass-test-solid'] = { value: 'rgba(7, 5, 13, 0.5)' };
+  recipe.panes.pane.solid = '--kb-glass-test-solid';
+  const recipeFaults = named(faultsOf(recipe), 'overlay tips', 'standard key', 'stand');
+  check('a glass whose pane recipe names another solid token is read through it: its weak face falls under the floor', recipeFaults.length === 1 && /--kb-glass-test-solid/.test(recipeFaults[0].why), text(recipeFaults));
+  const recipeLight = fresh();
+  recipeLight.keys.standard['--kb-glass-test-light'] = { value: 'rgba(255, 255, 255, 0.5)' };
+  recipeLight.panes.pane.light = '--kb-glass-test-light';
+  check('and the light is the recipe\'s too: its bright light fails text-2', named(faultsOf(recipeLight), 'overlay tips', '--kb-glass-text-2', 'standard key').length === 1, text(faultsOf(recipeLight)));
+  const noFace = fresh();
+  delete noFace.keys.standard['--kb-glass-pane-solid'];
+  check('a face token missing from the standard key is an error', named(faultsOf(noFace), 'overlay tips', '--kb-glass-pane-solid', 'standard key').length >= 1, text(faultsOf(noFace)));
+  const noFace2 = fresh();
+  noFace2.keys.standard['--kb-glass-pane-solid'].value = 'face';
+  check('a face token that is not a color is an error', named(faultsOf(noFace2), 'overlay tips', '--kb-glass-pane-solid', 'standard key').length >= 1, text(faultsOf(noFace2)));
   const noGround = fresh();
   delete noGround.keys.high['--kb-glass-ground'];
-  check('a ground token missing from a key is an error', named(faultsOf(noGround), 'overlay tips', '--kb-glass-ground', 'high key').length >= 1, text(faultsOf(noGround)));
-  const noGround2 = fresh();
-  noGround2.keys.standard['--kb-glass-ground'].value = 'ground';
-  check('a ground token that is not a color is an error', named(faultsOf(noGround2), 'overlay tips', '--kb-glass-ground', 'standard key').length >= 1, text(faultsOf(noGround2)));
+  check('a ground token (the scrim\'s color) missing from a key is an error', named(faultsOf(noGround), 'overlay tips', '--kb-glass-ground', 'high key').length >= 1, text(faultsOf(noGround)));
+  const noStrengths = fresh();
+  delete noStrengths.strengths;
+  check('a glass with no strengths cannot read the scrim, and says so once, under strengths', named(faultsOf(noStrengths), 'strengths').length >= 1 && named(faultsOf(noStrengths), 'overlay tips').length === 0, text(faultsOf(noStrengths)));
 
   check('a GlassOverlay with no rule in the guard is refused', overlayRuleFaults(['tips', 'toast'], OVERLAY_RULES).some((f) => /toast/.test(f.where) && /no rule/.test(f.why)), text(overlayRuleFaults(['tips', 'toast'], OVERLAY_RULES)));
   check('a rule for an overlay the engine does not list is refused', overlayRuleFaults([], OVERLAY_RULES).some((f) => /tips/.test(f.where) && /does not list/.test(f.why)), text(overlayRuleFaults([], OVERLAY_RULES)));
   check('the real overlays and rules agree', overlayRuleFaults(OVERLAYS, OVERLAY_RULES).length === 0);
 
   const c = overlayCeilings(real, OVERLAY_READINGS).tips;
-  check('the ceilings carry the scrim, the worst luminance and each token\'s ceiling', c?.scrim === 72 && near(c.worst, w.luminance, 0.0001)
+  check('the ceilings carry the scrim, the worst luminance and each token\'s ceiling', c?.scrim === 80 && near(c.worst, w.luminance, 0.0001)
     && ['--kb-glass-text', '--kb-glass-text-hi', '--kb-glass-text-2', '--kb-glass-pale'].every((t) => near(c.tokens[t]?.body, (luminance(real.keys.standard[t].value) + 0.05) / 4.5 - 0.05, 0.0001)), JSON.stringify(c));
-  check('the ceilings file for an instance has overlays.tips', glassCeilings(real).overlays?.tips?.scrim === 72);
+  check('the ceilings file for an instance has overlays.tips', glassCeilings(real).overlays?.tips?.scrim === 80);
 }
 
 /* ---- the card's two plates (engine/ui/cards/postcard.css) ---- */
@@ -837,30 +917,30 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const faultsOfPlates = (g, readings = plates) => plateFaults(g, readings);
   const readFaults = (readings) => plateReadFaults(readings);
 
-  check('the guard reads both plates from the real stylesheet', plates.name?.base === '--kb-glass-panel' && plates.text?.base === '--kb-glass-panel-soft' && plates.name?.rules?.length === 1 && plates.text?.rules?.length === 1, JSON.stringify(plates));
+  check('the guard reads both plates from the real stylesheet', plates.name?.base === '--kb-glass-pane-solid' && plates.text?.base === '--kb-glass-pane-solid' && plates.name?.rules?.length === 1 && plates.text?.rules?.length === 1, JSON.stringify(plates));
   check('the real stylesheet\'s plates are readable', readFaults(plates).length === 0, text(readFaults(plates)));
   check('the real glass passes the plates, in every key', faultsOfPlates(real).length === 0, text(faultsOfPlates(real)));
   check('the real guard\'s own readings of the real stylesheet agree', JSON.stringify(PLATE_READINGS) === JSON.stringify(plates), JSON.stringify(PLATE_READINGS));
 
   /* The poison: a plate drawn in rgb(0 0 0 / 0.3) lets white art through to the text. Over white it is rgb(179,179,179). */
   const thinName = fresh();
-  thinName.keys.standard['--kb-glass-panel'].value = 'rgb(0 0 0 / 0.3)';
+  thinName.keys.standard['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
   const nameFaults = faultsOfPlates(thinName);
-  check('a name plate drawn in rgb(0 0 0 / 0.3) fails 3:1, naming the plate, the token and the ratio', named(nameFaults, 'plate name', '--kb-glass-panel', 'standard key', 'rgb(0 0 0 / 0.3)', '2.10:1', 'needs 3:1').length === 1, text(nameFaults));
+  check('a name plate drawn in rgb(0 0 0 / 0.3) fails 3:1, naming the plate, the token and the ratio', named(nameFaults, 'plate name', '--kb-glass-pane-solid', 'standard key', 'rgb(0 0 0 / 0.3)', '2.10:1', 'needs 3:1').length === 1, text(nameFaults));
   const thinText = fresh();
-  thinText.keys.high['--kb-glass-panel-soft'].value = 'rgb(0 0 0 / 0.3)';
+  thinText.keys.high['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
   const textFaults = faultsOfPlates(thinText);
-  check('a text plate drawn in rgb(0 0 0 / 0.3) fails 4.5:1, naming the plate, the token and the ratio', named(textFaults, 'plate text', '--kb-glass-panel-soft', 'high key', 'rgb(0 0 0 / 0.3)', 'needs 4.5:1').length === 1, text(textFaults));
+  check('a text plate drawn in rgb(0 0 0 / 0.3) fails 4.5:1, naming the plate, the token and the ratio', named(textFaults, 'plate text', '--kb-glass-pane-solid', 'high key', 'rgb(0 0 0 / 0.3)', 'needs 4.5:1').length === 1, text(textFaults));
+  check('both plates are drawn in the one solid pane fill, so a thin fill fails both of them, in the key it is thin in', named(nameFaults, 'plate text').length === 1 && named(textFaults, 'plate name').length === 1 && named(nameFaults, 'plate name', 'high key').length === 0, text(nameFaults) + text(textFaults));
   check('glassFaults carries the plate faults', named(glassFaults(thinName), 'plate name').length === 1, text(glassFaults(thinName)));
   /* The name is large type: a plate that holds 3:1 but not 4.5:1 passes as the name plate and fails as the text plate. */
   const middling = fresh();
-  middling.keys.standard['--kb-glass-panel'].value = 'rgb(110 110 110)';
-  middling.keys.standard['--kb-glass-panel-soft'].value = 'rgb(110 110 110)';
+  middling.keys.standard['--kb-glass-pane-solid'].value = 'rgb(110 110 110)';
   const mid = faultsOfPlates(middling);
   check('the name plate holds 3:1 where the text plate needs 4.5:1', named(mid, 'plate name').length === 0 && named(mid, 'plate text', 'needs 4.5:1').length === 1, text(mid));
   const noToken = fresh();
-  delete noToken.keys.standard['--kb-glass-panel'];
-  check('a plate\'s token missing from a key is an error', named(faultsOfPlates(noToken), 'plate name', '--kb-glass-panel', 'standard key').length === 1, text(faultsOfPlates(noToken)));
+  delete noToken.keys.standard['--kb-glass-pane-solid'];
+  check('a plate\'s token missing from a key is an error', named(faultsOfPlates(noToken), 'plate name', '--kb-glass-pane-solid', 'standard key').length === 1, text(faultsOfPlates(noToken)));
 
   /* A translucent text token passes as opaque and fails once it is composited over the plate: #ffffff at 0.4 on rgb(54,52,60)... */
   const ghost = fresh();
@@ -869,8 +949,8 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check('a translucent text token is composited over the plate before it is read', named(ghostFaults, 'plate text', '--kb-glass-text-2', 'standard key', 'needs 4.5:1').length === 1, text(ghostFaults));
 
   /* A later rule that overrides the plate's background is the plate's too. */
-  const overridden = readPlates(cardCss + "\n.kb-postcard[data-size='slot'] .kb-postcard-plate { background: var(--kb-glass-thin); }\n.kb-postcard-plate[data-armed] { background: var(--kb-glass-panel); }\n.kb-postcard-plate::before { background: red; }\n");
-  check('an override of the plate\'s background, size-specific or a variant, is read; a pseudo-element\'s is not', overridden.name?.rules?.length === 3 && overridden.name.rules.every((r) => r.base !== null) && overridden.name?.base === '--kb-glass-panel', JSON.stringify(overridden.name));
+  const overridden = readPlates(cardCss + "\n.kb-postcard[data-size='slot'] .kb-postcard-plate { background: var(--kb-glass-thin); }\n.kb-postcard-plate[data-armed] { background: var(--kb-glass-field); }\n.kb-postcard-plate::before { background: red; }\n");
+  check('an override of the plate\'s background, size-specific or a variant, is read; a pseudo-element\'s is not', overridden.name?.rules?.length === 3 && overridden.name.rules.every((r) => r.base !== null) && overridden.name?.base === '--kb-glass-pane-solid', JSON.stringify(overridden.name));
   const thinGlass = fresh();
   for (const k of ['standard', 'high']) thinGlass.keys[k]['--kb-glass-thin'] = { value: 'rgb(0 0 0 / 0.3)', tags: [] };
   const overFaults = faultsOfPlates(thinGlass, overridden);
@@ -881,7 +961,9 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   /* Unreadable: the guard fails by name rather than passing over a rule it cannot find. */
   const lost = readPlates(cardCss.replace('.kb-postcard-plate {', '.kb-postcard-badge {'));
   check('a name plate rule missing from the stylesheet is unreadable', named(readFaults(lost), 'plate name', '.kb-postcard-plate', 'cannot find').length === 1 && named(readFaults(lost), 'plate text').length === 0, text(readFaults(lost)));
-  const gradient = readPlates(cardCss.replace('background: var(--kb-glass-panel-soft);', 'background: linear-gradient(var(--kb-glass-panel-soft), transparent);'));
+  const lineAt = cardCss.indexOf('.kb-postcard-line {');
+  check('the real stylesheet\'s text plate rule is found to be edited', lineAt > 0);
+  const gradient = readPlates(cardCss.slice(0, lineAt) + cardCss.slice(lineAt).replace('background: var(--kb-glass-pane-solid);', 'background: linear-gradient(var(--kb-glass-pane-solid), transparent);'));
   check('a text plate whose background is no longer a single token is unreadable', named(readFaults(gradient), 'plate text', 'cannot find').length === 1, text(readFaults(gradient)));
   check('no stylesheet at all is unreadable for both plates', readFaults(readPlates(null)).length === 2, text(readFaults(readPlates(null))));
 }
@@ -950,8 +1032,12 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   check('the scratch stylesheet with the scrim renamed differs from the real one', renamed !== realTips);
   const veiled = run(make({ glass: real, tipsCss: renamed }));
   check('the script refuses a tips.css whose scrim rule is renamed', veiled.status === 1 && /overlay tips/.test(veiled.stderr) && /\.kb-tips-dim/.test(veiled.stderr), veiled.stderr.slice(0, 400));
-  const lighter = run(make({ glass: real, tipsCss: realTips.replace('var(--kb-glass-ground) 72%', 'var(--kb-glass-ground) 30%') }));
-  check('the script refuses a scrim lightened to 30% in the stylesheet, naming the border', lighter.status === 1 && /overlay tips/.test(lighter.stderr) && /border/.test(lighter.stderr), lighter.stderr.slice(0, 400));
+  const darker = fresh();
+  darker.strengths = { faint: 1, soft: 2, mid: 3, strong: 4, dense: 99 };
+  const lighter = run(make({ glass: darker }));
+  check('the script refuses a glass whose scrim is as dark as the panel\'s face, naming the floor', lighter.status === 1 && /overlay tips/.test(lighter.stderr) && /stand/.test(lighter.stderr), lighter.stderr.slice(0, 400));
+  const literal72 = run(make({ glass: real, tipsCss: realTips.replace('var(--kb-glass-ground) var(--kb-glass-strength-dense)', 'var(--kb-glass-ground) 72%') }));
+  check('the script refuses a scrim written at a literal 72%, naming the scrim and the strength step', literal72.status === 1 && /overlay tips/.test(literal72.stderr) && /\.kb-tips-dim/.test(literal72.stderr) && /strength/.test(literal72.stderr), literal72.stderr.slice(0, 400));
   const typed = realTypes.replace("export type GlassOverlay = 'tips';", "export type GlassOverlay = 'tips' | 'toast';");
   check('the scratch types with a second overlay differ from the real ones', typed !== realTypes);
   const ruleless = run(make({ glass: real, typesText: typed }));
@@ -963,9 +1049,38 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const unplated = run(make({ glass: real, cardCss: noPlate }));
   check('the script refuses a postcard.css whose name plate rule is missing, naming the plate', unplated.status === 1 && /plate name/.test(unplated.stderr) && /cannot find/.test(unplated.stderr), unplated.stderr.slice(0, 400));
   const thinPlate = fresh();
-  thinPlate.keys.standard['--kb-glass-panel-soft'].value = 'rgb(0 0 0 / 0.3)';
+  thinPlate.keys.standard['--kb-glass-pane-solid'].value = 'rgb(0 0 0 / 0.3)';
   const thin = run(make({ glass: thinPlate }));
-  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-panel-soft/.test(thin.stderr), thin.stderr.slice(0, 400));
+  check('the script refuses a text plate drawn in rgb(0 0 0 / 0.3), naming the instance, the plate and the token', thin.status === 1 && /x: plate text/.test(thin.stderr) && /--kb-glass-pane-solid/.test(thin.stderr), thin.stderr.slice(0, 400));
+
+  /*
+   * A flake found in the build, and its cause (the glass screens plan, Task 11): the script wrote its faults with console.error and then called process.exit(1). Node writes to a pipe
+   * asynchronously once the pipe's buffer (64 KB on Linux) is full, and process.exit drops what is still queued, so a reader that is slow to drain (a loaded machine) saw the list cut
+   * short, and a long list (the solid pane fill thinned, which every pane's face and both plates read) lost its last faults, the plates'. The reader here is slow on purpose: it takes
+   * nothing for a second and a half. The script now sets process.exitCode and returns, so the whole list arrives however slowly it is read.
+   */
+  const thinSolid = fresh();
+  for (const t of ['--kb-glass-pane-solid', '--kb-glass-pane', '--kb-glass-control', '--kb-glass-bar']) thinSolid.keys.standard[t].value = 'rgb(0 0 0 / 0.3)';
+  for (const t of ['--kb-glass-text', '--kb-glass-text-2', '--kb-glass-neon-text', '--kb-glass-pale', '--kb-glass-ready-text', '--kb-glass-salty-text']) thinSolid.keys.standard[t].value = '#303030';
+  const slowDir = make({ glass: thinSolid });
+  const slow = await new Promise((done) => {
+    const c = spawn('node', [path.join(slowDir, 'tools', 'check-glass-contrast.mjs')], { cwd: slowDir, stdio: ['ignore', 'ignore', 'pipe'] });
+    let err = '', code = null;
+    c.stderr.setEncoding('utf8');
+    c.stderr.on('data', (d) => { err += d; });
+    c.stderr.pause();
+    c.on('exit', (cd) => { code = cd; });
+    c.on('close', () => done({ err, code }));
+    setTimeout(() => c.stderr.resume(), 1500);
+  });
+  /* The same run with its stderr in a file, which Node writes synchronously: the whole list, whatever the reader does. */
+  const logFile = path.join(slowDir, 'stderr.log');
+  const fd = fs.openSync(logFile, 'w');
+  const whole = spawnSync('node', [path.join(slowDir, 'tools', 'check-glass-contrast.mjs')], { cwd: slowDir, stdio: ['ignore', 'ignore', fd] });
+  fs.closeSync(fd);
+  const full = fs.readFileSync(logFile, 'utf8');
+  check('the run with many thinned tokens has a fault list far longer than a pipe takes at once', whole.status === 1 && full.length > 100000 && full.endsWith('\n'), `${whole.status}, ${full.length} bytes`);
+  check('every fault reaches a reader that is slow to drain the pipe, and the script exits 1', slow.code === 1 && slow.err === full, `${slow.code}, ${slow.err.length} of ${full.length} bytes`);
 
   const missing = run(make({ glass: real }));
   check('a missing ceilings file exits 1, naming --write', missing.status === 1 && /does not exist/.test(missing.stderr) && /--write/.test(missing.stderr), missing.stderr);
@@ -1012,6 +1127,66 @@ const only = (surface, draw) => Object.fromEntries(SURFACES.map((s) => [s, s ===
   const stale = ceilingsFile({ 'divided-world': glassCeilings(brighter) });
   check('a ceilings file that no longer matches glass.json is stale', ceilingsStale(file, stale) === true);
   check('a missing ceilings file is stale', ceilingsStale(file, null) === true);
+}
+
+/*
+ * The tints (the event band plan, Task 3): for a surface, a recipe's name for each class key. Each names a recipe the theme defines and a key in
+ * its `classes`, on a surface the engine lists; every recipe is held against every text token and pane kind, so a tint's recipe is held as the
+ * surface's own; and the surface's ceilings are the worst over its recipe and its tints. The real glass names six for `event`.
+ */
+{
+  const tintFaults = (poison, ...words) => poisoned(poison, ...words);
+  check('the legacy glass names a tint for each class on the event surface, and is clean', poisoned(() => {}).length === 0 && Object.keys(fresh().smoke.tints?.event ?? {}).length === 6, text(named(glassFaults(fresh()), '')));
+  check('POISON 1: a tint that names a recipe the theme does not define fires', tintFaults((g) => { g.smoke.tints.event.heel = 'event-nope'; }, 'tint', 'event', 'heel', 'event-nope', 'does not define').length === 1);
+  check('POISON 2: a tint keyed by a class the theme does not have fires', tintFaults((g) => { g.smoke.tints.event.wrestler = 'event-heel'; }, 'tint', 'event', 'wrestler', 'classes').length === 1);
+  check('POISON 3: a tint on a surface the engine does not list fires', tintFaults((g) => { g.smoke.tints.bogus = { heel: 'event-heel' }; }, 'tint', 'bogus', 'engine does not list').length === 1);
+  check('POISON 4: a tint whose recipe puts body text on a pane under 4.5:1, while the surface\'s own recipe passes, fires', (() => {
+    /* On the real glass: the legacy copy dims its panes hard (see `fresh`), which would hide a pane's reading. */
+    const g = structuredClone(real);
+    g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 1 };
+    g.smoke.recipes['event-heel'].colors[3] = { color: '#ffffff', opacity: 1 };
+    const own = named(glassFaults(g), 'recipe event ');
+    const faults = named(glassFaults(g), 'event-heel', 'panes.pane', '(body)');
+    /*
+     * The per-recipe loop alone would name the fault, so the fault proves only that a tint's recipe is held as any recipe is. What proves the tint is READ is that
+     * `event-heel` is reached only through `tints.event`, and the pane the surface is held to (its ceiling) is the brightest over the recipe and its tints: it is under
+     * the pane's own recipe's reading with the tints removed, and rises to the tint's. With the tint reading gone (surfaceRecipes), this fails on that comparison.
+     */
+    const viaTint = paneWorsts(g).event.pane.luminance;
+    const noTints = structuredClone(g);
+    delete noTints.smoke.tints;
+    const ownOnly = paneWorsts(noTints).event.pane.luminance;
+    const referenced = Object.entries(g.smoke.tints).flatMap(([, by]) => Object.values(by)).concat(Object.values(g.smoke.surfaces)).filter((n) => n === 'event-heel').length;
+    return own.length === 0 && faults.length > 0 && referenced === 1 && viaTint > ownOnly + 0.01 && near(glassCeilings(g).surfaces.event.panes.pane.worst, Math.round(viaTint * 10000) / 10000, 0.0001);
+  })());
+  check('POISON 5: a theme with no recipe for event fires', tintFaults((g) => { delete g.smoke.surfaces.event; }, 'surface event', 'is not named').length === 1);
+  check('a tint that is not an object of recipe names fires, and does not crash', !crashes(() => poisoned((g) => { g.smoke.tints.event = 'event-heel'; })) && poisoned((g) => { g.smoke.tints.event = 'event-heel'; }, 'tint', 'event', 'not an object').length === 1);
+  check('a theme with no tints is clean: tints are the instance\'s to name', poisoned((g) => { delete g.smoke.tints; }).length === 0);
+  check('the surface\'s ceilings are the worst over its recipe and its tints: a brighter tint raises them', (() => {
+    const g = fresh();
+    const base = glassCeilings(g).surfaces.event;
+    g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 0.5 };
+    const raised = glassCeilings(g).surfaces.event;
+    const w = recipeWorsts(g);
+    const before = recipeWorsts(fresh());
+    return near(base.worst, Math.max(...['event', ...Object.values(g.smoke.tints.event)].map((n) => before[n].full.luminance)), 0.0001)
+      && raised.worst > base.worst && near(raised.worst, w['event-heel'].full.luminance, 0.0001) && raised.calmedWorst >= base.calmedWorst;
+  })());
+  check('the ceilings\' pane worsts are the worst over the surface\'s recipe and its tints', (() => {
+    const g = fresh();
+    g.smoke.recipes['event-heel'].colors[2] = { color: '#ffffff', opacity: 0.5 };
+    const panes = paneWorsts(g).event;
+    const own = glassCeilings(structuredClone({ ...g, smoke: { ...g.smoke, tints: {} } })).surfaces.event.panes;
+    const raised = glassCeilings(g).surfaces.event.panes;
+    return Object.keys(raised).length > 0 && Object.keys(raised).every((k) => near(raised[k].worst, Math.round(panes[k].luminance * 10000) / 10000, 0.0001) && raised[k].worst > own[k].worst);
+  })());
+  check('the real glass\'s event ceilings are the worst over its recipe and its six tints', (() => {
+    const w = recipeWorsts(real);
+    const names = ['event', ...Object.values(real.smoke.tints.event)];
+    const top = Math.max(...names.map((n) => w[n].full.luminance));
+    return names.length === 7 && near(glassCeilings(real).surfaces.event.worst, top, 0.0001);
+  })());
+  check('the real glass names a tint for each of the six classes on event only', JSON.stringify(Object.keys(real.smoke.tints)) === '["event"]' && JSON.stringify(Object.keys(real.smoke.tints.event).sort()) === JSON.stringify(Object.keys(real.classes).sort()));
 }
 
 /* ---- the real tree ---- */

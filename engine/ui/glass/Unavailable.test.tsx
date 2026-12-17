@@ -14,6 +14,21 @@ function notFound() {
   return renderIn(buildWorld(), <main><GlassCannotFind /></main>, { path: ADDRESS });
 }
 
+describe('the two screens\' panel', () => {
+  test.each([
+    ['cannot display', () => displayed()],
+    ['cannot find', () => notFound()],
+  ] as const)('%s is a Pane cut as a panel, not the retired cut class', (_name, show) => {
+    const { container } = show();
+    const panel = container.querySelector('.kb-glass-unavailable-panel')!;
+    expect(panel.tagName).toBe('SECTION');
+    expect(panel).toHaveClass('kb-glass-pane');
+    expect(panel).toHaveAttribute('data-kb-pane', 'pane');
+    expect(panel).toHaveAttribute('data-kb-cut', 'panel');
+    expect(panel).not.toHaveClass('kb-glass-cut-panel');
+  });
+});
+
 describe('GlassCannotDisplay', () => {
   test.each([
     ['offline', "You're offline", 'Your device reports no connection, so nothing was sent. Reconnect, then try again.'],

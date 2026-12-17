@@ -27,13 +27,29 @@
  * On a phone (560px and narrower) nothing is fixed: the title bar is in the page's flow at its very top and scrolls away with it, and the
  * toolbar is sticky (toolbar.css), under the title bar at the top of the page and held at the window's top below it. So the chrome that
  * is always there is the toolbar's alone, and `--kb-toolbar-height` is its height. The sticky toolbar is a child of `.kb-frame`, whose
- * `overflow-x: clip` makes no scroll container, so the window stays the one it sticks to.
+ * `overflow-x: clip` makes no scroll container, so the window stays the one it sticks to. Windowed (below), the bars stand inside the
+ * window's sizing frame, which is the frame's own two borders.
  */
 :root:has(.kb-tb) {
   --kb-titlebar-height: 1.125rem;
   /* The two heights summed, written out as one number: toolbarHeight() (glass/place.ts) parses this as a length, which a calc() is not. */
   --kb-toolbar-height: 3rem;
   scroll-padding-top: calc(var(--kb-toolbar-height) + 8px);
+  /* The window's width and left edge (the board-window design, section 2): the screen's own while maximized. */
+  --kb-window-width: 100%;
+  --kb-window-left: 0px;
+}
+/*
+ * Windowed (the browser window is wider than --kb-window-max, WINDOW_MAX in window-place.ts; the media query's 1281px is that plus 1,
+ * and window-media.test.ts holds the two equal): the window is --kb-window-max wide and centered, its left edge on a whole pixel.
+ * `100vw` is the browser window's width with its scrollbar, and windowed there is none (scrollbar.css), so it is the layout's width.
+ * The Lens's dock moves the window by setting these two on the root's own style (a later task).
+ */
+@media (min-width: 1281px) {
+  :root:has(.kb-tb) {
+    --kb-window-width: var(--kb-window-max);
+    --kb-window-left: round(down, calc((100vw - var(--kb-window-max)) / 2), 1px);
+  }
 }
 .kb-titlebar {
   position: fixed;
@@ -48,11 +64,84 @@
 
 .kb-frame {
   --kb-hud-height: 3.4em;
+  /* The frame paints no ground itself: its ground is the .kb-frame-ground element below, at z -1. A background on the frame would be painted over the page's
+     glitter tiles (base.css; they are at z -1 in the root's stacking context, and an in-flow box's background paints above that) and would
+     make the frame a ground of its own, which landing.ts's `groundOf` refuses to land on. Positioned so the ground is laid against it. */
+  position: relative;
+  min-height: 100dvh;
+  box-sizing: border-box;
+  /* Cuts at the frame's own edges: the screen's while maximized, the window's while windowed (effects that fly free are drawn on layers
+     the size of the screen, outside it, and spill onto the desktop). */
   overflow-x: clip;
   padding-top: var(--kb-toolbar-height, 0px);
 }
+/*
+ * The window's ground (Frame.tsx's last child, an element and not a `::before`: axe cannot read a pseudo-element's background, so contrast would go unchecked), at every width: the theme's page ground, over the frame's padding box (inside the borders, so the border-image's
+ * edges stay as drawn), scrolling with the page. It lies at z -1 in the root's stacking context, as the page's glitter tiles do
+ * (base.css), and comes before them in tree order (they are appended to the body, after the frame), so the tiles paint over it and the
+ * posts, which are in the flow, paint over both. The desktop (`.kb-desktop`, below) is fixed at z -1 too, before the frame in tree order,
+ * so it lies under this ground: the haze shows left and right of the window and the ground covers it inside.
+ */
+.kb-frame-ground {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--kb-page-bg);
+  pointer-events: none;
+}
 @media (max-width: 560px) {
   .kb-frame { padding-top: 0; }
+}
+
+/* world: glass */
+
+/*
+ * The desktop (Desktop.tsx; the board-window design, section 4): the glass's haze behind the window, drawn only while windowed. Fixed to the
+ * screen, at z -1 like the frame's ground but before it in tree order, so the ground paints over it inside the window and the haze shows
+ * outside. z -1 and not a stacking context on the frame, which would trap the HUD's and the glass host's layers under it. It takes no press.
+ * High contrast draws the plain ground alone (the haze is not drawn, as a glass page's is not, base.css); Smoke Off and Low are the Smoke's.
+ */
+.kb-desktop {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background: var(--kb-glass-ground);
+}
+/* glass/contrast.css already hides every smoke's layers and motion under high contrast; this also hides the desktop's calm, so the ground is
+   all that is left. */
+:root[data-kb-contrast='high'] .kb-desktop > .kb-smoke > :not(.kb-smoke-ground) { display: none; }
+
+/* world: board */
+
+/*
+ * The window (design, section 2): 1280px, centered, flush with the top of the screen and running down behind the HUD. Left and right it
+ * wears Windows 98's sizing frame, 4px of the gray face, light then white on the left and shadow then dark on the right, the mockup's
+ * lines (docs/research/2026-12-15-board-window/mock.css). They are the border's own image, so they run the page's whole height and
+ * scroll with it; the page's ground shows between. The 16px at the right is the scrollbar's column: a later task draws the bar there.
+ */
+@media (min-width: 1281px) {
+  .kb-frame {
+    width: var(--kb-window-width);
+    margin-left: var(--kb-window-left);
+    border: solid var(--kb-meter-face);
+    border-width: 0 var(--kb-window-edge);
+    border-image: linear-gradient(
+      to right,
+      var(--kb-win-light) 0 1px, var(--kb-tb-white) 1px 2px, var(--kb-meter-face) 2px 4px,
+      transparent 4px calc(100% - 4px),
+      var(--kb-meter-face) calc(100% - 4px) calc(100% - 2px), var(--kb-win-shadow) calc(100% - 2px) calc(100% - 1px), var(--kb-win-dark) calc(100% - 1px)
+    ) 0 4 / 0 var(--kb-window-edge) / 0 stretch;
+    padding-right: 16px;
+  }
+  /* The title bar stands inside the frame's two edges, with no side borders of its own: the frame has them. */
+  :root:has(.kb-tb) .kb-titlebar {
+    left: calc(var(--kb-window-left) + var(--kb-window-edge));
+    width: calc(var(--kb-window-width) - 2 * var(--kb-window-edge));
+    right: auto;
+    border-left: 0;
+    border-right: 0;
+  }
 }
 
 /* world: glass */
@@ -499,6 +588,10 @@
 html[data-kb-float='dock'] .kb-frame {
   padding-right: var(--kb-float-right, 0px);
 }
+/* Windowed the window itself moves aside for the float (a later task, on the root's --kb-window-left), so the page gives up only the scrollbar's column. */
+@media (min-width: 1281px) {
+  html[data-kb-float='dock'] .kb-frame { padding-right: 16px; }
+}
 
 /* A sheet at the foot (a tablet's or a phone's width) lies over the page's end, so the page ends above it: the post it is open on can be scrolled clear of it. */
 html[data-kb-float='sheet'] .kb-frame {
@@ -520,6 +613,9 @@ html[data-kb-float='sheet'] .kb-frame {
  * gutter beside each end of it, so the HUD's glow seems to fall onto the page. The window's top is the browser toolbar's
  * (toolbar.css), a gray face a violet corner looked odd against, so nothing is drawn there or down the sides. One fixed element over
  * the whole window, under the HUD (z-index 30), that takes no click.
+ *
+ * Windowed it is not drawn: its glow was drawn for gutters inside the page, and the gutters beside the window are the desktop's, the glass's
+ * own ground, which the HUD's violet already falls onto. Nothing else of the vignette changes where the window is maximized.
  *
  * The corner glow lies in the gutters and the whole column is clear of it, at every height: at each lower corner, an ellipse as
  * wide as the gutter and 40% of the window tall, at the edge opacity in the corner and transparent at the column's edge, so the
@@ -550,6 +646,9 @@ html[data-kb-float='sheet'] .kb-frame {
 :root[data-kb-smoke-level='off'] .kb-vignette {
   display: none;
 }
+@media (min-width: 1281px) {
+  .kb-vignette { display: none; }
+}
 
 /* world: glass */
 
@@ -571,8 +670,9 @@ html[data-kb-float='sheet'] .kb-frame {
  * full width. Below 1440px it keeps that arrangement and is drawn at the window's width over 1440
  * (`zoom`), every length in it alike, the plate, the orbs, the glass's height, the seam and the
  * text, so the gaps between the groups give nothing up. Where its smallest text would fall below the
- * Phone board's smallest size, it is the Phone board's, unscaled: 124px tall under a ruled seam, the
- * mask picker beside Menu and the hand, the orbs on a row under them. The page's foot and the hand's
+ * Phone board's smallest size, it is the Phone board's, unscaled: the desk's tab at its own lengths
+ * (24px tall, 28px slopes) holding the orbs and the figures, over a band that holds the mask picker beside Menu and the hand, and under them,
+ * where a wallet is past its cap, the line that says so. The page's foot and the hand's
  * sheet clear its height as the window draws it (`--kb-hud-measured`, Hud.tsx), and the sheet,
  * which is the Phone board's at every width, is not scaled.
  */
@@ -583,6 +683,8 @@ html[data-kb-float='sheet'] .kb-frame {
   bottom: 0;
   z-index: 30;
   zoom: var(--kb-board-scale, 1);
+  /* The section's own box is the window's width and as tall as the glass, tab included: it takes no press itself, so the strips beside the tab pass one to the page under them. */
+  pointer-events: none;
 }
 
 /*
@@ -623,18 +725,14 @@ html[data-kb-float='sheet'] .kb-frame {
  * The calms under the HUD's words reach their feather past their blocks (calm.css), which would
  * darken the page beside the tab and above it. The bar is cut to the glass's own shape, the tab's
  * polygon moved by where the bar starts in the glass (Hud.tsx measures it), so a calm stops where
- * the glass does. On the phone the glass is a plain band and clips what it holds.
+ * the glass does, at every width: the phone's HUD is cut to the same tab (its points follow the aura's box, which is centered there).
  */
-:where(:root:not([data-kb-layout='phone'])) .kb-hud-bar {
+.kb-hud-bar {
   --kb-hud-cut: var(--kb-hud-bar-shift, 0px);
   clip-path: polygon(
-    0 24px, calc(var(--tab-a) - var(--kb-hud-cut)) 24px, calc(var(--tab-b) - var(--kb-hud-cut)) 0,
-    calc(var(--tab-c) - var(--kb-hud-cut)) 0, calc(var(--tab-d) - var(--kb-hud-cut)) 24px, 100% 24px, 100% 100%, 0 100%
+    0 var(--tab-h), calc(var(--tab-a) - var(--kb-hud-cut)) var(--tab-h), calc(var(--tab-b) - var(--kb-hud-cut)) 0,
+    calc(var(--tab-c) - var(--kb-hud-cut)) 0, calc(var(--tab-d) - var(--kb-hud-cut)) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%
   );
-}
-
-:where(:root[data-kb-layout='phone']) .kb-hud-glass {
-  overflow: clip;
 }
 
 :root {
@@ -899,6 +997,17 @@ button.kb-hud-secret:hover {
   margin-top: var(--kb-glass-space-s);
 }
 
+/*
+ * The signed-out door's aura has no "AURA" label, and the label's line used to hold its sockets and the line under them down: that line, set in the label role's
+ * size and the page's leading (the legend's own, so 1lh at this element once it takes that size), is what the sockets lost, and the aura's line stood level with the note under the door's buttons by it
+ * (e2e/hud-door-aura-line.spec.ts). The room is kept as room and not as a box, so no empty label is left for a reader to find. The phone's door has its own layout
+ * (the phone rule below sets this margin to nothing) and is unchanged.
+ */
+.kb-hud-aura--empty {
+  font-size: var(--kb-glass-type-label-size);
+  margin-top: calc(var(--kb-glass-space-s) + 1lh);
+}
+
 .kb-hud-aura-legend {
   display: flex;
   justify-content: space-between;
@@ -925,7 +1034,7 @@ button.kb-hud-secret:hover {
 
 /*
  * The orbs stand on the tab's smoke, with no plate of their own, as the board draws them. The link is a lit gold plate (`.kb-glass-lit`, data-kb-tone="ready",
- * Hud.tsx): under the pointer or the keys it takes the gold fill, and the words on it take the lit ink (`--kb-glass-lit-ink`) in place of the colors they have at rest.
+ * Hud.tsx): under the pointer or the keys it takes the gold fill, and the words on it keep the colors they have at rest.
  */
 
 .kb-hud-orbs .kb-orbs {
@@ -948,7 +1057,7 @@ button.kb-hud-secret:hover {
 .kb-hud-orbs .kb-orbs-figure {
   font-size: var(--kb-glass-type-heading-size);
   line-height: var(--kb-glass-leading-solid);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  color: var(--kb-glass-text-hi);
 }
 
 .kb-hud-orbs .kb-orbs-cap,
@@ -960,13 +1069,13 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-orbs .kb-orbs-cap {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
 }
 
 .kb-hud-orbs .kb-orbs-pending,
 .kb-hud-orbs .kb-orbs-over,
 .kb-hud-orbs .kb-orbs-way {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-estimate));
+  color: var(--kb-glass-estimate);
 }
 
 .kb-hud-orbs .kb-orbs-pending,
@@ -1074,7 +1183,7 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-bell {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-ready));
+  color: var(--kb-glass-ready);
 }
 
 .kb-hud-alerts-count {
@@ -1154,11 +1263,11 @@ button.kb-hud-secret:hover {
   font-weight: var(--kb-glass-weight-strong);
   line-height: var(--kb-glass-leading-snug);
   letter-spacing: var(--kb-glass-tracking-open);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-pale));
+  color: var(--kb-glass-pale);
   border: var(--kb-glass-line-edge) solid currentColor;
 }
 
-/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit fill is its own box. */
+/* A spend: the Salty fill at rest, which is true of it before the pointer comes (the lit state brightens it, parts.css). It has no border, so the lit tint is its own box, and its words keep their own color on it. */
 .kb-hud-hand {
   --kb-control-border: 0px;
   width: 170px;
@@ -1224,39 +1333,21 @@ button.kb-hud-secret:hover {
 }
 
 .kb-hud-door {
-  display: flex;
-  align-items: flex-start;
-  gap: var(--kb-glass-space-m);
   min-width: 0;
-  padding: 0 0 0 var(--kb-glass-space-l);
+  /* The block keeps at least 24px clear of the plate's slanted edges, measured perpendicular from its nearest corner to the border's inner edge (e2e/phone-hud-door-clear.spec.ts). The plate is skewed 10 degrees, so the edge runs in toward the block: 32px of padding left 22.7px, and 36px (the xl step and the 2xs above it, the nearest to what clears it, as the HUD's own page margins are) leaves 26.6px. */
+  padding: 0 calc(var(--kb-glass-space-xl) + var(--kb-glass-space-2xs));
 }
 
-.kb-hud-door-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 5.25rem;
-  height: 5.25rem;
-  box-sizing: border-box;
-  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
-  background: var(--kb-glass-field-2);
-  /* The headline role (the display face's own weight with it): 52px at 100% text, where board 17 draws the mark at 54 in its 84px box. */
-  font: var(--kb-glass-type-headline);
-  color: var(--kb-glass-text);
-}
-
+/* One block as wide as the door, with no padding of its own: the heading and the line take its width and its centering. */
 .kb-hud-door-words {
   min-width: 0;
-  /* The plate's slanted edge runs in toward the foot, so a long line (an instance's pitch can be a sentence) clears it by wrapping early rather than touching the neon border. */
-  padding-right: var(--kb-glass-space-xl);
+  text-align: center;
 }
 
 .kb-hud-door-title {
   margin: 0;
-  /* 30px at 100% text, as board 17 draws it: one line in the plate's 420px, where the 34px a mask's name has runs to two. */
-  font-size: var(--kb-glass-type-subhead-size);
-  width: fit-content;
-  max-width: 100%;
+  /* The title role's size (34px at a desk, 26px on a phone): the glass's step nearest the design's 36px, one line in the plate's 420px. */
+  font-size: var(--kb-glass-type-title-size);
   line-height: var(--kb-glass-leading-solid);
   letter-spacing: var(--kb-glass-tracking-tight);
   color: var(--kb-glass-text);
@@ -1277,6 +1368,8 @@ button.kb-hud-secret:hover {
 
 .kb-hud-door-line {
   margin: var(--kb-glass-space-xs) 0 0;
+  /* Balanced, so a short last line is never left (an instance's pitch can be a sentence). */
+  text-wrap: balance;
   font-size: var(--kb-glass-type-label-size);
   line-height: var(--kb-glass-leading-snug);
   color: var(--kb-glass-text-2);
@@ -1327,27 +1420,19 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door {
   grid-column: 1 / -1;
-  grid-row: 1;
-  gap: var(--kb-glass-space-s);
+  grid-row: 2;
   padding: 0;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-door-mark {
-  width: 44px;
-  height: 44px;
-  font-size: var(--kb-glass-type-subhead-size);
-}
-
 :where(:root[data-kb-layout='phone']) .kb-hud-door-title {
-  font-size: var(--kb-glass-type-subhead-size);
+  /* The title role's phone size, a step above the subhead it was. */
+  font-size: var(--kb-glass-type-title-size);
   /*
-   * The title's line is one em tall, and the display face's glyph box (Anton: ascent about 1.18em and descent about 0.33em) is about half an
-   * em taller, a quarter above and a quarter below, so the box
-   * reaches up past the line. The glass clips at its top (overflow: clip), and the bar's top padding takes up only the first 8px of that
-   * reach: at 200% text the reach is 10px, and the box stood above the glass. The margin gives it the rest, and is nothing where the
-   * padding is enough.
+   * The display face's glyph box reaches a quarter em above the title's line (Anton: ascent about 1.18em), and the sockets' row stands above it a row gap
+   * away, which takes up only the first 8px of that reach: at 150% text the glyphs touch the sockets' foot and at 200% they run 5px into it. The margin gives
+   * them the rest, and is nothing where the row gap is enough (100% text).
    */
-  margin-top: max(0px, calc(0.25em - var(--kb-hud-pad-top)));
+  margin-top: max(0px, calc(0.25em - var(--kb-hud-row-gap)));
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-line,
@@ -1356,8 +1441,20 @@ button.kb-hud-secret:hover {
   font-size: var(--kb-glass-type-label-size);
 }
 
-/* The phone's sheet has no notch: the mark and the prompt, then the way in. */
-:where(:root[data-kb-layout='phone']) .kb-hud-aura--empty {
+/* The phone's empty aura is the tab's too: the sockets at the orbs' phone size and gap stand in it, and the line under them is not drawn. */
+:where(:root[data-kb-layout='phone']) .kb-hud-sockets {
+  flex-wrap: nowrap;
+  margin-top: 0;
+  /* The orbs' phone gap (6px, below), as two steps. */
+  gap: calc(var(--kb-glass-space-2xs) + var(--kb-glass-space-3xs));
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-socket {
+  width: 1.875rem;
+  height: 1.875rem;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-aura-line {
   display: none;
 }
 
@@ -1367,10 +1464,10 @@ button.kb-hud-secret:hover {
   --kb-hud-pad-top: var(--kb-glass-space-xs);
 }
 
-/* Register fills the sheet's width; under it the note and Sign in share a line, as the Phone board draws them. */
+/* Register and Sign in share a row, Register taking the room Sign in leaves; the note stands under them across both columns, centered. */
 :where(:root[data-kb-layout='phone']) .kb-hud-door-actions {
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 3;
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
@@ -1383,19 +1480,26 @@ button.kb-hud-secret:hover {
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-join {
-  grid-column: 1 / -1;
-  grid-row: 1;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-hud-door-note {
   grid-column: 1;
-  grid-row: 2;
-  margin: 0;
+  grid-row: 1;
 }
 
 :where(:root[data-kb-layout='phone']) .kb-hud-door-in {
   grid-column: 2;
+  grid-row: 1;
+}
+
+/* Where Register is not drawn (registration closed), Sign in is the only button and takes the row: the buttons' row holds nothing else, so it is the only child. */
+:where(:root[data-kb-layout='phone']) .kb-hud-door-in:only-child {
+  grid-column: 1 / -1;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-door-note {
+  grid-column: 1 / -1;
   grid-row: 2;
+  margin: 0;
+  /* Centered under the two buttons, on the phone alone; the desk's note stands under its buttons at their right edge. */
+  text-align: center;
 }
 
 /*
@@ -1535,17 +1639,17 @@ button.kb-hud-secret:hover {
  * aura, Alerts and Menu, which are inert, fade to 40%; the hand button stays at full strength. The fade eases over the feel's
  * exit (the HUD sets --kb-hand-fade-ms and --kb-hand-fade-ease), and under Off it is at once, as the lift above is.
  */
-.kb-hud[data-kb-hand-open] :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-menu, .kb-hud-alerts) {
+.kb-hud[data-kb-hand-open] :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-orbs-note, .kb-hud-menu, .kb-hud-alerts) {
   opacity: 0.4;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  :where(:root:not([data-kb-motion='reduce'])) .kb-hud :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-menu, .kb-hud-alerts) {
+  :where(:root:not([data-kb-motion='reduce'])) .kb-hud :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-orbs-note, .kb-hud-menu, .kb-hud-alerts) {
     transition: opacity var(--kb-hand-fade-ms, 0ms) var(--kb-hand-fade-ease, ease);
   }
 }
 
-:where(:root[data-kb-motion='full']) .kb-hud :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-menu, .kb-hud-alerts) {
+:where(:root[data-kb-motion='full']) .kb-hud :is(.kb-hud-plate, .kb-hud-aura, .kb-hud-orbs-note, .kb-hud-menu, .kb-hud-alerts) {
   transition: opacity var(--kb-hand-fade-ms, 0ms) var(--kb-hand-fade-ease, ease);
 }
 
@@ -1647,14 +1751,28 @@ button.kb-hud-secret:hover {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: var(--kb-hud-measured, 124px);
+  /*
+   * The sheet meets the shoulders (the phone HUD tab design, section 4). Its ground comes down to the shoulder line, the HUD's top less the tab's 24px, so no
+   * strip of the page shows under it beside the tab; its foot is cut along the tab's outline, mirrored (the same four points the HUD sets, which Hud.tsx sets
+   * on the drawer too, since the drawer is a sibling of the HUD's section and inherits nothing from it): the sheet keeps the two shoulders and gives up the
+   * tab, which stands in front of it. What it holds ends the tab's height plus the glass's medium space above the tab's top, so the Vending Machine button
+   * (or the last part, where there is none) is never under the tab and has room under it. The Vending Machine button keeps its side margins.
+   */
+  bottom: calc(var(--kb-hud-measured, 124px) - var(--tab-h));
   z-index: 31;
   isolation: isolate;
   box-sizing: content-box;
-  /* As tall as its parts, never taller than the room above the HUD (less 48px); past that, as at large text, it scrolls. */
+  padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
+  /* A control the keyboard brings into view stops above the tab, not under its cut: the scroll leaves the tab's height and the medium space below it, the room the padding gives at the end. */
+  scroll-padding-bottom: calc(var(--tab-h) + var(--kb-glass-space-m));
+  /* As tall as its parts, never taller than the room above the tab's top (less 48px, and less the foot's room, which the padding adds); past that, as at large text, it scrolls. The last term offsets the foot's medium space in the padding, so the sheet's top stays at 47. */
   height: auto;
-  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px);
+  max-height: calc(100dvh - var(--kb-hud-measured, 124px) - 48px - var(--kb-glass-space-m));
   overflow: auto;
+  /* chamfer: border drawn on the cut by none needed: the sheet's one border is its top edge, and this polygon cuts only its foot, where the HUD's tab stands in front of the notch with its own seam */
+  clip-path: polygon(
+    0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100%
+  );
   /* The sheet's top edge, where the phone has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
   border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
@@ -1798,23 +1916,17 @@ button.kb-hud-secret:hover {
 /* ---- below the switch: the Phone board's HUD ---- */
 
 /*
- * The Phone board's glass is 124px, and so is this one while what it holds fits. It grows past
- * that rather than cut its last row at the window's foot: a wallet past its cap, which says its
- * figure and the way out in a line under the orbs (board 36), or text spaced wider by the reader,
- * needs more. Its border is inside those 124px (border-box), as the board draws it.
+ * The Phone board's glass is the desk's tab over a band (the phone HUD tab design, section 3): the ground is cut to the tab (`kb-glass-hud-tab`), so the page shows
+ * on the two shoulders beside it and a press there reaches the page, and the seam is drawn along the tab's points, parked on its middle; the band has no edge of
+ * its own. The tab's row is the bar's first, the controls' the second, and a wallet past its cap says so in a row of its own under them (board 36), which grows
+ * the glass by that line, as does text spaced wider by the reader: it grows past its least height rather than cut its last row at the window's foot. The tab's
+ * row takes the place the orbs' row had under the controls, so within its cap the glass keeps its 124px.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-glass {
   box-sizing: border-box;
   min-height: 124px;
-  /* The phone's top edge, where it has no seam (the glass screens plan, Task 8): the edge's light and its weight, no glow. */
-  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-hi);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-ground {
-  clip-path: none;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-hud-seam.kb-glass-seam,
 :where(:root[data-kb-layout='phone']) .kb-hud-who,
 :where(:root[data-kb-layout='phone']) .kb-hud-aura-legend,
 :where(:root[data-kb-layout='phone']) .kb-hud-clock,
@@ -1824,50 +1936,49 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-bar {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
-  grid-template-rows: auto auto;
   align-items: center;
   /* The column gap was 10px, and the mapping puts 10 to 13 at `s`. `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows. */
   gap: var(--kb-hud-row-gap) var(--kb-glass-space-xs);
   height: auto;
   min-height: 0;
-  /* Room under the last row, so at a larger text size its descenders are not cut at the window's foot. */
-  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) var(--kb-glass-space-2xs);
+  /* Room under the last row: the bar's cut ends at its foot, and a focus ring reaches 6px past a control (3px offset, 3px line; glass/base.css), so the foot is the 2xs and the 3xs together, 6px (the orbs' phone gap is the same two steps), which also leaves the glass its 124px within the cap; descenders at a larger text size are clear of it too. */
+  padding: var(--kb-hud-pad-top) var(--kb-glass-space-m) calc(var(--kb-glass-space-2xs) + var(--kb-glass-space-3xs));
 }
 
 /*
- * On the phone past 100% text the bar's one row cannot hold the avatar, the mask picker, Menu and
- * the hand: the picker takes the first row beside the avatar, Menu and the hand the second, and the
- * orbs the third, so nothing is squeezed out of its calm. (Under `.kb-hud`, to win over the phone's
- * own places for them below.)
+ * On the phone past 100% text the controls' one row cannot hold the avatar, the mask picker, Menu and
+ * the hand: the picker takes the first of their rows beside the avatar, Menu and the hand the second, so nothing is
+ * squeezed out of its calm. The tab's row stays the bar's first and the past-the-cap line takes the row after them. (Under `.kb-hud`, to win over the
+ * phone's own places for them below.)
  */
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-swap {
   grid-column: 2 / -1;
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-menu {
-  grid-row: 2;
+  grid-row: var(--kb-hud-buttons-row, 3);
   grid-column: 1 / 3;
   justify-self: start;
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-alerts {
-  grid-row: 2;
+  grid-row: var(--kb-hud-buttons-row, 3);
   grid-column: 3;
 }
 
 :where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-hand {
-  grid-row: 2;
+  grid-row: var(--kb-hud-buttons-row, 3);
   grid-column: 4 / -1;
   justify-self: end;
 }
 
-:where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-aura {
-  grid-row: 3;
+:where(:root[data-kb-layout='phone'][data-kb-text-size]:not([data-kb-text-size='100'])) .kb-hud .kb-hud-orbs-note {
+  grid-row: calc(var(--kb-hud-controls-row, 2) + 2);
 }
 
 /*
- * On a phone narrower than 380px the one row (avatar, picker, bell, Menu, hand) leaves the picker too little with a card armed, and the HUD keeps its
- * 124px, so the avatar, which only repeats the mask's face beside its name, is not drawn there.
+ * On a phone narrower than 380px the one row (avatar, picker, bell, Menu, hand) leaves the picker too little with a card armed, and the HUD keeps
+ * its one row of controls, so the avatar, which only repeats the mask's face beside its name, is not drawn there.
  */
 @media (max-width: 379px) {
   :where(:root[data-kb-layout='phone']) .kb-hud-avatar {
@@ -1894,7 +2005,7 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-avatar {
   grid-column: 1;
-  grid-row: 1;
+  grid-row: var(--kb-hud-controls-row, 2);
   /* 44px at 100% text, and it grows with the text (rem) so the placeholder's letter, which does, stays inside its border. */
   width: 2.75rem;
   height: 2.75rem;
@@ -1903,7 +2014,7 @@ button.kb-hud-secret:hover {
 :where(:root[data-kb-layout='phone']) .kb-hud-swap {
   position: static;
   grid-column: 2;
-  grid-row: 1;
+  grid-row: var(--kb-hud-controls-row, 2);
   display: block;
   min-width: 0;
   font-weight: var(--kb-glass-weight-regular);
@@ -1911,7 +2022,7 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * The Phone board sets the label at its face's own line, not the page's: the 124px glass holds both rows only so.
+ * The Phone board sets the label at its face's own line, not the page's: the glass holds both rows only so.
  * It is an inline block, so a hidden mask's mark stands on its line and the select, a block, still takes the next.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-swap-label {
@@ -2011,7 +2122,7 @@ button.kb-hud-secret:hover {
 
 :where(:root[data-kb-layout='phone']) .kb-hud-menu,
 :where(:root[data-kb-layout='phone']) .kb-hud-hand {
-  grid-row: 1;
+  grid-row: var(--kb-hud-controls-row, 2);
   width: auto;
   min-width: 60px;
   height: 48px;
@@ -2041,7 +2152,7 @@ button.kb-hud-secret:hover {
   /* The desk layout's offsets (top, right) would move a relative box off its cell. */
   top: auto;
   right: auto;
-  grid-row: 1;
+  grid-row: var(--kb-hud-controls-row, 2);
   grid-column: 3;
   width: 52px;
   height: 48px;
@@ -2068,9 +2179,32 @@ button.kb-hud-secret:hover {
   background: none;
 }
 
+/*
+ * With no aura to stand a tab on (Hud.tsx's `data-kb-aura='none'`: the player's characters loading, or failed to load), the Phone board's HUD is a plain band
+ * (the owner's decision on #1669): the controls take the top row, the aura's, so no empty row stands above them, and a line the HUD has to say (the failed
+ * read's words) is placed under them, in the row the grid finds free. The ground and the bar are cut by the tab's points, which are not set then, so
+ * they are not cut, and the seam runs flat along the glass's top edge (Hud.tsx's `seamPoints`).
+ */
+:where(:root[data-kb-layout='phone']) .kb-hud[data-kb-aura='none'] {
+  --kb-hud-controls-row: 1;
+  /* Past 100% text the bell, Menu and Hand take a row under the picker's; with no picker (nothing to pick from) they stand in the first. */
+  --kb-hud-buttons-row: 1;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud[data-kb-aura='none'] .kb-hud-glass {
+  /* The 124px is the tab's row and the controls'; a band of the controls alone is as tall as they are. */
+  min-height: 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-failed {
+  grid-column: 1 / -1;
+}
+
 :where(:root[data-kb-layout='phone']) .kb-hud-aura {
   grid-column: 1 / -1;
-  grid-row: 2;
+  grid-row: 1;
+  /* The tab's row: the group is as wide as what it holds, centered, so the tab's points (Hud.tsx) follow it. */
+  justify-self: center;
   margin: 0;
 }
 
@@ -2079,17 +2213,16 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * The Phone board's orbs are 30px; the row under the mask picker has 41px of the glass's 124. What
- * the row holds wraps rather than runs past the window's edge: a wallet past its cap is shown by a
- * mark on the last orb and, under the row, its figure and the way out (board 36), which grows the
- * glass by that line. The estimate keeps its words on one line.
+ * The Phone board's orbs are 30px, in the tab's row. What the row holds wraps rather than runs past the window's edge. A wallet past its cap is shown by a mark on
+ * the last orb here and, under the controls, its figure and the way out (board 36: `.kb-hud-orbs-note`, below), so the tab holds the orbs and the figures alone.
+ * The estimate keeps its words on one line.
  */
 :where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs {
   --kb-orb-size: 30px;
   --kb-orb-gap: 6px;
   flex-wrap: wrap;
   align-items: center;
-  /* Tight across, so the orbs, the figure and the estimate keep to one row at 360px and the glass to its 124px. */
+  /* Tight across, so the orbs, the figure and the estimate keep to one row at 360px. */
   gap: var(--kb-glass-space-2xs) var(--kb-glass-space-3xs);
 }
 
@@ -2113,27 +2246,36 @@ button.kb-hud-secret:hover {
 }
 
 /*
- * Past the cap, the phone says it in the one line the board draws (board 36): the figure bold and the way out after it, wrapping under the
- * orbs, with the mark on the last orb beside it. It stands under the row, so the row keeps the figure and the orbs on their line.
+ * Past the cap, the phone says it in the one line the board draws (board 36): the figure bold and the way out after it, in a row of its own after the controls, the
+ * window's width (Hud.tsx draws it outside the orbs' link, hidden from a screen reader, since the link's name says the way out). The mark on the last orb stays.
  */
-:where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-note {
-  display: block;
-  flex-basis: 100%;
-  margin-top: var(--kb-glass-space-xs);
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note {
+  grid-column: 1 / -1;
+  grid-row: calc(var(--kb-hud-controls-row, 2) + 1);
+  margin: 0;
   font-size: var(--kb-glass-type-body-size);
   line-height: var(--kb-glass-leading-snug);
+  text-align: center;
+  color: var(--kb-glass-estimate);
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-over {
-  margin-left: 0;
-  padding: 0;
-  font-size: inherit;
-  text-transform: none;
-  border: 0;
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-note {
+  display: block;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-hud-orbs .kb-orbs-way {
+/* The figure strong and the way out regular, as they stood in the orbs' row, so the two sentences read apart. */
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-over,
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-way {
   font-size: inherit;
+  color: inherit;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-over {
+  font-weight: var(--kb-glass-weight-strong);
+}
+
+:where(:root[data-kb-layout='phone']) .kb-hud-orbs-note .kb-orbs-way {
+  font-weight: var(--kb-glass-weight-regular);
 }
 
 /* world: board */
@@ -2276,7 +2418,7 @@ button.kb-hud-secret:hover {
   position: absolute;
   top: 0;
   right: 0;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-hi));
+  color: var(--kb-glass-text-hi);
 }
 
 .kb-hud-menu[data-kb-pending],

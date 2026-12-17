@@ -5,6 +5,9 @@
  * the aura (the orbs, which open My log, and the clock to the next settlement), and Menu beside the
  * hand. Its top edge is a tab over the aura, cut by the shapes' HUD tab polygon from four points
  * the aura's own position sets (`--tab-a` to `--tab-d`), with the seam (Seam.tsx, parked on the aura tab's middle) drawn along the same points.
+ * The Phone board's HUD takes the same tab, unscaled (the phone HUD tab design, section 3): the aura is the bar's first row, centered, as wide as what it holds, so the points
+ * (measured from its box at every width) cut the glass there, and the controls stand in the row under it. The orbs' link draws no past-the-cap line of its own on the phone: it
+ * keeps the way out in its name (visually hidden), and the line is drawn in a row of its own after the controls, hidden from the accessibility tree.
  * The hand's sheet is a region of its own, beside the HUD and drawn above it (the Phone board).
  * Menu shows its key cap, ESC, for the eye and hides it from the accessibility tree, so the button's
  * name is its word alone, Menu, taken from its content and not set over it; the key is
@@ -86,8 +89,8 @@ import { useSealedPacks } from '../cards/sealed.ts';
 import { Postcard } from '../cards/Postcard.tsx';
 import { facesOf, withCardEconomy } from '../cards/faces.ts';
 import { usePlay } from '../cards/play.tsx';
-import { Orbs } from '../orbs/Orbs.tsx';
-import { cascade, CASCADE_BEAT_MS, orbFills } from '../orbs/fill.ts';
+import { Orbs, OrbsNote } from '../orbs/Orbs.tsx';
+import { cascade, CASCADE_BEAT_MS, orbFills, pastTheCap, WAY_OUT } from '../orbs/fill.ts';
 import { motionReduced, useTextSize } from '../appearance.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { Toasts } from '../alerts/Toasts.tsx';
@@ -98,6 +101,7 @@ import { Pane } from '../glass/Pane.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { holdSmoke } from '../glass/smoke-hold.ts';
+import { useCue, useWarmCues } from '../glass/useCue.ts';
 import { pageEscape } from '../glass/keys.ts';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { useBoard } from '../glass/useBoard.ts';
@@ -123,6 +127,23 @@ const FIT_STEPS = 20;
 /** Everything the sheet's `overlay` preset (glass/motion.ts) can write inline on the drawer, fade, scale, blur or the Skew feel's mask and clip, and its origin: a stopped run leaves them where they stood. */
 const SHEET_INLINE = ['opacity', 'transform', 'transform-origin', 'filter', 'clip-path', 'mask-image', '-webkit-mask-image'] as const;
 const unposeSheet = (el: HTMLElement) => { for (const p of SHEET_INLINE) el.style.removeProperty(p); };
+
+/**
+ * Where the seam's line stands on a band with no tab: 1px down, so its 2px stroke lies wholly on the glass along its top edge, which is where the ground's
+ * top is (the seam's svg and the ground share their top). The tab's own line is 6px in, as the tab draws it.
+ */
+const FLAT_SEAM = 1;
+
+/**
+ * The seam's polyline. With a tab it is drawn along the tab's four points. With none, on the Phone board (no aura to stand a tab on, so the HUD is a plain
+ * band, the owner's decision on #1669) it is flat along the glass's top edge; on the Main board's, whose aura always has its legend, a tab not measured yet
+ * keeps the line at the tab's foot.
+ */
+export function seamPoints(tab: readonly [number, number, number, number] | null, wide: boolean): string {
+  if (tab) return `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}`;
+  const y = wide ? TAB + 6 : FLAT_SEAM;
+  return `0,${y} 10000,${y}`;
+}
 
 /** The count as the HUD says it: nothing at none, the number to 9, "9+" at the bound. */
 export const unreadText = (n: number | null): string | null => (n === null || n <= 0 ? null : n >= ALERTS_UNREAD_BOUND ? `${ALERTS_UNREAD_BOUND - 1}+` : String(n));
@@ -208,7 +229,7 @@ export function Hud() {
   const { shown } = useRouterInternals();
   const loader = shown.route?.load !== undefined;
   const docUnread = loader && shown.ready ? (shown.doc as { readonly unread?: unknown } | null | undefined)?.unread : undefined;
-  const feed = useAlertFeed(api, player.session.account, location.path, { boot: boot?.unread ?? null, loader, doc: typeof docUnread === 'number' ? docUnread : null });
+  const feed = useAlertFeed(api, player.session.account, location.path, { boot: boot?.unread ?? null, loader, doc: typeof docUnread === 'number' ? docUnread : null, mark: boot?.preferences.alertsSeenAt ?? null });
   const unread = unreadText(feed.unread);
 
   /* The welcome is read once by the TipsProvider; the HUD tour's gate is the HUD's acting character (debuted, not retired), narrower than "the account has a character" because the plate and the hand need it. */
@@ -310,11 +331,16 @@ export function Hud() {
       const a = aura.current?.getBoundingClientRect();
       /* A browser that draws zoom but has no currentCSSZoom (older Safari) draws it at the board's scale. */
       const zoom = el.currentCSSZoom ?? scale;
+      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab it is the whole height. */
+      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (a && a.width > 0 ? TAB * zoom : 0))}px`);
       if (a && a.width > 0) {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
         setTab((t) => (t && t[1] === left && t[2] === right ? t : [left - SLOPE, left, right, right + SLOPE]));
         setAcross(Math.round(s.width / zoom));
+      } else {
+        /* An aura with no width (the Phone board's, with no wallet to hold: its characters loading, or failed to load) has nothing to stand a tab on: a tab it had is dropped, so the HUD draws as a plain band. */
+        setTab(null);
       }
       /* Where the bar starts in the glass, so the bar can cut what it draws to the tab's shape (frame.css). */
       const bar = el.querySelector('.kb-hud-bar')?.getBoundingClientRect();
@@ -324,7 +350,7 @@ export function Hud() {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     for (const group of el.querySelectorAll('.kb-hud-bar > *')) watch.observe(group);
-    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); };
+    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-band'); };
   }, [signedIn, board, scale]);
 
   /* The tab's box on the window, for the crossing to open from and close back into (hud-tab.ts); read when the crossing starts, so it is never stale. */
@@ -432,6 +458,12 @@ export function Hud() {
    * kept shown, inert and hidden from a reader, until its exit ends. Under Off it is hidden at once, as it was.
    */
   const feel = useFeel(ui.glass.motion);
+  const cue = useCue();
+  /*
+   * Fetched ahead: the glass's arrival, `menu.open`, on every board, because the glass page plays it as it mounts, too late to fetch it then; and the
+   * drawer's two notes (below), for a signed-in HUD only, since a signed-out one has no hand.
+   */
+  useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close'] : ['menu.open']);
   const [drawerLeaving, setDrawerLeaving] = useState(false);
   /* Marked in the render that closes it (state set while rendering is re-rendered before it commits), so no commit ever hides the drawer that is about to play out, and it is measured where it stands. */
   const [shownOpen, setShownOpen] = useState(handOpen);
@@ -472,6 +504,8 @@ export function Hud() {
   useLayoutEffect(() => {
     if (drawerWas.current === handOpen) return;
     drawerWas.current = handOpen;
+    /* The hand's drawer is a pane: its opening and its closing each sound once, by whatever path changed the state (the button, Esc, a card picked, the backdrop, a route change). A page that mounts with the hand open never gets here, since the ref starts as the state. */
+    cue(handOpen ? 'pane.open' : 'pane.close', { feel: feel?.name ?? null });
     drawerRun.current?.();
     drawerRun.current = null;
     const el = drawer.current;
@@ -643,16 +677,26 @@ export function Hud() {
   const modal = handOpen;
   const armedName = !wide && armed !== null ? instance.cards.find((c) => c.key === armed)?.name ?? armed : null;
   const handName = armedName !== null ? `${playing ? 'Playing' : 'Armed'} · ${armedName}, press to put it back` : `Hand, ${held} ${held === 1 ? 'postcard' : 'postcards'}${sealedWord}${handOpen ? ', open' : ''}`;
+  /* The wallet as it is settled is past its cap when an estimate runs over it (the same reading as the orbs' own note, which the Phone board's HUD draws here). */
+  const walletCap = player.wallet?.cap ?? settings.walletCap;
+  const pastCap = player.wallet !== null && pastTheCap(player.wallet.balance, player.pending, walletCap);
   const className = hud ? instance.classes.find((c) => c.key === hud.class)?.name ?? hud.class : null;
-  const tabVars = tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } as CSSProperties : undefined;
+  /* The tab's height is written beside its four points, so the stylesheets (the bar's cut, the ground's, the sheet's foot and cut) read the one number the seam below is drawn with (tab-height.test.tsx). */
+  const tabVars = { '--tab-h': `${TAB}px`, ...(tab ? { '--tab-a': `${tab[0]}px`, '--tab-b': `${tab[1]}px`, '--tab-c': `${tab[2]}px`, '--tab-d': `${tab[3]}px` } : {}) } as CSSProperties;
   const hot = tab && across > 0 ? Math.min(Math.max((tab[1] + tab[2]) / 2 / across, 0), 1) : 0.5;
-  const seam = tab ? `0,${TAB + 6} ${tab[0]},${TAB + 6} ${tab[1]},6 ${tab[2]},6 ${tab[3]},${TAB + 6} 10000,${TAB + 6}` : `0,${TAB + 6} 10000,${TAB + 6}`;
+  const seam = seamPoints(tab, wide);
+  /*
+   * The Phone board's aura holds only the orbs (its legend is not drawn there), and the orbs are drawn once the wallet is read: with no wallet (the player's rows
+   * loading, or failed to load) the aura has no width, no tab stands on it, and the HUD is a plain band, its controls in the top row (frame.css). Read from the
+   * wallet and not from the measured tab, so the rows are right in the first frame and do not jump when the measure lands.
+   */
+  const plain = signedIn && !wide && player.wallet === null;
 
   return (
     <>
       {signedIn && modal && <div className="kb-hand-backdrop" aria-hidden="true" onPointerDown={dismiss} onContextMenu={ignoreAside} onAuxClick={ignoreAside} />}
       {signedIn && (
-        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
+        <Pane ref={drawer} id={drawerId} solid cut="none" live={!wide && (handOpen || drawerLeaving)} className="kb-glass kb-hand-drawer" role="dialog" {...(modal ? { 'aria-modal': true } : {})} aria-label="Your hand" tabIndex={-1} onKeyDown={trapTab} hidden={!handOpen && !drawerLeaving} {...(drawerLeaving && !handOpen ? { inert: true, 'aria-hidden': true, 'data-kb-exiting': '' } : {})} style={{ ...handCalm, ...tabVars, '--kb-hand-lift-ms': feel ? `${feel.enter}ms` : '0ms', '--kb-hand-lift-ease': feel?.ease ?? 'ease' } as CSSProperties}>
           <Smoke surface="hand" loop>
             <Hand
               held={player.cards} faces={faces} vendingHref={GLASS_NAV.vending}
@@ -678,7 +722,7 @@ export function Hud() {
           </div>
         </div>
       )}
-      <section ref={section} className={HUD_CLASS} aria-label="Game HUD" style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
+      <section ref={section} className={HUD_CLASS} aria-label="Game HUD" data-kb-aura={plain ? 'none' : undefined} style={{ ...tabVars, '--kb-hand-fade-ms': feel ? `${feel.exit}ms` : '0ms', '--kb-hand-fade-ease': feel?.ease ?? 'ease' } as CSSProperties} {...(modal ? { 'data-kb-hand-open': '', onPointerDown: (e: ReactPointerEvent) => { if (!handButton.current?.contains(e.target as Node)) dismiss(e); } } : {})}>
         <div className="kb-glass kb-hud-glass" style={hudCalm}>
           <Smoke surface="hud" holder="kb-hud-ground kb-glass-hud-tab" loop>
             <Seam points={seam} hot={hot} parked className="kb-hud-seam" />
@@ -687,7 +731,6 @@ export function Hud() {
                 <div className="kb-hud-plate-in">
                   {!signedIn ? (
                     <CalmRegion calm={!wide} className="kb-hud-door">
-                      <span className="kb-hud-door-mark" aria-hidden="true">?</span>
                       <div className="kb-hud-door-words">
                         {/* A heading, not a bare element: the HUD is a labeled region, and its prompt is what a screen reader should find in it; it sits under the page's h1 in rank, though the HUD comes first in the document. */}
                         <h2 className="kb-hud-door-title kb-glass-display">{ui.frontDoor.prompt.title}</h2>
@@ -770,15 +813,16 @@ export function Hud() {
                     >
                       {orbsWait.pending && <span className="kb-hud-wait"><Spinner /></span>}
                       <span className="kb-visually-hidden">My log: </span>
-                      <Orbs settled={player.wallet.balance} pending={player.pending} cap={player.wallet.cap ?? settings.walletCap} cascadeFrom={player.walletSeen} />
+                      {/* On the Phone board the past-the-cap line is a row of its own under the controls (below), so the tab holds the orbs and the figures alone; the link's name keeps the way out. */}
+                      <Orbs settled={player.wallet.balance} pending={player.pending} cap={walletCap} cascadeFrom={player.walletSeen} note={wide} />
+                      {!wide && pastCap && <span className="kb-visually-hidden"> {WAY_OUT}</span>}
                     </Link>
                   )}
                 </CalmRegion>
               )}
-              {/* Signed out, the Aura notch is the signed-in one's with its sockets empty, so the door previews the game it opens onto. */}
+              {/* Signed out, the Aura notch is the signed-in one's with its sockets empty, so the door previews the game it opens onto. Its legend is left out: the line under the sockets says what they are. */}
               {!signedIn && (
                 <CalmRegion ref={aura} className="kb-hud-aura kb-hud-aura--empty">
-                  <p className="kb-hud-aura-legend"><span>Aura</span></p>
                   <span className="kb-hud-sockets" aria-hidden="true">
                     {Array.from({ length: orbFills(0, 0, settings.walletCap).orbs.length }, (_, i) => <span key={i} className="kb-hud-socket" />)}
                   </span>
@@ -868,6 +912,11 @@ export function Hud() {
                   </div>
                 </div>
               )}
+              {signedIn && !wide && player.wallet && pastCap && (
+                <CalmRegion className="kb-hud-orbs-note" aria-hidden="true" inert={modal || undefined}>
+                  <OrbsNote settled={player.wallet.balance} pending={player.pending} cap={walletCap} />
+                </CalmRegion>
+              )}
             </div>
           </Smoke>
         </div>
@@ -878,6 +927,7 @@ export function Hud() {
           key={player.session.account ?? ''}
           arrivals={feed.arrivals}
           hold={handOpen}
+          mark={feed.mark}
           returnFocus={() => section.current?.querySelector<HTMLElement>('.kb-hud-alerts')?.focus()}
         />
       )}

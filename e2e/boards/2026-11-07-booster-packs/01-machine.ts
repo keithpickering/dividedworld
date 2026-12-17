@@ -242,4 +242,14 @@ const PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN: Moves = {
   machine: { y: 6 },
 };
 
-export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'The machine, for an admin': PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN});
+/**
+ * The strip of the admin's pages is the glass's tabs (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): on a phone it is one row that scrolls sideways with the current tab in view, so Moves stands 98px to the left of
+ * where the board draws it and The machine 80px, and the row no longer wraps to a second line (the 42.3px in the first slot's shift above), so the slots stand 42px higher and 98px further right from Moves.
+ */
+const PHONE_TABS_THE_MACHINE_FOR_AN_ADMIN: Moves = {
+  moves: { x: -98.5 },
+  machine: { x: -80 },
+  'a1-code': { x: 98.5, y: -42 },
+};
+
+export const phone: BoardManifest = withMoves(withMoves(phoneDrawn, {}, {'The machine, for an admin': PHONE_LOCKUP_THE_MACHINE_FOR_AN_ADMIN}), {}, {'The machine, for an admin': PHONE_TABS_THE_MACHINE_FOR_AN_ADMIN});

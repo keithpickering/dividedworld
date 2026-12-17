@@ -25,8 +25,14 @@
  * fires is a real hold: the timer does nothing and the keyup stops it at once, with no pulse after it. (The pointer differs
  * only in what follows a real hold: the browser's click after its pointerup starts a pulse; a key's release sends no click.)
  * The key's duration is that timer, on the page's own timer, never a clock read.
+ *
+ * Each press of a control sounds as the glass's buttons do (btn.secondary; the owner, 2026-12-15). A hold sounds as it starts, by its
+ * pointer or its key (never the key's auto-repeat); the click a pointer's release sends after its own press is not a second press, and a
+ * click with no pointer under it, a screen reader's, is one.
  */
 import { useEffect, useId, useRef, type ButtonHTMLAttributes, type CSSProperties, type KeyboardEvent, type PointerEvent } from 'react';
+import { plainClick } from '../glass/keys.ts';
+import { useCue } from '../glass/useCue.ts';
 import { Link } from '../router.tsx';
 import type { KitControl } from './types.ts';
 import './kit.css';
@@ -48,6 +54,12 @@ function Tile({ children, ...rest }: TileProps) {
   return <button type="button" className="kb-kit-tile kb-glass-lit" {...rest}><span className="kb-kit-tile-label">{children}</span></button>;
 }
 
+/** A tile's press sounds as the glass's buttons do (btn.secondary), then does what the card asked. */
+function Pressed({ onPress, children, ...rest }: Omit<TileProps, 'onClick'> & { readonly onPress: () => void }) {
+  const cue = useCue();
+  return <Tile {...rest} onClick={() => { cue('btn.secondary'); onPress(); }}>{children}</Tile>;
+}
+
 function Hold({ control }: { readonly control: Extract<KitControl, { kind: 'hold' }> }) {
   const help = useId();
   const live = useRef(control);
@@ -58,6 +70,9 @@ function Hold({ control }: { readonly control: Extract<KitControl, { kind: 'hold
   const pulse = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   /* A key is down and has not yet been down for HOLD_PULSE_MS: its release is a tap. */
   const keyDown = useRef(false);
+  /* A press sounds once, as it starts (pointer down, a key down, or a click that came with neither, as a screen reader's does): the click a pointer's release sends after its own press is not a second one. */
+  const cue = useCue();
+  const pointerPressed = useRef(false);
   const clearPulse = () => { clearTimeout(pulse.current); pulse.current = undefined; };
   const start = () => { holding.current = true; control.start(); };
   /* Stops through the latest control: a pulse's timer fires after renders, and the control it was set under may be a new object by then. */
@@ -66,6 +81,7 @@ function Hold({ control }: { readonly control: Extract<KitControl, { kind: 'hold
   const grab = () => { owned.current = true; keyDown.current = false; clearPulse(); if (!holding.current) start(); };
   /* A click holds for one second: it starts the hold if none runs, and sets the one timer that ends it a second from now, so a click while it runs only moves the end. */
   const click = () => {
+    if (pointerPressed.current) pointerPressed.current = false; else if (!owned.current) cue('btn.secondary');
     if (owned.current) return;
     if (!holding.current) start();
     clearPulse();
@@ -88,10 +104,11 @@ function Hold({ control }: { readonly control: Extract<KitControl, { kind: 'hold
     <>
       <Tile
         data-kb-hold="" data-kb-lit="" aria-describedby={help}
-        onPointerDown={(e: PointerEvent) => { swallow(e); grab(); }} onPointerUp={stop} onPointerLeave={stop} onPointerCancel={stop} onBlur={stop}
+        onPointerDown={(e: PointerEvent) => { swallow(e); cue('btn.secondary'); pointerPressed.current = true; grab(); }} onPointerUp={stop}
+        onPointerLeave={() => { pointerPressed.current = false; stop(); }} onPointerCancel={() => { pointerPressed.current = false; stop(); }} onBlur={stop}
         onClick={click}
         onContextMenu={swallow}
-        onKeyDown={(e: KeyboardEvent) => { if (!isActivation(e)) return; e.preventDefault(); if (!e.repeat) keyPress(); }}
+        onKeyDown={(e: KeyboardEvent) => { if (!isActivation(e)) return; e.preventDefault(); if (!e.repeat) { cue('btn.secondary'); keyPress(); } }}
         onKeyUp={(e: KeyboardEvent) => { if (isActivation(e)) keyRelease(); }}
       >
         {control.label}
@@ -104,12 +121,17 @@ function Hold({ control }: { readonly control: Extract<KitControl, { kind: 'hold
 function One({ control }: { readonly control: KitControl }) {
   switch (control.kind) {
     case 'hold': return <Hold control={control} />;
-    case 'press': return <Tile onClick={control.run}>{control.label}</Tile>;
-    case 'toggle': return <Tile aria-pressed={control.on} onClick={() => control.set(!control.on)}>{control.label}</Tile>;
+    case 'press': return <Pressed onPress={control.run}>{control.label}</Pressed>;
+    case 'toggle': return <Pressed aria-pressed={control.on} onPress={() => control.set(!control.on)}>{control.label}</Pressed>;
     /* A choice's options stand in the kit's one row with the controls beside them; its label stands over the whole row (Kit). */
-    case 'choose': return <>{control.options.map((o) => <Tile key={o.value} aria-pressed={o.value === control.value} onClick={() => control.choose(o.value)}>{o.label}</Tile>)}</>;
-    case 'go': return <Link to={control.to} className="kb-kit-tile kb-glass-lit"><span className="kb-kit-tile-label">{control.label}</span></Link>;
+    case 'choose': return <>{control.options.map((o) => <Pressed key={o.value} aria-pressed={o.value === control.value} onPress={() => control.choose(o.value)}>{o.label}</Pressed>)}</>;
+    case 'go': return <Go control={control} />;
   }
+}
+
+function Go({ control }: { readonly control: Extract<KitControl, { kind: 'go' }> }) {
+  const cue = useCue();
+  return <Link to={control.to} className="kb-kit-tile kb-glass-lit" onClick={(e) => { if (plainClick(e)) cue('btn.secondary'); }}><span className="kb-kit-tile-label">{control.label}</span></Link>;
 }
 
 export function Kit({ card, controls, ink }: {

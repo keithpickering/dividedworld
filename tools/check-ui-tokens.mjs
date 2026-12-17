@@ -49,7 +49,7 @@
  * control's spacing, `normal` or `0`; `padding`, `margin`, `gap` and every longhand a `var()` of a
  * `--kb-glass-space-*`, `--kb-glass-measure-*` or `--kb-glass-control-*`, `0`, `auto`, `normal`, a
  * percentage, a length in `em`, one pixel, or a `calc()` of those; `--kb-cut` a `--kb-glass-chamfer-*`; a
- * `skewX()` in any value its angle `--kb-glass-skew`, `--kb-glass-skew-tag` or a `calc()` negating one.
+ * `skewX()` in any value its angle `--kb-glass-skew`, `--kb-glass-skew-tag`, `--kb-glass-skew-slam` or a `calc()` negating one.
  * `inherit` is allowed where a tier has it and no other global keyword is (`initial`, `unset` and `revert`
  * fire: the plan lists none). A `var()` fallback is a literal, so `var(--kb-glass-space-m, 12px)` fires on
  * its 12px; a `--kb-glass-*` name that is not a step of the property's tier fires; a screen's own custom
@@ -88,10 +88,10 @@
  * 0 or a `calc()` of them, and `outline` may be `var(--kb-glass-focus)`. **A strength:** every `color-mix()` takes
  * `var(--kb-glass-strength-*)` on its first color (or a custom property's alpha times 100%, which no step can name), never a literal. **The
  * fills:** `--kb-glass-panel-soft`, `-panel`, `-panel-strong` and `-sheet`, and a selector naming `.kb-glass-cut-panel` or `-dialog`, fail
- * (the retiring classes' own rules in base.css, which Task 11 removes, are the one place they are named). A screen's own custom property that
+ * wherever they are written (the glass screens plan, Task 11 removed all four tokens and both classes, so no file is exempt). A screen's own custom property that
  * feeds a tier is followed one step. In a script a string given to `boxShadow`, `textShadow`, `filter` or `backdropFilter`, in an object or as `<expr>.style.<key> = '…'`, fails unless it is `none`; a template is judged only where its literal parts show a blur.
- * `LOOK_PENDING` lists the files not yet converted (for this plan's life only): the look is not read in them, and a path in it with no fault
- * left fails, so it cannot hold a converted file. Each fault names the file, the line, the value and what to use.
+ * Every glass stylesheet and script is read, with no list of files not yet converted: a literal in any tier fails in any glass section. Each fault
+ * names the file, the line, the value and what to use.
  *
  * Read from git, so an untracked scratch file neither fails the build nor makes it pass.
  * The detection is exported and pure so tools/test-ui-tokens.mjs drives every branch red.
@@ -225,7 +225,9 @@ function cssFaults(file, text) {
     const unquoted = d.value.replace(/(["'])(?:\\.|(?!\1)[^\\])*\1/g, ' ');
     let literal = anyColor(unquoted);
     if (!literal && !prop.startsWith('--') && COLOR_PROP.test(prop)) literal = colorLiteral(d.value);
-    if (!literal && (prop === 'font' || prop === 'font-family')) literal = fontLiteral(prop, d.value);
+    /* An @font-face's family descriptor names the face the rule declares, not a use of one; var() is not allowed there. */
+    const declaresFace = d.block !== undefined && selectorsOf(bare, d.block)[0]?.toLowerCase() === '@font-face';
+    if (!literal && !declaresFace && (prop === 'font' || prop === 'font-family')) literal = fontLiteral(prop, d.value);
     if (literal) out.push({ file, line: lineAt(d.at), literal, why: `${prop} holds a literal; use a --kb- token from engine/ui/tokens.css` });
   }
   return out;
@@ -507,7 +509,7 @@ const OWN_NAME = {
   'letter-spacing': (n) => n.startsWith('--kb-glass-tracking-') || n === '--kb-glass-control-spacing' || n === '--kb-glass-type-eyebrow-tracking' || n === '--kb-glass-type-label-tracking',
   space: (n) => /^--kb-glass-(?:space|measure|control)-/.test(n),
   cut: (n) => n.startsWith('--kb-glass-chamfer-'),
-  skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag',
+  skew: (n) => n === '--kb-glass-skew' || n === '--kb-glass-skew-tag' || n === '--kb-glass-skew-slam',
 };
 /** The frame's own measures, which a space may be made of (a padding that clears a cut). Each is held where it is set, to its own rule (frameMeasure). */
 const FRAME_MEASURE = /^--kb-(?:cut|cut-in|border)$/;
@@ -794,39 +796,6 @@ export const SCRIPT_SKIP = {
   'engine/ui/bbcode/render.tsx': 'a post\'s rendered BBCode is the board\'s world, not a glass screen: [glow] and [shadow] are the player\'s own formatting, drawn as the text-shadow of a style object',
 };
 
-/**
- * The stylesheets not yet moved onto the look's tiers, by path, for the plan's life only
- * (docs/plans/2026-12-03-glass-screens-plan.md): `lookFaults` skips them. Each of Tasks 3 to 10 removes its files and Task 11 removes
- * this list and the code that reads it. A path in it with no fault left fails, so the list cannot hold a converted file.
- * @type {ReadonlyArray<string>}
- */
-export const LOOK_PENDING = [
-  'engine/ui/admin/admin-contact.css',
-  'engine/ui/admin/jobs.css',
-  'engine/ui/admin/machine.css',
-  'engine/ui/admin/queue.css',
-  'engine/ui/admin/reports.css',
-  'engine/ui/admin/trophies.css',
-  'engine/ui/admin/write-update.css',
-  'engine/ui/alerts/alerts.css',
-  'engine/ui/alerts/toasts.css',
-  'engine/ui/board/move.css',
-  'engine/ui/front-door/front-door.css',
-  'engine/ui/glass/gem.css',
-  'engine/ui/glass/glass-search.css',
-  /* Converted but for `.kb-float`'s drop-shadow in --kb-float-glow, which is Task 7's (the floats). */
-  'engine/ui/glass/shell.css',
-  'engine/ui/glass/tooltip.css',
-  'engine/ui/guide/guide.css',
-  'engine/ui/log/log.css',
-  'engine/ui/log/settlement.css',
-  'engine/ui/reactions/reactions.css',
-  'engine/ui/tips/tips.css',
-  'engine/ui/updates/persona.css',
-  'engine/ui/updates/updates.css',
-  'engine/ui/welcome/welcome.css',
-];
-
 /** The five strengths a color is mixed at, and the four line weights an edge is drawn at (engine/ui/glass/tokens.css; glass.json's `strengths` and `lines`). */
 const STRENGTHS = [['faint', 8], ['soft', 14], ['mid', 35], ['strong', 55], ['dense', 80]];
 const LINES = [['edge', 1], ['frame', 2], ['mark', 3], ['side', 4]];
@@ -844,8 +813,6 @@ const FILL_WHY = {
   '--kb-glass-panel-strong': 'use --kb-glass-pane-solid',
   '--kb-glass-sheet': 'use --kb-glass-pane-solid',
 };
-/** The one stylesheet that defines the retiring classes: their own rules may name them and the fill they carry, until the plan's Task 11 removes both. */
-const FILL_HOME = 'engine/ui/glass/base.css';
 const RETIRING = /\.kb-glass-cut-(?:panel|dialog)(?![\w-])/;
 
 /** Whitespace- or comma-separated parts of a value, split outside parentheses and brackets; empty parts dropped. */
@@ -1048,9 +1015,7 @@ export function lookFaults(file, text, light = LIGHT) {
     /* A strength: anywhere in a value, a custom property's included. */
     strengthFaults(d.value, d.line, prop);
     /* The fills. */
-    if (!(file === FILL_HOME && selectorsOf(bare, d.block).some((sel) => RETIRING.test(sel)))) {
-      for (const m of d.value.matchAll(/var\(\s*(--kb-glass-(?:panel-soft|panel-strong|panel|sheet))\s*[,)]/g)) fault('fills', d.line, `var(${m[1]})`, `${prop}: var(${m[1]}) is a fill the glass retires; ${FILL_WHY[m[1]]}`, prop);
-    }
+    for (const m of d.value.matchAll(/var\(\s*(--kb-glass-(?:panel-soft|panel-strong|panel|sheet))\s*[,)]/g)) fault('fills', d.line, `var(${m[1]})`, `${prop}: var(${m[1]}) is a fill the glass retires; ${FILL_WHY[m[1]]}`, prop);
     if (prop.startsWith('--')) continue;
     if (!isLight) {
       if (prop === 'filter' || prop === 'backdrop-filter' || prop === '-webkit-backdrop-filter') filterFaults(d);
@@ -1073,7 +1038,7 @@ export function lookFaults(file, text, light = LIGHT) {
   /* A selector naming a class the glass retires, in a glass section. */
   for (const m of bare.matchAll(new RegExp(RETIRING.source, 'g'))) {
     const line = lineAt(m.index);
-    if (!inGlass(line) || file === FILL_HOME) continue;
+    if (!inGlass(line)) continue;
     const rest = bare.slice(m.index);
     const stop = rest.search(/[{};]/);
     if (stop < 0 || rest[stop] !== '{') continue;
@@ -1088,17 +1053,13 @@ const SHADOW_KEY = /^(?:boxShadow|textShadow|filter|backdropFilter)$/;
 /**
  * The faults of the lists themselves (see OBJECTS and COMPUTED), given the files read.
  * @param {typeof COMPUTED} [computed]
- * @param {{ light: Readonly<Record<string, string>>, pending: ReadonlyArray<string>, faultCount: (path: string) => number }} [look] LIGHT and LOOK_PENDING as given, and how many faults of the look a path holds
+ * @param {{ light: Readonly<Record<string, string>> }} [look] LIGHT as given
  */
-function listFaults(files, objects, whole, names, computed = [], look = { light: {}, pending: [], faultCount: () => 1 }, scriptSkip = {}) {
+function listFaults(files, objects, whole, names, computed = [], look = { light: {} }, scriptSkip = {}) {
   const out = [];
   const fault = (file, why) => out.push({ file, line: 1, literal: file, why, tier: true });
   if (whole) {
     for (const p of Object.keys(look.light)) if (!(p in files)) fault(p, `LIGHT names ${p}, which is no tracked file under engine/ui/; a path in LIGHT is a stylesheet where the light is drawn, so remove it or correct it`);
-    for (const p of look.pending) {
-      if (!(p in files)) fault(p, `LOOK_PENDING names ${p}, which is no tracked file under engine/ui/; remove it or correct it`);
-      else if (!look.faultCount(p)) fault(p, `LOOK_PENDING names ${p}, which has no fault left in the look's tiers; a converted file is read like the rest, so remove it from the list`);
-    }
   }
   if (whole) for (const p of Object.keys(scriptSkip)) if (!(p in files)) fault(p, `SCRIPT_SKIP names ${p}, which is no tracked file under engine/ui/; a path in SCRIPT_SKIP is a script scriptFaults does not read, so remove it or correct it`);
   for (const p of Object.keys(objects)) {
@@ -1259,16 +1220,15 @@ export function hoverFaults(file, text) {
 /**
  * Every literal in a set of files, as `{ file, line, literal, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
- * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, lookPending?: typeof LOOK_PENDING, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED, LIGHT and LOOK_PENDING lists (the real ones
+ * @param {{ objects?: Record<string, string>, computed?: typeof COMPUTED, light?: typeof LIGHT, scriptSkip?: typeof SCRIPT_SKIP, whole?: boolean }} [lists] the OBJECTS, COMPUTED and LIGHT lists (the real ones
  *   by default; a caller that names `objects` and not the other two has none of them); `whole` (true unless a caller says false, for a partial set of files) means the files are the whole tree, so a listed path that is not among them fails
  */
 export function tokenFaults(files, lists = {}) {
   const objects = lists.objects ?? OBJECTS;
   const computed = lists.computed ?? COMPUTED;
-  /* A caller that names its own OBJECTS is a self-test over a made-up tree: it gets no LIGHT or LOOK_PENDING it did not name. */
+  /* A caller that names its own OBJECTS is a self-test over a made-up tree: it gets no LIGHT it did not name. */
   const real = lists.objects === undefined;
   const light = lists.light ?? (real ? LIGHT : {});
-  const pending = lists.lookPending ?? (real ? LOOK_PENDING : []);
   /* A skip is by exact name, so it holds in a made-up tree too. */
   const scriptSkip = lists.scriptSkip ?? SCRIPT_SKIP;
   /* but its list is checked for a gone path only where the tree is the real one or the caller names the list. */
@@ -1284,10 +1244,10 @@ export function tokenFaults(files, lists = {}) {
       out.push(...cssFaults(file, text), ...worldFaults(file, text, board));
       if (!(file in objects)) out.push(...hoverFaults(file, text));
       if (!(file in objects)) out.push(...tierFaults(file, text, names, computed.filter((e) => e.file === file)), ...faceFaults(file, text, roles));
-      /* The look's tiers: every stylesheet but a drawn object and one still pending, which is read only to say it still has something to convert. */
-      if (!(file in objects) && !pending.includes(file)) out.push(...lookFaults(file, text, light));
+      /* The look's tiers: every stylesheet but a drawn object. */
+      if (!(file in objects)) out.push(...lookFaults(file, text, light));
     } else {
-      if (!(file in scriptSkip)) out.push(...scriptFaults(file, text, names).filter((f) => (!f.tier || !(file in objects)) && !(f.look && pending.includes(file))));
+      if (!(file in scriptSkip)) out.push(...scriptFaults(file, text, names).filter((f) => !f.tier || !(file in objects)));
       if (!(file in objects) && !FACE_HOME.test(file)) {
         const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
         /* Strings and templates only, so a comment that mentions a token is never read (nor is JSX text, which no style reads). A template's fault is on the line it starts. */
@@ -1300,7 +1260,7 @@ export function tokenFaults(files, lists = {}) {
       }
     }
   }
-  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed, { light, pending, faultCount: (p) => (p in objects ? 0 : p.endsWith('.css') ? lookFaults(p, files[p], light).length : scriptFaults(p, files[p], names).filter((f) => f.look).length) }, skipChecked));
+  out.push(...listFaults(files, objects, lists.whole ?? true, names, computed, { light }, skipChecked));
   return out;
 }
 

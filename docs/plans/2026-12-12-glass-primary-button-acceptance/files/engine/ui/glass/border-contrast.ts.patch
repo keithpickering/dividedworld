@@ -1,0 +1,14 @@
+diff --git a/engine/ui/glass/border-contrast.ts b/engine/ui/glass/border-contrast.ts
+index bcf01080..cc75fe0a 100644
+--- a/engine/ui/glass/border-contrast.ts
++++ b/engine/ui/glass/border-contrast.ts
+@@ -45,6 +45,9 @@ export function borderContrast(partsCss: string, selector: RegExp, vars: Vars, s
+   return contrastRatio(mixed as never, [g, g, g] as never);
+ }
+ 
++/** The lower contrast of a rule's `color` against the two fill stops it names, `--kb-fill-top` and `--kb-fill-foot`. */
++export function labelContrast(_css: string, _selector: RegExp, _vars: Vars): number { throw new Error('labelContrast: not built'); }
++
+ /** The one rule held to 3:1: the primary kind's neon border. */
+ export const BORDER_RULES = [
+   ['primary', /\.kb-glass-button\[data-kb-kind='primary'\]/],

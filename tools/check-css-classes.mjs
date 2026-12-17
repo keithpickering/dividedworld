@@ -41,6 +41,11 @@ const STYLESHEET = /\.css$/;
  */
 export const ALLOWED_HOOKS = new Set([
 
+  /* The HUD's aura with no wallet (the door's six empty sockets): it is drawn by `.kb-hud-aura`'s rules and its sockets' own, at every width
+  since the phone HUD tab design (docs/plans/2026-12-12-phone-hud-tab-design.md, section 5), so it has no look of its own; the class names it for
+  the tests and the acceptance pack that measure the door's tab. */
+  'kb-hud-aura--empty',
+
   /* Page and section roots. Each marks the one element a page or section draws in, so an instance's theme (a CSS file
   of overrides, docs/plans/2026-10-29-screens-design.md section 12) and an e2e can name it; the page's own look is its
   children's rules and the glass's page frame, so the root has none of its own. */

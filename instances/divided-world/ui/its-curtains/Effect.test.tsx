@@ -11,7 +11,7 @@ import { viewProblems } from '../../../../engine/ui/cards/lens-words.ts';
 import { NO_INK } from '../../../../engine/ui/cards/claims.ts';
 import { useCovered } from '../../../../engine/ui/thread/cover.tsx';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
-import { __stopConfetti } from './confetti.ts';
+import { __stopConfetti } from '../confetti/canvas.ts';
 import { __resetPointer } from './Curtain.tsx';
 import { ItsCurtainsEffect, stateOf } from './Effect.tsx';
 

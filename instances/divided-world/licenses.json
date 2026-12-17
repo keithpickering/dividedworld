@@ -44,6 +44,16 @@
   },
   {
     "files": [
+      "ui/avatars/replyguy_portrait.png",
+      "ui/avatars/replyguy_square.png"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Reply Guy",
+    "note": "D-Guy's picture (made with ChatGPT before 2025), with the D on the cap changed to a speech bubble by Keith Pickering in December 2026. It refers to Nintendo's Toad, which is not licensed here. A machine-made image may hold no copyright for this license to cover."
+  },
+  {
+    "files": [
       "ui/avatars/robochad_portrait.jpg",
       "ui/avatars/robochad_square.jpg"
     ],
@@ -309,7 +319,6 @@
   },
   {
     "files": [
-      "ui/trophies/bosss-pet.svg",
       "ui/trophies/employee-of-the-month.svg",
       "ui/trophies/hardcore-belt.svg",
       "ui/trophies/met-the-bosss-demand.svg"
@@ -321,14 +330,15 @@
   },
   {
     "files": [
-      "ui/trophies/season-champion.webp",
-      "ui/trophies/season-runner-up.webp",
-      "ui/trophies/season-third.webp"
+      "ui/trophies/bosss-pet.png",
+      "ui/trophies/season-champion.png",
+      "ui/trophies/season-runner-up.png",
+      "ui/trophies/season-third.png"
     ],
     "maker": "Divided World",
     "terms": "layer",
-    "work": "Trophy badges: the season's gold, silver and bronze cups",
-    "note": "Rendered from the owner's own model by ui/trophies/season/render.py: model.blend is the cup, rendered in its own scene with only the metal's color changed for each place."
+    "work": "Trophy badges: the season's gold, silver and bronze cups and the Boss's Pet mug",
+    "note": "The owner's pixel sprites, cut losslessly from their dw-sprite-trophies.psd."
   },
   {
     "files": [
@@ -444,6 +454,16 @@
   },
   {
     "files": [
+      "cards/graffiti/can-paint.webp",
+      "cards/graffiti/can-over.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Graffiti spray can sprite sheets",
+    "note": "Rendered in Blender from docs/research/2026-12-13-graffiti-paint/can.py, a model written for this game."
+  },
+  {
+    "files": [
       "cards/whoops/sponge-sheet.webp"
     ],
     "maker": "Divided World",
@@ -459,5 +479,23 @@
     "terms": "layer",
     "work": "Throbber strip",
     "note": "Rendered in Blender from ui/throbber/scene.py, which turns the card back's coin (ui/card-back/coin.py)."
+  },
+  {
+    "files": [
+      "ui/group-bars/personality-cores.png"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Personality Cores bar",
+    "note": "Drawn by a script in a design session with Claude in December 2026 (docs/research/2026-12-13-group-bars/05-small-cores.html). It refers to Valve's Portal, which is not licensed here. A machine-made image may hold no copyright for this license to cover."
+  },
+  {
+    "files": [
+      "ui/group-bars/personality-cores-smooth.svg"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Personality Cores bar, smooth",
+    "note": "Drawn in a design session with Claude in December 2026 (docs/research/2026-12-13-bar-styles/03-smooth-cores.html). It refers to Valve's Portal, which is not licensed here. A machine-made image may hold no copyright for this license to cover."
   }
 ]

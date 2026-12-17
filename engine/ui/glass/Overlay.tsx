@@ -24,7 +24,7 @@
  * Close and Esc put them and cannot reach it until they do. A bar scrolled out of the window is not
  * made room for. Nested overlays share one dimming: the bar is lit again when the last one closes.
  */
-import { useCallback, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
+import { createContext, useCallback, useContext, useId, useLayoutEffect, useRef, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, useIsPresent } from 'motion/react';
 import { useKayfa } from '../context.tsx';
@@ -35,6 +35,7 @@ import { CloseCross, DialogBar, FRAME, FRAME_SCROLL, FRAME_SCROLLS, toFrameScrol
 import { Pane } from './Pane.tsx';
 import { CalmRegion } from './Calm.tsx';
 import { FIELD_PLACED } from './field.ts';
+import { useDialogCues } from './useDialogCues.ts';
 import { useLayer } from './layer.tsx';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import './shell.css';
@@ -80,7 +81,13 @@ export interface OverlayProps {
   readonly style?: CSSProperties;
   /** The dialog's own data attributes, by their names after `data-` (a play's panel says its card, its alignment and whether it is a sheet). */
   readonly data?: Readonly<Record<string, string | undefined>>;
+  /** Which cues the overlay plays as it opens and as it leaves: a dialog's (the default) or a pane's. */
+  readonly sounds?: 'dialog' | 'pane';
 }
+
+/** Whether what is drawn is inside a dialog; the glass's buttons read it to sound as a dialog's buttons do. */
+const InDialog = createContext(false);
+export const useInDialog = (): boolean => useContext(InDialog);
 
 /* The overlays open now, so the menu bar is dimmed while any is and lit when the last one closes. */
 const opened = new Set<object>();
@@ -127,13 +134,15 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
   const id = useId();
   const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
   const calm = useSurfaceStyle(surface);
   const { ui } = useKayfa();
+  /* Its notes: one as it opens, one as it starts to leave, however it was closed (useDialogCues.ts). */
+  useDialogCues(present, sounds);
   const besideTold = useRef(onBeside);
   besideTold.current = onBeside;
   const besideRef = useCallback((el: HTMLDivElement | null) => { beside.current = el; besideTold.current?.(el); }, [beside]);
@@ -212,6 +221,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
         style={{ ...calm, ...style, ...(anchor ? { position: 'absolute' } : {}) }}
         {...Object.fromEntries(Object.entries(data ?? {}).map(([k, v]) => [`data-${k}`, v]))}
       >
+        <InDialog.Provider value>
         <Smoke surface={surface} loop>
           {/* What scrolls (where the box is placed and capped): the bar and the body, inside the frame, so its face and edge stay. It holds the scroll keys (Frame.tsx's `FRAME_SCROLLS`). */}
           <div ref={scroller} className={FRAME_SCROLL} {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1}>
@@ -227,6 +237,7 @@ export function Overlay({ title, onClose, children, surface, returnFocusTo, labe
             <CalmRegion className="kb-glass-dialog-body">{children}</CalmRegion>
           </div>
         </Smoke>
+        </InDialog.Provider>
       </Pane>
       {onBeside && <div ref={besideRef} className="kb-glass-overlay-beside" />}
     </motion.div>,

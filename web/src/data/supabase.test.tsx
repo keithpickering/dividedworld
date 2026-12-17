@@ -642,27 +642,27 @@ describe('reads and their rows', () => {
       outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null }],
       trophies: [
         { award: A, trophy: 'belt', name: 'The Belt', line: 'x', art: null, belt: true, at: '2026-10-01T00:00:00+00:00', by: 'the Boss', season: null, held: true },
-        { award: T, trophy: 'made-1', name: 'Mine', line: null, art: 'k.webp', belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, held: null },
+        { award: T, trophy: 'made-1', name: 'Mine', line: null, art: 'k.webp', sprite: { width: 16, height: 14 }, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, held: null },
       ],
     }) : json({ id: B, name: 'Bea', joined: '2026-10-01' })));
     const set = await h.api.setProfile(B, 'T', 's', 'default');
     expect(set).toMatchObject({ ok: true, value: {
       portraitTallness: 2, outfit: [{ gear: 'hat', x: 0.5, y: 0.1, w: 0.4, turn: 0, layer: 0, view: null }],
-      trophies: [{ award: A, trophy: 'belt', name: 'The Belt', art: null, belt: true, held: true }, { award: T, trophy: 'made-1', name: 'Mine', art: `${URL_}/storage/v1/object/public/trophies/k.webp`, belt: false, held: false }],
+      trophies: [{ award: A, trophy: 'belt', name: 'The Belt', art: null, belt: true, held: true, sprite: null }, { award: T, trophy: 'made-1', name: 'Mine', art: `${URL_}/storage/v1/object/public/trophies/k.webp`, belt: false, held: false, sprite: { width: 16, height: 14 } }],
     } });
   });
 
   it('reads the wardrobe, a page of trophies and a belt\'s lineage through their functions, and keeps the words of a refusal', async () => {
     const h = harness((r) => {
       if (r.url.pathname.endsWith('/rpc/my_wardrobe')) return json([{ gear: 'hat', rarity: 'rare', held: 2, worn_by: [B] }]);
-      if (r.url.pathname.endsWith('/rpc/trophies_of')) return json({ awards: [{ award: A, trophy: 'p1', name: 'First', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, held: null }, { award: T, trophy: 'pet', name: 'Pet', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, held: null }], more: true });
+      if (r.url.pathname.endsWith('/rpc/trophies_of')) return json({ awards: [{ award: A, trophy: 'p1', name: 'First', line: null, art: null, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true, held: null }, { award: T, trophy: 'pet', name: 'Pet', line: null, art: null, sprite: { width: 3, height: 5, extra: 1 }, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false, held: null }], more: true });
       if (r.url.pathname.endsWith('/rpc/belt_lineage')) return r.body && (r.body as { trophy_key: string }).trophy_key === 'pet' ? json({ code: '22023', message: '"pet" is not a belt', details: null, hint: 'kayfabb.refusal' }, 400) : json({ reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true });
       return undefined;
     });
     expect(await h.api.wardrobe()).toEqual({ ok: true, value: [{ gear: 'hat', rarity: 'rare', held: 2, wornBy: [B] }] });
     expect(await h.api.trophies(B, { before: '2026-10-02T00:00:00+00:00', beforeId: T })).toEqual({
-      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
-        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
+      awards: [{ award: A, trophy: 'p1', name: 'First', art: null, belt: false, held: false, sprite: null, line: null, at: '2026-10-01T00:00:00+00:00', by: 'the season', season: 3, move: null, shown: true },
+        { award: T, trophy: 'pet', name: 'Pet', art: null, belt: false, held: false, sprite: { width: 3, height: 5 }, line: null, at: '2026-10-01T00:00:00+00:00', by: 'Bo, the Boss', season: null, move: { act: B, thread: A, seq: 7 }, shown: false }], more: true,
     });
     expect(h.to('rpc/trophies_of')[0]?.body).toEqual({ of_character: B, before: '2026-10-02T00:00:00+00:00', before_id: T, most: 50 });
     expect(await h.api.beltLineage('belt')).toEqual({ ok: true, value: { reigns: [{ award: A, character: B, name: 'Bea', began: '2026-10-01T00:00:00+00:00', ended: null, by: 'an admin' }], more: true } });
@@ -703,7 +703,7 @@ describe('reads and their rows', () => {
 
   it('an admin gives gear and trophies through their functions, and makes a trophy by storing its art first', async () => {
     const h = harness((r) => {
-      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'art.webp' });
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'art.webp', width: 16, height: 14 });
       if (r.url.pathname.endsWith('/rpc/grant_gear')) return json({ granted: 2 });
       if (r.url.pathname.endsWith('/rpc/award_trophy')) return json({ award: A });
       if (r.url.pathname.endsWith('/rpc/reverse_award')) return json({ reversed: A });
@@ -715,17 +715,35 @@ describe('reads and their rows', () => {
     expect(await h.api.grantGear(B, 'hat', 2)).toEqual({ ok: true, value: { granted: 2 } });
     expect(await h.api.awardTrophy('pet', B, 'good')).toEqual({ ok: true, value: { award: A } });
     expect(await h.api.reverseAward(A)).toEqual({ ok: true, value: { reversed: A } });
-    expect(await h.api.makeTrophy('Mine', 'words', new Blob(['x'], { type: 'image/webp' }), true)).toEqual({ ok: true, value: { trophy: 'made-1' } });
+    expect(await h.api.makeTrophy('Mine', 'words', { file: new Blob(['x'], { type: 'image/webp' }), width: 5, height: 5 }, true)).toEqual({ ok: true, value: { trophy: 'made-1' } });
     expect(await h.api.makeTrophy('Plain', null, null, false)).toEqual({ ok: true, value: { trophy: 'made-1' } });
     expect(h.to('rpc/grant_gear')[0]?.body).toEqual({ of_character: B, gear_key: 'hat', copies: 2 });
     expect(h.to('rpc/award_trophy')[0]?.body).toEqual({ trophy_key: 'pet', of_character: B, said: 'good' });
     expect(h.to('rpc/reverse_award')[0]?.body).toEqual({ of_award: A });
-    expect(h.to('rpc/make_trophy').map((r) => r.body)).toEqual([{ trophy_name: 'Mine', said: 'words', art_key: 'art.webp', is_belt: true }, { trophy_name: 'Plain', said: null, art_key: null, is_belt: false }]);
+    expect(h.to('rpc/make_trophy').map((r) => r.body)).toEqual([{ trophy_name: 'Mine', said: 'words', art_key: 'art.webp', art_width: 16, art_height: 14, is_belt: true }, { trophy_name: 'Plain', said: null, art_key: null, art_width: null, art_height: null, is_belt: false }]);
     expect(h.log.filter((r) => r.url.pathname === '/functions/v1/trophy-art')).toHaveLength(1);
+    const sent = h.log.find((r) => r.url.pathname === '/functions/v1/trophy-art')?.body as FormData;
+    expect((sent.get('file') as File).name).toBe('art.webp');
     /* A stored picture that answers no key is no picture: the kind is not made without it. */
     const keyless = harness((r) => (r.url.pathname === '/functions/v1/trophy-art' ? json({}) : undefined));
-    expect(await keyless.api.makeTrophy('Mine', null, new Blob(['x'], { type: 'image/webp' }), false)).toMatchObject({ ok: false });
+    expect(await keyless.api.makeTrophy('Mine', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toMatchObject({ ok: false });
     expect(keyless.to('rpc/make_trophy')).toHaveLength(0);
+    /* The release window: an old function answers a key and no size, which is no refusal; the size sent is null, never the client's own numbers. */
+    const old = harness((r) => {
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'old.webp' });
+      if (r.url.pathname.endsWith('/rpc/make_trophy')) return json({ trophy: 'made-2' });
+      return undefined;
+    });
+    expect(await old.api.makeTrophy('Old', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toEqual({ ok: true, value: { trophy: 'made-2' } });
+    expect(old.to('rpc/make_trophy')[0]?.body).toEqual({ trophy_name: 'Old', said: null, art_key: 'old.webp', art_width: null, art_height: null, is_belt: false });
+    /* Only one number answered: the kind is smooth and both are sent null, with no refusal after the file is stored. */
+    const half = harness((r) => {
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'half.webp', width: 16 });
+      if (r.url.pathname.endsWith('/rpc/make_trophy')) return json({ trophy: 'made-3' });
+      return undefined;
+    });
+    expect(await half.api.makeTrophy('Half', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toEqual({ ok: true, value: { trophy: 'made-3' } });
+    expect(half.to('rpc/make_trophy')[0]?.body).toEqual({ trophy_name: 'Half', said: null, art_key: 'half.webp', art_width: null, art_height: null, is_belt: false });
     expect(await h.api.trophyAwardFailures({ before: '2026-10-02T00:00:00+00:00', beforeId: C, beforeOpen: true })).toEqual({ ok: true, value: { more: true, failures: [
       { id: A, move: T, season: null, at: '2026-10-01T00:00:00+00:00', error: 'x', trophy: 'met', open: true, characters: [{ id: B, name: 'Bea', given: false }, { id: C, name: 'Cy', place: 2, given: true }] },
       { id: B, move: null, season: 3, at: '2026-10-01T00:00:00+00:00', error: 'y', trophy: null, open: false, characters: null }] } });
@@ -736,16 +754,30 @@ describe('reads and their rows', () => {
 
   it('an admin reads the awards given and finds a character by name, through their functions', async () => {
     const h = harness((r) => {
-      if (r.url.pathname.endsWith('/rpc/admin_awards')) return json({ awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }], kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null }], more: true });
+      if (r.url.pathname.endsWith('/rpc/admin_awards')) return json({ awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: { width: 16, height: 14 }, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }], kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null, sprite: { width: '16', height: 14 } }], more: true });
       if (r.url.pathname.endsWith('/rpc/admin_character_named')) return json(r.body && (r.body as { of_name: string }).of_name === 'Bea' ? { id: B, name: 'Bea' } : null);
       return undefined;
     });
     expect(await h.api.adminAwards({ before: '2026-10-02T00:00:00+00:00', beforeId: A })).toEqual({ ok: true, value: {
-      awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }],
-      kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null }], more: true } });
+      awards: [{ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: { width: 16, height: 14 }, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed: true }],
+      kinds: [{ key: 'pet', name: 'Pet', belt: false, made: false, art: null, sprite: null }], more: true } });
     expect(h.to('rpc/admin_awards')[0]?.body).toEqual({ before: '2026-10-02T00:00:00+00:00', before_id: A, most: 20 });
     expect(await h.api.adminCharacterNamed('Bea')).toEqual({ ok: true, value: { id: B, name: 'Bea' } });
     expect(await h.api.adminCharacterNamed('Nobody')).toEqual({ ok: true, value: null });
+  });
+
+  it('an admin\'s award reads as reversed only where the database says true', async () => {
+    const row = (reversed: unknown) => ({ award: A, trophy: 'pet', name: 'Pet', art: null, sprite: null, belt: false, character: B, to: 'Bea', by: 'an admin', at: '2026-10-01T00:00:00+00:00', line: null, reversed });
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/admin_awards') ? json({ awards: [row(false), row(true), row(null)], kinds: [], more: false }) : undefined));
+    const got = await h.api.adminAwards();
+    expect(got.ok && got.value.awards.map((a) => a.reversed)).toEqual([false, true, false]);
+  });
+
+  it('reads a sprite only where both sides are whole numbers from 1 to 16', async () => {
+    const row = (sprite: unknown) => ({ award: A, trophy: 'p1', name: 'N', line: null, art: null, sprite, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, move: null, shown: false, held: null });
+    const cases: [unknown, unknown][] = [[{ width: 16, height: 1 }, { width: 16, height: 1 }], [{ width: 0, height: 5 }, null], [{ width: 20, height: 5 }, null], [{ width: 5, height: 17 }, null], [{ width: 2.5, height: 5 }, null], [{ width: 5 }, null], [null, null]];
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: cases.map(([s]) => row(s)), more: false }) : undefined));
+    expect((await h.api.trophies(B)).awards.map((a) => a.sprite)).toEqual(cases.map(([, want]) => want));
   });
 
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {
@@ -2196,7 +2228,7 @@ describe('live', () => {
     expect(s.channels[0]?.opts).toEqual({ config: { private: true } });
     expect(s.order).toEqual([`channel:account:${A}`, 'auth:true', `subscribe:account:${A}`]);
     s.channels[0]?.handlers.get('alert')?.({ payload: { id: '7b1d6c1e-0000-4000-8000-000000000007', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z' } });
-    expect(onAlert).toHaveBeenCalledWith({ id: '7b1d6c1e-0000-4000-8000-000000000007', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z' });
+    expect(onAlert).toHaveBeenCalledWith({ id: '7b1d6c1e-0000-4000-8000-000000000007', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z', queuedMs: null });
     off();
     expect(s.client.removeChannel).toHaveBeenCalledTimes(1);
   });
@@ -2227,6 +2259,28 @@ describe('live', () => {
     expect(onSettled).toHaveBeenCalledWith({ id: '41', at: '2026-11-02T08:00:01Z' });
   });
 
+  it('passes queuedMs from an alert and from news where it is a finite number, else null', async () => {
+    const s = stub();
+    const onAlert = vi.fn();
+    const onNews = vi.fn();
+    s.api.subscribeAccount({ onAlert });
+    s.api.subscribeReach({ onNews });
+    await settle();
+    const account = s.channels.find((c) => c.topic === `account:${A}`);
+    const reach = s.channels.find((c) => c.topic === 'reach');
+    const alert = { id: 'x', kind: 'quote', sub: null, act: B, character: C, at: '2026-11-02T10:00:00Z' };
+    account?.handlers.get('alert')?.({ payload: { ...alert, queuedMs: 900000 } });
+    account?.handlers.get('alert')?.({ payload: { ...alert, queuedMs: 'soon' } });
+    account?.handlers.get('alert')?.({ payload: alert });
+    expect(onAlert.mock.calls.map((c) => c[0].queuedMs)).toEqual([900000, null, null]);
+    const news = { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' };
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: 0 } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: null } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: Number.NaN } });
+    reach?.handlers.get('news')?.({ payload: { ...news, queuedMs: Number.POSITIVE_INFINITY } });
+    expect(onNews.mock.calls.map((c) => c[0].queuedMs)).toEqual([0, null, null, null]);
+  });
+
   it('hears news on reach as its public projection, and not as a play', async () => {
     const s = stub();
     const onPlay = vi.fn();
@@ -2236,8 +2290,8 @@ describe('live', () => {
     s.channels[0]?.handlers.get('news')?.({ payload: { kind: 'seasonNews', sub: 'tally', act: B, at: '2026-11-02T10:00:00Z' } });
     s.channels[0]?.handlers.get('news')?.({ payload: { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' } });
     expect(onNews.mock.calls.map((c) => c[0])).toEqual([
-      { kind: 'seasonNews', sub: 'tally', act: B, at: '2026-11-02T10:00:00Z' },
-      { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z' },
+      { kind: 'seasonNews', sub: 'tally', act: B, at: '2026-11-02T10:00:00Z', queuedMs: null },
+      { kind: 'update', sub: null, act: C, at: '2026-11-02T11:00:00Z', queuedMs: null },
     ]);
     expect(onPlay).not.toHaveBeenCalled();
   });
@@ -2605,6 +2659,24 @@ describe('reads by many ids', () => {
     ['myReactions', ['my_reactions'], (api) => api.myReactions(ids)],
     ['reading', ['reading'], (api) => api.reading(ids)],
   ];
+
+  it('entrances calls character_entrances by rpc with chars, in chunks of distinct ids, and reads each row', async () => {
+    const asked: string[][] = [];
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/character_entrances`) return undefined;
+      const chars = (r.body as { chars: string[] }).chars;
+      asked.push(chars);
+      return json(chars.map((c, n) => ({ character: c, entrance: n % 2 === 0 ? `e-${c}` : null, entered: n % 2 === 0 })));
+    });
+    expect(await h.api.entrances([])).toEqual([]);
+    expect(asked).toEqual([]);
+    const got = await h.api.entrances([...ids, ids[0]!]);
+    expect(asked.length).toBe(5);
+    expect(asked.flat().sort()).toEqual([...ids].sort());
+    expect(got).toHaveLength(450);
+    expect(got.find((e) => e.character === asked[0]![0])).toEqual({ character: asked[0]![0], entrance: `e-${asked[0]![0]}`, entered: true });
+    expect(got.find((e) => e.character === asked[0]![1])).toEqual({ character: asked[0]![1], entrance: null, entered: false });
+  });
 
   it('effectsAbove asks effects_above in chunks of characters, the thread and the board once, and joins the answer in order', async () => {
     const asked: Record<string, unknown>[] = [];
@@ -3409,7 +3481,7 @@ describe('a screen in one call', () => {
       summary: THREAD_ROW, page: 3, acts: [ACT_ROW], plays: [PLAY_ROW], above: [ABOVE_ROW], faces: [{ play: SET, card: 'splat' }], veiled: [{ post: A, character: B, play: SET, ends_at: '2026-10-04T10:00:00+00:00' }],
       states: [{ play: SET, state: { n: 1 }, saved_at: '2026-10-01T11:00:00+00:00' }], releases: [SET], tallies: [{ act: A, kind: 'fire', count: 1 }],
       mine: [{ act: A, kind: 'fire', character: B }], spun: [{ ...THREAD_ROW, id: C }], reading: 2, counts: [{ post: A, card: 'splat', all: 2, took: 2 }, { post: A, card: null, all: 1, took: 1 }], board: BOARD_ROW, following: true, presence: PRESENCE, unread: 4,
-      people: [{ character: CHAR, profile: PROFILE, posts: 12, standing: 340, reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }] }],
+      people: [{ character: CHAR, profile: PROFILE, posts: 12, standing: 340, reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }], entrance: A, entered: true }],
     };
     const h = once('thread_page', answer);
     const page = await h.api.threadPage(T, { page: null, seq: 41 }, 20, ['splat']);
@@ -3420,8 +3492,12 @@ describe('a screen in one call', () => {
     expect(page?.acts[0]?.currentPayload).toEqual({ body: 'hello' });
     expect(page?.people).toEqual([{
       character: BEA, posts: 12, standing: 340,
-      reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }],
+      reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }], entrance: A, entered: true,
     }]);
+    /* A person with a null entrance has entered by a reveal; a document without the fields (an older server) has not entered. */
+    const pageOf = async (person: Record<string, unknown>) => (await once('thread_page', { ...answer, people: [{ ...answer.people[0]!, ...person }] }).api.threadPage(T, { page: 1 }, 20, []))?.people[0];
+    expect(await pageOf({ entrance: null, entered: true })).toMatchObject({ entrance: null, entered: true });
+    expect(await pageOf({ entrance: undefined, entered: undefined })).toMatchObject({ entrance: null, entered: false });
     /* A person's locked_until (0402) is carried while it is ahead and left out once it has passed. */
     const lockedPeople = async (until: string) => (await once('thread_page', { ...answer, people: [{ ...answer.people[0]!, character: { ...CHAR, locked_until: until } }] }).api.threadPage(T, { page: 1 }, 20, []))?.people[0]?.character;
     const ahead = new Date(Date.now() + 3_600_000).toISOString();

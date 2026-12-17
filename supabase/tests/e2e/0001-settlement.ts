@@ -172,7 +172,7 @@ test('two missed days settle as two windows through the real migrations, the hal
   assert.equal(Number(sql(`select sum(amount) from ledger where character = '${characters['Missed Heel']}' and reason = 'heel.drewHeat'`)), 40, 'a whole vote each day, never halved across the two');
 });
 
-test('the settlement of a season\'s last window announces its old Turns and ends in results, and sends both live', async () => {
+test('the settlement of a season\'s last window announces its old Turns and ends in results, and queues both live', async () => {
   const db = psqlDb();
   const start = sql(`select to_jsonb(max(ends_at))#>>'{}' from settlements`);
   const at = (hours: number) => new Date(Date.parse(start) + hours * 3_600_000).toISOString();
@@ -185,17 +185,17 @@ test('the settlement of a season\'s last window announces its old Turns and ends
   sql(`insert into class_history (character, class_key, started_at) values ('${made}', 'face', '${at(-48)}')`);
   sql(`insert into pending_turns (character, class_key, loudness, show_from, show_to, asked_at) values ('${made}', 'heel', 'announced', false, false, '${at(2)}')`);
   sql(`update settings set value = jsonb_build_object('unit', 'day', 'count', (select extract(day from ('${at(24)}'::timestamptz - starts_at))::integer from seasons where ends_at is null)) where key = 'seasonLength'`);
-  const sent: { topic: string; event: string; payload: { kind?: string; id?: string } }[] = [];
-  const out = await runSettlement(db, instance, at(24), { deliver: async (m) => { sent.push(...(m as typeof sent)); return 'sent' as const; } });
+  const out = await runSettlement(db, instance, at(24));
   assert.equal(out.status, 'applied', JSON.stringify(out));
+  // The settlement sends nothing itself: what its transaction queued waits in the outbox, for the outbox function its commit kicked.
+  const queued: { topic: string; event: string; payload: { kind?: string; id?: string } }[] = JSON.parse(sql(`select coalesce(json_agg(json_build_object('topic', topic, 'event', event, 'payload', payload)), '[]') from broadcasts_due`));
   const tally = sql(`select id from acts where kind = 'announce' and character = '${made}' and payload = '{"what": "turn"}'`);
   assert.ok(tally, 'the Turn is announced as the character\'s own Act');
-  assert.ok(sent.some((m) => m.event === 'act' && m.payload.id === tally), 'the announcement is sent live');
+  assert.ok(queued.some((m) => m.event === 'act' && m.payload.id === tally), 'the announcement is queued to send live');
   // The season's end writes no Act and opens no thread: its results are rows, and the news of them is sent live.
   assert.equal(sql(`select count(*) from acts where kind = 'reveal' and created_at = '${at(24)}'`), '0', 'a season\'s end writes no reveal Act');
   assert.ok(Number(sql(`select count(*) from season_results r join seasons s on s.id = r.season where s.ends_at = '${at(24)}'`)) > 0, 'the season\'s results are written');
-  assert.ok(sent.some((m) => m.event === 'news' && (m.payload as unknown as { sub?: string }).sub === 'results'), 'the results are sent live as news');
-  assert.equal(sql(`select count(*) from broadcasts_due`), '0', 'nothing is left waiting');
+  assert.ok(queued.some((m) => m.event === 'news' && (m.payload as unknown as { sub?: string }).sub === 'results'), 'the results are queued as news');
   sql(`update settings set value = '{"unit": "month", "count": 3}' where key = 'seasonLength'`);
 });
 

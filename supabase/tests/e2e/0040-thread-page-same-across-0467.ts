@@ -190,11 +190,25 @@ test('thread_page answers the same document after 0467 as before it, for the pla
       end $c$;`).join('\n');
     const script = `
       begin;
+      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key).
+      create function pg_temp.no_sprite(j jsonb) returns jsonb language plpgsql as $s$
+      begin
+        if jsonb_typeof(j) = 'object' then
+          return (select coalesce(jsonb_object_agg(e.key, pg_temp.no_sprite(e.value)), '{}'::jsonb) from jsonb_each(case when j ? 'trophy' then j - 'sprite' else j end) e);
+        elsif jsonb_typeof(j) = 'array' then
+          return (select coalesce(jsonb_agg(pg_temp.no_sprite(e.value) order by e.ord), '[]'::jsonb) from jsonb_array_elements(j) with ordinality e(value, ord));
+        end if;
+        return j;
+      end $s$;
       create function tests.tp_norm(v text) returns jsonb language plpgsql as $f$
       declare d jsonb; k text;
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
-        d := v::jsonb;
+        d := pg_temp.no_sprite(v::jsonb);
+        -- entrance and entered on each of the people are 0491's (the debut band plan, Task 1), and this file runs the migrations after 0467 too; the comparison is of what 0467 promised, so the two keys 0489 added are left out of both sides.
+        if jsonb_typeof(d -> 'people') = 'array' then
+          d := jsonb_set(d, array['people'], (select coalesce(jsonb_agg(e - 'entrance' - 'entered'), '[]'::jsonb) from jsonb_array_elements(d -> 'people') e));
+        end if;
         foreach k in array array['tallies', 'mine', 'faces', 'states', 'releases'] loop
           d := jsonb_set(d, array[k], coalesce((select jsonb_agg(e order by e::text) from jsonb_array_elements(d -> k) e), '[]'::jsonb));
         end loop;

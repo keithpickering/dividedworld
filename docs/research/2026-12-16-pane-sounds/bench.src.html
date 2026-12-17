@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pane sounds: a bench</title>
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 24px; background: #0b1220; color: #dfe8f5; font: 15px/1.5 Verdana, Geneva, sans-serif; }
+  main { max-width: 760px; margin: 0 auto; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p { margin: 0 0 14px; color: #a9b8cc; }
+  .row { display: grid; grid-template-columns: 1fr auto auto auto; gap: 10px; align-items: center; padding: 12px 14px; margin: 0 0 8px; background: #121c2e; border: 1px solid #26354d; }
+  .row.ref { background: #0f1727; border-style: dashed; }
+  .row b { display: block; color: #fff; }
+  .row span { color: #a9b8cc; font-size: 13px; }
+  button { font: inherit; color: #fff; background: #1d3050; border: 1px solid #4a6690; padding: 8px 14px; cursor: pointer; }
+  button:hover { background: #27406b; }
+  button:focus-visible { outline: 2px solid #9fd0ff; outline-offset: 2px; }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #8fa3bd; margin: 22px 0 8px; }
+  label { display: flex; gap: 10px; align-items: center; margin: 0 0 16px; color: #a9b8cc; }
+  .stage { position: relative; height: 150px; margin: 0 0 18px; overflow: hidden; border: 1px solid #26354d; background: linear-gradient(#17233a, #0d1524); }
+  .pane { position: absolute; left: 50%; bottom: 0; width: 60%; height: 110px; translate: -50% 110%; opacity: 0; background: rgba(120, 170, 230, .18); border: 1px solid rgba(170, 210, 255, .6); border-bottom: 0; backdrop-filter: blur(6px); display: grid; place-items: center; color: #fff; }
+  .pane.dialog { bottom: auto; top: 50%; width: 44%; height: 90px; translate: -50% -50%; scale: .92; border-bottom: 1px solid rgba(170, 210, 255, .6); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Pane sounds</h1>
+  <p>Four candidates for a pane (React, the Lens, the Hand) opening and closing, beside the dialog's and the menu's sounds as they are today. Every candidate is rendered by the glass set's own script, at the level it would have in the set. Listen on what you play on; the sub is thin on a laptop's speakers.</p>
+  <label>Volume <input id="vol" type="range" min="0" max="100" value="60"></label>
+  <div class="stage" aria-hidden="true"><div class="pane" id="pane">A pane</div><div class="pane dialog" id="dialog">A dialog</div></div>
+  <h2>Today</h2>
+  <div id="refs"></div>
+  <h2>Candidates</h2>
+  <div id="cands"></div>
+</main>
+<script>
+const SOUNDS = "__SOUNDS__";
+const ROWS = [
+  ['dialog', 'ref', 'The dialog, today', 'What React and the Lens play now: air, then the thump, the latch and a low D.'],
+  ['menu', 'ref', 'The menu, today', 'The pause menu opening and going back: the sub drop and rising air, in the band\'s room.'],
+  ['a', 'cand', 'A. Small landing', 'The menu\'s opening at about a third of its size: a shorter, higher sub and less air.'],
+  ['b', 'cand', 'B. Soft landing', 'As A, but the sub swells in and never strikes. The least thunk.'],
+  ['c', 'cand', 'C. The dialog\'s air, the menu\'s landing', 'The dialog\'s pane through the air; where it stops, a soft sub, with no latch and no note.'],
+  ['d', 'cand', 'D. Soft landing with a glint', 'B, and one faint high note of the set\'s glass as it comes to rest.'],
+];
+let ctx = null, out = null;
+const buffers = new Map();
+const vol = document.getElementById('vol');
+const level = () => (vol.value / 60) ** 2 * 0.5; /* 0.5 is the set's level in the instance (GLASS_LEVEL), at the slider's start */
+vol.addEventListener('input', () => { if (out) out.gain.value = level(); });
+async function ready() {
+  if (!ctx) {
+    ctx = new AudioContext();
+    out = ctx.createGain(); out.gain.value = level(); out.connect(ctx.destination);
+    await Promise.all(Object.entries(SOUNDS).map(async ([k, b64]) => {
+      const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+      buffers.set(k, await ctx.decodeAudioData(bytes.buffer));
+    }));
+  }
+  if (ctx.state !== 'running') await ctx.resume();
+}
+let last = null;
+function sound(key, inSeconds = 0) {
+  const src = ctx.createBufferSource(); src.buffer = buffers.get(key);
+  const g = ctx.createGain(); src.connect(g); g.connect(out);
+  /* One voice, as the glass's hand has: a new sound takes over from the last with a 40 ms fade. */
+  const at = ctx.currentTime + inSeconds;
+  if (last) { last.g.gain.setValueAtTime(1, at); last.g.gain.linearRampToValueAtTime(0, at + 0.04); last.src.stop(at + 0.05); }
+  src.start(at); last = { src, g };
+}
+const pane = document.getElementById('pane'), dialog = document.getElementById('dialog');
+const ease = 'cubic-bezier(.2,.8,.2,1)';
+function move(which, open, delay = 0) {
+  if (which === 'dialog') dialog.animate([{ opacity: open ? 0 : 1, scale: open ? .92 : 1 }, { opacity: open ? 1 : 0, scale: open ? 1 : .92 }], { duration: 260, delay, easing: ease, fill: 'both' });
+  else pane.animate([{ translate: open ? '-50% 110%' : '-50% 0', opacity: open ? 0 : 1 }, { translate: open ? '-50% 0' : '-50% 110%', opacity: open ? 1 : 0 }], { duration: 300, delay, easing: ease, fill: 'both' });
+}
+function reset() { for (const el of [pane, dialog]) for (const a of el.getAnimations()) a.cancel(); }
+for (const [key, kind, name, says] of ROWS) {
+  const row = document.createElement('div'); row.className = `row ${kind}`;
+  row.innerHTML = `<div><b>${name}</b><span>${says}</span></div>`;
+  const button = (label, press) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = label; b.addEventListener('click', async () => { await ready(); press(); }); row.append(b); };
+  const which = key === 'dialog' ? 'dialog' : 'pane';
+  button('Open', () => { reset(); sound(`${key}-open`); move(which, true); });
+  button('Close', () => { reset(); move(which, true); pane.getAnimations().concat(dialog.getAnimations()).forEach((a) => a.finish()); sound(`${key}-close`); move(which, false); });
+  if (kind === 'cand') button('Then a dialog', () => { reset(); sound(`${key}-open`); move('pane', true); sound('dialog-open', 1.1); move('dialog', true, 1100); });
+  document.getElementById(kind === 'ref' ? 'refs' : 'cands').append(row);
+}
+</script>
+</body>
+</html>

@@ -26,8 +26,9 @@ export async function smokeDrawn(page: Page): Promise<void> {
 }
 
 /**
- * Waits for the page's entrances to settle, and its smoke to be drawn, before a measurement reads it (glass polish plan, Task 14): a screen's head, panels and rows
- * enter by a stagger, an overlay by its mask, and a measurement taken mid-way reads a text at the opacity and place it has not yet reached.
+ * Waits for the page's entrances to settle, and its smoke to be drawn, before a measurement reads it (glass polish plan, Task 14): a glass screen's parts
+ * each arrive on their own beat for about 1.8 seconds on Smooth (engine/ui/glass/enter.ts, the glass entrances plan), as Web Animations on parts that are clipped or transparent
+ * until their beat, an overlay by its mask, and a measurement taken mid-way reads a text at the opacity and place it has not yet reached, or hits what lies behind a clipped part.
  * Motion animates through the Web Animations API where it can and on requestAnimationFrame where it cannot, so the wait asks for both:
  * no running animation (`document.getAnimations()`), nothing held for its exit (`[data-kb-exiting]`), no inline opacity between
  * 0 and 1 and no inline blur on a rendered element (what the rAF path leaves while it runs; a hidden element, as the desktop hand drawer is in the phone layout, keeps its exit's style and shows nothing), no post whose effect, or whose unfold, still says it is moving its layout or words (`[data-kb-settling]` on its content area, set through `EffectProps.settling`, engine/ui/cards/settling.ts, and by the fold's own motion), and then two settled frames.
@@ -86,4 +87,16 @@ export async function settledPost(page: Page, locator: Locator, { timeout = 30_0
     await area.dispose();
   }
   await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+}
+
+/**
+ * Waits until no animation is running on anything inside a glass screen: its entrance (engine/ui/glass/enter.ts) is over, so every part is drawn and answers a pointer where it is. Narrower
+ * than `settled`, which also waits on the smoke, the story's moves and every inline style; for a spec that reads a glass screen right after a move and needs only the screen at rest. An
+ * animation that repeats forever is not an entrance and is not waited on. Passes at once where there is no glass screen.
+ */
+export async function screenAtRest(page: Page): Promise<void> {
+  await page.waitForFunction(() => !document.getAnimations().some((a) => {
+    const target = (a.effect as KeyframeEffect | null)?.target;
+    return target instanceof Element && target.closest('.kb-glass-screen') !== null && a.playState !== 'finished' && a.playState !== 'idle' && a.timeline === document.timeline && a.effect?.getTiming().iterations !== Infinity;
+  }), null, { timeout: 30_000 });
 }

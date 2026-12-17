@@ -57,6 +57,14 @@ const said = () => screen.getByRole('status', { name: 'Outfit messages' });
 beforeEach(() => { document.documentElement.setAttribute('data-kb-motion', 'reduce'); });
 afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.restoreAllMocks(); });
 
+/* The facing swatches are lit labels that wrap their radio (parts.css, #1636): the part draws the one focus ring, on the label, so the stylesheet draws none of its own. */
+describe('the facing swatch\'s focus ring', () => {
+  test('is the part\'s alone: wardrobe.css has no :focus-within ring on a face', () => {
+    const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'wardrobe.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    expect(css).not.toMatch(/\.kb-wardrobe-face:focus-within/u);
+  });
+});
+
 describe('the Facing row', () => {
   const FACES = ['Side, facing left', 'Three-quarter, facing left', 'Front', 'Three-quarter, facing right', 'Side, facing right'];
   async function withVisor() {
@@ -81,6 +89,8 @@ describe('the Facing row', () => {
     expect(screen.getByText('Facing: Front')).toBeInTheDocument();
     /* Each option's words are its name only: the one visible line of words is the one under the tiles. */
     for (const o of options) expect(o.closest('label')!.querySelector('span:not([aria-hidden]):not(.kb-visually-hidden)')).toBeNull();
+    /* The shape the lit part lights under the keys (parts.css, #1636): a lit label whose own child is the hidden radio. */
+    for (const o of options) { expect(o.parentElement).toBe(o.closest('label')); expect(o.closest('label')).toHaveClass('kb-glass-lit'); }
     expect(options.map((o) => (o as HTMLInputElement).checked)).toEqual([false, false, true, false, false]);
     expect(screen.getByRole('radio', { name: 'Front' })).toBeChecked();
     expect(document.querySelectorAll('.kb-wardrobe-facing img[alt=""]')).toHaveLength(5);
@@ -713,10 +723,11 @@ describe('the wardrobe, on the glass parts', () => {
     expect(await screen.findByRole('button', { name: 'Put it on Pipewrench' })).not.toHaveAttribute('data-kb-over');
   });
 
-  test('a card has no hover or press rule of its own: the lit ink reaches its words through the glass\'s custom property', () => {
+  test('a card has no hover or press rule of its own: its words keep their colors on the lit tint', () => {
     const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'wardrobe.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
     expect(/\.kb-wardrobe-card[^{]*:(hover|active)/u.test(css)).toBe(false);
-    for (const cls of ['kb-wardrobe-rarity', 'kb-wardrobe-name', 'kb-wardrobe-worn-line']) expect(new RegExp(`\\.${cls}\\s*\\{[^}]*color:\\s*var\\(--kb-glass-lit-ink,`, 'u').test(css)).toBe(true);
+    for (const cls of ['kb-wardrobe-rarity', 'kb-wardrobe-name', 'kb-wardrobe-worn-line']) expect(new RegExp(`\\.${cls}\\s*\\{[^}]*color:\\s*var\\(--kb-glass-(text|text-hi)\\)`, 'u').test(css)).toBe(true);
+    expect(css).not.toContain('--kb-glass-lit-ink');
   });
 });
 

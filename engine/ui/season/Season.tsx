@@ -94,7 +94,7 @@ function Results({ item, own, className }: { readonly item: SeasonNewsItem; read
               <Pane as="li" key={r.character} solid cut="dialog" className="kb-season-podium">
                 <span className="kb-season-place">{PLACES[r.place - 1] ?? `Place ${r.place}`}</span>
                 <b className="kb-season-name kb-glass-display-face"><GlassLink to={`/c/${encodeURIComponent(r.character)}`}>{r.name}</GlassLink></b>
-                <span className="kb-season-standing">
+                <span className="kb-season-standing" data-kb-enter="figure">
                   {figure(r.standing)}
                   {' · '}
                   {s ? <>was a <ClassChip cls={s.cls} name={className(s.cls)} /></> : 'class not revealed'}

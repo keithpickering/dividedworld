@@ -3,10 +3,10 @@
  * bench of 2026-11-25, and every number of them is in tuning.ts). It hangs in one place: the row cover the engine mounts over a post's row (Cover.tsx),
  * wherever a post is drawn with one. It fills the box it is given, which is its parent's.
  *
- * What is drawn: two halves of pleats, each pleat the fabric's dark, mid, light, mid and dark shades at the Minus World drawing's stops, a row of swags with gold
- * trim and beads along the top edge, and the next curtain of the stack under it. Two soft spotlights sit dim either side of the middle and, while the drumroll plays,
- * trace a figure 8 over the curtain's visible part and brighten the trim and beads they pass. The swags and the nap of the velvet are drawn in drawing.ts; nothing
- * here loads the research files.
+ * What is drawn: two halves of pleats, each pleat its twelfth of the rendered drape's shade and light pictures (art/) laid over the fabric's mid and light colors,
+ * a row of rendered swags with a gold braid, fringe and tassels along the top edge, and the next curtain of the stack under it. Two soft spotlights sit dim either
+ * side of the middle and, while the drumroll plays, trace a figure 8 over the curtain's visible part and brighten the braid and the tassels' heads they pass. The
+ * numbers the pictures are laid by are in drawing.ts.
  *
  * The curtain is one button over the box. It opens on a click or tap, or Enter or Space, or a swipe outward from the gap between the halves (a finger or a held mouse
  * button that goes down in the gap and moves sideways, either way); any other click that ends a drag, a scroll or a text selection opens nothing. On a
@@ -24,8 +24,10 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
 import { FABRICS, type Fabric } from '../../cards/its-curtains.ts';
 import { readingLine } from '../laugh-track/line.ts';
-import { confettiColors, confettiPieces, seedOf, throwConfetti } from './confetti.ts';
-import { fabricFrames, lagOvershoot, NOISE_URI, spotPose, swagArt, type SwagArt } from './drawing.ts';
+import { throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
+import tasselUrl from './art/tassel.webp?url';
+import { drapeSections, fabricFrames, lagOvershoot, NOISE_URI, pleatSlice, spotPose, swagArt, type SwagArt } from './drawing.ts';
 import { TUNING } from './tuning.ts';
 import './curtains.css';
 
@@ -132,7 +134,7 @@ interface Spots { setHot(on: boolean): void; draw(): void; dispose(): void }
 
 /**
  * The two spotlights over `root`'s visible part, one frame loop while the drumroll plays or they are still settling (a still curtain asks for no frame). They brighten with
- * the drumroll, trace the figure 8 unless `reduced()`, and move the glint gradients that light the trim and the beads they pass.
+ * the drumroll, trace the figure 8 unless `reduced()`, and move the glint gradients that light the braid and the tassels' heads they pass.
  */
 function makeSpots(root: HTMLElement, spots: readonly HTMLElement[], glints: Glints, reduced: () => boolean): Spots {
   let k = 0, phase = 0, hot = false, raf = 0, lastT = 0;
@@ -172,70 +174,54 @@ function makeSpots(root: HTMLElement, spots: readonly HTMLElement[], glints: Gli
 
 /* ---------- the drawing ---------- */
 
-const GOLD = { light: '#fff2a8', body: '#e2ba00', dark: '#aa8c00', deep: '#5c4300', edge: '#4f3a00', stripe: '#e8c42a', body2: '#b08e00' } as const;
-
+/** The pictures the swags carry: the tassel hangs where two swags meet. The rest of the art is in curtains.css, which the bundler resolves. */
 function Swags({ art, glints }: { readonly art: SwagArt; readonly glints?: Glints }) {
   const raw = useId();
   const id = (s: string): string => `${raw}${s}`;
   const dims = { width: art.width, height: art.height, viewBox: `0 0 ${art.width} ${art.height}`, 'aria-hidden': true, focusable: false } as const;
-  const tw = art.trimWidth, k = art.k;
   const T = `#${id('t')}`;
   return (
     <>
-      <svg className="dw-curtain-swags-main" {...dims}>
-        <defs>
-          <linearGradient id={id('f')} x1="0" x2="1">
-            <stop offset="0" style={{ stopColor: 'var(--dw-dark)' }} /><stop offset=".24" style={{ stopColor: 'var(--dw-mid)' }} /><stop offset=".5" style={{ stopColor: 'var(--dw-light)' }} />
-            <stop offset=".75" style={{ stopColor: 'var(--dw-mid)' }} /><stop offset="1" style={{ stopColor: 'var(--dw-dark)' }} />
-          </linearGradient>
-          <linearGradient id={id('h')} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor="#000" stopOpacity=".35" /><stop offset=".5" stopColor="#000" stopOpacity="0" /><stop offset="1" stopColor="#000" stopOpacity=".28" /></linearGradient>
-          <linearGradient id={id('rail')} x1="0" x2="0" y1="0" y2="1"><stop offset="0" stopColor={GOLD.light} /><stop offset=".35" stopColor={GOLD.body} /><stop offset=".7" stopColor={GOLD.dark} /><stop offset="1" stopColor={GOLD.deep} /></linearGradient>
-          <radialGradient id={id('b')} cx=".36" cy=".3" r=".78"><stop offset="0" stopColor="#fffbe2" /><stop offset=".22" stopColor="#f8de6a" /><stop offset=".6" stopColor="#c99a06" /><stop offset="1" stopColor="#5e4400" /></radialGradient>
-          <pattern id={id('n')} patternUnits="userSpaceOnUse" width="96" height="192"><image href={NOISE_URI} width="96" height="192" /></pattern>
-          <path id={id('t')} d={art.trim} />
-          <g id={id('bd')}>{art.beads.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} />)}</g>
-          <g id={id('sp')}>{art.specks.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} />)}</g>
-        </defs>
-        <path d={art.shape} fill={`url(#${id('f')})`} />
-        <path d={art.shape} fill={`url(#${id('h')})`} />
-        <path d={art.shape} fill={`url(#${id('n')})`} style={{ opacity: 'var(--dw-tex)' }} />
-        <rect x="0" y="0" width={art.width} height={art.railHeight} fill={`url(#${id('rail')})`} />
-        <use href={T} fill="none" stroke={GOLD.edge} strokeWidth={Math.round((tw + 1.6) * 100) / 100} />
-        <use href={T} fill="none" stroke={GOLD.body2} strokeWidth={tw} />
-        <use href={T} fill="none" stroke={GOLD.stripe} strokeWidth={tw} strokeDasharray={`${Math.round(2.6 * k * 100) / 100} ${Math.round(2.6 * k * 100) / 100}`} />
-        <use href={T} fill="none" stroke="#fff4c4" strokeOpacity=".8" strokeWidth={Math.round(tw * 0.28 * 100) / 100} transform={`translate(0 ${Math.round(-tw * 0.26 * 100) / 100})`} />
-        <use href={`#${id('bd')}`} fill={`url(#${id('b')})`} stroke={GOLD.edge} strokeWidth=".5" />
-      </svg>
-      {/* The glint: the trim's top line and each bead's speck, lit only where a spotlight is (two gradients that move with the spots), in plain alpha. */}
-      <svg className="dw-curtain-swags-glint" {...dims}>
-        <defs>
+      <span className="dw-curtain-swag-cloth" />
+      <span className="dw-curtain-swag-trim" />
+      {art.tassels.map((t, i) => (
+        <img key={i} className="dw-curtain-tassel" src={tasselUrl} alt="" draggable={false} decoding="async" style={{ left: t.x, top: t.y, width: t.w, height: t.h }} />
+      ))}
+      {/* The glint: the trim's top line and each tassel's speck, lit only where a spotlight is (two gradients that move with the spots), in plain alpha. */}
+      {glints && (
+        <svg className="dw-curtain-swags-glint" {...dims}>
+          <defs>
+            {[0, 1].map((g) => (
+              <radialGradient key={g} id={id(`g${g}`)} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" ref={(el) => { glints.grads[g] = el; }}>
+                <stop offset="0" stopColor="#fffdf0" /><stop offset=".35" stopColor="#fff3b8" stopOpacity=".75" /><stop offset="1" stopColor="#fff0a0" stopOpacity="0" />
+              </radialGradient>
+            ))}
+            <path id={id('t')} d={art.trim} />
+            <g id={id('sp')}>{art.specks.map((b, i) => <circle key={i} cx={b.x} cy={b.y} r={b.r} />)}</g>
+          </defs>
           {[0, 1].map((g) => (
-            <radialGradient key={g} id={id(`g${g}`)} gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" ref={(el) => { if (glints) glints.grads[g] = el; }}>
-              <stop offset="0" stopColor="#fffdf0" /><stop offset=".35" stopColor="#fff3b8" stopOpacity=".75" /><stop offset="1" stopColor="#fff0a0" stopOpacity="0" />
-            </radialGradient>
+            <g key={g} opacity="0" ref={(el) => { glints.grps[g] = el; }}>
+              <use href={T} fill="none" stroke={`url(#${id(`g${g}`)})`} strokeWidth={Math.round(art.trimWidth * 0.7 * 100) / 100} transform={`translate(0 ${Math.round(-art.trimWidth * 0.15 * 100) / 100})`} />
+              <use href={`#${id('sp')}`} fill={`url(#${id(`g${g}`)})`} />
+            </g>
           ))}
-        </defs>
-        {[0, 1].map((g) => (
-          <g key={g} opacity="0" ref={(el) => { if (glints) glints.grps[g] = el; }}>
-            <use href={T} fill="none" stroke={`url(#${id(`g${g}`)})`} strokeWidth={Math.round(tw * 0.7 * 100) / 100} transform={`translate(0 ${Math.round(-tw * 0.15 * 100) / 100})`} />
-            <use href={`#${id('bd')}`} fill={`url(#${id(`g${g}`)})`} opacity=".55" />
-            <use href={`#${id('sp')}`} fill={`url(#${id(`g${g}`)})`} />
-          </g>
-        ))}
-      </svg>
+        </svg>
+      )}
     </>
   );
 }
 
-/** The halves and the swags: the fabric, drawn in the shades the box carries as custom properties. */
+/** The halves and the swags: the fabric, drawn in the shades the box carries as custom properties, each pleat on its twelfth of the pictures. */
 function Drawing({ art, glints }: { readonly art: SwagArt | null; readonly glints?: Glints }) {
   const n = TUNING.shape.pleatsPerHalf;
-  const pleats = (right: boolean) => Array.from({ length: n }, (_, i) => <i key={i} className="dw-curtain-pleat" style={right ? { zIndex: n - i } : undefined} />);
+  const pleats = (right: boolean) => Array.from({ length: n }, (_, i) => (
+    <i key={i} className="dw-curtain-pleat" style={{ '--dw-slice': `${pleatSlice(i, right, n)}%`, ...(right ? { zIndex: n - i } : {}) } as CSSProperties} />
+  ));
   return (
     <>
       <span className="dw-curtain-half dw-curtain-left" data-dw-half="">{pleats(false)}</span>
       <span className="dw-curtain-half dw-curtain-right" data-dw-half="">{pleats(true)}</span>
-      <span className="dw-curtain-swags" data-dw-swags="">{art && <Swags art={art} {...(glints ? { glints } : {})} />}</span>
+      <span className="dw-curtain-swags" data-dw-swags="" style={art ? { height: art.height } : undefined}>{art && <Swags art={art} {...(glints ? { glints } : {})} />}</span>
     </>
   );
 }
@@ -282,8 +268,16 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
     if (!el) return;
     /* A cover taller than the window has resting spotlights that must follow the visible part as the page scrolls: it is watched while it is in view. */
     let tall = false, unwatch = (): void => {};
-    const measure = (): void => {
+    /* The pictures are laid from the top at whole pixels (the heading, the run, then the hem at heading + run), so that no two edges are snapped to the device apart (a
+       fractional box laid its hem from the bottom, and the run's foot and the hem's top fell a device row apart). The height they are laid for rounds UP, from the box's own
+       fractional height when the observer gives it (`contentRect` is untransformed, where a bounding rect is not), so the hem reaches the box's foot or passes it, where the pleat clips it. */
+    const measure = (height?: number): void => {
       setWidth(el.clientWidth);
+      const whole = Math.ceil(Math.max(height ?? 0, el.clientHeight) - 1e-6);
+      const sections = drapeSections(whole);
+      el.style.setProperty('--dw-drape-top', `${sections.top}px`);
+      el.style.setProperty('--dw-drape-run', `${Math.max(0, whole - sections.top - sections.hem)}px`);
+      el.style.setProperty('--dw-drape-hem', `${sections.hem}px`);
       spots.current?.draw();
       const now = el.clientHeight > window.innerHeight;
       if (now === tall) return;
@@ -292,7 +286,7 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
       unwatch = tall ? watchTall(el, () => spots.current?.draw()) : () => {};
     };
     measure();
-    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver((entries) => measure(entries[0]?.contentRect.height)) : null;
     ro?.observe(el);
     return () => { ro?.disconnect(); unwatch(); };
   }, []);
@@ -408,7 +402,7 @@ export function Curtain({ fabric, under, seed, n, total, onOpened }: CurtainProp
     after(Math.round((TUNING.openMs * TUNING.confetti.startPercent) / 100), () => {
       const box = root.current;
       const r = box?.getBoundingClientRect();
-      throwConfetti(box, confettiPieces(seedOf(id), { w: r?.width ?? 0, h: r?.height ?? 0 }, confettiColors(FABRICS[f].light)));
+      throwConfetti(box, confettiThrow(seedOf(id), { w: r?.width ?? 0, h: r?.height ?? 0 }, colorsOf([FABRICS[f].light]), { kind: 'corners' }));
     });
     after(TUNING.openMs + TUNING.settleMs, finish);
   };

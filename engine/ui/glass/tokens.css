@@ -8,12 +8,8 @@
  * section 4). A screen reads these and no literal; the instance's own colors never reach the engine.
  */
 :root {
-  /* Surfaces: the opaque ground the smoke is laid over, and the panels and fields on it. */
+  /* Surfaces: the opaque ground the smoke is laid over, and the fields on it (the panes' fills are below). */
   --kb-glass-ground: #000;
-  --kb-glass-panel-soft: rgb(0 0 0 / 0.72);
-  --kb-glass-panel: rgb(0 0 0 / 0.82);
-  --kb-glass-panel-strong: rgb(0 0 0 / 0.88);
-  --kb-glass-sheet: rgb(0 0 0 / 0.92);
   --kb-glass-field: #111;
   --kb-glass-field-2: #0a0a0a;
   --kb-glass-card: #050505;
@@ -22,8 +18,9 @@
   --kb-glass-caption-ink: #fff;
 
   /* Text. */
+  /* The second text color is #e6e6e6 so it reads at 4.5:1 on a pressed control's tint (the neon at mid into the field): the owner's word of 2026-12-12 (the glass flat controls design, section 7). */
   --kb-glass-text: #eee;
-  --kb-glass-text-2: #ddd;
+  --kb-glass-text-2: #e6e6e6;
   --kb-glass-text-hi: #fff;
   --kb-glass-pale: #eee;
   /* The edge of the persona's tour tip and its arrow (the spotlight, engine/ui/tips/tips.css): a non-text boundary, so it carries no contrast tag. */
@@ -70,18 +67,15 @@
   --kb-glass-edge-warm: rgb(255 255 255 / 0.2);
   --kb-glass-light: rgb(255 255 255 / 0.1);
   --kb-glass-light-edge: rgb(255 255 255 / 0.9);
-  --kb-glass-lit-hi: #fff;
-  --kb-glass-lit-lo: #fff;
-  --kb-glass-lit-shine: rgb(255 255 255 / 0.5);
+  /* The lit fill of a primary steps one gray down from its rest fill (the neon, white here), so a lit primary shows a step with the plain defaults (the owner's answer on #1655, 2026-12-13): 1.4:1 from white, and the ink reads on both. */
+  --kb-glass-lit-hi: #d9d9d9;
+  --kb-glass-lit-shine: rgb(255 255 255 / 0.12);
   --kb-glass-bloom: rgb(255 255 255 / 0.4);
-  /* The bloom's two other tones: under a lit spend (Salty) and under a lit gold control and what was just earned (the glass screens plan, Task 1). */
-  --kb-glass-bloom-salty: rgb(255 255 255 / 0.4);
+  /* The bloom under what was just earned and a lit gold control (the glass screens plan, Task 1). */
   --kb-glass-bloom-ready: rgb(255 255 255 / 0.4);
-  /* The lit fill above and below Salty and gold, as the neon's `-lit-hi` and `-lit-lo`. */
-  --kb-glass-lit-salty-hi: #fff;
-  --kb-glass-lit-salty-lo: #fff;
-  --kb-glass-lit-ready-hi: #fff;
-  --kb-glass-lit-ready-lo: #fff;
+  /* The lit fill of Salty and gold, as the neon's `-lit-hi`. */
+  --kb-glass-lit-salty-hi: #d9d9d9;
+  --kb-glass-lit-ready-hi: #d9d9d9;
   --kb-glass-seam-dim: #444;
   --kb-glass-seam-mid: #888;
   --kb-glass-seam-hot: #fff;
@@ -110,6 +104,8 @@
   --kb-glass-control-uses-fill: var(--kb-glass-control);
   --kb-glass-control-uses-solid: var(--kb-glass-pane-solid);
   --kb-glass-control-uses-light: var(--kb-glass-light);
+  /* The one hairline every resting control draws (the flat controls design, section 3): the text color at the strong strength. Composed, as --kb-glass-focus is, so no instance sets it. */
+  --kb-glass-control-edge: color-mix(in srgb, var(--kb-glass-text) var(--kb-glass-strength-strong), transparent);
 
   /* The type roles (the glass language design, section 10): each role's two sizes in rem, its bare size (swapped for the phone layout below; glassVars never writes it) and its font shorthand. */
   --kb-glass-type-display-size-main: 7rem;

@@ -11,6 +11,7 @@
  * them say what they show. The words are the board's.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
+import { Pane } from '../glass/Pane.tsx';
 import { Smoke, useSurfaceStyle } from '../glass/Smoke.tsx';
 import { GLASS_NAV } from '../glass/nav.ts';
 import { Orb, Orbs } from './Orbs.tsx';
@@ -84,11 +85,11 @@ function OrbsBoard({ when }: OrbsBoardProps) {
 
       <div className="kb-orbs-board-states">
         {STATES.map((s) => (
-          <section key={s.title} className="kb-glass-cut-panel kb-orbs-board-state" data-kb-tone={s.tone} aria-labelledby={`kb-orbs-state-${s.tone}`}>
+          <Pane as="section" solid key={s.title} className="kb-orbs-board-state" data-kb-tone={s.tone} aria-labelledby={`kb-orbs-state-${s.tone}`}>
             <h2 id={`kb-orbs-state-${s.tone}`} className="kb-glass-display">{s.title}</h2>
             <Orbs settled={s.settled} pending={s.pending} cap={600} figures={false} />
             <p><b className="kb-num">{s.figure}</b>{s.says}</p>
-          </section>
+          </Pane>
         ))}
       </div>
 

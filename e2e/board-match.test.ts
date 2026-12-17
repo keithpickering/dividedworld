@@ -11,7 +11,7 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
-import { boardIds, boardsToRun, compareBoard, compareSides, phoneSizeProblems, screensWithoutBoards, type BoardManifest, type Landmark, type Shot, type Snapshot, type TypeRead } from './board-match.ts';
+import { boardIds, boardsToRun, compareBoard, compareSides, phoneSizeProblems, screensWithoutBoards, shiftSnapshot, windowShift, type BoardManifest, type Landmark, type Shot, type Snapshot, type TypeRead } from './board-match.ts';
 import { TOOLBAR_OUT } from './board-snapshot.ts';
 
 const BARLOW: TypeRead = { family: 'Barlow Condensed', size: 18, weight: 500, color: 'rgb(228, 222, 247)', letterSpacing: 0.4 };
@@ -676,5 +676,39 @@ describe('the browser toolbar and the board match: the comps predate it, so the 
     const frame = readFileSync('engine/ui/frame/frame.css', 'utf8');
     expect(frame, 'the variable the frame pads the page by').toMatch(/padding-top:\s*var\(--kb-toolbar-height/u);
     expect(frame, 'set where a toolbar is drawn, which a plain :root rule would lose to').toMatch(/:root:has\(\.kb-tb\)\s*\{[^}]*--kb-toolbar-height/u);
+  });
+});
+
+const withWindow = (snapshot: Snapshot): Snapshot => ({ shots: snapshot.shots.map((s) => ({ ...s, withWindow: true })) });
+
+describe('a windowed build is compared from its window\'s edge', () => {
+  test('windowShift is how far the build\'s column stands from the screen\'s center, and shiftSnapshot takes it out of every x', () => {
+    // 1440 screen, a 1200 column the maximized board centers at 120; windowed it stands at 112.
+    expect(windowShift(1440, { left: 112, width: 1200 })).toBe(-8);
+    expect(windowShift(1440, { left: 120, width: 1200 })).toBe(0);
+    const windowed = withWindow(moved('line', { x: -8 }));
+    expect(compareBoard(board, shiftSnapshot(windowed, -8), all)).toEqual([]);
+  });
+
+  test('only a shot read inside the window moves with it: one that stands with the screen is left where it is, and shifting it would fail the compare', () => {
+    // The HUD stands at the same x windowed or not; the page's line moves 8px with the window.
+    const mixed = snap(...board.shots.map((s) => (s.id === 'line' ? { ...s, withWindow: true, box: { ...s.box!, x: s.box!.x - 8 } } : s)));
+    expect(compareBoard(board, shiftSnapshot(mixed, -8), all)).toEqual([]);
+    const notWith = snap(...board.shots.map((s) => ({ ...s, withWindow: false })));
+    expect(shiftSnapshot(notWith, -8)).toEqual(notWith);
+    expect(compareBoard(board, shiftSnapshot(notWith, -8), all)).toEqual([]);
+    // Poison: the screen-standing shot shifted anyway (the old behavior) moves 8px off its board.
+    const hud = snap(...board.shots.map((s) => ({ ...s, withWindow: true })));
+    expect(compareBoard(board, shiftSnapshot(hud, -9), all).map((m) => m.field)).toContain('x');
+  });
+
+  test('poison: without the shift a build 8px left of its board on every landmark fails the ones near the tolerance, and a wrong shift fails too', () => {
+    const near = snap(...board.shots.map((s) => ({ ...s, withWindow: true, box: { ...s.box!, x: s.box!.x - 9 } })));
+    expect(compareBoard(board, near, all).map((m) => m.field)).toContain('x');
+    expect(compareBoard(board, shiftSnapshot(near, -9), all)).toEqual([]);
+    expect(compareBoard(board, shiftSnapshot(near, 3), all).map((m) => m.field)).toContain('x');
+    expect(shiftSnapshot(near, 0)).toBe(near);
+    /* A shift read from a box with no `left` is NaN, which would pass every x: it is refused. */
+    expect(() => shiftSnapshot(near, Number.NaN)).toThrow(RangeError);
   });
 });

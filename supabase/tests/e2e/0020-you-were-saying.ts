@@ -67,11 +67,11 @@ test('a cast is written, edited into a second tail, cleared by its author; a fai
   const tuned = { ...instance.settings, oldVoice: true };
   const ledgerBefore = Number(sql(`select coalesce(max(id), 0) from model_calls`));
 
-  // ---- The act path as the edge wires it: the answer, then the outbox's drain and the kick, which this awaits. ----
+  // ---- The act path as the edge wires it: the answer, then the card-text kick, which this awaits. The outbox is sent by its own function, so the rows are read where they wait. ----
   const afterwards: (() => Promise<void>)[] = [];
   const act = async (as: { account: string }, body: Record<string, unknown>) => {
     const out = await handleAction({
-      dbs: { player: psqlDb(as.account), service }, instance, body, send: async () => undefined, drain: async () => undefined,
+      dbs: { player: psqlDb(as.account), service }, instance, body, send: async () => undefined,
       after: (work) => { afterwards.push(work); },
       write: (post) => runWrites(service, completions, instance, tuned, 8, post),
     });

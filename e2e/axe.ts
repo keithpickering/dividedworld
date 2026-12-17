@@ -1,5 +1,6 @@
 import { createRequire } from 'node:module';
 import type { Page } from '@playwright/test';
+import { screenAtRest } from './settled.ts';
 
 /**
  * axe-core in the page, for the specs that read it. It lives here and not in a spec because a spec
@@ -28,6 +29,8 @@ const SLID_AWAY = '.kb-tb[data-kb-tb-hidden] > *';
 interface Found { readonly id: string; readonly impact: string | null; readonly nodes: readonly { readonly target: unknown; readonly html: string }[] }
 
 async function arm(page: Page): Promise<void> {
+  /* A glass screen is judged once its entrance has ended: a part mid-fade is text at part of its opacity, which axe reads as low contrast the player sees only for a moment. */
+  await screenAtRest(page);
   /* Each smoke layer is a full-rect div with a translucent background color, and its shape is only a mask-image, which axe
      cannot see: it reads the layer as a solid fill under the text and fails contrast the player never sees (the old SVG smoke
      was an unknown background to it). Only the layers' container is hidden. Text over the smoke is held by

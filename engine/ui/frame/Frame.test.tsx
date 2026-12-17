@@ -1,12 +1,14 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { WAY_OUT } from '../orbs/fill.ts';
 import { useEffect, useRef } from 'react';
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import type { AccountListener, Character, KayfaApi, MyCharacter } from '../data/api.ts';
+import type { AccountListener, Boot, Character, KayfaApi, MyCharacter } from '../data/api.ts';
 import { ALERTS_UNREAD_BOUND } from '../data/api.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
+import { BootProvider } from '../boot.tsx';
 import { seededChance } from '../chance.ts';
 import { PlayerProvider, hudKey, usePlayer } from '../player.tsx';
 import { RouterProvider, useRouterInternals } from '../router.tsx';
@@ -47,7 +49,7 @@ const jobRows = (): JobRow[] => {
 
 const accountListeners = new Set<AccountListener>();
 
-function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id)) {
+function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')], page = <p>page</p>, registrationMode: 'invite' | 'open' | 'closed' = 'invite', balance = 240, face: (id: string) => Character = (id) => pub(id, id), settingsCap = 600, boot: Boot | null = null) {
   const api = {
     now: () => Date.now(),
     session: async () => ({ signedIn, account: signedIn ? 'acc' : null }),
@@ -95,13 +97,13 @@ function setup(signedIn = true, characters: readonly MyCharacter[] | 'fails' = [
       classes: [{ key: 'face', name: 'Face' }, { key: 'heel', name: 'Heel' }],
     },
     ui: { glass: testGlass, licensing: { source: 'https://example.com/source', terms: 'T', credits: [] }, copy: { siteName: 'Divided World', siteTagline: 'dw.gripe', shopName: 'The Vending Machine', badges: [['Game', 'On'], ['Masks', 'On'], ['Kilter', 'Off']] }, cards: [], frontDoor: { prompt: { title: 'Who will you play as?', line: 'A test game, played in masks.' } } },
-    settings: { walletCap: 600, registrationMode },
+    settings: { walletCap: settingsCap, registrationMode },
   } as unknown as Kayfa;
   const view = render(
     <RouterProvider onMove={keepBoardPlace(isGlass)}>
       <KayfaProvider value={kayfa}>
         <PlayerProvider api={api}>
-          <Frame>{page}</Frame>
+          <BootProvider boot={boot}><Frame>{page}</Frame></BootProvider>
         </PlayerProvider>
       </KayfaProvider>
     </RouterProvider>,
@@ -127,6 +129,9 @@ function width(px: number) {
 beforeEach(() => { accountListeners.clear(); settleLastOk = null; document.documentElement.setAttribute('data-kb-motion', 'reduce'); alerts.unread = 0; alerts.account = null; alerts.subscribed = 0; alerts.reads = 0; localStorage.clear(); sessionStorage.clear(); forgetBoard(); window.history.replaceState(null, '', '/'); });
 afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); delete (document.documentElement as { clientWidth?: number }).clientWidth; });
 
+/** The frame's children a reader meets, in order: the window's ground (aria-hidden, drawn under them all) is none of them. */
+const drawn = (): Element[] => [...document.querySelector('.kb-frame')!.children].filter((c) => !c.classList.contains('kb-frame-ground'));
+
 describe('the counterfeit quote\'s filter', () => {
   test('is drawn once by the frame, hidden from the reading order, for every post on the page to use', () => {
     setup(true, undefined, <><p>post one</p><p>post two</p></>);
@@ -143,7 +148,7 @@ describe('the toolbar: the frame wears it', () => {
     setup();
     expect(screen.getByRole('toolbar', { name: 'Browser' })).toBeInTheDocument();
     /* The title bar is drawn first, and the toolbar right under it. */
-    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(document.querySelector('.kb-frame')!.children[1]);
+    expect(screen.getByRole('toolbar', { name: 'Browser' }).closest('.kb-tb')).toBe(drawn()[1]);
     expect(within(screen.getByRole('banner')).queryByRole('progressbar')).toBeNull();
     expect(screen.getAllByRole('progressbar')).toHaveLength(1);
     expect(document.querySelector('.kb-banner .kb-address')).toBeNull();
@@ -204,6 +209,48 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     expect(tb()).toBeLessThan(zOf(css('engine/ui/alerts/toasts.css'), '.kb-toasts'));
   });
 
+  /* The phone's HUD takes the desk's tab (the phone HUD tab plan, Task 1): the glass is cut to the tab, the seam is drawn, and nothing clips the bar to a band. */
+  test('the phone\'s HUD is cut to the tab: no ruled edge, no hidden seam, no uncut ground, no clipped glass, and the bar takes the tab\'s cut at every width', () => {
+    const bare = frame.replace(/\/\*[\s\S]*?\*\//gu, '');
+    const phone = (selector: string) => [...bare.matchAll(/(:where\(:root\[data-kb-layout='phone'\][^)]*\)[^{]*)\{([^}]*)\}/gu)].filter((m) => m[1]!.includes(selector));
+    expect(phone('.kb-hud-glass').map((m) => m[2]).join(';')).not.toMatch(/border-top|overflow/u);
+    expect(phone('.kb-hud-ground').map((m) => m[2]).join(';')).not.toMatch(/clip-path/u);
+    expect(phone('.kb-hud-seam').filter((m) => /display:\s*none/u.test(m[2]!))).toEqual([]);
+    expect(bare).not.toMatch(/:not\(\[data-kb-layout='phone'\]\)\) \.kb-hud-bar \{[^}]*clip-path/u);
+    expect(bare).toMatch(/\n\.kb-hud-bar \{[^}]*clip-path: polygon\(/u);
+    expect(bare).toMatch(/\n\.kb-hud \{[^}]*pointer-events: none/u);
+    expect(phone('.kb-hud-aura--empty').filter((m) => /display:\s*none/u.test(m[2]!))).toEqual([]);
+  });
+
+  /* The phone's rows (the phone HUD tab plan, Task 1): the tab's aura first, the controls second, the past-the-cap note third, and at larger text each control and the note one row lower. */
+  test('the phone\'s bar rows: the aura in row 1 centered, the controls in row 2, the note in row 3, and each a row lower at larger text', () => {
+    const bare = frame.replace(/\/\*[\s\S]*?\*\//gu, '');
+    const rules = (head: RegExp, cls: string) => [...bare.matchAll(/\n(:where\([^{}]*\)\s*[^{}]*?)\{([^}]*)\}/gu)]
+      .filter((m) => head.test(m[1]!) && m[1]!.split(',').some((sel) => sel.trim().endsWith(cls)));
+    const decl = (ms: RegExpMatchArray[], prop: string) => ms.map((m) => new RegExp(`(?:^|[;\\s])${prop}:\\s*([^;]+)`, 'u').exec(m[2]!)?.[1]?.trim()).filter((v) => v !== undefined).at(-1);
+    const plain = /^:where\(:root\[data-kb-layout='phone'\]\)/u;
+    const larger = /data-kb-text-size\]:not\(\[data-kb-text-size='100'\]\)/u;
+    const at = (cls: string) => rules(plain, cls).filter((m) => !larger.test(m[1]!));
+    const big = (cls: string) => rules(larger, cls);
+    expect(decl(at('.kb-hud-aura'), 'grid-row')).toBe('1');
+    expect(decl(at('.kb-hud-aura'), 'grid-column')).toBe('1 / -1');
+    expect(decl(at('.kb-hud-aura'), 'justify-self')).toBe('center');
+    for (const cls of ['.kb-hud-avatar', '.kb-hud-swap', '.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(at(cls), 'grid-row'), `${cls} is in row 2`).toBe('var(--kb-hud-controls-row, 2)');
+    expect(decl(at('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 1)');
+    expect(decl(at('.kb-hud-orbs-note'), 'grid-column')).toBe('1 / -1');
+    for (const cls of ['.kb-hud-menu', '.kb-hud-hand', '.kb-hud-alerts']) expect(decl(big(cls), 'grid-row'), `${cls} one row lower at larger text`).toBe('var(--kb-hud-buttons-row, 3)');
+    expect(decl(big('.kb-hud-swap'), 'grid-row')).toBeUndefined();
+    expect(decl(big('.kb-hud-orbs-note'), 'grid-row')).toBe('calc(var(--kb-hud-controls-row, 2) + 2)');
+    expect(big('.kb-hud-aura')).toEqual([]);
+    /* With no aura (the HUD's `data-kb-aura='none'`, #1669) the controls take the first row, and past 100% text the bell, Menu and Hand too, so the aura's row is never left empty. */
+    const none = [...bare.matchAll(/\n(:where\(:root\[data-kb-layout='phone'\]\)\s*\.kb-hud\[data-kb-aura='none'\])\s*\{([^}]*)\}/gu)] as RegExpMatchArray[];
+    expect(decl(none, '--kb-hud-controls-row')).toBe('1');
+    expect(decl(none, '--kb-hud-buttons-row')).toBe('1');
+    /* The note's two sentences keep the weights they had in the orbs' row, so the figure and the way out read apart: the figure strong, the way out regular. */
+    expect(decl(at('.kb-hud-orbs-note .kb-orbs-over'), 'font-weight')).toBe('var(--kb-glass-weight-strong)');
+    expect(decl(at('.kb-hud-orbs-note .kb-orbs-way'), 'font-weight')).toBe('var(--kb-glass-weight-regular)');
+  });
+
   test('the toolbar is under the hand\'s layers: the backdrop, the peek and the drawer on both boards', () => {
     for (const selector of ['.kb-hand-backdrop', '.kb-hand-peek', ':where(:root:not([data-kb-layout=\'phone\'])) .kb-hand-drawer.kb-glass-pane', ':where(:root[data-kb-layout=\'phone\']) .kb-hand-drawer.kb-glass-pane']) {
       expect(tb(), selector).toBeLessThan(zOf(frame, selector));
@@ -223,10 +270,10 @@ describe('the toolbar\'s stacking, read from the stylesheets', () => {
     ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-cursor'],
     ['instances/divided-world/cards/whoops/whoops.css', '.kb-whoops-drips'],
   ];
-  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
+  /* The confetti's canvas places itself with an inline style, not a stylesheet (confetti/canvas.ts, `throwConfetti`; its own test holds that the style is applied), so its z-index is read from that style. */
   const confettiZ = (): number => {
-    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/its-curtains/confetti.ts'));
-    if (!z) throw new Error('no inline z-index on the confetti canvas in confetti.ts');
+    const z = /'dw-confetti'[\s\S]*?zIndex:\s*'(-?\d+)'/u.exec(css('instances/divided-world/ui/confetti/canvas.ts'));
+    if (!z) throw new Error('no inline z-index on the confetti canvas in canvas.ts');
     return Number(z[1]);
   };
   test('the effects that fall over the toolbar are the Layering exceptions: Its Curtains\' confetti and Whoops!\'s cursor and drips, each above the HUD', () => {
@@ -302,7 +349,8 @@ describe('the toolbar keeps Windows Classic\'s gray in every theme, read from th
 
   test('the splash\'s toolbar layout draws from no saved page color either', () => {
     const sheet = css('engine/ui/frame/splash/splash.css').replace(/\/\*[\s\S]*?\*\//gu, '');
-    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'));
+    /* The toolbar's rules, up to the window's panel, which is the page ground's own (the board-window plan, Task 7). */
+    const layout = sheet.slice(sheet.indexOf('.kb-splash-tb {'), sheet.indexOf('.kb-splash-window,'));
     expect(layout.match(/var\(--kb-splash-(?:bg|fg|page-bg)\)/gu) ?? []).toEqual([]);
   });
 });
@@ -584,7 +632,65 @@ describe('the HUD: the glass, docked at the bottom', () => {
     await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', layout));
     await within(h).findByText('+0.85 est. past the cap');
     expect(within(h).getAllByText(/\+0\.85/u)).toHaveLength(1);
-    expect(within(h).getByText("Spend some before the settlement, or it won't fit.")).toBeInTheDocument();
+    const way = within(h).getAllByText("Spend some before the settlement, or it won't fit.");
+    /* On the phone the drawn line is a row of its own, hidden from a screen reader, and the link's name carries the way out once (visually hidden). */
+    expect(way).toHaveLength(layout === 'phone' ? 2 : 1);
+    const link = within(h).getByRole('link', { name: /^My log/u });
+    expect(link).toHaveAccessibleName(/Spend some before the settlement, or it won't fit\./u);
+    if (layout === 'phone') {
+      const drawn = within(h).getByText('+0.85 est. past the cap');
+      expect(link.contains(drawn)).toBe(false);
+      expect(drawn.closest('[aria-hidden="true"]')).not.toBeNull();
+      expect(drawn.closest('.kb-hud-aura')).toBeNull();
+      expect(drawn.closest('.kb-hud-bar')).not.toBeNull();
+      expect(link.querySelector('.kb-orbs-note')).toBeNull();
+      expect(link.querySelector('.kb-visually-hidden')?.textContent).toMatch(/My log/u);
+      /* The way out is drawn inside the note's own region, which is hidden from a screen reader as a whole (the link's name says it), so it is not heard twice. */
+      const region = h.querySelector('.kb-hud-orbs-note')!;
+      const drawnWay = region.querySelector('.kb-orbs-way')!;
+      expect(drawnWay).not.toBeNull();
+      expect(drawnWay.closest('[aria-hidden="true"]')).toBe(region);
+      expect(region).toHaveAttribute('aria-hidden', 'true');
+      /* The cap's sentence, then the way out, with a space between: the link's name does not run them together. */
+      expect(link).toHaveAccessibleName(/past the cap\.? Spend/u);
+      /* The name is read by a screen reader with a space between the parts; a copy of the link's words (and a reader that joins the spans' text) needs the space itself, so the hidden span opens with one. */
+      expect(link.querySelectorAll('.kb-visually-hidden')[1]?.textContent).toBe(` ${WAY_OUT}`);
+    } else {
+      expect(link.querySelector('.kb-orbs-note')).not.toBeNull();
+    }
+  });
+  test('the note and the way out follow the wallet\'s own cap, not the instance\'s setting, when they differ', async () => {
+    width(390);
+    /* The wallet is full at its own 600 and an estimate is on top; the instance's setting says 1200, within which nothing would be past it. */
+    setup(true, undefined, undefined, undefined, 600, undefined, 1200);
+    const h = await hud();
+    await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', 'phone'));
+    await waitFor(() => expect(h.querySelector('.kb-hud-orbs-note')).not.toBeNull());
+    expect(within(h).getByText('+0.85 est. past the cap')).toBeInTheDocument();
+    expect(within(h).getByRole('link', { name: /^My log/u })).toHaveAccessibleName(/Spend some/u);
+  });
+  test('on the phone within the cap there is no note row, no note in the tab and no way out in the link\'s name', async () => {
+    width(390);
+    setup(true, undefined, undefined, undefined, 240);
+    const h = await hud();
+    await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', 'phone'));
+    const link = await within(h).findByRole('link', { name: /^My log/u });
+    await waitFor(() => expect(within(h).getByRole('img', { name: /0\.85 pending/u })).toBeInTheDocument());
+    expect(h.querySelector('.kb-hud-orbs-note')).toBeNull();
+    expect(h.querySelector('.kb-orbs-note')).toBeNull();
+    expect(link).not.toHaveAccessibleName(/Spend some/u);
+    expect(link.querySelector('.kb-visually-hidden')?.textContent).toBe('My log: ');
+    expect(link.querySelectorAll('.kb-visually-hidden')).toHaveLength(1);
+  });
+  test('on the phone past the cap with the hand open, the note\'s row is inert with the rest of the bar behind the sheet', async () => {
+    width(390);
+    setup(true, undefined, undefined, undefined, 600);
+    const h = await hud();
+    await waitFor(() => expect(h.ownerDocument.documentElement).toHaveAttribute('data-kb-layout', 'phone'));
+    const note = await waitFor(() => { const n = h.querySelector('.kb-hud-orbs-note'); expect(n).not.toBeNull(); return n!; });
+    expect(note).not.toHaveAttribute('inert');
+    await userEvent.click(await within(h).findByRole('button', { name: /^Hand, / }));
+    await waitFor(() => expect(h.querySelector('.kb-hud-orbs-note')).toHaveAttribute('inert'));
   });
   test('marks the root with the board\'s layout and the scale the Main board\'s is drawn at, which the stylesheets read', async () => {
     const root = document.documentElement;
@@ -862,7 +968,20 @@ describe('signed out and new', () => {
     expect(within(h).getByRole('link', { name: 'Sign in' })).toBeInTheDocument();
     expect(within(h).queryByRole('img')).toBeNull();
     expect(within(h).queryByRole('button')).toBeNull();
-    expect(within(h).queryByText('?')?.closest('[aria-hidden="true"]')).not.toBeNull();
+    expect(within(h).queryByText('?')).toBeNull();
+    expect(h.querySelector('.kb-hud-door-mark')).toBeNull();
+  });
+  test('signed out, the empty Aura notch has no legend, and the sockets and their line stay', async () => {
+    setup(false);
+    const h = await hud();
+    await act(async () => {});
+    const notch = h.querySelector('.kb-hud-aura--empty') as HTMLElement;
+    expect(notch).not.toBeNull();
+    expect(notch.querySelector('.kb-hud-aura-legend')).toBeNull();
+    expect(within(notch).queryByText('Aura')).toBeNull();
+    expect(notch.querySelectorAll('.kb-hud-socket')).toHaveLength(6);
+    expect(h.querySelector('.kb-hud-door-words')).toContainElement(h.querySelector('.kb-hud-door-title') as HTMLElement);
+    expect(h.querySelector('.kb-hud-door-words')).toContainElement(h.querySelector('.kb-hud-door-line') as HTMLElement);
   });
   test('signed out, the HUD is the signed-in HUD\'s frame: the Aura notch with six empty sockets and its line, and Sign in and Register as one row of buttons', async () => {
     setup(false);
@@ -870,7 +989,7 @@ describe('signed out and new', () => {
     await act(async () => {});
     const notch = h.querySelector('.kb-hud-aura');
     expect(notch).not.toBeNull();
-    expect(within(notch as HTMLElement).getByText('Aura')).toBeInTheDocument();
+    expect(within(notch as HTMLElement).queryByText('Aura')).toBeNull();
     const sockets = (notch as HTMLElement).querySelectorAll('.kb-hud-socket');
     expect(sockets).toHaveLength(6);
     for (const socket of sockets) expect(socket.closest('[aria-hidden="true"]')).not.toBeNull();
@@ -907,6 +1026,13 @@ describe('signed out and new', () => {
     else expect(within(h).getByRole('link', { name: register })).toHaveAttribute('href', registerTo);
     if (line === null) expect(within(h).queryByText(/No invite|closed/)).toBeNull();
     else expect(within(h).getByText(line)).toBeInTheDocument();
+    // The row's links are the drawn buttons in the mode, and the note (when there is one) is a sibling of the row under it, inside the actions.
+    const actions = h.querySelector('.kb-hud-door-actions') as HTMLElement;
+    expect(within(actions).getAllByRole('link').map((a) => a.textContent)).toEqual(register === null ? ['Sign in'] : expect.arrayContaining(['Sign in', register]));
+    expect(h.querySelector('.kb-hud-door-join') === null).toBe(register === null);
+    expect(h.querySelector('.kb-hud-door-note') === null).toBe(line === null);
+    if (line !== null) expect(actions).toContainElement(h.querySelector('.kb-hud-door-note') as HTMLElement);
+    expect(h.querySelector('.kb-hud-door-in')?.getAttribute('data-kb-kind')).toBe(register === null ? 'primary' : 'secondary');
   });
   test('signed in, none of the front door shows in the HUD', async () => {
     setup(true);
@@ -1219,6 +1345,20 @@ describe('the HUD\'s Alerts button and the toasts (the alerts plan, Task 10)', (
     await act(async () => { alerts.account!.onAlert?.({ ...quoted('q1'), kind: 'hint', sub: 'leading:x' }); });
     await waitFor(() => expect(screen.getByRole('link', { name: 'Alerts 2 new' })).toBeInTheDocument());
     expect(alerts.subscribed).toBe(1);
+  });
+
+  test('boot\'s alertsSeenAt is the toasts\' mark: an alert at or before it does not toast, a later one does, and both count', async () => {
+    const chars = [mine('a', 'Pipewrench'), mine('b', 'Mrs. Hooligan', 'face')];
+    const boot = { preferences: { alertsSeenAt: '2026-10-31T08:00:00Z' }, unread: 0, faces: chars.map((c) => pub(c.id, c.id)), characters: chars, boards: [], nextSettlementAt: '2026-10-31T08:17:00Z', lastSettledAt: null, newestSettlement: null, settings: {}, account: 'acc', wallet: { balance: 240, cap: 600 }, cards: [], admin: false } as unknown as Boot;
+    setup(true, chars, <p>page</p>, 'invite', 240, (id) => pub(id, id), 600, boot);
+    await alertsLink();
+    await waitFor(() => expect(alerts.account).not.toBeNull());
+    await act(async () => { alerts.account!.onAlert?.(quoted('old')); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(screen.queryByRole('article')).toBeNull();
+    await act(async () => { alerts.account!.onAlert?.({ ...quoted('new'), at: '2026-10-31T08:00:01Z' }); });
+    expect(await screen.findByRole('article')).toHaveTextContent('your post was quoted');
+    expect(screen.getAllByRole('article')).toHaveLength(1);
   });
 
   test('signed out there is no Alerts button and no channel', async () => {
@@ -1564,7 +1704,7 @@ describe('the title bar: the frame wears it', () => {
   test('is drawn first, with the document\'s title in it', () => {
     setup(true, undefined, <PageTitle page="General" />);
     const bar = document.querySelector('.kb-titlebar')!;
-    expect(bar).toBe(document.querySelector('.kb-frame')!.firstElementChild);
+    expect(bar).toBe(drawn()[0]);
     expect(bar).toHaveTextContent('General - Divided World');
     expect(document.title).toBe('General - Divided World');
   });

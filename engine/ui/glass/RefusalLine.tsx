@@ -12,9 +12,10 @@
  * nothing is requested, sent or timed ("A response never proves a private fact"). The sign-in and admin screens, and a story, draw without
  * a player, so the masks are read where there is one.
  */
-import { useMemo, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { usePlayerIfAny } from '../player.tsx';
 import { sentence } from './sentence.ts';
+import { useCue } from './useCue.ts';
 
 export { sentence };
 
@@ -29,6 +30,16 @@ export function useRefusalNames(): readonly string[] {
 export function RefusalLine({ children, as = 'p', ...rest }: { readonly children: string | null; readonly as?: 'p' | 'div'; readonly className?: string; readonly id?: string } & DataAttributes): ReactNode {
   const names = useRefusalNames();
   const words = children === null ? '' : sentence(children, names);
+  /* Its note: once as it comes with words (the ref keeps StrictMode's second effect from sounding it again), and again only after it has been empty. */
+  const play = useCue();
+  const sounded = useRef(false);
+  const has = words !== '';
+  useEffect(() => {
+    if (!has) { sounded.current = false; return; }
+    if (sounded.current) return;
+    sounded.current = true;
+    play('refusal');
+  }, [has, play]);
   if (words === '') return null;
   const Tag = as;
   return <Tag role="alert" {...rest}>{words}</Tag>;

@@ -101,6 +101,16 @@ describe('the Boss\'s notice on the board its move changed', () => {
   });
 });
 
+describe('the way-out segment is lit by the glass\'s lit state', () => {
+  test('the button wears .kb-glass-lit, and move.css has no :hover rule on it and no box-shadow', async () => {
+    open();
+    expect(await segment()).toHaveClass('kb-move-way', 'kb-glass-lit');
+    const css = readFileSync('engine/ui/board/move.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+    expect(css).not.toMatch(/\.kb-move-way:hover/u);
+    expect(css).not.toMatch(/box-shadow/u);
+  });
+});
+
 describe('the way-out segment\'s focus ring', () => {
   test('uses the board\'s focus token, since it is drawn outside the dark tag on the board page (a glass-white ring there is about 1.2:1)', () => {
     const css = readFileSync('engine/ui/board/move.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');

@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-15-mutation-pick-cost-plan.md",
+  "boundary": {
+    "1": ["tools/check-mutants.mjs"],
+    "2": ["tools/check-mutants.mjs"]
+  },
+  "files": [
+    { "source": "files/tools/check-mutants.mjs.stub.patch", "target": "tools/check-mutants.mjs", "task": "1", "kind": "stub-patch" },
+    { "source": "files/tools/check-mutants-static-picks.acceptance.test.ts", "target": "tools/check-mutants-static-picks.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/tools/check-mutants-budget.acceptance.test.ts", "target": "tools/check-mutants-budget.acceptance.test.ts", "task": "2", "kind": "test" }
+  ]
+}

@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
-import { settled } from './settled.ts';
+import { screenAtRest, settled } from './settled.ts';
 import type { Fake } from '../engine/ui/data/fake.ts';
 import type { PreferencesPatch } from '../engine/ui/data/api.ts';
 
@@ -69,8 +69,11 @@ async function linesOffGround(page: Page): Promise<string[]> {
  * Text meant for a screen reader alone is left out too: `.kb-visually-hidden`, and any box drawn as it is drawn (`clip-path: inset(50%)`, which clips the
  * box to nothing), such as It's Curtains' label, the curtain's name for a reader who does not see the cloth (its-curtains/curtains.css). It is not cut off:
  * it is not drawn at all, by design. Such a label once read as cut whenever the curtain's effect had loaded before the check ran (#1541).
+ * A glass screen is read once its entrance has ended (`screenAtRest`): a part mid-entrance stands off its rest, a heading drifting in from
+ * the left past the window's side, which is no text cut off.
  */
 async function clipped(page: Page): Promise<string[]> {
+  await screenAtRest(page);
   return page.evaluate(async () => {
     await document.fonts.ready;
     const out: string[] = [];

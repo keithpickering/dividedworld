@@ -126,7 +126,7 @@
 }
 
 .kb-lens-tab[aria-selected="true"] {
-  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
+  color: var(--kb-lens-ink-text);
 }
 
 /*
@@ -480,7 +480,7 @@
 }
 
 .kb-lens-who {
-  color: var(--kb-glass-lit-ink, var(--kb-lens-ink-text));
+  color: var(--kb-lens-ink-text);
   font-size: var(--kb-glass-type-label-size);
   text-transform: uppercase;
   letter-spacing: var(--kb-glass-tracking-tight);
@@ -579,7 +579,7 @@
   outline-offset: 3px;
 }
 
-/* A kind (cut by its own clip-path) and an ended row's compact button (in a cut row) have an outward ring clipped away: theirs stands inside the box, in the lit ink on the fill. */
+/* A kind (cut by its own clip-path) and an ended row's compact button (in a cut row) have an outward ring clipped away: theirs stands inside the box, on the tint. */
 .kb-lens .kb-lens-kind.kb-glass-lit:focus-visible,
 .kb-lens .kb-lens-compact.kb-glass-lit:focus-visible {
   outline-color: var(--kb-glass-ink-neon);
@@ -773,7 +773,7 @@
 }
 
 .kb-lens-compact-when {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
   white-space: nowrap;
 }
 
@@ -787,7 +787,7 @@
   justify-content: space-between;
   gap: var(--kb-glass-space-xs);
   min-width: 0;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
   font-family: var(--kb-glass-font-body);
   font-size: var(--kb-glass-type-label-size);
   line-height: var(--kb-glass-leading-snug);
@@ -808,9 +808,9 @@
   white-space: nowrap;
 }
 
-/* A chip is the glass's outline Tag (Lens.tsx); on the lit button it takes the lit ink with the words round it. */
+/* A chip is the glass's outline Tag (Lens.tsx); on the lit button it keeps its color with the words round it. */
 .kb-lens-compact .kb-glass-tag.kb-lens-compact-chip {
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text));
+  color: var(--kb-glass-text);
   white-space: nowrap;
 }
 
@@ -840,7 +840,7 @@
 
 .kb-lens-all[aria-expanded="true"] {
   border-color: var(--kb-glass-sweet);
-  color: var(--kb-glass-lit-ink, var(--kb-glass-sweet));
+  color: var(--kb-glass-sweet);
 }
 
 /* Every kind of card: two columns at the dock's width, one under 40em; each an outlined chamfer in the neutral line an unselected tab has (ink is the selected tab's and the rows'), its count at the right. */
@@ -913,7 +913,7 @@
 .kb-lens-kind-count {
   flex: none;
   margin-inline-start: auto;
-  color: var(--kb-glass-lit-ink, var(--kb-glass-text-2));
+  color: var(--kb-glass-text-2);
   font-variant-numeric: tabular-nums;
 }
 
@@ -922,7 +922,7 @@
   flex: none;
   width: 10px;
   height: 10px;
-  background: var(--kb-glass-lit-ink, var(--kb-glass-ready));
+  background: var(--kb-glass-ready);
 }
 
 @media (forced-colors: active) {

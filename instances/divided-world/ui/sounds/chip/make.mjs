@@ -11,14 +11,16 @@
  *   chip-boo.wav     the sad trombone: a sawtooth falling from 180 to 120 Hz over 1.2 s
  *
  * Every sound is quantized to 5 bits, which is what makes it a chip's and keeps the files short. The only source of chance is the
- * seeded generator below and the script has no dependency, so the same script writes the same bytes every time: the test beside
- * the sounds (ui/chip-sounds.test.ts) runs it into a scratch folder and compares those bytes with the committed files. The files
- * are made for Divided World in this repository, so they are credited as that (ui/credits.ts) and are not in `sounds.json`,
- * which lists the shipped MP3s. To change a sound, change this script and run it, and commit the files with it.
+ * seeded generator (ui/sound-synth.mjs, which has no dependency either), so the same script writes the same bytes every time: the
+ * test beside the sounds (ui/chip-sounds.test.ts) runs it into a scratch folder and compares those bytes with the committed files. The files
+ * are made for Divided World in this repository, so they are credited as that (ui/credits.ts) and are listed in `sounds.json` beside
+ * the shipped MP3s (tools/measure-sounds.mjs measures them). To change a sound, change this script and run it, and commit the files
+ * with it.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { mulberry32, wavBytes } from '../../sound-synth.mjs';
 
 const RATE = 22050;
 const SEED = 0x6b617966;
@@ -27,18 +29,7 @@ const STEPS = 16;
 /** The loudest sample of every file, as a share of full scale: the slots' gains (ui/sounds.ts) leave the rest to the mix. */
 const PEAK = 0.5;
 
-/** mulberry32: a small, fixed generator, so the noise is the same on every machine. */
-const prng = (seed) => {
-  let a = seed >>> 0;
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0;
-    let t = a;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-};
-const rand = prng(SEED);
+const rand = mulberry32(SEED);
 const noise = () => rand() * 2 - 1;
 const samples = (seconds) => new Float64Array(Math.round(seconds * RATE));
 
@@ -76,18 +67,6 @@ function toPcm(x) {
     out[i] = Math.round(q * 32767);
   }
   return out;
-}
-
-/** A mono 16-bit PCM WAV file. */
-function wav(pcm) {
-  const data = Buffer.alloc(pcm.length * 2);
-  pcm.forEach((v, i) => data.writeInt16LE(v, i * 2));
-  const head = Buffer.alloc(44);
-  head.write('RIFF', 0); head.writeUInt32LE(36 + data.length, 4); head.write('WAVE', 8);
-  head.write('fmt ', 12); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
-  head.writeUInt32LE(RATE, 24); head.writeUInt32LE(RATE * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34);
-  head.write('data', 36); head.writeUInt32LE(data.length, 40);
-  return Buffer.concat([head, data]);
 }
 
 /** The crowd's murmur: noise through a band-pass near the bench's 700 Hz, swelling twice in the loop. */
@@ -177,4 +156,4 @@ const sounds = { 'chip-murmur.wav': murmur, 'chip-laugh.wav': laugh, 'chip-cheer
 
 const out = path.resolve(process.argv[2] ?? path.dirname(fileURLToPath(import.meta.url)));
 fs.mkdirSync(out, { recursive: true });
-for (const [name, make] of Object.entries(sounds)) fs.writeFileSync(path.join(out, name), wav(toPcm(make())));
+for (const [name, make] of Object.entries(sounds)) fs.writeFileSync(path.join(out, name), wavBytes([toPcm(make())], RATE));

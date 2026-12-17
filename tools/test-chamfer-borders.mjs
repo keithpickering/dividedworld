@@ -10,7 +10,7 @@
  * opts out without saying how must not count. The last case runs the guard over the real tree, so a guard that has gone
  * quiet over nothing fails here.
  */
-import { chamferFaults, readNothing, treeFiles } from './check-chamfer-borders.mjs';
+import { ADVICE, chamferFaults, readNothing, treeFiles } from './check-chamfer-borders.mjs';
 
 let pass = 0;
 const failures = [];
@@ -91,6 +91,9 @@ check('an opt-out on another rule does not count', run(`${OPT}\n.kb-b { color: r
   const r = chamferFaults(files);
   check('the real tree is clean', r.length === 0, JSON.stringify(r.map((f) => `${f.file}:${f.line} ${f.selector}`)));
 }
+
+/* The advice a failure ends with sends a developer to the part that exists (the glass screens plan, Task 11 removed the cut classes it once named). */
+check('the advice names the Pane part and the cut button, and no retired class', /Pane/.test(ADVICE) && /kb-glass-cut-button/.test(ADVICE) && !/kb-glass-cut-(panel|dialog)/.test(ADVICE) && /chamfer: border drawn on the cut by/.test(ADVICE), ADVICE);
 
 console.log(`\n  chamfer-borders: ${pass} passed, ${failures.length} failed`);
 if (failures.length) {

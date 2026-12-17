@@ -3,7 +3,7 @@ import type { Fake } from '../engine/ui/data/fake.ts';
 import type { Demo } from '../web/src/demo.ts';
 import { loadFaces } from './fonts.ts';
 import { armCard } from './focus.ts';
-import { storyMovesDone } from './settled.ts';
+import { screenAtRest, storyMovesDone } from './settled.ts';
 
 /**
  * Every screen the glass is measured on, shared by the specs that visit them all
@@ -75,6 +75,10 @@ export const PAGES: readonly Screen[] = [
   { name: 'The admin queue', board: '2026-11-05-backfill/37-admin-queue', path: '/admin/queue', asAdmin: true },
   /* The machine's admin page, read as an admin: the strip under its lead, the slots, one Save changes. */
   { name: 'The machine\'s admin page', board: '2026-11-07-booster-packs/05-admin', path: '/admin/machine', asAdmin: true },
+  /* The reports admin page, read as an admin: the open reports, the edits waiting for a second look and the failed mail. No board draws it (its story is engine/ui/admin/Reports.stories.tsx). */
+  { name: 'The reports admin page', board: { none: 'plain glass on the admin queue\'s own look: no board draws it' }, path: '/admin/reports', asAdmin: true },
+  /* The jobs admin page, read as an admin: the table of scheduled jobs. Its board story (Boards/00 Admin jobs) is held by no manifest. */
+  { name: 'The jobs admin page', board: { none: 'plain glass on the admin queue\'s own look: no manifest holds its story' }, path: '/admin/jobs', asAdmin: true },
   /* The trophies and gear admin page, read as an admin: the strip, the three forms, the recent awards and the failures. Its board is held by e2e/boards/2026-11-04-cosmetics/05-admin.ts. */
   { name: 'The trophies admin page', board: '2026-11-04-cosmetics/05-admin', path: '/admin/trophies', asAdmin: true },
   /* Updates as an admin with Write an update open, and its preview of what everyone will see. */
@@ -102,7 +106,7 @@ export const PAGES: readonly Screen[] = [
       });
       await expect(page.locator('.kb-hud-orbs')).toHaveCount(0);
       await page.evaluate(() => { const w = globalThis as E2eWindow; w.__kbFake.signInAs(w.__kbDemo.me); });
-      await expect(page.locator('.kb-hud-orbs .kb-orbs-over')).toHaveText(/^\+\d\.\d\d est\. past the cap$/u);
+      await expect(page.locator('.kb-hud-orbs .kb-orbs-over, .kb-hud-orbs-note .kb-orbs-over')).toHaveText(/^\+\d\.\d\d est\. past the cap$/u);
     },
   },
 ];
@@ -187,6 +191,25 @@ export const SETTLEMENT: Screen = { name: 'The settlement\'s summary, on the Set
 const lensOpen = async (page: Page) => { await expect(page.getByRole('dialog', { name: 'Cards on this post' })).toBeVisible({ timeout: 15_000 }); await page.waitForLoadState('networkidle'); };
 /** The panes' story, read at the page's own preferences and, in glass-text.spec.ts, again with the page marked `data-kb-pane-solid`. */
 export const PANES: Screen = { name: 'The panes, in its story', board: { none: 'the panes have no design board; the glass text, layout and accessibility checks hold them' }, path: '/?fixture=boards&story=boards-glass-pane--main' };
+/** The event band's stories (engine/ui/thread/EventBand.board.stories.tsx), each held to the glass's own rules: the band has no design board but the pictures the plan shows. */
+const bandStory = (name: string, story: string): Screen => ({ name, board: { none: 'the event band has no design board; the plan\'s pictures, and the glass text, layout and accessibility checks, hold it' }, path: `/?fixture=boards&story=boards-30-event-band--${story}` });
+export const BAND_STORIES: readonly Screen[] = [
+  bandStory('The event band, its five stories, in its story', 'five'),
+  bandStory('The event band, its five stories under high contrast, in its story', 'five-high-contrast'),
+  bandStory('The event band, a reveal for each class, in its story', 'six-classes'),
+  bandStory('The event band, a Turn that has landed, in its story', 'turn-landed'),
+  bandStory('The event band, three on a page, in its story', 'three-bands'),
+  /* The debut band (docs/plans/2026-12-15-debut-band-plan.md, Task 8): a new character's first post as a reply and as a thread's opening, a debut with a reveal and a Turn, and the first under high contrast. */
+  bandStory('The debut band, before a reply, in its story', 'debut-reply'),
+  bandStory('The debut band, before a reply, under high contrast, in its story', 'debut-reply-high-contrast'),
+  bandStory('The debut band, before a thread\'s opening post, in its story', 'debut-opening'),
+  bandStory('The debut band, with a reveal and a Turn, in its story', 'debut-mixed'),
+];
+/**
+ * A thread spun from a reveal, opened on its ORIGIN box, which keeps its one line and draws no band (the design's section 9). It holds no glass text and no window of the glass, so the specs that read
+ * those screens leave it out; e2e/glass-rest.spec.ts reads that it draws the line and no band.
+ */
+export const BAND_ORIGIN: Screen = bandStory('The event band\'s ORIGIN box, in its story', 'origin-box');
 export const STORIES: readonly Screen[] = [
   { name: 'My log, on the Log board\'s moment', board: '12-log', path: '/?fixture=boards&moment=12-log' },
   SETTLEMENT,
@@ -205,6 +228,8 @@ export const STORIES: readonly Screen[] = [
   { name: 'The machine with a Booster picked, in its story', board: '2026-11-07-booster-packs/01-machine', path: '/?fixture=boards&story=boards-booster-packs--machine', then: async (page) => { await page.getByRole('button', { name: /^Buy Booster, / }).click(); } },
   /* The panes' story (engine/ui/glass/Pane.board.stories.tsx): each kind of pane on the page's own smoke. A line in one is read against the kind's worst pixel (the ceilings file's `panes`). */
   PANES,
+  /* The event band (engine/ui/thread/EventBand.board.stories.tsx): a reveal or an announced Turn as a window of the glass in a thread. Read under reduced motion (these specs'), so each is at rest with its class's air; the six classes' story draws each class's tint; the high contrast one's world chooses high contrast, so every spec reads it under it. No design board draws them. */
+  ...BAND_STORIES,
   /* The Lens, on each tab with Who unfolded, for a reader and for the post's author: glass type over the 2003 post. */
   { name: 'The Lens on Whoops!, Who unfolded, in its story', board: '2026-11-05-backfill/28-lens', path: '/?fixture=boards&story=boards-01-lens--lens-whoops-who', then: lensOpen },
   /* Five kinds on the post (Whoops!, Stick Around, Glitter Bomb, Autocorrect, Force Field): the tab strip scrolls, and board 28's manifest holds it. */
@@ -263,6 +288,8 @@ export async function open(page: Page, s: Probe) {
    * the chosen character and scrolls it into view, 343px down at 200% text on a phone, under a measure that had already begun.
    */
   await expect(page.locator('[aria-busy="true"]')).toHaveCount(0);
+  /* Its entrance is over: a measure of what a pointer finds, or of where a part stands, is taken at rest (engine/ui/glass/enter.ts). */
+  await screenAtRest(page);
   await loadFaces(page);
 }
 

@@ -89,7 +89,7 @@
   width: 100%;
   min-height: 52px;
   padding: 0 var(--kb-glass-space-m);
-  border: 1px solid var(--kb-glass-neon);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
   background: var(--kb-glass-field);
   color: var(--kb-glass-text-hi);
   font-family: var(--kb-glass-font-body);
@@ -99,11 +99,6 @@
 
 input[type='file'].kb-trophies-field {
   padding-block: var(--kb-glass-space-s);
-}
-
-.kb-trophies-field:focus-visible {
-  outline: 3px solid var(--kb-glass-text-hi);
-  outline-offset: 2px;
 }
 
 .kb-trophies-short {
@@ -125,7 +120,7 @@ input[type='file'].kb-trophies-field {
 
 .kb-trophies-problem {
   padding-left: var(--kb-glass-space-m);
-  border-left: 3px solid var(--kb-glass-loss);
+  border-left: var(--kb-glass-line-mark) solid var(--kb-glass-loss);
 }
 
 .kb-trophies-table {
@@ -145,7 +140,7 @@ input[type='file'].kb-trophies-field {
 }
 
 .kb-trophies-table tbody tr {
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-trophies-table td,
@@ -169,6 +164,12 @@ input[type='file'].kb-trophies-field {
   max-width: 3rem;
   max-height: 3rem;
   image-rendering: pixelated;
+}
+
+/* A sprite is drawn at twice its own size (its width and height attributes say so), so the box's limits do not apply. */
+.kb-trophies-art img.kb-trophies-sprite {
+  max-width: none;
+  max-height: none;
 }
 
 .kb-trophies-sub {
@@ -204,7 +205,7 @@ input[type='file'].kb-trophies-field {
 
 .kb-trophies-failures li {
   padding: var(--kb-glass-space-s) 0;
-  border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 14%, transparent);
+  border-top: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
 }
 
 .kb-trophies-what {

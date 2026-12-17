@@ -168,6 +168,28 @@
   to { opacity: 1; }
 }
 
+/*
+ * The ink's radius, a registered length so the keyframes can animate it (a custom property is otherwise swapped, not interpolated); parts.css draws the disc as a gradient that ends at it.
+ * The ink's two keyframes (ink.ts alternates \`data-kb-ink\` between a and b so a second press restarts it). The same pulse under two names: a disc from nothing, whole, to one that covers the widest control the
+ * glass draws, gone. 1200px: a press at one end of a control reaches the other end at its width, and the widest control (a tile in a wide pane) is under 1100px. The disc's duration is the motion feel's
+ * enter, which nothing wrote before the ink: the feel's, here, until an instance's own override is written on the root (the same names tokens.css and apply.ts write).
+ */
+@property --kb-ink-r {
+  syntax: '<length>';
+  inherits: false;
+  initial-value: 0px;
+}
+@keyframes kb-ink-a {
+  from { --kb-ink-r: 0px; opacity: 1; }
+  to { --kb-ink-r: 1200px; opacity: 0; }
+}
+@keyframes kb-ink-b {
+  from { --kb-ink-r: 0px; opacity: 1; }
+  to { --kb-ink-r: 1200px; opacity: 0; }
+}
+:root { --kb-motion-enter: var(--kb-motion-smooth-enter, 380ms); }
+:root[data-kb-motion-feel='snappy'] { --kb-motion-enter: var(--kb-motion-snappy-enter, 180ms); }
+
 /* Off: no fade between surfaces. */
 @media (prefers-reduced-motion: reduce) {
   :root:not([data-kb-motion='full']) .kb-smoke-layer { transition: none; }
@@ -186,7 +208,9 @@
  * smoke-layers-only: the loop's canvas is hidden by its own mark in the same hold (`.kb-smoke-motion[data-kb-held]`, above), which only the page's canvas gets under a modal.
  */
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-layers,
-:root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm { visibility: hidden; }
+:root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm,
+:root[data-kb-smoke-held] .kb-desktop .kb-smoke > .kb-smoke-layers,
+:root[data-kb-smoke-held] .kb-desktop .kb-smoke > .kb-smoke-calm { visibility: hidden; }
 
 /*
  * A whole surface a motion preset enters (an overlay's, a float's, a tooltip's or a modal's box, a screen, a swap's panel) keeps its compositor layer for its
@@ -205,6 +229,8 @@
   /* Skew: buttons, tabs and plates; and the steeper one for tags. */
   --kb-glass-skew: -10deg;
   --kb-glass-skew-tag: -12deg;
+  /* The lean a plate arrives at in a slam (moves.ts), before it stops dead at --kb-glass-skew: 3.4 times it. */
+  --kb-glass-skew-slam: calc(var(--kb-glass-skew) * 3.4);
   /* The six chamfer steps: 0 is the smallest cut, 12px. A component picks one with --kb-cut: style={{ '--kb-cut': 'var(--kb-glass-chamfer-4)' }}. */
   --kb-glass-chamfer-0: 12px;
   --kb-glass-chamfer-1: 16px;
@@ -234,37 +260,32 @@
 .kb-glass-skew-tag > .kb-glass-upright { transform: skewX(calc(var(--kb-glass-skew-tag) * -1)); }
 
 /*
- * Chamfers, cut with clip-path, in three placements: panel (top right), dialog (top right and
- * bottom left), button (bottom right). The element is the border's color, cut; its ::after is the
- * panel, one border in and cut by the same line, so the border is drawn on the cut and not under it.
- * The inner cut is the outer one less 0.5858 of the border: a 45 degree edge moved in by b along
- * its normal moves its ends along the sides by b (2 - sqrt 2) less than the cut.
+ * The button's chamfer (bottom right), cut with clip-path: the element is the border's color, cut; its ::after is the face, one border in and
+ * cut by the same line, so the border is drawn on the cut and not under it. The inner cut is the outer one less 0.5858 of the border: a 45
+ * degree edge moved in by b along its normal moves its ends along the sides by b (2 - sqrt 2) less than the cut. A panel's and a dialog's
+ * cuts are a Pane's (`data-kb-cut`, below); the classes that cut them (`.kb-glass-cut-panel`, `-dialog`) are gone (the glass screens plan, Task 11).
  */
 /*
  * The cut's size and colors are defaults, at no specificity: a piece that sets its own (`--kb-cut`, the edge's color, the
- * dialog's ground on its ::after) wins whichever stylesheet the browser has read last. The screens and the overlay load on first
+ * face on its ::after) wins whichever stylesheet the browser has read last. The screens and the overlay load on first
  * use (web/src/App.tsx), so this file may come after theirs.
  */
-:where(.kb-glass-cut-panel, .kb-glass-cut-dialog, .kb-glass-cut-button) {
+:where(.kb-glass-cut-button) {
   --kb-cut: var(--kb-glass-chamfer-3);
   --kb-border: 1.5px;
   background: var(--kb-glass-neon);
 }
 
-:where(.kb-glass-cut-panel, .kb-glass-cut-dialog, .kb-glass-cut-button)::after {
-  background: var(--kb-glass-panel);
+:where(.kb-glass-cut-button)::after {
+  background: var(--kb-glass-pane-solid);
 }
 
-.kb-glass-cut-panel,
-.kb-glass-cut-dialog,
 .kb-glass-cut-button {
   --kb-cut-in: calc(var(--kb-cut) - var(--kb-border) * 0.5858);
   position: relative;
   isolation: isolate;
 }
 
-.kb-glass-cut-panel::after,
-.kb-glass-cut-dialog::after,
 .kb-glass-cut-button::after {
   content: '';
   position: absolute;
@@ -272,26 +293,19 @@
   inset: var(--kb-border);
 }
 
-.kb-glass-cut-panel { clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, 0 100%); }
-.kb-glass-cut-panel::after { clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, 0 100%); }
-
-:where(.kb-glass-cut-dialog) { --kb-cut: var(--kb-glass-chamfer-5); }
-.kb-glass-cut-dialog { clip-path: polygon(0 0, calc(100% - var(--kb-cut)) 0, 100% var(--kb-cut), 100% 100%, var(--kb-cut) 100%, 0 calc(100% - var(--kb-cut))); }
-.kb-glass-cut-dialog::after { clip-path: polygon(0 0, calc(100% - var(--kb-cut-in)) 0, 100% var(--kb-cut-in), 100% 100%, var(--kb-cut-in) 100%, 0 calc(100% - var(--kb-cut-in))); }
-
 .kb-glass-cut-button { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--kb-cut)), calc(100% - var(--kb-cut)) 100%, 0 100%); }
 .kb-glass-cut-button::after { clip-path: polygon(0 0, 100% 0, 100% calc(100% - var(--kb-cut-in)), calc(100% - var(--kb-cut-in)) 100%, 0 100%); }
 
 /*
  * Panes (the glass look plan, Task 3; the glass language design, section 5; engine/ui/glass/Pane.tsx). A pane is a frame for the air behind
  * it: a face and an edge, two aria-hidden children under its content, laid under it by a stacking context of its own. Each is clipped by the
- * pane's cut (`data-kb-cut`: the panel's, the dialog's or none, the same corners `.kb-glass-cut-panel` and `-dialog` cut).
+ * pane's cut (`data-kb-cut`: the panel's (top right), the dialog's (top right and bottom left) or none).
  *
  *   - The face is the light's highlight (a radial gradient at the light's place, `--kb-light-x` and `--kb-light-y`, which rest at 70% and 40%
  *     where nothing writes them) over the kind's fill, and blurs, saturates and dims what is behind it: the air and nothing else, since nothing a
  *     player reads passes under a pane (the guard holds every token against the air after those three, tools/check-glass-contrast.mjs).
  *   - The edge is the ring between the cut and the cut one border in, drawn along the cut, so it stands on a translucent pane as it could not
- *     on `.kb-glass-cut-panel`'s opaque inner panel: the edge's light over the gradient of the three edge tokens, top, middle, foot.
+ *     on an opaque inner face as the old cut classes drew it: the edge's light over the gradient of the three edge tokens, top, middle, foot.
  *
  * Where the browser cannot blur (`data-kb-pane-solid` on the root, apply.ts) the face is the kind's solid fill with no filter. Under the high
  * key (contrast.css) it is the opaque ground, the edge the text color and no highlight; under forced colors, Canvas and CanvasText.
@@ -424,23 +438,18 @@
 }
 
 /*
- * Forced colors replaces an author background with the system's, so the edge (the element's background) and the panel (its
- * ::after) would both turn Canvas and the edge would vanish. System colors are kept: the edge is CanvasText, the panel Canvas. !important, because a piece's own rule
- * (two classes) sets its colors and outranks this one.
+ * Forced colors replaces an author background with the system's. A pane's face and edge are children with a background of their own, so each is set to a system color, and the
+ * cut button (the element is its edge's color, its ::after its face) would turn both Canvas and lose its edge, so it keeps system colors too: the edge is CanvasText, the face
+ * Canvas. !important, because a piece's own rule (two classes) sets its colors and outranks this one.
  */
 @media (forced-colors: active) {
   /* A pane's face is Canvas and its edge CanvasText: the system's colors, with no filter and no light. */
   .kb-glass-pane-face { background: Canvas !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
   .kb-glass-pane-edge { background: CanvasText !important; }
 
-  .kb-glass-cut-panel,
   .kb-glass-cut-button { background: CanvasText !important; }
 
-  .kb-glass-cut-panel::after,
-  .kb-glass-cut-dialog::after,
   .kb-glass-cut-button::after { background: Canvas !important; }
-
-  .kb-glass-cut-dialog { background: CanvasText !important; }
 
   /*
    * A glass dialog's frame is a pane (shell.css, Frame.tsx): its face is Canvas and its edge CanvasText (above), over the frame's ground,
@@ -458,7 +467,7 @@
  * The HUD's top edge is a tab: 24px tall, 28px slopes, its four points (--tab-a to --tab-d, set
  * from the aura block's own position) following the orbs at every width. Its seam is Seam.tsx's, along the same points at y + 6.
  */
-.kb-glass-hud-tab { clip-path: polygon(0 24px, var(--tab-a) 24px, var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) 24px, 100% 24px, 100% 100%, 0 100%); }
+.kb-glass-hud-tab { clip-path: polygon(0 var(--tab-h), var(--tab-a) var(--tab-h), var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%); }
 
 /*
  * The seam (Seam.tsx; the glass look plan, Task 5): one polyline 2px wide, its stroke a gradient in user space whose stops read the four
@@ -508,8 +517,6 @@
  * dialog's part that scrolls (glass/Frame.tsx `FRAME_SCROLLS`), which is cut as the frame is.
  */
 .kb-glass .kb-glass-cut-button:focus-visible,
-.kb-glass .kb-glass-cut-panel:focus-visible,
-.kb-glass .kb-glass-cut-dialog:focus-visible,
 .kb-glass .kb-glass-dialog:focus-visible,
 .kb-glass [data-kb-frame-scrolls]:focus-visible {
   outline-offset: -7px;
@@ -524,8 +531,8 @@
 
 /*
  * The light is drawn here and nowhere else (tools/check-ui-tokens.mjs, LIGHT): a control's face lays its fill over the air's blur, as a pane's does
- * (the control pane's, tokens.css), and the control under the pointer, the keys or a press carries one bloom behind it. The rules that
- * say when (the resting face, the solid face, the lit fill and its pseudo-elements) stay in parts.css and tabs.css, which load after this file and
+ * (the control pane's, tokens.css), and the lit control has no bloom (the line and tint, parts.css). The rules that
+ * say when (the resting face, the solid face, the lit state and its pseudo-elements) stay in parts.css and tabs.css, which load after this file and
  * take the blur away again (`none`) where a face is solid, disabled or lit.
  */
 .kb-glass-button:where(:not([data-kb-kind='quiet'])),
@@ -534,28 +541,11 @@
   backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
 }
 
-.kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:focus-visible, :active)::after,
-.kb-glass-lit:is(:focus-visible, :active)::after,
-.kb-glass-lit-host:is(:focus-visible, :active) .kb-glass-lit::after,
-.kb-glass-choice input:focus-visible + .kb-glass-lit::after {
-  filter: blur(12px);
-}
-@media (hover: hover) {
-  .kb-glass-button:where(:not(:disabled, [aria-disabled='true'], [aria-busy='true'], [data-kb-own-face])):is(:hover)::after,
-  .kb-glass-lit:is(:hover)::after {
-    filter: blur(12px);
-  }
-}
-
-/* The standings' lit row: its bloom, under the name, is drawn where the light is (rankings.css lays it out; the switch --kb-row-lit leaves it off every other row). */
-.kb-rankings-table tbody > tr > .kb-rankings-name::after {
-  filter: var(--kb-row-lit) blur(22px);
-}
-
 /* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
 
 /*
- * What a player was just given (a rank, a pip, a Turn) carries one bloom behind it: a blurred pseudo-element in the ready bloom, the same size and blur
+ * What a player was just given (a rank, a pip, a Turn) carries one bloom behind it: the third bloom, drawn behind what was just earned or just named (the event band's
+ * class). A blurred pseudo-element in the ready bloom, or in the color a caller gives it with `--kb-glass-earned-bloom` (a class's fill), the same size and blur
  * as the lit control's (parts.css), drawn at rest. Nothing else may be drawn at rest: a glow at rest says "this is new", and it says so only while it is
  * the one thing on the page that does. Under the high key the bloom token is transparent, and forced colors draw none.
  */
@@ -569,7 +559,7 @@
   inset: -2px;
   z-index: -2;
   pointer-events: none;
-  background: var(--kb-glass-bloom-ready);
+  background: var(--kb-glass-earned-bloom, var(--kb-glass-bloom-ready));
   filter: blur(12px);
 }
 @media (forced-colors: active) {

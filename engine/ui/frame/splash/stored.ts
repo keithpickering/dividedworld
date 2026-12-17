@@ -16,6 +16,8 @@ export const SPLASH_TOKENS = [
   '--kb-meter-hi',
   '--kb-meter-dark',
   '--kb-meter-fill',
+  /** The desktop the window stands on outside its frame (the board-window design, section 8): the glass's, which no theme sets (the instance's glass.json does), so the plugin's fallback comes from its option. */
+  '--kb-glass-ground',
 ] as const;
 
 export type SplashToken = (typeof SPLASH_TOKENS)[number];
@@ -61,6 +63,11 @@ const FUNCTION = String.raw`(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch)\(${ARGS}\)`;
 const SPACES = 'srgb|srgb-linear|display-p3|a98-rgb|prophoto-rgb|rec2020|xyz|xyz-d50|xyz-d65';
 const HEX = /^#[0-9a-f]{6}$/u;
 const PLAIN_COLOR = new RegExp(`^(?:#[0-9a-f]{3,8}|${FUNCTION}|color\\((?:${SPACES})\\s${ARGS}\\)|[a-z]+)$`, 'iu');
+
+/** Whether `value` is a plain color by the rule above (at most MAX_LENGTH characters, nothing that could be more than a color). The plugin holds the glass ground to it. */
+export function isPlainColor(value: unknown): value is string {
+  return typeof value === 'string' && value.length <= MAX_LENGTH && PLAIN_COLOR.test(value.trim());
+}
 
 /** The stored shape, or null for anything else: bad JSON, a wrong shape, a missing token, a value that is not a plain color. */
 export function parseStored(text: string | null): Stored | null {

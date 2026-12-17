@@ -21,18 +21,33 @@
   z-index: 0;
   pointer-events: none;
   overflow: hidden;
+  /* The sky: space.webp over the navy, which stays as the color until the picture loads. */
   background-color: #060a1c;
-  background-image:
-    radial-gradient(1px 1px at 12% 18%, #ffffff, transparent),
-    radial-gradient(1px 1px at 31% 72%, #d6e4ff, transparent),
-    radial-gradient(1.5px 1.5px at 47% 33%, #ffffff, transparent),
-    radial-gradient(1px 1px at 63% 81%, #ffe9c4, transparent),
-    radial-gradient(1px 1px at 78% 22%, #ffffff, transparent),
-    radial-gradient(1.5px 1.5px at 91% 56%, #cfe0ff, transparent),
-    radial-gradient(1px 1px at 22% 46%, #ffffff, transparent),
-    radial-gradient(1px 1px at 55% 9%, #ffffff, transparent),
-    radial-gradient(ellipse at 50% 120%, #1a2358 0%, transparent 70%);
-  background-size: 140px 110px, 170px 130px, 210px 150px, 130px 120px, 190px 140px, 230px 160px, 120px 100px, 160px 120px, 100% 100%;
+  background-image: url('./art/space.webp');
+  background-position: center;
+  background-size: cover;
+  background-repeat: no-repeat;
+  /* So the stars below can be sized and slid in this box's own units. */
+  container-type: size;
+}
+.dw-hwr-stars {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: 100%;
+  /* The box and one more picture's width (the picture is 16 by 9 at the box's height), so sliding one picture left shows the same stars again. */
+  width: 200%;
+  width: calc(100% + 177.7778cqh);
+  background-image: url('./art/stars.webp');
+  background-size: auto 100%;
+  background-repeat: repeat-x;
+  animation: dw-hwr-drift 240s linear infinite;
+  /* Paused until the effect plays it (Effect.tsx, through the element's animations): only while the heads move, in view and uncovered. */
+  animation-play-state: paused;
+}
+@keyframes dw-hwr-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-177.7778cqh); }
 }
 .dw-hwr[data-kb-bleed] > .dw-hwr-ground {
   z-index: -1;
@@ -179,6 +194,9 @@
     background: Canvas;
     outline: 1px solid CanvasText;
     outline-offset: -1px;
+  }
+  .dw-hwr-stars {
+    display: none;
   }
   .dw-hwr-words,
   .dw-hwr-words a {

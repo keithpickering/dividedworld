@@ -24,7 +24,7 @@ const SHEET = { rest: 'rest', shake: 'shake', open: 'open' } as const;
 type Sheets = Readonly<Record<string, { readonly frames: number; readonly fps?: number }>>;
 const sheets = manifest.sheets as Sheets;
 
-/** The old box, small enough to sit under a line of words, in the wrapping's paper and ribbon colors: the stand-in while the sheet is tinted or if it will not tint. */
+/** The old box, in the wrapping's paper and ribbon colors: the stand-in while the sheet is tinted or if it will not tint. */
 function Fallback({ wrapping }: { readonly wrapping: Wrapping }) {
   const paper = { fill: paperOf(wrapping.paper).hex };
   const ribbon = { fill: ribbonOf(wrapping.ribbon).hex };
@@ -94,9 +94,9 @@ export function Box({ wrapping, state, onOpened }: BoxProps) {
     return () => cancelAnimationFrame(raf);
   }, [state, reduced, ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  /* One slot, the sprite's size, whatever is drawn in it: the SVG stand-in sits centered inside it. */
+  /* One slot, the sprite's size (the stylesheet's: the frame is 320 by 400, `manifest.frame`), whatever is drawn in it: the SVG stand-in sits centered inside it. */
   if (answer === null || answer.url === null) {
-    return <span className="dw-present-sprite" aria-hidden="true" style={{ width: '6rem' }}><Fallback wrapping={wrapping} /></span>;
+    return <span className="dw-present-sprite" aria-hidden="true"><Fallback wrapping={wrapping} /></span>;
   }
   const shown = sheets[answer.name]!;
   const x = shown.frames > 1 ? (Math.min(frame, shown.frames - 1) / (shown.frames - 1)) * 100 : 0;
@@ -104,7 +104,7 @@ export function Box({ wrapping, state, onOpened }: BoxProps) {
     <span
       className="dw-present-sprite"
       aria-hidden="true"
-      style={{ backgroundImage: `url(${answer.url})`, backgroundSize: `${shown.frames * 100}% 100%`, backgroundPosition: `${x}% 0%`, width: '6rem' }}
+      style={{ backgroundImage: `url(${answer.url})`, backgroundSize: `${shown.frames * 100}% 100%`, backgroundPosition: `${x}% 0%` }}
     />
   );
 }

@@ -49,6 +49,18 @@ import chipMurmur from './sounds/chip/chip-murmur.wav?url';
 import chipLaugh from './sounds/chip/chip-laugh.wav?url';
 import chipCheer from './sounds/chip/chip-cheer.wav?url';
 import chipBoo from './sounds/chip/chip-boo.wav?url';
+import eventOpen from './sounds/event/event-open.wav?url';
+import eventLatch from './sounds/event/event-latch.wav?url';
+import eventBlade from './sounds/event/event-blade.wav?url';
+import eventArrive from './sounds/event/event-arrive.wav?url';
+import eventEmpty from './sounds/event/event-empty.wav?url';
+import eventHitFace from './sounds/event/event-hit-face.wav?url';
+import eventHitHeel from './sounds/event/event-hit-heel.wav?url';
+import eventHitJabroni from './sounds/event/event-hit-jabroni.wav?url';
+import eventHitTechnician from './sounds/event/event-hit-technician.wav?url';
+import eventHitTweener from './sounds/event/event-hit-tweener.wav?url';
+import eventHitLurker from './sounds/event/event-hit-lurker.wav?url';
+import eventHitDebut from './sounds/event/event-hit-debut.wav?url';
 import autocorrectPeekStart from './sounds/autocorrect-peek-start.mp3?url';
 import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
 import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
@@ -66,6 +78,8 @@ import bannerToyBump from './sounds/banner-toy-bump.mp3?url';
 import bannerToyRise from './sounds/banner-toy-rise.mp3?url';
 import bannerToyCoin from './sounds/banner-toy-coin.mp3?url';
 import bannerToyBounce from './sounds/banner-toy-bounce.mp3?url';
+import { GLASS_URLS } from './glass-urls.ts';
+import boardNavigate from './sounds/board/board-navigate.wav?url';
 import { barsBytes, cardBytes, hissBytes, weatherBytes } from './tune-it-out/audio.ts';
 
 const LAUGH = 'The audience laughs';
@@ -102,6 +116,39 @@ const slot = (key: string, file: string, src: string, caption: string, ink: stri
  * against the files'. The three channels' are placeholders, as their pictures are (tune-it-out/channels.ts); the owner's clips bring their own sound.
  */
 const made = (key: string, bytes: () => ArrayBuffer, caption: string, captionKind: CaptionKind, level: number): SoundSlot => Object.freeze({ key, src: `generated:${key}`, bus: 'game', caption, captionKind, ink: 'var(--kb-salty)', gain: level, loop: true, bytes });
+
+/*
+ * The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): the WAVs make.mjs writes in sounds/glass/. The files hold the set's mix, so a slot's gain is a level and not
+ * its file's measured loudness. Both levels are tuned by ear.
+ */
+/** The level of every glass sound but the menu's two. Two knobs on purpose: the menu's two sounds are set apart from the rest (design section 10), so each can be tuned without the other. */
+export const GLASS_LEVEL = 0.5;
+/** The level of the menu's two sounds, glass.menu-open and glass.menu-back (design section 10): a knob of its own, not GLASS_LEVEL's twin. */
+export const GLASS_MENU_LEVEL = 0.5;
+/** The board's click (docs/plans/2026-12-16-board-click-plan.md, Task 3): the level of board.navigate, a knob of its own. The file is the sound card's whole signal, so this is a level and not its measured loudness; the owner sets it by ear. */
+export const BOARD_LEVEL = 1;
+const glassUrl = (name: string): string => {
+  const url = GLASS_URLS[name];
+  if (url === undefined) throw new Error(`glass-urls.ts has no file ${name}.wav`);
+  return url;
+};
+const glass = (name: string, caption: string, level: number = GLASS_LEVEL, src: string = glassUrl(name)): SoundSlot => Object.freeze({ key: `glass.${name}`, src, bus: 'interface', caption, captionKind: 'incidental', ink: '', gain: level });
+const glassSlots: readonly SoundSlot[] = [
+  ...['excitedPositive', 'calmPositive', 'boredNegative', 'excitedNegative'].flatMap((q) => [glass(`press-${q}`, 'Click'), glass(`land-${q}`, 'Reaction lands')]),
+  ...[1, 2, 3].map((i) => glass(`tick-${i}`, 'Countdown ticks')),
+  ...Array.from({ length: 12 }, (_, i) => glass(`tab-${i}`, 'Click')),
+  glass('subtab-0', 'Click'), glass('subtab-1', 'Click'),
+  ...Array.from({ length: 12 }, (_, i) => glass(`step-${i}`, 'Click')),
+  glass('undo', 'Click'), glass('picker-open', 'Click'), glass('picker-close', 'Click'),
+  glass('menu-open', 'Menu opens', GLASS_MENU_LEVEL, eventOpen), /* the menu's opening is the event band's opening, one file (issue #1731), so it has no file of the glass's own */ glass('menu-back', 'Menu closes', GLASS_MENU_LEVEL),
+  ...['smooth', 'snappy'].flatMap((f) => ['left', 'right'].flatMap((side) => [glass(`screen-${f}-${side}`, 'Screen slides in'), glass(`strip-${f}-${side}`, 'Screen slides in')])),
+  ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`dialog-open-${f}`, 'Dialog opens'), glass(`dialog-close-${f}`, 'Dialog closes')]),
+  ...['smooth', 'snappy', 'still'].flatMap((f) => [glass(`pane-open-${f}`, 'Pane opens'), glass(`pane-close-${f}`, 'Pane closes')]),
+  glass('confirm', 'Click'), glass('primary', 'Click'), glass('secondary', 'Click'), glass('quiet', 'Click'), glass('dead', 'Click'),
+  ...Array.from({ length: 4 }, (_, i) => glass(`fill-text-${i}`, 'Click')), ...Array.from({ length: 4 }, (_, i) => glass(`fill-set-${i}`, 'Click')),
+  ...Array.from({ length: 10 }, (_, i) => glass(`fill-count-${i}`, 'Click')),
+  glass('toggle-on', 'Click'), glass('toggle-off', 'Click'), glass('toast', 'Alert chimes'), glass('refusal', 'Refused'),
+];
 
 /**
  * The pick-up, at every peek's start: three soft ticks of tape, 270 ms (the owner's take, 2026-11-30), too short to measure (−70 LUFS), so its gain comes from
@@ -168,6 +215,19 @@ export const sounds: SoundsUi = Object.freeze({
     slot('laugh-track.chip-laugh', 'chip/chip-laugh.wav', chipLaugh, LAUGH, 'var(--kb-pepperoni)', 'important'),
     slot('laugh-track.chip-cheer', 'chip/chip-cheer.wav', chipCheer, CHEER, 'var(--kb-sweet)', 'important', { level: 0.8 }),
     slot('laugh-track.chip-boo', 'chip/chip-boo.wav', chipBoo, BOO, 'var(--kb-salty)', 'important', { level: 0.8 }),
+    /* The event band's sounds (docs/plans/2026-12-14-event-band-plan.md, Task 5) are written by sounds/event/make.mjs and measured like the files: game events, heard under Game sound. The band shows all they say, so each is incidental. */
+    slot('event.open', 'event/event-open.wav', eventOpen, 'The lights drop', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.latch', 'event/event-latch.wav', eventLatch, 'A latch clicks', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.blade', 'event/event-blade.wav', eventBlade, 'A blade is drawn', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.arrive', 'event/event-arrive.wav', eventArrive, 'Steel rushes in', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.empty', 'event/event-empty.wav', eventEmpty, 'An empty mount rings', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-face', 'event/event-hit-face.wav', eventHitFace, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-heel', 'event/event-hit-heel.wav', eventHitHeel, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-jabroni', 'event/event-hit-jabroni.wav', eventHitJabroni, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-technician', 'event/event-hit-technician.wav', eventHitTechnician, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-tweener', 'event/event-hit-tweener.wav', eventHitTweener, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-lurker', 'event/event-hit-lurker.wav', eventHitLurker, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-debut', 'event/event-hit-debut.wav', eventHitDebut, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)', 'incidental'),
@@ -217,10 +277,12 @@ export const sounds: SoundsUi = Object.freeze({
     slot('banner-toy.bounce', 'banner-toy-bounce.mp3', bannerToyBounce, 'Mushroom bounces', 'var(--kb-sweet)', 'incidental', { bus: 'interface' }),
     /* The game over (section 14): Laugh Track's chip boo, on the interface bus with the toy's others, until a sound of its own (the owner, 2026-12-07). */
     slot('banner-toy.over', 'chip/chip-boo.wav', chipBoo, 'Game over: the crowd boos', 'var(--kb-salty)', 'incidental', { bus: 'interface', level: 0.8 }),
+    ...glassSlots,
+    Object.freeze({ key: 'board.navigate', src: boardNavigate, bus: 'interface', caption: 'Page click', captionKind: 'incidental', ink: '', gain: BOARD_LEVEL }),
     made('tuneItOut.hiss', hissBytes, '[static hiss]', 'important', 0.5),
     made('tuneItOut.bars', barsBytes, '[color bars: a steady tone]', 'important', 0.35),
     made('tuneItOut.card', cardBytes, '[test card: a beep every second]', 'important', 0.3),
     made('tuneItOut.weather', weatherBytes, '[weather map: lounge music]', 'important', 0.35),
   ]),
-  preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'banner-toy.coin' }),
+  preview: Object.freeze({ game: 'laugh-track.laugh-1', interface: 'glass.primary' }),
 });

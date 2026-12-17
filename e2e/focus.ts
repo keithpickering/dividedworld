@@ -20,14 +20,16 @@ export async function focusedIndicator(page: Page): Promise<Focused | null> {
       }
       return 'rgb(255, 255, 255)';
     };
-    const s = getComputedStyle(el);
+    /* A control that wears a face (`data-kb-face`, the themed Back) leaves its own outline off and draws the ring on the face inside it (shell.css): the face is what is read. */
+    const face = el.hasAttribute('data-kb-face') && el.firstElementChild instanceof HTMLElement ? el.firstElementChild : el;
+    const s = getComputedStyle(face);
     const same = (a: string, b: string) => rgba(a).slice(0, 3).join() === rgba(b).slice(0, 3).join();
     const alpha = rgba(s.outlineColor)[3] ?? 1;
     const outlined = s.outlineStyle !== 'none' && parseFloat(s.outlineWidth) > 0 && alpha > 0 && !same(s.outlineColor, behind(el));
     const focusedShadow = s.boxShadow;
     /* A shadow counts only if it is not there when the element is not focused. */
     el.blur();
-    const restShadow = getComputedStyle(el).boxShadow;
+    const restShadow = getComputedStyle(face).boxShadow;
     el.focus({ focusVisible: true } as FocusOptions);
     const shadowed = focusedShadow !== 'none' && focusedShadow !== restShadow;
     const label = (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30);

@@ -85,7 +85,7 @@ export const testGlass = {
   smoke: {
     field: { layers: [] },
     recipes: { plain: { colors: [] } },
-    surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'trading', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement'].map((s) => [s, 'plain'])),
+    surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'trading', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement', 'event', 'desktop'].map((s) => [s, 'plain'])),
   },
   panes: testPanes,
   calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },
@@ -160,12 +160,16 @@ export interface WorldOptions {
   readonly classLooks?: Kayfa['ui']['classLooks'];
   /** The instance's pictures for its personas, by key (`InstanceUi.avatars`); none by default. */
   readonly avatars?: Readonly<Record<string, string>>;
+  /** The instance's trophy art (`InstanceUi.trophies`), in place of the test world's. */
+  readonly trophies?: InstanceUi['trophies'];
   /** The instance's mark and picture for a card's back (`InstanceUi.cardBack`), which a face-down mark is drawn without. */
   readonly cardBack?: InstanceUi['cardBack'];
   /** The row layers' order (`InstanceUi.rowOrder`), outermost first. */
   readonly rowOrder?: InstanceUi['rowOrder'];
   /** The instance's secret emoji pool (`InstanceUi.secretEmoji`); empty by default. */
   readonly secretEmoji?: InstanceUi['secretEmoji'];
+  /** The instance's bar colors and pictures (`InstanceUi.bars`); none by default. */
+  readonly bars?: InstanceUi['bars'];
   /** A different Strategy Guide (its Markdown and hints) than the test world's small one. */
   readonly guide?: GuideUi;
   /** A different welcome letter's Markdown than the test world's one line. */
@@ -180,6 +184,8 @@ export interface WorldOptions {
   readonly chance?: Chance;
   /** The instance's sounds (`InstanceUi.sounds`); none by default. */
   readonly sounds?: Kayfa['ui']['sounds'];
+  /** The instance's glass cue map (`InstanceUi.glassSounds`); none by default. */
+  readonly glassSounds?: Kayfa['ui']['glassSounds'];
   /** The first load's boot (`fake.boot()`): the player's provider starts from it as the app's does, and the screen takes the frame's rows from it. */
   readonly boot?: Boot;
 }
@@ -234,7 +240,7 @@ export function tapThread(fake: Fake): () => ThreadListener {
 
 export function renderIn(fake: Fake, element: ReactElement, options: WorldOptions = {}) {
   window.history.replaceState(options.state ?? null, '', options.path ?? '/');
-  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.rowOrder || options.secretEmoji ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter ? { onboarding: { ...ui.onboarding, letter: options.letter } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
+  const kayfa: Kayfa = { api: fake, instance: options.instance ?? testInstance, ui: options.glass || options.cards || options.packs || options.classLooks || options.avatars || options.guide || options.letter || options.conduct || options.licensing || options.copy || options.cardBack || options.sounds || options.glassSounds || options.rowOrder || options.secretEmoji || options.bars || options.trophies ? { ...ui, ...(options.copy ? { copy: { ...ui.copy, ...options.copy } } : {}), ...(options.glass ? { glass: options.glass } : {}), ...(options.cards ? { cards: options.cards } : {}), ...(options.packs ? { packs: options.packs } : {}), ...(options.classLooks ? { classLooks: options.classLooks } : {}), ...(options.avatars ? { avatars: options.avatars } : {}), ...(options.guide ? { guide: options.guide } : {}), ...(options.letter ? { onboarding: { ...ui.onboarding, letter: options.letter } } : {}), ...(options.conduct ? { conduct: options.conduct } : {}), ...(options.licensing ? { licensing: options.licensing } : {}), ...(options.cardBack ? { cardBack: options.cardBack } : {}), ...(options.sounds ? { sounds: options.sounds } : {}), ...(options.glassSounds ? { glassSounds: options.glassSounds } : {}), ...(options.rowOrder ? { rowOrder: options.rowOrder } : {}), ...(options.secretEmoji ? { secretEmoji: options.secretEmoji } : {}), ...(options.bars ? { bars: options.bars } : {}), ...(options.trophies ? { trophies: options.trophies } : {}) } : ui, settings: { ...settings, groups: screenGroups, ...options.settings } as unknown as ScreenSettings, chance: options.chance ?? seededChance('test-world') };
   return {
     fake,
     ...render(

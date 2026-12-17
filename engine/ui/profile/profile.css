@@ -339,12 +339,8 @@
 /*
  * A staff character's profile (Staff.tsx; docs/research/2026-11-06-board-look/14-staff.html): Task 9's card (the .kb-about table: the avatar a cell down its left, each
  * fact a label row, the signature closing it) with the staff member's own facts, and under it the moderation log as one full-width table. The plain note stands
- * under the signature, small and muted; a staff badge is a row's words, so its two pieces keep a 6px gap.
+ * under the signature, small and muted.
  */
-.kb-staff-card .kb-staff-badge {
-  flex-wrap: wrap;
-  gap: 6px;
-}
 
 .kb-about-note {
   margin: 6px 0 0;
@@ -468,22 +464,24 @@
 }
 
 .kb-table.kb-trophies td.kb-trophy-badge {
-  width: 72px;
+  /* Wide enough for the largest badge, a belt's box (two boxes of 16 sprite pixels at the scale), which a 4x sprite
+     (64px) fits inside: the column keeps its 72px and widens where a belt's box needs more. */
+  width: max(72px, calc(32px * var(--kb-trophy-scale)));
   text-align: center;
   vertical-align: middle;
 }
 
+/* The same box the postbit's shelf draws: 16 sprite pixels tall at the scale, a belt up to twice as wide, bottom-aligned. */
 .kb-trophies .kb-trophy {
-  height: 30px;
+  height: calc(16px * var(--kb-trophy-scale));
   width: auto;
-  max-width: 54px;
+  max-width: calc(16px * var(--kb-trophy-scale));
   object-fit: contain;
-  vertical-align: middle;
+  vertical-align: bottom;
 }
 
 .kb-trophies .kb-trophy-belt {
-  height: 27px;
-  max-width: 54px;
+  max-width: calc(32px * var(--kb-trophy-scale));
 }
 
 .kb-trophy-name {
@@ -521,9 +519,17 @@
 }
 
 @media (max-width: 40em) {
+  /* On a phone the column is one box wide, so a 4x sprite (64px) fits and the name keeps its room at 200% text. A
+     sprite is 16 pixels a side at most, so a belt's sprite fits that box at the full scale; a smooth belt is shrunk to
+     the box's width and stands on its floor. */
   .kb-table.kb-trophies td.kb-trophy-badge {
-    width: 48px;
+    width: calc(16px * var(--kb-trophy-scale));
     padding: 8px 4px;
+  }
+
+  .kb-trophies .kb-trophy-belt {
+    max-width: calc(16px * var(--kb-trophy-scale));
+    object-position: center bottom;
   }
 
   .kb-lineage .kb-lineage-span {

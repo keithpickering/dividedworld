@@ -8,3 +8,12 @@ export function readOut(iso: string): string {
   const hour = d.getHours() % 12 === 0 ? 12 : d.getHours() % 12;
   return `${MONTHS[d.getMonth()]} ${d.getDate()} ${hour}:${String(d.getMinutes()).padStart(2, '0')}${d.getHours() < 12 ? 'AM' : 'PM'}`;
 }
+
+/** The on-screen display: its arrow, its word, and the date beside it (none while rewinding). */
+export interface Osd { readonly mark: 'rew' | 'play'; readonly word: 'REW' | 'PLAY'; readonly date: string | null }
+/** What the read-out shows for a rewind to `iso`: null where there is no time to show. */
+export function osdOf(iso: string | undefined, rewinding: boolean): Osd | null {
+  const date = iso === undefined ? '' : readOut(iso);
+  if (date === '') return null;
+  return rewinding ? { mark: 'rew', word: 'REW', date: null } : { mark: 'play', word: 'PLAY', date };
+}

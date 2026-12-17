@@ -1,0 +1,16 @@
+[
+  {
+    "files": [
+      "space.webp",
+      "stars.webp"
+    ],
+    "maker": "Divided World",
+    "terms": {
+      "name": "CC0 1.0",
+      "url": "https://creativecommons.org/publicdomain/zero/1.0/"
+    },
+    "source": "docs/research/2026-12-13-heads-will-roll-gravity/space.py",
+    "work": "Heads Will Roll sky, dust clouds and stars",
+    "note": "Made from seeded noise by space.py (no render, no photograph): space.webp the sky with its clouds and faint stars, stars.webp the bright stars alone on a clear ground, which the page slides slowly over the sky."
+  }
+]

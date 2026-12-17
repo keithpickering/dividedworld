@@ -7,10 +7,14 @@ import { seededChance, type Chance } from '../chance.ts';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
+import { announceAlertsSeen, toastsNow, TOAST_FRESH_MS } from './toast-fresh.ts';
 import { REACH_SPREAD_MS, useAlertFeed } from './useAlertFeed.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 /* The feed reads its spread from the context's chance: a fresh seeded one for each test; a test that picks the draw sets this. */
 let chance: Chance = seededChance('toasts-test');
@@ -55,9 +59,9 @@ function Harness({ api, hand = false, path = '/' }: { readonly api: KayfaApi; re
   );
 }
 
-function mount(b: ReturnType<typeof backend>, props: { hand?: boolean; path?: string; toastDefaults?: readonly Alert['kind'][]; toastMs?: number } = {}) {
+function mount(b: ReturnType<typeof backend>, props: { hand?: boolean; path?: string; toastDefaults?: readonly Alert['kind'][]; toastMs?: number; cues?: boolean } = {}) {
   const kayfa = {
-    api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {} }, chance, settings: { postsPerPage: 20, walletCap: 600, ...(props.toastDefaults ? { toastDefaults: props.toastDefaults } : {}), ...(props.toastMs ? { toastMs: props.toastMs } : {}) },
+    api: b.api, instance: { cards: [] }, ui: { glass: testGlass, copy: {}, ...(props.cues ? { sounds: CUE_WORLD.sounds, glassSounds: CUE_WORLD.glassSounds } : {}) }, chance, settings: { postsPerPage: 20, walletCap: 600, ...(props.toastDefaults ? { toastDefaults: props.toastDefaults } : {}), ...(props.toastMs ? { toastMs: props.toastMs } : {}) },
   } as unknown as Kayfa;
   const tree = (hand: boolean, path: string) => (
     <RouterProvider><KayfaProvider value={kayfa}><Harness api={b.api} hand={hand} path={path} /></KayfaProvider></RouterProvider>
@@ -106,6 +110,9 @@ describe('the column', () => {
     expect(more).toHaveAttribute('href', '/alerts');
     await userEvent.click(more);
     expect(window.location.pathname).toBe('/alerts');
+    /* They are all read there: the toasts and the fold leave the column. */
+    await waitFor(() => expect(toasts()).toHaveLength(0));
+    expect(screen.queryByRole('link', { name: /more alerts/ })).toBeNull();
   });
 
   test('a toast holds its icon, the line, its time and a dismiss button of at least 44px; dismissing removes it and the next rises', async () => {
@@ -497,6 +504,26 @@ describe('from the quality review of Task 10', () => {
     expect(getComputedStyle(screen.getByRole('link', { name: 'Read it in Updates' })).minHeight).toBe('44px');
   });
 
+  /* A toast stands over the board and not the air, so it is a solid Pane (the glass screens plan, Task 5); its controls are the glass's. */
+  test('a toast is a solid Pane over the board, its dismiss is lit by the lit state, and "+N more" is a glass button over the board', async () => {
+    const b = backend({});
+    mount(b);
+    for (const id of ['1', '2', '3', '4']) await send(b, quote(id));
+    const toast = toasts()[0]!;
+    expect(toast).toHaveClass('kb-glass-pane');
+    expect([toast.getAttribute('data-kb-pane'), toast.getAttribute('data-kb-solid'), toast.getAttribute('data-kb-cut')]).toEqual(['pane', '', 'panel']);
+    expect(toast.getAttribute('data-kb-over'), 'it says it stands over the board').toBe('');
+    expect(toast.querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(toast.querySelector(':scope > .kb-glass-pane-edge')).not.toBeNull();
+    /* Its name is still its line, and it is still an article. */
+    expect(toast.tagName).toBe('ARTICLE');
+    expect(toast).toHaveAccessibleName(toast.querySelector('.kb-toast-line')!.textContent!);
+    expect(within(toast).getByRole('button', { name: 'Dismiss' })).toHaveClass('kb-glass-lit');
+    const more = screen.getByRole('link', { name: '+1 more alerts' });
+    expect([more.classList.contains('kb-glass-button'), more.getAttribute('data-kb-kind'), more.hasAttribute('data-kb-over')]).toEqual([true, 'secondary', true]);
+    expect(more.textContent).toBe('+1 more');
+  });
+
   test('dismissing the toast that has focus moves it to the next toast\'s dismiss button, and to the caller when none is left', async () => {
     const b = backend();
     mount(b);
@@ -634,6 +661,44 @@ describe('from the quality review of Task 10', () => {
 });
 
 describe('useAlertFeed on its own', () => {
+  test('it carries queuedMs on an arrival, from an alert and from news', async () => {
+    const b = backend();
+    const { result } = renderHook(() => useAlertFeed(b.api, 'a', '/'));
+    await act(async () => { b.heard.account?.onAlert?.({ ...quote('q'), queuedMs: 900_000 }); b.heard.reach?.onNews?.({ kind: 'update', sub: null, act: null, at: NOW, queuedMs: 5 }); });
+    expect(result.current.arrivals.find((a) => a.id === 'q')?.queuedMs).toBe(900_000);
+    await waitFor(() => expect(result.current.arrivals.find((a) => a.kind === 'update')?.queuedMs).toBe(5));
+  });
+
+  test('its mark is the seed\'s, then the latest announced, never backward, and starts again with the account', async () => {
+    const b = backend();
+    const seed = { boot: null, loader: false, doc: null, mark: '2026-12-13T10:00:00.000Z' };
+    const { result, rerender } = renderHook(({ account }) => useAlertFeed(b.api, account, '/', seed), { initialProps: { account: 'a' as string | null } });
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+    await act(async () => { announceAlertsSeen('2026-12-13T10:05:00.000Z'); });
+    expect(result.current.mark).toBe('2026-12-13T10:05:00.000Z');
+    await act(async () => { announceAlertsSeen('2026-12-13T10:01:00.000Z'); });
+    expect(result.current.mark).toBe('2026-12-13T10:05:00.000Z');
+    rerender({ account: 'b' });
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+  });
+
+  test('a seed mark that arrives later for the same account is taken, and never moves the mark backward', async () => {
+    const b = backend();
+    const { result, rerender } = renderHook(({ mark }) => useAlertFeed(b.api, 'a', '/', { boot: null, loader: false, doc: null, mark }), { initialProps: { mark: null as string | null } });
+    expect(result.current.mark).toBeNull();
+    rerender({ mark: '2026-12-13T10:00:00.000Z' });
+    await waitFor(() => expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z'));
+    rerender({ mark: '2026-12-13T09:00:00.000Z' });
+    await act(async () => {});
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+  });
+
+  test('without a seed mark, the mark is null', () => {
+    const b = backend();
+    const { result } = renderHook(() => useAlertFeed(b.api, 'a', '/'));
+    expect(result.current.mark).toBeNull();
+  });
+
   test('an account change clears what was heard and counted, closes the old channels and opens new ones', async () => {
     const b = backend({ unread: () => 4 });
     const { result, rerender } = renderHook(({ account }) => useAlertFeed(b.api, account, '/'), { initialProps: { account: 'a' as string | null } });
@@ -657,6 +722,21 @@ describe('useAlertFeed on its own', () => {
     expect(result.current.arrivals).toHaveLength(100);
     await act(async () => { b.heard.account?.onAlert?.(quote('id0')); });
     expect(result.current.arrivals.at(-1)?.id).toBe('id0');
+  });
+});
+
+describe('how late an arrival may be and still toast', () => {
+  test('an unparseable mark counts as no mark', () => {
+    expect(toastsNow({ at: NOW }, 'not a time')).toBe(true);
+  });
+
+  test('one that waited over TOAST_FRESH_MS is not drawn, and one at exactly TOAST_FRESH_MS is', async () => {
+    const b = backend();
+    mount(b);
+    await send(b, { ...quote('late'), queuedMs: TOAST_FRESH_MS + 1 } as never);
+    await send(b, { ...quote('edge'), queuedMs: TOAST_FRESH_MS } as never);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(toasts()).toHaveLength(1);
   });
 });
 
@@ -709,5 +789,28 @@ describe('what a screen reader is told', () => {
     mount(b);
     await send(b, { ...quote('1'), kind: 'settlement' as never, sub: '7' });
     expect(said()[0]).toBe('A settlement is in. It moved your characters.');
+  });
+});
+
+describe('the toast\'s sound', () => {
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  test('a toast sounds once as it shows; one held behind the open hand sounds when the hand closes, and not before', async () => {
+    const b = backend();
+    const view = mount(b, { hand: true, cues: true });
+    heard();
+    await send(b, quote('1'));
+    await settle();
+    expect(heard()).toEqual([]);
+    view.again({ hand: false });
+    await waitFor(() => expect(toasts()).toHaveLength(1));
+    await settle();
+    expect(heard()).toEqual(['toast']);
+    await send(b, quote('2'));
+    await settle();
+    expect(heard()).toEqual(['toast']);
+    view.again({ hand: true });
+    view.again({ hand: false });
+    await settle();
+    expect(heard()).toEqual([]);
   });
 });

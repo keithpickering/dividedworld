@@ -22,7 +22,7 @@
  * with it, as a tape's); its ramps, its natural end and the length it answers are of the file as heard at that rate; a rate that is not a finite number
  * above 0 is read as 1, and a context whose sources have no rate plays at 1. A bus's volume moves to its new level over
  * a few milliseconds for the same reason. Each slot's `gain` multiplies the level its voice ramps to, so an instance levels its files
- * against each other (a gain that is not a finite number above 0 is read as 1). A level the caller hands in that is not a finite number (a bus's volume, a loop's `setGain`) is read as 0, since a param throws on it.
+ * against each other (a gain that is not a finite number above 0 is read as 1; a play's own `gain` multiplies it for that one play, read the same way and at most 1). A level the caller hands in that is not a finite number (a bus's volume, a loop's `setGain`) is read as 0, since a param throws on it.
  *
  * A slot that carries `bytes` is a sound the instance makes itself (a generated hiss): the mixer asks it for its WAV in place of fetching `src`, and decodes, caches and plays it as a file's.
  *
@@ -97,7 +97,7 @@ export interface Mixer {
   /** Tell `fn` once, at the first unlock (a listener that throws does not keep the others from hearing); returns the way to stop. Nothing is told for an unlock already past. */
   onUnlock(fn: () => void): () => void;
   warm(slots: readonly SoundSlot[]): void;
-  play(slot: SoundSlot, o?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number }): Promise<{ lengthMs: number } | null>;
+  play(slot: SoundSlot, o?: { group?: string; fadeMs?: number; tailMs?: number; lateMs?: number; voices?: number; rate?: number; gain?: number }): Promise<{ lengthMs: number } | null>;
   /**
    * A loop starts at gain 0, silent until its owner's `setGain` raises it. `cancelled` is asked once the sound is decoded: true resolves null
    * with no source made and no group voice replaced, for an owner that gave up while the file loaded.
@@ -362,7 +362,7 @@ export function createMixer(deps: MixerDeps): Mixer {
    * A play also returns its natural end (a loop has none), which a later fade-out needs. "The file" is the file as heard at `rate`: a play at
    * 1.25 lasts 0.8 of its file, and its ramps and end follow; a source with no `playbackRate` plays at 1 whatever is asked.
    */
-  function start(c: AudioContextLike, slot: SoundSlot, buffer: { readonly duration: number }, looped: boolean, fadeInMs: number, tailMs = 0, rate = 1) {
+  function start(c: AudioContextLike, slot: SoundSlot, buffer: { readonly duration: number }, looped: boolean, fadeInMs: number, tailMs = 0, rate = 1, gain = 1) {
     const bus = busNode(c, slot.bus);
     const source = c.createBufferSource();
     const voice = c.createGain();
@@ -385,7 +385,7 @@ export function createMixer(deps: MixerDeps): Mixer {
     voice.gain.setValueAtTime(0, now);
     const naturalEnd = looped ? undefined : now + duration;
     if (naturalEnd !== undefined) {
-      const level = gainOf(slot);
+      const level = gainOf(slot) * gain;
       const fadeIn = Math.min(Math.max(fadeInMs, EDGE_MS) / 1000, duration / 2);
       const tail = Math.max(tailMs, EDGE_MS) / 1000;
       const rampedUp = now + fadeIn;
@@ -470,7 +470,7 @@ export function createMixer(deps: MixerDeps): Mixer {
           }
         }
         const rate = typeof o.rate === 'number' && Number.isFinite(o.rate) && o.rate > 0 ? o.rate : 1;
-        const { source, voice, naturalEnd, duration } = start(c, slot, buffer, false, o.group === undefined ? 0 : fadeMs, o.tailMs, rate);
+        const { source, voice, naturalEnd, duration } = start(c, slot, buffer, false, o.group === undefined ? 0 : fadeMs, o.tailMs, rate, typeof o.gain === 'number' && Number.isFinite(o.gain) && o.gain > 0 ? Math.min(o.gain, 1) : 1);
         if (o.group !== undefined) {
           const group = o.group;
           groups.set(group, [...(groups.get(group) ?? []), { source, end: (ms) => fadeOut(c, voice, source, ms, naturalEnd) }]);

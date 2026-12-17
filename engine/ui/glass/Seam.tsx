@@ -1,6 +1,6 @@
 /**
- * The seam (the glass look plan, Task 5; the glass language design, section 7): the one line along the menu bar's foot and the HUD's top
- * edge. A polyline 2px wide whose stroke is a gradient in user space, from `--kb-glass-seam-dim` at the ends through `-seam-mid` and the
+ * The seam (the glass look plan, Task 5; the glass language design, section 7): the one line along the menu bar's foot, the HUD's top
+ * edge, and the event band's top and foot. A polyline 2px wide whose stroke is a gradient in user space, from `--kb-glass-seam-dim` at the ends through `-seam-mid` and the
  * neon text color to `-seam-hot` at the hot spot and back, so it is bright where the light is and dim at the ends; and a bloom, `--kb-glass-bloom`
  * blurred, as wide as the hot span and no wider. Nothing else on a glass surface carries a glow along its edge.
  *

@@ -1,0 +1,33 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Steel Chair: today and rendered</title>
+<style>
+  body { margin: 0; padding: 20px 24px 40px; background: #cfd8e6; font: 13px Verdana, sans-serif; color: #1c2738; }
+  h1 { font-size: 15px; margin: 0 0 4px; }
+  p { margin: 0 0 12px; max-width: 70em; }
+  .bar { margin: 0 0 14px; display: flex; gap: 8px; flex-wrap: wrap; }
+  button { font: inherit; padding: 5px 10px; }
+  .row { display: flex; gap: 24px; flex-wrap: wrap; }
+  figure { margin: 0; }
+  figcaption { font-weight: bold; margin: 0 0 6px; }
+  /* a post's content area: the bordered box that holds the words, in the House theme's colors */
+  .stage { position: relative; background: #eaf0fa; border: 1px solid #8fa3c4; overflow: hidden; }
+  .words { position: absolute; inset: 14px 18px auto; line-height: 1.6; font-size: 14px; }
+  .layer, .shadows { position: absolute; inset: 0; pointer-events: none; }
+  .group { position: absolute; top: 0; left: 0; width: 0; height: 0; transform-style: preserve-3d; }
+  .piece { position: absolute; box-sizing: border-box; backface-visibility: visible; }
+  .piece[data-kind='frame'] { background: transparent; border: 3px solid #8d96a3; border-bottom: 0; }
+  canvas { position: absolute; inset: 0; pointer-events: none; }
+  #note { margin-top: 12px; color: #4a5a78; }
+</style>
+<h1>Steel Chair: today and rendered</h1>
+<p>One world, drawn twice: the game's own bodies and pieces. Left, flat colors as today. Right, solid meshes modeled in Blender and drawn by WebGL, each surface colored from a ball of its material that Blender lit once, with a shadow on the floor.</p>
+<div class="bar">
+  <button data-throw="chair">Throw a chair</button><button data-throw="can">Trash can</button><button data-throw="ladder">Step ladder</button><button data-throw="extinguisher">Fire extinguisher</button><button id="clear">Clear</button><label>Wear <input id="wear" type="range" min="0" max="1" step="0.05"></label>
+</div>
+<div class="row">
+  <figure><figcaption>Today</figcaption><div class="stage" id="today"><div class="words">Anyway, Double Dash is still the greatest game ever made, and I would die on that hill. That is all. Thank you for coming to my talk.</div><div class="layer"></div></div></figure>
+  <figure><figcaption>Solid</figcaption><div class="stage" id="solid"><div class="words">Anyway, Double Dash is still the greatest game ever made, and I would die on that hill. That is all. Thank you for coming to my talk.</div><canvas></canvas></div></figure>
+</div>
+<p id="note"></p>
+<script src="mock.js"></script>

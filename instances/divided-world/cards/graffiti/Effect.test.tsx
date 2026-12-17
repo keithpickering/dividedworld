@@ -979,6 +979,14 @@ describe('the words under the paint', () => {
     expect(/\.kb-graffiti-ink,\s*\.kb-graffiti-suds\s*\{[^}]*pointer-events:\s*none/u.test(css)).toBe(true);
   });
 
+  test('the Draw tile\'s can is the upright cell of the sheet in the color held, hidden from a reader', () => {
+    mount({ children: 'words' });
+    const art = screen.getByRole('button', { name: 'Draw' }).querySelector<HTMLElement>('.kb-graffiti-canart')!;
+    expect(art.getAttribute('aria-hidden')).toBe('true');
+    expect(art.style.getPropertyValue('--kb-can-color')).not.toBe('');
+    expect(art.style.getPropertyValue('--kb-can-pos')).toBe('50% 100%');
+  });
+
   /* The ORIGIN box breaks its words anywhere (spin.css), and the tile, absolute at the area's right edge, shrinks to its narrowest: a letter a row. */
   test('the Draw tile keeps its word on one line wherever it is drawn', () => {
     const css = readFileSync('instances/divided-world/cards/graffiti/graffiti.css', 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');

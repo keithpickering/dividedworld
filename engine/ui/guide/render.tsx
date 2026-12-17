@@ -38,7 +38,7 @@ function Inlines({ nodes, fill }: { readonly nodes: readonly Inline[]; readonly 
           case 'em': return <em key={i}><Inlines nodes={n.children} fill={fill} /></em>;
           case 'br': return <br key={i} />;
           case 'code': return <code key={i}>{n.text}</code>;
-          case 'setting': return settingText(n.path, fill.settings) ?? DASH;
+          case 'setting': return settingText(n.path, fill.settings, n.opens === true) ?? DASH;
           case 'icon': {
             const picture = fill.icon?.(n.name) ?? null;
             return picture === null ? null : <span key={i} className="kb-prose-icon" aria-hidden="true">{picture}</span>;

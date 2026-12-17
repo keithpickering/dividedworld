@@ -39,13 +39,9 @@ describe('the cuts', () => {
   const ci = 'var(--kb-cut-in)';
   const poly = (...pts: string[]) => `polygon(${pts.join(', ')})`;
   const outer = {
-    'kb-glass-cut-panel': poly('0 0', `calc(100% - ${c}) 0`, `100% ${c}`, '100% 100%', '0 100%'),
-    'kb-glass-cut-dialog': poly('0 0', `calc(100% - ${c}) 0`, `100% ${c}`, '100% 100%', `${c} 100%`, `0 calc(100% - ${c})`),
     'kb-glass-cut-button': poly('0 0', '100% 0', `100% calc(100% - ${c})`, `calc(100% - ${c}) 100%`, '0 100%'),
   } as const;
   const inner = {
-    'kb-glass-cut-panel': poly('0 0', `calc(100% - ${ci}) 0`, `100% ${ci}`, '100% 100%', '0 100%'),
-    'kb-glass-cut-dialog': poly('0 0', `calc(100% - ${ci}) 0`, `100% ${ci}`, '100% 100%', `${ci} 100%`, `0 calc(100% - ${ci})`),
     'kb-glass-cut-button': poly('0 0', '100% 0', `100% calc(100% - ${ci})`, `calc(100% - ${ci}) 100%`, '0 100%'),
   } as const;
 
@@ -60,8 +56,14 @@ describe('the cuts', () => {
   }
 
   it('a cut is the third chamfer step unless the component sets another, and the inner cut allows for the border', () => {
-    expect(squash(css)).toContain(':where(.kb-glass-cut-panel, .kb-glass-cut-dialog, .kb-glass-cut-button) { --kb-cut: var(--kb-glass-chamfer-3);');
-    expect(decl('.kb-glass-cut-panel', '--kb-cut-in')).toBe('calc(var(--kb-cut) - var(--kb-border) * 0.5858)');
+    expect(squash(css)).toContain(':where(.kb-glass-cut-button) { --kb-cut: var(--kb-glass-chamfer-3);');
+    expect(decl('.kb-glass-cut-button', '--kb-cut-in')).toBe('calc(var(--kb-cut) - var(--kb-border) * 0.5858)');
+  });
+
+  it('the panel\'s and the dialog\'s cut classes are gone: a Pane cuts them, and the button\'s face is the solid pane fill', () => {
+    expect(css).not.toMatch(/kb-glass-cut-(?:panel|dialog)/u);
+    expect(css).not.toMatch(/--kb-glass-(?:panel|panel-soft|panel-strong|sheet)\b/u);
+    expect(decl(':where(.kb-glass-cut-button)::after', 'background')).toBe('var(--kb-glass-pane-solid)');
   });
 
   /*
@@ -74,7 +76,7 @@ describe('the cuts', () => {
     const loud = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)]
       /* A bare cut class (or its ::after) is one class, a piece's own rule's weight, so order alone decides between them; a state (the
          cut button's hover) outranks a piece's rule in any order. */
-      .filter((m) => m[1]!.split(',').map(squash).every((sel) => /^\.kb-glass-cut-(?:panel|dialog|button)(?:::after)?$/u.test(sel)))
+      .filter((m) => m[1]!.split(',').map(squash).every((sel) => /^\.kb-glass-cut-button(?:::after)?$/u.test(sel)))
       /* Forced colors' system colors are meant to outrank every piece, and say so with !important. */
       .flatMap((m) => m[2]!.split(';').map(squash).filter((d) => owned.test(d) && !d.includes('!important')).map((d) => `${squash(m[1]!)} { ${d} }`));
     expect(loud).toEqual([]);
@@ -93,7 +95,7 @@ describe('the cuts', () => {
 describe('the HUD tab', () => {
   it('is the plan\'s polygon, its four points set by the aura block\'s position', () => {
     expect(decl('.kb-glass-hud-tab', 'clip-path')).toBe(
-      'polygon(0 24px, var(--tab-a) 24px, var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) 24px, 100% 24px, 100% 100%, 0 100%)',
+      'polygon(0 var(--tab-h), var(--tab-a) var(--tab-h), var(--tab-b) 0, var(--tab-c) 0, var(--tab-d) var(--tab-h), 100% var(--tab-h), 100% 100%, 0 100%)',
     );
   });
 

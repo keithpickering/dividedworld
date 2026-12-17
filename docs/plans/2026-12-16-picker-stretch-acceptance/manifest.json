@@ -1,0 +1,35 @@
+{
+  "plan": "docs/plans/2026-12-16-picker-stretch-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/reactions/layout.ts"
+    ],
+    "2": [
+      "engine/ui/reactions/Picker.tsx",
+      "engine/ui/reactions/Reactions.tsx",
+      "engine/ui/reactions/layout.ts",
+      "engine/ui/test-world.tsx",
+      "engine/ui/data/fake.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/reactions/layout.acceptance.test.ts",
+      "target": "engine/ui/reactions/layout.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/reactions/layout.ts",
+      "target": "engine/ui/reactions/layout.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/reactions/stretch.acceptance.test.tsx",
+      "target": "engine/ui/reactions/stretch.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    }
+  ]
+}

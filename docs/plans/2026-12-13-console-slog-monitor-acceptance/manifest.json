@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-13-console-slog-monitor-plan.md",
+  "boundary": {
+    "1": [
+      "instances/divided-world/ui/console-slog/monitor.ts"
+    ]
+  },
+  "files": [
+    { "source": "files/instances/divided-world/ui/console-slog/monitor.ts", "target": "instances/divided-world/ui/console-slog/monitor.ts", "task": "1", "kind": "stub" },
+    { "source": "files/instances/divided-world/ui/console-slog/monitor.acceptance.test.ts", "target": "instances/divided-world/ui/console-slog/monitor.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

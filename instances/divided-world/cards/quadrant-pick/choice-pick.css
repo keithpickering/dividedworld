@@ -33,7 +33,7 @@
   gap: 8px;
   padding: 8px 12px;
   border: 1px solid color-mix(in srgb, var(--kb-glass-text-2) 55%, transparent);
-  background: var(--kb-glass-sheet);
+  background: var(--kb-glass-card);
   color: var(--kb-glass-text);
   font-weight: 700;
   cursor: pointer;
@@ -60,4 +60,12 @@
 
 .kb-choice-name {
   overflow-wrap: anywhere;
+}
+
+/* Forced colors drops the inset ring and holds the border to one color, so the chosen option is the one with a system outline. */
+@media (forced-colors: active) {
+  .kb-choice-option:has(input:checked) {
+    outline: 3px solid Highlight;
+    outline-offset: -3px;
+  }
 }

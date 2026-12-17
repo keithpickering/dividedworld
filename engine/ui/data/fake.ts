@@ -64,10 +64,10 @@ import type {
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
   SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, WardrobeItem,
+  AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
   AppealResult, AppealVerdict, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
-  Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Wallet, WalletEvent,
+  Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, Wallet, WalletEvent,
 } from './api.ts';
 
 /** The tour's tips, which `replayTour` forgets alone: the engine's one list, which the SQL's replay_tour is held to (engine/ui/tips/keys.test.ts). */
@@ -652,7 +652,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** What `my_cosmetic_log` reads beside the awards: the finds of Random Events and the gear an admin gave, each of one account, newest last. */
   const cosmeticEvents: { account: Id; ms: number; row: LogCosmetic }[] = [];
   /** The kinds an admin made (`make_trophy`), beside the instance's own. */
-  const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null }[] = [];
+  const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null; size: { width: number; height: number } | null }[] = [];
   /** The Random Events a test scripted (`Seed.nextEvent`), taken in order before the weighted draw; null is a roll that finds nothing. */
   let weightedEvents = false;
   const scripted: (Pick<RandomEvent, 'outcome'> & { item?: string; line?: string; eventRarity?: Rarity } | null)[] = [];
@@ -994,6 +994,28 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const box = deep && a.kind === 'open_gift' && a.target !== null ? acts.get(a.target) : undefined;
     const opened = box !== undefined && box.kind === 'card' && box.target !== null && liveVeils(box.target, 'author').some((v) => v.author === a.character);
     return veiled || walled || sprung || opened ? standIn().id : a.character;
+  }
+  /**
+   * character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): one entry for each distinct id of a character the directory shows (a debuted one), none for another. A staff character has entered with no entrance;
+   * a player's has entered by its first Act of kind post, spin, unmask or announce by creation time, then id, as `shownAuthor` shows the Act's character (a post under a live author veil is the stand-in's, so it is not its author's
+   * entrance until the veil is over); the entrance is that Act's id when it is a post or a spin, else null.
+   */
+  function entrancesOf(ids: readonly Id[]): Entrance[] {
+    const first = new Map<Id, ActRec>();
+    for (const a of acts.values()) {
+      if (a.kind !== 'post' && a.kind !== 'spin' && a.kind !== 'unmask' && a.kind !== 'announce') continue;
+      const who = shownAuthor(a);
+      if (who === null) continue;
+      const held = first.get(who);
+      if (held === undefined || a.at < held.at || (a.at === held.at && a.id < held.id)) first.set(who, a);
+    }
+    return [...new Set(ids)].flatMap((id): Entrance[] => {
+      const c = charOf(id);
+      if (c === undefined || c.debutedAt === null) return [];
+      if (c.staff !== undefined) return [{ character: id, entrance: null, entered: true }];
+      const a = first.get(id);
+      return [a === undefined ? { character: id, entrance: null, entered: false } : { character: id, entrance: a.kind === 'post' || a.kind === 'spin' ? a.id : null, entered: true }];
+    });
   }
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
   const myVeiled = (posts: readonly Id[]) => [...veils].filter(([play, v]) => v.veil === 'author' && v.author !== null && posts.includes(v.post) && veilLive(play, v) && characters.get(v.author)?.owner === me()?.id)
@@ -1506,7 +1528,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
@@ -4095,11 +4117,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /* ------------------------------------------------------- gear, trophies, events ---- */
   const cosmetics = () => instance.settings.cosmetics;
   /** A trophy kind as `trophy_kinds` holds it: the instance's own, then an admin's. `art` is a URL for an admin's kind, null for the instance's (whose art is its UI's). */
-  const kindOf = (key: string): { key: string; name: string; line: string | null; belt: boolean; art: string | null } | undefined => {
+  const kindOf = (key: string): { key: string; name: string; line: string | null; belt: boolean; art: string | null; sprite: TrophySprite | null } | undefined => {
     const own = instance.trophies.kinds.find((k) => k.key === key);
-    if (own) return { key: own.key, name: own.name, line: own.line ?? null, belt: own.belt === true, art: null };
+    if (own) return { key: own.key, name: own.name, line: own.line ?? null, belt: own.belt === true, art: null, sprite: null };
     const made = madeKinds.find((k) => k.key === key);
-    return made ? { ...made, art: made.art === null ? null : `https://trophies.fake.test/${made.art}` } : undefined;
+    /* A made kind's sprite is read as `trophy_item` reads it: its size where both sides are whole numbers from 1 to 16, else null. */
+    return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && [made.size.width, made.size.height].every((n) => Number.isInteger(n) && n >= 1 && n <= 16) ? { ...made.size } : null } : undefined;
   };
   const standing = (trophy: string) => awards.filter((a) => a.trophy === trophy && !a.reversed);
   /** Whether an award of a belt is the one held now: the latest standing award of its kind (`beltHolder`), its holder's latest. */
@@ -4109,7 +4132,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   };
   const shownOf = (a: (typeof awards)[number]): ShownTrophy => {
     const k = kindOf(a.trophy)!;
-    return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a) };
+    return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a), sprite: k.sprite };
   };
   /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them. */
   function shelf(character: Id): ShownTrophy[] {
@@ -5665,6 +5688,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     standingsPage: (offset, limit) => ranking().slice(Math.max(0, Math.floor(offset)), Math.max(0, Math.floor(offset)) + Math.max(0, Math.min(Math.floor(limit), 1000))),
     standingsCount: () => [...characters.values()].filter((c) => c.debutedAt !== null).length,
     lastSettledAt: () => (lastSettled === null ? null : iso(lastSettled)),
+    entrances: (ids) => entrancesOf(ids),
     classReveals: (ids) => [...acts.values()].filter((a) => a.character !== null && ids.includes(a.character) && (a.kind === 'unmask' || (a.kind === 'announce' && typeof a.payload.class === 'string')) && revealedAt(a) !== null)
       .sort((a, b) => revealedAt(a)! - revealedAt(b)! || a.order - b.order)
       .map((a): ClassReveal => ({
@@ -5919,11 +5943,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there. */
       const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
       const [chars, stats, standings, reveals, turns] = [core.characters(who), core.characterStats(who), core.standingAmounts(who), core.classReveals(who), core.turnsAnnounced(who)];
+      const entered = new Map(entrancesOf(who).map((e) => [e.character, e]));
       return {
         thread: summary, page, acts: shownActs, boardCards,
         people: chars.map((character): ThreadPerson => ({
           character: ((until) => (until === null ? character : { ...character, lockedUntil: iso(until) }))(lockedOutUntil(character.id, thread)), posts: stats[character.id]?.posts ?? 0, standing: standings[character.id] ?? 0,
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
+          entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
         })),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),
@@ -6437,7 +6463,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const said = lineWords(line);
       if (typeof said === 'object' && said !== null) return said;
       const key = `made-${uuid()}`;
-      madeKinds.push({ key, name: n, line: said, belt, art: art === null ? null : `${key}.webp` });
+      madeKinds.push({ key, name: n, line: said, belt, art: art === null ? null : `${key}.webp`, size: art === null ? null : { width: art.width, height: art.height } });
       return ok({ trophy: key });
     },
     trophyAwardFailures(cursor) {
@@ -6475,12 +6501,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         .sort((x, y) => y.at - x.at || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
       const kinds = [...instance.trophies.kinds.map((k) => k.key), ...madeKinds.map((k) => k.key)].map((key): AdminKind => {
         const k = kindOf(key)!;
-        return { key, name: k.name, belt: k.belt, made: key.startsWith('made-'), art: k.art };
+        return { key, name: k.name, belt: k.belt, made: key.startsWith('made-'), art: k.art, sprite: k.sprite };
       }).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
       return ok({
         awards: all.slice(0, ADMIN_AWARDS_PAGE).map((a): AdminAward => {
           const k = kindOf(a.trophy)!;
-          return { award: a.id, trophy: a.trophy, name: k.name, belt: k.belt, art: k.art, character: a.character, to: characters.get(a.character)?.name ?? '', by: givenBy(a.by), at: iso(a.at), line: a.line, reversed: a.reversed };
+          return { award: a.id, trophy: a.trophy, name: k.name, belt: k.belt, art: k.art, sprite: k.sprite, character: a.character, to: characters.get(a.character)?.name ?? '', by: givenBy(a.by), at: iso(a.at), line: a.line, reversed: a.reversed };
         }),
         kinds,
         more: all.length > ADMIN_AWARDS_PAGE,

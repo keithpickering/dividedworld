@@ -23,6 +23,23 @@ html {
 :root[data-kb-text-size='150'] { font-size: 150%; }
 :root[data-kb-text-size='200'] { font-size: 200%; }
 
+/*
+ * A trophy's sprite (a picture 16 pixels or less on each side) is drawn at a whole multiple of its own size, so its pixels stay even squares: the scale
+ * follows the text size, 2 at 100% and 125%, 3 at 150% and 4 at 200%. Every badge shares a box 16 sprite pixels tall at the scale (postbit.css and
+ * profile.css draw it); a row of badges stands on one floor. A place that draws badges one step smaller sets `--kb-trophy-step` (the postbit's belts beside a name).
+ */
+:root { --kb-trophy-scale: 2; }
+:root[data-kb-text-size='150'] { --kb-trophy-scale: 3; }
+:root[data-kb-text-size='200'] { --kb-trophy-scale: 4; }
+
+img.kb-trophy.kb-trophy-sprite {
+  image-rendering: pixelated;
+  width: calc(var(--kb-sprite-w) * var(--kb-trophy-step, var(--kb-trophy-scale)) * 1px);
+  height: calc(var(--kb-sprite-h) * var(--kb-trophy-step, var(--kb-trophy-scale)) * 1px);
+  max-width: none;
+  object-fit: fill;
+}
+
 body {
   margin: 0;
   background: var(--kb-page-bg);
@@ -31,6 +48,18 @@ body {
   caret-color: var(--kb-fg);
   overflow-y: scroll; /* No jumping around between screens that scroll and don't */
 }
+
+/* world: glass */
+
+/* Windowed (the browser window is wider than the board's window, 1280px; the query's 1281px is that plus 1) the page's ground is the
+   frame's, inside the window, and the desktop around it is the glass's plain ground. Maximized the body keeps the page's own. */
+@media (min-width: 1281px) {
+  :root:has(.kb-frame) body {
+    background: var(--kb-glass-ground);
+  }
+}
+
+/* world: board */
 
 ::selection {
   background: var(--kb-selection-bg);
@@ -115,8 +144,10 @@ h1 {
 
 /* Glitter that landed on the page, drawn on tiles (docs/plans/2026-11-11-shake-design.md section 5; engine/ui/shine/landing.ts places
    each tile at its own corner of the document). They lie at the bottom of the page's stacking order, under the frame and the posts, so
-   they show only where the page's own ground does: `html` paints none and the body's ground propagates to the canvas. A post cell's tiles
-   are placed by thread.css. */
+   they show only where the page's own ground does: `html` paints none and the body's ground propagates to the canvas (the page's own
+   maximized, the desktop's windowed), and the board frame's ground is its `.kb-frame-ground` element at z -1 (frame.css), earlier in tree order, so
+   the tiles paint over it. The frame itself paints nothing, so `groundOf` (landing.ts) finds a point in it the page's, and a point
+   on the desktop is not (landing.ts checks the frame's box). A post cell's tiles are placed by thread.css. */
 canvas[data-kb-landing='page'] {
   position: absolute;
   z-index: -1;

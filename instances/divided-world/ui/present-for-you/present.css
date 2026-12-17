@@ -1,38 +1,45 @@
 /*
- * Present For You's box (ui/present-for-you/Effect.tsx): a small wrapped present under a post's words, ribboned in the Pepperoni ink. It sits after the words inside the content
- * area and fills nothing. Its unwrap is the rendered box's own (Box.tsx, Lid.tsx); what is here is the layer they are drawn on, the box's fade under the gift, and the fizzle. Under reduced motion the effect adds none of them.
+ * Present For You's box (ui/present-for-you/Effect.tsx): a wrapped present under a post's words, centered, 10.5rem wide and never more than half the content area's width, ribboned in the Pepperoni ink, with nothing beside it. It sits after the words inside the content
+ * area and fills nothing. The box is one button (a picture in a moment and in History) around the sprite, whose frame is 320 by 400 (art/manifest.json). Its unwrap is the rendered box's own (Box.tsx, Lid.tsx); what is here is the layer they are drawn on, the box's fade under the gift, the fizzle, and the question the author is asked before an open (the gift's own dialog styles: the Random Event's are the engine's).
+ * Under reduced motion the effect adds none of the motion.
  */
-.dw-present-slot { margin-top: 0.75rem; position: relative; }
+.dw-present-slot { --dw-present-size: min(10.5rem, 50%); margin-top: 0.75rem; position: relative; }
+/* A slot with no box and no line to show (a gift that landed: Effect.tsx) takes no room under the words; it still holds the layer and the focused status region. */
+.dw-present-slot.is-quiet { margin-top: 0; }
 /* The layer over the post's content area (Effect.tsx places it with `placeLayer`): the lid, the confetti's origin and the fizzle are drawn on it. No clip of its own, so the lid can leave the area through its top. It takes no pointer. */
 .dw-present-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 1; }
 .dw-present {
   --dw-present-ink: #d24a2c;
   --dw-present-paper: #fff4ee;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 0.75rem;
+  gap: 0.5rem;
 }
-.dw-present-sprite { flex: none; width: 6rem; aspect-ratio: 192 / 240; background-repeat: no-repeat; pointer-events: none; display: flex; align-items: center; justify-content: center; }
+/* The box: one control the size of its sprite, so the sprite's own size is the stylesheet's (10.5rem, at most half the area). A button has no chrome of its own; its focus ring is drawn around the box. */
+.dw-present-box { display: block; width: var(--dw-present-size); box-sizing: border-box; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: inherit; }
+button.dw-present-box { cursor: pointer; }
+button.dw-present-box[aria-disabled='true'] { cursor: default; }
+button.dw-present-box:focus-visible { outline: 3px solid currentColor; outline-offset: 4px; }
+.dw-present-sprite { display: flex; width: 100%; aspect-ratio: 320 / 400; background-repeat: no-repeat; pointer-events: none; align-items: center; justify-content: center; }
 .dw-present-art { width: 100%; height: auto; flex: none; overflow: visible; }
 .dw-present-body { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
 .dw-present-top { fill: var(--dw-present-paper); stroke: var(--dw-present-ink); stroke-width: 3; }
 .dw-present-ribbon, .dw-present-knot { fill: var(--dw-present-ink); }
 .dw-present-bow { fill: none; stroke: var(--dw-present-ink); stroke-width: 4; }
-.dw-present-words { display: flex; flex-direction: column; align-items: flex-start; gap: 0.25rem; min-width: 0; }
-.dw-present-line, .dw-present-said, .dw-present-problem { margin: 0; }
-.dw-present-open { font: inherit; min-height: 2.75rem; min-width: 2.75rem; padding: 0.25rem 1rem; cursor: pointer; }
+.dw-present-said, .dw-present-problem { margin: 0; text-align: center; }
+.dw-present-problem { max-width: 100%; }
 .dw-present-lid { transform-box: fill-box; transform-origin: 50% 100%; }
 /*
- * The opened box fades under the gift (FADE_MS in timing.ts): it sinks a little and goes, faster than the gift arrives, and its words go first so the line that replaces them is never read over
- * them. While it fades the slot is `is-revealing`: the line and the gift are drawn over the box, in its place (the gift's slot is the box's size), so the gift rises out of the box and nothing below moves.
- * It takes no pointer.
+ * The opened box fades under the gift (FADE_MS in timing.ts): it sinks a little and goes, faster than the gift arrives. While it fades the line and the gift (whose slot is the box's size and place, centered) are in the slot's flow
+ * and the box is laid over that slot, so the gift rises out of the box, the box's going moves nothing, and the post has its final height from the fade's start. It takes no pointer.
  */
-.dw-present.is-fading { pointer-events: none; }
+.dw-present.is-fading { pointer-events: none; position: absolute; top: 0; left: 0; right: 0; z-index: 2; }
+/* A gift that landed on the post has no line and no gift to take the box's place (Effect.tsx), so its box fades where it stands, in the slot's flow: laid over a slot with nothing in it, it would draw below
+   the post, over what follows, and the slot's margin would drop on its own when the fade ends (#1844). The box and the margin go together. */
+.dw-present.is-fading.is-in-place { position: static; }
 .dw-present.is-fading .dw-present-sprite { animation: dw-present-fade 450ms cubic-bezier(0.4, 0, 1, 1) forwards; }
-.dw-present.is-fading .dw-present-words { animation: dw-present-words-out 160ms ease-in forwards; }
 @keyframes dw-present-fade { to { opacity: 0; transform: translateY(0.4rem) scale(0.94); } }
-@keyframes dw-present-words-out { to { opacity: 0; } }
-.dw-present-slot.is-revealing .dw-present-outcomes { position: absolute; inset: 0; z-index: 2; display: flex; flex-direction: column; justify-content: center; }
 /*
  * The fizzle of a gift that came back: a few gray puffs rising from the box's mouth (Effect.tsx puts the element at the mouth, in the content area's px) and fading in 600 ms. The element is the first
  * puff; its two pseudo-elements are the other two. It takes no pointer, and is not mounted under reduced motion (the effect plays no burst then; the media query below is for a device that asks mid-page).
@@ -52,17 +59,17 @@
 .dw-present-fizzle::after { animation-duration: 440ms; animation-delay: 160ms; margin-left: 0.6rem; }
 @keyframes dw-present-fizz { 0% { transform: translateY(0) scale(0.5); opacity: 0.7; } 100% { transform: translateY(-2.5rem) scale(1.3); opacity: 0; } }
 /*
- * What an opened box gave (Effect.tsx, Reveal): the card's face or the gear's default view, placed against the box's spot beside the line that says what became of it. It fills nothing,
+ * What an opened box gave (Effect.tsx, Reveal): the card's face or the gear's default view, placed in the box's spot, centered, with the line that says what became of it under it. It fills nothing,
  * and it is capped so neither a tall gear image nor a card can exceed the area the box held. The lift is the item rising out of where the box sat; under reduced motion the item is
  * shown at once (the effect also leaves the class off).
  */
-.dw-present-outcome { display: flex; align-items: center; gap: 0.75rem; margin-block: 0.25rem; }
+.dw-present-outcome { display: flex; flex-direction: column; align-items: center; gap: 0.5rem; margin-block: 0.25rem; text-align: center; }
 .dw-present-slot.is-revealing .dw-present-outcome { margin-block: 0; }
-/* The box's own footprint (6rem wide, 192 by 240), so the gift stands where the box stood. */
-.dw-present-reveal-slot { flex: none; display: flex; align-items: center; justify-content: center; width: 6rem; min-height: 7.5rem; pointer-events: none; }
-.dw-present-reveal { display: block; flex: none; width: 4.5rem; max-height: 6.75rem; overflow: hidden; pointer-events: none; }
-.dw-present-reveal > img { display: block; width: 100%; max-height: 6.75rem; height: auto; object-fit: contain; }
-.dw-present-reveal > .kb-postcard { max-width: 100%; max-height: 6.75rem; }
+/* The box's own footprint (10.5rem wide, at most half the area, in the frame's 320 by 400), so the gift stands where the box stood. */
+.dw-present-reveal-slot { flex: none; display: flex; align-items: center; justify-content: center; width: var(--dw-present-size); aspect-ratio: 320 / 400; pointer-events: none; }
+.dw-present-reveal { display: block; flex: none; width: 75%; max-height: 90%; overflow: hidden; pointer-events: none; }
+.dw-present-reveal > img { display: block; width: 100%; max-height: 100%; height: auto; object-fit: contain; }
+.dw-present-reveal > .kb-postcard { max-width: 100%; max-height: 100%; }
 /* The rise (RISE_MS in timing.ts): from low in the box's mouth, small and hidden, up past its place and back, settling. The line that says what it was arrives once the gift is clear of the box. */
 .dw-present-reveal.is-lifting { animation: dw-present-rise 900ms cubic-bezier(0.16, 1, 0.3, 1) both; transform-origin: 50% 100%; }
 @keyframes dw-present-rise {
@@ -74,44 +81,17 @@
 .dw-present-outcome.is-arriving .dw-present-said { animation: dw-present-said-in 360ms cubic-bezier(0.16, 1, 0.3, 1) 280ms both; }
 @keyframes dw-present-said-in { from { opacity: 0; transform: translateY(0.35rem); } to { opacity: 1; transform: none; } }
 @media (prefers-reduced-motion: reduce) {
-  .dw-present.is-fading .dw-present-sprite, .dw-present.is-fading .dw-present-words, .dw-present-reveal.is-lifting, .dw-present-outcome.is-arriving .dw-present-said { animation: none; }
+  .dw-present.is-fading .dw-present-sprite, .dw-present-reveal.is-lifting, .dw-present-outcome.is-arriving .dw-present-said { animation: none; }
   .dw-present-fizzle, .dw-present-fizzle::before, .dw-present-fizzle::after { display: none; }
 }
-.dw-present-open:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
 
 /*
- * The play form (ConfigForm.tsx): the lead, then the two tabs, then the open tab's grid of tiles, then the one detail row for the chosen item, then what the choice costs. The tabs are drawn in the
- * play form's label type (`.kb-play-label`), side by side over a hairline, each as wide as its words, the open one in the full text color over a neon bar the width of its tab: the glass's skewed controls are too wide for two
- * across the panel, and a filled one would compete with the play button. A tile takes the glass's choice look (characters.css's `.kb-choice-option`): a hairline
- * edge, and the neon edge, wash and glow when chosen; its radio is hidden from sight but not from the keyboard, and its focus ring is drawn on the tile. Nothing here moves, so reduced motion has
+ * The play form (ConfigForm.tsx): the lead, then the two tabs, then the open tab's grid of tiles, then the one detail row for the chosen item, then what the choice costs. The tabs are the engine's `Tabs`, compact, so two fit the panel (#1632). A tile takes the glass's choice look (characters.css's `.kb-choice-option`): a hairline
+ * edge, and the neon frame when chosen (never a wash or a glow); a tile is a radio card that lights as a whole (`kb-glass-lit`, the glass's lit state), its radio hidden from sight but not from the keyboard, and its focus ring is drawn on the tile. The two ways of a card that goes both ways are the engine's `Choice`. Nothing here moves, so reduced motion has
  * nothing to stop. Every tile and choice is at least 44px each way.
  */
 .dw-present-form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .dw-present-pick { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
-.dw-present-tabs { display: flex; flex-wrap: wrap; column-gap: 12px; border-bottom: 1px solid color-mix(in srgb, var(--kb-glass-text) 30%, transparent); }
-.dw-present-tab {
-  min-height: 44px;
-  margin: 0 0 -1px;
-  padding: 8px 6px;
-  border: 0;
-  border-bottom: 3px solid transparent;
-  background: none;
-  font-family: var(--kb-glass-font-body);
-  font-size: calc(var(--kb-glass-type-label-size-main) * 0.9);
-  font-weight: 800;
-  line-height: 1.15;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  text-align: center;
-  overflow-wrap: anywhere;
-  color: var(--kb-glass-text-2);
-  cursor: pointer;
-}
-.dw-present-tab:hover:not(:disabled) { color: var(--kb-glass-text-hi); border-bottom-color: color-mix(in srgb, var(--kb-glass-neon) 50%, transparent); }
-.dw-present-tab[aria-selected='true'] { color: var(--kb-glass-text-hi); border-bottom-color: var(--kb-glass-neon); }
-.dw-present-tab:disabled { opacity: 0.55; cursor: default; }
-.dw-present-tab:focus-visible { outline: 3px solid var(--kb-glass-text-hi); outline-offset: -3px; }
-:where(:root[data-kb-layout='phone']) .dw-present-tab { font-size: var(--kb-glass-type-label-size-phone); }
 .dw-present-panel { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; min-width: 0; }
 .dw-present-find { display: block; }
 .dw-present-find input::-webkit-search-cancel-button { filter: invert(1); }
@@ -122,7 +102,7 @@
   max-height: min(27rem, 55vh);
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* Room for the chosen tile's glow and ring inside the scrolling box, which would clip them at its edge. */
+  /* Room for the chosen tile's frame, the focus ring and a lit tile's bloom inside the scrolling box, which would clip them at its edge. */
   padding: 6px;
   margin: -6px;
   scrollbar-color: color-mix(in srgb, var(--kb-glass-text) 45%, transparent) transparent;
@@ -138,20 +118,18 @@
   min-height: 44px;
   box-sizing: border-box;
   padding: 8px 4px 6px;
-  border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   color: var(--kb-glass-text-2);
   text-align: center;
   cursor: pointer;
 }
-.dw-present-tile:hover { border-color: var(--kb-glass-neon); }
+/* The chosen tile is a neon frame, never a fill or a glow; its padding gives the extra pixel back so the tile keeps its size. */
 .dw-present-tile[data-kb-chosen] {
-  border: 2px solid var(--kb-glass-neon);
+  --kb-control-border: var(--kb-glass-line-frame);
+  border: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
   padding: 7px 3px 5px;
-  background: color-mix(in srgb, var(--kb-glass-neon) 8%, transparent);
-  box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent);
   color: var(--kb-glass-text);
 }
-.dw-present-tile:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }
 /* The art sits in a box of one height per tab, so the names line up across a row: a card face's 2:3, or the gear's view. */
 .dw-present-tile-art { display: flex; align-items: center; justify-content: center; height: 4.5rem; pointer-events: none; }
 .dw-present-tile-art .kb-postcard { width: 3rem; max-width: 3rem; }
@@ -160,16 +138,16 @@
 .dw-present-tile-name { max-width: 100%; font-size: 0.8em; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; hyphens: auto; }
 .dw-present-tile-free { font-size: 0.75em; font-weight: 500; line-height: 1.15; color: var(--kb-glass-text-2); }
 
-/* The detail row: the chosen item's name, then its way (two choices side by side where they fit), or the one line that says how it goes. */
+/* The detail row: the chosen item's name, then its two ways (the engine's `Choice`, a column: an across row scrolls on a phone with no cue), or the one line that says how it goes. */
 .dw-present-detail { padding-top: 10px; border-top: 1px solid color-mix(in srgb, var(--kb-glass-text) 25%, transparent); min-width: 0; }
-.dw-present-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr)); gap: 8px; min-width: 0; }
-.dw-present-detail-name { grid-column: 1 / -1; font-weight: 800; color: var(--kb-glass-text); overflow-wrap: anywhere; }
+.dw-present-ways { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.dw-present-detail-name { font-weight: 800; color: var(--kb-glass-text); overflow-wrap: anywhere; }
 .dw-present-way { min-width: 0; overflow-wrap: anywhere; }
 .dw-present-detail-line { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 0; min-width: 0; }
 .dw-present-detail-says { color: var(--kb-glass-text-2); overflow-wrap: anywhere; }
 
 /* The wrapping row (design 2026-12-05-present-renders, section 2): a heading in the play form's label type, then the preview (120px) beside two groups of ten 44px swatches, five to a row. A swatch is a tile in the
-   choice look (a hairline edge; the neon edge and glow when chosen) over its color, its radio hidden from sight but not the keyboard, its focus ring on the tile. On a phone the preview sits above the groups. */
+   choice look (a hairline edge, a brighter one under the pointer; the neon frame when chosen, never a glow) over its color, so it is not lit (the lit fill would hide the color), its radio hidden from sight but not the keyboard, its focus ring on the tile. On a phone the preview sits above the groups. */
 .dw-present-wrap { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 8px 16px; align-items: start; min-width: 0; }
 .dw-present-wrap-heading { grid-column: 1 / -1; margin: 0; }
 .dw-present-wrap-preview { width: 120px; box-sizing: border-box; border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent); }
@@ -179,8 +157,12 @@
 .dw-present-swatches-name { color: var(--kb-glass-text-2); }
 .dw-present-swatches-grid { display: grid; grid-template-columns: repeat(5, 44px); gap: 8px; }
 .dw-present-swatch { position: relative; box-sizing: border-box; width: 44px; height: 44px; border: 1px solid color-mix(in srgb, var(--kb-glass-text) 35%, transparent); cursor: pointer; }
-.dw-present-swatch:hover { border-color: var(--kb-glass-neon); }
-.dw-present-swatch[data-kb-chosen] { border: 2px solid var(--kb-glass-neon); box-shadow: 0 0 20px color-mix(in srgb, var(--kb-glass-neon) 45%, transparent); outline: 2px solid var(--kb-glass-neon); outline-offset: 1px; }
+/* Forced colors: the chosen tile is a double border (two lines), which a lit tile (one solid outline) never is. */
+@media (forced-colors: active) {
+  .dw-present-tile[data-kb-chosen] { border-style: double; border-width: var(--kb-glass-line-mark); border-color: Highlight; padding: 6px 2px 4px; }
+}
+.dw-present-swatch:hover { border-color: var(--kb-glass-edge-hi); }
+.dw-present-swatch[data-kb-chosen] { border: var(--kb-glass-line-frame) solid var(--kb-glass-neon); outline: var(--kb-glass-line-frame) solid var(--kb-glass-neon); outline-offset: 1px; }
 .dw-present-swatch:has(input:focus-visible) { outline: 3px solid var(--kb-glass-text-hi); outline-offset: 2px; }
 :where(:root[data-kb-layout='phone']) .dw-present-wrap { grid-template-columns: minmax(0, 1fr); }
 
@@ -194,3 +176,14 @@
   background-repeat: no-repeat;
   will-change: transform, opacity;
 }
+
+/*
+ * The question the author is asked before an open (Effect.tsx, the glass's Overlay; the Random Event's layout, RandomEvent.tsx and engine/ui/events/events.css, is the model, and its styles are the engine's, so these are the gift's own): the box
+ * at rest in its wrapping beside the words, then a foot of the two ways. On a phone the box sits above the words. Every color and size is the glass's.
+ */
+.dw-present-ask-overlay { width: min(100%, 560px); }
+.dw-present-ask { display: flex; align-items: flex-start; gap: var(--kb-glass-space-xl); margin-top: var(--kb-glass-space-m); }
+.dw-present-ask-box { flex: none; width: 7.5rem; }
+.dw-present-ask-words { margin: 0; min-width: 0; font-size: var(--kb-glass-type-lead-size); line-height: var(--kb-glass-leading-open); color: var(--kb-glass-text-hi); overflow-wrap: anywhere; text-wrap: pretty; }
+.dw-present-ask-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--kb-glass-space-m) var(--kb-glass-space-l); margin-top: var(--kb-glass-space-xl); }
+:where(:root[data-kb-layout='phone']) .dw-present-ask { flex-direction: column; align-items: center; }

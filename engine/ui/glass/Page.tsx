@@ -11,13 +11,16 @@
  * Phone board's below it, the switch the HUD makes at the same width; between that width and
  * 1440px the Main board's is drawn at the window's scale (shell.css).
  */
-import { AnimatePresence } from 'motion/react';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { AnimatePresence, useIsPresent } from 'motion/react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import { addressOf, useLocation, useNavigation, useRouterInternals } from '../router.tsx';
 import type { GlassSurface } from '../types.ts';
+import { cameFromBoard } from './back.ts';
 import { ClaimsProvider } from './claims.tsx';
 import { enterScreen } from './enter.ts';
+import { playFills } from './fills.ts';
+import { entranceKind } from './entrance.ts';
 import { Leaving } from './Held.tsx';
 import { MenuBar } from './MenuBar.tsx';
 import { menuEntries, menuPlace } from './menu.ts';
@@ -27,6 +30,8 @@ import { useHeadReach } from './headReach.ts';
 import { Smoke, useSurfaceStyle } from './Smoke.tsx';
 import { PAGE_LAYER } from './smoke-hold.ts';
 import { useBoard } from './useBoard.ts';
+import { useCue, useFill, useWarmCues } from './useCue.ts';
+import { FILL_CUES } from './cues.ts';
 import './shell.css';
 
 export interface PageProps {
@@ -103,28 +108,116 @@ export function Page({ surface, menu = true, children }: PageProps) {
     const t = setTimeout(() => setLanded(false), LOADED_MS);
     return () => clearTimeout(t);
   }, [landed]);
-  const first = useRef(true);
+  /*
+   * The page's notes, played from effects (never from the render that sets `dir`), each once however many times React runs an effect: the
+   * glass opened from a board (not the document's own first page, nor a reload, which keep no place), the glass left for a board, and a
+   * move between screens, by the feel's name and the side the screen slides from.
+   */
+  const cue = useCue();
+  /* The leaving's note, the pane's sounds and the entrance's ticks are fetched ahead, while the interface bus is on, so a screen's first tick is not a play that waits for its file. */
+  useWarmCues(['menu.back', 'pane.screen', 'pane.strip', ...FILL_CUES]);
+  /*
+   * The screens seen on this visit, by their resolved key (entrance.ts `entranceKind`): a visit runs from the menu's opening to its closing, so
+   * the set is emptied wherever the page sounds `menu.open`, keeping the screen then on show (its entrance was decided before, or is not played
+   * at all). It is this page's own: a reload is a new document, so its first glass page is full.
+   */
+  const visited = useRef<Set<string>>(new Set());
+  const shownKey = useRef(resolved);
+  shownKey.current = resolved;
+  const opening = useCallback(() => {
+    visited.current.clear();
+    visited.current.add(shownKey.current);
+    cue('menu.open');
+  }, [cue]);
+  const opened = useRef(false);
   useEffect(() => {
+    if (opened.current) return;
+    opened.current = true;
+    if (cameFromBoard()) opening();
+  }, [opening]);
+  /*
+   * The page goes when the glass is left for a board: at the render that ends its presence (the app holds the glass for its exit, Held.tsx, so
+   * its unmount would sound a whole exit late; the glass's opening undone starts with the exit), or at its removal where it has no exit. The
+   * removal's cleanup waits a tick so a StrictMode rehearsal's (which runs the effect again at once) is no leaving. Each is sounded once; a
+   * return to the glass before the exit ends (the same page, present again) is an opening again.
+   */
+  const present = useIsPresent();
+  const wentBack = useRef(false);
+  const goBack = useCallback(() => {
+    if (wentBack.current) return;
+    wentBack.current = true;
+    cue('menu.back');
+  }, [cue]);
+  useEffect(() => {
+    if (!present) { goBack(); return; }
+    if (!wentBack.current) return;
+    wentBack.current = false;
+    if (cameFromBoard()) opening();
+  }, [present, goBack, opening]);
+  const leaving = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => {
+    if (leaving.current !== null) { clearTimeout(leaving.current); leaving.current = null; }
+    return () => { leaving.current = setTimeout(goBack, 0); };
+  }, [goBack]);
+  /* The place last drawn, whether or not it changed the screen: the next change of screen is judged from where the page last stood. */
+  const last = useRef({ key: screenKey, entry: place.entry, page: place.page });
+  useEffect(() => {
+    const was = last.current;
+    last.current = { key: screenKey, entry: place.entry, page: place.page };
+    if (was.key === screenKey) return;
+    const strip = place.entry >= 0 && place.entry === was.entry && place.page >= 0 && was.page >= 0 && place.page !== was.page;
+    cue(strip ? 'pane.strip' : 'pane.screen', { feel: feel?.name ?? null, side: dir > 0 ? 'right' : 'left' });
+    // Per screen or place: the feel and the direction are those of the render that changed it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [screenKey, place.entry, place.page]);
+  /*
+   * The scroll to the top is a layout effect, declared before the entrance's (below), so it runs before the entrance reads the screen: the entrance
+   * reads which parts are in the window, and a scroll made after the read (a passive effect runs after every layout effect) leaves the head above the
+   * window when it was read and the page at its top when it is shown. A child's layout effect (the roster scrolling its chosen card into view) runs
+   * before any of the page's, so the page's scroll is the last before the read, as it was the last after it.
+   */
+  const scrolled = useRef(true);
+  useLayoutEffect(() => {
     /* As the frame's: a fragment is the page's to scroll to, and back or forward keeps the browser's scroll. */
     const toTop = !hash && !popped;
     /*
      * The page's first screen: a move from a board into the glass mounts this page afresh, with the window still scrolled where the board
      * was (the board has already been pinned there, Held.tsx), so the glass starts at its top too. On the document's own first page the
-     * window is at its top already and nothing moves; focus stays where the crossing and the load leave it.
+     * window is at its top already and nothing moves.
      */
-    if (first.current) { first.current = false; if (toTop && globalThis.scrollY > 0) globalThis.scrollTo?.(0, 0); return; }
+    if (scrolled.current) { scrolled.current = false; if (toTop && globalThis.scrollY > 0) globalThis.scrollTo?.(0, 0); return; }
     if (toTop) globalThis.scrollTo?.(0, 0);
+  }, [screenKey]);
+  /* Focus is on the new screen's main after it is on show; on the first screen it stays where the crossing and the load leave it. */
+  const first = useRef(true);
+  useEffect(() => {
+    if (first.current) { first.current = false; return; }
     main.current?.focus({ preventScroll: true });
   }, [screenKey]);
   /* The room the window leaves at the column's left, which the title's lockup reaches the window's edge by (headReach.ts). */
   useHeadReach(main);
-  /* The screen's head, panels and rows enter by the feel's stagger (enter.ts), once the screen has mounted, before it paints. */
+  /*
+   * The screen's parts enter on their own beats (enter.ts), once the screen has mounted, before it paints: full the first time the screen is seen on
+   * this visit, brief on a return to it (Back and Forward included). Decided once per screen, so a StrictMode rehearsal of the effect plays the
+   * same one; a key within one path that is not a new screen is the body's (ScreenBody.tsx), which consults the same set.
+   */
+  const fill = useFill();
+  const decided = useRef<{ readonly n: number; readonly kind: 'full' | 'brief' } | null>(null);
   useLayoutEffect(() => {
+    if (decided.current?.n !== screenKey) decided.current = { n: screenKey, kind: entranceKind(visited.current, resolved) };
+    visited.current.add(resolved);
     const screenEl = main.current?.querySelector<HTMLElement>('.kb-glass-screen:not([data-kb-exiting])');
-    return screenEl ? enterScreen(feel, screenEl) : undefined;
+    if (!screenEl) return undefined;
+    /* A part that lands while the entrance is open has its fills played from its landing, a chain of its own (fills.ts). */
+    const late: Array<() => void> = [];
+    const entering = enterScreen(feel, screenEl, decided.current.kind, (fills) => { late.push(playFills({ fills, ended: entering.ended }, fill)); });
+    const stopFills = playFills(entering, fill);
+    return () => { entering.stop(); stopFills(); late.forEach((s) => s()); };
     // Per screen: a change of feel mid-screen does not replay it.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [screenKey]);
+  /* The key settling after the first page lands (the path's, then the route's) is the same screen seen. */
+  useEffect(() => { visited.current.add(resolved); }, [resolved]);
   return (
     <div className="kb-glass kb-glass-page" data-kb-surface={surface} data-kb-pending={pending ? '' : undefined} style={calm}>
       <ClaimsProvider>
@@ -133,7 +226,7 @@ export function Page({ surface, menu = true, children }: PageProps) {
           <main ref={main} className="kb-glass-content" tabIndex={-1} aria-busy={pending ? true : undefined}>
             <AnimatePresence initial={false} custom={dir}>
               <Leaving key={screenKey} custom={dir} className="kb-glass-screen" {...screen(feel)}>
-                <ScreenKeyContext.Provider value={{ key: now.key, popped }}>{children}</ScreenKeyContext.Provider>
+                <ScreenKeyContext.Provider value={{ key: now.key, popped, visited: visited.current }}>{children}</ScreenKeyContext.Provider>
               </Leaving>
             </AnimatePresence>
           </main>

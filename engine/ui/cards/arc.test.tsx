@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { ARC_FLOOR, ARC_SPAN, CARD_WIDTH, GROUP_GAP, SWIPE_REACH, SWIPE_SPREAD, SWIPE_STEP, TURN_FROM, TURN_TO, arcSlots, handOrder, swipeKeyframes, swipeMiddle, swipePose } from './arc.ts';
+import { ARC_FLOOR, ARC_SPAN, CARD_WIDTH, GROUP_GAP, SWIPE_REACH, SWIPE_SPREAD, SWIPE_STEP, TURN_FROM, TURN_TO, arcSlots, handOrder, FLICK_SPEED, FLICK_WINDOW, swipeFlick, swipeKeyframes, swipeMiddle, swipePose, swipeRest } from './arc.ts';
 import type { CardFace } from './faces.ts';
 
 const face = (key: string, play: CardFace['play'], unknown = false): CardFace => ({
@@ -216,5 +216,69 @@ describe('the middle of a swiped row', () => {
 
   test('a row with no cards has no middle', () => {
     expect(swipeMiddle([], 0)).toBe(-1);
+  });
+});
+
+/*
+ * A row let go of comes to rest on a card. A slow release goes to the nearest card; a flick never goes back against itself, so a quick flick that
+ * the browser carries less than half a step still reaches the next card the way it went (the next card at or past the middle, that way).
+ */
+describe('where a let-go row comes to rest', () => {
+  test('with no flick, the card nearest the middle', () => {
+    expect(swipeRest([10, 76, 142], 50, 0)).toBe(1);
+    expect(swipeRest([10, 76, 142], 40, 0)).toBe(0);
+  });
+
+  test('a flick toward the end goes on to the next card at or past the middle, however near the card behind', () => {
+    expect(swipeRest([10, 76, 142], 20, 1)).toBe(1);
+    expect(swipeRest([10, 76, 142], 76, 1)).toBe(1);
+    expect(swipeRest([10, 76, 142], 78, 1)).toBe(2);
+  });
+
+  test('a flick that ends within a pixel past a card rests on that card, not a step on', () => {
+    expect(swipeRest([10, 76, 142], 76.6, 1)).toBe(1);
+    expect(swipeRest([10, 76, 142], 75.4, -1)).toBe(1);
+  });
+
+  test('a flick toward the start goes on to the card at or before the middle', () => {
+    expect(swipeRest([10, 76, 142], 130, -1)).toBe(1);
+    expect(swipeRest([10, 76, 142], 74, -1)).toBe(0);
+  });
+
+  test('a flick past the last card, or before the first, rests on it', () => {
+    expect(swipeRest([10, 76, 142], 150, 1)).toBe(2);
+    expect(swipeRest([10, 76, 142], 2, -1)).toBe(0);
+  });
+
+  test('a row with no cards has nowhere to rest', () => {
+    expect(swipeRest([], 0, 1)).toBe(-1);
+  });
+});
+
+/* The direction a finger flicks the row, from where the finger was and when (ms): the row scrolls against the finger, so a finger going left scrolls toward the end (1). */
+describe('the flick a finger gives the row as it lifts', () => {
+  test('a quick move left flicks toward the end, right toward the start', () => {
+    expect(swipeFlick([{ t: 0, x: 300 }, { t: 20, x: 270 }, { t: 40, x: 240 }])).toBe(1);
+    expect(swipeFlick([{ t: 0, x: 200 }, { t: 30, x: 240 }])).toBe(-1);
+  });
+
+  test('a slow drag is no flick', () => {
+    const v = FLICK_SPEED / 2;
+    expect(swipeFlick([{ t: 0, x: 300 }, { t: 100, x: 300 - 100 * v }, { t: 200, x: 300 - 200 * v }])).toBe(0);
+  });
+
+  test('only the last FLICK_WINDOW ms count: a fast drag that stood still before the finger lifted is no flick', () => {
+    expect(swipeFlick([{ t: 0, x: 300 }, { t: 30, x: 200 }, { t: 30 + FLICK_WINDOW + 50, x: 200 }, { t: 30 + FLICK_WINDOW + 60, x: 200 }])).toBe(0);
+  });
+
+  test('a flick quicker than one sample apart still has its direction', () => {
+    expect(swipeFlick([{ t: 0, x: 300 }, { t: 0, x: 260 }])).toBe(1);
+    expect(swipeFlick([{ t: 0, x: 300 }, { t: 500, x: 290 }, { t: 508, x: 250 }])).toBe(1);
+  });
+
+  test('a touch that never moved, or one sample, is no flick', () => {
+    expect(swipeFlick([{ t: 0, x: 300 }, { t: 0, x: 300 }])).toBe(0);
+    expect(swipeFlick([{ t: 0, x: 300 }])).toBe(0);
+    expect(swipeFlick([])).toBe(0);
   });
 });

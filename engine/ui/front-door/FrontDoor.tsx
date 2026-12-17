@@ -28,7 +28,7 @@ import { rankFloor } from '../../rules/ranks.ts';
 import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { BbCode } from '../bbcode/render.tsx';
 import { stageEffects } from '../appearance.ts';
-import { stageSound, useSoundUnlocked } from '../audio/sound.ts';
+import { stageSound, useSoundUnlocked, useVisitorSound } from '../audio/sound.ts';
 import type { EffectProps } from '../cards/types.ts';
 import { PostEffects, WriteLateNote } from '../cards/Effects.tsx';
 import { CueProvider } from '../cards/Cue.tsx';
@@ -56,6 +56,7 @@ import { absolutePictures, absoluteSrc } from './pictures.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
 import { forgedList } from '../../bbcode/quoted.ts';
 import { BoardButton } from '../button/BoardButton.tsx';
+import { Pane } from '../glass/Pane.tsx';
 import { PageTitle } from '../title.ts';
 
 /** The instant every staged Act and play carries: a made-up thread has no real time. */
@@ -96,7 +97,7 @@ interface Staged { readonly act: Act; readonly person: PostbitPerson | undefined
 interface Stores { readonly plays: Plays; readonly tallies: Tallies; readonly mine: Mine }
 
 const noSpin = () => {};
-/** A visitor has no account to remember on, so the page is the memory: every cue can show on each visit, and a ✕ or a follow lasts the page (cards/cues.ts). */
+/** A visitor has no account to remember on, so the page is the memory: every cue can show on each visit, a ✕ or a follow lasts the page, and no lesson ends them (cards/cues.ts). */
 const PAGE_MEMORY: CueMemory = { kind: 'page' };
 const stagedRelease: EffectProps['release'] = async () => ({ ok: false, error: 'nothing on the front door is saved' });
 
@@ -240,13 +241,13 @@ export function FrontDoor() {
   /* Whether the door can make a sound: a staged play's card has sounds, or the instance has an interface-bus slot (a theme's toy may be on the door, and the engine does not know which). Only then is there sound to stage or to mute. */
   const audible = useMemo(() => door.posts.some((post) => (post.plays ?? []).some((p) => (ui.cards.find((c) => c.key === p.card)?.sounds?.length ?? 0) > 0))
     || (ui.sounds?.slots.some((s) => s.bus === 'interface') ?? false), [door.posts, ui.cards, ui.sounds]);
-  /* What the visitor wants starts on; what the button shows is what is heard, so it also needs the page's audio unlocked. One switch holds both buses. */
-  const [wanted, setWanted] = useState(true);
+  /* What the visitor wants is the page's switch (`useVisitorSound`), which starts on and outlives the door; what the button shows is what is heard, so it also needs the page's audio unlocked. One switch holds both buses. */
+  const { wanted, set: setWanted } = useVisitorSound();
   const unlocked = useSoundUnlocked();
   const shown = wanted && unlocked;
   useEffect(() => (audible ? stageSound({ gameSound: wanted ? 'on' : 'off', interfaceSound: wanted ? 'on' : 'off' }) : undefined), [audible, wanted]);
   /* A card's Lens toggle on the door is this same switch, called Sound (it mutes the toy too). */
-  const soundSwitch = useMemo(() => ({ on: shown, set: setWanted, label: 'Sound' }), [shown]);
+  const soundSwitch = useMemo(() => ({ on: shown, set: setWanted, label: 'Sound' }), [shown, setWanted]);
   const highContrast = useHighContrast();
   useLayoutEffect(() => stageEffects(highContrast ? 'standard' : 'bright'), [highContrast]);
 
@@ -274,7 +275,8 @@ export function FrontDoor() {
             </StagedSoundCtx.Provider>
           </CueProvider>
         </StagedCtx.Provider>
-        <section className="kb-glass kb-glass-cut-dialog kb-front-door-note" aria-labelledby={noteTitle}>
+        {/* Gabe's note stands on the board, not on the air, so its pane is solid (the glass screens plan, Task 6). */}
+        <Pane as="section" solid cut="dialog" className="kb-glass kb-front-door-note" aria-labelledby={noteTitle}>
           <h2 id={noteTitle} className="kb-visually-hidden">A note from {persona.name}</h2>
           <div className="kb-front-door-prose"><Blocks blocks={note} fill={noteFill} demote={2} /></div>
           <div className="kb-updates-by">
@@ -284,7 +286,7 @@ export function FrontDoor() {
               {persona.tagline !== '' && <span className="kb-updates-tagline">{persona.tagline}</span>}
             </div>
           </div>
-        </section>
+        </Pane>
       </section>
     </div>
   );

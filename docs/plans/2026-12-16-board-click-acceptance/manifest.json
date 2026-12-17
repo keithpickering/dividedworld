@@ -1,0 +1,10 @@
+{
+  "plan": "docs/plans/2026-12-16-board-click-plan.md",
+  "boundary": { "1": ["engine/ui/router.tsx", "engine/ui/frame/nav-click.ts"] },
+  "files": [
+    { "source": "files/engine/ui/router.tsx.stub.patch", "target": "engine/ui/router.tsx", "task": "1", "kind": "stub-patch" },
+    { "source": "files/engine/ui/frame/nav-click.ts", "target": "engine/ui/frame/nav-click.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/router.move-start.acceptance.test.tsx", "target": "engine/ui/router.move-start.acceptance.test.tsx", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/frame/nav-click.acceptance.test.ts", "target": "engine/ui/frame/nav-click.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}

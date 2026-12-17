@@ -6,8 +6,9 @@
  * A `clip-path: polygon(...)` that cuts a corner also cuts the border that runs across it: the 45 degree edge is left with
  * no line, and the piece reads as a box with a bite out of it (the welcome letter, the Updates post, the guide article, Gabe's
  * note, the season podium, the settled rank card and the orbs state were each drawn so). Nothing else notices, because every behavior test finds the element and none looks at its edge.
- * The fix is engine/ui/glass/base.css's `.kb-glass-cut-panel`, `-dialog` and `-button`: the element is the border's color,
- * cut, and its ::after is the panel one border in and cut by the line moved in by 0.5858 of the border.
+ * The fix is a Pane (engine/ui/glass/Pane.tsx), whose face is cut and whose edge is the ring between the cut and the cut moved in by one border,
+ * or, for a button, base.css's `.kb-glass-cut-button`: the element is the border's color, cut, and its ::after is the face one border in and
+ * cut by the line moved in by 0.5858 of the border (the panel and dialog classes it once named are gone, the glass screens plan, Task 11).
  *
  * An `outline` counts as a border: the pieces this guard was written for drew their edge with one, and the clip cuts it
  * the same.
@@ -113,6 +114,9 @@ export function readNothing(files) {
   return !Object.keys(files).some((f) => f.endsWith('.css'));
 }
 
+/** What a failure ends with: the part that draws a cut with its edge on it, or the comment that says a rule already does. */
+export const ADVICE = '  Take a Pane (engine/ui/glass/Pane.tsx), or for a button .kb-glass-cut-button (engine/ui/glass/base.css), or where the border already runs on the cut, say so above the rule: /* chamfer: border drawn on the cut by <how> */';
+
 function main() {
   const files = treeFiles();
   if (readNothing(files)) {
@@ -123,7 +127,7 @@ function main() {
   if (faults.length) {
     console.error(`  chamfer-borders: ${faults.length} rule(s) with a border under a polygon clip-path:`);
     for (const f of faults) console.error(`    ${f.file}:${f.line}  ${f.selector}  (${f.why})`);
-    console.error('  Take the glass cut (.kb-glass-cut-panel, -dialog or -button in engine/ui/glass/base.css), or where the border already runs on the cut, say so above the rule: /* chamfer: border drawn on the cut by <how> */');
+    console.error(ADVICE);
     process.exit(1);
   }
   console.log(`  chamfer-borders: ${Object.keys(files).length} file(s), every polygon-cut rule with a border draws it on the cut`);

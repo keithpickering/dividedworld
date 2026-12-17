@@ -12,7 +12,7 @@ import { EndSplash } from '../../engine/ui/frame/splash/handoff.ts';
 import { CannotDisplay } from '../../engine/ui/frame/Unavailable.tsx';
 import { addressPreference, applyAppearance } from '../../engine/ui/appearance.ts';
 import { setTiltPreference } from '../../engine/ui/shine/tilt.ts';
-import { setSoundPreference } from '../../engine/ui/audio/sound.ts';
+import { setSoundPreference, useVisitorStage } from '../../engine/ui/audio/sound.ts';
 import { DEFAULT_PREFERENCES } from '../../engine/ui/data/api.ts';
 import { cryptoChance, fromAddress, type Chance } from '../../engine/ui/chance.ts';
 import { KayfaProvider } from '../../engine/ui/context.tsx';
@@ -23,6 +23,7 @@ import { ProfileScreen } from '../../engine/ui/profile/Profile.tsx';
 import { RecordScreen } from '../../engine/ui/profile/Record.tsx';
 import { Frame } from '../../engine/ui/frame/Frame.tsx';
 import { keepBoardPlace } from '../../engine/ui/glass/back.ts';
+import { NavClick } from '../../engine/ui/frame/NavClick.tsx';
 import { Leaving, useRest } from '../../engine/ui/glass/Held.tsx';
 import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/motion.ts';
 import { hudTabRect } from '../../engine/ui/frame/hud-tab.ts';
@@ -150,6 +151,8 @@ function MovedToRankings() {
  */
 function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot | null }) {
   const { session } = usePlayer();
+  /* Signed out, every page holds the buses at the visitor's switch, the one the front door's button shows: the glass's cues sound on Sign in and Register, and on the way back to the door. */
+  useVisitorStage(!session.account);
   const { query } = useLocation();
   /* The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of the device's look, then the account's). */
   const search = session.account ? null : query.toString();
@@ -238,7 +241,7 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
   const opened = useRef(new Set<() => void>());
   const holdBoard = useCallback((release: () => void) => {
     opened.current.add(release);
-    const stalled = setTimeout(release, BOARD_HOLD_LIMIT_MS);
+    const stalled = setTimeout(release, holdLimitMs ?? BOARD_HOLD_LIMIT_MS);
     return () => { opened.current.delete(release); clearTimeout(stalled); };
   }, []);
   /* An exit reads the window's scroll as it starts (the leaving world is pinned that far up, Held.tsx) and whether the world had come to rest (motion.ts, header). */
@@ -267,7 +270,15 @@ function Shell({ routes }: { readonly routes: readonly Route[] }) {
 }
 
 /** The longest the board is held under a glass whose enter has not ended (a tab in the background pauses animation frames). */
-const BOARD_HOLD_LIMIT_MS = 2000;
+export const BOARD_HOLD_LIMIT_MS = 2000;
+let holdLimitMs: number | undefined;
+/**
+ * Sets the stall limit for the crossing's tests, which drive Motion's clock themselves and keep the window's clock out of the crossing
+ * (App.test.tsx); `undefined` is the limit's own. Nothing in the app calls it.
+ */
+export function holdBoardFor(ms: number | undefined): void {
+  holdLimitMs = ms;
+}
 
 /** The instance's glass on the page: its standard key's tokens and colors on the root, and its fonts. */
 function useGlass() {
@@ -408,6 +419,7 @@ export function App({ api }: { readonly api: KayfaApi }) {
           <Gate routes={routes} ready={first !== null}>
             {first && initial && (
               <KayfaProvider value={{ api, instance, ui: instanceUi, settings: first.settings, chance: CHANCE }}>
+                <NavClick isGlass={isGlass} />
                 <PlayerProvider api={api} initial={initial}>
                   <Booted api={api} known={known.current} first={first.boot}>
                     <Shell routes={routes} />

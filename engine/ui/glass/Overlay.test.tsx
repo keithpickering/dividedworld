@@ -6,13 +6,17 @@
  */
 import { act, cleanup, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { useRef, useState } from 'react';
+import { StrictMode, useRef, useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
 import { Modal } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
-import { Overlay } from './Overlay.tsx';
+import { Overlay, useInDialog } from './Overlay.tsx';
 import { Page } from './Page.tsx';
+import { Layers } from './layer.tsx';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 const signedIn = (fake: Fake) => fake.signInAs(fake.seed.account('me'));
 
@@ -505,5 +509,82 @@ describe('from the Task 1.4 reviews', () => {
     await userEvent.keyboard('{Escape}');
     expect(asked).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('dialog', { name: 'Held' })).toBeInTheDocument();
+  });
+});
+
+/* The dialog's notes (the glass sounds plan, Task 6): one on opening, one as it starts to leave, whichever way it was closed. */
+describe('the overlay\'s sounds', () => {
+  beforeEach(() => { heard(); document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  /* A removed overlay sounds its close a tick later, and a test's teardown removes it: let that one pass before the next test listens. */
+  afterEach(async () => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); await new Promise((r) => setTimeout(r, 20)); heard(); });
+  function Held({ sounds }: { readonly sounds?: 'dialog' | 'pane' } = {}) {
+    const [open, setOpen] = useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>Turn</button>
+        <Layers>{open && <Overlay title="Turn Pipewrench" surface="turn" onClose={() => setOpen(false)} {...(sounds ? { sounds } : {})}><button type="button">Confirm the Turn</button></Overlay>}</Layers>
+      </>
+    );
+  }
+  const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+  const opened = async () => {
+    renderInWorld(<Held />, { path: '/characters', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn' }));
+    await settle();
+    expect(heard()).toEqual(['dialog.open:smooth']);
+  };
+
+  test('it sounds dialog.open once, with the feel', async () => { await opened(); });
+  test('closed by Esc it sounds dialog.close once', async () => {
+    await opened();
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(heard()).toEqual(['dialog.close:smooth']);
+  });
+  test('closed by a press on the backdrop it sounds dialog.close once', async () => {
+    await opened();
+    await userEvent.pointer([{ keys: '[MouseLeft>]', target: document.querySelector('.kb-glass-overlay')! }, { keys: '[/MouseLeft]' }]);
+    await settle();
+    expect(heard()).toEqual(['dialog.close:smooth']);
+  });
+  test('closed by its cross it sounds dialog.close once', async () => {
+    await opened();
+    await userEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await settle();
+    expect(heard()).toEqual(['dialog.close:smooth']);
+  });
+  test('under StrictMode it sounds open once, and a close once', async () => {
+    renderInWorld(<StrictMode><Held /></StrictMode>, { path: '/characters', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn' }));
+    await settle();
+    expect(heard()).toEqual(['dialog.open:smooth']);
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(heard()).toEqual(['dialog.close:smooth']);
+  });
+  /* A pane's notes (the pane sounds plan, Task 3): `sounds="pane"` asks for pane.open and pane.close, in the feel, and never a dialog's. */
+  test.each([[false], [true]])('with sounds="pane" it sounds pane.open once, then pane.close once on Esc, and no dialog cue (StrictMode %s)', async (strict) => {
+    const el = <Held sounds="pane" />;
+    renderInWorld(strict ? <StrictMode>{el}</StrictMode> : el, { path: '/characters', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn' }));
+    await settle();
+    expect(heard()).toEqual(['pane.open:smooth']);
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(heard()).toEqual(['pane.close:smooth']);
+  });
+  test('with sounds="pane" and a map that names only the dialog\'s cues, nothing sounds and nothing throws', async () => {
+    const dialogOnly = { 'dialog.open:smooth': 'dialog.open:smooth', 'dialog.close:smooth': 'dialog.close:smooth' };
+    renderInWorld(<Held sounds="pane" />, { path: '/characters', seed: signedIn, sounds: CUE_WORLD.sounds, glassSounds: { cues: dialogOnly } });
+    await userEvent.click(await screen.findByRole('button', { name: 'Turn' }));
+    await settle();
+    await userEvent.keyboard('{Escape}');
+    await settle();
+    expect(heard()).toEqual([]);
+  });
+  test('it says a button inside it is in a dialog, and one outside is not', async () => {
+    function Probe() { return <output>{useInDialog() ? 'in' : 'out'}</output>; }
+    renderInWorld(<><Probe /><Overlay title="T" surface="turn" onClose={() => {}}><Probe /></Overlay></>, { path: '/characters', seed: signedIn });
+    expect(screen.getAllByRole('status').map((o) => o.textContent)).toEqual(['out', 'in']);
   });
 });

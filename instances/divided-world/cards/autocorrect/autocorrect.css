@@ -74,7 +74,8 @@
   pointer-events: none;
   background: var(--dw-ac-stretch, none);
 }
-/* The roll of peeled tape at a peel line: a cylinder lying across the strip, fatter the more it holds. */
+/* The roll of peeled tape at a peel line: a cylinder lying across the strip, fatter the more it holds. Its first pixels are a loose
+   tail, not yet wound, so the cylinder grows from nothing as it takes the tail in (fold.ts `curlAt`). */
 .dw-ac-roll {
   position: absolute;
   top: -1.5px;
@@ -85,6 +86,16 @@
     repeating-linear-gradient(90deg, rgb(120 95 40 / 0.07) 0 0.8px, transparent 0.8px 2.1px),
     linear-gradient(90deg, #b9a676 0%, #e2d2a6 22%, #f6ecd0 40%, #e6d6ab 62%, #c4b080 86%, #9f8c5c 100%);
   box-shadow: 1.5px 1px 2.5px rgb(0 0 0 / 0.28), -1px 0 1.5px rgb(0 0 0 / 0.12);
+}
+/* No cylinder is drawn while the tape taken up is still only a loose tail, which is a canvas inside the roll's element. */
+.dw-ac-roll[data-kb-ac-bare] {
+  background: none;
+  box-shadow: none;
+}
+/* The roll's loose tail: one canvas over the piece, PAD (foldpaint.ts) around it, taking no pointer. */
+.dw-ac-tail {
+  position: absolute;
+  pointer-events: none;
 }
 /* A strained roll shakes, by an amount that grows with the strain; reduced motion keeps it still. */
 .dw-ac-roll[data-shaking] {
@@ -105,24 +116,35 @@
   position: absolute;
   pointer-events: none;
 }
-/* A peek's flap: the lifted tape as a plane hinged at the fold, its sticky side up (lighter, with a gloss). */
+/* A peek's flap: the lifted tape as a plane hinged at the fold, turned up in perspective with its own sticky side showing. Its
+   canvases are the tape's underside and its silhouette (foldpaint.ts `paintFlap`), the lifted end's own outline at the free end,
+   painted once and clipped to the lift by this box; the shadow follows the painted outline, never the box. */
 .dw-ac-flap {
   position: absolute;
   top: 0;
   bottom: 0;
+  overflow: hidden;
   pointer-events: none;
-  background:
-    repeating-linear-gradient(90deg, rgb(120 95 40 / 0.05) 0 0.7px, transparent 0.7px 2px),
-    linear-gradient(180deg, #f6eed6, #ece0bd 55%, #e7d9b2);
-  box-shadow: 0 1.5px 3px rgb(0 0 0 / 0.3);
+  filter: drop-shadow(0 1.5px 2px rgb(0 0 0 / 0.3));
 }
-.dw-ac-flap::after {
-  content: '';
+.dw-ac-flap-face,
+.dw-ac-flap-shape {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: none;
+}
+.dw-ac-flap[data-kb-ac-flap='b'] .dw-ac-flap-face,
+.dw-ac-flap[data-kb-ac-flap='b'] .dw-ac-flap-shape {
+  left: auto;
+  right: 0;
+}
+/* It darkens toward its hinge: the silhouette, masked by a gradient that is clear from the free end and darkest at the hinge. */
+.dw-ac-flap-shade {
   position: absolute;
   inset: 0;
-  background:
-    linear-gradient(var(--dw-ac-fold, 90deg), transparent 55%, rgb(70 55 25 / 0.22)),
-    linear-gradient(100deg, transparent 20%, rgb(255 255 255 / 0.55) 45%, transparent 62%);
+  -webkit-mask-image: linear-gradient(var(--dw-ac-fold, 90deg), transparent 55%, rgb(0 0 0 / 0.22));
+  mask-image: linear-gradient(var(--dw-ac-fold, 90deg), transparent 55%, rgb(0 0 0 / 0.22));
 }
 .dw-ac-paper {
   position: absolute;

@@ -1,0 +1,47 @@
+/*
+ * The board's window at a capped width: a mockup's stylesheet, laid over the running app by mock.cjs. Not product code.
+ * mock.cjs moves the banner, the links, the page and the footer into .mock-scroll inside .mock-win, and sets --mock-w (the
+ * window's width), --mock-foot (the HUD band's height) and data-mock-desk on the root.
+ */
+html, body { height: 100%; overflow: hidden !important; }
+body { background: #008080 !important; }
+:root[data-mock-desk='haze'] body { background: #05030c var(--mock-haze) left top / calc(100% + 24px) 100% no-repeat !important; }
+/* The haze, darkened: one flat veil over the desktop, under the window. */
+:root[data-mock-desk='haze'] body::before { content: ''; position: fixed; inset: 0; background: rgb(3 2 10 / var(--mock-dim, 0.45)); }
+
+.kb-frame { padding-top: 0 !important; }
+.mock-win {
+  --mock-edge: 4px;
+  position: fixed;
+  top: 0;
+  bottom: var(--mock-foot);
+  left: calc(50% - var(--mock-w) / 2);
+  width: var(--mock-w);
+  box-sizing: border-box;
+  background: var(--kb-page-bg);
+  /* Windows 98's sizing frame, left and right, 4px of the face; its bevel lines are the two layers below. */
+  border: solid var(--kb-meter-face);
+  border-width: 0 var(--mock-edge);
+}
+/* The frame's two bevel lines sit on the border, so they are drawn by a layer over it. */
+.mock-win::before, .mock-win::after { content: ''; position: absolute; top: 0; bottom: 0; width: 2px; z-index: 40; pointer-events: none; }
+.mock-win::before { left: calc(-1 * var(--mock-edge)); background: linear-gradient(to right, var(--kb-win-light) 1px, var(--kb-tb-white) 1px); }
+.mock-win::after { right: calc(-1 * var(--mock-edge)); background: linear-gradient(to right, var(--kb-win-shadow) 1px, var(--kb-win-dark) 1px); }
+.mock-scroll { position: absolute; inset: var(--kb-toolbar-height) 0 0 0; overflow-y: scroll; overflow-x: clip; }
+.mock-scroll > .kb-page { width: min(96%, var(--kb-board-max)); margin-inline: auto; }
+
+/* The two bars stand inside the frame's edges. */
+.kb-titlebar, .kb-tb {
+  left: calc(50% - var(--mock-w) / 2 + 4px) !important;
+  right: auto !important;
+  width: calc(var(--mock-w) - 8px) !important;
+}
+.kb-titlebar { border-left: 0; border-right: 0; }
+/* The corner glow was drawn for gutters inside the page; the desktop is its own ground. */
+:root:not([data-mock-desk='haze']) .kb-vignette { display: none; }
+/* The page's foot cleared the HUD, which lay over it; the window ends at the HUD now, so the footer keeps a line of room. */
+.mock-scroll > .kb-footer { padding-bottom: 1.5em !important; }
+/* Maximized (the screen is no wider than the window): no sizing frame, and the bars span the screen, as today. */
+:root[data-mock-max] .mock-win { border-width: 0; }
+:root[data-mock-max] .mock-win::before, :root[data-mock-max] .mock-win::after { display: none; }
+:root[data-mock-max] .kb-titlebar, :root[data-mock-max] .kb-tb { left: 0 !important; width: 100% !important; }

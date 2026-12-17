@@ -14,6 +14,7 @@ import type { Character } from '../data/api.ts';
 import { LoadedThread } from '../loaded.tsx';
 import type { World } from '../story.tsx';
 import { Postbit } from './Postbit.tsx';
+import testCup from './test-cup.png?url';
 import { storyWork } from '../story-moves.ts';
 
 const MIN = 60_000;
@@ -81,7 +82,7 @@ function Band() {
   const { instance } = useKayfa();
   const character: Character = {
     id: 'story-band', name: 'Pipewrench', title: 'Professional Wrench', signature: '', avatarSquare: square, avatarPortrait: tall,
-    squareFrame: { x: 0, y: 0, w: 1, h: 0.5 }, portraitFrame: null, portraitTallness: 2, outfit: PIPEWRENCH, trophies: [{ award: 'story-belt', trophy: 'hardcore-belt', name: 'The Hardcore Belt', art: null, belt: true, held: true }], pipStyle: instance.pipStyles[0]?.key ?? 'default',
+    squareFrame: { x: 0, y: 0, w: 1, h: 0.5 }, portraitFrame: null, portraitTallness: 2, outfit: PIPEWRENCH, trophies: [{ award: 'story-belt', trophy: 'hardcore-belt', name: 'The Hardcore Belt', art: null, belt: true, held: true, sprite: null }, { award: 'story-cup', trophy: 'story-cup', name: 'Test Cup', art: testCup, belt: false, held: false, sprite: { width: 14, height: 16 } }], pipStyle: instance.pipStyles[0]?.key ?? 'default',
     pronouns: ENGINE_DEFAULT_PRONOUNS, joined: '2026-10-01', group: 'members',
   };
   return <Postbit person={{ character, posts: 212, standing: 650, revealed: null }} layout="stacked" />;

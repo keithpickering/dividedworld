@@ -365,6 +365,17 @@ describe('reacting', () => {
     const { fake, anaFace, opener } = world();
     expect(await fake.react(opener, anaFace, 'rocket')).toEqual(refused('there is no reaction "rocket"', 'kind'));
   });
+  test('a retired kind is refused with its own words', async () => {
+    const withRetired: Instance = { ...instance, reactions: [...instance.reactions, { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative', retired: true }] };
+    const fake = createFake({ instance: withRetired });
+    const ana = fake.seed.account('ana');
+    const bo = fake.seed.account('bo');
+    const anaFace = fake.seed.character(ana, 'Ana Face', 'face');
+    const boFace = fake.seed.character(bo, 'Bo Face', 'face');
+    const { act: opener } = fake.seed.thread('general', boFace, 'Hello', 'First post');
+    fake.signInAs(ana);
+    expect(await fake.react(opener, anaFace, 'old-hat')).toEqual(refused('the reaction "old-hat" is retired', 'kind'));
+  });
   test('your characters cannot react to each other', async () => {
     const { fake, anaFace, anaHeel, thread } = world();
     const mine = must(await fake.post(thread, anaFace, 'mine', null));
@@ -4821,6 +4832,7 @@ describe('gear, trophies and Random Events', () => {
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => [t.name, t.held])).toEqual([['The Belt', true]]);
     expect(must(await fake.showTrophies(a1, [pet, first]))).toEqual({ shown: 2 });
     expect((await fake.characters([a1]))[0]!.trophies.map((t) => t.name)).toEqual(['Pet', 'First', 'The Belt']);
+    expect((await fake.characters([a1]))[0]!.trophies.map((t) => [t.name, t.held])).toEqual([['Pet', false], ['First', false], ['The Belt', true]]);
     expect(await fake.showTrophies(a1, [pet, first, pet])).toEqual(refused('3 trophies are shown; at most 2'));
     expect(await fake.showTrophies(a1, [pet, pet])).toEqual(refused('a trophy is shown once'));
     expect(await fake.showTrophies(a1, [fake.seed.award(b1, 'p2')])).toEqual(refused('that trophy is not this character\'s'));
@@ -4894,6 +4906,23 @@ describe('gear, trophies and Random Events', () => {
     const award = must(await fake.awardTrophy(made, a1, '  Well done '));
     expect((await fake.trophies(a1)).awards).toMatchObject([{ award: award.award, name: 'Mine', belt: true, held: true, line: 'Well done', by: 'an admin' }]);
     expect(await fake.awardTrophy('pet', a1, 'x'.repeat(201))).toEqual(refused('a trophy\'s words are at most 200 characters'));
+  });
+
+  test('a made kind keeps the size it was given as its sprite where both sides are 16 or less, and an award shows it', async () => {
+    const { fake, ana, a1 } = dressing();
+    fake.seed.admin(ana);
+    const made = async (name: string, art: { file: Blob; width: number; height: number } | null) => must(await fake.makeTrophy(name, null, art, false)).trophy;
+    const sprite = await made('Pixel', { file: new Blob(['x']), width: 16, height: 14 });
+    const big = await made('Big', { file: new Blob(['x']), width: 20, height: 20 });
+    const plain = await made('Plain', null);
+    const kinds = must(await fake.adminAwards()).kinds;
+    expect(kinds.find((k) => k.key === sprite)?.sprite).toEqual({ width: 16, height: 14 });
+    expect(kinds.find((k) => k.key === big)?.sprite).toBeNull();
+    expect(kinds.find((k) => k.key === plain)?.sprite).toBeNull();
+    expect(kinds.filter((k) => !k.made).every((k) => k.sprite === null)).toBe(true);
+    const award = must(await fake.awardTrophy(sprite, a1));
+    expect((await fake.trophies(a1)).awards.find((t) => t.award === award.award)?.sprite).toEqual({ width: 16, height: 14 });
+    expect(must(await fake.adminAwards()).awards.find((t) => t.award === award.award)?.sprite).toEqual({ width: 16, height: 14 });
   });
 
   test('failed awards: unresolved first and paged, a hand give is recorded once, and what the failure was not for is refused, as give_failed_award does', async () => {
@@ -6511,6 +6540,36 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
   /** Ana's Whodunnit? on the post; the stand-in's id, as every reader finds it: the veiled post's character. */
   const veil = async (w: VeilWorld) => { must(await w.fake.playCard('whodunnit', w.anaFace, w.post, {}, '')); return (await w.fake.act(w.post))!.character!; };
   const pageActs = async (w: VeilWorld, as: string) => { w.fake.signInAs(as); return (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!; };
+
+  test('entrances: a post under a live author veil is the stand-in\'s, no entrance of its author until the veil is over, and a thread page carries the same', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    fake.signInAs(w.ana);
+    const mine = fake.seed.thread('general', w.anaFace, 'Mine', 'My first post').act;
+    expect(await fake.entrances([w.anaFace])).toEqual([{ character: w.anaFace, entrance: mine, entered: true }]);
+    const second = fake.seed.thread('general', w.cyFace, 'Cy', 'Cy first').act;
+    const stand = await (async () => { must(await fake.playCard('whodunnit', w.anaFace, second, {}, '')); return (await fake.act(second))!.character!; })();
+    expect((await fake.entrances([w.cyFace]))[0]).toEqual({ character: w.cyFace, entrance: null, entered: false });
+    expect((await fake.entrances([stand]))[0]).toEqual({ character: stand, entrance: null, entered: true });
+    const during = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === stand);
+    expect(during).toMatchObject({ entrance: null, entered: true });
+    fake.clock.advance(4 * 86_400_000);
+    expect(await fake.entrances([w.cyFace])).toEqual([{ character: w.cyFace, entrance: second, entered: true }]);
+    const after = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === w.cyFace);
+    expect(after).toMatchObject({ entrance: second, entered: true });
+  });
+
+  test('entrances: a staff character has entered with no entrance, and a page\'s people carry what entrances gives', async () => {
+    const w = veilWorld();
+    const mod = w.fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const modPost = w.fake.seed.staffPost(mod, w.thread, 'A word.');
+    expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true }]);
+    const page = (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!;
+    const staffPerson = page.people.find((p) => p.character.id === mod);
+    expect(page.acts.some((a) => a.id === modPost && a.character === mod)).toBe(true);
+    expect(staffPerson).toMatchObject({ entrance: null, entered: true });
+    for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered }).toEqual((await w.fake.entrances([p.character.id]))[0]);
+  });
 
   test('a report under a veil names the stand-in as its asker, as acts_public shows it', async () => {
     const w = veilWorld();
@@ -9110,7 +9169,7 @@ describe('a Mod\'s outcome post quotes what it answers', () => {
 });
 
 describe('the jobs', () => {
-  test('a new world has all eleven jobs healthy, last good at their latest due time, and it follows the clock', async () => {
+  test('a new world has all twelve jobs healthy, last good at their latest due time, and it follows the clock', async () => {
     const fake = createFake({ instance });
     fake.signInAs(fake.seed.account('jobs-admin', { admin: true }));
     const rows = await fake.jobStatus();
@@ -9403,5 +9462,15 @@ describe('the Trading Post in memory: the database\'s refusals in its words', ()
     for (let pages = 0; page.next !== null && pages < 10; pages++) { page = await fake.tradingPage('open', null, true, page.next); seen.push(...page.rows.map((r) => r.id)); }
     expect(page.next).toBeNull();
     expect(new Set(seen).size).toBe(4);
+  });
+});
+
+describe('entrances: whom the fake answers for', () => {
+  test('an id the directory does not hold, and a character that has not debuted, have no entry', async () => {
+    const { fake, ana, anaFace } = world();
+    const waiting = fake.seed.character(ana, 'Waiting', 'face', { debuted: false });
+    expect(await fake.entrances(['00000000-0000-4000-8000-ffffffffffff'])).toEqual([]);
+    expect(await fake.entrances([waiting])).toEqual([]);
+    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false }]);
   });
 });

@@ -278,10 +278,10 @@ describe('the back', () => {
   });
 
   test('lends its cloud to a post\'s face-down mark by the same rules, filling the whole tile', () => {
-    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\]::before,\s*\.kb-postcard-back\s+\.kb-postcard-canvas\s*\{[^}]*background-image:\s*var\(--kb-back-tint\)/u);
+    expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud,\s*\.kb-postcard-back\s+\.kb-postcard-canvas\s*\{[^}]*background-image:\s*var\(--kb-back-tint\)/u);
     expect(css).toMatch(/\.kb-mark\[data-kb-back='down'\],\s*\.kb-postcard-back\s*\{[^}]*--kb-back-tint:/u);
     const marks = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'marks.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
-    const layer = /\.kb-mark\[data-kb-back='down'\]::before\s*\{([^}]*)\}/u.exec(marks)?.[1] ?? '';
+    const layer = /\.kb-mark\[data-kb-back='down'\] > \.kb-mark-cloud\s*\{([^}]*)\}/u.exec(marks)?.[1] ?? '';
     expect(layer).toMatch(/inset:\s*0/u);
     /* The mark may size the cloud, never paint one of its own. */
     expect(layer).not.toMatch(/background(-image|-color)?:/u);
@@ -299,8 +299,8 @@ describe('the stylesheet', () => {
 
   test('the plates\' backgrounds are single tokens, with no gradient', () => {
     const plate = (selector: string) => new RegExp(`${selector.replace(/[.]/gu, '\\.')}\\s*\\{([^}]*)\\}`, 'u').exec(css)?.[1] ?? '';
-    expect(plate('.kb-postcard-plate')).toMatch(/background:\s*var\(--kb-glass-panel\);/u);
-    expect(plate('.kb-postcard-line')).toMatch(/background:\s*var\(--kb-glass-panel-soft\);/u);
+    expect(plate('.kb-postcard-plate')).toMatch(/background:\s*var\(--kb-glass-pane-solid\);/u);
+    expect(plate('.kb-postcard-line')).toMatch(/background:\s*var\(--kb-glass-pane-solid\);/u);
     expect(plate('.kb-postcard-plate') + plate('.kb-postcard-line')).not.toContain('gradient');
   });
 });

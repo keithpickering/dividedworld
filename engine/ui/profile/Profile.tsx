@@ -91,7 +91,7 @@ function Profile({ character: c, doc }: { readonly character: Character; readonl
     ...(data.standing && instance.ranks.length > 0
       ? [{ key: 'rank', label: 'Rank', lead: true, value: <span className="kb-about-rank"><b aria-hidden="true">{rank}</b> <Pips ranks={instance.ranks.length} index={index} name={rank} style={pips} /></span> }]
       : []),
-    ...(group ? [{ key: 'group', label: 'Group', value: <GroupBar look={group} /> }] : []),
+    ...(group ? [{ key: 'group', label: 'Group', value: <GroupBar look={group} art={ui.bars?.art?.[group.key]} smooth={ui.bars?.smooth?.[group.key]} /> }] : []),
     { key: 'pronouns', label: 'Pronouns', value: <span className="kb-profile-pronouns kb-muted">{pronounLabel(c.pronouns)}</span> },
     ...(data.standing && data.settledAt
       ? [

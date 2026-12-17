@@ -105,12 +105,18 @@ import { useAt } from '../../../../engine/ui/cards/plays.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 import { dayAndTime } from '../../../../engine/ui/characters/format.ts';
 import { watchFramed } from '../../../../engine/ui/cards/framed.ts';
+import { makeTileLayer, type TileDraw, type TileLayer } from '../../../../engine/ui/cards/tiles.ts';
 import { watchInView } from '../../../../engine/ui/shine/inView.ts';
 import {
   addThrow, bodies, createWorld, remove, resize, rng, settle, SETTLE_S, SHAPES, STAGGER_STEPS, step, STEP, throwOf, type Box, type Event as BodyEvent, type World,
 } from './body.ts';
 import { advance, frameTime } from './clock.ts';
-import { depthOf, INSET, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, type Piece } from './chair.ts';
+import { depthOf, INSET, K, LID_TOP, piecesFor, project, roomHeightOf, shadeOf, transformOf, Z_FRONT, type Piece } from './chair.ts';
+import { drawingOf, type Drawing } from './drawing.ts';
+import { rigOf } from './mesh.ts';
+import { coversOf, groupCovers, type Cover } from './placing.ts';
+import { peekSolids, piecesForced, softwareAllowed, solids, watchSoftware, type SolidBody } from './solid.ts';
+import { useForcedColors } from '../hot-box/paint.ts';
 import { lidArcOf, lidAt, type LidArc } from './lid.ts';
 import { DENT_SCALE, dentImages, dentPrimitives, dentShape, filterTrusted, hitZone, seedOfIds, zoneHeight, type DentShape } from './dent.ts';
 import { objectOf, type ThrownObject } from './objects.ts';
@@ -199,16 +205,20 @@ interface Dent { readonly play: string; readonly x: number; readonly y: number; 
  */
 interface Geo { readonly left: number; readonly top: number; readonly width: number; readonly height: number; readonly w: number; readonly h: number; readonly zone: number }
 /** What the run offers the views: another run, and the plays' list having changed. */
-interface Control { replay(): void; sync(): void; rebend(): void }
+interface Control { replay(): void; sync(): void; rebend(): void; redraw(): void }
 /** What a chair's group remembers between frames, so a style is written only when it changed. */
 interface Cache {
   pieces: HTMLElement[]; object: ThrownObject; list: readonly Piece[]; fold: number; transform: string; depth: string; nudges: number; matrices: string[]; applied: string[]; shades: string[];
   /** Whether the can still has its lid on its group (the lid's pieces are the list's last). */
   lidOn: boolean;
+  /** Each piece's matrix by name, from the list as it stands (the solids' parts take theirs from it). */
+  byName: Map<string, readonly number[]>;
+  /** The solids' parts for this chair (each part and its matrix), kept while `byName` and `lidOn` are the ones they were made from. */
+  parts: { readonly list: SolidBody['parts']; readonly pieces: Map<string, readonly number[]>; readonly lidOn: boolean } | null;
 }
 
 /** A can's lid in flight (or just spent): its own group on the chairs' layer, the nodes it took from the can's group, and where they go back. */
-interface Lid { group: HTMLElement; nodes: HTMLElement[]; list: readonly Piece[]; home: HTMLElement; arc: LidArc; m0: number[]; age: number; shades: string[]; done: boolean }
+interface Lid { group: HTMLElement; nodes: HTMLElement[]; list: readonly Piece[]; home: HTMLElement; arc: LidArc; m0: number[]; age: number; shades: string[]; pose: { x: number; y: number; matrix: number[]; opacity: number } | null }
 
 /** How far a dent's circle (center in the content area's px, `radius`) reaches past the box's borders, in px: 0 where it lies inside. */
 const overshoot = (d: { x: number; y: number }, radius: number, b: BodyBox): number =>
@@ -310,9 +320,11 @@ function Bare({ show, children }: { show: EffectProps['show']; children: EffectP
 
 function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number }) {
   const { chance } = useKayfa();
-  const { live, show, settling, children, now, covered } = props;
+  const { live, show, settling, children, now, covered, place } = props;
   const inMoment = props.moment !== null;
   const reduced = useMotionReduced();
+  const forced = useForcedColors();
+  const [, bump] = useState(0);
   const sound = useSound();
   const gameSound = useGameSound();
   const filterId = useId();
@@ -357,8 +369,15 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
   );
   const control = useRef<Control | null>(null);
   const paintNow = useRef<() => void>(() => {});
-  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; bend: Bend | null }>({ live, sound, bend: null });
-  latest.current = { live, sound, bend: latest.current.bend };
+  /* The one decision: which drawing the post's objects have (drawing.ts), made again whenever the page's solids or a story's allowance change (the effect's `redecide`).
+     A render only looks at the page's solids (`peekSolids` makes nothing, so a post under forced colors never starts the renderer or the art fetch); the effect asks for them. A story that forces the pieces gives no GPU. */
+  const decide = (isForced: boolean): Drawing => {
+    const page = peekSolids();
+    return drawingOf({ gpu: piecesForced() ? 'none' : page.gpu, art: page.art, forced: isForced, software: softwareAllowed() });
+  };
+  const drawing = decide(forced);
+  const latest = useRef<{ live: readonly CardPlay[]; sound: typeof sound; bend: Bend | null; drawing: Drawing; forced: boolean; decide: (forced: boolean) => Drawing }>({ live, sound, bend: null, drawing, forced, decide });
+  latest.current = { live, sound, bend: latest.current.bend, drawing, forced, decide };
   /* The room's height now, from the live plays' objects. */
   const roomNow = useCallback((): number => roomHeightOf(latest.current.live.map((p) => objectOf(p.id))), []);
 
@@ -395,6 +414,11 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       el.style.removeProperty(ROOM_VAR);
     };
   }, [key, roomNow, say]);
+
+  /* The page's solids are asked for as soon as a post holds a play (the owner's decision, issue #1714), so the art is fetched as the page loads and the first throw a reader sees is solid
+     from its start: not when a run starts, and not held back by a curtain that has the post covered. Never under forced colors (they draw no solids), and never for a post with no live
+     play (this component is not drawn then). Only public plays reach here, so nothing is computed from a private fact. The front door draws its staged plays through this same component. */
+  useEffect(() => { if (!forced) solids(); }, [forced]);
 
   useEffect(() => {
     const el = host.current, chairLayer = layer.current, dentLayer = shading.current;
@@ -496,16 +520,34 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       const group = groups.current.get(play);
       if (!group) return null;
       c = {
-        pieces: [...group.children] as HTMLElement[], object: objectOf(play), list: (reduced ? BARE : OPEN)[objectOf(play)], fold: -1, transform: '', depth: '', nudges: -1, matrices: [], applied: [], shades: [], lidOn: !reduced,
+        pieces: [...group.children] as HTMLElement[], object: objectOf(play), list: (reduced ? BARE : OPEN)[objectOf(play)], fold: -1, transform: '', depth: '', nudges: -1, matrices: [], applied: [], shades: [], lidOn: !reduced, byName: new Map(), parts: null,
       };
       caches.set(play, c);
       return c;
     };
 
+    /* While the drawing is solid the pieces are laid out and not painted (visibility: hidden): their group's place and each piece's matrix are still written, and no shade is. A change of drawing to the pieces writes every shade again, in the frame it is made. */
+    let tiles: TileLayer | null = null;
+    /* A lid in flight, shaded as it is turned (a lid has no shade written while the drawing is solid). */
+    const shadeLid = (l: Lid, m: readonly number[]): void => {
+      l.list.forEach((p, i) => {
+        const shade = shadeOf(turned(m, p.normal), p.color);
+        if (l.shades[i] === shade) return;
+        l.shades[i] = shade;
+        if (p.kind === 'frame') l.nodes[i]!.style.borderColor = shade; else l.nodes[i]!.style.background = shade;
+      });
+    };
+    let shadedFor: Drawing | null = null;
     /* Writes every chair's transform and shades straight onto its nodes; true while any body is awake. */
     const paint = (): boolean => {
       if (!world) return false;
       let awake = false;
+      const solid = latest.current.drawing === 'solid';
+      if (shadedFor !== latest.current.drawing) {
+        shadedFor = latest.current.drawing;
+        for (const c of caches.values()) c.shades = [];
+        for (const l of lids.values()) { l.shades = []; if (!solid && l.pose) shadeLid(l, l.pose.matrix); }
+      }
       for (const v of bodies(world)) {
         if (!v.asleep) awake = true;
         const play = playOfBody.get(v.id);
@@ -527,11 +569,13 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
           if (SHAPES[c.object].hinge) c.list = piecesFor(c.object, v.fold, c.lidOn);
           c.fold = v.fold;
           c.matrices = c.list.map((p) => `matrix3d(${p.matrix.map((n) => +n.toFixed(5)).join(', ')})`);
+          c.byName = new Map(c.list.map((p) => [p.name, p.matrix]));
         }
         c.list.forEach((p, i) => {
           const node = c.pieces[i];
           if (!node) return;
           if (c.applied[i] !== c.matrices[i]) { c.applied[i] = c.matrices[i]!; node.style.transform = c.matrices[i]!; }
+          if (solid) return;
           const shade = shadeOf(turned(m, p.normal), p.color);
           if (c.shades[i] !== shade) {
             c.shades[i] = shade;
@@ -543,7 +587,129 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       }
       return awake;
     };
-    paintNow.current = () => { paint(); };
+    /* A chair or a dent that was just rendered: its group is there now, so the solids (which take the pieces' matrices from it) can be painted, once. */
+    paintNow.current = () => { paint(); tiles?.stale(); };
+
+    /*
+     * The solids' tile layer (the Steel Chair solids design, sections 2 and 4): made only while the drawing is solid and a run stands, in the effect's host as Puff.tsx makes its own,
+     * painted from the world as it stands (the bodies, the pieces' cached matrices, a lid in flight) by the page's renderer, a tile at a time, and only where the bodies' pictures and
+     * their shown shadows lie (placing.ts `coversOf`), grouped so that none meets another (`groupCovers`) and cut to the tile: a body is drawn in a small rectangle of its own, never in
+     * one that spans the post between it and another body or its own shadow on a floor far below. The layer loops while the frame loop does and is stale once when it stops, so a rest
+     * is painted once and held.
+     */
+    const IDENTITY = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1];
+    /* A lid's pieces are modeled in the can's frame; in flight it turns about the point it stood at (the group's transform origin), so its part is moved to put that point at the middle. */
+    const LID_PART = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -LID_TOP, 0, 1];
+    /* Where it is drawn in depth: nearer than any body, with the lift of the oblique view taken back out so its middle is where the arc has it. */
+    const LID_NEAR = 50;
+    /* How far a lid reaches from its middle, px: its radius, its handle and the rim's antialiasing, with room to spare. */
+    const LID_REACH = 44;
+    /*
+     * One frame's bodies and what they cover are the same for every tile held, so they are made once a frame, keyed on the frame's time (a paint outside a frame has no key and makes its own).
+     * The covers and their groups come first and are cheap; a group no tile meets builds nothing, and a group's list is built at the first tile that needs it and handed to every tile it
+     * meets. A group's list holds only the bodies whose picture or shadow lies in it, each casting its shadow there only where the shadow lies in it, so neither a body's vertices nor its
+     * eight shadow passes are spent on a rectangle it does not reach. Each chair keeps its parts array while its pieces' matrices and its lid are the ones it was made from.
+     */
+    const partsOf = (c: Cache): SolidBody['parts'] => {
+      if (!c.parts || c.parts.pieces !== c.byName || c.parts.lidOn !== c.lidOn) {
+        c.parts = { pieces: c.byName, lidOn: c.lidOn, list: rigOf(c.object, c.lidOn).map((r) => ({ part: r.part, matrix: (r.piece === null ? undefined : c.byName.get(r.piece)) ?? IDENTITY })) };
+      }
+      return c.parts.list;
+    };
+    const LID_PARTS: SolidBody['parts'] = [{ part: 'can-lid', matrix: LID_PART }];
+    /** One body or lid of a frame: what its picture covers, what its shadow covers where the shadow shows, and the body to draw, made at most once a frame. */
+    interface Drawn { readonly body: Cover; readonly shadow: Cover | null; readonly make: () => SolidBody; made: SolidBody | null }
+    /** One rectangle of a frame's (placing.ts `groupCovers`: none meets another) and the bodies drawn in it, made at the first tile that needs it. */
+    interface Group { readonly cover: Cover; list: SolidBody[] | null }
+    interface Framed { readonly frame: number | null; readonly pieces: readonly Drawn[]; readonly groups: readonly Group[] }
+    /* No frame has a null key that a keyed paint could match, so the first keyed paint makes its own. */
+    let framed: Framed = { frame: null, pieces: [], groups: [] };
+    const framedFor = (frame: number | null, w: World): Framed => {
+      if (frame !== null && framed.frame === frame) return framed;
+      const pieces: Drawn[] = [];
+      for (const v of bodies(w)) {
+        const play = playOfBody.get(v.id);
+        const c = play === undefined ? null : cacheOf(play);
+        if (!c) continue;
+        const { body, shadow } = coversOf(v, c.object, w.floorY);
+        pieces.push({
+          body, shadow, made: null,
+          make: () => ({ object: c.object, parts: partsOf(c), rotation: rotation(v.quaternion), scale: v.scale, position: v.position, opacity: 1, shadow: shadow !== null }),
+        });
+      }
+      for (const l of lids.values()) {
+        const pose = l.pose;
+        if (!pose) continue;
+        pieces.push({
+          body: { left: Math.floor(pose.x - LID_REACH), top: Math.floor(pose.y - LID_REACH), right: Math.ceil(pose.x + LID_REACH), bottom: Math.ceil(pose.y + LID_REACH) },
+          shadow: null, made: null,
+          make: () => ({ object: 'can', parts: LID_PARTS, rotation: pose.matrix, scale: 1, opacity: pose.opacity, shadow: false, position: { x: pose.x - INSET, y: pose.y - K * LID_NEAR, z: Z_FRONT + LID_NEAR } }),
+        });
+      }
+      const covers = pieces.flatMap((p) => (p.shadow ? [p.body, p.shadow] : [p.body]));
+      framed = { frame, pieces, groups: groupCovers(covers).map((cover) => ({ cover, list: null })) };
+      return framed;
+    };
+    const inside = (a: Cover, g: Cover): boolean => a.left >= g.left && a.top >= g.top && a.right <= g.right && a.bottom <= g.bottom;
+    /* The bodies drawn in a group: each whose picture or shadow lies in it, in the world's order (the depth buffer, not the order, puts the nearer in front), its shadow cast only where the shadow lies in it. */
+    const listOf = (f: Framed, g: Group): SolidBody[] => {
+      if (g.list) return g.list;
+      const list: SolidBody[] = [];
+      for (const p of f.pieces) {
+        const shadowIn = p.shadow !== null && inside(p.shadow, g.cover);
+        if (!shadowIn && !inside(p.body, g.cover)) continue;
+        const b = (p.made ??= p.make());
+        list.push(b.shadow && !shadowIn ? { ...b, shadow: false } : b);
+      }
+      g.list = list;
+      return list;
+    };
+    const paintSolid = (d: TileDraw): void => {
+      const renderer = solids().renderer;
+      if (!world || !renderer || latest.current.drawing !== 'solid') return;
+      const f = framedFor(d.frame, world);
+      for (const g of f.groups) {
+        const c = g.cover;
+        const rect: Cover = { left: Math.max(0, c.left), top: Math.max(d.top, c.top), right: Math.min(d.box.w, c.right), bottom: Math.min(d.top + d.h, c.bottom) };
+        if (rect.right <= rect.left || rect.bottom <= rect.top) continue;
+        const list = listOf(f, g);
+        if (list.length > 0) renderer.draw(d.ctx, rect, d.density, list, world.floorY);
+      }
+    };
+    /* The layer exists exactly while the drawing is solid and a run stands. */
+    const syncTiles = (): void => {
+      if (!world || latest.current.drawing !== 'solid') { tiles?.stop(); tiles = null; return; }
+      if (tiles) return;
+      tiles = makeTileLayer(el, { place, className: 'dw-chair-solid', paint: paintSolid });
+      if (raf) tiles.loop(true);
+    };
+    /* The drawing the layer and the pieces are showing now: written on the layer, the tiles made or dropped, and the pieces shaded again where they are shown. */
+    let applied: Drawing | null = null;
+    const apply = (): void => {
+      const next = latest.current.drawing;
+      if (next === applied) return;
+      applied = next;
+      chairLayer.setAttribute('data-dw-chair-drawing', next);
+      syncTiles();
+      paint();
+    };
+    /* The page's solids changed (a context lost or restored, the art arrived) or a story allowed software: decided again, here and now, so the frame that stops the solids shades the pieces. */
+    const redecide = (): void => {
+      const before = latest.current.drawing;
+      latest.current.drawing = latest.current.decide(latest.current.forced);
+      apply();
+      if (latest.current.drawing !== before) bump((n) => n + 1);
+    };
+    /* The page's solids are asked for here, in the effect and never in a render, and not at all under forced colors; the answer comes by `watch`, and once now (made, they are decided at once). */
+    let stopPage: (() => void) | null = null;
+    const engage = (): boolean => {
+      if (stopPage || latest.current.forced) return false;
+      stopPage = solids().watch(redecide);
+      return true;
+    };
+    const stopSoftware = watchSoftware(redecide);
+    const stopWatching = [stopSoftware, () => { stopPage?.(); stopPage = null; }];
+    if (engage()) redecide(); else apply();
 
     /* A dent's depth, 0 to 1: the transfer functions of its map move each pixel's push toward neutral (128), so 0 draws nothing. */
     const grow = (t: number): void => {
@@ -621,7 +787,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       /* The lid stands LID_TOP up the can's own y axis, turned as the can is: the arc starts there. */
       const at = { x: e.at.x + INSET + m0[4]! * LID_TOP, y: e.at.y - HIT_LIFT + m0[5]! * LID_TOP };
       const arc = lidArcOf(lidRand, at, { width: box.w, height: box.h });
-      lids.set(play, { group, nodes, list, home, arc, m0, age: 0, shades: [], done: false });
+      lids.set(play, { group, nodes, list, home, arc, m0, age: 0, shades: [], pose: null });
       if (loud) {
         /* The lid lands where nobody sees it, a beat later: one of the can-settle takes (the pick has a generator of its own, so no other draw moves). */
         const take = 1 + Math.floor(rng(seedOfIds([String(lidSeed), play, 'lid-lands']))() * LID_TAKES);
@@ -652,12 +818,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
         const m = compose(s.matrix, l.m0);
         l.group.style.transform = `translate3d(${s.position.x.toFixed(2)}px, ${(s.position.y - LID_TOP).toFixed(2)}px, 0px) matrix3d(${m.map((n) => n.toFixed(5)).join(', ')})`;
         l.group.style.opacity = s.opacity.toFixed(3);
-        l.list.forEach((p, i) => {
-          const shade = shadeOf(turned(m, p.normal), p.color);
-          if (l.shades[i] === shade) return;
-          l.shades[i] = shade;
-          if (p.kind === 'frame') l.nodes[i]!.style.borderColor = shade; else l.nodes[i]!.style.background = shade;
-        });
+        l.pose = { x: s.position.x, y: s.position.y, matrix: m, opacity: s.opacity };
+        if (latest.current.drawing !== 'solid') shadeLid(l, m);
       }
     };
 
@@ -670,9 +832,10 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       grow(t);
       flyLids(dt);
       const awake = paint();
-      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick); else { lastT = 0; say('run', false); }
+      if (awake || growing.size > 0 || due.length > 0 || lids.size > 0) raf = requestAnimationFrame(tick);
+      else { lastT = 0; say('run', false); tiles?.loop(false); tiles?.stale(); }
     };
-    const wake = (): void => { if (!raf && world) { say('run', true); raf = requestAnimationFrame(tick); } };
+    const wake = (): void => { if (!raf && world) { say('run', true); raf = requestAnimationFrame(tick); tiles?.loop(true); } };
 
     /*
      * The box a throw aims at (throwOf aims inside it, 15% in from its sides): the text's, where the text is a dent's diameter tall or more;
@@ -722,6 +885,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
         setDents((d) => [...d, ...added.filter((a) => !d.some((x) => x.play === a.play)).map((a) => ({ ...a, full: true }))]);
       }
       paint();
+      tiles?.stale();
     };
 
     /* The box's size is watched while a run stands, and also while the box measures nothing when the run arms (hidden, collapsed, a box not
@@ -746,7 +910,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
           const kept = d.filter((x) => overshoot(x, radiusOf(x.play), now) <= overshoot(x, radiusOf(x.play), was) + 0.01);
           return kept.length === d.length ? d : kept;
         });
-        if (reduced) { settle(world, SETTLE_S); paint(); } else wake();
+        if (reduced) { settle(world, SETTLE_S); paint(); tiles?.stale(); } else wake();
       });
       size.observe(el);
       if (body) size.observe(body);
@@ -769,6 +933,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       rand = rng(seed);
       soundRand = rng(seedOfIds([String(seed), 'settle']));
       world = createWorld(box.w - 2 * INSET, box.h - INSET, box.h - INSET);
+      syncTiles();
       const plays = latest.current.live;
       startWatching();
       if (reduced) { placeAll(plays); say('run', false); return; }
@@ -787,6 +952,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       due = []; steps = 0;
       growing.clear();
       putLidsBack();
+      tiles?.stop(); tiles = null;
       caches.clear();
       bodyOfPlay.clear(); playOfBody.clear();
       world = null;
@@ -799,6 +965,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
 
     control.current = {
       rebend,
+      redraw: () => { if (engage()) redecide(); else apply(); },
       replay: () => { clearRun(true); startRun(); },
       /* Plays that came or went while the run stands: the gone lose their chair and dent, the new are thrown alone into the world. */
       sync: () => {
@@ -848,6 +1015,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
     follow?.observe(el);
 
     return () => {
+      for (const stop of stopWatching) stop();
       follow?.disconnect();
       stopArm();
       clearTimeout(armTimer);
@@ -859,7 +1027,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
       control.current = null;
       paintNow.current = () => {};
     };
-  }, [inMoment, reduced, covered, say]);
+  }, [inMoment, reduced, covered, say, place]);
 
   /* Plays that came or went, after the run's own effect has run. */
   useEffect(() => { control.current?.sync(); }, [key]);
@@ -915,6 +1083,8 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
   );
   latest.current.bend = bend;
   useLayoutEffect(() => { control.current?.rebend(); }, [bend]);
+  /* A drawing that changed with the reader's colors (forced colors on or off) reaches the layer and the tiles at once. */
+  useLayoutEffect(() => { control.current?.redraw(); }, [drawing]);
   /* A dent's box (the ellipse the displacement's `feImage` is stretched to), which each shading layer's image fills; the image carries the
      dent's whole shape, so the box is all the style needs besides the image's address. */
   const boxStyle = (i: number): CSSProperties => {
@@ -981,7 +1151,7 @@ function Chairs(props: EffectProps & { live: readonly CardPlay[]; now: number })
         {shown.map((d, i) => <div key={d.play} className="dw-chair-glow" data-play={d.play} style={lightStyle(i)} />)}
       </div>
       {puff && host.current ? <Puff key={puff.key} host={host.current} place={props.place} spout={puff.spout} done={() => setPuff((p) => (p?.key === puff.key ? null : p))} /> : null}
-      <div ref={layer} className="dw-chair-layer" data-kb-effect-ink="" aria-hidden="true">
+      <div ref={layer} className="dw-chair-layer" data-dw-chair-drawing={drawing} data-kb-effect-ink="" aria-hidden="true">
         {chairs.filter((id) => live.some((p) => p.id === id)).map((id) => (
           <div key={reduced ? `${id}|bare` : id} className="dw-chair-group" data-play={id} ref={groupRef(id)}>
             {(reduced ? BARE : OPEN)[objectOf(id)].map((p) => (

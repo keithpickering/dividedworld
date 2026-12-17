@@ -10,6 +10,7 @@
  * caller does by flipping the context.
  */
 import { endJags, tearJag, type Jag } from './paper.ts';
+import { rollDiameter } from './tape.ts';
 
 export interface Crease {
   /** The crease's unit normal, pointing to the corner. */
@@ -22,13 +23,50 @@ export interface Crease {
 
 const smoothstep = (u: number) => u * u * (3 - 2 * u);
 
-/** The crease for a pick at `t`, on a piece `w` by `h` whose left end is `endTop` from the piece's edge along its top. (`w` is the piece's width; the crease does not depend on it.) */
-export function creaseAt(t: number, w: number, h: number, endTop: number): Crease {
+/**
+ * The crease for a pick at `t`, on a piece `w` by `h` whose left end is `endTop` from the piece's edge along its top.
+ * (`w` is the piece's width; the crease does not depend on it.) `most` caps the crease's point on the top edge, `A[0]`
+ * (default: no cap).
+ */
+export function creaseAt(t: number, w: number, h: number, endTop: number, most?: number): Crease {
   void w;
   const beta = (Math.PI / 4) * (1 - smoothstep(t));
   const n: [number, number] = [-Math.cos(beta), -Math.sin(beta)];
-  const ax = endTop + (h * (0.34 + 0.9 * t) * (Math.cos(beta) + Math.sin(beta))) / Math.SQRT2;
+  const ax = Math.min(most ?? Infinity, endTop + (h * (0.34 + 0.9 * t) * (Math.cos(beta) + Math.sin(beta))) / Math.SQRT2);
   return { n, A: [ax, 0], angle: ((110 + 40 * t) * Math.PI) / 180 };
+}
+
+/** The least tape a pick leaves stuck on its stretch, px: a pick alone never takes a strip off. */
+export const KEEP = 4;
+/** Over how many pixels of peel, past the take, the tail curls into the roll. */
+export const CURL = 16;
+
+/**
+ * How much tape a finished pick takes: from the picked edge to the finished fold's upright crease, and never so much that less
+ * than KEEP is left of a stretch `room` long. `end` is the picked end's outline in the fold's frame (`foldEnd`), `h` the piece's height.
+ */
+export function pickTake(end: Jag, h: number, room: number): number {
+  return Math.max(0, Math.min(creaseAt(1, 0, h, end[0]?.[0] ?? 0).A[0], room - KEEP));
+}
+
+/** How `rolled` pixels of tape taken up from an end are drawn, where a finished pick there takes `take`. */
+export interface Curl {
+  /** The loose tail's length, px of tape, measured from the end. */
+  readonly tail: number;
+  /** How far the tail is turned back about the peel line, degrees: 150 lies back as the finished fold does. */
+  readonly angle: number;
+  /** How much of the finished fold's shade and shadow the tail has, 0 to 1. */
+  readonly fold: number;
+  /** The roll's diameter, px: 0 while there is no roll yet. */
+  readonly diameter: number;
+}
+
+export function curlAt(rolled: number, take: number): Curl {
+  if (rolled <= 0) return { tail: 0, angle: 150, fold: 0, diameter: 0 };
+  if (rolled <= take) return { tail: rolled, angle: 150, fold: rolled / take, diameter: 0 };
+  const u = smoothstep(Math.min(1, Math.max(0, (rolled - take) / CURL)));
+  const tail = take * (1 - u);
+  return { tail, angle: 150 - 40 * u, fold: 1 - u, diameter: rollDiameter(rolled) * (1 - tail / rolled) };
 }
 
 /** The affine `[a, b, c, d, e, f]` (canvas `transform` order) that maps p to p - q n (n.p - n.A), with q = 1 - cos(angle). */

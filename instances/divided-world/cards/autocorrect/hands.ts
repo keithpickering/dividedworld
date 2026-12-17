@@ -8,8 +8,11 @@
  *   holds still and a corner lifts (after `cornerDelayMs`, so a quick drag never flashes one) until `pickMs`, when `picked` is
  *   said once and from then on the hand peels. A hand that moves more than `slop` before then drops the pick, and the same press
  *   becomes a peek lifted from where it went down. A press anywhere else on an open piece peeks.
- * - **The author's peel.** After the pick the peel line follows the hand at no more than `pace`, the peeled tape rolling up at the
- *   line (`peelStep`). A hand more than `give` ahead strains the tape, and a full strain tears it: the roll drops, the new end is a
+ * - **The author's peel.** When the pick is up it takes its corner: the picked edge moves in by `pickTake` (the finished fold's crease,
+ *   read from the end's own outline, never leaving less than `KEEP` of the stretch) and becomes a peel line with that much rolled; the
+ *   take is not travel. The rest of that hold, the line follows the hand's travel at no more than `pace`, the peeled tape rolling up at
+ *   the line (`peelStep`), so a hand held still moves nothing; that offset dies with the hold, and a waiting roll grabbed later follows
+ *   the hand itself. A hand more than `give` ahead strains the tape, and a full strain tears it: the roll drops, the new end is a
  *   tear, and it needs a new pick. A hand let go leaves the roll waiting at the peel line, which needs no pick, pending or not,
  *   when grabbed again. Either end of any stretch of any exposed piece works.
  * - **Unrolling.** A roll in hand (a pick up, or a waiting roll grabbed) follows a hand *behind* its line back the way it came, and
@@ -35,10 +38,11 @@
  *   `dropsOf` gives the drops the same way, joined over the pieces' widths, rounded, in order, each once, none inside a stuck stretch.
  * - **Travel** (the sounds design, section 2.2): `travel()` says, and resets, how far tape moved since it was last asked, as `drain()`
  *   does for events: a peek lifted or lowered by a hand or a key, a let-go peek laying down (never under reduced motion), a peel line
- *   forward, a roll pressed back, how many peeks began (a pull from 0 to above 0; picking a peek still up is no start), and how
- *   long a pick's corner lifted (from `cornerDelayMs` until the pick is up, as the drawn corner does).
+ *   forward (a pick's take not among it), a roll pressed back, how many peeks began (a pull from 0 to above 0; picking a peek still up is no
+ *   start), and how long a pick's corner lifted (from `cornerDelayMs` until the pick is up, as the drawn corner does).
  */
 import type { Stretch } from '../autocorrect.ts';
+import { foldEnd, pickTake } from './fold.ts';
 import { fromPieces, liftsOf, peelStep, settle } from './tape.ts';
 
 export interface HandSettings {
@@ -118,7 +122,13 @@ export interface PieceView {
   /** What shows of them: the stuck stretches less the part a peek has lifted. */
   readonly shown: readonly Stretch[];
   /** Rolls of peeled tape at peel lines: `live` is the one in the hand. */
-  readonly rolls: readonly { readonly x: number; readonly side: Side; readonly rolled: number; readonly live: boolean }[];
+  readonly rolls: readonly {
+    readonly x: number; readonly side: Side; readonly rolled: number; readonly live: boolean;
+    /** Where the rolled tape is rooted, the piece's px: the piece's end, the neighbor stretch's edge, or where a roll last fell. */
+    readonly from: number;
+    /** The root's outline: 0 the piece's own torn end, 1 a straight cut (a neighbor's edge), 2 a tear (where a roll fell). */
+    readonly cut: 0 | 1 | 2;
+  }[];
   /** The hand is ahead of the peel line: how much the tape strains, 0 to 1, and where. */
   readonly strain: { readonly side: Side; readonly at: number; readonly amount: number } | null;
   /** A pick is being held: how far the corner is up, 0 to 1. */
@@ -134,7 +144,11 @@ interface Hand { readonly pointer: number | string; readonly piece: string; x: n
  * A peel in hand: `pick` is the ms held so far, or null once the pick is up. `pending` is the peek a pointer's pick becomes if the
  * hand moves past slop first. `unroll` is a key's unroll, which moves its line back at pace.
  */
-interface Work { readonly piece: string; readonly k: number; readonly side: Side; pick: number | null; rolled: number; strain: number; pending?: Peek; unroll?: boolean }
+interface Work {
+  readonly piece: string; readonly k: number; readonly side: Side; pick: number | null; rolled: number; strain: number; pending?: Peek; unroll?: boolean;
+  /** A finished pick's hold: the hand's x and the line's edge just after the take. The line's lead is the hand's travel less the line's, so a still hand moves nothing. Dies with the work, so no later grab has it. */
+  hold?: { readonly x0: number; readonly e0: number };
+}
 /** `along` is a key's peek: its chain goes on past the carrier's line to the strip's later lines, so the keyboard can reach them. */
 interface Peek { readonly carrier: string; readonly side: Side; pull: number; base: number; since: number | null; key: boolean; dirty: boolean; along?: boolean; pulled?: true }
 
@@ -512,12 +526,16 @@ export class Hands {
         w.pick = null;
         delete w.pending;
         this.out.push({ kind: 'picked', piece: p.spec.id });
+        this.takeCorner(p, w, s);
       }
       this.touch(p);
       return;
     }
     if (this.key === null && !this.hand) { this.work = null; return; }
-    const lead = this.key !== null ? (w.unroll ? -this.settings.pace * dt : this.settings.pace * dt) : (w.side === 'a' ? this.hand!.x - s[0] : s[1] - this.hand!.x);
+    const hold = w.hold;
+    const lead = this.key !== null ? (w.unroll ? -this.settings.pace * dt : this.settings.pace * dt)
+      : hold ? (w.side === 'a' ? (this.hand!.x - hold.x0) - (s[0] - hold.e0) : (hold.x0 - this.hand!.x) - (hold.e0 - s[1]))
+      : (w.side === 'a' ? this.hand!.x - s[0] : s[1] - this.hand!.x);
     if (lead < 0) { this.unroll(p, w, -lead, dt); return; }
     const r = peelStep({ rolled: w.rolled, strain: w.strain }, lead, dt, this.settings);
     w.rolled = r.rolled;
@@ -552,6 +570,18 @@ export class Hands {
       return;
     }
     if (r.moved > 0) this.bump(p); else this.touch(p);
+  }
+
+  /** A pick is up: the picked edge moves in by the corner's take and becomes a peel line, and a hand's hold is offset by it. */
+  private takeCorner(p: Piece, w: Work, s: Stretch): void {
+    const edge = w.side === 'a' ? s[0] : s[1];
+    const take = pickTake(foldEnd(w.side, edge, s[2], p.spec.w, p.spec.h, p.spec.id), p.spec.h, s[1] - s[0]);
+    if (!(take > 0)) return;
+    const moved = w.side === 'a' ? edge + take : edge - take;
+    p.stuck[w.k] = withKind(w.side === 'a' ? [moved, s[1], s[2]] : [s[0], moved, s[2]], w.side, 1);
+    w.rolled = take;
+    if (this.key === null && this.hand) w.hold = { x0: this.hand.x, e0: moved };
+    this.bump(p);
   }
 
   /** The roll's line goes back toward a hand behind it, at no more than pace, and stops at the roll's root. It never strains. */
@@ -642,18 +672,19 @@ export class Hands {
     const first = p.stuck[0]?.[0] ?? 0, last = p.stuck[p.stuck.length - 1]?.[1] ?? p.spec.w;
     const shown = lifted ? (lifted.side === 'a' ? without(p.stuck, first, first + lifted.lift) : without(p.stuck, last - lifted.lift, last)) : p.stuck;
     const w = this.work?.piece === id ? this.work : null;
-    const rolls: { x: number; side: Side; rolled: number; live: boolean }[] = [];
+    const rolls: { x: number; side: Side; rolled: number; live: boolean; from: number; cut: 0 | 1 | 2 }[] = [];
+    const rooted = (k: number, side: Side) => { const r = this.rootOf(p, k, side); return { from: r.at, cut: (r.kind === 'end' ? 0 : r.kind === 'neighbor' ? 1 : 2) as 0 | 1 | 2 }; };
     p.stuck.forEach((s, k) => {
       for (const side of ['a', 'b'] as const) {
         if ((side === 'a' ? startKind(s) : endKind(s)) !== 1) continue;
         const live = w !== null && w.pick === null && w.k === k && w.side === side;
         if (!live && this.rollOf(p, k, side) < 0.5) continue;
-        rolls.push({ x: side === 'a' ? s[0] : s[1], side, rolled: live ? w.rolled : this.rollOf(p, k, side), live });
+        rolls.push({ x: side === 'a' ? s[0] : s[1], side, rolled: live ? w.rolled : this.rollOf(p, k, side), live, ...rooted(k, side) });
       }
     });
     if (w && w.pick === null && !rolls.some((r) => r.live)) {
       const s = p.stuck[w.k]!;
-      rolls.push({ x: w.side === 'a' ? s[0] : s[1], side: w.side, rolled: w.rolled, live: true });
+      rolls.push({ x: w.side === 'a' ? s[0] : s[1], side: w.side, rolled: w.rolled, live: true, ...rooted(w.k, w.side) });
     }
     const edge = w ? (w.side === 'a' ? p.stuck[w.k]![0] : p.stuck[w.k]![1]) : 0;
     const view: PieceView = {

@@ -84,7 +84,7 @@ const SCALES: Moves = {
   'row-update': { size: 24 },
 };
 
-/** What a primary button at rest is drawn in: the neon text color, where the board draws dark ink on a cyan fill (docs/plans/2026-12-03-glass-language-design.md section 8; e2e/board-moves.ts's NEON_TEXT). */
+/** The pressed character filter is a `Tabs` toggle (the glass screens plan, Task 5), not a primary button: its words are the pressed tab's neon, where the board draws dark ink on a cyan fill (e2e/board-moves.ts's NEON_TEXT). */
 const INK: Moves = {
   'filter-all': { color: NEON_TEXT },
 };

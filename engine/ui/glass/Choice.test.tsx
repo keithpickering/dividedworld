@@ -10,6 +10,10 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
 import { Choice } from './Choice.tsx';
+import { act } from '@testing-library/react';
+import { CUE_WORLD, heard } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const sheet = (name: string) => fs.readFileSync(path.join(here, name), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -196,5 +200,15 @@ describe('Choice', () => {
     await userEvent.click(dark.nextElementSibling!);
     expect(onChange).not.toHaveBeenCalled();
     expect(sheet('tabs.css')).toMatch(/\.kb-glass-choice input:disabled:not\(:checked\) \+ \.kb-glass-tab\s*\{[^}]*opacity: 0\.4/u);
+  });
+});
+
+describe('Choice sounds', () => {
+  test('a change sounds step with the chosen option\'s index', async () => {
+    renderInWorld(<Choice label="Show" options={OPTIONS} value="all" onChange={() => {}} />, { path: '/', ...CUE_WORLD });
+    heard();
+    await userEvent.click(screen.getByText('Nobody'));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['step:2']);
   });
 });

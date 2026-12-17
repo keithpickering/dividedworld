@@ -28,7 +28,7 @@ import { cardsUi, spanWords } from './cards.ts';
 import { webpSize } from '../../../engine/ui/profile-edit/webp.ts';
 import { gearOf, gearUi } from './cosmetics.ts';
 import { webpInfo } from '../../../tools/art-files.mjs';
-import { gainOf } from './sounds.ts';
+import { BOARD_LEVEL, gainOf } from './sounds.ts';
 import { mooch } from '../cards/mooch.ts';
 import { objectOf } from './steel-chair/objects.ts';
 import { frontDoorId, frontDoorPlayId } from '../../../engine/ui/front-door/ids.ts';
@@ -79,7 +79,7 @@ describe('Divided World\'s onboarding words', () => {
     expect(Object.keys(instanceUi.onboarding.tips).sort()).toEqual([...TIP_KEYS].sort());
   });
   test('the front door passes the same check, in its own words', () => {
-    expect(instanceUi.frontDoor.cast.map((c) => c.name)).toEqual(['Snuckles', 'Hotel Mario', 'Chadluminum', 'Serious Deer', 'D-Guy']);
+    expect(instanceUi.frontDoor.cast.map((c) => c.name)).toEqual(['Snuckles', 'Hotel Mario', 'Chadluminum', 'Serious Deer', 'Reply Guy']);
     /* One of each class that posts, each through the postbit's real revealed line: the Lurker never posts, so it is absent by design. */
     expect(instanceUi.frontDoor.cast.map((c) => c.revealed?.class)).toEqual(['jabroni', 'heel', 'face', 'technician', 'tweener']);
     expect(instanceUi.frontDoor.posts).toHaveLength(10);
@@ -94,32 +94,39 @@ describe('Divided World\'s onboarding words', () => {
     /* The door's opener wears nothing, so a wall is planted on it here: a ring on its sprite sheet, then moved to a copy of the picture the post does not have. */
     const [opener, ...rest] = instanceUi.frontDoor.posts;
     const draw = drawOver({ version: frontDoorId('0'), body: opener!.body, box: { w: 65.9, h: 38.5 }, images: [{ left: 0, top: 6, w: 12.5, h: 25.9 }], words: () => [0, 0] }, onImage(0, [0.5, 0.5], 12.5, 'red', 'stock', ring([0, 0], 0.2, 0.13, 3)));
-    const wall = (nth: number) => ({ card: 'graffiti', by: 'dguy', config: {}, draws: [{ by: 'deer', draw: { ...draw, groups: draw.groups.map((g) => ({ ...g, anchor: { ...g.anchor, nth } })) } }] });
+    const wall = (nth: number) => ({ card: 'graffiti', by: 'replyguy', config: {}, draws: [{ by: 'deer', draw: { ...draw, groups: draw.groups.map((g) => ({ ...g, anchor: { ...g.anchor, nth } })) } }] });
     const problems = (nth: number) => instanceUiProblems({ ...instanceUi, frontDoor: { ...instanceUi.frontDoor, posts: [{ ...opener!, plays: [wall(nth)] }, ...rest] } } as typeof instanceUi, instance).filter((p) => /front door/u.test(p));
     expect(problems(0)).toEqual([]);
     expect(problems(1).length).toBeGreaterThan(0);
     expect(problems(1).every((p) => /is copy 0$/u.test(p))).toBe(true);
   });
-  test('Snuckles\'s exit is behind D-Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
+  test('Snuckles\'s exit is behind Reply Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
     const exit = instanceUi.frontDoor.posts[9]!;
     expect(exit.by).toBe('snuckles');
     const [curtain, ...plays] = exit.plays ?? [];
-    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'dguy', { fabric: 'red' }]);
+    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'replyguy', { fabric: 'red' }]);
     expect(plays.map((p) => [p.card, p.by])).toEqual([['steel-chair', 'hotelmario'], ['steel-chair', 'chadluminum'], ['steel-chair', 'deer']]);
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
     expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
   });
-  test('Snuckles\'s defense of Steamboat Willie and his "fix" wear no card', () => {
+  test('Snuckles\'s defense of Steamboat Willie and Serious Deer\'s AI accusation wear no card', () => {
     expect(instanceUi.frontDoor.posts[3]!.plays ?? []).toEqual([]);
-    expect(instanceUi.frontDoor.posts[7]!.plays ?? []).toEqual([]);
+    expect(instanceUi.frontDoor.posts[8]!.plays ?? []).toEqual([]);
+  });
+  test('Snuckles\'s "fix" is folded away by Serious Deer, the one who calls it AI on the next post', () => {
+    const fix = instanceUi.frontDoor.posts[7]!;
+    expect(fix.by).toBe('snuckles');
+    expect(fix.body).toContain('wiggler-sheet-dropshadow');
+    expect((fix.plays ?? []).map((p) => [p.card, p.by])).toEqual([['below-the-fold', 'deer']]);
+    expect(instanceUi.frontDoor.posts[8]!.by).toBe('deer');
   });
   test('who casts what: the opening two posts wear nothing, Chadluminum plays twice on one post, and the Fabs carry their casters\' words', () => {
     const casts = (i: number) => (instanceUi.frontDoor.posts[i]!.plays ?? []).map((p) => [p.card, p.by, p.message ?? null]);
     expect(casts(0)).toEqual([]);
     expect(casts(1)).toEqual([]);
     expect(casts(2)).toEqual([['whoops', 'chadluminum', 'Try a taste-a my spaghetti sauce 🤌']]);
-    expect(casts(4)).toEqual([['autocorrect', 'dguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
-    expect(casts(5)).toEqual([['overreaction', 'dguy', null], ['feelin-fab', 'dguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);
+    expect(casts(4)).toEqual([['autocorrect', 'replyguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
+    expect(casts(5)).toEqual([['overreaction', 'replyguy', null], ['feelin-fab', 'replyguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);
     const [skull, ...fabs] = instanceUi.frontDoor.posts[5]!.plays!;
     expect(skull!.config).toEqual({ emoji: '💀', quadrant: 'excitedPositive' });
     expect(fabs.slice(0, 2).every((p) => (p.reactions?.heart ?? 0) > 0)).toBe(true);
@@ -151,12 +158,14 @@ describe('Divided World\'s onboarding words', () => {
   test('the letter holds no conditional and no marker', () => {
     expect(instanceUi.onboarding.letter).not.toMatch(/<!--|\{\{|kayfabb/u);
   });
-  test('no tip and no line of the front door\'s note says "The System" or "Administrator"', () => {
+  /* "Administrator" was once refused here too, for matching the Boss's name elsewhere; the owner keeps it on the front door, quoted, as the
+     gag of a forum admin so robotic he is a robot (2026-12-13). */
+  test('no tip and no line of the front door\'s note says "The System"', () => {
     const lines = [
       ...Object.values(instanceUi.onboarding.tips).flatMap((t) => [t.title, t.line]),
       ...instanceUi.frontDoor.note.split('\n'),
     ];
-    for (const line of lines) expect(line, line).not.toMatch(/The System|Administrator/u);
+    for (const line of lines) expect(line, line).not.toMatch(/The System/u);
   });
   test('no tip and no line of the front door\'s note claims more privacy than the game gives (#1145): "no other player", never "only you"', () => {
     const lines = [
@@ -188,6 +197,18 @@ describe('Divided World\'s gear and trophy art', () => {
     expect(Object.keys(instanceUi.trophies).sort()).toEqual(instance.trophies.kinds.map((k) => k.key).sort());
     for (const k of instance.trophies.kinds) expect(instanceUi.trophies[k.key]?.art, `${k.key}'s badge`).toEqual(expect.any(String));
   });
+
+  test('every sprite is two whole numbers from 1 to 16, and is its PNG\'s own size from the IHDR', () => {
+    const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'trophies');
+    const sprited = Object.entries(instanceUi.trophies).filter(([, ui]) => ui.sprite !== undefined);
+    expect(sprited.map(([key]) => key).sort()).toEqual(['bosss-pet', 'season-champion', 'season-runner-up', 'season-third']);
+    for (const [key, ui] of sprited) {
+      const { width, height } = ui.sprite!;
+      for (const n of [width, height]) expect(Number.isInteger(n) && n >= 1 && n <= 16, `${key}'s sprite ${width} by ${height}`).toBe(true);
+      const png = fs.readFileSync(path.join(dir, `${key}.png`));
+      expect({ width: png.readUInt32BE(16), height: png.readUInt32BE(20) }, `${key}.png's size`).toEqual({ width, height });
+    }
+  });
 });
 
 describe('Divided World\'s Vending Machine words', () => {
@@ -217,7 +238,7 @@ describe('Divided World\'s Strategy Guide', () => {
   test('the staff passage says the Mod Bots are under the Boss, and how to tell the Boss and a Mod Bot apart on a post', () => {
     const md = instanceUi.guide.markdown;
     expect(md).toContain('Under the Boss are the **Mod Bots**.');
-    expect(md).toContain('ADMINISTRATOR beside the group bar is the Boss, MODERATOR is a Mod Bot');
+    expect(md).toContain('ADMINISTRATOR under the group bar is the Boss, MODERATOR is a Mod Bot');
     expect(md).not.toContain('The other Cores are **Mod Bots**.');
   });
   test('never says "The System" in what a player reads (the comment at its top is not read)', () => {
@@ -898,12 +919,16 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
   test('the house theme is first and holds both modes', () => {
     expect(instanceUi.themes[0]?.modes).toBe('both');
   });
-  test('the glass is present: both keys, nine recipes and every surface the engine lists naming one', () => {
+  test("the glass is present: both keys, the nine screens' recipes, the event's and the desktop's, a tint of the event's for each class, and every surface the engine lists naming a recipe", () => {
     const g = instanceUi.glass;
     expect(g).toBeDefined();
     expect(Object.keys(g.keys.standard).sort()).toEqual(Object.keys(g.keys.high).sort());
-    expect(Object.keys(g.smoke.recipes)).toHaveLength(9);
-    expect(Object.keys(g.smoke.surfaces)).toHaveLength(14);
+    expect(Object.keys(g.smoke.recipes).sort()).toEqual(
+      ['page', 'characters', 'turn', 'effect', 'react', 'cards', 'vending', 'settlement', 'hud', 'event', 'desktop', ...instance.classes.map((c) => `event-${c.key}`)].sort(),
+    );
+    expect(Object.keys(g.smoke.surfaces)).toHaveLength(16);
+    expect(Object.keys(g.smoke.tints?.event ?? {}).sort()).toEqual(instance.classes.map((c) => c.key).sort());
+    for (const [cls, recipe] of Object.entries(g.smoke.tints?.event ?? {})) expect(g.smoke.recipes[recipe], cls).toBeDefined();
     for (const [surface, recipe] of Object.entries(g.smoke.surfaces)) expect(g.smoke.recipes[recipe], surface).toBeDefined();
   });
   /* The owner's ink review of 2026-12-10 (the glass look plan's §17 question): Page, Characters and Turn read alike, so Turn takes a
@@ -970,8 +995,8 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       ...Object.keys(instanceUi.glass.measures).map((m) => `--kb-glass-measure-${m}`),
     ]);
     const swap = (n: string) => swapped.has(n);
-    /* A name tokens.css composes from other tokens and no instance gives a value for (the focus ring, from the mark line and the text color; the top light's envelope and veil stops, from the ground and the curve) is declared there and never written. */
-    const composed = new Set(['--kb-glass-focus', ...[1, 2, 3, 4].flatMap((n) => [`--kb-glass-envelope-${n}`, `--kb-glass-veil-${n}`])]);
+    /* A name tokens.css composes from other tokens and no instance gives a value for (the focus ring, from the mark line and the text color; a resting control's hairline, from the text color at a strength; the top light's envelope and veil stops, from the ground and the curve) is declared there and never written. */
+    const composed = new Set(['--kb-glass-focus', '--kb-glass-control-edge', ...[1, 2, 3, 4].flatMap((n) => [`--kb-glass-envelope-${n}`, `--kb-glass-veil-${n}`])]);
     const declaredAll = [...css.matchAll(/(--kb-(?:glass|motion)-[\w-]+)\s*:/g)].map((m) => m[1]!).filter((n) => !composed.has(n)).sort();
     const declared = declaredAll.filter((n) => !swap(n));
     expect([...new Set(declaredAll.filter(swap))].sort(), 'the swapped names tokens.css declares').toEqual([...swapped].sort());
@@ -988,6 +1013,23 @@ describe('Divided World\'s InstanceUi covers its rules', () => {
       expect(written.filter((n) => !keyed.test(n)), `${key} key writes what tokens.css declares`).toEqual(declared);
       expect(written.filter((n) => keyed.test(n)), `${key} key writes each orb and class the instance gives`).toEqual(fromInstance);
     }
+  });
+  test('no sheet, instance file or glass key reads or sets a token that left (the flat controls plan, Task 5)', () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../../..');
+    const left = /--kb-glass-(?:lit-(?:salty-|ready-)?lo|bloom-salty)\b/u;
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' || e.name === 'dist' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|json|tsx?|mjs)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) && !/^test-/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const seen = ['engine', 'instances', 'web/src', 'e2e', 'tools'].flatMap((d) => walk(path.join(root, d)));
+    /* The walk reaches the files a token would be read or set in, so the test cannot pass on an empty list. */
+    expect(seen.map((f) => path.relative(root, f))).toEqual(expect.arrayContaining(['engine/ui/glass/tokens.css', 'instances/divided-world/ui/glass.json', 'e2e/glass-rest.ts', 'tools/check-glass-contrast.mjs']));
+    const readers = seen.filter((f) => left.test(fs.readFileSync(f, 'utf8')));
+    expect(readers.map((f) => path.relative(root, f))).toEqual([]);
+  });
+  test('no sheet or source of the instance names --kb-glass-lit-ink or data-kb-own-face (the flat controls plan, Task 4)', () => {
+    const dir = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+    const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.name === 'node_modules' ? [] : e.isDirectory() ? walk(path.join(d, e.name)) : /\.(css|tsx?)$/u.test(e.name) && !/\.test\.tsx?$/u.test(e.name) ? [path.join(d, e.name)] : []));
+    const seen = walk(dir);
+    expect(seen.map((f) => path.relative(dir, f))).toEqual(expect.arrayContaining(['ui/present-for-you/present.css']));
+    expect(seen.filter((f) => /--kb-glass-lit-ink|data-kb-own-face/u.test(fs.readFileSync(f, 'utf8'))).map((f) => path.relative(dir, f))).toEqual([]);
   });
   test('the surfaces the glass names are the surfaces the engine lists', () => {
     expect(Object.keys(instanceUi.glass.smoke.surfaces).sort()).toEqual([...SURFACES].sort());
@@ -1633,6 +1675,19 @@ describe('Divided World\'s sounds', () => {
     { key: 'laugh-track.chip-laugh', file: 'chip/chip-laugh.wav', caption: 'The audience laughs', ink: 'var(--kb-pepperoni)' },
     { key: 'laugh-track.chip-cheer', file: 'chip/chip-cheer.wav', caption: 'The audience cheers', ink: 'var(--kb-sweet)', level: 0.8 },
     { key: 'laugh-track.chip-boo', file: 'chip/chip-boo.wav', caption: 'The audience boos', ink: 'var(--kb-salty)', level: 0.8 },
+    /* The event band's (docs/plans/2026-12-14-event-band-plan.md, Task 5): files of sounds/event/, on the game bus at their manifest loudness, incidental, in the glass's caption ink. */
+    { key: 'event.open', file: 'event/event-open.wav', caption: 'The lights drop', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.latch', file: 'event/event-latch.wav', caption: 'A latch clicks', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.blade', file: 'event/event-blade.wav', caption: 'A blade is drawn', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.arrive', file: 'event/event-arrive.wav', caption: 'Steel rushes in', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.empty', file: 'event/event-empty.wav', caption: 'An empty mount rings', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-face', file: 'event/event-hit-face.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-heel', file: 'event/event-hit-heel.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-jabroni', file: 'event/event-hit-jabroni.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-technician', file: 'event/event-hit-technician.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-tweener', file: 'event/event-hit-tweener.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-lurker', file: 'event/event-hit-lurker.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
+    { key: 'event.hit-debut', file: 'event/event-hit-debut.wav', caption: 'Steel slams home', ink: 'var(--kb-glass-caption-ink)' },
     { key: 'steel-chair.hit', file: 'steel-chair-hit.mp3', caption: 'Chair clangs', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-1', file: 'steel-chair-settle-1.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
     { key: 'steel-chair.settle-2', file: 'steel-chair-settle-2.mp3', caption: 'Clatter', ink: 'var(--kb-salty)' },
@@ -1684,6 +1739,98 @@ describe('Divided World\'s sounds', () => {
     { key: 'banner-toy.coin', file: 'banner-toy-coin.mp3', caption: 'Coin chimes', ink: 'var(--kb-sweet)', level: 0.324 },
     { key: 'banner-toy.bounce', file: 'banner-toy-bounce.mp3', caption: 'Mushroom bounces', ink: 'var(--kb-sweet)' },
     { key: 'banner-toy.over', file: 'chip/chip-boo.wav', caption: 'Game over: the crowd boos', ink: 'var(--kb-salty)', level: 0.8 },
+    /* The glass's sounds (docs/plans/2026-12-14-glass-sounds-plan.md, Task 4): files of sounds/glass/, each at the glass's own level, not its manifest loudness. */
+    { key: 'glass.press-excitedPositive', file: 'glass/press-excitedPositive.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-excitedPositive', file: 'glass/land-excitedPositive.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.press-calmPositive', file: 'glass/press-calmPositive.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-calmPositive', file: 'glass/land-calmPositive.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.press-boredNegative', file: 'glass/press-boredNegative.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-boredNegative', file: 'glass/land-boredNegative.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.press-excitedNegative', file: 'glass/press-excitedNegative.wav', caption: 'Click', ink: '' },
+    { key: 'glass.land-excitedNegative', file: 'glass/land-excitedNegative.wav', caption: 'Reaction lands', ink: '' },
+    { key: 'glass.tick-1', file: 'glass/tick-1.wav', caption: 'Countdown ticks', ink: '' },
+    { key: 'glass.tick-2', file: 'glass/tick-2.wav', caption: 'Countdown ticks', ink: '' },
+    { key: 'glass.tick-3', file: 'glass/tick-3.wav', caption: 'Countdown ticks', ink: '' },
+    { key: 'glass.tab-0', file: 'glass/tab-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-1', file: 'glass/tab-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-2', file: 'glass/tab-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-3', file: 'glass/tab-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-4', file: 'glass/tab-4.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-5', file: 'glass/tab-5.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-6', file: 'glass/tab-6.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-7', file: 'glass/tab-7.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-8', file: 'glass/tab-8.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-9', file: 'glass/tab-9.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-10', file: 'glass/tab-10.wav', caption: 'Click', ink: '' },
+    { key: 'glass.tab-11', file: 'glass/tab-11.wav', caption: 'Click', ink: '' },
+    { key: 'glass.subtab-0', file: 'glass/subtab-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.subtab-1', file: 'glass/subtab-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-0', file: 'glass/step-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-1', file: 'glass/step-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-2', file: 'glass/step-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-3', file: 'glass/step-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-4', file: 'glass/step-4.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-5', file: 'glass/step-5.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-6', file: 'glass/step-6.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-7', file: 'glass/step-7.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-8', file: 'glass/step-8.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-9', file: 'glass/step-9.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-10', file: 'glass/step-10.wav', caption: 'Click', ink: '' },
+    { key: 'glass.step-11', file: 'glass/step-11.wav', caption: 'Click', ink: '' },
+    { key: 'glass.undo', file: 'glass/undo.wav', caption: 'Click', ink: '' },
+    { key: 'glass.picker-open', file: 'glass/picker-open.wav', caption: 'Click', ink: '' },
+    { key: 'glass.picker-close', file: 'glass/picker-close.wav', caption: 'Click', ink: '' },
+    { key: 'glass.menu-open', file: 'event/event-open.wav', caption: 'Menu opens', ink: '' },
+    { key: 'glass.menu-back', file: 'glass/menu-back.wav', caption: 'Menu closes', ink: '' },
+    { key: 'glass.screen-smooth-left', file: 'glass/screen-smooth-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-smooth-left', file: 'glass/strip-smooth-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.screen-smooth-right', file: 'glass/screen-smooth-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-smooth-right', file: 'glass/strip-smooth-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.screen-snappy-left', file: 'glass/screen-snappy-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-snappy-left', file: 'glass/strip-snappy-left.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.screen-snappy-right', file: 'glass/screen-snappy-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.strip-snappy-right', file: 'glass/strip-snappy-right.wav', caption: 'Screen slides in', ink: '' },
+    { key: 'glass.dialog-open-smooth', file: 'glass/dialog-open-smooth.wav', caption: 'Dialog opens', ink: '' },
+    { key: 'glass.dialog-close-smooth', file: 'glass/dialog-close-smooth.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.dialog-open-snappy', file: 'glass/dialog-open-snappy.wav', caption: 'Dialog opens', ink: '' },
+    { key: 'glass.dialog-close-snappy', file: 'glass/dialog-close-snappy.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.dialog-open-still', file: 'glass/dialog-open-still.wav', caption: 'Dialog opens', ink: '' },
+    { key: 'glass.dialog-close-still', file: 'glass/dialog-close-still.wav', caption: 'Dialog closes', ink: '' },
+    { key: 'glass.pane-open-smooth', file: 'glass/pane-open-smooth.wav', caption: 'Pane opens', ink: '' },
+    { key: 'glass.pane-close-smooth', file: 'glass/pane-close-smooth.wav', caption: 'Pane closes', ink: '' },
+    { key: 'glass.pane-open-snappy', file: 'glass/pane-open-snappy.wav', caption: 'Pane opens', ink: '' },
+    { key: 'glass.pane-close-snappy', file: 'glass/pane-close-snappy.wav', caption: 'Pane closes', ink: '' },
+    { key: 'glass.pane-open-still', file: 'glass/pane-open-still.wav', caption: 'Pane opens', ink: '' },
+    { key: 'glass.pane-close-still', file: 'glass/pane-close-still.wav', caption: 'Pane closes', ink: '' },
+    { key: 'glass.confirm', file: 'glass/confirm.wav', caption: 'Click', ink: '' },
+    { key: 'glass.primary', file: 'glass/primary.wav', caption: 'Click', ink: '' },
+    { key: 'glass.secondary', file: 'glass/secondary.wav', caption: 'Click', ink: '' },
+    { key: 'glass.quiet', file: 'glass/quiet.wav', caption: 'Click', ink: '' },
+    { key: 'glass.dead', file: 'glass/dead.wav', caption: 'Click', ink: '' },
+    /* The fill's ticks (docs/plans/2026-12-15-glass-entrances-plan.md, Task 6). */
+    { key: 'glass.fill-text-0', file: 'glass/fill-text-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-text-1', file: 'glass/fill-text-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-text-2', file: 'glass/fill-text-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-text-3', file: 'glass/fill-text-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-0', file: 'glass/fill-set-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-1', file: 'glass/fill-set-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-2', file: 'glass/fill-set-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-set-3', file: 'glass/fill-set-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-0', file: 'glass/fill-count-0.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-1', file: 'glass/fill-count-1.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-2', file: 'glass/fill-count-2.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-3', file: 'glass/fill-count-3.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-4', file: 'glass/fill-count-4.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-5', file: 'glass/fill-count-5.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-6', file: 'glass/fill-count-6.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-7', file: 'glass/fill-count-7.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-8', file: 'glass/fill-count-8.wav', caption: 'Click', ink: '' },
+    { key: 'glass.fill-count-9', file: 'glass/fill-count-9.wav', caption: 'Click', ink: '' },
+    { key: 'glass.toggle-on', file: 'glass/toggle-on.wav', caption: 'Click', ink: '' },
+    { key: 'glass.toggle-off', file: 'glass/toggle-off.wav', caption: 'Click', ink: '' },
+    { key: 'glass.toast', file: 'glass/toast.wav', caption: 'Alert chimes', ink: '' },
+    { key: 'glass.refusal', file: 'glass/refusal.wav', caption: 'Refused', ink: '' },
+    { key: 'board.navigate', file: 'board/board-navigate.wav', caption: 'Page click', ink: '' },
   ];
   /* Tune It Out's four slots are made in the page and are tested below; the rest are files. */
   const allSlots = instanceUi.sounds?.slots ?? [];
@@ -1702,7 +1849,7 @@ describe('Divided World\'s sounds', () => {
     expect(keysOf('graffiti')).toEqual([...sponge].sort());
   });
 
-  test('there are exactly the sixty-three slots of the designs, in order, with their keys, captions, inks and loops', () => {
+  test('there are exactly the one hundred and sixty-five slots of the designs, in order, with their keys, captions, inks and loops', () => {
     expect(slots.map((s) => s.key)).toEqual(TABLE.map((t) => t.key));
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key);
@@ -1711,7 +1858,13 @@ describe('Divided World\'s sounds', () => {
       expect(slot!.ink, `${row.key}'s ink`).toBe(row.ink);
       expect(slot!.loop, `${row.key}'s loop`).toEqual(row.loop ? true : undefined);
     }
-    expect(slots).toHaveLength(63);
+    expect(slots).toHaveLength(165);
+  });
+  test("the board's click is the slot the instance names for a move the board starts, on the interface bus at the board's level", () => {
+    const click = slots.find((s) => s.key === instanceUi.boardSounds?.navigate);
+    expect(click?.key).toBe('board.navigate');
+    expect(click!.bus).toBe('interface');
+    expect(click!.gain).toBe(BOARD_LEVEL);
   });
   test("the sponge's drag loop is one voice: its pitch glides over 20 ms and a plate rings under it", () => {
     const drag = slots.find((s) => s.key === 'sponge.drag')!;
@@ -1732,11 +1885,13 @@ describe('Divided World\'s sounds', () => {
     for (const row of TABLE) {
       const slot = slots.find((s) => s.key === row.key)!;
       const m = manifest.find((e) => e.file === row.file)!;
-      expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(gainOf(m) * (row.level ?? 1), 10);
+      /* The glass's gain is its level (sounds.ts's GLASS_LEVEL and GLASS_MENU_LEVEL, both 0.5), not its file's loudness; so is the board's click's (BOARD_LEVEL). */
+      const want = row.key.startsWith('glass.') ? 0.5 : row.key === 'board.navigate' ? BOARD_LEVEL : gainOf(m) * (row.level ?? 1);
+      expect(slot.gain, `${row.key}'s gain`).toBeCloseTo(want, 10);
     }
   });
-  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, on the interface bus (the owner, 2026-12-07)', () => {
-    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') ? 'interface' : 'game');
+  test('every slot plays on the game bus but Fan Site\'s banner toy\'s, which are the board\'s own sounds, and the glass\'s and the board\'s click, which are on the interface bus (the owner, 2026-12-07 and 2026-12-16)', () => {
+    for (const slot of slots) expect(slot.bus, `${slot.key}'s bus`).toBe(slot.key.startsWith('banner-toy.') || slot.key.startsWith('glass.') || slot.key === 'board.navigate' ? 'interface' : 'game');
   });
   test('every slot\'s file is in the folder\'s manifest, and is the file the design names', () => {
     for (const row of TABLE) {
@@ -1766,7 +1921,7 @@ describe('Divided World\'s sounds', () => {
   });
   test('each bus\'s preview names a slot on that bus', () => {
     expect(instanceUi.sounds?.preview?.game).toBe('laugh-track.laugh-1');
-    expect(instanceUi.sounds?.preview?.interface).toBe('banner-toy.coin');
+    expect(instanceUi.sounds?.preview?.interface).toBe('glass.primary');
     for (const bus of ['game', 'interface'] as const) expect(slots.find((s) => s.key === instanceUi.sounds?.preview?.[bus])?.bus).toBe(bus);
   });
 });
@@ -1802,6 +1957,37 @@ describe('where each card lands, as the screens ask it', () => {
       expect(() => landingOn(rules, target, [], { postEffects: 8, cards: instance.cards, faceDown: true }), rules.key).not.toThrow();
     }
     expect(landingOn(instance.cards.find((c) => c.key === 'you-were-saying')!, target, [], { postEffects: 8, cards: instance.cards }).ok).toBe(true);
+  });
+});
+
+describe('Overreaction\'s status names what it added', () => {
+  const card = instanceUi.cards.find((c) => c.key === 'overreaction')!;
+  const status = card.status as (p: readonly CardPlay[]) => string;
+  const playsOf = (...configs: Record<string, unknown>[]): CardPlay[] =>
+    configs.map((config, i) => ({ id: `play-${i}`, card: 'overreaction', layer: i + 1, caster: null, message: '', config, playedAt: '2026-12-13T00:00:00.000Z', post: 'p' }));
+
+  test('one emoji, with how it scores', () => {
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }))).toBe('Added \u{1F996} (Hype)');
+  });
+
+  test('two join with "and", three with commas and no serial comma, in the order they were played', () => {
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, { emoji: '\u{1F355}', quadrant: 'calmPositive' }))).toBe('Added \u{1F996} (Hype) and \u{1F355} (Calm)');
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, { emoji: '\u{1F355}', quadrant: 'calmPositive' }, { emoji: '\u{1FAE0}', quadrant: 'boredNegative' })))
+      .toBe('Added \u{1F996} (Hype), \u{1F355} (Calm) and \u{1FAE0} (Groan)');
+  });
+
+  test('a play whose configuration cannot be read is counted, never named', () => {
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, {}))).toBe('Added \u{1F996} (Hype) and 1 more');
+    expect(status(playsOf({}, {}))).toBe('2 of 3 added');
+    expect(status(playsOf({ emoji: '\u{1F996}' }))).toBe('1 of 3 added');
+    expect(status(playsOf({ emoji: '\u{1F996}', quadrant: 'sideways' }))).toBe('1 of 3 added');
+    expect(status(playsOf({ quadrant: 'excitedPositive' }))).toBe('1 of 3 added');
+    expect(status(playsOf({ emoji: 7, quadrant: 'excitedPositive' }))).toBe('1 of 3 added');
+  });
+
+  test('every form of it is a short status', () => {
+    const three = playsOf({ emoji: '\u{1F996}', quadrant: 'excitedPositive' }, { emoji: '\u{1F355}', quadrant: 'calmPositive' }, { emoji: '\u{1FAE0}', quadrant: 'boredNegative' });
+    expect(wordsProblems('status', status(three))).toEqual([]);
   });
 });
 

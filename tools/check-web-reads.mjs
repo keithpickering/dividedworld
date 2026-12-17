@@ -13,7 +13,7 @@
  *
  * Read from the TypeScript AST of every tracked file in web/, engine/ui/ and instances/<name>/ui/
  * (`git ls-files` on purpose: an untracked scratch file neither fails the build nor makes it pass):
- * - `.from('x')` on anything but a built-in (`Array`, `Buffer`, `Object`, `Uint8Array`, `Set`, `Map`,
+ * - `.from('x')` on anything but a built-in (`Array`, `Buffer`, `Object`, `Set`, `Map`, any typed array,
  *   alone or read through `globalThis.`/`window.`), and `.rpc('x')`, name a table, view or
  *   function, written as a property or as `client['from']`, through parentheses, casts and `!`;
  *   each must be in ALLOWED_READS or ALLOWED_RPCS. One the guard cannot read (a variable) fires,
@@ -33,6 +33,9 @@
  *   threads, each paid more with every post. A total a screen shows is a counter a trigger keeps
  *   (board_counts, character_post_counts, season_size) or an index range on the server. Options the
  *   guard cannot read (a variable, a spread) fire as well, since they could hold a count.
+ * - ALLOWED_FIELD_READS is the one way past "a .from read without a call": a plain data field named like a
+ *   client member (the event card's `from`), read as `<receiver>.<member>` in a named file, each entry with
+ *   its reason; calls and destructures are still judged, and an entry no read uses is itself a fault.
  * - `@supabase/supabase-js` is imported, exported from, `import()`-ed or `require()`-d only in
  *   web/src/data/, the one place a client lives ("Portable by construction").
  *
@@ -97,6 +100,31 @@ export const ALLOWED_READS = Object.freeze([
  */
 export const ALLOWED_COUNTS = Object.freeze(/** @type {readonly { table: string, count: string, why?: string }[]} */ ([]));
 
+/**
+ * Uncalled reads of a plain data field that happens to be named like a client member, each
+ * `{ file, receiver, member, why }`: `<receiver>.<member>` (the receiver an identifier, through `?.`,
+ * parentheses, casts and `!`) read without a call, in exactly that file, is not the fault "a .from read
+ * without a call". It allows nothing else: a CALL on the receiver is still judged as a table read, a
+ * destructure still fires, and the same receiver in another file or another receiver in this one fires.
+ * An entry whose file or read is gone is reported by staleAllowances, so the list cannot rot. The reason
+ * and the staleness are checked by tools/test-web-reads.mjs and on every run of this guard.
+ */
+export const ALLOWED_FIELD_READS = Object.freeze(/** @type {readonly { file: string, receiver: string, member: string, why?: string }[]} */ ([
+  { file: 'engine/ui/thread/EventFace.tsx', receiver: 'card', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
+  { file: 'engine/ui/thread/event.acceptance.test.ts', receiver: 'got', member: 'from', why: 'the event card\'s from is the class a Turn leaves (engine/ui/thread/event.ts EventCard), a string, not a client member' },
+  { file: 'engine/ui/glass/enter.ts', receiver: 'batch', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.acceptance.test.ts', receiver: 'batch', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.acceptance.test.ts', receiver: 'b', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.test.ts', receiver: 'a', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'engine/ui/glass/late.test.ts', receiver: 'b', member: 'from', why: 'a late batch\'s from is each fresh entrant\'s index in the read (engine/ui/glass/late.ts LateBatch), an array of numbers, not a client member' },
+  { file: 'instances/divided-world/ui/confetti/paper.acceptance.test.ts', receiver: 'c', member: 'from', why: 'a throw\'s from is where the confetti is thrown from (instances/divided-world/ui/confetti/paper.ts From), a plain object in the test\'s own configuration, not a client member' },
+  { file: 'engine/ui/frame/nav-click.ts', receiver: 'start', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
+  { file: 'engine/ui/frame/nav-click.acceptance.test.ts', receiver: 'r', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
+  { file: 'engine/ui/router.move-start.acceptance.test.tsx', receiver: 's', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
+  { file: 'engine/ui/router.move-start.acceptance.test.tsx', receiver: 't', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
+  { file: 'engine/ui/router.test.tsx', receiver: 'first', member: 'from', why: 'a move start\'s from is the location shown when the board started a move (engine/ui/router.tsx MoveStart), a plain object the router makes, not a client member' },
+]));
+
 /** The SQL functions a screen may call directly; every other write goes through the `act` function. */
 // intercept (0108): one try to talk a visit down, through a character the caller plays; the server holds every rule (a refusal says why).
 // admin_machine, set_slot, move_slot, save_machine (0141): the machine's admin page, each an admin's alone (only_admins; a player is refused with 42501) and the same for any admin.
@@ -118,7 +146,8 @@ export const ALLOWED_COUNTS = Object.freeze(/** @type {readonly { table: string,
 // post_plays (0410): the plays of up to 200 posts as acts_public shows them (in force, each kind's newest and most-drawn, their springs, take-backs and ends) and each kind's count of plays and of plays that took, from the kept rows; security invoker, the same for everyone, and a back's kind names no card.
 // kind_plays (0410): a page of a post's older plays of a kind (null for backs), newest first by a keyset on (date, id), with their ends, public tallies, the caller's own reactions, the threads spun from them and their casters' heads; security invoker over acts_public, reaction_tallies and my_reactions, so only `mine` is the caller's and no reactor is read.
 // staff_days_crowd (0479): a staff persona's last seven days of crowd response (each day's reaction counts by kind, its outcome, stance, the public post it was about and its reason), from the persona's own staff rows alone; the same rows for every caller, anonymous included, and it reads no owner, account or reactor.
-export const ALLOWED_RPCS = Object.freeze(['whoami', 'spin_moment', 'my_bar', 'conduct_accepted', 'accept_conduct', 'is_admin', 'next_settlement_at', 'mark_read', 'set_preferences', 'close_cue', 'follow_cue', 'see_welcome', 'see_tip', 'skip_tips', 'restore_tips', 'resume_tips', 'replay_tour', 'my_account_opened', 'see_alerts', 'see_settlement', 'follow_thread', 'following_thread', 'my_alerts', 'my_alerts_unread', 'my_settlement_moved', 'set_profile', 'release_effect', 'card_target', 'standing_place', 'standings_page', 'admin_queue', 'hold_move', 'reverse_move', 'replace_successor', 'replace_queued_description', 'describe_board', 'move_progress', 'here', 'presence_box', 'screen_refusal', 'boot', 'index_page', 'board_page', 'thread_page', 'intercept', 'profile_page', 'record_page', 'set_presence_hidden', 'effects_above', 'pinned_threads', 'post_tails', 'play_moment', 'updates', 'season_news', 'finished_seasons', 'results_page', 'result_place', 'post_update', 'staff_career', 'staff_days_crowd', 'boss_roster_names', 'dismiss_handover_todo', 'admin_contact', 'set_admin_contact', 'visit_quiz', 'visit_outcome_posts', 'beat_mod_name', 'my_apologies', 'quote_check', 'my_characters_page', 'season_page', 'alerts_page', 'updates_page', 'queue_page', 'admin_reports', 'admin_failed_mail', 'job_status', 'admin_jobs', 'decide_report', 'decide', 'report_post', 'my_open_reports', 'my_hidden_version', 'my_conduct_log', 'log_page', 'search_posts', 'search_threads', 'search_suggest', 'admin_machine', 'admin_staff_pins', 'unpin_staff_thread', 'set_slot', 'move_slot', 'save_machine', 'my_wardrobe', 'trophies_of', 'belt_lineage', 'grant_gear', 'award_trophy', 'reverse_award', 'make_trophy', 'trophy_award_failures', 'give_failed_award', 'admin_awards', 'admin_character_named', 'drive_gifts', 'drive_gifts_page', 'cutting_acts', 'post_plays', 'kind_plays', 'rewind_view', 'move_thread_names', 'surface_acts', 'open_pack', 'poll_ballots', 'spin_places', 'trading_page', 'trades_recent', 'close_offer_as_admin']);
+// character_entrances (0491; `entrances`): for each character asked, its first post or spin where that was its entrance and whether it has entered, from acts_public and characters_public alone; security invoker, the same for every caller. The thread reads it for authors it meets live (the debut band).
+export const ALLOWED_RPCS = Object.freeze(['whoami', 'spin_moment', 'my_bar', 'conduct_accepted', 'accept_conduct', 'is_admin', 'next_settlement_at', 'mark_read', 'set_preferences', 'close_cue', 'follow_cue', 'see_welcome', 'see_tip', 'skip_tips', 'restore_tips', 'resume_tips', 'replay_tour', 'my_account_opened', 'see_alerts', 'see_settlement', 'follow_thread', 'following_thread', 'my_alerts', 'my_alerts_unread', 'my_settlement_moved', 'set_profile', 'release_effect', 'card_target', 'standing_place', 'standings_page', 'admin_queue', 'hold_move', 'reverse_move', 'replace_successor', 'replace_queued_description', 'describe_board', 'move_progress', 'here', 'presence_box', 'screen_refusal', 'boot', 'index_page', 'board_page', 'thread_page', 'intercept', 'profile_page', 'record_page', 'set_presence_hidden', 'effects_above', 'pinned_threads', 'post_tails', 'play_moment', 'updates', 'season_news', 'finished_seasons', 'results_page', 'result_place', 'post_update', 'staff_career', 'staff_days_crowd', 'boss_roster_names', 'dismiss_handover_todo', 'admin_contact', 'set_admin_contact', 'visit_quiz', 'visit_outcome_posts', 'beat_mod_name', 'my_apologies', 'quote_check', 'my_characters_page', 'season_page', 'alerts_page', 'updates_page', 'queue_page', 'admin_reports', 'admin_failed_mail', 'job_status', 'admin_jobs', 'decide_report', 'decide', 'report_post', 'my_open_reports', 'my_hidden_version', 'my_conduct_log', 'log_page', 'search_posts', 'search_threads', 'search_suggest', 'admin_machine', 'admin_staff_pins', 'unpin_staff_thread', 'set_slot', 'move_slot', 'save_machine', 'my_wardrobe', 'trophies_of', 'belt_lineage', 'grant_gear', 'award_trophy', 'reverse_award', 'make_trophy', 'trophy_award_failures', 'give_failed_award', 'admin_awards', 'admin_character_named', 'drive_gifts', 'drive_gifts_page', 'cutting_acts', 'post_plays', 'kind_plays', 'rewind_view', 'move_thread_names', 'surface_acts', 'open_pack', 'poll_ballots', 'spin_places', 'trading_page', 'trades_recent', 'close_offer_as_admin', 'character_entrances']);
 /**
  * The functions a screen function may depend on without the web calling them (supabase/tests/e2e/0016-screen-reads.ts reads each screen function's recorded dependencies against
  * ALLOWED_RPCS and this list): the search reads' helpers (0117), stable, security invoker but the two definers, each a public fact about its arguments; and board_stubs and board_closed_to (0326), definers that board_page reads a board's stubs and where a closed board's threads went through; staff_stickies (0448), the definer board_page reads a board's pinned staff threads through (staff threads and the time each was pinned, the same for every caller); origin_moment (0372), a stable invoker that thread_page asks for the moment of a spun thread's origin play, answering null where play_moment and spin_moment raise (it decides from the thread's origin place, a public fact, the same answer for every caller); and fall_spent (0361), a stable definer that thread_page asks whether an infraction names a fall play (one probe of acts_fall_spent; an infraction is a public Act that no version hiding conceals, the same answer for every caller). A call to one from a screen is a fault.
@@ -128,7 +157,12 @@ export const ALLOWED_RPCS = Object.freeze(['whoami', 'spin_moment', 'my_bar', 'c
 export const SCREEN_HELPERS = Object.freeze(['visit_infractions', 'search_matches', 'search_walk', 'search_cursor_ok', 'search_post_cards', 'search_thread_matches', 'search_suggest_threads', 'suggest_characters', 'search_lang', 'fold_text', 'bbcode_plain', 'profile_cosmetics', 'cosmetic_log_rows', 'my_trade_log_rows', 'trading_page_rows', 'board_stubs', 'board_closed_to', 'staff_stickies', 'board_page_ids', 'card_ended', 'fall_spent', 'origin_moment', 'poll_voter_acts', 'poll_ballot_acts', 'post_play_ids', 'post_kind_counts', 'play_rider_ids', 'kind_play_ids', 'post_rewind_plays']);
 
 const WRITES = new Set(['insert', 'upsert', 'update', 'delete']);
-const NOT_A_CLIENT = new Set(['Array', 'Buffer', 'Object', 'Uint8Array', 'Set', 'Map']);
+const NOT_A_CLIENT = new Set([
+  'Array', 'Buffer', 'Object', 'Set', 'Map',
+  // every typed array has the same static `.from` (a sound's samples are built with Int16Array.from)
+  'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array',
+  'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array',
+]);
 /** The storage buckets a screen may touch: the avatar bucket is public, so a read of it proves nothing private. */
 export const ALLOWED_BUCKETS = Object.freeze(['avatars']);
 const GLOBALS = new Set(['globalThis', 'window', 'self']);
@@ -158,7 +192,7 @@ function isBuiltIn(node) {
 }
 
 /** Every fault in one file. */
-function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS) {
+function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS, allowedFields = ALLOWED_FIELD_READS, used = new Set()) {
   const source = ts.createSourceFile(file, text, ts.ScriptTarget.Latest, true, file.endsWith('.tsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const out = [];
   const lineOf = (node) => source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1;
@@ -244,7 +278,9 @@ function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS) {
       const name = called ? literal(call.arguments[0]) : null;
       const recv = unwrap(node.expression);
       const storage = member === 'from' && memberName(recv) === 'storage';
-      if (!called) fault(node, member, `a .${member} read without a call: the guard cannot tell what it will name`);
+      const field = !called && ts.isIdentifier(recv) ? allowedFields.findIndex((a) => a.file === file && a.receiver === recv.text && a.member === member) : -1;
+      if (field >= 0) used.add(allowedFields[field]);
+      else if (!called) fault(node, member, `a .${member} read without a call: the guard cannot tell what it will name`);
       else if (storage) {
         if (name === null) fault(call, null, 'a storage bucket the guard cannot read, which could be any bucket');
         else if (!ALLOWED_BUCKETS.includes(name)) fault(call, name, 'not the public avatar bucket');
@@ -283,11 +319,20 @@ function fileFaults(file, text, allowedCounts = ALLOWED_COUNTS) {
  * Every fault in a set of files, as `{ file, line, name, why }`; [] is clean.
  * @param {Record<string, string>} files repository path to text
  * @param {readonly { table: string, count: string, why?: string }[]} [allowedCounts] the reads that may count (a test passes its own)
+ * @param {readonly { file: string, receiver: string, member: string, why?: string }[]} [allowedFields] the data fields that may be read uncalled
+ * @param {Set<object>} [used] filled with each allowed field entry a read matched
  */
-export function readFaults(files, allowedCounts = ALLOWED_COUNTS) {
+export function readFaults(files, allowedCounts = ALLOWED_COUNTS, allowedFields = ALLOWED_FIELD_READS, used = new Set()) {
   const out = [];
-  for (const [file, text] of Object.entries(files)) if (SOURCE.test(file)) out.push(...fileFaults(file, text, allowedCounts));
+  for (const [file, text] of Object.entries(files)) if (SOURCE.test(file)) out.push(...fileFaults(file, text, allowedCounts, allowedFields, used));
   return out;
+}
+
+/** The allowed field reads no read in `files` uses any more (its file is gone, or the read is): [] is none. */
+export function staleAllowances(files, allowedFields = ALLOWED_FIELD_READS) {
+  const used = new Set();
+  readFaults(files, ALLOWED_COUNTS, allowedFields, used);
+  return allowedFields.filter((a) => !used.has(a));
 }
 
 /** The tracked web, screen and instance-ui sources, read from disk. */
@@ -307,6 +352,7 @@ function main() {
     process.exit(1);
   }
   const faults = readFaults(files);
+  for (const a of staleAllowances(files)) faults.push({ file: a.file, line: 0, name: `${a.receiver}.${a.member}`, why: 'an ALLOWED_FIELD_READS entry no read uses any more; remove it' });
   if (faults.length) {
     console.error(`  web-reads: ${faults.length} read(s) outside the public projections and the player's own rows:`);
     for (const f of faults) console.error(`    ${f.file}:${f.line}  ${f.name ?? '(unreadable)'}  ${f.why}`);

@@ -22,7 +22,8 @@ System** is the machine (the Director, its Mod Bots, appeals). The design that s
 (`.claude/skills/build-session/SKILL.md`); the plan's acceptance tests written for the design session by a separate
 test-writer and laid in by the build, and the builder's own tests first, each with its red run; a claim of done shown
 with the output that proves it; a root cause found before a fix; and a spec reviewer and a quality reviewer on each
-task. No process skill is read for these. This repository holds only its own skills (`.claude/skills/`), which carry the
+task. A small fix reported by the owner skips the design session and its pack (Small fixes, below). No process skill
+is read for these. This repository holds only its own skills (`.claude/skills/`), which carry the
 practices to the sessions that use them. This file and the person's own instructions take precedence over the
 repository's skills, which take precedence over default behaviour.
 
@@ -240,10 +241,12 @@ test takes an empty amendment, or the acceptance workflow fails. A visual task s
 owner checks. Plans dated from 2026-12-11 carry these lines, one task to a `## Task` section; earlier plans are
 unchanged.
 
-The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds every line a PR
-changes to a test that notices it changing: a survivor is killed by a new test or answered in the PR description under
-exactly `## Equivalent mutants`, one line `path:line:column mutator: reason`. It runs each changed file against the
-tests that import it directly, plus every test the PR adds or changes, and is not transitive.
+The builder's own tests are written first as before. `tools/check-mutants.mjs` (`npm run mutate`) holds a sample of the
+lines a PR changes, one mutant on each and at most 50 for a PR, to a test that notices it changing. Module-level
+strings, and code that runs only as its file loads, are held to no test. A sampled survivor is killed by a new test or
+answered in the PR description under exactly `## Equivalent mutants`, one line `path:line:column mutator: reason`. It
+runs each sampled file against the nearest of the tests that import it directly, within a budget for the whole check,
+plus every test the PR adds or changes, and is not transitive.
 
 ## Two lists that must agree are one list
 
@@ -361,3 +364,9 @@ one plan, reviews it and owns its PR. The owner merges, except as Merging below 
   contribution under the terms of the folders it changes", for the owner. It leaves the box unticked, and says why in the
   PR, when the PR carries new material made by the owner or anyone else that was not meant to be offered under the
   folder's regular terms, such as art, sound or writing supplied with other terms in mind.
+- **Small fixes.** A bug the owner reports, whose fix changes no rule, schema, engine interface or laid acceptance test
+  and needs no design choice the owner has not already made, is filed as an issue and built by a build session with
+  the issue as its spec: no design session, plan or acceptance pack, but the builder's own tests first with their red
+  run, a root cause before the fix, and both reviewers. The issue says what the fix is and what it leaves alone. A fix
+  that turns out to need any of those goes back to the owner as a design, and the issue says so. Its PR merges as
+  Merging allows.

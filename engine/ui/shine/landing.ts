@@ -54,6 +54,8 @@ let onResize: (() => void) | null = null;
 let pageBox: ResizeObserver | null = null;
 /** Whether an element's point is the page's ground, per element, for the frame being run. */
 let ground = new Map<Element, boolean>();
+/** The board frame's box for the frame being run (null: none is on the page, or not read yet), read once a frame like `ground`. */
+let frameBox: { left: number; right: number } | null | undefined;
 
 const density = (): number => Math.min(MAX_DENSITY, Math.max(1, (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1));
 const key = (tx: number, ty: number): string => `${tx},${ty}`;
@@ -70,12 +72,19 @@ function paintsGround(el: Element): boolean {
 }
 
 /**
- * Whether the point an element was found at is the page's ground: the walk up from it reaches `body` without passing an element
+ * Whether the point an element was found at is the page's ground: it is inside the board frame's left and right edges, and the walk up from it reaches `body` without passing an element
  * that paints a ground of its own (the body's own propagates to the canvas, which is what the page's tiles lie over). Each element is
  * read once a frame and the answer kept for every element the walk passed, so a burst of hundreds of flakes over a few elements is a
  * few reads, not a walk apiece.
  */
-function groundOf(el: Element): boolean {
+function groundOf(el: Element, x: number): boolean {
+  /* Windowed, the desktop either side of the board's frame is not the page's ground: a tile there would scroll with the page over the
+     fixed haze. Maximized the frame spans the screen, so every point is inside it. */
+  if (frameBox === undefined) {
+    const f = document.querySelector('.kb-frame')?.getBoundingClientRect();
+    frameBox = f ? { left: f.left, right: f.right } : null;
+  }
+  if (frameBox && (x < frameBox.left || x >= frameBox.right)) return false;
   const passed: Element[] = [];
   let answer = true;
   for (let e: Element | null = el; e; e = e.parentElement) {
@@ -220,6 +229,7 @@ function mark(s: Surface, f: LooseFlake, make: boolean): void {
 /** The end of a frame that moved flakes: every marked tile in view is drawn once, and the next frame reads its grounds afresh. */
 function frameEnd(): void {
   ground = new Map();
+  frameBox = undefined;
   if (!marked.size) return;
   const these = [...marked];
   marked.clear();
@@ -236,7 +246,7 @@ const hooks: Landing = {
 };
 let hooked = 0;
 function hold(): void { if (hooked++ === 0) setLanding(hooks); }
-function release(): void { if (--hooked === 0) { setLanding(null); marked.clear(); ground = new Map(); } }
+function release(): void { if (--hooked === 0) { setLanding(null); marked.clear(); ground = new Map(); frameBox = undefined; } }
 
 /* ----------------------------------------------------------------- API ---- */
 
@@ -355,6 +365,7 @@ export const probe = {
     surfaces.clear();
     marked.clear();
     ground = new Map();
+    frameBox = undefined;
     if (onResize) window.removeEventListener('resize', onResize);
     onResize = null;
     pageBox?.disconnect(); pageBox = null;

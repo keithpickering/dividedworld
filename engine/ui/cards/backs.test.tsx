@@ -91,7 +91,7 @@ describe('a card back', () => {
     expect(trap.getAttribute('aria-label')).toBe(dud.getAttribute('aria-label'));
     expect(trap.getAttribute('aria-label')).toBe('A card set face down by Spritey, 1 play. Opens the cards on this post.');
     expect(trap.innerHTML).toBe(dud.innerHTML);
-    expect(post(2).querySelector('[data-kb-face]')).toBeNull();
+    expect(post(2).querySelector('[data-kb-face]:not(.kb-group-bar)')).toBeNull();
     const user = userEvent.setup();
     await user.click(trap);
     const lensOf = async () => {
@@ -144,7 +144,7 @@ describe('a card back', () => {
     const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
     await waitFor(() => expect(lens.textContent).toContain('Yours: Snare, which no other player can see.'));
     expect(back(2)!.innerHTML).toBe(seen);
-    expect(post(2).querySelector('[data-kb-face]')).toBeNull();
+    expect(post(2).querySelector('[data-kb-face]:not(.kb-group-bar)')).toBeNull();
   });
 });
 
@@ -188,7 +188,11 @@ describe('a caught play', () => {
     await user.keyboard('{Escape}');
     expect(within(post(2)).queryByTestId('splash')).toBeNull();
     /* The back sprang: it shows the card it was, in its place. */
-    expect(post(2).querySelector('[data-kb-back="sprung"]')).not.toBeNull();
+    const sprung = post(2).querySelector('[data-kb-back="sprung"]');
+    expect(sprung).not.toBeNull();
+    /* The card it was: lit like any landed mark, and showing that card's alignment. */
+    expect(sprung).toHaveClass('kb-glass-lit');
+    expect(sprung).toHaveAttribute('data-kb-alignment');
     /* A play that was not caught draws its effect. */
     await w.fake.playCard('blot', w.pipe, w.dudded, {}, '');
   });

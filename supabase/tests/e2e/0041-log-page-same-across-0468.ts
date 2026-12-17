@@ -111,12 +111,22 @@ test('log_page answers the same document after 0468 as before it, for an empty l
       end $c$;`).join('\n');
     // The comparison runs as a function over the case's number, since a setting's name is built from it.
     const compare = `
+      -- sprite on each trophy item is 0492's (docs/plans/2026-12-16-sprite-trophies-plan.md, Task 1), and this file runs the migrations after 0468 too; the comparison is of what 0468 promised, so the key 0492 added is left out of both sides, wherever a trophy item sits (an object that has a trophy key).
+      create function pg_temp.no_sprite(j jsonb) returns jsonb language plpgsql as $s$
+      begin
+        if jsonb_typeof(j) = 'object' then
+          return (select coalesce(jsonb_object_agg(e.key, pg_temp.no_sprite(e.value)), '{}'::jsonb) from jsonb_each(case when j ? 'trophy' then j - 'sprite' else j end) e);
+        elsif jsonb_typeof(j) = 'array' then
+          return (select coalesce(jsonb_agg(pg_temp.no_sprite(e.value) order by e.ord), '[]'::jsonb) from jsonb_array_elements(j) with ordinality e(value, ord));
+        end if;
+        return j;
+      end $s$;
       create function pg_temp.lp_doc(phase text, g integer) returns jsonb language plpgsql as $f$
       declare v text := current_setting('lp.' || phase || g);
       begin
         if v like 'ERROR %' or v = 'NULL' then return to_jsonb(v); end if;
         -- The one source a later migration adds (0485, the caller's trade events) is not part of what 0468 promised to leave as it was.
-        return v::jsonb #- '{sources,trades}';
+        return pg_temp.no_sprite(v::jsonb) #- '{sources,trades}';
       end $f$;`;
     const final = `
       begin;

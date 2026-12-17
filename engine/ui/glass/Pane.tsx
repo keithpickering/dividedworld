@@ -19,7 +19,7 @@ import { useCallback, useState, type ComponentPropsWithRef, type ElementType, ty
 import type { GlassPaneKind } from '../types.ts';
 import { useLight } from './light.ts';
 
-/** The cuts a pane takes: the panel's (top right), the dialog's (top right and bottom left), or none. The same corners `.kb-glass-cut-panel` and `-dialog` cut. */
+/** The cuts a pane takes: the panel's (top right), the dialog's (top right and bottom left), or none. */
 export type PaneCut = 'panel' | 'dialog' | 'none';
 
 type PaneProps<T extends ElementType> = {

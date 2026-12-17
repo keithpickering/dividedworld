@@ -89,3 +89,6 @@ verify_jwt = false
 
 [functions.conceal]
 verify_jwt = false
+
+[functions.outbox]
+verify_jwt = false

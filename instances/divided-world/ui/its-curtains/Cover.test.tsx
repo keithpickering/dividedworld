@@ -6,7 +6,7 @@ import { act, cleanup, fireEvent, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
-import { __stopConfetti } from './confetti.ts';
+import { __stopConfetti } from '../confetti/canvas.ts';
 import { ItsCurtainsCover } from './Cover.tsx';
 import { __resetPointer } from './Curtain.tsx';
 import { TUNING } from './tuning.ts';
@@ -22,7 +22,7 @@ const cover = (shut: number, total: number) => ({ shut, total, open: vi.fn(), en
 
 beforeEach(() => {
   __resetPointer();
-  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, fillStyle: '' })) as never;
+  HTMLCanvasElement.prototype.getContext = vi.fn(() => ({ setTransform() {}, clearRect() {}, save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, fillRect() {}, beginPath() {}, moveTo() {}, lineTo() {}, stroke() {}, arc() {}, fill() {}, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1 })) as never;
 });
 afterEach(() => { cleanup(); __stopConfetti(); vi.useRealTimers(); document.documentElement.removeAttribute('data-kb-motion'); });
 

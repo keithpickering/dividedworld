@@ -10,10 +10,10 @@
  *
  * - A marker, `<!-- kayfabb:<name> -->` alone on a line, is a block the screen fills from the live instance: the welcome letter, the
  *   reaction grid, each class with its own marks, the cards with their prices (MARKERS). The tree names it and the screen fills it.
- * - `{{setting:<path>}}`, inline, is one number from the live settings. A path is a setting's name (`walletCap`), or a name in one of
+ * - `{{setting:<path>}}`, inline, is one number from the live settings, and `{{Setting:<path>}}` the same number opening a sentence. A path is a setting's name (`walletCap`), or a name in one of
  *   the settings' maps (`cardEconomy.whoops.price`: the map's name, then the key it holds, dots and all). It is said as the HUD says
- *   it: the wallet and a card's price are Aura (hundredths of an orb as two decimals, `figure`), a span is words ("30 days",
- *   `spanWords`), and any other number is the number. `settingText` is the one reading, used by the page and by tools/check-guide.mjs,
+ *   it: the wallet and a card's price are Aura (hundredths of an orb as two decimals, `figure`), a count is said as prose says one
+ *   ("six", "20"; opening a sentence, "Six", "Twenty": engine/ui/number-words.ts), and a span is its count so said and its unit ("one day"). `settingText` is the one reading, used by the page and by tools/check-guide.mjs,
  *   so a path the check accepts is a path the page can say.
  * - `{{icon:<name>}}`, inline, is one of the instance's prose icons (`InstanceUi.proseIcons`), a name in lowercase words and hyphens. It
  *   is decoration and has no words: the page draws the instance's picture hidden from a screen reader, and a list item that opens with
@@ -35,6 +35,7 @@
  * `<!--` cannot swallow the rest of the guide.
  */
 import { figure, spanWords } from '../characters/format.ts';
+import { countWords, numberWords } from '../number-words.ts';
 import type { ScreenSettings } from '../data/api.ts';
 
 export type Inline =
@@ -42,7 +43,7 @@ export type Inline =
   | { readonly t: 'strong' | 'em'; readonly children: readonly Inline[] }
   | { readonly t: 'code'; readonly text: string }
   | { readonly t: 'link'; readonly href: string; readonly children: readonly Inline[] }
-  | { readonly t: 'setting'; readonly path: string }
+  | { readonly t: 'setting'; readonly path: string; readonly opens?: true }
   | { readonly t: 'icon'; readonly name: string }
   | { readonly t: 'br' };
 
@@ -117,10 +118,11 @@ function inline(src: string): Inline[] {
       const end = src.indexOf('`', i + 1);
       if (end > i + 1) { flush(); out.push({ t: 'code', text: src.slice(i + 1, end) }); i = end + 1; continue; }
     }
-    if (c === '{' && src.startsWith('{{setting:', i)) {
+    if (c === '{' && (src.startsWith('{{setting:', i) || src.startsWith('{{Setting:', i))) {
+      const opens = src[i + 2] === 'S';
       const end = src.indexOf('}}', i);
       const path = end < 0 ? '' : src.slice(i + '{{setting:'.length, end).trim();
-      if (SETTING.test(path)) { flush(); out.push({ t: 'setting', path }); i = end + 2; continue; }
+      if (SETTING.test(path)) { flush(); out.push(opens ? { t: 'setting', path, opens } : { t: 'setting', path }); i = end + 2; continue; }
     }
     if (c === '{' && src.startsWith('{{icon:', i)) {
       const end = src.indexOf('}}', i);
@@ -160,10 +162,10 @@ function inline(src: string): Inline[] {
 }
 
 /** The words of some inline nodes, a setting said by `say`: for a heading's title and an anchor. */
-export function inlineText(nodes: readonly Inline[], say: (path: string) => string = (path) => `{{setting:${path}}}`): string {
+export function inlineText(nodes: readonly Inline[], say: (path: string, opens: boolean) => string = (path, opens) => `{{${opens ? 'S' : 's'}etting:${path}}}`): string {
   return nodes.map((n) => {
     if (n.t === 'text' || n.t === 'code') return n.text;
-    if (n.t === 'setting') return say(n.path);
+    if (n.t === 'setting') return say(n.path, n.opens === true);
     if (n.t === 'br') return ' ';
     if (n.t === 'icon') return '';
     return inlineText(n.children, say);
@@ -371,11 +373,20 @@ const isSpan = (v: unknown): v is { readonly unit: string; readonly count: numbe
   typeof v === 'object' && v !== null && typeof (v as { unit?: unknown }).unit === 'string' && Number.isFinite((v as { count?: unknown }).count);
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
+/** A count said in prose: in a sentence, zero through nine in words (`countWords`); opening one, all of it in words with a capital. */
+const sayCount = (n: number, opens: boolean): string => {
+  if (!opens) return countWords(n);
+  const said = numberWords(n);
+  return said.charAt(0).toUpperCase() + said.slice(1);
+};
+
 /**
  * One setting said for a player, or undefined when the path names nothing sayable. Aura (the wallet's cap, and any card economy number
- * named `….price`) is two decimals of an orb, as the HUD says it; a span is "30 days"; any other number is itself.
+ * named `….price`) is two decimals of an orb, as the HUD says it, and stays in digits; a count is said as prose says one (engine/ui/number-words.ts):
+ * "six", "20", and opening a sentence (`opens`, written `{{Setting:path}}`) "Six", "Twenty"; a span is its count so said and its unit,
+ * "one day", "30 days". A number in a map other than a price is a card's own figure, possibly a percentage or a step, and is itself.
  */
-export function settingText(path: string, settings: ScreenSettings): string | undefined {
+export function settingText(path: string, settings: ScreenSettings, opens = false): string | undefined {
   const dot = path.indexOf('.');
   const head = dot < 0 ? path : path.slice(0, dot);
   const rest = dot < 0 ? '' : path.slice(dot + 1);
@@ -389,7 +400,11 @@ export function settingText(path: string, settings: ScreenSettings): string | un
     return head === 'cardEconomy' && rest.endsWith('.price') ? figure(n) : String(n);
   }
   if (rest !== '' || kind === null) return undefined;
-  if (kind === 'span') return isSpan(value) ? spanWords(value as Parameters<typeof spanWords>[0]) : undefined;
+  if (kind === 'span') {
+    if (!isSpan(value)) return undefined;
+    const said = spanWords(value as Parameters<typeof spanWords>[0]);
+    return `${sayCount(value.count, opens)}${said.slice(String(value.count).length)}`;
+  }
   if (!finite(value)) return undefined;
-  return kind === 'aura' ? figure(value) : String(value);
+  return kind === 'aura' ? figure(value) : sayCount(value, opens);
 }

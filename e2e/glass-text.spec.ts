@@ -57,6 +57,12 @@ type Bundled = typeof globalThis & { kbGlassText: typeof Gatherer };
  */
 const LENS_SCROLLER = '.kb-glass-dialog .kb-lens-body, .kb-glass-dialog-scroll';
 
+/**
+ * What else scrolls itself: the phone hand's sheet, capped to the room above the HUD's tab and scrolled past that (frame.css), as at 200% text. It is read a window at
+ * a time as a dialog is, and a line its scroll cuts is read where the sheet has scrolled it whole (the gatherer's own scroll's cut, e2e/glass-text-page.ts).
+ */
+const SELF_SCROLLER = `${LENS_SCROLLER}, .kb-hand-drawer:not([hidden])`;
+
 /** How far the window moves between reads: less than its clear band (below) by more than any line is tall. */
 const OVERLAP = 240;
 
@@ -147,15 +153,17 @@ async function measure(page: Page, panel?: string, planted?: Readonly<Record<str
       scroller.scrollTop = top;
       return new Promise<{ top: number; max: number }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done({ top: scroller.scrollTop, max: scroller.scrollHeight - scroller.clientHeight }))));
     }, y);
-    for (let d = 0; ; d += 1) {
+    /* A box that clips and does not scroll (`overflow: clip`) holds its scroll at the top however far it is asked: once a step moves it nowhere, it has no more to show. */
+    for (let d = 0, was = -1; ; d += 1) {
       const dlg = await page.evaluate(([step, lens]) => {
         const el = document.querySelector<HTMLElement>(lens) ?? document.querySelector<HTMLElement>('.kb-glass-dialog');
         if (!el) return { top: 0, max: 0 };
         el.scrollTop = step;
         return new Promise<{ top: number; max: number }>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done({ top: el.scrollTop, max: el.scrollHeight - el.clientHeight }))));
-      }, [d * (await page.evaluate((lens) => Math.max(60, ((document.querySelector(lens) ?? document.querySelector('.kb-glass-dialog'))?.clientHeight ?? 400) - 100), LENS_SCROLLER)), LENS_SCROLLER] as const);
+      }, [d * (await page.evaluate((lens) => Math.max(60, ((document.querySelector(lens) ?? document.querySelector('.kb-glass-dialog'))?.clientHeight ?? 400) - 100), SELF_SCROLLER)), SELF_SCROLLER] as const);
       await readWindow();
-      if (dlg.top >= dlg.max) break;
+      if (dlg.top >= dlg.max || dlg.top <= was) break;
+      was = dlg.top;
     }
     if (panel || at.top >= at.max) break;
   }
@@ -244,35 +252,35 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
- * A gradient pseudo-element that a mask or a clip-path cuts is not a full-box opaque panel: the part the mask takes away shows what is under it, so the gatherer
- * (panelsOf) does not count it as the ground a line stands on. Planted on the line's own element: a plain opaque ::before is counted (the control, so the
+ * A gradient pseudo-element that a mask or a clip-path cuts is not a full-box opaque well: the part the mask takes away shows what is under it, so the gatherer
+ * (wellsOf) does not count it as the ground a line stands on. Planted on the line's own element: a plain opaque ::before is counted (the control, so the
  * plant is known to reach the gatherer's read), and the same one with a mask or a clip is not.
  */
 test.describe('a masked or clipped pseudo-element is no opaque ground', () => {
   const PLANT = (extra: string) => `[data-kb-poison]{position:relative !important} [data-kb-poison]::before{content:'';position:absolute;inset:0;background:linear-gradient(rgb(0, 0, 0),rgb(0, 0, 0));${extra}}`;
-  const panelsOfLine = async (page: Page) => {
+  const wellsOfLine = async (page: Page) => {
     await settled(page);
     await page.addScriptTag({ content: GATHERER });
     return page.evaluate(async () => {
       const el = [...document.querySelectorAll('.kb-glass-page *')].find((e) => [...e.childNodes].some((n) => n.nodeType === 3 && (n.textContent ?? '').includes('A pane')))!;
       el.setAttribute('data-kb-poison', '');
       const lines = await (globalThis as Bundled).kbGlassText.gather();
-      return lines.find((l) => l.name.includes('"A pane'))!.panels.length;
+      return lines.find((l) => l.name.includes('"A pane'))!.wells.length;
     });
   };
   for (const [label, extra] of [['a mask-image', 'mask-image:linear-gradient(black,transparent);-webkit-mask-image:linear-gradient(black,transparent)'], ['a clip-path', 'clip-path:inset(0 60% 0 0)']] as const) {
     test(`${label} on it`, async ({ page }) => {
       await open(page, PANES);
-      const base = await panelsOfLine(page);
+      const base = await wellsOfLine(page);
       await page.reload();
       await open(page, PANES);
       await plant(page, PLANT(''));
-      const plain = await panelsOfLine(page);
-      expect(plain, 'an unmasked opaque pseudo-element is a panel (the plant reaches the read)').toBeGreaterThan(base);
+      const plain = await wellsOfLine(page);
+      expect(plain, 'an unmasked opaque pseudo-element is a well (the plant reaches the read)').toBeGreaterThan(base);
       await page.reload();
       await open(page, PANES);
       await plant(page, PLANT(extra));
-      expect(await panelsOfLine(page), `${label} takes it out of the panels`).toBe(base);
+      expect(await wellsOfLine(page), `${label} takes it out of the wells`).toBe(base);
     });
   }
 });
@@ -362,7 +370,8 @@ test.describe('the HUD keeps its geometry', () => {
     await open(page, { name: 'HUD', path: '/b/general' });
     const g = await read(page);
     /* The picker is 104px wide where main's was 96: the bar's column gap is the `xs` step (8px) where main's was 10px. The mapping gives `s` for 10 (it covers 10 to 13), but `s` starves the longest mask name in the picker (e2e/onboarding-polish.spec.ts), so the layout takes the next step down, `xs`, as the plan's "fix the layout with a step" allows (docs/plans/2026-12-03-glass-language-design.md section 10). */
-    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 23, 44, 44], select: [70, 32, 104, 48], orbs: [16, 88, 358, 30] });
+    /* The phone's HUD takes the desk's tab (docs/plans/2026-12-12-phone-hud-tab-plan.md, Task 1): the orbs stand in the tab's row, the first, centered over the window, and the controls one row lower. */
+    nearly({ height: g.height, avatar: g.avatar, select: g.select, orbs: g.orbs }, { height: 124, avatar: [16, 60, 44, 44], select: [68, 69, 104, 48], orbs: [32, 8, 327, 30] });
   });
   for (const [label, viewport] of SIZES) {
     test(`no box takes the taps of the Menu control, the Hand or the picker's kinds, at ${label}`, async ({ page }) => {
@@ -465,6 +474,25 @@ for (const [label, viewport, size] of [['390x844', { width: 390, height: 844 }, 
     expect(apart(avatar, boxes.label), 'clear of "Posting as"').toBe(true);
   });
 }
+
+/*
+ * A Choice's words stand inside their face: the Turn's two loudness tabs share a column, and at 200% text on a phone "Announced." is wider than half of it. A tab's own `max-width: 100%` lets
+ * it shrink below its words (a percentage max-width clamps a flex item's automatic minimum), so the word ran out of the tab and over its slanted hairline, and the hairline's pale pixels
+ * stood under the word. Each option now asks for the room of its words, and the two stack where they do not fit side by side.
+ */
+test('the Turn\'s loudness tabs hold their words inside their faces at 200% text on a phone', async ({ page }) => {
+  test.setTimeout(90_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await chooseTextSize(page, '200');
+  await open(page, [...PAGES, ...OVERLAYS].find((p) => p.name === 'The Turn modal, from My characters')!);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-turn-loud-row .kb-glass-choice-option .kb-glass-tab')].map((tab) => {
+    const label = tab.querySelector<HTMLElement>('.kb-glass-label')!;
+    const cs = getComputedStyle(tab);
+    return { text: label.textContent, label: label.offsetWidth, room: tab.offsetWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2 * parseFloat(cs.borderLeftWidth) };
+  }));
+  expect(tabs.length, 'the Turn has its two loudness tabs').toBe(2);
+  for (const t of tabs) expect(t.label, `"${t.text}" (${t.label}px) fits the room inside its tab (${t.room}px)`).toBeLessThanOrEqual(t.room + 0.5);
+});
 
 for (const [size, widths] of TEXT_SIZES) {
   test.describe(`at ${size}% text`, () => {
@@ -606,7 +634,7 @@ test.describe('the picked slot and the armed card in forced colors', () => {
 
 /*
  * The spotlight's panel (engine/ui/tips/Spotlight.tsx), the HUD tour's first step as a new account sees it (e2e/onboarding.ts). It stands on
- * `--kb-glass-ground` (opaque, inside its violet edge) over a scrim over the board, not on smoke, so tools/check-glass-contrast.mjs reads it as an overlay sheet and writes
+ * `--kb-glass-pane-solid` (a solid pane's face, at its own alpha) over a scrim over the board, not on smoke, so tools/check-glass-contrast.mjs reads it as an overlay sheet and writes
  * its worst pixel and each token's ceiling (`overlays.tips`); the lines of the panel are read here against those. One scene is the panel
  * beside its target over a light board page at 1920×1080, the other the phone's sheet at 390×844 over the board on the phone layout.
  */
@@ -624,14 +652,15 @@ test.describe('the spotlight\'s first step', () => {
     test('every line of the panel is legible on the sheet', async ({ page }) => {
       await open(page);
       expect(await page.evaluate(() => document.documentElement.dataset.kbLayout)).not.toBe('phone');
-      /* The worst case behind the scrim is white: the body's channels are all high. */
-      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toMatch(/^rgb\((2[0-5]\d), (2[0-5]\d), (2[0-5]\d)\)$/u);
+      /* The worst case behind the scrim is white: the page ground's channels are all high. At 1920 the board is a window over the glass ground, so the body is the
+         dark glass ground and the page under the panel is the window's own ground (`.kb-frame-ground`, the frame's first child). */
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.kb-frame > .kb-frame-ground')!).backgroundColor)).toMatch(/^rgb\((2[0-5]\d), (2[0-5]\d), (2[0-5]\d)\)$/u);
       expect(await measure(page, PANEL)).toEqual([]);
     });
 
-    test('the poison: a ground drawn at 0.3 is named', async ({ page }) => {
+    test('the poison: a face drawn at 0.3 over a scrim drawn at the step soft is named', async ({ page }) => {
       await open(page);
-      await plant(page, '.kb-tips { --kb-glass-ground: rgba(7, 5, 13, 0.3) !important; }');
+      await plant(page, '.kb-tips .kb-tips-panel > .kb-glass-pane-face { background: rgba(7, 5, 13, 0.3) !important; } .kb-tips-dim { background: color-mix(in srgb, var(--kb-glass-ground) var(--kb-glass-strength-soft), transparent) !important; }');
       expect(await measure(page, PANEL)).toContainEqual(expect.stringMatching(/\(surface tips\): its brightest pixel, luminance 0\.\d+, is not under the ceiling 0\.\d+ for --kb-glass-[\w-]+ as body text on surface tips \(recipe tips\)$/u));
     });
   });
@@ -650,11 +679,10 @@ test.describe('the spotlight\'s first step', () => {
 });
 
 /*
- * The lit row (the glass look plan, Task 9; the glass language design, section 8): a row of the standings under the keys or the pointer is the cyan
- * fill with the dark ink, its "Yours" tag inverted (the dark ink for its fill) and its class's tag ringed or, for a public reveal, drawn in the dark
- * ink. The fill is the row's `::after` (rankings.css), an ancestor of every cell's words, so each line is read against it and the dark ink stands on
- * the cyan; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's moment has the player's own rows first
- * (Yours and a filled class) and, fourth, a public reveal.
+ * The lit row (the glass flat controls plan, Task 4; before it, the glass look plan, Task 9): a row of the standings under the keys or the pointer is the soft tint of the neon over the
+ * field with the neon edge and the light's sheen, and every word in it, its "Yours" tag and its class's tag included, keeps the color it has at rest. The tint is the row's `::after`
+ * (rankings.css), an ancestor of every cell's words, so each line is read against it; the tall window holds the whole table, so a hover is not moved by the read's scrolling. The board's
+ * moment has the player's own rows first (Yours and a filled class) and, fourth, a public reveal.
  */
 test.describe('a lit row of the standings', () => {
   test.use({ viewport: { width: 1440, height: 2000 } });
@@ -663,9 +691,20 @@ test.describe('a lit row of the standings', () => {
   const link = (page: Page, n: number) => page.locator('.kb-rankings-table tbody > tr').nth(n).locator('a.kb-rankings-link');
 
   for (const [way, row] of [['the keys', 0], ['the keys', 3], ['a pointer', 0], ['a pointer', 3]] as const) {
-    test(`under ${way}, row ${row + 1} stands legible: the dark ink on the fill and the tags told apart from it`, async ({ page }) => {
+    test(`under ${way}, row ${row + 1} stands legible: its words keep their colors on the tint and the tags keep their looks`, async ({ page }) => {
       test.setTimeout(90_000);
       await open(page, rankings);
+      const readRow = () => page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => {
+        const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
+        return {
+          ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color,
+          fill: getComputedStyle(tr, '::after').backgroundImage,
+          tags: { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) },
+        };
+      });
+      await page.mouse.move(0, 0);
+      const rest = await readRow();
+      expect(rest.fill, 'at rest the row draws no tint').toBe('none');
       if (way === 'the keys') {
         await page.keyboard.press('Shift');
         await link(page, row).focus();
@@ -673,55 +712,51 @@ test.describe('a lit row of the standings', () => {
         const box = (await page.locator('.kb-rankings-table tbody > tr').nth(row).locator('td.kb-rankings-rank').boundingBox())!;
         await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
       }
-      /* The row is lit: its fill is drawn, and the ink is the dark one. */
-      const lit = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => ({ fill: getComputedStyle(tr, '::after').backgroundImage, ink: getComputedStyle(tr.querySelector('td.kb-rankings-standing')!).color }));
+      /* The row is lit: its tint is drawn, and its words and tags keep the colors they had at rest (the glass's text and the tags' own looks, not the dark ink the row's neon fill once made). */
+      const lit = await readRow();
       expect(lit.fill).toMatch(/gradient/u);
-      expect(lit.ink).toBe('rgb(0, 8, 10)');
-      /* The tags are told apart from the fill, which glass-text cannot say (a line on an opaque fill is judged by its color, not its contrast with it, which tools/check-glass-contrast.mjs holds): Yours inverted, a filled class ringed in the dark ink, a public reveal's word and edge in it. */
-      const tags = await page.locator('.kb-rankings-table tbody > tr').nth(row).evaluate((tr) => {
-        const look = (el: Element | null) => (el ? { bg: getComputedStyle(el).backgroundColor, ink: getComputedStyle(el).color, ring: getComputedStyle(el).boxShadow, edge: getComputedStyle(el).borderTopColor } : null);
-        return { yours: look(tr.querySelector("[data-kb-tone='yours']")), filled: look(tr.querySelector("[data-kb-tone='class']:not(.kb-rankings-revealed)")), revealed: look(tr.querySelector('.kb-rankings-revealed')) };
-      });
+      expect(lit.ink, 'the standing keeps its resting color').toBe(rest.ink);
+      expect(lit.ink, 'and it is not the dark ink').not.toBe('rgb(0, 8, 10)');
+      expect(lit.tags, 'the tags keep their looks').toEqual(rest.tags);
       /* Each row of the moment has the tags it is known by, and the others have none: rows 1 to 3 are the player's own (Yours and a filled class), row 4 is Gloomba's public reveal. */
       const own = row < 3;
       if (own) {
-        expect(tags.yours, `row ${row + 1} has Yours`).toMatchObject({ bg: 'rgb(0, 8, 10)', ink: expect.not.stringMatching(/^rgb\(0, 8, 10\)$/u) });
-        expect(tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
-        expect(tags.filled!.ring).toContain('rgb(0, 8, 10)');
-        expect(tags.revealed).toBeNull();
+        expect(lit.tags.yours, `row ${row + 1} has Yours`).not.toBeNull();
+        expect(lit.tags.filled, `row ${row + 1} has its class, filled`).not.toBeNull();
+        expect(lit.tags.revealed).toBeNull();
       } else {
-        expect(tags.revealed, `row ${row + 1} has the public reveal`).toMatchObject({ ink: 'rgb(0, 8, 10)', edge: 'rgb(0, 8, 10)' });
-        expect(tags.yours).toBeNull();
-        expect(tags.filled).toBeNull();
+        expect(lit.tags.revealed, `row ${row + 1} has the public reveal`).not.toBeNull();
+        expect(lit.tags.yours).toBeNull();
+        expect(lit.tags.filled).toBeNull();
       }
       expect(await measure(page)).toEqual([]);
     });
   }
 
-  test('the poison: the ink a lit row keeps the resting white on its fill is named', async ({ page }) => {
+  test('the poison: a word a lit row keeps in the dark ink on its dark tint is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) { --kb-row-ink: #ffffff !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr:has(.kb-rankings-link:focus-visible) td.kb-rankings-standing { color: #000a0c !important; }');
     await page.keyboard.press('Shift');
     await link(page, 0).focus();
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
   });
 
-  /* The fill is cut by a clip (rankings.css), read as the rectangle between its slants: a clip that cuts into the words leaves them off the fill. */
-  test('the poison: a clip that takes the first words off the fill is named', async ({ page }) => {
+  /* A tint the words cannot stand on (a bright one, where the neon's soft step should be) is named: the guard reads the words against it, as it does against any panel. */
+  test('the poison: a lit row whose tint is bright is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr::after { clip-path: polygon(80px 0, 100% 0, calc(100% - 80px) 100%, 0 100%) !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr::after { background: #ffffff !important; }');
     await page.keyboard.press('Shift');
     await link(page, 0).focus();
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-place') || m.includes('kb-rankings-link'))).not.toEqual([]);
   });
 
   /* The pointer's way is its own rule (inside the hover media), so it has its own poison: the same defect planted in the rule only a hovering pointer reaches. */
-  test('the poison, under a pointer: the ink a hovered row keeps the resting white on its fill is named', async ({ page }) => {
+  test('the poison, under a pointer: a word a hovered row keeps in the dark ink on its dark tint is named', async ({ page }) => {
     test.setTimeout(90_000);
     await open(page, rankings);
-    await plant(page, '.kb-rankings-table tbody > tr:hover { --kb-row-ink: #ffffff !important; }');
+    await plant(page, '.kb-rankings-table tbody > tr:hover td.kb-rankings-standing { color: #000a0c !important; }');
     const box = (await page.locator('.kb-rankings-table tbody > tr').nth(0).locator('td.kb-rankings-rank').boundingBox())!;
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
     expect((await measure(page)).filter((m) => m.includes('kb-rankings-standing'))).not.toEqual([]);
@@ -753,7 +788,7 @@ test.describe('the poisons, planted in a real page', () => {
     const planted = await brighter(page, 'characters');
     expect((await measure(page, undefined, planted)).filter((m) => m.includes('p.kb-page-head-lead'))).toEqual([]);
     await page.locator('.kb-page-head-lead').evaluate((el) => el.removeAttribute('data-kb-calm-region'));
-    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(new RegExp(` p\\.kb-page-head-lead \\(surface characters\\): stands in no calm and on no panel as solid as the calm \\(0\\.85\\), and its recipe's full worst, ${num(planted.characters!.worst)}, is not under the ceiling 0\\.1288 for --kb-glass-text-2 as body text on surface characters \\(recipe characters\\)`, 'u')));
+    expect(await measure(page, undefined, planted)).toContainEqual(expect.stringMatching(new RegExp(` p\\.kb-page-head-lead \\(surface characters\\): stands in no calm, in no pane and on no opaque well, and its recipe's full worst, ${num(planted.characters!.worst)}, is not under the ceiling 0\\.1288 for --kb-glass-text-2 as body text on surface characters \\(recipe characters\\)`, 'u')));
   });
 
   test('a feather that reaches into the text', async ({ page }) => {
@@ -763,11 +798,14 @@ test.describe('the poisons, planted in a real page', () => {
   });
 
   test('a rect pulled in on the phone\'s HUD door', async ({ page }) => {
-    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's title in the falloff, and is named. */
+    /* The phone's HUD door stands in its own region; a rect drawn only to its box, with none of the reach, leaves the door's words in the falloff, and is named. Measured against the real page: the title stands inside the box under the tab and is not named; the line under it (34px out) and the note under the actions (9px out) are, and each for the stated reason. */
     await page.setViewportSize({ width: 390, height: 844 });
     await open(page, { name: 'The HUD, signed out', path: '/b/general', signedOut: true });
+    expect((await measure(page)).filter((m) => m.includes('kb-hud-door'))).toEqual([]);
     await plant(page, '.kb-smoke-calm::before { inset: 0 !important; }');
-    expect(await measure(page)).toContainEqual(expect.stringMatching(/ h2\.kb-hud-door-title\.kb-glass-display \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\)/u));
+    const named = (await measure(page)).filter((m) => m.includes('kb-hud-door'));
+    expect(named).toContainEqual(expect.stringMatching(/ p\.kb-hud-door-line \(surface hud\): lies outside its calm's interior \(its backing inset by its 60px feather\) by 34px/u));
+    expect(named.filter((m) => m.includes('h2.kb-hud-door-title'))).toEqual([]);
   });
 
   test('a 19px label', async ({ page }) => {
@@ -980,6 +1018,44 @@ test.describe('the poisons, planted in a real page', () => {
       glassPage.append(box);
     });
     expect(await measure(page)).not.toContainEqual(expect.stringMatching(/^"A line in its own box" .*cut off/u));
+  });
+
+  /*
+   * The phone hand's sheet scrolls itself past its cap (frame.css), as a dialog does: it is read a window of its own at a time, and a line its own
+   * scroll cuts is read where the sheet has scrolled it whole, never as the part the sheet shows.
+   */
+  const handOpen = [...PAGES, ...OVERLAYS].find((o) => o.name === 'The hand, open')!;
+
+  test('a line below the phone hand sheet\'s fold is read, where the sheet has scrolled it clear', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, handOpen);
+    await page.locator('.kb-hand-drawer').evaluate((sheet) => {
+      /* A tall block before the sheet's last part, so the Vending Machine button lies past the sheet's fold until it is scrolled. */
+      const tall = document.createElement('div');
+      tall.className = 'kb-planted';
+      tall.style.height = '900px';
+      sheet.querySelector('.kb-hand-bar')!.after(tall);
+    });
+    expect(await page.locator('.kb-hand-drawer').evaluate((sheet) => sheet.scrollHeight > sheet.clientHeight + 200)).toBe(true);
+    /* Its words drawn translucent, a fault any read of the line names: named, the line was read; not named, the sheet's fold hid it from the measurement. */
+    await plant(page, '.kb-hand-drawer .kb-glass-label { color: rgba(241, 236, 255, 0.8) !important; }');
+    const found = (await measure(page)).filter((f) => f.startsWith('"Vending Machine"'));
+    expect(found).toEqual([expect.stringMatching(/^"Vending Machine" in .*\(surface hand\): its color rgba\(241, 236, 255, 0\.8\) is translucent/u)]);
+  });
+
+  test('a line the phone hand sheet\'s own clip always cuts is named as cut off, not read as the part it shows', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await open(page, handOpen);
+    /* The sheet raised clear of the HUD and clipped short, with a line across its foot that no scroll brings whole: only the sheet's clip cuts it. */
+    await plant(page, ":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane { bottom: 400px !important; max-height: 200px !important; overflow: clip !important; }");
+    await page.locator('.kb-hand-drawer').evaluate((sheet) => {
+      const p = document.createElement('p');
+      p.className = 'kb-planted';
+      p.style.cssText = 'position: absolute; left: 40px; bottom: -12px; margin: 0';
+      p.textContent = 'A line the sheet always cuts';
+      sheet.append(p);
+    });
+    expect(await measure(page)).toContainEqual(expect.stringMatching(/^"A line the sheet always cuts" in .*p\.kb-planted: never lies wholly in the window, so it is cut off$/u));
   });
 
   test('a line behind the sticky menu bar at one scroll position is read at another, and judged there', async ({ page }) => {

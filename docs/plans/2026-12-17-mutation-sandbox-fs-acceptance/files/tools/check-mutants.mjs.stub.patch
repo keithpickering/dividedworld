@@ -1,0 +1,21 @@
+--- a/tools/check-mutants.mjs
++++ b/tools/check-mutants.mjs
+@@ -600,6 +600,18 @@
+   return Math.max(1, Math.min(cores * Math.min(cores, 4), Math.floor((0.75 * memoryBytes) / (650 * 2 ** 20))));
+ }
+ 
++/** The wrapper config's file name in a check's scratch directory. */
++export const VITEST_SANDBOX_CONFIG = 'vitest.sandbox.config.mjs';
++
++/**
++ * Writes the wrapper config to path.join(scratch, VITEST_SANDBOX_CONFIG) and returns that path.
++ * @param {string} scratch
++ * @returns {string}
++ */
++export function writeVitestConfig(scratch) {
++  throw new Error('not built yet');
++}
++
+ /** A pick as the sample ignorer reads it (Babel form: lines 1-based, columns 0-based). */
+ const babelPick = (c) => ({ file: c.file, start: { line: c.line, column: c.column - 1 }, end: { line: c.endLine, column: c.endColumn - 1 } });
+ /** What a report's static `Ignored` mutant is read as, in place of a status. */

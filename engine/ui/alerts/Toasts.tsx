@@ -25,8 +25,12 @@ import { useKayfa } from '../context.tsx';
 import type { Act, Alert, Id, KayfaApi } from '../data/api.ts';
 import { bezier, useFeel, type ActiveFeel } from '../glass/motion.ts';
 import { Link } from '../router.tsx';
+import { GlassButton } from '../glass/Button.tsx';
+import { useCue } from '../glass/useCue.ts';
+import { Pane } from '../glass/Pane.tsx';
 import { AlertIcon } from './AlertIcon.tsx';
 import { useToastKinds } from './toast-kinds.ts';
+import { toastsNow } from './toast-fresh.ts';
 import { remember, type Arrival } from './useAlertFeed.ts';
 import { readTrapActs } from './trap-reads.ts';
 import { plainText, wordsFor, type Way, type WordsContext } from './words.ts';
@@ -110,11 +114,13 @@ export interface ToastsProps {
   readonly arrivals: readonly Arrival[];
   /** True while the hand is open: nothing is drawn, and the time each toast had left is kept. */
   readonly hold: boolean;
+  /** The newest time the Alerts page showed the player: an arrival at or before it, or one that waited over ten minutes in the outbox, is never drawn (toast-fresh.ts). */
+  readonly mark?: string | null;
   /** Where focus goes when the toast that had it goes and no other toast is left (the HUD's Alerts button). */
   readonly returnFocus?: () => void;
 }
 
-export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
+export function Toasts({ arrivals, hold, mark, returnFocus }: ToastsProps) {
   const { api, instance, ui, settings } = useKayfa();
   const keepsOnToast = useToastKinds();
   /* A toast's entrance and exit take the feel's times and ease, so the Motion setting moves them; under Off there is no motion. */
@@ -128,6 +134,8 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
   const live = useRef(true);
   const choice = useRef(keepsOnToast);
   choice.current = keepsOnToast;
+  const marked = useRef(mark);
+  marked.current = mark;
 
   useEffect(() => { live.current = true; return () => { live.current = false; }; }, []);
 
@@ -136,6 +144,8 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
       if (taken.current.has(a.id)) continue;
       remember(taken.current, a.id);
       if (!choice.current(a.kind)) continue;
+      /* Judged once, as it is first taken: a late or already-seen arrival is never drawn, and stays taken. */
+      if (!toastsNow(a, marked.current)) continue;
       const mine = ++order.current;
       void read(api, a, { instance, ui, perPage: settings.postsPerPage }).then(({ row, ctx }) => {
         if (!live.current) return;
@@ -167,12 +177,14 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
   /* Each toast that has become visible is said once. */
   const [said, setSaid] = useState<readonly { readonly id: string; readonly text: string }[]>([]);
   const told = useRef(new Set<string>());
+  const cue = useCue();
   const clears = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(() => {
     if (hold) return;
     const fresh = shown.filter((t) => !told.current.has(t.id));
     if (fresh.length === 0) return;
-    for (const t of fresh) remember(told.current, t.id);
+    /* One note for each toast that shows; `told` keeps a second effect (StrictMode's) from sounding it again. */
+    for (const t of fresh) { remember(told.current, t.id); cue('toast'); }
     const entries = fresh.map((t) => ({ id: t.id, text: t.detail === '' ? t.line : `${t.line}. ${t.detail}` }));
     setSaid((now) => [...now, ...entries]);
     const timer = setTimeout(() => {
@@ -180,7 +192,7 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
       setSaid((now) => now.filter((e) => !entries.some((x) => x.id === e.id)));
     }, SAID_MS);
     clears.current.add(timer);
-  }, [hold, shown]);
+  }, [hold, shown, cue]);
   useEffect(() => () => { for (const t of clears.current) clearTimeout(t); }, []);
 
   return (
@@ -191,9 +203,9 @@ export function Toasts({ arrivals, hold, returnFocus }: ToastsProps) {
       <div ref={column} className="kb-toasts">
       <div className="kb-toasts-list" hidden={hold}>
         {more > 0 && (
-          <Link to="/alerts" className="kb-toasts-more kb-glass-skew" aria-label={`+${more} more alerts`} onClick={() => { setQueue([]); left.current.clear(); }}>
-            <span className="kb-glass-upright">+{more} more</span>
-          </Link>
+          <GlassButton to="/alerts" className="kb-toasts-more" data-kb-over="" aria-label={`+${more} more alerts`} onClick={() => { setQueue([]); left.current.clear(); }}>
+            +{more} more
+          </GlassButton>
         )}
         <AnimatePresence initial={false}>
           {shown.map((t) => (
@@ -239,6 +251,9 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
   const props = {
     ref: el,
     className: 'kb-toast',
+    /* A toast stands over the board, never the air: a solid Pane (its controls keep opaque faces, `data-kb-over`). */
+    solid: true,
+    'data-kb-over': '',
     'data-kb-kind': toast.kind,
     'aria-labelledby': lineId,
     /* Only a mouse holds a toast by hovering: a tap on a touch screen is not a pointer resting on it. */
@@ -257,16 +272,17 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
       </p>
       <div className="kb-toast-side">
         <time dateTime={toast.at} className="kb-num">{ago(toast.at, api.now())}</time>
-        <button type="button" className="kb-toast-x" aria-label="Dismiss" aria-describedby={lineId} onClick={() => onDismiss(toast.id, el.current)}>
-          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
+        <button type="button" className="kb-toast-x kb-glass-lit" aria-label="Dismiss" aria-describedby={lineId} onClick={() => onDismiss(toast.id, el.current)}>
+          <svg aria-hidden="true" focusable="false" viewBox="0 0 16 16" width="16" height="16"><path d="M3 3l10 10M13 3L3 13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" /></svg>
         </button>
       </div>
     </>
   );
   /* Reduced motion: a plain element, appearing and leaving where it stands. */
-  if (!feel) return <article {...props}>{body}</article>;
+  if (!feel) return <Pane as="article" {...props}>{body}</Pane>;
   return (
-    <motion.article
+    <Pane
+      as={motion.article}
       {...props}
       layout="position"
       initial={{ opacity: 0, y: feel.distance * 1.75 }}
@@ -275,6 +291,6 @@ function Card({ toast, feel, held, left, onDismiss, onGone }: CardProps) {
       transition={{ duration: feel.enter / 1000, ease: bezier(feel.ease) }}
     >
       {body}
-    </motion.article>
+    </Pane>
   );
 }

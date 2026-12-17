@@ -3,6 +3,9 @@
  * labels are the instance's (`quadrantLabels`, read from the engine's context), the choice is `{ quadrant }`, and it is native
  * radios, so the arrow keys move between them and Space chooses, as Card Collector's faces do.
  */
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
@@ -65,5 +68,18 @@ describe('the reactions a card names', () => {
     render(<><Held onChange={() => {}} id="one" /><Held onChange={() => {}} id="two" start="boredNegative" /></>);
     const radios = screen.getAllByRole('radio', { name: labels.boredNegative });
     expect(radios.map((r) => (r as HTMLInputElement).checked)).toEqual([false, true]);
+  });
+});
+
+/* The option's look (the glass screens plan, Task 11): an opaque well, and a checked state a forced-colors page can see. */
+describe('the options\' fill and checked state, in the stylesheet', () => {
+  const css = fs.readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'choice-pick.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  const forced = /@media \(forced-colors: active\) \{([\s\S]*?)\n\}/.exec(css)?.[1] ?? '';
+  test('an option is drawn over an opaque well, never the translucent pane fill', () => {
+    expect(css).not.toMatch(/--kb-glass-pane-solid|--kb-glass-sheet/);
+    expect(/\.kb-choice-option \{[^}]*background: var\(--kb-glass-card\);/.test(css)).toBe(true);
+  });
+  test('under forced colors the chosen option has an outline in Highlight', () => {
+    expect(forced).toMatch(/\.kb-choice-option:has\(input:checked\) \{[^}]*outline: 3px solid Highlight;/);
   });
 });

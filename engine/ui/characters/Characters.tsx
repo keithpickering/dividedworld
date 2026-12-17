@@ -69,7 +69,7 @@ const MotionPanel = motion.create(PanelRegion);
 /** A card's portrait: grayed under the ban stamp while the character is banned, drawn plain when its ban has passed (`useAhead`: it ends by itself, with no read). */
 function RosterPortrait({ c, face }: { readonly c: MyCharacter; readonly face: Character | undefined }) {
   const banned = useAhead(c.bannedUntil);
-  return <Portrait face={face} className="kb-roster-portrait" banned={banned}><BanStamp character={c.id} until={c.bannedUntil} size="large" /></Portrait>;
+  return <Portrait face={face} className="kb-roster-portrait" data-kb-enter="picture" banned={banned}><BanStamp character={c.id} until={c.bannedUntil} size="large" /></Portrait>;
 }
 
 /** A banned card's red line above its Turn line, until the ban's end. */
@@ -265,10 +265,10 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
 
   /* A card's last line: where its Turn stands, in a few words. */
   const cardTurn = (c: MyCharacter) => {
-    if (c.retiredAt !== null) return <span className="kb-roster-turn">Retired</span>;
-    if (c.pendingTurn) return <span className="kb-roster-turn" data-kb-state="ready">{c.pendingTurn.announced ? 'Turn announced' : 'Turn waiting'}</span>;
-    if (c.turnOpensAt) return <span className="kb-roster-turn">Next Turn opens {shortDate(c.turnOpensAt)}</span>;
-    return <span className="kb-roster-turn" data-kb-state="ready">Turn ready</span>;
+    if (c.retiredAt !== null) return <span className="kb-roster-turn" data-kb-enter="text">Retired</span>;
+    if (c.pendingTurn) return <span className="kb-roster-turn" data-kb-enter="text" data-kb-state="ready">{c.pendingTurn.announced ? 'Turn announced' : 'Turn waiting'}</span>;
+    if (c.turnOpensAt) return <span className="kb-roster-turn" data-kb-enter="text">Next Turn opens {shortDate(c.turnOpensAt)}</span>;
+    return <span className="kb-roster-turn" data-kb-enter="text" data-kb-state="ready">Turn ready</span>;
   };
 
   const turnCell = (c: MyCharacter) => {
@@ -426,16 +426,16 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
               const r = rankOf(c);
               /* The tab's name is its words, as drawn (a name that left out visible words would fail WCAG 2.5.3); its panel is named by the character's name alone, inside it. */
               return (
-                <button key={c.id} type="button" {...props} className="kb-roster-card kb-glass-lit-host">
+                <button key={c.id} type="button" {...props} className="kb-roster-card kb-glass-lit-host" data-kb-enter="pane">
                   <RosterPortrait c={c} face={faces.get(c.id)} />
                   {/* What lights is the name plate, never the art (the design's section 8): `kb-roster-hit` is the plate's reach over the whole card, so a pointer anywhere on the card lights it. */}
                   <span className="kb-roster-plate kb-glass-lit">
                     <span className="kb-roster-hit" aria-hidden="true" />
-                    <span id={`${carouselTabId(rosterId, c.id)}-name`} className="kb-roster-name kb-glass-display">{c.name}</span>
+                    <span id={`${carouselTabId(rosterId, c.id)}-name`} className="kb-roster-name kb-glass-display" data-kb-enter="heading">{c.name}</span>
                     <span className="kb-roster-more">
                       <span className="kb-roster-class">
                         <Tag tone={{ class: c.class }}>{className(c.class)}</Tag>
-                        {r && <span className="kb-roster-rank" data-testid="kb-roster-rank">{r.rank.name}</span>}
+                        {r && <span className="kb-roster-rank" data-testid="kb-roster-rank" data-kb-enter="text">{r.rank.name}</span>}
                       </span>
                       <BanLine c={c} />
                       {cardTurn(c)}
@@ -445,9 +445,9 @@ function Roster({ page }: { readonly page: MyCharactersPage }) {
               );
             }}
             after={open > 0 ? (
-              <div className="kb-roster-new">
+              <div className="kb-roster-new" data-kb-enter="pane">
                 {/* The slot's resting face, a control's frosted pane under its dashed gold border; the link above it is what lights, in gold. */}
-                <Pane kind="control" cut="none" className="kb-roster-new-face" aria-hidden="true" />
+                <Pane kind="control" cut="none" className="kb-roster-new-face" aria-hidden="true" data-kb-enter="none" />
                 <GlassLink to="/characters/new" className="kb-roster-new-link kb-glass-lit" data-kb-tone="ready">
                   <svg aria-hidden="true" width="44" height="44" viewBox="0 0 44 44"><path d="M22 6 V38 M6 22 H38" stroke="currentColor" strokeWidth="3" strokeLinecap="round" /></svg>
                   <span className="kb-glass-display">New character</span>

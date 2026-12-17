@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { glassRestFaults, restVerdict, type RestFact } from './glass-rest.ts';
-import { FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open } from './glass-screens.ts';
+import { BAND_ORIGIN, FIXTURE_OVERLAYS, OVERLAYS, PAGES, STORIES, open, type E2eWindow } from './glass-screens.ts';
 import { armCard } from './focus.ts';
+import { openWithBack } from './back-world.ts';
 
 /**
  * The glass at rest (docs/plans/2026-12-03-glass-screens-plan.md, Task 2; the design's section 8): on every glass screen of
@@ -12,26 +13,9 @@ import { armCard } from './focus.ts';
  * plain data); this spec gathers each element's facts in the page and hands them over, a pseudo-element (`::before`, `::after`) that draws
  * something read as its element's.
  *
- * The screens not yet moved onto the look are named in REST_PENDING until their task converts them (docs/plans/2026-12-03-glass-screens-plan.md,
- * Tasks 3 to 10); a screen in the list that passes fails the run, so the list cannot hold a converted screen, and Task 11 removes it.
+ * Every glass screen is held to it, with no list of screens not yet converted (the glass screens plan, Task 11 removed it).
  */
 test.use({ bypassCSP: true, reducedMotion: 'reduce', deviceScaleFactor: 1 });
-
-/** The screens that still fail at rest, by name (e2e/glass-screens.ts). */
-const REST_PENDING: ReadonlySet<string> = new Set<string>([
-  'Strategy Guide',
-  'Welcome',
-  /* The HUD's own parts are converted (Task 8); what still blurs on this screen is the developer persona's picture, `.kb-updates-ava` (engine/ui/updates/persona.css), which Task 6 converts. */
-  'The HUD, signed out',
-  /* What blurs here is Stick Around's own view (`.kb-hold-tag`, `.kb-hold-post`, `.kb-hold-fill` in instances/divided-world/ui/stick-around/hold.css), which no task of docs/plans/2026-12-03-glass-screens-plan.md names: the moment's own parts are converted (Task 7). */
-  "Stick Around's view, taking the reader over on the Hold board's moment",
-  "The settlement's summary, on the Settlement board's moment",
-  /* The four Lens stories: what still blurs in each is `.kb-float`'s drop-shadow in --kb-float-glow (engine/ui/glass/shell.css), which Task 7c removes. The Lens's own parts (7b) are clean: with the float's glow the only fault left, these leave the list in 7c. */
-  'The Lens with five kinds, its tabs one row that scrolls, in its story',
-  'The Lens on Whoops!, Who unfolded, in its story',
-  'The Lens on Stick Around, Who unfolded, in its story',
-  "The author's Lens on Whoops!, in its story",
-]);
 
 const SIZES = [['1440', { width: 1440, height: 900 }], ['a phone, 390', { width: 390, height: 844 }]] as const;
 
@@ -72,7 +56,8 @@ async function gather(page: Page): Promise<RestFact[]> {
       el.remove();
       return c;
     };
-    const lit = ['--kb-glass-neon', '--kb-glass-lit-hi', '--kb-glass-lit-lo'].map(probe);
+    const lit = ['--kb-glass-neon', '--kb-glass-lit-hi'].map(probe);
+    const primaryFills = ['--kb-glass-neon', '--kb-glass-ready'].map(probe);
     const out: RestFact[] = [];
     for (const el of document.querySelectorAll('body, body *')) {
       if (el.closest(glass) === null) continue;
@@ -98,6 +83,8 @@ async function gather(page: Page): Promise<RestFact[]> {
           filter: cs.filter,
           backdropFilter: cs.backdropFilter,
           lit,
+          primary: el.matches("[data-kb-kind='primary']"),
+          primaryFills,
         });
       }
     }
@@ -114,10 +101,153 @@ for (const s of [...PAGES, ...OVERLAYS, ...FIXTURE_OVERLAYS, ...STORIES]) {
       await open(page, s);
       faults.push(...glassRestFaults(await gather(page)).map((f) => `at ${label}: ${f}`));
     }
-    const verdict = restVerdict(s.name, faults, REST_PENDING);
+    const verdict = restVerdict(s.name, faults);
     expect(verdict, verdict ?? '').toBeNull();
   });
 }
+
+/*
+ * The admin's screens are not a second look (docs/plans/2026-12-03-glass-screens-plan.md, Task 10): at both sizes each stands on the glass's parts. No box wears the
+ * retired cut classes, the strip of the admin's pages is a nav of tabs and never of buttons, the queue's moves and the reports' items are panes, Write an update is a pane
+ * cut as a dialog and the machine's Boss move is a Tag.
+ */
+const ADMIN_SCREENS = ['The admin queue', "The machine's admin page", 'The reports admin page', 'The jobs admin page', 'The trophies admin page', 'Updates, with Write an update open'] as const;
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the admin's screens stand on the glass's parts`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    for (const name of ADMIN_SCREENS) {
+      await open(page, PAGES.find((p) => p.name === name)!);
+      const facts = await page.evaluate(() => {
+        const strip = document.querySelector('nav[aria-label="Admin pages"]');
+        const rows = [...document.querySelectorAll('.kb-queue-move, .kb-reports-item')];
+        const form = document.querySelector('form.kb-write-update-piece');
+        return {
+          retired: [...document.querySelectorAll('.kb-glass-cut-panel, .kb-glass-cut-dialog')].map((e) => e.className.toString()),
+          strip: strip === null ? null : { tabs: strip.querySelectorAll('a.kb-glass-tab').length, buttons: strip.querySelectorAll('.kb-glass-button').length, current: strip.querySelectorAll('a.kb-glass-tab[aria-current="page"]').length },
+          rows: rows.length,
+          rowsNotPanes: rows.filter((r) => !r.matches('.kb-glass-pane[data-kb-pane][data-kb-solid]')).length,
+          form: form === null ? null : form.matches('.kb-glass-pane[data-kb-pane="pane"][data-kb-cut="dialog"]'),
+          tags: [...document.querySelectorAll('.kb-machine-tag')].filter((t) => !t.matches('.kb-glass-tag[data-kb-tone]')).length,
+        };
+      });
+      if (facts.retired.length > 0) wrong.push(`${name}: retired cut classes on ${facts.retired.join(', ')}`);
+      if (name !== 'Updates, with Write an update open') {
+        if (facts.strip === null) wrong.push(`${name}: no strip of admin pages`);
+        else if (facts.strip.tabs !== 6 || facts.strip.buttons !== 0 || facts.strip.current !== 1) wrong.push(`${name}: the strip is ${JSON.stringify(facts.strip)}, not six tabs with one current and no button`);
+      }
+      if (facts.rowsNotPanes > 0) wrong.push(`${name}: ${facts.rowsNotPanes} of ${facts.rows} rows are not solid panes`);
+      if (name === 'The admin queue' && facts.rows === 0) wrong.push(`${name}: no move rows were read`);
+      if (name === 'Updates, with Write an update open' && facts.form !== true) wrong.push(`${name}: the form is not a pane cut as a dialog`);
+      if (facts.tags > 0) wrong.push(`${name}: a Boss move is not a Tag`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* Under forced colors an author's background color is replaced by Canvas, so a state bar drawn as a background would vanish into the row: the queue's bar stays a system color that is not the row's. */
+test('under forced colors the queue moves keep their state bar, a system color apart from the row', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, PAGES.find((p) => p.name === 'The admin queue')!);
+  const facts = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { canvas, bars: [...document.querySelectorAll('.kb-queue-move')].map((row) => getComputedStyle(row, '::before').backgroundColor) };
+  });
+  expect(facts.bars.length, 'there are moves to read').toBeGreaterThan(0);
+  for (const bar of facts.bars) expect(bar, `a bar of ${facts.canvas}, the row's own color, is no mark`).not.toBe(facts.canvas);
+});
+
+/* Stick Around's view under forced colors: its bar, which fills toward being free, and the held post's frame are drawn in box-shadows and backgrounds, which forced colors takes away. The track keeps an edge, the fill is not the track's own color, and the post keeps a frame. */
+test("under forced colors Stick Around's view keeps its track's edge, its fill apart from the track, and the post's frame", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  await open(page, FIXTURE_OVERLAYS.find((s) => s.name.startsWith("Stick Around's view"))!);
+  /* A press fills the bar, so the fill is read while it has a width. */
+  await page.getByRole('button', { name: 'Break free' }).click();
+  await expect.poll(() => page.locator('.kb-hold-fill').evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThan(0);
+  const facts = await page.evaluate(() => {
+    const edge = (el: Element) => { const cs = getComputedStyle(el); return { border: parseFloat(cs.borderTopWidth) > 0 && cs.borderTopStyle !== 'none', outline: parseFloat(cs.outlineWidth) > 0 && cs.outlineStyle !== 'none' }; };
+    const track = document.querySelector('.kb-hold-track')!;
+    const fill = document.querySelector('.kb-hold-fill')!;
+    const post = document.querySelector('.kb-hold-post')!;
+    return { trackEdge: edge(track), trackBg: getComputedStyle(track).backgroundColor, fillBg: getComputedStyle(fill).backgroundColor, postFrame: edge(post), fillWidth: fill.getBoundingClientRect().width };
+  });
+  expect(facts.trackEdge.border || facts.trackEdge.outline, 'the track has an edge').toBe(true);
+  expect(facts.fillWidth, 'the fill is drawn').toBeGreaterThan(0);
+  expect(facts.fillBg, 'the fill is not the track\'s own color').not.toBe(facts.trackBg);
+  expect(facts.postFrame.outline, 'the held post has a frame beyond its own 1px rule').toBe(true);
+});
+
+/*
+ * The held post in the thread (the Hold board's stories that keep it there, plain and with Whoops!'s ink under it) wears a frame and a breathing ring: box-shadows in the ordinary modes, and under forced colors, which drops a shadow, a real outline and
+ * border. A focused post keeps the base focus ring (2px at 2px) and not the frame's outline, so focus stays visible on it.
+ */
+for (const [story, forced] of [['held-in-thread', false], ['held-in-thread', true], ['whoops-under-hold', false], ['whoops-under-hold', true]] as const) {
+  test(`in the thread (${story}) a held post is framed and ringed${forced ? ', under forced colors' : ''}, and focus shows on it`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    if (forced) await page.emulateMedia({ forcedColors: 'active' });
+    await page.goto(`/?fixture=boards&story=boards-08-hold--${story}`);
+    await expect(page.locator('.kb-hold').first()).toBeVisible({ timeout: 15_000 });
+    const read = () => page.evaluate(() => {
+      const art = document.querySelector('.kb-hold')!.closest('article')!;
+      const cs = getComputedStyle(art);
+      const after = getComputedStyle(art, '::after');
+      return { shadow: cs.boxShadow, outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineOffset}`, ringShadow: after.boxShadow, ringBorder: after.borderTopWidth, ringContent: after.content, frameMatch: art.matches(':has(> .kb-act-grid > .kb-act-main .kb-hold)') };
+    });
+    const facts = await read();
+    expect(facts.frameMatch, 'the rules find the held post\'s own article').toBe(true);
+    if (forced) {
+      expect(facts.outline, 'the frame is an outline').toMatch(/^2px solid 4px$/u);
+      expect(facts.ringBorder, 'the ring is a border').toBe('2px');
+    } else {
+      expect(facts.shadow, 'the frame is the ground ring and the cyan ring').not.toBe('none');
+      expect(facts.ringShadow, 'the breathing ring').not.toBe('none');
+    }
+    /* The keys are on the post: its ring is the base focus ring, not the frame. */
+    /* Pages run side by side in one browser and only one is focused: this one is made to think it is, so the keys' focus ring is judged the same each time. */
+    await (await page.context().newCDPSession(page)).send('Emulation.setFocusEmulationEnabled', { enabled: true });
+    await page.keyboard.press('Shift');
+    await page.evaluate(() => (document.querySelector('.kb-hold')!.closest('article') as HTMLElement).focus({ focusVisible: true } as FocusOptions));
+    const focused = await page.evaluate(() => { const a = document.querySelector('.kb-hold')!.closest('article')!; const cs = getComputedStyle(a); return { visible: a.matches(':focus-visible'), active: document.activeElement?.tagName + '.' + document.activeElement?.className, hasFocus: document.hasFocus(), outline: `${cs.outlineWidth} ${cs.outlineStyle} ${cs.outlineOffset}` }; });
+    expect(focused.visible, JSON.stringify(focused)).toBe(true);
+    expect(focused.outline, 'the focus ring shows on a focused held post').toBe('2px solid 2px');
+  });
+}
+
+/* The reports' state bar, read in the browser: one failed mail is seeded and the page opened, and its bar is a system color apart from the row under forced colors. */
+test('under forced colors a report row keeps its state bar', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ forcedColors: 'active' });
+  /* Opening as an admin starts the demo over, so the mail is seeded after, from the queue, and the reports page is moved to in the app (a screen's document is read when it is first reached). */
+  await open(page, PAGES.find((p) => p.name === 'The admin queue')!);
+  await page.evaluate(() => {
+    const w = globalThis as E2eWindow;
+    w.__kbFake.seed.failedMail({ account: w.__kbDemo.me, template: 'nudge', kind: 'failed', error: 'the provider timed out' });
+    history.pushState(null, '', '/admin/reports');
+    window.dispatchEvent(new PopStateEvent('popstate'));
+  });
+  await expect(page.locator('.kb-reports-item').first()).toBeVisible({ timeout: 15_000 });
+  const facts = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    probe.style.backgroundColor = 'Canvas';
+    document.body.append(probe);
+    const canvas = getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return { canvas, bars: [...document.querySelectorAll('.kb-reports-item')].map((row) => { const cs = getComputedStyle(row, '::before'); return { color: cs.backgroundColor, width: cs.width }; }) };
+  });
+  expect(facts.bars.length, 'a failed mail is a row').toBeGreaterThan(0);
+  for (const bar of facts.bars) { expect(bar.color).not.toBe(facts.canvas); expect(bar.width).toBe('3px'); }
+});
 
 /* The machine's exemption is its drawing's alone: a blur put on the info control inside it, or on the buy button, is a fault. */
 test('the machine\'s drawn faces are exempt, and the controls inside them are not', async ({ page }) => {
@@ -318,6 +448,67 @@ for (const [label, viewport] of SIZES) {
 }
 
 /*
+ * The reaction picker's kinds, the reaction tiles and the landed marks (Task 7c; the coordinator's answer on #1630): each is read where it is, at 1440 and on a phone, and carries `data-kb-over` exactly
+ * when art is under it. The kinds stand on the picker's pane, the tiles and marks on a post's reactions row and its date row, over the post and no art, so none says so.
+ */
+const OVER_THEM = [
+  { name: 'the picker\'s kinds', sel: '.kb-picker-kind', screen: 'The React picker, from a post' },
+  { name: 'the reaction tiles', sel: '.kb-reaction', path: '/?fixture=boards&moment=03-react' },
+  { name: 'the landed marks', sel: '.kb-mark:not(.kb-ghost-mark):not(.kb-visit-mark)', path: '/?fixture=boards&moment=01-main' },
+  { name: 'a face-down back', sel: '.kb-mark[data-kb-back="down"]', open: openWithBack },
+] as const;
+const readOver = (page: Page, sel: string) => page.evaluate(([s, art]) => [...document.querySelectorAll<HTMLElement>(s!)].map((el) => {
+  el.scrollIntoView({ block: 'center', inline: 'center' });
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2 || getComputedStyle(el).visibility === 'hidden') return null;
+  const under = new Set<string>();
+  for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+    const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+    const at = stack.indexOf(el);
+    if (at < 0) continue;
+    for (const e of stack.slice(at + 1)) if (e.matches(art!)) under.add(e.localName);
+  }
+  return { who: (el.getAttribute('aria-label') ?? el.textContent ?? '').trim().slice(0, 30), over: el.hasAttribute('data-kb-over'), under: under.size > 0 };
+}), [sel, ART_UNDER] as const);
+const openOver = async (page: Page, c: (typeof OVER_THEM)[number]) => {
+  if ('open' in c) await c.open(page);
+  else if ('screen' in c) await open(page, [...PAGES, ...OVERLAYS, ...STORIES].find((p) => p.name === c.screen)!);
+  else { await page.goto(c.path); await page.locator(c.sel).first().waitFor(); }
+};
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the picker's kinds, the reaction tiles and the landed marks carry data-kb-over exactly when art is under them`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    for (const c of OVER_THEM) {
+      await openOver(page, c);
+      const facts = (await readOver(page, c.sel)).filter((f) => f !== null);
+      expect(facts.length, `${c.name} were read`).toBeGreaterThan(0);
+      for (const f of facts) if (f.over !== f.under) wrong.push(`${c.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The judgment can fail: with a piece of marked art laid under the picker's first kind, it reports the kind as over art without saying so. */
+test('the picker over-art judgment finds a kind that stands over art and does not say so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openOver(page, OVER_THEM[0]);
+  const kind = page.locator('.kb-picker-kind').first();
+  const box = (await kind.boundingBox())!;
+  await page.evaluate((b) => {
+    const art = document.createElement('div');
+    art.setAttribute('data-kb-art', '');
+    art.style.cssText = `position:fixed;left:${b.x - 4}px;top:${b.y - 4}px;width:${b.width + 8}px;height:${b.height + 8}px;z-index:-1`;
+    document.body.append(art);
+  }, box);
+  const first = async () => (await readOver(page, '.kb-picker-kind')).find((f) => f !== null)!;
+  expect(await first(), 'art is under the kind and it says nothing').toMatchObject({ over: false, under: true });
+  await kind.evaluate((el) => el.setAttribute('data-kb-over', ''));
+  expect(await first(), 'saying so makes it right').toMatchObject({ over: true, under: true });
+});
+
+/*
  * The HUD's and the hand's glass buttons (the glass screens plan, Task 8, from step 2a's "Between 2a and 2b": the hand's Vending Machine link and the front door's Sign in and Register were
  * listed as possibly standing over art). Measured as the machine's are, with `document.elementsFromPoint` at each control's center and four inset corners, at 1440 and on a phone: the front
  * door's two buttons stand over the HUD's own ground (the bar, `.kb-hud-ground`) and the board page behind it, the phone sheet's Close and Vending Machine link stand over the sheet's pane,
@@ -440,3 +631,288 @@ test('the phone hand\'s sheet, scrolled to its last row at 200% text, stands on 
   const m = /rgba?\(([^)]+)\)/u.exec(r.bg)!;
   expect(Number((m[1]!.split(/[\s,/]+/).filter(Boolean)[3] ?? 1)), `the sheet's own ground (${r.bg}) is the glass's 90%, not bare board`).toBeGreaterThanOrEqual(0.9);
 });
+
+/*
+ * The log's, the alerts' and the Settlement's character filters, and the toasts (the glass screens plan, Task 5). The filters stand in the page's head over the air, never over art, and say nothing of it. A toast stands over the board and not the air
+ * (the board's frame is under it, the toast is a solid Pane), so it says `data-kb-over` and so does "+N more", and the dismiss button stands in a toast that does. Each is read where it is (`document.elementsFromPoint` at the center and four inset corners),
+ * at 1440 and on a phone: a control carries `data-kb-over` (itself or what holds it) exactly when the board is under it.
+ */
+const TASK5_FILTER_PAGES = [
+  { name: 'Alerts', path: '/alerts' },
+  { name: 'My log', path: '/?fixture=boards&moment=12-log' },
+  { name: 'The settlement', path: '/?fixture=boards&moment=09-settlement' },
+] as const;
+const readToastOver = (page: Page) => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-toasts .kb-glass-button, .kb-toasts .kb-toast-x, .kb-toasts .kb-glass-pane')].map((el) => {
+  const r = el.getBoundingClientRect();
+  if (r.width < 2 || r.height < 2) return null;
+  const under = new Set<string>();
+  for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+    const x = r.x + r.width * a;
+    const y = r.y + r.height * b;
+    if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+    const stack = document.elementsFromPoint(x, y);
+    const at = stack.indexOf(el);
+    if (at < 0) continue;
+    for (const e of stack.slice(at + 1)) if (e.matches('.kb-frame')) under.add(e.localName);
+  }
+  return { who: (el.getAttribute('aria-label') ?? el.className.toString()).slice(0, 30), solid: el.matches('.kb-glass-pane') ? el.hasAttribute('data-kb-solid') : null, over: el.closest('[data-kb-over]') !== null, under: under.size > 0 };
+}));
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} the character filters stand on the air and say nothing of art, and a toast, its dismiss and "+N more" stand over the board and say so`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    const wrong: string[] = [];
+    let filters = 0;
+    for (const p of TASK5_FILTER_PAGES) {
+      await page.goto(p.path);
+      await page.locator('.kb-tabs .kb-glass-tab').first().waitFor();
+      const facts = await page.evaluate((art) => [...document.querySelectorAll<HTMLElement>('.kb-tabs .kb-glass-tab')].map((el) => {
+        el.scrollIntoView({ block: 'center', inline: 'center' });
+        const r = el.getBoundingClientRect();
+        if (r.width < 2) return null;
+        const under = new Set<string>();
+        for (const [a, b] of [[0.5, 0.5], [0.1, 0.15], [0.9, 0.15], [0.1, 0.85], [0.9, 0.85]] as const) {
+          const stack = document.elementsFromPoint(r.x + r.width * a, r.y + r.height * b);
+          for (const e of stack.slice(stack.indexOf(el) + 1)) if (e.matches(art)) under.add(e.localName);
+        }
+        return { who: (el.textContent ?? '').trim().slice(0, 30), over: el.closest('[data-kb-over]') !== null, under: under.size > 0 };
+      }), ART_UNDER);
+      for (const f of facts) {
+        if (f === null) continue;
+        filters++;
+        if (f.over !== f.under) wrong.push(`${p.name}: "${f.who}" ${f.under ? 'stands over art and does not say so' : 'says data-kb-over with no art under it'}`);
+      }
+    }
+    expect(filters, 'there are filters to judge').toBeGreaterThan(5);
+    await page.goto('/?fixture=boards&moment=01-board-toasts');
+    await page.locator('.kb-toasts-more').waitFor();
+    const toasts = (await readToastOver(page)).filter((f) => f !== null);
+    expect(toasts.filter((f) => f.solid !== null).length, 'the toasts are solid panes').toBeGreaterThanOrEqual(3);
+    expect(toasts.length, 'the toasts, their dismiss buttons and "+N more" were read').toBeGreaterThanOrEqual(7);
+    for (const f of toasts) {
+      if (f.solid === false) wrong.push(`toasts: "${f.who}" is a pane that is not solid`);
+      if (f.over !== f.under) wrong.push(`toasts: "${f.who}" ${f.under ? 'stands over the board and does not say so' : 'says data-kb-over with no board under it'}`);
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The judgment can fail: with `data-kb-over` taken off "+N more" and off a toast, it reports each as standing over the board without saying so. */
+test('the toasts\' over-the-board judgment finds a control that stands over the board and does not say so', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts-more').waitFor();
+  await page.evaluate(() => document.querySelector('.kb-toasts-more')!.removeAttribute('data-kb-over'));
+  const alone = (await readToastOver(page)).filter((f) => f !== null && f.under && !f.over).map((f) => f!.who);
+  expect(alone, '"+N more" alone is reported').toEqual([expect.stringMatching(/more alerts/u)]);
+  await page.evaluate(() => document.querySelectorAll('.kb-toasts [data-kb-over]').forEach((e) => e.removeAttribute('data-kb-over')));
+  const facts = (await readToastOver(page)).filter((f) => f !== null);
+  expect(facts.filter((f) => f.under && !f.over).length, 'the toasts, their buttons and "+N more" are reported').toBeGreaterThanOrEqual(7);
+});
+
+/*
+ * On the phone a toast is the board's smaller one (toasts.css): the s step of padding and gap, a 32px icon in a 32px column. The toast became a solid Pane (Task 5), and
+ * the phone's rule must still outweigh the pane's own toast rule; at 1440 the same toast keeps the m step and the 40px column, so the reading can tell the two apart.
+ */
+test('a toast on the phone is the smaller one: the s step of padding and gap, and a 32px icon in a 32px column; at 1440 it is not', async ({ page }) => {
+  const read = () => page.evaluate(() => {
+    const toast = document.querySelector<HTMLElement>('.kb-toasts .kb-toast')!;
+    const probe = document.createElement('div');
+    probe.style.cssText = 'position:absolute;width:var(--kb-glass-space-s);height:var(--kb-glass-space-m)';
+    toast.append(probe);
+    const steps = probe.getBoundingClientRect();
+    probe.remove();
+    const cs = getComputedStyle(toast);
+    const ico = toast.querySelector<HTMLElement>('.kb-toast-ico')!.getBoundingClientRect();
+    return { s: steps.width, m: steps.height, padding: parseFloat(cs.paddingTop), gap: parseFloat(cs.columnGap), column: parseFloat(cs.gridTemplateColumns.split(' ')[0]!), ico: [ico.width, ico.height] };
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts .kb-toast').first().waitFor();
+  const phone = await read();
+  expect(phone.s, 'the s and m steps differ').toBeLessThan(phone.m);
+  expect([phone.padding, phone.gap, phone.column, ...phone.ico]).toEqual([phone.s, phone.s, 32, 32, 32]);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/?fixture=boards&moment=01-board-toasts');
+  await page.locator('.kb-toasts .kb-toast').first().waitFor();
+  const wide = await read();
+  expect([wide.padding, wide.gap, wide.column]).toEqual([wide.m, wide.m, 40]);
+});
+
+/*
+ * The event band at rest (docs/plans/2026-12-14-event-band-plan.md, Task 7): in each of its stories, at 1440 and on a phone, nothing inside a band's window blurs but the pane's face and the seams' bloom,
+ * and the entrance's flare (`.kb-event-bloom`, the earned bloom in the class's fill) is gone, which is to say it rests at no opacity. The window is read as a whole, its calm and its smoke included.
+ * The generic read above holds the same stories to the glass's rules; this one names the band's own two exceptions and nothing more.
+ */
+const BAND_STORIES = STORIES.filter((s) => s.path.includes('story=boards-30-event-band--'));
+/* The calm is the glass's own region of calm the pane stands in (the generic read's LIGHT list names it too): its soft pool is the one more blur a band's window holds. */
+const BAND_REST_ALLOWED = '.kb-glass-pane-face, .kb-glass-seam-bloom, .kb-smoke-calm';
+/** What inside a band's window blurs, as a sentence each, and the flares that are still drawn. */
+const readBandRest = (page: Page) => page.evaluate((allowed) => {
+  const blurs = (cs: CSSStyleDeclaration) => {
+    const shadow = (v: string) => v !== 'none' && v.replace(/rgba?\([^)]*\)|color\([^)]*\)/gu, '').split(/,/u).some((part) => (part.match(/-?[\d.]+px/gu) ?? [])[2] !== undefined && parseFloat((part.match(/-?[\d.]+px/gu) ?? [])[2]!) > 0);
+    return shadow(cs.boxShadow) || shadow(cs.textShadow) || (cs.filter !== 'none' && /blur\(/u.test(cs.filter)) || (cs.backdropFilter !== 'none' && /blur\(/u.test(cs.backdropFilter));
+  };
+  const windows = [...document.querySelectorAll('.kb-event-window')];
+  const blurring: string[] = [];
+  const flares: string[] = [];
+  for (const root of windows) {
+    for (const el of [root, ...root.querySelectorAll('*')]) {
+      for (const pseudo of [undefined, '::before', '::after'] as const) {
+        const cs = getComputedStyle(el, pseudo);
+        if (pseudo && (cs.content === 'none' || cs.content === 'normal')) continue;
+        if (blurs(cs) && !el.closest(allowed)) blurring.push(`${el.localName}${typeof el.className === 'string' && el.className ? `.${el.className.trim().split(/\s+/u).join('.')}` : ''}${pseudo ?? ''}`);
+      }
+      if (el.matches('.kb-event-bloom')) {
+        const cs = getComputedStyle(el);
+        if (cs.visibility !== 'hidden' && cs.display !== 'none' && parseFloat(cs.opacity) > 0) flares.push(`${el.className} at opacity ${cs.opacity}`);
+      }
+    }
+  }
+  return { windows: windows.length, blurring, flares };
+}, BAND_REST_ALLOWED);
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    expect(BAND_STORIES.length, 'the band\'s stories').toBeGreaterThan(3);
+    const wrong: string[] = [];
+    for (const story of BAND_STORIES) {
+      await open(page, story);
+      await page.mouse.move(-10, -10);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+      const read = await readBandRest(page);
+      expect(read.windows, `${story.name}: bands were read`).toBeGreaterThan(0);
+      wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/*
+ * The debut band at rest (docs/plans/2026-12-15-debut-band-plan.md, Task 8): in each of its stories, at 1440 and on a phone, a debut band stands (the page holds `[data-kb-debut]`, and its window is read),
+ * nothing in it blurs but the pane's face, its calm and the seams' bloom, and the entrance's flare is gone.
+ */
+const DEBUT_STORIES = BAND_STORIES.filter((s) => s.path.includes('story=boards-30-event-band--debut-'));
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a debut band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    expect(DEBUT_STORIES.length, 'the debut band\'s stories').toBeGreaterThanOrEqual(4);
+    const wrong: string[] = [];
+    for (const story of DEBUT_STORIES) {
+      await open(page, story);
+      await page.mouse.move(-10, -10);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+      expect(await page.locator('[data-kb-debut] .kb-event-window').count(), `${story.name}: a debut band stands`).toBeGreaterThan(0);
+      const read = await readBandRest(page);
+      wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
+/* The read can fail: a blur planted on a band's text is named, and so is a flare left drawn. */
+test('the band rest read names a blur outside the pane\'s face and a flare left drawn', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, BAND_STORIES[0]!);
+  expect(await readBandRest(page), 'the band at rest is clean').toMatchObject({ blurring: [], flares: [] });
+  await page.addStyleTag({ content: '.kb-event-name { text-shadow: 0 0 9px red !important; } .kb-event-bloom { opacity: 1 !important; visibility: visible !important; }' });
+  const poisoned = await readBandRest(page);
+  expect(poisoned.blurring.some((w) => w.includes('kb-event-name'))).toBe(true);
+  expect(poisoned.flares.length).toBeGreaterThan(0);
+});
+
+/*
+ * A band's seams stay in its window: the seam's line is drawn far longer than any window (Seam.tsx's points run to 10000), so the band's holder is what ends it at the window's two sides. In each story,
+ * for each band, the page beside the window (the strip out to the viewport's edge, at the seam's height and its bloom's) is pictured with the seams drawn and with them hidden, and the two are the same.
+ * A story sets its thread flush to the viewport, where a seam's spill is off the screen, so the read first stands each window 60px in from both sides, as the frame's gutters stand it in on a real page.
+ */
+const SEAM_STRIP = 16;
+/**
+ * The page beside a band is the last post's above it and the next post's below it, and a post's footer gradient or a button's shadow is repainted a level off when anything on the page changes style (the hidden seams
+ * are one), so two pictures of the same page may differ by a level in a channel. A seam beside a window is a bright line and its glow, far past that, so the pictures are the same when no channel differs by more than this.
+ */
+const RASTER_NOISE = 2;
+/** The most any channel of any pixel differs between two screenshots of one size; the page decodes them, since the test runner here has no PNG decoder. */
+const mostDifferent = (page: Page, a: Buffer, b: Buffer): Promise<number> =>
+  page.evaluate(async ([one, two]) => {
+    const read = async (b64: string) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const [x, y] = [await read(one!), await read(two!)];
+    let most = 0;
+    for (let i = 0; i < x.length; i++) if (i % 4 !== 3) most = Math.max(most, Math.abs(x[i]! - y[i]!));
+    return most;
+  }, [a.toString('base64'), b.toString('base64')]);
+const SEAM_STOOD_IN = '.kb-event-window { margin-inline: 60px !important; }';
+const seamSpill = async (page: Page, story: string): Promise<{ strips: number; wrong: string[] }> => {
+  const wrong: string[] = [];
+  let strips = 0;
+  const width = page.viewportSize()!.width;
+  const bands = page.locator('.kb-event-window');
+  for (let i = 0; i < await bands.count(); i++) {
+    await bands.nth(i).evaluate((el) => el.scrollIntoView({ block: 'center' }));
+    const box = (await bands.nth(i).boundingBox())!;
+    for (const [edge, y] of [['top', box.y], ['foot', box.y + box.height]] as const) {
+      for (const [side, x, w] of [['left', 0, Math.floor(box.x)], ['right', Math.ceil(box.x + box.width), width - Math.ceil(box.x + box.width)]] as const) {
+        if (w < 2) continue;
+        strips++;
+        const clip = { x, y: Math.max(0, y - SEAM_STRIP), width: w, height: 2 * SEAM_STRIP };
+        const drawn = await page.screenshot({ clip });
+        const hide = await page.addStyleTag({ content: '.kb-event-seam { visibility: hidden !important; }' });
+        const hidden = await page.screenshot({ clip });
+        await hide.evaluate((el) => (el as HTMLStyleElement).remove());
+        if (!drawn.equals(hidden) && (await mostDifferent(page, drawn, hidden)) > RASTER_NOISE) wrong.push(`${story}: band ${i + 1}'s ${edge} seam is drawn on the page to the window's ${side}`);
+      }
+    }
+  }
+  return { strips, wrong };
+};
+test('at 1440 a band\'s seams are drawn inside its window and nowhere beside it', async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1440, height: 900 });
+  const wrong: string[] = [];
+  let strips = 0;
+  for (const story of BAND_STORIES) {
+    await open(page, story);
+    await page.mouse.move(-10, -10);
+    await page.addStyleTag({ content: `*, *::before, *::after { transition: none !important; } ${SEAM_STOOD_IN}` });
+    const read = await seamSpill(page, story.name);
+    strips += read.strips;
+    wrong.push(...read.wrong);
+  }
+  expect(strips, 'strips of page beside a band were pictured').toBeGreaterThan(0);
+  expect(wrong).toEqual([]);
+});
+
+/* The read can fail: with the holder's ends taken off, the seam is found on the page beside the window. */
+test('the seam spill read names a seam drawn past its window', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await open(page, BAND_STORIES[0]!);
+  await page.mouse.move(-10, -10);
+  await page.addStyleTag({ content: `.kb-event-seam { mask-image: none !important; clip-path: none !important; } ${SEAM_STOOD_IN}` });
+  const poisoned = await seamSpill(page, 'poisoned');
+  expect(poisoned.wrong.some((w) => w.includes('to the window\'s right'))).toBe(true);
+});
+
+/* A thread spun from a reveal keeps the ORIGIN box's one line (the design's section 9): the line quotes where the thread came from, and no band is drawn in the box or the thread for the reveal. The spun thread's first post is a new character's (Pipewrench's), so the thread opens on that character's debut band, which is its own entrance and no copy of the reveal's. */
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a spun thread's ORIGIN box keeps its line and draws no band`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await open(page, BAND_ORIGIN);
+    await expect(page.locator('.kb-origin')).toBeVisible();
+    await expect(page.locator('.kb-origin')).toContainText('Spritey');
+    await expect(page.locator('.kb-origin .kb-event-window')).toHaveCount(0);
+    await expect(page.locator('.kb-act:not([data-kb-debut]) .kb-event-window')).toHaveCount(0);
+    await expect(page.locator('[data-kb-debut] .kb-event-window')).toHaveCount(1);
+  });
+}

@@ -1,0 +1,11 @@
+{
+  "plan": "docs/plans/2026-12-13-group-bars-plan.md",
+  "boundary": { "1": ["engine/rules/bar-face.ts", "engine/rules/groups.ts", "instances/divided-world/groups.ts"], "3": ["engine/ui/postbit/GroupBar.tsx"] },
+  "files": [
+    { "source": "files/engine/rules/bar-face.ts", "target": "engine/rules/bar-face.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/rules/bar-face.acceptance.test.ts", "target": "engine/rules/bar-face.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/rules/groups.bar.acceptance.test.ts", "target": "engine/rules/groups.bar.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/postbit/GroupBar.tsx.patch", "target": "engine/ui/postbit/GroupBar.tsx", "task": "3", "kind": "stub-patch" },
+    { "source": "files/engine/ui/postbit/GroupBar.acceptance.test.tsx", "target": "engine/ui/postbit/GroupBar.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}

@@ -63,7 +63,7 @@
   width: 276px;
   height: 414px;
   border-radius: 14px;
-  background: var(--kb-glass-panel-soft);
+  background: var(--kb-glass-pane-solid);
   border: 2px dashed color-mix(in srgb, var(--kb-glass-ready) 55%, transparent);
 }
 

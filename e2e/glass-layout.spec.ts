@@ -44,14 +44,46 @@ async function setTextSize(page: Page, textSize: (typeof TEXT_SIZES)[number]) {
   await page.evaluate(async (t) => { await (globalThis as E2eWindow).__kbFake.setPreferences({ textSize: t }); }, textSize);
 }
 
+/** The phone hand's sheet, where it scrolls itself (frame.css: capped above the HUD's tab, as at 200% text): its foot is cut along the tab, and its padding holds the last part clear of the cut at the scroll's end. */
+const SHEET = '.kb-hand-drawer:not([hidden])';
+
+/** Scrolls the open sheet to its top or its end, if it scrolls; whether it does. */
+const scrollSheet = (page: Page, to: 'top' | 'end') => page.evaluate(([sel, where]) => {
+  const el = document.querySelector<HTMLElement>(sel);
+  if (!el || el.scrollHeight <= el.clientHeight + 1) return Promise.resolve(false);
+  el.scrollTop = where === 'top' ? 0 : el.scrollHeight;
+  return new Promise<boolean>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(true))));
+}, [SHEET, to] as const);
+
+/** A cut control's own name in a judgment, without where its box is (which moves as the sheet scrolls). */
+const cutControl = (fault: string) => /^cut control: (.*?), its box at /u.exec(fault)?.[1] ?? null;
+
 async function judgeScreen(page: Page, name: string): Promise<string[]> {
   /* Entrances are over: a box is measured where it rests. */
   await settled(page);
   await page.addScriptTag({ content: GATHERER });
-  const gathered = await page.evaluate((calmAll) => (globalThis as Bundled).kbGlassLayout.gather(calmAll), CALM_ALL);
-  const facts: LayoutFacts = { screen: name, ...gathered };
-  return judgeLayout(facts);
+  const judge = async () => judgeLayout({ screen: name, ...(await page.evaluate((calmAll) => (globalThis as Bundled).kbGlassLayout.gather(calmAll), CALM_ALL)) } as LayoutFacts);
+  const scrolls = await scrollSheet(page, 'top');
+  const atTop = await judge();
+  if (!scrolls) return atTop;
+  /*
+   * A sheet that scrolls itself is read at its top and at its end. Its only cut is along its foot, and scrolling moves what it holds up and away from the foot: a
+   * control the cut covers at the top may lie below the fold, where the reader scrolls to it, and the end is the furthest from the cut it can stand, where the
+   * sheet's padding holds the last part clear. So a cut control is read at the end, and every other fault at the top, as on any page.
+   */
+  await scrollSheet(page, 'end');
+  const atEnd = await judge();
+  return [...atTop.filter((f) => cutControl(f) === null), ...atEnd.filter((f) => cutControl(f) !== null)];
 }
+
+/* The sheet's padding is what stands its last part clear of the tab's cut at the scroll's end: without it the Vending Machine button is under the cut at every scroll, and is named. */
+test('a control the phone hand sheet\'s cut covers at every scroll is named as cut', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await setTextSize(page, 200);
+  await open(page, SCREENS.find((x) => x.name === 'The hand, open')!);
+  await page.addStyleTag({ content: ":where(:root[data-kb-layout='phone']) .kb-hand-drawer.kb-glass-pane { padding-bottom: 0 !important; }" });
+  expect(await judgeScreen(page, 'The hand, open, its padding taken away')).toContainEqual(expect.stringMatching(/^cut control: .*kb-hand-vending.*, its box at .* is cut off by /u));
+});
 
 for (const [label, viewport] of VIEWPORTS) {
   for (const size of TEXT_SIZES) {

@@ -9,7 +9,7 @@ import { renderToString } from 'react-dom/server';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { captions } from './captions.ts';
-import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useSoundUnlocked, useWarmSounds } from './sound.ts';
+import { CAPTION_MS, createSound, HELD_FROM, resetSound, setSoundPreference, useSound, useSoundUnlocked, useVisitorSound, useVisitorStage, useWarmSounds } from './sound.ts';
 import type { AudioContextLike, GainNodeLike, SourceLike } from './mixer.ts';
 import type { SoundSlot } from './types.ts';
 
@@ -72,6 +72,17 @@ beforeEach(() => {
 });
 afterEach(() => { vi.restoreAllMocks(); captions.reset(); resetSound(); });
 
+describe('the slot index', () => {
+  test('two parts using the same sounds object read its slots once between them', () => {
+    let reads = 0;
+    const sounds = { get slots() { reads += 1; return [{ key: 'a', src: '/a.mp3', bus: 'interface', caption: 'a', captionKind: 'incidental' }]; } };
+    const W = ({ children }: { readonly children: ReactNode }) => <KayfaProvider value={{ ui: { sounds } } as unknown as Kayfa}>{children}</KayfaProvider>;
+    renderHook(() => { useSound(); useSound(); }, { wrapper: W });
+    renderHook(() => useSound(), { wrapper: W });
+    expect(reads).toBe(1);
+  });
+});
+
 describe('the page sound', () => {
   test('makes no audio context before a gesture', async () => {
     on('game');
@@ -118,6 +129,56 @@ describe('the page sound', () => {
       await act(async () => { await result.current.play('boo'); });
       expect(captions.lines().at(-1)?.text).toBe('boo caption');
     } finally { vi.useRealTimers(); }
+  });
+
+  test('a play\'s gain reaches the voice, over the slot\'s own level', async () => {
+    on('interface');
+    await gesture();
+    const { result } = renderHook(() => useSound(), { wrapper: wrap });
+    await act(async () => { await result.current.play('click', { gain: 0.25 }); });
+    const voice = gains.at(-1) as unknown as { gain: ReturnType<typeof param> };
+    expect(voice.gain.linearRampToValueAtTime.mock.calls[0]![0]).toBe(0.25);
+  });
+
+  test('a play with caption null says no caption, skipped on the game bus and sounded', async () => {
+    vi.useFakeTimers();
+    try {
+      const { result } = renderHook(() => useSound(), { wrapper: wrap });
+      await act(async () => { await result.current.play('boo', { caption: null }); });
+      expect(captions.lines(), 'skipped').toEqual([]);
+      on('game');
+      await gesture();
+      await act(async () => { await result.current.play('boo', { caption: null }); });
+      expect(fetchBytes, 'it sounded').toHaveBeenCalled();
+      expect(captions.lines(), 'sounded').toEqual([]);
+      await act(async () => { await result.current.play('boo'); });
+      expect(captions.lines().at(-1)?.text, 'a play without the option says the slot\'s').toBe('boo caption');
+    } finally { vi.useRealTimers(); }
+  });
+
+  test('interfaceOn and onInterfaceOn follow the interface setting of the stages and the preference', () => {
+    const page = createSound({ makeContext, fetchBytes, now: () => 0 });
+    const told = vi.fn();
+    const stop = page.onInterfaceOn(told);
+    expect(page.interfaceOn()).toBe(false);
+    page.setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'important' });
+    expect(page.interfaceOn()).toBe(true);
+    expect(told).toHaveBeenCalledTimes(1);
+    page.setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
+    expect(page.interfaceOn()).toBe(false);
+    expect(told, 'not told while off').toHaveBeenCalledTimes(1);
+    const release = page.stageSound({ gameSound: 'off', interfaceSound: 'on' });
+    expect(page.interfaceOn(), 'a stage that names it wins').toBe(true);
+    expect(told).toHaveBeenCalledTimes(2);
+    release();
+    expect(page.interfaceOn()).toBe(false);
+    const release2 = page.stageSound({ gameSound: 'on' });
+    expect(page.interfaceOn(), 'a stage that does not name it is passed over').toBe(false);
+    release2();
+    stop();
+    page.setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'on', interfaceVolume: 100, captions: 'important' });
+    expect(told, 'stopped').toHaveBeenCalledTimes(2);
+    page.dispose();
   });
 
   test('an interface sound that is skipped says nothing; one that sounds says its caption for the floor, longer than its 1.5 s', async () => {
@@ -1019,5 +1080,50 @@ describe('useSoundUnlocked', () => {
   test('the server reads false', () => {
     function Probe() { return <>{String(useSoundUnlocked())}</>; }
     expect(renderToString(<Probe />)).toBe('false');
+  });
+});
+
+describe('the visitor\'s sound, held on every signed-out page', () => {
+  const visitorPrefs = () => setSoundPreference({ gameSound: 'off', gameVolume: 100, interfaceSound: 'off', interfaceVolume: 100, captions: 'important' });
+  const playClick = async (play: ReturnType<typeof useSound>) => {
+    let r: Awaited<ReturnType<typeof play.play>> = null;
+    await act(async () => { r = await play.play('click'); });
+    return r;
+  };
+
+  test('a held visitor stage turns the interface bus on over a signed-out preference, a mute turns it off, and its release hands it back', async () => {
+    visitorPrefs();
+    const { result, rerender, unmount } = renderHook(({ held }) => ({ play: useSound(), visitor: useVisitorSound(), _: useVisitorStage(held) }), { wrapper: wrap, initialProps: { held: true } });
+    await gesture();
+    expect(await playClick(result.current.play), 'held and wanted: an interface play sounds').not.toBeNull();
+    act(() => { result.current.visitor.set(false); });
+    expect(result.current.visitor.wanted).toBe(false);
+    expect(await playClick(result.current.play), 'muted: nothing sounds').toBeNull();
+    act(() => { result.current.visitor.set(true); });
+    rerender({ held: false });
+    expect(await playClick(result.current.play), 'not held: the preference\'s off').toBeNull();
+    unmount();
+  });
+
+  test('the switch is one for the page: a mute set through one hook is what another reads, and outlives both', () => {
+    const a = renderHook(() => useVisitorSound());
+    const b = renderHook(() => useVisitorSound());
+    expect(a.result.current.wanted).toBe(true);
+    act(() => { a.result.current.set(false); });
+    expect(b.result.current.wanted).toBe(false);
+    a.unmount(); b.unmount();
+    expect(renderHook(() => useVisitorSound()).result.current.wanted).toBe(false);
+  });
+
+  test('the server reads the switch on, as a fresh page starts it', () => {
+    function Probe() { return <>{String(useVisitorSound().wanted)}</>; }
+    expect(renderToString(<Probe />)).toBe('true');
+  });
+
+  test('resetSound puts the switch back on', () => {
+    const { result } = renderHook(() => useVisitorSound());
+    act(() => { result.current.set(false); });
+    act(() => { resetSound({ makeContext, fetchBytes }); });
+    expect(renderHook(() => useVisitorSound()).result.current.wanted).toBe(true);
   });
 });

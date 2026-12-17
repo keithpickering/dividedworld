@@ -2,16 +2,27 @@
  * The page shell every glass page sits in: the menu bar, the smoke of its surface, and the content
  * column, which is the page's `main`. A move between glass pages reads as one, as the frame's does.
  */
-import { act, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, render, screen, waitFor, within } from '@testing-library/react';
+import { AnimatePresence } from 'motion/react';
+import { StrictMode, useState, type ReactElement } from 'react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Fake } from '../data/fake.ts';
-import { renderInWorld } from '../test-world.tsx';
-import { Link, useLocation } from '../router.tsx';
+import { BootProvider } from '../boot.tsx';
+import { KayfaProvider, useKayfa, type Kayfa } from '../context.tsx';
+import { PlayerProvider } from '../player.tsx';
+import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
+import { Link, RouterProvider, useLocation } from '../router.tsx';
+import { Leaving } from './Held.tsx';
 import { Routes, type Route } from '../routes.tsx';
 import * as enter from './enter.ts';
 import { GlassLink } from './Link.tsx';
 import { Page } from './Page.tsx';
+import { ScreenBody } from './ScreenBody.tsx';
+import { forgetBoard, rememberBoard } from './back.ts';
+import { CUE_WORLD, heard, heardAt, recorded } from './cue-recorder.ts';
+
+vi.mock('../audio/mixer.ts', async (orig) => (await import('./cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
 
 vi.mock('./enter.ts', async (orig) => {
   const real = await orig<typeof import('./enter.ts')>();
@@ -72,6 +83,16 @@ describe('entering the glass from a board', () => {
     await userEvent.click(await screen.findByRole('link', { name: 'in' }));
     await screen.findByText('glass');
     expect(scrolled).toHaveBeenCalledWith(0, 0);
+  });
+
+  test('the scroll to the top is made before the entrance reads the screen, so the head is read in the window', async () => {
+    vi.mocked(enter.enterScreen).mockClear();
+    renderInWorld(<Crossing />, { path: '/', seed: signedIn });
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByText('glass');
+    const read = vi.mocked(enter.enterScreen).mock.invocationCallOrder[0];
+    expect(read, 'the entrance ran').toBeDefined();
+    expect(scrolled.mock.invocationCallOrder[0], 'scrolled').toBeLessThan(read!);
   });
 
   test('an address with a fragment, or the browser\'s back and forward, keeps its own scroll', async () => {
@@ -176,6 +197,113 @@ describe('a page and the router\'s key', () => {
   });
 });
 
+/* A screen's entrance is full on its first sight in a visit and brief on a return, a visit being from the menu's opening to its closing (enter.ts, entrance.ts). */
+describe('the kind of a screen\'s entrance', () => {
+  const entered = () => vi.mocked(enter.enterScreen);
+  const kinds = () => entered().mock.calls.map((c) => c[2]);
+  beforeEach(() => entered().mockClear());
+  function Tabs() {
+    const { path } = useLocation();
+    return path.startsWith('/') && path !== '/out'
+      ? <Page surface="settings"><Link to="/settings">settings</Link><Link to="/alerts">alerts</Link><Link to="/out">out</Link></Page>
+      : <Link to="/settings">in</Link>;
+  }
+  const to = async (name: string) => { await userEvent.click(screen.getAllByRole('link', { name })[0]!); await waitFor(() => expect(screen.getByRole('main')).toHaveFocus()); };
+
+  test('a first sight is full, a return to it in the same visit brief, and a screen not yet seen full', async () => {
+    renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    expect(kinds()).toEqual(['full']);
+    await to('alerts');
+    await to('settings');
+    expect(kinds()).toEqual(['full', 'full', 'brief']);
+  });
+  /*
+   * The world renders its element a commit after its own StrictMode would rehearse it, so this renders the same providers, with the world's own
+   * Kayfa, directly under a StrictMode root: the page mounts in the commit React rehearses, and its layout effect runs, cleans up and runs again.
+   */
+  function strictly(element: ReactElement, path: string) {
+    const fake = buildWorld();
+    signedIn(fake);
+    let kayfa!: Kayfa;
+    const Grab = () => { kayfa = useKayfa(); return null; };
+    renderIn(fake, <Grab />, { path }).unmount();
+    return render(
+      <StrictMode>
+        <RouterProvider><KayfaProvider value={kayfa}><PlayerProvider api={fake}><BootProvider boot={null}>{element}</BootProvider></PlayerProvider></KayfaProvider></RouterProvider>
+      </StrictMode>,
+    );
+  }
+  test('under StrictMode a first sight is full however many times React runs the effect: the second run does not find the screen already seen', async () => {
+    strictly(<Tabs />, '/settings');
+    await screen.findByRole('link', { name: 'alerts' });
+    expect(kinds().length, 'the effect ran more than once').toBeGreaterThan(1);
+    expect(new Set(kinds())).toEqual(new Set(['full']));
+    await to('alerts');
+    expect(new Set(kinds())).toEqual(new Set(['full']));
+    await to('settings');
+    expect(kinds().at(-1)).toBe('brief');
+  });
+  test('a reload\'s first glass page is full: a page that mounts afresh has seen nothing', async () => {
+    const first = renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    first.unmount();
+    renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    expect(kinds()).toEqual(['full', 'full']);
+  });
+  test('a body mounted with its route plays no entrance of its own over the screen\'s: the key settling from the path to the route\'s key is the same screen', async () => {
+    const routes: Route[] = [{ path: '/settings', load: async () => 'doc', key: () => 'account', render: () => <ScreenBody at={0} axis="y"><p>body</p></ScreenBody> }];
+    renderInWorld(<Page surface="settings"><Routes routes={routes} /></Page>, { path: '/settings', seed: signedIn });
+    await screen.findByText('body');
+    await act(async () => { await new Promise((r) => setTimeout(r, 50)); });
+    expect(entered().mock.calls.map((c) => (c[1] as HTMLElement).className)).toEqual(['kb-glass-screen']);
+  });
+  test('Back and Forward (a pop) between glass pages are a return: brief', async () => {
+    renderInWorld(<Tabs />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    await to('alerts');
+    act(() => { window.history.back(); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await waitFor(() => expect(kinds().length).toBe(3));
+    expect(kinds()).toEqual(['full', 'full', 'brief']);
+  });
+  test('the glass entered from a board plays its first screen full, and a return to it later in the visit brief (the opening empties the set, then keeps the screen on show)', async () => {
+    rememberBoard('/');
+    function Door() {
+      const { path } = useLocation();
+      return path === '/' ? <Link to="/settings">in</Link> : <Page surface="settings"><Link to="/alerts">alerts</Link><Link to="/settings">settings</Link></Page>;
+    }
+    renderInWorld(<Door />, { path: '/', seed: signedIn });
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('link', { name: 'alerts' });
+    await to('alerts');
+    await to('settings');
+    expect(kinds()).toEqual(['full', 'full', 'brief']);
+  });
+  test('the menu\'s opening empties the set: after a return to the glass before its exit ended, a screen seen before is full again', async () => {
+    rememberBoard('/');
+    function Held() {
+      const [on, setOn] = useState(true);
+      return (
+        <>
+          <button type="button" onClick={() => setOn((v) => !v)}>toggle</button>
+          <AnimatePresence>{on && <Page key="glass" surface="settings"><Link to="/settings">settings</Link><Link to="/alerts">alerts</Link></Page>}</AnimatePresence>
+        </>
+      );
+    }
+    renderInWorld(<Held />, { path: '/settings', seed: signedIn });
+    await screen.findByRole('link', { name: 'alerts' });
+    await to('alerts');
+    await to('settings');
+    expect(kinds().at(-1)).toBe('brief');
+    /* Leave and return before the exit ends: the same page, present again. */
+    act(() => { screen.getByRole('button', { name: 'toggle' }).click(); });
+    act(() => { screen.getByRole('button', { name: 'toggle' }).click(); });
+    await to('alerts');
+    expect(kinds().at(-1)).toBe('full');
+  });
+});
+
 describe('the page while a load is out', () => {
   function mount() {
     const resolves: Array<(d: unknown) => void> = [];
@@ -236,5 +364,337 @@ describe('the page while a load is out', () => {
     await screen.findByRole('navigation', { name: 'Menu' });
     await userEvent.click(screen.getByRole('link', { name: 'plain' }));
     expect(container.querySelector('.kb-glass-menu-corner .kb-spinner')).not.toBeNull();
+  });
+});
+
+/* The glass's sounds of moving about (the glass sounds plan, Task 6), heard through the real cue player. */
+describe('the glass page\'s sounds', () => {
+  beforeEach(() => { forgetBoard(); heard(); document.documentElement.setAttribute('data-kb-motion', 'full'); });
+  /* The page's leaving is sounded a tick after it unmounts, and a test's teardown unmounts it: let that one pass before the next test listens. */
+  afterEach(async () => { cleanup(); forgetBoard(); document.documentElement.removeAttribute('data-kb-motion'); await new Promise((r) => setTimeout(r, 20)); heard(); });
+  /* The router the world draws has no `onMove`, so the board's place is kept here, as the app's move out of a board keeps it. */
+  function Shell() {
+    const { path } = useLocation();
+    return path.startsWith('/settings') || path.startsWith('/alerts') || path.startsWith('/vending') || path.startsWith('/trading')
+      ? <Page surface="settings"><Link to="/settings">settings</Link><Link to="/alerts">alerts</Link><Link to="/trading">trading</Link><Link to="/vending">vending</Link><Link to="/">out</Link></Page>
+      : <Link to="/settings">in</Link>;
+  }
+  const pane = () => heard().filter((k) => k.startsWith('pane.') || k.startsWith('menu.'));
+  const enter = async (strict: boolean, path = '/') => {
+    const shell = <Shell />;
+    renderInWorld(strict ? <StrictMode>{shell}</StrictMode> : shell, { path, seed: signedIn, ...CUE_WORLD });
+    rememberBoard('/');
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('link', { name: 'out' });
+  };
+
+  test('a move from a board into the glass sounds menu.open and no pane', async () => {
+    await enter(false);
+    await waitFor(() => expect(heard()).toEqual(['menu.open']));
+  });
+  test('the document\'s first page sounds nothing', async () => {
+    renderInWorld(<Shell />, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+    await screen.findByRole('link', { name: 'out' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual([]);
+  });
+  test('a tab to the right sounds pane.screen from the right, and one to the left from the left', async () => {
+    renderInWorld(<Shell />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('link', { name: 'settings' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.screen:smooth:right']));
+    await userEvent.click(screen.getAllByRole('link', { name: 'alerts' })[0]!);
+    await waitFor(() => expect(pane()).toEqual(['pane.screen:smooth:left']));
+  });
+  test('the Vending Machine to the Trading Post sounds pane.strip', async () => {
+    renderInWorld(<Shell />, { path: '/vending', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('link', { name: 'trading' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.strip:smooth:right']));
+    await userEvent.click(screen.getByRole('link', { name: 'vending' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.strip:smooth:left']));
+  });
+  test('leaving for a board sounds menu.back', async () => {
+    await enter(false);
+    heard();
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await waitFor(() => expect(heard()).toEqual(['menu.back']));
+  });
+  test('under StrictMode each sounds once: the way in, a move between screens, the way out', async () => {
+    await enter(true);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['menu.open']);
+    await userEvent.click(screen.getByRole('link', { name: 'alerts' }));
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(pane()).toEqual(['pane.screen:smooth:left']);
+    await userEvent.click(screen.getAllByRole('link', { name: 'out' })[0]!);
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['menu.back']);
+  });
+  test('a page mounted straight after another was torn down sounds nothing of its own: the stray menu.back is the torn-down page\'s, a tick after its unmount', async () => {
+    const page = <Page surface="settings"><p>here</p></Page>;
+    const first = renderInWorld(page, { path: '/settings', ...CUE_WORLD });
+    await screen.findByText('here');
+    first.unmount();
+    renderInWorld(page, { path: '/settings', ...CUE_WORLD });
+    await screen.findByText('here');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    /* One, the first page's unmount (the page is left, with no exit to sound it earlier); the second page's mount added none. */
+    expect(heard()).toEqual(['menu.back']);
+  });
+  test('with no feel the pane\'s variant is still', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    renderInWorld(<Shell />, { path: '/alerts', seed: signedIn, ...CUE_WORLD });
+    await userEvent.click(await screen.findByRole('link', { name: 'settings' }));
+    await waitFor(() => expect(pane()).toEqual(['pane.screen:still:right']));
+  });
+
+  test('a re-render with new props, as a Realtime update would cause, sounds nothing', async () => {
+    function Live() {
+      const [n, setN] = useState(0);
+      return <Page surface="settings"><button type="button" onClick={() => setN(n + 1)}>bump {n}</button><Link to="/">out</Link></Page>;
+    }
+    function LiveShell() {
+      const { path } = useLocation();
+      return path.startsWith('/settings') ? <Live /> : <Link to="/settings">in</Link>;
+    }
+    renderInWorld(<LiveShell />, { path: '/', seed: signedIn, ...CUE_WORLD });
+    rememberBoard('/');
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('button', { name: 'bump 0' });
+    await waitFor(() => expect(heard()).toEqual(['menu.open']));
+    await userEvent.click(screen.getByRole('button', { name: 'bump 0' }));
+    await screen.findByRole('button', { name: 'bump 1' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual([]);
+  });
+  test('a remount after a route change and back sounds menu.open once each time', async () => {
+    await enter(false);
+    await waitFor(() => expect(heard()).toEqual(['menu.open']));
+    await userEvent.click(screen.getByRole('link', { name: 'out' }));
+    await waitFor(() => expect(heard()).toEqual(['menu.back']));
+    rememberBoard('/');
+    await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+    await screen.findByRole('link', { name: 'out' });
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(heard()).toEqual(['menu.open']);
+  });
+  test('a place change within one screen key is recorded: the next screen change is judged from it', async () => {
+    const routes: Route[] = [
+      { path: '/vending', load: async () => 'doc', key: () => 'a', render: () => <p>vending</p> },
+      { path: '/characters', load: async () => 'doc', key: () => 'a', render: () => <p>characters</p> },
+      { path: '/trading', load: async () => 'doc', key: () => 'b', render: () => <p>trading</p> },
+    ];
+    renderInWorld(<><Page surface="settings"><Link to="/characters">to characters</Link><Link to="/trading">to trading</Link></Page><Routes routes={routes} /></>, { path: '/vending', seed: signedIn, ...CUE_WORLD });
+    await screen.findByText('vending');
+    await userEvent.click(screen.getByRole('link', { name: 'to characters' }));
+    await screen.findByText('characters');
+    expect(pane()).toEqual([]);
+    await userEvent.click(screen.getByRole('link', { name: 'to trading' }));
+    await screen.findByText('trading');
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    /* From My characters to the Trading Post is a change of tab, not the strip's move from the Vending Machine. */
+    expect(pane().map((k) => k.split(':')[0])).toEqual(['pane.screen']);
+  });
+
+  /* The app's own arrangement (web/src/App.tsx): the glass is the child of an AnimatePresence, held for its exit (Held.tsx). */
+  describe('under a presence that holds the page for its exit', () => {
+    const releases: (() => void)[] = [];
+    const hold = (release: () => void) => { releases.push(release); return () => {}; };
+    beforeEach(() => { releases.length = 0; });
+    function World() {
+      const { path } = useLocation();
+      const glass = path.startsWith('/settings');
+      return (
+        <AnimatePresence initial={false}>
+          {glass
+            ? <Leaving key="glass" holdUntil={hold}><Page surface="settings"><Link to="/">out</Link></Page></Leaving>
+            : <Leaving key="board"><Link to="/settings">in</Link></Leaving>}
+        </AnimatePresence>
+      );
+    }
+    const mount = async (strict: boolean) => {
+      const world = <World />;
+      renderInWorld(strict ? <StrictMode>{world}</StrictMode> : world, { path: '/', seed: signedIn, ...CUE_WORLD });
+      rememberBoard('/');
+      await userEvent.click(await screen.findByRole('link', { name: 'in' }));
+      await screen.findByRole('link', { name: 'out' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.open']);
+    };
+
+    test('menu.back sounds when the exit starts, before it ends', async () => {
+      await mount(false);
+      await userEvent.click(screen.getByRole('link', { name: 'out' }));
+      await screen.findByRole('link', { name: 'in' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(releases.length).toBeGreaterThan(0);
+      expect(document.querySelector('[data-kb-exiting] .kb-glass-page')).not.toBeNull();
+      expect(heard()).toEqual(['menu.back']);
+      act(() => { for (const r of releases) r(); });
+      await waitFor(() => expect(document.querySelector('.kb-glass-page')).toBeNull());
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual([]);
+    });
+    test('a return to the glass during the exit sounds menu.open once', async () => {
+      await mount(false);
+      await userEvent.click(screen.getByRole('link', { name: 'out' }));
+      await screen.findByRole('link', { name: 'in' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.back']);
+      rememberBoard('/');
+      await userEvent.click(screen.getByRole('link', { name: 'in' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(document.querySelectorAll('.kb-glass-page')).toHaveLength(1);
+      expect(heard()).toEqual(['menu.open']);
+    });
+    test('under StrictMode the way in, the exit and the return each sound once', async () => {
+      await mount(true);
+      await userEvent.click(screen.getByRole('link', { name: 'out' }));
+      await screen.findByRole('link', { name: 'in' });
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.back']);
+      rememberBoard('/');
+      await userEvent.click(screen.getByRole('link', { name: 'in' }));
+      await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+      expect(heard()).toEqual(['menu.open']);
+    });
+  });
+});
+
+/* The fills an entrance returns are asked for by one chain of timers, against the clock from the entrance's start (fills.ts). */
+describe('the entrance\'s fills', () => {
+  type Fill = { entrant: number; at: number; kind: 'text' | 'set' | 'count'; level: number; step: number };
+  const at = (ms: number, kind: Fill['kind'], step: number, level = 1): Fill => ({ entrant: 0, at: ms, kind, step, level });
+  const entered = () => vi.mocked(enter.enterScreen);
+  let end: () => void;
+  let stopped: ReturnType<typeof vi.fn>;
+  /* The next entrance the page starts is this one: it returns `fills`, and `end()` is however it ended (a press, a key, its last beat). */
+  const entering = (fills: readonly Fill[]) => {
+    let settle: () => void = () => {};
+    const ended = new Promise<void>((resolve) => { settle = resolve; });
+    end = settle;
+    stopped = vi.fn(() => settle());
+    entered().mockImplementationOnce(() => ({ fills, stop: stopped as unknown as () => void, ended }));
+  };
+  /* `heardAt` forgets what it hands over: the fills heard so far are kept here. */
+  let soFar: { key: string; at: number }[] = [];
+  const fillsHeard = () => { soFar.push(...heardAt().filter((h) => h.key.startsWith('fill.'))); return soFar; };
+  const world = () => renderInWorld(<Page surface="settings"><p>page</p></Page>, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+  /* Time moves by the fake clock; `skew` is how far the page's own clock has run ahead of it, as a blocked main thread leaves it. */
+  let skew = 0;
+  const run = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  beforeEach(() => {
+    forgetBoard(); heardAt(); soFar = []; skew = 0;
+    document.documentElement.setAttribute('data-kb-motion', 'full');
+    vi.useFakeTimers();
+    const real = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => real() + skew);
+  });
+  afterEach(async () => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); forgetBoard(); document.documentElement.removeAttribute('data-kb-motion'); heardAt(); });
+
+  test('each tick is asked for at its time from the entrance\'s start, in order, with its own step and level', async () => {
+    entering([at(0, 'text', 0, 0.2), at(100, 'set', 1, 0.5), at(100, 'count', 3), at(250, 'text', 2, 0.9)]);
+    const t0 = Date.now();
+    world();
+    await run(400);
+    expect(fillsHeard().map((h) => [h.key, h.at - t0])).toEqual([['fill.text:0', 0], ['fill.set:1', 100], ['fill.count:3', 100], ['fill.text:2', 250]]);
+  });
+  test('and in the fill\'s voice and at its level, never captioned', async () => {
+    entering([at(10, 'set', 0, 0.4)]);
+    world();
+    await run(50);
+    expect(recorded.at(-1)?.opts).toMatchObject({ group: 'glass.fill', voices: 3, fadeMs: 0, lateMs: 60, gain: 0.4, caption: null });
+  });
+  test('none after the entrance has ended, however it ended: a press or a key', async () => {
+    entering([at(0, 'text', 0), at(100, 'text', 1), at(300, 'text', 2)]);
+    world();
+    await run(150);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+    end();
+    await run(600);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+  });
+  test('none after the page is left or the screen changes, and the entrance is stopped', async () => {
+    entering([at(0, 'text', 0), at(300, 'text', 1)]);
+    const { unmount } = world();
+    await run(100);
+    unmount();
+    expect(stopped).toHaveBeenCalled();
+    await run(600);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0']);
+  });
+  test('a tick the page could not ask for within 60ms of its time is dropped, never played late; the ones after it still play', async () => {
+    entering([at(0, 'text', 0), at(100, 'text', 1), at(200, 'text', 2), at(300, 'text', 3)]);
+    world();
+    await run(50);
+    /* The main thread is blocked for 130ms: the tick due at 100 is 80ms late, the one at 200 is 10ms late. */
+    skew = 130;
+    await run(60);
+    skew = 130;
+    await run(300);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:2', 'fill.text:3']);
+  });
+  test('a tick exactly 60ms late is still asked for', async () => {
+    entering([at(0, 'text', 0), at(100, 'text', 1)]);
+    world();
+    await run(50);
+    skew = 60;
+    await run(60);
+    expect(fillsHeard().map((h) => h.key)).toEqual(['fill.text:0', 'fill.text:1']);
+  });
+  test('a late batch\'s fills reach the page\'s fill player, from the batch\'s landing', async () => {
+    let late: ((fills: readonly Fill[]) => void) | undefined;
+    let settle: () => void = () => {};
+    const ended = new Promise<void>((resolve) => { settle = resolve; });
+    entered().mockImplementationOnce(((_f: unknown, _s: unknown, _k: unknown, onLate: typeof late) => { late = onLate; return { fills: [], stop: () => settle(), ended }; }) as never);
+    world();
+    await run(500);
+    expect(fillsHeard()).toEqual([]);
+    expect(late, 'the page hands the entrance an onLate').toBeTypeOf('function');
+    const t0 = Date.now();
+    late!([at(0, 'text', 0), at(120, 'set', 1)]);
+    await run(300);
+    expect(fillsHeard().map((h) => [h.key, h.at - t0])).toEqual([['fill.text:0', 0], ['fill.set:1', 120]]);
+  });
+  describe('from the real entrance', () => {
+    /* jsdom has no Web Animations: a bare one lets the real `enterScreen` run its beats and return its fills. */
+    const realAnimate = Element.prototype.animate;
+    beforeEach(() => {
+      Element.prototype.animate = (() => {
+        const a = { finished: new Promise<void>(() => {}), finish() {}, cancel() {} };
+        return a;
+      }) as unknown as typeof Element.prototype.animate;
+    });
+    afterEach(() => { Element.prototype.animate = realAnimate; });
+    function Shell() {
+      const { path } = useLocation();
+      return path === '/out'
+        ? <Link to="/settings">in</Link>
+        : (
+          <Page surface="settings">
+            <Link to="/settings">settings</Link><Link to="/alerts">alerts</Link>
+            <section className="kb-glass-pane"><h2>Head</h2>{Array.from({ length: 12 }, (_, i) => <p key={i}>line {i}</p>)}</section>
+          </Page>
+        );
+    }
+    const go = async (name: string) => { await act(async () => { screen.getAllByRole('link', { name })[0]!.click(); await vi.advanceTimersByTimeAsync(3000); }); };
+
+    test('a full entrance asks for its ticks, and a return to the screen in the same visit, brief, asks for none', async () => {
+      renderInWorld(<Shell />, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+      await run(3000);
+      const first = fillsHeard().length;
+      expect(first, 'the first sight has ticks').toBeGreaterThan(0);
+      await go('alerts');
+      const second = fillsHeard().length;
+      expect(second, 'a screen not yet seen is full').toBeGreaterThan(first);
+      await go('settings');
+      expect(entered().mock.calls.map((c) => c[2]).slice(-1)).toEqual(['brief']);
+      expect(fillsHeard().length, 'the return is brief: no ticks').toBe(second);
+    });
+    test('under Off there is no entrance and so no tick', async () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      renderInWorld(<Shell />, { path: '/settings', seed: signedIn, ...CUE_WORLD });
+      await run(3000);
+      expect(fillsHeard()).toEqual([]);
+    });
   });
 });

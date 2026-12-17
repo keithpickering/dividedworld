@@ -12,8 +12,8 @@
    */
   max-height: 50vh;
   overflow-y: auto;
-  border: 1px solid var(--kb-glass-neon);
-  background: var(--kb-glass-panel-strong);
+  border: var(--kb-glass-line-edge) solid var(--kb-glass-neon);
+  background: var(--kb-glass-pane-solid);
   color: var(--kb-glass-text);
   font-size: var(--kb-glass-type-body-size);
 }
@@ -47,8 +47,8 @@
 }
 
 .kb-glass-combo-row[aria-selected='true'] {
-  outline: 2px solid var(--kb-glass-neon);
-  outline-offset: -2px;
+  outline: var(--kb-glass-line-frame) solid var(--kb-glass-neon);
+  outline-offset: calc(var(--kb-glass-line-frame) * -1);
   background: var(--kb-glass-field);
 }
 

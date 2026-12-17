@@ -824,7 +824,7 @@ export interface Character {
   readonly joined: string;
   /** Set only for a staff character (a persona or the developer): the instance's key for it. A staff member is known to be staff, signed in or not. */
   readonly staff?: string;
-  /** The office a staff character holds now (characters_public). The Boss is shown ADMINISTRATOR and a Mod Bot MODERATOR; a member or a benched persona has no badge, and neither has the developer persona (the Updates page's author). Set with `staff`. */
+  /** The office a staff character holds now (characters_public). The Boss is shown an Administrator bar and a Mod Bot a Moderator bar; a member or a benched persona has none, and neither has the developer persona (the Updates page's author). Set with `staff`. */
   readonly office?: Office;
   /** The key of the group it is in now (characters_public's `group`, 0128): the look is in `ScreenSettings.groups`. */
   readonly group: string;
@@ -839,6 +839,12 @@ export interface Character {
 /** An office a staff character holds (0082). `waiting` is never shown on a character (a persona that has not debuted is in no public list); `developer` is the developer persona's, which holds no office; `anonymous` is the stand-in's, shown for a post whose author a card has hidden, and holds no badge either. */
 export type Office = 'boss' | 'mod' | 'member' | 'benched' | 'waiting' | 'developer' | 'anonymous';
 
+/** A sprite's size in its own pixels, each a whole number from 1 to 16; it is drawn at a whole scale (engine/ui/postbit/postbit.css). */
+export interface TrophySprite {
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
  * One standing award as a screen shows it. `trophy` is the kind's key: an instance's own kind draws its art from the instance's UI by it, and `art` is the URL of a
  * picture an admin made (the `trophies` bucket), null for an instance's kind. `held` is whether a belt is held now; false for a trophy that is no belt.
@@ -850,6 +856,8 @@ export interface ShownTrophy {
   readonly art: string | null;
   readonly belt: boolean;
   readonly held: boolean;
+  /** The picture's size in its own pixels where it is a sprite (drawn at a whole scale), null where it is not. */
+  readonly sprite: TrophySprite | null;
 }
 
 /** An award on a character's trophies page: what its postbit shows, and the words it was given with (`trophies_of`). Never which admin. */
@@ -975,6 +983,8 @@ export interface AdminKind {
   readonly belt: boolean;
   readonly made: boolean;
   readonly art: string | null;
+  /** As ShownTrophy's. */
+  readonly sprite: TrophySprite | null;
 }
 
 /** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
@@ -984,6 +994,8 @@ export interface AdminAward {
   readonly name: string;
   readonly belt: boolean;
   readonly art: string | null;
+  /** As ShownTrophy's. */
+  readonly sprite: TrophySprite | null;
   readonly character: Id;
   readonly to: string;
   /** Who gave it, in plain words ("an admin", "a met demand", the Boss's name). */
@@ -2528,13 +2540,18 @@ export interface IndexListener {
 export type LiveAlert = Pick<Alert, 'kind' | 'sub' | 'act' | 'character' | 'at'> & {
   /** The alert's own id (`alerts.id`, a uuid), so a client that hears one twice, or hears it and reads the list, can tell it is the same. */
   readonly id: string;
+  /** How long it waited in the outbox, in milliseconds, as the drain measured it on the server; absent or null where unknown. A late one does not toast (alerts/toast-fresh.ts). */
+  readonly queuedMs?: number | null;
 };
 
 /**
  * News for everyone as the `reach` topic announces it (`news`, supabase/migrations/0063_season_news.sql): an update or an item of season news as it lands. Public, and the same for every
  * listener; no account, no character of a player's. It has no id of its own: its kind, sub, Act and time are its identity, so one heard twice is one.
  */
-export type LiveNews = Pick<Alert, 'kind' | 'sub' | 'act' | 'at'>;
+export type LiveNews = Pick<Alert, 'kind' | 'sub' | 'act' | 'at'> & {
+  /** How long it waited in the outbox, in milliseconds, as the drain measured it on the server; absent or null where unknown. */
+  readonly queuedMs?: number | null;
+};
 
 /**
  * A settlement applied, as the `reach` topic announces it (`settled`, supabase/migrations/0063_season_news.sql): its id and when it was applied. Public and
@@ -2747,7 +2764,18 @@ export interface ThreadPerson {
   readonly standing: number;
   readonly reveals: readonly ClassReveal[];
   readonly turns: readonly TurnAnnounced[];
+  /** `entrances([id])`'s `entrance`: the Act the character entered by (its first post or spin), or null (the debut band, docs/plans/2026-12-15-debut-band-design.md, section 3). */
+  readonly entrance: Id | null;
+  /** `entrances([id])`'s `entered`: whether the character has entered. */
+  readonly entered: boolean;
 }
+
+/**
+ * Where a character entered (`character_entrances`, 0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
+ * (a post under a live author veil is the stand-in's). `entrance` is that Act's id when it is a post or a spin, else null; `entered` is whether there is such an Act, and is always true for a staff character.
+ * The same for every caller, and computed from nothing private.
+ */
+export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
 
 /**
  * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
@@ -3258,6 +3286,8 @@ export interface KayfaApi {
   /** When the season's standings were last settled: the latest settlement's end. */
   lastSettledAt(): Promise<string | null>;
   classReveals(characters: readonly Id[]): Promise<readonly ClassReveal[]>;
+  /** Where each of these characters entered (the debut band): one entry for each distinct id the directory holds, none for another. */
+  entrances(characters: readonly Id[]): Promise<readonly Entrance[]>;
   turnsAnnounced(characters: readonly Id[]): Promise<readonly TurnAnnounced[]>;
   nextSettlementAt(): Promise<string | null>;
 
@@ -3624,8 +3654,8 @@ export interface KayfaApi {
   awardTrophy(trophy: string, character: Id, line?: string): Promise<Answer<{ readonly award: Id }>>;
   /** Takes an award back (`reverse_award`); a belt it took passes back to whoever held it before, if anyone did. An admin's alone. */
   reverseAward(award: Id): Promise<Answer<{ readonly reversed: Id }>>;
-  /** Makes a trophy kind of the admin's own: `art`, a WebP the `trophy-art` function stores first, then the kind (`make_trophy`). An admin's alone. A `make_trophy` that fails after the art is stored leaves that file behind, unlisted and size-bound; nothing names it. */
-  makeTrophy(name: string, line: string | null, art: Blob | null, belt: boolean): Promise<Answer<{ readonly trophy: string }>>;
+  /** Makes a trophy kind of the admin's own: `art`, a WebP the `trophy-art` function stores first (`art.file`; the size it answers, not `width` and `height` here, is what `make_trophy` is given), then the kind (`make_trophy`). An admin's alone. A `make_trophy` that fails after the art is stored leaves that file behind, unlisted and size-bound; nothing names it. */
+  makeTrophy(name: string, line: string | null, art: { readonly file: Blob; readonly width: number; readonly height: number } | null, belt: boolean): Promise<Answer<{ readonly trophy: string }>>;
   /** The awards that could not be written, the unresolved first and each group newest first, a page at a time (`trophy_award_failures`). An admin's alone. */
   trophyAwardFailures(cursor?: TrophyAwardFailuresCursor): Promise<Answer<TrophyAwardFailuresPage>>;
   /**

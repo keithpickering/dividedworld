@@ -6,6 +6,7 @@ import { MOVES_LOG_PAGE } from '../data/api.ts';
 import { pageOf, threadHref } from '../thread/pages.ts';
 import { PRONOUN_PRESETS } from '../../rules/pronouns.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { axeViolations, describeViolations } from '../a11y.ts';
 import { ProfileScreen } from './Profile.tsx';
 import { LoadedProfile } from '../loaded.tsx';
 
@@ -37,12 +38,12 @@ describe('a staff profile\'s pronouns', () => {
 });
 
 describe('a Boss\'s profile', () => {
-  test('is the ordinary profile with an admin\'s fields: name, an ADMINISTRATOR badge, its title and the table the Boss wrote about itself', async () => {
+  test('is the ordinary profile with an admin\'s fields: name, an Administrator bar, its title and the table the Boss wrote about itself', async () => {
     const { w } = open('director');
     expect(await screen.findByRole('heading', { level: 1, name: 'The Director' })).toBeInTheDocument();
     const card = await screen.findByRole('table', { name: 'About The Director' });
     await waitFor(() => expect(card).toHaveTextContent('Disappointed but Hopeful'));
-    expect(within(card).getByText('ADMINISTRATOR')).toBeInTheDocument();
+    expect(within(card).getByText('Administrator')).toBeInTheDocument();
     expect(within(card).getByText('Test Cores')).toBeInTheDocument();
     const row = (name: string) => within(card).getByRole('rowheader', { name }).closest('tr')!;
     expect(row('Title')).toHaveTextContent('Head of Board Operations (Toast Division)');
@@ -173,16 +174,108 @@ describe('a Boss who has made no move', () => {
 });
 
 describe('a Mod Bot\'s profile', () => {
-  test('is the same screen with a MODERATOR badge and its own title, and says plainly that its log is empty until it has made a visit', async () => {
+  test('is the same screen with a Moderator bar and its own title, and says plainly that its log is empty until it has made a visit', async () => {
     open('bot');
     expect(await screen.findByRole('heading', { level: 1, name: 'Hall Monitor' })).toBeInTheDocument();
     const card = await screen.findByRole('table', { name: 'About Hall Monitor' });
-    expect(within(card).getByText('MODERATOR')).toBeInTheDocument();
+    expect(within(card).getByText('Moderator')).toBeInTheDocument();
     expect(within(card).getByText('Test Cores')).toBeInTheDocument();
-    expect(within(card).queryByText('ADMINISTRATOR')).toBeNull();
+    expect(within(card).queryByText('Administrator')).toBeNull();
     expect(card).toHaveTextContent('Keeper of the Hall');
     expect(await screen.findByText(/Nothing here yet\. A Mod Bot's log lists their visits, the reports they judged and the appeals they heard, once they have any\./u)).toBeInTheDocument();
     expect(screen.queryByRole('table', { name: 'Moderation log' })).toBeNull();
+  });
+});
+
+describe('a staff profile\'s bars', () => {
+  test('the Staff row is the office bar, in the instance\'s color, and the Group row\'s bar takes its art by key', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { offices: { boss: '#b3261e' }, art: { staff: 'https://example.com/c.png' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const staff = within(card).getByRole('rowheader', { name: 'Staff' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(staff).toHaveTextContent('Administrator');
+    expect(staff.style.getPropertyValue('--kb-group-color')).toBe('#b3261e');
+    expect(within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector('.kb-group-bar')).toHaveAttribute('data-kb-face', 'art');
+    const bad = await axeViolations(document.body);
+    expect(bad, describeViolations(bad)).toEqual([]);
+  });
+
+  test('a group\'s smooth picture by key marks the Group row\'s bar smooth; with only art it has neither; axe finds nothing in any style', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { art: { staff: 'https://example.com/c.png' }, smooth: { staff: 'https://example.com/c.svg' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const bar = within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toContain('https://example.com/c.svg');
+    for (const style of [undefined, 'flat', 'pixel']) {
+      if (style) document.documentElement.setAttribute('data-kb-bars', style);
+      try {
+        const bad = await axeViolations(document.body);
+        expect(bad, `${style}: ${describeViolations(bad)}`).toEqual([]);
+      } finally { document.documentElement.removeAttribute('data-kb-bars'); }
+    }
+  });
+
+  test('a group with only a smooth picture, and no art, is drawn smooth on the staff profile', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { smooth: { staff: 'https://example.com/c.svg' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const bar = within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toContain('https://example.com/c.svg');
+    expect(bar.style.getPropertyValue('--kb-bar-art')).toBe('');
+  });
+
+  test('a group with only art has neither data-kb-smooth nor --kb-bar-smooth on the staff profile', async () => {
+    const fake = buildWorld();
+    const w = seedMoves(fake, testInstance);
+    renderIn(fake, <LoadedProfile id={w.director} />, { path: `/c/${w.director}`, bars: { art: { staff: 'https://example.com/c.png' } } });
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const bar = within(card).getByRole('rowheader', { name: 'Group' }).closest('tr')!.querySelector<HTMLElement>('.kb-group-bar')!;
+    expect(bar).not.toHaveAttribute('data-kb-smooth');
+    expect(bar.style.getPropertyValue('--kb-bar-smooth')).toBe('');
+    expect(bar).toHaveAttribute('data-kb-face', 'art');
+  });
+
+  test('a persona with no office title has no Staff row', async () => {
+    const fake = buildWorld();
+    fake.signInAs(fake.seed.account('reader'));
+    const id = fake.seed.staff('p-benched', 'Backup Persona', 'benched', { title: 'Understudy', at: fake.clock.now() - 86_400_000 });
+    renderIn(fake, <LoadedProfile id={id} />, { path: `/c/${id}` });
+    const card = await screen.findByRole('table', { name: 'About Backup Persona' });
+    expect(within(card).queryByRole('rowheader', { name: 'Staff' })).toBeNull();
+    expect(card.querySelector('[data-kb-office]')).toBeNull();
+  });
+});
+
+describe('a staff profile\'s Group row', () => {
+  test('is keyed "group" in the table, with no instance bars at all', async () => {
+    open('director');
+    const card = await screen.findByRole('table', { name: 'About The Director' });
+    const row = card.querySelector('tr[data-kb-fact="group"]')!;
+    expect(row).not.toBeNull();
+    expect(within(row as HTMLElement).getByRole('rowheader', { name: 'Group' })).toBeInTheDocument();
+    expect(row.querySelector('.kb-group-bar')).not.toBeNull();
+  });
+
+  test('a persona with no group has no Group row and no stray row in its place', async () => {
+    const fake = buildWorld();
+    fake.signInAs(fake.seed.account('reader'));
+    const id = fake.seed.staff('p-nogroup', 'Groupless', 'mod', { title: 'Floater', at: fake.clock.now() - 86_400_000 });
+    renderIn(fake, <LoadedProfile id={id} />, { path: `/c/${id}`, settings: { groups: [] } });
+    const card = await screen.findByRole('table', { name: 'About Groupless' });
+    await waitFor(() => expect(card).toHaveTextContent('Joined'));
+    expect(card.querySelector('tr[data-kb-fact="group"]')).toBeNull();
+    expect(within(card).queryByRole('rowheader', { name: 'Group' })).toBeNull();
+    expect(card).not.toHaveTextContent('Stryker');
+    const factRows = [...card.querySelectorAll('tr')].filter((r) => r.querySelector('th.kb-about-label'));
+    for (const r of factRows) {
+      expect(r.getAttribute('data-kb-fact')).toBeTruthy();
+      expect(r.querySelector('th.kb-about-label')!.textContent).not.toBe('');
+    }
   });
 });
 
@@ -195,8 +288,8 @@ describe('a member or benched persona\'s profile', () => {
     await screen.findByRole('heading', { level: 1, name: 'Backup Persona' });
     const card = await screen.findByRole('table', { name: 'About Backup Persona' });
     expect(within(card).getByText('Test Cores')).toBeInTheDocument();
-    expect(within(card).queryByText('ADMINISTRATOR')).toBeNull();
-    expect(within(card).queryByText('MODERATOR')).toBeNull();
+    expect(within(card).queryByText('Administrator')).toBeNull();
+    expect(within(card).queryByText('Moderator')).toBeNull();
   });
 });
 
@@ -224,8 +317,8 @@ describe('an ordinary character\'s profile', () => {
     open('spritey');
     await screen.findByRole('heading', { level: 1, name: 'Spritey' });
     await waitFor(() => expect(screen.getByRole('table', { name: 'About Spritey' })).toHaveTextContent('Threads spun'));
-    expect(screen.queryByText('ADMINISTRATOR')).toBeNull();
-    expect(screen.queryByText('MODERATOR')).toBeNull();
+    expect(screen.queryByText('Administrator')).toBeNull();
+    expect(screen.queryByText('Moderator')).toBeNull();
     expect(screen.queryByText(/Moderation log/u)).toBeNull();
   });
 });

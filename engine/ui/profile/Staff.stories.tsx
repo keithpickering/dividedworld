@@ -1,13 +1,14 @@
 /**
- * A staff character's profile (the system plan, Task 12; mock-s2-director-profile.html C): the Boss with its ADMINISTRATOR badge, its
+ * A staff character's profile (the system plan, Task 12; mock-s2-director-profile.html C): the Boss with its Administrator bar, its
  * title, the table it wrote about itself and its signature, and its moderation log beside it, newest first. A Mod Bot is the same
- * screen with MODERATOR and an empty log.
+ * screen with a Moderator bar and an empty log.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { seedMoves } from '../board/move-world.ts';
 import { ProfileScreen } from './Profile.tsx';
 import type { World } from '../story.tsx';
 import { LoadedProfile } from '../loaded.tsx';
+import { useEffect } from 'react';
 
 const meta: Meta<typeof ProfileScreen> = { title: 'Profile/Staff', component: ProfileScreen };
 export default meta;
@@ -44,3 +45,16 @@ const withRequests: World = (fake, instance) => {
   window.history.replaceState(null, '', `/c/${w.bot}`);
 };
 export const ModBotRequests: Story = { render: () => <Here />, parameters: { world: withRequests } };
+
+/** The staff profile's bars in each of the three styles: the story sets the root's data-kb-bars for its life and takes it off after. */
+function InStyle({ style }: { readonly style: 'gel' | 'flat' | 'pixel' }) {
+  useEffect(() => {
+    const root = document.documentElement;
+    if (style === 'gel') root.removeAttribute('data-kb-bars'); else root.setAttribute('data-kb-bars', style);
+    return () => root.removeAttribute('data-kb-bars');
+  }, [style]);
+  return <Here />;
+}
+export const BossBarsGel: Story = { render: () => <InStyle style="gel" />, parameters: { world: as('director') } };
+export const BossBarsFlat: Story = { render: () => <InStyle style="flat" />, parameters: { world: as('director') } };
+export const BossBarsPixel: Story = { render: () => <InStyle style="pixel" />, parameters: { world: as('director') } };

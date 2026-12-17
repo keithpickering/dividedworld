@@ -1,8 +1,8 @@
 /**
  * Every number of It's Curtains' look and motion, in one place so the owner can retune it. They are the values the owner tuned and approved on the
  * prototype bench (docs/research/2026-11-23-its-curtains/bench.html, 2026-11-25), where they differ from the plan's first numbers (the plan's
- * Task 6): the halves open in 500 ms on an ease-in-out (the plan said 750 ms, ease-in), six pleats a half (three), the confetti is two hundred
- * pieces falling for 1.6 s and thrown at 40% of the open (a hundred and twenty, about 2 s, after it), and the spotlights lap in 2 s.
+ * Task 6): the halves open in 500 ms on an ease-in-out (the plan said 750 ms, ease-in), six pleats a half (three), the confetti is thrown at 40% of the open (its pieces were two hundred falling for
+ * 1.6 s until docs/plans/2026-12-13-paper-confetti-plan.md, Task 2, which made them the paper confetti's), and the spotlights lap in 2 s.
  * Nothing here is read from the instance's settings but the touch reading line, which is Laugh Track's (`laughTrack.line`).
  */
 export const TUNING = {
@@ -42,20 +42,10 @@ export const TUNING = {
   },
   /** The reader's line on a touch screen, in percent of the space above the HUD, when the instance does not set `laughTrack.line`. */
   touchLine: 50,
+  /** The throw is paper.ts's (`CONFETTI`); only when it starts is the curtain's. */
   confetti: {
-    count: 200,
-    fallSeconds: 1.6,
     /** The throw starts this many percent of the way through the open. */
     startPercent: 40,
-    spread: 1,
-    power: 1,
-    /** The throw's geometry is worked out against at most this much of the covered box's height: a tall post's confetti is not a mile high. */
-    boxMaxPx: 900,
-    /** How far past the box's top border a piece may fly, in px. */
-    bleedPx: 80,
-    /** The pieces' colors besides the fabric's light shade. */
-    gold: '#e2ba00',
-    white: '#ffffff',
   },
   shape: {
     pleatsPerHalf: 6,

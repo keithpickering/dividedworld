@@ -45,7 +45,7 @@ import { usePlayer } from '../../../../engine/ui/player.tsx';
 import type { CardView, EffectProps, KitControl } from '../../../../engine/ui/cards/types.ts';
 import { BOUNDS, CANS, type Can } from '../graffiti.ts';
 import { DrawMode, Marked } from './Compose.tsx';
-import { dockHostOf } from './Toolbar.tsx';
+import { CanArt, dockHostOf } from './Toolbar.tsx';
 import { lastCan } from './draft.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { canShow, cursor } from '../whoops/cursor.ts';
@@ -870,13 +870,7 @@ export function Effect({ post, plays, reader, surface, ink: registry, place, sho
         )}
         {canDraw && fixed && !drawing && (
           <button ref={tileRef} type="button" className="kb-graffiti-draw" data-kb-over-ink data-kb-can={can} style={tile} onClick={() => setDrawing(true)}>
-            <svg className="kb-graffiti-can" viewBox="0 0 20 28" aria-hidden="true" focusable="false">
-              <rect x="5" y="9" width="10" height="17" rx="2" fill={CANS[can]} stroke="currentColor" strokeWidth="1.4" />
-              <rect x="7" y="4" width="6" height="5" rx="1" fill="currentColor" />
-              <rect x="13" y="2" width="4" height="3" rx="1" fill="currentColor" />
-              <circle cx="3" cy="3" r="0.9" fill={CANS[can]} />
-              <circle cx="1.5" cy="6" r="0.7" fill={CANS[can]} />
-            </svg>
+            <CanArt className="kb-graffiti-can" color={CANS[can]} />
             <span>Draw</span>
           </button>
         )}

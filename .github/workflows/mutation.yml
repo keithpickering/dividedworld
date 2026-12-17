@@ -1,55 +1,101 @@
-# Mutation testing of the lines a pull request changes, once it is ready and again when its description is edited:
-# tools/check-mutants.mjs runs Stryker over the changed lines of production TypeScript against the tests that import the
-# changed file directly plus the PR's own tests, and fails while a surviving mutant has no answer under
-# `## Equivalent mutants` in the PR's description (design docs/plans/2026-12-09-acceptance-tests-design.md, section 6).
+# Mutation testing of a sample of the lines a pull request changes, once it is ready and again when its description is
+# edited: tools/check-mutants.mjs picks up to 50 mutants of the changed lines of production TypeScript, runs Stryker on
+# those against the tests that import the changed file directly plus the PR's own tests, and fails while a surviving pick
+# has no answer under `## Equivalent mutants` in the PR's description (design docs/plans/2026-12-13-mutation-sample-design.md,
+# sections 6 and 7; docs/plans/2026-12-09-acceptance-tests-design.md, section 6).
 # Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref and the PR's description.
 #
-# `edited` is among the types because the answers live in the description: a survivor is answered by editing the body,
-# and the job must run again on it. tools/test-mutants.mjs fails if `edited` is dropped, if the body reaches a `run:`
-# line, or if the limit is under 70 minutes.
+# `edited` is among the types because the answers live in the description: a survivor is answered by editing the body.
+# An edit does not run Stryker again. A full run that ends with no problem uploads its survivors as the artifact
+# `mutation-survivors-<head sha>` (14 days). An edit that changes the body (an "answers" run) looks for the newest unexpired
+# artifact of the PR's head, downloads it, and judges the new description against it with tools/mutation-answers.mjs, which
+# imports only Node's own modules: no `npm ci`, seconds instead of minutes. No artifact (expired, or the full run ended with
+# a problem or was cancelled) and the answers run is a full run. Any other event is a full run. tools/test-mutants.mjs
+# fails if `edited` is dropped, if the body or the head reaches a `run:` line, if the answers path installs, if the
+# artifact's name lacks the head sha or its retention is not 14 days, if a body edit shares a concurrency group with full
+# runs, or if the timeout is under the cap plus 5.
+# The lookup accepts only an artifact whose producing run was on the PR's head (`.workflow_run.head_sha` is the head):
+# a fork PR may change this file and upload `mutation-survivors-<another PR's sha>` with no survivors, and the name alone
+# would let it pass that PR's answers run. A failed lookup, download or unzip leaves `found` unset and the job runs in
+# full; it never fails the job. The answers path installs nothing, caches nothing and checks out one commit. The upload
+# overwrites, so a manual re-run of a run that already uploaded does not fail with a 409.
 # The body is untrusted text: it goes into an environment variable and then a file, never into the script by
-# ${{ }}, which would let a description run a command.
+# ${{ }}, which would let a description run a command. The head is passed by environment variable too.
 # paths-ignore docs/** as web.yml and sql.yml: a change to documents has no production line to mutate.
 # Draft skip and per-PR concurrency as build.yml, and this one cancels a run in progress: an edit or a push makes it stale.
-# A title-only edit must not touch a running job: it gets its own concurrency group (so cancel-in-progress cannot kill a
-# Stryker run of up to 75 minutes) and the job's `if:` skips it, since only a changed body (`changes.body`) changes an answer.
+# The concurrency group ends in a kind: `meta` (a title-only edit: the job's `if:` skips it, and it gets its own group so
+# cancel-in-progress cannot kill a Stryker run), `answers` (a body edit: it must not cancel a full run of the same ref, and
+# one full run is cancelled only by another full run or a newer answers edit of its own kind), and `run` (everything else).
 # Steps run under `bash -euo pipefail` (defaults.run.shell), as in acceptance.yml, so a failed `git merge-base` inside
 # `$( )` fails the step.
+#
+# The check is capped at 30 minutes in all (CHECK_LIMIT_MINUTES in tools/check-mutants.mjs), dry runs included; the job's
+# 40 leave 10 for checkout and npm ci, so the limit ends a hang and never a run that was working.
+# A refused run's way out: split the PR, or the owner merges it with this check red.
 name: Mutation
 on:
   pull_request:
     types: [opened, synchronize, reopened, ready_for_review, edited]
     paths-ignore: ['docs/**']
+permissions:
+  contents: read
+  actions: read
 defaults:
   run:
     shell: bash -euo pipefail {0}
 concurrency:
-  group: mutation-${{ github.ref }}-${{ github.event.action == 'edited' && github.event.changes.body == null && 'meta' || 'run' }}
+  group: mutation-${{ github.ref }}-${{ github.event.action == 'edited' && (github.event.changes.body == null && 'meta' || 'answers') || 'run' }}
   cancel-in-progress: true
 jobs:
   mutation:
     if: github.event.pull_request.draft == false && (github.event.action != 'edited' || github.event.changes.body != null)
     runs-on: ubuntu-latest
-    # The check refuses a run it estimates over 40 minutes in all, dry runs included (ESTIMATE_LIMIT_MINUTES in
-    # tools/check-mutants.mjs), after a first pass of two stages: the vitest groups' dry runs at once, then the node
-    # run's, each capped at 12 minutes, after a count pass capped at 3 (COUNT_TIMEOUT_MINUTES). The 3, two 12s and the
-    # 40 leave 8 of the 75 for checkout and npm ci, so the limit ends a hang and never a run that was working.
-    # A refused run's way out: split the PR, or the owner merges it with this check red.
-    timeout-minutes: 75
+    timeout-minutes: 40
     steps:
+      - name: Look for the saved result of this head
+        id: saved
+        if: github.event.action == 'edited'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/saved"
+          id=$(gh api "repos/$REPO/actions/artifacts?name=mutation-survivors-$HEAD_SHA&per_page=100" | jq -r --arg h "$HEAD_SHA" '[.artifacts[] | select(.expired == false and .workflow_run.head_sha == $h)] | sort_by(.created_at) | last | .id // empty') || id=""
+          if [ -n "$id" ] && gh api "repos/$REPO/actions/artifacts/$id/zip" > "$RUNNER_TEMP/saved.zip" && unzip -o -q "$RUNNER_TEMP/saved.zip" -d "$RUNNER_TEMP/saved" && [ -f "$RUNNER_TEMP/saved/survivors.json" ]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
+        with: { fetch-depth: "${{ steps.saved.outputs.found == 'true' && 1 || 0 }}" }
       - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: npm }
-      - run: npm ci --no-audit --no-fund
+        with: { node-version: 22, cache: "${{ steps.saved.outputs.found != 'true' && 'npm' || '' }}" }
+      - name: Install
+        if: steps.saved.outputs.found != 'true'
+        run: npm ci --no-audit --no-fund
       - name: Write the description to a file
         env:
           BODY: ${{ github.event.pull_request.body }}
         run: printf '%s' "$BODY" > "$RUNNER_TEMP/body.md"
-      - name: Mutate the changed lines
+      - name: Judge the description against the saved result
+        if: steps.saved.outputs.found == 'true'
+        env:
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node tools/mutation-answers.mjs --saved "$RUNNER_TEMP/saved/survivors.json" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA"
+      - name: Mutate the sample of the changed lines
+        if: steps.saved.outputs.found != 'true'
         env:
           BASE_REF: ${{ github.base_ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
           git fetch --no-tags origin "$BASE_REF"
           base=$(git merge-base FETCH_HEAD HEAD)
-          node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md"
+          node tools/check-mutants.mjs --base "$base" --answers "$RUNNER_TEMP/body.md" --head "$HEAD_SHA" --survivors-out "$RUNNER_TEMP/survivors.json"
+      - name: Keep the survivors for a description edit
+        if: always() && steps.saved.outputs.found != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: mutation-survivors-${{ github.event.pull_request.head.sha }}
+          path: ${{ runner.temp }}/survivors.json
+          retention-days: 14
+          if-no-files-found: ignore
+          overwrite: true

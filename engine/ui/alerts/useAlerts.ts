@@ -12,6 +12,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigation } from '../router.tsx';
 import { readTrapActs } from './trap-reads.ts';
+import { announceAlertsSeen } from './toast-fresh.ts';
 import { ALERTS_PAGE, type Act, type Alert, type AlertsPage, type Id, type KayfaApi, type MyCharacter } from '../data/api.ts';
 
 export interface AlertsRead {
@@ -159,7 +160,7 @@ export function useAlerts(api: KayfaApi, doc: AlertsPage, mine: readonly MyChara
     if (marked.current === doc) return;
     marked.current = doc;
     const newest = doc.alerts[0]?.at;
-    if (newest !== undefined && (doc.seenAt === null || Date.parse(newest) > Date.parse(doc.seenAt))) void Promise.resolve(api.seeAlerts(newest)).catch(() => { /* seen again next time */ });
+    if (newest !== undefined && (doc.seenAt === null || Date.parse(newest) > Date.parse(doc.seenAt))) void Promise.resolve(api.seeAlerts(newest)).then(() => announceAlertsSeen(newest), () => { /* seen again next time */ });
   }, [api, doc]);
 
   /* The page's first rows: a trapStruck alert's spring, set and setter are read beside the document, and fill in when they arrive. */

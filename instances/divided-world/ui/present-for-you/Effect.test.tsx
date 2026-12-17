@@ -1,13 +1,14 @@
 /**
- * Present For You's box on a post (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12; design sections 1.4, 6 and 9): a wrapped box under the post's words. The post's author sees an
- * Open control and every other reader the line "A present for {author}" and no control; an open the database refuses says why under the button; an answer that never came back is read
+ * Present For You's box on a post (docs/plans/2026-11-27-season-two-cards-plan.md, Task 12; design sections 1.4, 6 and 9; docs/plans/2026-12-13-paper-confetti-plan.md, Task 5): a wrapped box under the post's words, one
+ * button named "A present" for every reader. The post's author who presses it is asked first (the glass's dialog) and nothing is sent until "Open it"; every other reader's press is denied (a shake, a tooltip, no request);
+ * in a moment the box is a picture and no button; an open the database refuses says why under the box; an answer that never came back is read
  * from the box's open Act (`cardEnds`, #1269); a box that has been opened draws nothing; and in a moment nothing here acts.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { useState } from 'react';
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../../../engine/ui/a11y.ts';
 import type { Act } from '../../../../engine/ui/data/api.ts';
@@ -19,11 +20,13 @@ import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { instance } from '../../index.ts';
 import { cardsUi } from '../cards.ts';
 import { PresentEffect } from './Effect.tsx';
+import { memoryOf } from './memory.ts';
+import { ASK, BOX_NAME, DENY_MS, onlyWords } from './press.ts';
 import { BURST_AFTER_MS, FADE_MS, HOLD_MS, HUSH_MS, OPEN_FPS, UNWRAP_MS } from './timing.ts';
 import manifest from './art/manifest.json';
-import { tintedSheet, warmSheets } from './sheets.ts';
-import { confettiPieces, seedOf, throwConfetti } from '../its-curtains/confetti.ts';
-import { TUNING } from '../its-curtains/tuning.ts';
+import { releaseSheet, tintedSheet, warmSheets } from './sheets.ts';
+import { throwConfetti } from '../confetti/canvas.ts';
+import { colorsOf, confettiThrow, seedOf } from '../confetti/paper.ts';
 import { paperOf, ribbonOf } from '../../cards/present-wrapping.ts';
 
 /* What the lid and the puff were mounted with, and the confetti's throws: the effect's job is to mount them right, and each has a test of its own. */
@@ -32,7 +35,7 @@ const warmed = vi.hoisted(() => ({ release: vi.fn() }));
 const mounted = vi.hoisted(() => ({ lids: [] as Record<string, unknown>[], puffs: [] as Record<string, unknown>[] }));
 vi.mock('./Lid.tsx', () => ({ Lid: (props: Record<string, unknown>) => { mounted.lids.push(props); return <i data-testid="lid" data-play={String(props.play)} />; } }));
 vi.mock('../steel-chair/Puff.tsx', () => ({ Puff: (props: Record<string, unknown>) => { mounted.puffs.push(props); return <i data-testid="puff" />; } }));
-vi.mock('../its-curtains/confetti.ts', async (original) => ({ ...(await original<typeof import('../its-curtains/confetti.ts')>()), throwConfetti: vi.fn() }));
+vi.mock('../confetti/canvas.ts', async (original) => ({ ...(await original<typeof import('../confetti/canvas.ts')>()), throwConfetti: vi.fn() }));
 /** Long enough for the whole unwrap (its hush, the open's frames, the hold, the fade under the gift), and anything after. */
 const PLAYED = UNWRAP_MS + 500;
 
@@ -57,7 +60,7 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean }
+interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
   post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
   show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
@@ -68,22 +71,27 @@ type Fake = Parameters<NonNullable<Parameters<typeof renderInWorld>[1]>['seed'] 
 /** The effect in a world whose backend is the test's: `open` and `ends` answer as each test says. */
 function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () => Promise<readonly Act[]> } = {}) {
   let held: Fake | undefined;
-  const view = renderInWorld(<PresentEffect {...propsOf(o)} />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+  const effect = <PresentEffect {...propsOf(o)} />;
+  const view = renderInWorld(o.marked ? <article className="kb-act"><button type="button" className="kb-mark" data-kb-card="whoops">Whoops!</button><button type="button" className="kb-mark" data-kb-card="present-for-you">Present For You</button>{effect}</article> : effect, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
   const fake = held!;
   const openGift = vi.spyOn(fake, 'openGift').mockImplementation((fakes.open ?? (async () => opening)) as never);
   const cardEnds = vi.spyOn(fake, 'cardEnds').mockImplementation(fakes.ends ?? (async () => []));
-  return { ...view, openGift, cardEnds };
+  return { ...view, openGift, cardEnds, fake };
 }
 /** The sheet the box's sprite draws now, as its background (the mocked `tintedSheet` answers `blob:<sheet>`). */
 const spriteOf = (c: HTMLElement): string => c.querySelector<HTMLElement>('.dw-present-sprite')?.style.backgroundImage ?? '';
-const openButton = () => screen.queryByRole('button', { name: 'Open' });
+/** The box, which is the button: it is drawn alike for every reader, and `aria-disabled` while its open is out. */
+const openButton = () => screen.queryByRole('button', { name: BOX_NAME });
+const busyNow = (el: HTMLElement | null) => el?.getAttribute('aria-disabled') === 'true';
 
 beforeEach(() => { hub.play.mockClear(); hub.handle.setGain.mockClear(); hub.handle.stop.mockClear(); hub.loop.mockReset().mockImplementation(() => hub.handle); vi.useFakeTimers(); mounted.lids.length = 0; mounted.puffs.length = 0; vi.mocked(throwConfetti).mockClear(); document.documentElement.removeAttribute('data-kb-motion'); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); document.documentElement.removeAttribute('data-kb-motion'); });
 /** The keys of the sounds played, in order. */
 const playedKeys = (): unknown[] => hub.play.mock.calls.map((c) => c[0]);
 const later = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
-const press = async (name = 'Open') => { await act(async () => { fireEvent.click(screen.getByRole('button', { name })); }); await later(0); };
+/** The author's press: the box, then the question's Open it (nothing is sent before it). */
+const pressIn = async (scope: { getByRole: typeof screen.getByRole }) => { await act(async () => { fireEvent.click(scope.getByRole('button', { name: BOX_NAME })); }); await later(0); await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.yes })); }); await later(0); };
+const press = async () => pressIn(screen);
 
 describe('the box\'s wrapping', () => {
   test('a box played with { paper: grape, ribbon: sky } asks for those colors; a box with none asks for the default', async () => {
@@ -105,7 +113,7 @@ describe('the box, for the post\'s author', () => {
   test('is under the words, with an Open button, and a press asks the database to open this box', async () => {
     const { openGift } = draw({ author: true });
     expect(screen.getByText('Hello.')).toBeInTheDocument();
-    expect(screen.getByText('A present for you')).toBeInTheDocument();
+    expect(screen.queryByText(/A present for/u)).toBeNull();
     expect(openButton()).toBeInTheDocument();
     await press();
     expect(openGift).toHaveBeenCalledTimes(1);
@@ -117,7 +125,7 @@ describe('the box, for the post\'s author', () => {
     const { container } = draw({ author: true }, { open: () => new Promise((r) => { answer.resolve = r; }) });
     await press();
     expect(spriteOf(container)).toContain('blob:shake');
-    expect(openButton()).toBeDisabled();
+    expect(busyNow(openButton())).toBe(true);
     await later(PLAYED);
     expect(spriteOf(container)).toContain('blob:shake');
     await act(async () => { answer.resolve(opening); });
@@ -140,7 +148,7 @@ describe('the box, for the post\'s author', () => {
     act(() => { remount(); });
     await later(0);
     expect(container.querySelector('.dw-present')).not.toBeNull();
-    expect(openButton()).toBeDisabled();
+    expect(busyNow(openButton())).toBe(true);
     await later(PLAYED);
     expect(container.querySelector('.dw-present')).toBeNull();
     act(() => { remount(); });
@@ -165,36 +173,36 @@ describe('the box, for the post\'s author', () => {
 
     test('what became of one post\'s box is said under that post alone', async () => {
       world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
-      await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
+      await pressIn(one());
       await later(PLAYED);
       expect(one().getByText(/went back to Wario/u)).toBeInTheDocument();
       expect(two().queryByText(/went back to/u)).toBeNull();
-      expect(two().getByRole('button', { name: 'Open' })).toBeInTheDocument();
+      expect(two().getByRole('button', { name: BOX_NAME })).toBeInTheDocument();
     });
 
     test('a box being opened disables its own Open and no other box\'s', async () => {
       world({ open: () => new Promise(() => {}) });
-      await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
-      expect(one().getByRole('button', { name: 'Open' })).toBeDisabled();
-      expect(two().getByRole('button', { name: 'Open' })).toBeEnabled();
+      await pressIn(one());
+      expect(busyNow(one().getByRole('button', { name: BOX_NAME }))).toBe(true);
+      expect(busyNow(two().getByRole('button', { name: BOX_NAME }))).toBe(false);
     });
 
     test('a refusal puts focus back on the button of the box it came from', async () => {
       world({ open: async (id) => (id === 'box2' ? { ok: false as const, error: 'a ward holds this post' } : opening) });
-      await act(async () => { fireEvent.click(two().getByRole('button', { name: 'Open' })); });
+      await pressIn(two());
       await later(0);
-      expect(two().getByRole('button', { name: 'Open' })).toHaveFocus();
+      expect(two().getByRole('button', { name: BOX_NAME })).toHaveFocus();
     });
 
     test('a box the page\'s plays report opened, with no open of this screen\'s own out, is dropped from the memory, so nothing of it is kept', async () => {
       let hear: (opened: boolean) => void = () => {};
       const Host = () => { const [opened, set] = useState(false); hear = set; return <PresentEffect {...propsOf({ author: true, plays: [box(opened ? { opened: true } : {})] })} />; };
       const { container } = renderInWorld(<Host />, { instance, cards: cardsUi });
-      expect(openButton()).toBeEnabled();
+      expect(busyNow(openButton())).toBe(false);
       act(() => { hear(true); });
       expect(container.querySelector('.dw-present')).toBeNull();
       act(() => { hear(false); });
-      expect(openButton()).toBeEnabled();
+      expect(busyNow(openButton())).toBe(false);
     });
 
     test('a box heard opened while this screen\'s own open of it is still out stays drawn, mid-unwrap, until the answer says what became of it', async () => {
@@ -203,22 +211,22 @@ describe('the box, for the post\'s author', () => {
       let held: Fake | undefined;
       const { container } = renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
       vi.spyOn(held!, 'openGift').mockImplementation((() => new Promise(() => {})) as never);
-      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Open' })); });
-      expect(openButton()).toBeDisabled();
+      await pressIn(screen);
+      expect(busyNow(openButton())).toBe(true);
       act(() => { hear(true); });
       expect(container.querySelector('.dw-present')).not.toBeNull();
-      expect(openButton()).toBeDisabled();
+      expect(busyNow(openButton())).toBe(true);
     });
 
     test('a sign-out and a sign-in as another account on the same backend starts with nothing remembered', async () => {
       const { again } = world({ open: async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward' } }) });
-      await act(async () => { fireEvent.click(one().getByRole('button', { name: 'Open' })); });
+      await pressIn(one());
       await later(PLAYED);
       expect(one().queryByText(/went back to Wario/u)).not.toBeNull();
       account.id = 'acct-2';
       act(() => { again(); });
       expect(one().queryByText(/went back to Wario/u)).toBeNull();
-      expect(one().getByRole('button', { name: 'Open' })).toBeInTheDocument();
+      expect(one().getByRole('button', { name: BOX_NAME })).toBeInTheDocument();
     });
   });
 
@@ -244,6 +252,15 @@ describe('the box, for the post\'s author', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent(/went back/u);
   });
 
+  test('the slot keeps its room under the post while it shows a shut box, and while it shows a line', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { container } = draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'that card has left the game' } }) });
+    expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent('It held a card that has left the game.');
+    expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+  });
+
   test('the gift the open answered with is added to the thread\'s plays at once, so it shows though the channel dropped', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const add = vi.fn();
@@ -255,11 +272,16 @@ describe('the box, for the post\'s author', () => {
     expect(add).toHaveBeenCalledWith([gift]);
   });
 
-  test('after an open the box is gone and focus goes to the line saying what became of it; after a refusal focus is back on the button', async () => {
+  test('after an open that lands on the post the box is gone, no line is drawn and focus goes to where the outcome is said; after a refusal focus is back on the button', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    draw({ author: true });
+    const { container } = draw({ author: true });
     await press();
-    expect(screen.getByRole('status')).toHaveTextContent('You opened it, and it landed on this post.');
+    /* #1829: what landed is told by the post's marks, so the outcome says nothing and draws no empty row. */
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(container.querySelector('.dw-present-outcome')).toBeNull();
+    /* Nothing is left to show under the post, so the slot takes no room there (present.css). */
+    expect(container.querySelector('.dw-present-slot')).toHaveClass('is-quiet');
+    /* Drawn outside a post there is no mark to take focus, so it stays at the post on the (empty) status region. */
     expect(document.activeElement).toBe(screen.getByRole('status'));
     cleanup();
     draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
@@ -268,13 +290,37 @@ describe('the box, for the post\'s author', () => {
     expect(document.activeElement).toBe(openButton());
   });
 
+  test('after an open that lands on the post focus goes to the post\'s present mark, not to the empty status region (#1844)', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true, marked: true });
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Present For You' }));
+  });
+
+  test('after an open that lands on the post under full motion, focus goes to the present mark once the box has faded', async () => {
+    draw({ author: true, marked: true });
+    await press();
+    await later(HUSH_MS);
+    await later(UNWRAP_MS);
+    expect(document.querySelector('.dw-present')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Present For You' }));
+  });
+
+  test('a gift that went back still puts focus on the line that says so, though the post has a present mark', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true, marked: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'this post is warded' } }) });
+    await press();
+    expect(document.activeElement).toBe(screen.getByRole('status'));
+  });
+
   test('a refusal of the open is said in the database\'s words under the button, and the box stays', async () => {
     const { container } = draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent('This present was already opened or ended.');
     await later(0);
     expect(spriteOf(container)).toContain('blob:rest');
-    expect(openButton()).toBeEnabled();
+    expect(busyNow(openButton())).toBe(false);
   });
 
   test('an answer that never came back is read from the box\'s open Act: opened, and the box goes', async () => {
@@ -298,7 +344,7 @@ describe('the box, for the post\'s author', () => {
     await press();
     expect(screen.getByRole('alert')).toHaveTextContent('No answer came back, and the box is still shut. Press Open to try again.');
     expect(container.querySelector('.dw-present')).not.toBeNull();
-    expect(openButton()).toBeEnabled();
+    expect(busyNow(openButton())).toBe(false);
   });
 
   test('a lost answer that cannot be checked says so', async () => {
@@ -307,7 +353,7 @@ describe('the box, for the post\'s author', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('No answer came back, and the box could not be checked. Press Open to check again.');
   });
 
-  test('says its state to the Lens in a few words, with a way out, and the Lens\'s Open control opens it too', async () => {
+  test('says its state to the Lens in a few words, with a way out, and the Lens\'s Open control asks the same question', async () => {
     const views: (CardView | null)[] = [];
     const { openGift } = draw({ author: true, views });
     const view = views.at(-1)!;
@@ -317,6 +363,10 @@ describe('the box, for the post\'s author', () => {
     expect(viewProblems(view, { holds: false, covers: false } as never)).toEqual([]);
     expect(view.controls.map((c) => c.kind === 'press' && c.label)).toEqual(['Open']);
     await act(async () => { (view.controls[0] as { run: () => void }).run(); });
+    await later(0);
+    expect(openGift).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog', { name: ASK.title })).toBeInTheDocument();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.yes })); });
     expect(openGift).toHaveBeenCalledWith('box1');
   });
 
@@ -328,10 +378,10 @@ describe('the box, for the post\'s author', () => {
 });
 
 describe('the box, for every other reader', () => {
-  test('is the line "A present for {author}", with no button, whatever the reader plays', async () => {
+  test('is the same button, with no words beside it, whatever the reader plays', async () => {
     const { openGift, container } = draw({ author: false });
-    expect(screen.getByText('A present for Spritey')).toBeInTheDocument();
-    expect(openButton()).toBeNull();
+    expect(screen.queryByText(/A present for/u)).toBeNull();
+    expect(openButton()).not.toBeNull();
     expect(container.querySelector('.dw-present')).not.toBeNull();
     expect(screen.queryByText(/Wario|wrapped|inside/u)).toBeNull();
     expect(openGift).not.toHaveBeenCalled();
@@ -345,6 +395,279 @@ describe('the box, for every other reader', () => {
     expect(view.ends).toBe('Ends when Spritey opens it, or an admin ends it.');
     expect(view.yours).toBe(false);
     expect(view.controls).toEqual([]);
+  });
+});
+
+describe('the looming box: one button for every reader (paper confetti plan, Task 5)', () => {
+  const tooltip = () => screen.queryByRole('tooltip');
+  const pressBox = async () => { await act(async () => { fireEvent.click(openButton()!); }); await later(0); };
+
+  test('a reader who is not the author presses: no call to the api, the tooltip says whose it is, and the box shakes', async () => {
+    const { openGift, cardEnds, container } = draw({ author: false });
+    await later(0);
+    expect(spriteOf(container)).toContain('blob:rest');
+    await pressBox();
+    expect(openGift).not.toHaveBeenCalled();
+    expect(cardEnds).not.toHaveBeenCalled();
+    expect(tooltip()).toHaveTextContent(onlyWords('Spritey'));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(spriteOf(container)).toContain('blob:shake');
+    await later(DENY_MS + 50);
+    expect(spriteOf(container)).toContain('blob:rest');
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+  });
+
+  test('under reduced motion the same, without the shake', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { openGift, container } = draw({ author: false });
+    await later(0);
+    await pressBox();
+    expect(openGift).not.toHaveBeenCalled();
+    expect(tooltip()).toHaveTextContent(onlyWords('Spritey'));
+    expect(spriteOf(container)).not.toContain('blob:shake');
+  });
+
+  test('a press while the tooltip stands gives it a fresh 3 seconds and shakes again', async () => {
+    const { container } = draw({ author: false });
+    await later(0);
+    await pressBox();
+    await later(DENY_MS + 50);
+    await later(2000);
+    expect(tooltip()).not.toBeNull();
+    await pressBox();
+    expect(spriteOf(container)).toContain('blob:shake');
+    await later(2000);
+    expect(tooltip()).not.toBeNull();
+    await later(1500);
+    expect(tooltip()).toBeNull();
+  });
+
+  test('a press at 300 ms restarts the denial: the box still shakes at 600 ms, rests by 800, and the first press\'s timer does not stop the rattle', async () => {
+    const { container } = draw({ author: false });
+    await later(0);
+    await pressBox();
+    await later(300);
+    await pressBox();
+    await later(300);
+    expect(spriteOf(container)).toContain('blob:shake');
+    expect(hub.handle.stop).not.toHaveBeenCalled();
+    await later(200);
+    expect(spriteOf(container)).toContain('blob:rest');
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+  });
+
+  /** The effect with plays the test sets from outside, so a box can leave while its local state stands. */
+  function drawSwitching(o: Setup, first: CardPlay[]) {
+    let set: (p: CardPlay[]) => void = () => {};
+    const Host = () => { const [plays, setPlays] = useState(first); set = setPlays; return <PresentEffect {...propsOf({ ...o, plays })} />; };
+    let held: Fake | undefined;
+    renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+    const openGift = vi.spyOn(held!, 'openGift').mockImplementation((async () => opening) as never);
+    return { openGift, plays: (p: CardPlay[]) => { act(() => { set(p); }); } };
+  }
+
+  test('a box that goes while its tooltip stands leaves no tooltip and no rattle, though another box stays', async () => {
+    const two = [box(), box({ id: 'box2' })];
+    const { plays } = drawSwitching({ author: false }, two);
+    await later(0);
+    await act(async () => { fireEvent.click(screen.getAllByRole('button', { name: BOX_NAME })[0]!); });
+    await later(0);
+    expect(tooltip()).not.toBeNull();
+    plays([two[1]!]);
+    await later(0);
+    expect(tooltip()).toBeNull();
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    await later(DENY_MS + 50);
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    plays(two);
+    await later(0);
+    expect(tooltip()).toBeNull();
+  });
+
+  test('a box that goes while the dialog stands closes it and sends nothing; the dialog does not come back with the box', async () => {
+    const { plays, openGift } = drawSwitching({ author: true }, [box()]);
+    await pressBox();
+    expect(screen.getByRole('dialog', { name: ASK.title })).toBeInTheDocument();
+    plays([]);
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    plays([box()]);
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).not.toHaveBeenCalled();
+  });
+
+  test('a denied press on one of two boxes shows the tooltip and the shake on that box only', async () => {
+    const { container } = draw({ author: false, plays: [box(), box({ id: 'box2' })] });
+    await later(0);
+    const [one, two] = screen.getAllByRole('button', { name: BOX_NAME });
+    await act(async () => { fireEvent.click(two!); });
+    await later(0);
+    const sprites = [...container.querySelectorAll<HTMLElement>('.dw-present-sprite')].map((e) => e.style.backgroundImage);
+    expect(sprites[0]).toContain('blob:rest');
+    expect(sprites[1]).toContain('blob:shake');
+    expect(screen.getAllByRole('tooltip')).toHaveLength(1);
+    expect(hub.loop).toHaveBeenCalledTimes(1);
+    expect(hub.loop.mock.calls[0]![1]).toMatchObject({ id: 'box2' });
+    expect(one).toBeDefined();
+  });
+
+  test('a click on the box itself while its open is out does nothing: no dialog, no second call', async () => {
+    const { openGift } = draw({ author: true }, { open: () => new Promise(() => {}) });
+    await press();
+    expect(busyNow(openButton())).toBe(true);
+    await act(async () => { fireEvent.click(openButton()!); });
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).toHaveBeenCalledTimes(1);
+  });
+
+  test('a denial leaves nothing of an open in flight: no rattle past its own, the box is not busy, and no other box of the account reads it', async () => {
+    const { fake } = draw({ author: false });
+    await later(0);
+    await pressBox();
+    expect(busyNow(openButton())).toBe(false);
+    await later(DENY_MS + 50);
+    expect(hub.handle.stop).toHaveBeenCalledTimes(1);
+    expect(busyNow(openButton())).toBe(false);
+    /* The box's shared memory, which another effect reads an entry of as an open in flight, holds no entry at all. */
+    expect([...memoryOf(fake, account.id).boxes]).toEqual([]);
+  });
+
+  test('(control for the one above) an author\'s open does write the box\'s memory, where the same read finds it in flight', async () => {
+    const { fake } = draw({ author: true }, { open: () => new Promise(() => {}) });
+    await press();
+    expect(memoryOf(fake, account.id).boxes.get('box1')?.unwrapping).toBe(true);
+  });
+
+  test('before a press the button is drawn alike for an author and any other reader: the same attributes and the same warmed sheet', async () => {
+    const attrs = (el: HTMLElement) => [...el.attributes].map((a) => `${a.name}=${a.value}`).sort();
+    const asked = vi.mocked(tintedSheet);
+    asked.mockClear();
+    draw({ author: true });
+    await later(0);
+    act(() => { fireEvent.focus(openButton()!); });
+    await later(0);
+    const mine = attrs(openButton()!);
+    const mineAsked = asked.mock.calls.map((c) => JSON.stringify(c));
+    cleanup();
+    asked.mockClear();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.focus(openButton()!); });
+    await later(0);
+    expect(attrs(openButton()!)).toEqual(mine);
+    expect(asked.mock.calls.map((c) => JSON.stringify(c))).toEqual(mineAsked);
+    expect(mineAsked).toContain(JSON.stringify(['shake', { paper: 'cherry', ribbon: 'gold' }]));
+    expect(openButton()).toHaveAttribute('aria-label', BOX_NAME);
+    expect(openButton()).not.toHaveAttribute('aria-disabled');
+  });
+
+  test('the shake sheet is warmed when a reader points at, focuses or presses a box, and not before', async () => {
+    const asked = vi.mocked(tintedSheet);
+    draw({ author: false });
+    await later(0);
+    asked.mockClear();
+    expect(asked).not.toHaveBeenCalledWith('shake', expect.anything());
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    expect(asked).toHaveBeenCalledWith('shake', { paper: 'cherry', ribbon: 'gold' });
+    cleanup();
+    asked.mockClear();
+    draw({ author: false });
+    await later(0);
+    asked.mockClear();
+    await pressBox();
+    expect(asked).toHaveBeenCalledWith('shake', { paper: 'cherry', ribbon: 'gold' });
+  });
+
+  test('the author presses and nothing is sent until Open it; Open it sends the open once', async () => {
+    const { openGift } = draw({ author: true });
+    await pressBox();
+    const dialog = screen.getByRole('dialog', { name: ASK.title });
+    expect(dialog).toHaveTextContent(ASK.words);
+    expect(within(dialog).getByRole('button', { name: ASK.yes })).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: ASK.no })).toBeInTheDocument();
+    expect(tooltip()).toBeNull();
+    await later(1000);
+    expect(openGift).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(within(dialog).getByRole('button', { name: ASK.yes })); });
+    await later(0);
+    expect(openGift).toHaveBeenCalledTimes(1);
+    expect(openGift).toHaveBeenCalledWith('box1');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  test('Not yet sends nothing and puts focus on the box; so does Esc', async () => {
+    const { openGift } = draw({ author: true });
+    await pressBox();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: ASK.no })); });
+    await later(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).not.toHaveBeenCalled();
+    expect(openButton()).toHaveFocus();
+    await pressBox();
+    await act(async () => { fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Escape' }); });
+    await later(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).not.toHaveBeenCalled();
+    expect(openButton()).toHaveFocus();
+  });
+
+  test('a remount in the middle of an open leaves the box busy: a press on the box itself brings no dialog and no second open', async () => {
+    let remount: () => void = () => {};
+    const Host = () => { const [k, set] = useState(0); remount = () => set((n) => n + 1); return <PresentEffect key={k} {...propsOf({ author: true })} />; };
+    let held: Fake | undefined;
+    renderInWorld(<Host />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+    const openGift = vi.spyOn(held!, 'openGift').mockImplementation((() => new Promise(() => {})) as never);
+    await press();
+    expect(screen.queryByRole('dialog')).toBeNull();
+    act(() => { remount(); });
+    await later(1000);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(busyNow(openButton())).toBe(true);
+    /* The box is busy from the memory the remount kept: a press on the box itself brings nothing. */
+    await act(async () => { fireEvent.click(openButton()!); });
+    await later(0);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(openGift).toHaveBeenCalledTimes(1);
+  });
+
+  test('a moment draws a picture named for the box and no button, and the page says "A present for" nowhere but the Lens', async () => {
+    const views: (CardView | null)[] = [];
+    const { container } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') }, views });
+    expect(screen.getByRole('img', { name: BOX_NAME })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+    expect(container.querySelector('aside')).not.toHaveAttribute('aria-label');
+    expect(container.textContent).not.toContain('A present for');
+    expect(views.at(-1)!.state).toBe('A present for Spritey');
+    cleanup();
+    draw({ author: false, still: true });
+    expect(screen.getByRole('img', { name: BOX_NAME })).toBeInTheDocument();
+    expect(screen.queryByRole('button')).toBeNull();
+  });
+
+  test('has no words but the box\'s name, and the old note and line are gone, for every reader', () => {
+    for (const author of [true, false]) {
+      const { container, unmount } = draw({ author });
+      expect(container.textContent).toBe('Hello.');
+      expect(container.querySelector('.dw-present-words, .dw-present-line, .dw-present-note, .dw-present-open')).toBeNull();
+      unmount();
+    }
+  });
+
+  test('has no accessibility violations on the box, the tooltip and the dialog', async () => {
+    vi.useRealTimers();
+    const { container } = draw({ author: false });
+    expect(await axeViolations(container)).toEqual([]);
+    await act(async () => { fireEvent.click(openButton()!); });
+    await waitFor(() => expect(tooltip()).not.toBeNull());
+    expect(await axeViolations(document.body)).toEqual([]);
+    cleanup();
+    draw({ author: true });
+    await act(async () => { fireEvent.click(openButton()!); });
+    await waitFor(() => expect(screen.getByRole('dialog', { name: ASK.title })).toBeInTheDocument());
+    expect(await axeViolations(document.body)).toEqual([]);
   });
 });
 
@@ -371,7 +694,8 @@ describe('in a moment', () => {
     const views: (CardView | null)[] = [];
     const followed = vi.fn();
     const { openGift, cardEnds } = draw({ author: true, moment: { at: Date.parse('2026-11-27T11:30:00.000Z') }, views, followed });
-    expect(screen.getByText('A present for Spritey')).toBeInTheDocument();
+    expect(screen.queryByText(/A present for/u)).toBeNull();
+    expect(screen.getByRole('img', { name: BOX_NAME })).toBeInTheDocument();
     expect(openButton()).toBeNull();
     for (const el of document.querySelectorAll<HTMLElement>('*')) { fireEvent.click(el); fireEvent.keyDown(el, { key: 'Enter' }); }
     await later(2_000);
@@ -392,9 +716,11 @@ describe('a box that gives', () => {
   const given = (what: { card: string; became?: string } | { gear: string } | null) => async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } });
   const inside = (what: Record<string, string>) => async () => [openAct({ did: 'given', gift: null, inside: what })];
 
-  test('the author\'s line says everyone can see what was inside once it is opened', () => {
+  test('the author is asked, in the question\'s words, that everyone can see what was inside once it is opened', async () => {
     draw({ author: true });
-    expect(screen.getByText('Once you open it, everyone can see what was inside.')).toBeInTheDocument();
+    await act(async () => { fireEvent.click(openButton()!); });
+    await later(0);
+    expect(screen.getByRole('dialog', { name: ASK.title })).toHaveTextContent(ASK.words);
   });
 
   test('a given card lifts its face out of the box, with the line, and focus goes to the line', async () => {
@@ -506,7 +832,7 @@ describe('the unwrap', () => {
   const gearOf = given({ gear: 'band' });
   function given(what: { card: string; became?: string } | { gear: string } | null) { return async () => ({ ok: true as const, value: { box: 'box1', did: 'given' as const, gift: null, why: null, inside: what } }); }
   const back = async () => ({ ok: true as const, value: { box: 'box1', did: 'returned' as const, gift: null, why: 'a ward', inside: { card: 'hot-box' } } });
-  const colors = [paperOf('grape').hex, ribbonOf('sky').hex, TUNING.confetti.gold, TUNING.confetti.white];
+  const colors = colorsOf([paperOf('grape').hex, ribbonOf('sky').hex]);
   /** Pending until `resolve` is called with the answer. */
   const held = () => { const h: { resolve: (v: unknown) => void; open: () => Promise<unknown> } = { resolve: () => {}, open: () => new Promise((r) => { h.resolve = r; }) }; return h; };
 
@@ -629,6 +955,28 @@ describe('the unwrap', () => {
       expect(screen.getByRole('status')).toHaveFocus();
     });
 
+    test('a landed gift\'s box fades in its place, in the slot\'s flow, where a given gift\'s fades laid over the line and the gift that take its place (#1844)', async () => {
+      const { container } = draw({ author: true, plays: [withColors] });
+      await press();
+      const frames = Math.ceil((manifest.sheets.open.frames * 1000) / OPEN_FPS);
+      await later(HUSH_MS);
+      await later(frames + HOLD_MS + 50);
+      expect(container.querySelector('.dw-present')).toHaveClass('is-fading');
+      /* Nothing takes a landed gift's place, so its box keeps its room until it is gone, and the slot keeps its margin with it (present.css). */
+      expect(container.querySelector('.dw-present')).toHaveClass('is-in-place');
+      expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+      await later(FADE_MS);
+      expect(container.querySelector('.dw-present')).toBeNull();
+      expect(container.querySelector('.dw-present-slot')).toHaveClass('is-quiet');
+      cleanup();
+      const given = draw({ author: true, plays: [withColors] }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      await later(frames + HOLD_MS + 50);
+      expect(given.container.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(given.container.querySelector('.dw-present')).not.toHaveClass('is-in-place');
+    });
+
     test('the lid is gone when it says its flight is over', async () => {
       const { container } = draw({ author: true }, { open: sweet });
       await press();
@@ -648,9 +996,10 @@ describe('the unwrap', () => {
   });
 
   describe('the burst follows what the open Act says was inside', () => {
-    const spout = { x: sprite.left + 96.2 * 0.5, y: slot.top === 100 ? 100 + 127.1 * 0.5 : 0 };
+    const scale = sprite.width / manifest.frame.w;
+    const spout = { x: sprite.left + manifest.mouth.x * scale, y: slot.top === 100 ? 100 + manifest.mouth.y * scale : 0 };
 
-    test('confetti: thrown once, from the content area, in the paper, the ribbon, gold and white, seeded by the box', async () => {
+    test('confetti: thrown once, from the content area, in the paper and the ribbon (with white, cream and gold of its own), from the mouth of the box, seeded by the box', async () => {
       for (const open of [sweet, gearOf]) {
         cleanup();
         vi.mocked(throwConfetti).mockClear();
@@ -658,9 +1007,13 @@ describe('the unwrap', () => {
         await press();
         await later(PLAYED);
         expect(throwConfetti).toHaveBeenCalledTimes(1);
-        const [at, pieces] = vi.mocked(throwConfetti).mock.calls[0]!;
+        const [at, thrown] = vi.mocked(throwConfetti).mock.calls[0]!;
         expect(at).toBe(container.querySelector('.dw-present-slot'));
-        expect(pieces).toEqual(confettiPieces(seedOf('box1'), { w: 400, h: 300 }, colors));
+        /* The throw is its own pure function of the seed, the box, the colors and the mouth: the one the card made is the one made here, in every piece it will draw. */
+        const same = confettiThrow(seedOf('box1'), { w: 400, h: 300 }, colors, { kind: 'mouth', ...spout });
+        thrown.advance(0.5); same.advance(0.5);
+        expect(thrown.sheets()).toEqual(same.sheets());
+        expect(thrown.ribbons()).toEqual(same.ribbons());
         expect(mounted.puffs).toEqual([]);
       }
     });
@@ -758,7 +1111,7 @@ describe('the unwrap', () => {
       act(() => { remount(); });
       await later(0);
       expect(spriteOf(container)).toContain('blob:shake');
-      expect(openButton()).toBeDisabled();
+      expect(busyNow(openButton())).toBe(true);
       await act(async () => { wait.resolve(await sweet()); });
       await later(0);
       /* A remount in the hush loses no beat. */
@@ -929,5 +1282,66 @@ describe('the sounds', () => {
     await later(PLAYED);
     expect(hub.handle.stop).toHaveBeenCalledTimes(1);
     expect(played()).toEqual(['present-for-you.pop', 'its-curtains.tada']);
+  });
+});
+
+describe('what a press leaves behind', () => {
+  const DEFAULT = { paper: 'cherry', ribbon: 'gold' };
+  /** `tintedSheet` answers the shake sheet only when told. */
+  const shakeLater = () => {
+    const h: { give: (url: string | null) => void } = { give: () => {} };
+    vi.mocked(tintedSheet).mockImplementation((sheet: string) => (sheet === 'shake' ? new Promise((r) => { h.give = r; }) : Promise.resolve(`blob:${sheet}`)) as never);
+    return h;
+  };
+  const shakes = () => vi.mocked(releaseSheet).mock.calls.filter((c) => c[0] === 'shake');
+  const refusal = { ok: false as const, error: 'this present was already opened or ended' };
+
+  test('a shake sheet that arrives after the reader has left the post is let go at once, and one that arrives before is let go when they leave', async () => {
+    vi.mocked(releaseSheet).mockClear();
+    const late = shakeLater();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    cleanup();
+    await act(async () => { late.give('blob:shake'); });
+    expect(shakes()).toEqual([['shake', DEFAULT]]);
+    vi.mocked(releaseSheet).mockClear();
+    const early = shakeLater();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    await act(async () => { early.give('blob:shake'); });
+    expect(shakes(), 'held while the reader is on the post').toEqual([]);
+    cleanup();
+    expect(shakes()).toEqual([['shake', DEFAULT]]);
+  });
+
+  test('a shake sheet that could not be made is held and let go by nobody', async () => {
+    vi.mocked(releaseSheet).mockClear();
+    const none = shakeLater();
+    draw({ author: false });
+    await later(0);
+    act(() => { fireEvent.pointerEnter(openButton()!); });
+    await act(async () => { none.give(null); });
+    cleanup();
+    expect(shakes()).toEqual([]);
+  });
+
+  test('the Lens\'s Open does not ask the question while the box\'s open is out', async () => {
+    const wait = { resolve: (_v: unknown) => {}, open: () => new Promise((r) => { wait.resolve = r; }) };
+    const views: (CardView | null)[] = [];
+    draw({ author: true, views }, { open: wait.open });
+    await press();
+    await act(async () => { (views.at(-1)!.controls[0] as { run: () => void }).run(); });
+    await later(0);
+    expect(screen.queryByRole('dialog'), 'no question is asked of a box that is already opening').toBeNull();
+  });
+
+  test('a refusal under the box is what the box\'s button is described by', async () => {
+    draw({ author: true }, { open: async () => refusal });
+    await press();
+    const line = screen.getByRole('alert');
+    expect(line.id).not.toBe('');
+    expect(openButton()).toHaveAttribute('aria-describedby', line.id);
   });
 });

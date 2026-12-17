@@ -10,7 +10,7 @@
  * planted here with a private name and must fire, each allowed name must stay clean, and the last
  * case runs the guard over the real tree, so a guard that has gone quiet over nothing fails here.
  */
-import { readFaults, treeFiles, ALLOWED_READS, ALLOWED_RPCS, ALLOWED_COUNTS, SCREEN_HELPERS } from './check-web-reads.mjs';
+import { readFaults, treeFiles, ALLOWED_READS, ALLOWED_RPCS, ALLOWED_COUNTS, ALLOWED_FIELD_READS, staleAllowances, SCREEN_HELPERS } from './check-web-reads.mjs';
 
 let pass = 0;
 const failures = [];
@@ -120,7 +120,7 @@ check('any other bucket fires', fires(`client.storage.from('private').download(p
 check('a bucket the guard cannot read fires', fires(`client.storage.from(b).download(p);`).length === 1);
 check('globalThis.Array.from is clean', fires(`globalThis.Array.from(x);`).length === 0);
 check('window.Array.from is clean', fires(`window.Array.from(x);`).length === 0);
-for (const n of ['Array', 'Buffer', 'Object', 'Uint8Array', 'Set', 'Map']) {
+for (const n of ['Array', 'Buffer', 'Object', 'Set', 'Map', 'Int8Array', 'Uint8Array', 'Uint8ClampedArray', 'Int16Array', 'Uint16Array', 'Int32Array', 'Uint32Array', 'Float32Array', 'Float64Array', 'BigInt64Array', 'BigUint64Array']) {
   check(`${n}.from(x) is clean`, fires(`${n}.from(x);`).length === 0);
 }
 check('a screen in TSX with JSX is parsed, and a read in it fires', fires(`export const T = () => { client.from('reactions').select(); return <div className="a">{x}</div>; };`, 'engine/ui/thread/Thread.tsx').length === 1);
@@ -154,6 +154,30 @@ check('a select with no options is clean', fires(`client.from('thread_list').sel
   check('the same kind on another table fires', readFaults({ [DATA]: read('estimated', 'thread_list') }, allowed).length === 1);
 }
 check('every read allowed to count says why, and the list holds no count that has no reason', ALLOWED_COUNTS.every((a) => typeof a.why === 'string' && a.why.trim().length >= 20 && ['exact', 'planned', 'estimated'].includes(a.count) && ALLOWED_READS.includes(a.table)), JSON.stringify(ALLOWED_COUNTS));
+
+/* ---- a data field named like a client member: the event card's `from` ---- */
+{
+  const FACE = 'engine/ui/thread/EventFace.tsx';
+  const allowed = [{ file: FACE, receiver: 'card', member: 'from', why: 'the event card\'s from is the class a Turn leaves, a string, not a client member' }];
+  const run = (text, file = FACE, list = allowed) => readFaults({ [file]: text }, ALLOWED_COUNTS, list);
+  check('without an allowance, an uncalled card.from fires', run(`const a = card.from;`, FACE, []).length === 1);
+  check('an allowed uncalled read of <receiver>.<member> in that file is clean', run(`const a = card.from; const b = card?.from ?? 'x'; const c = (card as E).from!;`).length === 0);
+  check('the same read in another file fires', run(`const a = card.from;`, 'engine/ui/thread/Other.tsx').length === 1);
+  check('another receiver in the allowed file fires', run(`const a = client.from; const b = other.from;`).length === 2);
+  check('a call on the allowed receiver is still judged as a table read', run(`card.from('reactions').select('*');`).length === 1);
+  check('and an allowed table through that receiver is judged clean', run(`card.from('current_standings').select('*');`).length === 0);
+  check('a destructure of from off the allowed receiver still fires', run(`const { from } = card;`).length === 1);
+  check('an allowance for from does not allow rpc', run(`const a = card.rpc;`, FACE, [{ ...allowed[0], member: 'from' }]).length === 1);
+  check('an allowance for one receiver does not allow a deeper chain', run(`const a = card.inner.from;`).length === 1);
+
+  const stale = (files, list = allowed) => staleAllowances(files, list);
+  check('an allowance whose read is in the file is not stale', stale({ [FACE]: `const a = card.from;` }).length === 0);
+  check('an allowance naming a file that is not in the tree is reported', stale({}).length === 1);
+  check('an allowance whose read the file no longer has is reported', stale({ [FACE]: `const a = card.to;` }).length === 1);
+  check('an allowance whose only remaining read is a call is reported', stale({ [FACE]: `card.from('current_standings').select('*');` }).length === 1);
+}
+check('every allowed field read says why, and names a file, a receiver and a member', ALLOWED_FIELD_READS.length > 0 && ALLOWED_FIELD_READS.every((a) => typeof a.why === 'string' && a.why.trim().length >= 20 && a.file && a.receiver && a.member), JSON.stringify(ALLOWED_FIELD_READS));
+check('no allowed field read is stale in the real tree', staleAllowances(treeFiles()).length === 0, JSON.stringify(staleAllowances(treeFiles())));
 
 /* ---- the real tree ---- */
 {

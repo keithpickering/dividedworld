@@ -10,10 +10,16 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { renderInWorld } from '../test-world.tsx';
 import * as enter from './enter.ts';
 import { ScreenBody, ScreenKeyContext } from './ScreenBody.tsx';
+import * as useCue from './useCue.ts';
 
 vi.mock('./enter.ts', async (orig) => {
   const real = await orig<typeof import('./enter.ts')>();
   return { ...real, enterScreen: vi.fn(real.enterScreen) };
+});
+
+vi.mock('./useCue.ts', async (orig) => {
+  const real = await orig<typeof import('./useCue.ts')>();
+  return { ...real, useFill: vi.fn(real.useFill) };
 });
 
 /* A body at a place in the order, under a key the buttons change. `popped` is a checkbox's worth of state. */
@@ -92,6 +98,70 @@ describe('a screen body\'s swap', () => {
     expect(el).toContainElement(screen.getByText('body b'));
     expect(el).not.toHaveAttribute('data-kb-exiting');
   });
+  test('a full entrance asks for its fill ticks, through the fill the cue hook gives', async () => {
+    const play = vi.fn();
+    vi.mocked(useCue.useFill).mockReturnValue(play);
+    const fill = { entrant: 0, at: 0, kind: 'text', level: 1, step: 0 } as const;
+    vi.mocked(enter.enterScreen).mockImplementationOnce(() => ({ fills: [fill], stop: () => {}, ended: new Promise<void>(() => {}) }));
+    renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    await waitFor(() => expect(play).toHaveBeenCalledWith(fill));
+  });
+});
+
+describe('the kind of a body\'s entrance', () => {
+  const kinds = () => vi.mocked(enter.enterScreen).mock.calls.map((c) => c[2]);
+  beforeEach(() => vi.mocked(enter.enterScreen).mockClear());
+  test('a first sight of a body is full and a return to it brief, by the keys of the visit', () => {
+    renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    press('to 1');
+    expect(kinds()).toEqual(['full', 'full']);
+    /* 'a' was the key the body mounted under (the screen's entrance); it is the visit's, once the screen has seen it. */
+    press('to 1 again');
+    press('to 2');
+    expect(kinds()).toEqual(['full', 'full', 'full', 'brief']);
+  });
+  test('the set is the page\'s where there is one: a body whose key the page has seen is brief on its first arrival, and a key it lost is full again', () => {
+    const visited = new Set(['b']);
+    function Given() {
+      const [key, setKey] = useState('a');
+      return (
+        <>
+          <button onClick={() => setKey('b')}>to b</button>
+          <button onClick={() => { visited.clear(); setKey('c'); }}>to c</button>
+          <button onClick={() => setKey('b')}>to b again</button>
+          <ScreenKeyContext.Provider value={{ key, popped: false, visited }}><ScreenBody at={0} axis="y"><p>body {key}</p></ScreenBody></ScreenKeyContext.Provider>
+        </>
+      );
+    }
+    renderInWorld(<Given />, { path: '/characters' });
+    press('to b');
+    press('to c');
+    press('to b again');
+    expect(kinds()).toEqual(['brief', 'full', 'full']);
+    expect([...visited].sort()).toEqual(['b', 'c']);
+  });
+  test('with no head among its entrants the body starts at 60ms', () => {
+    const real = Element.prototype.animate;
+    const delays: number[] = [];
+    Element.prototype.animate = function (this: Element, _k: Keyframe[], o: KeyframeAnimationOptions) {
+      /* Motion's own animations of the swap use this too; the entrance's are those on the pane and what it holds. */
+      if (this.closest('.kb-glass-pane')) delays.push(Number(o.delay));
+      return { finished: new Promise(() => {}), finish() {}, cancel() {} } as unknown as Animation;
+    } as typeof Element.prototype.animate;
+    try {
+      function Pane() { return <section className="kb-glass-pane"><p>words</p></section>; }
+      function Swap() {
+        const [key, setKey] = useState('a');
+        return <><button onClick={() => setKey('b')}>go</button><ScreenKeyContext.Provider value={{ key, popped: false }}><ScreenBody at={0} axis="y"><Pane /></ScreenBody></ScreenKeyContext.Provider></>;
+      }
+      renderInWorld(<Swap />, { path: '/characters' });
+      press('go');
+      expect(delays.length).toBeGreaterThan(0);
+      expect(Math.min(...delays)).toBe(60);
+    } finally { Element.prototype.animate = real; }
+  });
 });
 
 describe('the direction of a swap', () => {
@@ -149,5 +219,50 @@ describe('the scroll after a swap', () => {
     renderInWorld(<Harness />, { path: '/characters' });
     press('pop to 3');
     expect(scrollBy).not.toHaveBeenCalled();
+  });
+});
+
+/* A part that lands while the body's entrance is open has its fills played from its landing, a chain of its own that the body's cleanup stops (fills.ts). */
+describe('a late batch\'s fills', () => {
+  type Fill = { entrant: number; at: number; kind: 'text' | 'set' | 'count'; level: number; step: number };
+  const at = (ms: number, step: number): Fill => ({ entrant: 0, at: ms, kind: 'text', level: 1, step });
+  let late: ((fills: readonly Fill[]) => void) | undefined;
+  const open = () => {
+    late = undefined;
+    vi.mocked(enter.enterScreen).mockImplementationOnce(((_f: unknown, _s: unknown, _k: unknown, onLate: typeof late) => {
+      late = onLate;
+      return { fills: [], stop: () => {}, ended: new Promise<void>(() => {}) };
+    }) as never);
+  };
+  const run = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
+  beforeEach(() => { vi.useFakeTimers(); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  test('reach the body\'s fill player, from the batch\'s landing', async () => {
+    const play = vi.fn();
+    vi.mocked(useCue.useFill).mockReturnValue(play);
+    open();
+    renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    await run(500);
+    expect(late, 'the body hands the entrance an onLate').toBeTypeOf('function');
+    expect(play).not.toHaveBeenCalled();
+    late!([at(0, 0), at(120, 1)]);
+    await run(50);
+    expect(play.mock.calls.map((c) => (c[0] as Fill).step)).toEqual([0]);
+    await run(300);
+    expect(play.mock.calls.map((c) => (c[0] as Fill).step)).toEqual([0, 1]);
+  });
+  test('stop with the body: nothing is played after the effect\'s cleanup', async () => {
+    const play = vi.fn();
+    vi.mocked(useCue.useFill).mockReturnValue(play);
+    open();
+    const { unmount } = renderInWorld(<Harness />, { path: '/characters' });
+    press('to 2');
+    await run(500);
+    late!([at(200, 0)]);
+    unmount();
+    await run(1000);
+    expect(play).not.toHaveBeenCalled();
   });
 });

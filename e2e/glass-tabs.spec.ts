@@ -91,43 +91,49 @@ test('in forced colors yours, a class and outline are three different chips', as
 });
 
 /*
- * A lit current tab: the lit fill wins over the current mark's own color (the pointer is on what the next press does), and the bar stays,
- * in the dark ink on the neon fill (the design: the current cue survives focus, and the roving focus lands on the current tab first).
+ * A lit current tab: the tint wins over the resting face (the pointer is on what the next press does), the words stay the neon text color the current mark gives them, and the bar stays
+ * in them on the tint (the design: the current cue survives focus, and the roving focus lands on the current tab first).
  */
-test('a lit current tab shows the lit fill and the lit ink, and keeps its bar', async ({ page }) => {
+test('a lit current tab shows the tint and the sheen, and keeps its words and its bar', async ({ page }) => {
   await open(page);
   await noMotion(page);
   await pointerAway(page);
   const tab = currentOf(season(page));
   await expect(tab.locator('.kb-glass-tab-bar'), 'the current tab has a bar').toHaveCount(1, { timeout: 2000 });
-  const read = () => tab.evaluate((el) => ({ ink: getComputedStyle(el).color, fill: getComputedStyle(el, '::before').backgroundImage, content: getComputedStyle(el, '::before').content, shadow: getComputedStyle(el).boxShadow, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
+  const read = () => tab.evaluate((el) => ({ ink: getComputedStyle(el).color, tint: getComputedStyle(el).backgroundColor, fill: getComputedStyle(el, '::before').backgroundImage, content: getComputedStyle(el, '::before').content, shadow: getComputedStyle(el).boxShadow, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
   const rest = await read();
   const box = (await tab.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await frames(page, 2);
   const lit = await read();
-  expect(lit.content, 'the neon fill is drawn').toBe('""');
+  expect(lit.content, 'the sheen is drawn').toBe('""');
   expect(lit.fill).not.toBe('none');
-  expect(lit.ink, 'the ink is the lit state\'s, not the current mark\'s').not.toBe(rest.ink);
+  expect(lit.tint, 'the tint is drawn').not.toBe(rest.tint);
+  expect(lit.ink, 'the words are the current mark\'s neon text color, as at rest').toBe(rest.ink);
   expect(lit.bar, 'the bar follows the ink').toBe(lit.ink);
   const seen = await barIsPainted(page, tab);
-  expect(seen.painted, 'the bar is drawn over the lit fill').toBe(true);
+  expect(seen.painted, 'the bar is drawn over the tint').toBe(true);
 });
 
-test('in forced colors a lit current tab keeps its bar, in the highlight\'s text color on the highlight fill', async ({ page }) => {
+test('in forced colors a lit current tab keeps its bar, in the highlight on Canvas', async ({ page }) => {
   await page.emulateMedia({ forcedColors: 'active' });
   await open(page);
   await noMotion(page);
   await pointerAway(page);
   const tab = currentOf(season(page));
   await expect(tab.locator('.kb-glass-tab-bar'), 'the current tab has a bar').toHaveCount(1, { timeout: 2000 });
+  const frameOf = () => tab.evaluate((el) => `${getComputedStyle(el).outlineStyle} ${getComputedStyle(el).outlineWidth}`);
+  const rest = await frameOf();
   const box = (await tab.boundingBox())!;
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await frames(page, 2);
+  /* Canvas is the tab's color at rest too: the frame is what says lit. */
+  expect(await frameOf(), 'a lit tab has a 3px solid frame').toBe('solid 3px');
+  expect(rest, 'and has none at rest').not.toBe('solid 3px');
   const system = (name: string) => page.evaluate((n) => { const p = document.createElement('i'); p.style.backgroundColor = n; document.body.append(p); const c = getComputedStyle(p).backgroundColor; p.remove(); return c; }, name);
   const lit = await tab.evaluate((el) => ({ fill: getComputedStyle(el).backgroundColor, bar: getComputedStyle(el.querySelector('.kb-glass-tab-bar')!).backgroundColor }));
-  expect(lit.fill, 'the tab is lit: the highlight fill').toBe(await system('Highlight'));
-  expect(lit.bar, 'the bar is the highlight\'s text color').toBe(await system('HighlightText'));
+  expect(lit.fill, 'the tab is lit: Canvas under its CanvasText words, in a Highlight frame (#1631)').toBe(await system('Canvas'));
+  expect(lit.bar, 'the bar is the highlight').toBe(await system('Highlight'));
   expect((await barIsPainted(page, tab)).painted).toBe(true);
 });
 
@@ -162,11 +168,13 @@ test('a column\'s tabs keep their words at the start and a row\'s center them', 
 
 test('a class the instance gave no colors is drawn as the outline chip, not a blank one', async ({ page }) => {
   await open(page);
-  const look = (name: string) => page.locator('.kb-glass-tag', { hasText: name }).evaluate((el) => { const cs = getComputedStyle(el); return { image: cs.backgroundImage, color: cs.color, fill: cs.backgroundColor }; });
+  const look = (name: string) => page.locator('.kb-glass-tag', { hasText: name }).evaluate((el) => { const cs = getComputedStyle(el); return { image: cs.backgroundImage, color: cs.color, fill: cs.backgroundColor, border: cs.borderTopColor }; });
   const unlisted = await look('Unlisted');
   const outline = await look('Open');
   expect(unlisted).toEqual(outline);
-  expect(unlisted.image).not.toBe('none');
+  /* The outline chip is the flat hairline: no image, and an edge that is drawn. */
+  expect(unlisted.image).toBe('none');
+  expect(unlisted.border).not.toBe('rgba(0, 0, 0, 0)');
 });
 
 test.describe('on a phone', () => {
@@ -246,5 +254,48 @@ test.describe('on a phone', () => {
     expect(facts.ddHeight, 'the value wrapped onto lines of its own').toBeGreaterThan(facts.line * 1.5);
     /* An unbroken name too long for the line breaks inside itself instead of widening the row past the pane. */
     expect(facts.ddRight - facts.ddLeft, 'the value is no wider than the row').toBeLessThanOrEqual(facts.right - facts.left);
+  });
+});
+
+/*
+ * The log's character filters (the glass screens plan, Task 5): the Log's own row that scrolled sideways on the phone, and kept its current filter in view, is `Tabs`' row now (as toggles). On a phone narrow enough that the filters do not
+ * fit, the row scrolls itself and not the page, the filter that is pressed stands in view, and the page does not scroll sideways.
+ */
+test.describe('the log\'s filters on a narrow phone', () => {
+  test.use({ viewport: { width: 320, height: 640 }, reducedMotion: 'reduce' });
+  test('the row is Tabs\' row, overflows and scrolls itself, and keeps the pressed filter in view', async ({ page }) => {
+    await page.goto('/?fixture=boards&moment=12-log');
+    const row = page.locator('.kb-log .kb-tabs');
+    await expect(row).toBeVisible();
+    await frames(page, 30);
+    const facts = await row.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      const t = el.querySelector('[aria-pressed="true"]')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      return { group: el.getAttribute('role'), overflow: cs.overflowX, overflows: el.scrollWidth > el.clientWidth, left: t.left - r.left, right: r.right - t.right, page: document.documentElement.scrollWidth, view: innerWidth, scrollY };
+    });
+    expect(facts.group).toBe('group');
+    expect(['auto', 'scroll'], 'the row scrolls sideways itself').toContain(facts.overflow);
+    expect(facts.overflows, 'the filters do not fit at 320, or the check proves nothing').toBe(true);
+    expect(facts.left, 'the pressed filter is in view at its start').toBeGreaterThanOrEqual(0);
+    expect(facts.right, 'and at its end').toBeGreaterThanOrEqual(0);
+    expect(facts.page, 'the page does not scroll sideways').toBeLessThanOrEqual(facts.view);
+    expect(facts.scrollY, 'and the scroll into view did not move the page').toBe(0);
+    /* The pressed filter above stood in view unscrolled; the last one does not, so pressing it shows the row moving it into view and clear of the edge's fade. */
+    const last = row.locator('.kb-glass-tab').last();
+    expect(await row.evaluate((el) => el.scrollLeft), 'the row starts unscrolled').toBe(0);
+    expect(await last.evaluate((t) => t.getBoundingClientRect().right > t.parentElement!.closest('.kb-tabs')!.getBoundingClientRect().right), 'the last filter starts out of view').toBe(true);
+    /* Pressed by the DOM's click, which scrolls nothing (Playwright's click would scroll the target into view itself and prove nothing of the row). */
+    await last.evaluate((b: HTMLElement) => b.click());
+    await expect(last).toHaveAttribute('aria-pressed', 'true');
+    await frames(page, 30);
+    const after = await row.evaluate((el) => {
+      const t = el.querySelector('[aria-pressed="true"]')!.getBoundingClientRect(), r = el.getBoundingClientRect();
+      const fade = parseFloat(getComputedStyle(el).getPropertyValue('--kb-tabs-fade'));
+      const ends = el.getAttribute('data-kb-fade') ?? '';
+      return { scrolled: el.scrollLeft, left: t.left - r.left, right: r.right - t.right, fadeStart: /start|both/u.test(ends) ? fade : 0, fadeEnd: /end|both/u.test(ends) ? fade : 0 };
+    });
+    expect(after.scrolled, 'the row scrolled to the pressed filter').toBeGreaterThan(0);
+    expect(after.left, 'the pressed filter stands clear of the start fade').toBeGreaterThanOrEqual(after.fadeStart - 1);
+    expect(after.right, 'and of the end fade').toBeGreaterThanOrEqual(after.fadeEnd - 1);
   });
 });

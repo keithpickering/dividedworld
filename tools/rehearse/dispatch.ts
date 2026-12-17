@@ -59,17 +59,18 @@ export function within<T>(step: string, work: Promise<T>, ms: number = STALL_MS)
   return Promise.race([work, limit]).finally(() => clearTimeout(timer));
 }
 
+export const REAL = ["meet", "chatter", "staff", "settle", "write", "mail", "conceal", "outbox"];
+
 export class UnknownFunction extends Error {
   readonly path: string;
   constructor(path: string) {
-    super(`no handler for ${path}: the dispatcher knows meet, chatter, staff, settle, write, mail and conceal`);
+    super(`no handler for ${path}: the dispatcher knows ${REAL.slice(0, -1).join(", ")} and ${REAL[REAL.length - 1]}`);
     this.name = "UnknownFunction";
     this.path = path;
   }
 }
 
 const MODEL_FUNCTIONS = new Set(["meet", "chatter", "staff", "write"]);
-export const REAL = ["meet", "chatter", "staff", "settle", "write", "mail", "conceal"];
 
 async function handlerFor(ctx: DispatchCtx, name: string, path: string): Promise<Handler> {
   if (ctx.handlers) {

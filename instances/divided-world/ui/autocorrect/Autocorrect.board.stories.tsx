@@ -5,8 +5,9 @@
  * replacement wider than the words), `across` (a long phrase that breaks across lines at a phone's width), `stack` (three strips
  * pressed one over another) and `door` (the front door's own post and play, whose short strip lands at a line's end at some phone
  * widths). `half` is `one` with the first strip half peeled by its author, saved as a `stuck` stretch, so the residue and a tape end
- * stand on screen; `reloaded` is `wider` visited again after its author peeled the strip whole (saved as `peeled`),
- * which takes its words' own width with no room after them.
+ * stand on screen, and the other two let go in a roll's first pixels, so a waiting tail stands at each of its two stages;
+ * `reloaded` is `wider` visited again after its author peeled the strip whole (saved as `peeled`), which takes its words' own width
+ * with no room after them.
  *
  * `viewer` is `reader`, a new account that wrote none of the thread (it can only peek, and nothing it does is saved), or `author`,
  * the moment's own player, who wrote the post and may peel for good. The plays come from #42's author, who is not the post's. Each
@@ -67,8 +68,14 @@ const PLAYS: Record<Case, readonly { phrase: string; replacement: string }[]> = 
 /** How long before now each case's plays landed: two days, past the author's hold, so the author peels; `held` an hour, inside it. The screen's clock is the real one, as the fake's own is a fixed day. */
 const HOUR = 3_600_000;
 const LANDED_AGO: Record<Case, number> = { one: 48 * HOUR, covered: 48 * HOUR, wider: 48 * HOUR, across: 48 * HOUR, stack: 48 * HOUR, half: 48 * HOUR, reloaded: 48 * HOUR, held: HOUR, door: 48 * HOUR };
-/** The first Mario's strip half peeled: its first 45% gone, ending at a peel line (a Stretch is [from, to, edges], edges = startKind * 3 + endKind; 0 an end of the strip, 1 a peel line, 2 a tear). */
-const HALF = { peeled: [] as number[], stuck: { '0': [[0, 0.45, 1]] } };
+/**
+ * The first Mario's strip half peeled: its first 45% gone, ending at a peel line (a Stretch is [from, to, edges], edges =
+ * startKind * 3 + endKind; 0 an end of the strip, 1 a peel line, 2 a tear). The second and third were let go in a roll's first
+ * pixels (docs/plans/2026-12-13-autocorrect-true-edge-design.md, section 3), so their waiting tails stand on the board: the
+ * second's peel stopped inside the take (a quarter of a "Luigi" strip, short of the finished fold's crease), the third's inside
+ * the curl (about half, past the crease, before the tail is wound in).
+ */
+const HALF = { peeled: [] as number[], stuck: { '0': [[0, 0.45, 1]], '1': [[0.25, 1, 3]], '2': [[0.54, 1, 3]] } };
 
 /** The saved states a case opens with, as its author saved them: the first strip of `half` half peeled, and of `reloaded` (the `wider` post, visited again) peeled whole, so it takes its words' own width and leaves its residue there. */
 const SAVED: Partial<Record<Case, { readonly peeled: number[]; readonly stuck?: Record<string, number[][]> }>> = { half: HALF, reloaded: { peeled: [0] } };

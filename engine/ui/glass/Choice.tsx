@@ -4,6 +4,7 @@
  * is one tab stop) and so is every announcement. The legend names the group and is drawn over it, as the screens' other group headings are (`hideLegend` keeps it visually hidden, for a screen that names the group elsewhere). `role` is `radiogroup` unless the screen's group is a plain `group`. `children` are drawn inside the fieldset, after the options. An option's `hint` is its description, drawn under its face.
  */
 import { useId, type ReactNode } from 'react';
+import { useCue } from './useCue.ts';
 import './tabs.css';
 
 export interface ChoiceOption {
@@ -36,6 +37,7 @@ export interface ChoiceProps {
 
 export function Choice({ label, options, value, onChange, direction = 'across', className, hideLegend = false, legendLevel, role = 'radiogroup', children }: ChoiceProps) {
   const name = useId();
+  const play = useCue();
   const Heading = legendLevel === undefined ? null : (`h${legendLevel}` as const);
   return (
     <fieldset role={role} className={`kb-glass-choice${className ? ` ${className}` : ''}`} data-kb-direction={direction}>
@@ -47,7 +49,7 @@ export function Choice({ label, options, value, onChange, direction = 'across', 
           return (
             <div key={o.value} className="kb-glass-choice-option">
               <label>
-                <input type="radio" name={name} value={o.value} checked={chosen} disabled={o.disabled} aria-describedby={hint} onChange={() => onChange(o.value)} />
+                <input type="radio" name={name} value={o.value} checked={chosen} disabled={o.disabled} aria-describedby={hint} onChange={() => { play('step', { step: i }); onChange(o.value); }} />
                 <span className={`kb-glass-tab${o.disabled ? '' : ' kb-glass-lit'} kb-glass-skew`}>
                   <span className="kb-glass-upright"><span className="kb-glass-label">{o.label}</span></span>
                   {chosen ? <span className="kb-glass-tab-bar" aria-hidden="true" /> : null}

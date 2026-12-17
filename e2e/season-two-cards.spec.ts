@@ -2,11 +2,13 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 import { obstacleCount, obstacleViolations, pageViolations, violations } from './axe.ts';
 import type { E2eWindow } from './glass-screens.ts';
 import { settled } from './settled.ts';
-import { borderBox, frames, sampleHeads, slogTyped } from './boxes.ts';
+import { borderBox, frames, padBox, sampleHeads, slogTyped } from './boxes.ts';
 import { armCard } from './focus.ts';
 import { dialAt, keptSet, lockTheSet, turnDialTo } from './tune-dial.ts';
 import { DIAL_STEP } from '../instances/divided-world/ui/tune-it-out/tuning.ts';
 import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/present-wrapping.ts';
+import { ASK, BOX_NAME, onlyWords } from '../instances/divided-world/ui/present-for-you/press.ts';
+import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monitor.ts';
 
 /**
  * Season Two's cards in a browser (docs/plans/2026-11-27-season-two-cards-plan.md, Task 14): Heads Will Roll, Console Slog, Tune It Out, AdFlock and Present For You on a post in a thread, the way a reader
@@ -21,7 +23,7 @@ import { PAPERS, RIBBONS, type Wrap } from '../instances/divided-world/cards/pre
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -31,7 +33,7 @@ const DESK = { width: 1280, height: 800 } as const;
 const PHONE = { width: 390, height: 844 } as const;
 
 /** The plays' ids, fixed so that a reload names the same play (a reader's memory is keyed by it). */
-const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8' } as const;
+const PLAY = { heads: '00000000-0000-4000-8000-000000000a01', slog: '00000000-0000-4000-8000-000000000a02', tune: '00000000-0000-4000-8000-000000000a03', ads: '00000000-0000-4000-8000-000000000a04', present: '00000000-0000-4000-8000-000000000a05', curtains: '00000000-0000-4000-8000-000000000a06', hotbox: '00000000-0000-4000-8000-000000000a07', whoops: '00000000-0000-4000-8000-000000000a8', fab: '00000000-0000-4000-8000-000000000a09' } as const;
 
 const WORDS = 'The physics in the original engine were never the problem, and I will say so again. I played forty of the contest entries last weekend, and the ones that felt good all used the default settings. Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions. Thank you for reading, and good night.';
 const TAG = 'THE-WORDS-OF-THE-SEASON-TWO-POST';
@@ -46,6 +48,10 @@ interface Setup {
   readonly neighbors?: number;
   /** Reactions on the post, by other players' characters: kind for each. */
   readonly reactions?: readonly string[];
+  /** The post author's signature (BBCode), shown under the post inside its content area. */
+  readonly signature?: string;
+  /** The post's author edited it an hour after writing it, so the post shows "Last edited". */
+  readonly edited?: boolean;
 }
 
 /** Plants a defect in the page when the case is poisoned that way: `fn` runs in the page with `arg`. */
@@ -71,14 +77,17 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
   /* `?seed=` is the e2e build's chance source (design section 2); none is the fixed default. */
   await page.goto(seed ? `/b/general?seed=${seed}` : '/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  const thread = await page.evaluate(({ plays, words, neighbors, reactions }) => {
+  const thread = await page.evaluate(({ plays, words, neighbors, reactions, signature, edited }) => {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { characters } = w.__kbDemo;
+    /* The author's signature is the owner's to set (a seed signs in as the owner for it, then back out). */
+    if (signature) { fake.signInAs(w.__kbDemo.other); void fake.setProfile(characters.spritey, '', signature, 'default'); fake.signInAs(w.__kbDemo.me); }
     const made = fake.seed.thread('general', characters.spritey, 'Season Two', 'The thread the cards are on.');
     const filler = (n: number) => Array.from({ length: n }, (_, i) => fake.seed.post(made.thread, characters.spritey, `Neighbor post ${i + 1}: ${'ordinary words '.repeat(30)}`));
     filler(neighbors);
     const post = fake.seed.post(made.thread, characters.spritey, words);
+    if (edited) fake.seed.edit(post, characters.spritey, words, { at: Date.now() + 3_600_000 });
     filler(neighbors);
     const caster = fake.seed.character(fake.seed.account('season-two-caster', { seasoned: true }), 'Casty', 'face');
     reactions.forEach((kind, i) => { const who = fake.seed.account(`reactor-${i}`, { seasoned: true }); fake.seed.react(who, fake.seed.character(who, `Reactor ${i}`, 'face'), post, kind); });
@@ -87,7 +96,7 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
       fake.seed.card(caster, post, p.card, { layer: p.layer ?? i + 1, live: true, config: p.config ?? {}, message: 'Season Two', id: p.id, ...end });
     });
     return made.thread;
-  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [] });
+  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [], signature: setup.signature ?? '', edited: setup.edited === true });
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
   await expect(article(page)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
@@ -273,7 +282,7 @@ test.describe('Heads Will Roll under reduced motion', () => {
     await open(page, HEADS);
     await expect(heads(page)).toHaveCount(3);
     await settled(page, { loops: true });
-    /* The defect: the heads keep moving under reduced motion. Fails at "no head moved". */
+    /* The defect: the heads keep gliding under reduced motion. Fails at "no head moved". The run is 1.5 seconds, inside the 10 between set-downs. */
     await plant(page, 'heads-still', () => { const t0 = performance.now(); const sway = () => { document.querySelectorAll<HTMLElement>('article:has(.dw-hwr) .dw-hwr-head').forEach((h, i) => { h.style.transform = `translate(${120 + i * 40 + 30 * Math.sin((performance.now() - t0) / 200)}px, 60px)`; }); requestAnimationFrame(sway); }; requestAnimationFrame(sway); }, undefined);
     const run = await orbitRun(page, 1500);
     expect(run.moved, 'no head moved (px)').toBeLessThanOrEqual(0.5);
@@ -284,6 +293,8 @@ test.describe('Heads Will Roll under reduced motion', () => {
 /* ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ Console Slog */
 
 const SLOG: Setup = { plays: [{ card: 'console-slog', id: PLAY.slog }] };
+/** The same post with a signature under it, inside its content area: words the monitor does not own. */
+const SIGNED: Setup = { ...SLOG, signature: 'SIGNATURE-WORDS' };
 const slogBar = (page: Page) => area(page).locator('.dw-slog-bar');
 const out = (page: Page) => area(page).locator('[data-kb-slog-out]');
 /** The characters the terminal has typed: its output, less the hidden rest and the cursor. */
@@ -307,6 +318,218 @@ test('Console Slog: key presses type the post, a faster rhythm types more a pres
   expect(after, '40 presses in rhythm type more than 40 characters: a press is worth more as it is kept up').toBeGreaterThan(41);
   expect(after, 'and not the whole post yet').toBeLessThan(SAID.length);
   expect(await area(page).locator('.dw-slog-ground').isVisible(), 'the terminal is still up').toBe(true);
+});
+
+/**
+ * Poison `slog-under`: the terminal's padding taken off, so its words run to the area's border and under the bezel.
+ */
+for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+  test(`Console Slog: no typed character lies under the bezel, at ${name}`, async ({ page }) => {
+    await open(page, SLOG, size);
+    await expect(slogBar(page)).toBeVisible();
+    await slogBar(page).focus();
+    await plant(page, 'slog-under', () => { for (const t of document.querySelectorAll<HTMLElement>('.dw-slog-term')) t.style.setProperty('padding', '0', 'important'); }, undefined);
+    for (let i = 0; i < 60; i++) await page.keyboard.press('s');
+    const typedChars = await typed(page);
+    expect(typedChars, 'a long stretch is typed, over several lines').toBeGreaterThan(80);
+    /* Every character's own box, against the area's padding box less the bezel's widths (16 at the top and sides, 30 at the foot). */
+    const worst = await area(page).evaluate((el, edge) => {
+      const a = el.getBoundingClientRect();
+      const box = { left: a.left + el.clientLeft + edge.side, top: a.top + el.clientTop + edge.top, right: a.left + el.clientLeft + el.clientWidth - edge.side, bottom: a.top + el.clientTop + el.clientHeight - edge.foot };
+      const shown = el.querySelector('[data-kb-slog-shown]')!;
+      const walk = document.createTreeWalker(shown, NodeFilter.SHOW_TEXT);
+      let past = 0;
+      let seen = 0;
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        const text = n.nodeValue ?? '';
+        for (let i = 0; i < text.length; i++) {
+          if (text[i]!.trim() === '') continue;
+          const range = document.createRange();
+          range.setStart(n, i);
+          range.setEnd(n, i + 1);
+          for (const r of range.getClientRects()) { seen++; past = Math.max(past, box.left - r.left, box.top - r.top, r.right - box.right, r.bottom - box.bottom); }
+        }
+      }
+      return { past, seen };
+    }, MONITOR.edge);
+    expect(worst.seen, 'the characters were measured').toBeGreaterThan(40);
+    expect(worst.past, 'no character lies outside the screen the bezel leaves (px past it)').toBeLessThanOrEqual(0.5);
+  });
+}
+
+/**
+ * Poison `slog-badge`: the badge's picture moved to the foot's left corner, under the engine's "+ React" chip (where it was when it was part of the bezel).
+ */
+for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+  test(`Console Slog: the badge is centered on the area's width and clear of the React chip, at ${name}`, async ({ page }) => {
+    await open(page, SLOG, size);
+    await expect(slogBar(page)).toBeVisible();
+    /* The defect: the badge sits at the foot's left, where the chip is. Fails at "does not touch the React chip". */
+    await plant(page, 'slog-badge', () => { for (const b of document.querySelectorAll<HTMLElement>('.dw-slog-badge')) b.style.setProperty('left', '8px'); }, undefined);
+    const badge = await borderBox(area(page).locator('.dw-slog-badge'));
+    const box = await padBox(area(page));
+    const chip = await borderBox(article(page).locator('.kb-react-button').first());
+    const apart = badge.right <= chip.left || chip.right <= badge.left || badge.bottom <= chip.top || chip.bottom <= badge.top;
+    expect(apart, `the badge (${JSON.stringify(badge)}) does not touch the React chip (${JSON.stringify(chip)})`).toBe(true);
+    expect(Math.abs((badge.left + badge.right) / 2 - (box.left + box.right) / 2), 'the badge is centered on the area (px off)').toBeLessThanOrEqual(1);
+    expect(badge.right - badge.left, 'the badge keeps its size').toBeCloseTo(BADGE.w, 1);
+  });
+}
+
+/**
+ * Poison `slog-anywhere`: a press on the area outside the terminal stopped before it is heard (the case's foot, badge, power button and edge are dead again).
+ * Poison `slog-sig`: the old behavior, the mousedown on the post's own words in the area is stopped (the signature cannot be selected by a drag).
+ */
+for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+  test(`Console Slog: a press anywhere on the monitor types, and Tab still leaves it, at ${name}`, async ({ page }) => {
+    await open(page, SIGNED, size);
+    await expect(slogBar(page)).toBeVisible();
+    await expect(area(page).locator('.kb-signature'), 'the post has its signature, inside the area').toBeVisible();
+    /* The area high in the viewport, clear of the fixed bars at its bottom. */
+    await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+    await frames(page, 2);
+    /* The defect: a press on the area outside the terminal never reaches the monitor's own listener. Fails at the first press ("types one character"). */
+    await plant(page, 'slog-anywhere', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) a.addEventListener('pointerdown', (e) => { if (!(e.target as Element).closest('.dw-slog-term')) e.stopImmediatePropagation(); }, true); }, undefined);
+    /* The defect: the mousedown on the post's own words in the area is stopped, so a drag across them selects nothing. Fails at "the drag selects the signature". */
+    await plant(page, 'slog-sig', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) { a.addEventListener('mousedown', (e) => { if ((e.target as Element).closest('.kb-signature')) e.preventDefault(); }); } }, undefined);
+    const box = await padBox(area(page));
+    const host = await borderBox(area(page).locator('.dw-slog'));
+    const { drive } = MONITOR;
+    /* The button is in the foot's right corner piece, right of the drive lamp (art/bezel.webp: the lamps at 58 and 44, the button at 24 from the right, all 13 from the bottom). */
+    const screenBottom = box.bottom - MONITOR.edge.foot;
+    const points = {
+      'the badge': { x: (box.left + box.right) / 2, y: box.bottom - BADGE.bottom },
+      'the power button': { x: box.right - (drive.right - 34), y: box.bottom - drive.bottom },
+      'the lower screen': { x: (box.left + box.right) / 2, y: Math.max(host.bottom + 4, screenBottom - 12) },
+      'the case\'s left edge': { x: box.left + 8, y: (box.top + box.bottom) / 2 },
+    };
+    expect(points['the lower screen'].y, 'the lower screen is on the screen, below the host or at its foot').toBeLessThan(screenBottom);
+    let count = 0;
+    expect(await typed(page), 'nothing is typed at first').toBe(0);
+    for (const [where, at] of Object.entries(points)) {
+      /* A pause past the rhythm, so each press is worth one character. */
+      await page.waitForTimeout(700);
+      await page.mouse.click(at.x, at.y);
+      count++;
+      await expect.poll(() => typed(page), { message: `a press on ${where} (${Math.round(at.x)}, ${Math.round(at.y)}) types one character` }).toBe(count);
+      /* The browser's own mousedown must not take focus from the prompt bar: the next key types, with no focus by hand. */
+      await page.waitForTimeout(700);
+      await page.keyboard.press('k');
+      count++;
+      await expect.poll(() => typed(page), { message: `a key right after a click on ${where} types one more character` }).toBe(count);
+    }
+    await frames(page, 4);
+    expect(await typed(page), 'and no more').toBe(count);
+    /* The post's own words in the area are its own: a drag across the signature selects its words and types nothing. */
+    const sig = await borderBox(area(page).locator('.kb-signature'));
+    await page.evaluate(() => getSelection()?.removeAllRanges());
+    const y = (sig.top + sig.bottom) / 2;
+    await page.mouse.move(sig.left + 1, y);
+    await page.mouse.down();
+    await page.mouse.move(Math.min(sig.right - 1, sig.left + 400), y, { steps: 8 });
+    await page.mouse.up();
+    expect(await page.evaluate(() => getSelection()?.toString() ?? ''), 'the drag selects the signature\'s words').toContain('SIGNATURE-WORDS');
+    await frames(page, 4);
+    expect(await typed(page), 'and the drag types nothing').toBe(count);
+    /* The way out: Tab from the focus the clicks left (the prompt bar) leaves the terminal. */
+    await page.keyboard.press('Tab');
+    expect(await page.evaluate(() => document.activeElement?.closest('.dw-slog-term') ?? null), 'Tab leaves the terminal').toBeNull();
+  });
+}
+
+/**
+ * Poison `slog-room`: the area without the room (issue #1806): its mark is taken off (the ink is drawn under it), so the signature and the "Last edited" line sit under the case's foot again.
+ * The words are the post's, in the content area after the terminal; they are on the screen, clear of the case, readable on its black in the light board and the dark one, and a drag still selects them.
+ */
+const SIGNED_EDITED: Setup = { ...SIGNED, edited: true };
+/** WCAG's contrast of two `#rrggbb` or `rgb()` colors. */
+const channels = (c: string): number[] => (c.startsWith('#') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number));
+const lum = ([r, g, b]: number[]): number => { const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!); };
+const contrastOf = (a: string, b: string): number => { const [x, y] = [lum(channels(a)), lum(channels(b))]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/** What a block of the post's other words is on the screen: where its words are (every line box of its text) and its ink against the terminal's ground. (A point-on-the-word hit test is not here: the case's layers take no pointer, so it could never find one.) */
+const wordsOn = (block: Locator) => block.evaluate((el) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walk.nextNode();
+  while (node && !/\S/u.test(node.nodeValue ?? '')) node = walk.nextNode();
+  const host = el.closest('[data-kb-content-area]')!.querySelector('.dw-slog')!;
+  return {
+    rects: rects.map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
+    color: getComputedStyle(node?.parentElement ?? el).color,
+    ground: getComputedStyle(host).getPropertyValue('--dw-slog-ground').trim(),
+  };
+});
+for (const scheme of ['light', 'dark'] as const) {
+  for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+    test(`Console Slog: the signature and the Last edited line sit on the screen, clear of the case and readable, in the ${scheme} theme, at ${name}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, SIGNED_EDITED, size);
+      await expect(slogBar(page)).toBeVisible();
+      await expect(area(page).locator('.kb-signature')).toBeVisible();
+      await expect(area(page).locator('.kb-post-edited'), 'the post shows "Last edited"').toBeVisible();
+      await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await frames(page, 3);
+      /* The defect: the area without the room and without the bright ink, as on main before the room. Fails at "above the case's foot" (and, in the light theme, at the contrast). */
+      await plant(page, 'slog-room', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) { a.removeAttribute('data-dw-slog-room'); } }, undefined);
+      await frames(page, 3);
+      const box = await padBox(area(page));
+      for (const [what, selector] of [['the signature', '.kb-signature'], ['the Last edited line', '.kb-post-edited']] as const) {
+        const w = await wordsOn(area(page).locator(selector));
+        expect(w.rects.length, `${what} has words`).toBeGreaterThan(0);
+        for (const r of w.rects) {
+          expect(r.bottom, `${what}'s words end above the case's foot (the area ends at ${box.bottom}, the foot is ${MONITOR.edge.foot} px)`).toBeLessThanOrEqual(box.bottom - MONITOR.edge.foot + 0.5);
+          expect(r.left, `${what}'s words are inside the left edge`).toBeGreaterThanOrEqual(box.left + MONITOR.edge.side - 0.5);
+          expect(r.right, `${what}'s words are inside the right edge`).toBeLessThanOrEqual(box.right - MONITOR.edge.side + 0.5);
+        }
+        const ratio = contrastOf(w.color, w.ground);
+        console.log(`slog-room ${scheme} ${size.width}: ${what} ${w.color} on ${w.ground} = ${ratio.toFixed(2)}`);
+        expect(ratio, `${what}'s ink (${w.color}) on the terminal's ground (${w.ground})`).toBeGreaterThanOrEqual(4.5);
+      }
+      /* Still the post's own words: a drag across the signature selects it, and types nothing. */
+      const sig = await borderBox(area(page).locator('.kb-signature'));
+      const y = (sig.top + sig.bottom) / 2;
+      await page.evaluate(() => getSelection()?.removeAllRanges());
+      await page.mouse.move(sig.left + 1, y);
+      await page.mouse.down();
+      await page.mouse.move(Math.min(sig.right - 1, sig.left + 400), y, { steps: 8 });
+      await page.mouse.up();
+      expect(await page.evaluate(() => getSelection()?.toString() ?? ''), 'the drag selects the signature\'s words').toContain('SIGNATURE-WORDS');
+      await frames(page, 3);
+      expect(await typed(page), 'and types nothing').toBe(0);
+    });
+  }
+}
+
+/**
+ * Console Slog with Feelin' Fab on the same post (issue #1806, the owner's answer): the engine's bright-ink mark has one owner, Feelin' Fab, which sets and clears it on setup and on
+ * every board change, so Console Slog draws its own ink under its own mark. The signature is still the bright ink on the terminal's black in the light theme. Poison `slog-room`
+ * (the room taken off) turns it red as above. Where the two stack in this world Fab's host does not paint the body (it is not `data-kb-bleed`, so it marks and clears nothing), so this case
+ * was already green before the fix: it guards the stacked arrangement, and the clash itself is held by Effect.test.tsx (Fab's mark and release on the room's area).
+ */
+test('Console Slog with Feelin\' Fab on the post: the signature is still readable on the screen in the light theme', async ({ page }) => {
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await open(page, { ...SIGNED, plays: [...SLOG.plays, { card: 'feelin-fab', id: PLAY.fab }] });
+  await expect(slogBar(page)).toBeVisible();
+  /* The board changes under both cards (the theme, and the player's brighter-effects setting on and off again): Feelin' Fab reads its band again and marks or clears the engine's shared ink for it each time. */
+  await page.emulateMedia({ colorScheme: 'light' });
+  await frames(page, 3);
+  await page.evaluate(() => document.documentElement.setAttribute('data-kb-effects', 'bright'));
+  await frames(page, 5);
+  await page.evaluate(() => document.documentElement.removeAttribute('data-kb-effects'));
+  await frames(page, 5);
+  await expect(article(page).locator('[data-kb-fab]'), "Feelin' Fab is drawn on the post").toHaveCount(1);
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+  await frames(page, 10);
+  await plant(page, 'slog-room', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) a.removeAttribute('data-dw-slog-room'); }, undefined);
+  await frames(page, 3);
+  expect(await area(page).evaluate((el) => el.hasAttribute('data-dw-slog-room')), 'the room is still marked with Fab beside it').toBe(true);
+  const w = await wordsOn(area(page).locator('.kb-signature'));
+  expect(w.rects.length, 'the signature has words').toBeGreaterThan(0);
+  const ratio = contrastOf(w.color, w.ground);
+  console.log(`slog+fab light: signature ${w.color} on ${w.ground} = ${ratio.toFixed(2)}`);
+  expect(ratio, `the signature's ink (${w.color}) on the terminal's ground (${w.ground})`).toBeGreaterThanOrEqual(4.5);
 });
 
 /**
@@ -853,6 +1076,14 @@ async function wrappingDrawn(page: Page, scope: Locator): Promise<{ readonly pap
   }, { papers: palette(PAPERS), ribbons: palette(RIBBONS) });
 }
 
+/** The author's press on a box: the box, then the question's Open it (nothing is sent before it). */
+async function openIt(page: Page, box: Locator) {
+  await box.getByRole('button', { name: BOX_NAME }).click();
+  const ask = page.getByRole('dialog', { name: ASK.title });
+  await expect(ask, 'the author is asked first').toBeVisible();
+  await ask.getByRole('button', { name: ASK.yes }).click();
+}
+
 const WHOOPS_GIFT = { card: 'whoops', config: { color: '#19e3ff', seed: 2591 } } as const;
 
 /**
@@ -894,15 +1125,17 @@ async function showAs(page: Page, thread: string, who: 'giver' | 'author' | 'str
 }
 
 /**
- * Poison `present-box`: an Open button for a reader who did not write the post. Poison `present-box-wrap`: the box drawn in the default wrapping (Cherry and Gold) whatever it was played with.
+ * Poison `present-box`: a question offered to a reader who did not write the post (an Open it button on the page after the press). Poison `present-box-wrap`: the box drawn in the default wrapping (Cherry and Gold) whatever it was played with.
+ * A reader who is not the author sees the box as a button named "A present", presses it, and is told whose it is; nothing is asked and nothing is sent.
  */
-test('Present For You: the giver plays it with a gift, and the giver and another reader see the box and no Open', async ({ page }) => {
+test('Present For You: the giver plays it with a gift, and the giver and another reader see the box, press it, and are told only its author can open it', async ({ page }) => {
   for (const who of ['giver', 'stranger'] as const) {
     await wrapAndOpenAs(page, who);
     const box = article(page).locator('.dw-present');
     await expect(box, `${who} sees the box`).toBeVisible();
-    /* The defect: the box shows an Open to a reader who did not write the post. Fails at "has no Open". */
-    await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open'; document.querySelector('.dw-present-words')!.append(b); }, undefined);
+    await page.evaluate(() => { const w = globalThis as unknown as E2eWindow & { __opens?: number }; const fake = w.__kbFake; const real = fake.openGift.bind(fake); w.__opens = 0; fake.openGift = ((id: string) => { w.__opens! += 1; return real(id); }) as typeof fake.openGift; });
+    /* The defect: the press offers a reader who did not write the post the question. Fails at "is asked nothing". */
+    await plant(page, 'present-box', () => { const b = document.createElement('button'); b.textContent = 'Open it'; document.body.append(b); }, undefined);
     /* The defect: the box is drawn in the default wrapping, Cherry and Gold. Fails at "the box is drawn in the wrapping it was played with". */
     await plant(page, 'present-box-wrap', () => {
       const canvas = document.createElement('canvas');
@@ -912,21 +1145,24 @@ test('Present For You: the giver plays it with a gift, and the giver and another
       g.fillStyle = '#ffd23f'; g.fillRect(3, 0, 2, 8);
       document.querySelectorAll<HTMLElement>('.dw-present-sprite').forEach((s) => { s.style.backgroundImage = `url(${canvas.toDataURL()})`; });
     }, undefined);
-    await expect(box).toContainText('A present for Spritey');
-    await expect(box.getByRole('button', { name: 'Open' }), `${who} has no Open`).toHaveCount(0);
-    expect(await box.innerText(), 'the box does not say what is inside').not.toMatch(/whoops/i);
+    await expect(box.getByRole('button', { name: BOX_NAME }), `${who}'s box is the button`).toBeVisible();
+    expect(await box.innerText(), 'the box says nothing of its own and not what is inside').toBe('');
     expect(await wrappingDrawn(page, box), 'the box is drawn in the wrapping it was played with').toEqual(WRAPPED);
+    await box.getByRole('button', { name: BOX_NAME }).click();
+    await expect(page.getByRole('tooltip'), `${who} is told whose it is`).toContainText(onlyWords('Spritey'));
+    await expect(page.getByRole('button', { name: ASK.yes }), `${who} is asked nothing`).toHaveCount(0);
+    expect(await page.evaluate(() => (globalThis as unknown as { __opens: number }).__opens), `${who}'s press sends nothing`).toBe(0);
   }
 });
 
 /**
- * The author presses Open and the answer is held: the box shakes for exactly as long as the request is out (its sheet is the shake's, six frames wide, and the frame moves), the button is off, and when the answer is let go the shake ends and the gift draws.
- * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), `present-box`: an Open shown to a reader who did not write the post. Poison `present-shake`: a box that never shows its shake (its sheet held at one frame).
+ * The author presses the box and then Open it, and the answer is held: the box shakes for exactly as long as the request is out (its sheet is the shake's, six frames wide, and the frame moves), the button is off, and when the answer is let go the shake ends and the gift draws.
+ * Poison `present-open`: an open that answers "landed" and lands nothing (no gift is drawn), Poison `present-shake`: a box that never shows its shake (its sheet held at one frame).
  */
 test('Present For You: the author opens it, the box shakes while the answer is out, and the gift draws', async ({ page }) => {
   await wrapAndOpenAs(page, 'author');
   const box = article(page).locator('.dw-present');
-  await expect(box).toContainText('A present for you');
+  await expect(box.getByRole('button', { name: BOX_NAME })).toBeVisible();
   expect(await article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), 'no ink is on the post before the open').toBe(0);
   const sprite = box.locator('.dw-present-sprite');
   /* How many frames wide the sprite's sheet is drawn, and which frame is shown: the rest sheet is one frame, the shake's six. Box.tsx sets background-size to frames x 100% and background-position
@@ -948,11 +1184,16 @@ test('Present For You: the author opens it, the box shakes while the answer is o
     const real = fake.openGift.bind(fake);
     fake.openGift = (id: string) => new Promise((resolve) => { w.__release = () => resolve(real(id)); }) as ReturnType<typeof fake.openGift>;
   });
-  await box.getByRole('button', { name: 'Open' }).click();
-  await expect(box.getByRole('button', { name: 'Open' }), 'the button is off while the request is out').toBeDisabled();
+  await box.getByRole('button', { name: BOX_NAME }).click();
+  await expect(page.getByRole('dialog', { name: ASK.title }), 'the author is asked first').toBeVisible();
+  expect(await page.evaluate(() => (globalThis as unknown as { __release?: () => void }).__release), 'nothing is sent before Open it').toBeUndefined();
+  await page.getByRole('dialog', { name: ASK.title }).getByRole('button', { name: ASK.yes }).click();
+  await expect(box.getByRole('button', { name: BOX_NAME }), 'the box is off while the request is out').toHaveAttribute('aria-disabled', 'true');
   await expect.poll(async () => (await sheet()).frames, { message: 'the box shakes while the request is out', timeout: 5000 }).toBe(6);
   const at = new Set<number>();
-  await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000 }).toBeGreaterThan(2);
+  /* Read every 30ms, under one frame's 41.7ms: the shake loops its six frames in 250ms (24fps), and the poll's default steps (100, 250, 500, then 1000ms) fall on the loop's own beat, so
+     past the first two reads each lands on the frame the one before it saw and the set holds at two. */
+  await expect.poll(async () => { at.add((await sheet()).at); return at.size; }, { message: 'the shake moves frame to frame', timeout: 5000, intervals: [30] }).toBeGreaterThan(2);
   await page.waitForTimeout(1000);
   expect((await sheet()).frames, 'the shake goes on for as long as the request is out').toBe(6);
   await page.evaluate(() => (globalThis as unknown as { __release: () => void }).__release());
@@ -1077,11 +1318,11 @@ test.describe('Present For You, what it holds', () => {
     const held = await wrapHeld(page, 'author', 'gear');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-gear', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
-    await box.getByRole('button', { name: 'Open' }).click();
+    await openIt(page, box);
     const said = article(page).locator('.dw-present-outcome');
     await expect(said, 'the reveal names the gear').toContainText("You got Baseball Cap. It's in your wardrobe.", { timeout: 10_000 });
     await expect(said.locator('.dw-present-reveal img'), 'the gear is drawn').toBeVisible();
-    await expect(article(page).locator('.dw-present-open')).toHaveCount(0);
+    await expect(article(page).getByRole('button', { name: BOX_NAME }), 'the box that was opened is no button').toHaveCount(0);
     await shot(page, '1-gear-reveal', article(page));
     await heardOpen(page);
     const lens = await lensRow(page);
@@ -1101,7 +1342,7 @@ test.describe('Present For You, what it holds', () => {
     await wrapHeld(page, 'author', 'card');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-card', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; const was = fake.openGift; fake.openGift = async (id: string) => { const a = await was(id); return a.ok ? { ok: true as const, value: { ...a.value, did: 'landed' as const, inside: null } } : a; }; }, undefined);
-    await box.getByRole('button', { name: 'Open' }).click();
+    await openIt(page, box);
     const said = article(page).locator('.dw-present-outcome');
     await expect(said, 'the reveal names the card').toContainText("You got Whoops! It's in your hand.", { timeout: 10_000 });
     await expect(said.locator('.dw-present-reveal'), 'the card is drawn').toBeVisible();
@@ -1114,14 +1355,48 @@ test.describe('Present For You, what it holds', () => {
 
   /**
    * Poison `gift-spring`: the open lands nothing (a "landed" answer with no gift); fails at "the Move draws on the post".
+   * Poison `gift-spill`: a landed gift's fading box laid over its slot, as a given gift's is (#1844 O2); fails at "the fading box stays inside its slot".
+   * Poison `gift-quiet`: the quiet slot's rule taken out of the page's stylesheet (#1844 F1); fails at "the quiet slot takes no room under the words".
    */
   test('a sprung Move: the author opens it, the Move lands, and the Lens says it was played on the post', async ({ page }) => {
     await wrapHeld(page, 'author', 'spring');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-spring', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: { card: 'whoops' } } }); }, undefined);
-    await box.getByRole('button', { name: 'Open' }).click();
-    await expect(article(page).locator('.dw-present-outcome')).toContainText('You opened it, and it landed on this post.', { timeout: 10_000 });
+    await plant(page, 'gift-spill', () => { const st = document.createElement('style'); st.textContent = '.dw-present.is-fading.is-in-place { position: absolute !important; }'; document.head.append(st); }, undefined);
+    await plant(page, 'gift-quiet', () => {
+      for (const sheet of document.styleSheets) {
+        const rules = [...sheet.cssRules];
+        for (let i = rules.length - 1; i >= 0; i -= 1) if ((rules[i] as CSSStyleRule).selectorText === '.dw-present-slot.is-quiet') sheet.deleteRule(i);
+      }
+    }, undefined);
+    /* #1844 O2: nothing takes a landed gift's place, so its box fades in the slot's flow: it never draws below the slot, nor below the post's content area, over what follows the post. The fade is
+       450 ms, so it is measured in the page on the frame it starts, not by a round trip from here. */
+    await article(page).evaluate((post) => {
+      const w = globalThis as unknown as { __fading?: { box: number; height: number; slot: number; area: number } };
+      /* The gift's landing redraws the post's effect, so the post is watched, not a slot it may replace. */
+      const seen = new MutationObserver(() => {
+        const b = post.querySelector('.dw-present.is-fading'), slot = b?.closest('.dw-present-slot'), a = b?.closest('[data-kb-content-area]');
+        if (!b || !slot || !a || w.__fading) return;
+        const r = b.getBoundingClientRect();
+        w.__fading = { box: r.bottom, height: r.height, slot: slot.getBoundingClientRect().bottom, area: a.getBoundingClientRect().bottom };
+        seen.disconnect();
+      });
+      seen.observe(post, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
+    await openIt(page, box);
+    await expect(box, 'the box goes after its fade').toHaveCount(0, { timeout: 10_000 });
+    const fading = await page.evaluate(() => (globalThis as unknown as { __fading?: { box: number; height: number; slot: number; area: number } }).__fading);
+    expect(fading, 'the box faded').toBeDefined();
+    expect(fading!.height, 'the fading box is drawn').toBeGreaterThan(0);
+    expect(fading!.box, 'the fading box stays inside its slot').toBeLessThanOrEqual(fading!.slot + 0.5);
+    expect(fading!.box, 'the fading box stays inside the content area').toBeLessThanOrEqual(fading!.area + 0.5);
     await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the Move draws on the post', timeout: 10_000 }).toBeGreaterThan(0);
+    /* #1829: a gift that landed says no line; the post's marks and the Lens say what landed. */
+    await expect(article(page).locator('.dw-present-outcome'), 'no outcome line for a gift that landed').toHaveCount(0);
+    /* #1844 F1: with nothing to show, the slot takes no room under the words (present.css, `.dw-present-slot.is-quiet`). */
+    await expect.poll(() => article(page).locator('.dw-present-slot').evaluate((el) => getComputedStyle(el).marginTop), { message: 'the quiet slot takes no room under the words' }).toBe('0px');
+    /* #1844 O1: focus goes to the post's present mark, which says what became of the box, and not to the empty status region. */
+    await expect(presentMark(page), 'focus goes to the present mark').toBeFocused();
     await shot(page, '3-spring-landed', article(page));
     await heardOpen(page);
     const lens = await lensRow(page);
@@ -1137,6 +1412,9 @@ test.describe('Present For You, what it holds', () => {
     /* The three Whoops! the post holds cover its box, so the author presses the Open the Lens offers on it. */
     await presentMark(page).click();
     await page.getByRole('dialog').getByRole('button', { name: 'Open' }).click();
+    /* The Lens's Open asks the box's own question, over the Lens. */
+    await page.getByRole('dialog', { name: ASK.title }).getByRole('button', { name: ASK.yes }).click();
+    await expect(page.getByRole('dialog')).toHaveCount(1);
     await page.getByRole('dialog').getByRole('button', { name: 'Close' }).click();
     await expect(article(page).locator('.dw-present-outcome'), 'the line says it went back').toContainText("It went back to Mrs. Hooligan's hand.", { timeout: 10_000 });
     await shot(page, '3b-returned', article(page));

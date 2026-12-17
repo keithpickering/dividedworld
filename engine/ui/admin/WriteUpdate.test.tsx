@@ -114,9 +114,15 @@ describe('Write an update', () => {
     expect(remove.querySelector('.kb-visually-hidden')).toHaveTextContent('change 1');
   });
 
-  test('the form is a titled, chamfered piece of the glass, headed Write an update', () => {
+  test('the form is a titled Pane cut as a dialog, headed Write an update, and the retired cut class is gone', () => {
     renderIn(world(), <WriteUpdate />, { instance });
-    expect(form()).toHaveClass('kb-glass-cut-dialog');
+    expect(form()).toHaveClass('kb-glass-pane');
+    expect(form()).toHaveAttribute('data-kb-pane', 'pane');
+    expect(form()).toHaveAttribute('data-kb-cut', 'dialog');
+    expect(form()).not.toHaveAttribute('data-kb-solid');
+    expect(form().tagName).toBe('FORM');
+    expect(form().querySelector(':scope > .kb-glass-pane-face')).not.toBeNull();
+    expect(form()).not.toHaveClass('kb-glass-cut-dialog');
     expect(within(form()).getByRole('heading', { name: 'Write an update' })).toBeInTheDocument();
   });
 

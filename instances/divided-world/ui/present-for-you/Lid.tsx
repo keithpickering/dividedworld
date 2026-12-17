@@ -4,8 +4,8 @@
  *
  * Where it goes. The component draws one absolutely positioned element at the origin of whatever positioned element it is mounted in, so it is mounted in a layer that sits on the post's
  * content area (position: relative, no clip of its own, as the chairs' layer is), and everything here is in that area's px. `area` is the area's size, which the arc is judged against; `drawn`
- * is where the closed box is drawn in it (its left, its top and its drawn width). The lid's middle starts at the manifest's `lidFrom` (a point in the rest frame's pixels, 192 wide) scaled by
- * `drawn.width / 192`, and its frame is the lid sheet's own size (218) scaled by the same. It is `pointer-events: none`, `aria-hidden`, and free to leave the area: it is no obstacle, since it
+ * is where the closed box is drawn in it (its left, its top and its drawn width). The lid's middle starts at the manifest's `lidFrom` (a point in the rest frame's pixels) scaled by
+ * the box's drawn width over the rest frame's (`manifest.frame.w`), and its frame is the lid sheet's own size scaled by the same. It is `pointer-events: none`, `aria-hidden`, and free to leave the area: it is no obstacle, since it
  * takes no pointer and is gone within LID_SECONDS.
  *
  * Under reduced motion it never mounts (and never asks for the sheet). When the sheet will not tint (`tintedSheet` answers null) it draws nothing. Its generator is the play's own,
@@ -27,7 +27,7 @@ export interface LidProps {
   readonly play: string;
   /** The content area's size, px. */
   readonly area: { readonly width: number; readonly height: number };
-  /** Where the closed box is drawn in the content area: its left and top, px, and its drawn width, px (the rest frame is 192 wide). */
+  /** Where the closed box is drawn in the content area: its left and top, px, and its drawn width, px. */
   readonly drawn: { readonly left: number; readonly top: number; readonly width: number };
   /** Called once when the lid is gone (its flight is over, or the sheet would not tint). Under reduced motion Lid renders nothing and never calls it: the caller does not mount it then. */
   readonly onDone?: () => void;

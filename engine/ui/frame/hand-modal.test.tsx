@@ -730,6 +730,40 @@ describe('the hand on the Phone board', () => {
     for (const p of ['opacity', 'transform', 'filter', 'clip-path']) expect(drawer.style.getPropertyValue(p), p).toBe('');
   });
 
+  test('the drawer carries the HUD\'s four tab points, since it is a sibling of the HUD\'s section and inherits nothing from it', async () => {
+    phone();
+    vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });
+    const rect = (left: number, width: number) => ({ x: left, y: 0, left, top: 0, right: left + width, bottom: 40, width, height: 40, toJSON: () => ({}) }) as DOMRect;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (this.matches('section[aria-label="Game HUD"]')) return rect(0, 390);
+      if (this.matches('.kb-hud-aura')) return rect(100, 100);
+      return rect(0, 0);
+    });
+    setup();
+    await userEvent.click(await handButton());
+    const hud = screen.getByRole('region', { name: 'Game HUD' });
+    const drawer = document.querySelector('.kb-hand-drawer') as HTMLElement;
+    await waitFor(() => expect(hud.style.getPropertyValue('--tab-b')).not.toBe(''));
+    for (const v of ['--tab-a', '--tab-b', '--tab-c', '--tab-d', '--tab-h']) {
+      expect(hud.style.getPropertyValue(v), `the HUD's ${v}`).not.toBe('');
+      expect(drawer.style.getPropertyValue(v), v).toBe(hud.style.getPropertyValue(v));
+    }
+  });
+
+  test('the sheet\'s rule: its foot is the shoulder line, cut along the tab and padded by the tab and the glass\'s medium space', () => {
+    const css = readFileSync('engine/ui/frame/frame.css', 'utf8');
+    const rule = css.match(/:where\(:root\[data-kb-layout='phone'\]\) \.kb-hand-drawer\.kb-glass-pane \{[^}]*\}/u)?.[0] ?? '';
+    expect(rule).toMatch(/bottom:\s*calc\(var\(--kb-hud-measured, 124px\) - var\(--tab-h\)\)/u);
+    /* The top stays at 47: the foot's padding (the tab and the medium space) is taken off the room above the tab's top. */
+    expect(rule).toMatch(/max-height:\s*calc\(100dvh - var\(--kb-hud-measured, 124px\) - 48px - var\(--kb-glass-space-m\)\);/u);
+    expect(rule.replace(/\s+/gu, ' ')).toContain(
+      'clip-path: polygon( 0 0, 100% 0, 100% 100%, var(--tab-d) 100%, var(--tab-c) calc(100% - var(--tab-h)), var(--tab-b) calc(100% - var(--tab-h)), var(--tab-a) 100%, 0 100% );',
+    );
+    /* A focused control scrolled into view stops above the tab, not under its cut. */
+    expect(rule).toMatch(/scroll-padding-bottom:\s*calc\(var\(--tab-h\) \+ var\(--kb-glass-space-m\)\);/u);
+    expect(rule).toMatch(/padding-bottom:\s*calc\(var\(--tab-h\) \+ var\(--kb-glass-space-m\)\)/u);
+  });
+
   test('while a compose is open the hand button says Playing, and pressing it puts the card back', async () => {
     phone();
     setup(<OpenCompose />);

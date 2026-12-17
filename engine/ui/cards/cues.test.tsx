@@ -206,13 +206,25 @@ describe('the tips', () => {
 });
 
 describe('memory and the lesson', () => {
-  test('page memory: the lesson counts what was followed through the store', () => {
+  test('page memory has no lesson: each card is due until it is closed or followed on the page', () => {
     const { store, follow } = setup(PAGE);
     store.followed('whoops');
-    expect(store.due('autocorrect')).toBe(true);
     store.followed('autocorrect');
-    expect(store.due('adflock')).toBe(false);
+    store.close('graffiti');
+    expect(store.due('adflock')).toBe(true);
+    expect(store.due('stick-around')).toBe(true);
+    expect(store.due('whoops')).toBe(false);
+    expect(store.due('graffiti')).toBe(false);
     expect(follow).not.toHaveBeenCalled();
+  });
+
+  test("page memory: a third card's cue shows after two were followed", () => {
+    const { store } = setup(PAGE);
+    store.followed('whoops');
+    store.followed('autocorrect');
+    mark(store, 'c', 'adflock');
+    wait(CUE_DELAY_MS);
+    expect(store.showing()).toBe('c');
   });
 
   test('a card followed through the store and listed on the account counts once toward the lesson', () => {

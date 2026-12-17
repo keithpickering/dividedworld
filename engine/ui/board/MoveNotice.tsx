@@ -98,7 +98,7 @@ export function MoveNotice({ act }: { readonly act: Id }) {
           kind={notice.kind}
           office={notice.office}
           way={(
-            <button ref={way} type="button" className="kb-move-way" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
+            <button ref={way} type="button" className="kb-move-way kb-glass-lit" aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen(true)}>
               {wayOut(notice.demand, notice.progress, notice.expiresAt)}<span aria-hidden="true"> ›</span>
             </button>
           )}
