@@ -8,6 +8,8 @@
  * - `Phone`: the same crowd in a box 320 wide.
  * - `ReducedMotion`: motion reduced (`data-kb-motion="reduce"`): the heads do not glide, they are set down in a new place every 10 seconds, a cut and not a slide, and the sky stands still.
  *
+ * The stories draw the live effect. In jsdom, where they are swept for accessibility (web/a11y.test.tsx), they are at rest because the box has no area; the moving post is held in a browser by e2e/season-two-cards.spec.ts.
+ *
  * Pressing a head catches it at once (one more on its count); the planet's loop clears every word of the post, so read the words as it passes.
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -65,12 +67,8 @@ function Heads({ kinds, width = 640, reduced = false, fall }: Args) {
       picker: { isOpen: false, open: () => {}, close: () => {} },
     } as unknown as ReactionDeck;
   }, [kinds, counts]);
-  /* jsdom, where the stories are swept for accessibility (web/a11y.test.tsx), has no layout and no IntersectionObserver, so every post counts as
-     in view and the heads would step forever, and the sweep never sees a settled page. There the story shows the heads at rest, in their first
-     set-down; the moving post is held in a browser by e2e/season-two-cards.spec.ts. */
-  const atRest = typeof IntersectionObserver === 'undefined';
   const props = {
-    post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: atRest, moment: null,
+    post, plays: [], states: {}, released: new Set<string>(), written: new Map(), reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
     show: setView, followed: () => {}, ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
     nameOf: () => 'Spritey', give: async () => ({ ok: false as const, error: 'no' }), moreGifts: async () => {}, wallet: null, covered: false, reactions: deck, redrawn: false,
     children: WORDS.map((w, i) => <p key={i}>{w}</p>),
