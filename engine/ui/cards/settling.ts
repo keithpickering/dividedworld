@@ -24,7 +24,7 @@ export interface Settling {
   busy(): boolean;
   /** Whether any busy key begins with `LOAD_PREFIX`. */
   loading(): boolean;
-  /** Hear every change in `busy()`; returns the way to stop. */
+  /** Hear every change in `busy()` or in `loading()`; a set that changes neither tells no one. Returns the way to stop. */
   subscribe(listener: () => void): () => void;
 }
 
