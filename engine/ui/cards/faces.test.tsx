@@ -34,10 +34,22 @@ describe('what every screen knows of a card', () => {
   });
 
   test('the instance\'s words and art come with it, and a card it drew nothing for still has a face and an empty line', () => {
-    expect(faceOf(longer, ui, settings)).toMatchObject({ tagline: 'Short.', summary: 'One sentence.', describe: 'In full.', art: { color: '#f00' } });
+    expect(faceOf(longer, ui, settings)).toMatchObject({ tagline: 'Short.', summary: 'One sentence.', says: 'In full.', art: { color: '#f00' } });
+    expect(faceOf(longer, ui, settings).facts).toBeUndefined();
     const bare = faceOf(plain, undefined, settings);
-    expect(bare).toMatchObject({ tagline: '', summary: '', describe: '' });
+    expect(bare).toMatchObject({ tagline: '', summary: '', says: '' });
+    expect(bare).not.toHaveProperty('describe');
     expect(bare.art.color).toBe('var(--kb-glass-neon)');
+  });
+
+  test('a card whose words give an effect carries its facts and says them; a function summary is called with the settings', () => {
+    const withEffect = { ...ui, effect: () => 'Folds the post.', summary: (s: Settings) => `Folds for ${typeof s}.` } as unknown as CardUi;
+    const face = faceOf({ ...longer, lasts: { unit: 'day', count: 1 } }, withEffect, { ...settings, setLasts: { unit: 'day', count: 7 } } as Settings);
+    expect(face.facts?.effect).toBe('Folds the post.');
+    expect(face.says).toMatch(/^Rarity: Common\./u);
+    expect(face.says).toMatch(/Effect: Folds the post\.$/u);
+    expect(face.summary).toBe('Folds for object.');
+    expect(face).not.toHaveProperty('describe');
   });
 
   test('only an on-sale slot gives a card a price: none for no slot, a sold out slot, a hidden one (unlisted) or no look at the machine yet', () => {
@@ -139,6 +151,9 @@ describe('a card the machine no longer has', () => {
     const f = unknownFace('ghost', back);
     expect(f.name).toBe('A card this machine no longer has');
     expect(f.unknown).toBe(true);
+    expect(f.says).toBe('A card this machine no longer has');
+    expect(f.facts).toBeUndefined();
+    expect(f).not.toHaveProperty('describe');
     expect(f.art.canvas).toBe('/back.webp');
     expect(f.art.mark).toBe('/mark.svg');
     expect(f.kind).toBe('');
@@ -157,5 +172,6 @@ describe('a card the machine no longer has', () => {
     expect(refundedFace('bluff', back, 100).name).toBe('Withdrawn: refunded 1.00 orb.');
     expect(refundedFace('bluff', back, 250).name).toBe('Withdrawn: refunded 2.50 orbs.');
     expect(refundedFace('bluff', back, 50).unknown).toBe(true);
+    expect(refundedFace('bluff', back, 100).says).toBe('Withdrawn: refunded 1.00 orb.');
   });
 });

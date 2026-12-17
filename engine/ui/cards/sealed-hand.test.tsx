@@ -18,7 +18,7 @@ const rules = KEYS.map((key) => ({ key, name: `Card ${key}`, alignment: 'sweet' 
 const instance: Instance = { ...testInstance, cards: rules as never, settings: { ...testInstance.settings, startingPack: 'starter' }, packs: [{ key: 'starter', contents: KEYS }] as never };
 const faces: CardFace[] = KEYS.map((key) => ({
   key, name: `Card ${key}`, alignment: 'sweet', tag: 'Sweet', extra: 0, stack: 1, art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' },
-  tagline: '', summary: `Card ${key} in a sentence.`, describe: `Card ${key}, in plain words.`, rarity: 'common', play: 'cast', kind: 'Cast',
+  tagline: '', summary: `Card ${key} in a sentence.`, says: `Card ${key}, in plain words.`, rarity: 'common', play: 'cast', kind: 'Cast',
 }));
 const packs = { starter: { name: 'Starter Pack', tagline: 'Six cards.', art: { color: '#ffd93d', ink: '#1a1403', canvas: '', mark: '', credit: 'Test' } } };
 

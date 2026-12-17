@@ -14,7 +14,7 @@ import type { Slot } from '../data/api.ts';
 import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
 import type { Alignment, Settings } from '../../rules/types.ts';
 import type { CardArt, CardUi } from './types.ts';
-import type { CardFacts } from './facts.ts';
+import { cardFacts, factsWords, type CardFacts } from './facts.ts';
 
 /** A post long enough that any length-based price has reached its most. */
 const VERY_LONG = 1_000_000;
@@ -36,10 +36,10 @@ export interface CardFace {
   readonly tagline: string;
   /** The card's rules in one sentence, for a large face; the full `describe` where the instance gave none. */
   readonly summary: string;
+  /** The card's info screen: undefined on a face with no card of its own (`unknownFace`, a withdrawn card). */
   readonly facts?: CardFacts;
-  readonly says?: string;
-  /** The card's rules in plain words. */
-  readonly describe: string;
+  /** What a screen reader is told about the card: `factsWords(facts)`, or a plain face's words. */
+  readonly says: string;
   /** How rare it is: drawn as the corner gem, whose shape says it (never its color alone). */
   readonly rarity: Rarity;
   /** How it is played, as the rules name it (`set`); the face says `kind`. */
@@ -81,7 +81,7 @@ const backArt = (back: BackLook | undefined): FaceArt => ({
 
 /** A face that is the instance's card back with `words` and nothing else: no rarity, alignment or play word is drawn or said (`unknown`). */
 const plainFace = (key: string, words: string, back: BackLook | undefined): CardFace => ({
-  key, name: words, alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', says: '', describe: '',
+  key, name: words, alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', says: words,
   art: backArt(back), rarity: 'common', play: 'set', kind: '', unknown: true,
 });
 
@@ -135,7 +135,9 @@ export function faceLineOf(_ui: Pick<CardUi, 'summary'>, _settings: Settings): s
 
 /** One card's face, from its rules and what the instance gave it. */
 export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Settings, kinds?: CardKinds): CardFace {
-  const describe = ui ? ui.describe(settings) : '';
+  /* Until Divided World's cards give `effect`, a card without one has no facts and is read out by its `describe`. */
+  const facts = ui?.effect ? cardFacts(rules, ui, settings, kinds) : undefined;
+  const says = facts ? factsWords(facts) : ui ? ui.describe(settings) : '';
   return {
     key: rules.key,
     name: rules.name,
@@ -145,9 +147,9 @@ export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Setti
     stack: rules.stack ?? 1,
     art: ui?.art ?? PLAIN,
     tagline: ui?.art.tagline ?? '',
-    summary: typeof ui?.summary === 'string' ? ui.summary : describe,
-    says: '',
-    describe,
+    summary: typeof ui?.summary === 'string' ? ui.summary : typeof ui?.summary === 'function' ? ui.summary(settings) : says,
+    ...(facts ? { facts } : {}),
+    says,
     rarity: rules.rarity,
     play: playOf(rules),
     kind: playWord(playOf(rules), kinds),

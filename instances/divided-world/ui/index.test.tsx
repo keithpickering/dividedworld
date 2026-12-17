@@ -272,15 +272,15 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
   });
   test('Card Collector names the one card it catches, from the cards cast on a post at or below its rarity, and takes it; it pays nothing', () => {
     const t = face('card-collector');
-    expect(t.describe).toMatch(/you take it into your hand/u);
+    expect(t.says).toMatch(/you take it into your hand/u);
     expect(t.summary).toMatch(/takes it into the card's player's hand/u);
-    expect(t.describe).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
-    for (const text of [t.describe, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
+    expect(t.says).toMatch(/the one card it catches, from the cards cast on a post, uncommon or commoner/u);
+    for (const text of [t.says, t.summary]) expect(text).not.toMatch(/pays you|what it cost|wallet|what the caster paid/u);
   });
   test('Present For You says a Move that writes is paid for its words at the wrap, and a failed write after it lands is refunded as any is', () => {
     const t = face('present-for-you');
-    expect(t.describe).toMatch(/A Move that writes is paid for its words when you leave the box/u);
-    expect(t.describe).toMatch(/if those words fail after it lands you get its card and its price back, as with any failed write/u);
+    expect(t.says).toMatch(/A Move that writes is paid for its words when you leave the box/u);
+    expect(t.says).toMatch(/if those words fail after it lands you get its card and its price back, as with any failed write/u);
   });
   /* Where a set card lands is its reach, said in the instance's own words for it: a post, that post's character, or that post's thread. */
   const LANDS_ON: Readonly<Record<string, string>> = { post: 'the quoting post', character: "the quoting post's character", thread: "the quoting post's thread" };
@@ -291,15 +291,15 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
       expect(reachesOf(c), `${c.key} reaches one thing`).toHaveLength(1);
       const reach = LANDS_ON[reachesOf(c)[0]!];
       expect(reach, `${c.key}'s reach is one the rule has words for`).toBeDefined();
-      expect(face(c.key).describe, c.key).toContain(`You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on ${reach} at no further cost, using up the card.`);
+      expect(face(c.key).says, c.key).toContain(`You can also set it face down on one of your own posts: it springs on the next quote of that post and lands on ${reach} at no further cost, using up the card.`);
     }
     /* A card that cuts is faceUpOnly: it is no row of the table above, and its sheet holds no face-down offer or landing place. */
     const cut = instance.cards.find((c) => c.key === 'buzzkill')!;
     expect(settable.map((c) => c.key)).not.toContain('buzzkill');
     expect(faceUpOnly(cut)).toBe(true);
-    expect(face('buzzkill').describe).not.toMatch(/You can also set it face down/u);
-    expect(face('autocorrect').describe).toMatch(/set one lands only when the quote's own words hold its phrase/u);
-    expect(face('this').describe).toMatch(/set one lands only when the quote's own words hold its phrase/u);
+    expect(face('buzzkill').says).not.toMatch(/You can also set it face down/u);
+    expect(face('autocorrect').says).toMatch(/set one lands only when the quote's own words hold its phrase/u);
+    expect(face('this').says).toMatch(/set one lands only when the quote's own words hold its phrase/u);
   });
   test('Line Cutter holds no face-down sentence, and every word of its face is the plan\'s, true to its rules', () => {
     const t = face('line-cutter');
@@ -310,14 +310,14 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(t.summary).toBe('Posts a reply right under a post, where it stays however long the thread grows.');
     expect(ui.status).toBe('A reply cut in under it');
     expect(ui.logPlay?.({}, {})).toBe('It put a reply right under the post.');
-    expect(t.describe).not.toMatch(/face down on one of your own posts/u);
-    expect(t.describe).toMatch(/^A Pepperoni card, rare\. /u);
+    expect(t.says).not.toMatch(/face down on one of your own posts/u);
+    expect(t.says).toMatch(/^A Pepperoni card, rare\. /u);
     expect(lineCutter.rarity).toBe('rare');
     expect(lineCutter.replies).toBe(true);
     expect(lineCutter.lasts).toBeUndefined();
-    expect(t.describe).toContain('It is only ever cast face up.');
-    expect(t.describe).toContain('One fits under a post.');
-    expect(t.describe).not.toContain('takes none under it');
+    expect(t.says).toContain('It is only ever cast face up.');
+    expect(t.says).toContain('One fits under a post.');
+    expect(t.says).not.toContain('takes none under it');
   });
   test("Feelin' Glam's words say its rarity, its span and Feelin' Fab's three, from the rules, and it draws through Feelin' Fab", () => {
     const t = face('feelin-glam');
@@ -331,9 +331,9 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(feelinGlam.keeps).toBe(true);
     expect(feelinFab.stack).toBe(3);
     expect(t.summary).toBe("Cast on a thread. Every post there gets one more level of Feelin' Fab's rainbow for a week, and posts written in that time keep it.");
-    expect(t.describe).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three\. It takes none/u);
-    expect(t.describe).not.toContain('make the full prism');
-    expect(t.describe).toContain("It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time.");
+    expect(t.says).toMatch(/^A Sweet card, rare, cast on a thread from its title\. For a week, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three\. It takes none/u);
+    expect(t.says).not.toContain('make the full prism');
+    expect(t.says).toContain("It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time.");
     expect(typeof ui.status === 'function' && [ui.status([{} as never]), ui.status([])]).toEqual(['One more rainbow level here', 'Kept by posts from its week']);
   });
   test("Glitter Bomb's words say what the week leaves, and never promise more than an admin's end allows (issue #635)", () => {
@@ -365,7 +365,7 @@ describe('Divided World\'s Gimmick cards in plain words', () => {
     const faces = facesOf(instance.cards, instanceUi.cards, instance.settings, instanceUi.copy.cardKinds);
     const say = (key: string) => {
       const f = faces.find((x) => x.key === key)!;
-      return `${f.describe} ${f.summary}`;
+      return `${f.says} ${f.summary}`;
     };
     expect(say('publicity-tour'), 'publicity-tour').toMatch(/3 days[\s\S]*positive vote[\s\S]*pays half a vote more/u);
     expect(say('heat-magnet'), 'heat-magnet').toMatch(/3 days[\s\S]*negative vote[\s\S]*pays three quarters of a vote more/u);
@@ -1364,7 +1364,7 @@ describe('the Happy Hearts, Take the Fall and Tattle-Tale in plain words (card n
 
   test('every one of them has a face in the cards list, and none joins the Moves that can be set face down', () => {
     const all = faces();
-    for (const k of KEYS) expect(all.find((f) => f.key === k)?.describe, k).not.toContain('You can also set it face down');
+    for (const k of KEYS) expect(all.find((f) => f.key === k)?.says, k).not.toContain('You can also set it face down');
     expect(all.filter((f) => KEYS.includes(f.key as never)).map((f) => f.kind)).toEqual(KEYS.map(() => 'Move'));
   });
 });

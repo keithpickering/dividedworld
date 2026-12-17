@@ -12,7 +12,7 @@ import { cardLabel } from './Postcard.tsx';
 
 const face = (over: Partial<CardFace> = {}): CardFace => ({
   key: 'whoops', name: 'Whoops!', alignment: 'salty', tag: 'Salty', extra: 0, stack: 1, art: { color: '#f0f', ink: '#000' }, tagline: '', summary: 'Ink.',
-  describe: 'Splats a post in your ink.', rarity: 'common', play: 'cast', kind: 'Cast', ...over,
+  says: 'Splats a post in your ink.', rarity: 'common', play: 'cast', kind: 'Cast', ...over,
 });
 const slot = (availability: Slot['availability'], price = 100): Slot => ({ id: 's', position: 1, item: { card: 'whoops' }, rarity: 'common', availability, price, move: null });
 const ready = (...slots: Slot[]): PriceLook => ({ slots, status: 'ready' });

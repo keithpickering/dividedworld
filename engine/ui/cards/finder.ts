@@ -73,7 +73,7 @@ export function findCards(cards: readonly Findable[], finder: Finder): readonly 
     if (finder.hideOutOfPrint && !c.inPrint) continue;
     const name = stripped(f.name);
     if (words.every((w) => name.includes(w))) { named.push(c); continue; }
-    const text = stripped([f.name, f.tag, f.kind, f.rarity, f.tagline, f.summary, f.describe].join(' '));
+    const text = stripped([f.name, f.tag, f.kind, f.rarity, f.tagline, f.summary, f.facts?.effect ?? f.says].join(' '));
     if (words.every((w) => text.includes(w))) rest.push(c);
   }
   return [...named.sort(byName), ...rest.sort(byName)];
