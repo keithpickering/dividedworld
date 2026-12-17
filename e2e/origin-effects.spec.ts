@@ -1463,6 +1463,8 @@ test("33b. fold-landed: the band says it is the moment, and the bar is drawn fro
   await expect(band(page)).toContainText(/as it landed/iu);
   await expect(foldBar(page)).toBeVisible();
   await expect(rowEl(page)).toBeHidden();
+  /* The debut band's entrance shakes the whole page for its first ~200 ms (kb-banner, kb-nav, kb-page and kb-footer transforms), moving the band and the bar by up to 3 px between the separate reads below, so they are read once the page's motion is done. */
+  await settled(page, { loops: true });
   const b = await borderBox(foldBar(page));
   const inside = await boxInside(page);
   const head = await borderBox(band(page));
