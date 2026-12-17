@@ -8,7 +8,7 @@
  * - `NoEffect`: a card that draws nothing (Hype Up): it hits and falls with no flood, and its mark is in the post's date row.
  * - `FaceDown`: a card set face down on the reader's own post: the card's back is thrown, with no color and no name.
  * - `Second`: Feelin' Fab played over a post that already wears Whoops!: it lands over the first's effect.
- * - `Cascade`: a thread card (Feelin' Glam) with three posts in view: the cards run top to bottom, one after another, with one sting.
+ * - `Cascade`: a thread card (Feelin' Glam) on a thread of three posts: the posts in view (two at the e2e viewport, since a post is at least 22.5em tall) land top to bottom, one after another, with one sting.
  * - `Origin`: the card is played on a post a spun thread shows in its ORIGIN box: the flood fills the box's own area.
  * - `Snappy`: `Salty` at the Snappy feel: the same in half the time. `Off`: motion off: the post changes at once and the hit sounds alone.
  */
@@ -143,7 +143,7 @@ export const NoEffect: Story = { args: { card: PLAIN }, parameters: { world: wor
 export const FaceDown: Story = { args: { card: SWEET, how: 'set' }, parameters: { world: worldOf(SWEET, 'set') } };
 /** A second play on a post that wears one: Feelin' Fab lands over Whoops!. */
 export const Second: Story = { args: { card: SWEET }, parameters: { world: worldOf(SWEET, 'play', SALTY) } };
-/** A thread card with three posts in view: the cascade, top to bottom. */
+/** A thread card on three posts: those in view land top to bottom, and one below the fold lands when it is scrolled to. */
 export const Cascade: Story = { args: { card: THREAD, how: 'thread' }, parameters: { world: worldOf(THREAD, 'thread') } };
 /** A play on the post a spun thread shows in its ORIGIN box. */
 export const Origin: Story = { args: { card: SWEET, how: 'origin' }, parameters: { world: worldOf(SWEET, 'origin') } };

@@ -14,11 +14,10 @@
  * so a card whose effect is still loading is not uncovered on a flat frame; a card that says its own effect arrives as the landing ends (`CardUi.entrance`)
  * does not wait.
  *
- * Why the shake takes `translate`. The content area is moved by the `translate` property and never by `transform`, so an effect that sets the area's own
- * transform is not undone by it, and the property is back to nothing when the animation is over. A moved area is the containing block of anything fixed inside it,
- * and nothing the engine draws in a content area is fixed: a card's toolbar that is fixed to the window is drawn in the glass's host, outside the area. The one exception
- * found is a card's fallback dock, drawn in the post only where the glass has no host for it (Graffiti's `kb-graffiti-dockhost`); it would shift for the 220ms of a shake
- * that landed on a post being drawn on, which is the one case the build knows of and has left.
+ * Why nothing shakes. The plan has the content area shake by `translate` as the lead hits, on the ground that nothing fixed is inside a content area,
+ * and says that if the build finds otherwise it shakes nothing. A moved area is the containing block of anything fixed inside it, and the build found one:
+ * a card's fallback dock, drawn in the post where the post has no grid for it to be drawn under (Graffiti's), would leave the foot of the window for the
+ * shake. So the area does not move; the hit is the card's squash, the flood and the sound.
  *
  * A press or a key in the row ends a run at once (passively, taking nothing from the event): the reader's click does what it was aimed at, and the landing
  * is over. At rest (the feel is off, motion is reduced, or the browser cannot animate) a run is `shut`, `open` and `done` in the same tick with nothing drawn, and the lead's hit sounds
@@ -61,9 +60,6 @@ const FLOOD_EASE = 'cubic-bezier(0.2, 0.7, 0.3, 1)';
 const FALL_EASE = 'cubic-bezier(0.5, 0, 0.8, 0.5)';
 const RECEDE_EASE = 'cubic-bezier(0.5, 0, 0.5, 1)';
 const SQUASH_MS = 160;
-const SHAKE_MS = 220;
-/** The shake's five frames, in px: down and left, up and right, a little back, home. */
-const SHAKE: readonly string[] = ['0 0', '-5px 4px', '4px -3px', '-2px 2px', '0 0'];
 /** The card's width, at most, and its share of the content area's width; its height is 1.5 times it (the card template's 2:3). */
 const CARD_W = 168;
 const CARD_SHARE = 0.42;
@@ -234,12 +230,11 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       { transform: 'scale(1.06, 0.94) rotate(-5deg)' },
       { transform: 'scale(1) rotate(-5deg)' },
     ], { duration: SQUASH_MS, delay: beats.hitAt, fill: 'none', composite: 'replace' });
-    /* The flood opens from the card's center past every corner, and the area shakes where the lead hits. */
+    /* The flood opens from the card's center past every corner. */
     if (cover) {
       const radius = reach(area);
       draw(floodEl.current, [{ clipPath: `circle(0px at 50% ${CENTER_Y * 100}%)` }, { clipPath: `circle(${radius}px at 50% ${CENTER_Y * 100}%)` }], { duration: beats.floodMs, delay: beats.hitAt, easing: FLOOD_EASE, fill: 'both' });
     }
-    if (lead) draw(area, SHAKE.map((translate) => ({ translate })), { duration: SHAKE_MS, delay: beats.hitAt, easing: 'linear', fill: 'none' });
 
     /* The sting: the throw as the card starts, the hit as it lands; the throw runs at the feel's pace. */
     if (lead) {
