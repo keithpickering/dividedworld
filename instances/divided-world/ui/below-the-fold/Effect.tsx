@@ -45,9 +45,10 @@ function FoldedWords({ show, followed, moment, landing, fold, children }: Effect
   const seen = useRef(shown);
   const followed1 = useRef(false);
   const slam = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /* The landing makes one change of `open` (the row shuts at `opened`) and a mount may find the landing given: those follow nothing. A later change while `landing` is still given is a press. */
+  /* A landing's own changes of `open` follow nothing: the row held open while its play is `covered` (Task 6, `useRowFolding`), and its one shut, the first seen for
+   * that play. A mount may find the landing given, which follows nothing either. Any other change while `landing` is still given is the reader's press. */
   const landed = landing !== undefined;
-  const landingShut = useRef(false);
+  const shutFor = useRef<string | null>(null);
   /* Effects load lazily, so a reader may press the bar (or open it from the Lens) before this mounts. A fold starts shut for the reader and only their press opens it, so
    * mounting open outside a moment means that press already happened: follow the cue once, with no sound and no jolt (the sounds answer a press seen here; the mount is not one). */
   useEffect(() => {
@@ -58,8 +59,8 @@ function FoldedWords({ show, followed, moment, landing, fold, children }: Effect
     if (seen.current === shown) return;
     seen.current = shown;
     /* The bar pressed, from the row's bar or the Lens: a change of `shown` seen here is a press, never a mount. The reader follows the cue once; a moment follows nothing. */
-    const landingsOwn = landed && !landingShut.current;
-    if (landed) landingShut.current = true;
+    const landingsOwn = landing !== undefined && (landing.phase === 'covered' || (!shown && shutFor.current !== landing.play));
+    if (landing !== undefined && !shown) shutFor.current = landing.play;
     if (moment === null && !landingsOwn && !followed1.current) { followed1.current = true; followed(); }
     if (slam.current !== null) { clearTimeout(slam.current); slam.current = null; }
     if (shown) {

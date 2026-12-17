@@ -220,6 +220,15 @@ describe('Below the Fold', () => {
         expect(followed).toHaveBeenCalledTimes(1);
       });
 
+      test('a second landing on the same post, its own shut included, follows nothing either', () => {
+        const { rerender, props, followed } = setup({ landing, ...row(true, false) });
+        rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
+        rerender(<BelowTheFoldEffect {...props} landing={undefined} {...row(false, false)} />);
+        rerender(<BelowTheFoldEffect {...props} landing={{ play: 'f2', phase: 'covered' }} {...row(true, false)} />);
+        rerender(<BelowTheFoldEffect {...props} landing={{ play: 'f2', phase: 'opened' }} {...row(false, false)} />);
+        expect(followed).not.toHaveBeenCalled();
+      });
+
       test('the reader\'s press after the landing still follows the cue once', () => {
         const { rerender, props, followed } = setup({ landing, ...row(true, false) });
         rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
