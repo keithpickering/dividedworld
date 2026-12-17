@@ -10,4 +10,5 @@ const CLASSES = ['face', 'heel', 'jabroni', 'technician', 'tweener', 'lurker'] a
 export const eventBand: NonNullable<InstanceUi['eventBand']> = Object.freeze({
   cues: Object.freeze({ open: 'event.open', latch: 'event.latch', blade: 'event.blade', arrive: 'event.arrive', empty: 'event.empty', hit: 'event.hit-debut' }),
   hits: Object.freeze(Object.fromEntries(CLASSES.map((c) => [c, `event.hit-${c}`]))),
+  moveHits: Object.freeze(Object.fromEntries(STORIES.map((s) => [s, `event.hit-move-${s}`]))),
 });
