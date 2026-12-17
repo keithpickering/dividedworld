@@ -720,7 +720,7 @@ page({
   ${lens({ tabs: ['WHOOPS!', 'STICK AROUND', 'GLITTER BOMB', 'AUTOCORRECT', 'FORCE FIELD'], current: 'WHOOPS!', ink: WHOOPS,
     about: 'Splats a post with ink. Readers scrub it; only the author can wash it.',
     headline: '41% washed for you',
-    body: 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.',
+    body: 'Ends on your screen when you scrub every layer off.',
     tools: `<div class="btns">${lensBtn('HOLD TO SCRUB', 'ink')}</div>`,
     plays: '3 plays &middot; Gloomba, Pipewrench, Mrs. Hooligan',
     play: playPlate('LAYER 3 OF 3, ON TOP &middot; 41% WASHED', 'GLOOMBA', '#ffd23f', 'Oct 29, 2026, 9:49 PM', "fine, I'll do it myself", PLAY_ACTS) })}

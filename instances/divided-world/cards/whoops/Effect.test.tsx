@@ -700,7 +700,7 @@ describe('the view the effect publishes (marks-and-the-lens design, sections 3 a
     const { shown } = mount({ layers: 1 });
     expect(last(shown)).toMatchObject({
       progress: 0, state: '0% washed for you', yours: false,
-      ends: 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.',
+      ends: 'Ends on your screen when you scrub every layer off.',
       notes: { 'play-1': 'Layer 1 of 1, on top · 0% washed' },
     });
     expect(last(shown).report).toBeUndefined();

@@ -448,7 +448,7 @@ describe('the view', () => {
     const { shown } = mount();
     const view = shown.at(-1)!;
     expect(view.state).toBe('31% of the wall');
-    expect(view.ends).toBe('Ends on your screen when you scrub it off. The author can wash it off for everyone, and anyone can tag it again.');
+    expect(view.ends).toBe('Ends on your screen when you scrub it off.');
   });
 });
 

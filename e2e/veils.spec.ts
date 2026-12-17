@@ -39,7 +39,7 @@ test('a third reader sees the stand-in in the veiled post and not its author, in
   /* The card's own Lens says only that the author is hidden, to everyone. */
   await page.locator('#post-41 .kb-mark[data-kb-card="whodunnit"]').click();
   const lens = page.locator('.kb-lens').first();
-  await expect(lens.getByText('Author hidden from everyone')).toBeVisible();
+  await expect(lens.getByText('Author hidden', { exact: true })).toBeVisible();
   await expect(lens).not.toContainText('This is your post');
 });
 
@@ -49,7 +49,7 @@ test('the author\'s own player sees the same stand-in, and the Lens tells her th
   await expect(page.locator('#post-41')).not.toContainText('Spritey');
   await page.locator('#post-41 .kb-mark[data-kb-card="whodunnit"]').click();
   const lens = page.locator('.kb-lens').first();
-  await expect(lens.getByText('Author hidden from everyone')).toBeVisible();
+  await expect(lens.getByText('Author hidden', { exact: true })).toBeVisible();
   await expect(lens.getByText('This is your post. Everyone else sees the stand-in in your place, and so does this page.')).toBeVisible();
 });
 

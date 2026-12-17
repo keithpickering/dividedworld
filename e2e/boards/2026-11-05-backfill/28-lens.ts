@@ -85,7 +85,7 @@ const manifest: BoardManifest = {
     part('tab-stick-around', 'tab', 'STICK AROUND', { box: 'position', within: 'tabs', buildShift: { x: TAB_ICON_SHIFT, y: CHAMFER_CLEAR } }),
     part('close', 'button', 'Close', { box: 'position', buildShift: { x: CLOSE_X, y: CLOSE_Y } }),
     part('headline', 'text', '41% washed for you', { buildName: '32% washed for you', box: 'position', buildShift: { y: HEADLINE_Y } }),
-    part('ends', 'text', 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.', { box: 'position', buildShift: { y: ENDS_Y } }),
+    part('ends', 'text', 'Ends on your screen when you scrub every layer off.', { box: 'position', buildShift: { y: ENDS_Y } }),
     part('hold', 'button', 'HOLD TO SCRUB', { buildName: 'Hold to scrub', ...under('ends'), box: 'position' }),
     part('fold', 'button', '3 plays · Gloomba, Pipewrench, Mrs. Hooligan', { ...under('hold'), box: 'position', buildShift: { y: -14 } }),
     part('note', 'text', 'LAYER 3 OF 3, ON TOP · 41% WASHED', { buildName: 'Layer 3 of 3, on top · 97% washed', ...under('fold'), box: 'position', buildShift: { y: -11 } }),
@@ -142,17 +142,19 @@ export const phone: BoardManifest = {
     { id: 'tab', role: 'text', name: 'WHOOPS!', buildRole: 'tab', box: 'none', type: false },
     sheet('tab-stick-around', 'text', 'STICK AROUND', { x: 8 + TAB_ICON_PHONE_SHIFT }, { buildRole: 'tab' }),
     /*
-     * The headline and the hold stand at what the tree measures from the tab, -1.5 and -34.8 vertically (they were held at -8.5 and -25), each measured against the tree before the cards took the scales
+     * The headline and the hold stand at what the tree measures from the tab, -1.5 and -52.0 vertically (they were held at -8.5 and -25), each measured against the tree before the cards took the scales
      * (docs/plans/2026-12-03-glass-language-design.md section 10):
      *  - The headline's -1.5 is not a move: that tree measured -1.5 too (56px under the tab's top, the board's 57.5), and the -8.5 held was a number it had not been measured at for a while, within the match's 8px of it.
      *  - The hold's -34.8 was -18.0 before (the -25 held was 7px stale) and moved 16.8px, all of it the sheet's words taking the `label` role's phone size, 16px at the `snug` leading, 19.2px a line where the rule was
      *    20px at 25px (the rule has no phone size of its own and takes its role's): the stat block above the hold, the headline's one line and the two lines of the sentence under it, is 18.2px shorter
      *    (3 lines of 5.8px, and 0.8px from the block's row gap, the `2xs` step, 4px where it was 4.8), and the hold's label stands 1.4px lower in its 36px tile. The -18.0 it was before is the board's headline, which
      *    is the longer words "3 layers · top: Gloomba's yellow, 41% washed" in two lines where the build's state is one.
+     *  - The hold's -52.0 was -34.8 until the Lens's card line came in (the lens-fit-and-about plan): the sentence under the state lost its second sentence, which the card's summary says above it, and
+     *    is one line where it was two, so the hold stands 17.2px higher. The board's own sheet draws the one sentence.
      * The tab row is narrower, 2px further right of the first tab's edge (the `l` side room).
      */
     sheet('headline', 'text', "3 layers · top: Gloomba's yellow, 41% washed", { x: 11.9, y: -1.5 }, { buildName: '33% washed for you' }),
-    sheet('hold', 'text', 'HOLD TO SCRUB', { x: 8.9, y: -34.8 }, { buildName: 'Hold to scrub' }),
+    sheet('hold', 'text', 'HOLD TO SCRUB', { x: 8.9, y: -52.0 }, { buildName: 'Hold to scrub' }),
     sheet('fold', 'text', '⌄ 3 plays · Gloomba, Pipewrench, Mrs. Hooligan', {}, { box: 'none', buildName: '3 plays · Gloomba, Pipewrench, Mrs. Hooligan' }),
   ],
   also: [

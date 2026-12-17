@@ -217,7 +217,7 @@ test.each(['whodunnit', 'blind-study'])('%s, in a moment with an end behind the 
   await act(async () => { await vi.advanceTimersByTimeAsync(100); });
   expect(container.textContent).not.toContain('all along');
   await vi.waitFor(() => expect(shown.length).toBeGreaterThan(0));
-  expect(shown.at(-1)).toBe(key === 'whodunnit' ? 'Author hidden from everyone' : 'Totals hidden from you');
+  expect(shown.at(-1)).toBe(key === 'whodunnit' ? 'Author hidden' : 'Totals hidden from you');
 });
 
 test('Glitter Bomb drawn from a spin\'s moment is the live effect: it is watched for its place in view, to join the shine loop and arm its burst', async () => {

@@ -41,7 +41,7 @@ export function WhodunnitEffect({ post, plays, reader, show, moment, nameOf, chi
     if (!there || over) { show(null); return; }
     const view: CardView = {
       progress: null,
-      state: 'Author hidden from everyone',
+      state: 'Author hidden',
       ...(ends !== undefined ? { ends: `${endsWords(ends, now)} The author's name comes back then.` } : {}),
       yours: false,
       controls: [],

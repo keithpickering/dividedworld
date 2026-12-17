@@ -104,7 +104,7 @@ export const BAND_NEAR = '50% 0px';
 /** The help sentence of the hold, read by a screen reader with the control. */
 const HOLD_HELP = 'Hold Space or Enter on this button to scrub the ink away line by line, at the pace of a hand. Let go to stop. It never clears the ink all at once.';
 /** The Lens's way out: it ends on the reader's screen as they scrub; the author, who can wash it for everyone, is told so as the author. */
-const ENDS = 'Ends on your screen when you scrub every layer off. The author can wash it for everyone.';
+const ENDS = 'Ends on your screen when you scrub every layer off.';
 const ENDS_AUTHOR = 'Ends on your screen when you scrub every layer off. As its author, you can wash it for everyone.';
 /** The author's two tools (the stroke they save for everyone is the wash). */
 const TOOLS = [{ value: 'wash', label: 'Wash' }, { value: 'ink', label: 'Write in ink' }] as const;
