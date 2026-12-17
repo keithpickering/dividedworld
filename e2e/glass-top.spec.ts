@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 /**
  * Entering the glass from a board that was scrolled down: the glass page starts at its top (engine/ui/glass/Page.tsx), as a move between
@@ -14,4 +14,55 @@ test('a glass page entered from a scrolled board starts at its top', async ({ pa
   await page.locator('.kb-hud-avatar').click();
   await expect(page.locator('.kb-roster-card').first()).toBeVisible();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+});
+
+/*
+ * The world a crossing leaves stays where it was read while the other opens over it or closes off it (#1836): it is lifted out of the layout and
+ * pinned at the window's scroll (engine/ui/glass/Held.tsx), and only the world arriving starts at its top. The scroll is the one the world was
+ * drawn at, not what the window holds once it has been lifted out: the document is then only as tall as the world arriving, and the browser has
+ * cut the scroll down to that. Read in the frame its exit is marked and at every frame until it has gone, a part of the world stands where it
+ * stood when the move began.
+ */
+async function leavesInPlace(page: Page, world: 'board' | 'glass', part: string, move: () => Promise<void>): Promise<void> {
+  const before = await page.locator(`.kb-world[data-kb-world="${world}"] ${part}`).first().evaluate((el) => el.getBoundingClientRect().top);
+  await page.evaluate(({ world, part }) => {
+    const seen: number[] = [];
+    (window as unknown as { seen: number[] }).seen = seen;
+    const el = document.querySelector(`.kb-world[data-kb-world="${world}"]`)!;
+    new MutationObserver((_, watch) => {
+      if (!el.hasAttribute('data-kb-exiting')) return;
+      watch.disconnect();
+      const read = () => {
+        if (!el.isConnected) return;
+        seen.push(el.querySelector(part)!.getBoundingClientRect().top);
+        requestAnimationFrame(read);
+      };
+      read();
+    }).observe(el, { attributes: true, attributeFilter: ['data-kb-exiting'] });
+  }, { world, part });
+  await move();
+  await expect(page.locator(`.kb-world[data-kb-world="${world}"]`)).toHaveCount(0);
+  const seen = await page.evaluate(() => (window as unknown as { seen: number[] }).seen);
+  expect(seen.length, `the ${world} was read while it left`).toBeGreaterThan(0);
+  expect(seen.map(Math.round), `the ${world} stood where it was scrolled at every frame of its exit`).toEqual(seen.map(() => Math.round(before)));
+}
+
+test('a board left for a short glass page stays where it was scrolled while the glass opens over it', async ({ page }) => {
+  await page.goto('/b/general');
+  await expect(page.locator('.kb-thread-list')).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, Math.floor(document.documentElement.scrollHeight / 2)));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  /* Alerts is a short page, shorter than the board was scrolled. */
+  await leavesInPlace(page, 'board', '.kb-thread-list', () => page.locator('.kb-world[data-kb-world="board"] a[href="/alerts"]').click());
+  await expect.poll(() => page.evaluate(() => window.scrollY), 'the glass starts at its top').toBe(0);
+});
+
+test('a long glass page left for a board stays where it was scrolled while it closes', async ({ page }) => {
+  await page.goto('/guide');
+  const screen = page.locator('.kb-glass-screen');
+  await expect(screen).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2000);
+  /* The Strategy Guide is far longer than the board it closes back to; Escape is the glass's Back. */
+  await leavesInPlace(page, 'glass', '.kb-glass-screen', () => page.keyboard.press('Escape'));
 });
