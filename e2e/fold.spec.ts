@@ -404,7 +404,8 @@ test('a picture that lands after the height has its mark, while the row still tu
     await page.clock.runFor(16);
     const now = await body(page).evaluate((g) => ({ height: g.style.height, transform: g.style.transform }));
     if (now.height) seen.push(parseFloat(now.height));
-    if (!landed && now.transform !== '' && now.height !== '' && now.height === last) {
+    /* The height has stopped where it rose to, not at the 0 it starts from: the window is at the end of the swing. */
+    if (!landed && now.transform !== '' && now.height !== '' && now.height === last && parseFloat(now.height) > 0) {
       await body(page).evaluate((g, host) => {
         const img = g.querySelector<HTMLImageElement>(`img[src^="${host}"]`)!;
         img.style.height = `${img.getBoundingClientRect().height + 300}px`;
