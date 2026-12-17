@@ -121,7 +121,7 @@ test('the instance names the eight slots, on the game bus, each hit inked in its
     assert.equal(hit.caption, captions[f]);
     assert.equal(hit.ink, ink[f]);
     assert.equal(thrown.caption, 'A card is thrown');
-    assert.ok(Math.abs(thrown.gain - 1) < 1e-9, `a throw is played as made, at ${thrown.gain}: the air keeps the bench's level under the hit`);
+    assert.ok(Math.abs((thrown.gain ?? 0) - 1) < 1e-9, `a throw is played as made, at ${thrown.gain}: the air keeps the bench's level under the hit`);
     assert.equal(thrown.ink, 'var(--kb-glass-caption-ink)');
   }
   assert.match(fs.readFileSync(path.join(here, 'index.ts'), 'utf8'), /^\s*landing,$/m);
