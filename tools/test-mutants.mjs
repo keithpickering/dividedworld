@@ -17,7 +17,7 @@ import { fileURLToPath } from 'node:url';
 import { parse as parseYaml } from 'yaml';
 import * as cm from './check-mutants.mjs';
 import * as ma from './mutation-answers.mjs';
-import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES } from './check-mutants.mjs';
+import { changedLines, testsFor, changedTests, survivors, answers, checkMutants, globEscape, mutateEntry, VITEST_ENV, VITEST_SANDBOX_CONFIG, strykerConfig, defaultConcurrency, parseArgs, globSpans, subtractRanges, dropGlobRanges, CHECK_LIMIT_MINUTES } from './check-mutants.mjs';
 
 let pass = 0;
 const failures = [];
@@ -403,6 +403,7 @@ function vitestRepoWith(name, testFile) {
   const sampleRun = (dir, runner, picks, tests, name, plugin = null) => {
     const sd = path.join(scratch, `sample-${name}`);
     fs.mkdirSync(sd, { recursive: true });
+    cm.writeVitestConfig(sd);
     const sampleFile = path.join(sd, 'sample.json');
     fs.writeFileSync(sampleFile, JSON.stringify(picks.map(inBabel)));
     const cfg = strykerConfig({ runner, mutate: picks.map(cm.sampleEntry), tests, scratch: sd, name, ...(runner === 'vitest' ? { concurrency: 1 } : {}) });
@@ -469,6 +470,63 @@ function vitestRepoWith(name, testFile) {
   const cfgVitest = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v', concurrency: 3, dryRunTimeoutMinutes: 0.5 }));
   check('strykerConfig carries the cap (CHECK_LIMIT_MINUTES by default, or what it is given), the sample ignorer and its plugin, and a vitest run\'s concurrency', cfgNode.dryRunTimeoutMinutes === CHECK_LIMIT_MINUTES && cfgVitest.dryRunTimeoutMinutes === 0.5
     && cfgNode.ignorers.includes('sample') && cfgVitest.ignorers.includes('sample') && cfgNode.plugins.includes(path.join(here, 'tools/stryker-sample.mjs')) && cfgVitest.concurrency === 3 && !('concurrency' in cfgNode), JSON.stringify([cfgNode, cfgVitest]));
+}
+
+/* ---- the vitest sandbox reads node_modules: a ?url import of a package file, through the real check (#1821) ---- */
+{
+  const strykerBin = path.join(here, 'node_modules/@stryker-mutator/core/bin/stryker.js');
+  /**
+   * A repository whose node_modules is a real directory (Stryker gives a sandbox no node_modules when the project's is a
+   * symlink): each entry of this project's, and its .bin, symlinked in, beside `fake-wasm` with a real enc.wasm. The base
+   * holds vitest.config.ts (jsdom, and a setup file that sets a global); the head adds web/enc.ts, which imports
+   * `fake-wasm/enc.wasm?url` dynamically, and its test, which mocks that id and asserts the global.
+   */
+  const wasmRepoWith = (name) => {
+    const dir = path.join(scratch, name);
+    fs.mkdirSync(path.join(dir, 'web'), { recursive: true });
+    fs.mkdirSync(path.join(dir, 'node_modules/fake-wasm'), { recursive: true });
+    for (const entry of fs.readdirSync(path.join(here, 'node_modules'))) fs.symlinkSync(path.join(here, 'node_modules', entry), path.join(dir, 'node_modules', entry));
+    fs.writeFileSync(path.join(dir, 'node_modules/fake-wasm/package.json'), '{ "name": "fake-wasm", "version": "1.0.0" }\n');
+    fs.writeFileSync(path.join(dir, 'node_modules/fake-wasm/enc.wasm'), Buffer.from([0, 0x61, 0x73, 0x6d, 1, 0, 0, 0]));
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.invalid');
+    git(dir, 'config', 'user.name', 't');
+    fs.writeFileSync(path.join(dir, 'package.json'), '{ "name": "scratch", "private": true, "type": "module" }\n');
+    fs.writeFileSync(path.join(dir, 'vitest.config.ts'), "export default { test: { environment: 'jsdom', setupFiles: ['web/setup.ts'] } };\n");
+    fs.writeFileSync(path.join(dir, '.gitignore'), 'node_modules\n');
+    fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/wasm-url.setup.ts'), path.join(dir, 'web/setup.ts'));
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'base');
+    const base = git(dir, 'rev-parse', 'HEAD');
+    fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/wasm-url.ts'), path.join(dir, 'web/enc.ts'));
+    fs.copyFileSync(path.join(here, 'tools/fixtures/mutants/wasm-url.vitest.test.tsx'), path.join(dir, 'web/enc.test.tsx'));
+    git(dir, 'add', '.');
+    git(dir, 'commit', '-q', '-m', 'head');
+    return { dir, base };
+  };
+  /** A stand-in for Stryker: `edit` is JS over `cfg` (the run's config); then the real Stryker runs the edited config. */
+  const standIn = (name, edit) => {
+    const p = path.join(scratch, name);
+    fs.writeFileSync(p, `import fs from 'node:fs';\nconst p = process.argv[3];\nconst cfg = JSON.parse(fs.readFileSync(p, 'utf8'));\n${edit}\nfs.writeFileSync(p, JSON.stringify(cfg));\nawait import(${JSON.stringify(strykerBin)});\n`);
+    return p;
+  };
+  const onlyAllow = path.join(scratch, 'only-allow.config.mjs');
+  fs.writeFileSync(onlyAllow, "import fs from 'node:fs';\nimport path from 'node:path';\nexport default { server: { fs: { allow: [process.cwd(), fs.realpathSync(path.join(process.cwd(), 'node_modules'))] } } };\n");
+  const mainsConfig = standIn('stryker-main-config.mjs', "cfg.vitest.configFile = 'vitest.config.ts';");
+  const dropsRepoConfig = standIn('stryker-drops-repo-config.mjs', `cfg.vitest.configFile = ${JSON.stringify(onlyAllow)};`);
+  const reps = { clean: wasmRepoWith('wasm-clean'), main: wasmRepoWith('wasm-main'), drops: wasmRepoWith('wasm-drops') };
+  const logs = { clean: [], main: [], drops: [] };
+  const [clean, main, drops] = await Promise.all([
+    checkMutants({ base: reps.clean.base, root: reps.clean.dir, workers: 1, log: (l) => logs.clean.push(l) }),
+    checkMutants({ base: reps.main.base, root: reps.main.dir, workers: 1, stryker: mainsConfig, log: (l) => logs.main.push(l) }),
+    checkMutants({ base: reps.drops.base, root: reps.drops.dir, workers: 1, stryker: dropsRepoConfig, log: (l) => logs.drops.push(l) }),
+  ]);
+  check('a ?url import of a package file, mocked by the test, runs through the real check: no problem, no survivor, a sample', clean.ok && clean.problems.length === 0 && clean.survivors.length === 0 && clean.sample.length > 0, JSON.stringify({ problems: clean.problems, survivors: clean.survivors }) + '\n' + logs.clean.join('\n'));
+  check('poison: a Stryker run on main\'s config (vitest.config.ts, with no wrapper) is red with a problem holding Denied ID', !main.ok && main.problems.some((p) => /Denied ID/.test(p)), JSON.stringify(main.problems) + '\n' + logs.main.join('\n'));
+  check('poison: a wrapper that drops the repository\'s config (only the allow) leaves its setup file unrun, and the case is red (not for a Denied ID)', !drops.ok && drops.problems.length > 0 && !drops.problems.some((p) => /Denied ID/.test(p)), JSON.stringify(drops) + '\n' + logs.drops.join('\n'));
+  const wcfg = /** @type {any} */ (strykerConfig({ runner: 'vitest', mutate: ['x'], tests: ['a.test.tsx'], scratch: '/s', name: 'v' }));
+  const ncfg = /** @type {any} */ (strykerConfig({ runner: 'node', mutate: ['x'], tests: [], scratch: '/s', name: 'n' }));
+  check('strykerConfig: a vitest run\'s configFile is the wrapper in the scratch directory, and a node run has no vitest key', wcfg.vitest.configFile === path.join('/s', VITEST_SANDBOX_CONFIG) && !('vitest' in ncfg), JSON.stringify([wcfg.vitest, ncfg.vitest]));
 }
 
 const leftovers = () => fs.readdirSync(os.tmpdir()).filter((d) => d.startsWith('check-mutants-'));

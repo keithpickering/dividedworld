@@ -81,7 +81,11 @@
  *
  * Stryker's config, its sandbox and its JSON report live in a scratch directory under os.tmpdir(), removed in a
  * `finally` and on a signal; nothing is written into the repository. Children are spawned argv-only, each the leader of
- * its own process group, so a signal or a timeout reaches what they started. `--base` is resolved to a commit with `git
+ * its own process group, so a signal or a timeout reaches what they started. The vitest runs are pointed at a wrapper config
+ * written there too (`writeVitestConfig`): Vite's default `server.fs.allow` is the sandbox, and a package file a test
+ * imports with a `?url` query resolves to the real path of the project's node_modules, which the sandbox only links to
+ * and so lies outside it: Vite refuses it (`Denied ID`) and the group's first run fails (#1821). The wrapper is the
+ * sandbox's own vitest.config.ts with that real path added to the allow. `--base` is resolved to a commit with `git
  * rev-parse --verify --end-of-options` before any other git command sees it.
  *
  * Outside the build (tools/build.mjs's OUTSIDE_THE_BUILD): it needs a base ref and a PR's description, and it runs in
@@ -604,12 +608,26 @@ export function testProcesses(cores, memoryBytes) {
 export const VITEST_SANDBOX_CONFIG = 'vitest.sandbox.config.mjs';
 
 /**
- * Writes the wrapper config to path.join(scratch, VITEST_SANDBOX_CONFIG) and returns that path.
+ * Writes the wrapper config to path.join(scratch, VITEST_SANDBOX_CONFIG) and returns that path. Vitest loads it with the
+ * sandbox as its working directory: it is the sandbox's own vitest.config.ts merged with a `server.fs.allow` of Vite's
+ * default for that root and the real path of the sandbox's node_modules (the header's paragraph on the scratch directory). Vite is
+ * named by the absolute URL it resolves to from here, since a bare specifier does not resolve from os.tmpdir().
  * @param {string} scratch
  * @returns {string}
  */
 export function writeVitestConfig(scratch) {
-  throw new Error('not built yet');
+  const file = path.join(scratch, VITEST_SANDBOX_CONFIG);
+  fs.writeFileSync(file, `import fs from 'node:fs';
+import path from 'node:path';
+import { loadConfigFromFile, mergeConfig, searchForWorkspaceRoot } from ${JSON.stringify(import.meta.resolve('vite'))};
+
+const root = process.cwd();
+const loaded = await loadConfigFromFile({ command: 'serve', mode: 'test' }, path.join(root, 'vitest.config.ts'), root);
+const modules = path.join(root, 'node_modules');
+const allow = [searchForWorkspaceRoot(root), ...(fs.existsSync(modules) ? [fs.realpathSync(modules)] : [])];
+export default mergeConfig(loaded.config, { server: { fs: { allow } } });
+`);
+  return file;
 }
 
 /** A pick as the sample ignorer reads it (Babel form: lines 1-based, columns 0-based). */
@@ -641,7 +659,7 @@ export function strykerConfig({ runner, mutate, tests, scratch, name, dryRunTime
     dryRunTimeoutMinutes,
     logLevel: 'info',
   };
-  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', ignoreStatic: true, vitest: { configFile: 'vitest.config.ts' }, testFiles: tests.map(globEscape), ...(typeof concurrency === 'number' ? { concurrency } : {}) };
+  if (runner === 'vitest') return { ...common, testRunner: 'vitest', coverageAnalysis: 'perTest', ignoreStatic: true, vitest: { configFile: path.join(scratch, VITEST_SANDBOX_CONFIG) }, testFiles: tests.map(globEscape), ...(typeof concurrency === 'number' ? { concurrency } : {}) };
   const command = tests.length
     ? tests.map((t) => `node --experimental-strip-types --no-warnings=ExperimentalWarning --test ${shellQuote(t)}`).join(' && ') /* one file at a time: a killed mutant stops at the first file that fails */
     : 'node -e "process.exit(0)"'; /* no test reaches these files: every mutant survives, and is named */
@@ -713,6 +731,7 @@ export async function checkMutants({ base, answersText = '', root = ROOT, log = 
   const scratch = fs.mkdtempSync(path.join(os.tmpdir(), 'check-mutants-'));
   const cleanup = () => fs.rmSync(scratch, { recursive: true, force: true });
   cleanups.add(cleanup);
+  writeVitestConfig(scratch);
   const problems = [];
   /**
    * Which picks go in which run, with the tests of that run: `vitest-1` ... `vitest-<n>` (each with every picked vitest file)
