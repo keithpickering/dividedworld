@@ -9,6 +9,7 @@
 import { render, waitFor } from '@testing-library/react';
 import { composeStories, setProjectAnnotations } from '@storybook/react-vite';
 import { expect } from 'vitest';
+import { LOADING_MARK } from '../engine/ui/cards/settling.ts';
 import * as preview from '../.storybook/preview.tsx';
 
 setProjectAnnotations(preview as never);
@@ -49,17 +50,32 @@ const BY_DESIGN = /NotFound|SignedOut|\/ SignIn$|\/ Register$|^HUD\/Orbs/u;
 /** Least visible text a story that shows a screen has. */
 const FLOOR = 30;
 
-/** Settled: nothing loading, something on the page, and the page unchanged for a moment (a world fills in over several reads). */
+/**
+ * Settled: nothing busy, something on the page, no card's code still loading (`LOADING_MARK` on any element), and the
+ * page unchanged for at least 100 ms and at least 3 animation frames (a world fills in over several reads, and a frame
+ * loop on a loaded machine can go quiet for a moment without being done). The frame counter is cancelled however the
+ * wait ends, so no animation frame it requested is left pending.
+ */
 async function settled(container: HTMLElement, floor: number): Promise<void> {
   let last = '';
   let since = Date.now();
-  await waitFor(() => {
-    expect(container.querySelector('[aria-busy="true"]:not(button, a, [role="button"])')).toBeNull();
-    expect((container.textContent ?? '').trim().length).toBeGreaterThan(floor);
-    const now = container.innerHTML;
-    if (now !== last) { last = now; since = Date.now(); }
-    expect(Date.now() - since).toBeGreaterThanOrEqual(100);
-  });
+  let frames = 0;
+  let raf = 0;
+  const count = (): void => { frames += 1; raf = requestAnimationFrame(count); };
+  raf = requestAnimationFrame(count);
+  try {
+    await waitFor(() => {
+      expect(container.querySelector('[aria-busy="true"]:not(button, a, [role="button"])')).toBeNull();
+      expect((container.textContent ?? '').trim().length).toBeGreaterThan(floor);
+      expect(container.querySelector(`[${LOADING_MARK}]`), 'a card is still loading its code').toBeNull();
+      const now = container.innerHTML;
+      if (now !== last) { last = now; since = Date.now(); frames = 0; }
+      expect(Date.now() - since).toBeGreaterThanOrEqual(100);
+      expect(frames).toBeGreaterThanOrEqual(3);
+    });
+  } finally {
+    cancelAnimationFrame(raf);
+  }
 }
 
 /**
