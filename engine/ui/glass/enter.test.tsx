@@ -414,6 +414,22 @@ describe('the rows a press brought', () => {
     enterRows(feel, rows, 100);
     expect(played.length).toBeLessThanOrEqual(3);
   });
+  test('each row whose first frame cuts a backdrop off wears the cut-off mark until its animation has ended and its last frame is written', async () => {
+    const rows = Array.from(screenOf(2).querySelectorAll<HTMLElement>('tr'));
+    enterRows(feel, rows);
+    expect(rows.map((r) => r.hasAttribute('data-kb-cut-off'))).toEqual([true, true]);
+    ends.forEach((e) => e.settle());
+    expect(rows.map((r) => r.hasAttribute('data-kb-cut-off'))).toEqual([true, true]);
+    await endAll();
+    expect(rows.map((r) => r.hasAttribute('data-kb-cut-off'))).toEqual([false, false]);
+  });
+  test('stop clears the mark on every row at once', () => {
+    const rows = Array.from(screenOf(2).querySelectorAll<HTMLElement>('tr'));
+    const stop = enterRows(feel, rows);
+    expect(rows.every((r) => r.hasAttribute('data-kb-cut-off'))).toBe(true);
+    stop();
+    expect(rows.some((r) => r.hasAttribute('data-kb-cut-off'))).toBe(false);
+  });
   test('nothing under Off', () => {
     const rows = Array.from(screenOf(3).querySelectorAll<HTMLElement>('tr'));
     enterRows(null, rows)();

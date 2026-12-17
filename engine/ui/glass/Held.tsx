@@ -8,8 +8,41 @@
  * It must be the direct child of the `AnimatePresence` (or sit under it with nothing between), since presence is read from context.
  */
 import { motion, usePresence, type HTMLMotionProps } from 'motion/react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentType, type ReactNode } from 'react';
 import { RouterHold } from '../router.tsx';
+import { holdCutOff } from './cutoff.ts';
+
+/**
+ * The cut-off mark for a motion element (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.4): returns Motion's `onAnimationStart` and
+ * `onAnimationComplete` for the element `el` holds, which hold the mark from the first start to the complete that follows. One hold at a time
+ * per element: a second start before a complete is a no-op, and a complete with none held is. `enabled` false (a move that has no motion props, Off)
+ * holds nothing. The hold is released when the element unmounts, and an unmount that StrictMode runs and undoes leaves nothing held (the hold is
+ * dropped there, and the remount's own animation starts again). The caller's own two callbacks are still called, first.
+ */
+export function useCutOffHold(
+  el: { readonly current: HTMLElement | null },
+  enabled: boolean,
+  own?: { readonly start?: (d: unknown) => void; readonly complete?: (d: unknown) => void },
+): { readonly onAnimationStart: (d: never) => void; readonly onAnimationComplete: (d: never) => void } {
+  const held = useRef<(() => void) | null>(null);
+  const enabledNow = useRef(enabled);
+  enabledNow.current = enabled;
+  const ownNow = useRef(own);
+  ownNow.current = own;
+  useEffect(() => () => { held.current?.(); held.current = null; }, []);
+  return useMemo(() => ({
+    onAnimationStart: (d: unknown) => {
+      ownNow.current?.start?.(d);
+      if (!enabledNow.current || held.current || !el.current) return;
+      held.current = holdCutOff(el.current);
+    },
+    onAnimationComplete: (d: unknown) => {
+      ownNow.current?.complete?.(d);
+      held.current?.();
+      held.current = null;
+    },
+  }) as { onAnimationStart: (d: never) => void; onAnimationComplete: (d: never) => void }, [el]);
+}
 
 /**
  * Whether `node` is in a tree that is leaving (held for an exit, so `inert`). A document-level key handler inside either world asks this first:
@@ -35,7 +68,7 @@ export function useRest(at: string): { readonly exitRested: boolean; readonly on
   return { exitRested: now.exitRested, onRest };
 }
 
-export function Leaving({ pin = false, holdUntil, tag, children, ...props }: Omit<HTMLMotionProps<'div'>, 'children'> & {
+export function Leaving({ pin = false, holdUntil, tag, children, onAnimationStart, onAnimationComplete, ...props }: Omit<HTMLMotionProps<'div'>, 'children'> & {
   readonly pin?: boolean;
   /** The motion element to draw instead of a `div` (`motion.create(Part)`, made once outside the render), for a tree whose root is a part of its own (the roster's panel is a calm region). It is given the ref, the marks and the motion props. */
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -65,12 +98,16 @@ export function Leaving({ pin = false, holdUntil, tag, children, ...props }: Omi
     if (!pin || !el.current) return;
     el.current.style.top = pinnedAt === null ? '' : `${-pinnedAt}px`;
   }, [pin, pinnedAt]);
+  /* With motion props it holds the cut-off mark from Motion's start to its complete (cutoff.ts); under Off the motion props are absent and it holds nothing. */
+  const moves = props.initial !== undefined || props.animate !== undefined || props.exit !== undefined || props.variants !== undefined;
+  const cut = useCutOffHold(el, moves, { start: onAnimationStart as ((d: unknown) => void) | undefined, complete: onAnimationComplete as ((d: unknown) => void) | undefined });
   const marks = present ? {} : { inert: true, 'aria-hidden': true as const, 'data-kb-exiting': true as const };
   const Tag = tag ?? motion.div;
   return (
     <Tag
       ref={el}
       {...props}
+      {...(moves || onAnimationStart || onAnimationComplete ? cut : {})}
       {...marks}
     >
       <RouterHold held={!present}>{children}</RouterHold>

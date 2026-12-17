@@ -12,7 +12,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Modal } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
 import { Float } from './Float.tsx';
-import { Layers } from './layer.tsx';
+import { Layers, useLayer } from './layer.tsx';
 import { Overlay } from './Overlay.tsx';
 
 const root = document.documentElement;
@@ -175,5 +175,50 @@ describe.each(KINDS)('an open %s', (kind, name) => {
     renderInWorld(<Opener kind={kind} />, { path: '/characters' });
     await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
     expect(screen.getByRole('dialog', { name })).not.toHaveAttribute('data-kb-layer');
+  });
+});
+
+/*
+ * The dialog's box holds the cut-off mark from Motion's start to its complete (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.4);
+ * the dim never does. The callbacks are driven by hand.
+ */
+describe('the cut-off mark on a layer', () => {
+  let lifted: ReturnType<typeof useLayer>;
+  function Probe() {
+    const box = useRef<HTMLDivElement>(null);
+    lifted = useLayer({ box, kind: 'modal' });
+    return <div data-testid="dim"><div ref={box} data-testid="box" /></div>;
+  }
+  const call = (name: 'onAnimationStart' | 'onAnimationComplete') => act(() => { (lifted.box[name] as unknown as ((d: unknown) => void) | undefined)?.('x'); });
+
+  test('the box wears it from start to complete, and the dim never does', () => {
+    renderInWorld(<Probe />, { path: '/characters' });
+    const box = screen.getByTestId('box');
+    call('onAnimationStart');
+    expect(box).toHaveAttribute('data-kb-cut-off');
+    expect(screen.getByTestId('dim')).not.toHaveAttribute('data-kb-cut-off');
+    expect(lifted.root).not.toHaveProperty('onAnimationStart');
+    call('onAnimationStart');
+    call('onAnimationComplete');
+    expect(box).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('the box lets go when the layer unmounts while holding', () => {
+    const { unmount } = renderInWorld(<Probe />, { path: '/characters' });
+    const box = screen.getByTestId('box');
+    call('onAnimationStart');
+    unmount();
+    expect(box).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('the box object is stable across renders', async () => {
+    function Again() {
+      const [, bump] = useState(0);
+      return <><button type="button" onClick={() => bump((n) => n + 1)}>again</button><Probe /></>;
+    }
+    renderInWorld(<Again />, { path: '/characters' });
+    const first = lifted.box;
+    await userEvent.click(screen.getByRole('button', { name: 'again' }));
+    expect(lifted.box).toBe(first);
   });
 });
