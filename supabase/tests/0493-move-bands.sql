@@ -172,6 +172,32 @@ begin
   perform set_config('kayfabb.move_end_writer', '', true);
   perform pg_temp.expect(jsonb_typeof(moves_now(array[m]) -> 0 #> '{end,progress}') = 'null', 'a stray progress string was answered: ' || (moves_now(array[m]) -> 0)::text);
 
+  -- A stored progress that is not an object (a jsonb string, an array) is no count: the end records none.
+  m := pg_temp.move(sys, plain || jsonb_build_object('demand', dem), base + interval '1 day 6 minutes');
+  update open_moves set progress = '"7 of 12"'::jsonb, checked_at = counted_at where move_act = m;
+  endact := (end_move(m, 'expired', 'tick') ->> 'act')::uuid;
+  perform pg_temp.expect((select not payload ? 'progress' from acts where id = endact), 'a stored string was recorded as a count: ' || (select payload::text from acts where id = endact));
+  m := pg_temp.move(sys, plain || jsonb_build_object('demand', dem), base + interval '1 day 7 minutes');
+  update open_moves set progress = '[9, 12]'::jsonb, checked_at = counted_at where move_act = m;
+  endact := (end_move(m, 'expired', 'tick') ->> 'act')::uuid;
+  perform pg_temp.expect((select not payload ? 'progress' from acts where id = endact), 'a stored array was recorded as a count');
+
+  -- The tick itself: a move whose demand it finds met in this pass, with an older, unmet count stored beforehand, ends on the count the tick just read, not the one it replaced.
+  declare
+    tg uuid := (select id from boards where slug = 'general'); tpc uuid := tests.character(tests.account('mbo-tick'), 'Mbo Ticker'); tth uuid := tests.thread('Mbo tick thread');
+    tm uuid; stale timestamptz := now() - interval '1 hour'; ran jsonb; fresh jsonb;
+  begin
+    update open_moves set checked_at = now() where true;
+    tm := pg_temp.move(sys, plain || jsonb_build_object('demand', jsonb_build_object('kind', 'postsOnBoard', 'params', jsonb_build_object('board', tg, 'count', 1))), now() - interval '30 minutes');
+    perform tests.post(tpc, tth, 'Meets the demand.', now() - interval '10 minutes');
+    update open_moves set progress = '{"done": 0, "of": 1, "met": false}'::jsonb, checked_at = stale where move_act = tm;
+    ran := system_tick();
+    perform pg_temp.expect((ran ->> 'met')::integer >= 1, 'the tick did not meet the move: ' || ran::text);
+    fresh := (select payload -> 'progress' from acts where kind = 'move_end' and target_act_id = tm);
+    perform pg_temp.expect(fresh is not null and (fresh ->> 'met')::boolean is true and (fresh ->> 'done')::integer >= (fresh ->> 'of')::integer and (fresh ->> 'checkedAt')::timestamptz > stale,
+                           'the end recorded the previous tick''s count and not the one just read: ' || coalesce(fresh::text, 'none'));
+  end;
+
   -- At an equal created_at the later end is the one with the greater id, whichever way the ids fall: five moves, each with a superseded end and another at one instant.
   for i in 1..5 loop
     m := pg_temp.move(sys, plain, base + interval '2 days' + i * interval '1 minute');
