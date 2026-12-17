@@ -6,7 +6,7 @@
  * web/ and not in engine/ui/ (the engine never knows an instance; the pure check, engine/ui/a11y.ts, and its poisoned
  * twin stay in the engine). The stories are found by glob, so a screen's new story is held the day it is written.
  */
-import { render, waitFor } from '@testing-library/react';
+import { getConfig, render, waitFor } from '@testing-library/react';
 import { composeStories, setProjectAnnotations } from '@storybook/react-vite';
 import { expect } from 'vitest';
 import { LOADING_MARK } from '../engine/ui/cards/settling.ts';
@@ -51,10 +51,19 @@ const BY_DESIGN = /NotFound|SignedOut|\/ SignIn$|\/ Register$|^HUD\/Orbs/u;
 const FLOOR = 30;
 
 /**
+ * How long a card's code may take to load (#1850). On an idle machine a card's chunk loads about 2 s after the story
+ * renders; under the mutation check, which runs this sweep on Stryker's instrumented code with its groups sharing the
+ * CPUs, a first load passed 5 s. 15 s holds that with room, and only the load gets it: the rest of the settle keeps the
+ * configured wait (5 s, web/test-setup.ts), counted from the last moment anything was loading.
+ */
+const LOAD_ALLOWANCE = 15_000;
+
+/**
  * Settled: nothing busy, something on the page, no card's code still loading (`LOADING_MARK` on any element), and the
  * page unchanged for at least 100 ms and at least 3 animation frames (a world fills in over several reads, and a frame
- * loop on a loaded machine can go quiet for a moment without being done). The frame counter is cancelled however the
- * wait ends, so no animation frame it requested is left pending.
+ * loop on a loaded machine can go quiet for a moment without being done). A load may take `LOAD_ALLOWANCE`; the rest
+ * must come within the configured wait after the last load ends, or the last failed assertion is thrown. The frame
+ * counter is cancelled however the wait ends, so no animation frame it requested is left pending.
  */
 async function settled(container: HTMLElement, floor: number): Promise<void> {
   let last = '';
@@ -63,19 +72,31 @@ async function settled(container: HTMLElement, floor: number): Promise<void> {
   let raf = 0;
   const count = (): void => { frames += 1; raf = requestAnimationFrame(count); };
   raf = requestAnimationFrame(count);
+  const still = getConfig().asyncUtilTimeout;
+  let loadEnded = Date.now();
+  let failed: unknown = null;
   try {
     await waitFor(() => {
-      expect(container.querySelector('[aria-busy="true"]:not(button, a, [role="button"])')).toBeNull();
-      expect((container.textContent ?? '').trim().length).toBeGreaterThan(floor);
-      expect(container.querySelector(`[${LOADING_MARK}]`), 'a card is still loading its code').toBeNull();
-      const now = container.innerHTML;
-      if (now !== last) { last = now; since = Date.now(); frames = 0; }
-      expect(Date.now() - since).toBeGreaterThanOrEqual(100);
-      expect(frames).toBeGreaterThanOrEqual(3);
-    });
+      const loading = container.querySelector(`[${LOADING_MARK}]`);
+      if (loading) loadEnded = Date.now();
+      try {
+        expect(container.querySelector('[aria-busy="true"]:not(button, a, [role="button"])')).toBeNull();
+        expect((container.textContent ?? '').trim().length).toBeGreaterThan(floor);
+        expect(loading, 'a card is still loading its code').toBeNull();
+        const now = container.innerHTML;
+        if (now !== last) { last = now; since = Date.now(); frames = 0; }
+        expect(Date.now() - since).toBeGreaterThanOrEqual(100);
+        expect(frames).toBeGreaterThanOrEqual(3);
+      } catch (error) {
+        /* Past the configured wait since the last load ended: stop waiting, and fail with this assertion. */
+        if (Date.now() - loadEnded >= still) { failed = error; return; }
+        throw error;
+      }
+    }, { timeout: LOAD_ALLOWANCE + still });
   } finally {
     cancelAnimationFrame(raf);
   }
+  if (failed) throw failed;
 }
 
 /**

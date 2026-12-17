@@ -1,5 +1,9 @@
 /**
- * The 100 ms half of `show`'s settling (web/a11y-stories.tsx): a story whose markup changes every ~80 ms is more than 3 animation frames apart but never holds still for 100 ms, so it never settles.
+ * `show`'s settling (web/a11y-stories.tsx). The 100 ms half: a story whose markup changes every ~80 ms is more than 3
+ * animation frames apart but never holds still for 100 ms, so it never settles. The load allowance (#1850): a card's code
+ * may take longer than the settle's 5 s to load (under the mutation check's instrumented code it does), and the 5 s for
+ * the rest of the settle count from the last moment anything was loading, so a story that never holds still still fails
+ * 5 s after its cards have loaded.
  */
 import { useEffect, useState, type ReactElement } from 'react';
 import { describe, expect, test } from 'vitest';
@@ -20,10 +24,57 @@ describe('a story is not settled while its markup changes more often than every 
       useEffect(() => { timer = setInterval(() => setN((v) => v + 1), 80); return () => clearInterval(timer); }, []);
       return <main><h1>Ticker</h1><p>{WORDS}</p><span>{n}</span></main>;
     }
+    const start = Date.now();
     try {
       await expect(show(found('Ticker', Ticker))).rejects.toThrow();
     } finally {
       clearInterval(timer);
     }
+    /* Nothing was loading, so it fails on the settle's own 5 s, never on the load allowance. */
+    expect(Date.now() - start).toBeLessThan(8000);
   }, 10_000);
+});
+
+describe('a card may take longer than 5 s to load', () => {
+  test('a content area that says loading for 7 s, then drops the mark and holds still, resolves with its words', async () => {
+    function SlowCard() {
+      const [loaded, setLoaded] = useState(false);
+      useEffect(() => { const t = setTimeout(() => setLoaded(true), 7000); return () => clearTimeout(t); }, []);
+      return <main><h1>Slow card</h1><div data-kb-content-area="" data-kb-loading={loaded ? undefined : ''}><p>{WORDS}</p>{loaded ? <p>The card has drawn.</p> : null}</div></main>;
+    }
+    const start = Date.now();
+    const container = await show(found('SlowCard', SlowCard));
+    expect(Date.now() - start).toBeGreaterThanOrEqual(7000);
+    expect(container.textContent).toContain('The card has drawn.');
+    expect(container.querySelector('[data-kb-loading]')).toBeNull();
+  }, 20_000);
+
+  test('a card that loads for 7 s inside a region that says busy meanwhile still gets the load allowance', async () => {
+    function BusyWhileLoading() {
+      const [loaded, setLoaded] = useState(false);
+      useEffect(() => { const t = setTimeout(() => setLoaded(true), 7000); return () => clearTimeout(t); }, []);
+      return <main><h1>Busy while loading</h1><section aria-busy={loaded ? undefined : 'true'}><div data-kb-content-area="" data-kb-loading={loaded ? undefined : ''}><p>{WORDS}</p></div></section></main>;
+    }
+    const container = await show(found('BusyWhileLoading', BusyWhileLoading));
+    expect(container.querySelector('[aria-busy="true"]')).toBeNull();
+  }, 20_000);
+
+  test('a story that stops loading after 1 s and then never holds still rejects about 5 s later, not after the load allowance', async () => {
+    let timer: ReturnType<typeof setInterval> | undefined;
+    function LoadsThenTicks() {
+      const [n, setN] = useState(0);
+      useEffect(() => { timer = setInterval(() => setN((v) => v + 1), 40); return () => clearInterval(timer); }, []);
+      const loading = n * 40 < 1000;
+      return <main><h1>Loads then ticks</h1><div data-kb-content-area="" data-kb-loading={loading ? '' : undefined}><p>{WORDS}</p><span>{n}</span></div></main>;
+    }
+    const start = Date.now();
+    try {
+      await expect(show(found('LoadsThenTicks', LoadsThenTicks))).rejects.toThrow();
+    } finally {
+      clearInterval(timer);
+    }
+    const took = Date.now() - start;
+    expect(took).toBeGreaterThanOrEqual(5500);
+    expect(took).toBeLessThan(9000);
+  }, 20_000);
 });
