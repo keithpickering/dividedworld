@@ -56,7 +56,7 @@ element's `getBoundingClientRect()` where there is none (`bodyOf`, `bodyBox`). I
 | full | false | yes | false | 300 × 200 | yes `[holds]` |
 | full | false | yes | false | 0 × 0 | no: no `requestAnimationFrame` call is pending after the mount settles, and each head's `style.transform` is the same after any number of frames |
 | full | false | yes | false | 300 × 200, then 0 × 0 (the observer reports) | yes, then none from the report on: a pending frame is cancelled and the transforms stop changing |
-| full | false | yes | false | 0 × 0, then 300 × 200 (the observer reports) | none, then yes from the report on `[holds]` |
+| full | false | yes | false | 0 × 0, then 300 × 200 (the observer reports) | none before the report, then yes from the report on (the frames after the report alone are `[holds]`) |
 | full | false | no | false | 300 × 200 | no `[holds]` |
 | full | true | yes | false | 300 × 200 | no `[holds]` |
 | reduced | false | yes | false | 300 × 200 | no frames, and a set-down every 10 s moves the heads `[holds]` |
@@ -74,7 +74,7 @@ Model: sonnet
 
 **Files:** `engine/ui/cards/settling.ts` (`LOAD_PREFIX`, `LOADING_MARK`, `Settling.loading`, `createSettling`,
 `markArea`; the header says what the loading mark is for and that nothing in play reads it),
-`engine/ui/cards/settling.test.ts` or `.test.tsx` beside it (the builder's tests), `engine/ui/cards/Loading.tsx` (its
+`engine/ui/cards/settling.test.tsx` (the builder's tests), `engine/ui/cards/Loading.tsx` (its
 header: its ids begin with `LOAD_PREFIX`, which is what makes the area say loading; the callers' ids in
 `engine/ui/cards/Effects.tsx` and `engine/ui/thread/cover.tsx` already do, and they are written with the constant).
 
@@ -131,8 +131,8 @@ Acceptance: `engine/ui/cards/settling.loading.acceptance.test.tsx`
 Model: sonnet
 
 **Files:** `web/a11y-stories.tsx` (`settled`: the two conditions below, the header line on what settled means, and
-the counter of frames cancelled however the wait ends), `web/a11y-stories.test.tsx` beside it if the builder needs
-tests the pack does not hold.
+the counter of frames cancelled however the wait ends). The builder's own tests, if the pack does not hold what they
+need, go in a new test file beside it.
 
 Boundary: web/a11y-stories.tsx
 
