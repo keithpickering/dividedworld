@@ -189,7 +189,7 @@ describe('the cut-off mark on a layer', () => {
     lifted = useLayer({ box, kind: 'modal' });
     return <div data-testid="dim"><div ref={box} data-testid="box" /></div>;
   }
-  const call = (name: 'onAnimationStart' | 'onAnimationComplete') => act(() => { (lifted.box[name] as unknown as ((d: unknown) => void) | undefined)?.('x'); });
+  const call = (name: 'onAnimationStart' | 'onAnimationComplete') => act(() => { ((lifted.box as Record<string, unknown>)[name] as ((d: unknown) => void) | undefined)?.('x'); });
 
   test('the box wears it from start to complete, and the dim never does', () => {
     renderInWorld(<Probe />, { path: '/characters' });

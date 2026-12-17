@@ -86,7 +86,7 @@ function playRows(feel: ActiveFeel, items: readonly HTMLElement[]): () => void {
     const frames = Object.fromEntries(Object.keys(to).map((k) => [k, [(from as Record<string, unknown>)[k], (to as Record<string, unknown>)[k]]]));
     const loan = borrow(el);
     /* A row whose first frame cuts a backdrop off (an opacity, a filter) holds the cut-off mark until its loan ends, after Motion has written the last frame (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.5). */
-    const unmark = cutsOff(from) ? holdCutOff(el) : () => {};
+    const unmark = cutsOff(from as Record<string, unknown>) ? holdCutOff(el) : () => {};
     const stay = () => { loan(); unmark(); };
     try {
       const a = animate(el, frames as never, transition as Transition as never);
