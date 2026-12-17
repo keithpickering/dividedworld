@@ -137,3 +137,24 @@ test("conceal is handled by the real conceal handler: due rows are concealed thr
   assert.deepEqual(kit.calls.map((c) => c.fn), ["conceal_due", "record_job_run"]);
   assert.ok(REAL.includes("conceal"));
 });
+
+test("outbox is handled by the real outbox handler: the kick drains the outbox through the rehearsal's broadcaster and the run is recorded", async () => {
+  const sent: unknown[] = [];
+  const kit = fakeDeps(() => []);
+  const ctx: DispatchCtx = {
+    connection: { async sql(_t: string, p?: unknown[]) { return Number(p?.[0] ?? 0) < 1 ? ([{ id: 1, method: "POST", url: "https://x.supabase.co/functions/v1/outbox", headers: { apikey: KEY }, body: {} }] as unknown as Record<string, unknown>[]) : []; } },
+    deps: { ...kit.deps, broadcaster: (() => ({ deliver: async (m: unknown[]) => { sent.push(...m); return "sent" as const; } })) as unknown as DispatchCtx["deps"]["broadcaster"] },
+    cap: { reached: () => true },
+    lastDrained: 0,
+    dispatched: [],
+  };
+  await drain(ctx);
+  assert.deepEqual(ctx.dispatched.map((d) => [d.function, d.status]), [["outbox", 200]]);
+  assert.ok(kit.calls.some((c) => c.fn === "record_job_run" && (c.args as { job?: string }).job === "kayfabb-outbox"), "the 200 is the heartbeat");
+  assert.ok(REAL.includes("outbox"));
+});
+
+test("the unknown-function message names every real function, built from REAL", async () => {
+  const ctx = { connection: { async sql() { return [{ id: 1, method: "POST", url: "https://x.supabase.co/functions/v1/nope", headers: {}, body: {} }]; } }, deps: {} as DispatchCtx["deps"], cap: { reached: () => false }, lastDrained: 0, dispatched: [] } as DispatchCtx;
+  await assert.rejects(() => drain(ctx), (e: Error) => e instanceof UnknownFunction && REAL.every((n) => e.message.includes(n)));
+});

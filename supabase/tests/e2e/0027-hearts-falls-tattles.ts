@@ -195,7 +195,7 @@ test('a fall lands on the caster, hearts take points and a ban off, a tattle wei
   const real = models((name) => ({ ANTHROPIC_API_KEY: 'test-key' } as Record<string, string>)[name], ledgerWriter(db), { tiers, oldVoice: { window: 1024, count: (t: string) => t.length }, fetch: fake });
 
   // ---- The act path as the edge wires it, and the same play asked of the database directly. ----
-  const act = (n: Who, body: Record<string, unknown>) => handleAction({ dbs: { player: as(n), service: db }, instance, body, send: async () => undefined, drain: async () => undefined, after: () => undefined });
+  const act = (n: Who, body: Record<string, unknown>) => handleAction({ dbs: { player: as(n), service: db }, instance, body, send: async () => undefined, after: () => undefined });
   const cast = async (n: Who, card: string, target: string, from?: string) => {
     const out = await act(n, { action: 'playCard', card, character: char(n), target, config: {}, message: '', ...(from ? { reach: 'character', post: from } : {}) });
     assert.equal(out.status, 200, `${n} plays ${card}: ${JSON.stringify(out.body)}`);

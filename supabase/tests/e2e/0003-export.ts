@@ -732,6 +732,16 @@ test('an instance exported and imported into a fresh database is the same instan
     -- array, an astral character. Made here and in the fresh database alike.
     create table public.export_probe (id integer primary key, amount numeric(10,2), tags text[], said text);
     insert into public.export_probe values (1, 12.50, array['a,b', 'q"uote', null], 'astral 😀 and \\. alone');`);
+  // A retired reaction kind (0489) with a reaction and a tally of it: written while the kind is offered, then retired, as a seed that marks it would leave it. The import is a replica's write, so the guard
+  // that refuses a new one does not stand in its way, and the flag is a column the export carries.
+  sql(`
+    insert into reactions (act, reactor_account, reactor_character, kind, slot) select act, reactor_account, reactor_character, 'meh', 2 from reactions where kind = 'fire' limit 1;
+    insert into reaction_tallies (act, kind, count) select act, 'meh', 1 from reactions where kind = 'meh' limit 1;
+    update reaction_kinds set retired = true where key = 'meh';`);
+  const retiredHeld = 'meh:true:1:1|fire:false';
+  const retiredKinds = (url: string) => psqlOn(url, `select (select 'meh:' || k.retired || ':' || (select count(*) from reactions r where r.kind = k.key) || ':' || (select coalesce(sum(t.count), 0) from reaction_tallies t where t.kind = k.key) from reaction_kinds k where k.key = 'meh') || '|' ||
+    (select 'fire:' || k.retired from reaction_kinds k where k.key = 'fire')`);
+  assert.equal(retiredKinds(from), retiredHeld, 'the fixture holds a retired kind with a reaction and a tally of it, and an offered kind that is not retired');
   const before = contents(from);
   // The staff roster's tables hold a row in the fixture, so the comparison below carries each (an empty table would round-trip as well, and prove nothing).
   for (const t of HELD) {
@@ -1048,6 +1058,7 @@ test('an instance exported and imported into a fresh database is the same instan
     for (const t of HELD) { const rows = after.get(`public.${t}`); assert.ok(rows !== undefined && rows !== '[]', `${t} is in the imported instance (got ${rows === undefined ? 'no such table' : rows})`); }
     assert.equal(surfaceRows(fresh.toString()), '1|0', 'an imported surface is the row its Acts rebuild');
     assert.equal(narrowRows(fresh.toString()), '2|1|0|0|0|0', 'the imported marks and cuts are the rows the Acts give');
+    assert.equal(retiredKinds(fresh.toString()), retiredHeld, 'a retired reaction kind, its reaction and its tally are in the imported instance, and the import\'s own kind check accepts them (0489)');
     assert.equal(part3(fresh.toString()), part3Held, 'the veils, the flagged card kinds, the stand-in and the post-local reaction are in the imported instance as they were');
     assert.equal(payouts(fresh.toString()), payouts(from), 'the payout cards\' ledger row, scored_as row, starts and rode quadrant are in the imported instance');
     assert.equal(retirement(fresh.toString()), retirementHeld, 'the out-of-print card and pack kind, the renamed pair with its ledger rows, and the withdrawn card with its refund and withdrawal are in the imported instance as they were');
@@ -1184,7 +1195,7 @@ test('an instance exported and imported into a fresh database is the same instan
 
     // The jobs that run the instance are there, each scheduled from the imported settings: the
     // settlement's, the view count's, the Boss's meeting and the pool's chatter.
-    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
+    assert.equal(psqlOn(fresh.toString(), `select string_agg(jobname, ',' order by jobname) from cron.job where jobname like 'kayfabb-%'`), 'kayfabb-chatter,kayfabb-conceal,kayfabb-mail,kayfabb-meet,kayfabb-outbox,kayfabb-search-rebuild,kayfabb-settle,kayfabb-staff,kayfabb-system-tick,kayfabb-trade-expiry,kayfabb-view-counts,kayfabb-write');
 
     // And a second import onto what is no longer a fresh instance is refused, naming why.
     const twice = await run('import-instance.mjs', ['--from', dir, '--to', fresh.toString(), '--storage', newStore.url]);

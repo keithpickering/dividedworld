@@ -348,6 +348,7 @@ const ACTIONS: Record<string, (r: Fields, instance: Instance) => Decided> = {
     const kind = r.kind;
     // An instance's kind, or a well-formed post-local key (`x-` and an emoji's code points, emoji.ts): which post-local kinds a post holds is the database's to say (react).
     if (typeof kind !== 'string' || !(reactions.some((k) => k.key === kind) || emojiOfKey(kind) !== null)) throw new Refused('kind', `there is no reaction ${JSON.stringify(kind)}`);
+    if (reactions.some((k) => k.key === kind && k.retired === true)) throw new Refused('kind', `the reaction ${JSON.stringify(kind)} is retired`);
     return { rpc: 'react', args: { target: id(r, 'act'), through: id(r, 'character'), reaction: kind } };
   },
   // A ballot, and the two closes of a poll (0395): the player's own calls, since the database reads the caller. Whose poll, which options and whether it is open are its to say.

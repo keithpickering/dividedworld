@@ -496,3 +496,10 @@ test('the action and picksProblem share one shape check for a pick, so their wor
   const held = { cards: [], gear: [], packs: [] };
   assert.equal(picksProblem([{ exact: { item: 'card', card: 'splat' }, n: 1 }], [[{ item: 'card', card: 'splat', n: 0 }]], held), pickShapeProblem(bad));
 });
+
+test('a retired reaction kind is refused, and a live one and a local key are not', () => {
+  const withOld = { ...instance, reactions: [...instance.reactions, { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const }] };
+  assert.deepEqual(decide({ action: 'react', act: other, character: id, kind: 'old-hat' }, withOld), { ok: false, field: 'kind', why: 'the reaction "old-hat" is retired' });
+  assert.equal(decide({ action: 'react', act: other, character: id, kind: 'fire' }, withOld).ok, true);
+  assert.equal(decide({ action: 'react', act: other, character: id, kind: 'x-1f480' }, withOld).ok, true);
+});

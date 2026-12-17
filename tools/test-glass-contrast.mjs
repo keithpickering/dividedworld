@@ -54,6 +54,8 @@ const OLD_RECIPES = {
   hud: { colors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.55 }, { color: '#ff2bd6', opacity: 0.5 }, { color: '#000000', opacity: 0 }], narrowColors: [{ color: '#9929ff', opacity: 1.0 }, { color: '#14d9ff', opacity: 0.5 }, { color: '#000000', opacity: 0 }] },
   /* The event band's air (the event band plan, Task 3): the page's two colors at the bench's dimness, and a tint for each class, the floor layers in the class's fill. These are not the audit's; they are what the poisons below start clean from. */
   event: { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
+  /* The desktop behind the board's window (the board-window plan, Task 5): nothing is written on it, so it is clean at the event air's dimness. */
+  desktop: { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: '#000000', opacity: 0 }, { color: '#000000', opacity: 0 }] },
   ...Object.fromEntries(Object.entries({ face: '#3db8ff', heel: '#ff3d57', jabroni: '#ffd93d', technician: '#2ef0a0', tweener: '#ff4fd8', lurker: '#b97aff' }).map(([k, fill]) => [`event-${k}`, { colors: [{ color: '#8c24fa', opacity: 0.4 }, { color: '#14d9ff', opacity: 0.2 }, { color: fill, opacity: 0.12 }, { color: fill, opacity: 0.1 }] }]))
 };
 /**
@@ -78,7 +80,7 @@ const text = (faults) => faults.map((f) => `${f.where}: ${f.why}`).join('\n');
 /** Every fault whose line holds all the given words. */
 const named = (faults, ...words) => faults.filter((f) => words.every((w) => `${f.where}: ${f.why}`.includes(w)));
 
-check('the real glass is read', real !== undefined && Object.keys(real.smoke?.recipes ?? {}).length === 16, JSON.stringify(Object.keys(real?.smoke?.recipes ?? {})));
+check('the real glass is read', real !== undefined && Object.keys(real.smoke?.recipes ?? {}).length === 17, JSON.stringify(Object.keys(real?.smoke?.recipes ?? {})));
 check('the real glass is clean', glassFaults(real).length === 0, text(glassFaults(real)));
 
 /* ---- the math, against the numbers the plans give ---- */
@@ -176,8 +178,9 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   /* The real glass is no brighter than the glass it replaced, on any surface, full or calmed, wide or narrow. */
   const was = recipeWorsts(legacy());
   const now = recipeWorsts(real);
-  /* The event band's recipes are new (the event band plan, Task 3): there is no glass before the haze to hold them to, and they are read by the tints' own checks. */
-  for (const name of Object.keys(was).filter((n) => !/^event/.test(n))) {
+  /* The event band's recipes and the desktop's are new (the event band plan, Task 3; the board-window plan, Task 5): there is no glass before the haze to hold them to; the event ones are read by the tints' own checks; the desktop's carries no text (apply.ts gives it no large-text class), so no
+     check reads it and its darkness is the owner's to judge by eye. */
+  for (const name of Object.keys(was).filter((n) => !/^(event|desktop)/.test(n))) {
     const w = was[name], n = now[name], wn = w.narrow ?? w, nn = n.narrow ?? n;
     check(`the ${name} recipe is no brighter than before the haze (worst, calmed, and on a phone)`,
       n.full.luminance <= w.full.luminance + 1e-9 && n.calmed.luminance <= w.calmed.luminance + 1e-9 && nn.full.luminance <= wn.full.luminance + 1e-9 && nn.calmed.luminance <= wn.calmed.luminance + 1e-9,
@@ -435,7 +438,7 @@ check('the real glass is clean', glassFaults(real).length === 0, text(glassFault
   const e = fresh();
   e.smoke.surfaces.lobby = 'page';
   check('a surface the engine does not list fires', named(glassFaults(e), 'surface lobby').length > 0);
-  check('the engine\'s closed list is read from engine/ui/types.ts: fifteen surfaces', SURFACES.length === 15 && SURFACES.includes('event') && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud'), JSON.stringify(SURFACES));
+  check('the engine\'s closed list is read from engine/ui/types.ts: sixteen surfaces', SURFACES.length === 16 && SURFACES.includes('event') && SURFACES.includes('trading') && SURFACES.includes('settlement') && SURFACES.includes('hud') && SURFACES.includes('desktop'), JSON.stringify(SURFACES));
 }
 {
   const g = fresh();

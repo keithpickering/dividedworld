@@ -74,3 +74,64 @@ test.describe('the first open of the Turn modal on a GPU with little tile memory
     });
   }
 });
+
+/*
+ * The same first open over a windowed board (the board-window plan, Task 5): the desktop's haze is under the window and the dialog over it, and the screen is
+ * 1920 by 1080 at 1.5. The React picker's box, once it is on the screen, is held against the same box of the last frame.
+ */
+test.describe('the first open of the React picker over a windowed board', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  test('drops no layer of the dialog', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.goto('/b/general');
+    await page.getByRole('link', { name: 'Who keeps reacting with a thumbs up?', exact: true }).click();
+    await page.locator('#post-3').getByRole('button', { name: 'React' }).waitFor();
+    await expect(page.locator('.kb-desktop')).toHaveCount(1);
+    await page.waitForTimeout(1500);
+    /* The desktop's haze layers (and the calm, where there is one) are what the hold hides under a modal; a modal that opened without hiding them would draw each as another layer. */
+    const hazeSeen = () => page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-desktop .kb-smoke > .kb-smoke-layers, .kb-desktop .kb-smoke > .kb-smoke-calm')].map((el) => getComputedStyle(el).visibility));
+    const before = await hazeSeen();
+    expect(before.length, 'the desktop draws its haze layers').toBeGreaterThan(0);
+    expect(before.every((v) => v === 'visible'), 'shown before the dialog opens').toBe(true);
+    const cdp = await page.context().newCDPSession(page);
+    const frames: string[] = [];
+    cdp.on('Page.screencastFrame', (f: { data: string; sessionId: number }) => { frames.push(f.data); void cdp.send('Page.screencastFrameAck', { sessionId: f.sessionId }); });
+    await cdp.send('Page.startScreencast', { format: 'jpeg', quality: 40, everyNthFrame: 1 });
+    await page.locator('#post-3').getByRole('button', { name: 'React' }).click();
+    const dialog = page.getByRole('dialog', { name: /^React to / });
+    await dialog.waitFor();
+    for (let i = 0; i < 20; i++) { await page.mouse.move(700 + i * 5, 500 + (i % 3) * 7); await page.waitForTimeout(60); }
+    await cdp.send('Page.stopScreencast');
+    expect(await hazeSeen(), 'the desktop\'s haze layers are hidden while the dialog is open').toEqual(before.map(() => 'hidden'));
+    const box = (await dialog.boundingBox())!;
+    expect(frames.length, 'screencast frames').toBeGreaterThan(8);
+    const dropped = await page.evaluate(async ({ jpegs, box, view }) => {
+      const W = 192, H = 108;
+      const canvas = new OffscreenCanvas(W, H);
+      const ctx = canvas.getContext('2d', { willReadFrequently: true })!;
+      const small: Uint8ClampedArray[] = [];
+      for (const b64 of jpegs) {
+        const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (c) => c.charCodeAt(0))], { type: 'image/jpeg' }));
+        ctx.drawImage(bmp, 0, 0, W, H);
+        small.push(ctx.getImageData(0, 0, W, H).data);
+      }
+      const x0 = Math.ceil((box.x / view.w) * W) + 1, x1 = Math.floor(((box.x + box.width) / view.w) * W) - 1;
+      const y0 = Math.ceil((box.y / view.h) * H) + 1, y1 = Math.floor(((box.y + box.height) / view.h) * H) - 1;
+      const last = small[small.length - 1]!;
+      const away = (frame: Uint8ClampedArray) => {
+        let sum = 0, n = 0;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) for (let c = 0; c < 3; c++) { const i = (y * W + x) * 4 + c; sum += Math.abs(frame[i]! - last[i]!); n++; }
+        return n === 0 ? 0 : sum / n;
+      };
+      const face = small.map(away);
+      const open = face.findIndex((d) => d < 8);
+      const out: string[] = [];
+      for (let i = open + 1; i < small.length; i++) if (face[i]! > 8) out.push(`frame ${i}: the dialog (${face[i]!.toFixed(1)})`);
+      return out;
+    }, { jpegs: frames, box, view: { w: 1920, h: 1080 } });
+    expect(dropped, 'frames where the dialog was missing').toEqual([]);
+    await page.keyboard.press('Escape');
+    await expect(dialog).toHaveCount(0);
+    await expect.poll(hazeSeen, { message: 'the haze is shown again once the dialog has closed' }).toEqual(before);
+  });
+});

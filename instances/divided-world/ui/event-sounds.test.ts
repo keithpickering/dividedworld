@@ -14,7 +14,9 @@ import { fileURLToPath } from 'node:url';
 const here = path.dirname(fileURLToPath(import.meta.url));
 const dir = path.join(here, 'sounds', 'event');
 const CLASSES = ['face', 'heel', 'jabroni', 'technician', 'tweener', 'lurker'];
-const NAMES = ['event-open.wav', 'event-latch.wav', 'event-blade.wav', 'event-arrive.wav', 'event-empty.wav', ...CLASSES.map((c) => `event-hit-${c}.wav`)];
+/** The six classes' hits and the debut's, which a hit with no class takes (docs/plans/2026-12-15-debut-band-plan.md, Task 6). */
+const HITS = [...CLASSES, 'debut'];
+const NAMES = ['event-open.wav', 'event-latch.wav', 'event-blade.wav', 'event-arrive.wav', 'event-empty.wav', ...HITS.map((c) => `event-hit-${c}.wav`)];
 const RATE = 32000;
 const scratch: string[] = [];
 const fresh = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'event-')); scratch.push(d); return d; };
@@ -23,7 +25,7 @@ const run = (out: string) => execFileSync(process.execPath, [path.join(dir, 'mak
 const pcmOf = (name: string) => { const b = fs.readFileSync(path.join(dir, name)); return new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length)); };
 const peakOf = (pcm: Int16Array, from = 0, to = pcm.length) => { let t = 0; for (let i = from; i < Math.min(to, pcm.length); i++) t = Math.max(t, Math.abs(pcm[i]!)); return t; };
 
-test('the script writes the eleven files, byte for byte the committed ones, and the same again on a second run', () => {
+test('the script writes the twelve files, byte for byte the committed ones, and the same again on a second run', () => {
   const a = fresh();
   const b = fresh();
   run(a);
@@ -75,7 +77,7 @@ const strengthAt = (pcm: Int16Array, hzWanted: number, from: number, to: number)
 };
 
 test('every hit starts on its first strike: the loudest of the first 50 ms is near the loudest of the first 150 ms, the Lurker\'s too', () => {
-  for (const c of CLASSES) {
+  for (const c of HITS) {
     const pcm = pcmOf(`event-hit-${c}.wav`);
     const start = peakOf(pcm, 0, Math.round(0.05 * RATE));
     const early = peakOf(pcm, 0, Math.round(0.15 * RATE));
@@ -104,6 +106,7 @@ const SHAPES: Record<string, { gap: number; last: number; tones: number[] }> = {
   technician: { gap: 0.8, last: 3, tones: [0, 4, 9, 14] },
   tweener: { gap: 1.15, last: 2, tones: [0, 4, 10, 15] },
   lurker: { gap: 1.5, last: 3.4, tones: [0, 4, 8] },
+  debut: { gap: 1.1, last: 2.2, tones: [0, 7, 12] },
 };
 const BEAT = 0.055 * 1.7;
 const PANE = [1, 2.32, 4.25, 6.63, 9.38];
@@ -120,7 +123,7 @@ const rise = (pcm: Int16Array, shape: { tones: number[] }, at: number) => {
 };
 
 test('each hit\'s glass chord arrives one beat after its last strike: a partial of the chord rises then', () => {
-  for (const c of CLASSES) {
+  for (const c of HITS) {
     const shape = SHAPES[c]!;
     const pcm = pcmOf(`event-hit-${c}.wav`);
     const at = (shape.last + 1) * BEAT * shape.gap;
@@ -129,9 +132,9 @@ test('each hit\'s glass chord arrives one beat after its last strike: a partial 
 });
 
 test('each class\'s hit is a file of its own: no two run the same length, give or take the noise\'s 100 samples', () => {
-  for (let i = 0; i < CLASSES.length; i++) for (let j = i + 1; j < CLASSES.length; j++) {
-    const [a, b] = [CLASSES[i]!, CLASSES[j]!].map((c) => pcmOf(`event-hit-${c}.wav`).length);
-    assert.ok(Math.abs(a! - b!) > 100, `${CLASSES[i]} and ${CLASSES[j]} run ${a} and ${b} samples`);
+  for (let i = 0; i < HITS.length; i++) for (let j = i + 1; j < HITS.length; j++) {
+    const [a, b] = [HITS[i]!, HITS[j]!].map((c) => pcmOf(`event-hit-${c}.wav`).length);
+    assert.ok(Math.abs(a! - b!) > 100, `${HITS[i]} and ${HITS[j]} run ${a} and ${b} samples`);
   }
 });
 

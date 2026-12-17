@@ -534,12 +534,17 @@ const SCAN_SEEDS = 300;
 const SCAN_MS = 90_000;
 const TEST_MS = SCAN_MS + REST_MS + 40_000;
 
-/** The content area's and the words' boxes in the window (the layout a pose depends on), measured on whatever the page now shows. */
+/**
+ * The content area's and the words' boxes (the layout a pose depends on), measured on whatever the page now shows. The area's own place on the page is left out and the words' top is
+ * taken from the area's: where a chair lands depends on the area's size and the words in it, not on how far down the page it stands, which the debut band above the post sets (the band
+ * has a Replay row in motion that it has not at rest, so the scan under reduced motion and the animated load stand the post 52px apart).
+ */
 const layoutOf = (page: Page) => page.evaluate(() => {
   const box = document.querySelector<HTMLElement>('.kb-act-main:has(.dw-chair)')!;
   const words = box.querySelector<HTMLElement>('[data-kb-words-box]')!;
   const rect = (e: Element) => { const r = e.getBoundingClientRect(); return { left: r.left + scrollX, top: r.top + scrollY, width: r.width, height: r.height }; };
-  return { area: rect(box), words: rect(words), client: [box.clientWidth, box.clientHeight], viewport: [document.documentElement.clientWidth, innerWidth] };
+  const a = rect(box), w = rect(words);
+  return { area: { left: a.left, width: a.width, height: a.height }, words: { ...w, top: w.top - a.top }, client: [box.clientWidth, box.clientHeight], viewport: [document.documentElement.clientWidth, innerWidth] };
 });
 type Layout = Awaited<ReturnType<typeof layoutOf>>;
 

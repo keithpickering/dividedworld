@@ -1,0 +1,99 @@
+{
+  "plan": "docs/plans/2026-12-13-outbox-kick-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0489_outbox_kick.sql"
+    ],
+    "2": [
+      "supabase/functions/outbox/handler.ts",
+      "supabase/functions/_shared/outbox.ts",
+      "supabase/functions/_shared/handler-test-kit.ts",
+      "engine/rules/jobs.ts"
+    ],
+    "3": [
+      "supabase/functions/act/core.ts",
+      "supabase/functions/settle/core.ts",
+      "supabase/functions/_shared/instance.ts"
+    ],
+    "4": [
+      "engine/ui/alerts/toast-fresh.ts",
+      "engine/ui/alerts/Toasts.tsx",
+      "engine/ui/test-world.tsx"
+    ],
+    "5": []
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0489_outbox_kick.sql",
+      "target": "supabase/migrations/0489_outbox_kick.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0489-outbox-kick.acceptance.sql",
+      "target": "supabase/tests/0490-outbox-kick.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/outbox/handler.ts",
+      "target": "supabase/functions/outbox/handler.ts",
+      "task": "2",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/functions/outbox/handler.acceptance.test.ts",
+      "target": "supabase/functions/outbox/handler.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/_shared/outbox.acceptance.test.ts",
+      "target": "supabase/functions/_shared/outbox.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/rules/jobs.acceptance.test.ts",
+      "target": "engine/rules/jobs.acceptance.test.ts",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/act/act-drain.acceptance.test.ts",
+      "target": "supabase/functions/act/act-drain.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/functions/settle/settle-drain.acceptance.test.ts",
+      "target": "supabase/functions/settle/settle-drain.acceptance.test.ts",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/alerts/toast-fresh.ts",
+      "target": "engine/ui/alerts/toast-fresh.ts",
+      "task": "4",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/alerts/Toasts.tsx.patch",
+      "target": "engine/ui/alerts/Toasts.tsx",
+      "task": "4",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/alerts/toast-fresh.acceptance.test.ts",
+      "target": "engine/ui/alerts/toast-fresh.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/alerts/Toasts-fresh.acceptance.test.tsx",
+      "target": "engine/ui/alerts/Toasts-fresh.acceptance.test.tsx",
+      "task": "4",
+      "kind": "test"
+    }
+  ]
+}

@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>House theme, dark: four drafts</title>
+<meta name="claude:search" content="A comparison board of four draft color schemes for a retro message board theme's dark mode, beside the current dark and light versions. Pick a screen (index, board, thread, phone) and open any picture to flip between the drafts in place with the arrow keys. Screenshots on a plain dark page.">
+<style>
+  :root { color-scheme: dark; --ink: #e9edf3; --dim: #9aa6b6; --line: #2a313c; --ground: #0c0e12; --card: #14181e; --hot: #8ec4ff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--ground); color: var(--ink); font: 15px/1.5 Verdana, Geneva, "DejaVu Sans", sans-serif; }
+  header { padding: 28px 24px 8px; max-width: 1500px; margin: 0 auto; }
+  h1 { font: bold 22px/1.2 "Courier New", Courier, monospace; margin: 0 0 8px; text-wrap: balance; }
+  header p { margin: 0 0 6px; color: var(--dim); max-width: 78ch; }
+  nav { position: sticky; top: 0; z-index: 2; background: var(--ground); border-bottom: 1px solid var(--line); }
+  nav div { max-width: 1500px; margin: 0 auto; padding: 10px 24px; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  nav span { color: var(--dim); font-size: 13px; margin-left: auto; }
+  button { font: inherit; color: inherit; cursor: pointer; }
+  nav button { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 6px 14px; }
+  nav button[aria-pressed="true"] { background: var(--hot); border-color: var(--hot); color: #06121f; font-weight: bold; }
+  button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+  main { max-width: 1500px; margin: 0 auto; padding: 20px 24px 60px; display: grid; gap: 22px; grid-template-columns: repeat(auto-fill, minmax(min(100%, 520px), 1fr)); }
+  main.phone { grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+  figure { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 6px; overflow: hidden; min-width: 0; }
+  figure button { display: block; width: 100%; padding: 0; border: 0; background: none; }
+  img { display: block; width: 100%; height: auto; }
+  figcaption { padding: 10px 14px 12px; border-top: 1px solid var(--line); }
+  figcaption b { display: block; font: bold 15px "Courier New", Courier, monospace; }
+  figcaption small { color: var(--dim); font-size: 13px; }
+  dialog { border: 0; padding: 0; margin: 0; width: 100vw; height: 100vh; max-width: none; max-height: none; background: #000; color: var(--ink); }
+  dialog::backdrop { background: #000; }
+  .bar { position: sticky; top: 0; display: flex; gap: 10px; align-items: center; padding: 8px 12px; background: #000; border-bottom: 1px solid var(--line); }
+  .bar b { font: bold 15px "Courier New", Courier, monospace; flex: 1; min-width: 0; }
+  .bar button { background: var(--card); border: 1px solid var(--line); border-radius: 4px; padding: 5px 12px; }
+  .view { overflow: auto; height: calc(100vh - 47px); }
+  .view img { margin: 0 auto; max-width: 1440px; }
+  .view.phone img { max-width: 390px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>House theme, dark: four drafts</h1>
+  <p>Each draft keeps the banner and takes the light version's column heads, boards' bar and primary button. What changes is the ground under them. These are the real board with draft tokens laid over it; the values are not contrast-checked yet.</p>
+  <p>Open a picture, then use the left and right arrow keys to flip between drafts in place.</p>
+</header>
+<nav><div id="tabs"></div></nav>
+<main id="grid"></main>
+<dialog id="big">
+  <div class="bar"><button id="prev" aria-label="Previous draft">&larr;</button><b id="name"></b><button id="next" aria-label="Next draft">&rarr;</button><button id="shut">Close</button></div>
+  <div class="view" id="view"><img id="pic" alt=""></div>
+</dialog>
+<script>
+const OPTIONS = [
+  ['slate-sky', 'A. Slate, sky bars', 'The smallest step: today\u2019s slate grounds under the light version\u2019s bars.'],
+  ['black', 'B. Black', 'A true black page, near-black rows in a sky-blue grid, navy section bars and navy pills.'],
+  ['navy', 'C. Deep navy', 'A midnight-blue page, navy rows that alternate, pale sky links.'],
+  ['royal', 'D. Royal blue', 'The whole board in the masthead\u2019s blue, with the light version\u2019s pale section bars and pale pills kept.'],
+  ['current', 'Today', 'The dark House theme as it stands.'],
+  ['light', 'Light, for reference', 'The light House theme.'],
+];
+const SCREENS = [['index-1440', 'Index'], ['board-1440', 'Board'], ['thread-1440', 'Thread'], ['index-390', 'Phone: index'], ['thread-390', 'Phone: thread']];
+const $ = (id) => document.getElementById(id);
+let screen = SCREENS[0][0], at = 0;
+const src = (key) => `shots/${key}-${screen}.jpg`;
+function draw() {
+  $('tabs').replaceChildren(...SCREENS.map(([key, label]) => {
+    const b = document.createElement('button'); b.textContent = label; b.setAttribute('aria-pressed', String(key === screen));
+    b.onclick = () => { screen = key; draw(); }; return b;
+  }));
+  const phone = screen.endsWith('390');
+  $('grid').className = phone ? 'phone' : ''; $('view').className = 'view' + (phone ? ' phone' : '');
+  $('grid').replaceChildren(...OPTIONS.map(([key, name, note], i) => {
+    const f = document.createElement('figure');
+    f.innerHTML = `<button aria-label="Open ${name}"><img loading="lazy" src="${src(key)}" alt="${name}"></button><figcaption><b>${name}</b><small>${note}</small></figcaption>`;
+    f.querySelector('button').onclick = () => { at = i; show(); $('big').showModal(); };
+    return f;
+  }));
+}
+function show() { const [key, name] = OPTIONS[at]; $('pic').src = src(key); $('pic').alt = name; $('name').textContent = name; }
+const step = (d) => { at = (at + d + OPTIONS.length) % OPTIONS.length; show(); };
+$('prev').onclick = () => step(-1); $('next').onclick = () => step(1); $('shut').onclick = () => $('big').close();
+addEventListener('keydown', (e) => { if (!$('big').open) return; if (e.key === 'ArrowLeft') step(-1); if (e.key === 'ArrowRight') step(1); });
+draw();
+</script>
+</body>
+</html>

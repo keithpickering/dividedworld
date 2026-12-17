@@ -3066,3 +3066,11 @@ test('crowd floor: the estimate shows the owner\'s floor for the open window, as
   const e = estimateForOwner(floorBoard([react('tp1', 'bob', 'bob-1', 'tea', FROM + 5 * H)]), floorWorld, 'tom');
   assert.deepEqual(e.lines.filter((l) => l.reason === 'crowd.floor').map((l) => [l.act, l.quadrant, l.at, l.amount]), [['tp1', 'calmPositive', FROM + 5 * H, 2]]);
 });
+
+test('a reaction of a retired kind still scores in its quadrant', () => {
+  const old = { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const };
+  const retiredWorld: Instance = { ...instance, reactions: [...instance.reactions, old] };
+  const b = base();
+  const withOld: SettlementInput = { ...b, reactions: [...b.reactions, react('p1', 'dee', 'dee-1', 'old-hat', FROM + 8 * H)] };
+  assert.ok(amountOf(settle(withOld, retiredWorld), 'ann-fan', 'fan.groan') < amountOf(settle(b, retiredWorld), 'ann-fan', 'fan.groan'));
+});

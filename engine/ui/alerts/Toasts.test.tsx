@@ -11,6 +11,7 @@ import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { Toasts } from './Toasts.tsx';
 import { TOAST_DEFAULTS, toastsOn } from './toast-kinds.ts';
 import { announceToastChoice } from './toast-choice.ts';
+import { announceAlertsSeen, toastsNow, TOAST_FRESH_MS } from './toast-fresh.ts';
 import { REACH_SPREAD_MS, useAlertFeed } from './useAlertFeed.ts';
 
 vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorder.ts')).wrapMixer(await orig<typeof import('../audio/mixer.ts')>()));
@@ -660,6 +661,44 @@ describe('from the quality review of Task 10', () => {
 });
 
 describe('useAlertFeed on its own', () => {
+  test('it carries queuedMs on an arrival, from an alert and from news', async () => {
+    const b = backend();
+    const { result } = renderHook(() => useAlertFeed(b.api, 'a', '/'));
+    await act(async () => { b.heard.account?.onAlert?.({ ...quote('q'), queuedMs: 900_000 }); b.heard.reach?.onNews?.({ kind: 'update', sub: null, act: null, at: NOW, queuedMs: 5 }); });
+    expect(result.current.arrivals.find((a) => a.id === 'q')?.queuedMs).toBe(900_000);
+    await waitFor(() => expect(result.current.arrivals.find((a) => a.kind === 'update')?.queuedMs).toBe(5));
+  });
+
+  test('its mark is the seed\'s, then the latest announced, never backward, and starts again with the account', async () => {
+    const b = backend();
+    const seed = { boot: null, loader: false, doc: null, mark: '2026-12-13T10:00:00.000Z' };
+    const { result, rerender } = renderHook(({ account }) => useAlertFeed(b.api, account, '/', seed), { initialProps: { account: 'a' as string | null } });
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+    await act(async () => { announceAlertsSeen('2026-12-13T10:05:00.000Z'); });
+    expect(result.current.mark).toBe('2026-12-13T10:05:00.000Z');
+    await act(async () => { announceAlertsSeen('2026-12-13T10:01:00.000Z'); });
+    expect(result.current.mark).toBe('2026-12-13T10:05:00.000Z');
+    rerender({ account: 'b' });
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+  });
+
+  test('a seed mark that arrives later for the same account is taken, and never moves the mark backward', async () => {
+    const b = backend();
+    const { result, rerender } = renderHook(({ mark }) => useAlertFeed(b.api, 'a', '/', { boot: null, loader: false, doc: null, mark }), { initialProps: { mark: null as string | null } });
+    expect(result.current.mark).toBeNull();
+    rerender({ mark: '2026-12-13T10:00:00.000Z' });
+    await waitFor(() => expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z'));
+    rerender({ mark: '2026-12-13T09:00:00.000Z' });
+    await act(async () => {});
+    expect(result.current.mark).toBe('2026-12-13T10:00:00.000Z');
+  });
+
+  test('without a seed mark, the mark is null', () => {
+    const b = backend();
+    const { result } = renderHook(() => useAlertFeed(b.api, 'a', '/'));
+    expect(result.current.mark).toBeNull();
+  });
+
   test('an account change clears what was heard and counted, closes the old channels and opens new ones', async () => {
     const b = backend({ unread: () => 4 });
     const { result, rerender } = renderHook(({ account }) => useAlertFeed(b.api, account, '/'), { initialProps: { account: 'a' as string | null } });
@@ -683,6 +722,21 @@ describe('useAlertFeed on its own', () => {
     expect(result.current.arrivals).toHaveLength(100);
     await act(async () => { b.heard.account?.onAlert?.(quote('id0')); });
     expect(result.current.arrivals.at(-1)?.id).toBe('id0');
+  });
+});
+
+describe('how late an arrival may be and still toast', () => {
+  test('an unparseable mark counts as no mark', () => {
+    expect(toastsNow({ at: NOW }, 'not a time')).toBe(true);
+  });
+
+  test('one that waited over TOAST_FRESH_MS is not drawn, and one at exactly TOAST_FRESH_MS is', async () => {
+    const b = backend();
+    mount(b);
+    await send(b, { ...quote('late'), queuedMs: TOAST_FRESH_MS + 1 } as never);
+    await send(b, { ...quote('edge'), queuedMs: TOAST_FRESH_MS } as never);
+    await act(async () => { await new Promise((r) => setTimeout(r, 60)); });
+    expect(toasts()).toHaveLength(1);
   });
 });
 

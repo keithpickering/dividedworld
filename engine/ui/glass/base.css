@@ -208,7 +208,9 @@
  * smoke-layers-only: the loop's canvas is hidden by its own mark in the same hold (`.kb-smoke-motion[data-kb-held]`, above), which only the page's canvas gets under a modal.
  */
 :root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-layers,
-:root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm { visibility: hidden; }
+:root[data-kb-smoke-held] .kb-glass-page .kb-smoke:not(.kb-glass-menu .kb-smoke) > .kb-smoke-calm,
+:root[data-kb-smoke-held] .kb-desktop .kb-smoke > .kb-smoke-layers,
+:root[data-kb-smoke-held] .kb-desktop .kb-smoke > .kb-smoke-calm { visibility: hidden; }
 
 /*
  * A whole surface a motion preset enters (an overlay's, a float's, a tooltip's or a modal's box, a screen, a swap's panel) keeps its compositor layer for its

@@ -162,10 +162,9 @@
 }
 
 .kb-whoops-cursor[data-kb-cursor="can"] {
-  width: 28px;
-  height: 70px;
-  /* Tilted about its nozzle, the can swings out of its own box. */
-  overflow: visible;
+  /* One cell of the can's sheet (graffiti/can-sheet.ts) at 72 px; its masks and layers are graffiti.css's `.kb-graffiti-canart`. */
+  width: 72px;
+  height: 72px;
 }
 
 .kb-whoops-cursor[hidden] {

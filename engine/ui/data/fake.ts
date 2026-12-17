@@ -67,7 +67,7 @@ import type {
   AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
   AppealResult, AppealVerdict, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
-  Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Wallet, WalletEvent,
+  Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, Wallet, WalletEvent,
 } from './api.ts';
 
 /** The tour's tips, which `replayTour` forgets alone: the engine's one list, which the SQL's replay_tour is held to (engine/ui/tips/keys.test.ts). */
@@ -995,6 +995,28 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const opened = box !== undefined && box.kind === 'card' && box.target !== null && liveVeils(box.target, 'author').some((v) => v.author === a.character);
     return veiled || walled || sprung || opened ? standIn().id : a.character;
   }
+  /**
+   * character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): one entry for each distinct id of a character the directory shows (a debuted one), none for another. A staff character has entered with no entrance;
+   * a player's has entered by its first Act of kind post, spin, unmask or announce by creation time, then id, as `shownAuthor` shows the Act's character (a post under a live author veil is the stand-in's, so it is not its author's
+   * entrance until the veil is over); the entrance is that Act's id when it is a post or a spin, else null.
+   */
+  function entrancesOf(ids: readonly Id[]): Entrance[] {
+    const first = new Map<Id, ActRec>();
+    for (const a of acts.values()) {
+      if (a.kind !== 'post' && a.kind !== 'spin' && a.kind !== 'unmask' && a.kind !== 'announce') continue;
+      const who = shownAuthor(a);
+      if (who === null) continue;
+      const held = first.get(who);
+      if (held === undefined || a.at < held.at || (a.at === held.at && a.id < held.id)) first.set(who, a);
+    }
+    return [...new Set(ids)].flatMap((id): Entrance[] => {
+      const c = charOf(id);
+      if (c === undefined || c.debutedAt === null) return [];
+      if (c.staff !== undefined) return [{ character: id, entrance: null, entered: true }];
+      const a = first.get(id);
+      return [a === undefined ? { character: id, entrance: null, entered: false } : { character: id, entrance: a.kind === 'post' || a.kind === 'spin' ? a.id : null, entered: true }];
+    });
+  }
   /** my_veiled_posts (0357): the caller's own live author veils among these posts, by post, for the player of the post's own character alone. */
   const myVeiled = (posts: readonly Id[]) => [...veils].filter(([play, v]) => v.veil === 'author' && v.author !== null && posts.includes(v.post) && veilLive(play, v) && characters.get(v.author)?.owner === me()?.id)
     .sort(([, x], [, y]) => (x.post < y.post ? -1 : x.post > y.post ? 1 : 0)).map(([play, v]) => ({ post: v.post, character: v.author!, play, endsAt: iso(v.endsAt) }));
@@ -1506,7 +1528,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   const FAILED_PAGE = 200;
   /** `job_status`'s rows and pg_cron's last run of each, which a story or test sets (`Seed.job`, `Seed.jobRun`). */
   const jobDefaults: Readonly<Record<string, string>> = {
-    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
+    'kayfabb-chatter': '*/15 * * * *', 'kayfabb-meet': '0 11 * * *', 'kayfabb-outbox': '* * * * *', 'kayfabb-settle': '0 10 * * *', 'kayfabb-staff': '*/5 * * * *', 'kayfabb-trade-expiry': '*/5 * * * *', 'kayfabb-view-counts': '41 * * * *',
   };
   const jobOverrides = new Map<string, Partial<JobRow>>();
   const jobGone = new Set<string>();
@@ -5665,6 +5687,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     standingsPage: (offset, limit) => ranking().slice(Math.max(0, Math.floor(offset)), Math.max(0, Math.floor(offset)) + Math.max(0, Math.min(Math.floor(limit), 1000))),
     standingsCount: () => [...characters.values()].filter((c) => c.debutedAt !== null).length,
     lastSettledAt: () => (lastSettled === null ? null : iso(lastSettled)),
+    entrances: (ids) => entrancesOf(ids),
     classReveals: (ids) => [...acts.values()].filter((a) => a.character !== null && ids.includes(a.character) && (a.kind === 'unmask' || (a.kind === 'announce' && typeof a.payload.class === 'string')) && revealedAt(a) !== null)
       .sort((a, b) => revealedAt(a)! - revealedAt(b)! || a.order - b.order)
       .map((a): ClassReveal => ({
@@ -5919,11 +5942,13 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there. */
       const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
       const [chars, stats, standings, reveals, turns] = [core.characters(who), core.characterStats(who), core.standingAmounts(who), core.classReveals(who), core.turnsAnnounced(who)];
+      const entered = new Map(entrancesOf(who).map((e) => [e.character, e]));
       return {
         thread: summary, page, acts: shownActs, boardCards,
         people: chars.map((character): ThreadPerson => ({
           character: ((until) => (until === null ? character : { ...character, lockedUntil: iso(until) }))(lockedOutUntil(character.id, thread)), posts: stats[character.id]?.posts ?? 0, standing: standings[character.id] ?? 0,
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
+          entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
         })),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),

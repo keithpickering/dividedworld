@@ -44,6 +44,16 @@
   },
   {
     "files": [
+      "ui/avatars/replyguy_portrait.png",
+      "ui/avatars/replyguy_square.png"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Reply Guy",
+    "note": "D-Guy's picture (made with ChatGPT before 2025), with the D on the cap changed to a speech bubble by Keith Pickering in December 2026. It refers to Nintendo's Toad, which is not licensed here. A machine-made image may hold no copyright for this license to cover."
+  },
+  {
+    "files": [
       "ui/avatars/robochad_portrait.jpg",
       "ui/avatars/robochad_square.jpg"
     ],
@@ -441,6 +451,16 @@
     "terms": "layer",
     "work": "Story test picture",
     "note": "A plain circle standing in for a secret emoji's picture in the Whoops codeword board story (ui/whoops/Codeword.board.stories.tsx), served as a file so e2e/obstacles.spec.ts can hold its load back."
+  },
+  {
+    "files": [
+      "cards/graffiti/can-paint.webp",
+      "cards/graffiti/can-over.webp"
+    ],
+    "maker": "Divided World",
+    "terms": "layer",
+    "work": "Graffiti spray can sprite sheets",
+    "note": "Rendered in Blender from docs/research/2026-12-13-graffiti-paint/can.py, a model written for this game."
   },
   {
     "files": [

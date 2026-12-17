@@ -176,6 +176,8 @@ export const classLargeText: Readonly<Record<GlassSurface, ClassLargeDraw>> = {
    * size it is body text, and a class's `large` color is held only as large text.
    */
   event: 'none',
+  /* The desktop behind the board's window (engine/ui/frame/Desktop.tsx) is haze alone: nothing is written on it. */
+  desktop: 'none',
 };
 
 /** Whether this browser can blur what is behind an element (`backdrop-filter`, prefixed in older Safari); false too where CSS cannot be asked (a test's window), so it is no mark there. */

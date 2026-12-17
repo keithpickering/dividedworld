@@ -55,6 +55,8 @@ export function splashHtml(globe: boolean): string {
   return `<div id="kb-splash" class="kb-splash">
   <p id="kb-splash-text" class="kb-splash-text"></p>
   <span class="kb-splash-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span>
+  <div class="kb-splash-window" aria-hidden="true"></div>
+  <div class="kb-splash-wsb" aria-hidden="true"><span class="kb-splash-wsb-arrow kb-splash-wsb-up"></span><span class="kb-splash-wsb-track"></span><span class="kb-splash-wsb-arrow kb-splash-wsb-down"></span></div>
   <div class="kb-splash-titlebar" aria-hidden="true">
     <img id="kb-splash-titlebar-icon" class="kb-splash-titlebar-icon" alt="" width="16" height="16" hidden>
     <span id="kb-splash-titlebar-title" class="kb-splash-titlebar-title"></span>

@@ -6,7 +6,7 @@
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
+import { isPlainColor, parseStored, SPLASH_BOARD_KEY, SPLASH_TOKENS } from './stored.ts';
 
 function text(value: unknown, over: Record<string, unknown> = {}): string {
   return JSON.stringify({
@@ -24,6 +24,20 @@ const ACCEPTED = [
   '#fff', 'rgba(1, 2, 3, 0.5)', 'rgb(1 2 3 / 50%)', 'red', 'color(srgb 0.5 0.25 1)',
   'color(srgb 0.5 none 1 / 0.5)', 'oklch(0.7 0.1 120)', 'hsl(120 50% 50%)', 'color(display-p3 1 0 0)',
 ];
+
+describe('the glass ground', () => {
+  const SEVEN = ['--kb-page-bg', '--kb-fg', '--kb-meter-face', '--kb-meter-lo', '--kb-meter-hi', '--kb-meter-dark', '--kb-meter-fill'];
+  const record = (names: readonly string[]) => JSON.stringify({ v: 2, mode: 'light', fixed: false, motion: null, titlebarFrom: '#000080', titlebarTo: '#1084d0', tokens: Object.fromEntries(names.map((t) => [t, 'red'])) });
+  test('is one of the saved tokens', () => {
+    assert.ok((SPLASH_TOKENS as readonly string[]).includes('--kb-glass-ground'));
+  });
+  test('a record saved before it was kept, with the seven tokens and no ground, is refused once', () => {
+    assert.equal(parseStored(record(SEVEN)), null);
+  });
+  test('a record with it is read back', () => {
+    assert.equal(parseStored(record([...SEVEN, '--kb-glass-ground']))?.tokens['--kb-glass-ground'], 'red');
+  });
+});
 
 describe('parseStored', () => {
   for (const value of REJECTED) {
@@ -107,5 +121,12 @@ describe('the title bar\'s default colors', () => {
   });
   test('are what the real bar falls back to, so the splash and the board draw the same bar', () => {
     assert.match(css, /var\(--kb-titlebar-from, var\(--kb-titlebar-default-from\)\), var\(--kb-titlebar-to, var\(--kb-titlebar-default-to\)\)/u);
+  });
+});
+
+describe('a plain color', () => {
+  test('is at most 64 characters: a color name of 64 letters is held to the pattern, one of 65 is refused before it', () => {
+    assert.equal(isPlainColor('a'.repeat(64)), true);
+    assert.equal(isPlainColor('a'.repeat(65)), false);
   });
 });

@@ -47,7 +47,7 @@ test('a persona in session reads a spun thread\'s origin line, the origin post w
   sql(`insert into card_ledger (account, card, kind, price) values ('${bystander.account}', 'whoops', 'bought', 0)`);
   sql(`insert into boards (slug, name, description) values ('reads-${tag}', 'Reads ${tag}', 'A board of its own for reads.')`);
   const act = async (who: { account: string }, body: Record<string, unknown>) => {
-    const out = await handleAction({ dbs: { player: psqlDb(who.account), service: db }, instance, body, send: async () => undefined, drain: async () => undefined, after: () => undefined });
+    const out = await handleAction({ dbs: { player: psqlDb(who.account), service: db }, instance, body, send: async () => undefined, after: () => undefined });
     assert.equal(out.status, 200, `${String(body.action)}: ${JSON.stringify(out.body)}`);
     return out.body as Record<string, any>;
   };

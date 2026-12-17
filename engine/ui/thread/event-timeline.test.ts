@@ -45,3 +45,29 @@ test('the mount of a cut waits as the bench does, and the plain slam ends 800 af
   const line = slam.beats.find((x) => x.part === 'line')!;
   assert.equal(line.at, plate.at + 800);
 });
+
+test('the debut slams its name at 1400, hits 215 after, and keeps the air out of it', () => {
+  const t = eventTimeline('debut');
+  const name = t.beats.filter((x) => x.part === 'name');
+  assert.deepEqual(name.map((x) => [x.at, x.move]), [[1400, 'slam']]);
+  assert.equal(t.hitAt, 1615);
+  assert.ok(t.beats.some((x) => x.part === 'pane' && x.at === 1615));
+  assert.ok(t.beats.some((x) => x.part === 'bloom' && x.at === 1615));
+  assert.ok(!t.beats.some((x) => x.part === 'air' || x.part === 'plate'));
+  assert.ok(t.beats.some((x) => x.part === 'ghost' && x.move === 'drift'));
+  assert.equal(t.thickensAt, null);
+  assert.equal(restCue('debut'), 'hit');
+});
+
+test('every story but the debut raises its name at 520 over 560, and the debut and the others use their own branch', () => {
+  for (const story of STORIES) {
+    const name = eventTimeline(story).beats.filter((x) => x.part === 'name');
+    assert.deepEqual(name.map((x) => [x.at, x.ms, x.move]), [[520, 560, 'rise']], story);
+  }
+  assert.ok(!eventTimeline('debut').beats.some((x) => x.move === 'rise'));
+  // the debut's branch is the debut's alone: the bench's mount and scan stories keep their own parts and no slam of a name
+  for (const story of ['cut-mount', 'scan'] as const) assert.ok(!eventTimeline(story).beats.some((x) => x.part === 'name' && x.move === 'slam'), story);
+  assert.ok(eventTimeline('scan').beats.some((x) => x.part === 'scan'));
+  assert.ok(eventTimeline('cut-mount').beats.some((x) => x.part === 'mount'));
+  assert.ok(!eventTimeline('debut').beats.some((x) => x.part === 'mount' || x.part === 'scan'));
+});

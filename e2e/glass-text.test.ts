@@ -33,6 +33,7 @@ const AUDIT: Readonly<Record<string, readonly [number, number?]>> = {
   hud: [0.2161, 0.2492], hand: [0.1933, 0.2108], play: [0.1933, 0.2108], react: [0.0875], turn: [0.1167], effect: [0.1032], vending: [0.2297], trading: [0.231],
   characters: [0.196], rankings: [0.231], log: [0.231], settings: [0.231], account: [0.231], settlement: [0.2454],
   event: [0.1106, 0.0861], // new with the event band: no earlier audit, so the committed file's own worsts
+  desktop: [0.0622, 0.0492], // new with the board window's desktop: no earlier audit, so the committed file's own worsts
 };
 const committed = (JSON.parse(readFileSync(new URL('./glass-ceilings.json', import.meta.url), 'utf8')) as CeilingsFile)['divided-world']!.surfaces;
 const ceilings: CeilingsFile[string]['surfaces'] = Object.fromEntries(Object.entries(committed).map(([name, c]) => {

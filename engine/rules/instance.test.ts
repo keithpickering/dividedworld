@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, settingsProblems, withOverrides } from './instance.ts';
+import { ANONYMOUS_STAFF_KEY, BRIBE_BOUNDS, DEFAULT_ANONYMOUS, DEFAULT_DEVELOPER, SETTING_FIELDS, deepFreeze, dropUnknownFields, instanceProblems, offeredReactions, settingsProblems, withOverrides } from './instance.ts';
 import type { Instance, Persona, Settings, SystemContent } from './types.ts';
 import { PHASE_CAPS } from '../system/phases.ts';
 import { ANNOUNCE_MOST, LEAD_IN_BRIEF_MOST, MOOD_MOST, PITCH_MOST, PUSH_MOST } from '../system/beats.ts';
@@ -2370,4 +2370,32 @@ test('the trading settings refuse a value outside their bounds, in their own wor
   assert.deepEqual(ours({ ...settings, trading: { offerHours: 1, openMost: 1, linesMost: 1, copiesMost: 1 } }), [], 'the bottom of each range');
   const { trading: _gone, ...without } = settings;
   assert.match(settingsProblems(without as Settings).join('\n'), /setting "trading" is missing/);
+});
+
+test('offeredReactions leaves out the retired kinds, in list order, as the same objects', () => {
+  const [fire] = good.reactions;
+  const old = { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const };
+  const reactions = [fire!, old];
+  assert.equal(offeredReactions({ reactions })[0], fire);
+  assert.equal(offeredReactions({ reactions }).length, 1);
+  assert.deepEqual(offeredReactions({ reactions: [old] }), []);
+});
+
+test('a reaction whose retired is not true is a problem, and a retired kind is still checked like any other', () => {
+  const old = { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const };
+  const withOld = (r: unknown) => ({ ...good, reactions: [...good.reactions, r] }) as unknown as Instance;
+  assert.deepEqual(instanceProblems(withOld(old)).filter((p) => p.includes('old-hat')), []);
+  assert.ok(instanceProblems(withOld({ ...old, retired: 'yes' })).includes('reaction "old-hat" has retired "yes"; retired is true or left out'));
+  assert.ok(instanceProblems(withOld({ ...old, retired: false })).includes('reaction "old-hat" has retired false; retired is true or left out'));
+  assert.match(instanceProblems(withOld({ ...old, emoji: '🔥' })).join('\n'), /emoji "🔥" is used twice/);
+  assert.match(instanceProblems(withOld({ ...old, key: 'x-1f3a9' })).join('\n'), /reaction key "x-1f3a9" starts with x-/);
+  assert.match(instanceProblems(withOld({ ...old, quadrant: 'lukewarm' })).join('\n'), /reaction "old-hat" has no quadrant/);
+});
+
+test('an earn naming a retired reaction is a problem; naming a live one is not', () => {
+  const old = { key: 'old-hat', emoji: '🎩', quadrant: 'boredNegative' as const, retired: true as const };
+  const lasts = { unit: 'day', count: 1 };
+  const use = (reactions: string[]) => instanceProblems({ ...withCards({ play: 'use', lasts, gimmick: { kind: 'earn', reactions, by: 0.5 } }), reactions: [...good.reactions, old] }).join('\n');
+  assert.match(use(['old-hat']), /card "splat" has an earn naming the reaction "old-hat", which is retired/);
+  assert.doesNotMatch(use(['fire']), /retired/);
 });

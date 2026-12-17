@@ -34,6 +34,8 @@ export interface ReactionKind {
   readonly key: string;
   readonly emoji: string;
   readonly quadrant: Quadrant;
+  /** A retired kind is no longer offered: a player cannot leave it, and the Acts that hold it keep it, scored and drawn as before. */
+  readonly retired?: true;
 }
 
 /** One secret emoji as the rules see it: the codeword's hash (never the codeword), its name, and the quadrant it scores in. */

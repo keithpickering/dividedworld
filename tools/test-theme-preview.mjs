@@ -27,7 +27,7 @@ const full = (extra = '') => `:root { ${REQUIRED_TOKENS.map((t) => `${t}: #12345
   const p = previewOf(house);
   check('the house theme is clean', p.faults.length === 0, p.faults.join('; '));
   check('the house light preview carries its --kb-head-bg', p.light?.['--kb-head-bg'] === 'repeating-linear-gradient(0deg, #1d4a85 0 1px, transparent 1px 3px), linear-gradient(#3a72b9, #2f66ac 50%, #275a9c 51%, #1c4a85)', JSON.stringify(p.light?.['--kb-head-bg']));
-  check('the house dark preview differs from light (its dark blocks are laid over :root)', p.dark !== undefined && p.dark['--kb-bg'] === '#111418' && p.light?.['--kb-bg'] === '#e4ebf4');
+  check('the house dark preview differs from light (its dark blocks are laid over :root)', p.dark !== undefined && p.dark['--kb-bg'] === '#000' && p.light?.['--kb-bg'] === '#e4ebf4');
   check('a dark token the dark blocks do not set is the :root one (as in the browser)', p.dark?.['--kb-link'] !== undefined);
   check('the module source is the preview as JSON', previewModule(THEME, house).startsWith('export default {"light":'));
 }

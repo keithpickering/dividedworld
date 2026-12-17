@@ -2528,13 +2528,18 @@ export interface IndexListener {
 export type LiveAlert = Pick<Alert, 'kind' | 'sub' | 'act' | 'character' | 'at'> & {
   /** The alert's own id (`alerts.id`, a uuid), so a client that hears one twice, or hears it and reads the list, can tell it is the same. */
   readonly id: string;
+  /** How long it waited in the outbox, in milliseconds, as the drain measured it on the server; absent or null where unknown. A late one does not toast (alerts/toast-fresh.ts). */
+  readonly queuedMs?: number | null;
 };
 
 /**
  * News for everyone as the `reach` topic announces it (`news`, supabase/migrations/0063_season_news.sql): an update or an item of season news as it lands. Public, and the same for every
  * listener; no account, no character of a player's. It has no id of its own: its kind, sub, Act and time are its identity, so one heard twice is one.
  */
-export type LiveNews = Pick<Alert, 'kind' | 'sub' | 'act' | 'at'>;
+export type LiveNews = Pick<Alert, 'kind' | 'sub' | 'act' | 'at'> & {
+  /** How long it waited in the outbox, in milliseconds, as the drain measured it on the server; absent or null where unknown. */
+  readonly queuedMs?: number | null;
+};
 
 /**
  * A settlement applied, as the `reach` topic announces it (`settled`, supabase/migrations/0063_season_news.sql): its id and when it was applied. Public and
@@ -2747,7 +2752,18 @@ export interface ThreadPerson {
   readonly standing: number;
   readonly reveals: readonly ClassReveal[];
   readonly turns: readonly TurnAnnounced[];
+  /** `entrances([id])`'s `entrance`: the Act the character entered by (its first post or spin), or null (the debut band, docs/plans/2026-12-15-debut-band-design.md, section 3). */
+  readonly entrance: Id | null;
+  /** `entrances([id])`'s `entered`: whether the character has entered. */
+  readonly entered: boolean;
 }
+
+/**
+ * Where a character entered (`character_entrances`, 0491; docs/plans/2026-12-15-debut-band-design.md, sections 3-4): its first Act of kind post, spin, unmask or announce by creation time, as every reader reads the Act's character
+ * (a post under a live author veil is the stand-in's). `entrance` is that Act's id when it is a post or a spin, else null; `entered` is whether there is such an Act, and is always true for a staff character.
+ * The same for every caller, and computed from nothing private.
+ */
+export interface Entrance { readonly character: Id; readonly entrance: Id | null; readonly entered: boolean }
 
 /**
  * What the ORIGIN box draws of a spun thread, carried by the page that holds the thread's first Act (`origin` in thread_page, 0372; docs/plans/2026-11-14-origin-in-page-design.md, section 4):
@@ -3258,6 +3274,8 @@ export interface KayfaApi {
   /** When the season's standings were last settled: the latest settlement's end. */
   lastSettledAt(): Promise<string | null>;
   classReveals(characters: readonly Id[]): Promise<readonly ClassReveal[]>;
+  /** Where each of these characters entered (the debut band): one entry for each distinct id the directory holds, none for another. */
+  entrances(characters: readonly Id[]): Promise<readonly Entrance[]>;
   turnsAnnounced(characters: readonly Id[]): Promise<readonly TurnAnnounced[]>;
   nextSettlementAt(): Promise<string | null>;
 
