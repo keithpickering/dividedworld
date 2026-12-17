@@ -27,6 +27,9 @@ import { FoldedRow, useRowFolding } from './fold.tsx';
 import { usePostRow } from './row.tsx';
 import type { CoverProps } from '../cards/types.ts';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx, cards/moment-landing.test.tsx). Here none joins, so a play a moment lands is drawn at once: this file holds what it is about, and its stub of the page's observer never says a post is framed. */
+vi.mock('../cards/Landing.tsx', () => ({ Landing: () => null }));
+
 const rules = (key: string): CardRules => ({
   key, name: key, alignment: 'pepperoni', rarity: 'rare', reaches: ['post'], playPrice: () => 0, validateConfig: (c) => ok(c ?? {}),
   canApply: (t, e, _c, now) => landsOn({ key, reaches: ['post'] }, t, e, now), lasts: { unit: 'day', count: 1 },

@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { E2eWindow } from './glass-screens.ts';
+import { settled } from './settled.ts';
 
 /**
  * Console Slog's forms in a browser (docs/plans/2026-11-28-slog-forms-plan.md, Task 8). One case: Heads Will Roll's loose-reactions line
@@ -32,6 +33,10 @@ async function open(page: Page) {
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
   await page.locator('.kb-reactions[data-kb-loose] .kb-reactions-line').first().waitFor({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
+  /* Heads Will Roll's line is drawn before Console Slog's case: the terminal's code loads on its own, and when it mounts it makes room in the area (the line moves up about 38px) and lays its beige case (about rgb(163,155,135)) over the area's foot. A read taken in between photographs the case where the line was, 2.43:1 (seen on main too, about one run in eighty under load). So the read waits for the terminal's own layers, for no landing's card or flood (a play that arrives live is thrown at its post, docs/plans/2026-12-16-play-landing-plan.md; this one is seeded and does not land), and for the page to be at rest. */
+  await page.locator('[data-kb-content-area] .dw-slog-bezel').first().waitFor({ state: 'attached', timeout: 20_000 });
+  await page.waitForFunction(() => document.querySelector('.kb-landing-layer, .kb-landing-flood') === null, null, { timeout: 15_000 });
+  await settled(page, { loops: true });
 }
 
 /**

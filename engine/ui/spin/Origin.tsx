@@ -117,7 +117,7 @@ function useOrigin(from: PageOrigin, origin: Id, thread: Id, plays: Plays, talli
           return;
         }
         if (a.id === origin) setAct((was) => (was ? newer(was, a) : a));
-        else if (a.kind === 'card' && a.targetActId === origin) { plays.add([a]); void readEffects(api, plays, [a], cards); void readRewinds(api, plays, [a], rewinding, catchUp); }
+        else if (a.kind === 'card' && a.targetActId === origin) { plays.add([a], { arrived: true }); void readEffects(api, plays, [a], cards); void readRewinds(api, plays, [a], rewinding, catchUp); }
       },
       onEffect(play) { void api.effectStates([play]).then((saved) => plays.setStates(saved), () => { /* the next save is heard again */ }); },
       /* A reaction to the origin, or to a play on it, counts on its tag here as it does in its thread. */

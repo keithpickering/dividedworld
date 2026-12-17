@@ -100,6 +100,9 @@ export function SelectionQuote({ actOf, quote }: {
   const dismissed = useRef<string | null>(null);
   /* A press on the button: some browsers collapse the selection as it lands, and the press must still find its words. */
   const pressing = useRef(false);
+  /* The Act lookup changes with the thread's shown posts, and a change must not cancel a selection that is settling: the effect below is set up once and reads the lookup as it is when the selection settles. */
+  const lookup = useRef(actOf);
+  lookup.current = actOf;
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -112,7 +115,7 @@ export function SelectionQuote({ actOf, quote }: {
       const range = selection && selection.rangeCount > 0 ? selection.getRangeAt(0) : null;
       /* Judged only when a cover is registered (readRange): with none the read is the cheap one and the same. Everything covered reads as nothing, and nothing is offered. */
       const read = range ? readRange(range) : null;
-      const act = read ? actOf(read.seq) : undefined;
+      const act = read ? lookup.current(read.seq) : undefined;
       if (!range || !read || !act) {
         if (pressing.current) return;
         dismissed.current = null;
@@ -131,7 +134,7 @@ export function SelectionQuote({ actOf, quote }: {
     };
     document.addEventListener('selectionchange', look);
     return () => { document.removeEventListener('selectionchange', look); stop(); };
-  }, [actOf]);
+  }, []);
 
   const key = offer?.key ?? null;
   /* A layout effect, so the button is never in the document without these: a passive effect can run a task after the frame that drew the

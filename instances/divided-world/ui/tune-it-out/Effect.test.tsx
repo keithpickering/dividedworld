@@ -2,6 +2,7 @@
  * Tune It Out's effect on a post (the plan's Task 10): the engine draws the set over the row (Cover.tsx) wherever a post has one, so the effect draws the words alone and tells the Lens what the set
  * shows and how it ends, and follows nothing on sight. Where a post has no row (History) it draws the words alone and says nothing.
  */
+import { useEffect } from 'react';
 import { act, cleanup, render } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -14,11 +15,36 @@ import { dialTurned, setSetWords } from './status.ts';
 const play: CardPlay = { id: 'play-9', card: 'tune-it-out', layer: 1, caster: 'c2', message: '', config: {}, playedAt: '2026-11-28T10:00:00.000Z', post: 'p1' };
 const props = (over: Partial<EffectProps> = {}): EffectProps => ({
   covered: false, post: { id: 'p1' } as never, plays: [play], states: {}, released: new Set(), written: new Map(), tally: null, reader: { author: false, caster: false }, place: 'thread', reach: 'post', still: false, moment: null,
-  show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, holdScreen: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
+  show: () => {}, settling: () => {}, obscure: () => {}, followed: () => {}, holdScreen: () => {}, holdLandings: () => {}, ink: NO_INK, marks: null, save: async () => ({ ok: false, error: 'no' }), release: async () => ({ ok: false, error: 'no' }), nameOf: () => 'Spritey', give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null,
   children: <p>the words</p>, ...over,
 });
 const row = (shut: number) => ({ shut, total: 1, open: vi.fn(), encore: vi.fn() });
 afterEach(() => { cleanup(); setSetWords('play-9', null); });
+
+/** Counts the times it is mounted: a mount is what a moment's landing runs again on (`MomentEffects` arrives its play on each mount). */
+function Mounted({ mounts }: { readonly mounts: () => void }) {
+  useEffect(() => { mounts(); }, []); // eslint-disable-line react-hooks/exhaustive-deps -- once, as it mounts
+  return <p>the words</p>;
+}
+
+describe('the words under the effect', () => {
+  test('are never mounted again when the engine gives the cover after the first draw (a moment whose play is still landing)', () => {
+    const mounts = vi.fn();
+    const children = <Mounted mounts={mounts} />;
+    const { rerender } = render(<TuneItOutEffect {...props({ children })} />);
+    expect(mounts).toHaveBeenCalledTimes(1);
+    rerender(<TuneItOutEffect {...props({ children, cover: row(1) })} />);
+    rerender(<TuneItOutEffect {...props({ children, cover: row(0) })} />);
+    rerender(<TuneItOutEffect {...props({ children })} />);
+    expect(mounts).toHaveBeenCalledTimes(1);
+  });
+
+  test('say nothing to the Lens while the engine gives no cover', () => {
+    const show = vi.fn<(v: CardView | null) => void>();
+    render(<TuneItOutEffect {...props({ show })} />);
+    expect(show).not.toHaveBeenCalled();
+  });
+});
 
 describe('on a post with a row', () => {
   test('draws the words alone, over which the engine draws the set', () => {

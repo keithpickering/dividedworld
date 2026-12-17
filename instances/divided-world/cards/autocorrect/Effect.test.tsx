@@ -110,7 +110,7 @@ function mount(o: Options = {}) {
         covered={false} obscure={() => {}} settling={o.settling ?? (() => {})}
         post={postOf(body, o.forged)} plays={o.plays ?? [playOf(1, 'mario', 'Luigi')]} states={held} released={new Set()} written={new Map()} tally={null} reader={{ author: o.author ?? false, caster: false }}
         place="thread" reach="post" still={false} moment={o.moment ?? null} {...(redrawn ? { redrawn: true as const } : null)} save={save} release={async (play) => ({ ok: true, value: { play, releasedAt: '' } })} show={(v) => { views.push(v); }} followed={o.followed ?? (() => {})}
-        ink={NO_INK} holdScreen={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
+        ink={NO_INK} holdScreen={() => {}} holdLandings={() => {}} marks={null} nameOf={() => 'Spritey'} give={async () => ({ ok: false, error: 'no' })} moreGifts={async () => {}} wallet={null}
       >
         {o.runs ? <Spy into={o.runs} /> : null}
         <BbCode text={body} forged={o.forged} />

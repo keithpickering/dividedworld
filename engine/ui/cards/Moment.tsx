@@ -279,7 +279,7 @@ export function MomentView({ play, place, nameOf, bodyOf, back, now, source, onV
   const parts = momentParts(moment, instance.cards, ui.cards, nameOf);
   return (
     <MomentFrame frame={frame} play={play} at={moment.at} label={label} read="read" back={back} reset={() => lens.reset(key)} run={run - runAtMount.current.run} own={parts.own} named={parts.named} unrecorded={!moment.recorded} listInto={listInto}>
-      <MomentEffects key={run} moment={moment} place={place} nameOf={nameOf} onView={onView}>{bodyOf(moment.version)}</MomentEffects>
+      <MomentEffects key={run} moment={moment} place={place} nameOf={nameOf} onView={onView} {...(source ? {} : { lands: play.id })}>{bodyOf(moment.version)}</MomentEffects>
     </MomentFrame>
   );
 }

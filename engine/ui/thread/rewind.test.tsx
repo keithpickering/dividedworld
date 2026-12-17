@@ -15,6 +15,9 @@ import { LoadedThread } from '../loaded.tsx';
 import { renderIn, testInstance } from '../test-world.tsx';
 import type { CardUi } from '../cards/types.ts';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
+vi.mock('../cards/Landing.tsx', () => ({ Landing: () => null }));
+
 const MINUTE = 60_000;
 const base = { playPrice: () => 0, validateConfig: (c: unknown) => ok(c ?? {}) };
 const plain = (key: string, name: string): CardRules => ({ ...base, key, name, alignment: 'salty', rarity: 'common', reaches: ['post'], canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post'] }, t, e, now) });

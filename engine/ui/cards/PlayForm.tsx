@@ -24,7 +24,7 @@
  * the wallet, the hand and the post again, and only if the play is still not on the post does it
  * offer to play again, in so many words ("Play again anyway").
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
 import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftHand, giftProblem, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
@@ -43,6 +43,7 @@ import { useOpenThread } from '../thread/open.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
+import { bringFramed, contentAreaOfPost } from './clear.ts';
 import { faceOf, orbs, withCardEconomy } from './faces.ts';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { caughtWords } from './marks.ts';
@@ -50,6 +51,7 @@ import { endsWords, landing, landingOn, landsWords, lengthOf, springWords, targe
 import type { CardPlay, ConfigFormProps } from './types.ts';
 import { usePierce } from './pierce.ts';
 import { barMoves } from './discipline.ts';
+import { landingsOf } from './landings.ts';
 import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './plays.ts';
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
@@ -332,11 +334,35 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
   const settle = (words: string | null) => (words === null ? null : sentence(words, names));
 
+  /*
+   * The caster's own play on the post they pressed it on: the page is first brought to the post, then the play is added with the post held by the form, so its landing starts
+   * only once the form is gone from the page (`PlayForm`'s unmount, after the close has played out), not while it still covers the post (issue #1833, and the owner's follow-up).
+   */
+  const held = useRef(new Set<Id>());
+  /* A hold is taken only while the form is mounted: a form closed while its play was out has nothing left to wait for, and nothing would release a hold taken after it. */
+  const mounted = useRef(false);
+  const landOwn = (acts: readonly Act[], pressed: Id) => {
+    bringFramed(contentAreaOfPost(target.post?.seq));
+    if (mounted.current) {
+      landingsOf(target.plays).hold(pressed, 'play-form', true);
+      held.current.add(pressed);
+    }
+    target.plays.add(acts, { arrived: true, own: pressed });
+  };
+  /* Let go of what the form held: at the form's unmount (its close is over), and at once on any path that goes on without closing it (a caught cast, an account that changed, a read that failed), so a form that stays open never withholds a landing. */
+  const store = target.plays;
+  const release = useCallback(() => { const landings = landingsOf(store); for (const post of held.current) landings.hold(post, 'play-form', false); held.current.clear(); }, [store]);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; release(); }; }, [release]);
+  /* Set where the form goes on to close (`onPlayed`): the hold then lasts until the form is gone. */
+  const closing = useRef(false);
+
   const landed = async (act: Act) => {
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
     await target.know([act.character]);
     if (accountNow.current !== account) return;
-    target.plays.add([act]);
+    /* The caster's own play lands at once on the post they pressed it on, though that post is not framed; the page is first brought to it, only where it is not already framed, so the landing is seen (issue #1833). */
+    const pressed = target.post?.id;
+    if (pressed !== undefined) landOwn([act], pressed); else target.plays.add([act], { arrived: true });
     /* A heart or an unban changed its character's postbit as it landed: the thread reads the character again now, without waiting on the live broadcast. */
     if (act.kind === 'card' && act.payload.reach === 'character' && barMoves(rules)) { try { await target.knowAgain?.([act.payload.character as Id]); } catch { /* the broadcast's read, or the page's next, draws it */ } }
     /* The setter's own card under their new back, without waiting on the live broadcast. */
@@ -345,31 +371,40 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (accountNow.current !== account) return;
     /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
     if (replying && typeof act.payload.caught === 'string') { setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); return; }
+    closing.current = true;
     onPlayed();
   };
   /* No answer came back: read what the play would have changed before offering it again. */
-  const read = async () => {
+  /* `arrived`: the play may have gone through unheard, so what this read finds is a play just made, and lands (`look`); a read after a refusal finds only what was already there. */
+  const read = async (arrived = false): Promise<readonly Act[]> => {
     const [, got] = await Promise.all([player.refresh(), beyond
       ? api.effectsAbove(beyond.reach === 'character' ? [beyond.target] : [], beyond.reach === 'thread' ? beyond.target : null, beyond.reach === 'board' ? beyond.target : null).then((a): PostPlaysRead => ({ plays: a.map((p) => p.act), counts: [] }))
       : api.postPlays([post!.id])]);
     const acts = got.plays;
     /* The read carries the plays' ends too (an admin's reversal): they join the store, but name no caster. */
     await target.know(acts.filter((a) => a.kind !== 'card_end').map((a) => a.character));
-    target.plays.add(acts);
+    target.plays.add(acts, arrived ? { arrived: true } : undefined);
     target.plays.setCounts(got.counts);
     await readEffects(api, target.plays, acts, effectCards(ui));
+    return acts;
   };
   const verb = setting ? 'Set' : how === 'use' ? 'Use' : 'Play';
   const look = async (words: string | null, before: ReadonlySet<Id>, character: Id) => {
     let looked = true;
-    try { await read(); } catch { looked = false; }
+    let readActs: readonly Act[] = [];
+    try { readActs = await read(true); } catch { looked = false; }
     if (accountNow.current !== account) return;
     /* A Set comes back as a card back, which names no card: the new back by this character is it. */
     const found = target.plays.get(home).plays.find((p) => !before.has(p.id) && (setting ? p.faceDown === true : p.card === card) && p.caster === character);
     if (found) {
+      /* The caster's own play is found: it lands at once on the post they pressed it on, as an answer that came would have it (`landed`), and the page is first brought to the post. Only this play is the caster's: the others the read returned are anyone's, and keep the framed rule. */
+      const pressed = target.post?.id;
+      const own = readActs.find((a) => a.id === found.id);
+      if (pressed !== undefined && own) landOwn([own], pressed);
       /* A card that replies drew its reply with the play, and the answer that would have carried it was lost: the thread reads the post's page again so the reply is drawn under it. */
       if (replying && !setting && post) { try { await target.reread?.(post.id); } catch { /* the thread's own next read draws it */ } }
       if (accountNow.current !== account) return;
+      closing.current = true;
       onPlayed(); return;
     }
     setAgain(true);
@@ -387,6 +422,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     setPlaced(null);
     setCaught(false);
     setSpent(false);
+    closing.current = false;
     try {
       let answer;
       try {
@@ -415,6 +451,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       }
     } finally {
       setBusy(false);
+      if (!closing.current) release();
     }
   };
 

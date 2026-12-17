@@ -9,6 +9,8 @@
  *
  * Card-agnostic: a card's play on a post (play.tsx) and an instance's own draw mode both call it, once the screen that covers the edge is mounted.
  */
+import { clearView, framedNow } from './framed.ts';
+
 /** How far from the clear area's top an element's top may be and still count as there, px. */
 const AT_TOP_PX = 2;
 
@@ -26,4 +28,22 @@ export function bringClear(el: Element): void {
   if (Math.abs(rect.top - top) <= AT_TOP_PX) return;
   if (rect.top >= top && rect.bottom <= bottom) return;
   el.scrollIntoView({ block: 'start', behavior: 'instant' });
+}
+
+/** The content area of the post numbered `seq` on the page, or null where it is not drawn. */
+export function contentAreaOfPost(seq: number | null | undefined): Element | null {
+  return seq === null || seq === undefined ? null : document.querySelector(`#post-${seq} .kb-act-main`);
+}
+
+/**
+ * Bring a post's content area into view for the caster's own play, only where it is not already framed (`framedNow` against the clear view, the test the landing's own watch
+ * makes): a post already framed keeps the page where it is, since nothing hides its landing. Returns whether the page was scrolled. Instant, as `bringClear` is.
+ */
+export function bringFramed(area: Element | null): boolean {
+  if (area === null || typeof area.scrollIntoView !== 'function') return false;
+  const rect = area.getBoundingClientRect();
+  if (framedNow({ top: rect.top, bottom: rect.bottom }, clearView())) return false;
+  /* Straight to the clear view's top, not through `bringClear`: its clear area ends at the bottom padding alone, and the HUD can stand taller than that, which the landing's watch counts. */
+  area.scrollIntoView({ block: 'start', behavior: 'instant' });
+  return true;
 }
