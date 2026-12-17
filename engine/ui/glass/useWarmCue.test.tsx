@@ -9,9 +9,10 @@ import { renderInWorld } from '../test-world.tsx';
 import { GlassButton } from './Button.tsx';
 import { Overlay } from './Overlay.tsx';
 import { Layers } from './layer.tsx';
+import { Page } from './Page.tsx';
 import { useWarmCue } from './useCue.ts';
 
-const KEYS = ['btn.secondary', 'btn.primary', 'dead', 'dialog.confirm', 'step:3'] as const;
+const KEYS = ['btn.secondary', 'btn.primary', 'dead', 'dialog.confirm', 'step:3', 'menu.back', 'pane.screen:smooth:right', 'pane.strip:snappy:left'] as const;
 const sounds = { slots: KEYS.map((k) => ({ key: `glass.${k}`, src: `/${k}.mp3`, bus: 'interface' as const, caption: k, captionKind: 'incidental' as const })) };
 const glassSounds = { cues: Object.fromEntries(KEYS.map((k) => [k, `glass.${k}`])) };
 
@@ -93,5 +94,14 @@ describe('a glass button warms the cue it would play now', () => {
     renderInWorld(<GlassButton cue={null}>Quiet</GlassButton>, { sounds, glassSounds });
     await settle();
     expect(fetched).toEqual([]);
+  });
+});
+
+describe('a glass page warms what its crossings play', () => {
+  test('its leaving, and every variant of its screen and strip moves', async () => {
+    const fetched = rig(); on();
+    renderInWorld(<Page surface="log"><h1>Settings</h1></Page>, { sounds, glassSounds });
+    await settle();
+    expect([...fetched].sort()).toEqual(['/menu.back.mp3', '/pane.screen:smooth:right.mp3', '/pane.strip:snappy:left.mp3']);
   });
 });
