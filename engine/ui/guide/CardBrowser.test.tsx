@@ -72,6 +72,15 @@ describe('the grid on the desktop board', () => {
   });
 });
 
+describe('the finder\'s groups', () => {
+  test('the play group is named Type, the word the facts table uses, and no group is named Kind', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(screen.getByRole('group', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
+  });
+});
+
 describe('the query is written in place of the address', () => {
   test('a search of two words is written as the finder writes it, and the history does not grow', async () => {
     open();

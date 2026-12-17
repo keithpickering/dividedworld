@@ -397,7 +397,7 @@ function Cards() {
         </label>
         <div className="kb-cb-chips">
           <Group name="Flavor">{groups.flavors.map((f) => <Chip key={f.value} on={finder.flavors.includes(f.value)} onPress={() => write({ ...finder, flavors: toggled(finder.flavors, f.value) })}>{f.name}</Chip>)}</Group>
-          <Group name="Kind">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
+          <Group name="Type">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
           <Group name="Rarity">{groups.rarities.map((r) => <Chip key={r} on={finder.rarities.includes(r)} onPress={() => write({ ...finder, rarities: toggled(finder.rarities, r) })}>{rarityName(r)}</Chip>)}</Group>
           <div className="kb-cb-group" role="group" aria-label="Show">
             <ButtonRow>

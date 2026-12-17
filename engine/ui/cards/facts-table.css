@@ -1,0 +1,73 @@
+/* A card's facts table, in the card info dialog: a ruled table in the glass's tokens, labels in small capitals, values in body text. */
+/* world: glass */
+
+.kb-facts { min-width: 0; }
+
+.kb-facts-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-family: var(--kb-glass-font-body, inherit);
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-text);
+}
+
+.kb-facts-row > *, .kb-facts-explain-row > * {
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) var(--kb-glass-space-xs) 0;
+  border-bottom: 1px solid var(--kb-glass-line-frame);
+  text-align: start;
+  vertical-align: baseline;
+}
+
+.kb-facts-label {
+  width: 40%;
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-facts-value { color: var(--kb-glass-text-hi); overflow-wrap: anywhere; }
+
+.kb-facts-gem { margin-inline-end: var(--kb-glass-space-2xs); color: var(--kb-glass-neon-text); }
+
+.kb-facts-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc(-1 * var(--kb-glass-space-xs)) 0 calc(-1 * var(--kb-glass-space-xs)) var(--kb-glass-space-2xs);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font: inherit;
+  font-weight: var(--kb-glass-weight-strong);
+  color: var(--kb-glass-neon-text);
+  cursor: pointer;
+}
+.kb-facts-help:hover { background: var(--kb-glass-field); }
+.kb-facts-help:focus-visible { outline: 2px solid var(--kb-glass-focus); outline-offset: 0; }
+
+.kb-facts-explain-row > .kb-facts-explain { color: var(--kb-glass-text); }
+
+.kb-facts-effect-head {
+  margin: var(--kb-glass-space-m) 0 var(--kb-glass-space-2xs);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-ready-text);
+}
+.kb-facts-effect { margin: 0; line-height: var(--kb-glass-leading-open); color: var(--kb-glass-text); }
+
+/* At a phone's width a row's label stands over its value, and nothing scrolls sideways. */
+@media (max-width: 600px) {
+  .kb-facts-table, .kb-facts-table tbody { display: block; }
+  .kb-facts-row, .kb-facts-explain-row { display: block; border-bottom: 1px solid var(--kb-glass-line-frame); }
+  .kb-facts-row > *, .kb-facts-explain-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
+  .kb-facts-row > .kb-facts-label { padding-bottom: 0; }
+  .kb-facts-row > .kb-facts-value { padding-top: 0; }
+}
