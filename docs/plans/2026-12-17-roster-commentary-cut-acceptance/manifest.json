@@ -1,0 +1,7 @@
+{
+  "plan": "docs/plans/2026-12-17-roster-commentary-cut-plan.md",
+  "boundary": { "1": ["engine/system/roster.ts"] },
+  "files": [
+    { "source": "files/engine/system/roster.commentary-cut.acceptance.test.ts", "target": "engine/system/roster.commentary-cut.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}
