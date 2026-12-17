@@ -417,6 +417,24 @@ describe('a post\'s history version nests the same way', () => {
   });
 });
 
+describe('a history version whose card code is still loading', () => {
+  test('says its content area is loading (not merely busy) until the effect lands, then clears it', async () => {
+    let open!: () => void;
+    const gate = new Promise<void>((resolve) => { open = resolve; });
+    const Effect = lazy(async () => { await gate; return { default: wrap('late') }; });
+    const kayfa = kayfaOf([ui('one', { Effect })]);
+    const plays = [playOf(play('one', 1))!];
+    const written = new Map<string, Written>(plays.map((p) => [p.id, { text: 'x' }]));
+    const view = render(<KayfaProvider value={kayfa}><div data-kb-content-area><VersionEffects post={words} version="v1" plays={plays} written={written}><span data-kb-words>hi</span></VersionEffects></div></KayfaProvider>);
+    const area = view.container.querySelector('[data-kb-content-area]')!;
+    expect(area.hasAttribute('data-kb-settling')).toBe(true);
+    expect(area.hasAttribute('data-kb-loading')).toBe(true);
+    await act(async () => { open(); await Promise.resolve(); });
+    await waitFor(() => expect(view.container.querySelector('[data-kb-wrap="late"]')).not.toBeNull());
+    await waitFor(() => expect(area.hasAttribute('data-kb-loading')).toBe(false));
+  });
+});
+
 describe('a play is handed how many casts name it (the refund outcome)', () => {
   test('an Effect on a post with a sign play and two casts naming it is given the sign\'s play with handedOut: 2', () => {
     const seen = new Map<string, number | undefined>();
