@@ -79,7 +79,7 @@ describe('Divided World\'s onboarding words', () => {
     expect(Object.keys(instanceUi.onboarding.tips).sort()).toEqual([...TIP_KEYS].sort());
   });
   test('the front door passes the same check, in its own words', () => {
-    expect(instanceUi.frontDoor.cast.map((c) => c.name)).toEqual(['Snuckles', 'Hotel Mario', 'Chadluminum', 'Serious Deer', 'D-Guy']);
+    expect(instanceUi.frontDoor.cast.map((c) => c.name)).toEqual(['Snuckles', 'Hotel Mario', 'Chadluminum', 'Serious Deer', 'Reply Guy']);
     /* One of each class that posts, each through the postbit's real revealed line: the Lurker never posts, so it is absent by design. */
     expect(instanceUi.frontDoor.cast.map((c) => c.revealed?.class)).toEqual(['jabroni', 'heel', 'face', 'technician', 'tweener']);
     expect(instanceUi.frontDoor.posts).toHaveLength(10);
@@ -94,17 +94,17 @@ describe('Divided World\'s onboarding words', () => {
     /* The door's opener wears nothing, so a wall is planted on it here: a ring on its sprite sheet, then moved to a copy of the picture the post does not have. */
     const [opener, ...rest] = instanceUi.frontDoor.posts;
     const draw = drawOver({ version: frontDoorId('0'), body: opener!.body, box: { w: 65.9, h: 38.5 }, images: [{ left: 0, top: 6, w: 12.5, h: 25.9 }], words: () => [0, 0] }, onImage(0, [0.5, 0.5], 12.5, 'red', 'stock', ring([0, 0], 0.2, 0.13, 3)));
-    const wall = (nth: number) => ({ card: 'graffiti', by: 'dguy', config: {}, draws: [{ by: 'deer', draw: { ...draw, groups: draw.groups.map((g) => ({ ...g, anchor: { ...g.anchor, nth } })) } }] });
+    const wall = (nth: number) => ({ card: 'graffiti', by: 'replyguy', config: {}, draws: [{ by: 'deer', draw: { ...draw, groups: draw.groups.map((g) => ({ ...g, anchor: { ...g.anchor, nth } })) } }] });
     const problems = (nth: number) => instanceUiProblems({ ...instanceUi, frontDoor: { ...instanceUi.frontDoor, posts: [{ ...opener!, plays: [wall(nth)] }, ...rest] } } as typeof instanceUi, instance).filter((p) => /front door/u.test(p));
     expect(problems(0)).toEqual([]);
     expect(problems(1).length).toBeGreaterThan(0);
     expect(problems(1).every((p) => /is copy 0$/u.test(p))).toBe(true);
   });
-  test('Snuckles\'s exit is behind D-Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
+  test('Snuckles\'s exit is behind Reply Guy\'s red curtain, and hit by the three who argued, united: two folding chairs, then a fire extinguisher', () => {
     const exit = instanceUi.frontDoor.posts[9]!;
     expect(exit.by).toBe('snuckles');
     const [curtain, ...plays] = exit.plays ?? [];
-    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'dguy', { fabric: 'red' }]);
+    expect([curtain?.card, curtain?.by, curtain?.config]).toEqual(['its-curtains', 'replyguy', { fabric: 'red' }]);
     expect(plays.map((p) => [p.card, p.by])).toEqual([['steel-chair', 'hotelmario'], ['steel-chair', 'chadluminum'], ['steel-chair', 'deer']]);
     /* What each throws is rolled from its play's id (./steel-chair/objects.ts), so the ids are the instance's, picked for these rolls. */
     expect(plays.map((p, j) => objectOf(frontDoorPlayId(9, j + 1, p)))).toEqual(['chair', 'chair', 'extinguisher']);
@@ -125,8 +125,8 @@ describe('Divided World\'s onboarding words', () => {
     expect(casts(0)).toEqual([]);
     expect(casts(1)).toEqual([]);
     expect(casts(2)).toEqual([['whoops', 'chadluminum', 'Try a taste-a my spaghetti sauce 🤌']]);
-    expect(casts(4)).toEqual([['autocorrect', 'dguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
-    expect(casts(5)).toEqual([['overreaction', 'dguy', null], ['feelin-fab', 'dguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);
+    expect(casts(4)).toEqual([['autocorrect', 'replyguy', null], ['autocorrect', 'chadluminum', null], ['autocorrect', 'chadluminum', null]]);
+    expect(casts(5)).toEqual([['overreaction', 'replyguy', null], ['feelin-fab', 'replyguy', null], ['feelin-fab', 'snuckles', 'I get it!'], ['steel-chair', 'hotelmario', null]]);
     const [skull, ...fabs] = instanceUi.frontDoor.posts[5]!.plays!;
     expect(skull!.config).toEqual({ emoji: '💀', quadrant: 'excitedPositive' });
     expect(fabs.slice(0, 2).every((p) => (p.reactions?.heart ?? 0) > 0)).toBe(true);
