@@ -64,7 +64,7 @@ import type {
   TradeShown, TradeOffer, TradeCursor, TradingPage, TradedOffer, TradesRecent, TradeLogRow, OfferPosted, OfferTaken, OfferWithdrawn, OfferClosed,
   Boot, BoardPage, BoardRef, StaffPin, BoardStub, IndexPage, Opened, AdminSlot, Slot, SlotMove, ProfilePage, RecordPage, ThreadPage, ThreadPerson, MyCharactersPage, SeasonPage, AlertsPage, UpdatesPage, QueuePage, LogPage,
   SurfaceActs, SurfaceNow, SurfaceWritten, SurfaceAct, Ballot, Poll, PollBallotsPage, PollCounts, PollEvent, PollVoter, PollWritten,
-  AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, WardrobeItem,
+  AdminAward, AdminKind, BeltCursor, BeltPage, BeltReign, RandomEvent, ShownTrophy, TrophyAwardFailure, TrophyCursor, TrophyItem, TrophyPage, TrophySprite, WardrobeItem,
   KindCount, KindPage, PostPlaysRead, PostHit, ThreadHit, SearchCursor, SearchPage, SearchQuery, SearchSort, Suggestions,
   AppealResult, AppealVerdict, LogAppeal, LogBan, LogCosmetic, LogFall, LogGroupMove, LogInfraction, LogReport, NoVisit, ReportRefund, ReportResult, ReportVerdict, Visit, VisitBand, VisitCharge, VisitEnd, VisitOutcome, VisitStory, Exchange,
   Donated, DriveGift, DriveGifts, Presence, PresencePlace, ReachListener, ScreenSettings, Season, Session, Standing, Tally, ThreadListener, ThreadSummary, OriginPlace, PlaceOn, TurnAnnounced, Entrance, Wallet, WalletEvent,
@@ -652,7 +652,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /** What `my_cosmetic_log` reads beside the awards: the finds of Random Events and the gear an admin gave, each of one account, newest last. */
   const cosmeticEvents: { account: Id; ms: number; row: LogCosmetic }[] = [];
   /** The kinds an admin made (`make_trophy`), beside the instance's own. */
-  const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null }[] = [];
+  const madeKinds: { key: string; name: string; line: string | null; belt: boolean; art: string | null; size: { width: number; height: number } | null }[] = [];
   /** The Random Events a test scripted (`Seed.nextEvent`), taken in order before the weighted draw; null is a roll that finds nothing. */
   let weightedEvents = false;
   const scripted: (Pick<RandomEvent, 'outcome'> & { item?: string; line?: string; eventRarity?: Rarity } | null)[] = [];
@@ -4117,11 +4117,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   /* ------------------------------------------------------- gear, trophies, events ---- */
   const cosmetics = () => instance.settings.cosmetics;
   /** A trophy kind as `trophy_kinds` holds it: the instance's own, then an admin's. `art` is a URL for an admin's kind, null for the instance's (whose art is its UI's). */
-  const kindOf = (key: string): { key: string; name: string; line: string | null; belt: boolean; art: string | null } | undefined => {
+  const kindOf = (key: string): { key: string; name: string; line: string | null; belt: boolean; art: string | null; sprite: TrophySprite | null } | undefined => {
     const own = instance.trophies.kinds.find((k) => k.key === key);
-    if (own) return { key: own.key, name: own.name, line: own.line ?? null, belt: own.belt === true, art: null };
+    if (own) return { key: own.key, name: own.name, line: own.line ?? null, belt: own.belt === true, art: null, sprite: null };
     const made = madeKinds.find((k) => k.key === key);
-    return made ? { ...made, art: made.art === null ? null : `https://trophies.fake.test/${made.art}` } : undefined;
+    /* Task 1's rule: a picture is a sprite where both its sides are 16 or less (trophy_kinds.art_width and art_height). */
+    return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && made.size.width <= 16 && made.size.height <= 16 ? { ...made.size } : null } : undefined;
   };
   const standing = (trophy: string) => awards.filter((a) => a.trophy === trophy && !a.reversed);
   /** Whether an award of a belt is the one held now: the latest standing award of its kind (`beltHolder`), its holder's latest. */
@@ -4131,7 +4132,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
   };
   const shownOf = (a: (typeof awards)[number]): ShownTrophy => {
     const k = kindOf(a.trophy)!;
-    return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a) };
+    return { award: a.id, trophy: a.trophy, name: k.name, art: k.art, belt: k.belt, held: k.belt && heldNow(a), sprite: k.sprite };
   };
   /** `trophy_shelf`: the awards a character shows in its order, then every belt it holds that is not among them. */
   function shelf(character: Id): ShownTrophy[] {
@@ -6462,7 +6463,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const said = lineWords(line);
       if (typeof said === 'object' && said !== null) return said;
       const key = `made-${uuid()}`;
-      madeKinds.push({ key, name: n, line: said, belt, art: art === null ? null : `${key}.webp` });
+      madeKinds.push({ key, name: n, line: said, belt, art: art === null ? null : `${key}.webp`, size: art === null ? null : { width: art.width, height: art.height } });
       return ok({ trophy: key });
     },
     trophyAwardFailures(cursor) {
@@ -6500,12 +6501,12 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
         .sort((x, y) => y.at - x.at || (x.id < y.id ? 1 : x.id > y.id ? -1 : 0));
       const kinds = [...instance.trophies.kinds.map((k) => k.key), ...madeKinds.map((k) => k.key)].map((key): AdminKind => {
         const k = kindOf(key)!;
-        return { key, name: k.name, belt: k.belt, made: key.startsWith('made-'), art: k.art };
+        return { key, name: k.name, belt: k.belt, made: key.startsWith('made-'), art: k.art, sprite: k.sprite };
       }).sort((x, y) => (x.name < y.name ? -1 : x.name > y.name ? 1 : 0));
       return ok({
         awards: all.slice(0, ADMIN_AWARDS_PAGE).map((a): AdminAward => {
           const k = kindOf(a.trophy)!;
-          return { award: a.id, trophy: a.trophy, name: k.name, belt: k.belt, art: k.art, character: a.character, to: characters.get(a.character)?.name ?? '', by: givenBy(a.by), at: iso(a.at), line: a.line, reversed: a.reversed };
+          return { award: a.id, trophy: a.trophy, name: k.name, belt: k.belt, art: k.art, sprite: k.sprite, character: a.character, to: characters.get(a.character)?.name ?? '', by: givenBy(a.by), at: iso(a.at), line: a.line, reversed: a.reversed };
         }),
         kinds,
         more: all.length > ADMIN_AWARDS_PAGE,

@@ -464,22 +464,23 @@
 }
 
 .kb-table.kb-trophies td.kb-trophy-badge {
-  width: 72px;
+  /* Wide enough for the largest badge, a belt's box (two boxes of 16 sprite pixels at the scale), which a 4x sprite (64px) fits inside. */
+  width: calc(32px * var(--kb-trophy-scale));
   text-align: center;
   vertical-align: middle;
 }
 
+/* The same box the postbit's shelf draws: 16 sprite pixels tall at the scale, a belt up to twice as wide, bottom-aligned. */
 .kb-trophies .kb-trophy {
-  height: 30px;
+  height: calc(16px * var(--kb-trophy-scale));
   width: auto;
-  max-width: 54px;
+  max-width: calc(16px * var(--kb-trophy-scale));
   object-fit: contain;
-  vertical-align: middle;
+  vertical-align: bottom;
 }
 
 .kb-trophies .kb-trophy-belt {
-  height: 27px;
-  max-width: 54px;
+  max-width: calc(32px * var(--kb-trophy-scale));
 }
 
 .kb-trophy-name {
@@ -517,8 +518,8 @@
 }
 
 @media (max-width: 40em) {
+  /* On a phone the cell keeps its width (a badge's box is the same), and only its padding narrows. */
   .kb-table.kb-trophies td.kb-trophy-badge {
-    width: 48px;
     padding: 8px 4px;
   }
 

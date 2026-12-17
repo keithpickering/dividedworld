@@ -19,21 +19,20 @@
  */
 import { useCallback, useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { useKayfa } from '../context.tsx';
-import { ADMIN_AWARDS_PAGE, type AdminAward, type AdminKind, type Answer, type Id, type TrophyAwardFailure } from '../data/api.ts';
+import { ADMIN_AWARDS_PAGE, type AdminAward, type AdminKind, type Answer, type Id, type TrophyAwardFailure, type TrophySprite } from '../data/api.ts';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageHead } from '../glass/PageHead.tsx';
 import { shortDate } from '../postbit/dates.ts';
 import { AdminPages } from './AdminPages.tsx';
-import { trophyArt } from './trophy-art.ts';
+import { trophyArt, type TrophyArt } from './trophy-art.ts';
 import { RefusalLine } from '../glass/RefusalLine.tsx';
 import './trophies.css';
 
-/** Turns the file an admin chose into the WebP the trophy-art function takes; the browser's own io, loaded only when a picture is chosen. */
-async function browserArt(file: File): Promise<Blob> {
+/** Turns the file an admin chose into the WebP the trophy-art function takes, with its size; the browser's own io, loaded only when a picture is chosen. */
+async function browserArt(file: File): Promise<TrophyArt> {
   const { browserIo } = await import('../profile-edit/picture.ts');
-  /* Task 3 passes the size on to makeTrophy; until then only the picture is used. */
-  return (await trophyArt(browserIo, file)).blob;
+  return trophyArt(browserIo, file);
 }
 
 /** The largest file chosen for a picture: bigger is refused before the browser decodes it. */
@@ -76,7 +75,7 @@ function Said({ write, id }: { readonly write: ReturnType<typeof useWrite>; read
   );
 }
 
-export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (file: File) => Promise<Blob> }) {
+export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (file: File) => Promise<TrophyArt> }) {
   const { api, instance, ui } = useKayfa();
   const [admin, setAdmin] = useState<boolean | null>(null);
   const [awards, setAwards] = useState<readonly AdminAward[] | null>(null);
@@ -132,7 +131,11 @@ export function TrophiesScreen({ makeArt = browserArt }: { readonly makeArt?: (f
     if (page.ok) { setFailures([...(failures ?? []), ...page.value.failures]); setMoreFailures(page.value.more); }
     return page;
   };
-  const artOf = (key: string, art: string | null): string | null => art ?? ui.trophies[key]?.art ?? null;
+  /* A kind's picture and, where it is a sprite, its size: an admin's kind by its own read, an instance's by its UI entry (as TrophyBadge decides). */
+  const artOf = (a: Pick<AdminAward, 'trophy' | 'art' | 'sprite'>): { src: string; sprite: TrophySprite | null } | null => {
+    const src = a.art ?? ui.trophies[a.trophy]?.art ?? null;
+    return src === null ? null : { src, sprite: a.art === null ? ui.trophies[a.trophy]?.sprite ?? null : a.sprite };
+  };
 
   return (
     <div className="kb-trophies-page">
@@ -263,7 +266,7 @@ function GrantForm({ gear, reload }: { readonly gear: readonly { readonly key: s
   );
 }
 
-function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promise<Blob>; readonly reload: () => Promise<void> }) {
+function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promise<TrophyArt>; readonly reload: () => Promise<void> }) {
   const { api } = useKayfa();
   const id = useId();
   const write = useWrite();
@@ -277,7 +280,7 @@ function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promi
     await write.run(async () => {
       const n = name.trim();
       if (n === '') return { problem: 'A trophy needs a name.' };
-      let art: Blob | null = null;
+      let art: TrophyArt | null = null;
       if (file) {
         if (file.size > MAX_FILE_BYTES) return { problem: 'That file is larger than 10 MB. Choose a smaller picture, so nothing was made.' };
         try {
@@ -287,7 +290,7 @@ function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promi
         }
       }
       const said = line.trim();
-      const answer = await api.makeTrophy(n, said === '' ? null : said, art, belt);
+      const answer = await api.makeTrophy(n, said === '' ? null : said, art === null ? null : { file: art.blob, width: art.width, height: art.height }, belt);
       if (!answer.ok) return { problem: answer.error };
       setName('');
       setLine('');
@@ -328,7 +331,7 @@ function MakeForm({ makeArt, reload }: { readonly makeArt: (file: File) => Promi
 function Recent({ awards, more, artOf, reload, older }: {
   readonly awards: readonly AdminAward[];
   readonly more: boolean;
-  readonly artOf: (key: string, art: string | null) => string | null;
+  readonly artOf: (award: AdminAward) => { src: string; sprite: TrophySprite | null } | null;
   readonly reload: () => Promise<void>;
   readonly older: () => Promise<Answer<unknown>>;
 }) {
@@ -358,10 +361,10 @@ function Recent({ awards, more, artOf, reload, older }: {
           <thead><tr><th scope="col"><span className="kb-trophies-hide">Picture</span></th><th scope="col">Trophy</th><th scope="col">To</th><th scope="col">By</th><th scope="col"><span className="kb-trophies-hide">Reverse</span></th></tr></thead>
           <tbody>
             {awards.map((a) => {
-              const art = artOf(a.trophy, a.art);
+              const art = artOf(a);
               return (
                 <tr key={a.award} data-kb-reversed={a.reversed || undefined}>
-                  <td className="kb-trophies-art">{art && <img src={art} alt="" draggable={false} />}</td>
+                  <td className="kb-trophies-art">{art && <img src={art.src} alt="" draggable={false} {...(art.sprite ? { className: 'kb-trophies-sprite', width: art.sprite.width * 2, height: art.sprite.height * 2 } : {})} />}</td>
                   <th scope="row">{a.name}{a.belt && <span className="kb-trophies-sub">belt</span>}{a.line && <span className="kb-trophies-sub">{a.line}</span>}</th>
                   <td>{a.to}</td>
                   <td>{capital(a.by)} · {shortDate(a.at)}</td>

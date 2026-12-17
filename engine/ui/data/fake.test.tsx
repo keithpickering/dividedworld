@@ -4907,6 +4907,23 @@ describe('gear, trophies and Random Events', () => {
     expect(await fake.awardTrophy('pet', a1, 'x'.repeat(201))).toEqual(refused('a trophy\'s words are at most 200 characters'));
   });
 
+  test('a made kind keeps the size it was given as its sprite where both sides are 16 or less, and an award shows it', async () => {
+    const { fake, ana, a1 } = dressing();
+    fake.seed.admin(ana);
+    const made = async (name: string, art: { file: Blob; width: number; height: number } | null) => must(await fake.makeTrophy(name, null, art as never, false)).trophy;
+    const sprite = await made('Pixel', { file: new Blob(['x']), width: 16, height: 14 });
+    const big = await made('Big', { file: new Blob(['x']), width: 20, height: 20 });
+    const plain = await made('Plain', null);
+    const kinds = must(await fake.adminAwards()).kinds;
+    expect(kinds.find((k) => k.key === sprite)?.sprite).toEqual({ width: 16, height: 14 });
+    expect(kinds.find((k) => k.key === big)?.sprite).toBeNull();
+    expect(kinds.find((k) => k.key === plain)?.sprite).toBeNull();
+    expect(kinds.filter((k) => !k.made).every((k) => k.sprite === null)).toBe(true);
+    const award = must(await fake.awardTrophy(sprite, a1));
+    expect((await fake.trophies(a1)).awards.find((t) => t.award === award.award)?.sprite).toEqual({ width: 16, height: 14 });
+    expect(must(await fake.adminAwards()).awards.find((t) => t.award === award.award)?.sprite).toEqual({ width: 16, height: 14 });
+  });
+
   test('failed awards: unresolved first and paged, a hand give is recorded once, and what the failure was not for is refused, as give_failed_award does', async () => {
     const { fake, ana, a1, a2, b1 } = dressing();
     expect(await fake.trophyAwardFailures()).toEqual(refused('only an admin reads the trophies that could not be given'));

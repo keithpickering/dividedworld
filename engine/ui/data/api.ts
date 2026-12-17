@@ -839,6 +839,12 @@ export interface Character {
 /** An office a staff character holds (0082). `waiting` is never shown on a character (a persona that has not debuted is in no public list); `developer` is the developer persona's, which holds no office; `anonymous` is the stand-in's, shown for a post whose author a card has hidden, and holds no badge either. */
 export type Office = 'boss' | 'mod' | 'member' | 'benched' | 'waiting' | 'developer' | 'anonymous';
 
+/** A sprite's size in its own pixels, each a whole number from 1 to 16; it is drawn at a whole scale (engine/ui/postbit/postbit.css). */
+export interface TrophySprite {
+  readonly width: number;
+  readonly height: number;
+}
+
 /**
  * One standing award as a screen shows it. `trophy` is the kind's key: an instance's own kind draws its art from the instance's UI by it, and `art` is the URL of a
  * picture an admin made (the `trophies` bucket), null for an instance's kind. `held` is whether a belt is held now; false for a trophy that is no belt.
@@ -850,8 +856,8 @@ export interface ShownTrophy {
   readonly art: string | null;
   readonly belt: boolean;
   readonly held: boolean;
-  /** Acceptance stub: the picture's pixel size where it is a sprite, null where it is not. Optional until the build makes it real. */
-  readonly sprite?: { readonly width: number; readonly height: number } | null;
+  /** The picture's size in its own pixels where it is a sprite (drawn at a whole scale), null where it is not. */
+  readonly sprite: TrophySprite | null;
 }
 
 /** An award on a character's trophies page: what its postbit shows, and the words it was given with (`trophies_of`). Never which admin. */
@@ -977,8 +983,8 @@ export interface AdminKind {
   readonly belt: boolean;
   readonly made: boolean;
   readonly art: string | null;
-  /** Acceptance stub, as ShownTrophy's. */
-  readonly sprite?: { readonly width: number; readonly height: number } | null;
+  /** As ShownTrophy's. */
+  readonly sprite: TrophySprite | null;
 }
 
 /** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
@@ -988,6 +994,8 @@ export interface AdminAward {
   readonly name: string;
   readonly belt: boolean;
   readonly art: string | null;
+  /** As ShownTrophy's. */
+  readonly sprite: TrophySprite | null;
   readonly character: Id;
   readonly to: string;
   /** Who gave it, in plain words ("an admin", "a met demand", the Boss's name). */
@@ -3646,8 +3654,8 @@ export interface KayfaApi {
   awardTrophy(trophy: string, character: Id, line?: string): Promise<Answer<{ readonly award: Id }>>;
   /** Takes an award back (`reverse_award`); a belt it took passes back to whoever held it before, if anyone did. An admin's alone. */
   reverseAward(award: Id): Promise<Answer<{ readonly reversed: Id }>>;
-  /** Makes a trophy kind of the admin's own: `art`, a WebP the `trophy-art` function stores first, then the kind (`make_trophy`). An admin's alone. A `make_trophy` that fails after the art is stored leaves that file behind, unlisted and size-bound; nothing names it. */
-  makeTrophy(name: string, line: string | null, art: Blob | null, belt: boolean): Promise<Answer<{ readonly trophy: string }>>;
+  /** Makes a trophy kind of the admin's own: `art`, a WebP the `trophy-art` function stores first (`art.file`; the size it answers, not `width` and `height` here, is what `make_trophy` is given), then the kind (`make_trophy`). An admin's alone. A `make_trophy` that fails after the art is stored leaves that file behind, unlisted and size-bound; nothing names it. */
+  makeTrophy(name: string, line: string | null, art: { readonly file: Blob; readonly width: number; readonly height: number } | null, belt: boolean): Promise<Answer<{ readonly trophy: string }>>;
   /** The awards that could not be written, the unresolved first and each group newest first, a page at a time (`trophy_award_failures`). An admin's alone. */
   trophyAwardFailures(cursor?: TrophyAwardFailuresCursor): Promise<Answer<TrophyAwardFailuresPage>>;
   /**

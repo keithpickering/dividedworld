@@ -13,7 +13,7 @@ import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
 import type { Quadrant, Span } from '../rules/types.ts';
 import type { Stance } from '../system/recap.ts';
 import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
-import type { Alert } from './data/api.ts';
+import type { Alert, TrophySprite } from './data/api.ts';
 import type { SoundsUi } from './audio/types.ts';
 import type { TipKey } from './tips/keys.ts';
 
@@ -757,7 +757,7 @@ export interface InstanceUi {
    */
   readonly gear: Readonly<Record<string, { readonly default: GearView; readonly views: Readonly<Partial<Record<GearView, GearViewArt>>> }>>;
   /** Each trophy kind's badge art, by the rules' `TrophyRules.key`, as a URL the bundler resolved. */
-  readonly trophies: Readonly<Record<string, { readonly art: string; /** Acceptance stub: the art's pixel size, drawn at a whole scale. */ readonly sprite?: { readonly width: number; readonly height: number } }>>;
+  readonly trophies: Readonly<Record<string, { readonly art: string; /** A sprite's size in its own pixels, each a whole number from 1 to 16, drawn at a whole scale; absent for smooth art. */ readonly sprite?: TrophySprite }>>;
   /**
    * The instance's look for a card's back (`PostcardBack`), each a URL the bundler resolved. `mark` is drawn at the center of the
    * back's crossed bands; without it the back is the bands alone. `canvas` is a picture for the back, a canvas as a card's is
