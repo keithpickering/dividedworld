@@ -79,6 +79,48 @@ test.describe('with motion', () => {
     await expect.poll(() => lightOf(picker)).not.toBeNull();
     expect(await rootHasLight(page)).toBe(false);
   });
+
+  /*
+   * A screen change (#1866): the leaving screen's panes go and the arriving screen's register in one commit, so the light must neither park on the
+   * way nor wait for the next move. Every frame is sampled, and any pane on screen with no light written in that frame is caught: before the fix the
+   * arriving title's slab was drawn at the resting place until the next move, a glitch in its entrance.
+   */
+  test('a screen change keeps the light: every pane on screen is lit from its first frame, with the pointer still', async ({ page }) => {
+    await page.goto('/updates');
+    await expect(page.getByRole('navigation', { name: 'Menu' })).toBeVisible();
+    await settled(page, { loops: true });
+    await page.mouse.move(700, 300, { steps: 5 });
+    /* The light has arrived and its loop has stopped: a loop still easing toward the pointer would write the arriving panes on its own. */
+    const slab = page.locator('.kb-page-head-slab').first();
+    const arrived = async () => { const b = (await slab.boundingBox())!; const l = await lightOf(slab); return l !== null && Math.abs(Number.parseFloat(l.x) - (700 - b.x)) < 0.01; };
+    await expect.poll(arrived).toBe(true);
+    await page.evaluate(() => {
+      const w = window as unknown as { __unlit: string[] };
+      w.__unlit = [];
+      /*
+       * The pointer stays still: a move the browser makes up after the layout changes (Chromium sends one; not every browser does, nor on every frame)
+       * would light the arriving panes on its own and hide the defect, so none reaches the light while the screen changes.
+       */
+      document.addEventListener('pointermove', (e) => { e.stopImmediatePropagation(); }, { capture: true });
+      const sample = () => {
+        for (const p of document.querySelectorAll<HTMLElement>('[data-kb-pane]')) {
+          const r = p.getBoundingClientRect();
+          const onScreen = r.right > 0 && r.bottom > 0 && r.left < innerWidth && r.top < innerHeight;
+          if (onScreen && p.style.getPropertyValue('--kb-light-x') === '') w.__unlit.push(String(p.className));
+        }
+        requestAnimationFrame(sample);
+      };
+      requestAnimationFrame(sample);
+    });
+    /* The keyboard moves the screen, so the pointer stays where it is. */
+    const link = page.getByRole('navigation', { name: 'Menu' }).getByRole('link', { name: 'Alerts' });
+    await link.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.locator('[data-kb-exiting]')).toHaveCount(0);
+    await expect(page).toHaveURL(/\/alerts/);
+    await settled(page, { loops: true });
+    expect(await page.evaluate(() => (window as unknown as { __unlit: string[] }).__unlit)).toEqual([]);
+  });
 });
 
 test.describe('with reduced motion', () => {
