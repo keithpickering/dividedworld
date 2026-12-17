@@ -6,8 +6,11 @@
  * compared by its words, its height and its type, not its place. Both are the page's own Anton headings set as the instance writes them
  * ("Classes", not capitals), one line at 1440.
  *
- * Departures: the contents column is 300px wide where the board draws 290 and its lede, in the glass's 21px, is 126px tall where the board's is
- * 120 and stands 15px lower, with the first link 10px lower again (held at those shifts); the first link is the section the guide opens at, which
+ * Record (docs/plans/2026-12-17-card-browser-plan.md, Task 1): the board's lede ("How the game works, from the people who made it...") is no
+ * longer a landmark, because the build's guide has no lede now: the owner's new Introduction opens the article, so the contents column starts
+ * at its list. The first link's shift below was measured with the lede above it and is the one to re-measure on the next run.
+ *
+ * Departures: the contents column is 300px wide where the board draws 290; the first link is the section the guide opens at, which
  * the build marks in the neon (its type is not compared, the board marks Classes); and the section's heading is the glass's `4rem`, 64px where
  * the board draws 60.
  */
@@ -21,8 +24,7 @@ const manifest: BoardManifest = {
   landmarks: [
     { id: 'menu', role: 'navigation', name: 'Menu', type: false },
     { id: 'title', role: 'heading', name: 'STRATEGY GUIDE' },
-    { id: 'lede', role: 'text', name: 'How the game works, from the people who made it. The voice is Gabe\'s; every fact in it is true, and every number is today\'s.', box: 'position', buildSize: 21, buildShift: { y: 15 } },
-    { id: 'first', role: 'link', name: 'Welcome letter', box: 'position', type: false, buildShift: { y: 25 } },
+    { id: 'first', role: 'link', name: 'Welcome letter', buildName: 'Introduction', box: 'position', type: false, buildShift: { y: 25 } },
   ],
   also: [
     {
@@ -38,12 +40,11 @@ const manifest: BoardManifest = {
 /**
  * The glass's scales (docs/plans/2026-12-03-glass-scales-plan.md, Task 11; docs/plans/2026-12-03-glass-language-design.md section 10): each move below is measured from this board's build before and after the
  * step the screens' stylesheets take, and is added to the shift a landmark already has (e2e/board-moves.ts).
- *  - The contents' lede stands 4px lower (its margin is the l step, 24px for 20px) and the first contents link, Welcome letter, 6px lower: those 4px and 2px more where the list's margin above is the l step (24px for 22px). It is
+ *  - The first contents link, Welcome letter, 6px lower: those 4px and 2px more where the list's margin above is the l step (24px for 22px). It is
  *    2.2px shorter: the links' lines are the `snug` leading (1.2 for 1.3). The article's section titles are the `headline` role (52px for the board's 64px, design section 17); none is a landmark of the first screen, and the
  *    Classes screen's own title (`classes`, not compared by box) is held to that 52px (`SCALES_CLASSES`).
  */
 const SCALES: Moves = {
-  lede: { y: 4 },
   first: { y: 6, height: -2.2 },
 };
 
@@ -61,7 +62,6 @@ const SCALES_CLASSES: Moves = {
  */
 const LOCKUP: Moves = {
   title: { y: -15, width: 20.4, height: -6, color: TEXT_HI },
-  lede: { y: -8 },
   first: { y: -8 },
 };
 

@@ -147,8 +147,9 @@ draft one for an admin to paste; the admin posts it.
 
 ## 10. The reference sample
 
-The owner's intro post, whole, as written on 2026-11-21. In the game it is split: the first three paragraphs are the
-welcome letter, and the rest is the first Updates post.
+The owner's intro post, whole, as written on 2026-11-21. It was split in the game until 2026-12-17,
+when the owner wrote a new welcome letter (docs/plans/2026-12-17-card-browser-design.md, section 2); the rest is
+still the first Updates post.
 
 > Hi. I'm Gabe. You might know me as the creator of Minus World, a forum and a fighting game all-in-one. Recently, I
 > made the decision to strip the RAM from Minus World's servers and sell it to Sam Altman to pay for another yacht for

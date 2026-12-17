@@ -1,6 +1,6 @@
 /**
  * Divided World's onboarding words, in Gabe's voice (the developer persona, `instance.developer`): the tips the spotlight
- * shows, and the welcome letter. The voice is instances/divided-world/voice/gabe.md; the letter is the first half of the owner's intro post (docs/plans/2026-11-21-gabes-voice-design.md, section 3).
+ * shows, and the welcome letter. The voice is instances/divided-world/voice/gabe.md; the letter is the owner's own welcome letter, written 2026-12-17 (docs/plans/2026-12-17-card-browser-design.md, section 2).
  *
  * The glass may joke where it describes the game, and it never bluffs and never reveals what is hidden (CLAUDE.md, "The fiction may lie;
  * the log never does"). The Starter Pack's lines are this design's (docs/plans/2026-11-18-starter-pack-design.md), and no setting is retyped as a
@@ -42,13 +42,13 @@ export const onboarding: OnboardingUi = Object.freeze({
     },
   }),
   letter: [
-    '## Hi. I\'m Gabe.',
+    '## Hi, I\'m Gabe.',
     '',
-    'You might know me as the creator of Minus World, a forum and a fighting game all-in-one. Recently, I made the decision to strip the RAM from Minus World\'s servers and sell it to Sam Altman to pay for another yacht for myself. As a result, Minus World had to be shut down. Its denizens were left stranded with nowhere to go, like sad, wandering hobos. Hobos without yachts.',
+    'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.',
     '',
-    'Although Minus World was eventually restored to working order (through no fault of my own), I couldn\'t shake the feeling that maybe I behaved sort of selfishly in this situation. To clear my conscience, I had the fellas at the lab whip up something new. This is basically like Minus World, but half as good—So I called it "Divided World".',
+    'I\'m so glad you decided to sign up for Divided World. Everyone else here is super lame, but you actually seem really cool.',
     '',
-    'I can\'t lie to you. Prioritizing this project meant that several in-development games nearing completion, most notably Half-Life: Nuts & Bolts, had to be shelved, likely permanently. These games\' assets will be repurposed as purchasable cosmetics, so they will live on in our hats. Uh, I mean hearts.',
+    'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.',
     '',
     'Have fun,\\',
     'Gabe',

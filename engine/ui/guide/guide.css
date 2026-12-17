@@ -1,6 +1,6 @@
 /*
  * The Strategy Guide on the glass (Guide.tsx), as the Guide board draws it (docs/research/2026-11-02-onboarding/02-guide.html): the heading
- * at the Updates board's 112px, the contents in a column of 300px at the left (a lede, then the sections, the one on screen lit with the
+ * at the Updates board's 112px, the contents in a column of 300px at the left (the sections, the one on screen lit with the
  * neon along its left edge), and the instance's Markdown as one long article on a chamfered panel at the right, each section headed in
  * Anton at the headline role. The contents stay in view as the article scrolls. A class is its marks (the class card's own drawing, at the board's
  * 50px cells), its chip, its description and Gabe's hint. The text stands in calms (calm.css) where it stands on the smoke, and the
@@ -48,13 +48,6 @@
   padding: var(--kb-glass-space-xl);
   overflow-y: auto;
   overscroll-behavior: contain;
-}
-
-.kb-guide-lede {
-  margin: var(--kb-glass-space-l) 0 0;
-  font-size: var(--kb-glass-type-body-size);
-  line-height: var(--kb-glass-leading-open);
-  color: var(--kb-glass-text);
 }
 
 .kb-guide-menu-button.kb-glass-button {
@@ -474,10 +467,6 @@
   margin: 0;
   padding: 0;
   overflow: visible;
-}
-
-:where(:root[data-kb-layout='phone']) .kb-guide-lede {
-  margin-top: 0;
 }
 
 /* The sections are the menu's, which the button opens; the one on screen is named on the button. */

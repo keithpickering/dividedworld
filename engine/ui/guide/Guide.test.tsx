@@ -110,10 +110,10 @@ describe('the contents and the sections', () => {
     expect(within(contents()).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/guide#cards', '/guide#cards-2']);
   });
 
-  test('the page is headed Strategy Guide and says whose voice it is, and that every fact is true and every number today\'s', () => {
+  test('the page is headed Strategy Guide and carries no lede under the contents', () => {
     page('## One\n\nA.');
     expect(screen.getByRole('heading', { level: 1, name: 'Strategy Guide' })).toBeInTheDocument();
-    expect(screen.getByText(/The voice is Gabe's; every fact in it is true, and every number is today's\./u)).toBeInTheDocument();
+    expect(screen.queryByText(/The voice is Gabe's/u)).toBeNull();
   });
 
   test('opened at a fragment, the page scrolls that section into view', () => {

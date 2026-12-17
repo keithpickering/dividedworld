@@ -199,6 +199,7 @@ describe('the welcome page', () => {
     const next = await screen.findByRole('complementary');
     expect(within(next).getByText(/Your first character/u)).toBeInTheDocument();
     expect(within(next).getByText(/Change anything later/u)).toBeInTheDocument();
+    expect(within(next).getByText('These settings live in Settings › Accessibility, and the Strategy Guide has the rest.')).toBeInTheDocument();
     expect(next.textContent ?? '').not.toMatch(/gift/iu);
   });
 

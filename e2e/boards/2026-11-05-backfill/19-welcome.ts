@@ -4,6 +4,9 @@
  * happens next, the letter's post (the persona's name, its headline as the instance writes it, Anton, on one line: the case the letter is written
  * in, not capitals), Before you start with its settings, and the two calls to action. The phone drawing of this page is board 22's.
  *
+ * Record (docs/plans/2026-12-17-card-browser-plan.md, Task 1): the guide's lede is no longer a landmark of 'The guide' (the build's guide has no lede
+ * now), so the Contents button is placed from the menu's foot, and its phone lockup move is gone with it. Its shift is the one to re-measure on the next run.
+ *
  * Departures, by the glass's own scale and frame (the glass polish, design section 7: every board size token at 1.25 times where it names one),
  * each held at what the first run measured so a shift that is wrong fails:
  *  - The letter's headline is 64px where the board draws 60 (the glass's `4rem`), and Before you start is the glass's display-m, 40px where the
@@ -174,8 +177,7 @@ const phoneDrawn: BoardManifest = withMoves({
       build: { story: 'boards-02-guide--top-phone' },
       landmarks: [
         { id: 'menu', role: 'navigation', name: 'Menu', nth: 1, buildNth: 0, type: false, box: 'size' },
-        { id: 'lede', role: 'text', name: 'How the game works, from the people who made it. The voice is Gabe\'s; every fact in it is true, and every number is today\'s.', origin: 'menu', box: 'position', type: false, buildShift: { y: 17 } },
-        { id: 'contents', role: 'button', name: 'CONTENTS · CLASSES', buildName: 'Contents · Welcome letter', origin: 'lede', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 0 } },
+        { id: 'contents', role: 'button', name: 'CONTENTS · CLASSES', buildName: 'Contents · Introduction', origin: 'menu', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 0 } },
       ],
     },
     {
@@ -193,13 +195,4 @@ const phoneDrawn: BoardManifest = withMoves({
   ],
 }, PHONE_SCALES);
 
-/**
- * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line in the board's room, 20px above it and 10px below it (the owner's note of 2026-12-06)
- * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands higher than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
- * added to the shift a landmark already has (e2e/board-moves.ts).
- */
-const PHONE_LOCKUP_THE_GUIDE: Moves = {
-  lede: { y: 5 },
-};
-
-export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'The guide': PHONE_LOCKUP_THE_GUIDE});
+export const phone: BoardManifest = withMoves(phoneDrawn, {});

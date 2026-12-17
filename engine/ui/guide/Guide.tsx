@@ -27,10 +27,9 @@ import './guide.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageTitle } from '../title.ts';
 
-const possessive = (name: string) => (name.endsWith('s') ? `${name}'` : `${name}'s`);
 
 export function Guide() {
-  const { instance, ui, settings } = useKayfa();
+  const { ui, settings } = useKayfa();
   const location = useLocation();
   const { path, hash } = location;
   const sections = useMemo(() => sectionsOf(parse(ui.guide.markdown), (p) => settingText(p, settings) ?? DASH), [ui.guide.markdown, settings]);
@@ -100,7 +99,6 @@ export function Guide() {
     setOpen(false);
   };
 
-  const voice = instance.developer?.name;
   const here = sections.find((s) => s.id === current) ?? sections[0];
 
   return (
@@ -108,10 +106,6 @@ export function Guide() {
       <PageHead title="Strategy Guide" />
       <div className="kb-guide-cols">
         <aside className="kb-guide-side">
-          <CalmRegion as="p" className="kb-guide-lede">
-            How the game works, from the people who made it.
-            {voice !== undefined && <> The voice is {possessive(voice)}; every fact in it is true, and every number is today&apos;s.</>}
-          </CalmRegion>
           <nav
             aria-label="Guide contents" className="kb-guide-contents" data-open={open || undefined}
             onKeyDown={(e) => {
