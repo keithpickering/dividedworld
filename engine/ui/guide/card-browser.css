@@ -181,15 +181,22 @@
 
 .kb-cb-turn {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--kb-glass-space-s);
   align-self: stretch;
 }
 
+/* The slider stands on a row of its own at the full width, over the two buttons, which share the row under it: beside two buttons named in words it was left a dot. */
 .kb-cb-slider {
-  flex: 1;
+  flex: 1 1 100%;
   min-width: 0;
   accent-color: var(--kb-glass-neon);
+}
+
+.kb-cb-turn > .kb-glass-button {
+  flex: 1 1 0;
+  min-width: 0;
 }
 
 /* ---- no card ---- */

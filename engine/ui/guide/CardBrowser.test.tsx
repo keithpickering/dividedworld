@@ -201,6 +201,12 @@ describe('the card dialog\'s price line', () => {
     expect(within(dialog).getByText('1 of 13')).toBeInTheDocument();
   });
 
+  test('the dialog opens with the focus on Close, at the top of the sheet, never on a step button at its foot (which scrolls the face under the bar)', async () => {
+    open();
+    const dialog = await openCard('Card 00');
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+
   test('stepping to another card and shutting the dialog returns the focus to the card that opened it', async () => {
     open();
     const dialog = await openCard('Card 00');

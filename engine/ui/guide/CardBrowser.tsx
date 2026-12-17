@@ -367,6 +367,17 @@ function Cards() {
     setOpenKey(null);
     statusLine.current?.focus({ preventScroll: true });
   }, [openKey, openAt]);
+  /* The dialog opens with the focus on Close and the sheet at its top. The overlay's own first focus is the first control that is not Close, which here is a step button at the
+     foot of the words: on the phone's sheet that scrolls the face up under the sticky bar. Only the opening does this: stepping keeps the focus on the step pressed. */
+  const isOpen = opened !== null;
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const dialog = document.querySelector<HTMLElement>('.kb-cb-dialog');
+    dialog?.querySelector<HTMLElement>('.kb-glass-dialog-close')?.focus({ preventScroll: true });
+    const sheet = dialog?.closest<HTMLElement>('.kb-glass-overlay');
+    if (sheet) sheet.scrollTop = 0;
+    dialog?.querySelectorAll<HTMLElement>('.kb-glass-dialog-scroll').forEach((el) => { el.scrollTop = 0; });
+  }, [isOpen]);
   const openedKey = opened?.face.key ?? null;
   const packs = useMemo(
     () => (openedKey === null ? [] : packNames(packsHolding(openedKey, instance.packs, instance.cards, instance.settings), ui.packs ?? {})),
@@ -416,11 +427,11 @@ function Cards() {
           <p className="kb-cb-says-kicker">{kickerOf(inView)}</p>
           <p className="kb-cb-says-summary">{inView.face.summary}</p>
           <div className="kb-cb-turn">
-            <GlassButton size="s" aria-disabled={middle === 0 ? true : undefined} onClick={() => { if (middle > 0) setMiddle(middle - 1); }}>Show the previous card</GlassButton>
             <input
               type="range" className="kb-cb-slider" min={0} max={shown.length - 1} step={1} value={middle} aria-label="Card in view" aria-valuetext={inView.face.name}
               onChange={(e) => setMiddle(Number(e.target.value))}
             />
+            <GlassButton size="s" aria-disabled={middle === 0 ? true : undefined} onClick={() => { if (middle > 0) setMiddle(middle - 1); }}>Show the previous card</GlassButton>
             <GlassButton size="s" aria-disabled={middle >= shown.length - 1 ? true : undefined} onClick={() => { if (middle < shown.length - 1) setMiddle(middle + 1); }}>Show the next card</GlassButton>
           </div>
           <GlassButton kind="primary" onClick={() => open(inView.face)}>Read the whole card</GlassButton>
