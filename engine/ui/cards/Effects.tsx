@@ -696,7 +696,10 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   /* A card that draws its own arrival is told where the post's landing run is, while the run is one of the plays it draws (`CardUi.entrance`). The one subscription is the post's own (`useLanding.ts`). */
   const entrance = useKayfa().ui.cards.find((c) => c.key === card)?.entrance === true;
   const run = usePostLanding(store, post).run;
-  const landing = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? { play: run.play, phase: run.phase } : undefined;
+  const landingPlay = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? run.play : null;
+  const landingPhase = landingPlay !== null && run !== null && run.phase !== 'flying' ? run.phase : null;
+  /* One object while the run stands where it was, so an effect may list it among its dependencies. */
+  const landing = useMemo(() => (landingPlay !== null && landingPhase !== null ? { play: landingPlay, phase: landingPhase } : undefined), [landingPlay, landingPhase]);
   /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). */
   const holdKey = `${props.reach}:${card}`;
   const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); }, [store, post, holdKey]);

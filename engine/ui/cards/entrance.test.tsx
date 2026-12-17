@@ -81,6 +81,17 @@ describe('EffectProps.landing', () => {
     expect(given['entering']?.landing).toBeUndefined();
   });
 
+  test('is the same object while the run stands where it was, so an effect may depend on it', () => {
+    const w = setup();
+    cover(w, 'a', 'entering');
+    const first = given['entering']!.landing;
+    expect(first).toEqual({ play: 'a', phase: 'covered' });
+    /* A second play of the same card re-renders the effect without remounting it (another card's play would change the nesting). */
+    act(() => { w.store.add([play('c', 'entering')]); });
+    expect(given['entering']!.plays).toHaveLength(2);
+    expect(given['entering']!.landing).toBe(first);
+  });
+
   test('is never given to a card without entrance', () => {
     const w = setup();
     cover(w, 'a', 'plain');
@@ -126,7 +137,6 @@ describe('EffectProps.holdLandings', () => {
     act(() => { w.landings.framed('p1', true); });
     act(() => { w.store.add([play('b', 'plain')], { arrived: true }); });
     expect(w.landings.state('p1').run).toBeNull();
-    act(() => { w.store.setReleased(['a']); });
     act(() => { w.view.unmount(); });
     // The host was left by the unmount of nothing here (it joined by hand), so the store itself says the hold is gone.
     expect(w.landings.state('p1').run?.play).toBe('b');
