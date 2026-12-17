@@ -14,7 +14,7 @@
 
 .kb-facts-row > * {
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) var(--kb-glass-space-xs) 0;
-  border-bottom: 1px solid var(--kb-glass-line-frame);
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   text-align: start;
   vertical-align: baseline;
 }
@@ -66,7 +66,7 @@
 /* At a phone's width a row's label stands over its value, and nothing scrolls sideways. */
 @media (max-width: 600px) {
   .kb-facts-table, .kb-facts-table tbody { display: block; }
-  .kb-facts-row { display: block; border-bottom: 1px solid var(--kb-glass-line-frame); }
+  .kb-facts-row { display: block; border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
   .kb-facts-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
   .kb-facts-row > .kb-facts-label { padding-bottom: 0; }
   .kb-facts-row > .kb-facts-value { padding-top: 0; }
