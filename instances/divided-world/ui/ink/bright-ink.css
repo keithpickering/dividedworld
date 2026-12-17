@@ -1,0 +1,10 @@
+/*
+ * The bright ink's two colors, Divided World's (docs/plans/2026-11-08-brighter-effects-design.md, section 1): white words with a black outline around every glyph.
+ * The engine's thread.css reads them (`--kb-bright-ink`, `--kb-bright-outline`) and names no color. They are declared here once, on the root, because custom properties
+ * inherit downward only and the cards that draw this ink (Feelin' Fab's, Console Slog's) are separate lazy chunks: each imports this sheet, so whichever loads first
+ * has them, and the bundler emits the one file. A card restates the ink's rules, never these values.
+ */
+:root {
+  --kb-bright-ink: #ffffff;
+  --kb-bright-outline: #000000;
+}

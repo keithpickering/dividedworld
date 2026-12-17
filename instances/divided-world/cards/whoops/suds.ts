@@ -49,6 +49,12 @@ const BUBBLES = 1;
 const WET_MS = 3500;
 /** How long a drip's trail keeps the sheen wet, ms. */
 const TRAIL_MS = 2500;
+/**
+ * The sheen's last DRY_MS before it is let go, over which it is drawn ever fainter to nothing. Its own decay cannot take it
+ * there: a small per-frame `destination-out` rounds to no change on an 8-bit canvas once a pixel is faint, so a residue
+ * stays until the sheen is let go, and without this it would vanish at once.
+ */
+const DRY_MS = 1000;
 /** The sheen is held at this many canvas px a CSS px, and to at most `WET_PX` canvas px; one wash call spawns for at most `MAX_DIST` of travel. */
 const WET_SCALE = 0.5;
 const WET_PX = 4_000_000;
@@ -257,8 +263,17 @@ function markWet(reg: Reg, from: Pt, to: Pt, width: number, t: number, ms: numbe
   const sh = spanH(reg), lo = reg.top - SPAN_PAD, hi = reg.top + sh + SPAN_PAD;
   if ((from.y < lo && to.y < lo) || (from.y > hi && to.y > hi)) return;
   const [dr, dg, db] = sprites(reg.ink).tint.rgb;
+  const left = reg.wet ? drying(reg, t) : 1;
   const wet = reg.wet ??= makeWet(reg.box.w, sh);
   const w = wet.cv.getContext('2d')!, sc = wet.sc;
+  /* A sheen already drying keeps what has faded: the fade is laid into its pixels before the mark puts it back to full. */
+  if (left < 1) {
+    w.setTransform(1, 0, 0, 1, 0, 0);
+    w.globalCompositeOperation = 'destination-out';
+    w.fillStyle = `rgba(0,0,0,${1 - left})`;
+    w.fillRect(0, 0, wet.cv.width, wet.cv.height);
+    w.globalCompositeOperation = 'source-over';
+  }
   w.setTransform(sc, 0, 0, sc, 0, -reg.top * sc);
   w.strokeStyle = `rgb(${dr},${dg},${db})`; w.lineCap = 'round'; w.lineWidth = width;
   w.beginPath(); w.moveTo(from.x, from.y); w.lineTo(to.x + 0.01, to.y); w.stroke();
@@ -342,6 +357,9 @@ function pass(reg: Reg, t: number): void {
   }
 }
 
+/** How much of the sheen is left to draw at `t`: all of it until its last DRY_MS, then less, to none when it is let go. */
+const drying = (reg: Reg, t: number) => Math.min(1, Math.max(0, (reg.wetUntil - t) / DRY_MS));
+
 function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
   const { canvas } = reg, g = canvas.getContext('2d')!;
   /* A dried sheen is let go: the canvas is not held, and the decay's 8-bit residue goes with it. */
@@ -360,7 +378,7 @@ function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
   /* The span in box px, and a margin for what a sprite reaches past its anchor. */
   const lo = reg.top - SPAN_PAD, hi = reg.top + spanH(reg) + SPAN_PAD;
   if (wet) {
-    const sh = reg.wet!, w = sh.cv.getContext('2d')!, sc = sh.sc;
+    const sh = reg.wet!, w = sh.cv.getContext('2d')!, sc = sh.sc, left = drying(reg, t);
     w.setTransform(1, 0, 0, 1, 0, 0);
     w.globalCompositeOperation = 'destination-out';
     /* The bench's fade for a sheen that drips also wet: slower than the old 0.6, so a drip's trail is seen before it dries. */
@@ -368,7 +386,7 @@ function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
     w.fillRect(0, 0, sh.cv.width, sh.cv.height);
     w.globalCompositeOperation = 'source-over';
     /* The film, thin, with a lit edge up and to the left and a shaded one down and to the right: the film less itself moved a px and a half. Only the box the wet marks take is worked on. */
-    g.globalAlpha = 0.2; g.drawImage(sh.cv, 0, reg.top, reg.box.w, spanH(reg));
+    g.globalAlpha = 0.2 * left; g.drawImage(sh.cv, 0, reg.top, reg.box.w, spanH(reg));
     const wb = sh.box;
     if (wb) {
       const bx = Math.max(0, Math.floor(wb.x0 * sc) - 2), by = Math.max(0, Math.floor(wb.y0 * sc) - 2);
@@ -380,7 +398,7 @@ function drawHost(reg: Reg, mine: Part[], t: number, dt: number): void {
           e.setTransform(1, 0, 0, 1, 0, 0); e.globalCompositeOperation = 'source-over'; e.clearRect(bx, by, bw, bh); e.drawImage(sh.cv, bx, by, bw, bh, bx, by, bw, bh);
           e.globalCompositeOperation = 'destination-out'; e.drawImage(sh.cv, bx, by, bw, bh, bx + sx * off, by + sx * off, bw, bh);
           e.globalCompositeOperation = 'source-atop'; e.fillStyle = col; e.fillRect(bx, by, bw, bh);
-          g.globalAlpha = al; g.drawImage(sh.edge, bx, by, bw, bh, bx / sc, by / sc + reg.top, bw / sc, bh / sc);
+          g.globalAlpha = al * left; g.drawImage(sh.edge, bx, by, bw, bh, bx / sc, by / sc + reg.top, bw / sc, bh / sc);
         }
       }
     }
