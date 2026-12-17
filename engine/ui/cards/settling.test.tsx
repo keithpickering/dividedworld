@@ -176,6 +176,20 @@ describe('the store: loading', () => {
     s.set('load:z', false);
     expect(heard).toHaveBeenCalledTimes(3);
   });
+
+  test('a loading key cleared that was never set, or set twice and cleared once, keeps loading() true to the busy keys', () => {
+    const s = createSettling();
+    const heard = vi.fn();
+    s.subscribe(heard);
+    s.set('load:q', false);
+    expect(s.loading()).toBe(false);
+    expect(heard).not.toHaveBeenCalled();
+    s.set('load:q', true);
+    expect(s.loading()).toBe(true);
+    s.set('load:q', true); s.set('load:q', false);
+    expect(s.loading()).toBe(false);
+    expect(s.busy()).toBe(false);
+  });
 });
 
 describe('markArea: loading', () => {
@@ -230,5 +244,20 @@ describe('markArea: loading', () => {
     s.set('load:y', true);
     stop();
     expect(a.hasAttribute(LOADING_MARK)).toBe(false);
+  });
+
+  test('markAreaIn on a post already busy: a loading-only change marks and unmarks the content area', () => {
+    const g = document.createElement('div'); document.body.append(g);
+    const a = document.createElement('div'); a.setAttribute('data-kb-content-area', ''); g.append(a);
+    const s = createSettling();
+    markAreaIn(g, s);
+    s.set('post:x', true);
+    expect(a.hasAttribute(SETTLING_MARK)).toBe(true);
+    expect(a.hasAttribute(LOADING_MARK)).toBe(false);
+    s.set('load:y', true);
+    expect(a.hasAttribute(LOADING_MARK)).toBe(true);
+    s.set('load:y', false);
+    expect(a.hasAttribute(LOADING_MARK)).toBe(false);
+    expect(a.hasAttribute(SETTLING_MARK)).toBe(true);
   });
 });
