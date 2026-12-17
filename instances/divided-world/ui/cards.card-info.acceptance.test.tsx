@@ -104,7 +104,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.",
     "effect": "Pick a Move (uncommon or lower) and a reaction type. When that Move is played on your post, each matching vote on it earns you a vote. If one of your own characters plays it, it still springs and pays nothing.",
-    "summary": "Set face down. Name a Move (uncommon or lower) and a reaction; if it's played here, matching votes earn you a vote.",
+    "summary": "Set face down. Name a Move (uncommon or lower) and a reaction; matching votes on it here earn the card's player a vote.",
     "tagline": "Get paid for the Move you saw coming."
   },
   {
@@ -140,7 +140,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. A set one waits for a quote whose own words hold its phrase. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Find and replace a word or phrase within a post, anywhere it occurs, with a magic marker and masking tape. The tape can be lifted, allowing anybody to peek underneath. After 24 hours, the author can choose to peel the tape off permanently.",
-    "summary": "Tapes your words over a phrase all through a post. Anyone can peek under; after 24 hours the author can peel it.",
+    "summary": "Tapes new words over a phrase all through a post. Anyone can peek under; after 24 hours the author can peel it.",
     "tagline": "Tape over a word, everywhere."
   },
   {
@@ -176,7 +176,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Hides the post's reaction totals from everyone but its author and you. Everyone can still react, and settlement counts every reaction as usual. The totals show again when it ends.",
-    "summary": "For 3 days, hides a post's reaction totals from everyone but its author and you.",
+    "summary": "For 3 days, hides a post's reaction totals from everyone but its author and the card's player.",
     "tagline": "React in the dark."
   },
   {
@@ -194,7 +194,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Ends one Gimmick you pick, rare or lower. The Gimmick isn't refunded, and what it already did stands. Doesn't work against effects that turn away Salty cards, and doesn't guard against traps.",
-    "summary": "Ends one Gimmick on a post or a character, rare or lower. You choose which.",
+    "summary": "Ends one chosen Gimmick on a post or a character, rare or lower.",
     "tagline": "End a Gimmick early."
   },
   {
@@ -212,7 +212,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.",
     "effect": "Name one card played on posts, uncommon or lower. If that card is played on your post, it goes into your hand instead of landing.",
-    "summary": "Set face down. Name a card (uncommon or lower); if it's played here, it goes into your hand instead of landing.",
+    "summary": "Set face down. Name a card (uncommon or lower); if it's played here, the card's player takes it instead of it landing.",
     "tagline": "Take a named card off your post."
   },
   {
@@ -230,7 +230,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Your character's next Move gets past any card that would turn it away or catch it, uncommon or lower. A trap it slips past stays face down, and only you find out. Doesn't work for a Move that springs from a quote.",
-    "summary": "Your character's next Move within 3 days gets past cards that would turn it away or catch it, uncommon or lower.",
+    "summary": "The character's next Move within 3 days gets past cards that would turn it away or catch it, uncommon or lower.",
     "tagline": "Your next Move slips past defenses."
   },
   {
@@ -248,7 +248,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Each 😂 and 🙄 on your character's posts earns a vote more, whatever its class thinks of them, if it's that player's first Hype or Groan reaction to the post. Only counts players who first react to the post while this card is active.",
-    "summary": "For 3 days, each 😂 and 🙄 on your character's posts earns a vote more.",
+    "summary": "For 3 days, each 😂 and 🙄 on the character's posts earns a vote more.",
     "tagline": "Earn more from laughs and eye rolls."
   },
   {
@@ -320,7 +320,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Turns away every card played on the post, uncommon or lower. Rarer cards still get through, and it never stops a trap.",
-    "summary": "For a week, turns away cards played on your post, uncommon or lower.",
+    "summary": "For a week, turns away cards played on the post, uncommon or lower.",
     "tagline": "Turn away cards from your post."
   },
   {
@@ -338,7 +338,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Every vote on a card your character plays earns half a vote more: its Moves, its Gimmicks, and its traps when they spring. Votes on its posts are counted normally. Only counts players who first react to that card while this one is active.",
-    "summary": "For 3 days, each vote on a card your character plays earns half a vote more.",
+    "summary": "For 3 days, each vote on a card the character plays earns half a vote more.",
     "tagline": "Earn more from your cards' votes."
   },
   {
@@ -374,7 +374,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Casting a Salty card in the thread, or on a post in it, costs everyone 0.25 more.",
-    "summary": "For 3 days, Salty cards cost 0.25 more in a thread your character started.",
+    "summary": "For 3 days, Salty cards cost 0.25 more in the thread.",
     "tagline": "Salty cards cost more here."
   },
   {
@@ -410,7 +410,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.",
     "effect": "The next Mod Bot visit to your post ends the moment it starts, before the Mod Bot does anything.",
-    "summary": "Set face down. Ends the next Mod Bot visit to your post the moment it starts.",
+    "summary": "Set face down. Ends the next Mod Bot visit to the post the moment it starts.",
     "tagline": "Wave a Mod Bot's visit away."
   },
   {
@@ -464,7 +464,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Each negative vote on your character's posts earns three quarters of a vote more, whatever its class thinks of it. Only counts players who first react to the post while this card is active.",
-    "summary": "For 3 days, each negative vote on your character's posts earns three quarters of a vote more.",
+    "summary": "For 3 days, each negative vote on the character's posts earns three quarters of a vote more.",
     "tagline": "Earn more from negative votes."
   },
   {
@@ -482,7 +482,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Fills the post with smoke in a color you choose. Readers wave it away to read, but it rolls back in. Over 3 days it thins to a haze. After 24 hours, the author can air it out permanently.",
-    "summary": "Fills a post with smoke in your color. Readers wave it away, and it rolls back in until the author airs it out.",
+    "summary": "Fills a post with smoke. Readers wave it away, and it rolls back in until the author airs it out.",
     "tagline": "Smoke out a post."
   },
   {
@@ -536,7 +536,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Write a sob story for a donation banner under the post. Anyone can give through it as often as they like; a quarter of each gift goes to overhead and the rest to the author. Every gift is public. The drive closes a week after its latest appeal.",
-    "summary": "Puts your sob story on a donation banner under a post. Anyone can send its author Aura; a quarter goes to overhead.",
+    "summary": "Puts a sob story on a donation banner under a post. Anyone can send its author Aura; a quarter goes to overhead.",
     "tagline": "Put your sob story on a banner."
   },
   {
@@ -554,7 +554,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Tapes a Kick Me sign to your post. Each Heat or Groan vote on it earns you a vote more. The first three Salty Moves played on it still land, but go back to their players' hands.",
-    "summary": "For 3 days, Heat and Groan votes on your post earn you a vote more, and the first 3 Salty Moves bounce back.",
+    "summary": "For 3 days, Heat and Groan votes on the post earn its player a vote more, and the first 3 Salty Moves bounce back.",
     "tagline": "Earn more when your post bombs."
   },
   {
@@ -572,7 +572,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Nobody can quote your post, you included; a reply without the quote goes through. Can't share a post with a trap, and no trap can be set there while this card is active.",
-    "summary": "For a week, nobody can quote your post.",
+    "summary": "For a week, nobody can quote the post.",
     "tagline": "Stop quotes of your post."
   },
   {
@@ -608,7 +608,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Write a reply that sits right under the post you play it on, however many replies come after. If an admin ends the card, the reply drops back to its place in the thread.",
-    "summary": "Posts your reply right under a post, where it stays however long the thread grows.",
+    "summary": "Posts a reply right under a post, where it stays however long the thread grows.",
     "tagline": "Reply right under a post."
   },
   {
@@ -644,7 +644,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Name a reaction type. Each vote of that type on the post, from a player reacting to it for the first time, earns you a tenth of a vote. It takes nothing from the author, and pays nothing on your own posts.",
-    "summary": "Name a reaction on a post. For a week, each new vote of it earns you a tenth of a vote, at no cost to the author.",
+    "summary": "Name a reaction on a post. For a week, each new one earns the card's player a tenth of a vote, at no cost to the author.",
     "tagline": "Ride a post's reactions."
   },
   {
@@ -680,7 +680,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Adds an emoji of your choice to the post's reactions, any one the forum doesn't already use. Faces, gestures and hearts score the way they read; for anything else, you pick Hype, Heat, Calm or Groan. Anyone can then react with it, on this post only.",
-    "summary": "Adds an emoji of your choice to a post's reactions, scored the way you say.",
+    "summary": "Adds a chosen emoji to a post's reactions, scored the way the card's player says.",
     "tagline": "Bring your own emoji."
   },
   {
@@ -716,7 +716,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.",
     "effect": "The first common Sweet Move played on your post goes into your hand instead of landing.",
-    "summary": "Set face down. The first common Sweet Move played here goes into your hand instead of landing.",
+    "summary": "Set face down. The first common Sweet Move played here goes to the card's player's hand instead of landing.",
     "tagline": "Steal a Sweet Move."
   },
   {
@@ -752,7 +752,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Each positive vote on your character's posts earns half a vote more, whatever its class thinks of it. Only counts players who first react to the post while this card is active.",
-    "summary": "For 3 days, each positive vote on your character's posts earns half a vote more.",
+    "summary": "For 3 days, each positive vote on the character's posts earns half a vote more.",
     "tagline": "Earn more from positive votes."
   },
   {
@@ -770,7 +770,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Each Calm vote on your post earns you a vote more, whatever your class thinks of it. Only counts players who first react to the post while this card is active.",
-    "summary": "For a week, each Calm vote on your post earns you a vote more.",
+    "summary": "For a week, each Calm vote on the post earns its player a vote more.",
     "tagline": "Earn more from calm praise on a post."
   },
   {
@@ -788,7 +788,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.",
     "effect": "The first common Salty Move played on your post goes into your hand instead of landing.",
-    "summary": "Set face down. The first common Salty Move played here goes into your hand instead of landing.",
+    "summary": "Set face down. The first common Salty Move played here goes to the card's player's hand instead of landing.",
     "tagline": "Catch a Salty Move."
   },
   {
@@ -842,7 +842,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Pulls whoever reads the post in until it fills their screen. They escape by checking off your sentence to certify they read it, or by scrolling hard past either end (or pressing Break free or Esc) until a bar fills. The author and you are never held.",
-    "summary": "Holds a reader on a post until they check off your sentence, or break free.",
+    "summary": "Holds a reader on a post until they check off a sentence, or break free.",
     "tagline": "Hold a reader on a post."
   },
   {
@@ -860,7 +860,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Turns away every Salty and Pepperoni card played on the post. You can still set a trap there.",
-    "summary": "For a week, turns away Salty and Pepperoni cards played on your post.",
+    "summary": "For a week, turns away Salty and Pepperoni cards played on the post.",
     "tagline": "Only Sweet cards land on your post."
   },
   {
@@ -896,7 +896,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Each excited vote on your character's posts, positive or negative, earns half a vote more, whatever its class thinks of it. Only counts players who first react to the post while this card is active.",
-    "summary": "For 3 days, each excited vote on your character's posts earns half a vote more.",
+    "summary": "For 3 days, each excited vote on the character's posts earns half a vote more.",
     "tagline": "Earn more from excited votes."
   },
   {
@@ -914,7 +914,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "The next time a Mod Bot visit to the post files, its warn points and any ban hit your character instead of the author. Can be played mid-visit, and your character can appeal the filing.",
-    "summary": "The next Mod Bot filing on another character's post lands on your character instead.",
+    "summary": "The next Mod Bot filing on another character's post lands on the card's character instead.",
     "tagline": "Take the blame for a post."
   },
   {
@@ -950,7 +950,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Whenever a reaction costs your character Aura, half that loss comes back.",
-    "summary": "For 3 days, your character loses half as much Aura from reactions.",
+    "summary": "For 3 days, the character loses half as much Aura from reactions.",
     "tagline": "Lose half as much from reactions."
   },
   {
@@ -968,7 +968,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. A set one waits for a quote whose own words hold its phrase. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Choose words in the post and pin a note under them: THIS, an arrow, and up to 60 characters of your own. The note names nobody, but the Lens shows who played it. If the author edits the words out, the note moves to the bottom and quotes them.",
-    "summary": "Points at words in a post with THIS, an arrow, and a note of your own.",
+    "summary": "Points at words in a post with THIS, an arrow, and a note.",
     "tagline": "Point at it."
   },
   {
@@ -986,7 +986,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Shows the post as it was at an earlier point you pick. While this card is active, no card rare or lower can be played on it.",
-    "summary": "For 3 days, shows a post as it was at a point you pick. No card rare or lower can be played on it.",
+    "summary": "For 3 days, shows a post as it was at a chosen point. No card rare or lower can be played on it.",
     "tagline": "Go back to better days."
   },
   {
@@ -1004,7 +1004,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": null,
     "effect": "Each vote on a Move another player plays on your post earns you half a vote, and costs that player nothing.",
-    "summary": "For a week, each vote on a Move someone else plays on your post earns you half a vote.",
+    "summary": "For a week, each vote on a Move someone else plays on the post earns its player half a vote.",
     "tagline": "Get paid when a Move lands here."
   },
   {
@@ -1076,7 +1076,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Everyone sees a card back on your post. It springs once, the first time what EFFECT names happens.",
     "effect": "The first common card played on your post springs it. That card still lands, but every vote it draws from then on earns you a quarter of a vote. Pays nothing if one of your own characters played it.",
-    "summary": "Set face down. The first common card played here lands, and each vote it draws earns you a quarter of a vote.",
+    "summary": "Set face down. The first common card played here lands, and each vote it draws earns the card's player a quarter vote.",
     "tagline": "Get paid when a common card lands."
   },
   {
@@ -1094,7 +1094,7 @@ const COPY: readonly Entry[] = [
     },
     "faceDownNote": "Set it face down on your own post instead. It springs on the next quote of that post and lands on the quoting post at no extra cost, using up the card. If nobody quotes it within 7 days, it comes back to your hand.",
     "effect": "Splats the post in an ink you choose. Readers can scrub it off for themselves; the author can wash it off for everyone.",
-    "summary": "Splats a post in your ink. Readers scrub it; only the author can wash it off for everyone.",
+    "summary": "Splats a post with ink. Readers scrub it; only the author can wash it off for everyone.",
     "tagline": "Splat a post in ink."
   },
   {

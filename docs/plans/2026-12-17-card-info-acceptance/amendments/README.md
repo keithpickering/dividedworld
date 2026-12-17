@@ -1,3 +1,5 @@
 # Amendments
 
 01 engine/ui/cards/facts.acceptance.test.ts (Task 1): the type row's two "no kinds" cases passed `undefined` to `valueOf`'s `k` parameter, whose default is Divided World's kinds, so `cardFacts` was always given kinds and no build could return "Cast" or "Set". Those two cases call `cardFacts` with no kinds argument; what they expect is unchanged.
+
+02 instances/divided-world/ui/cards.card-info.acceptance.test.tsx (Task 2): the owner's answer on #1874 ("Go with B"): the Lens plan's rule that a face line never says you or your wins. The 33 summaries that did are reworded without them, at most 120 code points each; no other field of the copy changes. The owner approves the new lines in the PR.
