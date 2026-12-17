@@ -115,4 +115,15 @@ describe('findCards', () => {
     const list = [card({ key: '1', name: 'b' }), card({ key: '2', name: 'A' }), card({ key: '3', name: 'C' })];
     assert.deepEqual(keys(findCards(list, NO_FINDER)), ['2', '1', '3']);
   });
+  test('names equal but for case or accent keep the order they came in', () => {
+    const list = [card({ key: '1', name: 'Zed' }), card({ key: '2', name: 'zed' }), card({ key: '3', name: 'résumé' }), card({ key: '4', name: 'resume' })];
+    assert.deepEqual(keys(findCards(list, NO_FINDER)), ['3', '4', '1', '2']);
+  });
+  test('search keeps letters beyond ASCII and digits, and drops a word of punctuation alone', () => {
+    const list = [card({ key: 'c', name: 'Caféine', describe: 'x' }), card({ key: 'r', name: 'R2D2', describe: 'x' })];
+    assert.deepEqual(keys(findCards(list, finder({ q: 'fine' }))), []);
+    assert.deepEqual(keys(findCards(list, finder({ q: 'caféine' }))), ['c']);
+    assert.deepEqual(keys(findCards(list, finder({ q: 'rd' }))), []);
+    assert.deepEqual(keys(findCards(list, finder({ q: 'r2 ?! d2' }))), ['r']);
+  });
 });
