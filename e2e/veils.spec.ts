@@ -81,16 +81,16 @@ test('the picker on a post offers the kind a card added, under the quadrant it s
   const hype = picker.getByRole('group', { name: 'Hype' });
   await expect(hype.getByRole('button', { name: '💀, Hype, added by a card' })).toBeVisible();
   for (const other of ['Heat', 'Groan', 'Calm']) await expect(picker.getByRole('group', { name: other }).getByRole('button', { name: /added by a card/u })).toHaveCount(0);
-  /* Reached by the keyboard as every other kind is: the arrows move through the grid, and Down from Hundred points (the Hype row above
-     it, two across since the 4×4 of docs/plans/2026-12-15-reaction-grid-design.md) lands on it. */
+  /* Reached by the keyboard as every other kind is: the arrows move through the grid, and Left from Hundred points (Hype's house block stands at its outer
+     side, and a card's kind in a column of its own on its inner side: docs/plans/2026-12-16-picker-stretch-design.md) lands on it. */
   await hype.getByRole('button', { name: 'Hundred points, Hype' }).focus();
-  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowLeft');
   await expect(hype.getByRole('button', { name: '💀, Hype, added by a card' })).toBeFocused();
 });
 
 /*
- * A kind a card added makes its quadrant hold another row; the picker's quadrants stay one size, so the cross still runs between them and through
- * none. On the phone's sheet Hype's fifth kind is a third row, which once made the top row taller than the bottom and laid the cross over Hype's kinds.
+ * A kind a card added makes its quadrant hold another column or row; the picker's quadrants stay one size, so the cross still runs between them and through
+ * none. On the phone's sheet Hype's fifth kind is a column beside its house block; when it was a third row it once made the top row taller than the bottom and laid the cross over Hype's kinds.
  */
 for (const [board, viewport] of [...BOARDS, ['phone sheet at 412px', { width: 412, height: 915 }]] as const) {
   test(`with a kind a card added, the picker's quadrants are one size and the cross runs between them, on the ${board}`, async ({ page }) => {

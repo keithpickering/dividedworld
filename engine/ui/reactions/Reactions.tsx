@@ -182,7 +182,9 @@ interface RowArgs {
 }
 
 /** What a picker is open for: where it opens, whether it offers only new kinds, and where focus goes back to. */
-interface PickerAt { readonly anchor: RefObject<HTMLElement | null>; readonly onlyNew: boolean; readonly back: RefObject<HTMLElement | null> | null }
+interface PickerAt { readonly anchor: RefObject<HTMLElement | null>; readonly onlyNew: boolean; readonly back: RefObject<HTMLElement | null> | null;
+  /** The HUD character the picker was opened for (undefined while it has not loaded, or on a staged page). */
+  readonly forAs: string | undefined }
 
 /**
  * What a post's reactions row does: the chips, the reader's own and pending kinds, the grace and its undo, the cap and the one-of-a-kind rule, the send queue (one for the row and its picker), the
@@ -234,7 +236,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
   openNow.current = picking !== null;
   /* A picker is for the character it was opened for: another character in the HUD closes it, and what was said of a reaction as the last one goes. */
   const asId = as?.id;
-  useEffect(() => { setPicking(null); setSaid(''); }, [asId]);
+  useEffect(() => { setPicking((p) => (p !== null && p.forAs !== asId ? null : p)); setSaid(''); }, [asId]);
   /* What an answer that comes back late is checked against: the HUD character and whether a press is possible now. */
   const live = useRef({ asId, canReact });
   live.current = { asId, canReact };
@@ -353,7 +355,7 @@ export function useReactionRow({ act, author, authorName = 'this character', tal
     if (!canReact) return;
     setRowRefusal(null);
     cue('picker.open');
-    setPicking({ anchor: anchor instanceof HTMLElement ? { current: anchor } : anchor, onlyNew, back });
+    setPicking({ anchor: anchor instanceof HTMLElement ? { current: anchor } : anchor, onlyNew, back, forAs: asId });
   };
   const node = (
     <Layers>

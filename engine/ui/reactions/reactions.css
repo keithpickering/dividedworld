@@ -508,10 +508,9 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 .kb-picker-grid {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  /* The board's quadrant, room for a row of kinds under its label and more. The rows are one height, the fuller quadrant's (a 1fr row in a grid of no set
-     height is as tall as the tallest row's content): a kind a card added grows every quadrant alike, so the cross at the field's middle stays in the gap
-     between them, and a column of kinds runs straight down into the quadrant below as Picker.tsx's `cells` lays the arrow keys. */
-  grid-auto-rows: minmax(134px, 1fr);
+  /* The rows are one height, the taller quadrant's (a 1fr row in a grid of no set height is as tall as its tallest content). A quadrant that lays its card kinds
+     in rows is taller, and the quadrant beside it grows with it: its kinds stretch to fill. So the cross at the field's middle stays in the gap between quadrants. */
+  grid-auto-rows: 1fr;
   gap: var(--kb-glass-space-xs);
 }
 
@@ -550,16 +549,14 @@ button.kb-reaction:active:not([aria-disabled='true']) {
 }
 
 .kb-picker-kinds {
+  /* Picker.tsx lays the tiles by inline grid lines over the tracks it sets. The tiles fill the quadrant's width and height with TILE_GAP (layout.ts) between them, and no tile has a set width.
+     A row of tiles is --kb-picker-tile tall at the least (58px in the popover, 52px on the sheet), so the kinds stand at least --kb-picker-units rows of that and a gap between each. */
+  --kb-picker-tile: 58px;
   display: grid;
-  grid-template-columns: repeat(var(--kb-picker-columns, 2), 52px); /* Picker.tsx's KIND_COLUMNS for the layout */
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: calc(var(--kb-picker-units, 1) * var(--kb-picker-tile) + (var(--kb-picker-units, 1) - 1) * var(--kb-glass-space-2xs));
   gap: var(--kb-glass-space-2xs);
-  justify-content: start;
-}
-
-/* The kinds stand at their quadrant's outer side: the left quadrants' to its left, the right quadrants' to its right, so the outer corners hold the corner kinds and the middle of the 4x4 stays open around the cross. */
-.kb-picker-quad[data-kb-quadrant='excitedPositive'] .kb-picker-kinds,
-.kb-picker-quad[data-kb-quadrant='calmPositive'] .kb-picker-kinds {
-  justify-content: end;
 }
 
 /* A kind scrolled into view (the keys, a press) stands the width of its line from the scroller's edge, so the lit frame (3px) and the focus ring (3px) are whole there, not clipped by the dialog's scroll. */
@@ -571,15 +568,20 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 52px;
-  height: 52px;
+  box-sizing: border-box;
+  min-width: 0;
   padding: 0;
-  font-size: var(--kb-glass-type-subhead-size);
+  font-size: calc(var(--kb-glass-type-subhead-size) * 15 / 13); /* the emoji: the subhead at 15/13, 30px on the main layout (the token check takes no px literal for a font size) */
   line-height: var(--kb-glass-leading-solid);
   color: var(--kb-glass-text-hi);
   background: color-mix(in srgb, var(--kb-glass-text-hi) var(--kb-glass-strength-faint), transparent);
   border: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
   cursor: pointer;
+}
+
+/* A card's kind: a dashed edge, which the player's own solid frame below covers. */
+.kb-picker-kind[data-kb-card] {
+  border: var(--kb-glass-line-edge) dashed var(--kb-glass-pale);
 }
 
 .kb-picker-kind:disabled, .kb-picker-kind[aria-disabled='true'] { cursor: default; }
@@ -619,15 +621,6 @@ button.kb-reaction:active:not([aria-disabled='true']) {
   line-height: var(--kb-glass-leading-snug);
 }
 
-.kb-picker[data-kb-place='sheet'] .kb-picker-grid {
-  grid-auto-rows: 1fr; /* one height still, with no floor: the sheet's kinds are two across */
-}
-
 .kb-picker[data-kb-place='sheet'] .kb-picker-kinds {
-  grid-template-columns: repeat(var(--kb-picker-columns, 2), 48px);
-}
-
-.kb-picker[data-kb-place='sheet'] .kb-picker-kind {
-  width: 48px;
-  height: 48px;
+  --kb-picker-tile: 52px;
 }
