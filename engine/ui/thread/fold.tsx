@@ -10,7 +10,7 @@ import { createSettling, markAreaIn } from '../cards/settling.ts';
 import type { CardPlay, CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
-import { CoveredCtx, LIVE_STATE, RowCoverCtx, type RowCovering } from './cover.tsx';
+import { CoveredCtx, LIVE_STATE, RowCoverCtx, ShutCardsCtx, type RowCovering } from './cover.tsx';
 import { RowFillCtx, type RowFilling } from './fill.tsx';
 import { FoldBar } from './FoldBar.tsx';
 
@@ -131,6 +131,9 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
 }
 
 
+/** What a row with no covers gives its children as the shut cards. */
+const NO_SHUT: readonly string[] = Object.freeze([]);
+
 /** What a post draws with its fold: whether it folds, the reader's state, the press, what the effect is given, and the ref of the grid the fold hides. */
 export interface RowFolding {
   readonly folding: boolean;
@@ -195,9 +198,11 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
       {fold.folding && <FoldBar {...bar} open={fold.folded} toggle={fold.toggle} controls={id} />}
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
+          <ShutCardsCtx.Provider value={cover?.shutCards ?? NO_SHUT}>
           <RowFillCtx.Provider value={fill?.value ?? null}>
             <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
           </RowFillCtx.Provider>
+          </ShutCardsCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>
     </RowFoldCtx.Provider>
