@@ -22,7 +22,7 @@ const rule = (key: string, name: string, rarity: CardRules['rarity'], alignment:
 });
 const rules = [rule('stick', 'Stick Around', 'common'), rule('whoops', 'Whoops!', 'common', 'salty'), rule('dud', 'Dud', 'common', 'pepperoni'), rule('trap', 'Card Collector', 'uncommon'), rule('main', 'Main Event', 'rare')];
 const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
-const uis: CardUi[] = rules.map((r) => ({ key: r.key, art, describe: () => `${r.name} does a thing.` }));
+const uis: CardUi[] = rules.map((r) => ({ key: r.key, art, summary: 'x', describe: () => `${r.name} does a thing.` }));
 const faces = facesOf(rules, uis, testInstance.settings);
 const face = (key: string) => faces.find((f) => f.key === key)!;
 /* Four commons, then the hit: in the order the answer gave them. */

@@ -22,7 +22,7 @@ const { half, halved } = (() => {
 export const ui: CardUi = {
   key: 'thick-skin',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: thickSkinCanvas, mark: thickSkinMark, credit: thickSkinArt.credit, tagline: 'Lose half as much from reactions.' },
-  summary: `Used on your own character. For ${spanWords(thickSkin.lasts!)}, what it loses from reactions is ${halved}.`,
+  summary: `Used on one of its player's own characters. For ${spanWords(thickSkin.lasts!)}, what that character loses from reactions is ${halved}.`,
   status: 'Loses half as much from reactions',
   describe: (_settings: Settings) =>
     `A Sweet card, ${thickSkin.rarity}, used on your own character, the one playing it. For ${spanWords(thickSkin.lasts!)}, whenever a reaction to something that character did costs it Aura, ${half} of that loss is given back, and then it stops by itself. A loss counted from a whole settlement window's reactions, and not from one reaction, is ${halved} where this card is still up when that window ends. It changes nothing the character earns, and nothing it loses for any other reason. It costs nothing more to use.`,

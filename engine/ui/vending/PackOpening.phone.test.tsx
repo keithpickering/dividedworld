@@ -32,7 +32,7 @@ const rule = (key: string, name: string, rarity: CardRules['rarity']): CardRules
 });
 const rules = [rule('stick', 'Stick Around', 'common'), rule('main', 'Main Event', 'rare')];
 const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
-const uis: CardUi[] = rules.map((r) => ({ key: r.key, art, describe: () => `${r.name} does a thing.` }));
+const uis: CardUi[] = rules.map((r) => ({ key: r.key, art, summary: 'x', describe: () => `${r.name} does a thing.` }));
 const faces = facesOf(rules, uis, testInstance.settings);
 const pulled = ['stick', 'stick', 'stick', 'stick', 'main'].map((k) => faces.find((f) => f.key === k)!);
 

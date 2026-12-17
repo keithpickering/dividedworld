@@ -21,7 +21,7 @@ export const CARDS: readonly CardRules[] = [
   card('keeper', 'Keeper', 'sweet', 'common', 'keep'),
 ];
 const art = { color: '', ink: '', canvas: '', mark: '', credit: 'Test' };
-export const FACES: readonly CardUi[] = CARDS.map((c) => ({ key: c.key, art, describe: () => `${c.name} in plain words.` }));
+export const FACES: readonly CardUi[] = CARDS.map((c) => ({ key: c.key, art, summary: `${c.name}, said short.`, describe: () => `${c.name} in plain words.` }));
 
 export const GEAR = [
   { key: 'band', name: 'Headband', line: 'Holds a thought in place.', rarity: 'common' as const },

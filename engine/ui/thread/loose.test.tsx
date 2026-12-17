@@ -38,8 +38,8 @@ const Loose = ({ reactions, children }: EffectProps) => {
 const Plain = ({ reactions, children }: EffectProps) => <div data-testid="fx-plain" data-deck={reactions === undefined ? 'none' : 'given'}>{children}</div>;
 const art = { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' };
 const cards: CardUi[] = [
-  { key: 'loose', art, describe: () => 'loose', Effect: Loose, drawsReactions: true },
-  { key: 'plain', art, describe: () => 'plain', Effect: Plain },
+  { key: 'loose', art, summary: 'x', describe: () => 'loose', Effect: Loose, drawsReactions: true },
+  { key: 'plain', art, summary: 'x', describe: () => 'plain', Effect: Plain },
 ];
 const LINE = "This post's reactions are loose inside it.";
 
@@ -263,7 +263,6 @@ describe('where the post draws no effects, the row is not loose', () => {
     await waitFor(() => expect(within(article).getByText(LINE)).toBeInTheDocument());
     await userEvent.click(within(article).getByRole('button', { name: /^loose, 1 play/iu }));
     const lens = within(screen.getByRole('dialog', { name: 'Cards on this post' }));
-    await userEvent.click(lens.getByRole('button', { name: /^1 play · / }));
     await userEvent.click(lens.getAllByRole('button', { name: 'As it landed' })[0]!);
     await waitFor(() => expect(within(article).queryByText(LINE)).toBeNull());
     expect(within(article).getByRole('button', { name: 'React' })).toBeInTheDocument();

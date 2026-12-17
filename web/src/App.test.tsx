@@ -1345,11 +1345,13 @@ describe('the appearance across moves', () => {
     });
   });
 
-  test('a signed-out visitor who moves to an address that names nothing is back on the device look', async () => {
+  /* A board address: a glass page that names nothing wears the look of the board its Back returns to (App.back-theme.test.tsx). */
+  test('a signed-out visitor who moves to a board address that names nothing is back on the device look', async () => {
     window.history.pushState(null, '', '/?theme=midnight');
     render(<App api={createFake({ instance, settings: fallbackSettings })} />);
     await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('midnight'));
-    await userEvent.click(await screen.findByRole('link', { name: 'Sign in' }));
+    await screen.findByRole('link', { name: 'Sign in' });
+    act(() => { window.history.pushState(null, '', '/t/anything'); window.dispatchEvent(new PopStateEvent('popstate')); });
     await waitFor(() => expect(document.documentElement.getAttribute('data-kb-theme')).toBe('house'));
   });
 });

@@ -34,7 +34,7 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: soVeryHappyCanvas, mark: soVeryHappyMark, credit: soVeryHappyArt.credit, tagline: 'Play it Sweet or get locked out' },
   /* A getter, so the words are read from the rules when they are said, not when this module loads. */
   get summary() {
-    return `Set face down on your post. The first ${springsOn()} lands, and its player is locked out of the thread for ${lockedFor()}.`;
+    return `Set face down on one of its player's own posts. The first ${springsOn()} lands, and whoever played it is locked out of the thread for ${lockedFor()}.`;
   },
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',

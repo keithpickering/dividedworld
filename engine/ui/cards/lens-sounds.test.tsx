@@ -112,10 +112,15 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
     await userEvent.keyboard('{ArrowLeft}');
     expect(await sounded()).toEqual(['btn.secondary']);
   });
+  /* A live play's Who starts unfolded (the lens-fit-and-about plan, Task 4): folding it and unfolding it again each sound as a button. */
   test('the plays fold, and a play\'s As it landed, each sound as a button', async () => {
     await opened();
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
+    const who = within(lens).getByRole('button', { name: /^\d+ plays? · / });
+    expect(who).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.click(who);
+    expect(await sounded()).toEqual(['btn.secondary']);
+    await userEvent.click(who);
     expect(await sounded()).toEqual(['btn.secondary']);
     await userEvent.click(await within(lens).findByRole('button', { name: 'As it landed' }));
     expect((await sounded())[0]).toBe('btn.secondary');
@@ -139,7 +144,7 @@ describe.each([['full', 'smooth'], ['reduce', 'still']] as const)('the Lens\'s s
     show(false, true);
     await userEvent.click(await markOf(2, 'Card 2'));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(await within(lens).findByRole('button', { name: /^1 play · / }));
+    expect(await within(lens).findByRole('button', { name: /^1 play · / })).toHaveAttribute('aria-expanded', 'true');
     heard();
     await userEvent.click(await within(lens).findByRole('button', { name: 'End this card' }));
     await settle();
@@ -289,7 +294,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     backWorld(strict);
     await userEvent.click(await within(await screen.findByRole('article', { name: /^Post 2 /u })).findByRole('button', { name: /^A card set face down/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
+    expect(within(lens).getByRole('button', { name: /^\d+ plays? · / })).toHaveAttribute('aria-expanded', 'true');
     await sounded();
     return { lens, press: () => userEvent.click(within(lens).getByRole('button', { name: 'Take back' })) };
   };
@@ -333,7 +338,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     backWorld(false, true);
     await userEvent.click(await within(await screen.findByRole('article', { name: /^Post 2 /u })).findByRole('button', { name: /^A card set face down/u }));
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
+    expect(within(lens).getByRole('button', { name: /^\d+ plays? · / })).toHaveAttribute('aria-expanded', 'true');
     await sounded();
     const held = hold();
     await userEvent.click(within(lens).getByRole('button', { name: 'Take back' }));
@@ -349,7 +354,7 @@ describe('the Lens opened and closed by Report, Appeal, a take-back and a spin',
     await userEvent.click(await markOf(2, 'Card 2'));
     expect(await sounded()).toEqual(open);
     const lens = screen.getByRole('dialog', { name: 'Cards on this post' });
-    await userEvent.click(within(lens).getByRole('button', { name: /^\d+ plays? · / }));
+    expect(within(lens).getByRole('button', { name: /^\d+ plays? · / })).toHaveAttribute('aria-expanded', 'true');
     heard();
     await userEvent.click(within(lens).getByRole('button', { name: 'Spin thread' }));
     expect(screen.queryByRole('dialog', { name: 'Cards on this post' })).toBeNull();

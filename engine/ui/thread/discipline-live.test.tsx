@@ -25,7 +25,7 @@ const instance: Instance = {
   cards: [disciplined('t-heart', 'T Heart', { kind: 'relief', points: 'all' }), disciplined('t-ultra', 'T Ultra', { kind: 'unban' })],
   settings: { ...testInstance.settings, economy: { 'test.price': 100 } },
 };
-const cards: CardUi[] = ['t-heart', 't-ultra'].map((key) => ({ key, art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, describe: () => `${key}.` }));
+const cards: CardUi[] = ['t-heart', 't-ultra'].map((key) => ({ key, art: { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => `${key}.` }));
 
 vi.setConfig({ testTimeout: 20_000 });
 const landed = { timeout: 5_000 };

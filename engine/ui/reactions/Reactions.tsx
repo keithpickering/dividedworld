@@ -80,7 +80,7 @@ interface Props {
   readonly subject?: string;
   /**
    * The thread's plays, for the cards that change this post's row: the reactions a `reaction` card added to it (a chip for each, and a place in the picker),
-   * and a `totals` veil that hides its counts. None outside a thread.
+   * and a `totals` veil that hides its counts. None outside a thread, except the front door's staged post, which holds its staged plays.
    */
   readonly plays?: Plays;
   /** What the picker stands by: the whole row (the default), or the React tile, for a row that takes no box of its own (the Lens's grid of actions). */

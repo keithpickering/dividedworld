@@ -14,7 +14,7 @@ import { dayAndTime } from '../characters/format.ts';
 import { viewProblems, wordsProblems } from './lens-words.ts';
 import type { Id, Visit } from '../data/api.ts';
 import type { Fake } from '../data/fake.ts';
-import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { buildWorld, renderIn, testInstance, testKeeper } from '../test-world.tsx';
 import { ThreadScreen } from '../thread/Thread.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { asThen, createPlays } from './plays.ts';
@@ -35,7 +35,6 @@ beforeEach(() => {
   document.documentElement.setAttribute('data-kb-motion', 'reduce');
 });
 afterEach(() => { document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
-
 /** A phone (40em or less) is also a sheet's width; a tablet (up to 64em) is a sheet's width with a desktop's marks. */
 function width(phone: boolean, tablet = false) {
   vi.stubGlobal('matchMedia', (q: string) => ({
@@ -82,7 +81,12 @@ function world(settings?: Parameters<typeof buildWorld>[0]) {
     fake.clock.advance(60_000);
     return fake.seed.card(by, on, kind, { message: `${kind} by ${by}`, ...(layer ? { layer } : {}) });
   };
-  return { fake, me, other, thirdAccount: third, pipe, spritey, gloomba, thread, second, third: third_, play };
+  /** A play whose time ran out an hour ago: ended, so a kind of only these starts with Who folded. */
+  const ended = (kind: string, by: Id = spritey, on: Id = second) => {
+    fake.clock.advance(60_000);
+    return fake.seed.card(by, on, kind, { message: `${kind} by ${by}`, ends: new Date(fake.clock.now() - 3_600_000).toISOString() });
+  };
+  return { fake, me, other, thirdAccount: third, pipe, spritey, gloomba, thread, second, third: third_, play, ended };
 }
 type World = ReturnType<typeof world>;
 const open = (w: { fake: Fake; thread: Id }, ui: readonly CardUi[] = cards) =>
@@ -96,9 +100,17 @@ const lensProblems = (dialog: HTMLElement) => {
   return viewProblems({ progress: null, state: dialog.querySelector('.kb-lens-line')!.textContent!, ends: dialog.querySelector('.kb-lens-ends')?.textContent ?? 'never', yours: false, controls: [], notes }, { holds: false, covers: false });
 };
 const tab = (name: string) => within(lens()).getByRole('tab', { name });
-/** Unfolds an ended play's compact row (an ended play is one button until it is pressed). */
-const unfold = (id: Id) => userEvent.click(lens().querySelector<HTMLElement>(`[data-kb-play="${id}"] button.kb-lens-compact`)!);
 const whoButton = () => within(lens()).getByRole('button', { name: /^\d+ plays? · / });
+/** Opens Who where it starts folded (a kind whose plays have all ended), asserting that it did start folded: a fold over a live play must not pass for the start. */
+const openWho = async () => {
+  expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+  await userEvent.click(whoButton());
+  expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+};
+/** Asserts Who started open by itself (a kind with a play up now), pressing nothing. */
+const whoStartsOpen = () => expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+/** Unfolds an ended play's compact row (an ended play is one button until it is pressed). Who starts folded where every play of the kind has ended (`live` false, and it is opened here), and starts open where a play is up now (`live` true, and also where Who is already open from an earlier unfold). */
+const unfold = async (id: Id, live = false) => { if (live) whoStartsOpen(); else await openWho(); await userEvent.click(lens().querySelector<HTMLElement>(`[data-kb-play="${id}"] button.kb-lens-compact`)!); };
 /** Reads the kind's older plays, page after page, until the Lens has every one (the page holds a kind's plays in force and its newest and most-drawn). */
 const pageAll = async () => {
   const button = () => within(lens()).queryByRole('button', { name: /^(Show older plays|Couldn\u2019t load older plays)/u });
@@ -124,7 +136,6 @@ const offPage = (to: string | null) => {
 const offPageLens = async (to: string | null = `/t/elsewhere?page=1#post-2`) => {
   offPage(to);
   await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 1 play/u }));
-  await userEvent.click(whoButton());
 };
 
 describe('opening and closing', () => {
@@ -333,12 +344,12 @@ describe('what the Lens says and offers', () => {
     expect(within(lens()).queryByRole('button', { name: 'Wash it' })).toBeNull();
   });
 
-  test('Who is folded, and unfolds to its rows in billing order for a card that does not stack', async () => {
+  test('Who is folded where every play has ended, and unfolds to its rows, the newest first', async () => {
     width(false);
     const w = world();
-    const early = w.play('k2', w.spritey);
-    const late = w.play('k2', w.gloomba);
-    /* The early play has drawn a reaction, so it is billed first. */
+    const early = w.ended('k2', w.spritey);
+    const late = w.ended('k2', w.gloomba);
+    /* The page holds a kind's newest play and its most drawn; the reaction makes the older play the most drawn, so both are on the page. */
     w.fake.seed.react(w.me, w.pipe, early, 'fire');
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
@@ -348,8 +359,15 @@ describe('what the Lens says and offers', () => {
     expect(who).toHaveAttribute('aria-expanded', 'false');
     await userEvent.click(who);
     expect(who).toHaveAttribute('aria-expanded', 'true');
-    expect(rows()).toEqual([early, late]);
+    expect(rows()).toEqual([late, early]);
     await userEvent.click(who);
+    expect(rows()).toEqual([]);
+    /* By keyboard: Enter and Space on the focused button each flip it. */
+    who.focus();
+    await userEvent.keyboard('{Enter}');
+    expect(who).toHaveAttribute('aria-expanded', 'true');
+    await userEvent.keyboard(' ');
+    expect(who).toHaveAttribute('aria-expanded', 'false');
     expect(rows()).toEqual([]);
   });
 
@@ -396,7 +414,6 @@ describe('what the Lens says and offers', () => {
       const b = w.play('k2', w.pipe);
       open(w);
       await userEvent.click(await markOf(2, 'Card 2'));
-      await userEvent.click(whoButton());
       const row = (id: Id) => lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
       const first = row(a).querySelector<HTMLElement>('.kb-lens-row-head .kb-lens-row-avatar')!;
       expect(first).toHaveAttribute('aria-hidden', 'true');
@@ -414,7 +431,6 @@ describe('what the Lens says and offers', () => {
       const id = w.play('k2', clerk);
       open(w);
       await userEvent.click(await markOf(2, 'Card 2'));
-      await userEvent.click(whoButton());
       const row = lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
       const name = row.querySelector('.kb-lens-who')!.textContent!;
       expect(row.querySelector('.kb-lens-row-avatar')).toHaveTextContent([...name][0]!);
@@ -437,7 +453,6 @@ describe('what the Lens says and offers', () => {
       const faces = who.querySelectorAll('.kb-lens-faces .kb-lens-face');
       expect(faces).toHaveLength(1);
       expect(faces[0]).toHaveTextContent('T');
-      await userEvent.click(who);
       expect(document.querySelector('[data-kb-play="staff-play"] .kb-lens-row-avatar')).toHaveTextContent('T');
     });
 
@@ -454,7 +469,6 @@ describe('what the Lens says and offers', () => {
       const faces = [...whoButton().querySelectorAll('.kb-lens-face')];
       expect(faces).toHaveLength(2);
       faces.forEach((f) => expect(ink(f)).toBe('#ff9f43'));
-      await userEvent.click(whoButton());
       expect(squares(lens())).toHaveLength(2);
       squares(lens()).forEach((s) => expect(ink(s)).toBe('#ff9f43'));
       expect(ink(lens().querySelector(`[data-kb-play="${a}"] .kb-lens-row-avatar`)!)).toBe('#ff9f43');
@@ -483,7 +497,6 @@ describe('what the Lens says and offers', () => {
     w.fake.seed.react(w.thirdAccount, w.gloomba, one, 'fire');
     open(w);
     await userEvent.click(await markOf(2, 'Card 1'));
-    await userEvent.click(whoButton());
     expect(rows()).toEqual([three, two, one]);
   });
 
@@ -505,7 +518,6 @@ describe('what the Lens says and offers', () => {
       const up = w.play('k2', w.pipe);
       open(w);
       await userEvent.click(await markOf(2, 'Card 2'));
-      await userEvent.click(whoButton());
       /* The page holds the newest play; the two that ended are older, and are read by the button at the foot of Ended. */
       expect(heads()).toEqual(['Up now', 'Ended · 2']);
       await pageAll();
@@ -524,7 +536,6 @@ describe('what the Lens says and offers', () => {
       w.fake.seed.react(w.me, w.pipe, a, 'fire');
       open(w);
       await userEvent.click(await markOf(2, 'Card 2'));
-      await userEvent.click(whoButton());
       expect(rows()).toEqual([a, b]);
       expect(heads()).toEqual([]);
     });
@@ -539,7 +550,7 @@ describe('what the Lens says and offers', () => {
       expect((await w.fake.reverseCard(b)).ok).toBe(true);
       open(w);
       await userEvent.click(await markOf(2, 'Card 2'));
-      await userEvent.click(whoButton());
+      await openWho();
       await pageAll();
       expect(heads()).toEqual(['Ended · 2']);
       expect(rows()).toEqual([b, a]);
@@ -555,7 +566,6 @@ describe('what the Lens says and offers', () => {
       expect((await w.fake.reverseCard(two)).ok).toBe(true);
       open(w);
       await userEvent.click(await markOf(2, 'Card 1'));
-      await userEvent.click(whoButton());
       await pageAll();
       expect(heads()).toEqual(['Up now', 'Ended · 1']);
       expect(rows()).toEqual([three, one, two]);
@@ -578,7 +588,6 @@ describe('what the Lens says and offers', () => {
       plays.setBilling(w.second, ['moment-a', 'moment-b']);
       renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={plays} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} then={new Set(['moment-a', 'moment-b'])} /></LensProvider>, { path: '/', instance, cards });
       await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 2 plays/u }));
-      await userEvent.click(whoButton());
       expect(rows()).toHaveLength(2);
       expect(heads()).toEqual([]);
     });
@@ -599,7 +608,6 @@ describe('what the Lens says and offers', () => {
       plays.setBilling(w.second, ['moment-a', 'moment-b']);
       renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={plays} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} then={new Set(['moment-a'])} /></LensProvider>, { path: '/', instance, cards });
       await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 2 plays/u }));
-      await userEvent.click(whoButton());
       expect(rows()).toHaveLength(2);
       expect(heads()).toEqual([]);
     });
@@ -612,7 +620,6 @@ describe('what the Lens says and offers', () => {
     await w.fake.spin(first, w.pipe, 'All about the ink', '');
     open(w);
     await userEvent.click(await markOf(2, 'Card 1'));
-    await userEvent.click(whoButton());
     const row = lens().querySelector<HTMLElement>(`[data-kb-play="${first}"]`)!;
     expect(row).toHaveTextContent(/Spritey · played Oct 29, 2026/u);
     expect(row.querySelector('.kb-lens-who')).toHaveTextContent('Spritey');
@@ -634,7 +641,6 @@ describe('what the Lens says and offers', () => {
     const first = w.play('k1', w.spritey, w.second, 1);
     open(w, cards.map((c) => (c.key === 'k1' ? { ...c, tag: () => '#14030a' } : c)));
     await userEvent.click(await markOf(2, 'Card 1'));
-    await userEvent.click(whoButton());
     const lifted = glassInk('#14030a', '#03141a')!;
     expect(lifted).not.toBe('#14030a');
     expect(lens().style.getPropertyValue('--kb-lens-ink')).toBe(lifted);
@@ -654,7 +660,6 @@ describe('what the Lens says and offers', () => {
     const first = w.play('k1', w.spritey, w.second, 1);
     open(w, cards.map((c) => (c.key === 'k1' ? { ...c, tag: () => '#ff9f43' } : c)));
     await userEvent.click(await markOf(2, 'Card 1'));
-    await userEvent.click(whoButton());
     const row = lens().querySelector<HTMLElement>(`[data-kb-play="${first}"]`)!;
     expect(row.style.getPropertyValue('--kb-play-ink')).toBe('#ff9f43');
     const note = row.querySelector('.kb-lens-note')!;
@@ -670,7 +675,6 @@ describe('what the Lens says and offers', () => {
     w.fake.seed.react(w.me, w.pipe, drawn, 'fire');
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     const row = (id: Id) => lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
     expect(row(drawn)).toHaveTextContent('More reactions than the post');
     expect(row(quiet)).not.toHaveTextContent('More reactions than the post');
@@ -686,7 +690,6 @@ describe('what the Lens says and offers', () => {
     const react = vi.spyOn(w.fake, 'react');
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     await userEvent.click(within(lens()).getByRole('button', { name: 'React' }));
     const picker = screen.getByRole('dialog', { name: 'React to Spritey\'s Card 2' });
     await userEvent.click(within(picker).getByRole('button', { name: 'Tea, Calm' }));
@@ -702,7 +705,6 @@ describe('what the Lens says and offers', () => {
     w.play('k2', w.spritey);
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     await userEvent.click(within(lens()).getByRole('button', { name: 'React' }));
     expect(screen.getByRole('dialog', { name: 'React to Spritey\'s Card 2' })).toBeInTheDocument();
     await userEvent.keyboard('{Escape}');
@@ -719,7 +721,6 @@ describe('what the Lens says and offers', () => {
     const theirs = w.play('k2', w.spritey);
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     const own = lens().querySelector<HTMLElement>(`[data-kb-play="${mine}"]`)!;
     const other = lens().querySelector<HTMLElement>(`[data-kb-play="${theirs}"]`)!;
     expect(within(own).getByText('Your play')).toBeInTheDocument();
@@ -734,7 +735,6 @@ describe('what the Lens says and offers', () => {
     w.play('k2', w.spritey); w.play('k2', w.gloomba); w.play('k2', w.pipe);
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     expect(rows()).toHaveLength(3);
     expect(within(lens()).getAllByRole('button', { name: 'Spin thread' })).toHaveLength(3);
     expect(within(lens()).queryAllByRole('link', { name: 'Go to post' })).toHaveLength(0);
@@ -773,7 +773,6 @@ describe('spinning from a play', () => {
     open(w);
     const mark = await markOf(2, 'Card 2');
     await userEvent.click(mark);
-    await userEvent.click(whoButton());
     await userEvent.click(within(lens()).getByRole('button', { name: 'Spin thread' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     const form = within(await article(2)).getByRole('form', { name: 'Spin a thread from Spritey\'s Card 2' });
@@ -795,7 +794,6 @@ describe('spinning from a play', () => {
     await userEvent.type(within(forPost).getByLabelText('Your opening post (optional)'), 'Words');
 
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     await userEvent.click(within(lens()).getByRole('button', { name: 'Spin thread' }));
     const forPlay = within(post).getByRole('form', { name: 'Spin a thread from Spritey\'s Card 2' });
     expect(within(forPlay).getByLabelText('Thread title')).toHaveValue('');
@@ -808,7 +806,6 @@ describe('spinning from a play', () => {
 
     /* And the play's is there when it is opened again. */
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     await userEvent.click(within(lens()).getByRole('button', { name: 'Spin thread' }));
     expect(within(within(post).getByRole('form', { name: 'Spin a thread from Spritey\'s Card 2' })).getByLabelText('Thread title')).toHaveValue('About the play');
   });
@@ -911,7 +908,8 @@ describe("the Lens draws its tabs, its All button, its fold and its tiles on the
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
     expect(whoButton()).toHaveClass('kb-lens-fold', 'kb-glass-lit');
-    await userEvent.click(whoButton());
+    /* The play is up now, so Who opens by itself and its row's actions are drawn with no press. */
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
     expect(within(lens()).getByRole('button', { name: 'Spin thread' })).toHaveClass('kb-kit-tile', 'kb-glass-lit');
   });
 
@@ -923,23 +921,34 @@ describe("the Lens draws its tabs, its All button, its fold and its tiles on the
 });
 
 describe('Who across tabs', () => {
-  test('stays unfolded when the tab changes, and is folded again by the next Lens', async () => {
+  test('stays as it was decided when the tab changes, and is decided again by the next Lens', async () => {
     width(false);
     const w = world();
-    const a = w.play('k2');
+    const a = w.ended('k2');
     const b = w.play('k3');
     open(w);
     await userEvent.click(await markOf(2, 'Card 3'));
-    await userEvent.click(whoButton());
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
     expect(rows()).toEqual([b]);
     await userEvent.click(tab('Card 2'));
-    expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
-    expect(rows()).toEqual([a]);
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+    expect(rows()).toEqual([]);
     await userEvent.click(tab('Card 3'));
     expect(rows()).toEqual([b]);
+    /* A press keeps for that tab alone, across tabs. */
+    await userEvent.click(whoButton());
+    expect(rows()).toEqual([]);
+    await userEvent.click(tab('Card 2'));
+    await userEvent.click(whoButton());
+    expect(rows()).toEqual([a]);
+    await userEvent.click(tab('Card 3'));
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+    await userEvent.click(tab('Card 2'));
+    expect(rows()).toEqual([a]);
+    /* The next Lens decides again: Card 3's play is still up now. */
     await userEvent.keyboard('{Escape}');
     await userEvent.click(await markOf(2, 'Card 3'));
-    expect(rows()).toEqual([]);
+    expect(rows()).toEqual([b]);
   });
 });
 
@@ -1016,12 +1025,13 @@ describe('the first frame of a row', () => {
   test('has the count of threads spun from the play when the page has read it', async () => {
     width(false);
     const w = world();
-    const play = w.play('k2', w.spritey);
+    const play = w.ended('k2', w.spritey);
     await w.fake.spin(play, w.pipe, 'All about the ink', '');
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
     /* A synchronous click: nothing but the first frame is drawn when it returns. */
     fireEvent.click(whoButton());
+    fireEvent.click(lens().querySelector<HTMLElement>(`[data-kb-play="${play}"] button.kb-lens-compact`)!);
     const row = lens().querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!;
     expect(within(row).getByText('1 thread spun from this play')).toBeInTheDocument();
   });
@@ -1093,7 +1103,6 @@ describe('As it landed', () => {
     expect(saved.ok).toBe(true);
     open(w, ui);
     await userEvent.click(await markOf(2, 'Card 1'));
-    await userEvent.click(whoButton());
     return { w, k1, k1b };
   }
   const landedButton = (play: Id) => within(lens().querySelector<HTMLElement>(`[data-kb-play="${play}"]`)!).getByRole('button', { name: 'As it landed' });
@@ -1160,7 +1169,6 @@ describe('As it landed', () => {
     const mark = await markOf(2, 'Card 1');
     expect(mark).toHaveAttribute('data-kb-spent', 'true');
     await userEvent.click(mark);
-    await userEvent.click(whoButton());
     expect(within(lens()).queryByText('live view')).toBeNull();
     expect(within(lens()).queryByRole('button', { name: 'live press' })).toBeNull();
     await unfold(k1);
@@ -1208,7 +1216,7 @@ describe('As it landed', () => {
     const { k1b } = await landed((w) => { w.play('k3', w.spritey, w.third); });
     const back = async () => {
       await userEvent.click(await markOf(2, 'Card 1'));
-      if (!within(lens()).queryByRole('button', { name: 'As it landed' })) await userEvent.click(whoButton());
+      if (whoButton().getAttribute('aria-expanded') === 'false') await userEvent.click(whoButton());
       await userEvent.click(landedButton(k1b));
       await frame();
     };
@@ -1387,19 +1395,16 @@ describe('a play that was played on a Cheap Shot', () => {
     width(false);
     strip({ by: 'cs', card: 'k3', ward: 'k4' });
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 1 play/u }));
-    await userEvent.click(whoButton());
     expect(within(lens()).getByText('Played on a Card 3, past Card 4')).toBeInTheDocument();
   });
   test('says the card alone where there was no Ward, and nothing for a play with no pierce', async () => {
     width(false);
     strip({ by: 'cs', card: 'k3' });
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 1 play/u }));
-    await userEvent.click(whoButton());
     expect(within(lens()).getByText('Played on a Card 3')).toBeInTheDocument();
     cleanup();
     strip(undefined);
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 1 play/u }));
-    await userEvent.click(whoButton());
     expect(within(lens()).queryByText(/Played on a/u)).toBeNull();
   });
 });
@@ -1407,8 +1412,7 @@ describe('a play that was played on a Cheap Shot', () => {
 /* An admin's End this card (docs/plans/2026-11-05-bot-card-options-plan.md, Task 6): on a face-up play still in force, to an admin alone. */
 describe('End this card', () => {
   const endButton = () => within(lens()).queryByRole('button', { name: 'End this card' });
-  const unfold = async () => { await userEvent.click(whoButton()); };
-  const openKind = async (n: number, card: string) => { await userEvent.click(await markOf(n, card)); await unfold(); };
+  const openKind = async (n: number, card: string) => { await userEvent.click(await markOf(n, card)); };
 
   test('is offered to an admin on a live face-up play', async () => {
     width(false);
@@ -1450,7 +1454,6 @@ describe('End this card', () => {
     const mark = await markOf(2, 'Card 2');
     await userEvent.click(mark);
     expect(within(lens()).getByText('Ended by an admin', { selector: '.kb-lens-line' })).toBeInTheDocument();
-    await unfold();
     expect(endButton()).toBeNull();
   });
 
@@ -1462,7 +1465,6 @@ describe('End this card', () => {
     w.fake.seed.set(w.spritey, w.second, 'k2', { at: w.fake.clock.now() });
     open(w);
     await userEvent.click(await within(await article(2)).findByRole('button', { name: /^A card set face down/u }));
-    await unfold();
     expect(endButton()).toBeNull();
   });
 
@@ -2551,7 +2553,6 @@ describe('the buttons, odd and even', () => {
     w.play('k2', w.spritey);
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
     const foot = lens().querySelector<HTMLElement>('.kb-lens-row-foot')!;
     const tiles = [...foot.querySelectorAll<HTMLElement>('.kb-react-button, .kb-kit-tile')];
     /* On the thread page: React, Spin thread and As it landed (no Go to post). */
@@ -2599,7 +2600,7 @@ describe('a play that did not take', () => {
     return { fake, me, thread, second, play };
   }
   const drawn = (w: { fake: Fake; thread: Id }) => renderIn(w.fake, <LoadedThread thread={w.thread} />, { path: `/t/${w.thread}`, instance: own, cards: ui });
-  const openW = async () => { await userEvent.click(await within(await article(2)).findByRole('button', { name: /^Card W, \d plays?/u })); await userEvent.click(whoButton()); };
+  const openW = async () => { await userEvent.click(await within(await article(2)).findByRole('button', { name: /^Card W, \d plays?/u })); };
   const row = (id: Id) => lens().querySelector<HTMLElement>(`[data-kb-play="${id}"]`)!;
 
   test('reads "Didn\'t take" as the state and in its row, says its text never arrived, and offers an admin no End this card, while a live play beside it does', async () => {
@@ -2613,7 +2614,7 @@ describe('a play that did not take', () => {
     await openW();
     /* The folded row says it on its second line; opened, the full row carries the reactions and no End. */
     expect(within(row(lost)).getByText("Didn't take. Its text never arrived, so it is not in effect on this post.")).toBeInTheDocument();
-    await unfold(lost);
+    await unfold(lost, true);
     expect(within(row(lost)).queryByRole('button', { name: 'End this card' })).toBeNull();
     expect(within(row(live)).getByRole('button', { name: 'End this card' })).toBeInTheDocument();
     expect(within(row(live)).queryByText(/Didn't take/u)).toBeNull();
@@ -2643,7 +2644,6 @@ describe('a play that did not take', () => {
     drawn(w);
     await userEvent.click(await within(await article(2)).findByRole('button', { name: /^Card W, 1 play/u }));
     expect(within(lens()).getByText("Didn't take", { selector: '.kb-lens-line' })).toBeInTheDocument();
-    await userEvent.click(whoButton());
     expect(within(lens()).queryByRole('button', { name: 'End this card' })).toBeNull();
   });
 });
@@ -2652,7 +2652,6 @@ describe('taking a back back', () => {
   const takeButton = () => within(lens()).queryByRole('button', { name: 'Take back' });
   const openBack = async (seq: number) => {
     await userEvent.click(await within(await article(seq)).findByRole('button', { name: /^A card set face down/u }));
-    await userEvent.click(whoButton());
   };
   const mine = () => {
     const w = world();
@@ -2811,9 +2810,8 @@ describe('a surface play\'s tab', () => {
     const box = await openSlab(await wall());
     await waitFor(() => expect(draws(box)).toHaveLength(3));
     const who = whoButton();
+    expect(who).toHaveAttribute('aria-expanded', 'true');
     expect(who.compareDocumentPosition(draws(box)[0]!) & Node.DOCUMENT_POSITION_FOLLOWING).not.toBe(0);
-    expect(rows()).toHaveLength(0);
-    await userEvent.click(who);
     expect(rows()).toHaveLength(1);
     expect(draws(box)).toHaveLength(3);
   });
@@ -3302,7 +3300,6 @@ describe('a spent kind', () => {
     await openMark();
     expect(heading()).toBe(openedWords());
     expect(heading()).not.toBe(endedWords());
-    await userEvent.click(whoButton());
     await unfold('o');
     expect(lens().textContent).not.toContain(endedWords());
     expect(rowOf('o').textContent).toContain(openedWords());
@@ -3317,7 +3314,6 @@ describe('a spent kind', () => {
     width(false);
     strip([{ id: 'o', opened }], { instance: geared });
     await openMark();
-    await userEvent.click(whoButton());
     await unfold('o');
     return rowOf('o').textContent;
   };
@@ -3350,7 +3346,6 @@ describe('a spent kind', () => {
     width(false);
     strip([{ id: 'o', opened: { did: 'given', inside: { gear: 'top-hat' } } }], { instance: geared });
     await openMark();
-    await userEvent.click(whoButton());
     await unfold('o');
     expect(within(rowOf('o')).getByRole('button', { name: 'React' })).toBeInTheDocument();
     expect(problems()).toEqual([]);
@@ -3365,9 +3360,8 @@ describe('a spent kind', () => {
     strip([{ id: 'o', opened: true }, { id: 'r', reversed: true }]);
     await openMark();
     expect(heading()).toBe('Over');
-    await userEvent.click(whoButton());
     await unfold('o');
-    await unfold('r');
+    await unfold('r', true);
     expect(rowOf('o').textContent).toContain(openedWords());
     expect(rowOf('o').textContent).not.toContain(endedWords());
     expect(rowOf('r').textContent).toContain(endedWords());
@@ -3420,9 +3414,8 @@ describe('a spent kind', () => {
     width(false);
     const { at } = strip([{ id: 'gone', ends: 'past' }, { id: 'live', ends: 'ahead' }], { view: true });
     await openMark();
-    await userEvent.click(whoButton());
     expect(heading()).toBe('Smoke over the words');
-    await unfold('gone');
+    await unfold('gone', true);
     expect(within(rowOf('gone')).getByText(`Ended ${dayAndTime(at.past)}.`)).toBeInTheDocument();
     expect(within(rowOf('live')).queryByText(/^Ended /u)).toBeNull();
     expect(problems()).toEqual([]);
@@ -3566,7 +3559,8 @@ describe('a Gimmick a cutting card ended', () => {
   }
   const rowLines = async (name: RegExp, compact = true) => {
     await userEvent.click(await screen.findByRole('button', { name }));
-    await userEvent.click(whoButton());
+    /* A compact row is an ended play, and Who starts folded over it; a play in force opens Who by itself. */
+    if (compact) await openWho(); else whoStartsOpen();
     /* The one play of this tab is an ended row: compact, and it fails here if it is not. */
     const folded = lens().querySelector<HTMLElement>('button.kb-lens-compact');
     expect(folded !== null).toBe(compact);
@@ -3584,7 +3578,7 @@ describe('a Gimmick a cutting card ended', () => {
     width(false);
     strip();
     await userEvent.click(await screen.findByRole('button', { name: /^Card 3, 1 play/u }));
-    await userEvent.click(whoButton());
+    await openWho();
     expect(lens().querySelector('[data-kb-play="cutting"] .kb-lens-compact-line')?.textContent).toContain('Ended the Card 2 here early');
     /* A line of words with no reactions draws no chips box. */
     expect(lens().querySelector('[data-kb-play="cutting"] .kb-lens-compact-chips')).toBeNull();
@@ -3594,7 +3588,7 @@ describe('a Gimmick a cutting card ended', () => {
     width(false);
     strip();
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, 1 play/u }));
-    await userEvent.click(whoButton());
+    await openWho();
     expect(lens().querySelector('[data-kb-play="gimmick"] .kb-lens-compact-line')!.textContent).toContain('Ended early by a Card 3');
   });
 
@@ -3646,7 +3640,8 @@ describe('ended rows', () => {
     for (const id of ids) expect((await w.fake.reverseCard(id)).ok).toBe(true);
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
+    /* Every play of the kind has ended, so Who starts folded. */
+    await openWho();
     /* The page holds a kind's newest play; the rest of what an admin ended are read here, as a reader reads them. */
     await pageAll();
     return { w, ids, playedAt };
@@ -3695,7 +3690,7 @@ describe('ended rows', () => {
     mine.add({ act: 'old', kind: 'fire', character: w.pipe });
     renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={store} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={tallies} mine={mine} compare={false} moments={false} onSpin={() => {}} /></LensProvider>, { path: '/', instance: hiding, cards });
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, \d plays?/u }));
-    await userEvent.click(whoButton());
+    await openWho();
     expect(rowOf('old').querySelector('.kb-lens-compact-chips')!.textContent).toBe(fireEmoji);
     /* An ended row's compact button is lit, and each chip on it is an outline Tag. */
     expect(rowOf('old').querySelector('.kb-lens-compact')).toHaveClass('kb-glass-lit');
@@ -3735,7 +3730,7 @@ describe('ended rows', () => {
     const mute = w.fake.seed.card(w.gloomba, w.second, 'k2', { ends: past });
     open(w);
     await userEvent.click(await markOf(2, 'Card 2'));
-    await userEvent.click(whoButton());
+    await openWho();
     await pageAll();
     expect(lineOf(said)!.textContent).toContain('said so');
     expect(buttonOf(mute).querySelector('.kb-lens-compact-line')).toBeNull();
@@ -3752,7 +3747,7 @@ describe('ended rows', () => {
     store.setBilling(w.second, ['never']);
     renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={store} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} /></LensProvider>, { path: '/', instance, cards });
     await userEvent.click(await screen.findByRole('button', { name: /^Card 2, \d plays?/u }));
-    await userEvent.click(whoButton());
+    await openWho();
     expect(lineOf('never')!.textContent).toContain(UNTAKEN_STATE);
     expect(lineOf('never')!.textContent).not.toContain('quiet words');
   });
@@ -4005,7 +4000,6 @@ describe('older plays (docs/plans/2026-11-21-post-plays-design.md, section 3)', 
   async function unfolded() {
     const read = await long();
     await userEvent.click(read.mark);
-    await userEvent.click(whoButton());
     return read;
   }
 
@@ -4165,7 +4159,8 @@ describe('older plays (docs/plans/2026-11-21-post-plays-design.md, section 3)', 
       expect(marks).toHaveLength(2);
       expect(marks.map((m) => m.getAttribute('aria-label'))).toEqual([expect.stringMatching(/^Card 2, /u), expect.stringMatching(/^Card 6, /u)]);
       await userEvent.click(marks[1]!);
-      await userEvent.click(whoButton());
+      /* Sprung backs are ended, so Who starts folded. */
+      await openWho();
       expect(within(lens()).getAllByRole('tab')).toHaveLength(2);
       expect(endedIds()).toEqual([sets[4]]);
       expect(older()).toHaveAccessibleName('Show older plays (3 more)');
@@ -4184,9 +4179,98 @@ describe('older plays (docs/plans/2026-11-21-post-plays-design.md, section 3)', 
       const { sets } = await backs();
       const marks = await backMarks();
       await userEvent.click(marks[0]!);
-      await userEvent.click(whoButton());
+      /* Sprung backs are ended, so Who starts folded. */
+      await openWho();
       expect(endedIds()).toEqual([sets[0]]);
       expect(older()).toBeNull();
+    });
+  });
+});
+
+describe('who opens while a play is live: the edges of up now', () => {
+  /** One play of `card` on post 2 as a store holds it, ended by a time that passed an hour ago when `ended` says, drawn in a strip; `then` is what an ORIGIN box passes. */
+  function lone(card: string, o: { ended?: 'time' | 'admin'; then?: boolean } = {}) {
+    const keeperInstance = { ...instance, cards: [...instance.cards, testKeeper] };
+    const w = world();
+    w.fake.clock.advance(60_000);
+    const past = new Date(w.fake.clock.now() - 3_600_000).toISOString();
+    const plays = createPlays();
+    const base = { character: w.spritey, thread: w.thread, targetActId: w.second, seq: null, createdAt: '2026-10-01T00:00:00Z', editedAt: null, shownEditedAt: null } as const;
+    const payload = { card, ...(o.ended === 'time' ? { ends: past } : {}) };
+    plays.add([
+      { ...base, id: 'lone', kind: 'card', payload, currentPayload: payload },
+      ...(o.ended === 'admin' ? [{ ...base, id: 'lone-end', kind: 'card_end' as const, targetActId: 'lone', payload: { why: 'reversed', by: 'admin' }, currentPayload: {} }] : []),
+    ]);
+    plays.setBilling(w.second, ['lone']);
+    const then = o.then ? new Set(['lone']) : undefined;
+    renderIn(w.fake, <LensProvider><PostMarks post={w.second} plays={plays} to="/post" nameOf={() => 'Spritey'} faceOf={() => null} tallies={createTallies()} mine={createMine()} compare={false} moments={false} onSpin={() => {}} {...(then ? { then } : {})} /></LensProvider>, { path: '/', instance: keeperInstance, cards: [...cards, cardUi('keeper')] });
+  }
+  const press = async (name: RegExp) => { width(false); await userEvent.click(await screen.findByRole('button', { name })); };
+
+  test('an ORIGIN box holds a play in `then` up now: Who opens though the play has ended since, by time or by an admin', async () => {
+    for (const ended of ['time', 'admin'] as const) {
+      lone('k2', { ended, then: true });
+      await press(/^Card 2, 1 play/u);
+      expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+      expect(rows()).toEqual(['lone']);
+      cleanup();
+    }
+  });
+
+  test('the same ended play, not in `then`, starts folded', async () => {
+    for (const ended of ['time', 'admin'] as const) {
+      lone('k2', { ended });
+      await press(/^Card 2, 1 play/u);
+      expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(rows()).toEqual([]);
+      cleanup();
+    }
+  });
+
+  test('a kind with only a keeping card\'s play is up now after its time has passed: Who opens; a card that does not keep starts folded', async () => {
+    lone('keeper', { ended: 'time' });
+    await press(/^Keeper, 1 play/u);
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+    expect(rows()).toEqual(['lone']);
+    cleanup();
+    lone('k2', { ended: 'time' });
+    await press(/^Card 2, 1 play/u);
+    expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  describe('the grid', () => {
+    const squeeze = async () => {
+      const row = within(lens()).getByRole('tablist');
+      Object.defineProperty(row, 'clientWidth', { configurable: true, value: 330 });
+      Object.defineProperty(row, 'scrollWidth', { configurable: true, value: 700 });
+      fireEvent.scroll(row);
+      return within(lens()).findByRole('button', { name: 'All 2' });
+    };
+
+    test('decides nothing: a tab chosen from it, never shown, takes its default when it is first shown', async () => {
+      width(false);
+      const w = world();
+      w.play('k1'); w.ended('k2');
+      open(w);
+      await userEvent.click(await markOf(2, 'Card 1'));
+      expect(whoButton()).toHaveAttribute('aria-expanded', 'true');
+      await userEvent.click(await squeeze());
+      await userEvent.click(within(lens()).getByRole('button', { name: /^Card 2/u }));
+      expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+      expect(rows()).toEqual([]);
+    });
+
+    test("opening and closing it doesn't decide a tab again", async () => {
+      width(false);
+      const w = world();
+      w.play('k1'); w.play('k2');
+      open(w);
+      await userEvent.click(await markOf(2, 'Card 1'));
+      await userEvent.click(whoButton());
+      expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
+      await userEvent.click(await squeeze());
+      await userEvent.click(within(lens()).getByRole('button', { name: /^Card 1/u }));
+      expect(whoButton()).toHaveAttribute('aria-expanded', 'false');
     });
   });
 });
