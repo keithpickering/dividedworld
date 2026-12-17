@@ -12,7 +12,8 @@
  * Where the flood is drawn. The flood fills the post's row, not its content area, over every cover and layer the row draws and under the card (docs/plans/2026-12-17-landing-row-design.md):
  * a flood confined to the content area left the postbit, the date line and the foot showing beside it, and a card that draws in the row (a curtain, a fold, a smoke) was
  * seen through it or drawn over it. It is a child of the row, at the level `rowZ(order, '') + 2`, one under the card's layer at `+ 3`, so the cards' own levels (which stop at
- * `rowZ(order, '')`, and the over-ink boxes at `+ 1`) are all beneath it. Its circle opens from the card's center and reaches past every corner of the row's padding box, the
+ * `rowZ(order, '')`, and the over-ink boxes at `+ 1`) are all beneath it. The marks strip and the landed meta cell are lifted one over the over-ink boxes
+ * (fold.css, `--kb-over-z` + 1), which is the flood's own level when no cover is shut: the flood is portaled in as the row's last child, so it is drawn over them by order. Its circle opens from the card's center and reaches past every corner of the row's padding box, the
  * box the layers fill; `landingPlace` (landing-place.ts) is where the card and the circle are worked out, so the host and its tests read one set of numbers.
  *
  * The clock. The state moves on timers from the start of the run, and the Web Animations API only draws: an animation that is not supported draws nothing and

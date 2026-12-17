@@ -1,6 +1,6 @@
 /*
  * A play's landing (Landing.tsx; docs/plans/2026-12-16-play-landing-design.md, sections 1 and 2): the played card is thrown at its post, and a pane of
- * the glass in the card's own color floods the post's content area while the effect is drawn under it. The landing is the glass's, drawn over the
+ * the glass in the card's own color floods the post's row while the effect is drawn under it. The landing is the glass's, drawn over the
  * board's post, so this sheet reads only the glass's tokens and the card's color (`--kb-card-color`, from the card's art, as Postcard sets it).
  *
  * Two layers, both made for one landing and gone when it ends, both children of the post's row, both aria-hidden and taking no press: the card's, over the whole row and over every

@@ -14,7 +14,7 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import type { Act } from '../data/api.ts';
 import { feelTokens } from '../glass/motion.ts';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
-import { ShutCardsCtx } from '../thread/cover.tsx';
+import { rowZ, ShutCardsCtx } from '../thread/cover.tsx';
 import { Landing } from './Landing.tsx';
 import { landingPlace } from './landing-place.ts';
 import { landingBeats, LANDING_FRAMED_MS, SETTLE_CAP_MS } from './landing-beats.ts';
@@ -473,6 +473,8 @@ describe('what a run draws, measured', () => {
     const layer = row.querySelector<HTMLElement>(':scope > .kb-landing-layer')!;
     expect(flood).not.toBeNull();
     expect(Number(flood.style.zIndex)).toBe(Number(layer.style.zIndex) - 1);
+    /* Over every level a row card can take (`rowZ(order, '')`, the over-ink boxes at `+ 1`), not only under the card. */
+    expect(Number(flood.style.zIndex)).toBe(rowZ(['shutter', 'inner'], '') + 2);
   });
 
   test('the flood opens from the card\'s center to a circle that reaches past every corner of the row', () => {
@@ -484,7 +486,7 @@ describe('what a run draws, measured', () => {
     /* The row's padding box is 794 by 396 (its border is 3 and 2); the area's box in it starts at (77, 38), so the center is (77 + 150, 38 + 0.45 * 200) = (227, 128). */
     const place = landingPlace({ area: { left: 100, top: 50, width: 300, height: 200 }, row: { left: 20, top: 10, width: 800, height: 400 }, rowBorder: { left: 3, top: 2 }, rowInner: { width: 794, height: 396 } });
     expect(place.origin).toEqual({ x: 227, y: 128 });
-    expect(flood.frames.map((f) => f.clipPath)).toEqual([`circle(0px at 227px 128px)`, `circle(${place.radius}px at 227px 128px)`]);
+    expect(flood.frames.map((f) => f.clipPath)).toEqual(['circle(0px at 227px 128px)', `circle(${place.radius}px at 227px 128px)`]);
     /* The farthest corner is the padding box's bottom right: hypot(794 - 227, 396 - 128) = 627.1, so 628 + 2. */
     expect(place.radius).toBe(630);
   });
