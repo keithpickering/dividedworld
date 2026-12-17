@@ -745,7 +745,18 @@ const clipContrast = async (page: Page, whole: { x: number; y: number; width: nu
   /* Two pixels in from the word's box on each side, so the edge of a backplate or a frame beside it is not read as the word. */
   const inset = whole.width > 10 && whole.height > 10 ? 2 : 0;
   const clip = { x: whole.x + inset, y: whole.y + inset, width: whole.width - 2 * inset, height: whole.height - 2 * inset };
-  const png = await page.screenshot({ clip });
+  /* EXPERIMENT (#1891), never merged: the variant waits two frames; on a failed capture, retry to see whether it is transient, then rethrow. */
+  if (process.env.KB_PROBE_VARIANT === 'raf') await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))));
+  let png: Buffer;
+  const t0 = Date.now();
+  try { png = await page.screenshot({ clip }); } catch (e) {
+    const failedAt = Date.now() - t0;
+    const raf = await Promise.race([page.evaluate(() => new Promise((r) => requestAnimationFrame(() => r('raf fired')))), new Promise((r) => setTimeout(() => r('raf timed out 2s'), 2000))]);
+    let ok = -1;
+    for (let i = 1; i <= 40 && ok < 0; i++) { await new Promise((r) => setTimeout(r, 50)); try { await page.screenshot({ clip }); ok = i; } catch { /* again */ } }
+    console.log(`PROBE #1891: capture failed after ${failedAt}ms; ${raf}; a retry ${ok < 0 ? 'never succeeded in 40 x 50ms' : `succeeded on attempt ${ok}`}; url ${page.url()}`);
+    throw e;
+  }
   return page.evaluate(async (b64) => {
     const img = new Image();
     img.src = `data:image/png;base64,${b64}`;

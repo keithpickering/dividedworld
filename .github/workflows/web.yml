@@ -40,8 +40,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-    name: e2e (${{ matrix.shard }}/${{ strategy.job-total }})
+        variant: [base, raf]
+        rep: [1, 2, 3]
+    name: e2e probe (${{ matrix.variant }} ${{ matrix.rep }})
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
@@ -51,14 +52,14 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # The runner has no browser of its own; CI is the one place one is downloaded.
       - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e -- --cost-shard=${{ matrix.shard }}/${{ strategy.job-total }}
-        env: { CI: '1' }
+      - run: npm run test:e2e -- --cost-shard=5/10
+        env: { CI: '1', KB_PROBE_VARIANT: '${{ matrix.variant }}', DEBUG: 'pw:browser' }
       # The board match's side-by-side pictures and mismatch lists (e2e/boards.spec.ts), on a pass as well: each shard's
       # own, for the boards that shard ran.
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: board-match-report-${{ matrix.shard }}
+          name: board-match-report-${{ matrix.variant }}-${{ matrix.rep }}
           path: e2e/report/boards/
           if-no-files-found: ignore
       # Every test's duration and outcome on this shard (playwright.config.ts's json reporter), on a pass as well, and the
@@ -67,6 +68,6 @@ jobs:
       - uses: actions/upload-artifact@v4
         if: always()
         with:
-          name: e2e-timings-${{ matrix.shard }}
+          name: e2e-timings-${{ matrix.variant }}-${{ matrix.rep }}
           path: e2e/report/timings/
           if-no-files-found: error
