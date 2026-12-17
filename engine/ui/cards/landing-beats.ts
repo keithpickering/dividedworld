@@ -66,8 +66,9 @@ export interface LandingLook {
 
 /**
  * What a play lands as. A face-down play, or a card this machine does not have, shows the card back and gives nothing
- * away. A caught or untaken play shows its own face but only taps; otherwise a card that draws covers. A play drawn under the row's shut covers (`behind`)
- * taps too, keeping its face and flavor: its flood would be hidden by the cover, so the card's throw says it landed.
+ * away. A caught or untaken play shows its own face but only taps; otherwise a card that draws covers. A play drawn
+ * under the row's shut covers (`behind`) taps too, keeping its face and flavor: its flood would be hidden by the
+ * cover, so the card's throw says it landed.
  */
 export function landingLook(
   play: { readonly faceDown?: true; readonly caught?: string; readonly untaken?: true },
