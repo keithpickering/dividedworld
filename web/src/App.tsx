@@ -156,8 +156,11 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
   /* Signed out, every page holds the buses at the visitor's switch, the one the front door's button shows: the glass's cues sound on Sign in and Register, and on the way back to the door. */
   useVisitorStage(!session.account);
   const { path, query } = useLocation();
-  /* The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of the device's look, then the account's). */
-  /* Read once per address: Back to the board forgets the kept place before it moves, and the glass page it leaves keeps its look until it is gone. */
+  /*
+   * The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of
+   * the device's look, then the account's). It is read once per address, because Back to the board forgets the kept place before it moves:
+   * read again on a render in between, the glass page would wear the device's look for a moment before the board's.
+   */
   const own = query.toString();
   const signedOutSearch = useMemo(() => lookSearch(path, own), [path, own]);
   const search = session.account ? null : signedOutSearch;

@@ -5,7 +5,7 @@
  */
 import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createFake } from '../../engine/ui/data/fake.ts';
 import { forgetBoard } from '../../engine/ui/glass/back.ts';
 import { instance } from '../../instances/divided-world/index.ts';
@@ -27,6 +27,8 @@ const signIn = async () => within(await screen.findByRole('region', { name: 'Gam
 const back = async () => within(await screen.findByRole('navigation', { name: 'Menu' })).findByRole('link', { name: 'Back to the board' });
 /** A move inside the app to `to`, as the browser's Forward would make it: the router reads it from popstate. */
 const moveTo = (to: string) => act(() => { window.history.pushState(null, '', to); window.dispatchEvent(new PopStateEvent('popstate')); });
+
+afterEach(() => { vi.restoreAllMocks(); });
 
 beforeEach(() => {
   localStorage.clear();
@@ -154,4 +156,14 @@ test('a move between glass pages keeps the kept board\'s look: /sign-in to /regi
   await waitFor(() => expect(window.location.pathname).toBe('/register'));
   await shows('midnight', 'dark');
   expect((await back()).getAttribute('href')).toBe('/?theme=midnight');
+});
+
+test('a reload of a glass page wears the look of the place kept in the tab before it', async () => {
+  sessionStorage.setItem('kb-glass-back', JSON.stringify({ href: '/?theme=midnight', post: null, scrollY: 0, thread: null }));
+  const real = performance.getEntriesByType.bind(performance);
+  vi.spyOn(performance, 'getEntriesByType').mockImplementation((type: string) => (type === 'navigation' ? [{ type: 'reload' } as unknown as PerformanceEntry] : real(type)));
+  window.history.pushState(null, '', '/sign-in');
+  render(<App api={signedOut()} />);
+  expect((await back()).getAttribute('href')).toBe('/?theme=midnight');
+  await shows('midnight', 'dark');
 });
