@@ -58,3 +58,18 @@ test('moveCard does not change its input', () => {
   card(m, 'Mara');
   assert.deepEqual(m, before);
 });
+
+test('a count of one says its unit in the singular, in lower case', () => {
+  const c = card(move({ progress: { done: 0, of: 1, met: false, checkedAt: '2026-12-12T09:00:00Z' } }));
+  assert.match(c.said, / 0 of 1 poster, counted D<2026-12-12>\.$/);
+});
+
+test('a demand kind the catalog does not know says its count with no unit', () => {
+  const c = card(move({ demand: { kind: 'noSuchDemand', params: {} } }));
+  assert.equal(c.said, 'The Boss renamed this board. It is in force. 3 of 12, counted D<2026-12-12>.');
+});
+
+test('a count whose numbers are not finite is not a count, and a negative count does not draw below empty', () => {
+  assert.equal(card(move({ progress: { done: Number.NaN, of: 12, met: false, checkedAt: '2026-12-12T09:00:00Z' } })).chip.text, 'WAY OUT: NOT COUNTED YET');
+  assert.equal(card(move({ progress: { done: -2, of: 12, met: false, checkedAt: '2026-12-12T09:00:00Z' } })).chip.meter, 0);
+});

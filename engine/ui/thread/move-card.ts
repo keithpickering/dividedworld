@@ -50,32 +50,35 @@ function endWords(why: unknown, by: unknown): EndWords {
 }
 
 /** A count: a progress that was checked, carries no error and asks for something. */
-const isCount = (p: DemandProgress | null | undefined): p is DemandProgress => !!p && p.checkedAt !== null && p.checkedAt !== undefined && !p.error && p.of > 0;
+type Count = DemandProgress & { readonly checkedAt: string };
+const isCount = (p: DemandProgress | null | undefined): p is Count =>
+  !!p && typeof p.checkedAt === 'string' && !p.error && Number.isFinite(p.done) && Number.isFinite(p.of) && p.of > 0;
 
+/** What a move's band says: its story, chip, plate, ghost, sub line and screen reader's sentence, from the move as it stands now. */
 export function moveCard(input: MoveCardInput): MoveCard {
   const { move, role, keeper, date } = input;
   const end = move.end;
-  const state = end === null ? 'force' : 'ended';
-  const words = end === null ? null : endWords(end.why, end.by);
+  const state = end == null ? 'force' : 'ended';
+  const words = end == null ? null : endWords(end.why, end.by);
   const label = moveLabel(move.kind, role);
-  const shown = end === null ? move.progress : end.progress;
+  const shown = end == null ? move.progress : end.progress;
   const count = isCount(shown) ? shown : null;
 
   let chip: MoveCard['chip'];
   if (move.demand) {
-    if (count) chip = { text: wayOut(move.demand, count, move.expiresAt), meter: Math.min(1, count.done / count.of), lit: count.done >= count.of || (end !== null && end.why === 'met') };
-    else if (end === null) chip = { text: 'WAY OUT: NOT COUNTED YET', meter: null, lit: false };
+    if (count) chip = { text: wayOut(move.demand, count, move.expiresAt), meter: Math.max(0, Math.min(1, count.done / count.of)), lit: count.done >= count.of || end?.why === 'met' };
+    else if (end == null) chip = { text: 'WAY OUT: NOT COUNTED YET', meter: null, lit: false };
     else if (end.why === 'met') chip = { text: 'WAY OUT: MET', meter: 1, lit: true };
     else chip = { text: 'WAY OUT: NOT RECORDED', meter: null, lit: false };
   } else if (moveKind(move.kind)?.lasting) chip = { text: 'STAYS UNTIL REVERSED', meter: null, lit: false };
   else if (move.kind === 'nameSuccessor') chip = { text: 'ENDS AT THE HANDOVER', meter: null, lit: false };
-  else if (move.expiresAt !== null) chip = { text: `RUNS OUT ${date(move.expiresAt).toUpperCase()}`, meter: null, lit: false };
+  else if (move.expiresAt != null) chip = { text: `RUNS OUT ${date(move.expiresAt).toUpperCase()}`, meter: null, lit: false };
   else chip = { text: 'IN FORCE', meter: null, lit: false };
 
   const parts = [`Landed ${date(move.landedAt)}`];
   if (move.keep) parts.push(keeper === null ? `Kept ${date(move.keep.at)}` : `Kept by ${keeper} ${date(move.keep.at)}`);
   if (end) parts.push(`Ended ${date(end.at)}`);
-  if (count && move.demand) parts.push(`Counted ${date(count.checkedAt as string)}`);
+  if (count && move.demand) parts.push(`Counted ${date(count.checkedAt)}`);
 
   let said: string;
   if (words && end) said = `${label}. It has ended: ${words.how}.`;
@@ -84,7 +87,7 @@ export function moveCard(input: MoveCardInput): MoveCard {
     if (count && move.demand) {
       const unit = demandKind(move.demand.kind)?.unit;
       const noun = unit ? ` ${(count.of === 1 ? unit.one : unit.many).toLowerCase()}` : '';
-      said += ` ${count.done} of ${count.of}${noun}, counted ${date(count.checkedAt as string)}.`;
+      said += ` ${count.done} of ${count.of}${noun}, counted ${date(count.checkedAt)}.`;
     }
     if (move.keep) said += keeper === null ? ' It was kept.' : ` ${keeper} kept it.`;
   }
@@ -102,8 +105,10 @@ export function moveCard(input: MoveCardInput): MoveCard {
   };
 }
 
+/** The slim strip a `move_end` or `move_keep` draws in its place in the thread. */
 export interface MoveStripCard { readonly kind: 'ended' | 'kept'; readonly tag: string; readonly plate: string; readonly said: string }
 
+/** A strip's words, from the end's or keep's own Act and the keeper's name where the page knows it. */
 export function moveStrip(act: { readonly kind: 'move_end' | 'move_keep'; readonly payload: Readonly<Record<string, unknown>> }, keeper: string | null): MoveStripCard {
   if (act.kind === 'move_end') {
     const words = endWords(act.payload['why'], act.payload['by']);
