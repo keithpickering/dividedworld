@@ -80,7 +80,8 @@ export const LOST_SHUT = 'No answer came back, and the box is still shut. Press 
 export const LOST_UNREAD = 'No answer came back, and the box could not be checked. Press Open to check again.';
 const forWords = (author: string): string => `A present for ${author}`;
 const endsWords = (author: string): string => `Ends when ${author} opens it, or an admin ends it.`;
-export const LANDED = 'You opened it, and it landed on this post.';
+/* A gift that landed on the post is told by the post's marks and drawn by its own effect, so its outcome says nothing (#1829): the empty line keeps the outcome region, where focus goes, and draws no row. */
+const LANDED = '';
 export const GIVEN_UNSEEN = "You opened it, and what was inside is yours: it's in your hand or your wardrobe.";
 const gotCard = (name: string, was?: string): string => `You got ${endingSentence(name)} It's in your hand.${was === undefined ? '' : ` It was ${was} when it was wrapped.`}`;
 const gotGear = (name: string): string => `You got ${endingSentence(name)} It's in your wardrobe.`;
@@ -414,10 +415,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
         )}
         {outcomes.length > 0 && (
           <div className="dw-present-outcomes" role="status" tabIndex={-1} ref={said}>
-            {outcomes.map((o) => (
+            {outcomes.filter((o) => o.words !== '').map((o) => (
               <div key={o.box} className={`dw-present-outcome${revealing && acts ? ' is-arriving' : ''}`}>
                 {o.inside !== null && moment === null && <Reveal inside={o.inside} lift={!reduced} />}
-                <p className="dw-present-said">{o.words}</p>
+                {o.words !== '' && <p className="dw-present-said">{o.words}</p>}
               </div>
             ))}
           </div>

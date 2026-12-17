@@ -262,11 +262,13 @@ describe('the box, for the post\'s author', () => {
     expect(add).toHaveBeenCalledWith([gift]);
   });
 
-  test('after an open the box is gone and focus goes to the line saying what became of it; after a refusal focus is back on the button', async () => {
+  test('after an open that lands on the post the box is gone, no line is drawn and focus goes to where the outcome is said; after a refusal focus is back on the button', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    draw({ author: true });
+    const { container } = draw({ author: true });
     await press();
-    expect(screen.getByRole('status')).toHaveTextContent('You opened it, and it landed on this post.');
+    /* #1829: what landed is told by the post's marks, so the outcome says nothing and draws no empty row. */
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(container.querySelector('.dw-present-outcome')).toBeNull();
     expect(document.activeElement).toBe(screen.getByRole('status'));
     cleanup();
     draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
