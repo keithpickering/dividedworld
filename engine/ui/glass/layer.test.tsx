@@ -12,7 +12,8 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { Modal } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
 import { Float } from './Float.tsx';
-import { Layers } from './layer.tsx';
+import { Layers, useLayer } from './layer.tsx';
+import { modal, overlay, useFeel, type ActiveFeel } from './motion.ts';
 import { Overlay } from './Overlay.tsx';
 
 const root = document.documentElement;
@@ -175,5 +176,87 @@ describe.each(KINDS)('an open %s', (kind, name) => {
     renderInWorld(<Opener kind={kind} />, { path: '/characters' });
     await userEvent.click(screen.getByRole('button', { name: 'Open it' }));
     expect(screen.getByRole('dialog', { name })).not.toHaveAttribute('data-kb-layer');
+  });
+});
+
+/*
+ * The dialog's box holds the cut-off mark from Motion's start to its complete (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.4);
+ * the dim never does. The callbacks are driven by hand.
+ */
+describe('the cut-off mark on a layer', () => {
+  let lifted: ReturnType<typeof useLayer>;
+  function Probe() {
+    const box = useRef<HTMLDivElement>(null);
+    lifted = useLayer({ box, kind: 'modal' });
+    return <div data-testid="dim"><div ref={box} data-testid="box" /></div>;
+  }
+  const call = (name: 'onAnimationStart' | 'onAnimationComplete') => act(() => { ((lifted.box as Record<string, unknown>)[name] as ((d: unknown) => void) | undefined)?.('x'); });
+
+  test('the box wears it from start to complete, and the dim never does', () => {
+    renderInWorld(<Probe />, { path: '/characters' });
+    const box = screen.getByTestId('box');
+    call('onAnimationStart');
+    expect(box).toHaveAttribute('data-kb-cut-off');
+    expect(screen.getByTestId('dim')).not.toHaveAttribute('data-kb-cut-off');
+    expect(lifted.root).not.toHaveProperty('onAnimationStart');
+    call('onAnimationStart');
+    call('onAnimationComplete');
+    expect(box).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('under Off the box has no callbacks and never wears it', () => {
+    at('reduce');
+    renderInWorld(<Probe />, { path: '/characters' });
+    expect(lifted.box).not.toHaveProperty('onAnimationStart');
+    expect(lifted.box).not.toHaveProperty('onAnimationComplete');
+    call('onAnimationStart');
+    expect(screen.getByTestId('box')).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('the box lets go when the layer unmounts while holding', () => {
+    const { unmount } = renderInWorld(<Probe />, { path: '/characters' });
+    const box = screen.getByTestId('box');
+    call('onAnimationStart');
+    unmount();
+    expect(box).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('the box carries its own kind\'s move, a modal\'s or an overlay\'s, with the mark\'s pair beside it', () => {
+    let feel: ActiveFeel = null;
+    const got: Record<string, ReturnType<typeof useLayer>> = {};
+    function Kind({ kind }: { readonly kind: 'modal' | 'overlay' }) {
+      const box = useRef<HTMLDivElement>(null);
+      feel = useFeel();
+      got[kind] = useLayer({ box, kind });
+      return <div ref={box} />;
+    }
+    renderInWorld(<><Kind kind="modal" /><Kind kind="overlay" /></>, { path: '/characters' });
+    const own = (p: Record<string, unknown>) => ({ initial: p.initial, animate: p.animate, exit: p.exit });
+    const strip = (t: unknown) => { if (!t || typeof t !== 'object') return t; const { transformOrigin: _o, ...rest } = t as Record<string, unknown>; return rest; };
+    for (const [kind, make] of [['modal', modal], ['overlay', overlay]] as const) {
+      const p = make(feel) as Record<string, unknown>;
+      expect(own(got[kind]!.box as Record<string, unknown>), kind).toEqual({ initial: strip(p.initial), animate: strip(p.animate), exit: strip(p.exit) });
+      expect(got[kind]!.box, kind).toHaveProperty('onAnimationStart');
+    }
+    expect(own(got.modal!.box as Record<string, unknown>)).not.toEqual(own(got.overlay!.box as Record<string, unknown>));
+  });
+
+  test('the box follows the feel when it changes while the layer is open: Off takes the move and the mark\'s pair away', async () => {
+    renderInWorld(<Probe />, { path: '/characters' });
+    expect(lifted.box).toHaveProperty('onAnimationStart');
+    act(() => { at('reduce'); });
+    await waitFor(() => { expect(lifted.box).not.toHaveProperty('onAnimationStart'); });
+    expect((lifted.box as Record<string, unknown>).initial).toBeUndefined();
+  });
+
+  test('the box object is stable across renders', async () => {
+    function Again() {
+      const [, bump] = useState(0);
+      return <><button type="button" onClick={() => bump((n) => n + 1)}>again</button><Probe /></>;
+    }
+    renderInWorld(<Again />, { path: '/characters' });
+    const first = lifted.box;
+    await userEvent.click(screen.getByRole('button', { name: 'again' }));
+    expect(lifted.box).toBe(first);
   });
 });

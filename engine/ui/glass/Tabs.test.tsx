@@ -577,7 +577,7 @@ describe('the tabs\' drawing (tabs.css)', () => {
 
   test('a tab has the control pane\'s face, and the solid one over art, with the high key\'s', () => {
     const rest = declsOf(css, '.kb-glass-tab');
-    expect(rest['background']).toBe('var(--kb-glass-control-uses-fill)');
+    expect(rest['background']).toBe('color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill))');
     expect(rest['border-color']).toBe('var(--kb-glass-control-edge)');
     /* The blur is drawn in base.css, where the light is (tools/check-ui-tokens.mjs, LIGHT). */
     expect(rest['backdrop-filter']).toBeUndefined();
