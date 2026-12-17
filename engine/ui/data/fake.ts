@@ -4841,6 +4841,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       return [[i.act ?? i.thread, { title: t.title, left }] as const];
     })),
     boardNames: () => boards.map((b): BoardName => ({ id: b.id, slug: b.slug, name: boardNow(b).name, was: b.name })),
+    /* STUB (the move band, Task 2): the build answers from the Acts. */
+    movesNow: () => [],
     moveNotice(id) {
       const a = acts.get(id);
       if (!a || a.kind !== 'move') return null;
@@ -5951,6 +5953,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
           entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
         })),
+        moves: [], /* STUB (the move band, Task 2) */
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),
         visits,

@@ -2040,6 +2040,8 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       return r[0]?.['ends_at'] ?? null;
     },
     /* character_entrances (0491; docs/plans/2026-12-15-debut-band-design.md, section 4): where each character entered, one row for each distinct id the directory holds. */
+    /* STUB (the move band, Task 2): the build calls moves_now. */
+    async movesNow() { return []; },
     async entrances(chars) {
       if (chars.length === 0) return [];
       const rows = await byChunks(chars, async (part) => rowsOf((await read(() => client.rpc('character_entrances', { chars: part }))).data));
@@ -2228,6 +2230,7 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
       const reading: Record<Id, number> = typeof d['reading'] === 'number' ? { [thread]: d['reading'] } : {};
       return {
         thread: summary, page: num(d['page'], 1), acts, boardCards,
+        moves: [], /* STUB (the move band, Task 2): the build reads the page's moves */
         people: rowsOf(d['people']).map((p): ThreadPerson => ({
           character: toCharacter(p['character'], isObject(p['profile']) ? p['profile'] : undefined), posts: num(p['posts']), standing: num(p['standing']),
           reveals: rowsOf(p['reveals']).map(toClassReveal), turns: rowsOf(p['turns']).map(toTurn),
