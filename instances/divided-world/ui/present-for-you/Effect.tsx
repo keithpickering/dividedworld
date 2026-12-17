@@ -115,7 +115,7 @@ function Reveal({ inside, lift }: { readonly inside: Inside; readonly lift: bool
   return <span className="dw-present-reveal-slot" aria-hidden="true"><span className={`dw-present-reveal${lift ? ' is-lifting' : ''}`}>{picture}</span></span>;
 }
 
-export function PresentEffect({ post, plays, reader, moment, still, show, nameOf, place, children }: EffectProps) {
+export function PresentEffect({ post, plays, reader, moment, still, show, nameOf, place, holdLandings, children }: EffectProps) {
   const { api, instance } = useKayfa();
   /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
   const thread = useContext(ThreadCtx);
@@ -196,7 +196,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
       if (burst === 'fizzle') void s.play('present-for-you.fizzle', ONE_SHOT);
     };
     remember(memory, play.id, post.id, (was) => ({ ...was, said: line, inside: given ? inside : null, unwrapping: false, ...(reduced ? { gone: true, moved: true } : { opening: 'hush' as const }) }));
-    if (reduced) { void s.play('present-for-you.pop', ONE_SHOT); burstSound(); setProblem(null); return; }
+    if (reduced) { void s.play('present-for-you.pop', ONE_SHOT); burstSound(); setProblem(null); holdLandings(false); return; }
     /* The beats. Each moves on only from the one before it, and only while the box is still remembered. Not cleared with this effect: the timers only write to the memory, which whichever effect is mounted then reads. */
     const at = (from: Entry['opening']): boolean => memory.boxes.get(play.id)?.opening === from;
     setTimeout(() => {
@@ -230,7 +230,8 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     try { answer = await api.openGift(play.id); } catch { answer = undefined; }
     if (answer?.ok) {
       /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
-      if (answer.value.gift) thread?.plays.add([answer.value.gift]);
+      holdLandings(true);
+      if (answer.value.gift) thread?.plays.add([answer.value.gift], { arrived: true });
       const did = outcomeOf({ did: answer.value.did, why: answer.value.why });
       /* What was inside comes with the answer, from the open Act it carries; only an open whose answer was lost is read back (below). */
       finish(play, did, answer.value.inside);
@@ -241,7 +242,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     try {
       const read = await api.cardEnds([play.id]);
       const found = read.find((a) => a.kind === 'open_gift' && a.payload.box === play.id);
-      if (found) { finish(play, outcomeOf(found.payload), insideOf(found.payload.inside)); return; }
+      if (found) { holdLandings(true); finish(play, outcomeOf(found.payload), insideOf(found.payload.inside)); return; }
       setUnwrapping(play.id, false);
       setProblem({ box: play.id, words: LOST_SHUT });
     } catch {
@@ -249,6 +250,14 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
       setProblem({ box: play.id, words: LOST_UNREAD });
     }
   };
+  /* The gift is thrown at the post as the box fades: the post's landings are held from the answer (`open`) until the box is gone (the memory's `gone`, which clears `opening`), and every path that
+   * ends the unwrap releases: reduced motion at once (`finish`), a remount (the new mount reads the memory and holds again), and unmount. A refusal and a lost answer never took the hold. */
+  const unwrapPlaying = entries.some(([, e]) => e.opening !== null);
+  const holding = useRef(false);
+  useEffect(() => {
+    if (unwrapPlaying) { holding.current = true; holdLandings(true); } else if (holding.current) { holding.current = false; holdLandings(false); }
+  }, [unwrapPlaying, holdLandings]);
+  useEffect(() => () => { if (holding.current) { holding.current = false; holdLandings(false); } }, [holdLandings]);
   /* A refused or unread open leaves the box shut: the button was disabled while it was out, so focus is put back on it. */
   const problemOut = problem !== null && mine(problem.box)?.unwrapping === true;
   useEffect(() => { if (problem !== null && !problemOut) buttons.current.get(problem.box)?.focus(); }, [problem, problemOut]);

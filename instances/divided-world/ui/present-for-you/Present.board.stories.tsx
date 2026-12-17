@@ -7,8 +7,8 @@
  * - `Asked`: the author presses the box and the glass's dialog asks "OPEN IT?" beside the box at rest; nothing is sent until Open it.
  * - `Narrow`: a post whose content area is 20rem wide, where the box is held to half of it.
  * - `Shake`: the author's box with the box pressed and Open it chosen and the answer never coming, so the box shakes for as long as the page is open.
- * - `OpenSweet`, `OpenSalty`, `OpenPepperoni`, `OpenGear`, `OpenReturned`: the author's box, pressed and confirmed once the box is drawn, holding a sweet card (confetti), a salty one (Steel Chair's puff from the box's mouth),
- *   a pepperoni one (both), a piece of gear (confetti) and a Move that cannot land (a small gray fizzle, the gift back in the giver's hand). Each is a gift to give, so it lands nothing and the burst is the whole show.
+ * - `OpenSweet`, `OpenSalty`, `OpenPepperoni`, `OpenGear`, `OpenMove`, `OpenReturned`: the author's box, pressed and confirmed once the box is drawn, holding a sweet card (confetti), a salty one (Steel Chair's puff from the box's mouth),
+ *   a pepperoni one (both), a piece of gear (confetti), a Move that lands and one that cannot land (a small gray fizzle, the gift back in the giver's hand). Each is a gift to give, so it lands nothing and the burst is the whole show.
  * - `Origin`, `OriginOpenSalty`: the same post in a spun thread's ORIGIN box, shown live, as it is and with the box opened on a salty gift: the puff fills the box's content area, border to border.
  * - `Reduced`: motion reduced (`data-kb-motion="reduce"`), a sweet gift opened: no shake and no burst, the box goes with the answer.
  *
@@ -28,7 +28,7 @@ import { presentForYou } from '../../cards/present-for-you.ts';
 import { ASK } from './press.ts';
 
 type Flavor = 'sweet' | 'salty' | 'pepperoni';
-type Held = Flavor | 'gear' | 'returned';
+type Held = Flavor | 'gear' | 'returned' | 'move';
 type Role = 'giver' | 'author';
 
 const WRAPPINGS = [
@@ -81,7 +81,7 @@ const worldOf = (spec: Spec): World => (fake, instance) => {
   const posts = spec.wrappings.map(() => fake.seed.post(thread.thread, author, WORDS));
   fake.seed.wallet(giver, 900 * spec.wrappings.length);
   const gift: Gift = spec.held === 'gear' ? { kind: 'gear', gear: GEAR }
-    : spec.held === 'returned' ? { kind: 'card', card: cardOf(instance.cards, 'whoops').key, config: { color: '#19e3ff', seed: 2591 }, how: 'spring' }
+    : spec.held === 'returned' || spec.held === 'move' ? { kind: 'card', card: cardOf(instance.cards, 'whoops').key, config: { color: '#19e3ff', seed: 2591 }, how: 'spring' }
       : { kind: 'card', card: giftOf(instance, spec.held), config: {}, how: 'give' };
   fake.seed.cards(giver, { [presentForYou.key]: spec.wrappings.length, ...(gift.kind === 'card' ? { [gift.card]: spec.wrappings.length } : {}) });
   if (gift.kind === 'gear') fake.seed.gear(giver, { [GEAR]: spec.wrappings.length });
@@ -171,6 +171,8 @@ export const OpenPepperoni: Story = opened('pepperoni');
 export const OpenGear: Story = opened('gear');
 /** A Move that cannot land: the gift comes back, with a small gray fizzle. */
 export const OpenReturned: Story = opened('returned');
+/** A Move that lands: the unwrap plays out, and the gift is thrown at the post as the box fades. */
+export const OpenMove: Story = opened('move');
 /** The post in a spun thread's ORIGIN box, live, with its box at rest and with it opened on a salty gift. */
 export const Origin: Story = { parameters: { world: worldOf({ wrappings: [WRAPPINGS[2]], held: 'sweet', role: 'author', origin: true }) } };
 export const OriginOpenSalty: Story = opened('salty', { origin: true, wrappings: [WRAPPINGS[2]] });
@@ -196,6 +198,7 @@ export const OpenSaltyPhone: Story = phone(OpenSalty);
 export const OpenPepperoniPhone: Story = phone(OpenPepperoni);
 export const OpenGearPhone: Story = phone(OpenGear);
 export const OpenReturnedPhone: Story = phone(OpenReturned);
+export const OpenMovePhone: Story = phone(OpenMove);
 export const RestDarkPhone: Story = phone(RestDark);
 export const OriginPhone: Story = phone(Origin);
 export const OriginOpenSaltyPhone: Story = phone(OriginOpenSalty);

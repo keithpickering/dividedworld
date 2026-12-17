@@ -308,7 +308,7 @@ interface View {
   readonly fading: boolean;
 }
 
-export function Effect({ post, plays, states, reader: given, save, place, show, obscure, followed, moment, ink: registry, children }: EffectProps) {
+export function Effect({ post, plays, states, reader: given, save, place, show, obscure, settling, followed, moment, ink: registry, children }: EffectProps) {
   /* A moment's reader is nobody by the engine's word, and the effect does not rest on that alone: in a moment no one is the author, so nothing is saved and no tool is chosen. */
   const reader = useMemo(() => (moment === null || !given.author ? given : { ...given, author: false }), [moment, given]);
   const { settings, chance } = useKayfa();
@@ -580,9 +580,20 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     for (const g of s.glines ?? []) mark(g.pic, g.line.end(drops));
   };
 
+  /* The post is settling while any band on screen shows its stand-in (flat circles) for lack of a picture: said when a band is asked for, when its picture arrives, and when it goes (a band leaving the view, a moment's, the unmount). */
+  const settlingNow = useRef(settling);
+  settlingNow.current = settling;
+  const saidBusy = useRef(false);
+  const sayBusy = () => {
+    const busy = [...pics.current.values()].some((pic) => pic.grid === null);
+    if (busy === saidBusy.current) return;
+    saidBusy.current = busy;
+    settlingNow.current(busy);
+  };
   const dropPic = (pic: Pic) => {
     if (pics.current.get(pic.slot) !== pic) return;
     pics.current.delete(pic.slot);
+    sayBusy();
     buildClient().cancel(pic.key);
     if (pic.grid && --gridsHeld === 0) scratch = null;
     for (const s of openStrokes()) if (s.glines) s.glines = s.glines.filter((g) => g.pic !== pic);
@@ -621,6 +632,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     pic.grid = grid;
     pic.standing = false;
     gridsHeld++;
+    sayBusy();
     /* A stroke finished while the build was out is not in it: it goes in now, once. One still open goes on from its first point (the build holds none of it). */
     for (const s of pic.late) mark(pic, strokesInto(grid, pic.box, [s]));
     pic.late.length = 0;
@@ -649,6 +661,8 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
       /* The stand-in goes on drawing the band. */
       console.error(err);
     }
+    /* A build answered on the spot has its picture already; one that is out leaves the band on its stand-in. */
+    sayBusy();
     return pic;
   };
 

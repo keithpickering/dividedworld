@@ -182,6 +182,43 @@ describe('Below the Fold', () => {
       expect(jolt).toHaveBeenCalledTimes(1);
     });
 
+    describe('a landing (the play arriving on this screen: not the reader\'s press)', () => {
+      const landing = { play: 'f1', phase: 'covered' as const };
+
+      test('given `landing`, a change of `open` to shut plays the close take, jolts at 410 ms, and does not call `followed`', () => {
+        vi.useFakeTimers();
+        const { rerender, props, followed } = setup({ landing, ...row(true, true) });
+        rerender(<BelowTheFoldEffect {...props} {...row(false, true)} />);
+        expect(keys()).toEqual(['below-the-fold.close']);
+        expect(played[0]![1]).toEqual(OPTS);
+        act(() => { vi.advanceTimersByTime(410); });
+        expect(jolt).toHaveBeenCalledTimes(1);
+        expect(followed).not.toHaveBeenCalled();
+      });
+
+      test('given `landing`, a change of `open` to shut on a row that does not move plays the slam and jolts at once, and calls no `followed`', () => {
+        const { rerender, props, followed } = setup({ landing, ...row(true, false) });
+        rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
+        expect(played).toEqual([['below-the-fold.slam', OPTS]]);
+        expect(jolt).toHaveBeenCalledTimes(1);
+        expect(followed).not.toHaveBeenCalled();
+      });
+
+      test('mounted open while `landing` is given calls no `followed`, plays nothing and jolts nothing', () => {
+        const { followed } = setup({ landing, ...row(true, true) });
+        expect(followed).not.toHaveBeenCalled();
+        expect(played).toEqual([]);
+        expect(jolt).not.toHaveBeenCalled();
+      });
+
+      test('the reader\'s press after the landing still follows the cue once', () => {
+        const { rerender, props, followed } = setup({ landing, ...row(true, false) });
+        rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
+        rerender(<BelowTheFoldEffect {...props} landing={undefined} {...row(true, false)} />);
+        expect(followed).toHaveBeenCalledTimes(1);
+      });
+    });
+
     test('unmounting with a slam pending jolts nothing afterwards', () => {
       vi.useFakeTimers();
       const { rerender, props, unmount } = setup(row(true, true));
