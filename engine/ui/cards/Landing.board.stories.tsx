@@ -9,7 +9,9 @@
  * - `FaceDown`: a card set face down on the reader's own post: the card's back is thrown, with no color and no name.
  * - `Second`: Feelin' Fab played over a post that already wears Whoops!: it lands over the first's effect.
  * - `Cascade`: a thread card (Feelin' Glam) on a thread of three posts: the posts in view (two at the e2e viewport, since a post is at least 22.5em tall) land top to bottom, one after another, with one sting.
- * - `Origin`: the card is played on a post a spun thread shows in its ORIGIN box: the flood fills the box's own area.
+ * - `Origin`: the card is played on a post a spun thread shows in its ORIGIN box: the flood fills the box's row, under its head.
+ * - `HotBox`: Hot Box played on a bare post: the card is thrown, the flood covers the whole post (postbit, date line, words and foot) before the smoke is drawn, and opens on the post already smoked.
+ * - `Curtains`: It's Curtains played on a bare post: the flood covers the whole post and opens on the curtain, shut.
  * - `Snappy`: `Salty` at the Snappy feel: the same in half the time. `Off`: motion off: the post changes at once and the hit sounds alone.
  * - `Curtained`: Steel Chair played on a post that wears It's Curtains, shut (docs/plans/2026-12-17-covered-landings-plan.md, Task 4): the card is thrown over the curtain, hits with the pepperoni sting
  *   and falls off with no flood, and no chair is heard. Opening the curtain then throws the chair.
@@ -31,6 +33,8 @@ const PEPPERONI = 'heads-will-roll';
 const PLAIN = 'hype-up';
 /** A card that reaches the whole thread and is drawn by Feelin' Fab's effect. */
 const THREAD = 'feelin-glam';
+/** Hot Box, which smokes the post's row. */
+const HOTBOX = 'hot-box';
 /** A card that covers the post's row, shut until the reader opens it. */
 const CURTAINS = 'its-curtains';
 /** A card whose effect starts on sight, so it waits behind a shut cover. */
@@ -155,6 +159,10 @@ export const Second: Story = { args: { card: SWEET }, parameters: { world: world
 export const Cascade: Story = { args: { card: THREAD, how: 'thread' }, parameters: { world: worldOf(THREAD, 'thread') } };
 /** A play on the post a spun thread shows in its ORIGIN box. */
 export const Origin: Story = { args: { card: SWEET, how: 'origin' }, parameters: { world: worldOf(SWEET, 'origin') } };
+/** Hot Box on a bare post: the flood covers the whole row, and the smoke is drawn under it. */
+export const HotBox: Story = { args: { card: HOTBOX }, parameters: { world: worldOf(HOTBOX, 'play') } };
+/** It's Curtains on a bare post: the flood covers the whole row and opens on the curtain, shut. */
+export const Curtains: Story = { args: { card: CURTAINS }, parameters: { world: worldOf(CURTAINS, 'play') } };
 export const Snappy: Story = { args: { card: SALTY, feel: 'snappy' } };
 export const Off: Story = { args: { card: SALTY, feel: 'off' } };
 /** Steel Chair played on a post behind a shut curtain: the card taps over the curtain, and the chair waits for the reader to open it. */

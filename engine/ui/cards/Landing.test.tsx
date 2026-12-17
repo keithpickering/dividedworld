@@ -1,6 +1,6 @@
 /**
  * The host of a post's landings (`Landing.tsx`): it joins the post's store of landings, says when the post is framed, and runs a landing's
- * timetable (`landing-beats.ts`) against it: the thrown card over the row, the flood over the content area (a cover only), the sting's two
+ * timetable (`landing-beats.ts`) against it: the thrown card over the row, the flood over the row (a cover only), the sting's two
  * sounds (the lead only), `shut`, the settle wait, the fall and `open` and `done`. The store is driven by hand (`landingsOf`), the clock is
  * fake, and the sound, the framed watch and `Element.animate` are stood in for: this holds what the host decides and when, not how it looks
  * (the board stories and e2e/play-landing.spec.ts do). The cards are the engine's own test cards, never an instance's.
@@ -16,6 +16,7 @@ import { feelTokens } from '../glass/motion.ts';
 import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
 import { ShutCardsCtx } from '../thread/cover.tsx';
 import { Landing } from './Landing.tsx';
+import { landingPlace } from './landing-place.ts';
 import { landingBeats, LANDING_FRAMED_MS, SETTLE_CAP_MS } from './landing-beats.ts';
 import { landingsOf } from './landings.ts';
 import { CARD_BACK, createPlays } from './plays.ts';
@@ -166,14 +167,15 @@ describe('a post nothing observes', () => {
 });
 
 describe('a run', () => {
-  test('draws the card over the row and the flood in the content area, and takes them away at its end', () => {
+  test('draws the card and the flood in the row, and takes them away at its end', () => {
     const { store, landings } = mount([post('p1')]);
     frame('p1');
     arrive(store, [play('x1')]);
     const row = document.querySelector('[data-testid="row-p1"]')!;
     const area = document.querySelector('[data-testid="area-p1"]')!;
     expect(row.querySelector(':scope > .kb-landing-layer .kb-postcard')).not.toBeNull();
-    expect(area.querySelector(':scope > .kb-landing-flood')).not.toBeNull();
+    expect(row.querySelector(':scope > .kb-landing-flood')).not.toBeNull();
+    expect(area.querySelector('.kb-landing-flood')).toBeNull();
     for (const el of document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')) {
       expect(el.getAttribute('aria-hidden')).toBe('true');
     }
@@ -443,6 +445,8 @@ describe('what a run draws, measured', () => {
     area.getBoundingClientRect = () => rect(100, 50, 300, 200);
     Object.defineProperty(row, 'clientLeft', { value: 3 });
     Object.defineProperty(row, 'clientTop', { value: 2 });
+    Object.defineProperty(row, 'clientWidth', { value: 794 });
+    Object.defineProperty(row, 'clientHeight', { value: 396 });
     Object.defineProperty(area, 'clientWidth', { value: 300 });
     Object.defineProperty(area, 'clientHeight', { value: 200 });
     return { row, area };
@@ -460,17 +464,32 @@ describe('what a run draws, measured', () => {
     expect(card.style.getPropertyValue('--kb-pc-w')).toBe('126px');
   });
 
-  test('the flood opens from the card\'s center to a circle that reaches past every corner of the area', () => {
+  test('the flood is a child of the row, one level under the card\'s layer', () => {
+    const { store } = mount([post('p1')]);
+    const { row } = measured('p1');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const flood = row.querySelector<HTMLElement>(':scope > .kb-landing-flood')!;
+    const layer = row.querySelector<HTMLElement>(':scope > .kb-landing-layer')!;
+    expect(flood).not.toBeNull();
+    expect(Number(flood.style.zIndex)).toBe(Number(layer.style.zIndex) - 1);
+  });
+
+  test('the flood opens from the card\'s center to a circle that reaches past every corner of the row', () => {
     const { store } = mount([post('p1')]);
     measured('p1');
     frame('p1');
     arrive(store, [play('x1')]);
     const flood = animations.find((a) => a.frames.some((f) => typeof f.clipPath === 'string' && f.clipPath.startsWith('circle(')))!;
-    /* ceil(hypot(300 / 2, 0.55 * 200)) + 2 = ceil(186.01) + 2 */
-    expect(flood.frames.map((f) => f.clipPath)).toEqual(['circle(0px at 50% 45%)', 'circle(189px at 50% 45%)']);
+    /* The row's padding box is 794 by 396 (its border is 3 and 2); the area's box in it starts at (77, 38), so the center is (77 + 150, 38 + 0.45 * 200) = (227, 128). */
+    const place = landingPlace({ area: { left: 100, top: 50, width: 300, height: 200 }, row: { left: 20, top: 10, width: 800, height: 400 }, rowBorder: { left: 3, top: 2 }, rowInner: { width: 794, height: 396 } });
+    expect(place.origin).toEqual({ x: 227, y: 128 });
+    expect(flood.frames.map((f) => f.clipPath)).toEqual([`circle(0px at 227px 128px)`, `circle(${place.radius}px at 227px 128px)`]);
+    /* The farthest corner is the padding box's bottom right: hypot(794 - 227, 396 - 128) = 627.1, so 628 + 2. */
+    expect(place.radius).toBe(630);
   });
 
-  test('the fall takes the flood and its seam down the area, the seam to the area\'s foot', () => {
+  test('the fall takes the flood and its seam down the row, the seam to the row\'s foot', () => {
     const { store } = mount([post('p1')]);
     measured('p1');
     frame('p1');
@@ -481,7 +500,7 @@ describe('what a run draws, measured', () => {
     expect(recede).toHaveLength(1);
     expect(recede[0]!.options).toMatchObject({ duration: BEATS.recedeMs, delay: BEATS.recedeAt - BEATS.openAt });
     const seam = animations.find((a) => a.el.classList.contains('kb-landing-seam'))!;
-    expect(seam.frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(200px)' }]);
+    expect(seam.frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(396px)' }]);
   });
 
   /* The owner's answer on #1816, design question 1: the shake comes back, with no guard. */

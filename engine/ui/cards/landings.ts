@@ -1,6 +1,6 @@
 /**
  * The store of landings: which plays a post must not draw yet, and which landing is running on it. A play that arrives
- * live is thrown at its post as a card, and until its landing has covered the post's content area the post draws
+ * live is thrown at its post as a card, and until its landing has covered the post's row the post draws
  * without that play, so the effect appears under the card and not before it. This module holds that state and nothing
  * of how a landing looks or sounds: the one host a post mounts runs the timetable (`landing-beats.ts`) and reports
  * `shut`, `open` and `done` back here, and the post's drawing reads `state`.
