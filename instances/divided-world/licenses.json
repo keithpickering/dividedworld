@@ -319,25 +319,17 @@
   },
   {
     "files": [
-      "ui/trophies/employee-of-the-month.svg",
-      "ui/trophies/hardcore-belt.svg",
-      "ui/trophies/met-the-bosss-demand.svg"
-    ],
-    "maker": "Divided World",
-    "terms": "layer",
-    "work": "Trophy badges: the Boss's trophies, the demand met and the belt",
-    "note": "Placeholders copied from docs/research/2026-11-04-cosmetics/art.svg, which stand until the owner's art replaces them (ui/cosmetics.ts; docs/research/2026-11-04-cosmetics/README.md)."
-  },
-  {
-    "files": [
       "ui/trophies/bosss-pet.png",
+      "ui/trophies/employee-of-the-month.png",
+      "ui/trophies/hardcore-belt.png",
+      "ui/trophies/met-the-bosss-demand.png",
       "ui/trophies/season-champion.png",
       "ui/trophies/season-runner-up.png",
       "ui/trophies/season-third.png"
     ],
     "maker": "Divided World",
     "terms": "layer",
-    "work": "Trophy badges: the season's gold, silver and bronze cups and the Boss's Pet mug",
+    "work": "Trophy badges: every trophy kind's pixel sprite",
     "note": "The owner's pixel sprites, cut losslessly from their dw-sprite-trophies.psd."
   },
   {

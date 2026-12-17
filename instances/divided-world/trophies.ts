@@ -1,8 +1,7 @@
 /**
  * Divided World's trophy kinds (`Instance.trophies`): the season's three places, two the Boss gives, the one every counted
  * character gets when a move's demand is met, and the Hardcore Belt, which one character holds at a time. Admin-made kinds live in the
- * database only. The badges are `ui/trophies/` (`InstanceUi.trophies`): the season's three places and the Boss's Pet are the owner's
- * pixel sprites, drawn at a whole scale, and the other three are placeholders.
+ * database only. The badges are `ui/trophies/` (`InstanceUi.trophies`): each is one of the owner's pixel sprites, drawn at a whole scale.
  */
 import type { TrophyCatalog } from '../../engine/rules/cosmetics.ts';
 import { deepFreeze } from '../../engine/rules/instance.ts';

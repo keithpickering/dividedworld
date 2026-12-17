@@ -201,7 +201,7 @@ describe('Divided World\'s gear and trophy art', () => {
   test('every sprite is two whole numbers from 1 to 16, and is its PNG\'s own size from the IHDR', () => {
     const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), 'trophies');
     const sprited = Object.entries(instanceUi.trophies).filter(([, ui]) => ui.sprite !== undefined);
-    expect(sprited.map(([key]) => key).sort()).toEqual(['bosss-pet', 'season-champion', 'season-runner-up', 'season-third']);
+    expect(sprited.map(([key]) => key).sort()).toEqual(['bosss-pet', 'employee-of-the-month', 'hardcore-belt', 'met-the-bosss-demand', 'season-champion', 'season-runner-up', 'season-third']);
     for (const [key, ui] of sprited) {
       const { width, height } = ui.sprite!;
       for (const n of [width, height]) expect(Number.isInteger(n) && n >= 1 && n <= 16, `${key}'s sprite ${width} by ${height}`).toBe(true);
