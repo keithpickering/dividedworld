@@ -35,6 +35,7 @@ import { Overlay } from '../glass/Overlay.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import type { Plays } from './plays.ts';
+import { landingsOf, type Landings } from './landings.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { BeyondPost, EffectsAbove } from '../../rules/cards.ts';
 import { bringClear, bringFramed, contentAreaOfPost } from './clear.ts';
@@ -258,6 +259,14 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     const now = composeNow.current;
     if (now && now.card === gone.card && now.target.post?.id === gone.target.post?.id) endCompose(false);
   }, [endCompose]);
+  /* The post the caster's play is held on while its compose still stands (`submitCompose`): let go in the commit where the compose is gone. */
+  const landHeld = useRef<{ readonly landings: Landings; readonly post: Id } | null>(null);
+  useEffect(() => {
+    if (compose !== null || landHeld.current === null) return;
+    const { landings, post } = landHeld.current;
+    landHeld.current = null;
+    landings.hold(post, 'compose', false);
+  }, [compose]);
   const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
     /* One play at a time: a press while one is out is the same press. */
     if (sending.current) return sending.current;
@@ -283,6 +292,10 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
         await c.target.know([act.character]);
         /* The caster's own play, as the form's is (PlayForm.tsx): the post is brought into view where it is not framed, and the landing starts on it at once. */
         bringFramed(contentAreaOfPost(post.seq));
+        /* The post is held until the compose is off the page (`landHeld`, released once the compose ends), so the landing does not start over a compose that is still drawn. */
+        const landings = landingsOf(c.target.plays);
+        landings.hold(post.id, 'compose', true);
+        landHeld.current = { landings, post: post.id };
         c.target.plays.add([act], { arrived: true, own: post.id });
         await playerNow.current.refresh();
       } catch { /* the play has landed; the page catches up from its channel */ }

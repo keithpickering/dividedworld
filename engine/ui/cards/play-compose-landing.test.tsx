@@ -92,12 +92,24 @@ async function composeOn(seq: number) {
   await user.click(within(screen.getByRole('dialog', { name: 'Your hand' })).getByRole('button', { name: /^Tap, Sweet/u }));
   await user.click(within(document.getElementById(`post-${seq}`)!).getByRole('button', { name: `Play Tap on post ${seq}` }));
   scrolled.length = 0;
+  /* Each time the post's landing is flying, whether the compose is still on the page: the landing must start only once it is gone. */
+  const composeOnPage: boolean[] = [];
+  const off = landingsOf(seen.plays as Plays).subscribe(ids[seq - 1]!, () => {
+    if (landingsOf(seen.plays as Plays).state(ids[seq - 1]!).run?.phase === 'flying') composeOnPage.push(screen.queryByRole('button', { name: 'Tag it', hidden: true }) !== null);
+  });
   await user.click(await screen.findByRole('button', { name: 'Tag it' }));
   await waitFor(() => expect(screen.queryByRole('button', { name: 'Tag it' })).toBeNull());
-  return { post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
+  off();
+  return { composeOnPage, post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
 }
 
 describe('the caster\'s own play from a card played on the post', () => {
+  test('the landing starts only once the compose is gone from the page', async () => {
+    areas.set(2, { top: 900, bottom: 1300 });
+    const { composeOnPage } = await composeOn(2);
+    expect(composeOnPage).toEqual([false]);
+  });
+
   test('on a post that is not framed, the page scrolls to the post and the landing starts at once', async () => {
     areas.set(2, { top: 900, bottom: 1300 });
     const { post, area } = await composeOn(2);

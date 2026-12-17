@@ -68,8 +68,10 @@ beforeEach(() => {
   seen.joined.length = 0;
   localStorage.clear();
   window.history.replaceState(null, '', '/');
+  /* At full motion the form's close plays out on the page (layer.tsx), which is what the landing must wait for. */
+  document.documentElement.setAttribute('data-kb-motion', 'full');
 });
-afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-motion'); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
 /** `lost`: the play's answer is lost though it went through. `rival`: another caster's play lands on the post in the same moment, so the look's read returns it too. */
 async function playOn(seq: number, how: { readonly lost?: true; readonly rival?: true } = {}) {
@@ -94,6 +96,11 @@ async function playOn(seq: number, how: { readonly lost?: true; readonly rival?:
   await user.click(within(document.getElementById(`post-${seq}`)!).getByRole('button', { name: `Play Tap on post ${seq}` }));
   const form = await screen.findByRole('dialog', { name: 'Tap' });
   scrolled.length = 0;
+  /* Each time the post's landing is flying, whether the form is still on the page (closing or not): the landing must start only once it is gone. */
+  const formOnPage: boolean[] = [];
+  const off = landingsOf(seen.plays as Plays).subscribe(ids[seq - 1]!, () => {
+    if (landingsOf(seen.plays as Plays).state(ids[seq - 1]!).run?.phase === 'flying') formOnPage.push(screen.queryByRole('dialog', { name: 'Tap', hidden: true }) !== null);
+  });
   if (how.lost) fake.seed.loseNextAnswer(true);
   let rival: string | null = null;
   if (how.rival) {
@@ -101,11 +108,19 @@ async function playOn(seq: number, how: { readonly lost?: true; readonly rival?:
     vi.spyOn(fake, 'playCard').mockImplementationOnce(async (...a) => { rival = fake.seed.card(gloomba, ids[seq - 1]!, 'tip'); return real(...a); });
   }
   await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
-  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tap' })).toBeNull());
-  return { rival, post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
+  await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tap', hidden: true })).toBeNull(), { timeout: 3000 });
+  off();
+  return { formOnPage, rival, post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
 }
 
 describe('the caster\'s own play', () => {
+  test('the landing starts only once the form is gone from the page, not while its close is still playing', async () => {
+    areas.set(2, { top: 900, bottom: 1300 });
+    const { post, formOnPage } = await playOn(2);
+    expect(formOnPage).toEqual([false]);
+    expect(landingsOf(seen.plays as Plays).state(post).run?.phase).toBe('flying');
+  });
+
   test('on a post that is not framed, the page scrolls to the post and the landing starts at once', async () => {
     areas.set(2, { top: 900, bottom: 1300 });
     const { post, area } = await playOn(2);

@@ -51,6 +51,7 @@ import { endsWords, landing, landingOn, landsWords, lengthOf, springWords, targe
 import type { CardPlay, ConfigFormProps } from './types.ts';
 import { usePierce } from './pierce.ts';
 import { barMoves } from './discipline.ts';
+import { landingsOf } from './landings.ts';
 import { effectCards, livePlays, readEffects, stackPlays, usePlays } from './plays.ts';
 import { usePostVersion } from './tails.ts';
 import { RewindPoints } from './RewindPoints.tsx';
@@ -333,14 +334,29 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
   const settle = (words: string | null) => (words === null ? null : sentence(words, names));
 
+  /*
+   * The caster's own play on the post they pressed it on: the page is first brought to the post, then the play is added with the post held by the form, so its landing starts
+   * only once the form is gone from the page (`PlayForm`'s unmount, after the close has played out), not while it still covers the post (issue #1833, and the owner's follow-up).
+   */
+  const held = useRef(new Set<Id>());
+  const landOwn = (acts: readonly Act[], pressed: Id) => {
+    bringFramed(contentAreaOfPost(target.post?.seq));
+    const landings = landingsOf(target.plays);
+    landings.hold(pressed, 'play-form', true);
+    held.current.add(pressed);
+    target.plays.add(acts, { arrived: true, own: pressed });
+  };
+  /* The form leaving the page (its close is over) lets the landings it held start. */
+  const store = target.plays;
+  useEffect(() => () => { const landings = landingsOf(store); for (const post of held.current) landings.hold(post, 'play-form', false); held.current.clear(); }, [store]);
+
   const landed = async (act: Act) => {
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
     await target.know([act.character]);
     if (accountNow.current !== account) return;
     /* The caster's own play lands at once on the post they pressed it on, though that post is not framed; the page is first brought to it, only where it is not already framed, so the landing is seen (issue #1833). */
     const pressed = target.post?.id;
-    if (pressed !== undefined) bringFramed(contentAreaOfPost(target.post?.seq));
-    target.plays.add([act], { arrived: true, ...(pressed !== undefined ? { own: pressed } : {}) });
+    if (pressed !== undefined) landOwn([act], pressed); else target.plays.add([act], { arrived: true });
     /* A heart or an unban changed its character's postbit as it landed: the thread reads the character again now, without waiting on the live broadcast. */
     if (act.kind === 'card' && act.payload.reach === 'character' && barMoves(rules)) { try { await target.knowAgain?.([act.payload.character as Id]); } catch { /* the broadcast's read, or the page's next, draws it */ } }
     /* The setter's own card under their new back, without waiting on the live broadcast. */
@@ -377,7 +393,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       /* The caster's own play is found: it lands at once on the post they pressed it on, as an answer that came would have it (`landed`), and the page is first brought to the post. Only this play is the caster's: the others the read returned are anyone's, and keep the framed rule. */
       const pressed = target.post?.id;
       const own = readActs.find((a) => a.id === found.id);
-      if (pressed !== undefined && own) { bringFramed(contentAreaOfPost(target.post?.seq)); target.plays.add([own], { arrived: true, own: pressed }); }
+      if (pressed !== undefined && own) landOwn([own], pressed);
       /* A card that replies drew its reply with the play, and the answer that would have carried it was lost: the thread reads the post's page again so the reply is drawn under it. */
       if (replying && !setting && post) { try { await target.reread?.(post.id); } catch { /* the thread's own next read draws it */ } }
       if (accountNow.current !== account) return;
