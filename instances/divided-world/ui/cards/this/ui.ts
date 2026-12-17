@@ -21,7 +21,7 @@ const ThisEffect = lazy(() => import('../../this/Effect.tsx').then((m) => ({ def
 export const ui: CardUi = {
   key: 'this',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: thisCanvas, mark: thisMark, credit: thisArt.credit, tagline: 'Point at it.' },
-  summary: 'Point at a line of a post and say something about it.',
+  summary: 'Points at words in a post with THIS, an arrow, and a note.',
   status: 'Notes on its words',
   Effect: ThisEffect,
   ConfigForm: ThisConfigForm,

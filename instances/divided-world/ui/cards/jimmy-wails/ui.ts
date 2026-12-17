@@ -25,7 +25,7 @@ export const ui: CardUi = {
   key: 'jimmy-wails',
   Effect: JimmyWailsEffect,
   art: { color: '#2ee6ff', ink: '#03141a', canvas: jimmyWailsCanvas, mark: jimmyWailsMark, credit: jimmyWailsArt.credit, tagline: 'Put your sob story on a banner.' },
-  summary: 'Puts a sob story on a donation banner under a post, so anyone can send its author Aura.',
+  summary: (settings: Settings) => `Puts a sob story on a donation banner under a post. Anyone can send its author Aura; ${fractionWords(Number(giftOverhead(settings)) / 100)} goes to overhead.`,
   status: 'A drive on this post',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: (settings: Settings) => `Write a sob story for a donation banner under the post. Anyone can give through it as often as they like; ${fractionWords(Number(giftOverhead(settings)) / 100)} of each gift goes to overhead and the rest to the author. Every gift is public. The drive closes ${spanWords(jimmyWails.drive!.lasts)} after its latest appeal.`,

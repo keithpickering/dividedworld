@@ -22,7 +22,7 @@ export const ui: CardUi = {
   ConfigForm: BuzzkillConfigForm,
   art: { color: '#ff3d7f', ink: '#14030a', canvas: buzzkillCanvas, mark: buzzkillMark, credit: buzzkillArt.credit, tagline: 'End a Gimmick early.' },
   status: 'Ended a Gimmick early',
-  summary: `Played on a post or a character. Ends one chosen Gimmick there, up to ${upTo}.`,
+  summary: () => `Ends one chosen Gimmick on a post or a character, ${upTo} or lower.`,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Ends one Gimmick you pick, ${upTo} or lower. The Gimmick isn't refunded, and what it already did stands. Doesn't work against effects that turn away Salty cards, and doesn't guard against traps.`,
   describe: (_settings: Settings) =>

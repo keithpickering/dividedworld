@@ -17,7 +17,7 @@ export const ui: CardUi = {
   key: 'blind-study',
   Effect: BlindStudyEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: blindStudyCanvas, mark: blindStudyMark, credit: blindStudyArt.credit, tagline: 'React in the dark.' },
-  summary: "Hides a post's reaction totals from everyone but its author and the card's player.",
+  summary: () => `For ${spanWords(blindStudy.lasts!)}, hides a post's reaction totals from everyone but its author and the card's player.`,
   status: "Hiding this post's reaction totals",
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => "Hides the post's reaction totals from everyone but its author and you. Everyone can still react, and settlement counts every reaction as usual. The totals show again when it ends.",

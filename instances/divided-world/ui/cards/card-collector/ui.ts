@@ -14,7 +14,7 @@ import cardCollectorArt from './art.json';
 export const ui: CardUi = {
   key: 'card-collector',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: cardCollectorCanvas, mark: cardCollectorMark, credit: cardCollectorArt.credit, tagline: 'Take a named card off your post.' },
-  summary: `Set face down on one of its player's own posts, naming a card up to ${cardCollector.rarity}. Catches that card when it is cast there, and takes it into the card's player's hand.`,
+  summary: () => `Set face down. Name a card (${cardCollector.rarity} or lower); if it's played here, the card's player takes it instead of it landing.`,
   /* Shown only for a play that names this card; a Set is a card back, whose words are the engine's ("Face down on this post"). */
   status: 'Set, face down to everyone else',
   ConfigForm: CardCollectorConfigForm,

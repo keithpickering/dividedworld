@@ -4,7 +4,7 @@
  */
 import { QUADRANTS, type Settings } from '../../../../engine/rules/types.ts';
 import type { GimmickEffect } from '../../../../engine/rules/cards.ts';
-import { shareWords } from '../../../../engine/ui/copy-words.ts';
+import { fractionWords, shareWords } from '../../../../engine/ui/copy-words.ts';
 import { classes } from '../../classes/index.ts';
 import { quadrantLabels } from '../quadrant-labels.ts';
 import { mooch } from '../../cards/mooch.ts';
@@ -28,7 +28,10 @@ export const spanUnit = (s: { readonly unit: string; readonly count: number }) =
 export const countWords = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
 
 /** How the sentence about what the author can do opens when the card holds the author back for some hours first: "After 24 hours, the", or "The" where it holds nothing back. */
-export const afterHours = (hours: number | undefined) => (hours ? `After ${hours === 1 ? '1 hour' : `${hours} hours`}, the` : 'The');
+export const afterHours = (hours: number | undefined) => (hours ? `After ${hoursWords(hours)}, the` : 'The');
+
+/** A number of hours in words: "24 hours", "1 hour". */
+export const hoursWords = (hours: number) => (hours === 1 ? '1 hour' : `${hours} hours`);
 
 /** What the lightest breach lands on a warn bar, in words: "2 warn points", "1 warn point". */
 export const warnPoints = (settings: Settings) => {
@@ -53,6 +56,12 @@ export const FIRST_REACTORS = 'It counts votes from players who first react to a
 
 /** The sentence every earn card's EFFECT closes on, for a card that counts a post's votes: the settlement pays per vote, and a player's first reaction decides whether theirs counts. */
 export const ONLY_FIRST_REACTORS = 'Only counts players who first react to the post while this card is active.';
+
+/** What a ride Gimmick's share of a vote is as a fraction in a short line: "a quarter vote". */
+export const cushionVote = () => {
+  if (whoopeeCushion.trap?.outcome?.kind !== 'ride') throw new Error('Whoopee Cushion has no ride outcome');
+  return `${fractionWords(whoopeeCushion.trap.outcome.share)} vote`;
+};
 
 /** What a Price Gimmick adds to a cast, read from the card's own rules: "0.25". */
 export const priceAdd = (c: { readonly gimmick?: GimmickEffect }) => {

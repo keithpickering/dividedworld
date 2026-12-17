@@ -23,7 +23,7 @@ export const ui: CardUi = {
   foldsRow: true,
   sounds: ['below-the-fold.open', 'below-the-fold.close', 'below-the-fold.slam'],
   art: { color: '#ff3d7f', ink: '#14030a', canvas: belowTheFoldCanvas, mark: belowTheFoldMark, credit: belowTheFoldArt.credit, tagline: 'Fold a post away.' },
-  summary: 'Folds a post behind a bar. Any reader opens it with one press.',
+  summary: 'Folds a post under a bar. Any reader opens it with a press, and can slam it shut again.',
   status: 'Folded behind a bar',
   cue: { words: 'Unfold the post!', gesture: 'tap' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

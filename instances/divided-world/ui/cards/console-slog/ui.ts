@@ -25,7 +25,7 @@ export const ui: CardUi = {
   /** It draws the post's words itself, in plain text, so every card's form of its words is read by it (engine/ui/bbcode/layers.tsx, `TextRun.plain`). */
   redraws: true,
   art: { color: '#ff3d7f', ink: '#14030a', canvas: consoleSlogCanvas, mark: consoleSlogMark, credit: consoleSlogArt.credit, tagline: 'Make them type it out.' },
-  summary: 'Turns a post into a command prompt. A reader mashes keys to type it out.',
+  summary: 'Turns a post into a command prompt. Each reader mashes keys to type it out.',
   status: 'Typed out by key presses',
   cue: { words: 'Type it yourself!', gesture: 'type' },
   surcharge: (settings: Settings) => {

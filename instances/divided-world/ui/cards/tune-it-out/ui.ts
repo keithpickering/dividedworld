@@ -27,7 +27,7 @@ export const ui: CardUi = {
   coversRow: true,
   sounds: ['tuneItOut.hiss', 'tuneItOut.bars', 'tuneItOut.card', 'tuneItOut.weather'],
   art: { color: '#ff3d7f', ink: '#14030a', canvas: tuneItOutCanvas, mark: tuneItOutMark, credit: tuneItOutArt.credit, tagline: 'Change the channel.' },
-  summary: 'Tunes a post to static. A reader turns two dials to find it.',
+  summary: 'Tunes a post to static. Each reader turns two dials to find it.',
   status: 'Tuned to static',
   cue: { words: 'Change the channel!', gesture: 'turn' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

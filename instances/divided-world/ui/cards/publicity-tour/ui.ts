@@ -10,7 +10,7 @@ import { earnWords, FIRST_REACTORS, spanWords, ONLY_FIRST_REACTORS } from '../wo
 export const ui: CardUi = {
   key: 'publicity-tour',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: publicityTourCanvas, mark: publicityTourMark, credit: publicityTourArt.credit, tagline: 'Earn more from positive votes.' },
-  summary: `Used on one of its player's own characters. For ${spanWords(publicityTour.lasts!)}, each positive vote on that character's posts pays ${earnWords(publicityTour)}.`,
+  summary: () => `For ${spanWords(publicityTour.lasts!)}, each positive vote on the character's posts earns ${earnWords(publicityTour)}.`,
   status: 'Earns more from positive votes',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Each positive vote on your character's posts earns ${earnWords(publicityTour)}, whatever its class thinks of it. ${ONLY_FIRST_REACTORS}`,

@@ -10,7 +10,7 @@ import { earnWords, spanWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'front-row',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: frontRowCanvas, mark: frontRowMark, credit: frontRowArt.credit, tagline: "Earn more from your cards' votes." },
-  summary: `Used on one of its player's own characters. For ${spanWords(frontRow.lasts!)}, each vote on a card that character plays pays ${earnWords(frontRow)}.`,
+  summary: () => `For ${spanWords(frontRow.lasts!)}, each vote on a card the character plays earns ${earnWords(frontRow)}.`,
   status: "Earns more from its cards' votes",
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Every vote on a card your character plays earns ${earnWords(frontRow)}: its Moves, its Gimmicks, and its traps when they spring. Votes on its posts are counted normally. Only counts players who first react to that card while this one is active.`,

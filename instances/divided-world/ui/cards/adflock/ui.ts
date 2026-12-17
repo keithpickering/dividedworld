@@ -22,7 +22,7 @@ export const ui: CardUi = {
   /* In a thread's post the windows are drawn over the post's whole row (the engine's row layer), innermost of the row's layers; elsewhere they fill the content area. */
   fillsRow: true,
   art: { color: '#ff3d7f', ink: '#14030a', canvas: adflockCanvas, mark: adflockMark, credit: adflockArt.credit, tagline: 'Let the pop-ups loose.' },
-  summary: 'Covers a post with pop-up ads. A reader drags them aside or closes them.',
+  summary: 'Covers a post with pop-up ads that come back on every load. Drag them aside or close them, if the button is honest.',
   status: 'Pop-up ads on this post',
   cue: { words: 'Close the ads!', gesture: 'tap' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

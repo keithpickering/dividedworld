@@ -11,7 +11,7 @@ import { rideShare, setLastsWords } from '../words.ts';
 export const ui: CardUi = {
   key: '4d-chess',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: fourDChessCanvas, mark: fourDChessMark, credit: fourDChessArt.credit, tagline: 'Get paid for the Move you saw coming.' },
-  summary: `Set face down on one of its player's own posts, naming a Move up to ${fourDChess.rarity} and a reaction. If that Move lands there, those reactions pay the card's player.`,
+  summary: () => `Set face down. Name a Move (${fourDChess.rarity} or lower) and a reaction; matching votes on it here earn the card's player ${rideShare()}.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   ConfigForm: FourDChessConfigForm,

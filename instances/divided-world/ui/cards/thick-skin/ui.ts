@@ -22,7 +22,7 @@ const { half, halved } = (() => {
 export const ui: CardUi = {
   key: 'thick-skin',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: thickSkinCanvas, mark: thickSkinMark, credit: thickSkinArt.credit, tagline: 'Lose half as much from reactions.' },
-  summary: `Used on one of its player's own characters. For ${spanWords(thickSkin.lasts!)}, what that character loses from reactions is ${halved}.`,
+  summary: () => `For ${spanWords(thickSkin.lasts!)}, the character loses ${half} as much Aura from reactions.`,
   status: 'Loses half as much from reactions',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Whenever a reaction costs your character Aura, ${half} that loss comes back.`,

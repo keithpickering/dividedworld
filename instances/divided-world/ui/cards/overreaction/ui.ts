@@ -11,7 +11,7 @@ import { addedWords } from './added.ts';
 export const ui: CardUi = {
   key: 'overreaction',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: overreactionCanvas, mark: overreactionMark, credit: overreactionArt.credit, tagline: 'Bring your own emoji.' },
-  summary: "Adds a chosen emoji to one post's reactions, scored as the card's player says.",
+  summary: "Adds a chosen emoji to a post's reactions, scored the way the card's player says.",
   status: addedWords,
   ConfigForm: OverreactionForm,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

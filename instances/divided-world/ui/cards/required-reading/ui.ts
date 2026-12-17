@@ -10,7 +10,7 @@ import { earnWords, FIRST_REACTORS, spanWords, ONLY_FIRST_REACTORS } from '../wo
 export const ui: CardUi = {
   key: 'required-reading',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: requiredReadingCanvas, mark: requiredReadingMark, credit: requiredReadingArt.credit, tagline: 'Earn more from calm praise on a post.' },
-  summary: `Used on one of its player's own posts. For ${spanWords(requiredReading.lasts!)}, each calm positive vote on it pays ${earnWords(requiredReading)}.`,
+  summary: () => `For ${spanWords(requiredReading.lasts!)}, each Calm vote on the post earns its player ${earnWords(requiredReading)}.`,
   status: 'Paid more for calm positive votes',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Each Calm vote on your post earns you ${earnWords(requiredReading)}, whatever your class thinks of it. ${ONLY_FIRST_REACTORS}`,

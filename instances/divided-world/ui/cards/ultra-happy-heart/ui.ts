@@ -8,7 +8,7 @@ import ultraHappyHeartArt from './art.json';
 export const ui: CardUi = {
   key: 'ultra-happy-heart',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: ultraHappyHeartCanvas, mark: ultraHappyHeartMark, credit: ultraHappyHeartArt.credit, tagline: 'End a ban on the spot.' },
-  summary: 'Cast on a banned character. Ends the ban at once.',
+  summary: "Ends a banned character's ban at once.",
   status: 'Ended a ban',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => "Ends a character's ban at once. It still counts toward the length of their next ban this season.",

@@ -39,7 +39,7 @@ export const ui: CardUi = {
   /* The sign's splotches count the boos, over the post's reactions and its local kinds. */
   readsTally: true,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: kickMeCanvas, mark: kickMeMark, credit: kickMeArt.credit, tagline: 'Earn more when your post bombs.' },
-  summary: `Used on one of its player's own posts. For ${spanWords(kickMe.lasts!)}, negative reactions pay ${flatVotes()} more, and the first ${kickMe.refunds!.count} landed ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves go back to their players.`,
+  summary: () => `For ${spanWords(kickMe.lasts!)}, Heat and Groan votes on the post earn its player ${earnWords(kickMe)}, and the first ${kickMe.refunds!.count} ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves bounce back.`,
   status: 'Wearing a Kick Me sign',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Tapes a Kick Me sign to your post. Each Heat or Groan vote on it earns you ${earnWords(kickMe)}. The first ${kicks()} played on it still land, but go back to their players' hands.`,

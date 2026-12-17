@@ -12,7 +12,7 @@ import hallPassArt from './art.json';
 export const ui: CardUi = {
   key: 'hall-pass',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: hallPassCanvas, mark: hallPassMark, credit: hallPassArt.credit, tagline: "Wave a Mod Bot's visit away." },
-  summary: "Set face down on one of its player's own posts. Ends the next Mod Bot visit to it when the visit starts.",
+  summary: 'Set face down. Ends the next Mod Bot visit to the post the moment it starts.',
   /* As Card Collector's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

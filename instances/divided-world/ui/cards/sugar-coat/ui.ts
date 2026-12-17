@@ -13,7 +13,7 @@ import { spanWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'sugar-coat',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: sugarCoatCanvas, mark: sugarCoatMark, credit: sugarCoatArt.credit, tagline: 'Only Sweet cards land on your post.' },
-  summary: `Used on one of its player's own posts. Turns away Salty and Pepperoni cards for ${spanWords(sugarCoat.lasts!)}.`,
+  summary: () => `For ${spanWords(sugarCoat.lasts!)}, turns away Salty and Pepperoni cards played on the post.`,
   status: 'Turning away Salty and Pepperoni cards',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => 'Turns away every Salty and Pepperoni card played on the post. You can still set a trap there.',

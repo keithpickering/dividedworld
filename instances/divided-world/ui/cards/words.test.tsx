@@ -2,7 +2,7 @@
 /** The words the cards' EFFECT entries share (docs/plans/2026-12-17-card-info-plan.md, Task 2): numbers read, never typed. */
 import { describe, expect, test } from 'vitest';
 import { instance } from '../../index.ts';
-import { afterHours, countWords, ONLY_FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
+import { afterHours, countWords, cushionVote, hoursWords, ONLY_FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
 
 describe('countWords', () => {
   test('says a small count in a word and a larger one in digits', () => {
@@ -44,5 +44,13 @@ describe('warnPoints', () => {
 describe('ONLY_FIRST_REACTORS', () => {
   test('is the standard sentence of every earn card', () => {
     expect(ONLY_FIRST_REACTORS).toBe('Only counts players who first react to the post while this card is active.');
+  });
+});
+
+describe('hoursWords and cushionVote', () => {
+  test('say an hour count, and Whoopee Cushion\'s share as a short line', () => {
+    expect(hoursWords(24)).toBe('24 hours');
+    expect(hoursWords(1)).toBe('1 hour');
+    expect(cushionVote()).toBe('a quarter vote');
   });
 });

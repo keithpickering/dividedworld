@@ -15,7 +15,7 @@ import ropeBreakArt from './art.json';
 export const ui: CardUi = {
   key: 'rope-break',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: ropeBreakCanvas, mark: ropeBreakMark, credit: ropeBreakArt.credit, tagline: 'Catch a Salty Move.' },
-  summary: "Set face down on one of its player's own posts. The first common Salty Move played on it is caught: it does nothing, and the card goes to the hand of the card's player.",
+  summary: () => `Set face down. The first ${ropeBreak.trap!.match!.upTo} ${alignmentTag(ropeBreak.trap!.match!.flavors![0]!)} Move played here goes to the card's player's hand instead of landing.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

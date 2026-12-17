@@ -21,7 +21,7 @@ export const ui: CardUi = {
   Effect: HeadsWillRollEffect,
   drawsReactions: true,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Send the reactions into orbit.' },
-  summary: "Knocks a post's reactions loose. A reader catches one to react.",
+  summary: "Sends a post's reactions into orbit as floating heads. A reader catches one to react.",
   status: 'Reactions loose',
   cue: { words: 'Catch an emoji!', gesture: 'catch' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

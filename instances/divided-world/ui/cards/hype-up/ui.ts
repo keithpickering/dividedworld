@@ -10,7 +10,7 @@ import { earnWords, FIRST_REACTORS, setMoveWords, spanWords, ONLY_FIRST_REACTORS
 export const ui: CardUi = {
   key: 'hype-up',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: hypeUpCanvas, mark: hypeUpMark, credit: hypeUpArt.credit, tagline: 'Give a post a push.' },
-  summary: `Cast on a post. For ${spanWords(hypeUp.lasts!)}, each positive vote on it pays its author ${earnWords(hypeUp)}.`,
+  summary: () => `For ${spanWords(hypeUp.lasts!)}, each positive vote on a post earns its author ${earnWords(hypeUp)}.`,
   status: 'Earns more from positive votes',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Each positive vote on the post earns its author ${earnWords(hypeUp)}, whatever their class thinks of it. ${ONLY_FIRST_REACTORS} Mod Bot posts earn nothing from it.`,

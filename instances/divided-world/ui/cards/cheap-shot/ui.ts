@@ -16,7 +16,7 @@ const upTo = (() => {
 export const ui: CardUi = {
   key: 'cheap-shot',
   art: { color: '#ff3d7f', ink: '#14030a', canvas: cheapShotCanvas, mark: cheapShotMark, credit: cheapShotArt.credit, tagline: 'Your next Move slips past defenses.' },
-  summary: `Used on one of its player's own characters. That character's next Move within ${spanWords(cheapShot.lasts!)} can't be turned away or caught by a card up to ${upTo}.`,
+  summary: () => `The character's next Move within ${spanWords(cheapShot.lasts!)} gets past cards that would turn it away or catch it, ${upTo} or lower.`,
   status: 'Lining up a cheap shot',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Your character's next Move gets past any card that would turn it away or catch it, ${upTo} or lower. A trap it slips past stays face down, and only you find out. Doesn't work for a Move that springs from a quote.`,

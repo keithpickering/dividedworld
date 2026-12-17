@@ -14,7 +14,7 @@ export const ui: CardUi = {
   key: 'feelin-glam',
   drawnBy: 'feelin-fab',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinGlamCanvas, mark: feelinGlamMark, credit: feelinGlamArt.credit, tagline: 'Give a whole thread a rainbow.' },
-  summary: `Cast on a thread. Every post there gets one more level of Feelin' Fab's rainbow for ${spanWords(feelinGlam.lasts!)}, and posts written in that time keep it.`,
+  summary: () => `For ${spanWords(feelinGlam.lasts!)}, every post in a thread gets a flashier Feelin' Fab rainbow. Posts written that ${spanUnit(feelinGlam.lasts!)} keep it.`,
   status: (plays) => (plays.length > 0 ? 'One more rainbow level here' : 'Kept by posts from its week'),
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Gives every post in a thread a Feelin' Fab rainbow, or a flashier one for posts that already have one, up to Feelin' Fab's flashiest. Posts written that ${spanUnit(feelinGlam.lasts!)} keep it; the rest lose it when the ${spanUnit(feelinGlam.lasts!)} is up.`,

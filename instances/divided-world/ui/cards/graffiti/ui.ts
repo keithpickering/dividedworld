@@ -35,7 +35,7 @@ export const ui: CardUi = {
     'sponge.drag', 'sponge.pops', 'sponge.drips',
   ],
   art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
-  summary: 'Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
+  summary: 'Turns a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
   status: 'A wall anyone can tag',
   cue: { words: 'Tag the wall, or scrub it!', gesture: 'scrub' },
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

@@ -10,7 +10,7 @@ import { setMoveWords, spanWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'main-event',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: mainEventCanvas, mark: mainEventMark, credit: mainEventArt.credit, tagline: 'Pin a thread to the top of its board.' },
-  summary: `Cast on a thread. Pins it to the top of its board for ${spanWords(mainEvent.lasts!)}.`,
+  summary: () => `Pins a thread to the top of its board for ${spanWords(mainEvent.lasts!)}.`,
   status: "Pinned to its board's top",
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => 'Pins the thread above the first page of its board.',

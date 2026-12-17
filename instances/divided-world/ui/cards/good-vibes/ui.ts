@@ -10,7 +10,7 @@ import { priceAdd, spanWords } from '../words.ts';
 export const ui: CardUi = {
   key: 'good-vibes',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: goodVibesCanvas, mark: goodVibesMark, credit: goodVibesArt.credit, tagline: 'Salty cards cost more here.' },
-  summary: `Used on a thread one of its player's own characters started. For ${spanWords(goodVibes.lasts!)}, casting a Salty card there costs ${priceAdd(goodVibes)} more.`,
+  summary: () => `For ${spanWords(goodVibes.lasts!)}, Salty cards cost ${priceAdd(goodVibes)} more in the thread.`,
   status: `Salty cards cost ${priceAdd(goodVibes)} more here`,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Casting a Salty card in the thread, or on a post in it, costs everyone ${priceAdd(goodVibes)} more.`,

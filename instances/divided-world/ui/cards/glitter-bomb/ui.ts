@@ -6,7 +6,7 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
 import glitterBombCanvas from './art.webp?url';
 import glitterBombMark from './mark.svg?url';
 import glitterBombArt from './art.json';
-import { setMoveWords, spanWords } from '../words.ts';
+import { setMoveWords, spanWords, spanUnit } from '../words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -21,7 +21,7 @@ export const ui: CardUi = {
   key: 'glitter-bomb',
   Effect: GlitterBombEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: glitterBombCanvas, mark: glitterBombMark, credit: glitterBombArt.credit, tagline: 'Make a character sparkle.' },
-  summary: 'Cast on a character. Every post by that character sparkles for a week, and posts written in that time keep it.',
+  summary: () => `For ${spanWords(glitterBomb.lasts!)}, every post by a character sparkles. Posts written that ${spanUnit(glitterBomb.lasts!)} keep it.`,
   status: 'Sparkling every post by that character',
   logPlay: () => 'Posts that character writes before it ends keep their sparkle after it ends.',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

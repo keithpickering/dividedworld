@@ -8,7 +8,7 @@ import superHappyHeartArt from './art.json';
 export const ui: CardUi = {
   key: 'super-happy-heart',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: superHappyHeartCanvas, mark: superHappyHeartMark, credit: superHappyHeartArt.credit, tagline: 'Empty a warn bar.' },
-  summary: "Cast on a character. Empties that character's warn bar.",
+  summary: "Clears a character's warn bar.",
   status: 'Emptied a warn bar',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => "Clears a character's warn bar.",

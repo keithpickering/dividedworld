@@ -22,7 +22,7 @@ export const ui: CardUi = {
   key: 'whodunnit',
   Effect: WhodunnitEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: whodunnitCanvas, mark: whodunnitMark, credit: whodunnitArt.credit, tagline: 'Who wrote this?' },
-  summary: 'Hides who wrote a post from everyone, for a while.',
+  summary: () => `For ${spanWords(whodunnit.lasts!)}, hides who wrote a post from everyone else.`,
   status: "Hiding this post's author",
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => "Hides who wrote the post from every other player, everywhere: its name, picture and profile become a stand-in. Anyone who read it before still knows. The author is still paid. When it ends, the name comes back and the post says so. Can't be played on a staff post or one a Mod Bot has visited, and Mod Bots stay away while this card is active.",

@@ -15,7 +15,7 @@ import { warnPoints } from '../words.ts';
 export const ui: CardUi = {
   key: 'happy-heart',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: happyHeartCanvas, mark: happyHeartMark, credit: happyHeartArt.credit, tagline: 'Take a notch off a warn bar.' },
-  summary: "Cast on a character. Takes the oldest points off that character's warn bar.",
+  summary: (settings: Settings) => `Takes the oldest ${warnPoints(settings)} off a character's warn bar.`,
   status: 'Took points off a warn bar',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: (settings: Settings) => `Takes the oldest ${warnPoints(settings)} off a character's warn bar.`,

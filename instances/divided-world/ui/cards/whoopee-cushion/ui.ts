@@ -3,7 +3,7 @@ import { alignmentTag } from '../../../../../engine/ui/cards/faces.ts';
 import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import { whoopeeCushion } from '../../../cards/whoopee-cushion.ts';
-import { cushionShare, setLastsWords } from '../words.ts';
+import { cushionShare, setLastsWords, cushionVote } from '../words.ts';
 import whoopeeCushionCanvas from './art.webp?url';
 import whoopeeCushionMark from './mark.svg?url';
 import whoopeeCushionArt from './art.json';
@@ -15,7 +15,7 @@ import whoopeeCushionArt from './art.json';
 export const ui: CardUi = {
   key: 'whoopee-cushion',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: whoopeeCushionCanvas, mark: whoopeeCushionMark, credit: whoopeeCushionArt.credit, tagline: 'Get paid when a common card lands.' },
-  summary: `Set face down on one of its player's own posts. The first ${whoopeeCushion.rarity} cast there lands, and every reaction to it pays the card's player ${cushionShare()}.`,
+  summary: () => `Set face down. The first ${whoopeeCushion.rarity} card played here lands, and each vote it draws earns the card's player ${cushionVote()}.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */

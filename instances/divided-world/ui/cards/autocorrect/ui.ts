@@ -6,7 +6,7 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
 import autocorrectCanvas from './art.webp?url';
 import autocorrectMark from './mark.svg?url';
 import autocorrectArt from './art.json';
-import { orbs, setMoveWords, afterHours } from '../words.ts';
+import { orbs, setMoveWords, afterHours, hoursWords } from '../words.ts';
 
 /** The sentence on the author's hold, left out when there is none. */
 const holdWords = (hours: number | undefined) => (hours ? ` The author can't peel any of a play's tape for the first ${hours} hours after it lands.` : '');
@@ -24,7 +24,7 @@ const AutocorrectEffect = lazy(() => import('../../../cards/autocorrect/Effect.t
 export const ui: CardUi = {
   key: 'autocorrect',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: autocorrectCanvas, mark: autocorrectMark, credit: autocorrectArt.credit, tagline: 'Tape over a word, everywhere.' },
-  summary: 'Covers a phrase everywhere it appears in a post with other words.',
+  summary: (settings: Settings) => `Tapes new words over a phrase all through a post. Anyone can peek under; after ${hoursWords(settings.economy['autocorrect.holdHours'] ?? 0)} the author can peel it.`,
   cue: { words: 'Peel the tape!', gesture: 'peel' },
   status: 'Words taped over',
   Effect: AutocorrectEffect,

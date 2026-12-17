@@ -24,7 +24,7 @@ export const ui: CardUi = {
   art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinFabCanvas, mark: feelinFabMark, credit: feelinFabArt.credit, tagline: 'Give a post a rainbow.' },
   /* Up to the rules' `stack` can be on a post; the status counts the plays there. */
   status: (plays) => `${Math.min(plays.length, feelinFab.stack!)} of ${feelinFab.stack} stacked`,
-  summary: 'Gives a post a rainbow behind its words. Up to three can stack, and each makes it grander.',
+  summary: () => `Puts a rainbow behind a post's words. Up to ${countWords(feelinFab.stack!)} stack, each one flashier.`,
   /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
   effect: () => `Puts a rainbow behind the post's words. Up to ${countWords(feelinFab.stack!)} can be stacked, and each one makes the rainbow flashier.`,
   lasts: () => 'No limit',
