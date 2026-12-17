@@ -7,7 +7,7 @@
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
 import { Loading } from '../cards/Loading.tsx';
-import { createSettling, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
+import { createSettling, LOAD_PREFIX, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
 import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
 
 export type { CoverProps, RowCover };
@@ -123,7 +123,7 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   /* A card's Cover may load the first time a post wears it (`lazy`): until it lands, a plain cover in the row's color hides the row, so neither the post nor its author shows, and nothing else on the page waits for it. */
   const host = drawn && Cover && rowCover ? (
     <div className="kb-row-cover" style={{ zIndex: rowZ(order, next!.card) }}>
-      <Suspense fallback={<Loading settles={settles} id={`load:cover:${next!.card}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={Cover} settles={settles} card={next!.card} plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></Suspense>
+      <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}cover:${next!.card}`}><div className="kb-row-cover-wait" /></Loading>}><BoundCover Cover={Cover} settles={settles} card={next!.card} plays={same} cover={rowCover} post={post} released={here.released} release={release} {...(moment ? { moment } : {})} /></Suspense>
     </div>
   ) : null;
   return { covering: total > 0, shut, overZ: overInkZ(order, drawn ? next!.card : undefined), shutCards: stillShut.map((p) => p.card), rowCover, host };

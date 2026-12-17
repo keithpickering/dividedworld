@@ -19,6 +19,7 @@ import { useSound } from '../../../../engine/ui/audio/sound.ts';
 import type { LoopHandle } from '../../../../engine/ui/audio/mixer.ts';
 import { areaOfRow, rowOf } from '../../../../engine/ui/cards/body.ts';
 import { readerMemory, type ReaderMemory } from '../../../../engine/ui/cards/reader-memory.ts';
+import { LOADING_MARK, SETTLING_MARK } from '../../../../engine/ui/cards/settling.ts';
 import type { CardPlay, CoverProps, RowCover } from '../../../../engine/ui/cards/types.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useFeel } from '../../../../engine/ui/glass/motion.ts';
@@ -240,6 +241,8 @@ export function TvSet({ play, cover, released, release, settling, forgets = fals
         c.removeAttribute('id');
         c.removeAttribute('inert');
         c.removeAttribute('data-dw-tune-set');
+        /* The engine's marks on the row's content area say what the live row is doing; a copy is a picture, and a mark copied onto it would never be taken off (the engine never saw the copy). */
+        for (const marked of c.querySelectorAll(`[${SETTLING_MARK}], [${LOADING_MARK}]`)) { marked.removeAttribute(SETTLING_MARK); marked.removeAttribute(LOADING_MARK); }
         return c;
       };
       const bar = document.createElement('div');

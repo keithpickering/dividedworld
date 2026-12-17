@@ -820,3 +820,70 @@ describe('Heads Will Roll: still screens and the sky', () => {
     expect(slide, 'and slide by exactly that much, so the loop is seamless').toBe(wider);
   });
 });
+
+/* The room: the heads step, and the stars drift, only while the content area has area (docs/plans/2026-12-17-sweep-settle-plan.md, Task 1). The box is the one `getBoundingClientRect` is told and a fake
+   ResizeObserver reports when the test changes it. */
+describe('Heads Will Roll: the room (a box with area)', () => {
+  let area = { w: 300, h: 200 };
+  let resizes: (() => void)[] = [];
+  class FakeResize { constructor(cb: () => void) { resizes.push(cb); } observe() {} unobserve() {} disconnect() {} }
+  const resizeTo = (w: number, h: number) => { area = { w, h }; act(() => { for (const cb of [...resizes]) cb(); }); };
+  beforeEach(() => {
+    area = { w: 300, h: 200 }; resizes = [];
+    vi.stubGlobal('ResizeObserver', FakeResize);
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(() => ({ x: 0, y: 0, left: 0, top: 0, right: area.w, bottom: area.h, width: area.w, height: area.h, toJSON: () => ({}) }));
+  });
+
+  test('the gate: a box with no area requests no frame, and one that loses area cancels the pending frame and gains it back', () => {
+    area = { w: 0, h: 0 };
+    mount(deckOf().deck);
+    see(true);
+    expect(queue.size, 'no area, no frame').toBe(0);
+    resizeTo(300, 200);
+    expect(queue.size, 'area gained').toBe(1);
+    flush(16); flush(32);
+    expect(steps.n).toBe(2);
+    resizeTo(300, 0);
+    expect(queue.size, 'a box with no height has no room').toBe(0);
+    flush(48);
+    expect(steps.n).toBe(2);
+    resizeTo(0, 200);
+    expect(queue.size, 'a box with no width has no room').toBe(0);
+  });
+
+  test('the stars drift only while there is room', () => {
+    const state = { playing: false };
+    const slide = { play: () => { state.playing = true; }, pause: () => { state.playing = false; } };
+    const proto = HTMLElement.prototype as unknown as { getAnimations?: () => unknown[] };
+    const before = proto.getAnimations;
+    proto.getAnimations = function (this: HTMLElement) { return this.classList.contains('dw-hwr-stars') ? [slide] : []; };
+    try {
+      area = { w: 0, h: 0 };
+      mount(deckOf().deck);
+      see(true);
+      expect(state.playing, 'in view, no area').toBe(false);
+      resizeTo(300, 200);
+      expect(state.playing, 'area gained').toBe(true);
+      resizeTo(0, 0);
+      expect(state.playing, 'area lost').toBe(false);
+    } finally {
+      if (before) proto.getAnimations = before; else delete proto.getAnimations;
+    }
+  });
+
+  test('a reel started on a head still runs to its end and lands after the frames stop for want of area', () => {
+    const { deck, press } = deckOf();
+    mount(deck);
+    see(true);
+    flush(16);
+    reelFirst();
+    expect(document.querySelector('.dw-hwr-reel')).not.toBeNull();
+    resizeTo(0, 0);
+    expect(queue.size, 'the frames have stopped').toBe(0);
+    expect(document.querySelector('.dw-hwr-reel'), 'the reel runs on').not.toBeNull();
+    act(() => { vi.advanceTimersByTime(20_000); });
+    expect(press).toHaveBeenCalledTimes(1);
+    expect(press).toHaveBeenCalledWith('fire');
+    expect(document.querySelector('.dw-hwr-reel')).toBeNull();
+  });
+});
