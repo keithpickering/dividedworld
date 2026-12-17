@@ -26,8 +26,10 @@
  *
  * A board drawn at a width over WINDOW_MAX (1440) is the maximized board: the comps predate the window (design 2026-12-15-board-window), which the build is at that width,
  * 1280 wide, centered, inside a 4px sizing frame and less a 16px scrollbar column. Its column therefore stands a few px off the comp's, every landmark alike. The build is
- * read as the board was drawn: its column (`.kb-frame > .kb-page`) is measured, and every x is moved by how far that column stands from the center of the screen
- * (`windowShift`, e2e/board-match.ts), in this one place, so no landmark carries a shift of its own. Only the build's x moves; widths, heights and y are read as they are,
+ * read as the board was drawn: its column (`.kb-frame > .kb-page`) is measured, and the x of every landmark that moves with the window is moved by how far that column stands from the center of the screen
+ * (`windowShift`, e2e/board-match.ts), in this one place, so no landmark carries a shift of its own. What moves with the window is its contents (the page, title bar, toolbar, drawn scrollbar, new-posts bar):
+ * inside `.kb-frame`, and its nearest `position: fixed` ancestor, if any, within the frame's span (`standsInWindow`). The HUD, hand, toasts, tips, modals, overlays and the docked Lens stand with the screen (design 2026-12-15-board-window, section 5)
+ * and are read where they are, recorded as no `withWindow` on the shot. Only the build's x moves; widths, heights and y are read as they are,
  * and the report's outlines are drawn on the page where each box stands, so on a windowed build they sit that shift to the left of where the report's table says.
  */
 import fs from 'node:fs';
@@ -186,11 +188,29 @@ async function readType(locator: Locator): Promise<TypeRead | null> {
 }
 
 /**
+ * Whether an element moves with the window: inside `.kb-frame`, and its nearest fixed ancestor-or-self (if any) lies within the frame's horizontal span (±1px).
+ * The window's own bars and scrollbar are fixed inside the window; the HUD, hand, toasts, tips, modals, overlays and a docked Lens stand with the screen.
+ */
+async function standsInWindow(locator: Locator): Promise<boolean> {
+  return locator.evaluate((el): boolean => {
+    const frame = el.closest('.kb-frame');
+    if (!frame) return false;
+    let fixed: Element | null = el;
+    while (fixed && getComputedStyle(fixed).position !== 'fixed') fixed = fixed.parentElement;
+    if (!fixed) return true;
+    const f = frame.getBoundingClientRect();
+    const r = fixed.getBoundingClientRect();
+    return r.left >= f.left - 1 && r.right <= f.right + 1;
+  });
+}
+
+/**
  * Every landmark of the manifest as this page shows it. A landmark with no visible match is `found: false`. The build is read with the toolbar
  * taken out (the header comment); `toolbar: 'in'` leaves it, which only a self-test asks for, to see what the rule saves.
  */
 export async function snapshotPage(page: Page, manifest: BoardManifest, side: 'board' | 'build', options: { readonly toolbar?: 'out' | 'in' } = {}): Promise<Snapshot> {
   if (side === 'build' && options.toolbar !== 'in') await takeToolbarOut(page);
+  const windowed = side === 'build' && manifest.size.width > WINDOW_MAX;
   const shots: Shot[] = [];
   const found = new Map<string, Locator>();
   for (const landmark of manifest.landmarks) {
@@ -203,14 +223,15 @@ export async function snapshotPage(page: Page, manifest: BoardManifest, side: 'b
     found.set(landmark.id, locator);
     const type = landmark.type === false ? null : await readType(locator);
     const rect: Box = { x: box.x, y: box.y, width: box.width, height: box.height };
-    shots.push(type ? { id: landmark.id, found: true, box: rect, type } : { id: landmark.id, found: true, box: rect });
+    const withWindow = windowed && (await standsInWindow(locator));
+    shots.push({ id: landmark.id, found: true, box: rect, ...(type ? { type } : {}), ...(withWindow ? { withWindow } : {}) });
   }
   const read: Snapshot = { shots };
   if (side !== 'build' || manifest.size.width <= WINDOW_MAX) return read;
   /* A story is drawn outside the frame (no window, so nothing to take out); counted, not waited for, so it does not hold the read. */
   const column = page.locator('.kb-frame > .kb-page').first();
   const box = (await column.count()) > 0 ? await column.boundingBox() : null;
-  return box ? shiftSnapshot(read, windowShift(manifest.size.width, box)) : read;
+  return box ? shiftSnapshot(read, windowShift(manifest.size.width, { left: box.x, width: box.width })) : read;
 }
 
 /**

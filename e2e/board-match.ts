@@ -139,7 +139,8 @@ export interface TypeRead {
   readonly letterSpacing: number;
 }
 
-export interface Shot { readonly id: string; readonly found: boolean; readonly box?: Box; readonly type?: TypeRead }
+/** `withWindow`: the build's landmark moves with the window (inside it, not standing with the screen); only those are shifted by `shiftSnapshot`. Absent is false. */
+export interface Shot { readonly id: string; readonly found: boolean; readonly box?: Box; readonly type?: TypeRead; readonly withWindow?: boolean }
 export interface Snapshot { readonly shots: readonly Shot[] }
 
 export interface Mismatch {
@@ -265,10 +266,12 @@ export function windowShift(viewport: number, page: { readonly left: number; rea
   return page.left - (viewport - page.width) / 2;
 }
 
-/** A snapshot with every box moved left by `shift` px (see `windowShift`). A zero shift is the snapshot itself. */
+/** A snapshot with the box of every shot that stands `withWindow` moved left by `shift` px (see `windowShift`); the rest stand with the screen. A zero shift is the snapshot itself. */
 export function shiftSnapshot(snapshot: Snapshot, shift: number): Snapshot {
+  /* A shift that is no number would make every x NaN, and NaN is never more than 8px from anything: the match would pass by comparing nothing. */
+  if (!Number.isFinite(shift)) throw new RangeError(`shiftSnapshot: the window's shift is ${shift}, not a number of px`);
   if (shift === 0) return snapshot;
-  return { shots: snapshot.shots.map((s) => (s.box ? { ...s, box: { ...s.box, x: s.box.x - shift } } : s)) };
+  return { shots: snapshot.shots.map((s) => (s.box && s.withWindow ? { ...s, box: { ...s.box, x: s.box.x - shift } } : s)) };
 }
 
 /** Everything in the build that differs from its board, by the manifest's landmarks, in the manifest's order. */
