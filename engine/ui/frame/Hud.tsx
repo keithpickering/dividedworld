@@ -459,7 +459,10 @@ export function Hud() {
    */
   const feel = useFeel(ui.glass.motion);
   const cue = useCue();
-  /* The glass's arrival, which every crossing from a board plays as the glass mounts, too late to fetch it then; and the drawer's two notes (below), for a signed-in HUD only: a signed-out one has no hand. */
+  /*
+   * Fetched ahead: the glass's arrival, `menu.open`, on every board, because the glass page plays it as it mounts, too late to fetch it then; and the
+   * drawer's two notes (below), for a signed-in HUD only, since a signed-out one has no hand.
+   */
   useWarmCues(signedIn ? ['menu.open', 'pane.open', 'pane.close'] : ['menu.open']);
   const [drawerLeaving, setDrawerLeaving] = useState(false);
   /* Marked in the render that closes it (state set while rendering is re-rendered before it commits), so no commit ever hides the drawer that is about to play out, and it is measured where it stands. */

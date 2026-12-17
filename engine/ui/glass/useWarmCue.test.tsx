@@ -75,4 +75,23 @@ describe('a glass button warms the cue it would play now', () => {
     await settle();
     expect(fetched).toEqual(['/btn.secondary.mp3', '/dead.mp3']);
   });
+  test('a button whose kind changes warms its new cue', async () => {
+    const fetched = rig(); on();
+    function Turning() {
+      const [kind, setKind] = useState<'secondary' | 'primary'>('secondary');
+      return <><GlassButton kind={kind}>Go</GlassButton><GlassButton cue={null} onClick={() => setKind('primary')}>Turn</GlassButton></>;
+    }
+    renderInWorld(<Turning />, { sounds, glassSounds });
+    await settle();
+    expect(fetched).toEqual(['/btn.secondary.mp3']);
+    await userEvent.click(screen.getByRole('button', { name: 'Turn' }));
+    await settle();
+    expect(fetched).toEqual(['/btn.secondary.mp3', '/btn.primary.mp3']);
+  });
+  test('a button with cue={null} warms nothing', async () => {
+    const fetched = rig(); on();
+    renderInWorld(<GlassButton cue={null}>Quiet</GlassButton>, { sounds, glassSounds });
+    await settle();
+    expect(fetched).toEqual([]);
+  });
 });
