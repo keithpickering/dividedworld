@@ -34,7 +34,7 @@ export interface CardFace {
   readonly stack: number;
   readonly art: FaceArt;
   readonly tagline: string;
-  /** The card's rules in one sentence, for a large face; the full `describe` where the instance gave none. */
+  /** The face line, for a large face: `summary` under the settings; the face's `says` where the instance gave none. */
   readonly summary: string;
   /** The card's info screen: undefined on a face with no card of its own (`unknownFace`, a withdrawn card). */
   readonly facts?: CardFacts;
@@ -135,7 +135,7 @@ export function faceLineOf(_ui: Pick<CardUi, 'summary'>, _settings: Settings): s
 
 /** One card's face, from its rules and what the instance gave it. */
 export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Settings, kinds?: CardKinds): CardFace {
-  /* Until Divided World's cards give `effect`, a card without one has no facts and is read out by its `describe`. */
+  /* Until Divided World's cards give `effect`, a card without one has no facts and is read out by its `describe` (both go in Task 5). */
   const facts = ui?.effect ? cardFacts(rules, ui, settings, kinds) : undefined;
   const says = facts ? factsWords(facts) : ui ? ui.describe(settings) : '';
   return {
