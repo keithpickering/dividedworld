@@ -50,7 +50,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const instanceCards: CardRules[] = [rules('fab'), rules('tapper', { alignment: 'salty' })];
 const instance: Instance = { ...testInstance, cards: instanceCards };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, describe: () => `${key}.`, ...extra });
+const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, ...extra });
 const Draws = ({ children }: EffectProps): ReactNode => <div>{children}</div>;
 const cards = [look('fab', { Effect: Draws }), look('tapper')];
 const landingUi = { throws: { sweet: 'throw-sweet', salty: 'throw-salty', back: 'throw-back' }, hits: { sweet: 'hit-sweet', salty: 'hit-salty', back: 'hit-back' } };

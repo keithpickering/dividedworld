@@ -43,7 +43,7 @@ function Draw({ submit }: ComposeProps) {
   return <button type="button" onClick={() => void submit({}, { strokes: 1 })}>Tag it</button>;
 }
 const cards: CardUi[] = [
-  { key: 'tap', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, Compose: Draw, describe: () => 'Taps a post.' },
+  { key: 'tap', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, Compose: Draw, summary: 'x', describe: () => 'Taps a post.' },
 ];
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }

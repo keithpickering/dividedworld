@@ -42,8 +42,8 @@ const tapper: CardRules = {
 const tipper: CardRules = { ...tapper, key: 'tip', name: 'Tip' };
 const instance: Instance = { ...testInstance, cards: [tapper, tipper] };
 const cards: CardUi[] = [
-  { key: 'tap', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Taps a post.' },
-  { key: 'tip', art: { color: '#3fd2ff', ink: '#001a13', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Tips a post.' },
+  { key: 'tap', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Taps a post.' },
+  { key: 'tip', art: { color: '#3fd2ff', ink: '#001a13', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'Tips a post.' },
 ];
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
