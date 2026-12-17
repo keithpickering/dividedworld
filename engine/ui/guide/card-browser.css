@@ -54,18 +54,24 @@
   color: var(--kb-glass-text-2);
 }
 
-.kb-cb-status {
+.kb-cb-status,
+.kb-cb-machine {
   margin: 0;
   font-size: var(--kb-glass-type-body-size);
   color: var(--kb-glass-text-2);
+}
+
+.kb-cb-status:focus-visible {
+  outline: var(--kb-glass-focus);
+  outline-offset: 2px;
 }
 
 /* ---- the grid (the Main board) ---- */
 
 .kb-cb-grid {
   display: grid;
-  /* A fan face is 150px wide and 225px tall; the column leaves room for the glow the face draws round it. */
-  grid-template-columns: repeat(auto-fill, minmax(calc(150px + var(--kb-glass-space-m)), 1fr));
+  /* A fan face's width is --kb-cb-fan (the card template's SIZES.fan, set by the grid) and its height is 1.5 times that; the column leaves room for the glow the face draws round it. */
+  grid-template-columns: repeat(auto-fill, minmax(calc(var(--kb-cb-fan, 150px) + var(--kb-glass-space-m)), 1fr));
   gap: var(--kb-glass-space-xl) var(--kb-glass-space-m);
   justify-items: center;
   margin: var(--kb-glass-space-xl) 0 0;
@@ -84,7 +90,7 @@
 }
 
 .kb-cb-card > .kb-postcard:focus-visible {
-  outline: var(--kb-glass-line-focus, 3px) solid var(--kb-glass-neon);
+  outline: var(--kb-glass-focus);
   outline-offset: 3px;
 }
 
@@ -95,7 +101,7 @@
   bottom: var(--kb-glass-space-2xs);
   translate: -50% 0;
   padding: var(--kb-glass-space-3xs) var(--kb-glass-space-xs);
-  background: var(--kb-glass-ink-neon, #000);
+  background: var(--kb-glass-ink-neon);
   color: var(--kb-glass-text-hi);
   font-size: var(--kb-glass-type-label-size);
   font-weight: var(--kb-glass-weight-strong);

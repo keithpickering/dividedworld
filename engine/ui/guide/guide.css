@@ -296,6 +296,10 @@
   margin: 0;
 }
 
+.kb-guide-door-title {
+  font-size: var(--kb-glass-type-body-size);
+}
+
 /* ---- the reaction grid ---- */
 
 .kb-guide-grid {

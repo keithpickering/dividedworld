@@ -23,18 +23,19 @@
  *
  * Signed out the board is hidden, and so is this page, as the guide is: the sign-in prompt stands in its place.
  */
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode, type TouchEvent } from 'react';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { ALIGNMENTS } from '../../rules/types.ts';
 import { RARITIES, inPrint as rulesInPrint, type Play } from '../../rules/cards.ts';
 import { packsHolding } from '../../rules/packs.ts';
 import { motionReduced } from '../appearance.ts';
-import { SWIPE_STEP, swipeFlick, swipeMiddle, swipePose, swipeRest } from '../cards/arc.ts';
+import { SWIPE_STEP, swipeMiddle, swipeRest } from '../cards/arc.ts';
 import { CardInfo } from '../cards/CardInfo.tsx';
 import { facesOf, rarityName, saleOf, withCardEconomy, type CardFace } from '../cards/faces.ts';
 import { NO_FINDER, PLAYS_ORDER, findCards, finderFrom, finderQuery, type Findable, type Finder } from '../cards/finder.ts';
 import { useMachine } from '../cards/machine.ts';
 import { CardPrice, packNames } from '../cards/priceLine.tsx';
 import { Postcard, cardLabel } from '../cards/Postcard.tsx';
+import { animatePoses, clearPose, useSwipeTouch, writePose } from '../cards/swipeRow.ts';
 import { SIZES } from '../cards/template.ts';
 import { useKayfa } from '../context.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
@@ -76,45 +77,45 @@ function Group({ name, children }: { readonly name: string; readonly children: R
   );
 }
 
-type Register = (key: string) => (el: HTMLElement | null) => void;
+/** The page's one ref callback: a card's element, by its key (null when it goes). */
+type SetRef = (key: string, el: HTMLElement | null) => void;
+
+/** A grid card: drawn again only when its own card or the page's stable callbacks change, so a keystroke that leaves the shown cards alone draws none. */
+const GridCard = memo(function GridCard({ item, onOpen, setRef }: { readonly item: Findable; readonly onOpen: (face: CardFace) => void; readonly setRef: SetRef }) {
+  const key = item.face.key;
+  const ref = useCallback((el: HTMLElement | null) => setRef(key, el), [key, setRef]);
+  const click = useCallback(() => onOpen(item.face), [item.face, onOpen]);
+  return (
+    <li className="kb-cb-card">
+      <Postcard as="button" type="button" ref={ref} face={item.face} size="fan" lazy aria-label={labelOf(item, 'fan')} onClick={click} />
+      {!item.inPrint && <span className="kb-cb-oop" aria-hidden="true">Out of print</span>}
+    </li>
+  );
+});
 
 /** The desktop's grid: every card at the fan size, its picture loading when it nears the window. */
-function Grid({ items, onOpen, register }: { readonly items: readonly Findable[]; readonly onOpen: (face: CardFace) => void; readonly register: Register }) {
+function Grid({ items, onOpen, setRef, busy }: { readonly items: readonly Findable[]; readonly onOpen: (face: CardFace) => void; readonly setRef: SetRef; readonly busy: boolean }) {
   return (
-    <ul className="kb-cb-grid" aria-label="The cards">
-      {items.map((item) => (
-        <li key={item.face.key} className="kb-cb-card">
-          <Postcard as="button" type="button" ref={register(item.face.key)} face={item.face} size="fan" lazy aria-label={labelOf(item, 'fan')} onClick={() => onOpen(item.face)} />
-          {!item.inPrint && <span className="kb-cb-oop" aria-hidden="true">Out of print</span>}
-        </li>
-      ))}
+    /* The fan's width comes from the card template's sizes, so the grid's columns follow it. */
+    <ul className="kb-cb-grid" aria-label="The cards" aria-busy={busy || undefined} style={{ '--kb-cb-fan': `${SIZES.fan}px` } as CSSProperties}>
+      {items.map((item) => <GridCard key={item.face.key} item={item} onOpen={onOpen} setRef={setRef} />)}
     </ul>
   );
 }
 
-/** Write a card's pose on its element: the row's CSS draws it with the individual transform properties (card-browser.css). */
-function writePose(li: HTMLElement, d: number): void {
-  const { x, y, deg, scale } = swipePose(d);
-  li.style.setProperty('--kb-swipe-x', `${x}px`);
-  li.style.setProperty('--kb-swipe-y', `${y}px`);
-  li.style.setProperty('--kb-swipe-turn', `${deg}deg`);
-  li.style.setProperty('--kb-swipe-scale', String(scale));
-}
-
-/** How long a scroll stands still, with no finger on the row, before the row settles on a card. */
-const SETTLE_AFTER = 120;
 /** Past this many cards away a turn of the row is at once, not eased: a drag of the slider crosses the row, and the cards between are not drawn. */
 const EASED_UP_TO = 3;
 /** The cards drawn beyond the ones in view, each side of the middle. */
 const BEYOND = 2;
 
 /** The phone's row: the hand's swipe row over the shown cards. `middle` is the index of the card in the middle, and the row tells `onMiddle` when its scroll moves it. */
-function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
+function PhoneRow({ items, middle, onMiddle, onOpen, setRef, busy }: {
   readonly items: readonly Findable[];
   readonly middle: number;
   readonly onMiddle: (index: number) => void;
   readonly onOpen: (face: CardFace) => void;
-  readonly register: Register;
+  readonly setRef: SetRef;
+  readonly busy: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const n = items.length;
@@ -124,11 +125,11 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
   const lo = Math.max(0, middle - reach);
   const hi = Math.min(n - 1, middle + reach);
   const frame = useRef(0);
-  const touching = useRef(false);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const flick = useRef<-1 | 0 | 1>(0);
-  const trail = useRef<{ t: number; x: number }[]>([]);
-  const touchedAt = useRef(0);
+  /* The cards' pose animations, where the browser draws the pose from a view timeline (`animatePoses`); null while the pose is written as the row scrolls. */
+  const animated = useRef<Animation[] | null>(null);
+  const settleNow = useRef<() => void>(() => {});
+  /* The finger's touch, its flick and the settle's timer: the hand's (cards/swipeRow.ts). */
+  const { touching, flick, settleTimer, onScroll: scheduleSettle, onTouchStart, onTouchMove, onTouchEnd } = useSwipeTouch(list, () => settleNow.current());
   /* The middle when a pointer press began, for the click that ends it: the press's own focus moves the row before the click. */
   const pressedMiddle = useRef<number | null>(null);
   /* A key turned the row from a card: the new middle's button takes the focus once it is drawn. */
@@ -136,15 +137,29 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
   const latest = useRef({ n, middle, onMiddle, reach });
   latest.current = { n, middle, onMiddle, reach };
 
-  /* The poses of the drawn cards: each one's distance from the row's middle, in steps. */
+  /* The poses of the drawn cards: each one's distance from the row's middle, in steps. Where the browser draws the pose from a view timeline there is nothing to write. */
   const pose = useCallback(() => {
     const el = list.current;
-    if (!el) return;
+    if (!el || animated.current) return;
     const { n: count, middle: now, reach: r } = latest.current;
     const spot = el.scrollLeft / SWIPE_STEP;
     const to = Math.min(count - 1, now + r);
     for (let i = Math.max(0, now - r); i <= to; i++) { const li = el.children[i] as HTMLElement | undefined; if (li) writePose(li, i - spot); }
   }, []);
+  /* The drawn cards' pose animations (the hand's `animatePoses`), made for the cards from `lo` to `hi` only, and made again when that range moves, with the old ones ended. */
+  useLayoutEffect(() => {
+    const el = list.current;
+    if (!el || n === 0) return;
+    const lis = Array.from({ length: Math.max(0, hi - lo + 1) }, (_, k) => el.children[lo + k] as HTMLElement | undefined).filter((li): li is HTMLElement => li !== undefined);
+    const made = animatePoses(lis);
+    animated.current = made;
+    if (made) for (const li of lis) clearPose(li);
+    return () => {
+      for (const a of made ?? []) a.cancel();
+      animated.current = null;
+      for (const li of lis) clearPose(li);
+    };
+  }, [lo, hi, n, items]);
   useLayoutEffect(pose);
 
   /* The row measures how many cards stand in view when it is drawn and when the window resizes. */
@@ -191,7 +206,8 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
     const left = (first + rest) * SWIPE_STEP;
     if (Math.abs(el.scrollLeft - left) < 1) return;
     el.scrollTo({ left, behavior: motionReduced() ? 'instant' : 'smooth' });
-  }, []);
+  }, [flick, settleTimer, touching]);
+  settleNow.current = settle;
 
   /* A scroll frame: the middle and the poses at the next frame, and the settle once the scroll has stood still. */
   const onScroll = () => {
@@ -207,8 +223,7 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
         pose();
       });
     }
-    if (settleTimer.current) clearTimeout(settleTimer.current);
-    settleTimer.current = touching.current ? null : setTimeout(settle, SETTLE_AFTER);
+    scheduleSettle();
   };
   /* The browser's word that a scroll has ended, where it gives one, settles at once; the timers go with the row. */
   useEffect(() => {
@@ -220,33 +235,7 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
       if (frame.current) (globalThis.cancelAnimationFrame ?? globalThis.clearTimeout)(frame.current);
       frame.current = 0;
     };
-  }, [settle]);
-
-  const onTouchStart = (e: TouchEvent<HTMLUListElement>) => {
-    touching.current = true;
-    flick.current = 0;
-    if (settleTimer.current) clearTimeout(settleTimer.current);
-    settleTimer.current = null;
-    const x = e.touches[0]?.clientX;
-    trail.current = x === undefined ? [] : [{ t: e.timeStamp, x }];
-    touchedAt.current = list.current?.scrollLeft ?? 0;
-  };
-  const onTouchMove = (e: TouchEvent<HTMLUListElement>) => {
-    const x = e.touches[0]?.clientX;
-    if (x !== undefined) trail.current.push({ t: e.timeStamp, x });
-  };
-  /* The flick counts only where the row went the way it says since the finger touched. */
-  const onTouchEnd = (e: TouchEvent<HTMLUListElement>) => {
-    touching.current = false;
-    const x = e.changedTouches[0]?.clientX;
-    if (x !== undefined) trail.current.push({ t: e.timeStamp, x });
-    const way = swipeFlick(trail.current);
-    const moved = (list.current?.scrollLeft ?? 0) - touchedAt.current;
-    flick.current = way !== 0 && Math.sign(moved) === way ? way : 0;
-    trail.current = [];
-    if (settleTimer.current) clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(settle, SETTLE_AFTER);
-  };
+  }, [settle, settleTimer]);
 
   const onKeys = (e: KeyboardEvent<HTMLUListElement>) => {
     if (e.defaultPrevented || e.nativeEvent.isComposing || e.altKey || e.ctrlKey || e.metaKey) return;
@@ -260,7 +249,7 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
 
   return (
     <ul
-      className="kb-cb-row" aria-label="The cards" ref={list}
+      className="kb-cb-row" aria-label="The cards" ref={list} aria-busy={busy || undefined}
       style={{ '--kb-cb-step': `${SWIPE_STEP}px`, '--kb-cb-card': `${SIZES.phone}px` } as CSSProperties}
       onScroll={onScroll} onKeyDown={onKeys}
       onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
@@ -271,12 +260,13 @@ function PhoneRow({ items, middle, onMiddle, onOpen, register }: {
           <li
             key={item.face.key} className="kb-cb-card" data-kb-index={i}
             data-kb-middle={i === middle ? '' : undefined}
+            aria-hidden={drawn ? undefined : true}
             data-kb-side={drawn ? (i < middle ? 'left' : i > middle ? 'right' : undefined) : undefined}
             style={drawn ? ({ '--kb-cb-z': 1000 - Math.abs(i - middle) } as CSSProperties) : undefined}
           >
             {drawn && (
               <Postcard
-                as="button" type="button" ref={register(item.face.key)} face={item.face} size="phone" aria-label={labelOf(item, 'phone')}
+                as="button" type="button" ref={(el: HTMLElement | null) => setRef(item.face.key, el)} face={item.face} size="phone" aria-label={labelOf(item, 'phone')}
                 onFocus={() => onMiddle(i)}
                 onPointerDown={(e: PointerEvent) => { if (e.isPrimary) pressedMiddle.current = middle; }}
                 onPointerCancel={() => { pressedMiddle.current = null; }}
@@ -324,16 +314,24 @@ function Cards() {
 
   const queryText = location.query.toString();
   const finder = useMemo(() => finderFrom(queryText), [queryText]);
-  const shown = useMemo(() => findCards(items, finder), [items, finder]);
+  /* While the machine is read, or when it cannot be, On sale has no slots to go by: while it is read the list waits (it is busy, not empty), and where it cannot be read On sale narrows nothing. */
+  const reading = finder.onSale && status === 'loading';
+  const unread = finder.onSale && status === 'failed';
+  const shown = useMemo(() => findCards(items, unread ? { ...finder, onSale: false } : finder), [items, finder, unread]);
 
   /* The card the dialog stands at, by key; the phone row's middle card, by index. */
   const [openKey, setOpenKey] = useState<string | null>(null);
   const openRef = useRef<string | null>(null);
   openRef.current = openKey;
-  const [middleAt, setMiddle] = useState(0);
+  const [middleAt, setMiddleAt] = useState(0);
+  const count = useRef(shown.length);
+  count.current = shown.length;
+  /* The middle is always a card the list has. */
+  const setMiddle = useCallback((to: number) => setMiddleAt(Math.max(0, Math.min(to, count.current - 1))), []);
   const middle = Math.min(middleAt, Math.max(0, shown.length - 1));
   const buttons = useRef(new Map<string, HTMLElement>());
-  const register = useCallback((key: string) => (el: HTMLElement | null) => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); }, []);
+  const setRef = useCallback<SetRef>((key, el) => { if (el) buttons.current.set(key, el); else buttons.current.delete(key); }, []);
+  const statusLine = useRef<HTMLParagraphElement>(null);
 
   /* The search box holds what was typed (a trailing space stays there; the query drops it). */
   const [typed, setTyped] = useState(finder.q);
@@ -362,8 +360,18 @@ function Cards() {
     setOpenKey(item.face.key);
     setMiddle(to);
   };
-  const open = (face: CardFace) => setOpenKey(face.key);
-  const packs = opened ? packNames(packsHolding(opened.face.key, instance.packs, instance.cards, instance.settings), ui.packs ?? {}) : [];
+  const open = useCallback((face: CardFace) => setOpenKey(face.key), []);
+  /* A card the shown list no longer holds closes its dialog for good, and the focus goes to the status line, which says what the list is now. */
+  useEffect(() => {
+    if (openKey === null || openAt >= 0) return;
+    setOpenKey(null);
+    statusLine.current?.focus({ preventScroll: true });
+  }, [openKey, openAt]);
+  const openedKey = opened?.face.key ?? null;
+  const packs = useMemo(
+    () => (openedKey === null ? [] : packNames(packsHolding(openedKey, instance.packs, instance.cards, instance.settings), ui.packs ?? {})),
+    [openedKey, instance.packs, instance.cards, instance.settings, ui.packs],
+  );
   const inView = shown[middle];
 
   return (
@@ -381,19 +389,21 @@ function Cards() {
           <Group name="Flavor">{groups.flavors.map((f) => <Chip key={f.value} on={finder.flavors.includes(f.value)} onPress={() => write({ ...finder, flavors: toggled(finder.flavors, f.value) })}>{f.name}</Chip>)}</Group>
           <Group name="Kind">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
           <Group name="Rarity">{groups.rarities.map((r) => <Chip key={r} on={finder.rarities.includes(r)} onPress={() => write({ ...finder, rarities: toggled(finder.rarities, r) })}>{rarityName(r)}</Chip>)}</Group>
-          <div className="kb-cb-group">
+          <div className="kb-cb-group" role="group" aria-label="Show">
             <ButtonRow>
               <Chip on={finder.onSale} onPress={() => write({ ...finder, onSale: !finder.onSale })}>On sale</Chip>
               {groups.retired && <Chip on={finder.hideOutOfPrint} onPress={() => write({ ...finder, hideOutOfPrint: !finder.hideOutOfPrint })}>Hide out of print</Chip>}
             </ButtonRow>
           </div>
         </div>
-        <p className="kb-cb-status kb-num" role="status">{shown.length} of {listed.length} cards</p>
+        <p className="kb-cb-status kb-num" role="status" tabIndex={-1} ref={statusLine}>{shown.length} of {listed.length} cards</p>
+        {reading && <p className="kb-cb-machine" role="status">Checking what the machine sells.</p>}
+        {unread && <p className="kb-cb-machine" role="status">The machine can't be read right now, so On sale narrows nothing.</p>}
       </Pane>
 
-      {phone ? <PhoneRow items={shown} middle={middle} onMiddle={setMiddle} onOpen={open} register={register} /> : <Grid items={shown} onOpen={open} register={register} />}
+      {phone ? <PhoneRow items={shown} middle={middle} onMiddle={setMiddle} onOpen={open} setRef={setRef} busy={reading} /> : <Grid items={shown} onOpen={open} setRef={setRef} busy={reading} />}
 
-      {shown.length === 0 && (
+      {shown.length === 0 && !reading && (
         <CalmRegion className="kb-cb-none">
           <p>No card matches.</p>
           <GlassButton onClick={() => write(NO_FINDER)}>Show every card</GlassButton>

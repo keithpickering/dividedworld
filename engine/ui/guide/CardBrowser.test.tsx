@@ -5,12 +5,21 @@
 import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { readFileSync } from 'node:fs';
-import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import { act } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { CardRules } from '../../rules/cards.ts';
-import { SWIPE_STEP } from '../cards/arc.ts';
+import { SWIPE_STEP, swipePose } from '../cards/arc.ts';
 import { menuEntries, menuPlace } from '../glass/menu.ts';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { CardBrowser } from './CardBrowser.tsx';
+
+/* Every Postcard the page draws is counted, so a render of a card the page did not need to draw again is seen. */
+const drawn = vi.hoisted(() => ({ count: 0 }));
+vi.mock('../cards/Postcard.tsx', async (original) => {
+  const real = await original<typeof import('../cards/Postcard.tsx')>();
+  const Counted = (props: Parameters<typeof real.Postcard>[0]) => { drawn.count++; return <real.Postcard {...props} />; };
+  return { ...real, Postcard: Counted };
+});
 
 const ok = { ok: true as const, value: undefined };
 const rules = (over: Partial<CardRules> & Pick<CardRules, 'key' | 'name' | 'alignment' | 'rarity'>): CardRules => ({
@@ -30,8 +39,9 @@ const crowd = {
 };
 const packsUi = { starter: { name: 'Starter Pack', art: { color: '#fff', ink: '#000', canvas: '', mark: '' } } };
 
-function open(query = '', instance = crowd) {
+function open(query = '', instance = crowd, prep?: (fake: ReturnType<typeof buildWorld>) => void) {
   const fake = buildWorld(undefined, instance);
+  prep?.(fake);
   const account = fake.seed.account('ana');
   fake.seed.character(account, 'Pipewrench', 'heel');
   fake.signInAs(account);
@@ -83,6 +93,73 @@ describe('the query is written in place of the address', () => {
     open('?flavor=nonsense&kind=nope');
     await screen.findByRole('list', { name: 'The cards' });
     expect(within(list()).getAllByRole('button')).toHaveLength(40);
+  });
+});
+
+describe('On sale while the machine is read', () => {
+  const none = () => document.querySelectorAll('.kb-cb-none').length;
+  const notes = () => screen.getAllByRole('status').map((n) => n.textContent);
+
+  test('while the machine is being read, the page does not say no card matches, says it is checking, and the list is busy', async () => {
+    open('?sale=1', crowd, (fake) => { vi.spyOn(fake, 'machine').mockImplementation(() => new Promise(() => {})); });
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(screen.queryByText('No card matches.')).not.toBeInTheDocument();
+    expect(none()).toBe(0);
+    expect(notes()).toContain('Checking what the machine sells.');
+    expect(list()).toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('when the machine cannot be read, On sale narrows nothing and the page says so', async () => {
+    open('?sale=1', crowd, (fake) => { vi.spyOn(fake, 'machine').mockRejectedValue(new Error('down')); });
+    await screen.findByRole('list', { name: 'The cards' });
+    await waitFor(() => expect(notes()).toContain('The machine can\'t be read right now, so On sale narrows nothing.'));
+    expect(within(list()).getAllByRole('button')).toHaveLength(40);
+    expect(screen.queryByText('No card matches.')).not.toBeInTheDocument();
+    expect(list()).not.toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('once the machine answers, On sale narrows to what it sells and the notes are gone', async () => {
+    open('?sale=1');
+    await waitFor(() => expect(within(list()).getAllByRole('button')).toHaveLength(13));
+    expect(notes().join(' ')).not.toMatch(/machine/u);
+  });
+});
+
+describe('a keystroke draws only what it changed', () => {
+  test('a change of what was typed that leaves the shown cards as they were draws no card again', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    await waitFor(() => expect(within(list()).getAllByRole('button')).toHaveLength(40));
+    const input = screen.getByRole('searchbox', { name: 'Search the cards' });
+    await userEvent.type(input, ' ');
+    const before = drawn.count;
+    await userEvent.type(input, ' ');
+    expect(input).toHaveValue('  ');
+    expect(drawn.count).toBe(before);
+  });
+});
+
+describe('the open card and the shown list', () => {
+  const go = (to: string) => act(() => { window.history.pushState(null, '', to); window.dispatchEvent(new PopStateEvent('popstate')); });
+
+  test('a card left out of the shown list under the open dialog closes it for good, and it does not come back with the list', async () => {
+    open();
+    await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+    await screen.findByRole('dialog', { name: 'Card 00' });
+    go('/guide/cards?q=zzzz');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    go('/guide/cards');
+    await waitFor(() => expect(within(list()).getAllByRole('button')).toHaveLength(40));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
+  test('and the focus goes to the status line, not to the page\'s top', async () => {
+    open();
+    await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+    await screen.findByRole('dialog', { name: 'Card 00' });
+    go('/guide/cards?q=zzzz');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.kb-cb-status')));
   });
 });
 
@@ -238,8 +315,27 @@ describe('the phone board\'s row', () => {
     await screen.findByRole('list', { name: 'The cards' });
     fireEvent.change(screen.getByRole('slider'), { target: { value: '20' } });
     await waitFor(() => expect(caption()).toBe('Card 20'));
-    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'card 3');
-    await waitFor(() => expect(caption()).toBe('Card 03'));
+    /* "card 2" keeps 13 cards, so the middle that stood at the 21st of 40 would clamp to the last of them, not to the first. */
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'card 2');
+    await waitFor(() => expect(screen.getByRole('slider')).toHaveAttribute('max', '12'));
+    expect(screen.getByRole('slider')).toHaveValue('0');
+    expect(caption()).toBe('Card 02');
+  });
+
+  test('the cards drawn have their pose written, each at its distance from the middle', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    const at = (i: number) => list().querySelector<HTMLElement>(`li[data-kb-index="${i}"]`)!;
+    const first = swipePose(0);
+    const third = swipePose(3);
+    expect(at(0).style.getPropertyValue('--kb-swipe-x')).toBe(`${first.x}px`);
+    expect(at(0).style.getPropertyValue('--kb-swipe-scale')).toBe(String(first.scale));
+    expect(at(3).style.getPropertyValue('--kb-swipe-x')).toBe(`${third.x}px`);
+    expect(at(3).style.getPropertyValue('--kb-swipe-turn')).toBe(`${third.deg}deg`);
+    /* A card that is not drawn is a place and nothing more. */
+    expect(at(39).style.getPropertyValue('--kb-swipe-x')).toBe('');
+    expect(at(39)).toHaveAttribute('aria-hidden', 'true');
+    expect(at(0)).not.toHaveAttribute('aria-hidden');
   });
 
   test('with no card shown the row holds none and there is no slider, and the page says so', async () => {
@@ -247,6 +343,42 @@ describe('the phone board\'s row', () => {
     expect(await screen.findByText('No card matches.')).toBeInTheDocument();
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(within(list()).queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+describe('where the browser has view timelines, the phone\'s row poses like the hand\'s', () => {
+  const made: { el: Element; cancel: ReturnType<typeof vi.fn> }[] = [];
+  beforeEach(() => {
+    phone();
+    made.length = 0;
+    (globalThis as { ViewTimeline?: unknown }).ViewTimeline = class { constructor(o: object) { Object.assign(this, o); } };
+    (Element.prototype as { animate?: unknown }).animate = function (this: Element) { const a = { el: this, cancel: vi.fn() }; made.push(a); return a; };
+  });
+  afterEach(() => {
+    delete (globalThis as { ViewTimeline?: unknown }).ViewTimeline;
+    delete (Element.prototype as { animate?: unknown }).animate;
+  });
+
+  test('only the drawn cards are animated, none of the placeholders, and nothing is written as the row scrolls', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    const drawnCount = within(list()).getAllByRole('button').length;
+    const live = made.filter((a) => a.cancel.mock.calls.length === 0);
+    expect(live).toHaveLength(drawnCount);
+    expect(live.length).toBeLessThan(15);
+    expect(live.every((a) => (a.el as HTMLElement).dataset.kbIndex !== undefined && (a.el as HTMLElement).querySelector('button'))).toBe(true);
+    expect(document.querySelector('[style*="--kb-swipe"]')).toBeNull();
+  });
+
+  test('when the drawn range moves the old animations end and the new range is animated', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    const before = [...made];
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '25' } });
+    await waitFor(() => expect(screen.getByRole('button', { name: /^Card 25,/u })).toBeInTheDocument());
+    expect(before.every((a) => a.cancel.mock.calls.length === 1)).toBe(true);
+    expect(made.length).toBeGreaterThan(before.length);
+    expect(made.slice(before.length).some((a) => (a.el as HTMLElement).dataset.kbIndex === '25')).toBe(true);
   });
 });
 

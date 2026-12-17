@@ -67,53 +67,17 @@ import { useSealedPacks } from './sealed.ts';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { SIZES } from './template.ts';
-import { SWIPE_REACH, SWIPE_STEP, arcSlots, handOrder, placesOf, swipeFlick, swipeKeyframes, swipeMiddle, swipePose, swipeRest } from './arc.ts';
+import { SWIPE_STEP, arcSlots, handOrder, placesOf, swipeMiddle, swipeRest } from './arc.ts';
+import { animatePoses, clearPose, useSwipeTouch, writePose } from './swipeRow.ts';
 
 /** An armed card's tag, and the end of its name: while it is being played they say where. */
 const tagOf = (playing: { readonly seq: number } | null): string => (playing ? `Playing · post #${playing.seq}` : 'Armed · pick a post');
 const nameEnd = (playing: { readonly seq: number } | null): string => (playing ? `, playing on post ${playing.seq}` : ', armed: pick a post');
 
-/** Write a card's pose on its element: the row's CSS draws it with the individual transform properties (frame.css). */
-function writePose(li: HTMLElement, d: number): void {
-  const { x, y, deg, scale } = swipePose(d);
-  li.style.setProperty('--kb-swipe-x', `${x}px`);
-  li.style.setProperty('--kb-swipe-y', `${y}px`);
-  li.style.setProperty('--kb-swipe-turn', `${deg}deg`);
-  li.style.setProperty('--kb-swipe-scale', String(scale));
-}
-
-/** How long a scroll stands still, with no finger on the row, before the row settles on a card, where the browser does not say when a scroll ends (`scrollend`). */
-const SETTLE_AFTER = 120;
 /** Frames an eased scroll may stand still before the row stops saying it is on its way (a scroll cut off, or a card out of reach). */
 const AIM_IDLE_FRAMES = 20;
 /** A scrollLeft the row can reach: within its scroll range (a row with no layout has no range to clamp to). */
 const reachable = (ul: HTMLElement, left: number): number => Math.max(0, Math.min(left, ul.scrollWidth > 0 ? ul.scrollWidth - ul.clientWidth : left));
-
-/** The keyframes of the swipe pose, the same for every card and every row. */
-let keyframes: ReturnType<typeof swipeKeyframes> | null = null;
-
-/**
- * Pose each card with an animation on a view timeline of the row, where the browser has them: the browser then draws the pose from
- * the scroll on the frame the scroll is drawn, however fast the row moves, where a pose written from the scroll event lags the
- * row by a frame or more and a fast swipe outruns it. The timeline is the card's passage across the row's middle, from SWIPE_REACH
- * steps right of it to as far left, at any width of the row: its inset is the rest of the row on each side. Returns the animations,
- * or null where the browser has no view timeline or refuses this one, and the pose is then written as the row scrolls (`writePose`).
- */
-function animatePoses(lis: readonly HTMLElement[]): Animation[] | null {
-  const Timeline = (globalThis as { ViewTimeline?: new (o: { subject: Element; axis: string; inset: string }) => AnimationTimeline }).ViewTimeline;
-  if (typeof Timeline !== 'function' || lis.some((li) => typeof li.animate !== 'function')) return null;
-  const made: Animation[] = [];
-  try {
-    for (const li of lis) {
-      const timeline = new Timeline({ subject: li, axis: 'inline', inset: `calc(50% - ${SWIPE_REACH * SWIPE_STEP - li.offsetWidth / 2}px)` });
-      made.push(li.animate((keyframes ??= swipeKeyframes()), { timeline, fill: 'both' }));
-    }
-  } catch {
-    for (const a of made) a.cancel();
-    return null;
-  }
-  return made;
-}
 
 /** The first index in the ascending `xs` that is at least `x`. */
 function firstAtLeast(xs: readonly number[], x: number): number {
@@ -212,14 +176,13 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   const animated = useRef<Animation[] | null>(null);
   /* Whether a finger is on the row, so it is not settled under it; the timer that settles it once a scroll stands still; and the
      scrollLeft the row was last sent to (a card a tap or the focus brought, or the settle's own), which a settle keeps to until a touch or a wheel frees the row. */
-  const touching = useRef(false);
-  const settleTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const aim = useRef<number | null>(null);
+  /* The handlers the row's listeners call, the latest render's (they read `instant`). */
+  const settleNow = useRef<() => void>(() => {});
+  /* The finger's touch, its flick and the settle's timer, shared with the Cards page's phone row (swipeRow.ts). */
+  const { touching, flick, settleTimer, onScroll: scheduleSettle, free, onTouchStart, onTouchMove, onTouchEnd } = useSwipeTouch(list, () => settleNow.current(), () => aimAt(null));
   /* The finger's places on the row since it touched, and the row's scrollLeft then, for the flick it gives as it lifts; and that flick, the way the
      next settle rests the row (`swipeRest`), until it is spent on that settle or a finger, a wheel or a card brought to the middle takes the row. */
-  const trail = useRef<{ t: number; x: number }[]>([]);
-  const touchedAt = useRef(0);
-  const flick = useRef<-1 | 0 | 1>(0);
   /* The cards' elements, listed with the centers (`measure`), so a scroll frame does not query or build a list of the whole hand. */
   const items = useRef<readonly HTMLLIElement[]>([]);
   const cardsOf = () => [...(list.current?.querySelectorAll<HTMLLIElement>('li.kb-hand-card') ?? [])];
@@ -321,38 +284,8 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
   /* A scroll frame: the pose and the middle at the next frame, and the settle once the scroll has stood still for SETTLE_AFTER. */
   const onScroll = () => {
     queue();
-    if (settleTimer.current) clearTimeout(settleTimer.current);
-    settleTimer.current = touching.current ? null : setTimeout(settle, SETTLE_AFTER);
+    scheduleSettle();
   };
-  /* A finger on the row, or a wheel, takes it from wherever it was going and spends any flick; lifting the finger lets it settle. */
-  const free = () => { aimAt(null); flick.current = 0; };
-  const onTouchStart = (e: TouchEvent<HTMLUListElement>) => {
-    touching.current = true;
-    free();
-    if (settleTimer.current) clearTimeout(settleTimer.current);
-    settleTimer.current = null;
-    const x = e.touches[0]?.clientX;
-    trail.current = x === undefined ? [] : [{ t: e.timeStamp, x }];
-    touchedAt.current = list.current?.scrollLeft ?? 0;
-  };
-  const onTouchMove = (e: TouchEvent<HTMLUListElement>) => {
-    const x = e.touches[0]?.clientX;
-    if (x !== undefined) trail.current.push({ t: e.timeStamp, x });
-  };
-  /* The flick counts only where the row went the way it says since the finger touched: a drag the sheet took, or one along the row's end, moves no card. */
-  const onTouchEnd = (e: TouchEvent<HTMLUListElement>) => {
-    touching.current = false;
-    const x = e.changedTouches[0]?.clientX;
-    if (x !== undefined) trail.current.push({ t: e.timeStamp, x });
-    const way = swipeFlick(trail.current);
-    const moved = (list.current?.scrollLeft ?? 0) - touchedAt.current;
-    flick.current = way !== 0 && Math.sign(moved) === way ? way : 0;
-    trail.current = [];
-    if (settleTimer.current) clearTimeout(settleTimer.current);
-    settleTimer.current = setTimeout(settle, SETTLE_AFTER);
-  };
-  /* The handlers the row's listeners call, the latest render's (they read `instant`). */
-  const settleNow = useRef(settle);
   settleNow.current = settle;
   const cardsSignature = order.join('|');
   /* Measure and pose when the cards change while the sheet is open (closed, it has no layout; the opening below does it). */
@@ -392,7 +325,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
     if (main || !open || shown === 0) return;
     const made = animatePoses(cardsOf());
     animated.current = made;
-    if (made) for (const li of cardsOf()) for (const p of ['--kb-swipe-x', '--kb-swipe-y', '--kb-swipe-turn', '--kb-swipe-scale']) li.style.removeProperty(p);
+    if (made) for (const li of cardsOf()) clearPose(li);
     return () => {
       for (const a of made ?? []) a.cancel();
       animated.current = null;
