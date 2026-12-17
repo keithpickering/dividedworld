@@ -1174,6 +1174,7 @@ test('an instance exported and imported into a fresh database is the same instan
       union all select to_jsonb(sh)::text from trophies_shown sh union all select to_jsonb(f)::text from trophy_award_failures f
       union all select to_jsonb(fr)::text from trophy_failure_resolutions fr) q`);
     assert.match(trophyRows(from), /"art": "exp-trophy\.webp"/, 'the admin\'s kind names its picture');
+    assert.match(trophyRows(from), /"art_width": 16, "art_height": 14/, 'the admin\'s kind carries its picture\'s size');
     assert.match(trophyRows(from), /"by": "boss"/, 'the Boss\'s award is in the export');
     assert.equal(trophyRows(fresh.toString()), trophyRows(from), 'the trophies survive the round trip');
     // What the imported instance shows is what the old one did: the admin's taken back, the Boss's belt held and shown.

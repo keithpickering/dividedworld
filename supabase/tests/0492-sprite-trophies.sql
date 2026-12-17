@@ -32,6 +32,10 @@ create function pg_temp.size_of_named(n text[]) returns table (art_width smallin
 $$;
 grant execute on function pg_temp.size_of_named(text[]) to public;
 
+create function pg_temp.kind_sprite(kind text) returns jsonb language sql as $$
+  select k -> 'sprite' from jsonb_array_elements(admin_awards(null, 50) -> 'kinds') k where k ->> 'key' = kind
+$$;
+
 select tests.unbecome();
 
 do $$
@@ -65,6 +69,13 @@ begin
   got := make_trophy('Named', null, 'c.webp', true, 1, 48) ->> 'trophy';
   select art_width, art_height into kept from pg_temp.size_of(got);
   if kept.art_width is distinct from 1 or kept.art_height is distinct from 48 then raise exception 'the size is stored as given on a belt: %', kept; end if;
+
+  -- What admin_awards' kinds say: a four-argument kind reads sprite as JSON null, a 16 by 14 one as its size.
+  perform tests.unbecome(); perform tests.become(adm);
+  got := make_trophy('Old Four', null, 'd.webp', false) ->> 'trophy';
+  if jsonb_typeof(pg_temp.kind_sprite(got)) is distinct from 'null' then raise exception 'an old four-argument kind reads sprite as JSON null: %', pg_temp.kind_sprite(got); end if;
+  got := make_trophy('Sixteen', null, 'a.webp', false, 16, 14) ->> 'trophy';
+  if pg_temp.kind_sprite(got) is distinct from '{"width": 16, "height": 14}'::jsonb then raise exception 'a 16 by 14 kind reads its size: %', pg_temp.kind_sprite(got); end if;
 
   -- The refusals, in the plan's order: one side first, then a size with no picture, then the range.
   got := pg_temp.refusal($q$ select make_trophy('Half', null, null, false, null, 16) $q$);
