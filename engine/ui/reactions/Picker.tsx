@@ -111,7 +111,7 @@ export function Picker({ subject, as, own, pending, local = [], onlyNew, onPost 
   const left = Math.max(0, cap - kinds.size);
   /* The width each quadrant's tiles share as drawn, once measured; until then, and where there is no ResizeObserver, the width the layout module guesses for the place. */
   const [measured, setMeasured] = useState<readonly (number | undefined)[]>([]);
-  const guess = quadrantWidth(placed === 'sheet' ? 'sheet' : 'popover', typeof window === 'undefined' ? 0 : window.innerWidth);
+  const guess = quadrantWidth(placed === 'sheet' ? 'sheet' : 'popover', window.innerWidth);
   const buttons = () => [...(grid.current?.querySelectorAll<HTMLButtonElement>('button[data-kb-reaction]') ?? [])];
 
   useEffect(() => {
