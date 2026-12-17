@@ -173,9 +173,12 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, card: cardBox(area, row), z: rowZ(l.ui.rowOrder, '') + 3, entrance: cardUi?.entrance === true });
   }, [runKey]);
 
-  /* The store dropped the run the view draws (the host rejoined, its homes or rank changed): the view goes with it, and its layers, timers and sounds are undone below. */
+  /* The store dropped the run the view draws (the host rejoined, its homes or rank changed): the view goes with it, and its layers, timers and sounds are undone below.
+   * The test is made on the view as it will stand, not as this render saw it: where one run ends and the next starts in one notification, the effect above has
+   * just set the next run's view, and that view is kept. */
   useLayoutEffect(() => {
-    if (view !== null && (run === null || run.play !== view.run.play || run.index !== view.run.index)) setView(null);
+    if (view === null) return;
+    setView((v) => (v !== null && (run === null || run.play !== v.run.play || run.index !== v.run.index) ? null : v));
   }, [view, run]);
 
   /* Drawn: the animations and the timers of the run, undone together. */

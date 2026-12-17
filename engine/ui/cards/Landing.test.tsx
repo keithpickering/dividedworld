@@ -197,6 +197,21 @@ describe('a run', () => {
     expect(sound.play).toHaveBeenCalledWith('hit-back', expect.anything());
   });
 
+  test('two plays on one post land one after the other, the second all the way, when the store moves on before the view clears', () => {
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1'), play('x2')]);
+    tick(BEATS.endsAt);
+    expect(landings.state('p1').run).toMatchObject({ play: 'x1', phase: 'opened' });
+    /* The store moves on to the next play before the first run's view has cleared itself (its frame is still ahead): one render sees the old view and the new run. */
+    act(() => { landings.done('p1'); });
+    expect(landings.state('p1').run).toMatchObject({ play: 'x2', phase: 'flying' });
+    expect(document.querySelector('.kb-landing-layer .kb-postcard')).not.toBeNull();
+    tick(BEATS.endsAt + 120);
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+  });
+
   test('is shut at shutAt, opened when the fall ends, and done a frame later', () => {
     const { store, landings } = mount([post('p1')]);
     frame('p1');
