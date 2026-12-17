@@ -5,14 +5,14 @@
  * five seconds: the bench starts its scan at S+500, cuts its chip at S+1750, slides in the chevron at S+2350 and slams the plate at S+2500 (the hit at
  * S+2715, the end at S+3300), and here the scan starts at S+400 (its 1000ms kept), the cut is at S+1350, the chevron at S+1900, the plate at S+2050, the
  * hit at S+2265 and the end at S+2850. The other five stories' times are the bench's as they stand.
- * Everything that is the story's waits for `STORY` (1200ms), after the window, the star, the eyebrow and the name have settled.
+ * Everything that is the story's waits for `S` (1200ms, the Spec's name for it), after the window, the star, the eyebrow and the name have settled.
  *
  * Left out, because the spec's parts have no beat for them: the seams' brightening at the hit, the pane's own fade-in (the window's opening carries it),
  * and the air's density. At a pace other than 1, `endsAt` is the rounded default's, so it can differ by a millisecond from the latest rounded end of the
  * beats.
  */
 import type { MoveName } from '../glass/moves.ts';
-import type { EventCue } from './event-timeline.ts';
+import type { EventCue, Sting } from './event-timeline.ts';
 import type { MoveStory } from './move-card.ts';
 
 export type MovePart = 'window' | 'seams' | 'star' | 'eyebrow' | 'name' | 'ghost' | 'chip' | 'meter' | 'scan'
@@ -24,7 +24,6 @@ export interface MoveTimeline {
   readonly hitAt: number;
   readonly endsAt: number;
 }
-type Sting = MoveTimeline['stings'][number];
 
 /** When the story begins. */
 const S = 1200;
@@ -79,8 +78,8 @@ export function moveTimeline(story: MoveStory, pace = 1, turnover = false): Move
   const t = (n: number): number => Math.round((n - shift) * pace);
   const baseEnd = Math.max(...beats.map((x) => x.at + x.ms)) - shift;
   return {
-    beats: byAt([...beats]).map((x) => b(t(x.at), Math.max(1, Math.round(x.ms * pace)), x.part, x.move)),
-    stings: byAt([...stings]).map((x) => s(t(x.at), x.cue)),
+    beats: byAt(beats).map((x) => b(t(x.at), Math.max(1, Math.round(x.ms * pace)), x.part, x.move)),
+    stings: byAt(stings).map((x) => s(t(x.at), x.cue)),
     hitAt: t(row.hitAt),
     endsAt: Math.round(baseEnd * pace),
   };
