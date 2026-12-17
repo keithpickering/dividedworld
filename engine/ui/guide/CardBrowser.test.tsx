@@ -394,6 +394,24 @@ describe('the phone board\'s row, drawn and turned', () => {
     expect(drawn.keys.size).toBeLessThan(15);
   });
 
+  test('a wider row draws as many more cards as stand in it, measured when it is drawn and when the window resizes', async () => {
+    const width = vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(1320);
+    try {
+      drawn.keys.clear();
+      open();
+      await screen.findByRole('list', { name: 'The cards' });
+      /* 1320px is 10 steps either side of the middle, and the row draws two beyond: cards 0 to 12. */
+      await waitFor(() => expect(drawn.keys.has('c12')).toBe(true));
+      expect(drawn.keys.has('c13')).toBe(false);
+      width.mockReturnValue(1980);
+      act(() => { window.dispatchEvent(new Event('resize')); });
+      await waitFor(() => expect(drawn.keys.has('c17')).toBe(true));
+      expect(drawn.keys.has('c18')).toBe(false);
+    } finally {
+      width.mockRestore();
+    }
+  });
+
   test('one card is in the middle, the ones before it lean left, the ones after it lean right, and a card not drawn leans neither way', async () => {
     open();
     await screen.findByRole('list', { name: 'The cards' });
