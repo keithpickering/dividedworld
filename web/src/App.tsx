@@ -22,7 +22,7 @@ import { AccountGate } from '../../engine/ui/account/OpenAccount.tsx';
 import { ProfileScreen } from '../../engine/ui/profile/Profile.tsx';
 import { RecordScreen } from '../../engine/ui/profile/Record.tsx';
 import { Frame } from '../../engine/ui/frame/Frame.tsx';
-import { keepBoardPlace } from '../../engine/ui/glass/back.ts';
+import { boardPlace, keepBoardPlace } from '../../engine/ui/glass/back.ts';
 import { NavClick } from '../../engine/ui/frame/NavClick.tsx';
 import { Leaving, useRest } from '../../engine/ui/glass/Held.tsx';
 import { crossingPinned, useFeel, type PinnedExit } from '../../engine/ui/glass/motion.ts';
@@ -146,16 +146,24 @@ function MovedToRankings() {
  * defaults, until then and once signed out, except that a signed-out visitor's address may name a
  * look (`?theme=` and `?mode=`, `addressPreference`), worn for this load only and never remembered
  * (docs/plans/2026-12-11-address-theme-design.md section 1). It follows the address as the router
- * moves (Back and Forward too). The account wins: signed in, the address names nothing and a move
- * between addresses applies nothing.
+ * moves (Back and Forward too). A glass page whose own address names no look wears the look of the
+ * board place its Back to the board returns to, so Back's face, the active theme's board button,
+ * shows the page the visitor will land on (#1858). The account wins: signed in, the address names
+ * nothing and a move between addresses applies nothing.
  */
 function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot | null }) {
   const { session } = usePlayer();
   /* Signed out, every page holds the buses at the visitor's switch, the one the front door's button shows: the glass's cues sound on Sign in and Register, and on the way back to the door. */
   useVisitorStage(!session.account);
-  const { query } = useLocation();
-  /* The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of the device's look, then the account's). */
-  const search = session.account ? null : query.toString();
+  const { path, query } = useLocation();
+  /*
+   * The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of
+   * the device's look, then the account's). It is read once per address, because Back to the board forgets the kept place before it moves:
+   * read again on a render in between, the glass page would wear the device's look for a moment before the board's.
+   */
+  const own = query.toString();
+  const signedOutSearch = useMemo(() => lookSearch(path, own), [path, own]);
+  const search = session.account ? null : signedOutSearch;
   useEffect(() => {
     /* The device's look first, on every change of account: the last account's never stands for the next. A signed-out address may name its own look instead, for this load only. */
     const named = search === null ? null : addressPreference(search);
@@ -171,6 +179,18 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
     return () => { live = false; };
   }, [api, session.account, boot, search]);
   return null;
+}
+
+/**
+ * The search a signed-out page takes its look from: its own, unless it is a glass page whose own names no look, which takes
+ * the search of the board place Back to the board returns to (the router keeps that place before the glass page draws), or
+ * none where no place is kept and Back goes to the index.
+ */
+function lookSearch(path: string, own: string): string {
+  if (!isGlass(path) || addressPreference(own)) return own;
+  const href = boardPlace()?.href ?? '/';
+  const at = href.indexOf('?');
+  return at < 0 ? '' : href.slice(at + 1);
 }
 
 /** Draws its children only while the tree it is in is present: a world that is leaving (held for its exit) keeps its screen but stops acting. */
