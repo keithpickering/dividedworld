@@ -110,3 +110,48 @@ test('[holds] signed in, the account wins on a glass page entered from a themed 
   await screen.findByRole('heading', { level: 1, name: /Updates/u });
   expect(look().theme).toBe('hot-rod');
 });
+
+test('Back from the glass to the themed front door never wears House on the way', async () => {
+  window.history.pushState(null, '', '/?theme=midnight');
+  render(<App api={signedOut()} />);
+  await userEvent.click(await signIn());
+  await shows('midnight', 'dark');
+  const seen: (string | null)[] = [];
+  const watch = new MutationObserver(() => { seen.push(root.getAttribute('data-kb-theme')); });
+  watch.observe(root, { attributes: true, attributeFilter: ['data-kb-theme'] });
+  await userEvent.click(await back());
+  await waitFor(() => expect(window.location.search).toBe('?theme=midnight'));
+  await shows('midnight', 'dark');
+  watch.disconnect();
+  expect(seen).not.toContain('house');
+});
+
+test('a thread kept behind the glass lends its look, and Back from the glass never wears House on the way', async () => {
+  const fake = createFake({ instance, settings: fallbackSettings });
+  const demo = seedDemo(fake);
+  await fake.signOut();
+  window.history.pushState(null, '', `/t/${demo.thread}?theme=midnight`);
+  render(<App api={fake} />);
+  await userEvent.click(await signIn());
+  await waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+  await shows('midnight', 'dark');
+  const seen: (string | null)[] = [];
+  const watch = new MutationObserver(() => { seen.push(root.getAttribute('data-kb-theme')); });
+  watch.observe(root, { attributes: true, attributeFilter: ['data-kb-theme'] });
+  await userEvent.click(await back());
+  await waitFor(() => expect(window.location.pathname).toMatch(/^\/t\//u));
+  await shows('midnight', 'dark');
+  watch.disconnect();
+  expect(seen).not.toContain('house');
+});
+
+test('a move between glass pages keeps the kept board\'s look: /sign-in to /register still shows Midnight', async () => {
+  window.history.pushState(null, '', '/?theme=midnight');
+  render(<App api={signedOut()} />);
+  await userEvent.click(await signIn());
+  await shows('midnight', 'dark');
+  moveTo('/register');
+  await waitFor(() => expect(window.location.pathname).toBe('/register'));
+  await shows('midnight', 'dark');
+  expect((await back()).getAttribute('href')).toBe('/?theme=midnight');
+});

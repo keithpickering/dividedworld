@@ -157,7 +157,10 @@ function Appearance({ api, boot }: { readonly api: KayfaApi; readonly boot: Boot
   useVisitorStage(!session.account);
   const { path, query } = useLocation();
   /* The search matters only while signed out: signed in it is a constant, so a move between addresses does not re-run the effect (no flicker of the device's look, then the account's). */
-  const search = session.account ? null : lookSearch(path, query.toString());
+  /* Read once per address: Back to the board forgets the kept place before it moves, and the glass page it leaves keeps its look until it is gone. */
+  const own = query.toString();
+  const signedOutSearch = useMemo(() => lookSearch(path, own), [path, own]);
+  const search = session.account ? null : signedOutSearch;
   useEffect(() => {
     /* The device's look first, on every change of account: the last account's never stands for the next. A signed-out address may name its own look instead, for this load only. */
     const named = search === null ? null : addressPreference(search);
