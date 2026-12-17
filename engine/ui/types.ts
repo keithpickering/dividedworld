@@ -10,7 +10,7 @@
 import type { ComponentType, ReactNode } from 'react';
 import type { ConductMailOverride } from '../mail/conduct.ts';
 import type { GearView, GearViewShape } from '../rules/cosmetics.ts';
-import type { Quadrant, Span } from '../rules/types.ts';
+import type { Alignment, Quadrant, Span } from '../rules/types.ts';
 import type { Stance } from '../system/recap.ts';
 import type { CardArt, CardUi, PackArtLook } from './cards/types.ts';
 import type { Alert } from './data/api.ts';
@@ -692,6 +692,14 @@ export interface InstanceUi {
    * (engine/ui/frame/NavClick.tsx). An instance that names none has a silent board.
    */
   readonly boardSounds?: { readonly navigate?: string };
+  /**
+   * The sounds a play's landing makes (engine/ui/cards/Landing.tsx; docs/plans/2026-12-16-play-landing-design.md): `throws` is played as the card flies, `hits` as it lands,
+   * each keyed by the card's flavor, or `back` for a card thrown face down, to a key of `sounds.slots`. A sound it names nothing for is silent; an instance with none has silent landings.
+   */
+  readonly landing?: {
+    readonly throws: Partial<Record<Alignment | 'back', string>>;
+    readonly hits: Partial<Record<Alignment | 'back', string>>;
+  };
   /** The four quadrants' labels on the reaction picker. */
   readonly quadrantLabels: Readonly<Record<Quadrant, string>>;
   /** What this instance calls each stance a staff character takes toward the crowd, on a staff profile's Crowd Response section. */

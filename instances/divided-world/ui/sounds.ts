@@ -8,6 +8,7 @@
 import type { SoundsUi, SoundSlot } from '../../../engine/ui/audio/types.ts';
 import type { CaptionKind } from '../../../engine/ui/audio/captions.ts';
 import manifest from './sounds/sounds.json' with { type: 'json' };
+import { PEPPERONI_INK } from './landing-sounds.ts';
 import laugh1 from './sounds/laugh-1.mp3?url';
 import laugh2 from './sounds/laugh-2.mp3?url';
 import laugh3 from './sounds/laugh-3.mp3?url';
@@ -61,6 +62,14 @@ import eventHitTechnician from './sounds/event/event-hit-technician.wav?url';
 import eventHitTweener from './sounds/event/event-hit-tweener.wav?url';
 import eventHitLurker from './sounds/event/event-hit-lurker.wav?url';
 import eventHitDebut from './sounds/event/event-hit-debut.wav?url';
+import landingThrowSweet from './sounds/landing/landing-throw-sweet.wav?url';
+import landingThrowSalty from './sounds/landing/landing-throw-salty.wav?url';
+import landingThrowPepperoni from './sounds/landing/landing-throw-pepperoni.wav?url';
+import landingThrowBack from './sounds/landing/landing-throw-back.wav?url';
+import landingHitSweet from './sounds/landing/landing-hit-sweet.wav?url';
+import landingHitSalty from './sounds/landing/landing-hit-salty.wav?url';
+import landingHitPepperoni from './sounds/landing/landing-hit-pepperoni.wav?url';
+import landingHitBack from './sounds/landing/landing-hit-back.wav?url';
 import autocorrectPeekStart from './sounds/autocorrect-peek-start.mp3?url';
 import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
 import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
@@ -105,6 +114,8 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
+/** The level that plays a file as it was made (gain 1), for a sound whose quietness is its place in the set's mix: the landing's air under its hit, which the loudness manifest would bring up to the hit's. */
+const asMade = (file: string): number => { const m = measured.get(file); return m ? 1 / gainOf(m) : 1; };
 const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
@@ -228,6 +239,15 @@ export const sounds: SoundsUi = Object.freeze({
     slot('event.hit-tweener', 'event/event-hit-tweener.wav', eventHitTweener, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-lurker', 'event/event-hit-lurker.wav', eventHitLurker, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-debut', 'event/event-hit-debut.wav', eventHitDebut, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    /* The play landing's sounds (docs/plans/2026-12-16-play-landing-plan.md, Task 8) are written by sounds/landing/make.mjs and measured like the files: game events, heard under Game sound. A throw is played uncaptioned in play; a hit is captioned in its flavor's glass color (the caption bar is the glass's). */
+    slot('landing.throw-sweet', 'landing/landing-throw-sweet.wav', landingThrowSweet, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-sweet.wav') }),
+    slot('landing.throw-salty', 'landing/landing-throw-salty.wav', landingThrowSalty, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-salty.wav') }),
+    slot('landing.throw-pepperoni', 'landing/landing-throw-pepperoni.wav', landingThrowPepperoni, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-pepperoni.wav') }),
+    slot('landing.throw-back', 'landing/landing-throw-back.wav', landingThrowBack, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-back.wav') }),
+    slot('landing.hit-sweet', 'landing/landing-hit-sweet.wav', landingHitSweet, 'A sweet card lands', 'var(--kb-glass-sweet)', 'incidental'),
+    slot('landing.hit-salty', 'landing/landing-hit-salty.wav', landingHitSalty, 'A salty card lands', 'var(--kb-glass-salty)', 'incidental'),
+    slot('landing.hit-pepperoni', 'landing/landing-hit-pepperoni.wav', landingHitPepperoni, 'A pepperoni card lands', PEPPERONI_INK, 'incidental'),
+    slot('landing.hit-back', 'landing/landing-hit-back.wav', landingHitBack, 'A card lands face down', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)', 'incidental'),
