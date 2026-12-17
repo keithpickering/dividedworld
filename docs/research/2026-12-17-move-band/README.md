@@ -9,6 +9,15 @@ solution the event band (#1735) and the debut band gave reveals, Turns and debut
 the air, the pane, the seams and the steel-and-glass synth are copied unchanged. It holds no engine code and imports
 nothing.
 
+## The second version
+
+After the first version, the owner chose one live band at each move, in front of its post, in place of its tag; the
+star as whoever holds the move now; the band turning over live when the move ends; and a slim glass strip in the end's
+and the keep's place. `bench.html` was rewritten to that shape the same day: its "Case" menu is now the move's state
+(in force, ended, kept), "The end's place" compares the strip with a board line and today's line, and "The end arrives
+live" shows a turnover. The design is `docs/plans/2026-12-17-move-band-design.md`. The section below describes the
+first version, as it was.
+
 ## What the bench shows
 
 - **A move ends** (`move_end`): the band in place of today's line. The eyebrow says "Move ended" with the Act's date and
