@@ -299,6 +299,18 @@ describe('an entrance behind a cover is owed', () => {
     expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened', 'b:opened']);
   });
 
+  test('a live run given opened uncovered is not owed again when the cover shuts while it is still opened', async () => {
+    const w = covered(false);
+    reachOpened(w, 'a', 'entering');
+    expect(given['entering']!.landing).toEqual({ play: 'a', phase: 'opened' });
+    w.setCovered(true);
+    w.setCovered(false);
+    act(() => { w.landings.done('p1'); });
+    await frames();
+    await frames();
+    expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened']);
+  });
+
   test('a foldsRow entrance card under a shut cover is given opened at once', () => {
     const w = covered(true);
     reachOpened(w, 'a', 'foldenter');

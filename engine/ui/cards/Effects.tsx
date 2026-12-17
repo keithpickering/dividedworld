@@ -706,11 +706,14 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const [owed, owe] = useReducer(stepOwedWiring, covered, (c) => ({ ...OWED_START, covered: c }));
   /* The plays whose `opened` beat came under a cover: the live run no longer gives them, it is the owed state that does. */
   const deferred = useRef<Set<string>>(new Set());
+  /* The plays whose `opened` beat this effect has heard, live or owed: a run still at `opened` when the cover shuts again is not owed a second time. */
+  const heard = useRef<Set<string>>(new Set());
   useEffect(() => { if (owing) owe({ kind: 'covered', covered }); }, [owing, covered]);
   /* A run that reaches `opened` uncovered while an owed play is given or waits is owed behind it, so it is given after it, in order, and never lost (`oweBehind`). */
   const queued = owed.giving !== null || owed.owed.length > 0;
   useEffect(() => {
-    if (!owing || landingPlay === null || landingPhase !== 'opened') return;
+    if (!owing || landingPlay === null || landingPhase !== 'opened' || heard.current.has(landingPlay)) return;
+    heard.current.add(landingPlay);
     if (covered) { deferred.current.add(landingPlay); owe({ kind: 'opened', play: landingPlay }); return; }
     if (queued) { deferred.current.add(landingPlay); owe({ kind: 'behind', play: landingPlay }); }
   }, [owing, landingPlay, landingPhase, covered, queued]);
@@ -729,7 +732,9 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
     const timer = setTimeout(end, FRAME_FALLBACK_MS);
     return () => { done = true; cancelAnimationFrame(frame); clearTimeout(timer); };
   }, [waiting, owed.giving]);
-  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (covered || queued || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
+  /* A beat already given live stays live when a cover shuts over it or others queue: it is not taken back and given again. */
+  const heardLive = landingPlay !== null && heard.current.has(landingPlay) && !deferred.current.has(landingPlay);
+  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (((covered || queued) && !heardLive) || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
   const liveHere = live ? landingPlay : null;
   const livePhase = live ? landingPhase : null;
   const givingPlay = owing ? owed.giving : null;

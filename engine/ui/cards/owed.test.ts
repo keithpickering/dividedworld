@@ -16,10 +16,9 @@ describe('oweBehind', () => {
     assert.equal(oweBehind(s, 'b'), s);
     assert.equal(oweBehind(s, 'a'), s);
   });
-  test('leaves the state when nothing is given or owed, or when covered', () => {
-    assert.equal(oweBehind(OWED_START, 'b'), OWED_START);
-    const covered = at({ covered: true, giving: 'a' });
-    assert.equal(oweBehind(covered, 'b'), covered);
+  test('owes a play even when the queue emptied before it was heard, or the post is covered again', () => {
+    assert.deepEqual(oweBehind(OWED_START, 'b').owed, ['b']);
+    assert.deepEqual(oweBehind(at({ covered: true, giving: 'a' }), 'b').owed, ['b']);
   });
   test('the play is then given after the first, in order', () => {
     let s = oweBehind(at({ giving: 'a' }), 'b');
