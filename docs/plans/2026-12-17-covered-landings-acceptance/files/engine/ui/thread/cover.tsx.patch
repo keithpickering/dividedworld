@@ -1,0 +1,19 @@
+diff --git a/engine/ui/thread/cover.tsx b/engine/ui/thread/cover.tsx
+index 3c00c3f9..6459ed9f 100644
+--- a/engine/ui/thread/cover.tsx
++++ b/engine/ui/thread/cover.tsx
+@@ -19,6 +19,14 @@ export type { CoverProps, RowCover };
+  */
+ export const rowRank = (order: readonly string[] | undefined, key: string): number => order?.indexOf(key) ?? -1;
+ 
++/** Whether a play of `card` would be drawn under the row's shut covers (`shut`, outermost first). */
++export function behindCovers(_card: { readonly key: string; readonly coversRow?: true; readonly fillsRow?: true; readonly foldsRow?: true } | undefined, _shut: readonly string[], _order: readonly string[] | undefined): boolean { throw new Error('behindCovers: not built'); }
++
++/** The row's shut cards, outermost first. */
++export const ShutCardsCtx = createContext<readonly string[]>([]);
++
++export function useShutCards(): readonly string[] { throw new Error('useShutCards: not built'); }
++
+ /** The key of the live row's state (`useRowFolding`, `useRowCovering`): a row shown for a moment is given another, so what the reader opened in it is its own. */
+ export const LIVE_STATE = 'live';
+ 

@@ -127,6 +127,13 @@ test('without reduced motion the open settles with the grid at rest', async ({ p
   await bar(page).click();
   await expect(body(page)).toBeVisible();
   await settled(page, { loops: true });
+  /* Whoops! on this post says it is settling while a band shows its stand-in (docs/plans/2026-12-16-play-landing-plan.md, Task 9: "Whoops! says it is settling"), and the opened row re-bands it a few times, so the mark goes off and on again for about a second after the fold's own motion ends. `settled` can return in a gap: wait until the mark has stayed off for 400 ms. */
+  await page.waitForFunction(() => {
+    const w = window as unknown as { __kbQuietSince?: number };
+    if (document.querySelector('[data-kb-settling]')) { delete w.__kbQuietSince; return false; }
+    w.__kbQuietSince ??= performance.now();
+    return performance.now() - w.__kbQuietSince >= 400;
+  }, null, { polling: 'raf', timeout: 30_000 });
   const rest = await body(page).evaluate((el) => ({ transform: (el as HTMLElement).style.transform, height: (el as HTMLElement).style.height, moving: el.closest('article')!.querySelector('[data-kb-content-area]')!.hasAttribute('data-kb-settling') }));
   expect(rest).toEqual({ transform: '', height: '', moving: false });
 });
@@ -252,8 +259,10 @@ test('As it landed for the play that folded the post folds it again at row level
   const landed = lens.getByRole('button', { name: 'As it landed' });
   if (!(await landed.isVisible())) await lens.getByText(/\d+ plays?/u).first().click();
   await landed.click();
+  /* Below the Fold draws its own arrival, so its row is held open from the first frame through the landing, which starts once the post is framed, and shuts by the fold's own motion when it ends (docs/plans/2026-12-16-play-landing-plan.md, Tasks 4, 6 and 7). */
+  await article(page).locator('[data-kb-content-area]').first().evaluate((el) => el.scrollIntoView({ block: 'center' }));
   /* Folded again, by the moment's own row: the bar is the post's, over its whole width, and none of the moment is in the words. */
-  await expect(article(page)).toHaveAttribute('data-kb-fold', 'folded');
+  await expect(article(page)).toHaveAttribute('data-kb-fold', 'folded', { timeout: 15_000 });
   await expect(bar(page)).toHaveText(/Show post/u);
   await expect(body(page)).toBeHidden();
   if (process.env.KB_POISON === 'origin-row') await article(page).evaluate((el) => el.querySelector('.kb-act-main')!.append(el.querySelector('.kb-fold-bar')!.cloneNode(true)));

@@ -10,6 +10,7 @@
  */
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import { actsOnPost, hiddenByRewind, livePlays, useRewound, usePlays, type Plays } from '../cards/plays.ts';
+import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { useLensStore } from '../cards/Lens.tsx';
 import { useShownPresent } from '../cards/Moment.tsx';
 import type { CardUi } from '../cards/types.ts';
@@ -43,7 +44,8 @@ export function useRowFilling({ plays, actId, eligible, now, cards, order, cover
   /** `InstanceUi.rowOrder`. */
   readonly order: readonly string[] | undefined; readonly covering: RowCovering;
 }): RowFilling {
-  const own = usePlays(plays, actId).plays;
+  /* A play that has not landed yet fills nothing (`useLanding.ts`). */
+  const own = drawnNow(usePlays(plays, actId).plays, usePostLanding(plays, actId).withheld);
   /* A play a live rewind hides is not drawn, as `PostEffects` leaves it out (`hiddenByRewind`). */
   const rewound = useRewound(plays, actId);
   const shownPresent = useShownPresent(useLensStore());

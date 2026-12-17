@@ -540,7 +540,7 @@ describe('a control at rest and lit', () => {
       expect(d['box-shadow'] ?? 'none', `${k} box-shadow`).toBe('none');
     }
     const p = kind('primary');
-    expect(Object.keys(p)).toEqual(['--kb-control-border', 'border-color', 'background', '-webkit-backdrop-filter', 'backdrop-filter', 'color']);
+    expect(Object.keys(p)).toEqual(['--kb-control-border', 'border-color', 'background', '-webkit-backdrop-filter', 'backdrop-filter', '--kb-stand-in', 'color']);
     expect(p['--kb-control-border']).toBe('var(--kb-glass-line-frame)');
     expect(p['border-color']).toBe('var(--kb-glass-neon)');
     expect(p['background']).toBe('var(--kb-glass-neon)');
@@ -1269,9 +1269,9 @@ describe('a button\'s tone (the glass screens plan, Task 1)', () => {
       expect(JSON.stringify(d), `${file} ${selector}`).not.toContain('gradient');
       expect(d['border-color'] ?? d['border'], `${file} ${selector}`).toContain('var(--kb-glass-control-edge)');
     }
-    expect(declsOf(css, ".kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toBe('var(--kb-glass-control-uses-fill)');
+    expect(declsOf(css, ".kb-glass-button:where(:not([data-kb-kind='quiet']))")['background']).toBe('color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill))');
     expect(declsOf(css, ".kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet']))")['background']).toBe('var(--kb-glass-pane-solid)');
-    expect(declsOf(tabs, '.kb-glass-tab')['background']).toBe('var(--kb-glass-control-uses-fill)');
+    expect(declsOf(tabs, '.kb-glass-tab')['background']).toBe('color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill))');
     expect(declsOf(tabs, ":where(.kb-glass-tab)[data-kb-over]")['background']).toBe('var(--kb-glass-pane-solid)');
   });
 
@@ -1378,5 +1378,100 @@ describe('.kb-glass-stat-row (the glass screens plan, Task 1)', () => {
     expect(row['display']).toBe('flex');
     expect(row['justify-content']).toBe('space-between');
     expect(declsOf(css, '.kb-glass-stat-row + .kb-glass-stat-row')['border-top']).toContain('var(--kb-glass-edge-lo)');
+  });
+});
+
+describe('--kb-stand-in: a surface in motion draws its solid color instead of its thin fill (the glass stand-in design, sections 1.1, 1.3, 1.6, 1.7)', () => {
+  const base = sheet('base.css');
+  const parts = sheet('parts.css');
+  const tabsCss = sheet('tabs.css');
+  const contrastCss = sheet('contrast.css');
+  const BLURRED: ReadonlyArray<readonly [string, string, string, readonly string[]]> = [
+    ['base.css', '.kb-glass-pane-face', forcedColors(base).rest, ['var(--kb-pane-solid)', 'var(--kb-pane-fill)']],
+    ['parts.css', '.kb-page-head-slab > .kb-glass-pane-face', parts, ['var(--kb-pane-solid)', 'var(--kb-glass-slab-top)', 'var(--kb-glass-slab-foot)']],
+    ['parts.css', ".kb-glass-button:where(:not([data-kb-kind='quiet']))", parts, ['var(--kb-glass-control-uses-solid)', 'var(--kb-glass-control-uses-fill)']],
+    ['tabs.css', '.kb-glass-tab', tabsCss, ['var(--kb-glass-control-uses-solid)', 'var(--kb-glass-control-uses-fill)']],
+  ];
+  const NO_BLUR: ReadonlyArray<readonly [string, string, string]> = [
+    ['base.css', ':root[data-kb-pane-solid] .kb-glass-pane-face', base],
+    ['base.css', '.kb-glass-pane[data-kb-solid] > .kb-glass-pane-face', base],
+    ['base.css', '.kb-glass-dialog .kb-glass-pane > .kb-glass-pane-face', base],
+    ['base.css', '.kb-glass-dialog .kb-glass-button', base],
+    ['base.css', ':root[data-kb-smoke-held] .kb-glass-page .kb-glass-pane-face', base],
+    ['base.css', ':root[data-kb-smoke-held] .kb-glass-page .kb-glass-button', base],
+    ['parts.css', '.kb-glass-button[data-kb-over]:where(:not([data-kb-kind=\'quiet\']))', parts],
+    ['parts.css', ":where(:root[data-kb-contrast='high']) .kb-glass-button:where(:not([data-kb-kind='quiet']))", parts],
+    ['parts.css', ".kb-glass-button[data-kb-kind='primary']", parts],
+    ['parts.css', '.kb-glass-lit:is(:focus-visible, :active)', parts],
+    ['parts.css', '.kb-glass-lit:is(:hover)', parts],
+    ['parts.css', '.kb-glass-button:disabled', parts],
+    ['tabs.css', ":where(.kb-glass-tab)[data-kb-over]", tabsCss],
+    ['tabs.css', ":where(:root[data-kb-contrast='high']) .kb-glass-tab", tabsCss],
+    ['tabs.css', '.kb-glass-dialog .kb-glass-tab', tabsCss],
+    ['tabs.css', ":root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab", tabsCss],
+    ['contrast.css', ":root[data-kb-contrast='high'] .kb-glass-pane-face", contrastCss],
+  ];
+
+  test('the property is a percentage that does not inherit and starts at 0%', () => {
+    const m = /@property --kb-stand-in\s*\{([^}]*)\}/.exec(base);
+    expect(m, '@property --kb-stand-in in base.css').not.toBeNull();
+    const d = Object.fromEntries(m![1]!.split(';').filter((x) => x.includes(':')).map((x) => { const i = x.indexOf(':'); return [x.slice(0, i).trim(), x.slice(i + 1).trim().replace(/^'|'$/g, '')]; }));
+    expect(d).toEqual({ syntax: '<percentage>', inherits: 'false', 'initial-value': '0%' });
+  });
+
+  test('the exit duration and easing resolve per feel beside the enter', () => {
+    expect(declsOf(base, ':root')['--kb-motion-exit']).toBe('var(--kb-motion-smooth-exit, 300ms)');
+    expect(declsOf(base, ':root')['--kb-motion-feel-ease']).toBe('var(--kb-motion-smooth-ease, cubic-bezier(0.22, 1, 0.36, 1))');
+    expect(declsOf(base, ":root[data-kb-motion-feel='snappy']")['--kb-motion-exit']).toBe('var(--kb-motion-snappy-exit, 140ms)');
+    expect(declsOf(base, ":root[data-kb-motion-feel='snappy']")['--kb-motion-feel-ease']).toBe('var(--kb-motion-snappy-ease, cubic-bezier(0.22, 1, 0.36, 1))');
+  });
+
+  test('--kb-motion-ease is set nowhere, so the screen change and the ink keep the fallbacks they ease by on main (motion-gl.ts mirrors the screen\'s)', () => {
+    for (const name of ['base.css', 'parts.css', 'tabs.css', 'contrast.css']) expect(sheet(name), name).not.toMatch(/--kb-motion-ease\s*:/u);
+  });
+
+  test.each(BLURRED)('%s: %s mixes the solid into its fill by --kb-stand-in', (_file, selector, text, names) => {
+    const bg = declsOf(text, selector)['background'] ?? '';
+    expect(bg).toContain('var(--kb-stand-in)');
+    expect(bg).toContain('color-mix(in srgb,');
+    for (const n of names) expect(bg, n).toContain(n);
+  });
+
+  test('the slab\'s light stays on top of its mixed gradient, and its spill and edge are not mixed', () => {
+    const face = declsOf(parts, '.kb-page-head-slab > .kb-glass-pane-face')['background'] ?? '';
+    expect(face.indexOf('radial-gradient')).toBeLessThan(face.indexOf('linear-gradient'));
+    expect(declsOf(parts, '.kb-page-head-slab')['background']).not.toContain('--kb-stand-in');
+    expect(declsOf(parts, ".kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge")['background']).not.toContain('--kb-stand-in');
+  });
+
+  test.each(BLURRED)('%s: %s eases --kb-stand-in with the exit duration, beside whatever it already transitions', (_file, selector, _text, _names) => {
+    const t = declsOf(base, selector)['transition'] ?? declsOf(parts, selector)['transition'] ?? declsOf(tabsCss, selector)['transition'] ?? '';
+    expect(t).toContain('--kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out)');
+  });
+
+  test.each(BLURRED)('%s: under a cut-off mark %s is solid at once', (_file, selector, text) => {
+    const marked = declsOf(text === tabsCss ? tabsCss : base, `[data-kb-cut-off] ${selector}`);
+    expect(marked['--kb-stand-in']).toBe('100%');
+    expect(marked['transition-duration']).toBe('0s');
+  });
+
+  test.each(NO_BLUR)('%s: %s pins --kb-stand-in at 0%, beating the mark', (_file, selector, text) => {
+    expect(declsOf(text, selector)['--kb-stand-in']).toBe('0% !important');
+  });
+
+  test('forced colors pins the face too, in the media block', () => {
+    const block = forcedColors(base).blocks.join('\n');
+    expect(declsOf(block, '.kb-glass-pane-face')['--kb-stand-in']).toBe('0% !important');
+  });
+
+  test('a rule that takes the blur away never leaves the stand-in free', () => {
+    for (const [file, text] of [['base.css', base], ['parts.css', parts], ['tabs.css', tabsCss]] as const) {
+      for (const m of text.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+        if (!/(^|;)\s*backdrop-filter:\s*none\s*(;|$)/.test(m[2]!) || /^\s*\.kb-glass-scrim/.test(m[1]!)) continue;
+        /* base.css names a tab only to blur it (base.test.tsx); tabs.css's rules with the same selectors carry the pin. */
+        if (file === 'base.css' && m[1]!.split(',').every((x) => /\.kb-glass-tab\s*$/.test(x))) continue;
+        expect(m[2], `${file}: ${m[1]!.trim().slice(0, 80)}`).toMatch(/--kb-stand-in:\s*0% !important/);
+      }
+    }
   });
 });

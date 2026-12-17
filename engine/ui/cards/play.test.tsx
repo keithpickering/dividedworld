@@ -24,6 +24,9 @@ import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps, ConfigFormProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
+vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+
 const economy = { 'whoops.price': 100, 'whoops.perLength': 25, 'whoops.lengthStep': 500, 'stick.price': 100 };
 
 const whoopsRules: CardRules<{ color: string }> = {
@@ -700,6 +703,20 @@ describe('the play form', () => {
     expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
   });
 
+  test('a lost answer whose look fails too says the post could not be checked, not that the play is absent', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    await open(w);
+    vi.spyOn(w.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: LOST_ANSWER, uncertain: true });
+    const form = await playHere(user, 2);
+    vi.spyOn(w.fake, 'postPlays').mockRejectedValue(new Error('offline'));
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    const words = await within(form).findByRole('alert');
+    expect(words).toHaveTextContent('The post could not be checked for it.');
+    expect(words).not.toHaveTextContent('is not on the post yet');
+    expect(within(form).getByRole('button', { name: 'Play again anyway' })).toBeInTheDocument();
+  });
+
   test('a lost answer for a play that did go through is found on the post, and the form finishes', async () => {
     const user = userEvent.setup();
     const w = world();
@@ -844,7 +861,9 @@ describe('from the Task 3 quality review', () => {
       act(() => w.fake.signInAs(w.other));
       await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
       act(() => w.fake.signInAs(w.me));
-      await screen.findByRole('button', { name: /^Hand, 3 postcards/u });
+      /* Waited for on the button's label, a plain attribute read: findByRole recomputes every role and name on the page at each DOM change, which on a slow runner (Stryker's instrumented one) is most of the wait, and its timeout then fires before the hand has loaded. */
+      await waitFor(() => expect(document.querySelector('button[aria-label^="Hand, 3 postcards"]')).not.toBeNull());
+      expect(screen.getByRole('button', { name: /^Hand, 3 postcards/u })).toBeInTheDocument();
       expect(screen.queryByRole('dialog')).toBeNull();
       expect(here(1)).toBeNull();
       expect(screen.getByRole('status', { name: 'Playing a card' })).toHaveTextContent('');

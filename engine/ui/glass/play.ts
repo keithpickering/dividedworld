@@ -3,7 +3,7 @@
  * (`overlay`); this plays it on an element that stays on the page and is React's own, so it is not a `motion` element: the drawer is never unmounted,
  * only hidden, and holds itself shown and inert until the exit ends. (Overlays, floats and modals are layers.tsx's, under `Layers`.)
  *
- * When an animation ends, the inline properties it wrote are removed, so the element rests on its stylesheet alone (a `filter` left on makes
+ * When an animation ends, the inline properties it wrote are removed (except a held exit's, which its caller gives back: the hand's cards), so the element rests on its stylesheet alone (a `filter` left on makes
  * an element the containing block of the glass's fixed smoke and overlays). In a browser, Motion sets a run's final values as the run
  * settles and writes them inline on its next render, after the run's promise resolves; so an entrance and an exit alike clear on the
  * animation frame after the settle, when those values are all written. Cleared at the promise, they came back: Smooth's entrance left
@@ -53,14 +53,18 @@ export function playIn(el: HTMLElement, p: MotionProps, end?: () => void): Stop 
   } catch { done(); return NOTHING; }
 }
 
-/** Plays `p`'s exit on `el` (from wherever it stands) and calls `end` once it is over and the element is cleared, unless the run was stopped first. Returns the run's stop. */
-export function playOut(el: HTMLElement, p: MotionProps, end: () => void): Stop {
+/**
+ * Plays `p`'s exit on `el` (from wherever it stands) and calls `end` once it is over and the element is cleared, unless the run was stopped first. Returns the
+ * run's stop. A held exit (`hold`) is not cleared: the element keeps the exit's final values, and the caller gives it back to its stylesheet when it is
+ * shown again (a hand card that has gathered stays gathered while the last cards still gather, engine/ui/frame/Hud.tsx).
+ */
+export function playOut(el: HTMLElement, p: MotionProps, end: () => void, { hold = false }: { readonly hold?: boolean } = {}): Stop {
   if (!p.exit || typeof p.exit === 'string') { end(); return NOTHING; }
   const { values, transition } = split(p.exit);
   const { transformOrigin, ...rest } = values;
   if (typeof transformOrigin === 'string') el.style.transformOrigin = transformOrigin;
   let stopped = false;
-  const over = () => requestAnimationFrame(() => { if (stopped) return; clear(el, Object.keys(values)); end(); });
+  const over = () => requestAnimationFrame(() => { if (stopped) return; if (!hold) clear(el, Object.keys(values)); end(); });
   try {
     const a = animate(el, rest as never, transition as never);
     a.then(over, over);

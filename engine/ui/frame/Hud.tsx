@@ -510,8 +510,9 @@ export function Hud() {
     drawerRun.current = null;
     const el = drawer.current;
     el?.removeAttribute('data-kb-dealing');
-    /* Every run starts from the stylesheet: a stopped run leaves what it had written, and Motion going Off ends the runs here without a new one. */
+    /* Every run starts from the stylesheet: a stopped run leaves what it had written, a gather that is in leaves its card at the hand button, unseen, and Motion going Off ends the runs here without a new one. */
     if (el && !wide) unposeSheet(el);
+    if (el && !feel) for (const li of el.querySelectorAll<HTMLElement>('li.kb-hand-card')) { li.style.removeProperty('transform'); li.style.removeProperty('opacity'); }
     if (!el || !feel) { setDrawerLeaving(false); return; }
     const a = handButton.current?.getBoundingClientRect();
     const place = () => {
@@ -554,7 +555,8 @@ export function Hud() {
         runs.push(() => { stop(); rest(); unpose(); });
         return;
       }
-      const stop = playOut(li, p, () => { rest(); landed(); gone(); });
+      /* A card that is in stays as its gather left it, at the hand button and unseen, until the drawer hides: given back to its slot's stylesheet while the last cards still gather, its eased transform flew it back to its slot (#1870). The next opening gives it back. */
+      const stop = playOut(li, p, () => { rest(); landed(); gone(); }, { hold: true });
       runs.push(() => { stop(); rest(); unpose(); });
     });
     if (!wide) {

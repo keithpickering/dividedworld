@@ -462,6 +462,7 @@ describe('the offer is judged once, when the selection has settled', () => {
   const quoted: string[] = [];
   const ACT = { id: 'act-1' } as unknown as Act;
   let un: (() => void) | null = null;
+  let again: ((actOf: () => Act | undefined) => void) | null = null;
 
   /** One post as the thread draws it, with `SelectionQuote` mounted beside it and `cover` registered on its words box. `committed` is called inside each of its commits, after the commit's layout effects and before its passive ones. */
   function mount(html: string, cover?: (x: number, y: number) => boolean, committed?: () => void) {
@@ -471,7 +472,9 @@ describe('the offer is judged once, when the selection has settled', () => {
     un = registerCovers(document.querySelector<HTMLElement>('[data-kb-words-box]')!, covers);
     const host = document.createElement('div');
     document.body.append(host);
-    render(<Profiler id="quote" onRender={() => committed?.()}><SelectionQuote actOf={() => ACT} quote={(_, words) => { quoted.push(words); }} /></Profiler>, { container: host });
+    const draw = (actOf: () => Act | undefined) => <Profiler id="quote" onRender={() => committed?.()}><SelectionQuote actOf={actOf} quote={(_, words) => { quoted.push(words); }} /></Profiler>;
+    const view = render(draw(() => ACT), { container: host });
+    again = (actOf) => { view.rerender(draw(actOf)); };
     return document.querySelector<HTMLElement>('.kb-bb')!;
   }
   const choose = (a: Node, from: number, b: Node, to: number) => {
@@ -518,6 +521,19 @@ describe('the offer is judged once, when the selection has settled', () => {
     body.textContent = 'rewritten';
     act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
     expect(quoted).toEqual(['one three']);
+  });
+
+  test('the lookup changing while the selection settles does not lose the offer (the thread draws again as its shown posts change)', () => {
+    stubRects([]);
+    const body = mount('one two three');
+    const t = body.firstChild!;
+    choose(t, 0, t, 3);
+    wait(100);
+    act(() => { again!(() => ACT); });
+    wait(60);
+    expect(button()).not.toBeNull();
+    act(() => { document.querySelector('.kb-selection-quote')!.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
+    expect(quoted).toEqual(['one']);
   });
 
   test('a selection of covered words only offers nothing', () => {

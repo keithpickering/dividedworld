@@ -33,7 +33,7 @@
  * writing card's tail drawn whole from one version's rows, with no input.
  */
 import { createPortal } from 'react-dom';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -63,6 +63,9 @@ import { WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
+import { landingsOf } from './landings.ts';
+import { drawnNow, usePostLanding } from './useLanding.ts';
+import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
 import { glassInk } from './ink.ts';
 import { useOwnerOf } from '../thread/context.ts';
@@ -77,11 +80,15 @@ import { LateNote } from '../jobs/LateNote.tsx';
 const NOT_AUTHOR = 'only the post\'s author saves what is on it';
 export { SAMPLE };
 
+/** The place a path's fill layers have when it draws none, so the landing host after them is at one position on every path. */
+const NO_FILLS: readonly ReactNode[] = [];
+
 /**
  * Wraps a post's words in the effect of each card played on it, and in the effects of the live plays above it (the card mechanic's
  * design, section 7): the layers in the order the board's, the thread's, the author's, then the post's own, as a card's rules see them
  * (effectsOnTarget), nested as `nestOrder` says (a card that writes innermost, then every takeover, then every card that covers the row outermost). A play beyond a post stops
- * wrapping at its end, by itself.
+ * wrapping at its end, by itself. The post's landing host (`Landing.tsx`) is drawn after all of it, on every path: a play that arrives live is thrown at the post as a card
+ * before it is drawn (`useLanding.ts` withholds it until the landing has shut).
  */
 export function PostEffects({ plays, post, board = null, place, marks = null, nameOf, bodyOf, tallies, children }: {
   readonly plays: Plays; readonly post: Act; readonly place: EffectPlace;
@@ -103,6 +110,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const { actingCharacters, writingCharacters, characters, hudCharacter, wallet, refresh, session } = usePlayer();
   const play = usePlay();
   const here = usePlays(plays, post.id);
+  /* The plays that arrived live and have not yet landed on this post: not drawn yet, though still plays for everything below that reads them for what they are (`useLanding.ts`). */
+  const { withheld: notYet } = usePostLanding(plays, post.id);
   /*
    * A live rewind (Time Machine design, 4.2): the post's words are the version it names, and the plays drawn are those it lets show (`rewoundOf`). A hidden play is not ended, only not drawn here, so
    * everything below that reads the post's plays for what they are (tails, drives, the count) still does. Nothing is drawn until the rewind's view is in the store.
@@ -183,6 +192,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const covering = useMemo(createCovers, []);
   /* Which of its effects are still moving the layout or the words (settling.ts), marked on the content area the words box stands in. */
   const settles = useMemo(createSettling, []);
+  /* Where the post's words are drawn, for the post's landing host (Landing.tsx), which finds the content area and the row from it and puts no element among the words. */
+  const seat = useRef<HTMLElement | null>(null);
   /*
    * A surface play's face for its effect (`EffectProps.surface`): its cells and live Acts as the store holds them, and the three things an effect
    * does with it. Each play's `near`, and the object handed to its effect, are the same until what they say changes, so an effect may list them in its dependencies.
@@ -263,8 +274,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
   const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
   const layers = [
-    ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => rewound === null || presenting || rewound.shows(p)), of: l.of })),
-    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id)), of: here },
+    ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => (rewound === null || presenting || rewound.shows(p)) && !notYet.has(p.id)), of: l.of })),
+    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id) && !notYet.has(p.id)), of: here },
   ];
   /*
    * A play's moment shown here (As it landed): it replaces the post's words and every effect inside the takeovers, which keep wrapping
@@ -281,8 +292,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   /* The slot is the outermost thing here, so a play landing on the post mid-compose (a layer wrapping the words) never moves it in the tree: it would remount, and the card's drawing with it. */
   const slot = (inner: ReactNode) => (composing && play && Compose && bodyEl ? <ComposeSlot composing={composing} Compose={Compose} post={post} play={play} body={bodyEl}>{inner}</ComposeSlot> : inner);
   /* The post's words sit in `bodyEl`, a div the slot owns (so it is one element however the layers wrap it), innermost inside every layer but a card that writes's. */
-  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles}>{inner}</WordsBox></CoversCtx.Provider>);
-  if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}</>;
+  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles} seat={seat}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{inner}</WordsBox></CoversCtx.Provider>);
+  /* The post's landing host (Landing.tsx) is the last sibling on every path, in the same place, so a path changing (a first play arriving) moves neither it nor the words: a fragment's children are placed by position, and `filled` is an array that is empty where a path draws no fills. */
+  const landing = <Landing key="landing" plays={plays} post={post} board={board} seat={seat} settles={settles} />;
+  if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
   /* A card drawn by another gives its plays to that card's wrap before the wraps are ordered, so the post draws one effect of the named card (`handedOn`). */
@@ -342,7 +355,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const shown = (
       <MomentFrame play={rewindPlay} read="read" label={PRESENT_LABEL} backLabel={PRESENT_BACK} back={() => lens.showPresent(null)} bare named={[]} unrecorded={false}>{inner}</MomentFrame>
     );
-    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}</>;
+    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}{NO_FILLS}{landing}</>;
   }
   if (momentAct && bodyOf) {
     const shown = (
@@ -354,12 +367,12 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
     const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); return c === undefined || !row.fills(c, w.reach); });
     const [over, under] = [unfilled(takeovers), unfilled(covers)];
-    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}</>;
+    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}</>;
   }
   /* The effects of the cards that write wrap the words first, so a tail is their next sibling under every other card; a compose's body holds both. */
   const inner = redraws.length + within.length;
   const wrapped = wrapIn(wrapIn(wrapIn(plain(wrapIn(wrapIn(words, redraws, 0), within, redraws.length)), rest, inner), takeovers, inner + rest.length), covers, inner + rest.length + takeovers.length, true);
-  return <>{slot(wrapped)}{filled}</>;
+  return <>{slot(wrapped)}{filled}{landing}</>;
 }
 
 /**
@@ -542,18 +555,20 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
  * The post's words box, the plain block that holds them (`WORDS_BOX`), with the press gate on it (press-gate.ts) and its words judged (`useJudgedWords`): a press where a card covers the words does nothing to them, and the covered words are hidden from a selection and a screen reader.
  * Exported for tests of effects that draw inside the words.
  */
-export function WordsBox({ covers, settles, children }: { readonly covers: Covers; /** The post's busy cards: the content area this stands in is marked while any is busy (settling.ts). */ readonly settles?: Settling; readonly children: ReactNode }) {
+export function WordsBox({ covers, settles, seat, children }: { readonly covers: Covers; /** Where the box is kept for the post's landing host (`PostEffects`): set to the box while it is mounted. */ readonly seat?: MutableRefObject<HTMLElement | null>; /** The post's busy cards: the content area this stands in is marked while any is busy (settling.ts). */ readonly settles?: Settling; readonly children: ReactNode }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const keep = useCallback((el: HTMLDivElement | null) => { setBox(el); if (seat) seat.current = el; }, [seat]);
   useSettlingMark(box, settles);
   usePressGate(box, covers);
   useCopyGate(box, covers);
   useEffect(() => (box ? registerCovers(box, covers) : undefined), [box, covers]);
   const judged = useJudgedWords(box, covers);
-  return <div {...{ [WORDS_BOX]: '' }} ref={setBox}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
+  return <div {...{ [WORDS_BOX]: '' }} ref={keep}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
 }
 
 /** The post's words inside the compose's own body element, wherever in the tree the layers put it: the element is the slot's, so it never changes. */
-function WordsIn({ el, covers, settles, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly settles?: Settling; readonly children: ReactNode }) {
+function WordsIn({ el, covers, settles, seat, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly settles?: Settling; readonly seat?: MutableRefObject<HTMLElement | null>; readonly children: ReactNode }) {
+  useEffect(() => { if (!seat) return undefined; seat.current = el; return () => { if (seat.current === el) seat.current = null; }; }, [el, seat]);
   usePressGate(el, covers);
   useCopyGate(el, covers);
   useEffect(() => registerCovers(el, covers), [el, covers]);
@@ -667,7 +682,7 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
-function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
+function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally' | 'landing' | 'holdLandings'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
   const own = props.reach === 'post';
@@ -678,12 +693,23 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const followed = useFollowed(card);
   const holdScreen = useHoldScreen();
   const covered = useCovered();
+  /* A card that draws its own arrival is told where the post's landing run is, while the run is one of the plays it draws (`CardUi.entrance`). The one subscription is the post's own (`useLanding.ts`). */
+  const entrance = useKayfa().ui.cards.find((c) => c.key === card)?.entrance === true;
+  const run = usePostLanding(store, post).run;
+  const landingPlay = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? run.play : null;
+  const landingPhase = landingPlay !== null && run !== null && run.phase !== 'flying' ? run.phase : null;
+  /* One object while the run stands where it was, so an effect may list it among its dependencies. */
+  const landing = useMemo(() => (landingPlay !== null && landingPhase !== null ? { play: landingPlay, phase: landingPhase } : undefined), [landingPlay, landingPhase]);
+  /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). */
+  const holdKey = `${props.reach}:${card}`;
+  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); }, [store, post, holdKey]);
+  useEffect(() => () => { landingsOf(store).hold(post, holdKey, false); }, [store, post, holdKey]);
   /* The post's counts, read here so a reaction wakes only the effects that read them (`CardUi.readsTally`), never the rest of the post's. */
   const tally = useTallyIf(tallies ?? null, props.post.id);
   /* The card's sounds warm while its effect's code loads, so they are ready when the effect asks (`CardUi.sounds`). */
   useWarmSounds(useKayfa().ui.cards.find((c) => c.key === card)?.sounds);
   /* An effect may load on first use: until it lands the post shows its words (`children`), so a post never pops in without them. */
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={null} show={show} obscure={obscure} settling={settling} followed={followed} holdScreen={holdScreen} covered={covered} marks={marks} tally={tally} holdLandings={holdLandings} {...(landing ? { landing } : {})} /></Suspense>;
 }
 
 /**
@@ -843,7 +869,8 @@ function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: read
   /* What is drawn does not depend on names, so the parts are made with none. */
   const parts = momentParts(moment, rules, ui, () => '');
   const store = createPlays();
-  store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id)));
+  /* The moment's own play on a character is in the store too (it is `above`, not drawn among the post's layers), so the moment's landing host finds it to throw. */
+  store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id) || a.id === parts.above?.id));
   store.setStates(parts.states);
   const made = { rules, ui, parts, store };
   drawings.set(moment, made);
@@ -885,8 +912,10 @@ const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, cast
  * own, so nothing here reads or changes the live post's, and share one ink registry as a post's do. The reader is nobody in particular:
  * a moment is the same for every reader.
  */
-export function MomentEffects({ moment, place, nameOf, onView, children }: {
+export function MomentEffects({ moment, place, nameOf, onView, lands, children }: {
   readonly moment: PlayMoment; readonly place: EffectPlace;
+  /** The moment's own play, thrown at the post as it was when this is drawn (a play's own moment; "As it was spun" gives none). Each mount arrives it again, so Reset (which remounts this) plays it again. */
+  readonly lands?: Id;
   readonly nameOf: (character: Id | null) => string;
   /** The view each drawn card's effect shows, by card key, or null when its effect is gone. */
   readonly onView: (card: string, view: CardView | null) => void;
@@ -896,7 +925,22 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   /* What is drawn does not depend on names, so a caller's new `nameOf` never builds the store again; the store is the moment's own, which its row reads too (`momentStore`). */
   const { parts, store } = momentDrawing(moment, instance.cards, ui.cards);
   const here = store.get(moment.version.id);
-  const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
+  /* A play the moment's own store has not landed yet is not drawn, as on a live post (`useLanding.ts`). */
+  const { withheld: held } = usePostLanding(store, moment.version.id);
+  /* The play to land is withheld from the first frame, before it is arrived below, so its effect is never drawn and taken away again. */
+  const [asked, setAsked] = useState(lands === undefined);
+  const withheld = useMemo(() => (asked || lands === undefined || held.has(lands) ? held : new Set([...held, lands])), [asked, lands, held]);
+  const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld)), [here.plays, withheld]);
+  const above = parts.above !== null && !withheld.has(parts.above.id) ? parts.above : null;
+  /* Where the moment's words are drawn, for the moment's landing host (Landing.tsx). */
+  const seat = useRef<HTMLElement | null>(null);
+  /* After the host's join (a child's layout effect runs first): the play arrives, and the host throws it once the moment's content area is framed. */
+  useLayoutEffect(() => {
+    if (lands === undefined) return;
+    const own = [...here.plays, ...(parts.above === null ? [] : [parts.above])].find((p) => p.id === lands);
+    if (own !== undefined) landingsOf(store).arrive({ play: own.id, home: homeOf(own), beyond: own.reach !== undefined }, { again: true });
+    setAsked(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* The moment's ink registry, one for all its effects (claims.ts), ranked as PostEffects ranks them. */
   const claims = useMemo(createClaims, []);
   const row = useRowBinding();
@@ -922,17 +966,17 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
    */
   const order = useMemo(() => {
     const wraps = [
-      ...(parts.above ? [{ key: parts.above.card, reach: 'character' as const, mine: [parts.above] }] : []),
+      ...(above ? [{ key: above.card, reach: 'character' as const, mine: [above] }] : []),
       ...[...new Set(counted.map((p) => p.card))].map((key) => ({ key, reach: 'post' as const, mine: counted.filter((p) => p.card === key) })),
     ];
     const nested = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
     const list = [...nested.redraws, ...nested.writing, ...nested.rest, ...nested.takeovers, ...nested.covers].map((w) => ({ ...w, written: w.reach === 'post' ? writtenOf(written, w.mine, writing) : NOTHING_WRITTEN }));
     /* A moment's reader has released nothing, so a redrawing play in it is live: every other effect is given `redrawn`. */
     return { list, inside: nested.redraws.length + nested.writing.length, redrawn: nested.redraws.length > 0 };
-  }, [counted, parts.above, ui.cards, writing, written]);
+  }, [counted, above, ui.cards, writing, written]);
   /* The words box holds the words and the writing cards' wraps; every other wrap is outside it, as in PostEffects. */
   let wrapped: ReactNode = children;
-  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles}>{node}</WordsBox></CoversCtx.Provider>;
+  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{node}</WordsBox></CoversCtx.Provider>;
   if (order.inside === 0) wrapped = words(wrapped);
   for (const [rank, { key, reach, mine, written: tails }] of order.list.entries()) {
     const card = ui.cards.find((c) => c.key === key)!;
@@ -954,7 +998,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
     }
     if (rank + 1 === order.inside) wrapped = words(wrapped);
   }
-  return <>{wrapped}{filled}</>;
+  return <>{wrapped}{filled}<Landing key="landing" plays={store} post={moment.version} seat={seat} settles={settles} /></>;
 }
 
 /** The id of the version a moment's post is drawn at, read from the post's History once it is wanted; null until then and where it is not found. */
@@ -1015,7 +1059,7 @@ const NO_STATES: Readonly<Record<Id, EffectState>> = Object.freeze({});
  * handing the whole view to `onView`, which hears null when the effect is gone. Nothing it does is saved or sent: `save`, `release`, `give`
  * and a surface refuse without asking, `followed` and `holdScreen` do nothing, and it has no marks and no wallet.
  */
-function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface'> & {
+function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'landing' | 'holdLandings'> & {
   readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly at: number; readonly onView: (card: string, view: CardView | null) => void; readonly covers: Covers; readonly settles: Settling;
 }) {
   const { instance, ui } = useKayfa();
@@ -1032,14 +1076,14 @@ function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: O
   const obscure = useObscure(covers, card, own);
   const settling = useSettle(settles, `${props.reach}:${card}`);
   useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 /**
  * One card's effect on a History version, still: it draws a writing card's tail whole from that version's own rows and takes no input
  * (`EffectProps.still`). Nothing it does is saved or sent, and it says nothing to any frame.
  */
-function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink'> & {
+function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'save' | 'release' | 'marks' | 'drives' | 'give' | 'moreGifts' | 'wallet' | 'surface' | 'ink' | 'landing' | 'holdLandings'> & {
   readonly Effect: ComponentType<EffectProps>; readonly card: string; readonly covers: Covers; readonly settles: Settling;
 }) {
   const { instance } = useKayfa();
@@ -1047,7 +1091,7 @@ function StillEffect({ Effect, card, covers, settles, ...props }: Omit<EffectPro
   const surface = useMemo(() => (rules?.surface ? momentSurface(surfaceMost(card, rules.surface.limitKey, instance.settings)) : undefined), [rules, card, instance.settings]);
   const obscure = useObscure(covers, card, true);
   const settling = useSettle(settles, `post:${card}`);
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}post:${card}`}>{props.children}</Loading>}><Effect {...props} still moment={null} covered={false} show={nothing} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} ink={NO_INK} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 export { useNarrow, useSheet } from '../media.ts';

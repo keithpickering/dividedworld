@@ -51,6 +51,7 @@
   background: var(--kb-glass-ground);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
 }
 
 :root[data-kb-contrast='high'] .kb-glass-pane-edge {

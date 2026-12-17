@@ -5,8 +5,9 @@
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { createSettling, markAreaIn } from '../cards/settling.ts';
-import type { CardUi } from '../cards/types.ts';
+import type { CardPlay, CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
 import type { PostbitPerson } from '../postbit/Postbit.tsx';
 import { CoveredCtx, LIVE_STATE, RowCoverCtx, type RowCovering } from './cover.tsx';
@@ -142,7 +143,7 @@ export interface RowFolding {
 /**
  * Whether a post folds its row and the reader's state of it, for every place that draws a post with a row (a thread's post, the front door's). The row folds
  * while the post wears a live play, on its own reach, of a card that folds the row (`CardUi.foldsRow`); an admin's ending of it unfolds the row when the post next
- * renders. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, and `article` the post's element, which the motion marks.
+ * renders. A play withheld until its landing shuts folds nothing, unless its card also draws its own entrance (`CardUi.entrance`): that row is held open through the landing, so its bar shows early and nothing folds early. `eligible` is whether the Act is a post at all, `now` the instant the plays are live at, and `article` the post's element, which the motion marks.
  * The state is the reader's own, in the page's memory.
  */
 export function useRowFolding({ plays, actId, eligible, now, cards, article, stateKey = LIVE_STATE }: {
@@ -150,10 +151,18 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article, sta
   /** Whose state this is: the live row's, or a moment's and its run (`useMomentRow`). Each key keeps the reader's own open or shut, so showing a moment and coming back leaves the live row as it was, and a Reset shuts the moment's. */
   readonly stateKey?: string;
 }): RowFolding {
-  const own = usePlays(plays, actId).plays;
-  const folding = eligible && livePlays(own, now).some((p) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true);
+  /* A play that has not landed yet folds nothing (`useLanding.ts`). */
+  const { withheld, run } = usePostLanding(plays, actId);
+  const all = usePlays(plays, actId).plays;
+  const own = drawnNow(all, withheld);
+  /* A withheld play of a card that folds the row and draws its own entrance counts too: that row is held open through its landing, so its bar is drawn early, open, and nothing folds. Without it a moment's row, whose play is withheld for its first frames, would draw no bar and then one, and the bar's marks unmounting closes the Lens and the moment with it. */
+  const folds = (p: CardPlay) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true;
+  const early = (p: CardPlay) => folds(p) && withheld.has(p.id) && cards.find((c) => c.key === p.card)?.entrance === true;
+  const folding = eligible && livePlays(all, now).some((p) => (folds(p) && !withheld.has(p.id)) || early(p));
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
-  const folded = openKeys.has(stateKey);
+  /* A card that draws its own arrival (`CardUi.entrance`) and folds the row has the row open through its landing, so what it draws is seen: its play is drawn at `shut` with the row open, which moves nothing, and at `opened` the row shuts by the fold's own close motion. */
+  const entering = all.some(early) || (run !== null && run.phase !== 'opened' && own.some((p) => p.id === run.play && !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true && cards.find((c) => c.key === p.card)?.entrance === true));
+  const folded = entering || openKeys.has(stateKey);
   const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(stateKey)) next.add(stateKey); return next; }), [stateKey]);
   const grid = useRef<HTMLDivElement>(null);
   useFoldMotion(folded, folding, grid, article);

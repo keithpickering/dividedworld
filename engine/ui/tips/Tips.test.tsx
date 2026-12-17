@@ -19,6 +19,9 @@ import { LoadedThread } from '../loaded.tsx';
 import { stubViewport, type Viewport } from '../cards/cue-view-fake.ts';
 import { CUE_DELAY_MS } from '../cards/cues.ts';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx). Here none watches the posts' areas, so what the page's observer is told to watch is the cue's alone. */
+vi.mock('../cards/Landing.tsx', () => ({ Landing: () => null }));
+
 beforeEach(() => { Element.prototype.scrollIntoView = vi.fn(); localStorage.clear(); });
 afterEach(() => { vi.restoreAllMocks(); });
 

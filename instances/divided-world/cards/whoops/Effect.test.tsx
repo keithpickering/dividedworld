@@ -140,6 +140,8 @@ const splatFor = (i: number) => makeSplat(SEEDS[i]!);
 const ok = async (play: string) => ({ ok: true as const, value: { play, savedAt: '2026-10-29T22:00:00.000Z' } });
 
 interface Options {
+  /** The effect's `settling`, to read what it says of itself: busy while a band shows its stand-in. */
+  readonly settling?: EffectProps['settling'];
   readonly layers?: number;
   readonly states?: Record<string, EffectState>;
   readonly author?: boolean;
@@ -174,9 +176,9 @@ function mount(o: Options = {}) {
   let say: (view: CardView | null) => void = () => {};
   const show: EffectProps['show'] = (view) => { shown.push(view); say(view); };
   const props: EffectProps = {
-    covered: false, settling: () => {}, obscure: (cover) => { covers.push(cover); },
+    covered: false, settling: o.settling ?? (() => {}), obscure: (cover) => { covers.push(cover); },
     post: POST, plays: plays(o.layers ?? 1), states: o.states ?? {}, released: new Set(), written: new Map(), tally: null, reader: { author: o.author ?? false, caster: false },
-    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, followed: o.followed ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
+    place: o.place ?? 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null, save, release: async (play) => ({ ok: true, value: { play, releasedAt: '' } }), show, followed: o.followed ?? (() => {}), ink: createClaims().at('post:whoops', 0), holdScreen: () => {}, holdLandings: () => {}, marks: null, nameOf: o.nameOf ?? ((c) => CASTERS[c ?? ''] ?? 'A character'), give: async () => ({ ok: false, error: 'no' }), moreGifts: async () => {}, wallet: null, children: <p>{textOf(layoutLines)}</p>,
   };
   /* The saved states arrive from outside, as another device's save is heard: the host holds them and lets a test push a new set. */
   let push: (next: Record<string, EffectState>) => void = () => {};
@@ -3460,6 +3462,170 @@ describe('the ink field: the picture a layer is drawn from', () => {
     const strokes = [{ tool: 'wash' as const, ...brush(), points: [[0.5, 0.5], [0.6, 0.5]] as Pt[] }];
     /* A key for each band (named by its first row) and this effect's requester token. */
     expect(held.requested).toEqual([layerKey('play-1', boxNow(), 1, strokes, 0, 1), layerKey('play-1', boxNow(), 1, strokes, 512, 1)]);
+  });
+
+  /* A band that has no picture yet shows flat circles: the effect says it is settling for as long as any band does (docs/plans/2026-12-16-play-landing-plan.md, Task 9). */
+  describe('says it is settling while any band on screen has no picture', () => {
+    const busyNow = (spy: ReturnType<typeof vi.fn>) => spy.mock.calls.at(-1)?.[0] === true;
+
+    test('busy while the builds are out, and not busy once every band has its picture', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(held.asks.size, 'builds are out').toBeGreaterThan(0);
+      expect(busyNow(settling)).toBe(true);
+      held.release();
+      frames();
+      expect(held.asks.size).toBe(0);
+      expect(busyNow(settling)).toBe(false);
+    });
+
+    test('a light layer built on the spot is never left busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      heldClient(false);
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(busyNow(settling)).toBe(false);
+    });
+
+    test('busy until the last band has its picture: one band built while another waits is still busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      const [first] = [...held.asks.entries()];
+      held.asks.delete(first![0]);
+      act(() => { first![1].onDone(buildLayer(first![1].input)); });
+      frames();
+      expect(held.asks.size, 'one band still waits').toBeGreaterThan(0);
+      expect(busyNow(settling)).toBe(true);
+    });
+
+    test('a band leaving the view lets its stand-in go: not busy when the only band without a picture has left', () => {
+      clock();
+      fakeCanvases();
+      let showing = (i: number) => i >= 0;
+      const eyes = sight({ bands: (i) => showing(i) });
+      const held = heldClient(true);
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(busyNow(settling)).toBe(true);
+      showing = () => false;
+      eyes.bands(showing);
+      frames();
+      expect(held.cancelled.length, 'the waiting builds are let go').toBeGreaterThan(0);
+      expect(busyNow(settling)).toBe(false);
+    });
+
+    test('the post leaving the view lets everything go, and is not busy', () => {
+      clock();
+      fakeCanvases();
+      const eyes = sight();
+      heldClient(true);
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(busyNow(settling)).toBe(true);
+      eyes.see(false);
+      frames();
+      expect(busyNow(settling)).toBe(false);
+    });
+
+    test('in a moment it says the same: busy while the stand-in shows, not when the pictures are in', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const settling = vi.fn();
+      mount({ moment: { at: 1 }, settling });
+      frames();
+      expect(busyNow(settling)).toBe(true);
+      held.release();
+      frames();
+      expect(busyNow(settling)).toBe(false);
+    });
+
+    test('a build that cannot be asked for leaves the stand-in and is not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const fail = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const asked = seam.client!.requestBuild;
+      seam.client!.requestBuild = () => { throw new Error('no worker'); };
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(held.asks.size, 'nothing was taken by the build').toBe(0);
+      expect(fail).toHaveBeenCalled();
+      expect(busyNow(settling), 'a failed ask leaves the post settling').toBe(false);
+      seam.client!.requestBuild = asked;
+      fail.mockRestore();
+    });
+
+    test('a build whose answer cannot be read (it does not fit the band) leaves the stand-in and is not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const fail = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(busyNow(settling)).toBe(true);
+      act(() => { for (const [k, a] of [...held.asks]) { held.asks.delete(k); const built = buildLayer(a.input); a.onDone({ ...built, field: built.field.slice(1) }); } });
+      expect(fail).toHaveBeenCalled();
+      expect(busyNow(settling), 'an unreadable answer leaves the post settling').toBe(false);
+      fail.mockRestore();
+    });
+
+    test('one band with its picture and another whose answer cannot be read leave nothing to wait for: not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const fail = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      const asks = [...held.asks];
+      expect(asks.length, 'two bands are waiting').toBeGreaterThan(1);
+      expect(busyNow(settling)).toBe(true);
+      const [first, second] = asks;
+      held.asks.delete(first![0]);
+      act(() => { first![1].onDone(buildLayer(first![1].input)); });
+      expect(busyNow(settling), 'the second band still waits').toBe(true);
+      held.asks.delete(second![0]);
+      act(() => { const built = buildLayer(second![1].input); second![1].onDone({ ...built, field: built.field.slice(1) }); });
+      for (const [k, a] of [...held.asks]) { held.asks.delete(k); act(() => { const built = buildLayer(a.input); a.onDone({ ...built, field: built.field.slice(1) }); }); }
+      expect(fail).toHaveBeenCalled();
+      expect(busyNow(settling), 'a band with its picture is no band waiting').toBe(false);
+      fail.mockRestore();
+    });
+
+    test('unmounting while a band waits says it is not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      heldClient(true);
+      const settling = vi.fn();
+      const { unmount } = mount({ settling });
+      frames();
+      expect(busyNow(settling)).toBe(true);
+      unmount();
+      expect(busyNow(settling)).toBe(false);
+    });
   });
 });
 

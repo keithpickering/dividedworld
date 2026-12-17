@@ -43,6 +43,7 @@ import { VISIT_KIND, type MarkOn } from './visit.ts';
 import { MARKS_NARROW, MARKS_WIDE, backWords, kindsOf, markName, moreName, sumOf } from './marks.ts';
 import { asThen, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, shownPlays, usePlays, useRewound, type Plays } from './plays.ts';
 import type { CardPlay } from './types.ts';
+import { drawnNow, usePostLanding } from './useLanding.ts';
 import '../glass/meta-tile.css';
 /* The back's cloud is postcard.css's, which marks.css draws over, so it loads first. */
 import './postcard.css';
@@ -263,13 +264,15 @@ export function MarkStrip({ post, plays, tallies, onOpen, open = null, ghost, re
   /* A live rewind on the post (a moment's strip, `then`, draws the post as it stood and never rewinds): the plays it hides are left out, not ended. */
   const rewound = useRewound(plays, post);
   const out = then === undefined ? rewound : null;
+  /* A play that has not landed yet has no mark yet (`useLanding.ts`); its landing is what puts it on the post. */
+  const { withheld } = usePostLanding(plays, post);
   const billed = useMemo(() => {
-    const marked = markedPlays(shownPlays(asThen(here.billed, then), api.now()), now, keepingKeys(instance.cards), postAt);
+    const marked = markedPlays(shownPlays(asThen(drawnNow(here.billed, withheld), then), api.now()), now, keepingKeys(instance.cards), postAt);
     if (out === null) return marked;
     const kept = new Set(out.shown);
     const drawn = marked.filter((p) => kept.has(p));
     return drawn.length === marked.length ? marked : drawn;
-  }, [here.billed, now, api, instance.cards, postAt, then, out]);
+  }, [here.billed, withheld, now, api, instance.cards, postAt, then, out]);
   const byKind = useKindPlays(billed);
   /* `onOpen` may be a new function every render of the post; the marks are given one that is not. */
   const latest = useRef(onOpen);

@@ -430,6 +430,50 @@ describe('the hand on the Main board opens calmly (the phone-hand design, sectio
   });
 });
 
+/*
+ * A card whose gather is in before the last stays gathered, as its gather left it, until the drawer hides: given back to its slot's stylesheet while
+ * the last cards still gathered, its eased transform flew it back to its slot at full opacity (#1870). The next opening gives every card back, under a
+ * feel and under Off alike, so a hand closed under a feel and opened under Off is not left with its cards unseen at the button.
+ */
+describe('the hand on the Main board, a gather that is in before the last', () => {
+  /* What Motion leaves inline as a gather lands (the stub writes nothing): the card at the hand button, unseen. */
+  const land = (r: Run) => { r.el.style.opacity = '0'; r.el.style.transform = 'translateX(300px) translateY(200px) scale(0.6)'; r.settle(); };
+
+  for (const next of ['full', 'reduce'] as const) {
+    test(`stays gathered until the drawer hides, and the next opening under ${next === 'full' ? 'a feel' : 'Off'} puts each card back on its slot`, async () => {
+      document.documentElement.setAttribute('data-kb-motion', 'full');
+      setup();
+      const hand = await handButton();
+      const drawer = document.querySelector<HTMLElement>('.kb-hand-drawer')!;
+      await userEvent.click(hand);
+      await act(async () => { for (const r of runs) r.settle(); });
+      await waitFor(() => expect(drawer).not.toHaveAttribute('data-kb-dealing'));
+      runs.length = 0;
+      await userEvent.click(hand);
+      const [first, ...rest] = runs;
+      expect(rest.length).toBeGreaterThan(0);
+      await act(async () => { land(first!); });
+      /* The frame after it settles, when an unheld exit is cleared. */
+      await act(async () => { await new Promise((r) => requestAnimationFrame(() => r(null))); });
+      expect(drawer.hidden, 'the drawer waits on the last gather').toBe(false);
+      expect(first!.el.style.opacity, 'the card that is in stays unseen').toBe('0');
+      expect(first!.el.style.transform, 'the card that is in stays at the button').toBe('translateX(300px) translateY(200px) scale(0.6)');
+      await act(async () => { for (const r of rest) land(r); });
+      await waitFor(() => expect(drawer.hidden).toBe(true));
+      await act(async () => { document.documentElement.setAttribute('data-kb-motion', next); });
+      runs.length = 0;
+      await userEvent.click(hand);
+      if (next === 'full') await act(async () => { for (const r of runs) r.settle(); });
+      await waitFor(() => expect(drawer).not.toHaveAttribute('data-kb-dealing'));
+      for (const li of drawer.querySelectorAll<HTMLElement>('li.kb-hand-card')) {
+        expect(li.style.opacity).toBe('');
+        expect(li.style.transform).toBe('');
+        expect(getComputedStyle(li).opacity).toBe('1');
+      }
+    });
+  }
+});
+
 describe('the hand on the Main board, a gather stopped by switching motion Off', () => {
   test('the stopped gather gives each card its stylesheet transition back', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'full');

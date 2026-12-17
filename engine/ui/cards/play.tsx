@@ -35,9 +35,10 @@ import { Overlay } from '../glass/Overlay.tsx';
 import { ButtonRow, GlassButton } from '../glass/Button.tsx';
 import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import type { Plays } from './plays.ts';
+import { landingsOf, type Landings } from './landings.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { BeyondPost, EffectsAbove } from '../../rules/cards.ts';
-import { bringClear } from './clear.ts';
+import { bringClear, bringFramed, contentAreaOfPost } from './clear.ts';
 import { Layers } from '../glass/layer.tsx';
 import { PREPARED_FAILED, usePrepared } from '../glass/prepared.ts';
 
@@ -258,6 +259,14 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     const now = composeNow.current;
     if (now && now.card === gone.card && now.target.post?.id === gone.target.post?.id) endCompose(false);
   }, [endCompose]);
+  /* The posts the caster's plays are held on while a compose still stands (`submitCompose`): let go in the commit where the compose is gone, and when the provider leaves, so none is held for the page's life. */
+  const landHeld = useRef(new Map<string, { readonly landings: Landings; readonly post: Id }>());
+  const letGo = useCallback(() => {
+    for (const { landings, post } of landHeld.current.values()) landings.hold(post, 'compose', false);
+    landHeld.current.clear();
+  }, []);
+  useEffect(() => { if (compose === null) letGo(); }, [compose, letGo]);
+  useEffect(() => letGo, [letGo]);
   const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
     /* One play at a time: a press while one is out is the same press. */
     if (sending.current) return sending.current;
@@ -281,7 +290,16 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       const act = answer.value;
       try {
         await c.target.know([act.character]);
-        c.target.plays.add([act]);
+        /* The caster's own play, as the form's is (PlayForm.tsx): the post is brought into view where it is not framed, and the landing starts on it at once. */
+        bringFramed(contentAreaOfPost(post.seq));
+        /* The post is held until the compose is off the page (`landHeld`, released once the compose ends), so the landing does not start over a compose that is still drawn. */
+        /* Only while this compose still stands: one dropped while its play was out has no ending left to release a hold taken now. */
+        if (composeNow.current === c) {
+          const landings = landingsOf(c.target.plays);
+          landings.hold(post.id, 'compose', true);
+          landHeld.current.set(post.id, { landings, post: post.id });
+        }
+        c.target.plays.add([act], { arrived: true, own: post.id });
         await playerNow.current.refresh();
       } catch { /* the play has landed; the page catches up from its channel */ }
       if (accountNow.current !== owner) return answer;

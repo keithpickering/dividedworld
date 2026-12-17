@@ -66,7 +66,7 @@ const soundCredit = (): LicenseCredit[] => {
 };
 
 /** What a generated folder's credit calls its work, where the folder has a name of its own; any other is "<folder> sounds". */
-const GENERATED_WORK: Readonly<Record<string, string>> = { chip: 'Chip crowd sounds', event: 'Event band sounds', glass: 'Glass interface sounds' };
+const GENERATED_WORK: Readonly<Record<string, string>> = { chip: 'Chip crowd sounds', event: 'Event band sounds', glass: 'Glass interface sounds', landing: 'Play landing sounds' };
 
 /** One credit for each generated folder: made for Divided World in this repository by the folder's make.mjs, under the terms and maker its rows give (credits.test.tsx holds a folder's rows to agree). */
 const generatedCredits = (): LicenseCredit[] => {
