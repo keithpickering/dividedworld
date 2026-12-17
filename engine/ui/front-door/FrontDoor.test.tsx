@@ -14,6 +14,7 @@ import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world
 import { FrontDoor } from './FrontDoor.tsx';
 import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
 import { localKey } from '../../rules/emoji.ts';
+import { QUADRANTS } from '../../rules/types.ts';
 import { REACTION_GRACE_MS } from '../reactions/mine.ts';
 
 /** Every mixer the page's sound makes, so a test reads the game bus the door left it. */
@@ -678,7 +679,6 @@ describe('a post wearing a card that covers or fills the row', () => {
 /* A card that adds an emoji to the post's row (Overreaction) is heard on the door as it is in a thread: the play's chosen quadrant says what a press and the landing sound (#1857). */
 describe('a door post wearing a reaction card', () => {
   const SKULL = '\u{1F480}';
-  const QUADRANTS = ['excitedPositive', 'excitedNegative', 'boredNegative', 'calmPositive'];
   const QUADRANT_CUES = Object.fromEntries(['react.press', 'react.land'].flatMap((c) => QUADRANTS.map((q) => [`${c}:${q}`, `${c}:${q}`])));
   const world = {
     sounds: { slots: [...CUE_WORLD.sounds.slots, ...Object.keys(QUADRANT_CUES).map((key) => ({ key, src: `/${key}.mp3`, bus: 'interface' as const, caption: key, captionKind: 'incidental' as const }))] },
