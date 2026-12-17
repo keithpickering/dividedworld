@@ -33,7 +33,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
-import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, markBrightInk, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { judgeWords } from '../../../../engine/ui/cards/judge.ts';
 import { pressCovered, useCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
@@ -65,6 +65,8 @@ const overWords = (el: Element, x: number, y: number): boolean => {
 const DEFAULTS: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16, near: 40 };
 /** The phosphor (slog.css `--dw-slog-ink`), the ink of a line no ground colors. */
 const PHOSPHOR = '#33ff66';
+/** The mark the content area carries while the terminal is drawn in it (slog.css): the foot's height of room after the post's other words, so they sit on the screen and clear of the case. */
+const ROOM = 'data-dw-slog-room';
 const NAME = 'Console Slog: press any key or tap to type out this post';
 const ENDS = 'Ends when you type out the whole post.';
 
@@ -383,11 +385,13 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const onAreaDown = (e: globalThis.MouseEvent): void => keepFocusNow.current(e);
     let placed: BodyBox | null = null;
     let padded = '';
+    /* The area's room for the post's other words, and their bright ink: marked here, before the area is measured, so the first measure is of the area as it will stand. */
+    const room = (to: HTMLElement, on: boolean): void => { to.toggleAttribute(ROOM, on); markBrightInk(to, on); };
     const measure = (): void => {
       const now = bodyOf(el);
       if (now !== area) {
-        if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); area.removeEventListener('mousedown', onAreaDown); }
-        if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); now.addEventListener('mousedown', onAreaDown); }
+        if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); area.removeEventListener('mousedown', onAreaDown); room(area, false); }
+        if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); now.addEventListener('mousedown', onAreaDown); room(now, true); }
         area = now;
         el.toggleAttribute('data-kb-bleed', area !== null);
       }
@@ -416,7 +420,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
     measure();
-    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); area?.removeEventListener('mousedown', onAreaDown); el.removeAttribute('data-kb-bleed'); };
+    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); area?.removeEventListener('mousedown', onAreaDown); if (area) room(area, false); el.removeAttribute('data-kb-bleed'); };
   }, [drawn]);
 
   /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */

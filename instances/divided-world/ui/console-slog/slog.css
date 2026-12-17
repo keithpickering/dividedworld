@@ -16,6 +16,8 @@
   isolation: isolate;
   background: var(--dw-slog-ground);
   color: var(--dw-slog-ink);
+  /* The terminal's own words are green on black: the engine's outline for the post's other words (below) is not drawn around them. */
+  text-shadow: none;
 }
 .dw-slog[data-kb-bleed] {
   isolation: auto;
@@ -90,6 +92,37 @@
 }
 .dw-slog-drive[data-kb-lit] {
   visibility: visible;
+}
+
+/*
+ * The room for the post's other words (issue #1806). The content area holds, after the terminal, the post's signature, the "Last edited" line, the ruling tag and the
+ * violation notice; the case's foot lies over the area's last `MONITOR.edge.foot` px, opaque, so they would sit under it. While the terminal is drawn Effect.tsx marks the
+ * area, and its last block is the foot and the inset the terminal's own words keep from it (monitor.ts `inset.foot`), so those words sit on the screen, above the case, and the
+ * case stays border to border. Static, as Steel Chair's room is: the area grows by it, and the measure (a resize observer on the area) places the layers over the grown area.
+ * The marked area also asks for the engine's bright ink (`markBrightInk`, thread.css), since the words are on a black ground whatever the board's theme: the engine's white on
+ * its black outline, as Feelin' Fab's, which is the instance's (declared here too, so the ink does not depend on that card's stylesheet being the one loaded).
+ */
+[data-dw-slog-room] {
+  --kb-bright-ink: #ffffff;
+  --kb-bright-outline: #000000;
+}
+/*
+ * The room is the case's, so it is made only where the case is drawn (not under forced colors, below). The area's last block is the foot and its inset; its sides keep the
+ * bezel's width and the inset the terminal's own words keep (the engine's own `1%` where that is more), as the terminal's pads do, so a signature's first letter is not under the
+ * case's edge. Two attributes in the selector, so the engine's padding on the body (one) is overridden whichever stylesheet loads last.
+ */
+@media not (forced-colors: active) {
+  [data-kb-content-area][data-dw-slog-room] {
+    padding-left: max(1%, 26px);
+    padding-right: max(1%, 26px);
+  }
+  [data-dw-slog-room]::after {
+    content: '';
+    display: block;
+    flex: none;
+    height: calc(30px + 8px);
+    pointer-events: none;
+  }
 }
 
 /* One control: no text selection, no long-press menu or tap flash, a finger's swipe is still the page's. */

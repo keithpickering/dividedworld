@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -50,6 +50,8 @@ interface Setup {
   readonly reactions?: readonly string[];
   /** The post author's signature (BBCode), shown under the post inside its content area. */
   readonly signature?: string;
+  /** The post's author edited it an hour after writing it, so the post shows "Last edited". */
+  readonly edited?: boolean;
 }
 
 /** Plants a defect in the page when the case is poisoned that way: `fn` runs in the page with `arg`. */
@@ -75,7 +77,7 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
   /* `?seed=` is the e2e build's chance source (design section 2); none is the fixed default. */
   await page.goto(seed ? `/b/general?seed=${seed}` : '/b/general');
   await page.waitForFunction(() => '__kbFake' in globalThis);
-  const thread = await page.evaluate(({ plays, words, neighbors, reactions, signature }) => {
+  const thread = await page.evaluate(({ plays, words, neighbors, reactions, signature, edited }) => {
     const w = globalThis as E2eWindow;
     const fake = w.__kbFake;
     const { characters } = w.__kbDemo;
@@ -85,6 +87,7 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
     const filler = (n: number) => Array.from({ length: n }, (_, i) => fake.seed.post(made.thread, characters.spritey, `Neighbor post ${i + 1}: ${'ordinary words '.repeat(30)}`));
     filler(neighbors);
     const post = fake.seed.post(made.thread, characters.spritey, words);
+    if (edited) fake.seed.edit(post, characters.spritey, words, { at: Date.now() + 3_600_000 });
     filler(neighbors);
     const caster = fake.seed.character(fake.seed.account('season-two-caster', { seasoned: true }), 'Casty', 'face');
     reactions.forEach((kind, i) => { const who = fake.seed.account(`reactor-${i}`, { seasoned: true }); fake.seed.react(who, fake.seed.character(who, `Reactor ${i}`, 'face'), post, kind); });
@@ -93,7 +96,7 @@ async function open(page: Page, setup: Setup, size: { width: number; height: num
       fake.seed.card(caster, post, p.card, { layer: p.layer ?? i + 1, live: true, config: p.config ?? {}, message: 'Season Two', id: p.id, ...end });
     });
     return made.thread;
-  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [], signature: setup.signature ?? '' });
+  }, { plays: setup.plays, words: setup.words ?? SAID, neighbors: setup.neighbors ?? 0, reactions: setup.reactions ?? [], signature: setup.signature ?? '', edited: setup.edited === true });
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
   await expect(article(page)).toBeVisible({ timeout: 20_000 });
   await page.evaluate(() => document.fonts.ready);
@@ -432,6 +435,83 @@ for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as c
     await page.keyboard.press('Tab');
     expect(await page.evaluate(() => document.activeElement?.closest('.dw-slog-term') ?? null), 'Tab leaves the terminal').toBeNull();
   });
+}
+
+/**
+ * Poison `slog-room`: the area without the room (issue #1806): its mark and the bright ink are taken off, so the signature and the "Last edited" line sit under the case's foot again.
+ * The words are the post's, in the content area after the terminal; they are on the screen, clear of the case, readable on its black in the light board and the dark one, and a drag still selects them.
+ */
+const SIGNED_EDITED: Setup = { ...SIGNED, edited: true };
+/** WCAG's contrast of two `#rrggbb` or `rgb()` colors. */
+const channels = (c: string): number[] => (c.startsWith('#') ? [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)) : (c.match(/[\d.]+/gu) ?? []).slice(0, 3).map(Number));
+const lum = ([r, g, b]: number[]): number => { const f = (v: number) => { const x = v / 255; return x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r!) + 0.7152 * f(g!) + 0.0722 * f(b!); };
+const contrastOf = (a: string, b: string): number => { const [x, y] = [lum(channels(a)), lum(channels(b))]; return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+/** What a block of the post's other words is on the screen: where its words are (every line box of its text), whether its first word is what a point on it finds, and its ink against the terminal's ground. */
+const wordsOn = (block: Locator) => block.evaluate((el) => {
+  const range = document.createRange();
+  range.selectNodeContents(el);
+  const rects = [...range.getClientRects()].filter((r) => r.width > 0 && r.height > 0);
+  const first = document.createRange();
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let node = walk.nextNode();
+  while (node && !/\S/u.test(node.nodeValue ?? '')) node = walk.nextNode();
+  let hit = false;
+  if (node) {
+    const at = (node.nodeValue ?? '').search(/\S/u);
+    first.setStart(node, at);
+    first.setEnd(node, at + ((node.nodeValue ?? '').slice(at).match(/^\S+/u)?.[0].length ?? 1));
+    const q = first.getBoundingClientRect();
+    const found = document.elementFromPoint((q.left + q.right) / 2, (q.top + q.bottom) / 2);
+    hit = found !== null && (el.contains(found) || found.contains(el)) && !found.closest('.dw-slog-bezel, .dw-slog-ground, .dw-slog-scan, .dw-slog-glass');
+  }
+  const host = el.closest('[data-kb-content-area]')!.querySelector('.dw-slog')!;
+  return {
+    rects: rects.map((r) => ({ left: r.left, top: r.top, right: r.right, bottom: r.bottom })),
+    hit,
+    color: getComputedStyle(node?.parentElement ?? el).color,
+    ground: getComputedStyle(host).getPropertyValue('--dw-slog-ground').trim(),
+  };
+});
+for (const scheme of ['light', 'dark'] as const) {
+  for (const [name, size] of [['a thread\'s width', DESK], ['390 px', PHONE]] as const) {
+    test(`Console Slog: the signature and the Last edited line sit on the screen, clear of the case and readable, in the ${scheme} theme, at ${name}`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: scheme });
+      await open(page, SIGNED_EDITED, size);
+      await expect(slogBar(page)).toBeVisible();
+      await expect(area(page).locator('.kb-signature')).toBeVisible();
+      await expect(area(page).locator('.kb-post-edited'), 'the post shows "Last edited"').toBeVisible();
+      await area(page).evaluate((el) => el.scrollIntoView({ block: 'start' }));
+      await frames(page, 3);
+      /* The defect: the area without the room and without the bright ink, as on main before the room. Fails at "above the case's foot" (and, in the light theme, at the contrast). */
+      await plant(page, 'slog-room', () => { for (const a of document.querySelectorAll('.kb-act-main[data-kb-content-area]')) { a.removeAttribute('data-dw-slog-room'); a.removeAttribute('data-kb-bright-ink'); } }, undefined);
+      await frames(page, 3);
+      const box = await padBox(area(page));
+      for (const [what, selector] of [['the signature', '.kb-signature'], ['the Last edited line', '.kb-post-edited']] as const) {
+        const w = await wordsOn(area(page).locator(selector));
+        expect(w.rects.length, `${what} has words`).toBeGreaterThan(0);
+        for (const r of w.rects) {
+          expect(r.bottom, `${what}'s words end above the case's foot (the area ends at ${box.bottom}, the foot is ${MONITOR.edge.foot} px)`).toBeLessThanOrEqual(box.bottom - MONITOR.edge.foot + 0.5);
+          expect(r.left, `${what}'s words are inside the left edge`).toBeGreaterThanOrEqual(box.left + MONITOR.edge.side - 0.5);
+          expect(r.right, `${what}'s words are inside the right edge`).toBeLessThanOrEqual(box.right - MONITOR.edge.side + 0.5);
+        }
+        expect(w.hit, `${what}'s first word is what a point on it finds, with no case layer over it`).toBe(true);
+        const ratio = contrastOf(w.color, w.ground);
+        console.log(`slog-room ${scheme} ${size.width}: ${what} ${w.color} on ${w.ground} = ${ratio.toFixed(2)}`);
+        expect(ratio, `${what}'s ink (${w.color}) on the terminal's ground (${w.ground})`).toBeGreaterThanOrEqual(4.5);
+      }
+      /* Still the post's own words: a drag across the signature selects it, and types nothing. */
+      const sig = await borderBox(area(page).locator('.kb-signature'));
+      const y = (sig.top + sig.bottom) / 2;
+      await page.evaluate(() => getSelection()?.removeAllRanges());
+      await page.mouse.move(sig.left + 1, y);
+      await page.mouse.down();
+      await page.mouse.move(Math.min(sig.right - 1, sig.left + 400), y, { steps: 8 });
+      await page.mouse.up();
+      expect(await page.evaluate(() => getSelection()?.toString() ?? ''), 'the drag selects the signature\'s words').toContain('SIGNATURE-WORDS');
+      await frames(page, 3);
+      expect(await typed(page), 'and types nothing').toBe(0);
+    });
+  }
 }
 
 /**

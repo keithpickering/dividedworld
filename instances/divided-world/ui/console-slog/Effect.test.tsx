@@ -18,6 +18,7 @@ import { renderInWorld } from '../../../../engine/ui/test-world.tsx';
 import { TextLayer, type TextRun } from '../../../../engine/ui/bbcode/layers.tsx';
 import { GroundLayer, type Sparkle } from '../../../../engine/ui/cards/ground.tsx';
 import { contrast } from './forms.ts';
+import { MONITOR } from './monitor.ts';
 import { ConsoleSlogEffect } from './Effect.tsx';
 
 const NAME = 'Console Slog: press any key or tap to type out this post';
@@ -819,6 +820,109 @@ describe('Console Slog in its monitor', () => {
   });
 });
 
+describe('Console Slog, room for the post\'s other words (issue #1806)', () => {
+  const area = () => screen.getByTestId('area');
+  const css = () => readFileSync('instances/divided-world/ui/console-slog/slog.css', 'utf8');
+  /** A resize observer the test fires by hand, as the monitor's own tests do. */
+  const watched = (): { fire: (target: Element) => void } => {
+    const watchers: { cb: () => void; target: Element }[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { watchers.push({ cb: this.cb, target }); } unobserve() {} disconnect() {} });
+    return { fire: (target) => act(() => { for (const w of watchers) if (w.target === target) w.cb(); }) };
+  };
+  afterEach(() => { vi.unstubAllGlobals(); document.querySelectorAll('[data-testid="other"]').forEach((e) => e.remove()); });
+
+  test('while the terminal is drawn the content area carries the room\'s mark and the bright ink, and both go with it (a release, an unmount)', () => {
+    measure();
+    const view = mount({ area: true });
+    expect(area(), 'the room is marked').toHaveAttribute('data-dw-slog-room');
+    expect(area(), 'the post\'s other words get the engine\'s bright ink').toHaveAttribute('data-kb-bright-ink');
+    view.again(SIXTY, true);
+    expect(area(), 'a released reader sees the post as written: no room').not.toHaveAttribute('data-dw-slog-room');
+    expect(area(), 'and no bright ink').not.toHaveAttribute('data-kb-bright-ink');
+    cleanup();
+    measure();
+    mount({ area: true }).unmount();
+    expect(document.querySelector('[data-dw-slog-room]'), 'an unmount leaves no mark').toBeNull();
+    expect(document.querySelector('[data-kb-bright-ink]'), 'and no ink').toBeNull();
+  });
+
+  test('a terminal with no content area (a moment, History) marks nothing', () => {
+    measure();
+    mount();
+    expect(document.querySelector('[data-dw-slog-room]')).toBeNull();
+    expect(document.querySelector('[data-kb-bright-ink]')).toBeNull();
+  });
+
+  test('the room is marked before the area is first measured, so the layers and the pads see the area as it will stand', () => {
+    measure();
+    const seen: boolean[] = [];
+    /* `measure()` spied on the box already: the same spy, its own answer kept and the area's state at each call noted. */
+    const was = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect');
+    const inner = was.getMockImplementation()!;
+    was.mockImplementation(function (this: HTMLElement) { if (this.hasAttribute('data-kb-content-area')) seen.push(this.hasAttribute('data-dw-slog-room')); return inner.call(this); });
+    mount({ area: true });
+    expect(seen.length, 'the area was measured').toBeGreaterThan(0);
+    expect(seen.every(Boolean), 'each time with the room already on it').toBe(true);
+  });
+
+  test('the area is observed, so the room\'s height changes the measure the layers are placed by', () => {
+    measure();
+    const seen: Element[] = [];
+    vi.stubGlobal('ResizeObserver', class { cb: () => void; constructor(cb: () => void) { this.cb = cb; } observe(target: Element) { seen.push(target); } unobserve() {} disconnect() {} });
+    mount({ area: true });
+    expect(seen).toContain(area());
+  });
+
+  test('when the area the terminal is in changes, the mark and the ink move to the new one and leave the old', () => {
+    measure();
+    const dog = watched();
+    mount({ area: true });
+    const first = area();
+    const second = document.createElement('div');
+    second.setAttribute('data-kb-content-area', '');
+    second.setAttribute('data-testid', 'other');
+    document.body.append(second);
+    second.append(document.querySelector('.dw-slog')!);
+    dog.fire(document.querySelector('.dw-slog')!);
+    expect(second).toHaveAttribute('data-dw-slog-room');
+    expect(second).toHaveAttribute('data-kb-bright-ink');
+    expect(first, 'the old one lost the mark').not.toHaveAttribute('data-dw-slog-room');
+    expect(first, 'and the ink').not.toHaveAttribute('data-kb-bright-ink');
+  });
+
+  test('the room is the foot and its inset tall, the last block of the marked area; the terminal\'s own words keep their green, and the bright ink is the instance\'s white on black', () => {
+    const rule = (sel: string) => css().match(new RegExp(`${sel.replace(/[.[\]()*+?^${}|\\]/gu, '\\$&')}\\s*\\{([^}]*)\\}`, 'u'))?.[1] ?? '';
+    const after = rule('[data-dw-slog-room]::after');
+    expect(after).toMatch(/content:\s*''/u);
+    expect(after).toMatch(/display:\s*block/u);
+    expect(after, 'the bezel\'s foot and the room the terminal\'s own words keep from it').toMatch(new RegExp(`height:\\s*calc\\(${MONITOR.edge.foot}px \\+ ${MONITOR.inset.foot}px\\)`, 'u'));
+    expect(after).toMatch(/pointer-events:\s*none/u);
+    expect(rule('.dw-slog'), 'the engine\'s outline is not drawn around the terminal\'s own words').toMatch(/text-shadow:\s*none/u);
+    expect(rule('[data-dw-slog-room]')).toMatch(/--kb-bright-ink:\s*#ffffff/u);
+    expect(rule('[data-dw-slog-room]')).toMatch(/--kb-bright-outline:\s*#000000/u);
+  });
+
+  test('the room has the case\'s sides too: the other words keep the bezel\'s width and the inset the terminal\'s own words keep, at a higher specificity than the engine\'s padding', () => {
+    const side = css().match(/(\[data-kb-content-area\]\[data-dw-slog-room\])\s*\{([^}]*)\}/u);
+    expect(side, 'a rule on the marked area (two attributes, to win over the engine\'s own padding whichever sheet loads last)').not.toBeNull();
+    const want = MONITOR.edge.side + MONITOR.inset.side;
+    expect(side![2]).toMatch(new RegExp(`padding-left:\\s*max\\(1%,\\s*${want}px\\)`, 'u'));
+    expect(side![2]).toMatch(new RegExp(`padding-right:\\s*max\\(1%,\\s*${want}px\\)`, 'u'));
+  });
+
+  test('in forced colors there is no room (the case is not drawn): the room\'s rules are all inside a block for the other colors, and the terminal\'s own forced block is unchanged', () => {
+    const text = css();
+    const at = text.indexOf('@media not (forced-colors: active)');
+    expect(at, 'a block for colors that are not forced').toBeGreaterThanOrEqual(0);
+    const block = text.slice(at, text.indexOf('@media (forced-colors: active)'));
+    for (const rule of ['[data-kb-content-area][data-dw-slog-room] {', '[data-dw-slog-room]::after {']) expect(block, rule).toContain(rule);
+    /* Outside it the room is nowhere: no rule of it is a base rule. */
+    const outside = text.replace(block, '');
+    expect(outside).not.toMatch(/\[data-dw-slog-room\]::after\s*\{/u);
+    expect(outside).not.toMatch(/\[data-kb-content-area\]\[data-dw-slog-room\]\s*\{/u);
+  });
+});
+
 describe('Console Slog, pressed anywhere on the monitor', () => {
   const area = () => screen.getByTestId('area');
   const down = (target: Element, init: PointerEventInit = {}) => fireEvent.pointerDown(target, { pointerType: 'mouse', button: 0, clientX: 5, clientY: 5, ...init });
@@ -911,6 +1015,37 @@ describe('Console Slog, pressed anywhere on the monitor', () => {
     expect(typed()).toBe('');
     down(area(), { clientX: 50 });
     expect(typed()).toBe('a');
+  });
+
+  test('where the environment draws no layout to judge words by, any text in a box is its words; where it does and a point is over none, the box is empty space (the two answers differ)', () => {
+    const own = (): Element => { const box = document.createElement('div'); box.textContent = 'words'; area().append(box); return box; };
+    const had = Object.getOwnPropertyDescriptor(Range.prototype, 'getClientRects');
+    const restore = (): void => { if (had) Object.defineProperty(Range.prototype, 'getClientRects', had); else delete (Range.prototype as { getClientRects?: unknown }).getClientRects; };
+    /* A throw in a listener does not fail a press by itself: it is reported to the window, and the case reads that none was. */
+    const thrown: unknown[] = [];
+    const heard = (e: ErrorEvent): void => { thrown.push(e.error ?? e.message); e.preventDefault(); };
+    window.addEventListener('error', heard);
+    try {
+      /* No Range boxes at all: a block with text is the post's words, a press on it is its own; one on a block with none types. */
+      delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
+      expect(typeof document.createRange().getClientRects).toBe('undefined');
+      mount({ area: true });
+      act(() => { vi.advanceTimersByTime(1000); });
+      down(own());
+      expect(typed(), 'text and no layout: the words').toBe('');
+      expect(thrown, 'judged without asking for boxes that are not there').toEqual([]);
+      const bare = document.createElement('div');
+      area().append(bare);
+      down(bare);
+      expect(typed(), 'no text: empty space').toBe('a');
+      cleanup();
+      /* Range boxes that exist and name no word under the point: the same block is empty space. */
+      Object.defineProperty(Range.prototype, 'getClientRects', { configurable: true, value: () => [] });
+      mount({ area: true });
+      act(() => { vi.advanceTimersByTime(1000); });
+      down(own());
+      expect(typed(), 'text, layout, and no word under the point: it types one more (the place is kept across the remount)').toBe('ab');
+    } finally { restore(); window.removeEventListener('error', heard); }
   });
 
   test('a press on something lifted over the area, and one inside a nested content area, type nothing', () => {

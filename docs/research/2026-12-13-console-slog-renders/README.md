@@ -62,3 +62,5 @@ To run it (Blender 5.3 as a Python module, CPU only, in a scratch venv that is n
 
 It takes about half a minute. `licenses.json` in the art folder is written by hand. Then
 `node --experimental-strip-types --test instances/divided-world/ui/console-slog/art.test.ts` and `node tools/check-licenses.mjs`.
+
+`05-signature.jpg` is the by-eye proof of issue #1806, taken from e2e/season-two-cards.spec.ts's room case: the post's signature, "Last edited" line and "+ React" chip on the screen, above the case's foot, in the engine's bright ink, in the light and the dark theme at 1280 px and 390 px.
