@@ -1,0 +1,2 @@
+glass-layout.spec.ts › at a very wide desktop, 2560, text 200% › The HUD, with a wallet past its cap: the title's slab hangs from the menu bar and holds the title's ink
+glass-lit-ink.spec.ts › the pixel read reports a flat block, or a flat block with one stray pixel, as 1:1 and a readable word above 4.5:1
