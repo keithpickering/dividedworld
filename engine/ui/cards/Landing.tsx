@@ -67,6 +67,8 @@ const CARD_SHARE = 0.42;
 const CENTER_Y = 0.45;
 /** The hit's gain at rest, where only the sound says a card landed. */
 const REST_GAIN = 0.6;
+/** How long `done` waits for a frame before it comes anyway. */
+const DONE_FALLBACK_MS = 100;
 const GROUP = 'landing';
 const VOICES = 2;
 
@@ -171,6 +173,11 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, card: cardBox(area, row), z: rowZ(l.ui.rowOrder, '') + 3, entrance: cardUi?.entrance === true });
   }, [runKey]);
 
+  /* The store dropped the run the view draws (the host rejoined, its homes or rank changed): the view goes with it, and its layers, timers and sounds are undone below. */
+  useLayoutEffect(() => {
+    if (view !== null && (run === null || run.play !== view.run.play || run.index !== view.run.index)) setView(null);
+  }, [view, run]);
+
   /* Drawn: the animations and the timers of the run, undone together. */
   useLayoutEffect(() => {
     if (view === null) return;
@@ -260,13 +267,15 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       later(beats.fallMs, () => {
         if (over) return;
         l.landings.open(id);
-        frame = requestAnimationFrame(() => {
-          frame = null;
+        /* `done` comes with the next frame, or on a timer where none will (a hidden tab draws none): whichever is first, once. */
+        const finish = (): void => {
           if (over) return;
           stop();
           l.landings.done(id);
           setView(null);
-        });
+        };
+        frame = requestAnimationFrame(finish);
+        later(DONE_FALLBACK_MS, finish);
       });
     };
     /* The wait before the fall: the post's effects are drawn under the flood, and the fall holds while any is still moving the layout or the words. */

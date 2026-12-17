@@ -36,6 +36,13 @@ vi.mock('./framed.ts', () => ({
   },
 }));
 
+/* The feel: the real one, unless a test says Off while motion is not reduced (the two are read separately by the host). */
+const feelOff = vi.hoisted(() => ({ on: false }));
+vi.mock('../glass/motion.ts', async (original) => {
+  const m = await original<typeof import('../glass/motion.ts')>();
+  return { ...m, useFeel: (...a: Parameters<typeof m.useFeel>) => { const f = m.useFeel(...a); return feelOff.on ? null : f; } };
+});
+
 const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
   key, name: key, alignment: 'sweet', rarity: 'common', reaches: ['post', 'thread'], stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), lasts: { unit: 'day', count: 1 },
   canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post', 'thread'] }, t, e, now), ...extra,
@@ -92,6 +99,7 @@ beforeEach(() => {
   sound.warm.mockClear();
   watched.areas = [];
   watched.answersAtOnce = false;
+  feelOff.on = false;
   animations.length = 0;
   world = buildWorld({}, instance);
   /* jsdom has no Web Animations: record each one and its cancel. */
@@ -232,14 +240,96 @@ describe('a run', () => {
 
   test('a card whose own effect arrives at the end does not wait for the post to settle', () => {
     const settles = createSettling();
-    cards[0] = look('fab', { Effect: Draws, entrance: true } as Partial<CardUi>);
-    const { store, landings } = mount([post('p1')], createPlays(), settles);
+    const kept = cards[0]!;
+    try {
+      cards[0] = look('fab', { Effect: Draws, entrance: true });
+      const { store, landings } = mount([post('p1')], createPlays(), settles);
+      frame('p1');
+      arrive(store, [play('x1')]);
+      settles.set('fab', true);
+      tick(BEATS.endsAt);
+      expect(phase(landings)).toBe('opened');
+    } finally {
+      cards[0] = kept;
+    }
+  });
+
+  test('unmounted while flying: no layer, every animation cancelled, the run gone, no sound after', () => {
+    const { store, landings, unmount } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    tick(BEATS.hitAt - 10);
+    expect(animations.length).toBeGreaterThan(0);
+    const before = sound.play.mock.calls.length;
+    unmount();
+    tick(BEATS.endsAt + SETTLE_CAP_MS + 500);
+    expect(layers()).toBe(0);
+    for (const a of animations) expect(a.cancel).toHaveBeenCalled();
+    expect(landings.state('p1').run).toBeNull();
+    expect(sound.play.mock.calls.length).toBe(before);
+  });
+
+  test('unmounted during the settle wait: the cap timer calls nothing later', () => {
+    const settles = createSettling();
+    const { store, landings, unmount } = mount([post('p1')], createPlays(), settles);
     frame('p1');
     arrive(store, [play('x1')]);
     settles.set('fab', true);
-    tick(BEATS.endsAt);
-    expect(phase(landings)).toBe('opened');
-    cards[0] = look('fab', { Effect: Draws });
+    tick(BEATS.openAt + 10);
+    expect(vi.getTimerCount()).toBeGreaterThan(0);
+    const drawn = animations.length;
+    const open = vi.spyOn(landings, 'open');
+    const done = vi.spyOn(landings, 'done');
+    unmount();
+    expect(vi.getTimerCount()).toBe(0);
+    tick(SETTLE_CAP_MS + BEATS.fallMs + 500);
+    expect(open).not.toHaveBeenCalled();
+    expect(done).not.toHaveBeenCalled();
+    expect(animations.length).toBe(drawn);
+  });
+
+  test('a run the store drops mid-flight stops drawing at once: layers, timers and sounds are gone', () => {
+    const { store, landings, rerender } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    tick(100);
+    expect(layers()).toBeGreaterThan(0);
+    const before = sound.play.mock.calls.length;
+    /* The post's rank changes, so the host leaves and rejoins and the store drops its run. */
+    rerender(<KayfaProvider value={kayfa()}><Stage key="p1" plays={store} post={post('p1', '2026-10-29T12:30:00.000Z')} settles={createSettling()} /></KayfaProvider>);
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+    for (const a of animations) expect(a.cancel).toHaveBeenCalled();
+    tick(BEATS.endsAt + 500);
+    expect(sound.play.mock.calls.length).toBe(before);
+  });
+
+  test('done comes on a timer where no frame ever does (a hidden tab), and only once', () => {
+    const raf = vi.spyOn(window, 'requestAnimationFrame').mockImplementation(() => 1);
+    try {
+      const { store, landings } = mount([post('p1')]);
+      frame('p1');
+      arrive(store, [play('x1')]);
+      const done = vi.spyOn(landings, 'done');
+      tick(BEATS.endsAt);
+      expect(phase(landings)).toBe('opened');
+      tick(150);
+      expect(landings.state('p1').run).toBeNull();
+      expect(done).toHaveBeenCalledTimes(1);
+      tick(1000);
+      expect(done).toHaveBeenCalledTimes(1);
+    } finally {
+      raf.mockRestore();
+    }
+  });
+
+  test('done fires once when the frame does come', () => {
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const done = vi.spyOn(landings, 'done');
+    tick(BEATS.endsAt + 500);
+    expect(done).toHaveBeenCalledTimes(1);
   });
 
   test('a press in the row ends it at once: no layer is left, the post is opened and done, and no sound is played after', () => {
@@ -308,5 +398,30 @@ describe('at rest', () => {
     expect(animations).toHaveLength(0);
     expect(sound.play).toHaveBeenCalledTimes(1);
     expect(sound.play).toHaveBeenCalledWith('hit-sweet', expect.objectContaining({ gain: 0.6 }));
+  });
+
+  test('the Off feel (motion not reduced) is at rest too: over in the tick, nothing drawn, one soft hit', () => {
+    feelOff.on = true;
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(landings.state('p1').run).toBeNull();
+    expect(landings.state('p1').withheld.size).toBe(0);
+    expect(layers()).toBe(0);
+    expect(animations).toHaveLength(0);
+    expect(sound.play).toHaveBeenCalledTimes(1);
+    expect(sound.play).toHaveBeenCalledWith('hit-sweet', expect.objectContaining({ gain: 0.6 }));
+  });
+
+  test('a run at rest on a post that is not the lead plays no sound', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { store, landings } = mount([post('p1', '2026-10-29T12:00:00.000Z'), post('p2', '2026-10-29T12:00:05.000Z')]);
+    frame('p1');
+    frame('p2');
+    arrive(store, [threadPlay('t-play')]);
+    expect(landings.state('p1').run).toBeNull();
+    expect(landings.state('p2').run).toBeNull();
+    expect(animations).toHaveLength(0);
+    expect(sound.play.mock.calls.map((c) => (c as unknown as [string])[0])).toEqual(['hit-sweet']);
   });
 });
