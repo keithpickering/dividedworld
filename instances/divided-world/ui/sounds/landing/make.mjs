@@ -18,6 +18,9 @@
  * flavor's root, a `level` and a material, steel or glass; `ring` scales how long each strike rings, `bright` the steel's upper partials, `body` the thump's level. The bench's
  * levels are used as they are (thump .45, click .28, steel .24, glass .2, the chord .05, the sparkle .03, each strike's level times those), so the voices keep the bench's balance.
  *
+ * The glass's pane takes `bright` here, unlike the event band's: the bench's `ping` scales the upper partials (index above 1) of either material by it, and sweet and pepperoni's glass
+ * strikes carry it (the chord's tones 0.8, the sparkle none).
+ *
  * The voices, the room, the compressor (settled, its look-ahead taken out), the tail cut where a file is 60 dB under its own peak, and the seed scheme are the event band's
  * (see its script); the seed is this set's. Every file is its signal times one constant, the same for all, chosen so the loudest of them peaks at -1 dBFS. The script has no
  * dependency but ui/sound-synth.mjs and the compressor, so the same script writes the same bytes every time: the test beside the sounds (ui/landing-sounds.test.ts) runs it into
@@ -174,13 +177,13 @@ class Scene {
   }
 
   /** The glass's pane, struck: five sine partials each dying quicker than the one under it, with its knock. */
-  pane(at, root, dur, peak) {
+  pane(at, root, dur, peak, bright = 1) {
     const n = Math.ceil((dur + 0.05) * RATE);
     const x = new Float64Array(n);
     PANE.forEach(([ratio, level], i) => {
       const f = root * ratio * (1 + (i % 2 ? 0.003 : -0.002));
       if (f >= RATE / 2) return;
-      const d = dur / (1 + i * 0.7), p = peak * level;
+      const d = dur / (1 + i * 0.7), p = peak * level * (i > 1 ? bright : 1);
       for (let k = 0; k < n; k++) {
         const t = k / RATE;
         if (t >= d) break;
@@ -229,10 +232,10 @@ const hit = (s, key) => {
   knock(s, c.body);
   for (const [beat, semi, level, mat] of c.strikes) {
     if (mat === 'steel') s.steel(beat * c.gap, hz(semi), 1.1 * c.ring, 0.24 * level, c.bright);
-    else s.pane(beat * c.gap, hz(semi), 0.8 * c.ring, 0.2 * level);
+    else s.pane(beat * c.gap, hz(semi), 0.8 * c.ring, 0.2 * level, c.bright);
   }
   const end = (Math.max(...c.strikes.map((k) => k[0])) + 1) * c.gap;
-  for (const tone of c.tones) s.pane(end, hz(tone + 12) * (c.root < 200 ? 2 : 1), 1.1 * c.ring, 0.05);
+  for (const tone of c.tones) s.pane(end, hz(tone + 12) * (c.root < 200 ? 2 : 1), 1.1 * c.ring, 0.05, 0.8);
   if (c.sparkle) for (let i = 0; i < 5; i++) {
     const at = end + 0.04 + s.rand() * 0.24, tone = c.tones[Math.floor(s.rand() * 4)];
     s.pane(at, Math.min(hz(tone + 36), 5200), 0.14, 0.03);

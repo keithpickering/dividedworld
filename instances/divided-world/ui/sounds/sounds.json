@@ -1471,9 +1471,9 @@
     "source": "Synthesized by ui/sounds/landing/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -19,
-    "peak": -4.1,
-    "sha256": "6ba5196490d2e58fb6b6eb304046e077a99b6c433cfb5e9ec19d3fec7b283855"
+    "lufs": -18.8,
+    "peak": -3.9,
+    "sha256": "c7178f3a5d8314d2733237588e48c6d7e31017941a148b6946b23984096d1af0"
   },
   {
     "file": "landing/landing-hit-salty.wav",
@@ -1482,16 +1482,16 @@
     "maker": "Divided World",
     "lufs": -16.3,
     "peak": -1,
-    "sha256": "f7afbe73612ab5ab7c9779d9352a3e0e7b605377c233338a7eb81b8df07f6967"
+    "sha256": "173915ae324808bff5289d45a9d4bff3677902916062be9faeb25908d787fb8f"
   },
   {
     "file": "landing/landing-hit-pepperoni.wav",
     "source": "Synthesized by ui/sounds/landing/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
     "maker": "Divided World",
-    "lufs": -18.5,
-    "peak": -2.7,
-    "sha256": "eac0eca186c0db079fd08c52cd1e4968ef204dac08718ac00f8e9664116b3594"
+    "lufs": -18.4,
+    "peak": -2.4,
+    "sha256": "7721f53c2534820994286c2389509e7608ec738fe22b9d4e375a637656256a97"
   },
   {
     "file": "landing/landing-hit-back.wav",

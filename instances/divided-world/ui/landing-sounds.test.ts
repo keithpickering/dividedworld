@@ -75,15 +75,20 @@ const strengthAbove = (pcm: Int16Array, lo: number, hi: number, from: number, to
   return sum / n / (z - a);
 };
 
-test('the face-down card\'s hit has no pitched strike: its energy above 400 Hz is a click that is gone within 60 ms, and the room\'s echoes of it fade; the flavors\' hits ring on', () => {
-  const back = pcmOf('landing-hit-back.wav');
-  const click = strengthAbove(back, 400, 4000, 0, 0.06);
-  assert.ok(click > 0, 'no click');
-  /* The room repeats the click at 83 and 127 ms, a quarter as loud each time; by 0.35 s what is left above 400 Hz is under a twentieth of the click. */
-  assert.ok(strengthAbove(back, 400, 4000, 0.35, 0.9) < click / 20, `${strengthAbove(back, 400, 4000, 0.35, 0.9)} against a click of ${click}`);
+test('the face-down card\'s hit has no pitched strike: above 400 Hz it is a click and the room\'s fading echoes of it; the flavors\' hits ring on', () => {
+  const quiet = (name: string) => {
+    const pcm = pcmOf(name);
+    return { click: strengthAbove(pcm, 400, 4000, 0, 0.06), mid: strengthAbove(pcm, 400, 4000, 0.15, 0.35), late: strengthAbove(pcm, 400, 4000, 0.35, 0.9) };
+  };
+  const back = quiet('landing-hit-back.wav');
+  assert.ok(back.click > 0, 'no click');
+  /* The room repeats the click at 83 and 127 ms, a quarter as loud each time: from 0.15 s on under a third of the click is left, and from 0.35 s under a twentieth. */
+  assert.ok(back.mid < back.click / 3, `0.15-0.35 s holds ${back.mid} above 400 Hz against a click of ${back.click}`);
+  assert.ok(back.late < back.click / 20, `0.35-0.9 s holds ${back.late} against a click of ${back.click}`);
   for (const f of ['sweet', 'salty', 'pepperoni']) {
-    const pcm = pcmOf(`landing-hit-${f}.wav`);
-    assert.ok(strengthAbove(pcm, 400, 4000, 0.35, 0.9) > click / 5, `${f} has no pitched strike after 0.35 s`);
+    const hit = quiet(`landing-hit-${f}.wav`);
+    assert.ok(hit.late > back.click / 5, `${f} has no pitched strike after 0.35 s`);
+    assert.ok(!(hit.mid < back.click / 3), `${f} is as quiet as a click from 0.15 s to 0.35 s`);
   }
 });
 

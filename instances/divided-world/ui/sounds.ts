@@ -114,13 +114,14 @@ export function gainOf(m: { lufs: number; peak: number }): number {
 const measured = new Map(manifest.map((e) => [e.file, e]));
 
 /* `level` is a mix the design sets on top of the loudness the manifest brings a sound to, as the owner tuned It's Curtains' four (2026-11-25). */
-/** The level that plays a file as it was made (gain 1), for a sound whose quietness is its place in the set's mix: the landing's air under its hit, which the loudness manifest would bring up to the hit's. */
-const asMade = (file: string): number => { const m = measured.get(file); return m ? 1 / gainOf(m) : 1; };
 const slot = (key: string, file: string, src: string, caption: string, ink: string, captionKind: CaptionKind, { loop, level = 1, tone, glideMs, resonance, bus = 'game' }: { readonly loop?: true; readonly level?: number; readonly tone?: true; readonly glideMs?: number; readonly resonance?: NonNullable<SoundSlot['resonance']>; readonly bus?: SoundSlot['bus'] } = {}): SoundSlot => {
   const m = measured.get(file);
   if (!m) throw new Error(`sounds/sounds.json has no entry for ${file} (tools/check-sounds.mjs holds that there is one)`);
   return Object.freeze({ key, src, bus, caption, captionKind, ink, gain: gainOf(m) * level, ...(loop ? { loop } : {}), ...(tone ? { tone } : {}), ...(glideMs !== undefined ? { glideMs } : {}), ...(resonance ? { resonance } : {}) });
 };
+/** The gain of a landing throw: the air is played as the file was made, the file holding its own mix under the hit (as GLASS_LEVEL and BOARD_LEVEL are levels and not loudnesses); the manifest's loudness would bring it up to the hit's. */
+export const LANDING_THROW_GAIN = 1;
+const throwSlot = (...a: Parameters<typeof slot>): SoundSlot => Object.freeze({ ...slot(...a), gain: LANDING_THROW_GAIN });
 
 /*
  * Tune It Out's sounds are made in the page (tune-it-out/audio.ts), so they have no file, no manifest entry and no measured loudness: `level` is the gain they are mixed at, set by ear
@@ -240,10 +241,10 @@ export const sounds: SoundsUi = Object.freeze({
     slot('event.hit-lurker', 'event/event-hit-lurker.wav', eventHitLurker, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-debut', 'event/event-hit-debut.wav', eventHitDebut, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     /* The play landing's sounds (docs/plans/2026-12-16-play-landing-plan.md, Task 8) are written by sounds/landing/make.mjs and measured like the files: game events, heard under Game sound. A throw is played uncaptioned in play; a hit is captioned in its flavor's glass color (the caption bar is the glass's). */
-    slot('landing.throw-sweet', 'landing/landing-throw-sweet.wav', landingThrowSweet, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-sweet.wav') }),
-    slot('landing.throw-salty', 'landing/landing-throw-salty.wav', landingThrowSalty, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-salty.wav') }),
-    slot('landing.throw-pepperoni', 'landing/landing-throw-pepperoni.wav', landingThrowPepperoni, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-pepperoni.wav') }),
-    slot('landing.throw-back', 'landing/landing-throw-back.wav', landingThrowBack, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental', { level: asMade('landing/landing-throw-back.wav') }),
+    throwSlot('landing.throw-sweet', 'landing/landing-throw-sweet.wav', landingThrowSweet, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental'),
+    throwSlot('landing.throw-salty', 'landing/landing-throw-salty.wav', landingThrowSalty, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental'),
+    throwSlot('landing.throw-pepperoni', 'landing/landing-throw-pepperoni.wav', landingThrowPepperoni, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental'),
+    throwSlot('landing.throw-back', 'landing/landing-throw-back.wav', landingThrowBack, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('landing.hit-sweet', 'landing/landing-hit-sweet.wav', landingHitSweet, 'A sweet card lands', 'var(--kb-glass-sweet)', 'incidental'),
     slot('landing.hit-salty', 'landing/landing-hit-salty.wav', landingHitSalty, 'A salty card lands', 'var(--kb-glass-salty)', 'incidental'),
     slot('landing.hit-pepperoni', 'landing/landing-hit-pepperoni.wav', landingHitPepperoni, 'A pepperoni card lands', PEPPERONI_INK, 'incidental'),
