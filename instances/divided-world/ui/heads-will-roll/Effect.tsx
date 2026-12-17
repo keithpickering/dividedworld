@@ -15,7 +15,7 @@
  * order the orbit projects them, heaviest first (the tab order), and each frame only moves them: `transform` on the head, and the roll on its emoji (the "+" stays upright). A head's size is laid out when it changes
  * (the mass changed), never in a frame; its `z-index` is written only when its rank does. A kind that joins arrives at a count of one.
  *
- * The cost. Nothing steps while the post is off screen (`watchInView`), covered (`covered`), or still (reduced motion, or History's `still`): the heads stand in set-down places, put there once
+ * The cost. Nothing steps while the post is off screen (`watchInView`), covered (`covered`), still (reduced motion, or History's `still`), or in a box with no area (width or height 0: a hidden or not-yet-laid-out place, which shows nothing; the resize observer starts the frames when it gains area): the heads stand in set-down places, put there once
  * and again when the box or the heads change; under reduced motion alone a timer sets them down in the next place every 10 seconds while the post is in view and uncovered, a cut that moves no focus and says nothing. A frame is one orbit step and one write of each head's transform.
  *
  * Catching. A pointer press is the deck's `press` at once (the React head's waits for its click, below). The reel-in is the way through for keys, switches and every input under reduced motion, which cost the same as a catch: Enter or Space
@@ -82,6 +82,8 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
   const ranks = useRef(new Map<string, number>());
   const sizes = useRef(new Map<string, number>());
   const [inView, setInView] = useState(false);
+  /* True while the measured box has width and height: a box with no area shows nothing, so nothing steps in it. */
+  const [room, setRoom] = useState(false);
   const [reeling, setReeling] = useState<Reeling | null>(null);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const lastPointer = useRef(0);
@@ -164,6 +166,7 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
         el!.toggleAttribute('data-kb-bleed', body !== null);
       }
       const box = bodyBox(el!, body);
+      setRoom(box.w > 0 && box.h > 0);
       if (sameBox(box, placed)) return;
       placed = box;
       if (back) placeLayer(back, box);
@@ -185,9 +188,9 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     return el ? watchInView(el, setInView) : undefined;
   }, []);
 
-  /* The frames: only while the post is on screen, uncovered and moving. */
+  /* The frames: only while the post is on screen, uncovered, moving and its box has area. */
   useEffect(() => {
-    if (calm || !inView || covered) return;
+    if (calm || !inView || covered || !room) return;
     let raf = 0;
     let last: number | null = null;
     const tick = (t: number): void => {
@@ -199,11 +202,11 @@ export function HeadsWillRollEffect({ post, reactions: deck, still, moment, cove
     };
     raf = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(raf);
-  }, [calm, inView, covered, orbit, paint]);
+  }, [calm, inView, covered, room, orbit, paint]);
 
-  /* The stars' slide is their CSS animation, paused in the stylesheet: it plays only while the heads move, in view and uncovered. It is played and
+  /* The stars' slide is their CSS animation, paused in the stylesheet: it plays only while the heads move, in view, uncovered and in a box with area. It is played and
      paused through the element's animations, not by a mark on the ground, so the post's markup is the same live and still (the moment contract). */
-  const drift = !calm && inView && !covered;
+  const drift = !calm && inView && !covered && room;
   useEffect(() => {
     for (const a of starfield.current?.getAnimations?.() ?? []) { if (drift) a.play(); else a.pause(); }
   }, [drift, redrawn]);

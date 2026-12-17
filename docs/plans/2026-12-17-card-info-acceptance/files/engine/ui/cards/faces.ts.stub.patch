@@ -1,0 +1,51 @@
+diff --git a/engine/ui/cards/faces.ts b/engine/ui/cards/faces.ts
+index 5e34a9d9..7486e719 100644
+--- a/engine/ui/cards/faces.ts
++++ b/engine/ui/cards/faces.ts
+@@ -14,6 +14,7 @@ import type { Slot } from '../data/api.ts';
+ import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
+ import type { Alignment, Settings } from '../../rules/types.ts';
+ import type { CardArt, CardUi } from './types.ts';
++import type { CardFacts } from './facts.ts';
+ 
+ /** A post long enough that any length-based price has reached its most. */
+ const VERY_LONG = 1_000_000;
+@@ -35,6 +36,8 @@ export interface CardFace {
+   readonly tagline: string;
+   /** The card's rules in one sentence, for a large face; the full `describe` where the instance gave none. */
+   readonly summary: string;
++  readonly facts?: CardFacts;
++  readonly says?: string;
+   /** The card's rules in plain words. */
+   readonly describe: string;
+   /** How rare it is: drawn as the corner gem, whose shape says it (never its color alone). */
+@@ -78,7 +81,7 @@ const backArt = (back: BackLook | undefined): FaceArt => ({
+ 
+ /** A face that is the instance's card back with `words` and nothing else: no rarity, alignment or play word is drawn or said (`unknown`). */
+ const plainFace = (key: string, words: string, back: BackLook | undefined): CardFace => ({
+-  key, name: words, alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', describe: '',
++  key, name: words, alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', says: '', describe: '',
+   art: backArt(back), rarity: 'common', play: 'set', kind: '', unknown: true,
+ });
+ 
+@@ -126,6 +129,10 @@ function extraOf(rules: CardRules, settings: Settings): number {
+   }
+ }
+ 
++export const FACE_LINE_MOST = 0;
++export const FACE_LINE_ROOMY = 0;
++export function faceLineOf(_ui: Pick<CardUi, 'summary'>, _settings: Settings): string { throw new Error('not built'); }
++
+ /** One card's face, from its rules and what the instance gave it. */
+ export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Settings, kinds?: CardKinds): CardFace {
+   const describe = ui ? ui.describe(settings) : '';
+@@ -138,7 +145,8 @@ export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Setti
+     stack: rules.stack ?? 1,
+     art: ui?.art ?? PLAIN,
+     tagline: ui?.art.tagline ?? '',
+-    summary: ui?.summary ?? describe,
++    summary: typeof ui?.summary === 'string' ? ui.summary : describe,
++    says: '',
+     describe,
+     rarity: rules.rarity,
+     play: playOf(rules),

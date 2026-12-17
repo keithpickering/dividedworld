@@ -12,15 +12,21 @@ import { KayfaProvider, useKayfa } from '../context.tsx';
 import type { FrontDoorPost } from '../types.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
 import { FrontDoor } from './FrontDoor.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { localKey } from '../../rules/emoji.ts';
+import { QUADRANTS } from '../../rules/types.ts';
+import { REACTION_GRACE_MS } from '../reactions/mine.ts';
 
 /** Every mixer the page's sound makes, so a test reads the game bus the door left it. */
 const mixers = vi.hoisted(() => ({ calls: [] as { bus: string; on: boolean }[] }));
 vi.mock('../audio/mixer.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../audio/mixer.ts')>();
+  const { wrapMixer } = await import('../glass/cue-recorder.ts');
   return {
     ...real,
     createMixer: (deps: Parameters<typeof real.createMixer>[0]) => {
-      const mixer = real.createMixer(deps);
+      /* The cue recorder sees every play too (a door's reactions row is heard through it). */
+      const mixer = wrapMixer(real).createMixer(deps);
       const setBus = mixer.setBus.bind(mixer);
       return { ...mixer, setBus: (bus: 'game' | 'interface', s: { on: boolean; volume: number }) => { mixers.calls.push({ bus, on: s.on }); setBus(bus, s); } };
     },
@@ -667,5 +673,35 @@ describe('a post wearing a card that covers or fills the row', () => {
     const layer = article(2).querySelector('[data-kb-post-row] .kb-row-layer[data-kb-card="inker"]');
     expect(layer).not.toBeNull();
     expect(layer!.querySelector('[data-testid="door-ink"]')).not.toBeNull();
+  });
+});
+
+/* A card that adds an emoji to the post's row (Overreaction) is heard on the door as it is in a thread: the play's chosen quadrant says what a press and the landing sound (#1857). */
+describe('a door post wearing a reaction card', () => {
+  const SKULL = '\u{1F480}';
+  const QUADRANT_CUES = Object.fromEntries(['react.press', 'react.land'].flatMap((c) => QUADRANTS.map((q) => [`${c}:${q}`, `${c}:${q}`])));
+  const world = {
+    sounds: { slots: [...CUE_WORLD.sounds.slots, ...Object.keys(QUADRANT_CUES).map((key) => ({ key, src: `/${key}.mp3`, bus: 'interface' as const, caption: key, captionKind: 'incidental' as const }))] },
+    glassSounds: { cues: { ...CUE_WORLD.glassSounds.cues, ...QUADRANT_CUES } },
+  };
+  const inst = { ...doorInstance, cards: [...doorInstance.cards, rulesOf('overreaction', { reaction: true })] };
+  const posts: readonly FrontDoorPost[] = [{ by: 'bo', body: 'Skulls.', reactions: { [localKey(SKULL)]: 2 }, plays: [{ card: 'overreaction', by: 'ann', config: { emoji: SKULL, quadrant: 'excitedPositive' } }] }];
+  function Reacting() {
+    const k = useKayfa();
+    return <KayfaProvider value={{ ...k, instance: inst, ui: { ...k.ui, frontDoor: { ...k.ui.frontDoor, posts } } }}><FrontDoor /></KayfaProvider>;
+  }
+
+  test('its emoji chip is named by the play\'s quadrant, and a press sounds that quadrant\'s press and landing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      heard();
+      renderInWorld(<Reacting />, { cards: [test_card], instance: inst, ...world });
+      const chip = await screen.findByRole('button', { name: new RegExp(`^${SKULL}, Hype, added by a card`, 'u') });
+      heard();
+      await act(async () => { fireEvent.click(chip); await Promise.resolve(); });
+      expect(heard()).toContain('react.press:excitedPositive');
+      await act(async () => { await vi.advanceTimersByTimeAsync(REACTION_GRACE_MS + 400); });
+      expect(heard()).toContain('react.land:excitedPositive');
+    } finally { vi.useRealTimers(); }
   });
 });
