@@ -9,12 +9,19 @@
 import { useCallback, useEffect } from 'react';
 import { areaOfRow, bodyOf } from './body.ts';
 
+/** A busy key that begins with this is a card whose code is still loading (Loading.tsx's ids). */
+export const LOAD_PREFIX = 'load:';
+/** The attribute a content area carries while any store marking it has a loading key busy. */
+export const LOADING_MARK = 'data-kb-loading';
+
 /** One post's busy cards, by key. */
 export interface Settling {
   /** A card says it is busy (still moving the layout or the words) or done. The same answer again is no change and tells no one. */
   set(key: string, busy: boolean): void;
   /** Whether any card is busy now. */
   busy(): boolean;
+  /** Whether any busy key begins with `LOAD_PREFIX`. */
+  loading(): boolean;
   /** Hear every change in `busy()`; returns the way to stop. */
   subscribe(listener: () => void): () => void;
 }
@@ -30,6 +37,7 @@ export function createSettling(): Settling {
       if (was !== busy.size > 0) for (const l of [...listeners]) l();
     },
     busy: () => busy.size > 0,
+    loading: () => false,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }
