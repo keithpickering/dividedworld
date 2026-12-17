@@ -117,7 +117,8 @@ export const browserIo: PictureIo = {
     } catch {
       throw new CropError('This browser could not save the crop as a picture.');
     }
-  },  async encodeLossless(picture) {
+  },
+  async encodeLossless(picture) {
     const canvas = document.createElement('canvas');
     canvas.width = picture.width;
     canvas.height = picture.height;
