@@ -10,7 +10,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest';
 import { createLight, LIT_SELECTOR, useLight, type LightWindow } from './light.ts';
 
 /** A stand-in window: listeners and frames counted, a clock the test turns, and media the test sets. */
-function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { hover: true, reduce: false }) {
+function standIn(media: { hover: boolean; reduce: boolean; io?: boolean; mo?: boolean } = { hover: true, reduce: false }) {
   const listeners = new Map<string, Set<EventListener>>();
   let next = 1;
   const frames = new Map<number, FrameRequestCallback>();
@@ -33,12 +33,12 @@ function standIn(media: { hover: boolean; reduce: boolean; io?: boolean } = { ho
     removeEventListener: (type: string, fn: EventListener) => { listeners.get(type)?.delete(fn); },
     requestAnimationFrame: (fn: FrameRequestCallback) => { frames.set(next, fn); return next++; },
     cancelAnimationFrame: (id: number) => { frames.delete(id); },
-    MutationObserver: globalThis.MutationObserver,
+    ...(media.mo === false ? {} : { MutationObserver: globalThis.MutationObserver }),
     ...(media.io ? { IntersectionObserver: FakeIntersectionObserver } : {}),
     matchMedia: (q: string) => ({
       get matches() { return q.includes('hover') ? media.hover : media.reduce; },
       addEventListener: (_: string, fn: () => void) => { (queries.get(q) ?? queries.set(q, new Set()).get(q)!).add(fn); },
-      removeEventListener: (_: string, fn: () => void) => { queries.get(q)?.delete(fn); },
+      removeEventListener: (type: string, fn: () => void) => { if (type === 'change') queries.get(q)?.delete(fn); },
     }),
   } as unknown as LightWindow;
   const count = (type: string) => listeners.get(type)?.size ?? 0;
@@ -174,6 +174,31 @@ describe('the light', () => {
     arrive(s);
     /* Reduced motion is set and the pane unmounts before the media's change event has run. */
     s.media.reduce = true;
+    off();
+    await settle();
+    expect(s.total()).toBe(0);
+  });
+
+  test('the light parks again each time its last receiver leaves, not only the first', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    for (let round = 0; round < 2; round++) {
+      const off = light.register(boxed(0, 0), vi.fn());
+      expect(s.count('pointermove')).toBe(1);
+      off();
+      await settle();
+      expect(s.total()).toBe(0);
+    }
+  });
+
+  test('where the window has no MutationObserver the light still runs, and parks', async () => {
+    const s = standIn({ hover: true, reduce: false, mo: false });
+    const light = createLight(s.win);
+    const w = vi.fn();
+    const off = light.register(boxed(0, 0), w);
+    s.move(30, 20);
+    arrive(s);
+    expect(w).toHaveBeenLastCalledWith(30, 20);
     off();
     await settle();
     expect(s.total()).toBe(0);
