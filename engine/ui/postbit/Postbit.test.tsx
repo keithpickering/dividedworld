@@ -5,7 +5,7 @@ import type { Character, ShownTrophy } from '../data/api.ts';
 import { widthOf } from '../test-width.ts';
 import { buildWorld, renderIn, renderInWorld } from '../test-world.tsx';
 import { monthYear, shortDate } from './dates.ts';
-import { Postbit, Signature, type PostbitPerson } from './Postbit.tsx';
+import { Postbit, Signature, SquareAvatar, type PostbitPerson } from './Postbit.tsx';
 import { reveals } from './reveals.ts';
 import { axeViolations, describeViolations } from '../a11y.ts';
 import { ENGINE_DEFAULT_PRONOUNS } from '../../rules/pronouns.ts';
@@ -822,5 +822,20 @@ describe('the postbit\'s phone block draws the tall slot, in the order name, ran
   test('no rule hides a square outfit layer, since a portrait slot holds none', () => {
     expect(css).not.toMatch(/data-kb-on="square"/u);
     expect(css).not.toMatch(/data-kb-square/u);
+  });
+});
+
+describe('a character\'s square avatar, where one is drawn small', () => {
+  test('with no picture, the slot shows the first letter of the name and nothing more', () => {
+    show(person({}, { avatarSquare: null, avatarPortrait: null }), 'stacked');
+    expect(slot().querySelector('.kb-postbit-none')).toHaveTextContent(/^P$/u);
+  });
+
+  test('a portrait standing in for the square is cut from its top, where the face is', () => {
+    renderInWorld(<SquareAvatar character={character({ avatarSquare: null })} />);
+    const img = document.querySelector<HTMLImageElement>('.kb-fold-avatar img')!;
+    expect(img).toHaveAttribute('src', 'tall.webp');
+    expect(img.style.objectFit).toBe('cover');
+    expect(img.style.objectPosition).toBe('top');
   });
 });
