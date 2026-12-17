@@ -373,7 +373,7 @@ export interface EffectProps {
    * Absent in a moment and History.
    */
   readonly reactions?: ReactionDeck;
-  /** True while any cover over this post is shut for this reader (`CoveredCtx`): an effect that starts on sight waits until it is false. Given to every effect. */
+  /** True while any cover over this post is shut for this reader (`CoveredCtx`): an effect that starts on sight waits until it is false. Given to every effect, in a moment too, from the moment's own row. */
   readonly covered: boolean;
   /** The post's marks, drawn where the card's effect puts them (a takeover's only; null for every other card). */
   readonly marks: ReactNode;
