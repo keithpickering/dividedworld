@@ -6,6 +6,8 @@
  *
  * Record (docs/plans/2026-12-17-card-browser-plan.md, Task 1): the guide's lede is no longer a landmark of 'The guide' (the build's guide has no lede
  * now), so the Contents button is placed from the menu's foot, and its phone lockup move is gone with it. Its shift is the one to re-measure on the next run.
+ * The letter is the owner's of 2026-12-17 (the card browser design, section 2): its heading and its first and third paragraphs (`p1`, `p3`) are named by
+ * that letter's words.
  *
  * Departures, by the glass's own scale and frame (the glass polish, design section 7: every board size token at 1.25 times where it names one),
  * each held at what the first run measured so a shift that is wrong fails:
@@ -58,9 +60,9 @@ const manifest: BoardManifest = {
     /* The page head leaves 32px under its title where it left 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so the lede stands 9px higher than the board's. */
     { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
     { id: 'by', role: 'text', name: 'GABE', nth: 0, box: 'position', buildShift: { y: -16 } },
-    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi. I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 } },
-    { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of Minus World, a forum and a fighting game all-in-one. Recently, I made the decision to strip the RAM from Minus World\'s servers and sell it to Sam Altman to pay for another yacht for myself. As a result, Minus World had to be shut down. Its denizens were left stranded with nowhere to go, like sad, wandering hobos. Hobos without yachts.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
-    { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'I can\'t lie to you. Prioritizing this project meant that several in-development games nearing completion, most notably Half-Life: Nuts & Bolts, had to be shelved, likely permanently. These games\' assets will be repurposed as purchasable cosmetics, so they will live on in our hats. Uh, I mean hearts.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
+    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi, I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 } },
+    { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
+    { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
     { id: 'p4', role: 'text', name: 'Go make somebody.', buildName: 'Have fun,Gabe', type: false, buildSize: 22, buildShift: { y: 2, height: 33.5 }, origin: 'p3', originEdge: 'bottom' },
     { id: 'start', role: 'heading', name: 'BEFORE YOU START', buildSize: 40, buildShift: { y: 32 + LETTER }, origin: 'p4', originEdge: 'bottom' },
     { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', box: 'position', buildShift: PROSE, origin: 'p4', originEdge: 'bottom' },
