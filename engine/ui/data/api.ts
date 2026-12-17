@@ -850,6 +850,8 @@ export interface ShownTrophy {
   readonly art: string | null;
   readonly belt: boolean;
   readonly held: boolean;
+  /** Acceptance stub: the picture's pixel size where it is a sprite, null where it is not. Optional until the build makes it real. */
+  readonly sprite?: { readonly width: number; readonly height: number } | null;
 }
 
 /** An award on a character's trophies page: what its postbit shows, and the words it was given with (`trophies_of`). Never which admin. */
@@ -975,6 +977,8 @@ export interface AdminKind {
   readonly belt: boolean;
   readonly made: boolean;
   readonly art: string | null;
+  /** Acceptance stub, as ShownTrophy's. */
+  readonly sprite?: { readonly width: number; readonly height: number } | null;
 }
 
 /** One award as the admin page lists it: to which character, in what words it was given, and whether it was taken back (a taken-back award stays listed, marked). Never which admin. */
