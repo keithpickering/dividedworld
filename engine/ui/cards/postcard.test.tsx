@@ -208,6 +208,12 @@ describe('the back', () => {
     expect(back.getAttribute('style')).not.toMatch(/kb-card-color|kb-card-ink/u);
   });
 
+  /* The Cards page's grid asks for its faces' pictures lazily (docs/plans/2026-12-17-card-browser-design.md, section 4); every other face loads its picture at once. */
+  test('a face loads its picture at once unless it is asked to load it lazily', () => {
+    expect(render(<Postcard face={face()} size="fan" />).container.querySelector('img.kb-postcard-art')).not.toHaveAttribute('loading');
+    expect(render(<Postcard face={face()} size="fan" lazy />).container.querySelector('img.kb-postcard-art')).toHaveAttribute('loading', 'lazy');
+  });
+
   test('without a mark it draws no img', () => {
     expect(render(<PostcardBack size="sheet" />).container.querySelector('img')).toBeNull();
   });

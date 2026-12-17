@@ -26,6 +26,7 @@ import type { TradingScreen } from './trading/TradingPost.tsx';
 import type { AlertsScreen } from './alerts/Alerts.tsx';
 import type { UpdatesScreen } from './updates/Updates.tsx';
 import type { GuideScreen } from './guide/Guide.tsx';
+import type { CardBrowser } from './guide/CardBrowser.tsx';
 import type { ContactScreen } from './contact/Contact.tsx';
 import type { ConductScreen } from './conduct/Conduct.tsx';
 import type { LicenseScreen } from './license/License.tsx';
@@ -62,6 +63,7 @@ export interface GlassScreens {
   readonly alerts: GlassScreen<Props<typeof AlertsScreen>>;
   readonly updates: GlassScreen<Props<typeof UpdatesScreen>>;
   readonly guide: GlassScreen<Props<typeof GuideScreen>>;
+  readonly cards: GlassScreen<Props<typeof CardBrowser>>;
   readonly contact: GlassScreen<Props<typeof ContactScreen>>;
   readonly conduct: GlassScreen<Props<typeof ConductScreen>>;
   readonly license: GlassScreen<Props<typeof LicenseScreen>>;
@@ -114,6 +116,7 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
   const VendingC = s.vending.Component;
   const TradingC = s.trading.Component;
   const GuideC = s.guide.Component;
+  const CardsC = s.cards.Component;
   const WelcomeC = s.welcome.Component;
   return [
     { path: '/characters', load: loadCharacters, key: charactersKey, render: (_, doc) => <CharactersC doc={doc as Props<typeof Characters>['doc']} /> },
@@ -134,6 +137,8 @@ export function glassRoutes(env: GlassEnv, s: GlassScreens, extras: GlassExtras 
       render: (_, doc) => <UpdatesC doc={doc as Props<typeof UpdatesScreen>['doc']} />,
     },
     { path: '/guide', ...chunk(s.guide), render: () => <GuideC /> },
+    /* The finder is the address's query, written in place: a change of it is a move within the page, not a load. */
+    { path: '/guide/cards', ...chunk(s.cards), key: () => '/guide/cards', render: () => <CardsC /> },
     { path: '/contact', load: () => loadContact(env, s.contact.preload), render: (_, doc) => <ContactC doc={doc as readonly ContactLink[]} /> },
     { path: '/conduct', ...chunk(s.conduct), render: () => <ConductC /> },
     { path: '/license', ...chunk(s.license), render: () => <LicenseC /> },

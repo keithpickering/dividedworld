@@ -82,12 +82,18 @@ const COUNT_WORDS = `one|${NUMBER_WORDS}`;
 const RETYPED_WORD = new RegExp(`(?<![\\w-])(double|triple|quadruple|twice|thrice|half|(?:an?|${COUNT_WORDS})\\s+(?:${FRACTIONS})|(?:${COUNT_WORDS})\\s+times)(?![\\w-])`, 'giu');
 
 /**
- * Whole sentences the owner has kept although they hold a fraction's words, each cut out of a block's text before RETYPED_WORD reads it.
- * "This place has two halves." is a figure of speech about the board and the glass, not an amount a retune could change (the owner,
- * 2026-11-26, PR #1133). An entry is a whole sentence matched exactly, so the same words in any other sentence still fire. A figure of
+ * Whole sentences the owner has kept although they hold a fraction's words or a number's, each cut out of a block's text before RETYPED
+ * and RETYPED_WORD read it. "This place has two halves." is a figure of speech about the board and the glass, not an amount a retune could
+ * change (the owner, 2026-11-26, PR #1133). "After nine years, ..." is the owner's reference to Team Fortress 2's developer commentary
+ * (2026-12-17, docs/plans/2026-12-17-card-browser-plan.md, Task 1): "nine years" is no amount a retune could change either, so the cut
+ * comes before RETYPED too, or the sentence would fire there. An entry is a whole sentence matched exactly, so the same words in any other sentence still fire. A figure of
  * speech is never exempted by rule: each one is the owner's to keep.
  */
-const KEPT_SENTENCES = ['This place has two halves.'];
+const KEPT_SENTENCES = [
+  'This place has two halves.',
+  'After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it\'s been worth the wait.',
+];
+const withoutKept = (text) => KEPT_SENTENCES.reduce((rest, kept) => rest.split(kept).join(' '), text);
 
 /**
  * Words that promise more privacy than the game gives (the owner, 2026-11-26, #1145). The game hides a thing from every other player, and an
@@ -249,14 +255,14 @@ export function guideFaults({ file, markdown, hints, hintsFile = file.replace(/s
   /* A number typed beside a word the settings name. */
   for (const block of blocks) {
     for (const text of words(block)) {
-      for (const m of text.matchAll(RETYPED)) {
+      for (const m of withoutKept(text).matchAll(RETYPED)) {
         fault(file, lineOf(markdown, m[0]) || lineOf(markdown, m[1]), `"${m[0]}" is a number typed into the prose beside "${m[2]}"; say it with {{setting:<path>}} so a retune cannot make it untrue`);
       }
     }
   }
   for (const block of blocks) {
     for (const text of words(block)) {
-      for (const m of KEPT_SENTENCES.reduce((rest, kept) => rest.split(kept).join(' '), text).matchAll(RETYPED_WORD)) {
+      for (const m of withoutKept(text).matchAll(RETYPED_WORD)) {
         fault(file, lineOf(markdown, m[0]), `"${m[0]}" is a multiplier or a fraction typed into the prose; say it with {{setting:<path>}}, or without an amount, so a retune cannot make it untrue`);
       }
     }

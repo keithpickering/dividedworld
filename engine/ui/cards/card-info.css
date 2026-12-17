@@ -1,0 +1,63 @@
+/* A card's info body, shared by the Vending Machine's dialog and the Cards page's (the dialog frame's own width and title stay with each caller). */
+/* world: glass */
+
+/*
+ * The card's rules name both of its classes, so they outrank the machine's `.kb-vending-about-body` (vending.css, a flex column 28rem wide, which
+ * the pack's dialog keeps) whichever sheet the bundle loads first: this one is imported with CardInfo, before the machine's own.
+ */
+
+/* The face's glow (its ring's box-shadow, about 30px) rises into whatever stands over it, and the title is 52px of text on solid ground under high contrast: the body starts one glow's reach under the bar. */
+.kb-vending-about-body.kb-vending-about-card {
+  margin-top: var(--kb-glass-space-xl);
+  display: grid;
+  grid-template-columns: 276px minmax(0, 1fr);
+  column-gap: var(--kb-glass-space-2xl);
+  align-items: start;
+  max-width: none;
+}
+
+.kb-vending-about-text {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-s);
+  min-width: 0;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-vending-about-body.kb-vending-about-card {
+  grid-template-columns: minmax(0, 1fr);
+  /* One glow's reach between the face and the price under it. */
+  row-gap: var(--kb-glass-space-xl);
+  justify-items: center;
+}
+
+:where(:root[data-kb-layout='phone']) .kb-vending-about-text { justify-self: stretch; }
+
+/* "· more to play on a long post" is the price's second breath: lighter than the price it follows. */
+.kb-vending-about-extra {
+  font-family: var(--kb-glass-font-body, inherit);
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  color: var(--kb-glass-text-2);
+}
+
+.kb-vending-about-price {
+  margin: 0;
+  font: var(--kb-glass-type-subhead);
+  font-variant-numeric: tabular-nums;
+}
+
+.kb-vending-about-body[data-kb-alignment='sweet'] .kb-vending-about-price {
+  color: var(--kb-glass-neon-text);
+}
+
+.kb-vending-about-body[data-kb-alignment='salty'] .kb-vending-about-price {
+  color: var(--kb-glass-salty-text);
+}
+
+.kb-vending-about-says {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  font-weight: var(--kb-glass-weight-quiet);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text-2);
+}

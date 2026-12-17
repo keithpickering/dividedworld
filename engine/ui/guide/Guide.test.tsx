@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import { act, cleanup, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import type { CardRules } from '../../rules/cards.ts';
 import type { CardUi } from '../cards/types.ts';
 import type { Instance } from '../../rules/types.ts';
 import type { ScreenSettings } from '../data/api.ts';
@@ -110,10 +111,10 @@ describe('the contents and the sections', () => {
     expect(within(contents()).getAllByRole('link').map((l) => l.getAttribute('href'))).toEqual(['/guide#cards', '/guide#cards-2']);
   });
 
-  test('the page is headed Strategy Guide and says whose voice it is, and that every fact is true and every number today\'s', () => {
+  test('the page is headed Strategy Guide and carries no lede under the contents', () => {
     page('## One\n\nA.');
     expect(screen.getByRole('heading', { level: 1, name: 'Strategy Guide' })).toBeInTheDocument();
-    expect(screen.getByText(/The voice is Gabe's; every fact in it is true, and every number is today's\./u)).toBeInTheDocument();
+    expect(screen.queryByText(/The voice is Gabe's/u)).toBeNull();
   });
 
   test('opened at a fragment, the page scrolls that section into view', () => {
@@ -326,78 +327,48 @@ describe('the classes marker', () => {
 });
 
 describe('the cards marker', () => {
-  const whoops: CardUi = {
-    key: 'whoops', describe: () => 'Long words with numbers 1.00.', summary: 'Splats a post in your ink.',
-    art: { color: '#ff3d7f', ink: '#14030a', canvas: '', mark: '', tagline: 'Splat a post in ink.', credit: 'Test' },
+  const ok = { ok: true as const, value: undefined };
+  const rules = (key: string): CardRules => ({ key, name: `Card ${key}`, alignment: 'sweet', rarity: 'common', playPrice: () => 0, canApply: () => ok, validateConfig: (c) => ({ ok: true, value: c }) });
+  const seven = ['a', 'b', 'c', 'd', 'e', 'f', 'g'].map(rules);
+  const door = (over: Partial<Instance> & { readonly machine?: Instance['machine'] } = {}) => {
+    const stocked = { ...instance, cards: seven, ...over } as Instance;
+    const fake = buildWorld(undefined, stocked);
+    return renderIn(fake, <Guide />, { path: '/guide', instance: stocked, guide: guide('## Cards\n\n<!-- kayfabb:cards -->') });
   };
-  test('lists each card with its rarity, its play, its flavor and what it does', async () => {
-    page('## Cards\n\n<!-- kayfabb:cards -->', { cards: [whoops] });
-    const table = within(sectionOf('Cards')).getByRole('table', { name: 'The cards' });
-    const row = within(table).getByRole('row', { name: /Whoops!/u });
-    await within(row).findByText('1.00');
-    expect(within(row).getByRole('rowheader')).toHaveTextContent('Whoops!');
-    const cells = within(row).getAllByRole('cell').map((c) => c.textContent);
-    expect(cells).toEqual(['Salty Common', 'Cast', '1.00', 'Splat a post in ink. Splats a post in your ink.']);
+  const stack = () => [...document.querySelectorAll('.kb-guide-door-face')].map((el) => el.getAttribute('data-kb-card'));
+
+  test('is a door to the Cards page: its heading, how many cards there are, and a link', () => {
+    door();
+    const section = sectionOf('Cards');
+    expect(within(section).getByRole('heading', { level: 3, name: 'Every card in the game' })).toBeInTheDocument();
+    expect(within(section).getByText('7 cards, on sale or not, with what each one does.')).toBeInTheDocument();
+    expect(within(section).getByRole('link', { name: 'Browse the cards' })).toHaveAttribute('href', '/guide/cards');
   });
 
-  test('its play is said in the instance\'s kind words, as its face says it', () => {
-    renderInWorld(<Guide />, { path: '/guide', instance, guide: guide('## Cards\n\n<!-- kayfabb:cards -->'), cards: [whoops], copy: { cardKinds: { cast: 'Move', set: 'Reversal', use: 'Gimmick' } } });
-    const row = within(within(sectionOf('Cards')).getByRole('table', { name: 'The cards' })).getByRole('row', { name: /Whoops!/u });
-    expect(within(row).getAllByRole('cell')[1]).toHaveTextContent('Move');
+  test('holds no table of the cards', () => {
+    door();
+    expect(screen.queryByRole('table', { name: 'The cards' })).not.toBeInTheDocument();
+    expect(document.querySelector('.kb-guide-cards')).toBeNull();
   });
-  test('each stacked label is its column\'s name: the head row says what every data-kb-label says', () => {
-    page('## Cards\n\n<!-- kayfabb:cards -->', { cards: [whoops] });
-    const table = within(sectionOf('Cards')).getByRole('table', { name: 'The cards' });
-    const heads = within(table).getAllByRole('columnheader').map((h) => h.textContent);
-    const labels = [...table.querySelectorAll('tbody td')].map((td) => td.getAttribute('data-kb-label'));
-    expect(heads.slice(1)).toEqual(labels);
-  });
-  test('stacked under 56em the table keeps its table semantics: only the rows are laid out as a grid', () => {
-    const css = fs.readFileSync('engine/ui/guide/guide.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    const stacked = css.slice(css.indexOf('@container (max-width: 56em)'));
-    const blocked: string[] = [];
-    for (const m of stacked.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
-      if (!/display:\s*block/u.test(m[2]!)) continue;
-      blocked.push(...m[1]!.split(',').map((x) => x.replace(/\s+/gu, ' ').replace(/^@container[^{]*\{/u, '').trim()));
-    }
-    /* A block table, row group, row, header or cell is no table to a reader (browsers drop the role with the display). */
-    expect(blocked.filter((x) => /^\.kb-guide-cards( tbody( tr| th| td)?)?$/u.test(x))).toEqual([]);
-  });
-  test('a card the instance gave no face is listed all the same, by its name and its rules', async () => {
-    page('## Cards\n\n<!-- kayfabb:cards -->');
-    const row = screen.getByRole('row', { name: /Whoops!/u });
-    await within(row).findByText('1.00');
-    expect(within(row).getAllByRole('cell').map((c) => c.textContent)).toEqual(['Salty Common', 'Cast', '1.00', '']);
-  });
-});
 
-describe('the cards marker\'s prices', () => {
-  const priceOfWhoops = async () => {
-    const row = screen.getByRole('row', { name: /Whoops!/u });
-    await waitFor(() => expect(within(row).getAllByRole('cell')[2]!.textContent).not.toBe(''));
-    return within(row).getAllByRole('cell')[2]!.textContent;
-  };
-  const rendered = (change?: (fake: ReturnType<typeof buildWorld>) => void) => {
-    const fake = buildWorld(undefined, instance);
-    change?.(fake);
-    renderIn(fake, <Guide />, { path: '/guide', instance, guide: guide('## Cards\n\n<!-- kayfabb:cards -->') });
-  };
-  test('an admin-tuned price is the one the table says', async () => {
-    rendered((fake) => fake.seed.slot({ card: 'whoops' }, { price: 250 }));
-    expect(await priceOfWhoops()).toBe('2.50');
+  test('its stack is the first five cards of the instance when the machine sells none, and is hidden from a reader', () => {
+    door();
+    expect(stack()).toEqual(['a', 'b', 'c', 'd', 'e']);
+    expect(document.querySelector('.kb-guide-door-stack')).toHaveAttribute('aria-hidden', 'true');
   });
-  test('a card whose slot is sold out says so, and one whose slot is hidden is not on sale; neither has a price to say', async () => {
-    rendered((fake) => fake.seed.slot({ card: 'whoops' }, { availability: 'soldOut' }));
-    expect(await priceOfWhoops()).toBe('Sold out');
-    cleanup();
-    rendered((fake) => fake.seed.slot({ card: 'whoops' }, { availability: 'hidden' }));
-    expect(await priceOfWhoops()).toBe('Not on sale');
+
+  test('its stack is the first cards on sale when the machine sells any', async () => {
+    door({ machine: ['b', 'd', 'f', 'g'].map((card) => ({ item: { card }, availability: 'onSale' as const, price: 100 })) });
+    await waitFor(() => expect(stack()).toEqual(['b', 'd', 'f', 'g']));
   });
-  test('a machine that cannot be read says the price is unavailable, and guesses none', async () => {
-    const fake = buildWorld(undefined, instance);
-    vi.spyOn(fake, 'machine').mockRejectedValue(new Error('down'));
-    renderIn(fake, <Guide />, { path: '/guide', instance, guide: guide('## Cards\n\n<!-- kayfabb:cards -->') });
-    expect(await priceOfWhoops()).toBe('Price unavailable');
+
+  test('says nothing for an instance with no cards', () => {
+    door({ cards: [] });
+    expect(screen.queryByRole('link', { name: 'Browse the cards' })).not.toBeInTheDocument();
+  });
+
+  test('the stacked table\'s styles are gone from the guide\'s stylesheet', () => {
+    expect(fs.readFileSync('engine/ui/guide/guide.css', 'utf8')).not.toContain('kb-guide-cards');
   });
 });
 

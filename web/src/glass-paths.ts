@@ -29,6 +29,8 @@ export const GLASS: Readonly<Record<string, GlassSurface>> = {
   '/updates': 'settings',
   /* The Strategy Guide stands on the same page smoke, for the same reason. */
   '/guide': 'settings',
+  /* The Cards page is the guide's second page, on the same page smoke. */
+  '/guide/cards': 'settings',
   /* Reach a person stands on the same page smoke, for the same reason, and is readable signed out. */
   '/contact': 'settings',
   /* The code of conduct stands on the same page smoke, for the same reason, and is readable signed out (registration links to it). */

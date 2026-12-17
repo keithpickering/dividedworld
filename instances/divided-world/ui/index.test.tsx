@@ -150,7 +150,7 @@ describe('Divided World\'s onboarding words', () => {
     }
   });
   test('the letter opens as Gabe\'s welcome does', () => {
-    expect(instanceUi.onboarding.letter).toMatch(/^## Hi\. I'm Gabe\./u);
+    expect(instanceUi.onboarding.letter).toMatch(/^## Hi, I'm Gabe\./u);
   });
   test('the letter\'s first block is a heading, which the welcome page draws as its headline', () => {
     expect(parse(instanceUi.onboarding.letter)[0]?.t).toBe('heading');
@@ -224,21 +224,22 @@ describe('Divided World\'s Vending Machine words', () => {
 
 describe('Divided World\'s Strategy Guide', () => {
   test('is the guide folder\'s Markdown and hints, and the check holds them to the instance', async () => {
-    expect(instanceUi.guide.markdown).toMatch(/^<!--[\s\S]*?-->\s*## Welcome letter\s+<!-- kayfabb:letter -->/u);
+    expect(instanceUi.guide.markdown).toMatch(/^<!--[\s\S]*?-->\s*## Introduction\n/u);
     expect(Object.keys(instanceUi.guide.hints).sort()).toEqual(instance.classes.map((c) => c.key).sort());
     const real = await readInstance('divided-world');
     expect(guideFaults(real)).toEqual([]);
   });
-  test('Gabe\'s sign-off is two short lines in both the letter and the guide: a hard break, no paragraph gap', () => {
-    for (const [name, md] of [['letter', instanceUi.onboarding.letter], ['guide', instanceUi.guide.markdown]] as const) {
+  test('Gabe\'s sign-off is two short lines in both the letter and the guide\'s Introduction: a hard break, no paragraph gap', () => {
+    const intro = instanceUi.guide.markdown.slice(instanceUi.guide.markdown.indexOf('## Introduction'), instanceUi.guide.markdown.indexOf('## The metagame'));
+    for (const [name, md, hello] of [['letter', instanceUi.onboarding.letter, 'Have fun,'], ['guide', intro, 'Stay safe,']] as const) {
       const last = parse(md).filter((b) => b.t === 'p').at(-1)!;
-      expect(last, name).toEqual({ t: 'p', children: [{ t: 'text', text: 'Have fun,' }, { t: 'br' }, { t: 'text', text: 'Gabe' }] });
+      expect(last, name).toEqual({ t: 'p', children: [{ t: 'text', text: hello }, { t: 'br' }, { t: 'text', text: 'Gabe' }] });
     }
   });
-  test('the staff passage says the Mod Bots are under the Boss, and how to tell the Boss and a Mod Bot apart on a post', () => {
+  test('the staff passage says the Boss has a fleet of Mod Bots, inside the system-on passage', () => {
     const md = instanceUi.guide.markdown;
-    expect(md).toContain('Under the Boss are the **Mod Bots**.');
-    expect(md).toContain('ADMINISTRATOR under the group bar is the Boss, MODERATOR is a Mod Bot');
+    const on = md.slice(md.indexOf('<!-- kayfabb:if system-on -->'), md.indexOf('<!-- kayfabb:end -->', md.indexOf('<!-- kayfabb:if system-on -->')));
+    expect(on).toContain('The Boss has a fleet of **Mod Bots** to do its bidding.');
     expect(md).not.toContain('The other Cores are **Mod Bots**.');
   });
   test('never says "The System" in what a player reads (the comment at its top is not read)', () => {
@@ -248,13 +249,13 @@ describe('Divided World\'s Strategy Guide', () => {
   test('its sections, read as the page reads them, are in this order', () => {
     const titles = sectionsOf(parse(instanceUi.guide.markdown), (p) => `{{setting:${p}}}`).map((s) => s.title);
     expect(titles).toEqual([
-      'Welcome letter', 'The metagame', 'Your first character', 'Reactions', 'Aura', 'Seasons', 'Classes', 'Turns and reveals',
-      'Cards', 'The masks', 'The staff', 'Things that happen to you', 'The actual rules', 'Coming attractions',
+      'Introduction', 'The metagame', 'Your first character', 'Reactions', 'Aura', 'Seasons', 'Classes', 'Turns and reveals',
+      'Cards', 'The staff', 'The actual rules', 'Bug reports',
     ]);
   });
   test('"The actual rules" is real moderation, so the persona does not speak in it', () => {
     const md = instanceUi.guide.markdown;
-    const rules = md.slice(md.indexOf('## The actual rules'), md.indexOf('## Coming attractions'));
+    const rules = md.slice(md.indexOf('## The actual rules'), md.indexOf('## Bug reports'));
     expect(rules).toContain('## The actual rules');
     /* The plan's "I ", "I'm", "my " and "yacht", read as whole words, so "I'd", "I've" and "I'll" count and "enemy" does not. */
     for (const word of [/\bI\b/u, /\bmy\b/iu, /yacht/iu]) expect(rules, String(word)).not.toMatch(word);
@@ -342,15 +343,11 @@ describe('Divided World\'s cards in the guide, in the glass\'s words about setti
     expect(ui.logPlay!({}, {})).toBe('Posts that character writes before it ends keep their sparkle after it ends.');
     expect(`${described} ${ui.logPlay!({}, {})}`).not.toMatch(/for good|where it landed/u);
   });
-  test('the guide names the three kinds and says every card back looks the same, with no payout from a trap', () => {
-    expect(guideMd).toMatch(/- \*\*Move, Reversal, Gimmick\.\*\*/u);
-    expect(guideMd).toMatch(/A \*\*Move\*\* is cast on a target/u);
-    expect(guideMd).toMatch(/A \*\*Reversal\*\* is only ever set face down on your own post/u);
-    expect(guideMd).toMatch(/A \*\*Gimmick\*\* is played face up on your own post, your own character, or a thread your own character started/u);
-    expect(guideMd).toMatch(/every card back looks the same/u);
-    expect(guideMd).toMatch(/Sweet is babyface work, Salty is heel work/u);
-    expect(guideMd).toMatch(/comes back to your hand/u);
-    expect(guideMd).toMatch(/A Reversal takes no conditions/u);
+  test('the guide names the three kinds and the three flavors, with no payout from a trap', () => {
+    expect(guideMd).toMatch(/\*\*Moves\*\* are cast on posts, characters, or whole threads/u);
+    expect(guideMd).toMatch(/\*\*Reversals\*\* are traps: they are set face-down on your own post/u);
+    expect(guideMd).toMatch(/\*\*Gimmicks\*\* are equippables: attach them face-up to your own post, thread or character/u);
+    expect(guideMd).toMatch(/some are \*\*Sweet\*\*, others are \*\*Salty\*\*; and then there's \*\*Pepperoni\*\*/u);
     expect(guideMd).not.toMatch(/A Gimmick takes no conditions|\bWard\b/u);
     expect(guideMd).not.toMatch(/pays you|what it cost/u);
   });
@@ -2301,12 +2298,12 @@ describe('the Strategy Guide as Divided World writes it: the cut words are gone'
     renderInWorld(<Guide />, { path: '/guide', instance: testInstance, guide: { markdown: instanceUi.guide!.markdown, hints: instanceUi.guide!.hints } });
   });
   test('the real guide is drawn, so the absences below mean something', () => {
-    expect(rendered()).toContain('Pepperoni could go either way');
+    expect(rendered()).toContain('which could go either way');
   });
   test('the cuts keep their paragraphs apart', () => {
     const paragraphs = [...document.querySelectorAll('p')].map((p) => p.textContent ?? '');
-    expect(paragraphs.some((t) => t.startsWith('The forecast always says up to'))).toBe(true);
-    expect(paragraphs.some((t) => t.startsWith('A Reversal takes no conditions.'))).toBe(true);
+    expect(paragraphs.some((t) => t.startsWith('Cards also come in three flavors'))).toBe(true);
+    expect(paragraphs.some((t) => t.startsWith('Playing a card is a public Act'))).toBe(true);
   });
   test('the reaction wait no longer says the tile shows it', () => {
     expect(rendered()).not.toContain('and the tile shows the wait');

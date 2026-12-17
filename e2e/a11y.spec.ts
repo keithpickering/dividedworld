@@ -623,20 +623,18 @@ test('the check sees low-contrast text in the browser', async ({ page }) => {
   expect(found.some((f) => f.startsWith('color-contrast'))).toBe(true);
 });
 
-/* The Guide's cards table is stacked into one block per card on a phone, and stays a table to a reader: its rows, row headers, column headers and cells keep their roles. */
-test('the Guide\'s cards table is still a table when it is stacked on a phone', async ({ page }) => {
+/* Where the guide's table of every card stood is a door to the Cards page: its link is reachable on a phone and goes to the page, which draws the cards as the phone's row. */
+test('the Guide\'s cards door leads to the Cards page on a phone', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/guide');
-  const table = page.getByRole('table', { name: 'The cards' });
-  await expect(table).toBeAttached();
-  await table.scrollIntoViewIfNeeded();
-  expect(await table.getByRole('columnheader').allTextContents()).toEqual(['Card', 'Kind', 'Played', 'Price in orbs', 'What it does']);
-  expect(await table.getByRole('row').count()).toBeGreaterThan(1);
-  expect(await table.getByRole('rowheader').count()).toBeGreaterThan(0);
-  expect(await table.getByRole('cell').count()).toBeGreaterThan(0);
-  /* The stacked rows are laid out as grids, never as blocks. */
-  expect(await table.locator('tbody tr').first().evaluate((el) => getComputedStyle(el).display)).toBe('grid');
-  expect(await table.evaluate((el) => getComputedStyle(el).display)).toBe('table');
+  const door = page.getByRole('link', { name: 'Browse the cards' });
+  await expect(door).toBeAttached();
+  await door.scrollIntoViewIfNeeded();
+  expect(await page.getByRole('table', { name: 'The cards' }).count()).toBe(0);
+  await door.click();
+  await expect(page).toHaveURL(/\/guide\/cards$/u);
+  await expect(page.getByRole('heading', { level: 1, name: 'Cards' })).toBeVisible();
+  await expect(page.getByRole('slider', { name: 'Card in view' })).toBeVisible();
 });
 
 /**

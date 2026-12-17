@@ -82,6 +82,13 @@ export function packOdds(pack: PullPack, cards: readonly CardRules[], settings: 
   });
 }
 
+/** The keys of the packs that can hand out `card`, in `packs`' order. */
+export function packsHolding(card: string, packs: readonly PackRules[], cards: readonly CardRules[], settings: Pick<Settings, 'oldVoice'>): readonly string[] {
+  return packs
+    .filter((pack) => (isFixed(pack) ? pack.contents.includes(card) : packOdds(pack, cards, settings).some((pull) => pull.some((r) => r.cards.some((c) => c.card === card)))))
+    .map((pack) => pack.key);
+}
+
 /**
  * One card key per pull, in pull order; a fixed pack's contents as they are, with nothing drawn. Each pull takes two draws
  * from `random` (a number from 0 up to, not including, 1): the first picks the rarity by weight, the second a card of it, evenly.

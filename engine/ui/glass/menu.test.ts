@@ -47,3 +47,13 @@ test('menuPlace reads a list that holds only the admin tab', () => {
   assert.deepEqual(menuPlace(only, '/admin/queue'), { entry: 0, page: -1 });
   assert.deepEqual(menuPlace(only, '/alerts'), { entry: -1, page: -1 });
 });
+
+test('the Guide tab groups the Strategy Guide and the Cards page, and /guide/cards is the tab\'s second page', () => {
+  const entries = menuEntries(names, false);
+  const guide = entries.findIndex((e) => e.key === 'guide');
+  assert.deepEqual(entries[guide]!.pages.map((p) => p.to), ['/guide', '/guide/cards']);
+  assert.equal(entries[guide]!.to, '/guide');
+  assert.deepEqual(menuPlace(entries, '/guide'), { entry: guide, page: 0 });
+  assert.deepEqual(menuPlace(entries, '/guide/cards'), { entry: guide, page: 1 });
+  assert.deepEqual(menuPlace(entries, '/guide/elsewhere'), { entry: -1, page: -1 });
+});

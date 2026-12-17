@@ -8,18 +8,20 @@
  * - `classes`: each of the instance's classes in its own colors, with the class card's own drawing of its marks (ClassCards.tsx's
  *   `Marks`, so the guide cannot draw a corner the card does not), the card's description from the class's entry, and the guide's one
  *   line of hint. The marks are named in words and the hint is labeled, so neither rests on color or shape alone.
- * - `cards`: each card the instance sells with its kind, how it is played, its price as the Vending Machine charges it now, its
- *   flavor line and what it does in a sentence.
+ * - `cards`: the door to the Cards page (`CardDoor`): a stack of faces, how many cards the instance has and the link. The page itself lists
+ *   each card with its price and what it does; the guide no longer holds the table.
  *
  * The classes are shown to everyone who reads the guide because they are the instance's list, not anyone's character: nothing here is
  * computed from a player's own class or characters (CLAUDE.md, "A response never proves a private fact").
  */
-import { useId, type CSSProperties } from 'react';
+import { useId, useMemo, type CSSProperties } from 'react';
 import { useKayfa } from '../context.tsx';
-import { facesOf, priceWords, rarityName, withCardEconomy } from '../cards/faces.ts';
+import { Postcard } from '../cards/Postcard.tsx';
+import { facesOf, saleOf, withCardEconomy } from '../cards/faces.ts';
 import { useMachine } from '../cards/machine.ts';
 import { classVars } from '../characters/classVars.ts';
 import { Marks } from '../characters/ClassCards.tsx';
+import { GlassButton } from '../glass/Button.tsx';
 import { Tag } from '../glass/Tag.tsx';
 import { readable } from '../reactions/Reactions.tsx';
 import type { Quadrant } from '../../rules/types.ts';
@@ -103,34 +105,34 @@ export function Classes() {
   );
 }
 
-export function CardList() {
+/** How many faces the door's stack holds. */
+const DOOR_FACES = 5;
+
+/**
+ * The door to the Cards page where the guide's table of every card stood: a small fanned stack of the instance's faces (its first cards on sale, else
+ * its first cards), "Every card in the game", how many there are, and the link. It is the instance's own list and the machine's public slots, so it is
+ * true after every retune and the guide names no card.
+ */
+export function CardDoor() {
   const { instance, ui, settings } = useKayfa();
-  const faces = facesOf(instance.cards, ui.cards, withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds);
-  /* A price is the card's on-sale slot's, as the machine shows it now; a card the machine is not selling has none. */
-  const machine = useMachine();
+  const faces = useMemo(() => facesOf(instance.cards, ui.cards, withCardEconomy(instance.settings, settings.cardEconomy), ui.copy.cardKinds).filter((f) => !f.unknown), [instance, ui.cards, ui.copy.cardKinds, settings.cardEconomy]);
+  /* The faces on sale lead the stack, as the machine shows them now; with the machine unread or empty, the instance's first cards stand in. */
+  const { slots } = useMachine();
   if (faces.length === 0) return null;
+  const sold = faces.filter((f) => saleOf(slots, f.key) !== null);
+  const stack = (sold.length > 0 ? sold : faces).slice(0, DOOR_FACES);
   return (
-    <div className="kb-guide-table-wrap" tabIndex={0}>
-      <table className="kb-guide-table kb-guide-cards" aria-label="The cards">
-        <thead>
-          <tr><th scope="col">Card</th><th scope="col">Kind</th><th scope="col">Played</th><th scope="col">Price in orbs</th><th scope="col">What it does</th></tr>
-        </thead>
-        <tbody>
-          {faces.map((f) => (
-            <tr key={f.key}>
-              <th scope="row">{f.name}</th>
-              <td data-kb-label="Kind">{`${f.tag} ${rarityName(f.rarity)}`}</td>
-              <td data-kb-label="Played">{f.kind}</td>
-              <td className="kb-num" data-kb-label="Price in orbs">{priceWords(machine, f.key, f.extra)}</td>
-              <td data-kb-label="What it does">
-                {f.tagline !== '' && <i className="kb-guide-flavor">{f.tagline}</i>}
-                {f.tagline !== '' && f.summary !== '' && ' '}
-                {f.summary}
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <div className="kb-guide-door">
+      <div className="kb-guide-door-stack" aria-hidden="true">
+        {stack.map((f, i) => (
+          <Postcard key={f.key} face={f} size="phone" className="kb-guide-door-face" style={{ '--kb-door-at': i - (stack.length - 1) / 2 } as CSSProperties} />
+        ))}
+      </div>
+      <div className="kb-guide-door-words">
+        <h3 className="kb-guide-door-title">Every card in the game</h3>
+        <p>{faces.length} cards, on sale or not, with what each one does.</p>
+        <GlassButton to="/guide/cards">Browse the cards</GlassButton>
+      </div>
     </div>
   );
 }

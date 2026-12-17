@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isFixed, packHit, packOdds, rollPack, type FixedPack, type PackRules, type PullPack } from './packs.ts';
+import { isFixed, packHit, packOdds, packsHolding, rollPack, type FixedPack, type PackRules, type PullPack } from './packs.ts';
 import type { CardRules, Rarity } from './cards.ts';
 
 const card = (key: string, rarity: Rarity) => ({ key, rarity }) as unknown as CardRules;
@@ -93,4 +93,38 @@ test('an event-only card is never listed in the odds or rolled', () => {
   assert.deepEqual(odds[0]![0]!.cards, [{ card: 'p', chance: 1 }], 'only the plain one, at the whole common chance');
   for (let i = 0; i < 20; i++) assert.deepEqual(rollPack(thin, [only, card('p', 'common')], on, () => i / 20), ['p']);
   assert.throws(() => rollPack(thin, [only], on, () => 0), /no card to give/u);
+});
+
+test('packsHolding names the packs that can hand out a card, in the packs\' order', () => {
+  const rolls: PackRules = { key: 'r', pulls: [{ weights: { common: 1 } }] };
+  const rare: PackRules = { key: 'q', pulls: [{ weights: { rare: 1 } }] };
+  const fixed: FixedPack = { key: 'fx', contents: ['a', 'zzz'] };
+  const both: PackRules = { key: 'b', pulls: [{ weights: { common: 1 } }, { weights: { rare: 1 } }] };
+  const all = [fixed, rolls, rare, both];
+  assert.deepEqual(packsHolding('a', all, cards, on), ['fx', 'r', 'b']);
+  assert.deepEqual(packsHolding('f', all, cards, on), ['q', 'b'], 'any pull counts');
+  assert.deepEqual(packsHolding('c', all, cards, on), []);
+});
+
+test('packsHolding: a fixed pack holds what its contents name, even a key no card has', () => {
+  const fixed: FixedPack = { key: 'fx', contents: ['ghost'] };
+  const rolls: PackRules = { key: 'r', pulls: [{ weights: { common: 1 } }] };
+  assert.deepEqual(packsHolding('ghost', [rolls, fixed], cards, on), ['fx']);
+  assert.deepEqual(packsHolding('a', [fixed], cards, on), []);
+});
+
+test('packsHolding: a pack that rolls does not hold a card out of print, event-only, left out or withheld', () => {
+  const tweak = (key: string, extra: object) => ({ ...card(key, 'common'), ...extra }) as unknown as CardRules;
+  const pool = [tweak('gone', { retired: true }), tweak('event', { eventOnly: true }), tweak('left', {}), tweak('writer', { writes: {} }), tweak('plain', {})];
+  const p: PullPack = { key: 'p', pulls: [{ weights: { common: 1 } }], leaves: ['left'] };
+  for (const k of ['gone', 'event', 'left']) assert.deepEqual(packsHolding(k, [p], pool, on), [], k);
+  assert.deepEqual(packsHolding('writer', [p], pool, on), ['p']);
+  assert.deepEqual(packsHolding('writer', [p], pool, { oldVoice: false }), []);
+  assert.deepEqual(packsHolding('plain', [p], pool, { oldVoice: false }), ['p']);
+});
+
+test('packsHolding: a key no card has is held by no pack that rolls, and no packs hold nothing', () => {
+  const p: PullPack = { key: 'p', pulls: [{ weights: { common: 1 } }] };
+  assert.deepEqual(packsHolding('nope', [p], cards, on), []);
+  assert.deepEqual(packsHolding('a', [], cards, on), []);
 });

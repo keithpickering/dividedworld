@@ -135,6 +135,18 @@ const fires = (markdown, pattern, o = {}) => {
     const r = faultsOf(markdown);
     check(`a fraction outside the owner's kept sentence still fires: ${name}`, r.length >= 1 && r.every((f) => /typed into the prose/.test(f.why)), JSON.stringify(r));
   }
+  /* The owner's other kept sentence (2026-12-17, the card browser plan, Task 1): "nine years" is her reference to Team Fortress 2's developer commentary, not an amount, so
+     the sentence is cut out before RETYPED reads it as well as before RETYPED_WORD; anywhere else the same words still fire. */
+  const NINE = 'After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it\'s been worth the wait.';
+  check('the owner\'s kept sentence "After nine years, ..." is clean', faultsOf(`## A\n\nWelcome. ${NINE} I wrote this guide.\n`).length === 0, JSON.stringify(faultsOf(`## A\n\n${NINE}\n`)));
+  for (const [name, markdown] of [
+    ['"After nine years" in another sentence', '## A\n\nAfter nine years, the wallet is empty.\n'],
+    ['the sentence run on into another', `## A\n\n${NINE.slice(0, -1)}, and it lasts nine years.\n`],
+    ['the kept sentence beside a real retyped number', `## A\n\n${NINE} It holds 6.00 orbs.\n`],
+  ]) {
+    const r = faultsOf(markdown);
+    check(`a retyped number outside the owner's kept sentence still fires: ${name}`, r.length >= 1 && r.every((f) => /typed into the prose/.test(f.why)), JSON.stringify(r));
+  }
   /* No more privacy than the game gives (the owner, 2026-11-26, #1145): "no other player", never "nobody", "no one", "only you" or "yours alone". */
   for (const [name, markdown] of [
     ['"Only you see it."', '## A\n\nOnly you see it.\n'],

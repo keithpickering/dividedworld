@@ -45,6 +45,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { animate, motion } from 'motion/react';
 import { isFixed, packHit, type PackRules } from '../../rules/packs.ts';
 import { motionReduced } from '../appearance.ts';
+import { CardInfo } from '../cards/CardInfo.tsx';
 import { Postcard, PostcardBack, cardLabel } from '../cards/Postcard.tsx';
 import { facesOf, orbs, unknownFace, withCardEconomy, type CardFace } from '../cards/faces.ts';
 import { useMachine } from '../cards/machine.ts';
@@ -573,6 +574,8 @@ export function Vending() {
             <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: no other player sees it until you play it.</p>
           </CalmRegion>
         </Pane>
+        {/* Every card there is, in print or not, whether or not the machine sells it now (the Cards page). */}
+        <CalmRegion as="p" className="kb-vending-cards"><GlassLink to="/guide/cards">Every card</GlassLink></CalmRegion>
         {/* A spend stays filled: Salty's fill says the press costs (the glass screens plan, "What the owner decided for this step"). */}
         <GlassButton ref={handLinkEl} to={handLink} kind="primary" tone="salty" data-kb-enter="control" className="kb-vending-hand">
           <span className="kb-vending-hand-word kb-glass-display-face">Your hand</span>{' '}
@@ -626,16 +629,13 @@ export function Vending() {
         >
           {aboutItem.face ? (
             /* The card's info: its face at the sheet's size beside its rules (the face above them on the phone), the price in words. */
-            <div className="kb-vending-about-body kb-vending-about-card" data-kb-alignment={aboutItem.face.alignment}>
-              <Postcard as="article" face={aboutItem.face} size="sheet" aria-label={cardLabel(aboutItem.face, 'sheet')} />
-              <div className="kb-vending-about-text">
-                <p className="kb-vending-about-price kb-num">
-                  {aboutItem.sold ? soldSaid(aboutItem.slot.move) : <>{orbs(aboutItem.price)} to buy</>}
-                  {!aboutItem.sold && aboutItem.face.extra > 0 && <span className="kb-vending-about-extra"> · more to play on a long post</span>}
-                </p>
-                <p className="kb-vending-about-says">{aboutItem.face.describe}</p>
-              </div>
-            </div>
+            <CardInfo
+              face={aboutItem.face}
+              price={<>
+                {aboutItem.sold ? soldSaid(aboutItem.slot.move) : <>{orbs(aboutItem.price)} to buy</>}
+                {!aboutItem.sold && aboutItem.face.extra > 0 && <span className="kb-vending-about-extra"> · more to play on a long post</span>}
+              </>}
+            />
           ) : aboutItem.pack ? (
             <div className="kb-vending-about-body">
               <p className="kb-vending-about-price kb-num">{orbs(aboutItem.price)}</p>

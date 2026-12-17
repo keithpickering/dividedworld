@@ -4,6 +4,11 @@
  * happens next, the letter's post (the persona's name, its headline as the instance writes it, Anton, on one line: the case the letter is written
  * in, not capitals), Before you start with its settings, and the two calls to action. The phone drawing of this page is board 22's.
  *
+ * Record (docs/plans/2026-12-17-card-browser-plan.md, Task 1): the guide's lede is no longer a landmark of 'The guide' (the build's guide has no lede
+ * now), so the Contents button is placed from the menu's foot, and its phone lockup move is gone with it. Its shift is the one to re-measure on the next run.
+ * The letter is the owner's of 2026-12-17 (the card browser design, section 2): its heading and its first and third paragraphs (`p1`, `p3`) are named by
+ * that letter's words.
+ *
  * Departures, by the glass's own scale and frame (the glass polish, design section 7: every board size token at 1.25 times where it names one),
  * each held at what the first run measured so a shift that is wrong fails:
  *  - The letter's headline is 64px where the board draws 60 (the glass's `4rem`), and Before you start is the glass's display-m, 40px where the
@@ -55,9 +60,9 @@ const manifest: BoardManifest = {
     /* The page head leaves 32px under its title where it left 36 (the spacing scale, docs/plans/2026-12-03-glass-language-design.md section 10), so the lede stands 9px higher than the board's. */
     { id: 'rail-lede', role: 'text', name: 'You\'re in. One letter, three settings, then your first character.', buildSize: 21, buildShift: { y: -9 } },
     { id: 'by', role: 'text', name: 'GABE', nth: 0, box: 'position', buildShift: { y: -16 } },
-    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi. I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 } },
-    { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of Minus World, a forum and a fighting game all-in-one. Recently, I made the decision to strip the RAM from Minus World\'s servers and sell it to Sam Altman to pay for another yacht for myself. As a result, Minus World had to be shut down. Its denizens were left stranded with nowhere to go, like sad, wandering hobos. Hobos without yachts.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
-    { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'I can\'t lie to you. Prioritizing this project meant that several in-development games nearing completion, most notably Half-Life: Nuts & Bolts, had to be shelved, likely permanently. These games\' assets will be repurposed as purchasable cosmetics, so they will live on in our hats. Uh, I mean hearts.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
+    { id: 'headline', role: 'heading', name: 'After nine years of development', buildName: 'Hi, I\'m Gabe.', buildSize: 64, box: 'position', buildShift: { y: -13 } },
+    { id: 'p1', role: 'text', name: '...hopefully it would have been worth the wait.', buildName: 'You might know me as the creator of some of your favorite games, such as "Half-Life 1½". But I don\'t do that anymore: now, I live on a boat, and I make forums.', box: 'position', buildSize: 22, origin: 'headline', originEdge: 'bottom' },
+    { id: 'p3', role: 'text', name: 'Everything anyone does here is public. Who\'s doing it isn\'t. Work it out, or don\'t.', buildName: 'There are just a few things left to sort out: select a Board theme and your preferred settings, and then you\'ll be ready to make your first character.', box: 'none', type: false, origin: 'headline', originEdge: 'bottom' },
     { id: 'p4', role: 'text', name: 'Go make somebody.', buildName: 'Have fun,Gabe', type: false, buildSize: 22, buildShift: { y: 2, height: 33.5 }, origin: 'p3', originEdge: 'bottom' },
     { id: 'start', role: 'heading', name: 'BEFORE YOU START', buildSize: 40, buildShift: { y: 32 + LETTER }, origin: 'p4', originEdge: 'bottom' },
     { id: 'start-lede', role: 'text', name: 'How the board and the glass look and move. None of it changes how the game plays.', box: 'position', buildShift: PROSE, origin: 'p4', originEdge: 'bottom' },
@@ -137,7 +142,7 @@ export default withMoves(withMoves(withMoves(manifest, SCALES), INK), LOCKUP);
  * "wraps or shrinks to fit before it truncates"; the phone's row cannot hold the whole name on one line beside the bell, Menu and Hand); the welcome's parts are compared from the Before you start heading (the board draws the page scrolled to it, the build from its
  * top), the options wrap one row more in the build's 326px column than the board's 358px, so the label stands 32px higher and the notes 32 and 19px
  * lower (`buildShift`, as the first run measured); the theme row is the tiles, three across (the board look's Task 16), six of them in three rows of two with Divided World's six themes (Task 17, and Minimal Green, docs/plans/2026-11-23-minimal-green-plan.md; two rows of three at 1440, the phone's 323px row holding two at a time), so its sentence
- * is not on this page and Motion and its sentence stand about 183px and 186px lower than the board draws them (Text size is measured from the sentence); the guide is compared from its top (the build is one long article, the board draws Classes alone);
+ * is not on this page and Motion and its sentence stand about 183px and 186px lower than the board draws them (Text size is measured from the sentence); the guide is compared from its top (its menu is 75px taller than the board's 125, the page row the Guide tab's two pages draw under the tabs, plan Task 4; its Contents button stands 75px nearer the menu's foot than the board's, the guide's lede being gone, plan Task 1, held as the run measured) (the build is one long article, the board draws Classes alone);
  * and the tour's tip, whose top and height follow how its longer words wrap (docked by its bottom, so it is compared across only, and its Got it button by its place), is the owner's new Orbs tip (docs/plans/2026-11-21-gabes-voice-plan.md, Task 7), longer than the board's, with the docking above the build's own HUD, as the run measured.
  */
 const PHONE = '2026-11-05-backfill/22-onboarding-phone';
@@ -173,9 +178,8 @@ const phoneDrawn: BoardManifest = withMoves({
       name: 'The guide',
       build: { story: 'boards-02-guide--top-phone' },
       landmarks: [
-        { id: 'menu', role: 'navigation', name: 'Menu', nth: 1, buildNth: 0, type: false, box: 'size' },
-        { id: 'lede', role: 'text', name: 'How the game works, from the people who made it. The voice is Gabe\'s; every fact in it is true, and every number is today\'s.', origin: 'menu', box: 'position', type: false, buildShift: { y: 17 } },
-        { id: 'contents', role: 'button', name: 'CONTENTS · CLASSES', buildName: 'Contents · Welcome letter', origin: 'lede', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: 0 } },
+        { id: 'menu', role: 'navigation', name: 'Menu', nth: 1, buildNth: 0, type: false, box: 'size', buildShift: { height: 75 } },
+        { id: 'contents', role: 'button', name: 'CONTENTS · CLASSES', buildName: 'Contents · Introduction', origin: 'menu', originEdge: 'bottom', box: 'position', type: false, buildShift: { y: -75 } },
       ],
     },
     {
@@ -193,13 +197,4 @@ const phoneDrawn: BoardManifest = withMoves({
   ],
 }, PHONE_SCALES);
 
-/**
- * The title lockup on the phone (docs/plans/2026-12-03-glass-look-plan.md, Task 8; docs/plans/2026-12-03-glass-language-design.md section 3): the title leans on a slab that spans the width and holds its line in the board's room, 20px above it and 10px below it (the owner's note of 2026-12-06)
- * (the phone's title is capped at 17vw, and wraps where the words are long), so what follows the head stands higher than the board draws it. Each move below is the distance of this board's landmark from the build's, measured with the lockup as it stands, and is
- * added to the shift a landmark already has (e2e/board-moves.ts).
- */
-const PHONE_LOCKUP_THE_GUIDE: Moves = {
-  lede: { y: 5 },
-};
-
-export const phone: BoardManifest = withMoves(phoneDrawn, {}, {'The guide': PHONE_LOCKUP_THE_GUIDE});
+export const phone: BoardManifest = withMoves(phoneDrawn, {});

@@ -43,7 +43,7 @@ export const WELCOME_PATH = '/welcome';
 const NEXT: readonly { readonly title: string; readonly line: string }[] = [
   { title: 'Your first character', line: 'A name, a class, and when the character arrives on the board. Then it can post.' },
   { title: 'A short tour', line: 'On the board, three short notes point out your mask, your orbs and your hand. Skip all tips ends them.' },
-  { title: 'Change anything later', line: 'These settings live in Settings › Accessibility, and this letter is the first section of the Strategy Guide.' },
+  { title: 'Change anything later', line: 'These settings live in Settings › Accessibility, and the Strategy Guide has the rest.' },
 ];
 
 export function Welcome() {

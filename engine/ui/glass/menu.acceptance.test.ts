@@ -33,11 +33,11 @@ test('menuEntries: an admin gets nine tabs, the player\'s eight with the admin t
   assert.deepEqual(entries.map((e) => [e.key, e.label, e.to]), [...base, ['admin', 'Admin', '/admin/queue']]);
 });
 
-test('menuEntries: only the market tab groups pages, and every other tab has none', () => {
+test('menuEntries: only the market and guide tabs group pages, and every other tab has none', () => {
   const entries = menuEntries(names, true);
   assert.equal(entries.length, 9);
   for (const e of entries) {
-    if (e.key === 'market') continue;
+    if (e.key === 'market' || e.key === 'guide') continue;
     assert.deepEqual(e.pages, [], `${e.key} has pages`);
   }
 });
@@ -144,7 +144,8 @@ test('menuPlace: each tab\'s exact paths belong to it', () => {
   assert.equal(entries.length, 8);
   assert.deepEqual(menuPlace(entries, '/season'), { entry: 3, page: -1 });
   assert.deepEqual(menuPlace(entries, '/log'), { entry: 4, page: -1 });
-  assert.deepEqual(menuPlace(entries, '/guide'), { entry: 5, page: -1 });
+  assert.deepEqual(menuPlace(entries, '/guide'), { entry: 5, page: 0 });
+  assert.deepEqual(menuPlace(entries, '/guide/cards'), { entry: 5, page: 1 });
   assert.deepEqual(menuPlace(entries, '/updates'), { entry: 6, page: -1 });
   assert.deepEqual(menuPlace(entries, '/settings'), { entry: 7, page: -1 });
   assert.deepEqual(menuPlace(entries, '/characters'), { entry: 2, page: -1 });
