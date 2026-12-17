@@ -37,14 +37,27 @@ describe('So Very Happy', () => {
     expect(ui.summary).not.toMatch(/\bcast/iu);
   });
 
+  test('its summary throws, naming the card, where the match leaves out other than one flavor', () => {
+    const trap = soVeryHappy.trap! as Record<string, unknown>;
+    const held = trap.match;
+    try {
+      trap.match = { flavors: ['sweet', 'salty', 'pepperoni'], upTo: 'rare' };
+      expect(() => ui.summary).toThrow(/So Very Happy/u);
+      trap.match = { flavors: ['salty'], upTo: 'rare' };
+      expect(() => ui.summary).toThrow(/So Very Happy/u);
+    } finally {
+      trap.match = held;
+    }
+  });
+
   test('its summary and describe read the flavor it does not spring on, the rarity and the hours from its rules, so a retuned rule changes the words', () => {
     const trap = soVeryHappy.trap! as Record<string, unknown>;
     const held = { match: trap.match, outcome: trap.outcome };
     try {
-      trap.match = { flavors: ['salty'], upTo: 'uncommon' };
+      trap.match = { flavors: ['sweet', 'pepperoni'], upTo: 'uncommon' };
       trap.outcome = { kind: 'lockout', hours: 1 };
-      expect(ui.summary).toBe('Set face down. The first non-Sweet or Pepperoni Move here (uncommon or lower) lands, and locks its player out of the thread for 1 hour.');
-      expect(ui.describe!(instance.settings)).toContain('The first Move played on that post that isn\'t Sweet or Pepperoni, up to uncommon, springs it');
+      expect(ui.summary).toBe('Set face down. The first non-Salty Move here (uncommon or lower) lands, and locks its player out of the thread for 1 hour.');
+      expect(ui.describe!(instance.settings)).toContain('The first Move played on that post that isn\'t Salty, up to uncommon, springs it');
       expect(ui.describe!(instance.settings)).toContain('locked out of that post\'s thread for 1 hour.');
     } finally {
       trap.match = held.match;

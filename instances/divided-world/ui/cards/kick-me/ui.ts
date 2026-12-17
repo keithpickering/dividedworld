@@ -8,7 +8,8 @@ import { kickMe } from '../../../cards/kick-me.ts';
 import kickMeCanvas from './art.webp?url';
 import kickMeMark from './mark.svg?url';
 import kickMeArt from './art.json';
-import { countWords, spanWords, earnWords } from '../words.ts';
+import { spanWords, earnWords } from '../words.ts';
+import { countWords } from '../../../../../engine/ui/number-words.ts';
 
 /* Loaded the first time a post wears it, as every card's effect is (engine/ui/cards/Effects.tsx draws it inside a Suspense). */
 const KickMeEffect = lazy(() => import('../../kick-me/Effect.tsx').then((m) => ({ default: m.KickMeEffect })));

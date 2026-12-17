@@ -16,8 +16,15 @@ import soVeryHappyArt from './art.json';
  */
 /* Read when the words are said, not when this module loads, so they follow the rules. */
 const match = () => soVeryHappy.trap!.match!;
-/** The alignments the match leaves out, as the words say them ("Sweet"): the Move that springs it is not one of these. */
-const notWords = () => ALIGNMENTS.filter((a) => !match().flavors!.includes(a)).map(alignmentTag).join(' or ');
+/**
+ * The alignment the match leaves out, as the words say it ("Sweet"): the Move that springs it is not this one. The words name exactly one,
+ * so a retuned match that leaves out none or several is a mistake in them, and throws as `cushionVote` does.
+ */
+const notWords = () => {
+  const left = ALIGNMENTS.filter((a) => !match().flavors!.includes(a));
+  if (left.length !== 1) throw new Error(`So Very Happy's match leaves out ${left.length} flavors, and its words name exactly one`);
+  return alignmentTag(left[0]!);
+};
 /** How long the lockout lasts, in the rules' hours ("24 hours"). */
 const lockedFor = (): string => {
   const outcome = soVeryHappy.trap?.outcome;

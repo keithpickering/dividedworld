@@ -2,17 +2,7 @@
 /** The words the cards' EFFECT entries share (docs/plans/2026-12-17-card-info-plan.md, Task 2): numbers read, never typed. */
 import { describe, expect, test } from 'vitest';
 import { instance } from '../../index.ts';
-import { afterHours, countWords, cushionVote, hoursWords, ONLY_FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
-
-describe('countWords', () => {
-  test('says a small count in a word and a larger one in digits', () => {
-    expect(countWords(1)).toBe('one');
-    expect(countWords(3)).toBe('three');
-    expect(countWords(5)).toBe('five');
-    expect(countWords(10)).toBe('ten');
-    expect(countWords(11)).toBe('11');
-  });
-});
+import { afterHours, cushionVote, hoursWords, ONLY_FIRST_REACTORS, spanUnit, warnPoints } from './words.ts';
 
 describe('spanUnit', () => {
   test('is the span without its article, a week for seven days', () => {

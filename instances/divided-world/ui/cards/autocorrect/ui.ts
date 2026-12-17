@@ -24,7 +24,10 @@ const AutocorrectEffect = lazy(() => import('../../../cards/autocorrect/Effect.t
 export const ui: CardUi = {
   key: 'autocorrect',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: autocorrectCanvas, mark: autocorrectMark, credit: autocorrectArt.credit, tagline: 'Tape over a word, everywhere.' },
-  summary: (settings: Settings) => `Tapes new words over a phrase all through a post. Anyone can peek under; after ${hoursWords(settings.economy['autocorrect.holdHours'] ?? 0)} the author can peel it.`,
+  summary: (settings: Settings) => {
+    const hold = settings.economy['autocorrect.holdHours'];
+    return `Tapes new words over a phrase all through a post. Anyone can peek under; ${hold ? `after ${hoursWords(hold)} ` : ''}the author can peel it.`;
+  },
   cue: { words: 'Peel the tape!', gesture: 'peel' },
   status: 'Words taped over',
   Effect: AutocorrectEffect,

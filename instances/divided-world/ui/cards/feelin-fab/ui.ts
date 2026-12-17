@@ -6,7 +6,8 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
 import feelinFabCanvas from './art.webp?url';
 import feelinFabMark from './mark.svg?url';
 import feelinFabArt from './art.json';
-import { setMoveWords, countWords } from '../words.ts';
+import { setMoveWords } from '../words.ts';
+import { countWords } from '../../../../../engine/ui/number-words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect

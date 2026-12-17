@@ -7,7 +7,8 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
 import laughTrackCanvas from './art.webp?url';
 import laughTrackMark from './mark.svg?url';
 import laughTrackArt from './art.json';
-import { orbs, setMoveWords, countWords } from '../words.ts';
+import { orbs, setMoveWords } from '../words.ts';
+import { countWords } from '../../../../../engine/ui/number-words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect

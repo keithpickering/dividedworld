@@ -24,9 +24,6 @@ export const spanWords = (s: { readonly unit: string; readonly count: number }) 
 /** A span's own name, with no article: "week" for seven days or a week, "hour", "3 days". It is for a sentence that says "that week" or "the week is up". */
 export const spanUnit = (s: { readonly unit: string; readonly count: number }) => spanWords(s).replace(/^an? /u, '');
 
-/** A small count in a word, as a sentence says it: "one", "three", "five"; past ten, in digits. */
-export const countWords = (n: number) => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'][n] ?? String(n);
-
 /** How the sentence about what the author can do opens when the card holds the author back for some hours first: "After 24 hours, the", or "The" where it holds nothing back. */
 export const afterHours = (hours: number | undefined) => (hours ? `After ${hoursWords(hours)}, the` : 'The');
 
@@ -54,7 +51,10 @@ export const earnWords = (c: { readonly gimmick?: GimmickEffect }) => {
 /** Whose votes a timed earn card counts, said by every card that earns for a span: the settlement pays per vote, and a player's first reaction to the post decides whether theirs counts. */
 export const FIRST_REACTORS = 'It counts votes from players who first react to a post while it is up.';
 
-/** The sentence every earn card's EFFECT closes on, for a card that counts a post's votes: the settlement pays per vote, and a player's first reaction decides whether theirs counts. */
+/**
+ * The sentence every earn card's EFFECT closes on, for a card that counts a post's votes: the settlement pays per vote, and a player's first reaction
+ * decides whether theirs counts. `FIRST_REACTORS` is `describe`'s wording of the same rule, which goes when `describe` does.
+ */
 export const ONLY_FIRST_REACTORS = 'Only counts players who first react to the post while this card is active.';
 
 /** What a ride Gimmick's share of a vote is as a fraction in a short line: "a quarter vote". */
