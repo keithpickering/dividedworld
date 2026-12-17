@@ -259,14 +259,14 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
     const now = composeNow.current;
     if (now && now.card === gone.card && now.target.post?.id === gone.target.post?.id) endCompose(false);
   }, [endCompose]);
-  /* The post the caster's play is held on while its compose still stands (`submitCompose`): let go in the commit where the compose is gone. */
-  const landHeld = useRef<{ readonly landings: Landings; readonly post: Id } | null>(null);
-  useEffect(() => {
-    if (compose !== null || landHeld.current === null) return;
-    const { landings, post } = landHeld.current;
-    landHeld.current = null;
-    landings.hold(post, 'compose', false);
-  }, [compose]);
+  /* The posts the caster's plays are held on while a compose still stands (`submitCompose`): let go in the commit where the compose is gone, and when the provider leaves, so none is held for the page's life. */
+  const landHeld = useRef(new Map<string, { readonly landings: Landings; readonly post: Id }>());
+  const letGo = useCallback(() => {
+    for (const { landings, post } of landHeld.current.values()) landings.hold(post, 'compose', false);
+    landHeld.current.clear();
+  }, []);
+  useEffect(() => { if (compose === null) letGo(); }, [compose, letGo]);
+  useEffect(() => letGo, [letGo]);
   const submitCompose = useCallback((config: unknown, first: unknown): Promise<Answer<unknown>> => {
     /* One play at a time: a press while one is out is the same press. */
     if (sending.current) return sending.current;
@@ -295,7 +295,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
         /* The post is held until the compose is off the page (`landHeld`, released once the compose ends), so the landing does not start over a compose that is still drawn. */
         const landings = landingsOf(c.target.plays);
         landings.hold(post.id, 'compose', true);
-        landHeld.current = { landings, post: post.id };
+        landHeld.current.set(post.id, { landings, post: post.id });
         c.target.plays.add([act], { arrived: true, own: post.id });
         await playerNow.current.refresh();
       } catch { /* the play has landed; the page catches up from its channel */ }

@@ -138,7 +138,8 @@ describe('the caster\'s own play', () => {
 
   test('an answer lost after the play went through: the look finds the play, the page scrolls to the post and the landing starts at once', async () => {
     areas.set(2, { top: 900, bottom: 1300 });
-    const { post, area } = await playOn(2, { lost: true });
+    const { post, area, formOnPage } = await playOn(2, { lost: true });
+    expect(formOnPage).toEqual([false]);
     expect(scrolled).toContain(area);
     const run = landingsOf(seen.plays as Plays).state(post).run;
     expect(run?.phase).toBe('flying');

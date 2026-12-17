@@ -24,7 +24,7 @@
  * the wallet, the hand and the post again, and only if the play is still not on the post does it
  * offer to play again, in so many words ("Play again anyway").
  */
-import { useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { ENGINE_DEFAULT_PRONOUNS, words } from '../../rules/pronouns.ts';
 import { isPost } from '../../rules/types.ts';
 import { casterMessage, castOnPost, cuttable, decideSet, gearNotFreeWords, giftHand, giftProblem, MESSAGE_MOST, playOf, withheld, type CardEffect, type CardRules, type CardTarget, type Gift } from '../../rules/cards.ts';
@@ -346,9 +346,12 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     held.current.add(pressed);
     target.plays.add(acts, { arrived: true, own: pressed });
   };
-  /* The form leaving the page (its close is over) lets the landings it held start. */
+  /* Let go of what the form held: at the form's unmount (its close is over), and at once on any path that goes on without closing it (a caught cast, an account that changed, a read that failed), so a form that stays open never withholds a landing. */
   const store = target.plays;
-  useEffect(() => () => { const landings = landingsOf(store); for (const post of held.current) landings.hold(post, 'play-form', false); held.current.clear(); }, [store]);
+  const release = useCallback(() => { const landings = landingsOf(store); for (const post of held.current) landings.hold(post, 'play-form', false); held.current.clear(); }, [store]);
+  useEffect(() => release, [release]);
+  /* Set where the form goes on to close (`onPlayed`): the hold then lasts until the form is gone. */
+  const closing = useRef(false);
 
   const landed = async (act: Act) => {
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
@@ -365,6 +368,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     if (accountNow.current !== account) return;
     /* A cast a trap caught wrote no reply: the form stays to say so, with the words still in the editor, and Close is its way out. */
     if (replying && typeof act.payload.caught === 'string') { setCaught(true); setWasCaught(true); setSpent(true); onSpent?.(); return; }
+    closing.current = true;
     onPlayed();
   };
   /* No answer came back: read what the play would have changed before offering it again. */
@@ -397,6 +401,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       /* A card that replies drew its reply with the play, and the answer that would have carried it was lost: the thread reads the post's page again so the reply is drawn under it. */
       if (replying && !setting && post) { try { await target.reread?.(post.id); } catch { /* the thread's own next read draws it */ } }
       if (accountNow.current !== account) return;
+      closing.current = true;
       onPlayed(); return;
     }
     setAgain(true);
@@ -414,6 +419,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     setPlaced(null);
     setCaught(false);
     setSpent(false);
+    closing.current = false;
     try {
       let answer;
       try {
@@ -442,6 +448,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
       }
     } finally {
       setBusy(false);
+      if (!closing.current) release();
     }
   };
 
