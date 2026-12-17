@@ -72,7 +72,7 @@ function FoldedWords({ show, followed, moment, landing, fold, children }: Effect
       void sound.play('below-the-fold.slam', SOUND_OPTS);
       jolt();
     }
-  }, [shown, moves, sound, moment, landed, followed]);
+  }, [shown, moves, sound, moment, landing, followed]);
   useEffect(() => () => { if (slam.current !== null) clearTimeout(slam.current); }, []);
 
   /* The Lens's tab: what the fold is doing to this reader now, its one control (the bar's own press), and no edge. */
