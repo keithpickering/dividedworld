@@ -464,9 +464,11 @@
 }
 
 .kb-table.kb-trophies td.kb-trophy-badge {
-  /* Wide enough for the largest badge, a belt's box (two boxes of 16 sprite pixels at the scale), which a 4x sprite
-     (64px) fits inside: the column keeps its 72px and widens where a belt's box needs more. */
-  width: max(72px, calc(32px * var(--kb-trophy-scale)));
+  /* As wide as the largest badge, a belt's box (two boxes of 16 sprite pixels at the scale), whatever badges the case
+     holds: the name column's `width: 100%` takes every free pixel, so a width alone gives this column only its widest
+     badge, and a case of sprites (16 pixels a side at most) would draw it narrower than a case with a smooth belt. */
+  width: calc(32px * var(--kb-trophy-scale));
+  min-width: calc(32px * var(--kb-trophy-scale));
   text-align: center;
   vertical-align: middle;
 }
@@ -524,6 +526,7 @@
      the box's width and stands on its floor. */
   .kb-table.kb-trophies td.kb-trophy-badge {
     width: calc(16px * var(--kb-trophy-scale));
+    min-width: calc(16px * var(--kb-trophy-scale));
     padding: 8px 4px;
   }
 
