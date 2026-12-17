@@ -1,0 +1,117 @@
+{
+  "plan": "docs/plans/2026-12-17-list-faces-plan.md",
+  "boundary": {
+    "1": [
+      "supabase/migrations/0492_list_faces.sql"
+    ],
+    "2": [
+      "engine/ui/data/api.ts",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "3": [
+      "engine/ui/glass/ListFace.tsx",
+      "engine/ui/glass/Avatar.tsx"
+    ],
+    "4": [
+      "engine/ui/rankings/Rankings.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "5": [
+      "engine/ui/season/Season.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "6": [
+      "engine/ui/alerts/Alerts.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "7": [
+      "engine/ui/admin/Trophies.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ],
+    "8": [
+      "engine/ui/search/SearchScreen.tsx",
+      "engine/ui/mini.tsx",
+      "engine/ui/data/fake.ts",
+      "engine/ui/test-world.tsx"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/supabase/migrations/0492_list_faces.sql",
+      "target": "supabase/migrations/0492_list_faces.sql",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/supabase/tests/0492-list-faces.acceptance.sql",
+      "target": "supabase/tests/0492-list-faces.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/supabase/tests/0492-list-faces.holds.acceptance.sql",
+      "target": "supabase/tests/0492-list-faces.holds.acceptance.sql",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/data/api.ts.patch",
+      "target": "engine/ui/data/api.ts",
+      "task": "2",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/data/list-faces.acceptance.test.tsx",
+      "target": "engine/ui/data/list-faces.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/glass/ListFace.tsx",
+      "target": "engine/ui/glass/ListFace.tsx",
+      "task": "3",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/glass/ListFace.acceptance.test.tsx",
+      "target": "engine/ui/glass/ListFace.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/rankings/rankings-faces.acceptance.test.tsx",
+      "target": "engine/ui/rankings/rankings-faces.acceptance.test.tsx",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/season/season-faces.acceptance.test.tsx",
+      "target": "engine/ui/season/season-faces.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/alerts/alerts-faces.acceptance.test.tsx",
+      "target": "engine/ui/alerts/alerts-faces.acceptance.test.tsx",
+      "task": "6",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/admin/trophies-faces.acceptance.test.tsx",
+      "target": "engine/ui/admin/trophies-faces.acceptance.test.tsx",
+      "task": "7",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/search/search-faces.acceptance.test.tsx",
+      "target": "engine/ui/search/search-faces.acceptance.test.tsx",
+      "task": "8",
+      "kind": "test"
+    }
+  ]
+}
