@@ -66,7 +66,7 @@ describe('lensAbout', () => {
 /* The Lens, opened from a post's mark in a thread drawn by the thread screen. */
 const KEYS = ['k1', 'k2', 'k3', 'k4', 'k5', 'k6'] as const;
 const instance = { ...testInstance, cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })) };
-const cardUi = (key: string): CardUi => ({ key, describe: () => 'Does a thing. And more.', summary: `Summary of ${key}.`, status: `Status of ${key}`, art });
+const cardUi = (key: string): CardUi => ({ key, effect: () => 'Does a thing. And more.', summary: `Summary of ${key}.`, status: `Status of ${key}`, art });
 const cards = KEYS.map(cardUi);
 
 function world() {

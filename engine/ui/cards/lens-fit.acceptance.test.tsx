@@ -41,7 +41,7 @@ afterEach(() => {
 const KEYS = ['k1', 'k2'] as const;
 const instance = { ...testInstance, cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })) };
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-const cards: CardUi[] = KEYS.map((key) => ({ key, describe: () => 'Does a thing. And more.', summary: 'Does a thing.', status: `Status of ${key}`, art }));
+const cards: CardUi[] = KEYS.map((key) => ({ key, effect: () => 'Does a thing. And more.', summary: 'Does a thing.', status: `Status of ${key}`, art }));
 
 /**
  * Post 2 carries two plays of Card 1 and two of Card 2. `ended` names the kinds whose plays have all ended (a timed end in the past against the fake's clock);
