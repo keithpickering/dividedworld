@@ -148,4 +148,26 @@ describe('landings, the caster\'s own play', () => {
     l.framed('q', true);
     assert.equal(l.state('q').run, null, 'its turn has come on p, so q is not thrown at too');
   });
+
+  test('a caster\'s play that ended is no longer the caster\'s: the same id arriving again waits for the post to be framed', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    assert.equal(l.state('p').run?.play, 'a');
+    l.done('p');
+    l.arrive({ play: 'a', home: 'p', beyond: false }, { again: true });
+    assert.equal(l.state('p').run, null);
+    assert.ok(l.state('p').withheld.has('a'));
+  });
+
+  test('a beyond play the caster pressed on a post that already withholds another starts on that post at once, and nowhere else', () => {
+    const l = createLandings();
+    l.join('p', host(0, ['t']));
+    l.join('q', host(1, ['t']));
+    l.arrive({ play: 'x', home: 't', beyond: true });
+    l.arrive({ play: 'y', home: 't', beyond: true, own: 'p' });
+    assert.equal(l.state('p').run?.play, 'y');
+    assert.equal(l.state('q').run, null);
+    assert.ok(!l.state('q').withheld.has('y'), 'its turn has come on p, so q no longer waits for it');
+  });
 });

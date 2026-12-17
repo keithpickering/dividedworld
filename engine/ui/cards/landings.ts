@@ -21,7 +21,7 @@ import type { Plays } from './plays.ts';
 export type LandingPhase = 'flying' | 'covered' | 'opened';
 
 /** A play that arrived live. `home` is the post it was played on, or, `beyond`, the character, thread or board. */
-export interface Arrival { readonly play: Id; readonly home: Id; readonly beyond: boolean; /** The post the caster pressed Play on, for the caster's own play. */ readonly own?: Id }
+export interface Arrival { readonly play: Id; readonly home: Id; readonly beyond: boolean; /** The post the caster pressed Play on, for the caster's own play. */ readonly own?: Id; /** With `own`: the play was already held by the store, so only a landing the store still holds live is upgraded; one that is not (already drawn by a plain read) is left alone. */ readonly upgrade?: true }
 
 /** The landing running on a post. `index` is its place in a cascade, from 0; `lead` is whether it sounds the sting. */
 export interface LandingRun { readonly play: Id; readonly index: number; readonly lead: boolean; readonly phase: LandingPhase }
@@ -177,7 +177,8 @@ export function createLandings(): Landings {
       settle(touched);
     },
 
-    arrive({ play, home, beyond, own: pressed }, options) {
+    arrive({ play, home, beyond, own: pressed, upgrade }, options) {
+      if (upgrade === true && !live.has(play)) return;
       if (live.has(play)) {
         /* The channel's copy came first: the caster's own answer makes it the caster's, and it starts if it waits on the post pressed. */
         const on = live.get(play)!;

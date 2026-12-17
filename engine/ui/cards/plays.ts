@@ -721,8 +721,8 @@ export function createPlays(): Plays {
         const held = own.get(play.id);
         if (held) {
           if (play.untaken && !held.untaken) { own.set(play.id, { ...held, untaken: true as const }); touched.add(home); bump(home, countedKind(held), 0, -1, touched); }
-          /* The caster's own answer after the channel's copy: the play is not new, but it is now known to be the caster's, so its landing may start at once (the store of landings drops it where it already ran). */
-          if (options?.arrived === true && options.own !== undefined && !older && !held.reversed && !held.opened) arrivals.push({ play: held.id, home, beyond: held.reach !== undefined, own: options.own });
+          /* The caster's own answer after the channel's copy: the play is not new, but it is now known to be the caster's, so its landing may start at once (the store of landings upgrades one it still holds live, and leaves alone one that ran or was drawn by a plain read). */
+          if (options?.arrived === true && options.own !== undefined && !older && !held.reversed && !held.opened) arrivals.push({ play: held.id, home, beyond: held.reach !== undefined, own: options.own, upgrade: true });
           continue;
         }
         own.set(play.id, play);

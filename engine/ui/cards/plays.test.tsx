@@ -1495,3 +1495,31 @@ describe('add with arrived tells the landings which plays arrived', () => {
     expect(landings.state(POST).withheld.size).toBe(0);
   });
 });
+
+describe('the caster\'s own answer, after a plain read already drew the play', () => {
+  const hostedOn = (framed: boolean) => {
+    const plays = createPlays();
+    const landings = landingsOf(plays);
+    landings.join(POST, { homes: [], rank: 0 });
+    landings.framed(POST, framed);
+    return { plays, landings };
+  };
+
+  test('the play a plain read drew is not thrown again by the answer: nothing is withheld and nothing runs', () => {
+    const { plays, landings } = hostedOn(false);
+    const a = card();
+    plays.add([a]);
+    plays.add([a], { arrived: true, own: POST });
+    expect(landings.state(POST).run).toBeNull();
+    expect(landings.state(POST).withheld.size).toBe(0);
+  });
+
+  test('a play the channel brought first and the store still withholds starts at once on the answer', () => {
+    const { plays, landings } = hostedOn(false);
+    const a = card();
+    plays.add([a], { arrived: true });
+    expect(landings.state(POST).withheld.has(a.id)).toBe(true);
+    plays.add([a], { arrived: true, own: POST });
+    expect(landings.state(POST).run?.play).toBe(a.id);
+  });
+});
