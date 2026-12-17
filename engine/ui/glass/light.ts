@@ -180,7 +180,7 @@ export function createLight(win: LightWindow): Light {
   /** Brings the listeners in line with the conditions: on while a receiver is registered and they hold, off otherwise. */
   function sync(settled = false): void {
     if (!settled && receivers.size === 0 && listening && holds()) {
-      if (!emptying) { emptying = true; queueMicrotask(() => { emptying = false; if (receivers.size === 0) { watch(false); sync(true); } }); }
+      if (!emptying) { emptying = true; queueMicrotask(() => { emptying = false; if (receivers.size === 0) sync(true); }); }
       return;
     }
     const want = receivers.size > 0 && holds();
@@ -194,6 +194,8 @@ export function createLight(win: LightWindow): Light {
       listening = false;
       clear();
     }
+    /* The watchers go once the light has stopped with no receiver, by whichever path it stopped. */
+    if (receivers.size === 0 && !listening) watch(false);
   }
 
   /** What a condition changing calls: `sync` with nothing settled (a media event or a mutation list is not the flag). */
@@ -243,7 +245,6 @@ export function createLight(win: LightWindow): Light {
         if (left.length > 0) byElement.set(el, left);
         else { byElement.delete(el); seen?.unobserve(el); }
         write(null);
-        if (receivers.size === 0 && !listening) watch(false);
         sync();
       };
     },

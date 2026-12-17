@@ -166,6 +166,19 @@ describe('the light', () => {
     expect(s.pending()).toBe(0);
   });
 
+  test('the last receiver leaving in the same task as a condition stopping hold parks the light and leaves no watcher behind', async () => {
+    const s = standIn();
+    const light = createLight(s.win);
+    const off = light.register(boxed(0, 0), vi.fn());
+    s.move(30, 30);
+    arrive(s);
+    /* Reduced motion is set and the pane unmounts before the media's change event has run. */
+    s.media.reduce = true;
+    off();
+    await settle();
+    expect(s.total()).toBe(0);
+  });
+
   test('a receiver registered while the light is lit is written at once, in its own box, with no move and no frame (#1866)', () => {
     const s = standIn();
     const light = createLight(s.win);
