@@ -2,6 +2,8 @@
  * Which of a post's effects are still moving its layout or its words, as the engine holds it (docs/plans/2026-12-06-deterministic-e2e-design.md, section 1). A card says it with
  * `EffectProps.settling`; this is the per-post store of those answers, kept by card, shaped like `obscure.ts`. While any card is busy the post's content area (the bordered box,
  * cards/body.ts) carries `data-kb-settling`, so a test waits on the page and not on a guessed pause. Nothing in play reads it.
+ * While any card's code is still loading (a busy key that begins with `LOAD_PREFIX`, Loading.tsx's ids) the same area also carries `data-kb-loading`, so a test can tell "busy because the
+ * card's code has not arrived" from "busy because an arrived card is moving". Like the settling mark it is for tests and tooling only: nothing in play reads it.
  *
  * The mark is an attribute set straight from the store's subscription, never a render: a busy change re-renders no effect and no post.
  * The store is pure and holds no DOM; `markArea` is the one place that touches an element.
@@ -28,16 +30,19 @@ export interface Settling {
 
 export function createSettling(): Settling {
   const busy = new Set<string>();
+  let loads = 0;
   const listeners = new Set<() => void>();
   return {
     set(key, on) {
-      const was = busy.size > 0;
       if (on === busy.has(key)) return;
-      if (on) busy.add(key); else busy.delete(key);
-      if (was !== busy.size > 0) for (const l of [...listeners]) l();
+      const wasBusy = busy.size > 0;
+      const wasLoading = loads > 0;
+      const load = key.startsWith(LOAD_PREFIX);
+      if (on) { busy.add(key); if (load) loads += 1; } else { busy.delete(key); if (load) loads -= 1; }
+      if (wasBusy !== busy.size > 0 || wasLoading !== loads > 0) for (const l of [...listeners]) l();
     },
     busy: () => busy.size > 0,
-    loading: () => false,
+    loading: () => loads > 0,
     subscribe(listener) { listeners.add(listener); return () => { listeners.delete(listener); }; },
   };
 }
@@ -45,20 +50,31 @@ export function createSettling(): Settling {
 /** The attribute a content area carries while any of its stores has a busy card. */
 export const SETTLING_MARK = 'data-kb-settling';
 
-/* The stores now busy for each content area: a moment drawn inside a post's body has a store of its own, and the area is marked while any of them is busy. */
+/* The stores now busy, and the stores now loading, for each content area: a moment drawn inside a post's body has a store of its own, and the area is marked while any of them is busy (or loading). */
 const busyOf = new WeakMap<Element, Set<Settling>>();
+const loadingOf = new WeakMap<Element, Set<Settling>>();
 
-/** Mark `area` while `store` has a busy card; returns the way to stop, which takes this store's part of the mark away. */
+function heldOf(map: WeakMap<Element, Set<Settling>>, area: Element): Set<Settling> {
+  let held = map.get(area);
+  if (!held) { held = new Set(); map.set(area, held); }
+  return held;
+}
+
+/** Mark `area` while `store` has a busy card, and with `LOADING_MARK` while it has a loading one; returns the way to stop, which takes this store's part of both marks away. */
 export function markArea(area: Element, store: Settling): () => void {
+  const apply = () => {
+    area.toggleAttribute(SETTLING_MARK, (busyOf.get(area)?.size ?? 0) > 0);
+    area.toggleAttribute(LOADING_MARK, (loadingOf.get(area)?.size ?? 0) > 0);
+  };
   const sync = () => {
-    let held = busyOf.get(area);
-    if (!held) { held = new Set(); busyOf.set(area, held); }
-    if (store.busy()) held.add(store); else held.delete(store);
-    area.toggleAttribute(SETTLING_MARK, held.size > 0);
+    const busy = heldOf(busyOf, area); const loading = heldOf(loadingOf, area);
+    if (store.busy()) busy.add(store); else busy.delete(store);
+    if (store.loading()) loading.add(store); else loading.delete(store);
+    apply();
   };
   sync();
   const stop = store.subscribe(sync);
-  return () => { stop(); const held = busyOf.get(area); held?.delete(store); area.toggleAttribute(SETTLING_MARK, (held?.size ?? 0) > 0); };
+  return () => { stop(); busyOf.get(area)?.delete(store); loadingOf.get(area)?.delete(store); apply(); };
 }
 
 /**

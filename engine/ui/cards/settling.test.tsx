@@ -2,7 +2,7 @@
  * The settling store (settling.ts): which of a post's cards are busy, and the mark on the content area it is drawn in. The store is pure; `markArea` is the one place that sets an attribute.
  */
 import { describe, expect, test, vi } from 'vitest';
-import { createSettling, markArea, markAreaIn, SETTLING_MARK } from './settling.ts';
+import { createSettling, LOAD_PREFIX, LOADING_MARK, markArea, markAreaIn, SETTLING_MARK } from './settling.ts';
 
 describe('the store', () => {
   test('no card busy: not busy', () => {
@@ -145,5 +145,90 @@ describe('markAreaIn: the area is found when the mark is set, never before', () 
     expect(post.querySelector('.kb-act-main')!.hasAttribute(SETTLING_MARK)).toBe(true);
     expect(post.querySelector('.kb-origin-area')!.hasAttribute(SETTLING_MARK)).toBe(false);
     stopOrigin(); stopPost();
+  });
+});
+
+describe('the store: loading', () => {
+  test('loading() is true while any busy key begins with LOAD_PREFIX', () => {
+    const s = createSettling();
+    expect(LOAD_PREFIX).toBe('load:');
+    expect(s.loading()).toBe(false);
+    s.set('post:x', true);
+    expect(s.loading()).toBe(false);
+    s.set('load:a', true); s.set('load:b', true); s.set('load:a', false);
+    expect(s.loading()).toBe(true);
+    s.set('load:b', false);
+    expect(s.loading()).toBe(false);
+    expect(s.busy()).toBe(true);
+  });
+
+  test('listeners hear a change in loading() alone, and a set that changes neither tells no one', () => {
+    const s = createSettling();
+    const heard = vi.fn();
+    s.subscribe(heard);
+    s.set('post:x', true);
+    s.set('load:y', true);
+    expect(heard).toHaveBeenCalledTimes(2);
+    s.set('load:z', true);
+    s.set('load:y', false);
+    s.set('load:y', false);
+    expect(heard).toHaveBeenCalledTimes(2);
+    s.set('load:z', false);
+    expect(heard).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('markArea: loading', () => {
+  test('the area carries the loading mark while a loading key is busy, at once on each change', () => {
+    const area = document.createElement('div');
+    const s = createSettling();
+    markArea(area, s);
+    s.set('post:x', true);
+    expect(area.hasAttribute(LOADING_MARK)).toBe(false);
+    s.set('load:y', true);
+    expect(area.hasAttribute(LOADING_MARK)).toBe(true);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(true);
+    s.set('load:y', false);
+    expect(area.hasAttribute(LOADING_MARK)).toBe(false);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(true);
+  });
+
+  test('a store already loading marks the area when markArea starts', () => {
+    const area = document.createElement('div');
+    const s = createSettling();
+    s.set('load:y', true);
+    markArea(area, s);
+    expect(area.hasAttribute(LOADING_MARK)).toBe(true);
+  });
+
+  test('two stores: the mark stays while either loads; stopping one takes only its part of both marks', () => {
+    const area = document.createElement('div');
+    const a = createSettling(); const b = createSettling();
+    const stopA = markArea(area, a); const stopB = markArea(area, b);
+    a.set('load:x', true); b.set('load:y', true);
+    stopA();
+    expect(area.hasAttribute(LOADING_MARK)).toBe(true);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(true);
+    a.set('post:z', true);
+    b.set('load:y', false);
+    expect(area.hasAttribute(LOADING_MARK)).toBe(false);
+    expect(area.hasAttribute(SETTLING_MARK)).toBe(false);
+    b.set('load:y', true);
+    stopB();
+    expect(area.hasAttribute(LOADING_MARK)).toBe(false);
+  });
+
+  test('markAreaIn marks the content area loading while the store loads, and clears it on stop', () => {
+    const g = document.createElement('div'); document.body.append(g);
+    const a = document.createElement('div'); a.setAttribute('data-kb-content-area', ''); g.append(a);
+    const s = createSettling();
+    const stop = markAreaIn(g, s);
+    s.set('load:y', true);
+    expect(a.hasAttribute(LOADING_MARK)).toBe(true);
+    s.set('load:y', false);
+    expect(a.hasAttribute(LOADING_MARK)).toBe(false);
+    s.set('load:y', true);
+    stop();
+    expect(a.hasAttribute(LOADING_MARK)).toBe(false);
   });
 });

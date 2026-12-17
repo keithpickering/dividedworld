@@ -2,6 +2,8 @@
  * What a card's lazy Effect or Cover draws while its code loads (engine/ui/cards/Effects.tsx, engine/ui/thread/cover.tsx): the same children (or the plain cover), and it says the post is busy
  * (settling.ts) from the commit that draws it until the real one replaces it, so a test that waits on the post's content area does not pass before the card has said anything. The mark is
  * set in a layout effect, so it is on in the commit that draws the fallback, and cleared in its cleanup.
+ *
+ * Its ids begin with `LOAD_PREFIX` (settling.ts), which is what makes the store say `loading()` and the content area carry `data-kb-loading`; a caller's id that does not would only say busy.
  */
 import { useLayoutEffect, type ReactNode } from 'react';
 import type { Settling } from './settling.ts';
