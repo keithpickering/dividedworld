@@ -16,7 +16,7 @@
  * read from the open Act's `inside` by `burstOf` and from nothing else: confetti (It's Curtains',
  * thrown from the content area) for a sweet card and any gear, Steel Chair's puff from the box's mouth, clearing over 3 s, for a salty one, both for pepperoni, and a small gray fizzle for a gift that
  * came back. Nothing in the unwrap is computed before the answer names what was inside: the shake and the box are the same whatever it holds, and the burst's flags are written by the answer. The open box holds
- * while the burst plays out, then it fades and the gift rises out of it, in the box's own place, centered (`Reveal`; the line that says what it was sits under it); the gift lands as the giver's play, which the open's answer carries and the thread's channel brings too. A gift that could not land is said in a line that
+ * while the burst plays out, then it fades and the gift rises out of it, in the box's own place, centered (`Reveal`; the line that says what it was sits under it); the gift lands as the giver's play, which the open's answer carries and the thread's channel brings too. A gift that landed on the post says no line: the post's marks and the Lens say what landed. A gift that could not land is said in a line that
  * stays while the page does, under the box, centered. The Lens says "A present for {author}" to a reader, and its Open control asks the same question the box's press does.
  *
  * Where it fills. The box fills nothing. The lid, the confetti and the fizzle are drawn on one layer placed over the content area (`placeLayer`, as the chairs' layer is: the slot is `position: relative` and
@@ -365,10 +365,12 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   }, [shown, first?.id, acts, author, show]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (!shown && outcomes.length === 0) return <>{children}</>;
+  /* The outcomes that have words: a gift that landed says none, and its region is kept only for focus. */
+  const spoken = outcomes.filter((o) => o.words !== '');
   return (
     <>
       {children}
-      <div className={`dw-present-slot${revealing && acts ? ' is-revealing' : ''}`} ref={slot}>
+      <div className={`dw-present-slot${revealing && acts ? ' is-revealing' : ''}${!shown && spoken.length === 0 ? ' is-quiet' : ''}`} ref={slot}>
         <div className="dw-present-layer" ref={layer} data-kb-effect-ink="" aria-hidden="true">
           {entries.map(([id, e]) => {
             const play = plays.find((p) => p.id === id);
@@ -415,10 +417,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
         )}
         {outcomes.length > 0 && (
           <div className="dw-present-outcomes" role="status" tabIndex={-1} ref={said}>
-            {outcomes.filter((o) => o.words !== '').map((o) => (
+            {spoken.map((o) => (
               <div key={o.box} className={`dw-present-outcome${revealing && acts ? ' is-arriving' : ''}`}>
                 {o.inside !== null && moment === null && <Reveal inside={o.inside} lift={!reduced} />}
-                {o.words !== '' && <p className="dw-present-said">{o.words}</p>}
+                <p className="dw-present-said">{o.words}</p>
               </div>
             ))}
           </div>

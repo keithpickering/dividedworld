@@ -269,6 +269,8 @@ describe('the box, for the post\'s author', () => {
     /* #1829: what landed is told by the post's marks, so the outcome says nothing and draws no empty row. */
     expect(screen.getByRole('status')).toHaveTextContent(/^$/);
     expect(container.querySelector('.dw-present-outcome')).toBeNull();
+    /* Nothing is left to show under the post, so the slot takes no room there (present.css). */
+    expect(container.querySelector('.dw-present-slot')).toHaveClass('is-quiet');
     expect(document.activeElement).toBe(screen.getByRole('status'));
     cleanup();
     draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
