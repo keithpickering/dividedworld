@@ -420,7 +420,8 @@ for (const [label, viewport] of VIEWPORTS) {
         test(`${path}: the current tab is in the window`, async ({ page }) => {
           await setTextSize(page, size);
           await page.goto(path);
-          const tab = page.getByRole('navigation', { name: 'Menu' }).locator('[aria-current="page"]');
+          /* The tab, not a page of it: a tab with pages (Market, the Guide) marks its current page in the strip under it as well. */
+          const tab = page.getByRole('navigation', { name: 'Menu' }).locator('.kb-glass-menu-tab[aria-current="page"]');
           await expect(tab).toBeVisible();
           await expect.poll(async () => {
             const r = (await tab.boundingBox())!;
