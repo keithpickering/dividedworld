@@ -36,18 +36,18 @@ describe('a story is not settled while its markup changes more often than every 
 });
 
 describe('a card may take longer than 5 s to load', () => {
-  test('a content area that says loading for 7 s, then drops the mark and holds still, resolves with its words', async () => {
+  test('a content area that says loading for 12 s, then drops the mark and holds still, resolves with its words', async () => {
     function SlowCard() {
       const [loaded, setLoaded] = useState(false);
-      useEffect(() => { const t = setTimeout(() => setLoaded(true), 7000); return () => clearTimeout(t); }, []);
+      useEffect(() => { const t = setTimeout(() => setLoaded(true), 12_000); return () => clearTimeout(t); }, []);
       return <main><h1>Slow card</h1><div data-kb-content-area="" data-kb-loading={loaded ? undefined : ''}><p>{WORDS}</p>{loaded ? <p>The card has drawn.</p> : null}</div></main>;
     }
     const start = Date.now();
     const container = await show(found('SlowCard', SlowCard));
-    expect(Date.now() - start).toBeGreaterThanOrEqual(7000);
+    expect(Date.now() - start).toBeGreaterThanOrEqual(12_000);
     expect(container.textContent).toContain('The card has drawn.');
     expect(container.querySelector('[data-kb-loading]')).toBeNull();
-  }, 20_000);
+  }, 25_000);
 
   test('a card that loads for 7 s inside a region that says busy meanwhile still gets the load allowance', async () => {
     function BusyWhileLoading() {
