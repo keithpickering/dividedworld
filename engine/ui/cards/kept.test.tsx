@@ -49,7 +49,7 @@ const spy = ({ plays, states, released, children }: EffectProps): ReactNode => (
   <div data-kb-wrap="fab" data-plays={plays.map((p) => p.id).join(',')} data-reaches={plays.map((p) => p.reach ?? 'post').join(',')} data-states={Object.keys(states).sort().join(',')} data-released={[...released].sort().join(',')}>{children}</div>
 );
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, describe: () => `${key}.`, ...extra });
+const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, ...extra });
 
 /** The posts drawn with these plays, `late` after the backend's clock has run on that long. */
 function setup(cards: CardUi[], acts: Act[], posts: Act[], late = 0, more?: (store: ReturnType<typeof createPlays>) => void) {

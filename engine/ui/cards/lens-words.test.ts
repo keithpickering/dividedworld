@@ -5,9 +5,9 @@
  */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, shortQuote, readCaughtFate, hiddenWords, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
+import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
 import { dayAndTime } from '../characters/format.ts';
-import type { CardView } from './types.ts';
+import type { CardPlay, CardView } from './types.ts';
 import { caughtWords, endsWords, keptEndedWords } from './marks.ts';
 
 const view = (over: Partial<CardView> = {}): CardView => ({ progress: null, state: 'Holding you on this post', yours: false, controls: [], notes: {}, ...over });
@@ -175,5 +175,22 @@ describe('a rewind\'s words: the Lens and the point picker', () => {
   test('the tile, the tag, the way back, the legend and the empty line are the plan\'s words, and say "play" where they say it at all', () => {
     assert.deepEqual([PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING], ['Return to present', 'The present', 'Back to the rewind', 'Rewind to', 'Nothing to rewind on this post']);
     for (const w of [PRESENT_TILE, PRESENT_LABEL, PRESENT_BACK, REWIND_LEGEND, REWIND_NOTHING, hiddenWords(2), pointWords(false, 'x')]) assert.doesNotMatch(w, /\bcast/iu);
+  });
+});
+
+describe('lensAbout edge cases', () => {
+  const cards = [{ key: 'k1', summary: 'One.' }, { key: 'k2', summary: 'Two.' }];
+  const back = (card: string, revealed?: CardPlay['revealed']): CardPlay => ({ id: `p-${card}`, card, layer: 1, caster: 'c', message: '', config: {}, playedAt: '2026-10-01T00:00:00Z', post: 'p', faceDown: true, ...(revealed ? { revealed } : {}) });
+  test('a sprung kind whose own play has no revealed card is still the back\'s line, and another spring\'s reveal is not read', () => {
+    assert.equal(lensAbout(cards, 'kb:card-back:s1', [back('kb:card-back:s1'), back('kb:card-back:s2', { card: 'k2', spring: 's2', at: 'x' })]), LENS_BACK_ABOUT);
+  });
+  test('with no cards at all, a card key and a sprung back give null or the back\'s line, never a throw', () => {
+    assert.equal(lensAbout([], 'k1', []), null);
+    assert.equal(lensAbout([], 'kb:card-back', []), LENS_BACK_ABOUT);
+    assert.equal(lensAbout([], 'kb:card-back:s1', [back('kb:card-back:s1', { card: 'k1', spring: 's1', at: 'x' })]), null);
+  });
+  test('a kind that only starts like the back kind is a card key, not a back', () => {
+    assert.equal(lensAbout([{ key: 'kb:card-backer', summary: 'Backer.' }], 'kb:card-backer', []), 'Backer.');
+    assert.equal(lensAbout(cards, 'kb:card-backer', []), null);
   });
 });

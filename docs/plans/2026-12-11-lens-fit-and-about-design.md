@@ -15,31 +15,39 @@ The Lens is in the glass (`docs/plans/2026-10-29-two-worlds-design.md`). Both ch
 
 ## 1. Who opens when it fits
 
-**Decided: measured once per tab.** When a card tab is first shown in a Lens, Who is drawn unfolded. Before the browser
-paints, the Lens checks whether its body (the `role="tabpanel"` scroller, `.kb-lens-body`) would scroll
-(`scrollHeight > clientHeight`). If it would, Who folds. Either way the answer is recorded for that tab and is not
-measured again while the Lens is open. A row that grows later (a live play arriving, reactions) never folds Who under
-the reader.
+**Decided: open while a play is live (the owner's answer on #1591, 2026-12-12, replacing "measured once per tab").**
+When a card tab is first shown in a Lens, Who is unfolded if any of the kind's plays is up now: the plays Who draws
+under "Up now" (`inForce`, or held by the moment the box shows). Where every play of the kind has ended, Who starts
+folded. That default is set once, when the tab is first shown, and a play that arrives or ends later neither folds nor
+unfolds it under the reader. Nothing is measured.
+
+Why the measure went: the Lens's body already scrolls, so a tall tab costs the reader nothing a scroll does not fix.
+Measured in a browser, the tab was decided before the card's own view (its State and Act, loaded with the card)
+arrived, so the same post at the same size could open Who and then scroll on a first open and fold it on the second
+(#1613). And a measuring pass that drew rows only to fold them fetched for them (#1598). Both go with the measure.
 
 Weighed:
+- *Measured once per tab* (the first decision): Who drawn unfolded, the body's `scrollHeight > clientHeight` read
+  before paint, and Who folded where it would scroll. Built in #1591, then dropped on the owner's answer, for the two
+  reasons above.
 - *A count threshold* (unfold at N plays or fewer): predictable, but a narrow phone sheet would still scroll, and a
   tall screen would waste room. Rejected.
 - *Measuring continuously*: the most faithful to "fits", but Who would fold and unfold under the reader's pointer as
   content changed. Rejected.
 
-**Decided: the fold state is per tab.** Today one `unfolded` is shared by the whole Lens. From now on each tab measures
-for itself the first time it is shown in the Lens, and a reader's press on a tab's Who holds for that tab until the
-Lens closes. A tab with two plays opens unfolded, and a tab with forty next to it stays folded. Weighed: *the reader's
-press wins across tabs* (today's behavior after the first press). Rejected because it would make one tab's choice fold
-another tab that fits.
+**Decided: the fold state is per tab.** Today one `unfolded` is shared by the whole Lens. From now on each tab sets its
+own default the first time it is shown in the Lens, and a reader's press on a tab's Who holds for that tab until the
+Lens closes. A tab with a live play opens unfolded, and a tab next to it whose plays have all ended stays folded.
+Weighed: *the reader's press wins across tabs* (today's behavior after the first press). Rejected because it would make
+one tab's choice fold another tab that fits.
 
-**Decided: only Who.** Ended plays keep their compact one-line rows (`EndedRow`), and the fit is measured with them
-compact. Weighed: *also unfolding every ended row when everything fits*. Rejected because those rows were made compact
+**Decided: only Who.** Ended plays keep their compact one-line rows (`EndedRow`), and Who's default does not depend
+on them. Weighed: *also unfolding every ended row whenever Who opens*. Rejected because those rows were made compact
 so that history wouldn't crowd the plays that are up now, and a full row is one press away.
 
-The measure includes the card's line (section 2), State, Act and the Report foot, which is everything the body holds.
-It is taken after the float has placed itself: the Lens's layout effects run after those of the `Float` it renders, so
-the body's `max-height` is already set.
+*(Record, superseded by the owner's answer above.)* The measure includes the card's line (section 2), State, Act and the
+Report foot, which is everything the body holds. It is taken after the float has placed itself: the Lens's layout
+effects run after those of the `Float` it renders, so the body's `max-height` is already set.
 
 ## 2. The card's line
 

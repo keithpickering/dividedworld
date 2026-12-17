@@ -54,17 +54,17 @@ function Pick({ config, onChange, id, castable }: ConfigFormProps) {
 }
 const art = (color: string) => ({ color, ink: '#000', canvas: '', mark: `/${color}.svg`, credit: 'Test' });
 const cards: CardUi[] = [
-  { key: 'blot', art: art('pink'), describe: () => 'Splats.', ConfigForm: Ink },
-  { key: 'spark', art: art('cyan'), describe: () => 'Sparkles.' },
-  { key: 'snare', art: art('red'), describe: () => 'Catches.', ConfigForm: Pick },
-  { key: 'lure', art: art('red'), describe: () => 'Lures.' },
-  { key: 'pass', art: art('blue'), describe: () => 'Passes.' },
-  { key: 'dud', art: art('orange'), describe: () => 'Nothing.' },
-  { key: 'shield', art: art('green'), describe: () => 'Shields.' },
-  { key: 'scribe', art: art('gray'), describe: () => 'Writes.' },
-  { key: 'plea', art: art('gray'), describe: () => 'Pleads.' },
-  { key: 'dealer', art: art('gray'), describe: () => 'Draws.' },
-  { key: 'appeal', art: art('gray'), describe: () => 'Appeals.' },
+  { key: 'blot', art: art('pink'), summary: 'x', describe: () => 'Splats.', ConfigForm: Ink },
+  { key: 'spark', art: art('cyan'), summary: 'x', describe: () => 'Sparkles.' },
+  { key: 'snare', art: art('red'), summary: 'x', describe: () => 'Catches.', ConfigForm: Pick },
+  { key: 'lure', art: art('red'), summary: 'x', describe: () => 'Lures.' },
+  { key: 'pass', art: art('blue'), summary: 'x', describe: () => 'Passes.' },
+  { key: 'dud', art: art('orange'), summary: 'x', describe: () => 'Nothing.' },
+  { key: 'shield', art: art('green'), summary: 'x', describe: () => 'Shields.' },
+  { key: 'scribe', art: art('gray'), summary: 'x', describe: () => 'Writes.' },
+  { key: 'plea', art: art('gray'), summary: 'x', describe: () => 'Pleads.' },
+  { key: 'dealer', art: art('gray'), summary: 'x', describe: () => 'Draws.' },
+  { key: 'appeal', art: art('gray'), summary: 'x', describe: () => 'Appeals.' },
 ];
 
 class Observer {

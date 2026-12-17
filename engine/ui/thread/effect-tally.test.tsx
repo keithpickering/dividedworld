@@ -17,7 +17,7 @@ const rules = (key: string): CardRules => ({
 });
 const instance: Instance = { ...testInstance, cards: [...testInstance.cards, rules('counter')] };
 const Counter = ({ tally, children }: EffectProps) => <div data-testid="fx-counter" data-tally={tally === null ? 'null' : JSON.stringify(tally)}>{children}</div>;
-const cards: CardUi[] = [{ key: 'counter', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, describe: () => 'counter', Effect: Counter, readsTally: true }];
+const cards: CardUi[] = [{ key: 'counter', art: { color: '#000000', ink: '#ffffff', canvas: '', mark: '', credit: 'Test' }, summary: 'x', describe: () => 'counter', Effect: Counter, readsTally: true }];
 
 beforeEach(() => {
   localStorage.clear();

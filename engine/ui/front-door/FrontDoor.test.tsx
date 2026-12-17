@@ -12,15 +12,21 @@ import { KayfaProvider, useKayfa } from '../context.tsx';
 import type { FrontDoorPost } from '../types.ts';
 import { buildWorld, renderIn, renderInWorld, testInstance } from '../test-world.tsx';
 import { FrontDoor } from './FrontDoor.tsx';
+import { CUE_WORLD, heard } from '../glass/cue-recorder.ts';
+import { localKey } from '../../rules/emoji.ts';
+import { QUADRANTS } from '../../rules/types.ts';
+import { REACTION_GRACE_MS } from '../reactions/mine.ts';
 
 /** Every mixer the page's sound makes, so a test reads the game bus the door left it. */
 const mixers = vi.hoisted(() => ({ calls: [] as { bus: string; on: boolean }[] }));
 vi.mock('../audio/mixer.ts', async (importOriginal) => {
   const real = await importOriginal<typeof import('../audio/mixer.ts')>();
+  const { wrapMixer } = await import('../glass/cue-recorder.ts');
   return {
     ...real,
     createMixer: (deps: Parameters<typeof real.createMixer>[0]) => {
-      const mixer = real.createMixer(deps);
+      /* The cue recorder sees every play too (a door's reactions row is heard through it). */
+      const mixer = wrapMixer(real).createMixer(deps);
       const setBus = mixer.setBus.bind(mixer);
       return { ...mixer, setBus: (bus: 'game' | 'interface', s: { on: boolean; volume: number }) => { mixers.calls.push({ bus, on: s.on }); setBus(bus, s); } };
     },
@@ -54,6 +60,7 @@ const test_card: CardUi = {
     useEffect(() => { show({ progress: 0, state: 'inked', yours: true, controls: [{ kind: 'hold', label: 'Hold to scrub', start: () => {}, stop: () => {} }], notes: {} }); }, [show]);
     return <div data-testid="effect">{props.children}</div>;
   },
+  summary: 'x',
   describe: () => 'A test card.',
   art: { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' },
 };
@@ -69,7 +76,7 @@ const slab = rulesOf('slab', { surface: { limitKey: 'slab.limit', mostLive: 48, 
 const doorInstance = { ...testInstance, cards: [...testInstance.cards, noted, slab], settings: { ...testInstance.settings, cardSettings: { 'slab.limit': 40 } } };
 let notedSeen: EffectProps | null = null;
 let wallSeen: EffectProps | null = null;
-const plain = (key: string, keep: (p: EffectProps) => void): CardUi => ({ key, Effect: (props) => { keep(props); return <div>{props.children}</div>; }, describe: () => key, art: { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' } });
+const plain = (key: string, keep: (p: EffectProps) => void): CardUi => ({ key, Effect: (props) => { keep(props); return <div>{props.children}</div>; }, summary: 'x', describe: () => key, art: { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' } });
 const notedUi = plain('noted', (p) => { notedSeen = p; });
 const slabUi = plain('slab', (p) => { wallSeen = p; });
 const wallPost = (strokes: readonly SurfaceStroke[], extra: readonly { by: string; draw: unknown }[] = []): FrontDoorPost => ({
@@ -337,7 +344,6 @@ describe('the front door', () => {
     await userEvent.click(mark);
     const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
     expect(within(lens).getByRole('button', { name: 'Hold to scrub' })).toBeInTheDocument();
-    await userEvent.click(within(lens).getByRole('button', { name: '1 play · Ann' }));
     expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
     expect(within(lens).queryByRole('link', { name: 'Go to post' })).toBeNull();
     expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
@@ -464,7 +470,6 @@ describe('the front door', () => {
       await userEvent.click(within(screen.getByRole('dialog', { name: /^React to Bo/ })).getByRole('button', { name: /^Tea, / }));
       await userEvent.click(screen.getByRole('button', { name: /Whoops/ }));
       const lens = await screen.findByRole('dialog', { name: 'Cards on this post' });
-      await userEvent.click(within(lens).getByRole('button', { name: '1 play · Ann' }));
       await userEvent.click(within(lens).getByRole('button', { name: 'Fire, 1. React' }));
       await within(lens).findByRole('button', { name: 'Fire, 2, including yours, can\'t be taken back' });
       /* The wall's `near`, as an effect calls it when the wall comes into view: the staged page reads nothing. */
@@ -640,8 +645,8 @@ describe('the front door\'s pictures', () => {
 /* The door's post has the whole row (docs/plans/2026-11-29-origin-row-design.md, decision 5): a card that covers or fills the row is drawn over it as a thread does. */
 describe('a post wearing a card that covers or fills the row', () => {
   const art = { color: 'currentColor', ink: 'currentColor', canvas: '', mark: '', credit: 'Test' };
-  const curtainUi: CardUi = { key: 'curtain', art, describe: () => 'curtain', Effect: (p) => <div>{p.children}</div>, coversRow: true, Cover: ({ cover }) => <div data-testid="door-cover"><button type="button" onClick={cover.open}>open the curtain</button></div> };
-  const inkerUi: CardUi = { key: 'inker', art, describe: () => 'inker', Effect: (p) => <div data-testid="door-ink">{p.children}</div>, fillsRow: true };
+  const curtainUi: CardUi = { key: 'curtain', art, summary: 'x', describe: () => 'curtain', Effect: (p) => <div>{p.children}</div>, coversRow: true, Cover: ({ cover }) => <div data-testid="door-cover"><button type="button" onClick={cover.open}>open the curtain</button></div> };
+  const inkerUi: CardUi = { key: 'inker', art, summary: 'x', describe: () => 'inker', Effect: (p) => <div data-testid="door-ink">{p.children}</div>, fillsRow: true };
   const inst = { ...doorInstance, cards: [...doorInstance.cards, rulesOf('curtain', {}), rulesOf('inker', {})] };
   const rowPosts: readonly FrontDoorPost[] = [
     { by: 'bo', body: 'Covered words.', reactions: {}, plays: [{ card: 'curtain', by: 'ann', config: {} }] },
@@ -667,5 +672,35 @@ describe('a post wearing a card that covers or fills the row', () => {
     const layer = article(2).querySelector('[data-kb-post-row] .kb-row-layer[data-kb-card="inker"]');
     expect(layer).not.toBeNull();
     expect(layer!.querySelector('[data-testid="door-ink"]')).not.toBeNull();
+  });
+});
+
+/* A card that adds an emoji to the post's row (Overreaction) is heard on the door as it is in a thread: the play's chosen quadrant says what a press and the landing sound (#1857). */
+describe('a door post wearing a reaction card', () => {
+  const SKULL = '\u{1F480}';
+  const QUADRANT_CUES = Object.fromEntries(['react.press', 'react.land'].flatMap((c) => QUADRANTS.map((q) => [`${c}:${q}`, `${c}:${q}`])));
+  const world = {
+    sounds: { slots: [...CUE_WORLD.sounds.slots, ...Object.keys(QUADRANT_CUES).map((key) => ({ key, src: `/${key}.mp3`, bus: 'interface' as const, caption: key, captionKind: 'incidental' as const }))] },
+    glassSounds: { cues: { ...CUE_WORLD.glassSounds.cues, ...QUADRANT_CUES } },
+  };
+  const inst = { ...doorInstance, cards: [...doorInstance.cards, rulesOf('overreaction', { reaction: true })] };
+  const posts: readonly FrontDoorPost[] = [{ by: 'bo', body: 'Skulls.', reactions: { [localKey(SKULL)]: 2 }, plays: [{ card: 'overreaction', by: 'ann', config: { emoji: SKULL, quadrant: 'excitedPositive' } }] }];
+  function Reacting() {
+    const k = useKayfa();
+    return <KayfaProvider value={{ ...k, instance: inst, ui: { ...k.ui, frontDoor: { ...k.ui.frontDoor, posts } } }}><FrontDoor /></KayfaProvider>;
+  }
+
+  test('its emoji chip is named by the play\'s quadrant, and a press sounds that quadrant\'s press and landing', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      heard();
+      renderInWorld(<Reacting />, { cards: [test_card], instance: inst, ...world });
+      const chip = await screen.findByRole('button', { name: new RegExp(`^${SKULL}, Hype, added by a card`, 'u') });
+      heard();
+      await act(async () => { fireEvent.click(chip); await Promise.resolve(); });
+      expect(heard()).toContain('react.press:excitedPositive');
+      await act(async () => { await vi.advanceTimersByTimeAsync(REACTION_GRACE_MS + 400); });
+      expect(heard()).toContain('react.land:excitedPositive');
+    } finally { vi.useRealTimers(); }
   });
 });

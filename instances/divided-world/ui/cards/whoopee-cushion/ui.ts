@@ -15,7 +15,7 @@ import whoopeeCushionArt from './art.json';
 export const ui: CardUi = {
   key: 'whoopee-cushion',
   art: { color: '#d24a2c', ink: '#0d0301', canvas: whoopeeCushionCanvas, mark: whoopeeCushionMark, credit: whoopeeCushionArt.credit, tagline: 'Get paid when a common card lands.' },
-  summary: `Set face down on your post. The first ${whoopeeCushion.rarity} cast there lands, and every reaction to it pays you ${cushionShare()}.`,
+  summary: `Set face down on one of its player's own posts. The first ${whoopeeCushion.rarity} cast there lands, and every reaction to it pays the card's player ${cushionShare()}.`,
   /* As every Reversal's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   describe: (settings: Settings) =>

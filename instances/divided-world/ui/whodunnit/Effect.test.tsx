@@ -57,13 +57,13 @@ describe('Whodunnit? while it is up', () => {
   test('says the reader\'s view: the author is hidden from everyone, and when the name comes back', () => {
     const { show } = setup();
     const view = last(show);
-    expect(view).toMatchObject({ progress: null, state: 'Author hidden from everyone', ends: `${endsWords(UP, NOW)} The author's name comes back then.`, yours: false, notes: {} });
+    expect(view).toMatchObject({ progress: null, state: 'Author hidden', ends: `${endsWords(UP, NOW)} The author's name comes back then.`, yours: false, notes: {} });
     expect(view.report).toBeUndefined();
   });
 
   test('says to the post\'s author that it is theirs and that everyone else, and this page, sees the stand-in', () => {
     const { show } = setup({ reader: { author: true, caster: false } });
-    expect(last(show)).toMatchObject({ state: 'Author hidden from everyone', report: 'This is your post. Everyone else sees the stand-in in your place, and so does this page.' });
+    expect(last(show)).toMatchObject({ state: 'Author hidden', report: 'This is your post. Everyone else sees the stand-in in your place, and so does this page.' });
   });
 
   test('never reads who played the card: the caster\'s view is the same', () => {
@@ -106,7 +106,7 @@ describe('Whodunnit? once it has worn off', () => {
     const stand = { ...post, character: 'anon' } as Act;
     const { container, show, again } = setup({ post: stand, plays: [play({ ends: '2026-11-12T11:59:59Z' })] }, 'anon');
     expect(container.querySelector('.dw-whodunnit-wore')).toBeNull();
-    expect(last(show).state).toBe('Author hidden from everyone');
+    expect(last(show).state).toBe('Author hidden');
     /* The read that carries the true character arrives. */
     again({ post, plays: [play({ ends: '2026-11-12T11:59:59Z' })] });
     expect(container.querySelector('.dw-whodunnit-wore')).toHaveTextContent("This post was Gloomba's all along.");
@@ -144,7 +144,7 @@ describe('Whodunnit? in a play\'s moment', () => {
   test('with the end behind today\'s clock and the moment before it, the play is up: no wore-off line, the author is hidden, nothing is followed', () => {
     const { container, show, followed } = setup({ moment: { at: AT }, plays: [play({ ends: OVER })] });
     expect(container.querySelector('.dw-whodunnit-wore')).toBeNull();
-    expect(last(show).state).toBe('Author hidden from everyone');
+    expect(last(show).state).toBe('Author hidden');
     expect(followed).not.toHaveBeenCalled();
     expect(last(show).controls).toEqual([]);
     for (const el of [...container.querySelectorAll<HTMLElement>('*')]) {
