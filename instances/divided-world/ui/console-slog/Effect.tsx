@@ -10,7 +10,10 @@
  * (each is that box's own area), and over the host where there is no area (a moment, History). The words are the terminal's own text, in the flow, so the
  * post has its height from the first press: what has not been typed is laid out hidden after the cursor, so no line breaks later than it will when it has typed.
  *
- * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click on the terminal, or an assistive technology's
+ * The monitor (docs/plans/2026-12-13-console-slog-monitor-design.md). The terminal sits in a beige case drawn over the same area: dark corners and a faint glow inset by the bezel, under the words; over the scanlines the glass, the bezel (`art/`), the badge (its own picture, centered on the foot) and a drive lamp that
+ * a press that types lights for `DRIVE_MS` (one timer, restarted by each press). All are `aria-hidden` and take no pointer. The same measure that places them sets the terminal's four paddings from `screenPads`, so the words clear the case from the first paint.
+ *
+ * The mash. A press is a fresh key press (the browser's repeats of a held key are ignored), a tap or a click anywhere on the monitor (the terminal, or the monitor's other parts: the case's foot, badge and power button, its edge, the screen's empty space, never the post's own signature, Last edited line, ruling tag or violation notice; a control or a link in the area keeps its own press, and a cover over the point holds it), or an assistive technology's
  * activation of the button, none of them for a press the engine's gate judged covered (a cover over the point: a tap on smoke clears it and types nothing, `pressCovered`). Only typing keys press (a character, Enter, Backspace): modifiers, shortcuts, function keys, arrows, paging, Escape, Tab (the way out of it) and a composing key are left alone. A steady rhythm makes each press worth more (slog.ts). The
  * same for every reader, the post's author and the caster among them: "An accessible path costs what the obstacle costs", so the accessible path is the same
  * mash (a key, a tap or a switch press each reveal the same), and reduced motion changes only the cursor, which holds still, and never what a press costs.
@@ -30,7 +33,7 @@
  */
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode } from 'react';
 import { parse } from '../../../../engine/bbcode/parse.ts';
-import { bodyBox, bodyOf, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf, liftedOver, placeLayer, sameBox, type BodyBox } from '../../../../engine/ui/cards/body.ts';
 import { judgeWords } from '../../../../engine/ui/cards/judge.ts';
 import { pressCovered, useCovers } from '../../../../engine/ui/cards/obscure.ts';
 import { readerMemory } from '../../../../engine/ui/cards/reader-memory.ts';
@@ -39,13 +42,32 @@ import { useKayfa } from '../../../../engine/ui/context.tsx';
 import { useTextLayers } from '../../../../engine/ui/bbcode/layers.tsx';
 import { useGround } from '../../../../engine/ui/cards/ground.tsx';
 import { advance, countsOf, GROUND, indexOf, linesOf, dimmed, lifted, placeOf, sparkleRows, streamOf, tell, type Place } from './forms.ts';
+import { BADGE, DRIVE_MS, driveLit, MONITOR, screenPads } from './monitor.ts';
 import { nextStreak, pressWorth, type SlogSettings, type Unit } from './slog.ts';
+import '../ink/bright-ink.css';
 import './slog.css';
+
+/** Whether a point is over a word of the element's own text, judged word by word from the words' own boxes (a block box wider than its words, or the gap between its lines, is not). Where the environment draws no layout to judge by (a Range with no boxes), any text in the element is its words. */
+const overWords = (el: Element, x: number, y: number): boolean => {
+  const range = document.createRange();
+  if (typeof range.getClientRects !== 'function') return (el.textContent ?? '').trim() !== '';
+  const walk = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    for (const word of (node.nodeValue ?? '').matchAll(/\S+/gu)) {
+      range.setStart(node, word.index);
+      range.setEnd(node, word.index + word[0].length);
+      for (const q of range.getClientRects()) if (x >= q.left && x <= q.right && y >= q.top && y <= q.bottom) return true;
+    }
+  }
+  return false;
+};
 
 /** The settings' own numbers, used where the screen settings do not hold one (the instance's `cardSettings`). */
 const DEFAULTS: SlogSettings = { rhythmMs: 450, perStep: 5, mostPerPress: 8, drain: 12, bands: 16, near: 40 };
 /** The phosphor (slog.css `--dw-slog-ink`), the ink of a line no ground colors. */
 const PHOSPHOR = '#33ff66';
+/** The mark the content area carries while the terminal is drawn in it (slog.css): the foot's height of room after the post's other words, so they sit on the screen and clear of the case. */
+const ROOM = 'data-dw-slog-room';
 const NAME = 'Console Slog: press any key or tap to type out this post';
 const ENDS = 'Ends when you type out the whole post.';
 
@@ -300,6 +322,13 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   useEffect(() => { if (done) letGo(); }, [done, letGo]);
 
   /* The first character typed is the reader following the cue: a press that types something, never mounting, never a moment's. Said once. */
+  /* The drive lamp: lit by a press that types, put out by one timer that each press restarts (never one for each press), and cleared when the terminal goes. */
+  const reduced = useLessMotion();
+  const reducedNow = useRef(reduced);
+  reducedNow.current = reduced;
+  const [lampAt, setLampAt] = useState<number | null>(null);
+  const lamp = useRef<ReturnType<typeof setTimeout> | null>(null);
+  useEffect(() => () => { if (lamp.current !== null) clearTimeout(lamp.current); }, []);
   const followedOnce = useRef(false);
   const followedNow = useRef(followed);
   followedNow.current = followed;
@@ -311,6 +340,11 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     if (was >= total) { letGo(); return; }
     const next = advance(units, was, pressWorth(streak.current, slog));
     outRef.current = next;
+    if (next > was) {
+      setLampAt(now);
+      if (lamp.current !== null) clearTimeout(lamp.current);
+      lamp.current = setTimeout(() => { lamp.current = null; setLampAt(null); }, reducedNow.current ? DRIVE_MS.hold : DRIVE_MS.flicker);
+    }
     if (live && next > was && !followedOnce.current) { followedOnce.current = true; followedNow.current(); }
     /* Only a press tells the runs: a place that is loaded, or kept past a run, tells no one. */
     tell(laid, counts, was, next, slog.near);
@@ -327,34 +361,67 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   }, [show, typedOut, typedTotal, total, done, free]);
   useEffect(() => () => show(null), [show]);
 
-  /* The two layers, over the content area (or the host where there is none): the ground under the words, the scanlines over them. */
+  /* The layers, over the content area (or the host where there is none): the ground, the dark corners and the glow under the words; the scanlines, the glass, the bezel, the badge and the drive lamp over them. */
   const host = useRef<HTMLDivElement>(null);
   const groundLayer = useRef<HTMLDivElement>(null);
+  const corners = useRef<HTMLDivElement>(null);
+  const glow = useRef<HTMLDivElement>(null);
   const scan = useRef<HTMLDivElement>(null);
+  const glass = useRef<HTMLDivElement>(null);
+  const bezel = useRef<HTMLDivElement>(null);
+  const badge = useRef<HTMLDivElement>(null);
+  const drive = useRef<HTMLDivElement>(null);
   const pre = useRef<HTMLPreElement>(null);
   const drawn = !free && total > 0;
+  /* What the area's press needs, current at each press: the terminal's own press, and the covers on the post (read below). */
+  const pressNow = useRef<(e: globalThis.PointerEvent) => void>(() => {});
+  /* The mousedown that follows such a press: its default would move focus to the article, off the prompt bar, so it is stopped exactly where the press types. */
+  const keepFocusNow = useRef<(e: globalThis.MouseEvent) => void>(() => {});
+  const coversNow = useRef<ReturnType<typeof useCovers>['covers']>([]);
   useLayoutEffect(() => {
     const el = host.current;
     if (!drawn || !el) return;
     let area: HTMLElement | null = null;
+    const onArea = (e: globalThis.PointerEvent): void => pressNow.current(e);
+    const onAreaDown = (e: globalThis.MouseEvent): void => keepFocusNow.current(e);
     let placed: BodyBox | null = null;
+    let padded = '';
+    /* The area's room for the post's other words, and (slog.css) their bright ink, which is drawn under this card's own mark, never the engine's shared one that Feelin' Fab owns: marked here, before the area is measured, so the first measure is of the area as it will stand. */
+    const room = (to: HTMLElement, on: boolean): void => { to.toggleAttribute(ROOM, on); };
     const measure = (): void => {
       const now = bodyOf(el);
       if (now !== area) {
-        if (area) resize?.unobserve(area);
-        if (now) resize?.observe(now);
+        if (area) { resize?.unobserve(area); area.removeEventListener('pointerdown', onArea); area.removeEventListener('mousedown', onAreaDown); room(area, false); }
+        if (now) { resize?.observe(now); now.addEventListener('pointerdown', onArea); now.addEventListener('mousedown', onAreaDown); room(now, true); }
         area = now;
         el.toggleAttribute('data-kb-bleed', area !== null);
       }
       const box = bodyBox(el, area);
-      if (placed && sameBox(box, placed)) return;
+      /* The words' room from the case, set with the layers in this one effect so the first paint has it; it depends on the host's size too, so a box that moved nothing is still measured. */
+      const here = el.getBoundingClientRect();
+      const pads = screenPads(box, { w: here.width, h: here.height });
+      const key = `${pads.top} ${pads.right} ${pads.bottom} ${pads.left}`;
+      if (placed && sameBox(box, placed) && key === padded) return;
+      if (key !== padded) {
+        padded = key;
+        for (const side of ['top', 'right', 'bottom', 'left'] as const) el.style.setProperty(`--dw-slog-pad-${side}`, `${pads[side]}px`);
+      }
       placed = box;
-      for (const layer of [groundLayer.current, scan.current]) if (layer) placeLayer(layer, box);
+      const { edge, drive: well } = MONITOR;
+      /* The screen is what the bezel leaves: the corners and the glow lie on it, the glass 2 px further out under the case's lip. */
+      const screen = (out: number): BodyBox => ({ left: box.left + edge.side - out, top: box.top + edge.top - out, w: Math.max(0, box.w - 2 * (edge.side - out)), h: Math.max(0, box.h - edge.top - edge.foot + 2 * out) });
+      for (const layer of [groundLayer.current, scan.current, bezel.current]) if (layer) placeLayer(layer, box);
+      for (const layer of [corners.current, glow.current]) if (layer) placeLayer(layer, screen(0));
+      if (glass.current) placeLayer(glass.current, screen(2));
+      /* The badge's picture is centered on the area's width, its middle `BADGE.bottom` from the area's bottom border: it keeps its size at every width, and the bezel's middle stretches under it. */
+      if (badge.current) placeLayer(badge.current, { left: box.left + (box.w - BADGE.w) / 2, top: box.top + box.h - BADGE.bottom - BADGE.h / 2, w: BADGE.w, h: BADGE.h });
+      /* The lamp's picture is 24 px (the well's 5 and its glow) about the well's middle, measured from the area's right and bottom borders. */
+      if (drive.current) placeLayer(drive.current, { left: box.left + box.w - well.right - 12, top: box.top + box.h - well.bottom - 12, w: 24, h: 24 });
     };
     const resize = typeof ResizeObserver === 'function' ? new ResizeObserver(measure) : null;
     resize?.observe(el);
     measure();
-    return () => { resize?.disconnect(); el.removeAttribute('data-kb-bleed'); };
+    return () => { resize?.disconnect(); area?.removeEventListener('pointerdown', onArea); area?.removeEventListener('mousedown', onAreaDown); if (area) room(area, false); el.removeAttribute('data-kb-bleed'); };
   }, [drawn]);
 
   /* The terminal's columns: measured when it is drawn and when its width changes, never on a press. */
@@ -377,7 +444,6 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   /* The ground: each line's color in turn, lifted until it reads on the terminal's ground, and a sparkle in the empty cells (still under reduced motion). */
   const colors = useMemo(() => ground.inks?.map((ink) => lifted(ink, GROUND)), [ground.inks]);
   const [frame, setFrame] = useState(0);
-  const reduced = useLessMotion();
   const moving = drawn && ground.sparkles.some((sp) => !sp.still);
   useEffect(() => {
     if (!moving || reduced) return;
@@ -429,6 +495,7 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   const offsets = useMemo(() => charsOf(units), [units]);
   /* The covers on the post, and the stretches of the words they hold (typed or not), judged (judge.ts) when the covers change, the columns change or the box resizes, never on a press or a pointer move. */
   const { covers } = useCovers();
+  coversNow.current = covers;
   const [held, setHeld] = useState<readonly (readonly [number, number])[]>(NO_RANGES);
   /* The terminal's box resized, which can move a word with the columns unchanged (a font, a zoom, a neighbor): judged again. */
   const [resized, setResized] = useState(0);
@@ -480,6 +547,26 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
     bar.current?.focus({ preventScroll: true });
     press();
   };
+  /* The monitor is the whole content area: a press that lands on the area outside the terminal (the case's foot, its badge and button, its edge, the screen below the words) types as one on the terminal does. The gate listens on the words box, inside the area, so it never sees such a press; it is judged here the same way (a lifted thing is its own, a cover over the point holds it), and what is in the area and is not the terminal's (a control, a link, another area's box) keeps its own press. */
+  const areaPress = (e: globalThis.MouseEvent): boolean => {
+    const target = e.target instanceof Element ? e.target : null;
+    const area = host.current ? bodyOf(host.current) : null;
+    if (!target || !area || target.closest('[data-kb-slog-term]') !== null || target.closest('[data-kb-content-area]') !== area) return false;
+    /* Only the monitor's own parts type: the area's bare box (its padding, the case's foot and edge), what is inside the slog host, and the case's empty space under a block of the post's other words (the signature, the Last edited line, the ruling tag, the violation notice sit in boxes as wide as the post, under the badge and the power button). A word of those is its own: it keeps its press and its selection. */
+    if (target !== area && !host.current?.contains(target) && overWords(target, e.clientX, e.clientY)) return false;
+    const own = target.closest('a, button, input, select, textarea, label, summary, [role], [tabindex], [contenteditable]');
+    if ((own !== null && own !== area && area.contains(own)) || liftedOver(target, area)) return false;
+    if (pressCovered(e) || coversNow.current.some((c) => c.at(e.clientX, e.clientY, e.timeStamp))) return false;
+    if (e.button !== 0) return false;
+    return true;
+  };
+  pressNow.current = (e) => {
+    if (!areaPress(e)) return;
+    bar.current?.focus({ preventScroll: true });
+    press();
+  };
+  /* The browser's default mousedown would focus the article and take focus off the bar the press just gave it, so the next key would type nothing. It is stopped only where the press types: a covered or non-primary press typed nothing, and a control, link, lifted thing, nested area or the terminal itself keeps its default. */
+  keepFocusNow.current = (e) => { if (areaPress(e)) e.preventDefault(); };
   /* An assistive technology's activation arrives as a click with no pointer before it (detail 0); a real click's press was its pointer's (and a covered click never gets here: the gate stops it in capture, so `pressCovered` is defense in depth). */
   const onClick = (e: MouseEvent<HTMLDivElement>): void => {
     if (e.detail !== 0 || pressCovered(e.nativeEvent)) return;
@@ -490,6 +577,8 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
   return (
     <div ref={host} className="dw-slog" data-kb-slog="">
       <div ref={groundLayer} className="dw-slog-ground" aria-hidden="true" />
+      <div ref={corners} className="dw-slog-corners" aria-hidden="true" />
+      <div ref={glow} className="dw-slog-glow" aria-hidden="true" />
       <div className="dw-slog-term" data-kb-slog-term="" onKeyDown={onKeyDown} onPointerDown={onPointerDown} onClick={onClick}>
         <div ref={bar} className="dw-slog-bar" role="button" tabIndex={0} aria-describedby={how}>{`C:\\DW\\POSTS> type ${post.seq ?? 'post'}.txt`}</div>
         <span id={how} hidden>{NAME}</span>
@@ -503,6 +592,10 @@ export function ConsoleSlogEffect({ post, body: drawnBody, plays, released, read
         </div>
       </div>
       <div ref={scan} className="dw-slog-scan" aria-hidden="true" />
+      <div ref={glass} className="dw-slog-glass" aria-hidden="true" />
+      <div ref={bezel} className="dw-slog-bezel" aria-hidden="true" />
+      <div ref={badge} className="dw-slog-badge" aria-hidden="true" />
+      <div ref={drive} className="dw-slog-drive" aria-hidden="true" {...(driveLit(lampAt, Date.now(), reduced) ? { 'data-kb-lit': '' } : {})} />
     </div>
   );
 }
