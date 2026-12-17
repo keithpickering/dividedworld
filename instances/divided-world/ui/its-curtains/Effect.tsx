@@ -12,18 +12,21 @@
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
 
+const NO_COVER = { total: 0, shut: 0, open: () => {}, encore: () => {} };
+
 /** The Lens's way out of a curtain that is shut. */
 export const LENS_ENDS = 'Ends when you press the curtain.';
 
 /** The Lens's state, a status of at most six words: which of a stack is shut, or that it is open. */
 export const stateOf = (shut: number, total: number): string => (shut === 0 ? 'Open for you' : total === 1 ? 'Shut for you' : `${shut} of ${total} shut for you`);
 
-export function ItsCurtainsEffect({ cover, ...props }: EffectProps) {
-  return cover ? <CoveredWords cover={cover} {...props} /> : <>{props.children}</>;
-}
-
-function CoveredWords({ cover, show, followed, moment, children }: EffectProps & { readonly cover: NonNullable<EffectProps['cover']> }) {
-  const { total, shut, open, encore } = cover;
+/**
+ * One component whether or not the engine gives a `cover`, so the words it holds are never mounted again when the cover comes or goes: a moment's play is withheld while it lands, then
+ * its row's cover arrives, and a moment mounted again would land its play again, for good. With no cover it draws the words alone and says nothing.
+ */
+export function ItsCurtainsEffect({ cover, show, followed, moment, children }: EffectProps) {
+  const { total, shut, open, encore } = cover ?? NO_COVER;
+  const has = cover !== undefined;
 
   /* The curtain opening is the reader following the cue: fewer shut of the same total, seen as it happens (never on mount, and never in a moment). Said once. */
   const was = useRef({ shut, total });
@@ -31,13 +34,14 @@ function CoveredWords({ cover, show, followed, moment, children }: EffectProps &
   useEffect(() => {
     const before = was.current;
     was.current = { shut, total };
-    if (followed1.current || moment !== null || total !== before.total || shut >= before.shut) return;
+    if (!has || followed1.current || moment !== null || total !== before.total || shut >= before.shut) return;
     followed1.current = true;
     followed();
-  }, [shut, total, moment, followed]);
+  }, [has, shut, total, moment, followed]);
 
   /* The Lens's tab: the reader's state, its one control (the press on the curtain, or Encore), and the way out while shut. */
   useEffect(() => {
+    if (!has) return;
     const view: CardView = {
       progress: null,
       state: stateOf(shut, total),
@@ -47,8 +51,8 @@ function CoveredWords({ cover, show, followed, moment, children }: EffectProps &
       notes: {},
     };
     show(view);
-  }, [show, shut, total, open, encore]);
-  useEffect(() => () => show(null), [show]);
+  }, [show, has, shut, total, open, encore]);
+  useEffect(() => () => { if (has) show(null); }, [show, has]);
 
   /* The engine draws the cover over the row; this draws the words alone. */
   return <>{children}</>;
