@@ -353,7 +353,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
   };
   /* No answer came back: read what the play would have changed before offering it again. */
   /* `arrived`: the play may have gone through unheard, so what this read finds is a play just made, and lands (`look`); a read after a refusal finds only what was already there. */
-  const read = async (arrived = false) => {
+  const read = async (arrived = false): Promise<readonly Act[]> => {
     const [, got] = await Promise.all([player.refresh(), beyond
       ? api.effectsAbove(beyond.reach === 'character' ? [beyond.target] : [], beyond.reach === 'thread' ? beyond.target : null, beyond.reach === 'board' ? beyond.target : null).then((a): PostPlaysRead => ({ plays: a.map((p) => p.act), counts: [] }))
       : api.postPlays([post!.id])]);
@@ -363,15 +363,21 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     target.plays.add(acts, arrived ? { arrived: true } : undefined);
     target.plays.setCounts(got.counts);
     await readEffects(api, target.plays, acts, effectCards(ui));
+    return acts;
   };
   const verb = setting ? 'Set' : how === 'use' ? 'Use' : 'Play';
   const look = async (words: string | null, before: ReadonlySet<Id>, character: Id) => {
     let looked = true;
-    try { await read(true); } catch { looked = false; }
+    let readActs: readonly Act[] = [];
+    try { readActs = await read(true); } catch { looked = false; }
     if (accountNow.current !== account) return;
     /* A Set comes back as a card back, which names no card: the new back by this character is it. */
     const found = target.plays.get(home).plays.find((p) => !before.has(p.id) && (setting ? p.faceDown === true : p.card === card) && p.caster === character);
     if (found) {
+      /* The caster's own play is found: it lands at once on the post they pressed it on, as an answer that came would have it (`landed`), and the page is first brought to the post. Only this play is the caster's: the others the read returned are anyone's, and keep the framed rule. */
+      const pressed = target.post?.id;
+      const own = readActs.find((a) => a.id === found.id);
+      if (pressed !== undefined && own) { bringFramed(contentAreaOfPost(target.post?.seq)); target.plays.add([own], { arrived: true, own: pressed }); }
       /* A card that replies drew its reply with the play, and the answer that would have carried it was lost: the thread reads the post's page again so the reply is drawn under it. */
       if (replying && !setting && post) { try { await target.reread?.(post.id); } catch { /* the thread's own next read draws it */ } }
       if (accountNow.current !== account) return;

@@ -38,8 +38,13 @@ const tapper: CardRules = {
   canApply: (target, effects, _config, now) => landsOn({ key: 'tap', reaches: ['post'] }, target, effects, now),
   validateConfig: (config) => ok(config),
 };
-const instance: Instance = { ...testInstance, cards: [tapper] };
-const cards: CardUi[] = [{ key: 'tap', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Taps a post.' }];
+/** A second card, so another caster's play on the same post is never a second Tap. */
+const tipper: CardRules = { ...tapper, key: 'tip', name: 'Tip' };
+const instance: Instance = { ...testInstance, cards: [tapper, tipper] };
+const cards: CardUi[] = [
+  { key: 'tap', art: { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Taps a post.' },
+  { key: 'tip', art: { color: '#3fd2ff', ink: '#001a13', canvas: '', mark: '', credit: 'Test' }, describe: () => 'Tips a post.' },
+];
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
 
@@ -66,7 +71,8 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
 
-async function playOn(seq: number) {
+/** `lost`: the play's answer is lost though it went through. `rival`: another caster's play lands on the post in the same moment, so the look's read returns it too. */
+async function playOn(seq: number, how: { readonly lost?: true; readonly rival?: true } = {}) {
   const fake = buildWorld({ postMaxLength: 1000 }, instance);
   const me = fake.seed.account('me');
   const other = fake.seed.account('other');
@@ -88,9 +94,15 @@ async function playOn(seq: number) {
   await user.click(within(document.getElementById(`post-${seq}`)!).getByRole('button', { name: `Play Tap on post ${seq}` }));
   const form = await screen.findByRole('dialog', { name: 'Tap' });
   scrolled.length = 0;
+  if (how.lost) fake.seed.loseNextAnswer(true);
+  let rival: string | null = null;
+  if (how.rival) {
+    const real = fake.playCard.bind(fake);
+    vi.spyOn(fake, 'playCard').mockImplementationOnce(async (...a) => { rival = fake.seed.card(gloomba, ids[seq - 1]!, 'tip'); return real(...a); });
+  }
   await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
   await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Tap' })).toBeNull());
-  return { post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
+  return { rival, post: ids[seq - 1]!, area: document.querySelector(`#post-${seq} .kb-act-main`)! };
 }
 
 describe('the caster\'s own play', () => {
@@ -107,5 +119,23 @@ describe('the caster\'s own play', () => {
     expect(scrolled).not.toContain(area);
     /* The host here never says framed, so only the caster's own rule starts it. */
     expect(landingsOf(seen.plays as Plays).state(post).run?.phase).toBe('flying');
+  });
+
+  test('an answer lost after the play went through: the look finds the play, the page scrolls to the post and the landing starts at once', async () => {
+    areas.set(2, { top: 900, bottom: 1300 });
+    const { post, area } = await playOn(2, { lost: true });
+    expect(scrolled).toContain(area);
+    const run = landingsOf(seen.plays as Plays).state(post).run;
+    expect(run?.phase).toBe('flying');
+  });
+
+  test('an answer lost: only the caster\'s own play found by the look is the caster\'s, another play the read returns still waits on an unframed post', async () => {
+    areas.set(2, { top: 900, bottom: 1300 });
+    const { post, rival } = await playOn(2, { lost: true, rival: true });
+    expect(rival).not.toBeNull();
+    const state = landingsOf(seen.plays as Plays).state(post);
+    expect(state.run?.phase).toBe('flying');
+    expect(state.run?.play).not.toBe(rival);
+    expect(state.withheld.has(rival!)).toBe(true);
   });
 });
