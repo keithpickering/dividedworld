@@ -640,6 +640,18 @@ describe('the router loads before it moves', () => {
     act(() => { prefetch('/t/d'); });
     expect(load).toHaveBeenCalledTimes(4);
   });
+  test('a read ahead of the same path under another query reads, and one asked after the load that was out has failed reads again (#1889)', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => nav('/t/a?x=1#here'));
+    act(() => { prefetch('/t/a?x=1', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(1);
+    act(() => { prefetch('/t/a?x=2', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => { calls[0]!.reject(new Error('down')); });
+    act(() => { prefetch('/t/a?x=1', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(3);
+  });
   test('a link the focus rests on, whose load a key began, is not read again when the rest ends (#1889)', () => {
     vi.useFakeTimers();
     try {
