@@ -114,7 +114,7 @@ the sections below are written as revised. The plan is `docs/plans/2026-12-16-pl
      drawn in its own. So the flood needs no flavor token, and the glass, which has no pepperoni color, gains none.
      It was weighed against the glass's flavor tokens (`--kb-glass-sweet`, `--kb-glass-salty`), which would need a
      new `--kb-glass-pepperoni` in the glass's closed list and its contrast check, and would flood It's Curtains in
-     pink where its card is red.
+     pink where its card is red. The owner chose the card's own color, 2026-12-17: "Keep card colors".
    - **The stings and the beats** are unchanged: the chords were already struck in the glass's voices.
    - **The captions' dots** for the hits are the glass's: `--kb-glass-sweet` and `--kb-glass-salty`, and pepperoni's
      the `#d24a2c` its cards are drawn in (section 3).
