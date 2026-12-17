@@ -4,11 +4,12 @@
  * overlay over one play) and every card's plate under the post.
  *
  * Its tabs are the post's card kinds in the marks' order (a `tablist`; the arrow keys move between them and only the open
- * tab is a Tab stop). For the open tab it draws three rows, the same for every card:
+ * tab is a Tab stop). For the open tab it draws the card's line under the tab bar (its summary, or a back's line:
+ * `lensAbout`), then three rows, the same for every card:
  *  - State: the card's view of itself (`CardView`): a short status of what it is doing to this reader now, the line under it
  *    for how it ends and, where a save did not get through, why; a card with no effect says its `status` (`defaultView`).
  *  - Act: the view's controls, drawn by the kit (Kit.tsx), so every card's Lens looks, sizes and reads alike.
- *  - Who: folded until opened ("3 plays · Gloomba, Pipewrench, Mrs. Hooligan"), then one row per play (`PlayRow`): #97's
+ *  - Who: unfolded while any play of the kind is up now when the tab is first shown, else folded until opened ("3 plays · Gloomba, Pipewrench, Mrs. Hooligan"), then one row per play (`PlayRow`): #97's
  *    panel content for a play, an Act like a post, reacted to and spun from on its own. A card whose rules stack lists its
  *    rows by layer, top first, since which layer a stroke washes is what the rows explain; every other card in billing order.
  *    Every play of the kind has its row, so each can be reacted to, spun from and gone to.
@@ -51,7 +52,7 @@ import type { Tallies } from '../thread/tallies.ts';
 import { inkOf, momentParts, useOnInk, useSheet, useUntil } from './Effects.tsx';
 import { withCardEconomy } from './faces.ts';
 import { Kit } from './Kit.tsx';
-import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, olderWords, pierceWords, surfaceShare, surfaceWords } from './lens-words.ts';
+import { CUT_STATE, PRESENT_TILE, cutByWords, cutWords, hiddenWords, lensAbout, olderWords, pierceWords, surfaceShare, surfaceWords } from './lens-words.ts';
 import { backWords, CAUGHT_STATE, caughtWords, ENDED_STATE, endedWords, endsWords, gimmickWords, kindsOf, openedWords, OVER_STATE, playsPhrase, sumOf, UNTAKEN_STATE, untakenWords } from './marks.ts';
 import { disciplineNote, FALL_ENDS } from './discipline.ts';
 import { CARD_BACK, asThen, backOver, defaultView, inForce, inPlayOrder, isBack, keepingKeys, kindSpent, markedPlays, playOver, playsFallingOn, shownPlays, useCardView, usePlays, useRewound, type Plays } from './plays.ts';
@@ -798,6 +799,9 @@ function EndedRow({ open, onToggle, ...props }: RowProps & { readonly open: bool
 
 const NAMES_SHOWN = 3;
 
+/** Whether a play is up now, as Who draws it: held by a moment's box (`then`, an ORIGIN box) as it stood, else in force at the page's clock. Who's rows and a tab's first fold both ask this, so they cannot disagree. */
+const isUpNow = (p: CardPlay, now: number, then: ReadonlySet<Id> | undefined, keeping: ReadonlySet<string>): boolean => then?.has(p.id) === true || inForce(p, now, keeping.has(p.card));
+
 /**
  * Every kind the Lens holds, in the tabs' order, for a tab row too long to show them all (the All button). Each entry is a button with the kind's name, its count of plays and, where any play of it is
  * up now (`inForce`), a sign that is no more than a sign: its words for a screen reader are "N up now". The visit's tab, where there is one, is first and has no count. The grid is a way to the tabs; the tabs stay.
@@ -827,7 +831,7 @@ function KindsGrid({ kinds, labelOf, artOf, billed, counts, now, keeping, onChoo
   );
 }
 
-/** Whether Who is unfolded is the Lens's, so it stays as it is when the tab changes and starts folded with the next Lens. */
+/** Whether Who is unfolded is the Lens's, per kind: a tab first shown opens it while any play of the kind is up now (`isUpNow`) and folds it when all have ended (decided once), and a press keeps for that tab alone; the next Lens decides again. */
 function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post, stored, held, count, pageCard, ...row }: Omit<RowProps, 'play' | 'caster' | 'face' | 'ink'> & {
   /** The ink of each play, as the marks draw it. */
   readonly inkOfPlay: (play: CardPlay) => string | undefined;
@@ -847,7 +851,7 @@ function Who({ plays, nameOf, faceOf, inkOfPlay, card, unfolded, onToggle, post,
   const { instance } = useKayfa();
   /* Up now and Ended, by `inForce`. A play a moment holds (`then`, an ORIGIN box) is judged as it stood, up then; so a moment's rows draw no heading, as today. */
   const keeping = useMemo(() => keepingKeys(instance.cards), [instance.cards]);
-  const upNow = (p: CardPlay) => row.then?.has(p.id) === true || inForce(p, row.now, keeping.has(p.card));
+  const upNow = (p: CardPlay) => isUpNow(p, row.now, row.then, keeping);
   /* Partitioned only while Who is unfolded: folded, it draws no row. */
   const up = unfolded ? plays.filter(upNow) : [];
   const ended = (unfolded ? plays.filter((p) => !upNow(p)) : []).sort((a, b) => (a.playedAt < b.playedAt ? 1 : a.playedAt > b.playedAt ? -1 : a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
@@ -1088,7 +1092,8 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       return marks.find((m) => m.getAttribute('data-kb-card') === o.card) ?? marks.find((m) => m.classList.contains('kb-mark-more')) ?? marks[0] ?? null;
     },
   }), []);
-  const [unfolded, setUnfolded] = useState(false);
+  /* Whether Who is unfolded, per kind: undecided (absent) takes the tab's default below, which is recorded once the tab is first shown. */
+  const [folds, setFolds] = useState<Readonly<Record<string, boolean>>>({});
   /* Esc and × are a deliberate close: focus goes back to the mark whatever held it (a press on the post moves it to the post). */
   const lensCue = useLensCue();
   const cue = useCue();
@@ -1121,6 +1126,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const allButton = useRef<HTMLButtonElement>(null);
   const showAll = overflows && !onForm;
   const gridOn = grid && showAll;
+  const aboutLine = card === null ? null : lensAbout(ui.cards, card, here.plays);
   useLayoutEffect(() => { tabs.current.get(card ?? '')?.scrollIntoView?.({ block: 'nearest', inline: 'center' }); }, [card]);
   useEffect(() => {
     const el = tabRow.current;
@@ -1136,6 +1142,14 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
   const body = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const [above, setAbove] = useState(false);
+  const decidable = card !== null && !onVisit && !onForm && !gridOn && card !== VISIT_KIND;
+  /* A card's tab, first shown in this Lens, opens Who while any play of its kind is up now and folds it when all have ended. It is recorded once, so a later arrival or end does not change it. */
+  const firstUnfolded = decidable && billed.some((p) => p.card === card && isUpNow(p, now, then, keeping));
+  const unfolded = card === null ? false : folds[card] ?? firstUnfolded;
+  useLayoutEffect(() => {
+    if (!decidable || folds[card] !== undefined) return;
+    setFolds((f) => ({ ...f, [card]: firstUnfolded }));
+  }, [card, decidable]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const el = body.current;
     if (!el) return undefined;
@@ -1275,6 +1289,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
       <div ref={body} className="kb-lens-body" {...{ [FRAME_SCROLLS]: '' }} tabIndex={-1} role="tabpanel" id={panelId} aria-labelledby={gridOn ? allId : tabId(card)}>
         {/* The fade at the body's top: it sticks to the scroll edge under the bar, and shows once the body is scrolled off its top. */}
         <div className="kb-lens-fade-top" aria-hidden="true" />
+        {!gridOn && !onVisit && !onForm && aboutLine !== null && <p className="kb-lens-about">{aboutLine}</p>}
         {/* The grid is the whole body while it shows: the Report foot link goes with the tab's sections, and is back with them. */}
         {gridOn ? <KindsGrid kinds={kinds} labelOf={labelOf} artOf={tabArtOf} billed={billed} counts={here.counts} now={now} keeping={keeping} onChoose={pick} /> : <>
         {/* refusal-line: the screen's own sentence, never server text */}
@@ -1296,7 +1311,7 @@ export function Lens({ open, store, post, plays, tallies, mine, compare, to, nam
           <div className="kb-lens-section kb-lens-act"><Kit card={name} controls={view.controls} ink={ink} /></div>
         )}
         {!onVisit && !onForm && <Who
-          key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => { cue('btn.secondary'); setUnfolded((u) => !u); }} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
+          key={card} plays={rowPlays} post={post} stored={here.plays} held={heldIds} count={count} pageCard={pageCard} inkOfPlay={(p) => inkOf(ui, p, [...ofKind].sort(inPlayOrder), onInk)} unfolded={unfolded} onToggle={() => { cue('btn.secondary'); setFolds((f) => ({ ...f, [card]: !(f[card] ?? firstUnfolded) })); }} nameOf={nameOf} faceOf={faceOf} card={name} view={shownView} tallies={tallies} mine={mine} compare={compare} to={to} moments={moments} then={then} store={plays} admin={admin} now={now}
           onSpin={(play, spinName) => { lensCue('close'); store.close(); onSpin(play, spinName, open.opener); }}
         />}
         {reportTo && <p className="kb-report-foot"><ReportLink post={reportTo.post} version={reportTo.version} kicker={reportTo.kicker} className="kb-report-link" /></p>}

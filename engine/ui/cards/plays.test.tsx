@@ -9,7 +9,7 @@ import type { ActKind } from '../data/api.ts';
 import { localKey } from '../../rules/emoji.ts';
 import { backoff, REPEAT_TRIES } from './tails.ts';
 import { asThen, blindPlaysOf, totalsWithheld, CARD_BACK, createPlays, defaultView, effectCards, holdsEffects, hydrate, inForce, kindSpent, readSurface, rereadSurfaces, inPlayOrder, isBack, livePlays, localKindsOf, stackPlays, markedPlays, playOf, openingOf, playOver, playsFallingOn, nextEnd, lockoutLive, shownPlays, withHandedOut } from './plays.ts';
-import type { CardPlay, CardView } from './types.ts';
+import type { CardPlay, CardUi, CardView } from './types.ts';
 import { readRewinds, rewoundOf, rewoundPlays } from './plays.ts';
 import type { KayfaApi, Rewind } from '../data/api.ts';
 import { endable } from './Lens.tsx';
@@ -325,21 +325,22 @@ describe('the default view', () => {
   test('says the card\'s summary, with no edge, notch or controls', () => {
     expect(defaultView(rules, { summary: 'Splats ink on a post.', describe: () => 'Splats ink. Costs 2.' }, settings)).toEqual({ progress: null, state: 'Splats ink on a post.', yours: false, controls: [], notes: {} });
   });
-  test('says the first sentence of what the card describes when it gives no summary', () => {
-    expect(defaultView(rules, { describe: () => 'Splats ink on a post. It costs 2 and washes off.' }, settings).state).toBe('Splats ink on a post.');
-    expect(defaultView(rules, { describe: () => 'No full stop here' }, settings).state).toBe('No full stop here');
+  test('says the first sentence of what the card describes when a ui reaches it with no summary at run time', () => {
+    const bare = (describe: () => string) => ({ describe }) as unknown as Pick<CardUi, 'status' | 'summary' | 'describe'>;
+    expect(defaultView(rules, bare(() => 'Splats ink on a post. It costs 2 and washes off.'), settings).state).toBe('Splats ink on a post.');
+    expect(defaultView(rules, bare(() => 'No full stop here'), settings).state).toBe('No full stop here');
   });
   test('says the card\'s status in place of its summary, from the plays it has when the status is a function of them', () => {
     expect(defaultView(rules, { status: 'Sparkling every post by that character', summary: 'Cast on a character.', describe: () => 'x' }, settings).state).toBe('Sparkling every post by that character');
-    const stacked = { status: (plays: readonly unknown[]) => `${plays.length} of 3 stacked`, describe: () => 'x' };
+    const stacked = { status: (plays: readonly unknown[]) => `${plays.length} of 3 stacked`, summary: 'x', describe: () => 'x' };
     expect(defaultView(rules, stacked, settings, undefined, [{}, {}] as never).state).toBe('2 of 3 stacked');
     expect(defaultView(rules, stacked, settings).state).toBe('0 of 3 stacked');
   });
   test('gives a play that ends on a timer an ends, "Ends Nov 7, 9:14 PM", in the reader\'s zone', () => {
     expect(process.env.TZ).toBe('America/Los_Angeles');
-    const view = defaultView(rules, { status: 'Pinned', describe: () => 'x' }, settings, '2026-11-08T05:14:00.000Z', [], Date.parse('2026-11-01T00:00:00.000Z'));
+    const view = defaultView(rules, { status: 'Pinned', summary: 'x', describe: () => 'x' }, settings, '2026-11-08T05:14:00.000Z', [], Date.parse('2026-11-01T00:00:00.000Z'));
     expect(view.ends).toMatch(/^Ends Nov 7, 9:14\sPM$/u);
-    expect(defaultView(rules, { status: 'Pinned', describe: () => 'x' }, settings).ends).toBeUndefined();
+    expect(defaultView(rules, { status: 'Pinned', summary: 'x', describe: () => 'x' }, settings).ends).toBeUndefined();
   });
   test('falls back to the card\'s name where there is nothing to say it with', () => {
     expect(defaultView(rules, undefined).state).toBe('Whoops!');

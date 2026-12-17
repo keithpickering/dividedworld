@@ -39,7 +39,7 @@ export const ui: CardUi = {
   /* The sign's splotches count the boos, over the post's reactions and its local kinds. */
   readsTally: true,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: kickMeCanvas, mark: kickMeMark, credit: kickMeArt.credit, tagline: 'Earn more when your post bombs.' },
-  summary: `Used on your post. For ${spanWords(kickMe.lasts!)}, negative reactions pay ${flatVotes()} more, and the first ${kickMe.refunds!.count} landed ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves go back to their players.`,
+  summary: `Used on one of its player's own posts. For ${spanWords(kickMe.lasts!)}, negative reactions pay ${flatVotes()} more, and the first ${kickMe.refunds!.count} landed ${alignmentTag(kickMe.refunds!.flavors[0]!)} Moves go back to their players.`,
   status: 'Wearing a Kick Me sign',
   describe: (_settings: Settings) =>
     `A ${alignmentTag(kickMe.alignment)} card, ${kickMe.rarity}, used on one of your own posts. For ${spanWords(kickMe.lasts!)} a Kick Me sign is taped on it. Each heat or groan vote on that post, from a player of any class, pays its author ${earn()}. The first ${kicks()} played on that post land as usual, and each card goes back to its player's hand (the card, not any price paid to play it). A Move that a card set face down catches or hands back first, or a Mod Bot's Move, does not count. The sign stays up and keeps paying after the ${count(kickMe.refunds!.count)} are used, until it ends. A post carries one at a time. It costs nothing more to use.`,

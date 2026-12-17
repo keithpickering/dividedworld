@@ -68,7 +68,7 @@ const NONE: ReadonlySet<string> = new Set();
 
 const HOLD_HELP = 'Hold Space or Enter on this button to scrub the wall away line by line, at the pace of a hand, on your screen only. Let go to stop. It never clears the wall all at once.';
 const WASH_HELP = 'Hold Space or Enter on this button to wash the wall line by line, at the pace of a hand, for everyone. Let go to stop. It never clears the wall all at once.';
-const ENDS = 'Ends on your screen when you scrub it off. The author can wash it off for everyone, and anyone can tag it again.';
+const ENDS = 'Ends on your screen when you scrub it off.';
 
 type Pt = readonly [number, number];
 /**

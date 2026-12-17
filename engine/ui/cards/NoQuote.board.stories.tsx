@@ -22,7 +22,7 @@ const STOPPER: CardRules = {
   key: 'kb-test-no-quote', name: 'No Quote', alignment: 'salty', rarity: 'uncommon', play: 'use', gimmick: { kind: 'noQuote' }, lasts: { unit: 'day', count: 7 },
   playPrice: () => 0, validateConfig: (c) => ok(c), canApply: () => ok(undefined),
 };
-const STOPPER_UI: CardUi = { key: STOPPER.key, art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)', canvas: '', mark: '', tagline: 'Say it once.', credit: 'Test' }, describe: () => 'The engine\'s test no-quote card.' };
+const STOPPER_UI: CardUi = { key: STOPPER.key, art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)', canvas: '', mark: '', tagline: 'Say it once.', credit: 'Test' }, summary: 'x', describe: () => 'The engine\'s test no-quote card.' };
 
 /** Lay the play on #41, then say the thread is ready to be read. */
 function useSeeded(thread: string | null): boolean {

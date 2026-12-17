@@ -12,7 +12,7 @@ import hallPassArt from './art.json';
 export const ui: CardUi = {
   key: 'hall-pass',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: hallPassCanvas, mark: hallPassMark, credit: hallPassArt.credit, tagline: "Wave a Mod Bot's visit away." },
-  summary: "Set face down on your post. Ends the next Mod Bot visit to it when the visit starts.",
+  summary: "Set face down on one of its player's own posts. Ends the next Mod Bot visit to it when the visit starts.",
   /* As Card Collector's: the same words, so none can be told from another. */
   status: 'Set, face down to everyone else',
   describe: (settings: Settings) =>

@@ -26,7 +26,7 @@ const instance: Instance = { ...testInstance, cards: [appeal, plain], settings: 
 const given = new Map<string, EffectProps>();
 const art = { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' };
 const drawing: CardUi = {
-  key: 'appeal', describe: () => 'appeal', art,
+  key: 'appeal', summary: 'x', describe: () => 'appeal', art,
   Effect: (props: EffectProps) => {
     given.set(`appeal:${props.post.id}`, props);
     return (
@@ -38,7 +38,7 @@ const drawing: CardUi = {
   },
 };
 const quiet: CardUi = {
-  key: 'plain', describe: () => 'plain', art,
+  key: 'plain', summary: 'x', describe: () => 'plain', art,
   Effect: (props: EffectProps) => { given.set(`plain:${props.post.id}`, props); return <div>{props.children}</div>; },
 };
 

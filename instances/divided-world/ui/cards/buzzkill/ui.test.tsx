@@ -14,7 +14,7 @@ describe('Buzzkill in plain words (the Buzzkill plan, Task 8)', () => {
     expect(ui, 'buzzkill is listed').toBeDefined();
     expect([ui!.art.color, ui!.art.ink]).toEqual(['#ff3d7f', '#14030a']);
     expect(ui!.art.tagline).toBe('End a Gimmick early.');
-    expect(ui!.summary).toBe('Played on a post or a character. Ends one Gimmick there, up to rare. You choose which.');
+    expect(ui!.summary).toBe('Played on a post or a character. Ends one chosen Gimmick there, up to rare.');
     expect(ui!.status).toBe('Ended a Gimmick early');
     expect(ui!.ConfigForm).toBeDefined();
     expect(ui!.Effect).toBeUndefined();
