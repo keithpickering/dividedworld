@@ -100,13 +100,22 @@ describe('On sale while the machine is read', () => {
   const none = () => document.querySelectorAll('.kb-cb-none').length;
   const notes = () => screen.getAllByRole('status').map((n) => n.textContent);
 
-  test('while the machine is being read, the page does not say no card matches, says it is checking, and the list is busy', async () => {
+  test('while the machine is being read, the page draws no list, does not say no card matches, and says it is checking', async () => {
     open('?sale=1', crowd, (fake) => { vi.spyOn(fake, 'machine').mockImplementation(() => new Promise(() => {})); });
-    await screen.findByRole('list', { name: 'The cards' });
+    await waitFor(() => expect(notes()).toContain('Checking what the machine sells.'));
+    expect(screen.queryByRole('list', { name: 'The cards' })).not.toBeInTheDocument();
     expect(screen.queryByText('No card matches.')).not.toBeInTheDocument();
     expect(none()).toBe(0);
-    expect(notes()).toContain('Checking what the machine sells.');
-    expect(list()).toHaveAttribute('aria-busy', 'true');
+  });
+
+  test('a slow machine: the list first drawn under On sale is already narrowed to what it sells', async () => {
+    open('?sale=1', crowd, (fake) => {
+      const real = fake.machine.bind(fake);
+      vi.spyOn(fake, 'machine').mockImplementation(async (...args: Parameters<typeof real>) => { await new Promise((r) => setTimeout(r, 50)); return real(...args); });
+    });
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(13);
+    expect(notes().join(' ')).not.toMatch(/machine/u);
   });
 
   test('when the machine cannot be read, On sale narrows nothing and the page says so', async () => {

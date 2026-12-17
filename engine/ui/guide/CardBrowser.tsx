@@ -94,10 +94,10 @@ const GridCard = memo(function GridCard({ item, onOpen, setRef }: { readonly ite
 });
 
 /** The desktop's grid: every card at the fan size, its picture loading when it nears the window. */
-function Grid({ items, onOpen, setRef, busy }: { readonly items: readonly Findable[]; readonly onOpen: (face: CardFace) => void; readonly setRef: SetRef; readonly busy: boolean }) {
+function Grid({ items, onOpen, setRef }: { readonly items: readonly Findable[]; readonly onOpen: (face: CardFace) => void; readonly setRef: SetRef }) {
   return (
     /* The fan's width comes from the card template's sizes, so the grid's columns follow it. */
-    <ul className="kb-cb-grid" aria-label="The cards" aria-busy={busy || undefined} style={{ '--kb-cb-fan': `${SIZES.fan}px` } as CSSProperties}>
+    <ul className="kb-cb-grid" aria-label="The cards" style={{ '--kb-cb-fan': `${SIZES.fan}px` } as CSSProperties}>
       {items.map((item) => <GridCard key={item.face.key} item={item} onOpen={onOpen} setRef={setRef} />)}
     </ul>
   );
@@ -109,13 +109,12 @@ const EASED_UP_TO = 3;
 const BEYOND = 2;
 
 /** The phone's row: the hand's swipe row over the shown cards. `middle` is the index of the card in the middle, and the row tells `onMiddle` when its scroll moves it. */
-function PhoneRow({ items, middle, onMiddle, onOpen, setRef, busy }: {
+function PhoneRow({ items, middle, onMiddle, onOpen, setRef }: {
   readonly items: readonly Findable[];
   readonly middle: number;
   readonly onMiddle: (index: number) => void;
   readonly onOpen: (face: CardFace) => void;
   readonly setRef: SetRef;
-  readonly busy: boolean;
 }) {
   const list = useRef<HTMLUListElement>(null);
   const n = items.length;
@@ -249,7 +248,7 @@ function PhoneRow({ items, middle, onMiddle, onOpen, setRef, busy }: {
 
   return (
     <ul
-      className="kb-cb-row" aria-label="The cards" ref={list} aria-busy={busy || undefined}
+      className="kb-cb-row" aria-label="The cards" ref={list}
       style={{ '--kb-cb-step': `${SWIPE_STEP}px`, '--kb-cb-card': `${SIZES.phone}px` } as CSSProperties}
       onScroll={onScroll} onKeyDown={onKeys}
       onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}
@@ -314,7 +313,7 @@ function Cards() {
 
   const queryText = location.query.toString();
   const finder = useMemo(() => finderFrom(queryText), [queryText]);
-  /* While the machine is read, or when it cannot be, On sale has no slots to go by: while it is read the list waits (it is busy, not empty), and where it cannot be read On sale narrows nothing. */
+  /* While the machine is read, or when it cannot be, On sale has no slots to go by: while it is read no list is drawn (the list a player first sees is the one On sale narrowed, never an empty one that fills), and where it cannot be read On sale narrows nothing. */
   const reading = finder.onSale && status === 'loading';
   const unread = finder.onSale && status === 'failed';
   const shown = useMemo(() => findCards(items, unread ? { ...finder, onSale: false } : finder), [items, finder, unread]);
@@ -412,7 +411,7 @@ function Cards() {
         {unread && <p className="kb-cb-machine" role="status">The machine can't be read right now, so On sale narrows nothing.</p>}
       </Pane>
 
-      {phone ? <PhoneRow items={shown} middle={middle} onMiddle={setMiddle} onOpen={open} setRef={setRef} busy={reading} /> : <Grid items={shown} onOpen={open} setRef={setRef} busy={reading} />}
+      {reading ? null : phone ? <PhoneRow items={shown} middle={middle} onMiddle={setMiddle} onOpen={open} setRef={setRef} /> : <Grid items={shown} onOpen={open} setRef={setRef} />}
 
       {shown.length === 0 && !reading && (
         <CalmRegion className="kb-cb-none">
