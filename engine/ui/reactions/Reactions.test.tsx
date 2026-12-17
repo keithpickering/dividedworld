@@ -1580,6 +1580,34 @@ describe('a post-local reaction and a blind post', () => {
       expect(picker().querySelector('[data-kb-quadrant="excitedPositive"]')).toHaveAttribute('data-kb-layout', 'columns');
     });
 
+    test('rows lay each tile at its grid lines, over the fewest equal tracks, with the units the rows share', async () => {
+      const w = world();
+      const five = ['\u{1F480}', '\u{1F389}', '\u{1F921}', '\u{1F47B}', '\u{1F438}'].map((e) => play(w.theirs, 'overreaction', w.spritey, { config: { emoji: e, quadrant: 'calmPositive' } }));
+      row(w, w.theirs, w.spritey, five);
+      await open();
+      const calm = picker().querySelector<HTMLElement>('[data-kb-quadrant="calmPositive"]')!;
+      const kinds = calm.querySelector<HTMLElement>('.kb-picker-kinds')!;
+      /* Three bands (the card rows farthest first, then the house) of a quadrant: four cards, one card, the house. */
+      expect(kinds.style.gridTemplateColumns).toBe('repeat(4, 1fr)');
+      expect(kinds.style.gridTemplateRows).toBe('repeat(3, 1fr)');
+      expect(kinds.style.getPropertyValue('--kb-picker-units')).toBe('3');
+      const at = [...kinds.querySelectorAll<HTMLElement>('button')].map((b) => [b.style.gridColumn, b.style.gridRow]);
+      expect(at).toEqual([
+        ['1 / span 4', '3 / span 1'],
+        ['1 / span 1', '2 / span 1'], ['2 / span 1', '2 / span 1'], ['3 / span 1', '2 / span 1'], ['4 / span 1', '2 / span 1'],
+        ['1 / span 4', '1 / span 1'],
+      ]);
+    });
+
+    test('on the sheet, before anything is measured, the quadrant is guessed from the window\'s width', async () => {
+      onAPhone();
+      const w = world();
+      row(w, w.theirs, w.spritey, [skull(w.theirs, w.spritey, 'calmPositive')]);
+      await open();
+      /* The sheet's quadrant is 151px wide at 390px: room for a card stack beside the house tile. */
+      expect(picker().querySelector('[data-kb-quadrant="calmPositive"]')).toHaveAttribute('data-kb-layout', 'columns');
+    });
+
     test('a quadrant\'s measured width, where the screen can measure, decides its layout', async () => {
       const seen: { fn: (e: unknown[]) => void; els: Element[] }[] = [];
       vi.stubGlobal('ResizeObserver', class {
