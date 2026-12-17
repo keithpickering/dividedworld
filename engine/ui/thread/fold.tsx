@@ -134,7 +134,6 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
      * it would any post's.
      */
     const retarget = () => {
-      if (stopped) return;
       const to = natural();
       if (Math.abs(to - target) < 0.5) return;
       target = to;
@@ -169,7 +168,6 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
      * picture can land between the two and aim the height again; the end waits for that run too.
      */
     const ending = () => {
-      if (stopped) return;
       if (!heightRun.finished) { heightRun.done.then(ending, ending); return; }
       end();
     };
