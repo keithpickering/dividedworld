@@ -70,7 +70,7 @@ export interface LandingLook {
  */
 export function landingLook(
   play: { readonly faceDown?: true; readonly caught?: string; readonly untaken?: true },
-  card: { readonly alignment: Alignment; readonly draws: boolean } | undefined,
+  card: { readonly alignment: Alignment; readonly draws: boolean; readonly behind?: boolean } | undefined,
 ): LandingLook {
   if (play.faceDown || !card) return { kind: 'tap', face: 'back', flavor: null };
   const taps = play.caught !== undefined || play.untaken === true || !card.draws;
