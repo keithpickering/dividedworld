@@ -96,6 +96,12 @@
       "target": "engine/ui/cards/plays.ts",
       "task": "3",
       "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/cards/lens-words.ts.stub.patch",
+      "target": "engine/ui/cards/lens-words.ts",
+      "task": "3",
+      "kind": "stub-patch"
     }
   ]
 }
