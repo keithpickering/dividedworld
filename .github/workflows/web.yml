@@ -41,7 +41,7 @@ jobs:
       fail-fast: false
       matrix:
         variant: [base, raf]
-        rep: [1, 2]
+        rep: [1, 2, 3, 4, 5]
     name: e2e probe (${{ matrix.variant }} ${{ matrix.rep }})
     timeout-minutes: 30
     steps:
@@ -52,9 +52,8 @@ jobs:
       - run: npm ci --no-audit --no-fund
       # The runner has no browser of its own; CI is the one place one is downloaded.
       - run: npx playwright install --with-deps chromium
-      - run: npx vite build web --mode e2e
-      - run: npx playwright test --workers 2 --test-list e2e/probe.list --repeat-each 150 --reporter=dot,json
-        env: { CI: '1', KB_PROBE_VARIANT: '${{ matrix.variant }}', PLAYWRIGHT_JSON_OUTPUT_NAME: 'e2e/report/timings/results.json' }
+      - run: npm run test:e2e -- --cost-shard=5/10
+        env: { CI: '1', KB_PROBE_VARIANT: '${{ matrix.variant }}', }
       # The board match's side-by-side pictures and mismatch lists (e2e/boards.spec.ts), on a pass as well: each shard's
       # own, for the boards that shard ran.
       - uses: actions/upload-artifact@v4
