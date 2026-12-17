@@ -40,9 +40,10 @@ export function contentAreaOfPost(seq: number | null | undefined): Element | nul
  * makes): a post already framed keeps the page where it is, since nothing hides its landing. Returns whether the page was scrolled. Instant, as `bringClear` is.
  */
 export function bringFramed(area: Element | null): boolean {
-  if (area === null) return false;
+  if (area === null || typeof area.scrollIntoView !== 'function') return false;
   const rect = area.getBoundingClientRect();
   if (framedNow({ top: rect.top, bottom: rect.bottom }, clearView())) return false;
-  bringClear(area);
+  /* Straight to the clear view's top, not through `bringClear`: its clear area ends at the bottom padding alone, and the HUD can stand taller than that, which the landing's watch counts. */
+  area.scrollIntoView({ block: 'start', behavior: 'instant' });
   return true;
 }

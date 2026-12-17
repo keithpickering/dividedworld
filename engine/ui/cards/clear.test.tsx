@@ -109,6 +109,26 @@ describe('bringFramed', () => {
     expect(el.scrollIntoView).not.toHaveBeenCalled();
   });
 
+  test('an area under a HUD taller than the bottom padding is scrolled, as the landing counts the HUD', () => {
+    /* The padding leaves 60 to 700 clear, but the HUD's measured 400px covers the window from 400: the area at 250 to 550 is a half out of the clear view the landing's watch reads. */
+    root.style.scrollPaddingBottom = '100px';
+    root.style.setProperty('--kb-hud-measured', '400px');
+    try {
+      const el = at(250, 300);
+      expect(bringFramed(el)).toBe(true);
+      expect(el.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+    } finally {
+      root.style.removeProperty('--kb-hud-measured');
+    }
+  });
+
+  test('where the page cannot scroll an element, it says the page did not move', () => {
+    const el = document.createElement('div');
+    el.getBoundingClientRect = () => ({ top: 900, bottom: 1100, left: 0, right: 300, width: 300, height: 200, x: 0, y: 900, toJSON: () => ({}) });
+    Object.defineProperty(el, 'scrollIntoView', { value: undefined });
+    expect(bringFramed(el)).toBe(false);
+  });
+
   test('no area, no scroll', () => {
     expect(bringFramed(null)).toBe(false);
   });
