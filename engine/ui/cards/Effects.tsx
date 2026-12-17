@@ -49,7 +49,7 @@ import { MomentFrame, MomentView, useShownMoment, useShownPresent } from './Mome
 import { backoff, REPEAT_TRIES, tailStore, useTails } from './tails.ts';
 import { driveStore, drivesOfPlays, giftOf, useDriveGifts, type Gifts, type PlayedDrive } from './drives.ts';
 import { currentVersion, resolveWritten, versionAt, versionsOf } from './written.ts';
-import { actsOnPost, createPlays, hiddenByRewind, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
+import { actsOnPost, createPlays, hiddenByRewind, homeOf, inPlayOrder, keepingKeys, livePlays, localKindsOf, nextEnd, playOf, playsFallingOn, readSurface, shownPlays, TIMER_MOST, useAt, usePlays, useRewound, withHandedOut, type Plays } from './plays.ts';
 import { createClaims, NO_INK } from './claims.ts';
 import { createCovers, CoversCtx, registerCovers, type Covers } from './obscure.ts';
 import { Loading } from './Loading.tsx';
@@ -866,7 +866,8 @@ function momentDrawing(moment: PlayMoment, rules: readonly CardRules[], ui: read
   /* What is drawn does not depend on names, so the parts are made with none. */
   const parts = momentParts(moment, rules, ui, () => '');
   const store = createPlays();
-  store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id)));
+  /* The moment's own play on a character is in the store too (it is `above`, not drawn among the post's layers), so the moment's landing host finds it to throw. */
+  store.add(moment.layers.map((l) => l.act).filter((a) => parts.drawn.some((p) => p.id === a.id) || a.id === parts.above?.id));
   store.setStates(parts.states);
   const made = { rules, ui, parts, store };
   drawings.set(moment, made);
@@ -908,8 +909,10 @@ const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, cast
  * own, so nothing here reads or changes the live post's, and share one ink registry as a post's do. The reader is nobody in particular:
  * a moment is the same for every reader.
  */
-export function MomentEffects({ moment, place, nameOf, onView, children }: {
+export function MomentEffects({ moment, place, nameOf, onView, lands, children }: {
   readonly moment: PlayMoment; readonly place: EffectPlace;
+  /** The moment's own play, thrown at the post as it was when this is drawn (a play's own moment; "As it was spun" gives none). Each mount arrives it again, so Reset (which remounts this) plays it again. */
+  readonly lands?: Id;
   readonly nameOf: (character: Id | null) => string;
   /** The view each drawn card's effect shows, by card key, or null when its effect is gone. */
   readonly onView: (card: string, view: CardView | null) => void;
@@ -920,9 +923,21 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   const { parts, store } = momentDrawing(moment, instance.cards, ui.cards);
   const here = store.get(moment.version.id);
   /* A play the moment's own store has not landed yet is not drawn, as on a live post (`useLanding.ts`). */
-  const { withheld } = usePostLanding(store, moment.version.id);
+  const { withheld: held } = usePostLanding(store, moment.version.id);
+  /* The play to land is withheld from the first frame, before it is arrived below, so its effect is never drawn and taken away again. */
+  const [asked, setAsked] = useState(lands === undefined);
+  const withheld = useMemo(() => (asked || lands === undefined || held.has(lands) ? held : new Set([...held, lands])), [asked, lands, held]);
   const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld)), [here.plays, withheld]);
   const above = parts.above !== null && !withheld.has(parts.above.id) ? parts.above : null;
+  /* Where the moment's words are drawn, for the moment's landing host (Landing.tsx). */
+  const seat = useRef<HTMLElement | null>(null);
+  /* After the host's join (a child's layout effect runs first): the play arrives, and the host throws it once the moment's content area is framed. */
+  useLayoutEffect(() => {
+    if (lands === undefined) return;
+    const own = [...here.plays, ...(parts.above === null ? [] : [parts.above])].find((p) => p.id === lands);
+    if (own !== undefined) landingsOf(store).arrive({ play: own.id, home: homeOf(own), beyond: own.reach !== undefined }, { again: true });
+    setAsked(true);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   /* The moment's ink registry, one for all its effects (claims.ts), ranked as PostEffects ranks them. */
   const claims = useMemo(createClaims, []);
   const row = useRowBinding();
@@ -958,7 +973,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   }, [counted, above, ui.cards, writing, written]);
   /* The words box holds the words and the writing cards' wraps; every other wrap is outside it, as in PostEffects. */
   let wrapped: ReactNode = children;
-  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles}>{node}</WordsBox></CoversCtx.Provider>;
+  const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{node}</WordsBox></CoversCtx.Provider>;
   if (order.inside === 0) wrapped = words(wrapped);
   for (const [rank, { key, reach, mine, written: tails }] of order.list.entries()) {
     const card = ui.cards.find((c) => c.key === key)!;
@@ -980,7 +995,7 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
     }
     if (rank + 1 === order.inside) wrapped = words(wrapped);
   }
-  return <>{wrapped}{filled}</>;
+  return <>{wrapped}{filled}<Landing key="landing" plays={store} post={moment.version} seat={seat} settles={settles} /></>;
 }
 
 /** The id of the version a moment's post is drawn at, read from the post's History once it is wanted; null until then and where it is not found. */

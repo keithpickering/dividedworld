@@ -11,6 +11,9 @@ import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { instance } from '../../index.ts';
 import { instanceUi } from '../index.ts';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx, cards/moment-landing.test.tsx). Here none joins, so a play a moment lands is drawn at once: this file holds what it is about, and its stub of the page's observer never says a post is framed. */
+vi.mock('../../../../engine/ui/cards/Landing.tsx', () => ({ Landing: () => null }));
+
 const hub = vi.hoisted(() => ({ handles: [] as { key: string; id: string; setGain: ReturnType<typeof vi.fn>; stop: ReturnType<typeof vi.fn> }[] }));
 vi.mock('../../../../engine/ui/audio/sound.ts', async (original) => {
   const actual = await original<typeof import('../../../../engine/ui/audio/sound.ts')>();

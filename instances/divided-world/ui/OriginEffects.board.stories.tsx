@@ -6,7 +6,7 @@
  *
  * - `HeadsWillRoll`, `ConsoleSlog`, `TuneItOut`, `AdFlock`, `PresentForYou`: three lines with that Season Two card on it, live in the box.
  * - `Whoops`: a post of three lines, edited (so Last edited shows), with Whoops! on it, the box showing it live. `WhoopsLanded`: the same, spun from the
- *   Whoops! play, so the box shows the play's moment, "as it landed", which is playable: a scrub washes its ink and Reset brings it back. `WhoopsPhone`: as `Whoops`, at the phone's width.
+ *   Whoops! play, so the box shows the play's moment, "as it landed", which is playable: the Whoops! card is thrown at the post as it was before the splat once the box is framed (docs/plans/2026-12-16-play-landing-plan.md, Task 7), then a scrub washes its ink and Reset throws the card and brings it back. `WhoopsPhone`: as `Whoops`, at the phone's width.
  * - `Fab`: one line with Feelin' Fab on it, live. `FabBright`: the same with a quote in it, Brighter effects on, and Feelin' Fab on the spin's opening
  *   post too.
  * - `GlitterSpun`: a Glitter Bomb on a character, spun from a post of theirs ("as it was spun"), its glitter live: a moment is playable (docs/plans/2026-11-16-playable-moments-design.md). `GlitterOverWhoops` (and its `Phone` twin): the same, the post carrying an older, part-washed Whoops!, so the box has a second strip of marks for it.
@@ -338,7 +338,7 @@ export const ConsoleSlog: Story = of('slog');
 export const TuneItOut: Story = of('tune');
 export const AdFlock: Story = of('adflock');
 export const PresentForYou: Story = of('present');
-/** The same, spun from the Whoops! play: the box shows the play's moment. */
+/** The same, spun from the Whoops! play: the box shows the play's moment, and plays the landing when it is framed. */
 export const WhoopsLanded: Story = of('landed');
 /** Feelin' Fab on one line, live. */
 export const Fab: Story = of('fab');
