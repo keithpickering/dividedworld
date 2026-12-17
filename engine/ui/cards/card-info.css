@@ -1,7 +1,12 @@
 /* A card's info body, shared by the Vending Machine's dialog and the Cards page's (the dialog frame's own width and title stay with each caller). */
 
+/*
+ * The card's rules name both of its classes, so they outrank the machine's `.kb-vending-about-body` (vending.css, a flex column 28rem wide, which
+ * the pack's dialog keeps) whichever sheet the bundle loads first: this one is imported with CardInfo, before the machine's own.
+ */
+
 /* The face's glow (its ring's box-shadow, about 30px) rises into whatever stands over it, and the title is 52px of text on solid ground under high contrast: the body starts one glow's reach under the bar. */
-.kb-vending-about-card {
+.kb-vending-about-body.kb-vending-about-card {
   margin-top: var(--kb-glass-space-xl);
   display: grid;
   grid-template-columns: 276px minmax(0, 1fr);
@@ -17,7 +22,7 @@
   min-width: 0;
 }
 
-:where(:root[data-kb-layout='phone']) .kb-vending-about-card {
+:where(:root[data-kb-layout='phone']) .kb-vending-about-body.kb-vending-about-card {
   grid-template-columns: minmax(0, 1fr);
   /* One glow's reach between the face and the price under it. */
   row-gap: var(--kb-glass-space-xl);

@@ -66,3 +66,19 @@ describe('CardInfo', () => {
     expect(text.querySelector('.kb-vending-about-says')!.nextElementSibling).toBe(getByText('Previous'));
   });
 });
+
+describe('the info body\'s layout', () => {
+  test('the card\'s grid holds over the machine\'s body rule whichever sheet loads first', async () => {
+    const { readFileSync } = await import('node:fs');
+    const sheet = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
+    for (const order of [['./card-info.css', '../vending/vending.css'], ['../vending/vending.css', './card-info.css']]) {
+      const styles = order.map((path) => { const s = document.createElement('style'); s.textContent = sheet(path); document.head.append(s); return s; });
+      const { container, unmount } = render(<CardInfo face={face()} price="1.00 to buy" />);
+      const body = container.querySelector('.kb-vending-about-card')!;
+      expect(getComputedStyle(body).display, order.join(' then ')).toBe('grid');
+      expect(getComputedStyle(body).maxWidth, order.join(' then ')).toBe('none');
+      unmount();
+      styles.forEach((s) => s.remove());
+    }
+  });
+});
