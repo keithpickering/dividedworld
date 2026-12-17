@@ -12,6 +12,7 @@ import { buildWorld, holdReads, renderIn, tapThread, testCutter, testInstance } 
 import { landsOn, ok, refuse, type CardRules } from '../../rules/cards.ts';
 import { pageOf, pageRange, threadHref } from './pages.ts';
 import { createTallies } from './tallies.ts';
+import { landingsOf } from '../cards/landings.ts';
 import { REACTION_GRACE_MS } from '../reactions/mine.ts';
 import { GAP_FILL_MS, GAP_RETRY_MAX_MS, READ_DEBOUNCE_MS, ThreadScreen } from './Thread.tsx';
 import { ACT_CACHE_SIZE, actLoader } from './locate.tsx';
@@ -35,10 +36,10 @@ vi.mock('../player.tsx', async (original) => {
 });
 
 /* The stores of plays the screens make, so a test can read one directly. */
-const stores = vi.hoisted(() => ({ made: [] as import('../cards/plays.ts').Plays[] }));
+const stores = vi.hoisted(() => ({ made: [] as import('../cards/plays.ts').Plays[], onMade: undefined as ((made: import('../cards/plays.ts').Plays) => void) | undefined }));
 vi.mock('../cards/plays.ts', async (original) => {
   const m = await original<typeof import('../cards/plays.ts')>();
-  return { ...m, createPlays: () => { const made = m.createPlays(); stores.made.push(made); return made; } };
+  return { ...m, createPlays: () => { const made = m.createPlays(); stores.made.push(made); stores.onMade?.(made); return made; } };
 });
 
 /* Glitter's landing places: the real ones, counted, so a test can ask what is registered and what has been let go. */
@@ -440,6 +441,23 @@ describe('Acts that are not posts', () => {
     expect(screen.getAllByRole('article')).toHaveLength(3);
     expect(post(3).querySelector('.kb-mark')).toBeNull();
     expect(screen.queryByRole('button', { name: /new posts?$/u })).toBeNull();
+  });
+
+  test('a card play heard live arrives at its post\'s landings, and one the page read does not', async () => {
+    const w = world(3);
+    w.fake.seed.card(w.spritey, w.ids[1]!, 'whoops', { message: 'read' });
+    const tapped = tapThread(w.fake);
+    /* A host joined by hand on every store the screen makes, before the page's read is in: what arrives live is withheld on it, a read is not. */
+    const hosts: ReturnType<typeof landingsOf>[] = [];
+    stores.onMade = (made) => { const l = landingsOf(made); l.join(w.ids[1]!, { homes: [], rank: 0 }); hosts.push(l); };
+    onTestFinished(() => { stores.onMade = undefined; });
+    open(w);
+    await within(await screen.findByRole('article', { name: /^Post 2 /u })).findByRole('button', { name: /^Whoops!, 1 play/u });
+    const withheld = () => hosts.flatMap((l) => [...l.state(w.ids[1]!).withheld]);
+    expect(withheld()).toEqual([]);
+    const heard = live(w.thread, null as unknown as number, w.pipe, { kind: 'card', seq: null, targetActId: w.ids[1]!, payload: { card: 'whoops', layer: 1, message: 'oops' }, currentPayload: { card: 'whoops', layer: 1, message: 'oops' }, createdAt: '2026-10-29T21:16:00Z' });
+    deliver(() => tapped().onAct?.(heard));
+    await waitFor(() => expect(withheld()).toEqual([heard.id]));
   });
 
   test('the page\'s counts are in the store: a post with more ended plays than the page holds counts the server\'s number', async () => {

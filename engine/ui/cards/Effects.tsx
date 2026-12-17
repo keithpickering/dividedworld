@@ -63,6 +63,7 @@ import { WORDS_BOX } from './body.ts';
 import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
+import { drawnNow, usePostLanding } from './useLanding.ts';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
 import { glassInk } from './ink.ts';
 import { useOwnerOf } from '../thread/context.ts';
@@ -103,6 +104,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const { actingCharacters, writingCharacters, characters, hudCharacter, wallet, refresh, session } = usePlayer();
   const play = usePlay();
   const here = usePlays(plays, post.id);
+  /* The plays that arrived live and have not yet landed on this post: not drawn yet, though still plays for everything below that reads them for what they are (`useLanding.ts`). */
+  const { withheld: notYet } = usePostLanding(plays, post.id);
   /*
    * A live rewind (Time Machine design, 4.2): the post's words are the version it names, and the plays drawn are those it lets show (`rewoundOf`). A hidden play is not ended, only not drawn here, so
    * everything below that reads the post's plays for what they are (tails, drives, the count) still does. Nothing is drawn until the rewind's view is in the store.
@@ -263,8 +266,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   /* An opened play whose card says its effect still has something to show this reader (an author's reveal of what a box held) stays on the post's layer until it has shown it. */
   const lingering = (p: CardPlay): boolean => p.opened === true && !p.reversed && !p.caught && !p.cut && !p.untaken && !p.faceDown && !p.reach && ui.cards.find((c) => c.key === p.card)?.lingers?.(api, session.account, p) === true;
   const layers = [
-    ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => rewound === null || presenting || rewound.shows(p)), of: l.of })),
-    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id)), of: here },
+    ...above.map((l) => ({ reach: l.reach as Reach, acting: (l.reach === 'thread' || l.reach === 'character' ? playsFallingOn(l.drawn, post, keeping, now) : livePlays(l.drawn, now)).filter((p) => (rewound === null || presenting || rewound.shows(p)) && !notYet.has(p.id)), of: l.of })),
+    { reach: 'post' as Reach, acting: counted.filter((p) => (actsOnPost(p) || lingering(p)) && !hidden.has(p.id) && !notYet.has(p.id)), of: here },
   ];
   /*
    * A play's moment shown here (As it landed): it replaces the post's words and every effect inside the takeovers, which keep wrapping
@@ -896,7 +899,10 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
   /* What is drawn does not depend on names, so a caller's new `nameOf` never builds the store again; the store is the moment's own, which its row reads too (`momentStore`). */
   const { parts, store } = momentDrawing(moment, instance.cards, ui.cards);
   const here = store.get(moment.version.id);
-  const counted = useMemo(() => withHandedOut(here.plays), [here.plays]);
+  /* A play the moment's own store has not landed yet is not drawn, as on a live post (`useLanding.ts`). */
+  const { withheld } = usePostLanding(store, moment.version.id);
+  const counted = useMemo(() => withHandedOut(drawnNow(here.plays, withheld)), [here.plays, withheld]);
+  const above = parts.above !== null && !withheld.has(parts.above.id) ? parts.above : null;
   /* The moment's ink registry, one for all its effects (claims.ts), ranked as PostEffects ranks them. */
   const claims = useMemo(createClaims, []);
   const row = useRowBinding();
@@ -922,14 +928,14 @@ export function MomentEffects({ moment, place, nameOf, onView, children }: {
    */
   const order = useMemo(() => {
     const wraps = [
-      ...(parts.above ? [{ key: parts.above.card, reach: 'character' as const, mine: [parts.above] }] : []),
+      ...(above ? [{ key: above.card, reach: 'character' as const, mine: [above] }] : []),
       ...[...new Set(counted.map((p) => p.card))].map((key) => ({ key, reach: 'post' as const, mine: counted.filter((p) => p.card === key) })),
     ];
     const nested = nestOrder(wraps, ui.cards, writing, ui.rowOrder);
     const list = [...nested.redraws, ...nested.writing, ...nested.rest, ...nested.takeovers, ...nested.covers].map((w) => ({ ...w, written: w.reach === 'post' ? writtenOf(written, w.mine, writing) : NOTHING_WRITTEN }));
     /* A moment's reader has released nothing, so a redrawing play in it is live: every other effect is given `redrawn`. */
     return { list, inside: nested.redraws.length + nested.writing.length, redrawn: nested.redraws.length > 0 };
-  }, [counted, parts.above, ui.cards, writing, written]);
+  }, [counted, above, ui.cards, writing, written]);
   /* The words box holds the words and the writing cards' wraps; every other wrap is outside it, as in PostEffects. */
   let wrapped: ReactNode = children;
   const words = (node: ReactNode) => <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles}>{node}</WordsBox></CoversCtx.Provider>;

@@ -5,6 +5,7 @@
 import { animate, motionValue, type MotionValue } from 'motion/react';
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { createSettling, markAreaIn } from '../cards/settling.ts';
 import type { CardUi } from '../cards/types.ts';
 import { useFeel } from '../glass/motion.ts';
@@ -150,7 +151,8 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article, sta
   /** Whose state this is: the live row's, or a moment's and its run (`useMomentRow`). Each key keeps the reader's own open or shut, so showing a moment and coming back leaves the live row as it was, and a Reset shuts the moment's. */
   readonly stateKey?: string;
 }): RowFolding {
-  const own = usePlays(plays, actId).plays;
+  /* A play that has not landed yet folds nothing (`useLanding.ts`). */
+  const own = drawnNow(usePlays(plays, actId).plays, usePostLanding(plays, actId).withheld);
   const folding = eligible && livePlays(own, now).some((p) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true);
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
   const folded = openKeys.has(stateKey);

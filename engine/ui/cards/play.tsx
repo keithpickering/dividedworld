@@ -281,7 +281,7 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       const act = answer.value;
       try {
         await c.target.know([act.character]);
-        c.target.plays.add([act]);
+        c.target.plays.add([act], { arrived: true });
         await playerNow.current.refresh();
       } catch { /* the play has landed; the page catches up from its channel */ }
       if (accountNow.current !== owner) return answer;

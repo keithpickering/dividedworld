@@ -914,7 +914,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
         /* A card play is a tag on its post, never a place in the thread: it is added to the post it names, wherever that post is, once its caster is known. */
         if (a.kind === 'card') {
           void ensurePeople([a.character]).then(() => {
-            plays.add([a]);
+            plays.add([a], { arrived: true });
             /* A rewind that lands while the reader is here comes without its view: read once, kept by its play; the post shows as it was until it is in, then rewound (`readRewinds`). */
             void readRewinds(api, plays, [a], rewinding, () => askCatchUp.current());
             /* A veil on a post of this screen changes who wrote it (or what its row shows) for every reader: the page is read again, and the end is waited for. */
@@ -967,7 +967,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
             void ensurePeople([who]).then(() => markLocked(who), quietly);
           }
           void ensurePeople([a.character]).then(() => {
-            plays.add([a]);
+            plays.add([a], { arrived: true });
             if (a.kind === 'set') return api.myFaceDown([a.id]).then((faces) => { plays.setFaces(faces); }, () => {});
             return undefined;
           }).catch(quietly);
@@ -1049,7 +1049,7 @@ function ThreadView({ thread, doc }: { readonly thread: Id; readonly doc: Thread
       if (!shown) return;
       /* A heart or an unban changed the character's postbit as it landed: read it again, so its warn bar and ban are drawn as they stand. */
       if (reach === 'character' && barMoves(instance.cards.find((c) => c.key === a.payload.card))) void knowAgain([a.payload.character as Id]).catch(quietly);
-      void ensurePeople([a.character]).then(() => { plays.add([a]); return readEffects(api, plays, [a], effects); }).catch(quietly);
+      void ensurePeople([a.character]).then(() => { plays.add([a], { arrived: true }); return readEffects(api, plays, [a], effects); }).catch(quietly);
     },
     });
     return () => { off(); joined.current.reach = false; };

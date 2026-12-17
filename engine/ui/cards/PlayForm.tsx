@@ -336,7 +336,7 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
     await target.know([act.character]);
     if (accountNow.current !== account) return;
-    target.plays.add([act]);
+    target.plays.add([act], { arrived: true });
     /* A heart or an unban changed its character's postbit as it landed: the thread reads the character again now, without waiting on the live broadcast. */
     if (act.kind === 'card' && act.payload.reach === 'character' && barMoves(rules)) { try { await target.knowAgain?.([act.payload.character as Id]); } catch { /* the broadcast's read, or the page's next, draws it */ } }
     /* The setter's own card under their new back, without waiting on the live broadcast. */
@@ -348,21 +348,22 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     onPlayed();
   };
   /* No answer came back: read what the play would have changed before offering it again. */
-  const read = async () => {
+  /* `arrived`: the play may have gone through unheard, so what this read finds is a play just made, and lands (`look`); a read after a refusal finds only what was already there. */
+  const read = async (arrived = false) => {
     const [, got] = await Promise.all([player.refresh(), beyond
       ? api.effectsAbove(beyond.reach === 'character' ? [beyond.target] : [], beyond.reach === 'thread' ? beyond.target : null, beyond.reach === 'board' ? beyond.target : null).then((a): PostPlaysRead => ({ plays: a.map((p) => p.act), counts: [] }))
       : api.postPlays([post!.id])]);
     const acts = got.plays;
     /* The read carries the plays' ends too (an admin's reversal): they join the store, but name no caster. */
     await target.know(acts.filter((a) => a.kind !== 'card_end').map((a) => a.character));
-    target.plays.add(acts);
+    target.plays.add(acts, arrived ? { arrived: true } : undefined);
     target.plays.setCounts(got.counts);
     await readEffects(api, target.plays, acts, effectCards(ui));
   };
   const verb = setting ? 'Set' : how === 'use' ? 'Use' : 'Play';
   const look = async (words: string | null, before: ReadonlySet<Id>, character: Id) => {
     let looked = true;
-    try { await read(); } catch { looked = false; }
+    try { await read(true); } catch { looked = false; }
     if (accountNow.current !== account) return;
     /* A Set comes back as a card back, which names no card: the new back by this character is it. */
     const found = target.plays.get(home).plays.find((p) => !before.has(p.id) && (setting ? p.faceDown === true : p.card === card) && p.caster === character);

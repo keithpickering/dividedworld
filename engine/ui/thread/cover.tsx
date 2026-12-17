@@ -6,6 +6,7 @@
  */
 import { createContext, Suspense, useCallback, useContext, useEffect, useLayoutEffect, useMemo, useState, type ComponentType, type ReactNode, type RefObject } from 'react';
 import { livePlays, usePlays, type Plays } from '../cards/plays.ts';
+import { drawnNow, usePostLanding } from '../cards/useLanding.ts';
 import { Loading } from '../cards/Loading.tsx';
 import { createSettling, markAreaIn, useSettle, type Settling } from '../cards/settling.ts';
 import type { CardUi, CoverProps, EffectProps, RowCover } from '../cards/types.ts';
@@ -89,7 +90,8 @@ export function useRowCovering({ plays, actId, eligible, now, cards, grid, post,
   readonly moment?: boolean;
 }): RowCovering {
   const here = usePlays(plays, actId);
-  const own = here.plays;
+  /* A play that has not landed yet covers nothing (`useLanding.ts`). */
+  const own = drawnNow(here.plays, usePostLanding(plays, actId).withheld);
   /* Outermost first: by the instance's rank, and the latest play first among the plays of one card (the sort is stable, and the plays run latest first before it). */
   const covering = eligible ? livePlays(own, now).filter((p) => !p.reach && cards.find((c) => c.key === p.card)?.coversRow === true).reverse().sort((a, b) => rowRank(order, a.card) - rowRank(order, b.card)) : [];
   const total = covering.length;
