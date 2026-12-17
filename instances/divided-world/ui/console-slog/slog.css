@@ -16,13 +16,21 @@
   isolation: isolate;
   background: var(--dw-slog-ground);
   color: var(--dw-slog-ink);
+  /* The terminal's own words are green on black: the engine's outline for the post's other words (below) is not drawn around them. */
+  text-shadow: none;
 }
 .dw-slog[data-kb-bleed] {
   isolation: auto;
   background: none;
 }
 .dw-slog-ground,
-.dw-slog-scan {
+.dw-slog-corners,
+.dw-slog-glow,
+.dw-slog-scan,
+.dw-slog-glass,
+.dw-slog-bezel,
+.dw-slog-badge,
+.dw-slog-drive {
   position: absolute;
   top: 0;
   left: 0;
@@ -34,19 +42,114 @@
   z-index: 0;
   background: var(--dw-slog-ground);
 }
-.dw-slog[data-kb-bleed] > .dw-slog-ground {
+.dw-slog[data-kb-bleed] > .dw-slog-ground,
+.dw-slog[data-kb-bleed] > .dw-slog-corners,
+.dw-slog[data-kb-bleed] > .dw-slog-glow {
   z-index: -1;
+}
+/* The screen's own shading, inset by the bezel, under the words: dark corners (a radial gradient and an inset shadow, plain alpha black) and a faint glow of the phosphor (under 8%). */
+.dw-slog-corners {
+  z-index: 0;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 50% 50%, rgba(0, 0, 0, 0) 55%, rgba(0, 0, 0, 0.5) 100%);
+  box-shadow: inset 0 0 14px rgba(0, 0, 0, 0.6);
+}
+.dw-slog-glow {
+  z-index: 0;
+  border-radius: 9px;
+  background: radial-gradient(ellipse at 50% 45%, rgba(51, 255, 102, 0.07) 0%, rgba(51, 255, 102, 0) 70%);
 }
 .dw-slog-scan {
   z-index: 1;
   background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.22) 2px 3px);
 }
 
+/* The glass over the screen, and the case over the glass: both are pictures (art/), stretched over the area, over the scanlines and under what the engine lifts over a post's ink. */
+.dw-slog-glass,
+.dw-slog-bezel,
+.dw-slog-badge,
+.dw-slog-drive {
+  z-index: 1;
+}
+.dw-slog-glass {
+  border-radius: 11px;
+  background: url('./art/glass.webp') 0 0 / 100% 100% no-repeat;
+}
+/* The bezel's picture is cut in nine at the plan's numbers (monitor.ts `cut`, in the picture's own pixels, twice the CSS ones) and drawn at those widths; its middle is not filled. */
+.dw-slog-bezel {
+  box-sizing: border-box;
+  border: 0 solid transparent;
+  border-image: url('./art/bezel.webp') 80 144 112 144 / 40px 72px 56px 72px stretch;
+}
+/* The badge is its own picture laid over the bezel's foot, centered on the area's width and placed by the measure (Effect.tsx), so it keeps its size at every width while the bezel's middle stretches under it. */
+.dw-slog-badge {
+  background: url('./art/badge.webp') 0 0 / 100% 100% no-repeat;
+}
+/* The drive lamp lies over its dark well, lit only while a press holds it (`data-kb-lit`); hidden rather than removed so its picture is loaded before the first press. */
+.dw-slog-drive {
+  visibility: hidden;
+  background: url('./art/drive-on.webp') 0 0 / 100% 100% no-repeat;
+}
+.dw-slog-drive[data-kb-lit] {
+  visibility: visible;
+}
+
+/*
+ * The room for the post's other words (issue #1806). The content area holds, after the terminal, the post's signature, the "Last edited" line, the ruling tag and the
+ * violation notice; the case's foot lies over the area's last `MONITOR.edge.foot` px, opaque, so they would sit under it. While the terminal is drawn Effect.tsx marks the
+ * area, and its last block is the foot and the inset the terminal's own words keep from it (monitor.ts `inset.foot`), so those words sit on the screen, above the case, and the
+ * case stays border to border. Static, as Steel Chair's room is: the area grows by it, and the measure (a resize observer on the area) places the layers over the grown area.
+ * The marked area also draws its words in the engine's bright ink (restated below), since they are on a black ground whatever the board's theme: the instance's white on its
+ * black outline, as Feelin' Fab's, declared once in ../ink/bright-ink.css. The ink is this card's own, under its own mark: the engine's `data-kb-bright-ink` has one owner,
+ * Feelin' Fab, and a second card setting and clearing it would wipe the other's.
+ */
+/*
+ * The room is the case's, so it is made only where the case is drawn (not under forced colors, below). The area's last block is the foot and its inset; its sides keep the
+ * bezel's width and the inset the terminal's own words keep (the engine's own `1%` where that is more), as the terminal's pads do, so a signature's first letter is not under the
+ * case's edge. Two attributes in the selector, so the engine's padding on the body (one) is overridden whichever stylesheet loads last.
+ */
+@media not (forced-colors: active) {
+  [data-kb-content-area][data-dw-slog-room] {
+    padding-left: max(1%, 26px);
+    padding-right: max(1%, 26px);
+  }
+  /*
+   * The bright ink, restated from engine/ui/thread/thread.css (`[data-kb-content-area][data-kb-bright-ink]` and its `:is(...)` exemptions: the source, kept in step by
+   * Effect.test.tsx), under this card's mark. The terminal (`.dw-slog`) keeps its own green below.
+   */
+  [data-kb-content-area][data-dw-slog-room] {
+    --kb-fg: var(--kb-bright-ink);
+    --kb-link: var(--kb-bright-ink);
+    --kb-link-visited: var(--kb-bright-ink);
+    --kb-muted: var(--kb-bright-ink);
+    --kb-quote-rule: var(--kb-bright-ink);
+    color: var(--kb-bright-ink);
+    text-shadow: -1px -1px 0 var(--kb-bright-outline), 1px -1px 0 var(--kb-bright-outline), -1px 1px 0 var(--kb-bright-outline), 1px 1px 0 var(--kb-bright-outline), 0 0 3px var(--kb-bright-outline);
+  }
+  [data-kb-content-area][data-dw-slog-room] :is(.kb-tally, .kb-origin, .kb-moment-list, [data-kb-over-ink], .kb-bb-ispoiler:not([aria-expanded="true"]), .kb-bb-video-box, .kb-bb-video-face > span) {
+    --kb-fg: var(--kb-board-fg);
+    --kb-link: var(--kb-board-link);
+    --kb-link-visited: var(--kb-board-link-visited);
+    --kb-muted: var(--kb-board-muted);
+    --kb-quote-rule: var(--kb-rule);
+    color: var(--kb-board-fg);
+    text-shadow: none;
+  }
+  [data-dw-slog-room]::after {
+    content: '';
+    display: block;
+    flex: none;
+    height: calc(30px + 8px);
+    pointer-events: none;
+  }
+}
+
 /* One control: no text selection, no long-press menu or tap flash, a finger's swipe is still the page's. */
 .dw-slog-term {
   position: relative;
   min-height: 6em;
-  padding: 0.4em 0.5em 0.6em;
+  /* The words keep clear of the case: today's padding, and what the measure adds (Effect.tsx, `screenPads`). */
+  padding: calc(0.4em + var(--dw-slog-pad-top, 0px)) calc(0.5em + var(--dw-slog-pad-right, 0px)) calc(0.6em + var(--dw-slog-pad-bottom, 0px)) calc(0.5em + var(--dw-slog-pad-left, 0px));
   font: 0.95em/1.5 'Courier New', Courier, 'Liberation Mono', monospace;
   cursor: text;
   touch-action: manipulation;
@@ -190,4 +293,19 @@
   inset: 0;
   background: repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0 2px, rgba(0, 0, 0, 0.35) 2px 3px);
   pointer-events: none;
+}
+
+/* Forced colors: today's terminal. The shading and the case are pictures a user's colors would not change, so they are not drawn, and the words need no room for them. */
+@media (forced-colors: active) {
+  .dw-slog-corners,
+  .dw-slog-glow,
+  .dw-slog-glass,
+  .dw-slog-bezel,
+  .dw-slog-badge,
+  .dw-slog-drive {
+    display: none;
+  }
+  .dw-slog-term {
+    padding: 0.4em 0.5em 0.6em;
+  }
 }
