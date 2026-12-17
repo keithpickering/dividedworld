@@ -163,15 +163,13 @@ export function restoringOn(path: string): boolean {
 }
 
 /**
- * Brings the scroll back to `y` on the page at `path` (the window's own page when none is named), a
- * page with no posts, once the page has drawn: a board route loads its document before the router
- * moves to it, so while the address is still another page's (the glass page Back was pressed on) this
- * scrolls nothing and waits; once the page is there its content may still be drawing, so this tries
- * each frame until the page is tall enough. It stops there; at the reader's first wheel, touch or
- * key, which leaves the scroll theirs (heard from its first frame, since the key that pressed Back,
- * Escape, is still on its way up to the window as this starts); when the route changes away from the page once it was there;
- * on a page that has held one height for a second without reaching `y`, which it leaves at its
- * bottom; and after ten seconds in any case. It lives outside any component, since the menu bar that
+ * Brings the scroll back to `y` on the page at `path` (the window's own page when none is named), a page with no posts, once the page has
+ * drawn. A board route loads its document before the router moves to it, so while the address is still another page's (the glass page
+ * Back was pressed on) this scrolls nothing and waits; once the page is there its content may still be drawing, so this tries each frame
+ * until the page is tall enough. It stops there; at the reader's first wheel, touch or key, which leaves the scroll theirs (heard from its
+ * first frame, since the key that pressed Back, Escape, is still on its way up to the window as this starts); when the route changes away
+ * from the page once it was there; on a page that has held one height for a second without reaching `y`, which it leaves at its bottom;
+ * and after ten seconds in any case, the wait for the page counted in them. It lives outside any component, since the menu bar that
  * starts it unmounts as Back leaves the glass. It returns a function that calls it off.
  */
 export function restoreScroll(win: Window, y: number, path: string = win.location.pathname): () => void {

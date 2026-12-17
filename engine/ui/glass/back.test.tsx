@@ -342,13 +342,15 @@ describe('the scroll coming back on a page with no posts', () => {
     const scrolled = vi.fn();
     vi.stubGlobal('scrollTo', scrolled);
     const tall = vi.spyOn(document.documentElement, 'scrollHeight', 'get').mockReturnValue(3000);
-    const onKey = () => { restoreScroll(window, 700); };
+    let stop = () => {};
+    const onKey = () => { stop = restoreScroll(window, 700); };
     document.addEventListener('keydown', onKey);
     try {
       document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
       await new Promise((r) => requestAnimationFrame(() => r(null)));
       expect(scrolled).toHaveBeenCalledWith(0, 700);
     } finally {
+      stop();
       document.removeEventListener('keydown', onKey);
       tall.mockRestore();
       vi.unstubAllGlobals();
