@@ -1,0 +1,5 @@
+{
+  "plan": "docs/plans/2026-12-17-cold-cues-plan.md",
+  "boundary": { "1": ["engine/ui/glass/Button.tsx", "engine/ui/frame/Hud.tsx", "engine/ui/glass/Page.tsx", "engine/ui/audio/sound.ts", "engine/ui/audio/mixer.ts", "engine/ui/cards/play.tsx"] },
+  "files": [ { "source": "files/engine/ui/glass/cold-cues.acceptance.test.tsx", "target": "engine/ui/glass/cold-cues.acceptance.test.tsx", "task": "1", "kind": "test" } ]
+}
