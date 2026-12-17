@@ -14,10 +14,10 @@ import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
 import { CardBrowser } from './CardBrowser.tsx';
 
 /* Every Postcard the page draws is counted, so a render of a card the page did not need to draw again is seen. */
-const drawn = vi.hoisted(() => ({ count: 0 }));
+const drawn = vi.hoisted(() => ({ count: 0, keys: new Set<string>() }));
 vi.mock('../cards/Postcard.tsx', async (original) => {
   const real = await original<typeof import('../cards/Postcard.tsx')>();
-  const Counted = (props: Parameters<typeof real.Postcard>[0]) => { drawn.count++; return <real.Postcard {...props} />; };
+  const Counted = (props: Parameters<typeof real.Postcard>[0]) => { drawn.count++; drawn.keys.add(props.face.key); return <real.Postcard {...props} />; };
   return { ...real, Postcard: Counted };
 });
 
@@ -160,6 +160,21 @@ describe('the open card and the shown list', () => {
     go('/guide/cards?q=zzzz');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.kb-cb-status')));
+  });
+
+  test('and that focus does not scroll the page to the status line', async () => {
+    open();
+    await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+    await screen.findByRole('dialog', { name: 'Card 00' });
+    const focus = vi.spyOn(HTMLElement.prototype, 'focus');
+    try {
+      go('/guide/cards?q=zzzz');
+      await waitFor(() => expect(document.activeElement).toBe(document.querySelector('.kb-cb-status')));
+      const status = document.querySelector('.kb-cb-status');
+      const calls = focus.mock.calls.filter((_, i) => focus.mock.contexts[i] === status);
+      expect(calls.length).toBeGreaterThan(0);
+      expect(calls.every((c) => (c[0] as FocusOptions | undefined)?.preventScroll === true)).toBe(true);
+    } finally { focus.mockRestore(); }
   });
 });
 
@@ -349,6 +364,83 @@ describe('the phone board\'s row', () => {
     expect(await screen.findByText('No card matches.')).toBeInTheDocument();
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
     expect(within(list()).queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+describe('the phone board\'s row, drawn and turned', () => {
+  beforeEach(() => { phone(); });
+  const caption = () => within(says() as HTMLElement).getByRole('heading', { level: 2 }).textContent;
+  const at = (i: number) => list().querySelector<HTMLElement>(`li[data-kb-index="${i}"]`)!;
+  const scrollTo = vi.fn();
+  const had = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo');
+  beforeEach(() => { scrollTo.mockClear(); Object.defineProperty(HTMLElement.prototype, 'scrollTo', { value: scrollTo, configurable: true, writable: true }); });
+  afterEach(() => { if (had) Object.defineProperty(HTMLElement.prototype, 'scrollTo', had); else delete (HTMLElement.prototype as { scrollTo?: unknown }).scrollTo; });
+
+  test('its first draw is the cards in view, never every card', async () => {
+    drawn.keys.clear();
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(drawn.keys.has('c00')).toBe(true);
+    expect(drawn.keys.has('c39')).toBe(false);
+    expect(drawn.keys.size).toBeLessThan(15);
+  });
+
+  test('one card is in the middle, the ones before it lean left, the ones after it lean right, and a card not drawn leans neither way', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(list().querySelectorAll('li[data-kb-middle]')).toHaveLength(1);
+    expect(at(0)).toHaveAttribute('data-kb-middle');
+    expect(at(0)).not.toHaveAttribute('data-kb-side');
+    expect(at(1)).toHaveAttribute('data-kb-side', 'right');
+    expect(at(1)).not.toHaveAttribute('data-kb-middle');
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '5' } });
+    await waitFor(() => expect(caption()).toBe('Card 05'));
+    expect(list().querySelectorAll('li[data-kb-middle]')).toHaveLength(1);
+    expect(at(5)).toHaveAttribute('data-kb-middle');
+    expect(at(5)).not.toHaveAttribute('data-kb-side');
+    expect(at(4)).toHaveAttribute('data-kb-side', 'left');
+    expect(at(6)).toHaveAttribute('data-kb-side', 'right');
+    expect(at(39)).not.toHaveAttribute('data-kb-side');
+  });
+
+  test('a card that takes the focus (by a key or a reader) comes to the middle', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    act(() => { within(list()).getByRole('button', { name: /^Card 03,/u }).focus(); });
+    await waitFor(() => expect(caption()).toBe('Card 03'));
+  });
+
+  test('the row is moved to the card a button names: eased for the next card, at once for a far one', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    await userEvent.click(screen.getByRole('button', { name: 'Show the next card' }));
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ left: SWIPE_STEP, behavior: 'smooth' }));
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '25' } });
+    await waitFor(() => expect(scrollTo).toHaveBeenCalledWith({ left: 25 * SWIPE_STEP, behavior: 'instant' }));
+  });
+
+  test('a scroll that stops between cards settles on the nearest one, and one that stops on a card is left alone', () => {
+    open();
+    return screen.findByRole('list', { name: 'The cards' }).then(() => {
+      scrollTo.mockClear();
+      list().scrollLeft = SWIPE_STEP * 2.4;
+      fireEvent(list(), new Event('scrollend'));
+      expect(scrollTo).toHaveBeenCalledTimes(1);
+      expect(scrollTo).toHaveBeenCalledWith({ left: 2 * SWIPE_STEP, behavior: 'smooth' });
+      scrollTo.mockClear();
+      list().scrollLeft = SWIPE_STEP * 3;
+      fireEvent(list(), new Event('scrollend'));
+      expect(scrollTo).not.toHaveBeenCalled();
+    });
+  });
+
+  test('a scroll past the last card leaves the middle where it was', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    list().scrollLeft = SWIPE_STEP * 100;
+    fireEvent.scroll(list());
+    await new Promise((r) => setTimeout(r, 60));
+    expect(caption()).toBe('Card 00');
   });
 });
 
