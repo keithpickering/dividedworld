@@ -27,7 +27,6 @@ import './guide.css';
 import { CalmRegion } from '../glass/Calm.tsx';
 import { PageTitle } from '../title.ts';
 
-
 export function Guide() {
   const { ui, settings } = useKayfa();
   const location = useLocation();
