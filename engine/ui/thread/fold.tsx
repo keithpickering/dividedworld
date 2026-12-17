@@ -107,16 +107,52 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
     const mark = settles.current!;
     mark.stop ??= markAreaIn(g, mark.store);
     mark.store.set('fold', true);
-    const target = open ? natural() : 0;
+    let target = open ? natural() : 0;
     const ease = open ? ([0.2, 0.8, 0.2, 1] as const) : ([0.55, 0, 0.75, 0.2] as const);
     const duration = open ? 0.56 : 0.38;
-    const runs = [
-      animate(height, target, { duration, ease: [...ease] }),
+    const began = performance.now();
+    /* The height's run is its own promise, kept when the run is replaced (`retarget`), so the motion ends when the height last aimed at is reached. */
+    let reached!: () => void;
+    const heightDone = new Promise<void>((done) => { reached = done; });
+    const aim = (to: number, seconds: number) => {
+      const r = animate(height, to, { duration: seconds, ease: [...ease] });
+      r.then(() => { if (heightRun === r) reached(); }, () => { if (heightRun === r) reached(); });
+      return r;
+    };
+    let heightRun = aim(target, duration);
+    const others = [
       open ? animate(turn, 0, { type: 'spring', stiffness: 170, damping: 18 }) : animate(turn, SHUT, { duration, ease: [...ease] }),
       animate(shade, open ? 0 : 1, { duration, ease: [...ease] }),
     ];
     let stopped = false;
-    const me: Run = { height, turn, shade, stop: () => { stopped = true; offs.forEach((off) => off()); runs.forEach((r) => r.stop()); } };
+    /*
+     * The open's target is the row's height at the press, but a picture with no size of its own may land during the swing (a slow connection; issue #1893):
+     * the row then rests taller than the swing reaches, and jumps when the motion ends. A picture's `load` or `error` (which does not bubble, so it is caught
+     * on the way down) measures the row again and aims the height at it for what is left of the swing. A picture that lands after the swing grows the row as
+     * it would any post's.
+     */
+    const retarget = () => {
+      if (stopped) return;
+      const to = natural();
+      if (Math.abs(to - target) < 0.5) return;
+      target = to;
+      const left = Math.max(duration - (performance.now() - began) / 1000, 0.2);
+      const was = heightRun;
+      heightRun = aim(to, left);
+      was.stop();
+    };
+    if (open) { g.addEventListener('load', retarget, true); g.addEventListener('error', retarget, true); }
+    const me: Run = {
+      height, turn, shade,
+      stop: () => {
+        stopped = true;
+        g.removeEventListener('load', retarget, true);
+        g.removeEventListener('error', retarget, true);
+        offs.forEach((off) => off());
+        heightRun.stop();
+        others.forEach((r) => r.stop());
+      },
+    };
     run.current = me;
     const end = () => {
       if (stopped) return;
@@ -125,7 +161,7 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
       settle();
       if (!open) g.hidden = true;
     };
-    Promise.all(runs).then(end, end);
+    Promise.all([heightDone, ...others]).then(end, end);
   }, [open, active]);
   /* The post going away mid-motion stops it. */
   useEffect(() => () => { run.current?.stop(); run.current = null; unmark(); }, []);
