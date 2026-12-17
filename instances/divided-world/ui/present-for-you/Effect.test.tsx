@@ -251,6 +251,15 @@ describe('the box, for the post\'s author', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent(/went back/u);
   });
 
+  test('the slot keeps its room under the post while it shows a shut box, and while it shows a line', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { container } = draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'that card has left the game' } }) });
+    expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent('It held a card that has left the game.');
+    expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+  });
+
   test('the gift the open answered with is added to the thread\'s plays at once, so it shows though the channel dropped', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const add = vi.fn();
