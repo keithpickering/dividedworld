@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { expect, test, type Page } from '@playwright/test';
 import { luminance, parseColor } from './glass-text.ts';
+import { frames } from './boxes.ts';
 import { authTemplates } from '../supabase/functions/_shared/mail/auth.ts';
 
 /**
@@ -47,6 +48,8 @@ async function show(page: Page, t: Template, width: number, images: boolean) {
   await serve(page, images);
   await page.setContent(filled(t.html), { waitUntil: 'load' });
   await page.evaluate(() => document.fonts.ready);
+  /* The page was built by setContent, and 'load' does not wait for its first frame: a screenshot before the view has one fails with "Unable to capture screenshot" (#1686, #1891). */
+  await frames(page, 2);
 }
 
 /** Faults of sideways scroll: [] when the document is no wider than the window. */
