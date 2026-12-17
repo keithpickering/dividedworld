@@ -77,7 +77,10 @@ describe('Divided World\'s themes', () => {
     for (const mode of ['dark', 'dark (device)'] as const) {
       const t = tokens[mode];
       expect(t['--kb-bg'], `${mode} --kb-bg`).toBe('#000');
-      for (const name of bars) expect(t[name], `${mode} ${name}`).toBe(tokens.light[name]);
+      for (const name of bars) {
+        expect(tokens.light[name], `light ${name}`).toBeDefined();
+        expect(t[name], `${mode} ${name}`).toBe(tokens.light[name]);
+      }
     }
   });
 
