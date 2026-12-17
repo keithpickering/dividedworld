@@ -42,7 +42,7 @@ const WORDS = [
   'Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions.',
 ];
 
-/** The config a card plays with: its own first stand-in (a Whoops!'s ink, a curtain's fabric), or the one at `at`, else none. */
+/** The config a card plays with: its stand-in at `at`, else its first (a Whoops!'s ink, a curtain's fabric), else none. */
 const inkOf = (rules: { readonly staffConfigs?: readonly unknown[] }, at = 0): Readonly<Record<string, unknown>> => (rules.staffConfigs?.[at] ?? rules.staffConfigs?.[0] ?? {}) as Readonly<Record<string, unknown>>;
 
 type How = 'play' | 'set' | 'thread' | 'origin';
@@ -68,7 +68,7 @@ const worldOf = (card: string, how: How, under?: string): World => (fake, instan
   fake.seed.cards(reader, { [key]: 1 });
   fake.seed.wallet(reader, 100_000);
   /* The card already on the post wears its own first stand-in, or its second where the play is of the same card, so the two are told apart (a curtain in another fabric). */
-  if (under !== undefined) fake.seed.card(other, target, cardOf(instance.cards, under).key, { layer: 1, live: true, config: inkOf(cardOf(instance.cards, under), under === card ? 1 : 0), message: 'an ink, obviously' });
+  if (under !== undefined) fake.seed.card(other, target, cardOf(instance.cards, under).key, { layer: 1, live: true, config: inkOf(cardOf(instance.cards, under), under === card ? 1 : 0), message: under === CURTAINS ? 'nothing to see here' : 'an ink, obviously' });
   fake.signInAs(reader);
   made = { thread: board0.thread, target, mask, origin: null };
   if (how === 'origin') {
