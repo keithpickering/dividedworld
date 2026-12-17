@@ -3,7 +3,8 @@
  * (`overlay`); this plays it on an element that stays on the page and is React's own, so it is not a `motion` element: the drawer is never unmounted,
  * only hidden, and holds itself shown and inert until the exit ends. (Overlays, floats and modals are layers.tsx's, under `Layers`.)
  *
- * When an animation ends, the inline properties it wrote are removed (except a held exit's, which its caller gives back: the hand's cards, and its phone sheet once the close has hidden it), so the element rests on its stylesheet alone (a `filter` left on makes
+ * When an animation ends, the inline properties it wrote are removed (except a held exit's, which its caller gives back: the hand's cards, and its phone
+ * sheet once the close has hidden it), so the element rests on its stylesheet alone (a `filter` left on makes
  * an element the containing block of the glass's fixed smoke and overlays). In a browser, Motion sets a run's final values as the run
  * settles and writes them inline on its next render, after the run's promise resolves; so an entrance and an exit alike clear on the
  * animation frame after the settle, when those values are all written. Cleared at the promise, they came back: Smooth's entrance left

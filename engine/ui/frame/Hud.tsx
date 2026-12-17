@@ -535,6 +535,7 @@ export function Hud() {
      * The close is done when the last card's gather and, on the phone, the sheet's exit have ended. Each ends on an animation frame (glass/play.ts), and the
      * last one hides the drawer there, committed before that frame is drawn: a hide left to React's next render landed a frame later, and the sheet, its exit
      * already taken off, was drawn open for that frame (#1885). Only once it is hidden does the sheet's exit come off it, so it rests on its stylesheet.
+     * `gone` is only ever called from a play's end on an animation frame (every preset here has an exit), never during a render or an effect, where flushSync cannot commit.
      */
     let pending = left + (wide ? 0 : 1);
     const gone = () => {
