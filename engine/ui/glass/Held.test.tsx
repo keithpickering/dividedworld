@@ -124,6 +124,26 @@ test('a Leaving with no motion props (Off) never wears the mark, even if the cal
   expect(worn(el)).toBe(false);
 });
 
+test('a Leaving with no motion props whose caller passes its own callbacks calls them and never wears the mark', () => {
+  const a = vi.fn();
+  const b = vi.fn();
+  const { getByTestId } = render(<Leaving tag={Probe} onAnimationStart={a} onAnimationComplete={b}>x</Leaving>);
+  const el = getByTestId('probe');
+  start();
+  expect(a).toHaveBeenCalledWith('enter');
+  expect(worn(el)).toBe(false);
+  complete();
+  expect(b).toHaveBeenCalledWith('center');
+  expect(worn(el)).toBe(false);
+});
+
+test('a Leaving whose element is not there holds nothing and does not throw', () => {
+  const NoRef = (props: Record<string, unknown>) => { seen = props; return <div data-testid="probe" />; };
+  const { getByTestId } = render(<Leaving tag={NoRef} {...screenMotion(smooth)}>x</Leaving>);
+  expect(start).not.toThrow();
+  expect(worn(getByTestId('probe'))).toBe(false);
+});
+
 test('the caller\'s own onAnimationStart and onAnimationComplete are still called', () => {
   const a = vi.fn();
   const b = vi.fn();

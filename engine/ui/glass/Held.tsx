@@ -14,10 +14,12 @@ import { holdCutOff } from './cutoff.ts';
 
 /**
  * The cut-off mark for a motion element (cutoff.ts; docs/plans/2026-12-17-glass-stand-in-design.md, section 1.4): returns Motion's `onAnimationStart` and
- * `onAnimationComplete` for the element `el` holds, which hold the mark from the first start to the complete that follows. One hold at a time
+ * `onAnimationComplete` for the element `el` points at, which hold the mark from the first start to the complete that follows. One hold at a time
  * per element: a second start before a complete is a no-op, and a complete with none held is. `enabled` false (a move that has no motion props, Off)
  * holds nothing. The hold is released when the element unmounts, and an unmount that StrictMode runs and undoes leaves nothing held (the hold is
  * dropped there, and the remount's own animation starts again). The caller's own two callbacks are still called, first.
+ * One hold per element, so overlapping animations on different keys release at the first complete: surfaces may blur a little early, which is the price of never
+ * leaving the mark on an element at rest (Motion can leave an interrupted exit's promise unresolved).
  */
 export function useCutOffHold(
   el: { readonly current: HTMLElement | null },

@@ -203,6 +203,15 @@ describe('the cut-off mark on a layer', () => {
     expect(box).not.toHaveAttribute('data-kb-cut-off');
   });
 
+  test('under Off the box has no callbacks and never wears it', () => {
+    at('reduce');
+    renderInWorld(<Probe />, { path: '/characters' });
+    expect(lifted.box).not.toHaveProperty('onAnimationStart');
+    expect(lifted.box).not.toHaveProperty('onAnimationComplete');
+    call('onAnimationStart');
+    expect(screen.getByTestId('box')).not.toHaveAttribute('data-kb-cut-off');
+  });
+
   test('the box lets go when the layer unmounts while holding', () => {
     const { unmount } = renderInWorld(<Probe />, { path: '/characters' });
     const box = screen.getByTestId('box');
