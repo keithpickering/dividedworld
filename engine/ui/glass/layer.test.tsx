@@ -13,6 +13,7 @@ import { Modal } from '../modal.tsx';
 import { renderInWorld } from '../test-world.tsx';
 import { Float } from './Float.tsx';
 import { Layers, useLayer } from './layer.tsx';
+import { modal, overlay, useFeel, type ActiveFeel } from './motion.ts';
 import { Overlay } from './Overlay.tsx';
 
 const root = document.documentElement;
@@ -218,6 +219,34 @@ describe('the cut-off mark on a layer', () => {
     call('onAnimationStart');
     unmount();
     expect(box).not.toHaveAttribute('data-kb-cut-off');
+  });
+
+  test('the box carries its own kind\'s move, a modal\'s or an overlay\'s, with the mark\'s pair beside it', () => {
+    let feel: ActiveFeel = null;
+    const got: Record<string, ReturnType<typeof useLayer>> = {};
+    function Kind({ kind }: { readonly kind: 'modal' | 'overlay' }) {
+      const box = useRef<HTMLDivElement>(null);
+      feel = useFeel();
+      got[kind] = useLayer({ box, kind });
+      return <div ref={box} />;
+    }
+    renderInWorld(<><Kind kind="modal" /><Kind kind="overlay" /></>, { path: '/characters' });
+    const own = (p: Record<string, unknown>) => ({ initial: p.initial, animate: p.animate, exit: p.exit });
+    const strip = (t: unknown) => { if (!t || typeof t !== 'object') return t; const { transformOrigin: _o, ...rest } = t as Record<string, unknown>; return rest; };
+    for (const [kind, make] of [['modal', modal], ['overlay', overlay]] as const) {
+      const p = make(feel) as Record<string, unknown>;
+      expect(own(got[kind]!.box as Record<string, unknown>), kind).toEqual({ initial: strip(p.initial), animate: strip(p.animate), exit: strip(p.exit) });
+      expect(got[kind]!.box, kind).toHaveProperty('onAnimationStart');
+    }
+    expect(own(got.modal!.box as Record<string, unknown>)).not.toEqual(own(got.overlay!.box as Record<string, unknown>));
+  });
+
+  test('the box follows the feel when it changes while the layer is open: Off takes the move and the mark\'s pair away', async () => {
+    renderInWorld(<Probe />, { path: '/characters' });
+    expect(lifted.box).toHaveProperty('onAnimationStart');
+    act(() => { at('reduce'); });
+    await waitFor(() => { expect(lifted.box).not.toHaveProperty('onAnimationStart'); });
+    expect((lifted.box as Record<string, unknown>).initial).toBeUndefined();
   });
 
   test('the box object is stable across renders', async () => {
