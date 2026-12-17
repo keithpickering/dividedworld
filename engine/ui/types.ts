@@ -22,6 +22,8 @@ import type { TipKey } from './tips/keys.ts';
  * file stays free of the DOM-typed motion module and the tools' type check does not read it.
  */
 export type EventBandCue = 'open' | 'latch' | 'blade' | 'arrive' | 'hit' | 'empty';
+/** The stories a move band tells, each with a hit of its own (docs/plans/2026-12-17-move-band-design.md, section 6). */
+export type MoveBandStory = 'land' | 'met' | 'drain' | 'struck' | 'short' | 'handover';
 /** A group bar's style (docs/plans/2026-12-13-bar-styles-design.md): the gel bar, the flat bar or the pixel bar. */
 export type BarStyle = 'gel' | 'flat' | 'pixel';
 /**
@@ -686,7 +688,10 @@ export interface InstanceUi {
    * The sounds an event band (a reveal or an announced Turn in a thread; docs/plans/2026-12-14-event-band-design.md, section 7) plays: a key of `sounds.slots` for each of its five
    * cues, and for the hit, one for each class by the class's key (a class with none takes `cues.hit`). A cue it names nothing for is silent; an instance with none has silent bands.
    */
-  readonly eventBand?: { readonly cues: Partial<Record<EventBandCue, string>>; readonly hits?: Readonly<Record<string, string>> };
+  readonly eventBand?: { readonly cues: Partial<Record<EventBandCue, string>>; readonly hits?: Readonly<Record<string, string>>;
+    /** A move band's hit for each of its stories, a key of `sounds.slots` (docs/plans/2026-12-17-move-band-design.md, section 6); a story with none takes `cues.hit`. */
+    readonly moveHits?: Readonly<Partial<Record<MoveBandStory, string>>>;
+  };
   /**
    * The sounds the board itself makes (docs/plans/2026-12-16-board-click-design.md): `navigate` is a key of `sounds.slots` the board plays when it starts toward a page
    * (engine/ui/frame/NavClick.tsx). An instance that names none has a silent board.

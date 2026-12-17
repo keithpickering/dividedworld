@@ -16,7 +16,9 @@ const dir = path.join(here, 'sounds', 'event');
 const CLASSES = ['face', 'heel', 'jabroni', 'technician', 'tweener', 'lurker'];
 /** The six classes' hits and the debut's, which a hit with no class takes (docs/plans/2026-12-15-debut-band-plan.md, Task 6). */
 const HITS = [...CLASSES, 'debut'];
-const NAMES = ['event-open.wav', 'event-latch.wav', 'event-blade.wav', 'event-arrive.wav', 'event-empty.wav', ...HITS.map((c) => `event-hit-${c}.wav`)];
+/** The move band's six hits (docs/plans/2026-12-17-move-band-design.md, section 6), written by the same script. */
+const MOVE_HITS = ['land', 'met', 'drain', 'struck', 'short', 'handover'].map((s) => `move-${s}`);
+const NAMES = ['event-open.wav', 'event-latch.wav', 'event-blade.wav', 'event-arrive.wav', 'event-empty.wav', ...HITS.map((c) => `event-hit-${c}.wav`), ...MOVE_HITS.map((c) => `event-hit-${c}.wav`)];
 const RATE = 32000;
 const scratch: string[] = [];
 const fresh = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), 'event-')); scratch.push(d); return d; };
@@ -25,7 +27,7 @@ const run = (out: string) => execFileSync(process.execPath, [path.join(dir, 'mak
 const pcmOf = (name: string) => { const b = fs.readFileSync(path.join(dir, name)); return new Int16Array(b.buffer.slice(b.byteOffset + 44, b.byteOffset + b.length)); };
 const peakOf = (pcm: Int16Array, from = 0, to = pcm.length) => { let t = 0; for (let i = from; i < Math.min(to, pcm.length); i++) t = Math.max(t, Math.abs(pcm[i]!)); return t; };
 
-test('the script writes the twelve files, byte for byte the committed ones, and the same again on a second run', () => {
+test('the script writes the eighteen files, byte for byte the committed ones, and the same again on a second run', () => {
   const a = fresh();
   const b = fresh();
   run(a);

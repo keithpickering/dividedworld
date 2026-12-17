@@ -62,6 +62,12 @@ import eventHitTechnician from './sounds/event/event-hit-technician.wav?url';
 import eventHitTweener from './sounds/event/event-hit-tweener.wav?url';
 import eventHitLurker from './sounds/event/event-hit-lurker.wav?url';
 import eventHitDebut from './sounds/event/event-hit-debut.wav?url';
+import eventHitMoveLand from './sounds/event/event-hit-move-land.wav?url';
+import eventHitMoveMet from './sounds/event/event-hit-move-met.wav?url';
+import eventHitMoveDrain from './sounds/event/event-hit-move-drain.wav?url';
+import eventHitMoveStruck from './sounds/event/event-hit-move-struck.wav?url';
+import eventHitMoveShort from './sounds/event/event-hit-move-short.wav?url';
+import eventHitMoveHandover from './sounds/event/event-hit-move-handover.wav?url';
 import landingThrowSweet from './sounds/landing/landing-throw-sweet.wav?url';
 import landingThrowSalty from './sounds/landing/landing-throw-salty.wav?url';
 import landingThrowPepperoni from './sounds/landing/landing-throw-pepperoni.wav?url';
@@ -240,6 +246,12 @@ export const sounds: SoundsUi = Object.freeze({
     slot('event.hit-tweener', 'event/event-hit-tweener.wav', eventHitTweener, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-lurker', 'event/event-hit-lurker.wav', eventHitLurker, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-debut', 'event/event-hit-debut.wav', eventHitDebut, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-move-land', 'event/event-hit-move-land.wav', eventHitMoveLand, 'Steel slams down', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-move-met', 'event/event-hit-move-met.wav', eventHitMoveMet, 'Steel rings out, rising', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-move-drain', 'event/event-hit-move-drain.wav', eventHitMoveDrain, 'Steel fades', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-move-struck', 'event/event-hit-move-struck.wav', eventHitMoveStruck, 'Steel is struck hard', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-move-short', 'event/event-hit-move-short.wav', eventHitMoveShort, 'Steel clangs', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-move-handover', 'event/event-hit-move-handover.wav', eventHitMoveHandover, 'Steel taps twice', 'var(--kb-glass-caption-ink)', 'incidental'),
     /* The play landing's sounds (docs/plans/2026-12-16-play-landing-plan.md, Task 8) are written by sounds/landing/make.mjs and measured like the files: game events, heard under Game sound. A throw is played uncaptioned in play; a hit is captioned in its flavor's glass color (the caption bar is the glass's). */
     throwSlot('landing.throw-sweet', 'landing/landing-throw-sweet.wav', landingThrowSweet, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental'),
     throwSlot('landing.throw-salty', 'landing/landing-throw-salty.wav', landingThrowSalty, 'A card is thrown', 'var(--kb-glass-caption-ink)', 'incidental'),
