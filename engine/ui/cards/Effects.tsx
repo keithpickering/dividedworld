@@ -720,7 +720,7 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   /* A play that left the effect is no longer owed. */
   useEffect(() => {
     if (!owing) return;
-    for (const id of [...owed.owed, ...(owed.giving === null ? [] : [owed.giving])]) if (!props.plays.some((p) => p.id === id)) { deferred.current.delete(id); owe({ kind: 'gone', play: id }); }
+    for (const id of [...owed.owed, ...(owed.giving === null ? [] : [owed.giving])]) if (!props.plays.some((p) => p.id === id)) { deferred.current.delete(id); heard.current.delete(id); owe({ kind: 'gone', play: id }); }
   }, [owing, owed.owed, owed.giving, props.plays]);
   /* The effect is given the beat for a frame, the animation frame after it was set or a timer where none comes (a hidden tab), as Landing.tsx ends its run. */
   const waiting = owed.giving !== null || (owed.owed.length > 0 && !owed.covered && !owed.held);
