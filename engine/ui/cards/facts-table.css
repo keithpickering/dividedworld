@@ -12,7 +12,7 @@
   color: var(--kb-glass-text);
 }
 
-.kb-facts-row > *, .kb-facts-explain-row > * {
+.kb-facts-row > * {
   padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) var(--kb-glass-space-xs) 0;
   border-bottom: 1px solid var(--kb-glass-line-frame);
   text-align: start;
@@ -49,9 +49,9 @@
   cursor: pointer;
 }
 .kb-facts-help:hover { background: var(--kb-glass-field); }
-.kb-facts-help:focus-visible { outline: 2px solid var(--kb-glass-focus); outline-offset: 0; }
+.kb-facts-help:focus-visible { outline: var(--kb-glass-focus); outline-offset: 0; }
 
-.kb-facts-explain-row > .kb-facts-explain { color: var(--kb-glass-text); }
+.kb-facts-explain { display: block; margin-top: var(--kb-glass-space-2xs); color: var(--kb-glass-text); }
 
 .kb-facts-effect-head {
   margin: var(--kb-glass-space-m) 0 var(--kb-glass-space-2xs);
@@ -66,8 +66,8 @@
 /* At a phone's width a row's label stands over its value, and nothing scrolls sideways. */
 @media (max-width: 600px) {
   .kb-facts-table, .kb-facts-table tbody { display: block; }
-  .kb-facts-row, .kb-facts-explain-row { display: block; border-bottom: 1px solid var(--kb-glass-line-frame); }
-  .kb-facts-row > *, .kb-facts-explain-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
+  .kb-facts-row { display: block; border-bottom: 1px solid var(--kb-glass-line-frame); }
+  .kb-facts-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
   .kb-facts-row > .kb-facts-label { padding-bottom: 0; }
   .kb-facts-row > .kb-facts-value { padding-top: 0; }
 }
