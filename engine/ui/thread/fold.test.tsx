@@ -222,13 +222,13 @@ describe('a post that wears a card that folds the row', () => {
 });
 
 describe('the pictures in a row that folds (issue #1880)', () => {
-  /* Post 2 is folded, post 3 is not; both have an avatar, a portrait and an `[img]`. */
+  /* Post 4 is folded, post 5 is not; both have an avatar, a portrait and an `[img]`, and post 4 a `[video]`'s thumbnail. */
   const pictured = () => {
     const w = world();
     const pic = (name: string) => `https://pictures.example/${name}.png`;
     w.fake.seed.avatar(w.pipe, { square: pic('pipe-square'), portrait: pic('pipe-portrait') });
     w.fake.seed.avatar(w.spritey, { square: pic('spritey-square'), portrait: pic('spritey-portrait') });
-    const second = w.fake.seed.post(w.thread, w.pipe, `look [img]${pic('desk')}[/img]`);
+    const second = w.fake.seed.post(w.thread, w.pipe, `look [img]${pic('desk')}[/img] [video]https://www.youtube.com/watch?v=dQw4w9WgXcQ[/video]`);
     const third = w.fake.seed.post(w.thread, w.spritey, `mine [img]${pic('shelf')}[/img] @Pipewrench`);
     return { ...w, second, third };
   };
@@ -242,6 +242,7 @@ describe('the pictures in a row that folds (issue #1880)', () => {
     const plain = await screen.findByRole('article', { name: /^Post 5 by Spritey$/u });
     expect(grid(folded)).toHaveAttribute('hidden');
     expect(grid(folded).querySelector(`img[src="https://pictures.example/desk.png"]`)).not.toBeNull();
+    expect(grid(folded).querySelector('img.kb-bb-video-thumb')).not.toBeNull();
     expect(loadings(folded).length).toBeGreaterThanOrEqual(2);
     expect(new Set(loadings(folded))).toEqual(new Set(['eager']));
     expect(loadings(plain).length).toBeGreaterThanOrEqual(2);
