@@ -60,6 +60,7 @@ import eventHitJabroni from './sounds/event/event-hit-jabroni.wav?url';
 import eventHitTechnician from './sounds/event/event-hit-technician.wav?url';
 import eventHitTweener from './sounds/event/event-hit-tweener.wav?url';
 import eventHitLurker from './sounds/event/event-hit-lurker.wav?url';
+import eventHitDebut from './sounds/event/event-hit-debut.wav?url';
 import autocorrectPeekStart from './sounds/autocorrect-peek-start.mp3?url';
 import autocorrectPeekFast1 from './sounds/autocorrect-peek-fast-1.mp3?url';
 import autocorrectPeekFast2 from './sounds/autocorrect-peek-fast-2.mp3?url';
@@ -226,6 +227,7 @@ export const sounds: SoundsUi = Object.freeze({
     slot('event.hit-technician', 'event/event-hit-technician.wav', eventHitTechnician, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-tweener', 'event/event-hit-tweener.wav', eventHitTweener, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('event.hit-lurker', 'event/event-hit-lurker.wav', eventHitLurker, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
+    slot('event.hit-debut', 'event/event-hit-debut.wav', eventHitDebut, 'Steel slams home', 'var(--kb-glass-caption-ink)', 'incidental'),
     slot('steel-chair.hit', 'steel-chair-hit.mp3', steelChairHit, 'Chair clangs', 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-1', 'steel-chair-settle-1.mp3', steelChairSettle1, CLATTER, 'var(--kb-salty)', 'incidental'),
     slot('steel-chair.settle-2', 'steel-chair-settle-2.mp3', steelChairSettle2, CLATTER, 'var(--kb-salty)', 'incidental'),

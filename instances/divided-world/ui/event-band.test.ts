@@ -1,5 +1,5 @@
 /**
- * Divided World's event band map (event-band.ts): every key it names is a slot of sounds.ts, each of the five cues has one, and each of the instance's classes has a hit of its own.
+ * Divided World's event band map (event-band.ts): every key it names is a slot of sounds.ts, each of the five cues has one and a hit with no class (the debut) takes `event.hit-debut`, and each of the instance's classes has a hit of its own.
  */
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
@@ -10,8 +10,9 @@ const { eventBand } = await import('./event-band.ts');
 
 const slots = new Set(sounds.slots.map((s) => s.key));
 
-test('every key the map names is a slot, and the five cues are all named', () => {
-  assert.deepEqual(Object.keys(eventBand.cues).sort(), ['arrive', 'blade', 'empty', 'latch', 'open']);
+test('every key the map names is a slot, and the five cues are all named, with the debut hit', () => {
+  assert.deepEqual(Object.keys(eventBand.cues).sort(), ['arrive', 'blade', 'empty', 'hit', 'latch', 'open']);
+  assert.equal(eventBand.cues.hit, 'event.hit-debut');
   for (const key of [...Object.values(eventBand.cues), ...Object.values(eventBand.hits ?? {})]) assert.ok(slots.has(key), `${key} is not a slot`);
 });
 

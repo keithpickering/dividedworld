@@ -493,6 +493,18 @@
   border-radius: 0;
 }
 
+/*
+ * The debut band (Post.tsx, DebutBand; the debut band design, section 4): a character's first post makes an entrance, a row of its own before the post's article. It is a band as a reveal's is, so it takes
+ * the reach and the window's margins above (`data-kb-event`), and it has no grid, no postbit, no date row and no reactions: the window is the row. It is the page's first row where the post is the first,
+ * and the post after it is then no first child, so the frame's top corners are the band's (square, past the frame) and the post takes none; the rule that rounds the first post's cells on a phone names
+ * the column head's next sibling, which is the band. The row's ground is the frame's, which the window covers edge to edge.
+ */
+.kb-act-debut {
+  background: var(--kb-grid);
+  padding-block: 0;
+  overflow-wrap: anywhere;
+}
+
 .kb-act-line {
   margin: 0;
 }

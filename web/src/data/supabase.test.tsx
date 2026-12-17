@@ -2628,6 +2628,24 @@ describe('reads by many ids', () => {
     ['reading', ['reading'], (api) => api.reading(ids)],
   ];
 
+  it('entrances calls character_entrances by rpc with chars, in chunks of distinct ids, and reads each row', async () => {
+    const asked: string[][] = [];
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/character_entrances`) return undefined;
+      const chars = (r.body as { chars: string[] }).chars;
+      asked.push(chars);
+      return json(chars.map((c, n) => ({ character: c, entrance: n % 2 === 0 ? `e-${c}` : null, entered: n % 2 === 0 })));
+    });
+    expect(await h.api.entrances([])).toEqual([]);
+    expect(asked).toEqual([]);
+    const got = await h.api.entrances([...ids, ids[0]!]);
+    expect(asked.length).toBe(5);
+    expect(asked.flat().sort()).toEqual([...ids].sort());
+    expect(got).toHaveLength(450);
+    expect(got.find((e) => e.character === asked[0]![0])).toEqual({ character: asked[0]![0], entrance: `e-${asked[0]![0]}`, entered: true });
+    expect(got.find((e) => e.character === asked[0]![1])).toEqual({ character: asked[0]![1], entrance: null, entered: false });
+  });
+
   it('effectsAbove asks effects_above in chunks of characters, the thread and the board once, and joins the answer in order', async () => {
     const asked: Record<string, unknown>[] = [];
     const h = harness((r) => {
@@ -3431,7 +3449,7 @@ describe('a screen in one call', () => {
       summary: THREAD_ROW, page: 3, acts: [ACT_ROW], plays: [PLAY_ROW], above: [ABOVE_ROW], faces: [{ play: SET, card: 'splat' }], veiled: [{ post: A, character: B, play: SET, ends_at: '2026-10-04T10:00:00+00:00' }],
       states: [{ play: SET, state: { n: 1 }, saved_at: '2026-10-01T11:00:00+00:00' }], releases: [SET], tallies: [{ act: A, kind: 'fire', count: 1 }],
       mine: [{ act: A, kind: 'fire', character: B }], spun: [{ ...THREAD_ROW, id: C }], reading: 2, counts: [{ post: A, card: 'splat', all: 2, took: 2 }, { post: A, card: null, all: 1, took: 1 }], board: BOARD_ROW, following: true, presence: PRESENCE, unread: 4,
-      people: [{ character: CHAR, profile: PROFILE, posts: 12, standing: 340, reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }] }],
+      people: [{ character: CHAR, profile: PROFILE, posts: 12, standing: 340, reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }], entrance: A, entered: true }],
     };
     const h = once('thread_page', answer);
     const page = await h.api.threadPage(T, { page: null, seq: 41 }, 20, ['splat']);
@@ -3442,8 +3460,12 @@ describe('a screen in one call', () => {
     expect(page?.acts[0]?.currentPayload).toEqual({ body: 'hello' });
     expect(page?.people).toEqual([{
       character: BEA, posts: 12, standing: 340,
-      reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }],
+      reveals: [{ act: A, character: B, class: 'face', at: '2026-10-01T10:00:00+00:00', via: 'act', thread: T }], turns: [{ act: C, character: B, at: '2026-10-02T10:00:00+00:00', was: null }], entrance: A, entered: true,
     }]);
+    /* A person with a null entrance has entered by a reveal; a document without the fields (an older server) has not entered. */
+    const pageOf = async (person: Record<string, unknown>) => (await once('thread_page', { ...answer, people: [{ ...answer.people[0]!, ...person }] }).api.threadPage(T, { page: 1 }, 20, []))?.people[0];
+    expect(await pageOf({ entrance: null, entered: true })).toMatchObject({ entrance: null, entered: true });
+    expect(await pageOf({ entrance: undefined, entered: undefined })).toMatchObject({ entrance: null, entered: false });
     /* A person's locked_until (0402) is carried while it is ahead and left out once it has passed. */
     const lockedPeople = async (until: string) => (await once('thread_page', { ...answer, people: [{ ...answer.people[0]!, character: { ...CHAR, locked_until: until } }] }).api.threadPage(T, { page: 1 }, 20, []))?.people[0]?.character;
     const ahead = new Date(Date.now() + 3_600_000).toISOString();

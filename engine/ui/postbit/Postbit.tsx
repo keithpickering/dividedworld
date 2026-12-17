@@ -16,7 +16,7 @@ import { mentionOf } from '../thread/mention.tsx';
 import { useKayfa } from '../context.tsx';
 import { useAhead } from '../composer/until.ts';
 import { useNarrow } from '../media.ts';
-import type { Character, TurnAnnounced } from '../data/api.ts';
+import type { Character, Id, TurnAnnounced } from '../data/api.ts';
 import { outfitOverhang, pieceShape } from '../../rules/cosmetics.ts';
 import { rankIndex } from '../../rules/ranks.ts';
 import { monthYear, shortDate } from './dates.ts';
@@ -37,6 +37,10 @@ export interface PostbitPerson extends Statement {
   readonly standing: number | null;
   /** The character's announced Turns as the page read them (`ThreadPerson.turns`): an event band reads when a Turn announced ahead took effect from it. Not drawn by the postbit. */
   readonly turns?: readonly TurnAnnounced[];
+  /** Where the character entered (`ThreadPerson.entrance`): the Act of its first post or spin, or null. The debut band reads it before that post; the postbit draws neither this nor `entered`. */
+  readonly entrance?: Id | null;
+  /** Whether the character has entered (`ThreadPerson.entered`). */
+  readonly entered?: boolean;
 }
 
 export type PostbitLayout = 'side' | 'stacked';

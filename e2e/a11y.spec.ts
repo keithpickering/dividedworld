@@ -145,6 +145,27 @@ async function openStory(page: Page, id: string) {
   /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and so does the dialog a story's press opens, which may come after a seed in which nothing
      animates; contrast read mid-entrance is of text the player sees only for a moment, so it is read once the story's moves are done and it has settled. */
   await settled(page, { loops: true });
+  await eventBandsAtRest(page);
+}
+
+/**
+ * An event band (a reveal, a Turn, a debut) waits for its first sight and begins its entrance a moment after the page has framed it (`data-kb-phase` "waiting", then "play", EventBand.tsx;
+ * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
+ * half opacity. So the bands' phases are read twice, longer apart than the wait before an entrance begins: a read is trusted once no band is playing and none has changed phase since the first.
+ */
+async function eventBandsAtRest(page: Page) {
+  const phases = () => page.evaluate(() => [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join());
+  /* A story with no band is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
+  if ((await phases()) === '') return;
+  for (let tries = 0; ; tries++) {
+    const before = await phases();
+    await page.waitForTimeout(400);
+    const after = await phases();
+    /* Settled again after the wait, so what began in it is done before the read. */
+    if (before === after && !after.split(',').includes('play')) { await settled(page, { loops: true }); return; }
+    if (tries >= 20) throw new Error(`an event band never came to rest: ${after}`);
+    await settled(page, { loops: true });
+  }
 }
 
 test('every board story the route serves is one the axe case reads', async ({ page }) => {

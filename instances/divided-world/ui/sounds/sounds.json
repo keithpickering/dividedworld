@@ -423,6 +423,15 @@
     "sha256": "cc4dcd3192fbb6394ecc8eb7db8e21b52cd75271195df14d00058bdbd8f77cce"
   },
   {
+    "file": "event/event-hit-debut.wav",
+    "source": "Synthesized by ui/sounds/event/make.mjs",
+    "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",
+    "maker": "Divided World",
+    "lufs": -18.1,
+    "peak": -1.9,
+    "sha256": "09fec8ee67ce29e4d066a99ac07d72d919d84cfdc1d313c3374355d0ba87c178"
+  },
+  {
     "file": "glass/confirm.wav",
     "source": "Synthesized by ui/sounds/glass/make.mjs",
     "license": "Divided World's terms (AGPL-3.0-or-later or CC BY 4.0)",

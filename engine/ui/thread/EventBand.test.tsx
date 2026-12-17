@@ -16,7 +16,7 @@ import { KayfaProvider, type Kayfa } from '../context.tsx';
 import { RouterProvider } from '../router.tsx';
 import { testGlass } from '../test-world.tsx';
 import { EventBand, resetEventBands } from './EventBand.tsx';
-import { eventCard, type EventCard } from './event.ts';
+import { debutCard, eventCard, type EventCard } from './event.ts';
 import { eventTimeline, restCue } from './event-timeline.ts';
 import { fieldMasks, type LoadMask } from '../glass/field.ts';
 import type { FieldLayer, GlassTheme } from '../types.ts';
@@ -432,6 +432,22 @@ describe('reduced motion, and no feel', () => {
     expect(runs).toEqual([]);
     expect(restCue('unseal')).toBe('hit');
     expect(heard).toEqual(['hit-heel']);
+  });
+
+  test('a debut at rest sounds the instance\'s class-less hit once when it is framed, and not again when it is framed again', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    render(bands(band('post-1', debutCard('Mara'))));
+    await unlock();
+    expect(windows()[0]).toHaveAttribute('data-kb-phase', 'rest');
+    frameAll();
+    await elapse(300);
+    expect(restCue('debut')).toBe('hit');
+    expect(heard).toEqual(['hit']);
+    for (const p of panes()) report(p, false);
+    frameAll();
+    await elapse(3000);
+    expect(heard).toEqual(['hit']);
+    expect(runs).toEqual([]);
   });
 
   test('a story with no class rests on the empty ring', async () => {
