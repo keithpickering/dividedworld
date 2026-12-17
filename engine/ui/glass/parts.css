@@ -97,7 +97,8 @@
 .kb-page-head-slab > .kb-glass-pane-face {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
-    linear-gradient(to bottom, var(--kb-glass-slab-top), var(--kb-glass-slab-foot));
+    linear-gradient(to bottom, color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-glass-slab-top)), color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-glass-slab-foot)));
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
 }
 
 .kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge {
@@ -289,7 +290,8 @@
  */
 .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
   border-color: var(--kb-glass-control-edge);
-  background: var(--kb-glass-control-uses-fill);
+  background: color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill));
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
 }
 
 .kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),
@@ -300,6 +302,7 @@
   background: var(--kb-glass-pane-solid);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
 }
 
 /* Secondary: the text color on its face, the pane's edge for a ring. */
@@ -322,6 +325,7 @@
   background: var(--kb-glass-neon);
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
   color: var(--kb-glass-ink-neon);
 }
 
@@ -386,6 +390,7 @@
   background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), var(--kb-glass-field));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
   box-shadow: none;
   color: var(--kb-glass-neon-text);
 }
@@ -396,6 +401,7 @@
     background: color-mix(in srgb, var(--kb-glass-neon) var(--kb-glass-strength-soft), var(--kb-glass-field));
     -webkit-backdrop-filter: none;
     backdrop-filter: none;
+    --kb-stand-in: 0% !important;
     box-shadow: none;
     color: var(--kb-glass-neon-text);
   }
@@ -777,6 +783,7 @@
   background: none;
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
   color: var(--kb-glass-neon-text);
   box-shadow: none;
   cursor: not-allowed;

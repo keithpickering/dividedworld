@@ -179,6 +179,16 @@
   inherits: false;
   initial-value: 0px;
 }
+/*
+ * The stand-in (the glass stand-in design, sections 1.1, 1.3, 1.6): how much of a blurred surface's fill is its kind's solid color instead of its thin fill. A surface that moves
+ * (cutoff.ts puts \`data-kb-cut-off\` on the moving element) draws solid at once, since a blur on a moving layer is a haze; when the mark comes off, the value eases back to 0% over the
+ * feel's exit, and \`color-mix(... 0%, fill)\` draws exactly the fill. It changes only when the mark does, so no hover, focus or re-render sets it.
+ */
+@property --kb-stand-in {
+  syntax: '<percentage>';
+  inherits: false;
+  initial-value: 0%;
+}
 @keyframes kb-ink-a {
   from { --kb-ink-r: 0px; opacity: 1; }
   to { --kb-ink-r: 1200px; opacity: 0; }
@@ -189,6 +199,14 @@
 }
 :root { --kb-motion-enter: var(--kb-motion-smooth-enter, 380ms); }
 :root[data-kb-motion-feel='snappy'] { --kb-motion-enter: var(--kb-motion-snappy-enter, 180ms); }
+:root {
+  --kb-motion-exit: var(--kb-motion-smooth-exit, 300ms);
+  --kb-motion-ease: var(--kb-motion-smooth-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
+:root[data-kb-motion-feel='snappy'] {
+  --kb-motion-exit: var(--kb-motion-snappy-exit, 140ms);
+  --kb-motion-ease: var(--kb-motion-snappy-ease, cubic-bezier(0.22, 1, 0.36, 1));
+}
 
 /* Off: no fade between surfaces. */
 @media (prefers-reduced-motion: reduce) {
@@ -374,7 +392,8 @@
 .kb-glass-pane-face {
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
-    linear-gradient(var(--kb-pane-fill), var(--kb-pane-fill));
+    linear-gradient(color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-pane-fill)), color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-pane-fill)));
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
   -webkit-backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim));
   backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim));
 }
@@ -420,6 +439,7 @@
     linear-gradient(var(--kb-pane-solid), var(--kb-pane-solid));
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
+  --kb-stand-in: 0% !important;
 }
 
 /*
@@ -429,9 +449,14 @@
  */
 .kb-glass-dialog .kb-glass-pane > .kb-glass-pane-face,
 .kb-glass-dialog .kb-glass-button,
-.kb-glass-dialog .kb-glass-tab,
 :root[data-kb-smoke-held] .kb-glass-page .kb-glass-pane-face,
-:root[data-kb-smoke-held] .kb-glass-page .kb-glass-button,
+:root[data-kb-smoke-held] .kb-glass-page .kb-glass-button {
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  --kb-stand-in: 0% !important;
+}
+/* A tab's pin and its marked rule are tabs.css's (the same two selectors, there), beside its fill. */
+.kb-glass-dialog .kb-glass-tab,
 :root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab {
   -webkit-backdrop-filter: none;
   backdrop-filter: none;
@@ -444,7 +469,7 @@
  */
 @media (forced-colors: active) {
   /* A pane's face is Canvas and its edge CanvasText: the system's colors, with no filter and no light. */
-  .kb-glass-pane-face { background: Canvas !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+  .kb-glass-pane-face { background: Canvas !important; -webkit-backdrop-filter: none; backdrop-filter: none; --kb-stand-in: 0% !important; }
   .kb-glass-pane-edge { background: CanvasText !important; }
 
   .kb-glass-cut-button { background: CanvasText !important; }
@@ -539,6 +564,18 @@
 .kb-glass-tab {
   -webkit-backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
   backdrop-filter: blur(var(--kb-glass-control-blur)) saturate(var(--kb-glass-control-saturate)) brightness(var(--kb-glass-control-dim));
+}
+
+/*
+ * Under a moving element (data-kb-cut-off, cutoff.ts) each blurred surface is solid at once: the value is 100% and its duration 0s. The marked rule is two classes' worth, so it
+ * outranks each surface's own transition (one class) and sets only the stand-in and the duration. A surface whose blur is already off pins 0% with !important
+ * (every rule that says \`backdrop-filter: none\`), so this rule never changes its look. A tab's marked rule and its pins are tabs.css's, beside its fill.
+ */
+[data-kb-cut-off] .kb-glass-pane-face,
+[data-kb-cut-off] .kb-page-head-slab > .kb-glass-pane-face,
+[data-kb-cut-off] .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
+  --kb-stand-in: 100%;
+  transition-duration: 0s;
 }
 
 /* ---- earned, keyline, scrim (the glass screens plan, Task 1) ---- */
