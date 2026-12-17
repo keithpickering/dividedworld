@@ -7,7 +7,8 @@ import { describe, expect, test } from 'vitest';
 import type { Slot } from '../data/api.ts';
 import { CardInfo } from './CardInfo.tsx';
 import type { CardFace } from './faces.ts';
-import { CardPrice, type PriceLook } from './priceLine.tsx';
+import { CardPrice, packNames, type PriceLook } from './priceLine.tsx';
+import { cardLabel } from './Postcard.tsx';
 
 const face = (over: Partial<CardFace> = {}): CardFace => ({
   key: 'whoops', name: 'Whoops!', alignment: 'salty', tag: 'Salty', extra: 0, stack: 1, art: { color: '#f0f', ink: '#000' }, tagline: '', summary: 'Ink.',
@@ -41,10 +42,17 @@ describe('CardPrice', () => {
   test('out of print says so and names no packs, whatever the machine shows', () => {
     expect(line(ready(), { inPrint: false, packs: ['Booster'] })).toBe('Out of print');
     expect(line(ready(slot('soldOut')), { inPrint: false })).toBe('Out of print');
+    expect(line(ready(slot('onSale')), { inPrint: false })).toBe('Out of print');
   });
   test('while the machine is unread it says the machine\'s own words', () => {
     expect(line({ slots: null, status: 'loading' }, { packs: ['Booster'] })).toBe('');
     expect(line({ slots: null, status: 'failed' }, { packs: ['Booster'] })).toBe('Price unavailable');
+  });
+});
+
+describe('packNames', () => {
+  test('names a pack by its own name, and a pack the instance does not name by its key', () => {
+    expect(packNames(['booster', 'mystery'], { booster: { name: 'Booster' } })).toEqual(['Booster', 'mystery']);
   });
 });
 
@@ -53,6 +61,7 @@ describe('CardInfo', () => {
     const { container } = render(<CardInfo face={face()} price="1.00 to buy" />);
     expect(container.querySelector('.kb-vending-about-card')).toHaveAttribute('data-kb-alignment', 'salty');
     expect(container.querySelector('.kb-postcard')).toHaveAttribute('data-size', 'sheet');
+    expect(container.querySelector('article.kb-postcard')).toHaveAttribute('aria-label', cardLabel(face(), 'sheet'));
     expect(container.querySelector('.kb-vending-about-price')).toHaveTextContent(/^1\.00 to buy$/u);
     expect(container.querySelector('.kb-vending-about-says')).toHaveTextContent('Splats a post in your ink.');
   });
