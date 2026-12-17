@@ -17,7 +17,7 @@
  * the engine's, so the effect hangs these on a change of `open` it saw happen (never its first value), which every press makes, from the engine's
  * bar or the Lens alike, in a thread, the ORIGIN box and a moment alike, and no mount or unmount does: one sound per press. A landing is the one change of `open` no press made
  * (the card has `CardUi.entrance`: the row is drawn open through the engine's landing and shuts at `opened`, by the fold's own close motion): it plays the close take and jolts like any
- * close, but while `landing` is given the effect follows no cue, on a mount or a change. With motion off the post is found folded and the engine's hit is all there is: no slam. (A mount that finds the fold already open, outside a moment, makes no sound but follows the cue: the reader has the post open.) Nothing here is saved or sent: they are the reader's own page.
+ * close, but the effect follows no cue for a mount, or the one change of `open` the landing makes, while `landing` is given (a later press follows). With motion off the post is found folded and the engine's hit is all there is: no slam. (A mount that finds the fold already open, outside a moment, makes no sound but follows the cue: the reader has the post open.) Nothing here is saved or sent: they are the reader's own page.
  */
 import { useEffect, useRef } from 'react';
 import type { CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
@@ -45,8 +45,9 @@ function FoldedWords({ show, followed, moment, landing, fold, children }: Effect
   const seen = useRef(shown);
   const followed1 = useRef(false);
   const slam = useRef<ReturnType<typeof setTimeout> | null>(null);
-  /* A change of `open` while the engine's landing is given is the play arriving, not a press: it follows nothing. */
+  /* The landing makes one change of `open` (the row shuts at `opened`) and a mount may find the landing given: those follow nothing. A later change while `landing` is still given is a press. */
   const landed = landing !== undefined;
+  const landingShut = useRef(false);
   /* Effects load lazily, so a reader may press the bar (or open it from the Lens) before this mounts. A fold starts shut for the reader and only their press opens it, so
    * mounting open outside a moment means that press already happened: follow the cue once, with no sound and no jolt (the sounds answer a press seen here; the mount is not one). */
   useEffect(() => {
@@ -57,7 +58,9 @@ function FoldedWords({ show, followed, moment, landing, fold, children }: Effect
     if (seen.current === shown) return;
     seen.current = shown;
     /* The bar pressed, from the row's bar or the Lens: a change of `shown` seen here is a press, never a mount. The reader follows the cue once; a moment follows nothing. */
-    if (moment === null && !landed && !followed1.current) { followed1.current = true; followed(); }
+    const landingsOwn = landed && !landingShut.current;
+    if (landed) landingShut.current = true;
+    if (moment === null && !landingsOwn && !followed1.current) { followed1.current = true; followed(); }
     if (slam.current !== null) { clearTimeout(slam.current); slam.current = null; }
     if (shown) {
       void sound.play('below-the-fold.open', SOUND_OPTS);

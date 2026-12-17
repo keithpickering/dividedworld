@@ -222,6 +222,10 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     }, HOLD_MS);
   };
 
+  /* An answer that comes after the effect unmounted takes no hold: the unmount's release has passed and nothing would let it go. */
+  const mounted = useRef(true);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
+  const hold = () => { if (mounted.current) holdLandings(true); };
   const open = async (play: CardPlay) => {
     if (!acts || busy(play.id)) return;
     setProblem(null);
@@ -230,7 +234,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     try { answer = await api.openGift(play.id); } catch { answer = undefined; }
     if (answer?.ok) {
       /* The gift the open answered with is added at once, so it shows though the thread's channel dropped; the channel's own copy lands in the same place. */
-      holdLandings(true);
+      hold();
       if (answer.value.gift) thread?.plays.add([answer.value.gift], { arrived: true });
       const did = outcomeOf({ did: answer.value.did, why: answer.value.why });
       /* What was inside comes with the answer, from the open Act it carries; only an open whose answer was lost is read back (below). */
@@ -242,7 +246,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     try {
       const read = await api.cardEnds([play.id]);
       const found = read.find((a) => a.kind === 'open_gift' && a.payload.box === play.id);
-      if (found) { holdLandings(true); finish(play, outcomeOf(found.payload), insideOf(found.payload.inside)); return; }
+      if (found) { hold(); finish(play, outcomeOf(found.payload), insideOf(found.payload.inside)); return; }
       setUnwrapping(play.id, false);
       setProblem({ box: play.id, words: LOST_SHUT });
     } catch {

@@ -3556,6 +3556,40 @@ describe('the ink field: the picture a layer is drawn from', () => {
       expect(busyNow(settling)).toBe(false);
     });
 
+    test('a build that cannot be asked for leaves the stand-in and is not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const fail = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const asked = seam.client!.requestBuild;
+      seam.client!.requestBuild = () => { throw new Error('no worker'); };
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(held.asks.size, 'nothing was taken by the build').toBe(0);
+      expect(fail).toHaveBeenCalled();
+      expect(busyNow(settling), 'a failed ask leaves the post settling').toBe(false);
+      seam.client!.requestBuild = asked;
+      fail.mockRestore();
+    });
+
+    test('a build whose answer cannot be read (it does not fit the band) leaves the stand-in and is not busy', () => {
+      clock();
+      fakeCanvases();
+      sight();
+      const held = heldClient(true);
+      const fail = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const settling = vi.fn();
+      mount({ settling });
+      frames();
+      expect(busyNow(settling)).toBe(true);
+      act(() => { for (const [k, a] of [...held.asks]) { held.asks.delete(k); const built = buildLayer(a.input); a.onDone({ ...built, field: built.field.slice(1) }); } });
+      expect(fail).toHaveBeenCalled();
+      expect(busyNow(settling), 'an unreadable answer leaves the post settling').toBe(false);
+      fail.mockRestore();
+    });
+
     test('unmounting while a band waits says it is not busy', () => {
       clock();
       fakeCanvases();

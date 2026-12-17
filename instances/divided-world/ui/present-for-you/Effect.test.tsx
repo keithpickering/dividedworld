@@ -1358,6 +1358,17 @@ describe('holding the post\'s landings while the box unwraps', () => {
     expect(document.querySelector('.dw-present')).toBeNull();
   });
 
+  test('an open answered after the effect unmounted never takes the hold (nothing is left to release it)', async () => {
+    let answer: (v: unknown) => void = () => {};
+    const w = watch(() => new Promise((r) => { answer = r; }));
+    await press();
+    w.unmount();
+    await act(async () => { answer(given); });
+    await later(PLAYED);
+    expect(w.log, 'no hold is taken once unmounted').not.toContain('hold');
+    expect(w.held()).toBe(false);
+  });
+
   test('unmounting mid-unwrap releases the hold', async () => {
     const w = watch(async () => given);
     await press();

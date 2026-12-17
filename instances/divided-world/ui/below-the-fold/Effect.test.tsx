@@ -211,6 +211,15 @@ describe('Below the Fold', () => {
         expect(jolt).not.toHaveBeenCalled();
       });
 
+      test('a reader\'s press while `landing` is still given at `opened`, after the landing\'s own shut, follows the cue once', () => {
+        const { rerender, props, followed } = setup({ landing, ...row(true, false) });
+        rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);
+        expect(followed).not.toHaveBeenCalled();
+        rerender(<BelowTheFoldEffect {...props} landing={{ play: 'f1', phase: 'opened' }} {...row(false, false)} />);
+        rerender(<BelowTheFoldEffect {...props} landing={{ play: 'f1', phase: 'opened' }} {...row(true, false)} />);
+        expect(followed).toHaveBeenCalledTimes(1);
+      });
+
       test('the reader\'s press after the landing still follows the cue once', () => {
         const { rerender, props, followed } = setup({ landing, ...row(true, false) });
         rerender(<BelowTheFoldEffect {...props} {...row(false, false)} />);

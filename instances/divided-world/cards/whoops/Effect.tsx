@@ -223,6 +223,8 @@ interface Pic {
   dirty: Rect | null;
   /** The stand-in is to be drawn (again): it was asked for, or a stroke changed what it shows while the build is out. */
   standing: boolean;
+  /** No picture will come (the ask or its answer failed): the band stays on its stand-in and is not waited for. */
+  failed?: boolean;
 }
 
 /**
@@ -585,7 +587,7 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
   settlingNow.current = settling;
   const saidBusy = useRef(false);
   const sayBusy = () => {
-    const busy = [...pics.current.values()].some((pic) => pic.grid === null);
+    const busy = [...pics.current.values()].some((pic) => pic.grid === null && !pic.failed);
     if (busy === saidBusy.current) return;
     saidBusy.current = busy;
     settlingNow.current(busy);
@@ -624,7 +626,10 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     try {
       grid = gridOf(result, pic.box, pic.q, pic.span);
     } catch (err) {
+      /* The stand-in is what the band shows from now on: it is not waited for. */
       console.error(err);
+      pic.failed = true;
+      sayBusy();
       return;
     }
     const ctx = canvas.getContext('2d');
@@ -658,8 +663,9 @@ export function Effect({ post, plays, states, reader: given, save, place, show, 
     try {
       client.requestBuild(key, { seed: layer.seed, color: layer.color, box: b, density: q, strokes, band: span }, (result) => arrive(pic, result));
     } catch (err) {
-      /* The stand-in goes on drawing the band. */
+      /* The stand-in goes on drawing the band, and is not waited for. */
       console.error(err);
+      pic.failed = true;
     }
     /* A build answered on the spot has its picture already; one that is out leaves the band on its stand-in. */
     sayBusy();
