@@ -67,6 +67,7 @@ const screens: GlassScreens = {
   alerts: lazyScreen(() => import('../../engine/ui/alerts/Alerts.tsx').then((m) => ({ default: m.AlertsScreen }))),
   updates: lazyScreen(() => import('../../engine/ui/updates/Updates.tsx').then((m) => ({ default: m.UpdatesScreen }))),
   guide: lazyScreen(() => import('../../engine/ui/guide/Guide.tsx').then((m) => ({ default: m.GuideScreen }))),
+  cards: lazyScreen(() => import('../../engine/ui/guide/CardBrowser.tsx').then((m) => ({ default: m.CardBrowser }))),
   contact: lazyScreen(() => import('../../engine/ui/contact/Contact.tsx').then((m) => ({ default: m.ContactScreen }))),
   conduct: lazyScreen(() => import('../../engine/ui/conduct/Conduct.tsx').then((m) => ({ default: m.ConductScreen }))),
   license: lazyScreen(() => import('../../engine/ui/license/License.tsx').then((m) => ({ default: m.LicenseScreen }))),

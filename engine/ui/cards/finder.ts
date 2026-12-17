@@ -17,7 +17,7 @@ export const NO_FINDER: Finder = { q: '', flavors: [], plays: [], rarities: [], 
 export interface Findable { readonly face: CardFace; readonly onSale: boolean; readonly inPrint: boolean }
 
 /** The finder's order for the ways of playing, which is the design's (section 3.4), not `PLAYS`' (cast, use, set, keep). */
-const PLAYS_ORDER: readonly Play[] = ['cast', 'set', 'use', 'keep'];
+export const PLAYS_ORDER: readonly Play[] = ['cast', 'set', 'use', 'keep'];
 
 /** The values of a comma-separated list that `known` has, once each, in `known`'s order. */
 function knownValues<T extends string>(value: string | null, known: readonly T[]): T[] {

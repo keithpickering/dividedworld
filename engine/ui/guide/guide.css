@@ -226,7 +226,6 @@
 .kb-guide-table-wrap {
   margin-top: var(--kb-glass-space-l);
   overflow-x: auto;
-  /* The cards table asks its own width (below), not the window's. */
   container-type: inline-size;
 }
 
@@ -257,53 +256,44 @@
 }
 
 /*
- * The cards table has five columns, and each of them wants ten ems of its type or the others take the room (the layout check refuses a
- * block squeezed by its siblings). Where the table's own box is narrower than that, at a phone or at large text, it is no table: each
- * card is a grid row, its name first, then its Kind, Played, Price and what it does, each led by its column's name. The head row stays
- * for a reader, visually hidden.
+ * The door to the Cards page, where the table of every card stood: a small fanned stack of faces at the phone hand's size beside its words. Each
+ * face turns and drops a little the further it stands from the middle one (`--kb-door-at`, in steps), as the hand's row does. The stack is a picture
+ * and is hidden from a reader; the words and the link say it.
  */
-@container (max-width: 56em) {
-  /*
-   * Only the row is laid out otherwise (a grid, whose cells are blockified), so the table, its row group, its rows and its cells keep
-   * their table roles for a reader: a display of block drops them in the browsers' accessibility trees.
-   */
-  .kb-guide-cards tbody tr {
-    display: grid;
-  }
-
-  .kb-guide-cards thead th {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
-  .kb-guide-cards tbody tr {
-    padding: var(--kb-glass-space-s) 0;
-    border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
-  }
-
-  .kb-guide-cards tbody th,
-  .kb-guide-cards tbody td {
-    padding: var(--kb-glass-space-3xs) 0;
-    border-bottom: 0;
-  }
-
-  .kb-guide-cards tbody td[data-kb-label]::before {
-    content: attr(data-kb-label) ': ';
-    font-weight: var(--kb-glass-weight-strong);
-    color: var(--kb-glass-text-2);
-  }
+.kb-guide-door {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--kb-glass-space-l) var(--kb-glass-space-2xl);
+  margin: var(--kb-glass-space-m) 0;
 }
 
-/* The flavor is an <i>; the glass loads italic only at 700 and up, so it is drawn in one of those, never a synthesized slant. */
-.kb-guide-flavor {
-  font-style: italic;
-  font-weight: var(--kb-glass-weight-strong);
-  color: var(--kb-glass-text-2);
+.kb-guide-door-stack {
+  display: flex;
+  flex: none;
+  padding: var(--kb-glass-space-m) var(--kb-glass-space-m) var(--kb-glass-space-xl);
+}
+
+.kb-guide-door-face {
+  flex: none;
+  translate: 0 calc(var(--kb-door-at, 0) * var(--kb-door-at, 0) * 6px);
+  rotate: calc(var(--kb-door-at, 0) * 7deg);
+}
+
+.kb-guide-door-face + .kb-guide-door-face {
+  margin-left: calc(-1 * var(--kb-glass-space-2xl));
+}
+
+.kb-guide-door-words {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--kb-glass-space-s);
+  min-width: 0;
+}
+
+.kb-guide-door-words > * {
+  margin: 0;
 }
 
 /* ---- the reaction grid ---- */

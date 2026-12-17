@@ -13,6 +13,8 @@ export interface GlassNav {
   readonly log: string;
   /** The Strategy Guide (the onboarding plan's Task 8); the welcome letter is its first section, so there is no Welcome tab. */
   readonly guide: string;
+  /** The Cards page, the Guide tab's second page: every card in the game, with a finder. */
+  readonly cards: string;
   readonly settings: string;
   readonly vending: string;
   /** The developer persona's Updates page. */
@@ -42,6 +44,7 @@ export const GLASS_NAV: GlassNav = {
   season: '/season',
   log: '/log',
   guide: '/guide',
+  cards: '/guide/cards',
   settings: '/settings',
   updates: '/updates',
   admin: '/admin/queue',

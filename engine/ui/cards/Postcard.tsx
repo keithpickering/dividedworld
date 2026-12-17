@@ -29,6 +29,8 @@ export interface PostcardProps extends Omit<HTMLAttributes<HTMLElement>, 'childr
   /** The element: a button where it acts, an article on a sheet. */
   readonly as?: ElementType;
   readonly armed?: boolean;
+  /** A face drawn among many (the Cards page's grid): its picture loads when it nears the window, not with the page. */
+  readonly lazy?: boolean;
   readonly ref?: Ref<HTMLElement>;
   /** Passed to a button. */
   readonly type?: 'button';
@@ -50,7 +52,7 @@ export function cardLabel(face: CardFace, size: PostcardSize): string {
   return `${shown}, ${face.rarity} postcard`;
 }
 
-export function Postcard({ face, size, price = null, as: As = 'span', armed = false, className, style, ...rest }: PostcardProps) {
+export function Postcard({ face, size, price = null, as: As = 'span', armed = false, lazy = false, className, style, ...rest }: PostcardProps) {
   /* A long name breaks onto two lines at the two sizes whose plate is narrow; the other sizes draw it on one. */
   const wrapped = size === 'slot' || size === 'phone' ? nameLines(face.name) : null;
   const twoLines = wrapped !== null && wrapped.lines.length === 2;
@@ -74,7 +76,7 @@ export function Postcard({ face, size, price = null, as: As = 'span', armed = fa
       {!face.unknown && face.play === 'set' && <span className="kb-postcard-fold" aria-hidden="true" />}
       {/* The canvas: the card's ground, a glow in its color and its art, clipped to the canvas's corners. Nothing in it is a word. */}
       <span className="kb-postcard-canvas" aria-hidden="true">
-        {canvas ? <img className="kb-postcard-art" src={canvas} alt="" aria-hidden="true" draggable={false} decoding="async" /> : null}
+        {canvas ? <img className="kb-postcard-art" src={canvas} alt="" aria-hidden="true" draggable={false} decoding="async" loading={lazy ? 'lazy' : undefined} /> : null}
         {/* A card the instance no longer has is its card back: with no picture, the instance's mark is its emblem, as on every back. */}
         {face.unknown && !canvas && face.art.mark ? <span className="kb-postcard-emblem"><img src={face.art.mark} alt="" aria-hidden="true" draggable={false} /></span> : null}
       </span>

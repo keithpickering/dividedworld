@@ -34,6 +34,7 @@ import { SignInScreen } from './account/SignIn.tsx';
 import { Vending } from './vending/Vending.tsx';
 import { TradingScreen } from './trading/TradingPost.tsx';
 import { GuideScreen } from './guide/Guide.tsx';
+import { CardBrowser } from './guide/CardBrowser.tsx';
 import { WelcomeScreen } from './welcome/Welcome.tsx';
 import { AlertsScreen } from './alerts/Alerts.tsx';
 import { UpdatesScreen } from './updates/Updates.tsx';
@@ -108,7 +109,7 @@ const direct = <P,>(Component: GlassScreen<P>['Component']): GlassScreen<P> => (
 const SCREENS: GlassScreens = {
   signIn: direct(SignInScreen), characters: direct(Characters), newCharacter: direct(NewCharacter), profileEdit: direct(ProfileEdit),
   settings: direct(SettingsScreen), season: direct(SeasonScreen), vending: direct(Vending), trading: direct(TradingScreen), alerts: direct(AlertsScreen), updates: direct(UpdatesScreen),
-  guide: direct(GuideScreen), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
+  guide: direct(GuideScreen), cards: direct(CardBrowser), contact: direct(ContactScreen), conduct: direct(ConductScreen), license: direct(LicenseScreen), welcome: direct(WelcomeScreen), queue: direct(QueueScreen), reports: direct(ReportsScreen), machine: direct(MachineScreen), trophies: direct(TrophiesScreen), jobs: direct(JobsScreen), trades: direct(TradesScreen), wardrobe: direct(Wardrobe), log: direct(LogScreen),
   settlement: direct(SettlementScreen),
 };
 

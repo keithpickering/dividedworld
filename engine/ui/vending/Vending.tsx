@@ -574,6 +574,8 @@ export function Vending() {
             <p className="kb-vending-fine">The ghost estimate can't be spent. What you buy is private: no other player sees it until you play it.</p>
           </CalmRegion>
         </Pane>
+        {/* Every card there is, in print or not, whether or not the machine sells it now (the Cards page). */}
+        <CalmRegion as="p" className="kb-vending-cards"><GlassLink to="/guide/cards">Every card</GlassLink></CalmRegion>
         {/* A spend stays filled: Salty's fill says the press costs (the glass screens plan, "What the owner decided for this step"). */}
         <GlassButton ref={handLinkEl} to={handLink} kind="primary" tone="salty" data-kb-enter="control" className="kb-vending-hand">
           <span className="kb-vending-hand-word kb-glass-display-face">Your hand</span>{' '}

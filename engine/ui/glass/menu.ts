@@ -24,13 +24,17 @@ export function menuEntries(names: MenuNames, admin: boolean): readonly MenuEntr
     { key: 'vending', label: names.vending, to: '/vending' },
     { key: 'trading', label: names.trading, to: '/trading' },
   ];
+  const guide: readonly MenuPage[] = [
+    { key: 'guide', label: 'Strategy Guide', to: '/guide' },
+    { key: 'cards', label: 'Cards', to: '/guide/cards' },
+  ];
   const entries: MenuEntry[] = [
     single('alerts', 'Alerts', '/alerts'),
     { key: 'market', label: names.market, to: pages[0]!.to, pages },
     single('characters', 'My characters', '/characters'),
     single('season', 'Season', '/season'),
     single('log', 'My log', '/log'),
-    single('guide', 'Guide', '/guide'),
+    { key: 'guide', label: 'Guide', to: guide[0]!.to, pages: guide },
     single('updates', 'Updates', '/updates'),
     single('settings', 'Settings', '/settings'),
   ];
@@ -46,7 +50,7 @@ function belongs(key: string, path: string): boolean {
     case 'characters': return path === '/characters' || path.startsWith('/characters/');
     case 'season': return path === '/season';
     case 'log': return path === '/log';
-    case 'guide': return path === '/guide';
+    case 'guide': return path === '/guide' || path === '/guide/cards';
     case 'updates': return path === '/updates';
     case 'settings': return path === '/settings' || path === '/invites';
     case 'admin': return path === '/admin/queue' || path.startsWith('/admin/');

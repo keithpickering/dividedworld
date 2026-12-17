@@ -1,0 +1,227 @@
+/*
+ * The Cards page (CardBrowser.tsx), as the bench's layout B draws it (docs/research/2026-12-17-card-browser/): the heading, a finder in one pane
+ * (a search box over the chips, a count under them), then the cards. On the Main board the cards are a grid of faces at the hand's fan size; on
+ * the Phone board they are the hand's swipe row, the middle card standing up, with the card's words, a previous and a next button and a slider
+ * under it. The row's poses are written by the page (the hand's `swipePose`) and drawn here with the individual transform properties, as frame.css
+ * draws the hand's.
+ */
+/* world: glass */
+
+.kb-cb {
+  padding-top: var(--kb-glass-space-xl);
+}
+
+.kb-cb-empty {
+  max-width: 680px;
+  margin: var(--kb-glass-space-xl) 0 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text);
+}
+
+/* ---- the finder ---- */
+
+.kb-cb-finder {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-m);
+  margin-top: var(--kb-glass-space-xl);
+  padding: var(--kb-glass-space-l);
+}
+
+.kb-cb-search {
+  max-width: 520px;
+}
+
+.kb-cb-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--kb-glass-space-m) var(--kb-glass-space-xl);
+}
+
+.kb-cb-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-2xs);
+  min-width: 0;
+}
+
+.kb-cb-group-name {
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-cb-status {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text-2);
+}
+
+/* ---- the grid (the Main board) ---- */
+
+.kb-cb-grid {
+  display: grid;
+  /* A fan face is 150px wide and 225px tall; the column leaves room for the glow the face draws round it. */
+  grid-template-columns: repeat(auto-fill, minmax(calc(150px + var(--kb-glass-space-m)), 1fr));
+  gap: var(--kb-glass-space-xl) var(--kb-glass-space-m);
+  justify-items: center;
+  margin: var(--kb-glass-space-xl) 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.kb-cb-card {
+  position: relative;
+}
+
+/* The card is a button: it keeps its own look and is no wider than its face. */
+.kb-cb-card > .kb-postcard {
+  display: block;
+  cursor: pointer;
+}
+
+.kb-cb-card > .kb-postcard:focus-visible {
+  outline: var(--kb-glass-line-focus, 3px) solid var(--kb-glass-neon);
+  outline-offset: 3px;
+}
+
+/* A card out of print says so on its face's corner; the button's name says it too. */
+.kb-cb-oop {
+  position: absolute;
+  left: 50%;
+  bottom: var(--kb-glass-space-2xs);
+  translate: -50% 0;
+  padding: var(--kb-glass-space-3xs) var(--kb-glass-space-xs);
+  background: var(--kb-glass-ink-neon, #000);
+  color: var(--kb-glass-text-hi);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* ---- the row (the Phone board) ---- */
+
+.kb-cb-row {
+  position: relative;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
+  /* A horizontal swipe is the row's; a vertical drag is the page's. */
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  list-style: none;
+  margin: var(--kb-glass-space-l) 0 0;
+  /* Half the row's width less half a card, so the first and the last card can stand in the middle (the card at index i is there when the row is scrolled to i steps); the top holds the lifted card, the bottom the arc. */
+  padding: var(--kb-glass-space-2xl) calc(50% - var(--kb-cb-card) / 2) var(--kb-glass-space-3xl);
+}
+
+.kb-cb-row::-webkit-scrollbar {
+  display: none;
+}
+
+.kb-cb-row > .kb-cb-card {
+  flex: none;
+  width: var(--kb-cb-card);
+  /* A card that is not drawn is an empty place of the same size, so the row's length and its scroll positions are the cards'. */
+  min-height: calc(var(--kb-cb-card) * 1.5);
+  z-index: var(--kb-cb-z, 0);
+  translate: var(--kb-swipe-x, 0px) var(--kb-swipe-y, 40px);
+  rotate: var(--kb-swipe-turn, 0deg);
+  scale: var(--kb-swipe-scale, 1);
+}
+
+/* The cards stand one step apart (`--kb-cb-step`, the hand's SWIPE_STEP); the overlap is derived from the step and the card's width, so the two can never disagree. */
+.kb-cb-row > .kb-cb-card + .kb-cb-card {
+  margin-left: calc(var(--kb-cb-step) - var(--kb-cb-card));
+}
+
+/* The words under the row: the card in the middle. */
+.kb-cb-says {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-s);
+  align-items: flex-start;
+  margin-top: var(--kb-glass-space-m);
+}
+
+.kb-cb-says-name {
+  margin: 0;
+  font: var(--kb-glass-type-subhead);
+  color: var(--kb-glass-text-hi);
+}
+
+.kb-cb-says-kicker,
+.kb-cb-says-summary {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-open);
+  color: var(--kb-glass-text);
+}
+
+.kb-cb-says-kicker {
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-label);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-cb-turn {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-s);
+  align-self: stretch;
+}
+
+.kb-cb-slider {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--kb-glass-neon);
+}
+
+/* ---- no card ---- */
+
+.kb-cb-none {
+  display: flex;
+  flex-direction: column;
+  gap: var(--kb-glass-space-m);
+  align-items: flex-start;
+  margin-top: var(--kb-glass-space-xl);
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text);
+}
+
+.kb-cb-none p {
+  margin: 0;
+}
+
+/* ---- the dialog ---- */
+
+/* The Vending Machine's card info dialog (vending.css, the same rules): wide enough for the sheet-size face beside its words; on the phone it is a sheet. */
+.kb-glass-dialog.kb-cb-dialog {
+  width: min(100%, 900px);
+}
+
+.kb-cb-dialog .kb-glass-dialog-head {
+  font-size: var(--kb-glass-type-headline-size);
+  line-height: var(--kb-glass-leading-solid);
+}
+
+.kb-cb-steps {
+  display: flex;
+  align-items: center;
+  gap: var(--kb-glass-space-s);
+  margin-top: var(--kb-glass-space-s);
+}
+
+.kb-cb-steps-at {
+  font-size: var(--kb-glass-type-body-size);
+  color: var(--kb-glass-text-2);
+}

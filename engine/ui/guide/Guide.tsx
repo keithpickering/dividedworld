@@ -20,7 +20,7 @@ import { PageHead } from '../glass/PageHead.tsx';
 import { Pane } from '../glass/Pane.tsx';
 import { SignInPrompt, useSignedIn } from '../mini.tsx';
 import { Link, useLocation } from '../router.tsx';
-import { Classes, CardList, Letter, ReactionGrid } from './markers.tsx';
+import { Classes, CardDoor, Letter, ReactionGrid } from './markers.tsx';
 import { parse, sectionsOf, settingText, type MarkerName } from './markdown.ts';
 import { Blocks, DASH, type Fill } from './render.tsx';
 import './guide.css';
@@ -48,7 +48,7 @@ export function Guide() {
         case 'letter': return <Letter fill={fill} />;
         case 'reactions': return <ReactionGrid />;
         case 'classes': return <Classes />;
-        case 'cards': return <CardList />;
+        case 'cards': return <CardDoor />;
         default: return null;
       }
     },

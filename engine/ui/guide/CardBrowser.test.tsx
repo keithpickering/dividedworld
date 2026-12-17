@@ -1,0 +1,272 @@
+/**
+ * The Cards page's own cases (docs/plans/2026-12-17-card-browser-plan.md, Task 4), beyond the acceptance test's: the phone's row, the grid's
+ * lazy faces, the query written with `replace`, the dialog's price line and the page's look.
+ */
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { readFileSync } from 'node:fs';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
+import type { CardRules } from '../../rules/cards.ts';
+import { SWIPE_STEP } from '../cards/arc.ts';
+import { menuEntries, menuPlace } from '../glass/menu.ts';
+import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
+import { CardBrowser } from './CardBrowser.tsx';
+
+const ok = { ok: true as const, value: undefined };
+const rules = (over: Partial<CardRules> & Pick<CardRules, 'key' | 'name' | 'alignment' | 'rarity'>): CardRules => ({
+  playPrice: () => 0, canApply: () => ok, validateConfig: (c) => ({ ok: true, value: c }), ...over,
+});
+const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
+/* Forty cards a-z in name order ("Card 00" ... "Card 39"), every third one on sale, the last one out of print, and the first held by a pack. */
+const many: CardRules[] = Array.from({ length: 40 }, (_, i) => rules({
+  key: `c${String(i).padStart(2, '0')}`, name: `Card ${String(i).padStart(2, '0')}`, alignment: (['salty', 'sweet', 'pepperoni'] as const)[i % 3]!, rarity: i % 2 ? 'uncommon' : 'common',
+  ...(i === 39 ? { retired: true as const } : {}),
+}));
+const manyUi = many.map((c) => ({ key: c.key, art: { ...art, canvas: `/art/${c.key}.png` }, summary: `What ${c.name} does.`, describe: () => `The words of ${c.name}.` }));
+const crowd = {
+  ...testInstance, cards: many,
+  machine: many.filter((_, i) => i % 3 === 0 && i !== 39).map((c) => ({ item: { card: c.key }, availability: 'onSale' as const, price: 100 })),
+  packs: [{ key: 'starter', contents: ['c01'] }],
+};
+const packsUi = { starter: { name: 'Starter Pack', art: { color: '#fff', ink: '#000', canvas: '', mark: '' } } };
+
+function open(query = '', instance = crowd) {
+  const fake = buildWorld(undefined, instance);
+  const account = fake.seed.account('ana');
+  fake.seed.character(account, 'Pipewrench', 'heel');
+  fake.signInAs(account);
+  return renderIn(fake, <CardBrowser />, { instance, cards: manyUi as never, packs: packsUi as never, path: `/guide/cards${query}` });
+}
+const phone = () => document.documentElement.setAttribute('data-kb-text-size', '150');
+const list = () => screen.getByRole('list', { name: 'The cards' });
+const says = () => document.querySelector('.kb-cb-says')!;
+
+beforeEach(() => { localStorage.clear(); });
+afterEach(() => { cleanup(); document.documentElement.removeAttribute('data-kb-text-size'); });
+
+describe('the grid on the desktop board', () => {
+  test('draws every card, and each face\'s picture loads lazily', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(40);
+    const pictures = [...list().querySelectorAll('img.kb-postcard-art')];
+    expect(pictures).toHaveLength(40);
+    expect(pictures.every((p) => p.getAttribute('loading') === 'lazy')).toBe(true);
+  });
+
+  test('draws the grid, not the phone\'s row, and no slider', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(list()).toHaveClass('kb-cb-grid');
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+  });
+});
+
+describe('the query is written in place of the address', () => {
+  test('a search of two words is written as the finder writes it, and the history does not grow', async () => {
+    open();
+    const before = window.history.length;
+    await userEvent.type(await screen.findByRole('searchbox', { name: 'Search the cards' }), 'card 1');
+    await waitFor(() => expect(window.location.search).toBe('?q=card+1'));
+    expect(window.history.length).toBe(before);
+  });
+
+  test('a chip pressed after a search keeps the search in the query and the history does not grow', async () => {
+    open('?q=card');
+    const before = window.history.length;
+    await userEvent.click(within(await screen.findByRole('group', { name: 'Flavor' })).getByRole('button', { name: 'Salty' }));
+    await waitFor(() => expect(window.location.search).toBe('?q=card&flavor=salty'));
+    expect(window.history.length).toBe(before);
+  });
+
+  test('a query that names a flavor the cards do not have is dropped, and the page shows every card', async () => {
+    open('?flavor=nonsense&kind=nope');
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(within(list()).getAllByRole('button')).toHaveLength(40);
+  });
+});
+
+describe('the card dialog\'s price line', () => {
+  const price = () => document.querySelector('.kb-vending-about-price')!.textContent;
+  const openCard = async (name: string) => {
+    await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: new RegExp(`^${name},`, 'u') }));
+    return screen.findByRole('dialog', { name });
+  };
+
+  test('a card on sale says its price as the machine charges it', async () => {
+    open();
+    await openCard('Card 00');
+    await waitFor(() => expect(price()).toBe('1.00 to buy'));
+  });
+
+  test('a card not on sale and held by a pack names the pack', async () => {
+    open();
+    await openCard('Card 01');
+    await waitFor(() => expect(price()).toBe('Not on sale · in the Starter Pack'));
+  });
+
+  test('a card not on sale and in no pack says only that', async () => {
+    open();
+    await openCard('Card 02');
+    await waitFor(() => expect(price()).toBe('Not on sale'));
+  });
+
+  test('a card out of print says so and names no pack', async () => {
+    open();
+    await openCard('Card 39');
+    await waitFor(() => expect(price()).toBe('Out of print'));
+  });
+
+  test('its kicker is the card\'s kind and rarity, and it says where it stands in the shown list', async () => {
+    open('?flavor=sweet');
+    const dialog = await openCard('Card 01');
+    expect(dialog).toHaveTextContent('Cast · Uncommon');
+    expect(within(dialog).getByText('1 of 13')).toBeInTheDocument();
+  });
+
+  test('stepping to another card and shutting the dialog returns the focus to the card that opened it', async () => {
+    open();
+    const dialog = await openCard('Card 00');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next card' }));
+    await screen.findByRole('dialog', { name: 'Card 01' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(within(list()).getByRole('button', { name: /^Card 00,/u })).toHaveFocus();
+  });
+});
+
+describe('the phone board\'s row', () => {
+  beforeEach(() => { phone(); });
+  const caption = () => within(says() as HTMLElement).getByRole('heading', { level: 2 }).textContent;
+
+  test('is the hand\'s swipe row: a list of cards that stand one swipe step apart', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(list()).toHaveClass('kb-cb-row');
+    expect(list().style.getPropertyValue('--kb-cb-step')).toBe(`${SWIPE_STEP}px`);
+    expect(list().querySelectorAll('li')).toHaveLength(40);
+  });
+
+  test('draws the cards in view and two beyond, and no more, however many there are', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    const drawn = within(list()).getAllByRole('button');
+    expect(drawn.length).toBeGreaterThan(3);
+    expect(drawn.length).toBeLessThan(15);
+    expect(drawn[0]).toHaveAccessibleName(/^Card 00,/u);
+    expect(screen.queryByRole('button', { name: /^Card 30,/u })).not.toBeInTheDocument();
+  });
+
+  test('under the row, the middle card\'s name, its kicker and its summary', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(caption()).toBe('Card 00');
+    expect(says()).toHaveTextContent('Salty · Cast · Common');
+    expect(says()).toHaveTextContent('What Card 00 does.');
+  });
+
+  test('the next and previous buttons and the slider turn the row', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    await userEvent.click(screen.getByRole('button', { name: 'Show the next card' }));
+    await waitFor(() => expect(caption()).toBe('Card 01'));
+    await userEvent.click(screen.getByRole('button', { name: 'Show the previous card' }));
+    await waitFor(() => expect(caption()).toBe('Card 00'));
+    const slider = screen.getByRole('slider', { name: 'Card in view' });
+    expect(slider).toHaveAttribute('max', '39');
+    fireEvent.change(slider, { target: { value: '25' } });
+    await waitFor(() => expect(caption()).toBe('Card 25'));
+    expect(screen.getByRole('button', { name: /^Card 25,/u })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Card 00,/u })).not.toBeInTheDocument();
+  });
+
+  test('the first card has no previous and the last no next', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(screen.getByRole('button', { name: 'Show the previous card' })).toHaveAttribute('aria-disabled', 'true');
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '39' } });
+    await waitFor(() => expect(caption()).toBe('Card 39'));
+    expect(screen.getByRole('button', { name: 'Show the next card' })).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('a scroll of the row brings the card it stands at to the middle', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    list().scrollLeft = SWIPE_STEP * 3;
+    fireEvent.scroll(list());
+    await waitFor(() => expect(caption()).toBe('Card 03'));
+  });
+
+  test('a press on a card that is not in the middle only brings it there; a press on the middle opens it', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    await userEvent.click(within(list()).getByRole('button', { name: /^Card 02,/u }));
+    await waitFor(() => expect(caption()).toBe('Card 02'));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await userEvent.click(within(list()).getByRole('button', { name: /^Card 02,/u }));
+    expect(await screen.findByRole('dialog', { name: 'Card 02' })).toBeInTheDocument();
+  });
+
+  test('Read the whole card opens the card in the middle, and stepping in the dialog turns the row', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    await userEvent.click(screen.getByRole('button', { name: 'Read the whole card' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Card 00' });
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Next card' }));
+    await screen.findByRole('dialog', { name: 'Card 01' });
+    await userEvent.keyboard('{Escape}');
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    expect(caption()).toBe('Card 01');
+  });
+
+  test('the arrow keys on a card turn the row by one, and Home and End go to its ends', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    within(list()).getByRole('button', { name: /^Card 00,/u }).focus();
+    await userEvent.keyboard('{ArrowRight}');
+    await waitFor(() => expect(caption()).toBe('Card 01'));
+    await userEvent.keyboard('{End}');
+    await waitFor(() => expect(caption()).toBe('Card 39'));
+    await userEvent.keyboard('{ArrowLeft}');
+    await waitFor(() => expect(caption()).toBe('Card 38'));
+    await userEvent.keyboard('{Home}');
+    await waitFor(() => expect(caption()).toBe('Card 00'));
+  });
+
+  test('narrowing the list sends the row back to its first card', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '20' } });
+    await waitFor(() => expect(caption()).toBe('Card 20'));
+    await userEvent.type(screen.getByRole('searchbox', { name: 'Search the cards' }), 'card 3');
+    await waitFor(() => expect(caption()).toBe('Card 03'));
+  });
+
+  test('with no card shown the row holds none and there is no slider, and the page says so', async () => {
+    open('?q=zzzz');
+    expect(await screen.findByText('No card matches.')).toBeInTheDocument();
+    expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+    expect(within(list()).queryAllByRole('button')).toHaveLength(0);
+  });
+});
+
+describe('the page\'s place in the menu', () => {
+  test('/guide/cards is on the Guide tab, at its second page', () => {
+    const entries = menuEntries({ market: 'Market', vending: 'Vending', trading: 'Trading' }, false);
+    const at = menuPlace(entries, '/guide/cards');
+    expect(entries[at.entry]!.key).toBe('guide');
+    expect(at.page).toBe(1);
+    expect(menuPlace(entries, '/guide').page).toBe(0);
+  });
+});
+
+describe('the look', () => {
+  const css = readFileSync('engine/ui/guide/card-browser.css', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+  test('the phone\'s row is a scrolling row with its own padding, so the first and the last card can stand in the middle', () => {
+    expect(/\.kb-cb-row\s*\{[^}]*overflow-x:\s*auto/u.test(css)).toBe(true);
+    expect(/\.kb-cb-row\s*\{[^}]*padding[^;]*50%/u.test(css)).toBe(true);
+  });
+  test('the row\'s overlap is derived from the step and the card\'s width, as the hand\'s is', () => {
+    expect(/\.kb-cb-row > \.kb-cb-card \+ \.kb-cb-card\s*\{[^}]*margin-left:\s*calc\(var\(--kb-cb-step\) - var\(--kb-cb-card\)\)/u.test(css)).toBe(true);
+  });
+});

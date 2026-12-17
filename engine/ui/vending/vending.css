@@ -952,3 +952,9 @@ button.kb-vending-slot[aria-disabled='true'] {
 .kb-vending-about-pack {
   min-width: 0;
 }
+
+/* The link to the Cards page, under the wallet's pane. */
+.kb-vending-cards {
+  margin: 0;
+  font-size: var(--kb-glass-type-body-size);
+}
