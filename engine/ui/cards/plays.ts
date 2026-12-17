@@ -477,7 +477,7 @@ export interface Plays {
   /** Take in card Acts, and the `card_end` of a play (it marks its play reversed, or is held for when the play arrives); anything else is ignored. True when a play was new or ended. A play is its Act's id: the same again is the same play.
    * `older`: plays a kind's page read (`kindPlays`), which the server's count already holds and the billing never named: they are kept, and neither move a kind's count nor take a place in the billing, so a paged back is no mark of its own.
    * `arrived`: these Acts came live (a play just made), so each that puts a play in the store the store did not hold, and is not already over (ended by an admin, or a box already opened), is told to the store's landings (`landingsOf`) to land. Not with `older`; a spring, a take-back and an end land nothing. */
-  add(acts: readonly Act[], options?: { readonly older?: true; readonly arrived?: true }): boolean;
+  add(acts: readonly Act[], options?: { readonly older?: true; readonly arrived?: true; readonly own?: Id }): boolean;
   /** Keep each play's newest saved state, by when it was saved; true when any was newer. A state for a play not here is kept for when it is. */
   setStates(states: Readonly<Record<Id, EffectState>>): boolean;
   /** Mark each of these plays reversed in place, as its `card_end` would (one not held yet is remembered, as an early `card_end` is); true when a play was marked or newly remembered. */
@@ -721,10 +721,12 @@ export function createPlays(): Plays {
         const held = own.get(play.id);
         if (held) {
           if (play.untaken && !held.untaken) { own.set(play.id, { ...held, untaken: true as const }); touched.add(home); bump(home, countedKind(held), 0, -1, touched); }
+          /* The caster's own answer after the channel's copy: the play is not new, but it is now known to be the caster's, so its landing may start at once (the store of landings drops it where it already ran). */
+          if (options?.arrived === true && options.own !== undefined && !older && !held.reversed && !held.opened) arrivals.push({ play: held.id, home, beyond: held.reach !== undefined, own: options.own });
           continue;
         }
         own.set(play.id, play);
-        if (options?.arrived === true && !older && !play.reversed && !play.opened) arrivals.push({ play: play.id, home, beyond: play.reach !== undefined });
+        if (options?.arrived === true && !older && !play.reversed && !play.opened) arrivals.push({ play: play.id, home, beyond: play.reach !== undefined, ...(options.own !== undefined ? { own: options.own } : {}) });
         if (!older) bump(home, countedKind(play), 1, play.untaken ? 0 : 1, touched);
         byPost.set(home, own);
         if (!older) order.set(home, [...(order.get(home) ?? []), play.id]);

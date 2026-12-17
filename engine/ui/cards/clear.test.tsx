@@ -4,7 +4,7 @@
  * is at the clear area's top; one already there is left, so a second call does not jiggle the page.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
-import { bringClear } from './clear.ts';
+import { bringClear, bringFramed } from './clear.ts';
 
 const root = document.documentElement;
 const at = (top: number, height = 200): Element & { scrollIntoView: ReturnType<typeof vi.fn> } => {
@@ -79,5 +79,37 @@ describe('bringClear', () => {
     const low = at(700, 250);
     bringClear(low);
     expect(low.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+});
+
+/* The caster's own play (issue #1833): the post is scrolled into view only where it is not already framed, 85% of its content area in the clear view (or 85% of the clear view, for a tall one). */
+describe('bringFramed', () => {
+  test('an area already framed is not scrolled, and says the page did not move', () => {
+    const el = at(100, 200);
+    expect(bringFramed(el)).toBe(false);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  test('an area two thirds in the clear view is scrolled at once, and says so', () => {
+    /* The clear view is 60 to 400: the area is 200 to 500, so about two thirds of it is in view. */
+    const el = at(200, 300);
+    expect(bringFramed(el)).toBe(true);
+    expect(el.scrollIntoView).toHaveBeenCalledWith({ block: 'start', behavior: 'instant' });
+  });
+
+  test('an area wholly out of the window is scrolled', () => {
+    const el = at(900, 200);
+    expect(bringFramed(el)).toBe(true);
+    expect(el.scrollIntoView).toHaveBeenCalledTimes(1);
+  });
+
+  test('an area taller than the clear view that fills it is framed, and not scrolled', () => {
+    const el = at(0, 2000);
+    expect(bringFramed(el)).toBe(false);
+    expect(el.scrollIntoView).not.toHaveBeenCalled();
+  });
+
+  test('no area, no scroll', () => {
+    expect(bringFramed(null)).toBe(false);
   });
 });

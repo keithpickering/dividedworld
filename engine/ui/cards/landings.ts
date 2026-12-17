@@ -21,7 +21,7 @@ import type { Plays } from './plays.ts';
 export type LandingPhase = 'flying' | 'covered' | 'opened';
 
 /** A play that arrived live. `home` is the post it was played on, or, `beyond`, the character, thread or board. */
-export interface Arrival { readonly play: Id; readonly home: Id; readonly beyond: boolean }
+export interface Arrival { readonly play: Id; readonly home: Id; readonly beyond: boolean; /** The post the caster pressed Play on, for the caster's own play. */ readonly own?: Id }
 
 /** The landing running on a post. `index` is its place in a cascade, from 0; `lead` is whether it sounds the sting. */
 export interface LandingRun { readonly play: Id; readonly index: number; readonly lead: boolean; readonly phase: LandingPhase }
@@ -79,7 +79,15 @@ export function createLandings(): Landings {
    */
   const finished = new Set<Id>();
 
+  /**
+   * The post the caster pressed Play on, for each play that is the caster's own (issue #1833). On that post the play does not wait to be framed: the page has just
+   * been scrolled to it, or it already is. A hold and a run in progress still stop it, and on any other post it waits as any play does. Gone with the play's last host.
+   */
+  const own = new Map<Id, Id>();
+
   const isReady = (h: Host): boolean => h.framed && h.holds.size === 0 && h.run === null;
+  /** Whether `play` may start on `post`'s host now: ready, or free of holds and runs where it is the caster's own. */
+  const readyFor = (post: Id, h: Host, play: Id): boolean => isReady(h) || (own.get(play) === post && h.holds.size === 0 && h.run === null);
 
   /** Recompute a post's state, and replace it and tell its listeners only if it is not what it was. */
   function refresh(post: Id): void {
@@ -102,14 +110,16 @@ export function createLandings(): Landings {
     const on = live.get(play);
     if (on === undefined) return;
     on.delete(post);
-    if (on.size === 0) { live.delete(play); finished.add(play); }
+    if (on.size === 0) { live.delete(play); own.delete(play); finished.add(play); }
   }
 
   /** Start the next waiting play on a host that is ready. Returns the posts that changed. */
   function start(post: Id, touched: Set<Id>): void {
     const h = hosts.get(post);
-    if (h === undefined || !isReady(h) || h.queue.length === 0) return;
-    const play = h.queue.shift();
+    if (h === undefined || h.queue.length === 0) return;
+    const at = h.queue.findIndex((q) => readyFor(post, h, q));
+    if (at < 0) return;
+    const [play] = h.queue.splice(at, 1);
     if (play === undefined) return;
     h.run = { play, index: 0, lead: true, phase: 'flying' };
     touched.add(post);
@@ -167,14 +177,24 @@ export function createLandings(): Landings {
       settle(touched);
     },
 
-    arrive({ play, home, beyond }, options) {
-      if (live.has(play)) return;
+    arrive({ play, home, beyond, own: pressed }, options) {
+      if (live.has(play)) {
+        /* The channel's copy came first: the caster's own answer makes it the caster's, and it starts if it waits on the post pressed. */
+        const on = live.get(play)!;
+        if (pressed === undefined || own.has(play) || !on.has(pressed)) return;
+        own.set(play, pressed);
+        const touched = new Set<Id>();
+        start(pressed, touched);
+        settle(touched);
+        return;
+      }
       if (finished.has(play) && options?.again !== true) return;
       const touched = new Set<Id>();
       if (!beyond) {
         const h = hosts.get(home);
         if (h === undefined) return;
         finished.delete(play);
+        if (pressed !== undefined) own.set(play, pressed);
         live.set(play, new Set([home]));
         h.queue.push(play);
         touched.add(home);
@@ -185,7 +205,8 @@ export function createLandings(): Landings {
       const reached = [...hosts.entries()].filter(([, h]) => h.homes.includes(home));
       if (reached.length === 0) return;
       finished.delete(play);
-      const ready = reached.filter(([, h]) => isReady(h) && h.queue.length === 0).sort((a, b) => a[1].rank - b[1].rank);
+      if (pressed !== undefined) own.set(play, pressed);
+      const ready = reached.filter(([post, h]) => readyFor(post, h, play) && h.queue.length === 0).sort((a, b) => a[1].rank - b[1].rank);
       if (ready.length > 0) {
         live.set(play, new Set(ready.map(([post]) => post)));
         ready.forEach(([post, h], index) => { h.run = { play, index, lead: index === 0, phase: 'flying' }; touched.add(post); });
@@ -195,6 +216,7 @@ export function createLandings(): Landings {
       // None is ready, so none starts here: it waits, withheld, until its turn comes on one of them while it is ready.
       live.set(play, new Set(reached.map(([post]) => post)));
       for (const [post, h] of reached) { h.queue.push(play); touched.add(post); }
+      if (pressed !== undefined) start(pressed, touched);
       settle(touched);
     },
 

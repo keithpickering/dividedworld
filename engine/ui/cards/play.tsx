@@ -37,7 +37,7 @@ import { sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import type { Plays } from './plays.ts';
 import type { PronounSet } from '../../rules/pronouns.ts';
 import type { BeyondPost, EffectsAbove } from '../../rules/cards.ts';
-import { bringClear } from './clear.ts';
+import { bringClear, bringFramed, contentAreaOfPost } from './clear.ts';
 import { Layers } from '../glass/layer.tsx';
 import { PREPARED_FAILED, usePrepared } from '../glass/prepared.ts';
 
@@ -281,7 +281,9 @@ export function PlayProvider({ children }: { readonly children: ReactNode }) {
       const act = answer.value;
       try {
         await c.target.know([act.character]);
-        c.target.plays.add([act], { arrived: true });
+        /* The caster's own play, as the form's is (PlayForm.tsx): the post is brought into view where it is not framed, and the landing starts on it at once. */
+        bringFramed(contentAreaOfPost(post.seq));
+        c.target.plays.add([act], { arrived: true, own: post.id });
         await playerNow.current.refresh();
       } catch { /* the play has landed; the page catches up from its channel */ }
       if (accountNow.current !== owner) return answer;

@@ -70,3 +70,82 @@ describe('landings, the builder\'s own tests', () => {
     assert.equal(l.state('p').run?.play, 'b');
   });
 });
+
+/* The caster's own play (issue #1833): it starts on the post they pressed Play on though that post is not framed; a hold or a run still stops it, and any other play still waits. */
+describe('landings, the caster\'s own play', () => {
+  test('an own play starts at once on a host that is not framed', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    assert.deepEqual({ ...l.state('p').run }, { play: 'a', index: 0, lead: true, phase: 'flying' });
+  });
+
+  test('a play that is not the caster\'s still waits on a host that is not framed', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    assert.equal(l.state('p').run, null);
+    assert.ok(l.state('p').withheld.has('a'));
+  });
+
+  test('an own play still waits while a key holds the post, and starts when it lets go, framed or not', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.hold('p', 'k', true);
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    assert.equal(l.state('p').run, null);
+    l.hold('p', 'k', false);
+    assert.equal(l.state('p').run?.play, 'a');
+  });
+
+  test('an own play waits for a run in progress, and runs after it', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.framed('p', true);
+    l.arrive({ play: 'x', home: 'p', beyond: false });
+    l.framed('p', false);
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    assert.equal(l.state('p').run?.play, 'x');
+    l.done('p');
+    assert.equal(l.state('p').run?.play, 'a');
+  });
+
+  test('an own play jumps a play that is not the caster\'s that waits on an unframed host', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.arrive({ play: 'x', home: 'p', beyond: false });
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    assert.equal(l.state('p').run?.play, 'a');
+    assert.ok(l.state('p').withheld.has('x'));
+  });
+
+  test('the channel\'s copy that came first is the caster\'s once the caster\'s own is told, and lands at once', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    assert.equal(l.state('p').run, null);
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    assert.equal(l.state('p').run?.play, 'a');
+  });
+
+  test('the caster\'s copy that came first is not thrown twice when the channel\'s copy follows', () => {
+    const l = createLandings();
+    l.join('p', host());
+    l.arrive({ play: 'a', home: 'p', beyond: false, own: 'p' });
+    l.shut('p'); l.open('p'); l.done('p');
+    l.arrive({ play: 'a', home: 'p', beyond: false });
+    assert.equal(l.state('p').run, null);
+    assert.equal(l.state('p').withheld.size, 0);
+  });
+
+  test('a play beyond a post starts at once on the post the caster pressed, and waits on the others that are not framed', () => {
+    const l = createLandings();
+    l.join('p', host(1, ['t']));
+    l.join('q', host(2, ['t']));
+    l.arrive({ play: 'a', home: 't', beyond: true, own: 'p' });
+    assert.equal(l.state('p').run?.play, 'a');
+    assert.equal(l.state('q').run, null);
+    l.framed('q', true);
+    assert.equal(l.state('q').run, null, 'its turn has come on p, so q is not thrown at too');
+  });
+});

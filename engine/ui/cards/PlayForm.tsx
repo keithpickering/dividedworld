@@ -43,6 +43,7 @@ import { useOpenThread } from '../thread/open.tsx';
 import { usePlayer } from '../player.tsx';
 import { Link } from '../router.tsx';
 import { newer } from '../thread/feed.ts';
+import { bringFramed, contentAreaOfPost } from './clear.ts';
 import { faceOf, orbs, withCardEconomy } from './faces.ts';
 import { RefusalLine, sentence, useRefusalNames } from '../glass/RefusalLine.tsx';
 import { caughtWords } from './marks.ts';
@@ -336,7 +337,10 @@ export function PlayForm({ card, target, onClose, onPlayed, seen = [], faceDown 
     /* The caster is named before the tag is drawn: a player's character may never have posted in this thread. */
     await target.know([act.character]);
     if (accountNow.current !== account) return;
-    target.plays.add([act], { arrived: true });
+    /* The caster's own play lands at once on the post they pressed it on, though that post is not framed; the page is first brought to it, only where it is not already framed, so the landing is seen (issue #1833). */
+    const pressed = target.post?.id;
+    if (pressed !== undefined) bringFramed(contentAreaOfPost(target.post?.seq));
+    target.plays.add([act], { arrived: true, ...(pressed !== undefined ? { own: pressed } : {}) });
     /* A heart or an unban changed its character's postbit as it landed: the thread reads the character again now, without waiting on the live broadcast. */
     if (act.kind === 'card' && act.payload.reach === 'character' && barMoves(rules)) { try { await target.knowAgain?.([act.payload.character as Id]); } catch { /* the broadcast's read, or the page's next, draws it */ } }
     /* The setter's own card under their new back, without waiting on the live broadcast. */
