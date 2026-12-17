@@ -15,7 +15,7 @@
  *
  * The throw and the hit are two files: the bench played the air for as long as the cover took to shut and the hit after it, so the hit's first strike is at 0 and the
  * page starts it when the card lands. A strike is the bench's: a `beat` (a count of the flavor's `gap` seconds; strikes on one beat sound together), a `semi`tone above the
- * flavor's root, a `level` and a material, steel or glass; `ring` scales how long each strike rings, `bright` the steel's upper partials, `body` the thump's level. The bench's
+ * flavor's root, a `level` and a material, steel or glass; `ring` scales how long each strike rings, `bright` the upper partials of steel and glass strikes, `body` the thump's level. The bench's
  * levels are used as they are (thump .45, click .28, steel .24, glass .2, the chord .05, the sparkle .03, each strike's level times those), so the voices keep the bench's balance.
  *
  * The glass's pane takes `bright` here, unlike the event band's: the bench's `ping` scales the upper partials (index above 1) of either material by it, and sweet and pepperoni's glass
