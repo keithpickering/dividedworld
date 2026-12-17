@@ -23,7 +23,7 @@ import { BADGE, MONITOR } from '../instances/divided-world/ui/console-slog/monit
  * it is drawn (`plant`): a head pushed past the border, a key that does nothing, a close that really closes, a layer that takes no pointer. It never removes the card or skips the action, and the case fails at the assertion its comment names.
  * Every key is in `POISON_KEYS`: a key the run is given that is not there fails the run, so a misspelled poison cannot pass for a green case.
  */
-const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
+const POISON_KEYS = ['heads-orbit', 'heads-catch', 'heads-ink', 'heads-ink-lift', 'heads-reel', 'heads-keys', 'heads-still', 'heads-picker', 'slog-type', 'slog-under', 'slog-badge', 'slog-anywhere', 'slog-sig', 'slog-room', 'slog-hold', 'slog-reload', 'slog-last', 'tune-covered', 'tune-keys', 'tune-chan-roll', 'tune-lock', 'tune-reload', 'tune-hiss', 'ads-keys', 'ads-cover', 'ads-drag', 'ads-dodge', 'ads-hydra', 'ads-cta', 'ads-nothanks', 'ads-reload', 'present-box', 'present-box-wrap', 'present-open', 'present-shake', 'present-wrap', 'gift-gear', 'gift-card', 'gift-spring', 'gift-quiet', 'gift-spill', 'gift-returned', 'gift-reader', 'gift-axe', 'gift-fit', 'order', 'order-ads', 'axe', 'yws-offset'] as const;
 const POISONED = new Set((process.env.KB_POISON ?? '').split(',').filter(Boolean));
 for (const key of POISONED) if (key !== 'all' && !(POISON_KEYS as readonly string[]).includes(key) && !key.startsWith('season-two')) throw new Error(`KB_POISON names "${key}", which is no poison of e2e/season-two-cards.spec.ts: ${POISON_KEYS.join(', ')}`);
 const poisoned = (key: string): boolean => { if (!(POISON_KEYS as readonly string[]).includes(key)) throw new Error(`poisoned('${key}'): not in POISON_KEYS`); return POISONED.has(key) || POISONED.has('all'); };
@@ -1353,15 +1353,48 @@ test.describe('Present For You, what it holds', () => {
 
   /**
    * Poison `gift-spring`: the open lands nothing (a "landed" answer with no gift); fails at "the Move draws on the post".
+   * Poison `gift-spill`: a landed gift's fading box laid over its slot, as a given gift's is (#1844 O2); fails at "the fading box stays inside its slot".
+   * Poison `gift-quiet`: the quiet slot's rule taken out of the page's stylesheet (#1844 F1); fails at "the quiet slot takes no room under the words".
    */
   test('a sprung Move: the author opens it, the Move lands, and the Lens says it was played on the post', async ({ page }) => {
     await wrapHeld(page, 'author', 'spring');
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-spring', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: { card: 'whoops' } } }); }, undefined);
+    await plant(page, 'gift-spill', () => { const st = document.createElement('style'); st.textContent = '.dw-present.is-fading.is-in-place { position: absolute !important; }'; document.head.append(st); }, undefined);
+    await plant(page, 'gift-quiet', () => {
+      for (const sheet of document.styleSheets) {
+        const rules = [...sheet.cssRules];
+        for (let i = rules.length - 1; i >= 0; i -= 1) if ((rules[i] as CSSStyleRule).selectorText === '.dw-present-slot.is-quiet') sheet.deleteRule(i);
+      }
+    }, undefined);
+    /* #1844 O2: nothing takes a landed gift's place, so its box fades in the slot's flow: it never draws below the slot, nor below the post's content area, over what follows the post. The fade is
+       450 ms, so it is measured in the page on the frame it starts, not by a round trip from here. */
+    await article(page).evaluate((post) => {
+      const w = globalThis as unknown as { __fading?: { box: number; height: number; slot: number; area: number } };
+      /* The gift's landing redraws the post's effect, so the post is watched, not a slot it may replace. */
+      const seen = new MutationObserver(() => {
+        const b = post.querySelector('.dw-present.is-fading'), slot = b?.closest('.dw-present-slot'), a = b?.closest('[data-kb-content-area]');
+        if (!b || !slot || !a || w.__fading) return;
+        const r = b.getBoundingClientRect();
+        w.__fading = { box: r.bottom, height: r.height, slot: slot.getBoundingClientRect().bottom, area: a.getBoundingClientRect().bottom };
+        seen.disconnect();
+      });
+      seen.observe(post, { subtree: true, childList: true, attributes: true, attributeFilter: ['class'] });
+    });
     await openIt(page, box);
+    await expect(box, 'the box goes after its fade').toHaveCount(0, { timeout: 10_000 });
+    const fading = await page.evaluate(() => (globalThis as unknown as { __fading?: { box: number; height: number; slot: number; area: number } }).__fading);
+    expect(fading, 'the box faded').toBeDefined();
+    expect(fading!.height, 'the fading box is drawn').toBeGreaterThan(0);
+    expect(fading!.box, 'the fading box stays inside its slot').toBeLessThanOrEqual(fading!.slot + 0.5);
+    expect(fading!.box, 'the fading box stays inside the content area').toBeLessThanOrEqual(fading!.area + 0.5);
     await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the Move draws on the post', timeout: 10_000 }).toBeGreaterThan(0);
     /* #1829: a gift that landed says no line; the post's marks and the Lens say what landed. */
     await expect(article(page).locator('.dw-present-outcome'), 'no outcome line for a gift that landed').toHaveCount(0);
+    /* #1844 F1: with nothing to show, the slot takes no room under the words (present.css, `.dw-present-slot.is-quiet`). */
+    await expect.poll(() => article(page).locator('.dw-present-slot').evaluate((el) => getComputedStyle(el).marginTop), { message: 'the quiet slot takes no room under the words' }).toBe('0px');
+    /* #1844 O1: focus goes to the post's present mark, which says what became of the box, and not to the empty status region. */
+    await expect(presentMark(page), 'focus goes to the present mark').toBeFocused();
     await shot(page, '3-spring-landed', article(page));
     await heardOpen(page);
     const lens = await lensRow(page);

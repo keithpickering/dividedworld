@@ -60,7 +60,7 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean }
+interface Setup { readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
   post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
   show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
@@ -71,7 +71,8 @@ type Fake = Parameters<NonNullable<Parameters<typeof renderInWorld>[1]>['seed'] 
 /** The effect in a world whose backend is the test's: `open` and `ends` answer as each test says. */
 function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () => Promise<readonly Act[]> } = {}) {
   let held: Fake | undefined;
-  const view = renderInWorld(<PresentEffect {...propsOf(o)} />, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
+  const effect = <PresentEffect {...propsOf(o)} />;
+  const view = renderInWorld(o.marked ? <article className="kb-act"><button type="button" className="kb-mark" data-kb-card="whoops">Whoops!</button><button type="button" className="kb-mark" data-kb-card="present-for-you">Present For You</button>{effect}</article> : effect, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
   const fake = held!;
   const openGift = vi.spyOn(fake, 'openGift').mockImplementation((fakes.open ?? (async () => opening)) as never);
   const cardEnds = vi.spyOn(fake, 'cardEnds').mockImplementation(fakes.ends ?? (async () => []));
@@ -280,12 +281,37 @@ describe('the box, for the post\'s author', () => {
     expect(container.querySelector('.dw-present-outcome')).toBeNull();
     /* Nothing is left to show under the post, so the slot takes no room there (present.css). */
     expect(container.querySelector('.dw-present-slot')).toHaveClass('is-quiet');
+    /* Drawn outside a post there is no mark to take focus, so it stays at the post on the (empty) status region. */
     expect(document.activeElement).toBe(screen.getByRole('status'));
     cleanup();
     draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });
     await press();
     expect(screen.getByRole('alert')).toBeInTheDocument();
     expect(document.activeElement).toBe(openButton());
+  });
+
+  test('after an open that lands on the post focus goes to the post\'s present mark, not to the empty status region (#1844)', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true, marked: true });
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Present For You' }));
+  });
+
+  test('after an open that lands on the post under full motion, focus goes to the present mark once the box has faded', async () => {
+    draw({ author: true, marked: true });
+    await press();
+    await later(HUSH_MS);
+    await later(UNWRAP_MS);
+    expect(document.querySelector('.dw-present')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Present For You' }));
+  });
+
+  test('a gift that went back still puts focus on the line that says so, though the post has a present mark', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    draw({ author: true, marked: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'this post is warded' } }) });
+    await press();
+    expect(document.activeElement).toBe(screen.getByRole('status'));
   });
 
   test('a refusal of the open is said in the database\'s words under the button, and the box stays', async () => {
@@ -927,6 +953,28 @@ describe('the unwrap', () => {
       expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-revealing');
       expect(container.querySelector('.dw-present-reveal')).not.toBeNull();
       expect(screen.getByRole('status')).toHaveFocus();
+    });
+
+    test('a landed gift\'s box fades in its place, in the slot\'s flow, where a given gift\'s fades laid over the line and the gift that take its place (#1844)', async () => {
+      const { container } = draw({ author: true, plays: [withColors] });
+      await press();
+      const frames = Math.ceil((manifest.sheets.open.frames * 1000) / OPEN_FPS);
+      await later(HUSH_MS);
+      await later(frames + HOLD_MS + 50);
+      expect(container.querySelector('.dw-present')).toHaveClass('is-fading');
+      /* Nothing takes a landed gift's place, so its box keeps its room until it is gone, and the slot keeps its margin with it (present.css). */
+      expect(container.querySelector('.dw-present')).toHaveClass('is-in-place');
+      expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+      await later(FADE_MS);
+      expect(container.querySelector('.dw-present')).toBeNull();
+      expect(container.querySelector('.dw-present-slot')).toHaveClass('is-quiet');
+      cleanup();
+      const given = draw({ author: true, plays: [withColors] }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      await later(frames + HOLD_MS + 50);
+      expect(given.container.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(given.container.querySelector('.dw-present')).not.toHaveClass('is-in-place');
     });
 
     test('the lid is gone when it says its flight is over', async () => {
