@@ -16,6 +16,14 @@ checkout. It is not code to copy: its air is its own shader, its colors are lite
 bench, which the engine has since built (`engine/ui/thread/EventBand.tsx`). Its stories' times are carried into Task 4's
 Spec, compressed where the bench ran past five seconds.
 
+**What the test-writer found the Spec left open, and how the pack settles it.** An end's `progress` is typed
+`DemandProgress | null`, which allows `error`, but the Spec gives it exactly four keys: the pack asserts
+`{done, of, met, checkedAt}` and never writes `error`. A meter's fraction is asserted only where it is exact (0, 0.25,
+0.5, 1), since the Spec gives no number format for the rest. Left untested: the "created_at, then id" tie-break (equal
+times cannot be written reliably), a `moveStrip` end with a missing or non-string `why`, and "latest end" through the
+fake (its `seed.endMove` refuses a second end, so the SQL test carries it; "latest keep" is tested in both). The
+builder's own tests may cover these.
+
 **The migration's number.** 0493 is the next free number on `main` today. If another PR takes it first, the build
 renumbers its migration, and since the pack's SQL test is named by the number, the renumber is an amendment and the PR
 waits on the owner for it.
@@ -101,6 +109,9 @@ order is promised. Each object:
 | `progress` | where `end` is null and `demand` is not null: what `move_progress(act)` answers; else null |
 | `end` | the latest `move_end` whose `target_act_id` is the move (by `created_at`, then `id`), as `{act, why, by, at, progress}`, where `at` is its `created_at` and `progress` its `payload.progress` or null; null where there is none |
 | `keep` | the latest `move_keep` whose `target_act_id` is the move, as `{act, character, at}`; null where there is none |
+
+Each object has these thirteen keys and no other; `end` has its five, `keep` its three, and an end's `progress` its
+four. An ended move's `progress` is null, whatever `open_moves` holds.
 
 Invariants:
 - The answer is the same for every signed-in caller and depends on no one's ownership of a character.
@@ -249,9 +260,9 @@ above), `Counted ${date(checkedAt)}` of that count.
 
 `said`, the band's sentence for a screen reader (the move's sentence is read after it, from the line):
 - in force: `` `${label}. It is in force.` ``, then, where the chip shows a count, `` ` ${done} of ${of} ${unit}, counted ${date(checkedAt)}.` ``
-  (with `unit` the demand kind's unit for `of`, in lower case), then, where `move.keep` is set,
+  (with `unit` the demand kind's unit, `one` where `of` is 1 and `many` otherwise, in lower case), then, where `move.keep` is set,
   `` ` ${keeper} kept it.` `` (or `` ` It was kept.` `` where `keeper` is null).
-- ended: `` `${label}. It has ended: ${how}.` ``
+- ended: `` `${label}. It has ended: ${how}.` ``, and nothing more, whether or not it was kept.
 
 **`moveStrip`.**
 - A `move_end`: `kind` `ended`, `tag` `Move ended`, `plate` the table's word, `said` `` `A move has ended: ${how}.` ``
@@ -307,7 +318,7 @@ Task 3's. Times are milliseconds from the start; a beat is `(at, ms, part, move)
 | `met` | `(S, 380, chip, wipe)`, `(S+700, 260, meter, wipe)`, `(S+1150, 260, blade, cross)`, `(S+1290, 520, chip, drain)`, `(S+1750, 300, chevron, fade)`, `(S+1900, 300, plate, slam)` | `(S+700, latch)`, `(S+1090, blade)`, `(S+1900, arrive)`, `(S+2115, hit)` | S+2115 | yes | S+2700 |
 | `drain` | `(S, 380, chip, wipe)`, `(S+1300, 900, chip, drain)`, `(S+1900, 300, chevron, fade)`, `(S+2050, 600, plate, wipe)` | `(S+2050, latch)`, `(S+2050, hit)` | S+2050 | no | S+2700 |
 | `struck` | `(S, 380, chip, wipe)`, `(S+1000, 300, plate, pop)`, `(S+1200, 260, blade, cross)`, `(S+1260, 300, chevron, fade)`, `(S+1340, 520, chip, drain)` | `(S+1000, arrive)`, `(S+1140, blade)`, `(S+1230, hit)` | S+1230 | yes | S+1900 |
-| `short` | `(S, 380, chip, wipe)`, `(S+500, 1000, scan, sweep)`, `(S+1500, 260, blade, cross)`, `(S+1640, 520, chip, drain)`, `(S+2100, 300, chevron, fade)`, `(S+2250, 300, plate, slam)` | `(S+1440, blade)`, `(S+2250, arrive)`, `(S+2465, hit)` | S+2465 | yes | S+3050 |
+| `short` | `(S, 380, chip, wipe)`, `(S+400, 1000, scan, sweep)`, `(S+1350, 260, blade, cross)`, `(S+1490, 520, chip, drain)`, `(S+1900, 300, chevron, fade)`, `(S+2050, 300, plate, slam)` | `(S+1290, blade)`, `(S+2050, arrive)`, `(S+2265, hit)` | S+2265 | yes | S+2850 |
 | `handover` | `(S, 380, chip, wipe)`, `(S+600, 700, chip, drain)`, `(S+1500, 300, chevron, fade)`, `(S+1600, 500, plate, wipe)` | `(S+1600, latch)`, `(S+1700, hit)` | S+1700 | no | S+2200 |
 
 Then, in every story, `(E, 520, line, fade)` and `(E+150, 520, foot, fade)`. A story's beats are the opening's, the
