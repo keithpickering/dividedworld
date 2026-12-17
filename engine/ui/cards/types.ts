@@ -623,6 +623,8 @@ export interface CardUi {
    * The named card must have an `Effect`, this card must have none, and the named card must not itself name another (`instanceUiProblems`).
    */
   readonly drawnBy?: string;
+  /** The card's own effect arrives as the play's landing ends, so the landing's host (`Landing.tsx`) does not hold its fall for the post to settle. Task 6 of the play-landing plan completes this field (`EffectProps.landing`). */
+  readonly entrance?: true;
   /** The card is played on the post itself: its ghost mark mounts this in the post's effect slot, innermost, instead of opening the play form. */
   readonly Compose?: ComponentType<ComposeProps>;
   /**

@@ -24,6 +24,9 @@ import type { Answer } from '../data/api.ts';
 import type { CardUi, ComposeProps, ConfigFormProps } from './types.ts';
 import { LoadedThread } from '../loaded.tsx';
 
+/* The landing's host has its own tests (cards/Landing.test.tsx). Here none joins, so a play that arrives is drawn at once, as the store of landings says of a post with no host (landings.ts): this file holds what it is about, and its stub of the page's observer never says a post is framed. */
+vi.mock('./Landing.tsx', () => ({ Landing: () => null }));
+
 const economy = { 'whoops.price': 100, 'whoops.perLength': 25, 'whoops.lengthStep': 500, 'stick.price': 100 };
 
 const whoopsRules: CardRules<{ color: string }> = {

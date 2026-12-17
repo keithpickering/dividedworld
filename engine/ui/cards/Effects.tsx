@@ -33,7 +33,7 @@
  * writing card's tail drawn whole from one version's rows, with no input.
  */
 import { createPortal } from 'react-dom';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
@@ -64,6 +64,7 @@ import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
+import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
 import { glassInk } from './ink.ts';
 import { useOwnerOf } from '../thread/context.ts';
@@ -78,11 +79,15 @@ import { LateNote } from '../jobs/LateNote.tsx';
 const NOT_AUTHOR = 'only the post\'s author saves what is on it';
 export { SAMPLE };
 
+/** The place a path's fill layers have when it draws none, so the landing host after them is at one position on every path. */
+const NO_FILLS: readonly ReactNode[] = [];
+
 /**
  * Wraps a post's words in the effect of each card played on it, and in the effects of the live plays above it (the card mechanic's
  * design, section 7): the layers in the order the board's, the thread's, the author's, then the post's own, as a card's rules see them
  * (effectsOnTarget), nested as `nestOrder` says (a card that writes innermost, then every takeover, then every card that covers the row outermost). A play beyond a post stops
- * wrapping at its end, by itself.
+ * wrapping at its end, by itself. The post's landing host (`Landing.tsx`) is drawn after all of it, on every path: a play that arrives live is thrown at the post as a card
+ * before it is drawn (`useLanding.ts` withholds it until the landing has shut).
  */
 export function PostEffects({ plays, post, board = null, place, marks = null, nameOf, bodyOf, tallies, children }: {
   readonly plays: Plays; readonly post: Act; readonly place: EffectPlace;
@@ -186,6 +191,8 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   const covering = useMemo(createCovers, []);
   /* Which of its effects are still moving the layout or the words (settling.ts), marked on the content area the words box stands in. */
   const settles = useMemo(createSettling, []);
+  /* Where the post's words are drawn, for the post's landing host (Landing.tsx), which finds the content area and the row from it and puts no element among the words. */
+  const seat = useRef<HTMLElement | null>(null);
   /*
    * A surface play's face for its effect (`EffectProps.surface`): its cells and live Acts as the store holds them, and the three things an effect
    * does with it. Each play's `near`, and the object handed to its effect, are the same until what they say changes, so an effect may list them in its dependencies.
@@ -284,8 +291,10 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
   /* The slot is the outermost thing here, so a play landing on the post mid-compose (a layer wrapping the words) never moves it in the tree: it would remount, and the card's drawing with it. */
   const slot = (inner: ReactNode) => (composing && play && Compose && bodyEl ? <ComposeSlot composing={composing} Compose={Compose} post={post} play={play} body={bodyEl}>{inner}</ComposeSlot> : inner);
   /* The post's words sit in `bodyEl`, a div the slot owns (so it is one element however the layers wrap it), innermost inside every layer but a card that writes's. */
-  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles}>{inner}</WordsBox></CoversCtx.Provider>);
-  if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}</>;
+  const plain = (inner: ReactNode) => (composing && Compose && bodyEl ? <CoversCtx.Provider value={covering}><WordsIn el={bodyEl} covers={covering} settles={settles} seat={seat}>{inner}</WordsIn></CoversCtx.Provider> : <CoversCtx.Provider value={covering}><WordsBox covers={covering} settles={settles} seat={seat}>{inner}</WordsBox></CoversCtx.Provider>);
+  /* The post's landing host (Landing.tsx) is the last sibling on every path, in the same place, so a path changing (a first play arriving) moves neither it nor the words: a fragment's children are placed by position, and `filled` is an array that is empty where a path draws no fills. */
+  const landing = <Landing key="landing" plays={plays} post={post} board={board} seat={seat} settles={settles} />;
+  if (layers.every((l) => l.acting.length === 0) && !momentAct && !presenting) return <>{slot(plain(words))}{NO_FILLS}{landing}</>;
   /* Each layer's cards in the order each was first played there; `nestOrder` says the order they nest in. */
   const firsts = layers.flatMap((l) => [...new Set(l.acting.map((p) => p.card))].map((key): Wrap => ({ reach: l.reach, key, mine: l.acting.filter((p) => p.card === key), of: l.of })));
   /* A card drawn by another gives its plays to that card's wrap before the wraps are ordered, so the post draws one effect of the named card (`handedOn`). */
@@ -345,7 +354,7 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     const shown = (
       <MomentFrame play={rewindPlay} read="read" label={PRESENT_LABEL} backLabel={PRESENT_BACK} back={() => lens.showPresent(null)} bare named={[]} unrecorded={false}>{inner}</MomentFrame>
     );
-    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}</>;
+    return <>{slot(wrapIn(wrapIn(shown, takeovers, 0), covers, takeovers.length))}{NO_FILLS}{landing}</>;
   }
   if (momentAct && bodyOf) {
     const shown = (
@@ -357,12 +366,12 @@ export function PostEffects({ plays, post, board = null, place, marks = null, na
     /* A card that fills the row is drawn by the moment's own row (`MomentEffects`, in the row's layer), so the live post's is not drawn around the moment as well. */
     const unfilled = (list: readonly Wrap[]) => list.filter((w) => { const c = ui.cards.find((x) => x.key === w.key); return c === undefined || !row.fills(c, w.reach); });
     const [over, under] = [unfilled(takeovers), unfilled(covers)];
-    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}</>;
+    return <>{slot(wrapIn(wrapIn(shown, over, 0), under, over.length))}{NO_FILLS}{landing}</>;
   }
   /* The effects of the cards that write wrap the words first, so a tail is their next sibling under every other card; a compose's body holds both. */
   const inner = redraws.length + within.length;
   const wrapped = wrapIn(wrapIn(wrapIn(plain(wrapIn(wrapIn(words, redraws, 0), within, redraws.length)), rest, inner), takeovers, inner + rest.length), covers, inner + rest.length + takeovers.length, true);
-  return <>{slot(wrapped)}{filled}</>;
+  return <>{slot(wrapped)}{filled}{landing}</>;
 }
 
 /**
@@ -545,18 +554,20 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
  * The post's words box, the plain block that holds them (`WORDS_BOX`), with the press gate on it (press-gate.ts) and its words judged (`useJudgedWords`): a press where a card covers the words does nothing to them, and the covered words are hidden from a selection and a screen reader.
  * Exported for tests of effects that draw inside the words.
  */
-export function WordsBox({ covers, settles, children }: { readonly covers: Covers; /** The post's busy cards: the content area this stands in is marked while any is busy (settling.ts). */ readonly settles?: Settling; readonly children: ReactNode }) {
+export function WordsBox({ covers, settles, seat, children }: { readonly covers: Covers; /** Where the box is kept for the post's landing host (`PostEffects`): set to the box while it is mounted. */ readonly seat?: MutableRefObject<HTMLElement | null>; /** The post's busy cards: the content area this stands in is marked while any is busy (settling.ts). */ readonly settles?: Settling; readonly children: ReactNode }) {
   const [box, setBox] = useState<HTMLDivElement | null>(null);
+  const keep = useCallback((el: HTMLDivElement | null) => { setBox(el); if (seat) seat.current = el; }, [seat]);
   useSettlingMark(box, settles);
   usePressGate(box, covers);
   useCopyGate(box, covers);
   useEffect(() => (box ? registerCovers(box, covers) : undefined), [box, covers]);
   const judged = useJudgedWords(box, covers);
-  return <div {...{ [WORDS_BOX]: '' }} ref={setBox}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
+  return <div {...{ [WORDS_BOX]: '' }} ref={keep}><CoverPieces on={judged.on} covered={judged.covered}>{children}</CoverPieces></div>;
 }
 
 /** The post's words inside the compose's own body element, wherever in the tree the layers put it: the element is the slot's, so it never changes. */
-function WordsIn({ el, covers, settles, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly settles?: Settling; readonly children: ReactNode }) {
+function WordsIn({ el, covers, settles, seat, children }: { readonly el: HTMLDivElement; readonly covers: Covers; readonly settles?: Settling; readonly seat?: MutableRefObject<HTMLElement | null>; readonly children: ReactNode }) {
+  useEffect(() => { if (!seat) return undefined; seat.current = el; return () => { if (seat.current === el) seat.current = null; }; }, [el, seat]);
   usePressGate(el, covers);
   useCopyGate(el, covers);
   useEffect(() => registerCovers(el, covers), [el, covers]);

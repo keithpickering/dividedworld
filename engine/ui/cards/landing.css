@@ -1,0 +1,110 @@
+/*
+ * A play's landing (Landing.tsx; docs/plans/2026-12-16-play-landing-design.md, sections 1 and 2): the played card is thrown at its post, and a pane of
+ * the glass in the card's own color floods the post's content area while the effect is drawn under it. The landing is the glass's, drawn over the
+ * board's post, so this sheet reads only the glass's tokens and the card's color (`--kb-card-color`, from the card's art, as Postcard sets it).
+ *
+ * Two layers, both made for one landing and gone when it ends, both aria-hidden and taking no press: the card's, over the whole row and over every
+ * layer and cover the row draws (its level is the host's, from `rowZ`), and the flood's, in the content area, over the ink and the lifted controls.
+ * The host moves them with the Web Animations API and leaves nothing on the row or the area: the room the layers need is given by the rules here.
+ */
+/* world: glass */
+
+/* The row and the area are the layers' boxes while a layer is in them (a row with a cover or a fill is positioned already, fold.css). */
+[data-kb-post-row]:has(> .kb-landing-layer) {
+  position: relative;
+}
+
+[data-kb-content-area]:has(> .kb-landing-flood) {
+  position: relative;
+}
+
+/* The card's layer: the whole row, unclipped, so the card is seen coming from outside the frame and falling out through its foot. The row's cells are given the post's row color (`.kb-act-grid > *`), which a layer drawn over the post must not hide it with. */
+[data-kb-post-row] > .kb-landing-layer {
+  position: absolute;
+  inset: 0;
+  background: none;
+  pointer-events: none;
+}
+
+/* The card is the engine's Postcard, placed by the host at the content area's center, 45% down. Its ring and glow are the card's own (postcard.css); it is clear until its throw begins. */
+.kb-landing-layer .kb-landing-card {
+  position: absolute;
+  margin: 0;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/*
+ * The flood is a pane of the glass (a `.kb-glass-pane`, so its face is the glass's own: the blur, the saturate and the dim of the pane kind, base.css) tinted the card's color,
+ * so the words blur out under it. Its face is lit from above (the light's highlight down it and a bright top edge) and violet from the floor, as the glass's panes are. The
+ * face is what opens and closes (clip-path, on the element that blurs, so what is behind it is still the post's words); the pane itself only holds it in the area. Its level is
+ * over the effect's own ink (1), the lifted controls (2) and an effect's elements (up to 60), and under the row's covers and layers (100 and up). It starts closed.
+ */
+[data-kb-content-area] > .kb-landing-flood {
+  position: absolute;
+  inset: 0;
+  z-index: 80;
+  overflow: clip;
+  pointer-events: none;
+}
+
+.kb-landing-flood > .kb-glass-pane-face {
+  background:
+    linear-gradient(var(--kb-glass-light), transparent 38%),
+    radial-gradient(120% 60% at 50% 115%, color-mix(in srgb, var(--kb-glass-violet) var(--kb-glass-strength-mid), transparent), transparent 70%),
+    color-mix(in srgb, var(--kb-card-color) var(--kb-glass-strength-dense), var(--kb-glass-ground));
+  box-shadow: inset 0 var(--kb-glass-line-edge) 0 var(--kb-glass-edge-hi);
+  clip-path: circle(0 at 50% 45%);
+}
+
+/* Where the browser cannot blur, and under the high key, the fill is the card's color, unmixed, with no highlight and no frost: the fill alone hides the words. */
+:root[data-kb-pane-solid] .kb-landing-flood > .kb-glass-pane-face,
+:root[data-kb-contrast='high'] .kb-landing-flood > .kb-glass-pane-face {
+  background: var(--kb-card-color);
+}
+
+/*
+ * The seam along the flood's top edge (the glass's seam, base.css, drawn here in CSS because the edge is a box's): `-dim` at its ends, `-mid`, and `-hot` at its middle, with the
+ * bloom over it. It is the face's child, so it is cut with the face, and the host moves it down with the edge as the flood leaves, so it is always at the edge of what is left.
+ */
+.kb-landing-seam {
+  position: absolute;
+  left: 0;
+  right: 0;
+  top: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--kb-glass-seam-dim), var(--kb-glass-seam-mid) 30%, var(--kb-glass-seam-hot) 50%, var(--kb-glass-seam-mid) 70%, var(--kb-glass-seam-dim));
+}
+
+.kb-landing-seam::after {
+  content: '';
+  position: absolute;
+  left: 30%;
+  right: 30%;
+  top: -10px;
+  height: 22px;
+  background: radial-gradient(closest-side, var(--kb-glass-bloom), transparent);
+}
+
+:root[data-kb-contrast='high'] .kb-landing-seam {
+  background: var(--kb-glass-text-hi);
+}
+
+:root[data-kb-contrast='high'] .kb-landing-seam::after {
+  display: none;
+}
+
+/* Forced colors replace the fill with the system's (the pane's face is Canvas, base.css): the seam and the top edge are CanvasText, with no bloom. */
+@media (forced-colors: active) {
+  .kb-landing-flood > .kb-glass-pane-face {
+    box-shadow: inset 0 var(--kb-glass-line-edge) 0 CanvasText;
+  }
+
+  .kb-landing-seam {
+    background: CanvasText;
+  }
+
+  .kb-landing-seam::after {
+    display: none;
+  }
+}

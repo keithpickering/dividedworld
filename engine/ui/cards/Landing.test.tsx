@@ -1,0 +1,312 @@
+/**
+ * The host of a post's landings (`Landing.tsx`): it joins the post's store of landings, says when the post is framed, and runs a landing's
+ * timetable (`landing-beats.ts`) against it: the thrown card over the row, the flood over the content area (a cover only), the sting's two
+ * sounds (the lead only), `shut`, the settle wait, the fall and `open` and `done`. The store is driven by hand (`landingsOf`), the clock is
+ * fake, and the sound, the framed watch and `Element.animate` are stood in for: this holds what the host decides and when, not how it looks
+ * (the board stories and e2e/play-landing.spec.ts do). The cards are the engine's own test cards, never an instance's.
+ */
+import { act, cleanup, render } from '@testing-library/react';
+import { useRef, type ReactNode } from 'react';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { landsOn, ok, type CardRules } from '../../rules/cards.ts';
+import type { Instance } from '../../rules/types.ts';
+import { KayfaProvider, type Kayfa } from '../context.tsx';
+import type { Act } from '../data/api.ts';
+import { feelTokens } from '../glass/motion.ts';
+import { buildWorld, testGlass, testInstance } from '../test-world.tsx';
+import { Landing } from './Landing.tsx';
+import { landingBeats, LANDING_FRAMED_MS, SETTLE_CAP_MS } from './landing-beats.ts';
+import { landingsOf } from './landings.ts';
+import { createPlays } from './plays.ts';
+import { createSettling, type Settling } from './settling.ts';
+import type { CardUi, EffectProps } from './types.ts';
+
+const sound = vi.hoisted(() => ({ play: vi.fn(() => Promise.resolve(null)), warm: vi.fn() }));
+vi.mock('../audio/sound.ts', async (original) => ({ ...(await original<typeof import('../audio/sound.ts')>()), useSound: () => ({ play: sound.play }), useWarmSounds: sound.warm }));
+
+/* The framed watch: the test says when each area is framed, as the page's observer would. */
+const watched = vi.hoisted(() => ({ areas: [] as { area: Element; onChange: (framed: boolean) => void }[], answersAtOnce: false }));
+vi.mock('./framed.ts', () => ({
+  watchFramed: (area: Element, onChange: (framed: boolean) => void) => {
+    const w = { area, onChange };
+    watched.areas.push(w);
+    /* A browser with no observer answers before it returns (framed.ts). */
+    if (watched.answersAtOnce) onChange(true);
+    return () => { watched.areas = watched.areas.filter((x) => x !== w); };
+  },
+}));
+
+const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
+  key, name: key, alignment: 'sweet', rarity: 'common', reaches: ['post', 'thread'], stack: 3, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), lasts: { unit: 'day', count: 1 },
+  canApply: (t, e, _config, now) => landsOn({ key, reaches: ['post', 'thread'] }, t, e, now), ...extra,
+});
+const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('tapper', { alignment: 'salty' })] };
+const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
+const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, describe: () => `${key}.`, ...extra });
+const Draws = ({ children }: EffectProps): ReactNode => <div>{children}</div>;
+const cards = [look('fab', { Effect: Draws }), look('tapper')];
+const landingUi = { throws: { sweet: 'throw-sweet', salty: 'throw-salty', back: 'throw-back' }, hits: { sweet: 'hit-sweet', salty: 'hit-salty', back: 'hit-back' } };
+
+const T0 = '2026-10-29T12:00:00.000Z';
+const post = (id: string, at = T0): Act => ({ id, character: 'c1', kind: 'post', thread: 't1', targetActId: null, seq: 1, createdAt: at, payload: { body: 'hi' }, currentPayload: { body: 'hi' }, editedAt: null, shownEditedAt: null });
+const play = (id: string, card = 'fab', on = 'p1'): Act => ({ id, character: 'c9', kind: 'card', thread: 't1', targetActId: on, seq: null, createdAt: '2026-10-29T12:00:01.000Z', payload: { card, layer: 1, message: '', config: {} }, currentPayload: {}, editedAt: null, shownEditedAt: null });
+const threadPlay = (id: string, card = 'fab'): Act => ({ id, character: 'c9', kind: 'card', thread: 't1', targetActId: null, seq: null, createdAt: '2026-10-29T12:00:01.000Z', payload: { card, layer: 1, message: '', config: {}, reach: 'thread', thread: 't1', ends: '2026-10-30T12:00:00.000Z' }, currentPayload: {}, editedAt: null, shownEditedAt: null });
+const setFaceDown = (id: string, on = 'p1'): Act => ({ id, character: 'c9', kind: 'set', thread: 't1', targetActId: on, seq: null, createdAt: '2026-10-29T12:00:01.000Z', payload: {}, currentPayload: {}, editedAt: null, shownEditedAt: null, endsAt: '2026-10-30T12:00:00.000Z' } as unknown as Act);
+
+const BEATS = landingBeats('cover', feelTokens('smooth').pace);
+const TAP = landingBeats('tap', feelTokens('smooth').pace);
+
+/** One post's row, its content area and its host: what `Post.tsx` and `PostEffects` give the host. */
+function Stage({ plays, post: act, settles }: { plays: ReturnType<typeof createPlays>; post: Act; settles: Settling }) {
+  const seat = useRef<HTMLElement | null>(null);
+  return (
+    <div data-kb-post-row data-testid={`row-${act.id}`}>
+      <div data-kb-content-area data-testid={`area-${act.id}`}><div ref={(el) => { seat.current = el; }} /><Landing plays={plays} post={act} seat={seat} settles={settles} /></div>
+    </div>
+  );
+}
+
+const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn> }[] = [];
+let world: ReturnType<typeof buildWorld>;
+const kayfa = (): Kayfa => ({ api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {} }, settings: instance.settings } as unknown as Kayfa);
+
+function mount(posts: Act[], store = createPlays(), settles: Settling = createSettling()) {
+  const view = render(<KayfaProvider value={kayfa()}>{posts.map((p) => <Stage key={p.id} plays={store} post={p} settles={settles} />)}</KayfaProvider>);
+  return { store, settles, landings: landingsOf(store), ...view };
+}
+/** The post is framed: the observer says so, and the host's wait for it to hold (`LANDING_FRAMED_MS`) passes. */
+function frame(id: string): void {
+  const w = watched.areas.find((a) => a.area.getAttribute('data-testid') === `area-${id}`);
+  if (!w) throw new Error(`no area of ${id} is watched`);
+  act(() => { w.onChange(true); vi.advanceTimersByTime(LANDING_FRAMED_MS); });
+}
+/** A play arrives live, as the channel's or the caster's answer brings it. */
+const arrive = (store: ReturnType<typeof createPlays>, acts: Act[]): void => { act(() => { store.add(acts, { arrived: true }); }); };
+const tick = (ms: number): void => { act(() => { vi.advanceTimersByTime(ms); }); };
+const phase = (landings: ReturnType<typeof landingsOf>, id = 'p1'): string | undefined => landings.state(id).run?.phase;
+const layers = (): number => document.querySelectorAll('.kb-landing-layer, .kb-landing-flood').length;
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  sound.play.mockClear();
+  sound.warm.mockClear();
+  watched.areas = [];
+  watched.answersAtOnce = false;
+  animations.length = 0;
+  world = buildWorld({}, instance);
+  /* jsdom has no Web Animations: record each one and its cancel. */
+  Element.prototype.animate = function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
+    const cancel = vi.fn();
+    animations.push({ el: this, frames, options, cancel });
+    return { cancel, finished: Promise.resolve() } as unknown as Animation;
+  } as never;
+});
+afterEach(() => {
+  cleanup();
+  vi.useRealTimers();
+  document.documentElement.removeAttribute('data-kb-motion');
+  delete (Element.prototype as { animate?: unknown }).animate;
+});
+
+describe('joining and leaving', () => {
+  test('a mounted host takes a play that arrives, once its post has been framed; an unmounted one does not', () => {
+    const { store, landings, unmount } = mount([post('p1')]);
+    arrive(store, [play('x1')]);
+    expect(landings.state('p1').run).toBeNull();
+    expect(landings.state('p1').withheld.has('x1')).toBe(true);
+    frame('p1');
+    expect(phase(landings)).toBe('flying');
+    unmount();
+    arrive(store, [play('x2')]);
+    expect(landings.state('p1').withheld.has('x2')).toBe(false);
+  });
+
+  test('a post that is scrolled away breaks the wait, and a play arriving then waits', () => {
+    const { store, landings } = mount([post('p1')]);
+    const w = watched.areas[0]!;
+    act(() => { w.onChange(true); vi.advanceTimersByTime(LANDING_FRAMED_MS - 1); });
+    act(() => { w.onChange(false); vi.advanceTimersByTime(LANDING_FRAMED_MS); });
+    arrive(store, [play('x1')]);
+    expect(landings.state('p1').run).toBeNull();
+  });
+});
+
+describe('a post nothing observes', () => {
+  test('where the watch answers at once (no observer), a play lands the moment it arrives, with no wait for the reader to stay', () => {
+    watched.answersAtOnce = true;
+    const { store, landings } = mount([post('p1')]);
+    arrive(store, [play('x1')]);
+    expect(phase(landings)).toBe('flying');
+  });
+
+  test('where the browser cannot animate, a run is at rest: over in the tick it starts, nothing drawn', () => {
+    delete (Element.prototype as { animate?: unknown }).animate;
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(landings.state('p1').run).toBeNull();
+    expect(landings.state('p1').withheld.size).toBe(0);
+    expect(layers()).toBe(0);
+  });
+});
+
+describe('a run', () => {
+  test('draws the card over the row and the flood in the content area, and takes them away at its end', () => {
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const row = document.querySelector('[data-testid="row-p1"]')!;
+    const area = document.querySelector('[data-testid="area-p1"]')!;
+    expect(row.querySelector(':scope > .kb-landing-layer .kb-postcard')).not.toBeNull();
+    expect(area.querySelector(':scope > .kb-landing-flood')).not.toBeNull();
+    for (const el of document.querySelectorAll('.kb-landing-layer, .kb-landing-flood')) {
+      expect(el.getAttribute('aria-hidden')).toBe('true');
+    }
+    tick(BEATS.endsAt);
+    tick(32);
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+    expect(row.getAttribute('style')).toBeNull();
+    expect(area.getAttribute('style')).toBeNull();
+  });
+
+  test('a card with no effect draws the card and no flood', () => {
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1', 'tapper')]);
+    expect(document.querySelector('.kb-landing-layer .kb-postcard')).not.toBeNull();
+    expect(document.querySelector('.kb-landing-flood')).toBeNull();
+  });
+
+  test('a face-down play asks for the back, draws the card back and no flood', () => {
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [setFaceDown('x1')]);
+    expect(document.querySelector('.kb-landing-layer .kb-postcard-back')).not.toBeNull();
+    expect(document.querySelector('.kb-landing-flood')).toBeNull();
+    expect(sound.play).toHaveBeenCalledWith('throw-back', expect.anything());
+    tick(TAP.hitAt);
+    expect(sound.play).toHaveBeenCalledWith('hit-back', expect.anything());
+  });
+
+  test('is shut at shutAt, opened when the fall ends, and done a frame later', () => {
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    tick(BEATS.shutAt - 1);
+    expect(phase(landings)).toBe('flying');
+    tick(1);
+    expect(phase(landings)).toBe('covered');
+    tick(BEATS.endsAt - BEATS.shutAt - 1);
+    expect(phase(landings)).toBe('covered');
+    tick(1);
+    expect(phase(landings)).toBe('opened');
+    expect(landings.state('p1').run).not.toBeNull();
+    tick(32);
+    expect(landings.state('p1').run).toBeNull();
+  });
+
+  test('a busy settling store holds the fall, and the cap ends the wait', () => {
+    const settles = createSettling();
+    const { store, landings } = mount([post('p1')], createPlays(), settles);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    settles.set('fab', true);
+    tick(BEATS.openAt + SETTLE_CAP_MS - 1);
+    expect(phase(landings)).toBe('covered');
+    tick(1 + BEATS.fallMs);
+    expect(phase(landings)).toBe('opened');
+  });
+
+  test('a store that settles lets the fall go at once', () => {
+    const settles = createSettling();
+    const { store, landings } = mount([post('p1')], createPlays(), settles);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    settles.set('fab', true);
+    tick(BEATS.openAt + 50);
+    act(() => { settles.set('fab', false); });
+    tick(BEATS.fallMs);
+    expect(phase(landings)).toBe('opened');
+  });
+
+  test('a card whose own effect arrives at the end does not wait for the post to settle', () => {
+    const settles = createSettling();
+    cards[0] = look('fab', { Effect: Draws, entrance: true } as Partial<CardUi>);
+    const { store, landings } = mount([post('p1')], createPlays(), settles);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    settles.set('fab', true);
+    tick(BEATS.endsAt);
+    expect(phase(landings)).toBe('opened');
+    cards[0] = look('fab', { Effect: Draws });
+  });
+
+  test('a press in the row ends it at once: no layer is left, the post is opened and done, and no sound is played after', () => {
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    sound.play.mockClear();
+    tick(100);
+    const row = document.querySelector('[data-testid="row-p1"]')!;
+    act(() => { row.dispatchEvent(new Event('pointerdown', { bubbles: true })); });
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+    for (const a of animations) expect(a.cancel).toHaveBeenCalled();
+    tick(BEATS.endsAt);
+    expect(sound.play).not.toHaveBeenCalled();
+  });
+
+  test('a key in the row ends it too', () => {
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    act(() => { document.querySelector('[data-testid="area-p1"]')!.dispatchEvent(new Event('keydown', { bubbles: true })); });
+    expect(landings.state('p1').run).toBeNull();
+    expect(layers()).toBe(0);
+  });
+});
+
+describe('the sounds', () => {
+  test('a lead throws at the start and hits at hitAt, in the landing group with two voices, the throw uncaptioned', () => {
+    const { store } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(sound.play).toHaveBeenCalledTimes(1);
+    expect(sound.play).toHaveBeenLastCalledWith('throw-sweet', expect.objectContaining({ group: 'landing', voices: 2, rate: 1, caption: null }));
+    tick(BEATS.hitAt - 1);
+    expect(sound.play).toHaveBeenCalledTimes(1);
+    tick(1);
+    expect(sound.play).toHaveBeenLastCalledWith('hit-sweet', expect.objectContaining({ group: 'landing', voices: 2 }));
+  });
+
+  test('a landing that is not the lead is silent', () => {
+    const { store } = mount([post('p1', '2026-10-29T12:00:00.000Z'), post('p2', '2026-10-29T12:00:05.000Z')]);
+    frame('p1');
+    frame('p2');
+    arrive(store, [threadPlay('t-play')]);
+    expect(sound.play.mock.calls.filter((c) => (c as unknown as [string])[0] === 'throw-sweet')).toHaveLength(1);
+    tick(BEATS.endsAt + 200);
+    expect(sound.play.mock.calls.map((c) => (c as unknown as [string])[0]).sort()).toEqual(['hit-sweet', 'throw-sweet']);
+  });
+
+  test('warms every sound the instance names', () => {
+    mount([post('p1')]);
+    expect(sound.warm).toHaveBeenCalledWith([...Object.values(landingUi.throws), ...Object.values(landingUi.hits)]);
+  });
+});
+
+describe('at rest', () => {
+  test('motion reduced: shut, open and done in the same tick, nothing drawn, the lead hits at 0.6', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { store, landings } = mount([post('p1')]);
+    frame('p1');
+    arrive(store, [play('x1')]);
+    expect(landings.state('p1').run).toBeNull();
+    expect(landings.state('p1').withheld.size).toBe(0);
+    expect(layers()).toBe(0);
+    expect(animations).toHaveLength(0);
+    expect(sound.play).toHaveBeenCalledTimes(1);
+    expect(sound.play).toHaveBeenCalledWith('hit-sweet', expect.objectContaining({ gain: 0.6 }));
+  });
+});
