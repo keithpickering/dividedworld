@@ -4,6 +4,7 @@
  * draws the words alone and says nothing.
  */
 import { act, cleanup, fireEvent, screen } from '@testing-library/react';
+import { useState } from 'react';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import type { Act } from '../../../../engine/ui/data/api.ts';
 import type { CardPlay, CardView, EffectProps, RowCover } from '../../../../engine/ui/cards/types.ts';
@@ -118,6 +119,29 @@ describe('with the engine\'s cover (a post in a thread)', () => {
     const { show, unmount } = mount({ cover: rowCover(1, 1) });
     unmount();
     expect(show).toHaveBeenLastCalledWith(null);
+  });
+});
+
+describe('the Lens it shows to changes', () => {
+  test('the old one is cleared when the show function changes, and the new one when the card goes', () => {
+    const a = vi.fn<(view: CardView | null) => void>();
+    const b = vi.fn<(view: CardView | null) => void>();
+    const probe = mount({ cover: rowCover(1, 1) });
+    const { props } = probe;
+    probe.unmount();
+    let swap = () => {};
+    function Host() {
+      const [second, setSecond] = useState(false);
+      swap = () => setSecond(true);
+      return <ItsCurtainsEffect {...props} cover={rowCover(1, 1)} show={second ? b : a} />;
+    }
+    const { unmount } = renderInWorld(<div data-kb-content-area=""><Host /></div>);
+    expect(a).toHaveBeenLastCalledWith(expect.objectContaining({ state: expect.anything() }));
+    act(() => swap());
+    expect(a).toHaveBeenLastCalledWith(null);
+    expect(b).toHaveBeenLastCalledWith(expect.objectContaining({ state: expect.anything() }));
+    unmount();
+    expect(b).toHaveBeenLastCalledWith(null);
   });
 });
 

@@ -529,6 +529,12 @@ describe('instanceUiProblems holds a card\'s face line, effect, lasts and extra'
     assert.deepEqual(stand({}, { lasts: undefined, cuts: { upTo: 'common' } }), []);
     assert.deepEqual(stand({ lasts: () => 'No limit' }, { lasts: undefined }), []);
   });
+  test('a card the instance has no rules for is held to its words alone, and does not stop the check', () => {
+    const card = { key: 'zz-probe', status: 'Ink on this post', summary: 'Does a thing.', effect: () => 'Does it.' };
+    const run = (over: Record<string, unknown>) => instanceUiProblems({ ...ui(good), cards: [{ ...card, ...over }] as unknown as readonly CardUi[] }, { ...(rules as object), cards: [], settings: {} } as never).filter((p) => p.includes('zz-probe'));
+    assert.deepEqual(run({}), []);
+    assert.match(run({ summary: '' }).join('\n'), /"zz-probe".*face line/u);
+  });
   test('a dearer play on a very long post with no extra words is refused', () => {
     const dearer = { playPrice: (_s: unknown, t: { reach: string; length: number }) => Math.min(200, t.reach === 'post' ? t.length : 0) };
     assert.match(stand({}, dearer).join('\n'), /"zz-probe".*extra/u);

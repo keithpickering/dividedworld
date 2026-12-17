@@ -28,6 +28,7 @@ describe('warnPoints', () => {
     const lightest = Math.min(...Object.values(bands));
     expect(warnPoints(instance.settings)).toBe(`${lightest} warn point${lightest === 1 ? '' : 's'}`);
     expect(warnPoints({ ...instance.settings, warnBar: { ...instance.settings.warnBar, bands: { minor: 1, moderate: 2, severe: 3 } } })).toBe('1 warn point');
+    expect(warnPoints({ ...instance.settings, warnBar: { ...instance.settings.warnBar, bands: { minor: 2, moderate: 3, severe: 4 } } })).toBe('2 warn points');
   });
 });
 

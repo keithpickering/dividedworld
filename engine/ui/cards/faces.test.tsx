@@ -7,7 +7,7 @@ import { RARITIES } from '../../rules/cards.ts';
 import { alignmentTag, faceOf, facesOf, gemOf, orbs, priceOf, refundedFace, saleOf, unknownFace, withCardEconomy } from './faces.ts';
 import type { Slot } from '../data/api.ts';
 import { cardLabel, Postcard } from './Postcard.tsx';
-import { factsWords } from './facts.ts';
+import { cardFacts, factsWords } from './facts.ts';
 import type { CardUi } from './types.ts';
 
 const ok = { ok: true as const, value: undefined };
@@ -148,6 +148,14 @@ describe('a card\'s kind word', () => {
   });
 });
 
+describe('a span on the info rows', () => {
+  test('seven days and one week are both said as a week, capitalized', () => {
+    const lastsOf = (lasts: { unit: 'day' | 'week'; count: number }) => cardFacts({ ...plain, lasts } as unknown as CardRules, { key: 'a', effect: () => 'Does a thing.' } as unknown as CardUi, settings, { cast: 'Move', set: 'Reversal', use: 'Gimmick' }).rows.find((r) => r.key === 'lasts')?.value;
+    expect(lastsOf({ unit: 'day', count: 7 })).toBe('A week');
+    expect(lastsOf({ unit: 'week', count: 1 })).toBe('A week');
+  });
+});
+
 describe('a card the machine no longer has', () => {
   const back = { mark: '/mark.svg', canvas: '/back.webp' };
   test('is the instance\'s card back with its words: no art borrowed from a real card, no rarity, alignment or play word', () => {
@@ -161,6 +169,8 @@ describe('a card the machine no longer has', () => {
     expect(f.art.mark).toBe('/mark.svg');
     expect(f.kind).toBe('');
     expect(f.tag).toBe('');
+    expect(f.tagline).toBe('');
+    expect(f.summary).toBe('');
     const { container } = render(<Postcard face={f} size="fan" />);
     expect(container.querySelector('.kb-postcard-back')).not.toBeNull();
     expect(container.querySelector('.kb-postcard-art')).toHaveAttribute('src', '/back.webp');

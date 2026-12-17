@@ -348,6 +348,16 @@ describe('the info button on each card\'s slot', () => {
     await waitFor(() => expect(about).toHaveFocus());
   });
 
+  test('Close puts focus back on the info button that opened it even when the click did not focus it', async () => {
+    open(seeded(562));
+    const about = await screen.findByRole('button', { name: 'About Stick Around' });
+    expect(about).not.toHaveFocus();
+    fireEvent.click(about);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Stick Around' })).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await waitFor(() => expect(about).toHaveFocus());
+  });
+
   test('Esc closes the overlay alone, and focus is back on the info button', async () => {
     open(seeded(562));
     const about = await screen.findByRole('button', { name: 'About Whoops!' });

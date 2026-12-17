@@ -1099,6 +1099,25 @@ describe('the unwrap', () => {
     });
   });
 
+  describe('reduced motion sounds', () => {
+    test('the pop and the answer\'s burst sound at once, with no timers to wait for', async () => {
+      document.documentElement.setAttribute('data-kb-motion', 'reduce');
+      const cases: [typeof sweet | typeof back, string[]][] = [
+        [sweet, ['present-for-you.pop', 'its-curtains.tada']],
+        [salty, ['present-for-you.pop', 'steel-chair.extinguisher-hiss']],
+        [pepperoni, ['present-for-you.pop', 'its-curtains.tada', 'steel-chair.extinguisher-hiss']],
+        [back, ['present-for-you.pop', 'present-for-you.fizzle']],
+      ];
+      for (const [open, keys] of cases) {
+        cleanup(); hub.play.mockClear();
+        draw({ author: true }, { open });
+        await press();
+        await later(0);
+        expect(playedKeys()).toEqual(keys);
+      }
+    });
+  });
+
   describe('the memory outlives the remount the gift\'s landing causes', () => {
     test('with the shake, the open and the lid in flight: the shake goes on, and an open neither throws its confetti again nor gets a second lid', async () => {
       const wait = held();
