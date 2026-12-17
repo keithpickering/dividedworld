@@ -155,11 +155,14 @@ async function openStory(page: Page, id: string) {
  */
 async function eventBandsAtRest(page: Page) {
   const phases = () => page.evaluate(() => [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join());
+  /* A story with no band is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
+  if ((await phases()) === '') return;
   for (let tries = 0; ; tries++) {
     const before = await phases();
     await page.waitForTimeout(400);
     const after = await phases();
-    if (before === after && !after.split(',').includes('play')) return;
+    /* Settled again after the wait, so what began in it is done before the read. */
+    if (before === after && !after.split(',').includes('play')) { await settled(page, { loops: true }); return; }
     if (tries >= 20) throw new Error(`an event band never came to rest: ${after}`);
     await settled(page, { loops: true });
   }
