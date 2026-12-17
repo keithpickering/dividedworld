@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import type { E2eWindow } from './glass-screens.ts';
+import { settledPost } from './settled.ts';
 import { settled } from './settled.ts';
 
 /**
@@ -31,7 +32,14 @@ async function open(page: Page) {
     return made.thread;
   }, TAG);
   await page.evaluate((t) => { history.pushState(null, '', `/t/${t}`); window.dispatchEvent(new PopStateEvent('popstate')); }, thread);
-  await page.locator('.kb-reactions[data-kb-loose] .kb-reactions-line').first().waitFor({ timeout: 20_000 });
+  const line = page.locator('.kb-reactions[data-kb-loose] .kb-reactions-line').first();
+  await line.waitFor({ timeout: 20_000 });
+  /* The line is drawn before the post's cards' code has arrived (the content area says `data-kb-loading` meanwhile), and when Console Slog's arrives it pads its
+     terminal and the line moves 16 px right and 38 px up into it. A photograph that measured the line's box before that move and took its pixels after read the
+     monitor's beige case beside it (#1877), and one taken before it read no Console Slog at all. So the case waits for Console Slog to be drawn in the line's
+     post, then for the post to settle, before it reads anything. */
+  await expect(page.locator('[data-kb-content-area]', { has: line }).locator('[data-kb-slog]')).toBeAttached({ timeout: 20_000 });
+  await settledPost(page, line);
   await page.evaluate(() => document.fonts.ready);
   /* Heads Will Roll's line is drawn before Console Slog's case: the terminal's code loads on its own, and when it mounts it makes room in the area (the line moves up about 38px) and lays its beige case (about rgb(163,155,135)) over the area's foot. A read taken in between photographs the case where the line was, 2.43:1 (seen on main too, about one run in eighty under load). So the read waits for the terminal's own layers, for no landing's card or flood (a play that arrives live is thrown at its post, docs/plans/2026-12-16-play-landing-plan.md; this one is seeded and does not land), and for the page to be at rest. */
   await page.locator('[data-kb-content-area] .dw-slog-bezel').first().waitFor({ state: 'attached', timeout: 20_000 });
