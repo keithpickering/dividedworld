@@ -1238,12 +1238,13 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
   const toView = (v: unknown): GearView | null => ((GEAR_VIEWS as readonly unknown[]).includes(v) ? (v as GearView) : null);
   /** A piece worn as gear_worn or a profile's `outfit` has it, in layer order. */
   const toPieces = (v: unknown): Piece[] => rowsOf(v).map((w): Piece => ({ gear: w['gear'], x: num(w['x']), y: num(w['y']), w: num(w['w']), turn: num(w['turn']), layer: num(w['layer']), view: toView(w['view']) })).sort((a, b) => a.layer - b.layer);
-  /** An award as `trophy_item` has it; `held` is a belt's alone, null otherwise. */
-  /** A kind's sprite as the reads carry it: an object with two numbers, else null. */
+  /** A kind's sprite as the reads carry it: an object whose width and height are whole numbers from 1 to 16, else null. */
   const spriteOf = (v: unknown): TrophySprite | null => {
     const o = v !== null && typeof v === 'object' ? (v as Row) : null;
-    return o !== null && typeof o['width'] === 'number' && typeof o['height'] === 'number' ? { width: o['width'], height: o['height'] } : null;
+    const side = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 1 && n <= 16;
+    return o !== null && side(o['width']) && side(o['height']) ? { width: o['width'], height: o['height'] } : null;
   };
+  /** An award as `trophy_item` has it; `held` is a belt's alone, null otherwise. */
   const toShownTrophy = (t: Row): ShownTrophy => ({ award: t['award'], trophy: t['trophy'], name: t['name'], art: trophyArtUrl(str(t['art'])), belt: t['belt'] === true, held: t['held'] === true, sprite: spriteOf(t['sprite']) });
   const toTrophyItem = (t: Row): TrophyItem => ({ ...toShownTrophy(t), line: str(t['line']), at: t['at'], by: t['by'], season: typeof t['season'] === 'number' ? t['season'] : null,
     move: ((m: Row | null) => (m ? { act: m['act'], thread: m['thread'], seq: m['seq'] } : null))(typeof t['move'] === 'object' ? (t['move'] as Row | null) : null), shown: t['shown'] === true });
@@ -2787,9 +2788,10 @@ export function createSupabaseApi(options: SupabaseApiOptions): KayfaApi {
         /* A 200 with no key is no stored picture: a kind made without it would be pictureless, which is not what was asked. */
         if (key === null) return refusal(NOT_DONE);
         /* The size is the function's own reading of the file, never the client's number; a function that answers none (the release window) is no refusal, and the kind is then no sprite. */
-        const sized = (n: unknown): number | null => (typeof n === 'number' ? n : null);
-        width = sized(stored.value['width']);
-        height = sized(stored.value['height']);
+        const w = stored.value['width'];
+        const h = stored.value['height'];
+        /* One number alone is no reading: the kind is smooth, and the stored file is no reason to refuse. */
+        if (typeof w === 'number' && typeof h === 'number') { width = w; height = h; }
       }
       const a = await rpcWrite(() => client.rpc('make_trophy', { trophy_name: name, said: line, art_key: key, art_width: width, art_height: height, is_belt: belt }));
       return a.ok ? { ok: true, value: { trophy: a.value['trophy'] } } : a;

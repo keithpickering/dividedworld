@@ -4121,8 +4121,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
     const own = instance.trophies.kinds.find((k) => k.key === key);
     if (own) return { key: own.key, name: own.name, line: own.line ?? null, belt: own.belt === true, art: null, sprite: null };
     const made = madeKinds.find((k) => k.key === key);
-    /* Task 1's rule: a picture is a sprite where both its sides are 16 or less (trophy_kinds.art_width and art_height). */
-    return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && made.size.width <= 16 && made.size.height <= 16 ? { ...made.size } : null } : undefined;
+    /* A made kind's sprite is read as `trophy_item` reads it: its size where both sides are whole numbers from 1 to 16, else null. */
+    return made ? { key: made.key, name: made.name, line: made.line, belt: made.belt, art: made.art === null ? null : `https://trophies.fake.test/${made.art}`, sprite: made.size !== null && [made.size.width, made.size.height].every((n) => Number.isInteger(n) && n >= 1 && n <= 16) ? { ...made.size } : null } : undefined;
   };
   const standing = (trophy: string) => awards.filter((a) => a.trophy === trophy && !a.reversed);
   /** Whether an award of a belt is the one held now: the latest standing award of its kind (`beltHolder`), its holder's latest. */

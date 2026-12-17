@@ -734,6 +734,14 @@ describe('reads and their rows', () => {
     });
     expect(await old.api.makeTrophy('Old', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toEqual({ ok: true, value: { trophy: 'made-2' } });
     expect(old.to('rpc/make_trophy')[0]?.body).toEqual({ trophy_name: 'Old', said: null, art_key: 'old.webp', art_width: null, art_height: null, is_belt: false });
+    /* Only one number answered: the kind is smooth and both are sent null, with no refusal after the file is stored. */
+    const half = harness((r) => {
+      if (r.url.pathname === '/functions/v1/trophy-art') return json({ key: 'half.webp', width: 16 });
+      if (r.url.pathname.endsWith('/rpc/make_trophy')) return json({ trophy: 'made-3' });
+      return undefined;
+    });
+    expect(await half.api.makeTrophy('Half', null, { file: new Blob(['x'], { type: 'image/webp' }), width: 16, height: 14 }, false)).toEqual({ ok: true, value: { trophy: 'made-3' } });
+    expect(half.to('rpc/make_trophy')[0]?.body).toEqual({ trophy_name: 'Half', said: null, art_key: 'half.webp', art_width: null, art_height: null, is_belt: false });
     expect(await h.api.trophyAwardFailures({ before: '2026-10-02T00:00:00+00:00', beforeId: C, beforeOpen: true })).toEqual({ ok: true, value: { more: true, failures: [
       { id: A, move: T, season: null, at: '2026-10-01T00:00:00+00:00', error: 'x', trophy: 'met', open: true, characters: [{ id: B, name: 'Bea', given: false }, { id: C, name: 'Cy', place: 2, given: true }] },
       { id: B, move: null, season: 3, at: '2026-10-01T00:00:00+00:00', error: 'y', trophy: null, open: false, characters: null }] } });
@@ -754,6 +762,13 @@ describe('reads and their rows', () => {
     expect(h.to('rpc/admin_awards')[0]?.body).toEqual({ before: '2026-10-02T00:00:00+00:00', before_id: A, most: 20 });
     expect(await h.api.adminCharacterNamed('Bea')).toEqual({ ok: true, value: { id: B, name: 'Bea' } });
     expect(await h.api.adminCharacterNamed('Nobody')).toEqual({ ok: true, value: null });
+  });
+
+  it('reads a sprite only where both sides are whole numbers from 1 to 16', async () => {
+    const row = (sprite: unknown) => ({ award: A, trophy: 'p1', name: 'N', line: null, art: null, sprite, belt: false, at: '2026-10-01T00:00:00+00:00', by: 'an admin', season: null, move: null, shown: false, held: null });
+    const cases: [unknown, unknown][] = [[{ width: 16, height: 1 }, { width: 16, height: 1 }], [{ width: 0, height: 5 }, null], [{ width: 20, height: 5 }, null], [{ width: 5, height: 17 }, null], [{ width: 2.5, height: 5 }, null], [{ width: 5 }, null], [null, null]];
+    const h = harness((r) => (r.url.pathname.endsWith('/rpc/trophies_of') ? json({ awards: cases.map(([s]) => row(s)), more: false }) : undefined));
+    expect((await h.api.trophies(B)).awards.map((a) => a.sprite)).toEqual(cases.map(([, want]) => want));
   });
 
   it('marks a set as unread only where a profile row came without one: a row with a set, and a character with no row, carry no marker', async () => {

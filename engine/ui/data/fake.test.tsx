@@ -4910,7 +4910,7 @@ describe('gear, trophies and Random Events', () => {
   test('a made kind keeps the size it was given as its sprite where both sides are 16 or less, and an award shows it', async () => {
     const { fake, ana, a1 } = dressing();
     fake.seed.admin(ana);
-    const made = async (name: string, art: { file: Blob; width: number; height: number } | null) => must(await fake.makeTrophy(name, null, art as never, false)).trophy;
+    const made = async (name: string, art: { file: Blob; width: number; height: number } | null) => must(await fake.makeTrophy(name, null, art, false)).trophy;
     const sprite = await made('Pixel', { file: new Blob(['x']), width: 16, height: 14 });
     const big = await made('Big', { file: new Blob(['x']), width: 20, height: 20 });
     const plain = await made('Plain', null);

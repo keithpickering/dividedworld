@@ -174,10 +174,15 @@ describe('the trophies admin page', () => {
 
   test('a sprite made here is previewed in the recent awards at twice its size, pixelated; a smooth picture keeps its own size', async () => {
     const w = world();
-    const sprite = await w.fake.makeTrophy('Pixel Cup', null, { file: new Blob(['x']), width: 16, height: 14 }, false) as unknown as { value: { trophy: string } };
-    const smooth = await w.fake.makeTrophy('Smooth Cup', null, { file: new Blob(['x']), width: 48, height: 48 }, false) as unknown as { value: { trophy: string } };
-    await w.fake.awardTrophy(sprite.value.trophy, w.pipe);
-    await w.fake.awardTrophy(smooth.value.trophy, w.bones);
+    const made = async (name: string, width: number, height: number) => {
+      const a = await w.fake.makeTrophy(name, null, { file: new Blob(['x']), width, height }, false);
+      if (!a.ok) throw new Error(a.error);
+      return a.value.trophy;
+    };
+    const sprite = await made('Pixel Cup', 16, 14);
+    const smooth = await made('Smooth Cup', 48, 48);
+    await w.fake.awardTrophy(sprite, w.pipe);
+    await w.fake.awardTrophy(smooth, w.bones);
     open(w);
     const table = await section('Recent awards');
     await within(table).findAllByRole('row');
