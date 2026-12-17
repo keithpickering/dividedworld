@@ -1,0 +1,16 @@
+{
+  "plan": "docs/plans/2026-12-16-play-landing-plan.md",
+  "boundary": {
+    "1": ["engine/ui/cards/landing-beats.ts"],
+    "2": ["engine/ui/cards/landings.ts"],
+    "3": ["engine/ui/cards/plays.ts", "engine/ui/cards/landings.ts"]
+  },
+  "files": [
+    { "source": "files/engine/ui/cards/landing-beats.ts", "target": "engine/ui/cards/landing-beats.ts", "task": "1", "kind": "stub" },
+    { "source": "files/engine/ui/cards/landing-beats.acceptance.test.ts", "target": "engine/ui/cards/landing-beats.acceptance.test.ts", "task": "1", "kind": "test" },
+    { "source": "files/engine/ui/cards/landings.ts", "target": "engine/ui/cards/landings.ts", "task": "2", "kind": "stub" },
+    { "source": "files/engine/ui/cards/landings.acceptance.test.ts", "target": "engine/ui/cards/landings.acceptance.test.ts", "task": "2", "kind": "test" },
+    { "source": "files/engine/ui/cards/plays.ts.stub.patch", "target": "engine/ui/cards/plays.ts", "task": "3", "kind": "stub-patch" },
+    { "source": "files/engine/ui/cards/plays.arrived.acceptance.test.tsx", "target": "engine/ui/cards/plays.arrived.acceptance.test.tsx", "task": "3", "kind": "test" }
+  ]
+}
