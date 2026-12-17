@@ -132,17 +132,27 @@ describe('signed in, the account wins over the address', () => {
 });
 
 describe('the look over time', () => {
-  test('signed out at /?theme=midnight: a move to an address without it shows House, and Back shows Midnight again', async () => {
+  test('signed out at /?theme=midnight: Sign in leaves the address without it and shows Midnight, the look of the board its Back to the board returns to, and Back shows Midnight again', async () => {
     window.history.pushState(null, '', '/?theme=midnight');
     render(<App api={signedOut()} />);
     const signIn = await drawnSignedOut();
     await shows('midnight', 'dark');
     await userEvent.click(signIn);
     await waitFor(() => expect(window.location.search).not.toMatch(/[?&](?:theme|mode)=/u));
-    await shows('house', null);
+    await waitFor(() => expect(window.location.pathname).toBe('/sign-in'));
+    await shows('midnight', 'dark');
     act(() => { window.history.back(); });
     await waitFor(() => expect(window.location.search).toBe('?theme=midnight'));
     await shows('midnight', 'dark');
+  });
+
+  test('[holds] signed out at /?theme=midnight: a move to a board address without it shows House', async () => {
+    window.history.pushState(null, '', '/?theme=midnight');
+    render(<App api={signedOut()} />);
+    await drawnSignedOut();
+    await shows('midnight', 'dark');
+    act(() => { window.history.pushState(null, '', '/t/anything'); window.dispatchEvent(new PopStateEvent('popstate')); });
+    await shows('house', null);
   });
 
   test('signed out at /?theme=midnight: signing in shows the account\'s theme', async () => {
