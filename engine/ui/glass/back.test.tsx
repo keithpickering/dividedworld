@@ -328,6 +328,17 @@ describe('the scroll coming back on a page with no posts', () => {
     expect(w.win.scrollY).toBe(1200);
     expect(w.pending()).toBe(0);
   });
+  it('once the page it waited for is there, stops when the route changes away from it, rather than wait again', () => {
+    const w = fakeWindow({ grows: [600], path: '/license' });
+    restoreScroll(w.win, 1200, '/b/general');
+    (w.win.location as { pathname: string }).pathname = '/b/general';
+    w.frame(1);
+    expect(w.pending()).toBe(1);
+    (w.win.location as { pathname: string }).pathname = '/t/other';
+    w.frame(1);
+    expect(w.pending()).toBe(0);
+    expect(w.listeners.size).toBe(0);
+  });
   it('says which page a scroll is being brought back on, until it stops', () => {
     const w = fakeWindow({ grows: [3000], path: '/license' });
     expect(restoringOn('/b/general')).toBe(false);
