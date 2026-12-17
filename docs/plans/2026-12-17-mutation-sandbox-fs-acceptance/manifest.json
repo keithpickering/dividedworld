@@ -1,0 +1,10 @@
+{
+  "plan": "docs/plans/2026-12-17-mutation-sandbox-fs-plan.md",
+  "boundary": {
+    "1": ["tools/check-mutants.mjs"]
+  },
+  "files": [
+    { "source": "files/tools/check-mutants.mjs.stub.patch", "target": "tools/check-mutants.mjs", "task": "1", "kind": "stub-patch" },
+    { "source": "files/tools/check-mutants-sandbox-fs.acceptance.test.ts", "target": "tools/check-mutants-sandbox-fs.acceptance.test.ts", "task": "1", "kind": "test" }
+  ]
+}
