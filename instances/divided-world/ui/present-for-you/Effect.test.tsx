@@ -251,6 +251,15 @@ describe('the box, for the post\'s author', () => {
     expect(screen.getByRole('status')).not.toHaveTextContent(/went back/u);
   });
 
+  test('the slot keeps its room under the post while it shows a shut box, and while it shows a line', async () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const { container } = draw({ author: true }, { open: async () => ({ ok: true, value: { box: 'box1', did: 'returned', gift: null, why: 'that card has left the game' } }) });
+    expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+    await press();
+    expect(screen.getByRole('status')).toHaveTextContent('It held a card that has left the game.');
+    expect(container.querySelector('.dw-present-slot')).not.toHaveClass('is-quiet');
+  });
+
   test('the gift the open answered with is added to the thread\'s plays at once, so it shows though the channel dropped', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
     const add = vi.fn();
@@ -262,11 +271,15 @@ describe('the box, for the post\'s author', () => {
     expect(add).toHaveBeenCalledWith([gift]);
   });
 
-  test('after an open the box is gone and focus goes to the line saying what became of it; after a refusal focus is back on the button', async () => {
+  test('after an open that lands on the post the box is gone, no line is drawn and focus goes to where the outcome is said; after a refusal focus is back on the button', async () => {
     document.documentElement.setAttribute('data-kb-motion', 'reduce');
-    draw({ author: true });
+    const { container } = draw({ author: true });
     await press();
-    expect(screen.getByRole('status')).toHaveTextContent('You opened it, and it landed on this post.');
+    /* #1829: what landed is told by the post's marks, so the outcome says nothing and draws no empty row. */
+    expect(screen.getByRole('status')).toHaveTextContent(/^$/);
+    expect(container.querySelector('.dw-present-outcome')).toBeNull();
+    /* Nothing is left to show under the post, so the slot takes no room there (present.css). */
+    expect(container.querySelector('.dw-present-slot')).toHaveClass('is-quiet');
     expect(document.activeElement).toBe(screen.getByRole('status'));
     cleanup();
     draw({ author: true }, { open: async () => ({ ok: false, error: 'this present was already opened or ended' }) });

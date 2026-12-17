@@ -1359,8 +1359,9 @@ test.describe('Present For You, what it holds', () => {
     const box = article(page).locator('.dw-present');
     await plant(page, 'gift-spring', () => { const fake = (globalThis as unknown as E2eWindow).__kbFake; fake.openGift = async (id: string) => ({ ok: true as const, value: { box: id, did: 'landed' as const, gift: null, why: null, inside: { card: 'whoops' } } }); }, undefined);
     await openIt(page, box);
-    await expect(article(page).locator('.dw-present-outcome')).toContainText('You opened it, and it landed on this post.', { timeout: 10_000 });
     await expect.poll(() => article(page).locator('canvas.kb-whoops-ink, .kb-whoops').count(), { message: 'the Move draws on the post', timeout: 10_000 }).toBeGreaterThan(0);
+    /* #1829: a gift that landed says no line; the post's marks and the Lens say what landed. */
+    await expect(article(page).locator('.dw-present-outcome'), 'no outcome line for a gift that landed').toHaveCount(0);
     await shot(page, '3-spring-landed', article(page));
     await heardOpen(page);
     const lens = await lensRow(page);
