@@ -1,6 +1,8 @@
 /** The band's face: what the builder holds beyond the acceptance pack (the plate's class variables, the line as text, the order of the plates). */
 import { cleanup, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, test } from 'vitest';
 import { EventFace } from './EventFace.tsx';
 import type { EventCard } from './event.ts';
@@ -83,6 +85,27 @@ describe('EventFace', () => {
       expect(land.querySelector(':scope > .kb-event-bloom')).not.toBeNull();
       expect(land.querySelector(':scope > .kb-event-plate .kb-event-glint')).not.toBeNull();
       expect(root2.querySelector('.kb-event-bloom')!.getAttribute('style')).toContain('--kb-class-fill');
+    });
+  });
+
+  describe('the debut\'s face', () => {
+    const debut: EventCard = { kind: 'debut', story: 'debut', from: null, to: null, line: '', effect: null, sentence: 'Mara debuts.' };
+    test('the bloom stands in the name\'s holder, the glint in the name, and the story row holds nothing', () => {
+      const root = draw(debut);
+      expect(root.querySelector('.kb-event-who > .kb-event-bloom')).not.toBeNull();
+      expect(root.querySelector('.kb-event-name > .kb-event-glint')).not.toBeNull();
+      expect(root.querySelector('.kb-event-story')!.childElementCount).toBe(0);
+      expect(root.querySelector('.kb-event-ghost')!.textContent).toBe('Mara');
+    });
+    test('the bloom is in the glass\'s violet token, and the empty story row takes no height', () => {
+      const css = readFileSync(path.join(path.dirname(fileURLToPath(import.meta.url)), 'event-band.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//gu, '');
+      expect(css).toMatch(/kb-event-who > \.kb-event-bloom[^{]*\{[^}]*--kb-glass-violet/u);
+      expect(css).toMatch(/kb-event-story:empty[^{]*\{[^}]*display:\s*none/u);
+    });
+    test('a reveal still draws its plate and a kind of Reveal', () => {
+      const root = draw({ ...card, kind: 'reveal', story: 'unseal', from: null });
+      expect(root.querySelector('.kb-event-kind')!.textContent).toBe('Reveal');
+      expect(root.querySelector('.kb-event-plate')).not.toBeNull();
     });
   });
 

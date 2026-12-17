@@ -191,6 +191,8 @@ declare
                            'spin_answer_place(uuid)',
                            -- The board a spin of an Act lands on, and what the spin form reads (0444): a board is public and so are the caller's own character's bars; spin_places asks acting() first.
                            'spin_board(uuid)', 'spin_places(uuid,uuid)',
+                           -- Who has entered, and where (0491): thread_page is a security invoker and asks it as the signed-in player; it reads characters_public and acts_public alone, so it answers what both already show every reader.
+                           'character_entrances(uuid[])',
                            -- The jobs' health (0450): job_status() is the schedule, the active flag, the first and last good run and the grace of each kayfabb- job, the same for every caller and readable by a visitor; admin_jobs() adds pg_cron's last run and whether two Vault secrets exist (never a value) and refuses anyone who is not an admin.
                            'job_status()', 'admin_jobs()',
                            -- What an Alerts page's ruling, gift and drew rows name, merged into the page (0423): alerts_page is read as its caller and calls it; public Acts and public names, from the caller's own page.

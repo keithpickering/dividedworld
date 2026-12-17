@@ -1,7 +1,7 @@
 /** The builder's own cases for what a band says (the event band plan, Task 1), beside the acceptance pack's. */
 import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { eventCard, isEvent, type EventAct } from './event.ts';
+import { debutCard, eventCard, isEvent, type EventAct } from './event.ts';
 
 const C = (k: string): string => `C(${k})`;
 const act = (kind: string, payload: Record<string, unknown>, id = 'a1'): EventAct => ({ id, kind, payload });
@@ -37,5 +37,15 @@ describe('isEvent', () => {
     const acts = [act('unmask', { class: 'x' }), act('unmask', {}), act('announce', { what: 'turn' }), act('announce', { what: 'debut', class: 'x' }), act('post', { body: 'hi' })];
     for (const a of acts) assert.equal(isEvent(a), eventCard(a, 'N', C, []) !== null, a.kind);
     assert.deepEqual(acts.map(isEvent), [true, false, true, false, false]);
+  });
+});
+
+describe('debutCard', () => {
+  test('a debut card names the character and carries no class, line or effect', () => {
+    assert.deepEqual(debutCard('Masked Marauder'), { kind: 'debut', story: 'debut', from: null, to: null, line: '', effect: null, sentence: 'Masked Marauder debuts.' });
+  });
+  test('a post is still no event, and is never read into a debut', () => {
+    assert.equal(isEvent({ id: 'p', kind: 'post', payload: { body: 'Hi' } }), false);
+    assert.equal(eventCard({ id: 'p', kind: 'post', payload: { body: 'Hi' } }, 'Mara', (k) => k, []), null);
   });
 });

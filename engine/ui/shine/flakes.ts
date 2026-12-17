@@ -952,13 +952,13 @@ export type LooseFlake = Flake & { ph?: number; band?: Band };
 
 /**
  * What the landing surfaces (engine/ui/shine/landing.ts) hang on the cling layer. `page` is the thread screen's own surface, a
- * place a flake lands where no registered host is under it and `ground` says the point's ground is the page's; `dropped` hears a
+ * place a flake lands where no registered host is under it and `ground` (given the element and the point's viewport x) says the point's ground is the page's; `dropped` hears a
  * loose flake go off a host's list to the 300 cap; `frameEnd` runs at the end of each frame that moved a flake, once, after every
  * landing in it. Nothing here is a loop's job: tiles are drawn on a landing and on a return to view, never per frame.
  */
 export interface Landing {
   page: { readonly host: object; landed(): void } | null;
-  ground(el: Element): boolean;
+  ground(el: Element, x: number): boolean;
   dropped(host: object, f: LooseFlake): void;
   frameEnd(): void;
 }
@@ -1521,7 +1521,7 @@ function landOn(b: Falling, now: number): boolean {
   if (host && r && inBox) {
     on = host; x = b.x - r.left; y = b.y - r.top; band = bandAt(host, now);
     told = hosts.get(host)?.landed;
-  } else if (landing?.page && el && landing.ground(el)) {
+  } else if (landing?.page && el && landing.ground(el, b.x)) {
     on = landing.page.host; x = b.x + window.scrollX; y = b.y + window.scrollY; band = bandAt(document.documentElement, now);
     told = landing.page.landed;
   } else return false;

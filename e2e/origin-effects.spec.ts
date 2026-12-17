@@ -62,6 +62,8 @@ async function open(page: Page, name: string, o: { readonly frozen?: boolean; re
   await page.evaluate(() => document.fonts.ready);
   /* What the story seeds once its page is up (the opening post's plays) is waited for before the clock is stopped, which would stop the seeding's own timers. */
   await o.ready?.();
+  /* The box is brought into the middle of the window, as a reader scrolls to it: the debut band above it pushes it down, partly below the fold at load, and what these cases read (a point on the list, a pixel below the box, a throw that waits for its area to be framed) is read in the window. */
+  await box(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   await settled(page, { loops: true });
   if (o.frozen) await page.clock.pauseAt((await page.evaluate(() => Date.now())) + 1000);
 }
@@ -393,7 +395,8 @@ async function openChair(page: Page, name: string, seed: number, timeout = REST_
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* Centered, not merely scrolled to: a throw starts once the area is framed (85% of it in the clear view), and the debut band above the box leaves it partly below the fold at load, where a scroll that only reveals it would leave it. */
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   /* The throw has entered, and then the effect says it is settling on the box's content area until every body sleeps. */
   await expect.poll(() => page.locator('.kb-origin .dw-chair-group').count(), { timeout, message: 'one chair drawn' }).toBe(1);
   await settledPost(page, page.locator('.kb-origin .dw-chair').first(), { timeout });
@@ -1003,7 +1006,8 @@ async function openObject(page: Page, name: string, seed = OBJECT_SEED) {
   await expect(box(page)).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('.dw-chair').first()).toBeAttached();
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* Centered, as `openChair` brings its area: a throw waits for its area to be framed, and the debut band above the box leaves it partly below the fold. */
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
 }
 
 test('20. the extinguisher\'s puff is drawn in the box\'s area from its floor contact, fills it border to border, and is gone within its life and 500 ms', async ({ page }) => {
@@ -1031,7 +1035,8 @@ test('21. the can\'s lid leaves the box\'s area and is seen outside it', async (
   if (POISON === 'lidclip') await page.addStyleTag({ content: '.kb-origin-area { overflow: hidden; }' });
   await expect(page.locator('.dw-chair').first(), 'the card\'s chunk loaded within 30 s').toBeAttached({ timeout: 30_000 });
   await page.evaluate(() => document.fonts.ready);
-  await area(page).scrollIntoViewIfNeeded();
+  /* Centered: the lid's throw starts once its area is framed, and the debut band above the box leaves it partly below the fold. */
+  await area(page).evaluate((el) => el.scrollIntoView({ block: 'center' }));
   const seen = await page.evaluate(([lidSeconds, noLidBy]) => new Promise<{ lids: number; outside: number; seen: number; gone: boolean }>((resolve) => {
     const a = document.querySelector<HTMLElement>('.kb-origin-area:has(.dw-chair)')!;
     const out = { lids: 0, outside: 0, seen: 0, gone: false };

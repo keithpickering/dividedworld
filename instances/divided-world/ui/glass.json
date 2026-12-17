@@ -127,6 +127,19 @@
       "lights": { "top": { "at": 0.58, "spread": 0.4 }, "floor": {} }
     },
     "recipes": {
+      "desktop": {
+        "colors": [
+          { "color": "#307fbd", "opacity": 0.42 },
+          { "color": "#307fbd", "opacity": 0.35 },
+          { "color": "#7829ff", "opacity": 0.55 },
+          { "color": "#7829ff", "opacity": 0.55 }
+        ],
+        "narrowColors": [
+          { "color": "#307fbd", "opacity": 0.42 },
+          { "color": "#7829ff", "opacity": 0.55 },
+          { "color": "#7829ff", "opacity": 0.55 }
+        ]
+      },
       "page": {
         "colors": [
           { "color": "#307fbd", "opacity": 0.77 },
@@ -351,7 +364,8 @@
       "settings": "page",
       "account": "page",
       "settlement": "settlement",
-      "event": "event"
+      "event": "event",
+      "desktop": "desktop"
     },
     "tints": {
       "event": {

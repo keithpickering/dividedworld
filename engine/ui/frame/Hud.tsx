@@ -331,6 +331,8 @@ export function Hud() {
       const a = aura.current?.getBoundingClientRect();
       /* A browser that draws zoom but has no currentCSSZoom (older Safari) draws it at the board's scale. */
       const zoom = el.currentCSSZoom ?? scale;
+      /* The band is the HUD less its tab, which stands over empty glass: what a windowed page's foot clears. With no tab it is the whole height. */
+      root.style.setProperty('--kb-hud-band', `${Math.ceil(s.height - (a && a.width > 0 ? TAB * zoom : 0))}px`);
       if (a && a.width > 0) {
         const left = Math.round((a.left - s.left) / zoom) - TAB_OUT;
         const right = Math.round((a.left - s.left + a.width) / zoom) + TAB_OUT;
@@ -348,7 +350,7 @@ export function Hud() {
     const watch = new ResizeObserver(measure);
     watch.observe(el);
     for (const group of el.querySelectorAll('.kb-hud-bar > *')) watch.observe(group);
-    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); };
+    return () => { watch.disconnect(); root.style.removeProperty('--kb-hud-measured'); root.style.removeProperty('--kb-hud-band'); };
   }, [signedIn, board, scale]);
 
   /* The tab's box on the window, for the crossing to open from and close back into (hud-tab.ts); read when the crossing starts, so it is never stale. */

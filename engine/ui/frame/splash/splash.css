@@ -26,6 +26,13 @@
  * changed in toolbar.css or frame.css is changed here too. The player's text size is not on the root yet when the splash draws
  * (the app applies it after boot), so the root's font size, saved with the colors, comes in as --kb-splash-rem (16px until a record
  * says otherwise) and the row and its type scale from it as rem would.
+ *
+ * Wider than the window (a board path, the query's 1281px is WINDOW_MAX + 1, window-media.test.ts holds it) the splash draws the window
+ * as the app does (frame.css, toolbar.css, scrollbar.css; the board-window design, section 8): the desktop's ground, --kb-splash-glass-ground
+ * (the glass's, saved with the colors, the plugin's option as its fallback), outside a panel of the page ground 1280px wide with the
+ * sizing frame's two edges, the title bar and toolbar inside them, and the window's own scrollbar empty (its checker and gray arrows, the
+ * engine's --kb-sb-* as the plugin copies them) down the panel's right side from under the toolbar. The left edge is rounded down to a whole
+ * pixel as frame.css does, so an odd width puts both in one place. The haze comes in with the app. The sizes are mirrored by hand.
  */
 /* world: board */
 
@@ -524,5 +531,89 @@ html.kb-splash-fs .kb-splash-tb-fs {
 
   .kb-splash-throbber {
     width: 32px;
+  }
+}
+
+/* The window's panel and its scrollbar: drawn only wider than the window, on a board path (design, section 8). */
+.kb-splash-window,
+.kb-splash-wsb {
+  display: none;
+}
+
+@media (min-width: 1281px) {
+  html.kb-splash-board:has(#kb-splash),
+  html.kb-splash-board:has(#kb-splash) body {
+    background: var(--kb-splash-glass-ground);
+  }
+
+  html.kb-splash-board .kb-splash {
+    background: var(--kb-splash-glass-ground);
+    --kb-splash-window-left: round(down, calc((100vw - var(--kb-splash-window-max)) / 2), 1px);
+  }
+
+  /* frame.css's `.kb-frame` in the splash: the page ground in the padding box, between two borders drawn by one image (the Windows 98 sizing frame). */
+  html.kb-splash-board .kb-splash-window {
+    display: block;
+    position: fixed;
+    top: 0;
+    bottom: 0;
+    left: var(--kb-splash-window-left);
+    width: var(--kb-splash-window-max);
+    box-sizing: border-box;
+    background: var(--kb-splash-page-bg);
+    background-clip: padding-box;
+    border: solid var(--kb-splash-meter-face);
+    border-width: 0 var(--kb-splash-window-edge);
+    border-image: linear-gradient(
+      to right,
+      var(--kb-splash-win-light) 0 1px, var(--kb-splash-tb-paper) 1px 2px, var(--kb-splash-meter-face) 2px 4px,
+      transparent 4px calc(100% - 4px),
+      var(--kb-splash-meter-face) calc(100% - 4px) calc(100% - 2px), var(--kb-splash-win-shadow) calc(100% - 2px) calc(100% - 1px), var(--kb-splash-win-dark) calc(100% - 1px)
+    ) 0 4 / 0 var(--kb-splash-window-edge) / 0 stretch;
+  }
+
+  html.kb-splash-board .kb-splash-titlebar,
+  html.kb-splash-board .kb-splash-tb {
+    left: calc(var(--kb-splash-window-left) + var(--kb-splash-window-edge));
+    width: calc(var(--kb-splash-window-max) - 2 * var(--kb-splash-window-edge));
+    right: auto;
+  }
+
+  html.kb-splash-board .kb-splash-titlebar {
+    border-left: 0;
+    border-right: 0;
+  }
+
+  /* scrollbar.css's `.kb-wsb` with nothing to scroll: gray arrows, the checker between, no thumb. The page's height is not known yet, so it runs to the screen's foot. */
+  html.kb-splash-board .kb-splash-wsb {
+    position: fixed;
+    left: calc(var(--kb-splash-window-left) + var(--kb-splash-window-max) - var(--kb-splash-window-edge) - 16px);
+    top: calc(var(--kb-splash-rem, 16px) * 3);
+    bottom: 0;
+    width: 16px;
+    display: flex;
+    flex-direction: column;
+  }
+
+  .kb-splash-wsb-arrow {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: var(--kb-splash-win-face) no-repeat center;
+    box-shadow: inset -1px -1px var(--kb-splash-win-dark), inset 1px 1px var(--kb-splash-tb-paper), inset -2px -2px var(--kb-splash-win-shadow), inset 2px 2px var(--kb-splash-win-light);
+  }
+
+  .kb-splash-wsb-up {
+    background-image: var(--kb-splash-sb-up-off);
+  }
+
+  .kb-splash-wsb-down {
+    background-image: var(--kb-splash-sb-down-off);
+  }
+
+  .kb-splash-wsb-track {
+    flex: 1 1 0;
+    min-height: 0;
+    background: var(--kb-splash-tb-paper) var(--kb-splash-sb-checker) 0 0 / 4px 4px;
   }
 }

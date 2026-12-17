@@ -32,6 +32,18 @@ body {
   overflow-y: scroll; /* No jumping around between screens that scroll and don't */
 }
 
+/* world: glass */
+
+/* Windowed (the browser window is wider than the board's window, 1280px; the query's 1281px is that plus 1) the page's ground is the
+   frame's, inside the window, and the desktop around it is the glass's plain ground. Maximized the body keeps the page's own. */
+@media (min-width: 1281px) {
+  :root:has(.kb-frame) body {
+    background: var(--kb-glass-ground);
+  }
+}
+
+/* world: board */
+
 ::selection {
   background: var(--kb-selection-bg);
   color: var(--kb-selection-fg);
@@ -115,8 +127,10 @@ h1 {
 
 /* Glitter that landed on the page, drawn on tiles (docs/plans/2026-11-11-shake-design.md section 5; engine/ui/shine/landing.ts places
    each tile at its own corner of the document). They lie at the bottom of the page's stacking order, under the frame and the posts, so
-   they show only where the page's own ground does: `html` paints none and the body's ground propagates to the canvas. A post cell's tiles
-   are placed by thread.css. */
+   they show only where the page's own ground does: `html` paints none and the body's ground propagates to the canvas (the page's own
+   maximized, the desktop's windowed), and the board frame's ground is its `.kb-frame-ground` element at z -1 (frame.css), earlier in tree order, so
+   the tiles paint over it. The frame itself paints nothing, so `groundOf` (landing.ts) finds a point in it the page's, and a point
+   on the desktop is not (landing.ts checks the frame's box). A post cell's tiles are placed by thread.css. */
 canvas[data-kb-landing='page'] {
   position: absolute;
   z-index: -1;

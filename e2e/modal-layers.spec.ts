@@ -80,3 +80,26 @@ test.describe('at the owner\'s size and pixel ratio', () => {
     expect(area, 'CSS Mpx of layers that draw').toBeLessThanOrEqual(46);
   });
 });
+
+/*
+ * A modal over a windowed board (the board-window plan, Task 5): the desktop's haze is the page's layer, so it is held as a glass page's is, and
+ * nothing in it blurs what is under it. The React picker, from a post, on the long thread, at 1920 by 1080.
+ */
+test.describe('a modal over a windowed board', () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+  const picker = OVERLAYS.find((s) => s.name.startsWith('The React picker'))!;
+
+  test('the desktop\'s haze is held and no blur sits on the desktop', async ({ page }) => {
+    await open(page, picker);
+    await expect(page.locator('.kb-desktop')).toHaveCount(1);
+    await expect(page.locator('html')).toHaveAttribute('data-kb-smoke-held', '');
+    await expect(page.locator('.kb-desktop .kb-smoke-layer').first()).toBeAttached({ timeout: 10_000 });
+    const states = await page.evaluate(() => [...document.querySelectorAll<HTMLElement>('.kb-desktop .kb-smoke-layer')].map((el) => {
+      const cs = getComputedStyle(el);
+      return { animation: cs.animationName, willChange: cs.willChange, held: el.closest('.kb-smoke-layers') !== null && getComputedStyle(el.closest('.kb-smoke-layers')!).visibility === 'hidden' };
+    }));
+    expect(states.filter((s) => s.animation !== 'none' || s.willChange !== 'auto'), 'desktop layers that move or are composited').toEqual([]);
+    expect(states.filter((s) => !s.held), 'desktop layers not held').toEqual([]);
+    expect((await blurred(page)).filter((b) => b.at.includes('kb-smoke') || b.at.includes('kb-desktop')), 'blurred elements of the desktop').toEqual([]);
+  });
+});

@@ -652,8 +652,9 @@ test.describe('the spotlight\'s first step', () => {
     test('every line of the panel is legible on the sheet', async ({ page }) => {
       await open(page);
       expect(await page.evaluate(() => document.documentElement.dataset.kbLayout)).not.toBe('phone');
-      /* The worst case behind the scrim is white: the body's channels are all high. */
-      expect(await page.evaluate(() => getComputedStyle(document.body).backgroundColor)).toMatch(/^rgb\((2[0-5]\d), (2[0-5]\d), (2[0-5]\d)\)$/u);
+      /* The worst case behind the scrim is white: the page ground's channels are all high. At 1920 the board is a window over the glass ground, so the body is the
+         dark glass ground and the page under the panel is the window's own ground (`.kb-frame-ground`, the frame's first child). */
+      expect(await page.evaluate(() => getComputedStyle(document.querySelector('.kb-frame > .kb-frame-ground')!).backgroundColor)).toMatch(/^rgb\((2[0-5]\d), (2[0-5]\d), (2[0-5]\d)\)$/u);
       expect(await measure(page, PANEL)).toEqual([]);
     });
 

@@ -587,15 +587,23 @@ describe('the pull', () => {
   });
 
   test('two held posts on a page share one set of listeners', async () => {
-    const w = world();
-    const second = w.fake.seed.post(w.thread, w.spritey, 'A second post, held too.');
-    w.fake.seed.card(w.gloomba, second, 'stick-around', { config: { sentence: SENTENCE } });
-    const add = vi.spyOn(window, 'addEventListener');
-    await openThread(w);
-    expect(screen.getByText(/A second post, held too/u)).toBeInTheDocument();
-    expect(document.querySelectorAll('.kb-hold')).toHaveLength(2);
-    const scrollListeners = add.mock.calls.filter(([type]) => type === 'scroll');
-    expect(scrollListeners).toHaveLength(1);
+    /* Counted against the same page with one held post: the rest of the page (the thread's opening post is Spritey's debut, whose band listens for its own scroll) listens as it does there. */
+    const scrollsOf = async (held: 1 | 2): Promise<number> => {
+      const w = world();
+      if (held === 2) w.fake.seed.card(w.gloomba, w.fake.seed.post(w.thread, w.spritey, 'A second post, held too.'), 'stick-around', { config: { sentence: SENTENCE } });
+      const add = vi.spyOn(window, 'addEventListener');
+      const { unmount } = await openThread(w);
+      expect(document.querySelectorAll('.kb-hold')).toHaveLength(held);
+      const count = add.mock.calls.filter(([type]) => type === 'scroll').length;
+      add.mockRestore();
+      unmount();
+      document.body.innerHTML = '';
+      vi.useRealTimers();
+      return count;
+    };
+    const one = await scrollsOf(1);
+    expect(one).toBeGreaterThanOrEqual(1);
+    expect(await scrollsOf(2)).toBe(one);
   });
 });
 

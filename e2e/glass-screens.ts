@@ -199,6 +199,11 @@ export const BAND_STORIES: readonly Screen[] = [
   bandStory('The event band, a reveal for each class, in its story', 'six-classes'),
   bandStory('The event band, a Turn that has landed, in its story', 'turn-landed'),
   bandStory('The event band, three on a page, in its story', 'three-bands'),
+  /* The debut band (docs/plans/2026-12-15-debut-band-plan.md, Task 8): a new character's first post as a reply and as a thread's opening, a debut with a reveal and a Turn, and the first under high contrast. */
+  bandStory('The debut band, before a reply, in its story', 'debut-reply'),
+  bandStory('The debut band, before a reply, under high contrast, in its story', 'debut-reply-high-contrast'),
+  bandStory('The debut band, before a thread\'s opening post, in its story', 'debut-opening'),
+  bandStory('The debut band, with a reveal and a Turn, in its story', 'debut-mixed'),
 ];
 /**
  * A thread spun from a reveal, opened on its ORIGIN box, which keeps its one line and draws no band (the design's section 9). It holds no glass text and no window of the glass, so the specs that read

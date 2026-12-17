@@ -11,8 +11,9 @@
  * The composition root also gives it two things only it knows (docs/plans/2026-12-06-browser-toolbar-design.md, section 4): the glass
  * paths (`glassPaths`, the one map the app routes from), written into the script as a JSON array so it can tell a board path from
  * a glass one; and the instance's throbber strip (`throbber`: the file and its frame count), emitted as an asset and named in the
- * stylesheet as --kb-splash-throbber and --kb-splash-throbber-frames. With no strip the markup draws the engine's own globe. The plugin
- * names no instance: both come in as options.
+ * stylesheet as --kb-splash-throbber and --kb-splash-throbber-frames. With no strip the markup draws the engine's own globe. The glass's
+ * ground (`glassGround`, the instance's glass.json) is the third: the desktop a windowed board stands on (design, section 8). The plugin
+ * names no instance: all come in as options.
  * The sources are TypeScript and this is a plain .mjs run under `vite build`, Vitest and the dev server alike, so they are
  * read by esbuild (Vite's own dependency), never imported directly. Build emits both files as hashed assets; the dev server
  * answers /@kayfabb/splash.css and /@kayfabb/splash.js, rebuilding each from its sources on every request.
@@ -30,8 +31,59 @@ const CSS_FILE = path.join(SPLASH_DIR, 'splash.css');
 /** Not colors and not saved by the script: the plain values the splash's text and meter take from the theme, keyed by the splash's own custom property (its value is the theme token it reads). */
 const PLAIN = { '--kb-splash-font': '--kb-font-body', '--kb-splash-chrome-font': '--kb-font-chrome', '--kb-splash-size': '--kb-size-small', '--kb-splash-radius': '--kb-radius', '--kb-splash-radius-inner': '--kb-radius-inner' };
 const TOKENS_CSS = path.join(repoRoot, 'engine/ui/tokens.css');
+const SCROLLBAR_CSS = path.join(repoRoot, 'engine/ui/frame/scrollbar.css');
+/** The saved token no theme sets: the glass's ground, which the app's stylesheet gets from the instance's glass.json (applyGlass writes it on the root), so the plugin takes it as an option. */
+const GLASS_GROUND = '--kb-glass-ground';
+/** The engine's own pictures of the window's scrollbar (scrollbar.css's `--kb-sb-*`), the splash's empty bar's checker and gray arrows. */
+const SCROLLBAR_PICTURES = ['checker', 'up-off', 'down-off'];
 /** @type {import('esbuild').BuildOptions} */
 const ESBUILD = { bundle: true, write: false, metafile: true, logLevel: 'silent' };
+
+/**
+ * The value of custom property `name` as a stylesheet's text declares it, whole: comments are not read, and a `;` inside a quote or a
+ * parenthesis (a data URI) does not end it. It throws where the name is not declared or its value reads another property, which the
+ * splash cannot resolve.
+ * @param {string} text the stylesheet
+ * @param {string} name the custom property, with its `--`
+ * @param {string} file the file's path, for the message
+ * @returns {string}
+ */
+export function declaredIn(text, name, file) {
+  const bare = text.replace(/\/\*[\s\S]*?\*\//gu, '');
+  const at = new RegExp(`(?:^|[;{}\\s])${name}\\s*:`, 'u').exec(bare);
+  if (!at) throw new Error(`${file}: ${name} is not declared`);
+  let quote = '';
+  let depth = 0;
+  let value = '';
+  for (let i = at.index + at[0].length; i < bare.length; i++) {
+    const c = bare[i];
+    if (quote) { if (c === quote) quote = ''; }
+    else if (c === '"' || c === "'") quote = c;
+    else if (c === '(') depth++;
+    else if (c === ')') depth--;
+    else if ((c === ';' || c === '}') && depth <= 0) break;
+    value += c;
+  }
+  value = value.trim();
+  if (value === '') throw new Error(`${file}: ${name} is empty`);
+  if (value.includes('var(')) throw new Error(`${file}: ${name} reads another property (${value}); the splash cannot resolve it`);
+  return value;
+}
+
+/** A scrollbar picture (`--kb-sb-<name>`) from scrollbar.css's text: a url(), or it throws. */
+export function pictureIn(text, name, file) {
+  const value = declaredIn(text, `--kb-sb-${name}`, file);
+  if (!value.startsWith('url(')) throw new Error(`${file}: --kb-sb-${name} is not a url() (${value})`);
+  return value;
+}
+
+/** An engine token on :root (a block `themeBlocks` read), or it throws where it is missing or reads another property. */
+export function fixedValue(root, name, file) {
+  const value = root.get(name);
+  if (!value) throw new Error(`${file}: ${name} is not set on :root`);
+  if (value.includes('var(')) throw new Error(`${file}: ${name} reads another property (${value}); the splash cannot resolve it`);
+  return value;
+}
 
 /** The files an esbuild result read, as absolute paths (its metafile's inputs are relative to the working directory; the stdin entry is no file). */
 function inputsOf(result) {
@@ -68,29 +120,34 @@ bootSplash({
 /**
  * The markup and the saved tokens' names, from the TypeScript sources.
  * @param {boolean} [globe] whether the throbber corner draws the engine's own globe (an instance with no strip)
- * @returns {Promise<{ html: string, tokens: string[], files: string[] }>} with the source files they were read from
+ * @returns {Promise<{ html: string, tokens: string[], isPlainColor: (v: unknown) => boolean, files: string[] }>} with the source files they were read from
  */
 async function markupAndTokens(globe = true) {
   const r = await build({
     stdin: {
-      contents: "export { splashHtml } from './markup.ts'; export { SPLASH_TOKENS } from './stored.ts';",
+      contents: "export { splashHtml } from './markup.ts'; export { SPLASH_TOKENS, isPlainColor } from './stored.ts';",
       resolveDir: SPLASH_DIR,
       sourcefile: 'splash-parts.ts',
     },
     ...ESBUILD, format: 'esm', platform: 'node',
   });
   const mod = await import(`data:text/javascript;base64,${Buffer.from(r.outputFiles[0].text).toString('base64')}`);
-  return { html: mod.splashHtml(globe), tokens: mod.SPLASH_TOKENS, files: inputsOf(r) };
+  return { html: mod.splashHtml(globe), tokens: mod.SPLASH_TOKENS, isPlainColor: mod.isPlainColor, files: inputsOf(r) };
 }
 
 /**
  * The stylesheet: the fallback block(s), then splash.css. A fault in the theme throws.
  * @param {string} fallbackTheme the path of the theme whose colors are the fallback
  * @param {{ url: string, frames: number } | null} strip the throbber strip's URL and frame count, or null for none
+ * @param {string} glassGround the glass's ground color, which the desktop outside the window is drawn in
  * @returns {Promise<{ text: string, files: string[] }>} the stylesheet and the files it was read from
  */
-async function styleSource(fallbackTheme, strip) {
-  const { tokens, files } = await markupAndTokens();
+async function styleSource(fallbackTheme, strip, glassGround) {
+  const { tokens: saved, isPlainColor, files } = await markupAndTokens();
+  /* The ground is written into the stylesheet as it is: only a plain color, by the rule the saved tokens are held to. */
+  if (!isPlainColor(glassGround)) throw new Error(`splashPlugin: glassGround ${JSON.stringify(glassGround)} is not a plain color`);
+  /* The theme holds every saved token but the glass's ground. */
+  const tokens = saved.filter((t) => t !== GLASS_GROUND);
   const asked = [...tokens, ...Object.values(PLAIN)];
   const text = fs.readFileSync(fallbackTheme, 'utf8');
   const preview = previewOf(text, undefined, asked);
@@ -121,17 +178,23 @@ async function styleSource(fallbackTheme, strip) {
     if (!v) throw new Error(`${TOKENS_CSS}: ${t} is not set on :root`);
     return v;
   });
+  /* The window's frame and the desktop (design, section 8): the engine's fixed Windows colors, the window's size, the scrollbar's pictures, and the glass's ground. */
+  const fixed = (t) => fixedValue(engine.root, t, TOKENS_CSS);
+  const scrollbar = fs.readFileSync(SCROLLBAR_CSS, 'utf8');
+  const picture = (name) => pictureIn(scrollbar, name, SCROLLBAR_CSS);
+  css += `:root {\n  --kb-splash-glass-ground: ${glassGround};\n  --kb-splash-window-max: ${fixed('--kb-window-max')};\n  --kb-splash-window-edge: ${fixed('--kb-window-edge')};\n${['face', 'light', 'shadow', 'dark'].map((n) => `  --kb-splash-win-${n}: ${fixed(`--kb-win-${n}`)};`).join('\n')}\n${SCROLLBAR_PICTURES.map((n) => `  --kb-splash-sb-${n}: ${picture(n)};`).join('\n')}\n}\n`;
   css += `:root {\n  --kb-splash-titlebar-from: ${titlebarFrom};\n  --kb-splash-titlebar-to: ${titlebarTo};\n  --kb-splash-tb-paper: ${tbWhite};\n  --kb-splash-tb-ink: ${tbBlack};\n  --kb-splash-throbber-bg: ${throbberBg};\n  --kb-splash-throbber: ${throbber};\n  --kb-splash-throbber-frames: ${strip ? strip.frames : 1};\n}\n`;
-  return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, CSS_FILE] };
+  return { text: css + '\n' + fs.readFileSync(CSS_FILE, 'utf8'), files: [...files, fallbackTheme, TOKENS_CSS, SCROLLBAR_CSS, CSS_FILE] };
 }
 
 /**
  * The plugin. A fault in the fallback theme throws at `vite build`'s start and at the dev server's start.
- * @param {{ fallbackTheme: string, glassPaths?: readonly string[], throbber?: { strip: string, frames: number } }} options the path of
- *   the theme whose colors are the fallback; the paths that are glass pages; and the throbber strip's file with its frame count
+ * @param {{ fallbackTheme: string, glassPaths?: readonly string[], throbber?: { strip: string, frames: number }, glassGround?: string }} options the path of
+ *   the theme whose colors are the fallback; the paths that are glass pages; the throbber strip's file with its frame count; and the glass's ground
+ *   color (the instance's glass.json), which a window wider than the board's stands on and which no theme sets; black, the glass tokens' own default, where none is given
  * @returns {import('vite').Plugin}
  */
-export function splashPlugin({ fallbackTheme, glassPaths = [], throbber }) {
+export function splashPlugin({ fallbackTheme, glassPaths = [], throbber, glassGround = '#000' }) {
   let config;
   const emitted = {};
   /* The strip as the page names it: its hashed asset in a build, the dev server's own path otherwise. */
@@ -147,7 +210,7 @@ export function splashPlugin({ fallbackTheme, glassPaths = [], throbber }) {
         emitted.strip = config.base + this.getFileName(this.emitFile({ type: 'asset', name, source: fs.readFileSync(throbber.strip) }));
       }
       /* Both are made here in either mode, so a fault throws at startup; every file they read is watched. */
-      const style = await styleSource(fallbackTheme, strip());
+      const style = await styleSource(fallbackTheme, strip(), glassGround);
       const script = await scriptSource(glassPaths);
       for (const f of new Set([...style.files, ...script.files, ...(throbber ? [throbber.strip] : [])])) this.addWatchFile(f);
       if (!build) return;
@@ -167,7 +230,7 @@ export function splashPlugin({ fallbackTheme, glassPaths = [], throbber }) {
         if (url !== '/@kayfabb/splash.css' && url !== '/@kayfabb/splash.js') return next();
         try {
           const css = url.endsWith('.css');
-          const { text } = css ? await styleSource(fallbackTheme, strip()) : await scriptSource(glassPaths);
+          const { text } = css ? await styleSource(fallbackTheme, strip(), glassGround) : await scriptSource(glassPaths);
           res.setHeader('Content-Type', css ? 'text/css; charset=utf-8' : 'text/javascript; charset=utf-8');
           res.setHeader('Cache-Control', 'no-cache');
           res.end(text);

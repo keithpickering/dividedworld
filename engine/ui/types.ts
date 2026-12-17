@@ -288,7 +288,7 @@ export interface TrapStruckFacts {
  */
 export type GlassSurface =
   | 'hud' | 'hand' | 'play' | 'react' | 'turn' | 'effect' | 'vending' | 'trading'
-  | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement' | 'event';
+  | 'characters' | 'rankings' | 'log' | 'settings' | 'account' | 'settlement' | 'event' | 'desktop';
 
 /**
  * Where the glass draws a sheet over the board instead of smoke: the engine's closed list of overlay sheets. An overlay's panel is

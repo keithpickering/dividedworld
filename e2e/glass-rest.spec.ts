@@ -789,6 +789,29 @@ for (const [label, viewport] of SIZES) {
   });
 }
 
+/*
+ * The debut band at rest (docs/plans/2026-12-15-debut-band-plan.md, Task 8): in each of its stories, at 1440 and on a phone, a debut band stands (the page holds `[data-kb-debut]`, and its window is read),
+ * nothing in it blurs but the pane's face, its calm and the seams' bloom, and the entrance's flare is gone.
+ */
+const DEBUT_STORIES = BAND_STORIES.filter((s) => s.path.includes('story=boards-30-event-band--debut-'));
+for (const [label, viewport] of SIZES) {
+  test(`at ${label} a debut band at rest blurs nothing but its pane's face, its calm and its seams' bloom, and its flare is gone`, async ({ page }) => {
+    test.setTimeout(120_000);
+    await page.setViewportSize(viewport);
+    expect(DEBUT_STORIES.length, 'the debut band\'s stories').toBeGreaterThanOrEqual(4);
+    const wrong: string[] = [];
+    for (const story of DEBUT_STORIES) {
+      await open(page, story);
+      await page.mouse.move(-10, -10);
+      await page.addStyleTag({ content: '*, *::before, *::after { transition: none !important; }' });
+      expect(await page.locator('[data-kb-debut] .kb-event-window').count(), `${story.name}: a debut band stands`).toBeGreaterThan(0);
+      const read = await readBandRest(page);
+      wrong.push(...read.blurring.map((w) => `${story.name}: ${w} blurs`), ...read.flares.map((w) => `${story.name}: a flare is still drawn: ${w}`));
+    }
+    expect(wrong).toEqual([]);
+  });
+}
+
 /* The read can fail: a blur planted on a band's text is named, and so is a flare left drawn. */
 test('the band rest read names a blur outside the pane\'s face and a flare left drawn', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
@@ -806,6 +829,30 @@ test('the band rest read names a blur outside the pane\'s face and a flare left 
  * A story sets its thread flush to the viewport, where a seam's spill is off the screen, so the read first stands each window 60px in from both sides, as the frame's gutters stand it in on a real page.
  */
 const SEAM_STRIP = 16;
+/**
+ * The page beside a band is the last post's above it and the next post's below it, and a post's footer gradient or a button's shadow is repainted a level off when anything on the page changes style (the hidden seams
+ * are one), so two pictures of the same page may differ by a level in a channel. A seam beside a window is a bright line and its glow, far past that, so the pictures are the same when no channel differs by more than this.
+ */
+const RASTER_NOISE = 2;
+/** The most any channel of any pixel differs between two screenshots of one size; the page decodes them, since the test runner here has no PNG decoder. */
+const mostDifferent = (page: Page, a: Buffer, b: Buffer): Promise<number> =>
+  page.evaluate(async ([one, two]) => {
+    const read = async (b64: string) => {
+      const img = new Image();
+      img.src = `data:image/png;base64,${b64}`;
+      await img.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const g = canvas.getContext('2d')!;
+      g.drawImage(img, 0, 0);
+      return g.getImageData(0, 0, canvas.width, canvas.height).data;
+    };
+    const [x, y] = [await read(one!), await read(two!)];
+    let most = 0;
+    for (let i = 0; i < x.length; i++) if (i % 4 !== 3) most = Math.max(most, Math.abs(x[i]! - y[i]!));
+    return most;
+  }, [a.toString('base64'), b.toString('base64')]);
 const SEAM_STOOD_IN = '.kb-event-window { margin-inline: 60px !important; }';
 const seamSpill = async (page: Page, story: string): Promise<{ strips: number; wrong: string[] }> => {
   const wrong: string[] = [];
@@ -824,7 +871,7 @@ const seamSpill = async (page: Page, story: string): Promise<{ strips: number; w
         const hide = await page.addStyleTag({ content: '.kb-event-seam { visibility: hidden !important; }' });
         const hidden = await page.screenshot({ clip });
         await hide.evaluate((el) => (el as HTMLStyleElement).remove());
-        if (!drawn.equals(hidden)) wrong.push(`${story}: band ${i + 1}'s ${edge} seam is drawn on the page to the window's ${side}`);
+        if (!drawn.equals(hidden) && (await mostDifferent(page, drawn, hidden)) > RASTER_NOISE) wrong.push(`${story}: band ${i + 1}'s ${edge} seam is drawn on the page to the window's ${side}`);
       }
     }
   }
@@ -857,13 +904,15 @@ test('the seam spill read names a seam drawn past its window', async ({ page }) 
   expect(poisoned.wrong.some((w) => w.includes('to the window\'s right'))).toBe(true);
 });
 
-/* A thread spun from a reveal keeps the ORIGIN box's one line (the design's section 9): the line quotes where the thread came from, and no band is drawn in the box or the thread. */
+/* A thread spun from a reveal keeps the ORIGIN box's one line (the design's section 9): the line quotes where the thread came from, and no band is drawn in the box or the thread for the reveal. The spun thread's first post is a new character's (Pipewrench's), so the thread opens on that character's debut band, which is its own entrance and no copy of the reveal's. */
 for (const [label, viewport] of SIZES) {
   test(`at ${label} a spun thread's ORIGIN box keeps its line and draws no band`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await open(page, BAND_ORIGIN);
     await expect(page.locator('.kb-origin')).toBeVisible();
     await expect(page.locator('.kb-origin')).toContainText('Spritey');
-    await expect(page.locator('.kb-event-window')).toHaveCount(0);
+    await expect(page.locator('.kb-origin .kb-event-window')).toHaveCount(0);
+    await expect(page.locator('.kb-act:not([data-kb-debut]) .kb-event-window')).toHaveCount(0);
+    await expect(page.locator('[data-kb-debut] .kb-event-window')).toHaveCount(1);
   });
 }
