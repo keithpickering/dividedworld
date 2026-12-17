@@ -106,7 +106,7 @@ export const PickerCardKindsSpreadSheet: Story = { parameters: { world: SPREAD }
 /** Three card kinds in Hype on the sheet: four columns would be narrower than a tile may be, so they share a row under Hype's four, each a third of the quadrant. */
 export const PickerCardKindsOneQuadrantSheet: Story = { parameters: { world: CROWDED }, globals: SHEET, play: press };
 
-/** The picker a card that draws the reactions opens (`onlyNew`): only the kinds not yet on the post. Hype has three left, Heat one, Calm none, and Groan all four. */
+/** The picker a card that draws the reactions opens (`onlyNew`), over the post's thread: only the kinds not yet on the post. Hype has three left, Heat one, Calm none, and Groan all four. */
 function OnlyNewPicker() {
   const anchor = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(true);
@@ -119,10 +119,10 @@ function OnlyNewPicker() {
   );
 }
 
-export const PickerOnlyNew: Story = { parameters: { world: hot }, render: () => <OnlyNewPicker /> };
+export const PickerOnlyNew: Story = { parameters: { world: hot }, render: (args) => <><ThreadTitled {...args} /><OnlyNewPicker /></> };
 
 /** The same on the phone's sheet. */
-export const PickerOnlyNewSheet: Story = { parameters: { world: hot }, globals: SHEET, render: () => <OnlyNewPicker /> };
+export const PickerOnlyNewSheet: Story = { parameters: { world: hot }, globals: SHEET, render: (args) => <><ThreadTitled {...args} /><OnlyNewPicker /></> };
 
 /** The same picker on the phone's sheet, 390 by 844: the same 4 by 4, the kinds two across at their quadrant's outer side. */
 export const PickerOpenSheet: Story = {
