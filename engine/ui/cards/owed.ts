@@ -50,3 +50,19 @@ export function stepOwed(state: OwedState, event: OwedEvent): OwedState {
     }
   }
 }
+
+/**
+ * A live run reached `opened` while the post is uncovered, but an owed play is being given or others still wait for their frame: the play is owed behind them, once, so it is given after them in play order and never lost. Otherwise the state is returned as it was (an uncovered run with nothing owed is simply live; a covered one is `opened`'s).
+ */
+export function oweBehind(state: OwedState, play: Id): OwedState {
+  if (state.covered || (state.giving === null && state.owed.length === 0)) return state;
+  if (state.giving === play || state.owed.includes(play)) return state;
+  return { ...state, owed: [...state.owed, play] };
+}
+
+/** What the effect's wiring sends: every `stepOwed` event, and `behind`. */
+export type OwedWiring = OwedEvent | { readonly kind: 'behind'; readonly play: Id };
+
+export function stepOwedWiring(state: OwedState, event: OwedWiring): OwedState {
+  return event.kind === 'behind' ? oweBehind(state, event.play) : stepOwed(state, event);
+}

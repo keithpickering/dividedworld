@@ -214,7 +214,7 @@ describe('an entrance behind a cover is owed', () => {
     return { store, landings, setCovered };
   }
   /** One frame, where the effect's `frame` event comes from the animation frame or its fallback timer. */
-  const frames = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 300)); }); };
+  const frames = async () => { await act(async () => { await new Promise((r) => setTimeout(r, 150)); }); };
   /** A live play whose run goes on to `opened`. */
   const reachOpened = (w: ReturnType<typeof covered>, id: string, card: string) => {
     act(() => { w.store.add([play(id, card)], { arrived: true }); });
@@ -249,6 +249,54 @@ describe('an entrance behind a cover is owed', () => {
     await frames();
     expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened', 'b:opened']);
     expect(given['entering']!.landing).toBeUndefined();
+  });
+
+  test('a play gone before the cover opens is never given', async () => {
+    const w = covered(true);
+    reachOpened(w, 'a', 'entering');
+    act(() => { w.landings.done('p1'); });
+    reachOpened(w, 'b', 'entering');
+    act(() => { w.landings.done('p1'); });
+    act(() => { w.store.setEnded(['a']); });
+    expect(given['entering']!.plays.map((p) => p.id)).toEqual(['b']);
+    w.setCovered(false);
+    await frames();
+    await frames();
+    expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['b:opened']);
+  });
+
+  test('an effect that holds on seeing an owed opened keeps the next owed play waiting until it lets go', async () => {
+    const w = covered(true);
+    reachOpened(w, 'a', 'entering');
+    act(() => { w.landings.done('p1'); });
+    reachOpened(w, 'b', 'entering');
+    act(() => { w.landings.done('p1'); });
+    w.setCovered(false);
+    expect(given['entering']!.landing).toEqual({ play: 'a', phase: 'opened' });
+    act(() => { given['entering']!.holdLandings(true); });
+    await frames();
+    await frames();
+    expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened']);
+    act(() => { given['entering']!.holdLandings(false); });
+    expect(given['entering']!.landing).toEqual({ play: 'b', phase: 'opened' });
+    await frames();
+    await frames();
+    expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened', 'b:opened']);
+  });
+
+  test('a live run that reaches opened while an owed play is being given is owed behind it, never lost', async () => {
+    const w = covered(true);
+    reachOpened(w, 'a', 'entering');
+    act(() => { w.landings.done('p1'); });
+    w.setCovered(false);
+    expect(given['entering']!.landing).toEqual({ play: 'a', phase: 'opened' });
+    /* B opens uncovered while A is still being given, and its run is over before A's frame ends. */
+    reachOpened(w, 'b', 'entering');
+    act(() => { w.landings.done('p1'); });
+    await frames();
+    await frames();
+    await frames();
+    expect(seen['entering']!.filter((l) => l?.endsWith(':opened'))).toEqual(['a:opened', 'b:opened']);
   });
 
   test('a foldsRow entrance card under a shut cover is given opened at once', () => {

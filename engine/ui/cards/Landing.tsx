@@ -35,7 +35,7 @@ import { behindCovers, rowZ, useShutCards } from '../thread/cover.tsx';
 import { bodyOf } from './body.ts';
 import { faceOf, type CardFace } from './faces.ts';
 import { watchFramed } from './framed.ts';
-import { landingBeats, landingLook, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
+import { landingBeats, landingLook, FRAME_FALLBACK_MS, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
 import { landingsOf, type LandingRun } from './landings.ts';
 import { actsOnPost, type Plays } from './plays.ts';
 import { Postcard, PostcardBack } from './Postcard.tsx';
@@ -71,8 +71,6 @@ const CARD_SHARE = 0.42;
 const CENTER_Y = 0.45;
 /** The hit's gain at rest, where only the sound says a card landed. */
 const REST_GAIN = 0.6;
-/** How long `done` waits for a frame before it comes anyway. */
-const DONE_FALLBACK_MS = 100;
 const GROUP = 'landing';
 const VOICES = 2;
 
@@ -284,7 +282,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
           setView(null);
         };
         frame = requestAnimationFrame(finish);
-        later(DONE_FALLBACK_MS, finish);
+        later(FRAME_FALLBACK_MS, finish);
       });
     };
     /* The wait before the fall: the post's effects are drawn under the flood, and the fall holds while any is still moving the layout or the words. */

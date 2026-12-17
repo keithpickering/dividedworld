@@ -348,7 +348,7 @@ export interface EffectProps {
   readonly landing?: { readonly play: Id; readonly phase: 'covered' | 'opened' };
   /**
    * While true, no landing starts on this post (landings.ts `hold`): an effect whose own arrival is running holds the post's next landing back until it has ended. Stable for the card on the post, and released when the
-   * effect unmounts. In a moment and in History it does nothing.
+   * effect unmounts. An entrance effect holds in the same commit it sees `opened` (as a layout effect or the render's own call), so the next owed play does not start in between. In a moment and in History it does nothing.
    */
   readonly holdLandings: (held: boolean) => void;
   /**

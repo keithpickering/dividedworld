@@ -64,7 +64,8 @@ import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
 import { landingsOf } from './landings.ts';
-import { OWED_START, stepOwed } from './owed.ts';
+import { FRAME_FALLBACK_MS } from './landing-beats.ts';
+import { OWED_START, stepOwedWiring } from './owed.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
 import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
@@ -683,9 +684,6 @@ export function useUntil(plays: readonly CardPlay[]): number {
  * not by where the post is drawn: a post is drawn once on a page, in its thread or in the ORIGIN box of a thread spun
  * from it, never both, so the two places never share a key at once.
  */
-/** Where no animation frame comes (a hidden tab), the timer that ends the frame an owed entrance is given. */
-const OWED_FRAME_MS = 250;
-
 function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tallies, ...props }: Omit<EffectProps, 'show' | 'obscure' | 'settling' | 'followed' | 'holdScreen' | 'still' | 'moment' | 'covered' | 'tally' | 'landing' | 'holdLandings'> & { /** The thread's tallies, given only to a card that reads them (`CardUi.readsTally`) and only where the reader's row shows the totals. */ readonly tallies?: Tallies; readonly Effect: ComponentType<EffectProps>; readonly store: Plays; /** The post's covers (obscure.ts), which `obscure` says this card's into. */ readonly covers: Covers; /** The post's busy cards (settling.ts), which `settling` says this card's into. */ readonly settles: Settling; /** The card whose effect this is: not always its first play's card, where plays are lent to it (`handedOn`). */ readonly cardKey: string }) {
   const post = props.post.id;
   /* A view is a post's: an effect above the post, drawn on many posts at once, says none (its mark is its target's). */
@@ -705,15 +703,17 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const landingPhase = landingPlay !== null && run !== null && run.phase !== 'flying' ? run.phase : null;
   /* An entrance that is not a fold is owed while the post is covered: a run that reaches `opened` under a cover gives the effect nothing, and the effect is given that beat once the post is uncovered, one play at a time (owed.ts). A fold's never waits. */
   const owing = entrance && own && cardUi?.foldsRow !== true;
-  const [owed, owe] = useReducer(stepOwed, covered, (c) => ({ ...OWED_START, covered: c }));
+  const [owed, owe] = useReducer(stepOwedWiring, covered, (c) => ({ ...OWED_START, covered: c }));
   /* The plays whose `opened` beat came under a cover: the live run no longer gives them, it is the owed state that does. */
   const deferred = useRef<Set<string>>(new Set());
   useEffect(() => { if (owing) owe({ kind: 'covered', covered }); }, [owing, covered]);
+  /* A run that reaches `opened` uncovered while an owed play is given or waits is owed behind it, so it is given after it, in order, and never lost (`oweBehind`). */
+  const queued = owed.giving !== null || owed.owed.length > 0;
   useEffect(() => {
-    if (!owing || landingPlay === null || landingPhase !== 'opened' || !covered) return;
-    deferred.current.add(landingPlay);
-    owe({ kind: 'opened', play: landingPlay });
-  }, [owing, landingPlay, landingPhase, covered]);
+    if (!owing || landingPlay === null || landingPhase !== 'opened') return;
+    if (covered) { deferred.current.add(landingPlay); owe({ kind: 'opened', play: landingPlay }); return; }
+    if (queued) { deferred.current.add(landingPlay); owe({ kind: 'behind', play: landingPlay }); }
+  }, [owing, landingPlay, landingPhase, covered, queued]);
   /* A play that left the effect is no longer owed. */
   useEffect(() => {
     if (!owing) return;
@@ -726,10 +726,10 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
     let done = false;
     const end = (): void => { if (!done) { done = true; owe({ kind: 'frame' }); } };
     const frame = requestAnimationFrame(end);
-    const timer = setTimeout(end, OWED_FRAME_MS);
+    const timer = setTimeout(end, FRAME_FALLBACK_MS);
     return () => { done = true; cancelAnimationFrame(frame); clearTimeout(timer); };
   }, [waiting, owed.giving]);
-  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (covered || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
+  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (covered || queued || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
   const liveHere = live ? landingPlay : null;
   const livePhase = live ? landingPhase : null;
   const givingPlay = owing ? owed.giving : null;

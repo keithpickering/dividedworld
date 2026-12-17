@@ -23,6 +23,8 @@ export const CASCADE_STEP_MS = 90;
 export const SETTLE_CAP_MS = 600;
 /** How long a post is framed before a waiting landing starts on it. */
 export const LANDING_FRAMED_MS = 300;
+/** Where no animation frame comes (a hidden tab), how long a step that waits one for waits before it goes on without it. */
+export const FRAME_FALLBACK_MS = 100;
 
 export interface LandingBeats {
   readonly startAt: number;   // the throw starts
