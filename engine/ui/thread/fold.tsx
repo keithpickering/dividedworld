@@ -157,11 +157,11 @@ export function useRowFolding({ plays, actId, eligible, now, cards, article, sta
   const own = drawnNow(all, withheld);
   /* A withheld play of a card that folds the row and draws its own entrance counts too: that row is held open through its landing, so its bar is drawn early, open, and nothing folds. Without it a moment's row, whose play is withheld for its first frames, would draw no bar and then one, and the bar's marks unmounting closes the Lens and the moment with it. */
   const folds = (p: CardPlay) => !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true;
-  const early = (p: CardPlay) => withheld.has(p.id) && cards.find((c) => c.key === p.card)?.entrance === true;
-  const folding = eligible && livePlays(all, now).some((p) => folds(p) && (!withheld.has(p.id) || early(p)));
+  const early = (p: CardPlay) => folds(p) && withheld.has(p.id) && cards.find((c) => c.key === p.card)?.entrance === true;
+  const folding = eligible && livePlays(all, now).some((p) => (folds(p) && !withheld.has(p.id)) || early(p));
   const [openKeys, setOpenKeys] = useState<ReadonlySet<string>>(() => new Set());
   /* A card that draws its own arrival (`CardUi.entrance`) and folds the row has the row open through its landing, so what it draws is seen: its play is drawn at `shut` with the row open, which moves nothing, and at `opened` the row shuts by the fold's own close motion. */
-  const entering = all.some(early) || run !== null && run.phase !== 'opened' && own.some((p) => p.id === run.play && !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true && cards.find((c) => c.key === p.card)?.entrance === true);
+  const entering = all.some(early) || (run !== null && run.phase !== 'opened' && own.some((p) => p.id === run.play && !p.reach && cards.find((c) => c.key === p.card)?.foldsRow === true && cards.find((c) => c.key === p.card)?.entrance === true));
   const folded = entering || openKeys.has(stateKey);
   const toggle = useCallback(() => setOpenKeys((was) => { const next = new Set(was); if (!next.delete(stateKey)) next.add(stateKey); return next; }), [stateKey]);
   const grid = useRef<HTMLDivElement>(null);
