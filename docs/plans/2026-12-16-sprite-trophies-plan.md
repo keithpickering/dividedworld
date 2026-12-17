@@ -35,8 +35,8 @@ owns a character, a class, or who reacted.
 Model: sonnet
 
 **Files:**
-- A new `supabase/migrations/0491_sprite_trophies.sql`. The pack carries a stub of it (a 6-argument `make_trophy`
-  that ignores the size), which the build replaces by the same name. If main has gained an 0491 by the time of the
+- A new `supabase/migrations/0492_sprite_trophies.sql`. The pack carries a stub of it (a 6-argument `make_trophy`
+  that ignores the size), which the build replaces by the same name. If main has gained an 0492 by the time of the
   build, renumber it and its test above main's newest, by an amendment.
 - `supabase/tests/0005-default-deny.sql` names `make_trophy`'s new signature in place of the old.
 - The builder's SQL case beside `supabase/tests/0167-trophies.sql`, and the export fixture in
@@ -61,7 +61,7 @@ The migration's header names each part, as the copied migrations do:
 4. `admin_awards`, copied whole from its newest definition (`0367_cursor_bounds.sql`). Each award's object and each
    kind's object gains the same `'sprite'` expression.
 
-Boundary: supabase/migrations/0491_sprite_trophies.sql
+Boundary: supabase/migrations/0492_sprite_trophies.sql
 
 Spec: one SQL file, one case, through `make_trophy`, `admin_awards` and `trophies_of` as an admin (the `tests.*`
 fixtures, `tests.become`, as `supabase/tests/0171-admin-awards.sql` uses them). Storage is installed in the test
@@ -84,7 +84,7 @@ database and `make_trophy` refuses a key with no stored file, so the case first 
 | `make_trophy('Huge', null, 'g.webp', false, 16, 49)` | refused: `a trophy's picture is 1 to 48 pixels a side` |
 | an instance kind (its `art` null) awarded and read through `trophies_of` | its item's `sprite` is JSON null |
 
-Acceptance: `supabase/tests/0491-sprite-trophies.acceptance.sql`
+Acceptance: `supabase/tests/0492-sprite-trophies.acceptance.sql`
 
 ## Task 2. An admin's small picture is kept pixel for pixel, and the trophy-art function answers its size
 
@@ -105,7 +105,7 @@ Model: sonnet
 - The tests beside each: `trophy-art.test.tsx`, `core.test.ts`, `wasm-webp.test.tsx`. Every other `PictureIo` a test
   builds gains `encodeLossless`.
 
-Boundary: engine/ui/admin/trophy-art.ts, engine/ui/profile-edit/crops.ts, engine/ui/profile-edit/webp.ts, supabase/functions/trophy-art/core.ts
+Boundary: engine/ui/admin/trophy-art.ts, engine/ui/profile-edit/crops.ts, engine/ui/profile-edit/webp.ts, supabase/functions/trophy-art/core.ts, supabase/functions/_shared/rpc.ts, supabase/functions/_shared/storage.ts
 
 Spec:
 
