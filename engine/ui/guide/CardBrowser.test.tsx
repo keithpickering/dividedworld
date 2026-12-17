@@ -171,6 +171,13 @@ describe('the open card and the shown list', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  test('a card opens with focus on Close, not on a control down its info', async () => {
+    open();
+    await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Card 00' });
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+  });
+
   test('and the focus goes to the status line, not to the page\'s top', async () => {
     open();
     await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));

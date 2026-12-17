@@ -294,6 +294,14 @@ describe('the info button on each card\'s slot', () => {
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument();
   });
 
+  test('it opens with focus on Close, not on the (?) down the facts table, so the dialog opens at the card\'s face', async () => {
+    open(seeded(562));
+    fireEvent.click(await screen.findByRole('button', { name: 'About Whoops!' }));
+    const dialog = screen.getByRole('dialog', { name: 'Whoops!' });
+    expect(within(dialog).getAllByRole('button').length).toBeGreaterThan(1);
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+  });
+
   test('it is the card\'s info: its face at the sheet\'s size, the slot and kind over the title, and the price in words', async () => {
     open(seeded(562));
     fireEvent.click(await screen.findByRole('button', { name: 'About Whoops!' }));

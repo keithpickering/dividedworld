@@ -62,6 +62,8 @@ export interface OverlayProps {
   readonly closeAt?: 'bar' | 'none';
   /** What the layer holds of the haze (useModalLayer): `modal` by default; `full` for a layer that hides every window (the pack opening). */
   readonly smoke?: 'modal' | 'full';
+  /** What takes focus as it opens (useModalLayer): the first control in it by default; `close` for a dialog that is read (a card's info), which opens at its top. */
+  readonly focusFirst?: 'content' | 'close';
   /**
    * Gives an element that stands beside the dialog's box in the overlay, inside the layer's focus scope and outside the box's chamfer:
    * where a takeover hosts the Lens (cards/Lens.tsx `LensHost`), which the clip would cut. Told with null when it is gone.
@@ -134,9 +136,9 @@ function place(box: HTMLElement, anchor: HTMLElement, sheetBelow: number): Place
   return p.side;
 }
 
-export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
+export function Overlay({ title, onClose, children, surface, returnFocusTo, label, describedBy, aside, closeAt = 'bar', smoke, focusFirst, onBeside, anchor, sheetBelow = 0, onPlace, className, kicker, style, data, sounds }: OverlayProps) {
   const id = useId();
-  const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke });
+  const { overlay, box, closeButton, beside } = useModalLayer({ onClose, returnFocusTo, smoke, focusFirst });
   /* Whether the layer is open: false from the render in which its caller closed it, while its exit plays (layer.tsx). */
   const present = useIsPresent();
   const calm = useSurfaceStyle(surface);

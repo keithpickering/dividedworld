@@ -117,12 +117,19 @@ export interface ModalLayer {
  * answers Esc, Tab and stray focus. The caller renders the overlay, the dialog box and its Close
  * button with the refs this returns.
  */
-export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<ModalProps, 'onClose' | 'returnFocusTo'> & {
+export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal', focusFirst = 'content' }: Pick<ModalProps, 'onClose' | 'returnFocusTo'> & {
   /**
    * What the layer holds of the haze (glass/smoke-hold.ts): `modal`, the default, holds the page's canvas alone (the page is bare ground behind it) and every other keeps moving; `full` is a layer
    * that hides every window (the pack opening), under which nothing moves and the loop's video pauses.
    */
   readonly smoke?: 'modal' | 'full';
+  /**
+   * What takes focus as the layer opens. `content`, the default, is the first control in the box other than Close, where a dialog's work
+   * is (a form's first field). `close` is for a dialog that is read: focus on Close, which stands in the bar at the top, leaves the
+   * dialog at its top, where the reading starts (a first control found down the page would scroll the reader past what they came to read),
+   * and a screen reader announces the dialog's name and then Close, the way a reading dialog is usually opened.
+   */
+  readonly focusFirst?: 'content' | 'close';
 }): ModalLayer {
   const box = useRef<HTMLDivElement>(null);
   const closeButton = useRef<HTMLButtonElement>(null);
@@ -156,7 +163,9 @@ export function useModalLayer({ onClose, returnFocusTo, smoke = 'modal' }: Pick<
     told();
     settle();
     /* With nothing in it to focus, the box itself, which hands focus on to what scrolls in it where it has such a part (glass/Frame.tsx). */
-    const first = tabbables(box.current!).find((el) => el !== closeButton.current) ?? closeButton.current ?? box.current;
+    const first = focusFirst === 'close'
+      ? closeButton.current ?? tabbables(box.current!)[0] ?? box.current
+      : tabbables(box.current!).find((el) => el !== closeButton.current) ?? closeButton.current ?? box.current;
     if (isTop(entry)) first?.focus();
     open.current = true;
     return () => {

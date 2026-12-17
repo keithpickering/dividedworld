@@ -441,7 +441,7 @@ function Cards() {
         {opened && (
           <Overlay
             title={opened.face.name} surface="settings" className="kb-cb-dialog" kicker={`${opened.face.kind} · ${rarityName(opened.face.rarity)}`}
-            onClose={() => setOpenKey(null)} returnFocusTo={() => (openRef.current === null ? null : buttons.current.get(openRef.current) ?? null)}
+            focusFirst="close" onClose={() => setOpenKey(null)} returnFocusTo={() => (openRef.current === null ? null : buttons.current.get(openRef.current) ?? null)}
           >
             <CardInfo
               face={opened.face}

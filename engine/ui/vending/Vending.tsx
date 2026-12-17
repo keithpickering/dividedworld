@@ -625,7 +625,7 @@ export function Vending() {
         <Overlay
           title={aboutItem.name} surface="vending" className={aboutItem.face ? 'kb-vending-about-dialog kb-vending-about-dialog--card' : 'kb-vending-about-dialog'}
           kicker={aboutItem.face ? `Slot ${aboutItem.code} · ${aboutItem.face.kind}` : undefined}
-          onClose={() => setAbout(null)} returnFocusTo={() => aboutButton.current}
+          focusFirst="close" onClose={() => setAbout(null)} returnFocusTo={() => aboutButton.current}
         >
           {aboutItem.face ? (
             /* The card's info: its face at the sheet's size beside its rules (the face above them on the phone), the price in words. */
