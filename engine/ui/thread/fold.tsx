@@ -199,9 +199,9 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <ShutCardsCtx.Provider value={cover?.shutCards ?? NO_SHUT}>
-          <RowFillCtx.Provider value={fill?.value ?? null}>
-            <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
-          </RowFillCtx.Provider>
+            <RowFillCtx.Provider value={fill?.value ?? null}>
+              <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
+            </RowFillCtx.Provider>
           </ShutCardsCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>
