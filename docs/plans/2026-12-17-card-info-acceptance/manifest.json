@@ -1,0 +1,101 @@
+{
+  "plan": "docs/plans/2026-12-17-card-info-plan.md",
+  "boundary": {
+    "1": [
+      "engine/ui/cards/info.ts",
+      "engine/ui/cards/types.ts",
+      "engine/ui/cards/faces.ts",
+      "engine/rules/cards.ts",
+      "engine/rules/types.ts"
+    ],
+    "2": [
+      "instances/divided-world/index.ts",
+      "instances/divided-world/ui/index.ts",
+      "instances/divided-world/ui/cards.ts",
+      "engine/ui/cards/info.ts"
+    ],
+    "3": [
+      "engine/ui/cards/faces.ts",
+      "engine/ui/cards/Postcard.tsx",
+      "engine/ui/cards/plays.ts",
+      "engine/ui/tips/problems.ts",
+      "engine/ui/cards/types.ts",
+      "engine/rules/cards.ts",
+      "engine/rules/types.ts"
+    ],
+    "4": [
+      "engine/ui/cards/faces.ts",
+      "engine/ui/cards/info.ts",
+      "engine/ui/cards/types.ts",
+      "engine/rules/cards.ts",
+      "engine/rules/types.ts"
+    ],
+    "5": [
+      "engine/ui/cards/CardInfo.tsx",
+      "engine/ui/cards/info.ts",
+      "engine/ui/cards/types.ts"
+    ]
+  },
+  "files": [
+    {
+      "source": "files/engine/ui/cards/info.acceptance.test.ts",
+      "target": "engine/ui/cards/info.acceptance.test.ts",
+      "task": "1",
+      "kind": "test"
+    },
+    {
+      "source": "files/instances/divided-world/ui/cards.card-info.acceptance.test.tsx",
+      "target": "instances/divided-world/ui/cards.card-info.acceptance.test.tsx",
+      "task": "2",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/face-line.acceptance.test.tsx",
+      "target": "engine/ui/cards/face-line.acceptance.test.tsx",
+      "task": "3",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/faces.card-info.acceptance.test.ts",
+      "target": "engine/ui/cards/faces.card-info.acceptance.test.ts",
+      "task": "4",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/CardInfo.acceptance.test.tsx",
+      "target": "engine/ui/cards/CardInfo.acceptance.test.tsx",
+      "task": "5",
+      "kind": "test"
+    },
+    {
+      "source": "files/engine/ui/cards/info.ts",
+      "target": "engine/ui/cards/info.ts",
+      "task": "1",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/cards/CardInfo.tsx",
+      "target": "engine/ui/cards/CardInfo.tsx",
+      "task": "5",
+      "kind": "stub"
+    },
+    {
+      "source": "files/engine/ui/cards/types.ts.stub.patch",
+      "target": "engine/ui/cards/types.ts",
+      "task": "1",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/cards/faces.ts.stub.patch",
+      "target": "engine/ui/cards/faces.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    },
+    {
+      "source": "files/engine/ui/cards/plays.ts.stub.patch",
+      "target": "engine/ui/cards/plays.ts",
+      "task": "3",
+      "kind": "stub-patch"
+    }
+  ]
+}
