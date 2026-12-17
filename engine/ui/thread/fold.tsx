@@ -40,6 +40,7 @@ interface Run { readonly height: MotionValue<number>; readonly turn: MotionValue
  * While it runs the post says it is settling like any effect (cards/settling.ts): the content area the grid holds is marked `data-kb-settling`, and the mark is taken away wherever the motion
  * ends (its end, a reduced path, the fold going away, the post unmounting). The perspective stays the fold's private attribute, not a class: the perspective belongs on the article, which
  * is not the content area, and React owns the article's `className`, so a class added by hand would be lost the next time it changes mid-motion, where an attribute React never renders is not.
+ * The open aims at the row's height at the press, and again whenever a picture in the row lands during it (issue #1893).
  * A press during a motion reverses it from the values it has reached. At the end every inline value and the mark are removed, so nothing is left on at rest
  * (a transform would make the grid the containing block of a fixed Lens or popover inside it). Where the feel is Off or the browser cannot animate, the
  * grid is shown or hidden at the press. `open` is the state at once; the motion never delays it.
@@ -111,13 +112,14 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
     const ease = open ? ([0.2, 0.8, 0.2, 1] as const) : ([0.55, 0, 0.75, 0.2] as const);
     const duration = open ? 0.56 : 0.38;
     const began = performance.now();
-    /* The height's run is its own promise, kept when the run is replaced (`retarget`), so the motion ends when the height last aimed at is reached. */
-    let reached!: () => void;
-    const heightDone = new Promise<void>((done) => { reached = done; });
+    /* Each aim of the height has its own promise, which settles when that run finishes or is replaced (`retarget`); `finished` says which. */
     const aim = (to: number, seconds: number) => {
+      let replaced!: () => void;
       const r = animate(height, to, { duration: seconds, ease: [...ease] });
-      r.then(() => { if (heightRun === r) reached(); }, () => { if (heightRun === r) reached(); });
-      return r;
+      const aimed = { run: r, finished: false, done: new Promise<void>((settled) => { replaced = settled; }), replaced: () => replaced() };
+      const finish = () => { aimed.finished = true; replaced(); };
+      r.then(finish, finish);
+      return aimed;
     };
     let heightRun = aim(target, duration);
     const others = [
@@ -139,7 +141,8 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
       const left = Math.max(duration - (performance.now() - began) / 1000, 0.2);
       const was = heightRun;
       heightRun = aim(to, left);
-      was.stop();
+      was.run.stop();
+      was.replaced();
     };
     if (open) { g.addEventListener('load', retarget, true); g.addEventListener('error', retarget, true); }
     const me: Run = {
@@ -149,7 +152,7 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
         g.removeEventListener('load', retarget, true);
         g.removeEventListener('error', retarget, true);
         offs.forEach((off) => off());
-        heightRun.stop();
+        heightRun.run.stop();
         others.forEach((r) => r.stop());
       },
     };
@@ -161,7 +164,16 @@ export function useFoldMotion(open: boolean, active: boolean, grid: RefObject<HT
       settle();
       if (!open) g.hidden = true;
     };
-    Promise.all([heightDone, ...others]).then(end, end);
+    /*
+     * The motion ends once the turn and the shade have and the height last aimed at is reached. The turn's spring settles a little after the height, so a
+     * picture can land between the two and aim the height again; the end waits for that run too.
+     */
+    const ending = () => {
+      if (stopped) return;
+      if (!heightRun.finished) { heightRun.done.then(ending, ending); return; }
+      end();
+    };
+    Promise.all([heightRun.done, ...others]).then(ending, ending);
   }, [open, active]);
   /* The post going away mid-motion stops it. */
   useEffect(() => () => { run.current?.stop(); run.current = null; unmark(); }, []);
