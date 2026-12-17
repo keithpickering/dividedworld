@@ -565,7 +565,14 @@ export interface CardUi {
    * What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet), and the Lens's line under the tab bar.
    * Written so any reader can read it, with no "you" or "your".
    */
-  readonly summary: string;
+  readonly summary: string | ((settings: Settings) => string);
+  readonly effect?: (settings: Settings) => string;
+  readonly landsOn?: string;
+  readonly lasts?: (settings: Settings) => string;
+  readonly max?: string;
+  readonly extra?: (settings: Settings) => string;
+  /** A sentence the face-down explanation adds for a Move that waits for words when set. */
+  readonly setNote?: string;
   /** The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. */
   readonly takeover?: boolean;
   /**

@@ -196,7 +196,10 @@ const BACK_KIND = 'kb:card-back';
  * and the visit, report and appeal tabs, which are no card, give null.
  */
 export function lensAbout(cards: readonly Pick<CardUi, 'key' | 'summary'>[], kind: string, plays: readonly CardPlay[]): string | null {
-  const summary = (key: string): string | null => cards.find((c) => c.key === key)?.summary ?? null;
+  const summary = (key: string): string | null => {
+    const said = cards.find((c) => c.key === key)?.summary;
+    return typeof said === 'string' ? said : null;
+  };
   if (kind === BACK_KIND) return LENS_BACK_ABOUT;
   if (!kind.startsWith(`${BACK_KIND}:`)) return summary(kind);
   const became = plays.find((p) => p.card === kind && p.revealed)?.revealed?.card;
