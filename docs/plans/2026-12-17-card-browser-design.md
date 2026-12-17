@@ -33,7 +33,8 @@ owner ("You can correct spelling/grammar and also whatever other logical issues 
 | A ban: "can't post or play any cards" | It also stops reacting (`supabase/migrations/0104_warn_bar.sql`) | "can't post, react or play any cards" |
 | Gimmicks go on "your own post or character" | Also a thread your own character started | "your own post, thread or character" |
 | "six", "three", "21 days", "1 day", "three months", "six orbs", "16" | Every number is a setting marker (CLAUDE.md, gabe.md section 5, `tools/check-guide.mjs`) | `{{setting:…}}` markers; "these emoticons" for the grid's count, which no setting holds |
-| "After nine years", "has two halves", "the one or two reactions" | The check refuses a number beside a unit word, a fraction, and a number beside "reactions"; it has no escape hatch | "After almost a decade", "is split down the middle", "the reaction or two" |
+| "has two halves", "the one or two reactions" | The check refuses a fraction, and a number beside "reactions" | "is split down the middle", "the reaction or two" |
+| "After nine years" | The check refuses a number beside a unit word | Kept: the owner's reference to Team Fortress 2's developer commentary ("that can stay in as an exemption", 2026-12-17), so the whole sentence joins the check's `KEPT_SENTENCES`, which now spare a kept sentence from the retyped-number rule as well as the fraction rule; the same words in any other sentence still fire |
 | "Pronobluns", "It take place", "..", `[Turn](#turn)` | A typo, a slip, a stray, an anchor that names no section | "pronouns", "It takes place", removed, `#turns-and-reveals` |
 
 Kept on the owner's word: "Everyone else here is super lame" (a joke every reader is told, so it mocks nobody), "hold

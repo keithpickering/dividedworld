@@ -52,7 +52,15 @@ Model: sonnet
     `e2e/boards/2026-11-05-backfill/19-welcome.ts` and `20-guide.ts` (the `lede` landmark): the lede's landmark goes,
     and the record line in each manifest's header says why (this plan, Task 1).
   - `engine/ui/welcome/Welcome.test.tsx`, where it reads the side column's words.
-- `tools/check-guide.mjs` reads the new guide clean (it was run on Appendix A on 2026-12-17 and found nothing).
+- `tools/check-guide.mjs`: `KEPT_SENTENCES` gains the owner's kept sentence (the design, section 2), exactly:
+  `After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it's been worth the wait.`
+  The kept sentences are now cut out of a block's text before `RETYPED` reads it as well as before `RETYPED_WORD`, and
+  the comment above the list says so and why ("nine years" is the owner's reference to Team Fortress 2's developer
+  commentary, 2026-12-17, not an amount a retune could change). `This place has two halves.` stays in the list.
+  `tools/test-guide.mjs`, first and red: the kept sentence is clean; "After nine years" in any other sentence, the
+  sentence run on into another, and the kept sentence beside a real retyped number ("It holds 6.00 orbs.") each still
+  fire. With that, the check reads Appendix A clean (Appendix A with "After almost a decade" in that sentence was run
+  through `guideFaults` on 2026-12-17 and found nothing).
 
 Acceptance: by eye: the owner reads `/guide` and `/welcome` in the build and finds the words as approved, the staff
 section as written with the staff on, and its one off-passage with them off (the guide's StaffOff story).
@@ -281,7 +289,7 @@ grid, the phone's row, the finder and the dialog.
 
 ## Introduction
 
-Welcome to Divided World. After almost a decade, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it's been worth the wait. I wrote this guide to help explain how things work around here. If you're on this page, it's because you're a real Gamer and you want The Goods—so I'll cut to the chase.
+Welcome to Divided World. After nine years, eight restraining orders, and what can legally be defined as a boatload of 151 proof Bermuda rum, I hope it's been worth the wait. I wrote this guide to help explain how things work around here. If you're on this page, it's because you're a real Gamer and you want The Goods—so I'll cut to the chase.
 
 If you grew up as a member of an old-school forum, you might remember how posting there could feel a little bit like fighting opponents in a wrestling ring. The crowd takes a side on every topic. Decide to step up, and the side you take can make you the Hero or Villain of the day.
 
