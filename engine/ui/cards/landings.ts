@@ -60,13 +60,23 @@ function sameRun(a: LandingRun | null, b: LandingRun | null): boolean {
   return a.play === b.play && a.index === b.index && a.lead === b.lead && a.phase === b.phase;
 }
 
+function sameState(a: PostLanding, b: PostLanding): boolean {
+  if (a.withheld.size !== b.withheld.size || !sameRun(a.run, b.run)) return false;
+  for (const p of b.withheld) if (!a.withheld.has(p)) return false;
+  return true;
+}
+
 export function createLandings(): Landings {
   const hosts = new Map<Id, Host>();
   const states = new Map<Id, PostLanding>();
   const listeners = new Map<Id, Set<() => void>>();
   /** Plays waiting or running, and the posts each is on. */
   const live = new Map<Id, Set<Id>>();
-  /** Plays whose landing has ended everywhere it was. */
+  /**
+   * Plays whose landing has ended everywhere it was, so a second copy of the same Act (the caster's answer and the
+   * channel's) never lands twice. One id for each play that arrived live while the page was open: it grows as the play
+   * store it is keyed by does, and goes with it.
+   */
   const finished = new Set<Id>();
 
   const isReady = (h: Host): boolean => h.framed && h.holds.size === 0 && h.run === null;
@@ -81,11 +91,11 @@ export function createLandings(): Landings {
       if (h.run !== null && h.run.phase === 'flying') withheld.add(h.run.play);
       next = { withheld, run: h.run };
     }
-    const prev = states.get(post) ?? EMPTY;
-    const same = prev.withheld.size === next.withheld.size && [...next.withheld].every((p) => prev.withheld.has(p)) && sameRun(prev.run, next.run);
-    if (same) return;
+    if (sameState(states.get(post) ?? EMPTY, next)) return;
     if (next === EMPTY) states.delete(post); else states.set(post, next);
-    for (const l of [...(listeners.get(post) ?? [])]) l();
+    const set = listeners.get(post);
+    // A copy to iterate, checked against the live set, so a listener another one unsubscribed is not called.
+    if (set !== undefined) for (const l of [...set]) if (set.has(l)) l();
   }
 
   function leaveHost(play: Id, post: Id): void {
@@ -99,7 +109,8 @@ export function createLandings(): Landings {
   function start(post: Id, touched: Set<Id>): void {
     const h = hosts.get(post);
     if (h === undefined || !isReady(h) || h.queue.length === 0) return;
-    const play = h.queue.shift() as Id;
+    const play = h.queue.shift();
+    if (play === undefined) return;
     h.run = { play, index: 0, lead: true, phase: 'flying' };
     touched.add(post);
     // Its turn has come here: it leaves every other host it was waiting on, for good.
@@ -125,6 +136,9 @@ export function createLandings(): Landings {
 
   const landings: Landings = {
     join(post, spec) {
+      const before = hosts.get(post);
+      // A post has one host at a time; one that joins over another takes its place, and the other's plays go with it.
+      if (before !== undefined) for (const p of [...before.queue, ...(before.run === null ? [] : [before.run.play])]) leaveHost(p, post);
       const h: Host = { homes: spec.homes, rank: spec.rank, framed: false, holds: new Set(), run: null, queue: [] };
       hosts.set(post, h);
       refresh(post);
@@ -180,9 +194,9 @@ export function createLandings(): Landings {
         settle(touched);
         return;
       }
+      // None is ready, so none starts here: it waits, withheld, until its turn comes on one of them while it is ready.
       live.set(play, new Set(reached.map(([post]) => post)));
       for (const [post, h] of reached) { h.queue.push(play); touched.add(post); }
-      for (const [post] of reached.sort((a, b) => a[1].rank - b[1].rank)) start(post, touched);
       settle(touched);
     },
 
@@ -217,7 +231,12 @@ export function createLandings(): Landings {
       // A wrapper, so one function subscribed twice is two subscriptions.
       const mine = (): void => listener();
       set.add(mine);
-      return () => { listeners.get(post)?.delete(mine); };
+      return () => {
+        const now = listeners.get(post);
+        if (now === undefined) return;
+        now.delete(mine);
+        if (now.size === 0) listeners.delete(post);
+      };
     },
   };
   return landings;
