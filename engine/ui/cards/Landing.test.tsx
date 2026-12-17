@@ -424,6 +424,19 @@ describe('what a run draws, measured', () => {
     expect(seam.frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(200px)' }]);
   });
 
+  /* The owner's answer on #1816, design question 1: the shake comes back, with no guard. */
+  test('the content area shakes by the translate property where the lead hits, and never by transform', () => {
+    const { store } = mount([post('p1')]);
+    measured('p1');
+    frame('p1');
+    arrive(store, [play('x1')]);
+    const shake = animations.filter((a) => a.frames.some((f) => f.translate !== undefined));
+    expect(shake).toHaveLength(1);
+    expect(shake[0]!.frames.map((f) => f.translate)).toEqual(['0 0', '-5px 4px', '4px -3px', '-2px 2px', '0 0']);
+    expect(shake[0]!.frames.every((f) => f.transform === undefined)).toBe(true);
+    expect(shake[0]!.options).toMatchObject({ duration: 220, delay: BEATS.hitAt, fill: 'none' });
+  });
+
   test('the throw ends upright at full size and opacity', () => {
     const { store } = mount([post('p1')]);
     frame('p1');
