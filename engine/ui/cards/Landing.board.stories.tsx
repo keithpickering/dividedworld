@@ -108,7 +108,7 @@ function Thrown({ how = 'play', card = SALTY, feel = 'smooth' }: Args) {
     const rows = document.querySelectorAll('[data-kb-post-row]');
     if (m === null || rows.length === 0) return false;
     /* The post the card is for is brought into view, as a reader scrolls to it, so it is framed: the thread's own posts are taller than a third of the window. A thread card's posts are shown from the first of them. */
-    rows[how === 'origin' ? 0 : how === 'thread' ? 1 : Math.min(2, rows.length - 1)]?.scrollIntoView({ block: how === 'thread' ? 'start' : 'center' });
+    rows[how === 'origin' ? 0 : how === 'thread' ? 1 : Math.min(2, rows.length - 1)]?.scrollIntoView?.({ block: how === 'thread' ? 'start' : 'center' });
     void storyWork((async () => {
       await storyWait(1000);
       const key = cardOf(instance.cards, card).key;

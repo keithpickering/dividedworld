@@ -150,7 +150,7 @@ function Presented({ mode = 'light', reduced = false, press, narrow = false, fra
       /* A landing starts only on a post that is framed, as a reader scrolls to it, so the gift's post is brought into view: the page stays at its top otherwise. */
       const row = document.querySelectorAll('[data-kb-post-row]')[Number([...run.pressed][0])];
       if (!row) return false;
-      row.scrollIntoView({ block: 'center' });
+      row.scrollIntoView?.({ block: 'center' });
       return true;
     }
     const yes = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === ASK.yes);

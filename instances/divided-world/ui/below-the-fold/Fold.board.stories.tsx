@@ -127,7 +127,7 @@ function Played() {
     const m = made;
     const rows = document.querySelectorAll('[data-kb-post-row]');
     if (m === null || rows.length === 0) return false;
-    rows[Math.min(2, rows.length - 1)]?.scrollIntoView({ block: 'center' });
+    rows[Math.min(2, rows.length - 1)]?.scrollIntoView?.({ block: 'center' });
     void storyWork((async () => {
       await storyWait(1000);
       const answer = await api.playCard(cardOf(instance.cards, 'below-the-fold').key, m.mask, m.target, {}, '', 'post');
