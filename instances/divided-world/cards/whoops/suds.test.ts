@@ -9,17 +9,18 @@ import { afterEach, beforeEach, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { MAX_PARTS, probe, puff as puffWith, register, unregister, wash as washWith, type Kind } from './suds.ts';
 
-interface Drawn { x: number; y: number; w: number; h: number; img: unknown }
+interface Drawn { x: number; y: number; w: number; h: number; img: unknown; alpha: number }
 interface Canvas {
   width: number; height: number; filter?: string; draws: number; clears: number; throwOnDraw: boolean; tf: number[];
-  drawn: Drawn[]; moves: Array<{ x: number; y: number }>; puts: Array<{ width: number; height: number; data: Uint8ClampedArray }>; reads: number;
+  drawn: Drawn[]; fills: Array<{ op: string; style: string }>; strokes: number; moves: Array<{ x: number; y: number }>; puts: Array<{ width: number; height: number; data: Uint8ClampedArray }>; reads: number;
   getContext(kind: string): unknown;
 }
 const canvas = (w = 400, h = 300): Canvas => {
   const cv: Canvas = {
-    width: w, height: h, draws: 0, clears: 0, throwOnDraw: false, tf: [1, 0, 0, 1, 0, 0], drawn: [], moves: [], puts: [], reads: 0,
+    width: w, height: h, draws: 0, clears: 0, throwOnDraw: false, tf: [1, 0, 0, 1, 0, 0], drawn: [], fills: [], strokes: 0, moves: [], puts: [], reads: 0,
     getContext() {
       const grad = { addColorStop() {} };
+      let alpha = 1, op = 'source-over', style = '';
       return new Proxy({}, {
         get: (_t, name) => {
           if (name === 'drawImage') {
@@ -28,7 +29,7 @@ const canvas = (w = 400, h = 300): Canvas => {
               cv.draws++;
               /* Where it lands on the canvas, in canvas px: the transform set last applied to the destination's corner. */
               const [x, y, w, h] = a.length === 8 ? [a[4]!, a[5]!, a[6]!, a[7]!] : a.length === 4 ? [a[0]!, a[1]!, a[2]!, a[3]!] : [a[0]!, a[1]!, 0, 0];
-              cv.drawn.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y, w, h, img: _img });
+              cv.drawn.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y, w, h, img: _img, alpha });
             };
           }
           if (name === 'putImageData') return (img: Canvas['puts'][number]) => { cv.puts.push(img); };
@@ -37,10 +38,19 @@ const canvas = (w = 400, h = 300): Canvas => {
           if (name === 'moveTo') return (x: number, y: number) => { cv.moves.push({ x: cv.tf[4]! + cv.tf[0]! * x, y: cv.tf[5]! + cv.tf[3]! * y }); };
           if (name === 'setTransform') return (...a: number[]) => { cv.tf = a; };
           if (name === 'clearRect') return () => { cv.clears++; };
+          if (name === 'fillRect') return () => { cv.fills.push({ op, style }); };
+          if (name === 'stroke') return () => { cv.strokes++; cv.fills.push({ op, style: 'stroke' }); };
+          if (name === 'globalAlpha') return alpha;
           if (name === 'createRadialGradient' || name === 'createLinearGradient' || name === 'createConicGradient') return () => grad;
           return () => {};
         },
-        set: (_t, name, v) => { if (name === 'filter') cv.filter = v as string; return true; },
+        set: (_t, name, v) => {
+          if (name === 'filter') cv.filter = v as string;
+          if (name === 'globalAlpha') alpha = v as number;
+          if (name === 'globalCompositeOperation') op = v as string;
+          if (name === 'fillStyle') style = String(v);
+          return true;
+        },
       });
     },
   };
@@ -224,6 +234,62 @@ test('a drip leaves its trail in the sheen and keeps it wet for 2.5s more', () =
   assert.equal(probe.sheens(), 1, 'still wet 4s after the wash, past its own 3.5s, because the drip ran until about 1.8s');
   while (ms < 6000) { tick(50); ms += 50; }
   assert.equal(probe.sheens(), 0, 'and dry 2.5s after the drip');
+});
+
+test('the sheen fades out over its last second instead of vanishing at once', () => {
+  /* A short wash at a middling draw throws no drip, so nothing wets the sheen again and it dries 3.5s after. */
+  dice = () => 0.5;
+  const { host, cv } = mount();
+  wash(host, A, { x: A.x + 4, y: A.y }, true);
+  assert.equal(probe.count('drip'), 0);
+  /* The film is the sheen drawn across the whole box; its alpha each frame, from the wash until the sheen is let go. */
+  const film: Array<{ ms: number; alpha: number }> = [];
+  let ms = 0;
+  while (probe.sheens() > 0 && ms < 10000) {
+    cv.drawn.length = 0;
+    tick(50); ms += 50;
+    const d = cv.drawn.find((x) => x.w === BOX.w);
+    if (d) film.push({ ms, alpha: d.alpha });
+  }
+  const at = (t: number) => film.find((f) => f.ms === t)!.alpha;
+  assert.equal(at(1000), 0.2, 'full strength while freshly wet');
+  assert.equal(at(2500), 0.2, 'still full a second before it starts to dry');
+  assert.ok(at(3000) < 0.2 && at(3000) > 0.05, `half dry at 3s: ${at(3000)}`);
+  const last = film.at(-1)!;
+  assert.ok(last.alpha <= 0.2 * (50 / 1000) + 1e-9, `the last frame drawn, one 50ms frame from dry, is all but gone, not ${last.alpha}`);
+  for (let i = 1; i < film.length; i++) assert.ok(film[i]!.alpha <= film[i - 1]!.alpha, `never brighter as it dries: ${film[i - 1]!.ms}ms ${film[i - 1]!.alpha} then ${film[i]!.alpha}`);
+  /* The edges fade with the film. */
+  const edges = cv.drawn.filter((x) => x.w !== BOX.w && x.w < BOX.w * 0.9 && x.alpha !== 1);
+  for (const e of edges) assert.ok(e.alpha <= 0.5 * 0.05 + 1e-9, `an edge on the last frame at ${e.alpha}`);
+});
+
+test('a wash over a sheen that is drying keeps what has faded faded: the fade is laid into the sheen before the new mark', () => {
+  dice = () => 0.5;
+  const { host } = mount();
+  wash(host, A, { x: A.x + 4, y: A.y }, true);
+  tick(16);
+  const [sheen] = sheens();
+  tick(3000 - 16);
+  sheen!.fills.length = 0;
+  wash(host, A, { x: A.x + 4, y: A.y }, true);
+  const fades = sheen!.fills.filter((f) => f.op === 'destination-out');
+  assert.equal(fades.length, 1, 'one fade laid in');
+  const a = Number(/rgba\(0,0,0,([\d.]+)\)/.exec(fades[0]!.style)![1]);
+  assert.ok(Math.abs(a - 0.5) < 0.02, `half dry, so half taken out: ${a}`);
+  const i = sheen!.fills.indexOf(fades[0]!), j = sheen!.fills.findIndex((f) => f.style === 'stroke');
+  assert.ok(i < j, 'before the new mark is stroked');
+});
+
+test('a wash over a sheen that is still fully wet lays no fade in', () => {
+  dice = () => 0.5;
+  const { host } = mount();
+  wash(host, A, { x: A.x + 4, y: A.y }, true);
+  tick(16);
+  const [sheen] = sheens();
+  tick(1000);
+  sheen!.fills.length = 0;
+  wash(host, A, { x: A.x + 4, y: A.y }, true);
+  assert.equal(sheen!.fills.filter((f) => f.op === 'destination-out').length, 0);
 });
 
 test('a host that unregisters drops its particles and its canvas is never drawn again', () => {
