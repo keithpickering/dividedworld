@@ -10,6 +10,8 @@
  *   event-blade.wav       a bright scrape that rises, and a thin ring after it
  *   event-arrive.wav      air falling from 3000 to 400 Hz
  *   event-empty.wav       the low sub (80 Hz to 28, 1.4 s) and the 61 Hz steel
+ *   event-hit-debut.wav   the debut's hit, a hit with no class: the bench's open fifth (docs/research/2026-12-15-debut-band/bench.html, "Open fifth"), D A D with no third, the
+ *                         same voices and room as a class's hit (docs/plans/2026-12-15-debut-band-plan.md, Task 6)
  *   event-hit-<class>.wav the class's shape struck in steel on D3 over the sub, with its chord struck together in glass, an octave up, one beat
  *                         after the last strike (docs/research/2026-12-15-class-chords/bench.html, its steel panel with "Over the steel" set to
  *                         the chord struck together); the file starts on the first strike, so the hit is at 0
@@ -67,6 +69,11 @@ const CLASSES = {
   technician: { tones: [0, 4, 9, 14], strikes: [[0, 0, 0.85], [1, 4, 0.85], [2, 9, 0.85], [3, 14, 0.85]], gap: 0.8, ring: 1, body: 0.6, bright: 0.8 },
   tweener: { tones: [0, 4, 10, 15], strikes: [[0, 0, 1], [1, 10, 0.85], [2, 4, 0.95], [2, 15, 0.95]], gap: 1.15, ring: 1.1, body: 1, bright: 1.3 },
   lurker: { tones: [0, 4, 8], strikes: [[0, 0, 0.7], [1, 4, 0.6], [2, 8, 0.5], [3.4, 16, 0.32]], gap: 1.5, ring: 1.7, body: 0, bright: 0.5 },
+};
+/** The debut's open fifth, a shape beside the classes' (a hit with no class takes it), at the bench's levels: it is not the loudest file (the Heel's is), so the other eleven keep their bytes. */
+const SHAPES = {
+  ...CLASSES,
+  debut: { tones: [0, 7, 12], strikes: [[0, 0, 1], [1, 7, 0.85], [2.2, 12, 1.1]], gap: 1.1, ring: 1.3, body: 1.1, bright: 1 },
 };
 
 /* ---- filters, by the Web Audio specification's formulas ---- */
@@ -219,7 +226,7 @@ class Scene {
 /* ---- the cues ---- */
 /** The hit: the sub on the first strike, the shape struck in steel, then the chord struck together in glass one beat after the last strike. */
 const hit = (s, key) => {
-  const c = CLASSES[key], beat = BEAT * c.gap;
+  const c = SHAPES[key], beat = BEAT * c.gap;
   if (c.body > 0) s.sub(0, 140, 30, 0.9, Math.min(1, 0.35 + 0.65 * c.body));
   c.strikes.forEach(([b, semi, level], i) => {
     const first = i === 0;
@@ -235,7 +242,7 @@ const cues = {
   'event-blade.wav': (s) => s.blade(0),
   'event-arrive.wav': (s) => s.whoosh(0, 3000, 400, 0.24, 0.2),
   'event-empty.wav': (s) => { s.sub(0, 80, 28, 1.4, 0.9); s.steel(0, 61, 2.8, 0.32, 0.4); },
-  ...Object.fromEntries(Object.keys(CLASSES).map((k) => [`event-hit-${k}.wav`, (s) => hit(s, k)])),
+  ...Object.fromEntries(Object.keys(SHAPES).map((k) => [`event-hit-${k}.wav`, (s) => hit(s, k)])),
 };
 
 /** A scene as the bench's speakers get it: the bus and its room through the compressor, cut where its tail is TAIL_DB under its own peak, its last few milliseconds faded. */

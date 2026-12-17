@@ -85,7 +85,7 @@ export const testGlass = {
   smoke: {
     field: { layers: [] },
     recipes: { plain: { colors: [] } },
-    surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'trading', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement', 'event'].map((s) => [s, 'plain'])),
+    surfaces: Object.fromEntries(['hud', 'hand', 'play', 'react', 'turn', 'effect', 'vending', 'trading', 'characters', 'rankings', 'log', 'settings', 'account', 'settlement', 'event', 'desktop'].map((s) => [s, 'plain'])),
   },
   panes: testPanes,
   calm: { opacity: 0.85, feather: 32 }, dim: { opacity: 0.5 },

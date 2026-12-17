@@ -7,6 +7,7 @@
  * The cast is one character of each posting class, each shown through the postbit's real "Revealed:" line; the Lurker reads the room and
  * never posts, so it is absent by design. They are made-up names with no profile behind them. Hotel Mario (the Heel) is named for the game
  * Hotel Mario, so Chadluminum's "7 hotels in one night" on #6 reads as a joke about that character and never as a shot at a player.
+ * Reply Guy is named for what he does first, the reply on #2, so a visitor who has never used a forum reads the page as a thread of replies.
  *
  * `{{setting:<path>}}` marks a number a retune would change; the engine fills it from the settings in force, so no number is typed here.
  * `rank` is an index into the instance's ranks (../index.ts), so the pips differ.
@@ -16,20 +17,20 @@
  * A visitor's own reactions are added on their screen alone (docs/plans/2026-11-07-front-door-play-design.md).
  *
  * Where each card sits, and why:
- * - **#1 and #2 wear nothing.** The thread opens as a plain forum would, Snuckles's sheet and D-Guy's kind word, so the Whoops! on #3 is the
+ * - **#1 and #2 wear nothing.** The thread opens as a plain forum would, Snuckles's sheet and Reply Guy's kind word, so the Whoops! on #3 is the
  *   first card a visitor sees and lands on the first inflammatory post.
  * - **Whoops! on #3**, thrown by Chadluminum ("Try a taste-a my spaghetti sauce 🤌") in `#e8402a`, a custom hex near the 🍅 so the splat reads as "your post got lots of tomatoes"
  *   (seed 1, picked from a scan of seeds for one that covers most of the words). Hotel Mario, whose post it is, has washed part of it in a hurry:
  *   two messy, slanted streaks through his words, no more than leaves each line just legible at a desktop's width and a phone's (most of the
  *   ink stays): the play's saved state is his wash. The Lens reports the wash truthfully, and a visitor can scrub further on their own screen.
- * - **Autocorrect x3 on #5** at layers 1 to 3, tape over Hotel Mario's rant: D-Guy's, then two of Chadluminum's, so a visitor sees that one
+ * - **Autocorrect x3 on #5** at layers 1 to 3, tape over Hotel Mario's rant: Reply Guy's, then two of Chadluminum's, so a visitor sees that one
  *   character may play a card on a post more than once.
- * - **Overreaction on #6**, D-Guy's skull, scored as Hype and counted under its local key (`x-1f480`), with two Feelin' Fabs (a stack that
- *   glows: D-Guy's, and Snuckles's "I get it!", each hearted) and a Steel Chair.
+ * - **Overreaction on #6**, Reply Guy's skull, scored as Hype and counted under its local key (`x-1f480`), with two Feelin' Fabs (a stack that
+ *   glows: Reply Guy's, and Snuckles's "I get it!", each hearted) and a Steel Chair.
  * - **Below the Fold on #8**, Snuckles's "fix", folded away by Serious Deer: she hid the shaded sheet once she had decided it was AI, and
  *   #9 says so, which is what sends Snuckles out on #10. A plain post between the fold and the curtain keeps the two plays (and their cues)
  *   from landing back to back.
- * - **It's Curtains and Steel Chair x3 on #10**, Snuckles's exit. D-Guy hangs a red curtain over it, so a visitor opens it
+ * - **It's Curtains and Steel Chair x3 on #10**, Snuckles's exit. Reply Guy hangs a red curtain over it, so a visitor opens it
  *   to a drumroll and a ta-da, and the post's effects start only then: Hotel Mario, Chadluminum and Serious Deer, who argued all thread, unite
  *   against him. The first two throw folding chairs and the third a fire extinguisher, the rarest thing the card throws. What a throw is gets
  *   rolled from its play's id (./steel-chair/objects.ts), so these three plays name their ids, each picked from a scan for the roll it gives.
@@ -55,8 +56,8 @@ import chadPortrait from './avatars/robochad_portrait.jpg?url';
 import chadSquare from './avatars/robochad_square.jpg?url';
 import deerPortrait from './avatars/deer_portrait.jpg?url';
 import deerSquare from './avatars/deer_square.jpg?url';
-import dguyPortrait from './avatars/dguy_portrait.jpg?url';
-import dguySquare from './avatars/dguy_square.jpg?url';
+import replyGuyPortrait from './avatars/replyguy_portrait.png?url';
+import replyGuySquare from './avatars/replyguy_square.png?url';
 import sheet from './front-door/wiggler-sheet.gif?url';
 import sheetShadow from './front-door/wiggler-sheet-dropshadow.gif?url';
 import { washPasses } from './front-door/marks.ts';
@@ -78,7 +79,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
     Object.freeze({ key: 'hotelmario', name: 'Hotel Mario', rank: 1, posts: 212, revealed: Object.freeze({ class: 'heel', at: REVEALED_AT }), avatarPortrait: hotelPortrait, avatarSquare: hotelSquare }),
     Object.freeze({ key: 'chadluminum', name: 'Chadluminum', rank: 3, posts: 1204, revealed: Object.freeze({ class: 'face', at: REVEALED_AT }), avatarPortrait: chadPortrait, avatarSquare: chadSquare }),
     Object.freeze({ key: 'deer', name: 'Serious Deer', rank: 2, posts: 388, revealed: Object.freeze({ class: 'technician', at: REVEALED_AT }), avatarPortrait: deerPortrait, avatarSquare: deerSquare }),
-    Object.freeze({ key: 'dguy', name: 'D-Guy', rank: 4, posts: 1224, revealed: Object.freeze({ class: 'tweener', at: REVEALED_AT }), avatarPortrait: dguyPortrait, avatarSquare: dguySquare }),
+    Object.freeze({ key: 'replyguy', name: 'Reply Guy', rank: 4, posts: 1224, revealed: Object.freeze({ class: 'tweener', at: REVEALED_AT }), avatarPortrait: replyGuyPortrait, avatarSquare: replyGuySquare }),
   ]),
   posts: Object.freeze([
     Object.freeze({
@@ -87,7 +88,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       reactions: Object.freeze({ heart: 1 }),
     }),
     Object.freeze({
-      by: 'dguy',
+      by: 'replyguy',
       body: 'The walk looks like it was hard to make 💪',
       reactions: Object.freeze({ heart: 1 }),
     }),
@@ -111,7 +112,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: 'Who was that react from?! Come fight me like a man and I\'ll show ya where to put that thumbs up.',
       reactions: Object.freeze({ 'thumbs-up': 7, tomato: 2 }),
       plays: Object.freeze([
-        Object.freeze({ card: 'autocorrect', by: 'dguy', layer: 1, config: Object.freeze({ phrase: 'a man', replacement: 'a Goomba' }) }),
+        Object.freeze({ card: 'autocorrect', by: 'replyguy', layer: 1, config: Object.freeze({ phrase: 'a man', replacement: 'a Goomba' }) }),
         Object.freeze({ card: 'autocorrect', by: 'chadluminum', layer: 2, config: Object.freeze({ phrase: 'where', replacement: 'how' }) }),
         Object.freeze({ card: 'autocorrect', by: 'chadluminum', layer: 3, config: Object.freeze({ phrase: 'put that thumbs up', replacement: 'do the Mario' }), reactions: Object.freeze({ laughing: 2 }) }),
       ]),
@@ -121,8 +122,8 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: 'Big talk from a guy whose girlfriend went to 7 hotels in one night.',
       reactions: Object.freeze({ 'x-1f480': 4, fire: 2, 'hundred-points': 1 }),
       plays: Object.freeze([
-        Object.freeze({ card: 'overreaction', by: 'dguy', config: Object.freeze({ emoji: '💀', quadrant: 'excitedPositive' }) }),
-        Object.freeze({ card: 'feelin-fab', by: 'dguy', layer: 1, config: Object.freeze({}), reactions: Object.freeze({ heart: 2 }) }),
+        Object.freeze({ card: 'overreaction', by: 'replyguy', config: Object.freeze({ emoji: '💀', quadrant: 'excitedPositive' }) }),
+        Object.freeze({ card: 'feelin-fab', by: 'replyguy', layer: 1, config: Object.freeze({}), reactions: Object.freeze({ heart: 2 }) }),
         Object.freeze({ card: 'feelin-fab', by: 'snuckles', layer: 2, config: Object.freeze({}), message: 'I get it!', reactions: Object.freeze({ heart: 3 }) }),
         Object.freeze({ card: 'steel-chair', by: 'hotelmario', config: Object.freeze({}) }),
       ]),
@@ -148,7 +149,7 @@ export const frontDoor: FrontDoorUi = Object.freeze({
       body: 'That does it! I\'ll kindly take my Wigglers elsewhere!!!',
       reactions: Object.freeze({ laughing: 2 }),
       plays: Object.freeze([
-        Object.freeze({ card: 'its-curtains', by: 'dguy', config: Object.freeze({ fabric: 'red' }) }),
+        Object.freeze({ card: 'its-curtains', by: 'replyguy', config: Object.freeze({ fabric: 'red' }) }),
         Object.freeze({ id: 'pile-on-1', card: 'steel-chair', by: 'hotelmario', config: Object.freeze({}) }),
         Object.freeze({ id: 'pile-on-2', card: 'steel-chair', by: 'chadluminum', config: Object.freeze({}) }),
         Object.freeze({ id: 'pile-on-44', card: 'steel-chair', by: 'deer', config: Object.freeze({}) }),

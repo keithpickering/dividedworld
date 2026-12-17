@@ -145,6 +145,27 @@ async function openStory(page: Page, id: string) {
   /* A story's frame enters as a page's does (the HUD's Aura fades in from 0.4), and so does the dialog a story's press opens, which may come after a seed in which nothing
      animates; contrast read mid-entrance is of text the player sees only for a moment, so it is read once the story's moves are done and it has settled. */
   await settled(page, { loops: true });
+  await eventBandsAtRest(page);
+}
+
+/**
+ * An event band (a reveal, a Turn, a debut) waits for its first sight and begins its entrance a moment after the page has framed it (`data-kb-phase` "waiting", then "play", EventBand.tsx;
+ * FRAMED_MS is 300): a frame the page settles into late (the HUD's inset measured, a face loaded) starts the entrance after `settled` has passed, and its Debut tag read mid-way is text at a
+ * half opacity. So the bands' phases are read twice, longer apart than the wait before an entrance begins: a read is trusted once no band is playing and none has changed phase since the first.
+ */
+async function eventBandsAtRest(page: Page) {
+  const phases = () => page.evaluate(() => [...document.querySelectorAll('.kb-event-window')].map((b) => b.getAttribute('data-kb-phase')).join());
+  /* A story with no band is as `settled` left it: waiting here would only let something else begin (the vending machine's marquee read mid-way, 3 runs in 84). */
+  if ((await phases()) === '') return;
+  for (let tries = 0; ; tries++) {
+    const before = await phases();
+    await page.waitForTimeout(400);
+    const after = await phases();
+    /* Settled again after the wait, so what began in it is done before the read. */
+    if (before === after && !after.split(',').includes('play')) { await settled(page, { loops: true }); return; }
+    if (tries >= 20) throw new Error(`an event band never came to rest: ${after}`);
+    await settled(page, { loops: true });
+  }
 }
 
 test('every board story the route serves is one the axe case reads', async ({ page }) => {
@@ -347,6 +368,31 @@ for (const scheme of ['light', 'dark'] as const) {
       });
     });
   }
+}
+
+/*
+ * The board's pages in the window (the board-window plan, Task 8): at 1920 by 1080 the board is a 1280px window on the desktop, and its pages are read as they are at the other widths.
+ * The window is held by the thread's own address as well as the Index and a board: the long thread is the one that scrolls and draws the window's own scrollbar.
+ */
+for (const scheme of ['light', 'dark'] as const) {
+  test.describe(`${scheme}, windowed at 1920 by 1080`, () => {
+    test.use({ colorScheme: scheme, viewport: { width: 1920, height: 1080 } });
+    const BOARD_PAGES = [['index', '/'], ['board', '/b/general'], ['the long thread', '/t/00000000-0000-4000-8000-00000000000f']] as const;
+
+    for (const [label, path] of BOARD_PAGES) {
+      test(`${label} is a window, has no axe violation (color contrast included), does not scroll sideways, and its Game HUD fits`, async ({ page }) => {
+        await page.goto(path);
+        if (label === 'the long thread') await expect(page.getByRole('heading', { level: 1, name: 'The long one' })).toBeVisible();
+        await expect(page.getByRole('region', { name: 'Game HUD' })).toBeVisible();
+        await expect(page.locator('.kb-desktop')).toHaveCount(1);
+        await expect(page.locator('.kb-hud-orbs .kb-orb').first()).toBeVisible();
+        await settled(page, { loops: true });
+        expect(await violations(page)).toEqual([]);
+        expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+        expect(await hudCut(page)).toEqual([]);
+      });
+    }
+  });
 }
 
 test.describe('between the boards\' widths', () => {

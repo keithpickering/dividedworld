@@ -343,6 +343,51 @@ describe('where a flake lands', () => {
     expect(cling.falling()).toBeGreaterThan(5);
   });
 
+  it('windowed, a point left of the board frame is the desktop, not the page\'s ground, and takes no glitter', () => {
+    keep(landPage());
+    const frame = box(200, 0, 600, 768, document.body, false);
+    frame.className = 'kb-frame';
+    const outside = box(0, 0, 200, 768);
+    drop(100, 300);
+    settle(0, 3000);
+    expect(outside.isConnected).toBe(true);
+    expect(probe.landed().page).toBe(0);
+    expect(cling.falling()).toBeGreaterThan(5);
+  });
+
+  it('a maximized frame, spanning the viewport, excludes no point: the edges and the middle land', () => {
+    keep(landPage());
+    const frame = box(0, 0, 1024, 768, document.body, false);
+    frame.className = 'kb-frame';
+    const inside = box(0, 0, 1024, 768, frame);
+    drop(1020, 300);
+    settle(0, 3000);
+    const right = probe.landed().page;
+    expect(right).toBeGreaterThan(5);
+    drop(2, 300);
+    settle(4000, 3000);
+    expect(inside.isConnected).toBe(true);
+    expect(probe.landed().page).toBeGreaterThan(right);
+  });
+
+  it('the frame\'s box is read afresh each frame: moved between two settled frames, the same point answers differently', () => {
+    keep(landPage());
+    const frame = box(0, 0, 1024, 768, document.body, false);
+    frame.className = 'kb-frame';
+    const leaf = box(0, 0, 1024, 768);
+    drop(100, 300);
+    settle(0, 3000);
+    const first = probe.landed().page;
+    expect(first).toBeGreaterThan(5);
+    /* Windowed now: the frame's left edge moves past x 100. */
+    frame.getBoundingClientRect = () => ({ left: 300, top: 0, right: 900, bottom: 768, width: 600, height: 768, x: 300, y: 0, toJSON() {} });
+    drop(100, 300);
+    settle(4000, 3000);
+    expect(leaf.isConnected).toBe(true);
+    expect(probe.landed().page).toBe(first);
+    expect(cling.falling()).toBeGreaterThan(5);
+  });
+
   /* Landings come in bursts: 400 flakes in the air hit-test in a few frames' worth of checks, each over the same few elements. */
   it('reads an element\'s ground at most once a frame, however many flakes are over it', () => {
     keep(landPage());

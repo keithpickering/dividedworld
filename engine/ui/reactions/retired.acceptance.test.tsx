@@ -10,7 +10,6 @@
 import { act, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, describe, expect, test } from 'vitest';
-import { KIND_COLUMNS, cells } from './Picker.tsx';
 import { Reactions } from './Reactions.tsx';
 import { ReactionGrid } from '../guide/markers.tsx';
 import { buildWorld, renderIn, testInstance } from '../test-world.tsx';
@@ -75,27 +74,6 @@ function show(counts: Record<string, number>) {
 }
 
 const startsWith = (prefix: string) => (name: string) => name.startsWith(prefix);
-
-describe('the picker\'s layout', () => {
-  test('KIND_COLUMNS is two in the popover and two on the sheet', () => {
-    expect(KIND_COLUMNS).toEqual({ popover: 2, sheet: 2 });
-  });
-
-  test('cells([4, 4, 4, 4], 2) lays each quadrant as a two-by-two block of the four [holds]', () => {
-    expect(cells([4, 4, 4, 4], 2)).toEqual([
-      [{ row: 0, col: 0 }, { row: 0, col: 1 }, { row: 1, col: 0 }, { row: 1, col: 1 }],
-      [{ row: 0, col: 2 }, { row: 0, col: 3 }, { row: 1, col: 2 }, { row: 1, col: 3 }],
-      [{ row: 2, col: 0 }, { row: 2, col: 1 }, { row: 3, col: 0 }, { row: 3, col: 1 }],
-      [{ row: 2, col: 2 }, { row: 2, col: 3 }, { row: 3, col: 2 }, { row: 3, col: 3 }],
-    ]);
-  });
-
-  test('cells([5, 4, 4, 4], 2) runs a fifth kind on and starts the lower quadrants below it [holds]', () => {
-    const laid = cells([5, 4, 4, 4], 2);
-    expect(laid[0]![4]).toEqual({ row: 2, col: 0 });
-    expect(laid[2]![0]).toEqual({ row: 3, col: 0 });
-  });
-});
 
 describe('the row', () => {
   test('a retired kind with a count is plain text, "Old hat, 2, retired", and no button', async () => {

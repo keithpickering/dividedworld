@@ -358,6 +358,8 @@ test.describe('at 320px', () => {
     const long = Array.from({ length: 60 }, (_, i) => `word${i}${'x'.repeat((i * 7) % 11)}`).join(' ');
     await world(page, SMALL, 'hooligan', long);
     await openThread(page);
+    /* A wall is drawn only on a post near the viewport (the Effect's observer, a screen above or below), and the entrance bands before the posts above it push this one past that at 320px: the reader scrolls to it, as a player does. */
+    await post(page).scrollIntoViewIfNeeded();
     await expect(wallInk(page)).toBeVisible();
     /* Each word's lines (the tops of the rects it occupies, from the content area's own top) in the post's visible text, read by range over the words' text nodes, marks and the dock aside. */
     const lines = () => post(page).evaluate((root) => {

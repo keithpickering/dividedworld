@@ -24,7 +24,8 @@
  *    across, the two left quadrants' at their left and the two right quadrants' at their right, so the corner kinds stand in the outer corners
  *    and the middle is open around the cross. The kinds' places are compared by quadrant group, not by slot: a button is found inside the group
  *    of its quadrant and its box is not compared (`KINDS` maps the board's buttons to the build's kinds by quadrant); the groups' boxes still are,
- *    each 30px taller (`GRID_Y`, below), and what stands under a row of quadrants stands lower by as much;
+ *    each 42px taller (`GRID_Y`, below), and what stands under a row of quadrants stands lower by as much. The kinds fill their quadrant's width and height with a 4px gap between them
+ *    (docs/plans/2026-12-16-picker-stretch-design.md), so the picker has no set tile width, and a kind a card added to the post (none on this one) takes a column or a row of its own;
  *  - the buttons' type is not compared: their only text is the emoji, which the board leaves bare
  *    and the build hides from a screen reader behind the button's name, and an emoji's face is the
  *    system's, not the glass's;
@@ -97,12 +98,12 @@ const ROW_AT_FOOT = 118.8;
  */
 const GRACE_REACH_ROOM = 13.8;
 /**
- * The 4 by 4 (docs/plans/2026-12-15-reaction-grid-design.md): a quadrant holds its four kinds in two rows of 52px where the board's holds one row of four,
- * so each quadrant is 30px taller than the board's 134px (its rows are one height, the fuller one's), and what stands under a row of quadrants stands
- * that much lower: the bottom quadrants by one row (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key, the hint and
- * the bottom labels (which stand at their quadrant's foot) by two (the same slack, and 4px for the label's own line).
+ * The 4 by 4 (docs/plans/2026-12-15-reaction-grid-design.md, its tiles stretched by docs/plans/2026-12-16-picker-stretch-design.md): a quadrant holds its four kinds in two rows
+ * of at least 58px, 4px apart, where the board's holds one row of four, so each quadrant is 42px taller than the board's 134px (its rows are one height, the fuller one's), and what stands under a row of quadrants stands
+ * that much lower: the bottom quadrants by one quadrant's growth, GRID_Y (less 2px, which the board's own 134px row had of slack in the scale's measure), Low-key, the hint and
+ * the bottom labels (which stand at their quadrant's foot) by two of them (the same slack, and 4px for the label's own line: SCALES below holds each sum).
  */
-const GRID_Y = 30;
+const GRID_Y = 42;
 /**
  * What the spacing scale and the type roles moved in the picker (docs/plans/2026-12-03-glass-language-design.md section 10), measured from the picker's corner, each added to the
  * landmark's shift above. Its title

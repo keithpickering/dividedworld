@@ -186,10 +186,10 @@ async function flingUntilLanded(page: Page): Promise<void> {
   expect(await both(), `glitter on a post cell and on the page after ${FLINGS} flicks: ${JSON.stringify(await landed(page))}`).toBe(true);
 }
 
-async function seeded(page: Page, name: string): Promise<void> {
+async function seeded(page: Page, name: string, width = 1440): Promise<void> {
   /* The story's own size (the Glitter story is opened at 1440 by 1120): the band of page above the first post is as tall as the
    * flick needs, and a short view shakes only a few flakes off it. */
-  await page.setViewportSize({ width: 1440, height: 1120 });
+  await page.setViewportSize({ width, height: 1120 });
   await page.goto(STORY(name));
   await expect.poll(() => page.locator(HOST).count()).toBeGreaterThan(0);
   await expect.poll(() => page.evaluate(() => window.__kbLanding !== undefined)).toBe(true);
@@ -285,6 +285,61 @@ test('what landed shows, a scroll over it draws no tile, and the ground is not p
     expect(differ, `some of the ${kind}'s ${n} flakes' points, across ${groups.length} tiles, are not the ground's`).toBeGreaterThan(0);
   }
 });
+
+/**
+ * The window's ground lies under the page's glitter (docs/plans/2026-12-15-board-window-plan.md, Task 3's fix): the frame's ground is a
+ * layer at z -1 before the page's tiles, so the tiles show over it and flakes land on it, at the width of a maximized window (1280) and of
+ * a windowed one (1920), where the desktop on either side of the frame is not the page's ground and takes none.
+ */
+for (const width of [1280, 1920]) {
+  test(`at ${width} wide, glitter lands on the page, its tile shows over the window's ground, and none lies on the desktop`, async ({ page }) => {
+    await seeded(page, 'light', width);
+    await flingUntilLanded(page);
+    await flick(page);
+    await page.waitForTimeout(3000);
+    const frame = await page.locator('.kb-frame').first().boundingBox();
+    expect(frame, 'the board frame').not.toBeNull();
+    const tiles = page.locator('canvas[data-kb-landing="page"]');
+    expect(await tiles.count(), 'page tiles').toBeGreaterThan(0);
+    const SAMPLES = 6;
+    const seen: Array<{ x: number; y: number; png: string; scroll: number }> = [];
+    for (let k = 0; k < await tiles.count() && seen.length < SAMPLES; k++) {
+      const tile = tiles.nth(k);
+      await tile.evaluate((t) => { t.scrollIntoView({ block: 'center' }); });
+      await page.waitForTimeout(600);
+      const points = await tile.evaluate((t: HTMLCanvasElement, n: number) => {
+        const r = t.getBoundingClientRect();
+        if (!t.width || !t.height) return [];
+        const { data } = t.getContext('2d')!.getImageData(0, 0, t.width, t.height);
+        const painted: { p: number; a: number }[] = [];
+        for (let i = 3; i < data.length; i += 4) if (data[i]! > 0) painted.push({ p: i >> 2, a: data[i]! });
+        painted.sort((u, v) => v.a - u.a);
+        const out: { x: number; y: number }[] = [];
+        for (const { p } of painted) {
+          const x = r.left + ((p % t.width) / t.width) * r.width, y = r.top + (Math.floor(p / t.width) / t.height) * r.height;
+          if (x < 0 || y < 0 || x > innerWidth || y > innerHeight) continue;
+          if (out.every((o) => Math.hypot(o.x - x, o.y - y) > 14)) out.push({ x, y });
+          if (out.length >= n) break;
+        }
+        return out;
+      }, SAMPLES - seen.length);
+      const scroll = await page.evaluate(() => window.scrollY);
+      for (const q of points) seen.push({ ...q, png: await shot(page, q.x, q.y), scroll });
+    }
+    expect(seen.length, 'painted flakes on the page tiles').toBeGreaterThan(0);
+    /* No flake lies on the desktop at either side of the frame. */
+    for (const q of seen) expect(q.x >= frame!.x - 1 && q.x <= frame!.x + frame!.width + 1, `a page flake at x ${q.x}, the frame at ${frame!.x} to ${frame!.x + frame!.width}`).toBe(true);
+    /* The tiles show: the same screen with them hidden differs at some flake. */
+    await page.evaluate(() => { document.querySelectorAll<HTMLElement>('canvas[data-kb-landing="page"]').forEach((c) => { c.style.visibility = 'hidden'; }); });
+    let differ = 0;
+    for (const q of seen) {
+      await page.evaluate((y) => { window.scrollTo(0, y); }, q.scroll);
+      await nextFrame(page); await nextFrame(page);
+      if ((await shot(page, q.x, q.y)) !== q.png) differ++;
+    }
+    expect(differ, `some of ${seen.length} page flakes show over the window's ground`).toBeGreaterThan(0);
+  });
+}
 
 test('under reduced motion a fling lands nothing', async ({ page }) => {
   await seeded(page, 'still');

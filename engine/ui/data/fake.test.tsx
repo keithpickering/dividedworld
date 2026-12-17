@@ -6523,6 +6523,36 @@ describe('post veils, blind totals and a post-local reaction (card notes, Part 3
   const veil = async (w: VeilWorld) => { must(await w.fake.playCard('whodunnit', w.anaFace, w.post, {}, '')); return (await w.fake.act(w.post))!.character!; };
   const pageActs = async (w: VeilWorld, as: string) => { w.fake.signInAs(as); return (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!; };
 
+  test('entrances: a post under a live author veil is the stand-in\'s, no entrance of its author until the veil is over, and a thread page carries the same', async () => {
+    const w = veilWorld();
+    const { fake } = w;
+    fake.signInAs(w.ana);
+    const mine = fake.seed.thread('general', w.anaFace, 'Mine', 'My first post').act;
+    expect(await fake.entrances([w.anaFace])).toEqual([{ character: w.anaFace, entrance: mine, entered: true }]);
+    const second = fake.seed.thread('general', w.cyFace, 'Cy', 'Cy first').act;
+    const stand = await (async () => { must(await fake.playCard('whodunnit', w.anaFace, second, {}, '')); return (await fake.act(second))!.character!; })();
+    expect((await fake.entrances([w.cyFace]))[0]).toEqual({ character: w.cyFace, entrance: null, entered: false });
+    expect((await fake.entrances([stand]))[0]).toEqual({ character: stand, entrance: null, entered: true });
+    const during = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === stand);
+    expect(during).toMatchObject({ entrance: null, entered: true });
+    fake.clock.advance(4 * 86_400_000);
+    expect(await fake.entrances([w.cyFace])).toEqual([{ character: w.cyFace, entrance: second, entered: true }]);
+    const after = (await fake.threadPage((await fake.act(second))!.thread, { page: 1 }, 5, []))!.people.find((p) => p.character.id === w.cyFace);
+    expect(after).toMatchObject({ entrance: second, entered: true });
+  });
+
+  test('entrances: a staff character has entered with no entrance, and a page\'s people carry what entrances gives', async () => {
+    const w = veilWorld();
+    const mod = w.fake.seed.staff('mod', 'Mod Bot', 'mod');
+    const modPost = w.fake.seed.staffPost(mod, w.thread, 'A word.');
+    expect(await w.fake.entrances([mod, mod])).toEqual([{ character: mod, entrance: null, entered: true }]);
+    const page = (await w.fake.threadPage(w.thread, { page: 1 }, 5, []))!;
+    const staffPerson = page.people.find((p) => p.character.id === mod);
+    expect(page.acts.some((a) => a.id === modPost && a.character === mod)).toBe(true);
+    expect(staffPerson).toMatchObject({ entrance: null, entered: true });
+    for (const p of page.people) expect({ character: p.character.id, entrance: p.entrance, entered: p.entered }).toEqual((await w.fake.entrances([p.character.id]))[0]);
+  });
+
   test('a report under a veil names the stand-in as its asker, as acts_public shows it', async () => {
     const w = veilWorld();
     const stand = await veil(w);
@@ -9414,5 +9444,15 @@ describe('the Trading Post in memory: the database\'s refusals in its words', ()
     for (let pages = 0; page.next !== null && pages < 10; pages++) { page = await fake.tradingPage('open', null, true, page.next); seen.push(...page.rows.map((r) => r.id)); }
     expect(page.next).toBeNull();
     expect(new Set(seen).size).toBe(4);
+  });
+});
+
+describe('entrances: whom the fake answers for', () => {
+  test('an id the directory does not hold, and a character that has not debuted, have no entry', async () => {
+    const { fake, ana, anaFace } = world();
+    const waiting = fake.seed.character(ana, 'Waiting', 'face', { debuted: false });
+    expect(await fake.entrances(['00000000-0000-4000-8000-ffffffffffff'])).toEqual([]);
+    expect(await fake.entrances([waiting])).toEqual([]);
+    expect(await fake.entrances([waiting, anaFace])).toEqual([{ character: anaFace, entrance: null, entered: false }]);
   });
 });

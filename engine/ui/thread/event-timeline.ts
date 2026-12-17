@@ -54,7 +54,7 @@ function cut(beats: Beat[], stings: Sting[]): number {
 function build(story: EventStory): { beats: Beat[]; stings: Sting[]; hitAt: number | null; thickensAt: number | null } {
   const beats: Beat[] = [
     b(0, 520, 'window', 'open'), b(60, 900, 'seams', 'run'), b(300, 420, 'star', 'wipe'), b(450, 420, 'eyebrow', 'fade'),
-    b(520, 560, 'name', 'rise'),
+    ...(story === 'debut' ? [] : [b(520, 560, 'name', 'rise')]),
   ];
   const stings: Sting[] = [s(0, 'open'), s(560, 'latch')];
   let hitAt: number | null = null;
@@ -72,6 +72,13 @@ function build(story: EventStory): { beats: Beat[]; stings: Sting[]; hitAt: numb
     beats.push(b(at, 300, 'plate', 'slam'), ...hit(hitAt));
     stings.push(s(at, 'arrive'), s(hitAt, 'hit'));
     end = at + (story === 'slam' ? 800 : 700);
+  } else if (story === 'debut') {
+    // The name does not rise: it slams, and the hit is the house's less the air (the debut band design, section 4).
+    const at = STORY + 200;
+    hitAt = at + SLAM_HIT;
+    beats.push(b(at, 300, 'name', 'slam'), ...hit(hitAt).filter((x) => x.part !== 'air'));
+    stings.push(s(at, 'arrive'), s(hitAt, 'hit'));
+    end = hitAt + 700; // the bench's debut ends its story 700ms after the hit
   } else if (story === 'cut-mount') {
     const at = cut(beats, stings) + 260;
     beats.push(b(at, 420, 'mount', 'wipe'));

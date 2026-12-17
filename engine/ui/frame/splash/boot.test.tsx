@@ -8,7 +8,7 @@ const GLASS_PATHS = ['/settings', '/sign-in'];
 const MARKUP = `<div id="kb-splash" class="kb-splash"><p id="kb-splash-text" class="kb-splash-text"></p>
 <span class="kb-splash-meter" role="progressbar" aria-label="Loading the page"><span class="kb-splash-fill"></span></span></div>`;
 
-const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)'];
+const COLORS = ['#fffaf0', '#102030', '#eeeeee', '#ff0000', '#00ff00', '#222222', 'rgb(1, 2, 3)', '#07050d'];
 function stored(over: Record<string, unknown> = {}): string {
   return JSON.stringify({
     v: 2, mode: 'light', fixed: false, motion: null, titlebarFrom: '#112233', titlebarTo: '#445566',
@@ -51,6 +51,11 @@ describe('colors', () => {
   it('adds the kb-splash-js class', () => {
     boot();
     expect(root().classList.contains('kb-splash-js')).toBe(true);
+  });
+
+  it('sets the glass ground as --kb-splash-glass-ground, the desktop the window stands on', () => {
+    boot({ dark: false }, stored());
+    expect(prop('--kb-splash-glass-ground')).toBe('#07050d');
   });
 
   it('applies stored light colors on a light device', () => {
