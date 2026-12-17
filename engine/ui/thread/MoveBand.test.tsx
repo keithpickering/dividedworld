@@ -343,6 +343,47 @@ describe('the face while an ending waits', () => {
   });
 });
 
+describe('where nothing can be watched, or heard', () => {
+  const plate = () => document.querySelector('.kb-move-face .kb-event-plate');
+
+  test('with no observer an ending that arrives shows the ended look at once', () => {
+    vi.stubGlobal('IntersectionObserver', undefined);
+    const view = render(bands(mband(inForce)));
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    expect(plate()).not.toBeNull();
+    expect(windows()[0]).toHaveAttribute('data-kb-phase', 'rest');
+  });
+
+  test('an instance with no eventBand plays its entrance without a sound, and does not throw', async () => {
+    const bare = { ui: { ...ui, eventBand: undefined } } as unknown as Kayfa;
+    render(<RouterProvider><KayfaProvider value={bare}>{mband(inForce)}</KayfaProvider></RouterProvider>);
+    await unlock();
+    frameAll();
+    await elapse(300 + END_LAND + 200);
+    expect(opens()).toHaveLength(1);
+    expect(heard).toEqual([]);
+  });
+});
+
+describe('an unmount mid-turnover', () => {
+  test('leaves the line, so the next band plays at once', async () => {
+    const view = render(bands(mband(inForce)));
+    await unlock();
+    frameAll();
+    await elapse(300 + END_LAND + 200);
+    view.rerender(bands(mband(aMove({ end: ended('e1', 'met') }))));
+    frameAll();
+    await elapse(300 + 400);
+    expect(windows()[0]).toHaveAttribute('data-kb-phase', 'play');
+    view.unmount();
+    const before = opens().length;
+    render(bands(band('b')));
+    frameAll();
+    await elapse(305);
+    expect(opens()).toHaveLength(before + 1);
+  });
+});
+
 describe('a keep', () => {
   test('changes the star and plays nothing', async () => {
     const view = render(bands(mband(inForce, 'one')));

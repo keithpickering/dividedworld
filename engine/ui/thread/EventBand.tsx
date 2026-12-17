@@ -4,12 +4,12 @@
  * the class names of the face's parts, the event timeline at the player's pace, the story's rest cue, the sound keys the instance gives (`UiInstance.eventBand`) and the air: the class's tint, and
  * the thin air of the story that names none.
  */
-import { useKayfa } from '../context.tsx';
 import type { ReactElement, ReactNode } from 'react';
+import { useKayfa } from '../context.tsx';
 import type { EventBandCue, InstanceUi } from '../types.ts';
 import { EventFace } from './EventFace.tsx';
 import type { EventCard } from './event.ts';
-import { eventTimeline, restCue, type EventCue } from './event-timeline.ts';
+import { eventTimeline, restCue, type EventCue, type EventPart } from './event-timeline.ts';
 import { GlassBand, resetGlassBands } from './GlassBand.tsx';
 import './event-band.css';
 
@@ -18,7 +18,7 @@ export { FRAMED_MS } from './GlassBand.tsx';
 export const resetEventBands = resetGlassBands;
 
 /** The parts of the face that a beat moves, by the class that finds them; the window, the pane, the seams and the air are the band's own. A part the face does not draw for the story (the blade where nothing is left, say) is not found and its beats are skipped. */
-const PART: Readonly<Record<string, string>> = {
+const PART: Readonly<Partial<Record<EventPart, string>>> = {
   star: '.kb-event-star', eyebrow: '.kb-event-eyebrow', name: '.kb-event-name', ghost: '.kb-event-ghost', from: '.kb-event-from', chevron: '.kb-event-chevron',
   plate: '.kb-event-plate', mount: '.kb-event-mount', blade: '.kb-event-blade', shutters: '.kb-event-shutters', scan: '.kb-event-scan', bloom: '.kb-event-bloom',
   glint: '.kb-event-glint', line: '.kb-event-line', foot: '.kb-event-effect',
@@ -60,7 +60,8 @@ export function EventBand({ id, card, name, star, meta, className, pattern, date
       parts={PART}
       timeline={(pace) => eventTimeline(card.story, pace)}
       restCue={restCue(card.story)}
-      soundKey={(cue) => keyOf(ui.eventBand, cue as EventCue, card.to)}
+      soundKey={(cue) => keyOf(ui.eventBand, cue, card.to)}
+      cueKey={`${card.story}:${card.to ?? ''}`}
     />
   );
 }

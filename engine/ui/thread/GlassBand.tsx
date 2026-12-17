@@ -127,14 +127,14 @@ function seamLight(): { readonly source: Light; run(ms: number): () => void } {
 }
 /* ------------------------------------------------------------------------------------------ the band ---- */
 /** A beat of a timeline: a glass move on a part found by its selector (`window` and `pane` are the band's own), or a stage move. */
-export interface GlassBeat { readonly at: number; readonly ms: number; readonly part: string; readonly move: MoveName | 'run' | 'turn' | 'thicken' }
-export interface GlassTimeline {
-  readonly beats: readonly GlassBeat[];
-  readonly stings: readonly { readonly at: number; readonly cue: string }[];
+export interface GlassBeat<Part extends string> { readonly at: number; readonly ms: number; readonly part: Part; readonly move: MoveName | 'run' | 'turn' | 'thicken' }
+export interface GlassTimeline<Part extends string, Cue extends string> {
+  readonly beats: readonly GlassBeat<Part>[];
+  readonly stings: readonly { readonly at: number; readonly cue: Cue }[];
   readonly endsAt: number;
 }
 
-export interface GlassBandProps {
+export interface GlassBandProps<Part extends string, Cue extends string> {
   /** The band's play key: what "this page has played it" is kept by. A change while mounted is a new entrance, played as a turnover. */
   readonly id: string;
   /** The air's story: the color it turns to (null: none) and whether it begins thin. Absent: the house's air, which never turns and never thickens. */
@@ -142,13 +142,15 @@ export interface GlassBandProps {
   /** The face the pane holds, given Replay where the entrance can play. */
   readonly face: (controls: ReactNode | undefined) => ReactElement;
   /** The selector of each part a beat moves, within the band; a part with none here is skipped. */
-  readonly parts: Readonly<Record<string, string>>;
+  readonly parts: Readonly<Partial<Record<Part, string>>>;
   /** The entrance at a pace; a turnover leaves the opening out. */
-  readonly timeline: (pace: number, turnover: boolean) => GlassTimeline;
+  readonly timeline: (pace: number, turnover: boolean) => GlassTimeline<Part, Cue>;
   /** What a band drawn at rest sounds once. */
-  readonly restCue: string;
+  readonly restCue: Cue;
   /** The sound key the instance gives a cue, if any. */
-  readonly soundKey: (cue: string) => string | undefined;
+  readonly soundKey: (cue: Cue) => string | undefined;
+  /** What the face's cues and timeline depend on (its story, its class): the sounds to fetch ahead are worked out again only when this or the instance's sounds change. */
+  readonly cueKey: string;
   /** Told a key's entrance has begun, or that the band is at rest at that key without playing it (given up, reduced motion, seen): a face that held the band's last look for a turnover shows the key's now. */
   readonly onReveal?: (id: string) => void;
 }
@@ -157,7 +159,7 @@ export interface GlassBandProps {
 interface Air { readonly turned: boolean; readonly thin: boolean }
 const RESTING: Air = { turned: true, thin: false };
 
-export function GlassBand({ id, air: story, face, parts, timeline, restCue, soundKey, onReveal }: GlassBandProps): ReactElement {
+export function GlassBand<Part extends string, Cue extends string>({ id, air: story, face, parts, timeline, restCue, soundKey, cueKey, onReveal }: GlassBandProps<Part, Cue>): ReactElement {
   const { ui } = useKayfa();
   const feel = useFeel(ui.glass.motion);
   const reduced = useMotionReduced();
@@ -183,8 +185,14 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
   const mountedAt = useRef<string | null>(null);
 
   /* The sounds this band will make, fetched ahead (a public file named by the band's public state). A band that has played at mount makes none, unless it is the rest sound's. */
-  const keys = (played && id === first ? [] : (entrance ? timeline(1, id !== first).stings.map((s) => s.cue) : [restCue]).map(soundKey)).filter((k): k is string => k !== undefined);
-  useWarmSounds([...new Set(keys)]);
+  const keys = useMemo(() => {
+    if (played && id === first) return [];
+    const { timeline: tl, soundKey: key, restCue: rest } = latest.current;
+    const cues = entrance ? tl(1, id !== first).stings.map((x) => x.cue) : [rest];
+    return [...new Set(cues.map(key))].filter((k): k is string => k !== undefined);
+    /* The cues are a function of the key, the face's `cueKey` and the instance's sounds; the functions are read from the latest render. */
+  }, [entrance, played, id, first, cueKey, ui.eventBand]);
+  useWarmSounds(keys);
 
   /* The haze: within a screen of the view it is mounted, and while the band is in view it plays its loop. */
   useEffect(() => {
@@ -221,7 +229,7 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
       stopSeams = null;
     };
     const phase = (p: 'waiting' | 'play' | 'rest'): void => { el.setAttribute('data-kb-phase', p); };
-    const say = (cue: string): void => {
+    const say = (cue: Cue): void => {
       const { soundKey: keyOf, sound: s } = latest.current;
       const key = keyOf(cue);
       if (key !== undefined) void s.play(key);
@@ -264,7 +272,7 @@ export function GlassBand({ id, air: story, face, parts, timeline, restCue, soun
         else if (beat.move === 'thicken') later(() => setAir((a) => ({ ...a, thin: false })), beat.at);
         else if (beat.move === 'run') later(() => { stopSeams?.(); stopSeams = lights.run(beat.ms); }, beat.at);
         else {
-          const selector = parts[beat.part];
+          const selector = (parts as Readonly<Partial<Record<string, string>>>)[beat.part];
           const target = beat.part === 'window' ? el : beat.part === 'pane' ? box : selector === undefined ? null : el.querySelector(selector);
           /* The scan light runs the width of the mount it is in, which only the browser knows. */
           if (target && beat.part === 'scan') (target as HTMLElement).style.setProperty('--kb-move-span', `${(target.parentElement?.getBoundingClientRect().width ?? 0) - 3}px`);

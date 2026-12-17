@@ -10,7 +10,7 @@
  * The air is the house's, in every story: it never turns to a color and never thickens, because a move has no class. The sound of a cue: `hit` is the instance's `moveHits` for the story, else its `hit`;
  * every other cue is the instance's own for it.
  */
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { useLayoutEffect, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { officeRole } from '../board/move-words.ts';
 import { useKayfa } from '../context.tsx';
 import type { MoveNow } from '../data/api.ts';
@@ -19,14 +19,14 @@ import type { MoveBandStory } from '../types.ts';
 import { GlassBand } from './GlassBand.tsx';
 import { MoveFace } from './MoveFace.tsx';
 import { moveCard, type MoveCard, type MoveStory } from './move-card.ts';
-import { moveRestCue, moveTimeline } from './move-timeline.ts';
+import { moveRestCue, moveTimeline, type MovePart } from './move-timeline.ts';
 
 /* The instance's story names (types.ts) and the card's are one list: this does not compile if either gains or loses one. */
 const SAME_CUES: [MoveStory] extends [MoveBandStory] ? ([MoveBandStory] extends [MoveStory] ? true : never) : never = true;
 void SAME_CUES;
 
 /** The parts of the face that a beat moves, by the class that finds them; the window, the pane, the seams and the air are the band's own. */
-const PART: Readonly<Record<string, string>> = {
+const PART: Readonly<Partial<Record<MovePart, string>>> = {
   star: '.kb-event-star', eyebrow: '.kb-event-eyebrow', name: '.kb-event-name', ghost: '.kb-event-ghost', chip: '.kb-move-chip', meter: '.kb-move-meter',
   scan: '.kb-event-scan', blade: '.kb-event-blade', chevron: '.kb-event-chevron', plate: '.kb-event-plate', bloom: '.kb-event-bloom', glint: '.kb-event-glint',
   line: '.kb-event-line', foot: '.kb-move-sub',
@@ -52,7 +52,8 @@ export function MoveBand({ move, star, meta, line, keeper, down }: MoveBandProps
   /* The look the face shows: a turnover plays from the chip standing, so a new key's card waits for the band to say its entrance has begun (or that it rests there). Its `said` is the log-like truth for a screen reader and is never held. */
   const [revealed, setRevealed] = useState(card.playKey);
   const held = useRef<MoveCard>(card);
-  if (revealed === card.playKey) held.current = card;
+  /* The held look is written when a render commits, so a render React discards leaves none held. */
+  useLayoutEffect(() => { if (revealed === card.playKey) held.current = card; });
   const visual: MoveCard = revealed === card.playKey ? card : { ...held.current, said: card.said };
   return (
     <GlassBand
@@ -67,7 +68,8 @@ export function MoveBand({ move, star, meta, line, keeper, down }: MoveBandProps
       parts={PART}
       timeline={(pace, turnover) => moveTimeline(card.story, pace, turnover)}
       restCue={moveRestCue(card.story)}
-      soundKey={(cue) => (cue === 'hit' ? ui.eventBand?.moveHits?.[card.story] ?? ui.eventBand?.cues.hit : ui.eventBand?.cues[cue as keyof NonNullable<typeof ui.eventBand>['cues']])}
+      soundKey={(cue) => (cue === 'hit' ? ui.eventBand?.moveHits?.[card.story] ?? ui.eventBand?.cues.hit : ui.eventBand?.cues[cue])}
+      cueKey={card.story}
     />
   );
 }
