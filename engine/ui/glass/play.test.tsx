@@ -117,6 +117,23 @@ describe('the drawer plays', () => {
     expect(el.getAttribute('style') ?? '').toBe('');
     expect(end).toHaveBeenCalledTimes(1);
   });
+  /*
+   * A hand card's gather is held: a card that is in before the last stays where its gather left it, at the button and unseen, until the drawer hides
+   * (#1870). Cleared, it rested on its slot's stylesheet again, whose eased transform flew it back to its slot while the last cards still gathered.
+   */
+  test('a held exit ends on the frame after it settles and leaves its final values on the element', async () => {
+    const frame = heldFrames();
+    const end = vi.fn();
+    playOut(el, { exit: { opacity: 0, x: 40 } } as never, end, { hold: true });
+    fakes[0]!.settle();
+    await flush();
+    el.style.opacity = '0';
+    el.style.transform = 'translateX(40px)';
+    frame();
+    expect(end).toHaveBeenCalledTimes(1);
+    expect(el.style.opacity).toBe('0');
+    expect(el.style.transform).toBe('translateX(40px)');
+  });
   test('a run stopped between its settle and that frame clears nothing and ends nothing', async () => {
     const frame = heldFrames();
     const end = vi.fn();
