@@ -24,7 +24,7 @@ describe('every row on a stand-in card', () => {
   test('a plain cast', () => {
     const info = cardFacts(rulesOf(), uiOf(), settings, kinds);
     assert.deepEqual(info.rows.map((r) => [r.key, r.value]), [['rarity', 'Uncommon'], ['alignment', 'Sweet'], ['type', 'Move'], ['landsOn', 'Any post'], ['lasts', 'A week'], ['max', '1 per post'], ['faceDown', 'Can set'], ['extra', 'None']]);
-    assert.equal(info.rows[0]?.gem, '◆');
+    assert.equal(info.rows.find((r) => r.key === 'rarity')?.gem, '◆');
     assert.equal(FACT_LABELS.extra, 'Extra Aura to play');
     assert.equal(info.effect, 'Does a thing.');
   });
