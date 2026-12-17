@@ -255,6 +255,22 @@ function compareType(id: string, board: TypeRead, build: TypeRead, decidedSize?:
   return out;
 }
 
+/**
+ * How far a windowed build's column stands from where the maximized board drew it, in px: the board is drawn with its column centered
+ * on the whole screen, and a build wider than the window (frame/window-place.ts WINDOW_MAX) centers it in the window's own room, inside the sizing
+ * frame and less the scrollbar's column, so the whole page stands a few px off. `page` is the build's measured column (`.kb-frame > .kb-page`),
+ * `viewport` the screen's width. Subtracting the result from every build x compares the build as the maximized board was drawn.
+ */
+export function windowShift(viewport: number, page: { readonly left: number; readonly width: number }): number {
+  return page.left - (viewport - page.width) / 2;
+}
+
+/** A snapshot with every box moved left by `shift` px (see `windowShift`). A zero shift is the snapshot itself. */
+export function shiftSnapshot(snapshot: Snapshot, shift: number): Snapshot {
+  if (shift === 0) return snapshot;
+  return { shots: snapshot.shots.map((s) => (s.box ? { ...s, box: { ...s.box, x: s.box.x - shift } } : s)) };
+}
+
 /** Everything in the build that differs from its board, by the manifest's landmarks, in the manifest's order. */
 export function compareBoard(board: Snapshot, build: Snapshot, manifest: BoardManifest): Mismatch[] {
   const out: Mismatch[] = [];

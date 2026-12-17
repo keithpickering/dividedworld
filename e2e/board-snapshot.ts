@@ -23,12 +23,19 @@
  * build landmark of every board fails on its y by the chrome's height (e2e/board-match.test.ts holds that, and e2e/board-snapshot.spec.ts holds
  * that this rule is what clears it). The padding's variable is set on `:root:has(.kb-tb)` (frame.css), which a plain `:root` rule would lose to,
  * so the variable is `!important`.
+ *
+ * A board drawn at a width over WINDOW_MAX (1440) is the maximized board: the comps predate the window (design 2026-12-15-board-window), which the build is at that width,
+ * 1280 wide, centered, inside a 4px sizing frame and less a 16px scrollbar column. Its column therefore stands a few px off the comp's, every landmark alike. The build is
+ * read as the board was drawn: its column (`.kb-frame > .kb-page`) is measured, and every x is moved by how far that column stands from the center of the screen
+ * (`windowShift`, e2e/board-match.ts), in this one place, so no landmark carries a shift of its own. Only the build's x moves; widths, heights and y are read as they are,
+ * and the report's outlines are drawn on the page where each box stands, so on a windowed build they sit that shift to the left of where the report's table says.
  */
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import type { BrowserContext, Locator, Page } from '@playwright/test';
-import type { BoardManifest, Box, Landmark, Shot, Snapshot, TypeRead } from './board-match.ts';
+import { shiftSnapshot, windowShift, type BoardManifest, type Box, type Landmark, type Shot, type Snapshot, type TypeRead } from './board-match.ts';
+import { WINDOW_MAX } from '../engine/ui/frame/window-place.ts';
 import { loadFaces } from './fonts.ts';
 import { storyMovesDone } from './settled.ts';
 
@@ -198,7 +205,12 @@ export async function snapshotPage(page: Page, manifest: BoardManifest, side: 'b
     const rect: Box = { x: box.x, y: box.y, width: box.width, height: box.height };
     shots.push(type ? { id: landmark.id, found: true, box: rect, type } : { id: landmark.id, found: true, box: rect });
   }
-  return { shots };
+  const read: Snapshot = { shots };
+  if (side !== 'build' || manifest.size.width <= WINDOW_MAX) return read;
+  /* A story is drawn outside the frame (no window, so nothing to take out); counted, not waited for, so it does not hold the read. */
+  const column = page.locator('.kb-frame > .kb-page').first();
+  const box = (await column.count()) > 0 ? await column.boundingBox() : null;
+  return box ? shiftSnapshot(read, windowShift(manifest.size.width, box)) : read;
 }
 
 /**
