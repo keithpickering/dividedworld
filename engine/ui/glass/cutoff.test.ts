@@ -1,3 +1,8 @@
+/**
+ * The cut-off mark under node, on fake elements: holds counted per element and written only when the count crosses
+ * zero, releases that work once, and `cutsOff` reading own keys of its set and nothing else. The acceptance test beside
+ * it drives the same on jsdom elements.
+ */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { CUT_OFF_ATTR, cutsOff, holdCutOff } from './cutoff.ts';
@@ -65,4 +70,22 @@ test('each key of the set cuts off as a target and inside a list; a near spellin
     assert.equal(cutsOff([{ x: 0 }, { [key]: 0 }]), true, key);
   }
   for (const key of ['backdropFilter', 'clip', 'maskSize', 'Opacity', 'mask-image']) assert.equal(cutsOff({ [key]: 0 }), false, key);
+});
+
+test('holds on two elements keep two counts', () => {
+  const x = fakeElement();
+  const y = fakeElement();
+  const a = holdCutOff(x);
+  const b = holdCutOff(y);
+  a();
+  assert.equal(x.attrs.has(CUT_OFF_ATTR), false);
+  assert.equal(y.attrs.get(CUT_OFF_ATTR), '');
+  b();
+  assert.equal(y.attrs.has(CUT_OFF_ATTR), false);
+});
+
+test('a key a frame only inherits does not cut off', () => {
+  const frame = Object.create({ filter: 'blur(4px)' }) as Record<string, unknown>;
+  assert.equal(cutsOff(frame), false);
+  assert.equal(cutsOff([frame]), false);
 });
