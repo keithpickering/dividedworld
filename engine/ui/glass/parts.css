@@ -98,7 +98,7 @@
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
     linear-gradient(to bottom, color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-glass-slab-top)), color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-glass-slab-foot)));
-  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out);
 }
 
 .kb-page-head-slab.kb-glass-pane[data-kb-cut='none'] > .kb-glass-pane-edge {
@@ -291,7 +291,7 @@
 .kb-glass-button:where(:not([data-kb-kind='quiet'])) {
   border-color: var(--kb-glass-control-edge);
   background: color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill));
-  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out);
 }
 
 .kb-glass-button[data-kb-over]:where(:not([data-kb-kind='quiet'])),

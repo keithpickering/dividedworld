@@ -199,13 +199,17 @@
 }
 :root { --kb-motion-enter: var(--kb-motion-smooth-enter, 380ms); }
 :root[data-kb-motion-feel='snappy'] { --kb-motion-enter: var(--kb-motion-snappy-enter, 180ms); }
+/*
+ * The feel's exit and its ease, for the stand-in's ease back. The ease is `--kb-motion-feel-ease`, not `--kb-motion-ease`: the screen change and the ink already read
+ * `--kb-motion-ease` with fallbacks of their own (ease-in-out, ease-out), and motion-gl.ts mirrors the screen's, so setting that name here would change them.
+ */
 :root {
   --kb-motion-exit: var(--kb-motion-smooth-exit, 300ms);
-  --kb-motion-ease: var(--kb-motion-smooth-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --kb-motion-feel-ease: var(--kb-motion-smooth-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 :root[data-kb-motion-feel='snappy'] {
   --kb-motion-exit: var(--kb-motion-snappy-exit, 140ms);
-  --kb-motion-ease: var(--kb-motion-snappy-ease, cubic-bezier(0.22, 1, 0.36, 1));
+  --kb-motion-feel-ease: var(--kb-motion-snappy-ease, cubic-bezier(0.22, 1, 0.36, 1));
 }
 
 /* Off: no fade between surfaces. */
@@ -393,7 +397,7 @@
   background:
     radial-gradient(circle at var(--kb-light-x, 70%) var(--kb-light-y, 40%), var(--kb-pane-light), transparent 360px),
     linear-gradient(color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-pane-fill)), color-mix(in srgb, var(--kb-pane-solid) var(--kb-stand-in), var(--kb-pane-fill)));
-  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out);
   -webkit-backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim));
   backdrop-filter: blur(var(--kb-pane-blur)) saturate(var(--kb-pane-saturate)) brightness(var(--kb-pane-dim));
 }

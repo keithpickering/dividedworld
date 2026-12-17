@@ -1385,6 +1385,7 @@ describe('--kb-stand-in: a surface in motion draws its solid color instead of it
   const base = sheet('base.css');
   const parts = sheet('parts.css');
   const tabsCss = sheet('tabs.css');
+  const contrastCss = sheet('contrast.css');
   const BLURRED: ReadonlyArray<readonly [string, string, string, readonly string[]]> = [
     ['base.css', '.kb-glass-pane-face', forcedColors(base).rest, ['var(--kb-pane-solid)', 'var(--kb-pane-fill)']],
     ['parts.css', '.kb-page-head-slab > .kb-glass-pane-face', parts, ['var(--kb-pane-solid)', 'var(--kb-glass-slab-top)', 'var(--kb-glass-slab-foot)']],
@@ -1408,6 +1409,7 @@ describe('--kb-stand-in: a surface in motion draws its solid color instead of it
     ['tabs.css', ":where(:root[data-kb-contrast='high']) .kb-glass-tab", tabsCss],
     ['tabs.css', '.kb-glass-dialog .kb-glass-tab', tabsCss],
     ['tabs.css', ":root[data-kb-smoke-held] .kb-glass-page .kb-glass-tab", tabsCss],
+    ['contrast.css', ":root[data-kb-contrast='high'] .kb-glass-pane-face", contrastCss],
   ];
 
   test('the property is a percentage that does not inherit and starts at 0%', () => {
@@ -1419,9 +1421,13 @@ describe('--kb-stand-in: a surface in motion draws its solid color instead of it
 
   test('the exit duration and easing resolve per feel beside the enter', () => {
     expect(declsOf(base, ':root')['--kb-motion-exit']).toBe('var(--kb-motion-smooth-exit, 300ms)');
-    expect(declsOf(base, ':root')['--kb-motion-ease']).toBe('var(--kb-motion-smooth-ease, cubic-bezier(0.22, 1, 0.36, 1))');
+    expect(declsOf(base, ':root')['--kb-motion-feel-ease']).toBe('var(--kb-motion-smooth-ease, cubic-bezier(0.22, 1, 0.36, 1))');
     expect(declsOf(base, ":root[data-kb-motion-feel='snappy']")['--kb-motion-exit']).toBe('var(--kb-motion-snappy-exit, 140ms)');
-    expect(declsOf(base, ":root[data-kb-motion-feel='snappy']")['--kb-motion-ease']).toBe('var(--kb-motion-snappy-ease, cubic-bezier(0.22, 1, 0.36, 1))');
+    expect(declsOf(base, ":root[data-kb-motion-feel='snappy']")['--kb-motion-feel-ease']).toBe('var(--kb-motion-snappy-ease, cubic-bezier(0.22, 1, 0.36, 1))');
+  });
+
+  test('--kb-motion-ease is set nowhere, so the screen change and the ink keep the fallbacks they ease by on main (motion-gl.ts mirrors the screen\'s)', () => {
+    for (const name of ['base.css', 'parts.css', 'tabs.css', 'contrast.css']) expect(sheet(name), name).not.toMatch(/--kb-motion-ease\s*:/u);
   });
 
   test.each(BLURRED)('%s: %s mixes the solid into its fill by --kb-stand-in', (_file, selector, text, names) => {
@@ -1440,7 +1446,7 @@ describe('--kb-stand-in: a surface in motion draws its solid color instead of it
 
   test.each(BLURRED)('%s: %s eases --kb-stand-in with the exit duration, beside whatever it already transitions', (_file, selector, _text, _names) => {
     const t = declsOf(base, selector)['transition'] ?? declsOf(parts, selector)['transition'] ?? declsOf(tabsCss, selector)['transition'] ?? '';
-    expect(t).toContain('--kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out)');
+    expect(t).toContain('--kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out)');
   });
 
   test.each(BLURRED)('%s: under a cut-off mark %s is solid at once', (_file, selector, text) => {

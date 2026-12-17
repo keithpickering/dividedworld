@@ -75,7 +75,7 @@
   cursor: pointer;
   border-color: var(--kb-glass-control-edge);
   background: color-mix(in srgb, var(--kb-glass-control-uses-solid) var(--kb-stand-in), var(--kb-glass-control-uses-fill));
-  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-ease, ease-out);
+  transition: --kb-stand-in var(--kb-motion-exit, 300ms) var(--kb-motion-feel-ease, ease-out);
 }
 
 :where(:root[data-kb-layout='phone']) .kb-glass-tab {
