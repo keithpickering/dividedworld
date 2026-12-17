@@ -7,6 +7,7 @@ import type { CardPlay } from '../../../../../engine/ui/cards/types.ts';
 import { wordsProblems } from '../../../../../engine/ui/cards/lens-words.ts';
 import { FABRICS } from '../../../cards/its-curtains.ts';
 import { ConfigForm } from '../../its-curtains/ConfigForm.tsx';
+import { instance } from '../../../index.ts';
 import { ui } from './ui.ts';
 
 const play = (fabric: unknown): CardPlay => ({ id: 'ic1', card: 'its-curtains', layer: 1, caster: 'c1', message: '', config: { fabric }, playedAt: '2026-11-25T12:00:00Z', post: 'p1' });
@@ -54,5 +55,11 @@ describe('its entry', () => {
     expect(ui.logPlay!({ fabric: 'red' }, {})).toBe('It hung a Red curtain over the post.');
     expect(ui.logPlay!({ fabric: 'chartreuse' }, {})).toBeUndefined();
     expect(ui.logPlay!({}, {})).toBeUndefined();
+  });
+
+  test('its extra reads the two surcharges from the settings, and never writes them in', () => {
+    expect(ui.extra!(instance.settings)).toBe('2nd curtain +1.00, 3rd +2.00');
+    const other = ui.extra!({ ...instance.settings, economy: { ...instance.settings.economy, 'itsCurtains.secondAdd': 350, 'itsCurtains.thirdAdd': 725 } });
+    expect(other).toBe('2nd curtain +3.50, 3rd +7.25');
   });
 });

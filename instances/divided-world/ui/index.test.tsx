@@ -43,6 +43,9 @@ import { savedOf } from '../cards/whoops/Effect.tsx';
 import { offDay } from '../cards/off-day.ts';
 import { payItForward } from '../cards/pay-it-forward.ts';
 import { kickMe } from '../cards/kick-me.ts';
+import { HOT_BOX_THINS } from '../cards/hot-box.ts';
+import { fourDChess } from '../cards/4d-chess.ts';
+import { cardFacts } from '../../../engine/ui/cards/facts.ts';
 import { CUES, laughTrack } from '../cards/laugh-track.ts';
 import { WORDS as THIS_WORDS, thisCard } from '../cards/this.ts';
 import { LOG_DRAW, LOG_WASH, describeDraw } from '../cards/graffiti/words.ts';
@@ -2155,6 +2158,70 @@ describe('Cheap Shot in plain words (the Cheap Shot plan, Task 7)', () => {
 });
 
 describe('the copy pass: a retuned card says its new numbers', () => {
+  /* A rule's number, retuned for one test and put back: each card's words are read from the rules and the settings, never restated. */
+  const retuned = <T,>(rules: object, key: string, value: unknown, run: () => T): T => {
+    const held = (rules as Record<string, unknown>)[key];
+    (rules as Record<string, unknown>)[key] = value;
+    try { return run(); } finally { (rules as Record<string, unknown>)[key] = held; }
+  };
+  const card = (key: string) => instanceUi.cards.find((c) => c.key === key)!;
+  const rulesOf = (key: string) => instance.cards.find((c) => c.key === key)!;
+  const economy = (over: Record<string, number>) => ({ ...instance.settings, economy: { ...instance.settings.economy, ...over } });
+  const rowOf = (key: string, name: string) => cardFacts(rulesOf(key), card(key), instance.settings).rows.find((r) => r.key === name)!.value;
+
+  test('Whoops!\'s extra follows whoops.perLength', () => {
+    expect(card('whoops').extra!(instance.settings)).toContain('+0.25 per 500 characters');
+    expect(card('whoops').extra!(economy({ 'whoops.perLength': 250 }))).toContain('+2.50 per');
+  });
+  test('Autocorrect\'s extra follows autocorrect.volumeStep', () => {
+    expect(card('autocorrect').extra!(instance.settings)).toContain('per 50 characters it covers');
+    expect(card('autocorrect').extra!(economy({ 'autocorrect.volumeStep': 40 }))).toContain('per 40 characters it covers');
+  });
+  test('Hot Box\'s effect follows the hold and the thinning span', () => {
+    const body = (thins: string, air: string) => `Fills the post with smoke in a color you choose. Readers wave it away to read, but it rolls back in. Over ${thins} it thins to a haze. ${air} author can air it out permanently.`;
+    expect(card('hot-box').effect(instance.settings)).toBe(body('3 days', 'After 24 hours, the'));
+    expect(card('hot-box').effect(economy({ 'hotBox.holdHours': 0 }))).toBe(body('3 days', 'The'));
+    expect(card('hot-box').effect(economy({ 'hotBox.holdHours': 1 }))).toContain('After 1 hour, the author');
+    expect(card('hot-box').effect(economy({ 'hotBox.holdHours': 48 }))).toContain('After 48 hours, the author');
+    retuned(HOT_BOX_THINS, 'count', 5, () => expect(card('hot-box').effect(instance.settings)).toContain('Over 5 days it thins to a haze.'));
+  });
+  test('Jimmy Wails\'s effect follows jimmyWails.overhead', () => {
+    expect(card('jimmy-wails').effect(instance.settings)).toContain('a quarter of each gift goes to overhead');
+    expect(card('jimmy-wails').effect(economy({ 'jimmyWails.overhead': 10 }))).toContain('a tenth of each gift goes to overhead');
+    expect(card('jimmy-wails').effect(economy({ 'jimmyWails.overhead': 10 }))).not.toContain('a quarter');
+  });
+  test('Tattle-Tale\'s summary and its Lasts row follow its lasts', () => {
+    const tale = rulesOf('tattle-tale');
+    const said = () => (card('tattle-tale').summary as (s: typeof instance.settings) => string)(instance.settings);
+    expect(said()).toContain('For a week, Mod Bot patrols');
+    expect(rowOf('tattle-tale', 'lasts')).toBe('A week');
+    retuned(tale, 'lasts', { unit: 'day', count: 3 }, () => {
+      expect(said()).toContain('For 3 days, Mod Bot patrols');
+      expect(rowOf('tattle-tale', 'lasts')).toBe('3 days');
+    });
+  });
+  test('Mooch\'s summary and its Lasts row follow its lasts', () => {
+    const said = () => (card('mooch').summary as (s: typeof instance.settings) => string)(instance.settings);
+    expect(said()).toContain('For a week, each new one');
+    expect(rowOf('mooch', 'lasts')).toBe('A week');
+    retuned(mooch, 'lasts', { unit: 'day', count: 3 }, () => {
+      expect(said()).toContain('For 3 days, each new one');
+      expect(rowOf('mooch', 'lasts')).toBe('3 days');
+    });
+  });
+  test('4D Chess\'s effect follows its trap\'s share', () => {
+    expect(card('4d-chess').effect(instance.settings)).toContain('each matching vote on it earns you a vote.');
+    retuned(fourDChess, 'trap', { trigger: { on: 'cast' }, outcome: { kind: 'ride', share: 0.5 } }, () => {
+      expect(card('4d-chess').effect(instance.settings)).toContain('each matching vote on it earns you half a vote.');
+    });
+  });
+  test('Kick Me\'s effect follows its gimmick\'s earn and its summary follows its lasts', () => {
+    expect(card('kick-me').effect(instance.settings)).toContain('earns you a vote more.');
+    retuned(kickMe, 'gimmick', { kind: 'earn', quadrants: ['excitedNegative', 'boredNegative'], flat: 2 }, () => {
+      expect(card('kick-me').effect(instance.settings)).toContain('earns you 2 votes more.');
+    });
+    retuned(kickMe, 'lasts', { unit: 'day', count: 1 }, () => expect(faceLine(card('kick-me'))).toContain('For a day, Heat and Groan'));
+  });
   test('Time Machine\'s summary follows its lasts and its rarity cap when they are retuned, as its effect does', async () => {
     /* The summary is written when the card loads, so the card is loaded again with its lasts changed. */
     vi.resetModules();

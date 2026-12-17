@@ -44,7 +44,7 @@ export const earnWords = (c: { readonly gimmick?: GimmickEffect }) => {
 
 /**
  * The sentence every earn card's EFFECT closes on, for a card that counts a post's votes: the settlement pays per vote, and a player's first reaction
- * decides whether theirs counts.
+ * decides whether theirs counts. One constant, so every such card closes on the same words.
  */
 export const FIRST_REACTORS = 'Only counts players who first react to the post while this card is active.';
 
