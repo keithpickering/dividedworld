@@ -609,15 +609,16 @@ function toTodo(r: Row): HandoverTodo {
 
 /** A move as `moves_now` answers it (0493); an end's or a keep's absence, and an end's missing count, read as null. */
 function toMoveNow(r: Row): MoveNow {
-  const e = isObject(r['end']) ? (r['end'] as Row) : null;
-  const k = isObject(r['keep']) ? (r['keep'] as Row) : null;
+  const e = isObject(r['end']) ? r['end'] : null;
+  const k = isObject(r['keep']) ? r['keep'] : null;
+  const why = e?.['why'];
   return {
-    act: r['act'], seq: num(r['seq']), thread: r['thread'], character: orNull(r['character']), office: r['office'] === 'boss' || r['office'] === 'mod' ? r['office'] : null,
+    act: String(r['act'] ?? ''), seq: num(r['seq']), thread: String(r['thread'] ?? ''), character: orNull(r['character']), office: r['office'] === 'boss' || r['office'] === 'mod' ? r['office'] : null,
     kind: String(r['kind'] ?? ''), params: params(r['params']), demand: toDemand(r['demand']), landedAt: String(r['landedAt'] ?? ''), expiresAt: orNull(r['expiresAt']),
     progress: isObject(r['progress']) ? toProgress(r['progress']) : null,
-    end: e === null ? null : { act: e['act'], why: e['why'], by: String(e['by'] ?? ''), at: String(e['at'] ?? ''), progress: isObject(e['progress']) ? toProgress(e['progress']) : null },
-    keep: k === null ? null : { act: k['act'], character: k['character'], at: String(k['at'] ?? '') },
-  } as MoveNow;
+    end: e === null ? null : { act: String(e['act'] ?? ''), /* An end reason this client has no words for is kept as it came: moveCard reads it as "it ended", where any known reason in its place would be untrue. */ why: String(why ?? '') as NonNullable<MoveNow['end']>['why'], by: String(e['by'] ?? ''), at: String(e['at'] ?? ''), progress: isObject(e['progress']) ? toProgress(e['progress']) : null },
+    keep: k === null ? null : { act: String(k['act'] ?? ''), character: String(k['character'] ?? ''), at: String(k['at'] ?? '') },
+  };
 }
 
 function toInForce(r: Row): MoveInForce {

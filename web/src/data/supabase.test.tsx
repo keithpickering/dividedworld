@@ -2711,6 +2711,20 @@ describe('reads by many ids', () => {
     expect(at(4).keep).toEqual({ act: A, character: B, at: '2026-10-02T10:00:00+00:00' });
   });
 
+  it('movesNow reads a malformed row as it can: a non-object end or keep is null, ids are strings, an unknown end reason is kept as it came, for the band to read as an end it has no words for', async () => {
+    const h = harness((r) => {
+      if (r.url.pathname !== `${REST}/rpc/moves_now`) return undefined;
+      return json([
+        { act: A, seq: 1, thread: T, character: 7, office: 'director', kind: 'renameBoard', params: null, demand: 'x', landedAt: 5, expiresAt: 9, progress: 'x', end: 'gone', keep: [1] },
+        { act: B, seq: 2, thread: T, character: null, kind: 'renameBoard', params: {}, demand: null, landedAt: '2026-10-01T10:00:00+00:00', expiresAt: null, progress: null, end: { act: 4, why: 'sulked', by: null, at: null, progress: 3 }, keep: { act: 5, character: 6, at: null } },
+      ]);
+    });
+    const [x, y] = await h.api.movesNow([A, B]);
+    expect(x).toMatchObject({ act: A, thread: T, character: null, office: null, params: {}, demand: null, landedAt: '5', expiresAt: null, progress: null, end: null, keep: null });
+    expect(y!.end).toEqual({ act: '4', why: 'sulked', by: '', at: '', progress: null });
+    expect(y!.keep).toEqual({ act: '5', character: '6', at: '' });
+  });
+
   it('effectsAbove asks effects_above in chunks of characters, the thread and the board once, and joins the answer in order', async () => {
     const asked: Record<string, unknown>[] = [];
     const h = harness((r) => {

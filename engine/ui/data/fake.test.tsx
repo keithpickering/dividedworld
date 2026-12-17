@@ -9533,6 +9533,50 @@ describe('a move\'s end carries the count it ended on (0493), whichever way it e
     expect(e.progress).toEqual({ done: before.done, of: before.of, met: before.met, checkedAt: before.checkedAt });
   });
 
+  test('a move reads its office as boss or mod and any other (a developer, none) as null; a move with no demand has no progress; expiresAt is the move\'s own end', async () => {
+    const w = await movesWorld();
+    w.fake.seed.staff('mod', 'A Mod', 'mod');
+    w.fake.seed.staff('dev', 'A Bench', 'benched');
+    const at = w.fake.clock.now();
+    const asMod = w.fake.seed.groupMove('mod', { character: w.boFace, group: 'trialMembers', demand: false, expiresAt: at + 2 * 86_400_000 });
+    const asDev = w.fake.seed.groupMove('dev', { character: w.boFace, group: 'trialMembers', demand: false, expiresAt: null });
+    const unknown = w.fake.seed.groupMove('boss', { character: w.boFace, group: 'trialMembers', office: null });
+    const asBoss = w.fake.seed.groupMove('boss', { character: w.boFace, group: 'trialMembers' });
+    const [m, d, u, b, boss] = await w.fake.movesNow([asMod, asDev, unknown, asBoss, w.move]);
+    expect([m!.office, d!.office, u!.office, b!.office]).toEqual(['mod', null, null, 'boss']);
+    expect([m!.progress, d!.progress]).toEqual([null, null]);
+    expect(m!.demand).toBeNull();
+    expect([m!.expiresAt, d!.expiresAt]).toEqual([new Date(at + 2 * 86_400_000).toISOString(), null]);
+    expect(boss!.expiresAt).not.toBeNull();
+    expect(boss!.progress).not.toBeNull();
+  });
+
+  test('an admin\'s reversal ends the bundle\'s landed followers too, each end carrying the count only where its move had a demand', async () => {
+    const w = await movesWorld();
+    const root = w.fake.seed.move('boss', { board: 'general', name: 'Root', demand, bundle: { id: 'b1', name: 'Both', role: 'r' } });
+    const follower = w.fake.seed.move('boss', { board: 'general', name: 'Follower', lasting: { kind: 'conferGroup', params: { character: w.boFace, group: 'trialMembers', board: { role: 'r' } } }, bundle: { id: 'b1', name: 'Both' } });
+    await w.post();
+    w.fake.signInAs(w.root);
+    must(await w.fake.reverseMove(root));
+    expect((await w.endOf(root)).progress).toMatchObject({ done: 1, of: 2, met: false });
+    expect(await w.endOf(follower)).toMatchObject({ why: 'reversed', by: 'admin', progress: null });
+  });
+
+  test('an appeal that reduces a move to a length already past ends it expired, with the count it stood on', async () => {
+    const w = await movesWorld();
+    const at = w.fake.clock.now();
+    const landed = w.fake.seed.groupMove('boss', { character: w.boFace, group: 'trialMembers', expiresAt: at + 2 * 86_400_000 });
+    const before = (await w.fake.moveNotice(landed))!.progress!;
+    w.fake.clock.advance(1.5 * 86_400_000);
+    w.fake.seed.judging({ appeal: 'reduced' });
+    w.fake.signInAs(w.bo);
+    w.fake.seed.wallet(w.bo, 500);
+    must(await w.fake.fileAppeal(w.boFace, landed, 'Too long.'));
+    const e = await w.endOf(landed);
+    expect(e).toMatchObject({ why: 'expired', by: 'appeal' });
+    expect(e.progress).toMatchObject({ of: before.of, met: before.met });
+  });
+
   test('a page of the move\'s thread, an end read after a keep, has the latest end and the latest keep', async () => {
     const w = await movesWorld();
     w.fake.seed.keepMove(w.move, 'boss');

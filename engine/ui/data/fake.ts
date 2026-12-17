@@ -1430,23 +1430,36 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
 
   /**
    * The payload of a `move_end` the fake writes, as end_move writes it (0493): `{why, by}`, and `progress` (`{done, of, met, checkedAt}`) as the move's
-   * progress stood just before, where the move has a demand and it was counted (a non-null `checkedAt`) without an error; no `progress` key otherwise.
+   * progress stood just before, where the move has a demand and it was counted (a non-null `checkedAt`); no `progress` key otherwise. The demand check mirrors
+   * open_moves: a stored count exists only for a move with a demand.
    */
   function endPayload(move: ActRec, why: string, by: string): Record<string, unknown> {
     const p = progressOf(move);
-    const counted = toDemand(move.payload['demand']) !== null && p.checkedAt !== null && !('error' in p) && p.done !== undefined && p.of !== undefined && p.met !== undefined;
+    const counted = toDemand(move.payload['demand']) !== null && p.checkedAt !== null;
     return { why, by, ...(counted ? { progress: { done: p.done, of: p.of, met: p.met, checkedAt: p.checkedAt } } : {}) };
   }
   const isObject = (v: unknown): v is Readonly<Record<string, unknown>> => typeof v === 'object' && v !== null && !Array.isArray(v);
-  const latestOf = (kind: ActKind, move: Id): ActRec | undefined => [...acts.values()].filter((a) => a.kind === kind && a.target === move).sort((x, y) => y.at - x.at || y.order - x.order)[0];
+  /** The latest `move_end` and `move_keep` of each move, in one pass over the Acts: the later `at`, then the later `order`. */
+  function latestEndsAndKeeps(): { ends: Map<Id, ActRec>; keeps: Map<Id, ActRec> } {
+    const ends = new Map<Id, ActRec>();
+    const keeps = new Map<Id, ActRec>();
+    for (const a of acts.values()) {
+      if ((a.kind !== 'move_end' && a.kind !== 'move_keep') || a.target === null) continue;
+      const into = a.kind === 'move_end' ? ends : keeps;
+      const was = into.get(a.target);
+      if (was === undefined || a.at > was.at || (a.at === was.at && a.order > was.order)) into.set(a.target, a);
+    }
+    return { ends, keeps };
+  }
   /** `moves_now` (0493): what each distinct id that is a `move` Act is now; the same for every caller. */
   function movesNowOf(ids: readonly Id[]): MoveNow[] {
+    const { ends, keeps } = latestEndsAndKeeps();
     return [...new Set(ids)].flatMap((id): MoveNow[] => {
       const a = acts.get(id);
       if (!a || a.kind !== 'move') return [];
       const demand = toDemand(a.payload['demand']);
-      const e = latestOf('move_end', id);
-      const k = latestOf('move_keep', id);
+      const e = ends.get(id);
+      const k = keeps.get(id);
       const ep = e && isObject(e.payload['progress']) ? toProgress(e.payload['progress']) : null;
       return [{
         act: id, seq: a.seq ?? 0, thread: a.thread, character: a.character, office: a.payload['office'] === 'boss' || a.payload['office'] === 'mod' ? a.payload['office'] : null,
@@ -5970,6 +5983,8 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
       const wanted = [...played, ...originPlays].filter((a) => typeof a.payload.card === 'string' && effectCards.includes(a.payload.card)).map((a) => a.id);
       const ids = [...shownActs, ...under.map((u) => u.act), ...played, ...boardCards, ...(origin?.act ? [origin.act] : []), ...originPlays].map((a) => a.id);
       const pagePolls = pollParts(posts.map((a) => a.id));
+      /* The moves the page's Acts are, and the ones its ends and keeps point at (movesNowOf drops what repeats). */
+      const moveIds = shownActs.flatMap((a) => (a.kind === 'move' ? [a.id] : (a.kind === 'move_end' || a.kind === 'move_keep') && a.targetActId !== null ? [a.targetActId] : []));
       const visits = visitsOn(shownActs.filter((a) => a.kind === 'post' || a.kind === 'spin').concat(under.map((u) => u.act)).map((a) => a.id));
       /* A visit's Mod is named on the page (`who` in thread_page, 0108), though it has no post there. */
       const who = [...new Set([...shownActs, ...under.map((u) => u.act), ...played, ...boardCards].flatMap((a) => (a.character === null ? [] : [a.character])).concat(visits.map((v) => v.mod)))].sort();
@@ -5982,7 +5997,7 @@ export function createFake(options: { instance: Instance; settings?: Partial<Scr
           reveals: reveals.filter((r) => r.character === character.id), turns: turns.filter((t) => t.character === character.id),
           entrance: entered.get(character.id)?.entrance ?? null, entered: entered.get(character.id)?.entered ?? false,
         })),
-        moves: movesNowOf([...new Set([...shownActs.filter((a) => a.kind === 'move').map((a) => a.id), ...shownActs.filter((a) => (a.kind === 'move_end' || a.kind === 'move_keep') && a.targetActId !== null).map((a) => a.targetActId!)])]),
+        moves: movesNowOf(moveIds),
         plays, counts: read.counts, surfaces: surfacesOn(plays), above, under, cut, kept, faces: core.myFaceDown(played.filter((a) => a.kind === 'set').map((a) => a.id)), veiled: myVeiled(posts.map((a) => a.id)),
         states: core.effectStates(wanted), releases: core.myReleases(wanted), spent: plays.filter((a) => spentPlays().has(a.id)).map((a) => a.id),
         visits,
