@@ -57,24 +57,29 @@ function Folded({ mode, reduced = false }: Args) {
 const meta: Meta<typeof Folded> = {
   title: 'Boards/20 Below the Fold',
   component: Folded,
-  parameters: { moment: '01-main', layout: 'fullscreen' },
+  parameters: { layout: 'fullscreen' },
   args: { mode: 'light' },
 };
 export default meta;
 
 type Story = StoryObj<typeof Folded>;
 
-export const FoldedLight: Story = { args: { mode: 'light' } };
-export const FoldedDark: Story = { args: { mode: 'dark' } };
+/* The Main board's moment is each story's own, not the meta's: a story's `undefined` never overrides a meta's parameter (Storybook merges the defined ones), so the Landing story, which brings its own world, could not drop it. */
+const MAIN = { moment: '01-main' } as const;
+
+export const FoldedLight: Story = { args: { mode: 'light' }, parameters: MAIN };
+export const FoldedDark: Story = { args: { mode: 'dark' }, parameters: MAIN };
 export const OpenedLight: Story = {
   args: { mode: 'light' },
+  parameters: MAIN,
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: /^Show post/u })); },
 };
 export const OpenedDark: Story = {
   args: { mode: 'dark' },
+  parameters: MAIN,
   play: async ({ canvasElement }) => { await userEvent.click(await within(canvasElement).findByRole('button', { name: /^Show post/u })); },
 };
-export const Reduced: Story = { args: { mode: 'light', reduced: true } };
+export const Reduced: Story = { args: { mode: 'light', reduced: true }, parameters: MAIN };
 
 const DAY = 86_400_000;
 const WORDS = [

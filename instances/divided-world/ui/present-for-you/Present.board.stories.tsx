@@ -112,9 +112,11 @@ interface Args {
   readonly press?: 'deny' | 'ask' | 'open';
   /** The post's content area is 20rem wide. */
   readonly narrow?: boolean;
+  /** After the open, the post the box was on is brought into view, so a landing on it (a Move gift's) is seen. */
+  readonly framed?: boolean;
 }
 
-function Presented({ mode = 'light', reduced = false, press, narrow = false }: Args) {
+function Presented({ mode = 'light', reduced = false, press, narrow = false, framed = false }: Args) {
   const { api, instance } = useKayfa();
   const [thread, setThread] = useState<string | null>(null);
   useEffect(() => {
@@ -137,15 +139,26 @@ function Presented({ mode = 'light', reduced = false, press, narrow = false }: A
     if (run.stage === 0) {
       const box = document.querySelector<HTMLButtonElement>('button.dw-present-box:not([aria-disabled="true"])');
       if (!box) return false;
+      /* The post the box is on is the one a Move gift is thrown at: its row is kept, by its place among the page's, to be brought into view once the box is opened. */
+      const row = box.closest('[data-kb-post-row]');
+      run.pressed.add(String([...document.querySelectorAll('[data-kb-post-row]')].indexOf(row!)));
       box.click();
       run.stage = 1;
       return press !== 'open';
     }
+    if (run.stage === 2) {
+      /* A landing starts only on a post that is framed, as a reader scrolls to it, so the gift's post is brought into view: the page stays at its top otherwise. */
+      const row = document.querySelectorAll('[data-kb-post-row]')[Number([...run.pressed][0])];
+      if (!row) return false;
+      row.scrollIntoView({ block: 'center' });
+      return true;
+    }
     const yes = [...document.querySelectorAll<HTMLButtonElement>('[role="dialog"] button')].find((b) => b.textContent === ASK.yes);
     if (!yes) return false;
     yes.click();
-    return true;
-  }, [press, thread], 100);
+    run.stage = 2;
+    return !framed;
+  }, [press, thread, framed], 100);
   return <Frame>{narrow && <style>{'.kb-act-main { max-width: 20rem; }'}</style>}{thread === null ? <div aria-busy="true" /> : <LoadedThread thread={thread} />}</Frame>;
 }
 
@@ -172,7 +185,7 @@ export const OpenGear: Story = opened('gear');
 /** A Move that cannot land: the gift comes back, with a small gray fizzle. */
 export const OpenReturned: Story = opened('returned');
 /** A Move that lands: the unwrap plays out, and the gift is thrown at the post as the box fades. */
-export const OpenMove: Story = opened('move');
+export const OpenMove: Story = opened('move', {}, { framed: true });
 /** The post in a spun thread's ORIGIN box, live, with its box at rest and with it opened on a salty gift. */
 export const Origin: Story = { parameters: { world: worldOf({ wrappings: [WRAPPINGS[2]], held: 'sweet', role: 'author', origin: true }) } };
 export const OriginOpenSalty: Story = opened('salty', { origin: true, wrappings: [WRAPPINGS[2]] });
