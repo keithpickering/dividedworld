@@ -28,6 +28,7 @@ import { Wobble } from '../bbcode/Wobble.tsx';
 import { PlayProvider } from '../cards/play.tsx';
 import { BannerSearch } from '../search/BannerSearch.tsx';
 import { TipsProvider } from '../tips/Tips.tsx';
+import { restoringOn } from '../glass/back.ts';
 import { BannerToy } from './BannerToy.tsx';
 import { Desktop } from './Desktop.tsx';
 import { Hud } from './Hud.tsx';
@@ -79,7 +80,13 @@ export function Frame({ children }: { readonly children: ReactNode }) {
   const main = useRef<HTMLElement>(null);
   const first = useRef(true);
   useEffect(() => {
-    if (first.current) { first.current = false; return; }
+    /*
+     * The frame's first page: a move from the glass to a board mounts the frame afresh (web/src/App.tsx, Shell), with the window still scrolled
+     * where the glass was, so the board starts at its top too (#1838). On the document's own first page the window is at its top already and
+     * nothing moves, and focus stays where the load or the crossing leaves it. A kept place that Back is bringing back on this page
+     * (glass/back.ts, restoreScroll) is left to it, so the board is never shown at its top on the way.
+     */
+    if (first.current) { first.current = false; if (!hash && !popped && globalThis.scrollY > 0 && !restoringOn(path)) globalThis.scrollTo?.(0, 0); return; }
     if (!hash && !popped) globalThis.scrollTo?.(0, 0);
     /*
      * A screen that came with the move may have put focus where it means it (a spun thread's ORIGIN box). A screen's effects run before this
