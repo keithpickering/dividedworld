@@ -11,6 +11,9 @@
  * - `Cascade`: a thread card (Feelin' Glam) on a thread of three posts: the posts in view (two at the e2e viewport, since a post is at least 22.5em tall) land top to bottom, one after another, with one sting.
  * - `Origin`: the card is played on a post a spun thread shows in its ORIGIN box: the flood fills the box's own area.
  * - `Snappy`: `Salty` at the Snappy feel: the same in half the time. `Off`: motion off: the post changes at once and the hit sounds alone.
+ * - `Curtained`: Steel Chair played on a post that wears It's Curtains, shut (docs/plans/2026-12-17-covered-landings-plan.md, Task 4): the card is thrown over the curtain, hits with the pepperoni sting
+ *   and falls off with no flood, and no chair is heard. Opening the curtain then throws the chair.
+ * - `CurtainOnCurtain`: a second It's Curtains played on that post: it is drawn outside the shut one, so the card floods and opens on the new curtain, in its own fabric, shut ("1 of 2").
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { useEffect, useState } from 'react';
@@ -28,6 +31,10 @@ const PEPPERONI = 'heads-will-roll';
 const PLAIN = 'hype-up';
 /** A card that reaches the whole thread and is drawn by Feelin' Fab's effect. */
 const THREAD = 'feelin-glam';
+/** A card that covers the post's row, shut until the reader opens it. */
+const CURTAINS = 'its-curtains';
+/** A card whose effect starts on sight, so it waits behind a shut cover. */
+const CHAIR = 'steel-chair';
 
 const WORDS = [
   'The physics in the original engine were never the problem, and I will say so again.',
@@ -35,8 +42,8 @@ const WORDS = [
   'Anyway the new level editor is fine. Stop asking for slopes. That is all, and I will not be taking questions.',
 ];
 
-/** The config a card plays with: its own first stand-in (a Whoops!'s ink), else none. */
-const inkOf = (rules: { readonly staffConfigs?: readonly unknown[] }): Readonly<Record<string, unknown>> => (rules.staffConfigs?.[0] ?? {}) as Readonly<Record<string, unknown>>;
+/** The config a card plays with: its stand-in at `at`, else its first (a Whoops!'s ink, a curtain's fabric), else none. */
+const inkOf = (rules: { readonly staffConfigs?: readonly unknown[] }, at = 0): Readonly<Record<string, unknown>> => (rules.staffConfigs?.[at] ?? rules.staffConfigs?.[0] ?? {}) as Readonly<Record<string, unknown>>;
 
 type How = 'play' | 'set' | 'thread' | 'origin';
 
@@ -60,7 +67,8 @@ const worldOf = (card: string, how: How, under?: string): World => (fake, instan
   const key = cardOf(instance.cards, card).key;
   fake.seed.cards(reader, { [key]: 1 });
   fake.seed.wallet(reader, 100_000);
-  if (under !== undefined) fake.seed.card(other, target, cardOf(instance.cards, under).key, { layer: 1, live: true, config: inkOf(cardOf(instance.cards, SALTY)), message: 'an ink, obviously' });
+  /* The card already on the post wears its own first stand-in, or its second where the play is of the same card, so the two are told apart (a curtain in another fabric). */
+  if (under !== undefined) fake.seed.card(other, target, cardOf(instance.cards, under).key, { layer: 1, live: true, config: inkOf(cardOf(instance.cards, under), under === card ? 1 : 0), message: under === CURTAINS ? 'nothing to see here' : 'an ink, obviously' });
   fake.signInAs(reader);
   made = { thread: board0.thread, target, mask, origin: null };
   if (how === 'origin') {
@@ -149,4 +157,8 @@ export const Cascade: Story = { args: { card: THREAD, how: 'thread' }, parameter
 export const Origin: Story = { args: { card: SWEET, how: 'origin' }, parameters: { world: worldOf(SWEET, 'origin') } };
 export const Snappy: Story = { args: { card: SALTY, feel: 'snappy' } };
 export const Off: Story = { args: { card: SALTY, feel: 'off' } };
+/** Steel Chair played on a post behind a shut curtain: the card taps over the curtain, and the chair waits for the reader to open it. */
+export const Curtained: Story = { args: { card: CHAIR }, parameters: { world: worldOf(CHAIR, 'play', CURTAINS) } };
+/** A second It's Curtains on that post: drawn outside the shut one, so the card floods and opens on the new curtain, shut. */
+export const CurtainOnCurtain: Story = { args: { card: CURTAINS }, parameters: { world: worldOf(CURTAINS, 'play', CURTAINS) } };
 export const Phone: Story = { args: { card: SALTY }, globals: { viewport: { value: 'glassPhone390', isRotated: false } } };

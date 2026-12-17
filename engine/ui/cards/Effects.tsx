@@ -33,7 +33,7 @@
  * writing card's tail drawn whole from one version's rows, with no input.
  */
 import { createPortal } from 'react-dom';
-import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
+import { Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useReducer, useRef, useState, useSyncExternalStore, type ComponentType, type MutableRefObject, type ReactNode } from 'react';
 import { useKayfa } from '../context.tsx';
 import type { Act, EffectState, Id, KayfaApi, PlayAbove, PlayMoment, SurfaceAct } from '../data/api.ts';
 import { usePlayer } from '../player.tsx';
@@ -64,6 +64,8 @@ import { surfaceMost, type CardRules, type Reach } from '../../rules/cards.ts';
 import type { Span } from '../../rules/types.ts';
 import type { PostPlays } from './plays.ts';
 import { landingsOf } from './landings.ts';
+import { FRAME_FALLBACK_MS } from './landing-beats.ts';
+import { OWED_START, stepOwedWiring } from './owed.ts';
 import { drawnNow, usePostLanding } from './useLanding.ts';
 import { Landing } from './Landing.tsx';
 import type { CardPlay, CardUi, CardView, Drive, EffectPlace, EffectProps, Obscured, Written } from './types.ts';
@@ -694,15 +696,53 @@ function BoundEffect({ Effect, store, covers, settles, marks, cardKey: card, tal
   const holdScreen = useHoldScreen();
   const covered = useCovered();
   /* A card that draws its own arrival is told where the post's landing run is, while the run is one of the plays it draws (`CardUi.entrance`). The one subscription is the post's own (`useLanding.ts`). */
-  const entrance = useKayfa().ui.cards.find((c) => c.key === card)?.entrance === true;
+  const cardUi = useKayfa().ui.cards.find((c) => c.key === card);
+  const entrance = cardUi?.entrance === true;
   const run = usePostLanding(store, post).run;
   const landingPlay = entrance && own && run !== null && run.phase !== 'flying' && props.plays.some((p) => p.id === run.play) ? run.play : null;
   const landingPhase = landingPlay !== null && run !== null && run.phase !== 'flying' ? run.phase : null;
+  /* An entrance that is not a fold is owed while the post is covered: a run that reaches `opened` under a cover gives the effect nothing, and the effect is given that beat once the post is uncovered, one play at a time (owed.ts). A fold's never waits. */
+  const owing = entrance && own && cardUi?.foldsRow !== true;
+  const [owed, owe] = useReducer(stepOwedWiring, covered, (c) => ({ ...OWED_START, covered: c }));
+  /* The plays whose `opened` beat came under a cover: the live run no longer gives them, it is the owed state that does. */
+  const deferred = useRef<Set<string>>(new Set());
+  /* The plays whose `opened` beat this effect has heard, live or owed: a run still at `opened` when the cover shuts again is not owed a second time. */
+  const heard = useRef<Set<string>>(new Set());
+  useEffect(() => { if (owing) owe({ kind: 'covered', covered }); }, [owing, covered]);
+  /* A run that reaches `opened` uncovered while an owed play is given or waits is owed behind it, so it is given after it, in order, and never lost (`oweBehind`). */
+  const queued = owed.giving !== null || owed.owed.length > 0;
+  useEffect(() => {
+    if (!owing || landingPlay === null || landingPhase !== 'opened' || heard.current.has(landingPlay)) return;
+    heard.current.add(landingPlay);
+    if (covered) { deferred.current.add(landingPlay); owe({ kind: 'opened', play: landingPlay }); return; }
+    if (queued) { deferred.current.add(landingPlay); owe({ kind: 'behind', play: landingPlay }); }
+  }, [owing, landingPlay, landingPhase, covered, queued]);
+  /* A play that left the effect is no longer owed. */
+  useEffect(() => {
+    if (!owing) return;
+    for (const id of [...owed.owed, ...(owed.giving === null ? [] : [owed.giving])]) if (!props.plays.some((p) => p.id === id)) { deferred.current.delete(id); heard.current.delete(id); owe({ kind: 'gone', play: id }); }
+  }, [owing, owed.owed, owed.giving, props.plays]);
+  /* The effect is given the beat for a frame, the animation frame after it was set or a timer where none comes (a hidden tab), as Landing.tsx ends its run. */
+  const waiting = owed.giving !== null || (owed.owed.length > 0 && !owed.covered && !owed.held);
+  useEffect(() => {
+    if (!waiting) return;
+    let done = false;
+    const end = (): void => { if (!done) { done = true; owe({ kind: 'frame' }); } };
+    const frame = requestAnimationFrame(end);
+    const timer = setTimeout(end, FRAME_FALLBACK_MS);
+    return () => { done = true; cancelAnimationFrame(frame); clearTimeout(timer); };
+  }, [waiting, owed.giving]);
+  /* A beat already given live stays live when a cover shuts over it or others queue: it is not taken back and given again. */
+  const heardLive = landingPlay !== null && heard.current.has(landingPlay) && !deferred.current.has(landingPlay);
+  const live = landingPlay !== null && landingPhase !== null && !(owing && landingPhase === 'opened' && (((covered || queued) && !heardLive) || deferred.current.has(landingPlay) || owed.owed.includes(landingPlay) || owed.giving === landingPlay));
+  const liveHere = live ? landingPlay : null;
+  const livePhase = live ? landingPhase : null;
+  const givingPlay = owing ? owed.giving : null;
   /* One object while the run stands where it was, so an effect may list it among its dependencies. */
-  const landing = useMemo(() => (landingPlay !== null && landingPhase !== null ? { play: landingPlay, phase: landingPhase } : undefined), [landingPlay, landingPhase]);
-  /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). */
+  const landing = useMemo(() => (givingPlay !== null ? { play: givingPlay, phase: 'opened' as const } : liveHere !== null && livePhase !== null ? { play: liveHere, phase: livePhase } : undefined), [givingPlay, liveHere, livePhase]);
+  /* A hold on the post's landings is the card's own, released with the effect as a busy mark is (`useSettle`). An arrival that holds the post holds the next owed one too. */
   const holdKey = `${props.reach}:${card}`;
-  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); }, [store, post, holdKey]);
+  const holdLandings = useCallback((held: boolean) => { landingsOf(store).hold(post, holdKey, held); if (owing) owe({ kind: 'held', held }); }, [store, post, holdKey, owing]);
   useEffect(() => () => { landingsOf(store).hold(post, holdKey, false); }, [store, post, holdKey]);
   /* The post's counts, read here so a reaction wakes only the effects that read them (`CardUi.readsTally`), never the rest of the post's. */
   const tally = useTallyIf(tallies ?? null, props.post.id);
@@ -910,7 +950,8 @@ const MOMENT_READER: EffectProps['reader'] = Object.freeze({ author: false, cast
  * saved then, with no marks, a `save` and a `release` that refuse without asking, and a `followed` that does nothing; its `show` hands the
  * whole view to `onView`, by card. The layers wrap in the order PostEffects wraps a post's own (`nestOrder`), from a Plays store of its
  * own, so nothing here reads or changes the live post's, and share one ink registry as a post's do. The reader is nobody in particular:
- * a moment is the same for every reader.
+ * a moment is the same for every reader. Each effect is given the moment's row's `covered` (`CoveredCtx`), as a live post's is, so an
+ * effect that starts on sight waits while a cover over the moment's row is shut.
  */
 export function MomentEffects({ moment, place, nameOf, onView, lands, children }: {
   readonly moment: PlayMoment; readonly place: EffectPlace;
@@ -1076,7 +1117,9 @@ function MomentEffect({ Effect, card, at, onView, covers, settles, ...props }: O
   const obscure = useObscure(covers, card, own);
   const settling = useSettle(settles, `${props.reach}:${card}`);
   useWarmSounds(ui.cards.find((c) => c.key === card)?.sounds);
-  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={false} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
+  /* The moment's own row's cover (a fill layer's portal gives its own rank), as live: an effect that starts on sight waits behind a shut one (#1841). */
+  const covered = useCovered();
+  return <Suspense fallback={<Loading settles={settles} id={`${LOAD_PREFIX}${props.reach}:${card}`}>{props.children}</Loading>}><Effect {...props} still={false} moment={moment} covered={covered} show={show} obscure={obscure} settling={settling} followed={nothing} holdScreen={nothing} holdLandings={nothing} marks={null} save={momentSave} release={momentRelease} give={momentGive} moreGifts={momentMore} wallet={null} {...(surface ? { surface } : {})} /></Suspense>;
 }
 
 /**
