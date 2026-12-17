@@ -476,7 +476,7 @@ export interface Plays {
   get(post: Id): PostPlays;
   /** Take in card Acts, and the `card_end` of a play (it marks its play reversed, or is held for when the play arrives); anything else is ignored. True when a play was new or ended. A play is its Act's id: the same again is the same play.
    * `older`: plays a kind's page read (`kindPlays`), which the server's count already holds and the billing never named: they are kept, and neither move a kind's count nor take a place in the billing, so a paged back is no mark of its own.
-   * `arrived`: these Acts came live (a play just made), so each that puts a play in the store the store did not hold, and is not already ended, is told to the store's landings (`landingsOf`) to land. Not with `older`; a spring, a take-back and an end land nothing. */
+   * `arrived`: these Acts came live (a play just made), so each that puts a play in the store the store did not hold, and is not already over (ended by an admin, or a box already opened), is told to the store's landings (`landingsOf`) to land. Not with `older`; a spring, a take-back and an end land nothing. */
   add(acts: readonly Act[], options?: { readonly older?: true; readonly arrived?: true }): boolean;
   /** Keep each play's newest saved state, by when it was saved; true when any was newer. A state for a play not here is kept for when it is. */
   setStates(states: Readonly<Record<Id, EffectState>>): boolean;

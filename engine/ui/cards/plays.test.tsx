@@ -1486,4 +1486,12 @@ describe('add with arrived tells the landings which plays arrived', () => {
     expect(landings.state(POST).run).toBeNull();
     expect(landings.state(POST).withheld.size).toBe(0);
   });
+  test('a box that arrives already opened does not land: its open came first, so it is over', () => {
+    const { plays, landings } = hosted();
+    const box = card({ payload: { card: 'present' } });
+    plays.add([card({ id: 'open-box', kind: 'open_gift', targetActId: box.id, payload: { box: box.id, did: 'landed', gift: 'g1', why: null } })], { arrived: true });
+    plays.add([box], { arrived: true });
+    expect(landings.state(POST).run).toBeNull();
+    expect(landings.state(POST).withheld.size).toBe(0);
+  });
 });
