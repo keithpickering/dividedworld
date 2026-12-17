@@ -27,6 +27,7 @@ import { GroupBar } from './GroupBar.tsx';
 import { StaffBadge, showsStaffBadge } from './StaffBadge.tsx';
 import { WarnMeter } from './WarnMeter.tsx';
 import { TrophyBadge, heldBelts, postbitTrophies } from './Trophy.tsx';
+import { usePictureLoading } from '../pictures.ts';
 import './postbit.css';
 
 /** A character and what a postbit shows beside it, gathered once for a page of posts. */
@@ -52,12 +53,13 @@ export type PostbitLayout = 'side' | 'stacked';
  */
 function Avatar({ character, layout }: { readonly character: Character; readonly layout: PostbitLayout }) {
   const { avatarSquare: square, avatarPortrait: portrait, outfit, squareFrame, portraitTallness } = character;
+  const loading = usePictureLoading();
   if (layout === 'stacked' || !portrait) {
     const squareFor = portrait && outfit.length > 0 ? <Outfit pieces={outfit} on="square" frame={squareFrame ?? (portraitTallness ? { x: 0, y: 0, w: 1, h: 1 / portraitTallness } : null)} /> : null;
     const src = layout === 'stacked' ? square : square ?? portrait;
     return (
       <span className="kb-postbit-avatar" data-kb-slot={layout === 'side' && src ? 'tall' : 'square'} aria-hidden="true">
-        {src ? <img src={src} alt="" loading="lazy" decoding="async" /> : <span className="kb-postbit-none">{character.name.slice(0, 1)}</span>}
+        {src ? <img src={src} alt="" loading={loading} decoding="async" /> : <span className="kb-postbit-none">{character.name.slice(0, 1)}</span>}
         {src && src === square && squareFor}
       </span>
     );
@@ -66,7 +68,7 @@ function Avatar({ character, layout }: { readonly character: Character; readonly
   return (
     <span className="kb-postbit-avatar" data-kb-slot="portrait" data-kb-shaped={portraitTallness === null ? undefined : ''} aria-hidden="true" style={slotShape(portraitTallness)}>
       <picture>
-        <img src={portrait} alt="" loading="lazy" decoding="async" />
+        <img src={portrait} alt="" loading={loading} decoding="async" />
       </picture>
       <Outfit pieces={outfit} on="portrait" />
     </span>
@@ -80,10 +82,11 @@ function Avatar({ character, layout }: { readonly character: Character; readonly
 export function SquareAvatar({ character, size = 24 }: { readonly character: Character; readonly size?: number }) {
   const { avatarSquare: square, avatarPortrait: portrait } = character;
   const src = square ?? portrait;
+  const loading = usePictureLoading();
   return (
     <span className="kb-fold-avatar" aria-hidden="true" style={{ width: size, height: size }}>
       {src
-        ? <img src={src} alt="" loading="lazy" decoding="async" style={square ? undefined : { objectFit: 'cover', objectPosition: 'top' }} />
+        ? <img src={src} alt="" loading={loading} decoding="async" style={square ? undefined : { objectFit: 'cover', objectPosition: 'top' }} />
         : <span className="kb-postbit-none">{character.name.slice(0, 1)}</span>}
     </span>
   );

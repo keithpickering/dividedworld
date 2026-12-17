@@ -13,6 +13,7 @@ import type { PostbitPerson } from '../postbit/Postbit.tsx';
 import { CoveredCtx, LIVE_STATE, RowCoverCtx, type RowCovering } from './cover.tsx';
 import { RowFillCtx, type RowFilling } from './fill.tsx';
 import { FoldBar } from './FoldBar.tsx';
+import { EagerPicturesCtx } from '../pictures.ts';
 
 /**
  * `moves` is whether a change of `open` runs the row's motion (the feel is not Off and the browser can animate), so an effect that times something to the
@@ -196,7 +197,10 @@ export function FoldedRow({ fold, cover, fill, id, bar, before, className = 'kb-
       <RowCoverCtx.Provider value={cover?.rowCover ?? null}>
         <CoveredCtx.Provider value={(cover?.shut ?? 0) > 0}>
           <RowFillCtx.Provider value={fill?.value ?? null}>
-            <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
+            {/* The pictures in a folding row load while it is shut, so the open measures the row at its real height (../pictures.ts). */}
+            <EagerPicturesCtx.Provider value={fold.folding}>
+              <div ref={fold.grid} className={className} data-kb-post-row="" style={fill?.layers ? ({ '--kb-over-z': fill.overZ } as CSSProperties) : undefined} {...(fold.folding ? { id, hidden: !fold.folded } : {})}>{cover?.host}{fill?.layers}{children}</div>
+            </EagerPicturesCtx.Provider>
           </RowFillCtx.Provider>
         </CoveredCtx.Provider>
       </RowCoverCtx.Provider>

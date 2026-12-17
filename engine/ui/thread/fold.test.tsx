@@ -221,6 +221,50 @@ describe('a post that wears a card that folds the row', () => {
   });
 });
 
+describe('the pictures in a row that folds (issue #1880)', () => {
+  /* Post 2 is folded, post 3 is not; both have an avatar, a portrait and an `[img]`. */
+  const pictured = () => {
+    const w = world();
+    const pic = (name: string) => `https://pictures.example/${name}.png`;
+    w.fake.seed.avatar(w.pipe, { square: pic('pipe-square'), portrait: pic('pipe-portrait') });
+    w.fake.seed.avatar(w.spritey, { square: pic('spritey-square'), portrait: pic('spritey-portrait') });
+    const second = w.fake.seed.post(w.thread, w.pipe, `look [img]${pic('desk')}[/img]`);
+    const third = w.fake.seed.post(w.thread, w.spritey, `mine [img]${pic('shelf')}[/img] @Pipewrench`);
+    return { ...w, second, third };
+  };
+  const loadings = (article: HTMLElement) => [...grid(article).querySelectorAll('img')].map((i) => i.getAttribute('loading'));
+
+  test('load eagerly while the row folds, shut or open, and every other picture on the board stays lazy', async () => {
+    const w = pictured();
+    w.fake.seed.card(w.pipe, w.second, 'folder');
+    open(w);
+    const folded = await screen.findByRole('article', { name: /^Post 4 by Pipewrench$/u });
+    const plain = await screen.findByRole('article', { name: /^Post 5 by Spritey$/u });
+    expect(grid(folded)).toHaveAttribute('hidden');
+    expect(grid(folded).querySelector(`img[src="https://pictures.example/desk.png"]`)).not.toBeNull();
+    expect(loadings(folded).length).toBeGreaterThanOrEqual(2);
+    expect(new Set(loadings(folded))).toEqual(new Set(['eager']));
+    expect(loadings(plain).length).toBeGreaterThanOrEqual(2);
+    expect(new Set(loadings(plain))).toEqual(new Set(['lazy']));
+    /* The bar's own avatar is on the screen, outside the row: it is no picture under the fold. */
+    expect(folded.querySelector('.kb-fold-bar img')).toHaveAttribute('loading', 'lazy');
+    await userEvent.click(toggleOf(folded));
+    expect(new Set(loadings(folded))).toEqual(new Set(['eager']));
+  });
+
+  test('go back to lazy when an admin ends the play and the row no longer folds', async () => {
+    const w = pictured();
+    w.fake.seed.admin(w.me);
+    const played = w.fake.seed.card(w.pipe, w.second, 'folder');
+    open(w);
+    const folded = await screen.findByRole('article', { name: /^Post 4 by Pipewrench$/u });
+    expect(new Set(loadings(folded))).toEqual(new Set(['eager']));
+    await act(async () => { expect((await w.fake.reverseCard(played)).ok).toBe(true); });
+    await waitFor(() => expect(folded.querySelector('.kb-fold-bar')).toBeNull());
+    expect(new Set(loadings(folded))).toEqual(new Set(['lazy']));
+  });
+});
+
 describe('whether the row moves', () => {
   const moves = async () => {
     const w = world();
