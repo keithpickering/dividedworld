@@ -703,6 +703,20 @@ describe('the play form', () => {
     expect((await w.fake.postPlays([w.ids[1]!])).plays).toHaveLength(1);
   });
 
+  test('a lost answer whose look fails too says the post could not be checked, not that the play is absent', async () => {
+    const user = userEvent.setup();
+    const w = world();
+    await open(w);
+    vi.spyOn(w.fake, 'playCard').mockResolvedValueOnce({ ok: false, error: LOST_ANSWER, uncertain: true });
+    const form = await playHere(user, 2);
+    vi.spyOn(w.fake, 'postPlays').mockRejectedValue(new Error('offline'));
+    await user.click(within(form).getByRole('button', { name: 'Play as Pipewrench' }));
+    const words = await within(form).findByRole('alert');
+    expect(words).toHaveTextContent('The post could not be checked for it.');
+    expect(words).not.toHaveTextContent('is not on the post yet');
+    expect(within(form).getByRole('button', { name: 'Play again anyway' })).toBeInTheDocument();
+  });
+
   test('a lost answer for a play that did go through is found on the post, and the form finishes', async () => {
     const user = userEvent.setup();
     const w = world();

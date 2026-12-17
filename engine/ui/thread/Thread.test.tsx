@@ -3336,7 +3336,9 @@ describe('a reply cut in under its post', () => {
       window.getSelection()!.setBaseAndExtent(body.firstChild!, 0, body.firstChild!, 6);
       document.dispatchEvent(new Event('selectionchange'));
     });
-    await userEvent.click(await screen.findByRole('button', { name: 'Quote the selected text' }));
+    /* Wait for the offer by a cheap look, not a role query: a role query over this 46-post page is one long task under a slow start, which keeps the offer's settling timer from running before the query gives up. */
+    await waitFor(() => expect(document.querySelector('.kb-selection-quote')).not.toBeNull(), { timeout: 5000 });
+    await userEvent.click(screen.getByRole('button', { name: 'Quote the selected text' }));
     expect(box).toHaveValue(`[quote=${w.replyId}]Excuse[/quote]\n`);
   });
 

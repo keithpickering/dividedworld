@@ -149,6 +149,16 @@ describe('landings, the caster\'s own play', () => {
     assert.equal(l.state('q').run, null, 'its turn has come on p, so q is not thrown at too');
   });
 
+  test('a play already told to be the caster\'s is not moved by a later press: it waits where it waits', () => {
+    const l = createLandings();
+    l.join('p', host(0, ['t']));
+    l.arrive({ play: 'a', home: 't', beyond: true, own: 'q' });
+    assert.equal(l.state('p').run, null);
+    l.arrive({ play: 'a', home: 't', beyond: true, own: 'p' });
+    assert.equal(l.state('p').run, null, 'the first answer stands');
+    assert.ok(l.state('p').withheld.has('a'));
+  });
+
   test('a caster\'s play that ended is no longer the caster\'s: the same id arriving again waits for the post to be framed', () => {
     const l = createLandings();
     l.join('p', host());
