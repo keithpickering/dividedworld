@@ -13,8 +13,11 @@ import type { BoardName, Demand, DemandProgress, MoveEnd, Office } from '../data
 import type { UiCopy } from '../types.ts';
 import { shortDate } from '../postbit/dates.ts';
 
-/** STUB (the move band titles, Task 1): the band's short headline for a kind. */
-export const moveTitle = (_kind: string): string => { throw new Error('not built'); };
+/**
+ * The move band's headline for a kind ("Board renamed"): the catalog's title, matched as `moveLabel` matches, and "Move made" for a kind
+ * the catalog lacks. The band (`moveCard`) is its one reader; every sentence about a move reads `moveLabel`, which says who moved.
+ */
+export const moveTitle = (kind: string): string => moveKind(kind)?.title ?? 'Move made';
 
 /**
  * The long label of a move's Act ("The Boss renamed this board"; the glass draws it in capitals), the catalog's template filled with the
