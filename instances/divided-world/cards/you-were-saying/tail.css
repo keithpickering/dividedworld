@@ -6,13 +6,16 @@
  * The tail carries its own ground, as a piece of the game laid on the 2003 page does (Autocorrect's tape), so it reads on every board and every
  * theme, Silver, Blue Steel, Fan Site and Hot Debate alike: the ink and the ground are set together, and tail.test's colors hold each pair at 4.5:1
  * or better. The light pair is the mock's #0a6b2a on its wash made opaque; the dark pair is a terminal's phosphor, switched as the themes switch
- * (the device's dark unless the player chose light, and a player's chosen dark).
+ * (the device's dark unless the player chose light, and a player's chosen dark). Its own ink wears no shadow: under a card's bright ink (Feelin' Fab's,
+ * engine/ui/thread/thread.css `data-kb-bright-ink`) the post's words carry a black outline, which `text-shadow` would hand down to the tail and smear its
+ * green (issue #1902), so the tail sets its own.
  */
 .dw-ywst {
   --dw-ywst-ink: #0a6b2a;
   --dw-ywst-ground: #eaf4ed;
   font-family: Verdana, Geneva, sans-serif;
   color: var(--dw-ywst-ink);
+  text-shadow: none;
   /* The model's text can hold paragraph breaks and a word longer than the column: both are kept and broken here (the block is no part of .kb-bb). */
   white-space: pre-wrap;
   overflow-wrap: anywhere;

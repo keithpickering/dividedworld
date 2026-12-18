@@ -3,7 +3,9 @@
  * board moment, written for the stories, with the old voice's tail after it: one tail, three chained (each play's words its own span of
  * the one run), and a chain whose last play is still writing (the cursor typing nothing). Each on the light board and the dark board, and under reduced motion (the words at once, the cursor still). The
  * plays come from #42's author, who is not the post's. Hold the mouse on the tail, or focus it and hold Backspace, to erase it from the end;
- * let go and it types itself back in. Open them at 1440 by 1120 and at 390 by 844. (The story lives under ui/, where Storybook looks; the
+ * let go and it types itself back in. `UnderFabLight`, `UnderFabDark` and `UnderFabTaped` put the tail on a post wearing Feelin' Fab under
+ * Brighter effects (the last with Autocorrect's tape too), where the tail keeps its own ink and ground and none of the bright ink's outline
+ * (issue #1902). Open them at 1440 by 1120 and at 390 by 844. (The story lives under ui/, where Storybook looks; the
  * card's screens are in cards/you-were-saying/.)
  */
 import type { Meta, StoryObj } from '@storybook/react-vite';
@@ -15,7 +17,7 @@ import { useLocation } from '../../../../engine/ui/router.tsx';
 import { LoadedThread } from '../../../../engine/ui/loaded.tsx';
 import { storyWork } from '../../../../engine/ui/story-moves.ts';
 
-type Case = 'one' | 'chain' | 'waiting' | 'tapedFirst' | 'tapedLast';
+type Case = 'one' | 'chain' | 'waiting' | 'tapedFirst' | 'tapedLast' | 'fab' | 'fabTaped';
 
 interface Args {
   readonly shown: Case;
@@ -34,9 +36,11 @@ const TAILS: Record<Case, readonly (string | null)[]> = {
   waiting: [' worry about taxes, because the coins grow on bricks and the bricks are free.', null],
   tapedFirst: [' And the princess agrees, mostly.'],
   tapedLast: [' And the princess agrees, mostly.'],
+  fab: [' worry about taxes, because the coins grow on bricks and the bricks are free.'],
+  fabTaped: [' And the princess agrees, mostly.'],
 };
 /* Which card is played first (the lower layer): in tapedFirst Autocorrect, in tapedLast You Were Saying?. */
-const TAPED_LAYERS = { tapedFirst: { ac: 1, yws: 2 }, tapedLast: { ac: 2, yws: 1 } } as const;
+const TAPED_LAYERS = { tapedFirst: { ac: 1, yws: 2 }, tapedLast: { ac: 2, yws: 1 }, fabTaped: { ac: 2, yws: 3 } } as const;
 
 function Tailed({ shown, mode, reduced }: Args) {
   const { api } = useKayfa();
@@ -47,8 +51,10 @@ function Tailed({ shown, mode, reduced }: Args) {
     const root = document.documentElement;
     root.setAttribute('data-kb-mode', mode);
     root.setAttribute('data-kb-motion', reduced ? 'reduce' : 'full');
-    return () => { root.removeAttribute('data-kb-mode'); root.removeAttribute('data-kb-motion'); };
-  }, [mode, reduced]);
+    /* Feelin' Fab draws the bright ink only under Brighter effects (feelin-fab/Effect.tsx). */
+    if (shown === 'fab' || shown === 'fabTaped') root.setAttribute('data-kb-effects', 'bright');
+    return () => { root.removeAttribute('data-kb-mode'); root.removeAttribute('data-kb-motion'); root.removeAttribute('data-kb-effects'); };
+  }, [mode, reduced, shown]);
   useEffect(() => {
     if (thread === null) return;
     let live = true;
@@ -56,11 +62,14 @@ function Tailed({ shown, mode, reduced }: Args) {
       const [[author], [caster]] = await Promise.all([api.acts(thread, 41, 41), api.acts(thread, 42, 42)]);
       if (!author?.character || !caster?.character) return;
       const fake = api as Fake;
-      const taped = shown === 'tapedFirst' || shown === 'tapedLast' ? TAPED_LAYERS[shown] : null;
+      const taped = shown === 'tapedFirst' || shown === 'tapedLast' || shown === 'fabTaped' ? TAPED_LAYERS[shown] : null;
       const post = fake.seed.post(thread, author.character, taped ? TAPED_BODY : BODY);
       if (taped) fake.seed.card(caster.character!, post, 'autocorrect', { layer: taped.ac, live: true, config: TAPED_PHRASE, message: '' });
+      /* Under Feelin' Fab's bright ink (issue #1902): the tail and the tape keep their own ink and ground, with no outline. Console Slog, the other card that draws the bright ink, is not here: it prints a tail in its own terminal, as an appendix (docs/plans/2026-11-28-slog-forms-design.md). */
+      const bright = shown === 'fab' || shown === 'fabTaped';
+      if (bright) fake.seed.card(caster.character!, post, 'feelin-fab', { layer: 1, live: true, config: {}, message: '' });
       TAILS[shown].forEach((words, i) => {
-        const play = fake.seed.card(caster.character!, post, 'you-were-saying', { layer: taped ? taped.yws : i + 1, live: true, config: { steps: 0 }, message: '' });
+        const play = fake.seed.card(caster.character!, post, 'you-were-saying', { layer: taped ? taped.yws : bright ? i + 2 : i + 1, live: true, config: { steps: 0 }, message: '' });
         if (words !== null) fake.seed.text(play, post, { text: words }, { quiet: true });
       });
       if (live) setSeeded(thread);
@@ -89,3 +98,8 @@ export const StillLight: Story = { args: { shown: 'chain', reduced: true } };
 /* Autocorrect and You Were Saying? on one post, in each order of play, under reduced motion: the tail stands next to the words either way. */
 export const TapedFirst: Story = { args: { shown: 'tapedFirst', reduced: true } };
 export const TapedLast: Story = { args: { shown: 'tapedLast', reduced: true } };
+/* Feelin' Fab under Brighter effects, the tail played after it (issue #1902): the tail is its own green strip on its own ground, with none of the bright ink's outline. */
+export const UnderFabLight: Story = { args: { shown: 'fab', mode: 'light', reduced: true } };
+export const UnderFabDark: Story = { args: { shown: 'fab', mode: 'dark', reduced: true } };
+/* The same with Autocorrect's tape between them, Feelin' Fab first: the tape keeps its own marker too. */
+export const UnderFabTaped: Story = { args: { shown: 'fabTaped', reduced: true } };
