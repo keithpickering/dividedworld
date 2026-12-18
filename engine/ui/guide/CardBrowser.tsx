@@ -321,7 +321,8 @@ function Cards() {
   /* The card the dialog stands at, by key; the phone row's middle card, by index. */
   const [openKey, setOpenKey] = useState<string | null>(null);
   const openRef = useRef<string | null>(null);
-  openRef.current = openKey;
+  /* The card the dialog last stood at: what it gives focus back to once it has closed (openKey is already null by then). */
+  if (openKey !== null) openRef.current = openKey;
   const [middleAt, setMiddleAt] = useState(0);
   const count = useRef(shown.length);
   count.current = shown.length;
