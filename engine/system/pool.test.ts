@@ -8,7 +8,7 @@ import {
 } from './pool.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const persona = (key: string, beats: string[] = []): Persona => ({ key, name: key, beats }) as unknown as Persona;
+const persona = (key: string, beats: string[] = []): Persona => ({ key, name: key, beats, voice: 'chat' }) as unknown as Persona;
 const ROSTER = [persona('boss1'), persona('old'), persona('mod1', ['general']), persona('mem1', ['arcade']), persona('wait'), persona('bench'), persona('fresh', ['general'])];
 const OFFICES = { boss1: 'boss', old: 'member', mod1: 'mod', mem1: 'member', wait: 'waiting', bench: 'benched', fresh: 'member' };
 const CTX: PoolContext = { offices: OFFICES, boards: { b1: 'general', b2: 'arcade' }, characters: { mod1: 'c-mod1', old: 'c-old' }, lockouts: [] };

@@ -169,7 +169,7 @@ export function candidates(
     const office = officeOf(staff);
     if (staff == null || office === null || (thread !== null && locked.has(JSON.stringify([ctx.characters[staff], thread])))) return;
     const mustSpin = thread !== null && onSystem.has(thread);
-    if (mustSpin && (act === null || byKey.get(staff)!.voice === 'oldVoice')) return;
+    if (mustSpin && (act === null || byKey.get(staff)!.voice !== 'chat')) return;
     out.push({ staff, office, trigger, thread, quoting, act, subject, mustSpin });
   };
 

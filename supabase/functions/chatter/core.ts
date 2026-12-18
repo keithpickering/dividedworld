@@ -477,9 +477,9 @@ async function drawTheSessions(db: Db, tuned: Instance, context: Context, day: s
 }
 
 /** The bounds a call's prompt and repair are held to. */
-/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null. */
+/** A kept pick as `kept_picks` returns it: one written before `subject` existed has none, and reads as null; one written before `mustSpin` existed reads as false. */
 function keptRead<K extends { pick: PoolPick }>(k: K): K {
-  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null } };
+  return { ...k, pick: { ...k.pick, subject: k.pick.subject ?? null, mustSpin: k.pick.mustSpin ?? false } };
 }
 
 export function limitsOf(settings: Instance['settings']) {
