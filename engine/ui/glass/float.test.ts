@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
-import { floatNudge, floatResting, floatStep, type FloatTuning } from './float.ts';
+import { FLOAT_AT_REST, floatNudge, floatResting, floatStep, type FloatTuning } from './float.ts';
 import { DEFAULT_FEELS, feelTokens } from './motion-tokens.ts';
 
 describe('float model', () => {
@@ -29,5 +29,16 @@ describe('float model', () => {
     assert.deepEqual(feelTokens('snappy', { smooth: { float } }).float, DEFAULT_FEELS.snappy.float);
     assert.deepEqual(DEFAULT_FEELS.smooth.float, { stiffness: 40, damping: 0.52, reach: 12 });
     assert.deepEqual(DEFAULT_FEELS.snappy.float, { stiffness: 160, damping: 0.52, reach: 12 });
+  });
+  test('a NaN scroll or tuning leaves the spring usable', () => {
+    const t = { stiffness: 180, damping: 0.72, reach: 40 };
+    assert.deepEqual(floatNudge({ offset: 3, velocity: 5 }, Number.NaN, t, 900), { offset: 3, velocity: 5 });
+    assert.deepEqual(floatStep({ offset: 3, velocity: 5 }, 16, { ...t, stiffness: Number.NaN }), FLOAT_AT_REST);
+  });
+  test('a step pulls the piece home', () => {
+    const t = { stiffness: 180, damping: 0.72, reach: 40 };
+    const s = floatStep({ offset: 20, velocity: 0 }, 16, t);
+    assert.ok(s.offset > 0 && s.offset < 20 && s.velocity < 0);
+    assert.deepEqual(floatStep({ offset: -20, velocity: 0 }, 16, t), { offset: -s.offset, velocity: -s.velocity });
   });
 });

@@ -17,13 +17,13 @@ const clamp = (x: number, reach: number): number => Math.max(-reach, Math.min(re
 
 /** A scroll of `dy` px (positive down) holds the piece back by that much, up to the reach; a jump of more than `view` nudges nothing. */
 export function floatNudge(s: FloatState, dy: number, t: FloatTuning, view: number): FloatState {
-  if (Math.abs(dy) > view) return s;
+  if (!(Math.abs(dy) <= view)) return s; // a jump, or a scroll that read as NaN
   return { offset: clamp(s.offset + dy, t.reach), velocity: s.velocity };
 }
 
 /** Steps the spring `ms` forward (at most 64). A stiffness of 0 or less is no float at all. */
 export function floatStep(s: FloatState, ms: number, t: FloatTuning): FloatState {
-  if (t.stiffness <= 0) return FLOAT_AT_REST;
+  if (!(t.stiffness > 0)) return FLOAT_AT_REST; // also a NaN stiffness
   const c = 2 * t.damping * Math.sqrt(t.stiffness);
   let { offset, velocity } = s;
   for (let left = Math.min(ms, LONGEST_MS); left > 0; left -= SUBSTEP_MS) {
