@@ -1102,6 +1102,51 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
       });
 
+      /* A piece edge inside a held stretch never moves while it is held: a stretch that grows over an edge only `cuts` kept keeps that edge. */
+      test('a held stretch that grows across an edge only a cut kept keeps that edge', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = []; cover.reading = [];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha ', 'beta gamma delta']);
+        const next = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, next, 2);
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(drawn(container)).toEqual(['alpha ', 'beta gamma delta']);
+        expect(window.getSelection()!.anchorNode).toBe(anchor);
+      });
+
+      /* A press with another button (a right click for the menu's Copy, a middle click) replaces no selection: the selection's stretch stays held. */
+      test('a press with another button than the primary keeps the selection\'s pieces held', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        const anchor = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(anchor, 1, anchor, 4);
+        cover.at = [[0, 100], [300, 400]];
+        box(container).dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true, button: 2, buttons: 2, clientX: 0, clientY: 5 }));
+        expect(drawn(container)).toEqual(['alpha ', 'beta:u', ' gamma ', 'delta:c']);
+        expect(window.getSelection()!.anchorNode).toBe(anchor);
+        act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true, button: 2 })); });
+      });
+
+      /* A press whose pointerup was lost (let go outside the window): a move with no button down ends it, so its caret no longer holds. */
+      test('a move with no button down ends a press whose pointerup was lost', async () => {
+        stub();
+        const { container } = mountFour();
+        await settle(container);
+        press(container);
+        const caret = container.querySelector('[data-kb-at="6"]')!.firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 1, caret, 1);
+        act(() => { document.dispatchEvent(new MouseEvent('pointermove', { bubbles: true, buttons: 0 })); });
+        cover.at = [[0, 100], [300, 400]]; cover.reading = [[0, 100], [200, 300]];
+        act(() => bumpFour());
+        expect(drawn(container)).toEqual(['alpha:c:u', ' beta ', 'gamma:u', ' ', 'delta:c']);
+      });
+
       test('a selection that runs on past the box holds from its first piece to the end', async () => {
         stub();
         const { container } = mountFour();
@@ -1238,6 +1283,44 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         range.at = [300, 400];
         selectstart(document.body);
         expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      });
+
+      /* A keyboard start from a caret in a link: the link's selection side is held as the caret's piece is, through the redraw it causes, and is judged once the caret has gone. */
+      test('a keyboard start from a caret in a link holds the link while another piece is redrawn, and lets it go after', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        const caret = link(container).firstChild!;
+        window.getSelection()!.setBaseAndExtent(caret, 2, caret, 2);
+        range.at = [100, 500];
+        act(() => { caret.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        expect(texts(container, '[data-kb-covered]:not(a)').join('').trim()).toBe('more shut');
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+        window.getSelection()!.removeAllRanges();
+        act(() => { document.dispatchEvent(new Event('selectionchange')); });
+        expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      });
+
+      /* A selection inside a form control or an editable cannot reach a post's words: its start is not judged. */
+      test('a selectstart inside a text field or an editable judges nothing', async () => {
+        stub();
+        range.at = [400, 500]; range.press = null; range.reading = null;
+        const { container } = mountLinked();
+        await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+        await act(async () => { await new Promise((r) => setTimeout(r, 30)); });
+        const field = document.createElement('textarea');
+        const editable = document.createElement('div');
+        editable.setAttribute('contenteditable', 'true');
+        editable.innerHTML = '<b>words</b>';
+        document.body.append(field, editable);
+        range.at = [300, 400];
+        const before = measured.length;
+        field.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }));
+        editable.querySelector('b')!.firstChild!.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true }));
+        expect(measured.length).toBe(before);
+        expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+        field.remove(); editable.remove();
       });
 
       test('a post that is not split hears no selectstart', async () => {

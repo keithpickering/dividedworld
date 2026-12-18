@@ -483,11 +483,13 @@ const NO_CUTS: readonly number[] = [];
 interface Drawn { readonly covered: readonly CoveredRange[]; readonly unread: readonly CoveredRange[]; readonly cuts: readonly number[] }
 const NOTHING_DRAWN: Drawn = { covered: NO_RANGES, unread: NO_RANGES, cuts: NO_CUTS };
 
-/** Whether a cover's `reading` is a judgment of its own (Hot Box's), so a post it is on is judged twice: not one with no `reading`, nor one whose `reading` is only a faster `at` (`Obscured.readingIsFasterAt`, Whoops!'s). */
-const splits = (c: Obscured): boolean => c.reading !== undefined && c.readingIsFasterAt !== true;
-
-/** What a selection asks a cover on a split post: its `at`, or its `reading` where that is only a faster `at` (the same answer but at a rare point, at a fraction of the cost). */
-const selectionAt = (c: Obscured, x: number, y: number): boolean => (c.readingIsFasterAt && c.reading ? c.reading(x, y) : c.at(x, y));
+/**
+ * Which judge a selection asks a cover: its `at`, or its `reading` where that is only a faster `at` (`Obscured.readingIsFasterAt`, Whoops!'s: the same answer but at a rare point, at a fraction of the cost). Tab and a screen reader ask
+ * `reading ?? at`; a cover for which the two differ (Hot Box's, whose `reading` is a judgment of its own) splits the post it is on (`splits`), which is then judged twice.
+ */
+const selectionJudge = (c: Obscured): NonNullable<Obscured['reading']> => (c.readingIsFasterAt && c.reading ? c.reading : c.at);
+const splits = (c: Obscured): boolean => selectionJudge(c) !== (c.reading ?? c.at);
+const selectionAt = (c: Obscured, x: number, y: number): boolean => selectionJudge(c).call(c, x, y);
 const sameRanges = (a: readonly CoveredRange[], b: readonly CoveredRange[]): boolean => a === b || (a.length === b.length && a.every((r, i) => r[0] === b[i]![0] && r[1] === b[i]![1]));
 const sameCuts = (a: readonly number[], b: readonly number[]): boolean => a === b || (a.length === b.length && a.every((c, i) => c === b[i]));
 
@@ -513,16 +515,14 @@ const WINDOW_MOST = 4;
  * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
  * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
  *   (press-gate.ts). It is drawn before the press's `mousedown` starts the selection.
- * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`); see that listener for the start it leaves alone and the caret it holds.
+ * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`); see that listener for the starts it leaves alone and the caret it holds.
  *
  * Only the words a selection lies on wait (issue #1949): drawing the ranges again replaces the text nodes of the pieces it re-cuts (design 2026-11-29, section 2.3), and a selection whose node is replaced is lost. So on a split post each
- * judgment is kept as the latest (`latest`), and what is drawn is the latest everywhere but the stretch of pieces the document's selection lies on in `box` (`heldStretch`: a selection that is not collapsed, or a caret while the press
- * the re-judge ran for is down, since that caret is a drag's anchor). Inside that stretch the ranges drawn are kept, cut at its edges so those pieces keep their offsets, words and marks (`keepHeld`, and `cuts` for the renderer), and React
- * keeps their text nodes; every other piece is drawn at once. When the selection moves or goes (`selectionchange`) or the press is up (`pointerup`, `pointercancel`), what is drawn is worked out again from the latest judgment, by range
- * arithmetic with nothing measured, so a drag's stream of selection changes stays cheap, and nothing at all is done while nothing is owed. A link's selection side waits the same way, only while the selection lies on that link; its Tab side
- * and focus never wait, since they replace no text node. The cost, stated plainly: while a selection lies on some words, a change a card makes to those words (a line Hot Box's sweep newly clears, say) is not read out of or into a
- * screen reader's view, nor in or out of a selection, until the selection moves off them or is let go. A select-all lies on the whole post, so it holds the whole post.
- * A post that is not split (a cover with no `reading`, or whose `reading` is only a faster `at`, Whoops!'s) holds nothing and draws each judgment at once; when the covers stop being split nothing stays held, so a cover that goes is never left drawn.
+ * judgment is kept as the latest (`latest`), and what is drawn is the latest everywhere but the stretch of pieces the document's selection lies on in `box` (`heldStretch`): a selection that is not collapsed, or a caret while the press
+ * the re-judge ran for is down or a keyboard start extends from it. Inside that stretch the pieces keep their edges, words and marks, so React keeps their text nodes; a link the selection lies on keeps its selection side. Tab and focus
+ * never wait. The cost, stated plainly: while a selection lies on some words, a change a card makes to those words (a line Hot Box's sweep newly clears, say) is not read out of or into a screen reader's view, nor in or out of a selection,
+ * until the selection moves off them or is let go; a select-all lies on the whole post, so it holds the whole post. The listeners on `selectstart` and on the selection's changes (`settle`) say how each case is drawn.
+ * A post that is not split holds nothing and draws each judgment at once; when the covers stop being split nothing stays held, so a cover that goes is never left drawn.
  *
  * A judgment sets the ranges only when they differ, which is what ends the render it causes. Then, once the renderer has drawn them (a layout effect on the ranges), `reachable` takes the links and buttons the cover leaves no way to out of the
  * Tab order, and focus that was on one goes to the mark of the card that covered it, with no scroll, so the way back to the post's state is the next thing Tab finds.
@@ -544,24 +544,31 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
   /* What a selection follows (a link's words are judged by it, as the pieces are, in `reachable`): on a split post, `at`, or a cover's `reading` where that is only a faster `at`; otherwise the one judgment. */
   const selecting = useCallback((x: number, y: number) => covers.all().some((c) => selectionAt(c, x, y)), [covers]);
-  /* Whether the press the pointerdown re-judge ran for is still down: its caret is a drag's anchor, and holds its piece. */
+  /* Whether the primary press the pointerdown re-judge ran for is still down: its caret is a drag's anchor, and holds its piece. */
   const pressed = useRef(false);
+  /* The caret a keyboard start in this box extends from (`selectstart`): it holds its piece while the selection is still that caret. */
+  const keyCaret = useRef<{ readonly node: Node; readonly offset: number } | null>(null);
+  /* Whether a caret in the box holds its piece now. */
+  const caretHolds = useCallback(() => pressed.current || keyCaret.current !== null, []);
+  /* Arms the watch for a press whose pointerup is lost (set by the effect that hears the press's end). */
+  const watchPress = useRef<(() => void) | null>(null);
   /* The links whose selection side `reachable` last left as it was, and a count bumped when the selection leaves one, which runs `reachable` again. */
   const heldLinks = useRef<readonly HTMLElement[]>([]);
   const [released, setReleased] = useState(0);
   /* Whether the selection lies on `el` and holds it: only on a split post. */
-  const holds = useCallback((el: HTMLElement): boolean => !!box && covers.all().some(splits) && selectionTouches(el, box.ownerDocument.getSelection(), pressed.current), [box, covers]);
+  const holds = useCallback((el: HTMLElement): boolean => !!box && covers.all().some(splits) && selectionTouches(el, box.ownerDocument.getSelection(), caretHolds()), [box, covers, caretHolds]);
 
   /*
-   * Draws the latest judgment, but for the stretch the selection lies on (none with `free`: a press replaces the selection). A caret counts while the judged press is down, or where `caret` says so (a keyboard start extends from it).
-   * `sync` draws it before the listener returns. Sets nothing where nothing changes.
+   * Draws the latest judgment, but for the stretch the selection lies on (none with `free`: a primary press replaces the selection; a caret counts as `caretHolds` says). `sync` draws it before the listener returns. Sets nothing where
+   * nothing changes. A piece edge inside a held stretch never moves while it is held: the drawn ranges are kept there (`keepHeld`), and so is every cut already drawn there, beside the stretch's own edges, so a stretch that grows over
+   * an edge only a cut made keeps it.
    */
-  const draw = useCallback((sync: boolean, free = false, caret = false) => {
+  const draw = useCallback((sync: boolean, free = false) => {
     if (!box) return;
     const was = shown.current;
     const newest = latest.current;
-    const held = free || !covers.all().some(splits) ? null : heldStretch(box, box.ownerDocument.getSelection(), caret || pressed.current);
-    const edges = held === null ? NO_CUTS : held.filter((c) => c > 0 && Number.isFinite(c));
+    const held = free || !covers.all().some(splits) ? null : heldStretch(box, box.ownerDocument.getSelection(), caretHolds());
+    const edges = held === null ? NO_CUTS : [...new Set([...was.cuts.filter((c) => c > held[0] && c < held[1]), ...held.filter((c) => c > 0 && Number.isFinite(c))])].sort((p, q) => p - q);
     const next: Drawn = held === null ? { ...newest, cuts: NO_CUTS } : {
       covered: reuse(keepHeld(was.covered, newest.covered, held), newest.covered, was.covered),
       unread: reuse(keepHeld(was.unread, newest.unread, held), newest.unread, was.unread),
@@ -570,7 +577,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     if (next.covered === was.covered && next.unread === was.unread && next.cuts === was.cuts) return;
     shown.current = next;
     if (sync) flushSync(() => setDrawn(next)); else setDrawn(next);
-  }, [box, covers]);
+  }, [box, covers, caretHolds]);
 
   const judge = useCallback(() => {
     if (!box) return;
@@ -596,59 +603,84 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
       if (liftedOver(down.target, box)) return;
       /* A press with Shift extends a selection that is already there, and the words it lies on are not replaced. */
       if (down.shiftKey) return;
-      pressed.current = true;
+      /* Only a primary press starts a selection and replaces the one there is; another button (a right click for the menu's Copy, a middle click) keeps it, and its stretch stays held. */
+      const primary = down.button === 0;
+      keyCaret.current = null;
+      if (primary) { pressed.current = true; watchPress.current?.(); }
       const at = (x: number, y: number) => covers.all().some((c) => c.at(x, y, down.timeStamp));
       latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', at), shown.current.covered, latest.current.covered) };
-      /* Synchronously: the press's `mousedown` follows this event at once and starts the selection, so the words must already be drawn as this press leaves them. A render left to React would come after it. Nothing is held: the press replaces the selection. */
-      draw(true, true);
+      /* Synchronously: the press's `mousedown` follows this event at once and starts the selection, so the words must already be drawn as this press leaves them. A render left to React would come after it. */
+      draw(true, primary);
       /* A link's words are not in the pieces: they are judged by the same stamp, with the pieces drawn as this press leaves them. */
-      reselect(box, at);
+      reselect(box, at, primary ? undefined : holds);
     };
     box.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     return () => box.removeEventListener('pointerdown', onDown, true);
-  }, [box, split, covers, draw]);
+  }, [box, split, covers, draw, holds]);
 
   /*
    * On a selection starting anywhere in the document (`selectstart`: a drag begun in another post or outside this one, a select-all, a keyboard start), while the post is split: `covered` (and the selection side of a link's words)
    * is judged again as the cover stands now, by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), so a clearing that closed since this post's last press or version leaves its
    * words out of the selection that forms. It is drawn at once (`flushSync`), before the selection forms, but for the words a selection still lies on as it starts, which wait as they would for any judgment (see above). Not for the
-   * selectstart of a press this box already judged and that is still down: that press was judged against the cover as it stood before it, and a re-cut now would replace the node its anchor was just placed in.
+   * selectstart of a press this box already judged and that is still down: that press was judged against the cover as it stood before it, and a re-cut now would replace the node its anchor was just placed in. Nor for one inside a form
+   * control or an editable (an input, a textarea, a select, `contenteditable`), since a selection there cannot reach a post's words: every split post on the page hears each start, and this keeps typing in the reply box from judging them.
    * A selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow) extends from that caret, so the caret's own piece is held, as a press's caret is, and keeps its node; every
-   * other piece is drawn from the new judgment. A select-all is aimed at the document's root, not inside the box, and replaces the selection whole, so a caret left in the box holds nothing then.
+   * other piece is drawn from the new judgment. The caret holds (`keyCaret`) while the selection is still that caret, and a link it lies in keeps its selection side the same way. A select-all is aimed at the document's root, not inside
+   * the box, and replaces the selection whole, so a caret left in the box holds nothing then.
    */
   useEffect(() => {
     if (!box || !split) return undefined;
     const doc = box.ownerDocument;
     const onStart = (event: Event) => {
       if (pressed.current) return;
+      const target = event.target instanceof Node ? event.target : null;
+      const from = target instanceof Element ? target : target?.parentElement;
+      if (from?.closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])')) return;
       const sel = doc.getSelection();
-      const caret = !!sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && event.target instanceof Node && box.contains(event.target);
+      const caret = !!sel && sel.rangeCount > 0 && sel.isCollapsed && box.contains(sel.anchorNode) && target !== null && box.contains(target);
+      keyCaret.current = caret ? { node: sel!.anchorNode!, offset: sel!.anchorOffset } : null;
       const at = (x: number, y: number) => covers.all().some((c) => selectionAt(c, x, y));
       latest.current = { ...latest.current, covered: reuse(judgeWords(box, 'data-kb-at', at), shown.current.covered, latest.current.covered) };
-      draw(true, false, caret);
-      reselect(box, at, caret ? (el) => selectionTouches(el, sel, true) : holds);
+      draw(true);
+      reselect(box, at, holds);
     };
     doc.addEventListener('selectstart', onStart, { capture: true, passive: true });
     return () => doc.removeEventListener('selectstart', onStart, true);
   }, [box, split, covers, draw, holds]);
 
   /*
-   * While the post is split: the selection's changes and the end of a press redraw what a selection held, from the latest judgment, measuring nothing, and return at once when nothing is owed. A link the selection has left is judged again
-   * (`released`). When the covers stop being split the version change that did it draws at once, holding nothing.
+   * While the post is split: the selection's changes and the end of a press redraw what a selection held, from the latest judgment, and return at once when nothing is owed. That is range arithmetic and a walk of the pieces with
+   * `intersectsNode` (`heldStretch`), with no layout measured, so a drag's stream of selection changes stays cheap. A keyboard start's caret stops holding once the selection is no longer that caret, and a link the selection has left is
+   * judged again (`released`). A press whose pointerup is lost (let go outside the window) ends at the next move with no button down or the next press elsewhere, heard only while the press is down. When the covers stop being split the
+   * version change that did it draws at once, holding nothing.
    */
   useEffect(() => {
     if (!box || !split) return undefined;
     const doc = box.ownerDocument;
     const settle = () => {
+      const key = keyCaret.current;
+      if (key) {
+        const sel = doc.getSelection();
+        if (!sel || !sel.isCollapsed || sel.anchorNode !== key.node || sel.anchorOffset !== key.offset) keyCaret.current = null;
+      }
       const was = shown.current;
       if (was.covered !== latest.current.covered || was.unread !== latest.current.unread || was.cuts.length > 0) draw(false);
       if (heldLinks.current.some((el) => !holds(el))) setReleased((n) => n + 1);
     };
-    const up = () => { pressed.current = false; settle(); };
+    const lost = (event: Event) => {
+      const e = event as PointerEvent;
+      if (e.type === 'pointermove' ? e.buttons === 0 : !(e.target instanceof Node && box.contains(e.target))) up();
+    };
+    const unwatch = () => { doc.removeEventListener('pointermove', lost, true); doc.removeEventListener('pointerdown', lost, true); };
+    const up = () => { pressed.current = false; unwatch(); settle(); };
+    watchPress.current = () => { doc.addEventListener('pointermove', lost, { capture: true, passive: true }); doc.addEventListener('pointerdown', lost, { capture: true, passive: true }); };
     doc.addEventListener('selectionchange', settle);
     doc.addEventListener('pointerup', up, true);
     doc.addEventListener('pointercancel', up, true);
-    return () => { doc.removeEventListener('selectionchange', settle); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', up, true); pressed.current = false; };
+    return () => {
+      doc.removeEventListener('selectionchange', settle); doc.removeEventListener('pointerup', up, true); doc.removeEventListener('pointercancel', up, true); unwatch();
+      watchPress.current = null; pressed.current = false; keyCaret.current = null;
+    };
   }, [box, split, draw, holds]);
 
   /* On the box's size, on the words drawn again and on a picture loading: only while a cover is registered, and never faster than WINDOW_MOST per WINDOW_MS (the rest wait, and are made once the window has passed). */
