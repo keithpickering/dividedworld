@@ -12,7 +12,7 @@ The owner's words. "I'd like to use a session to report small bugs and delegate 
 whole process with a new session for each small bug is arduous." and "go ahead with the permission PR and file both
 issues" (the owner, 2026-12-17).
 
-Extended. On 2026-12-18 the rule "A half-built feature is dark" (#1952) left one case open: a small fix to code that a
+Incident. On 2026-12-18 the rule "A half-built feature is dark" (#1952) left one case open: a small fix to code that a
 plan's flag still covers. The build asked it as a design question, and the owner's answer, relayed by the coordinating
 session, was that such a fix reads the flag through the registry, merges as a dark PR, and is lifted by the plan's
 lifting PR.
