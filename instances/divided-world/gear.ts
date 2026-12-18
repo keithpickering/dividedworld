@@ -19,6 +19,6 @@ export const gear: readonly GearRules[] = deepFreeze<readonly GearRules[]>([
   { key: 'plumbers-cap-purple', name: "Purple Plumber's Cap", line: 'Perfect for tennis.', rarity: 'rare' },
   { key: 'mustache', name: 'Mustache', line: 'Not a disguise. Do not ask.', rarity: 'uncommon' },
   { key: 'shades', name: 'Shades', line: 'Indoors, at night, for no reason.', rarity: 'common' },
-  { key: 'button', name: '"I Really Wish I Weren\'t Here" Button', line: 'A pin for a long meeting.', rarity: 'rare' },
+  { key: 'button', name: '"I Really Wish I Weren\'t Here Right Now!" Button', line: 'A pin for a long meeting.', rarity: 'rare' },
   { key: 'nostalgic-hat', name: 'Nostalgic Hat', line: 'It smells like a summer that never ended.', rarity: 'rare', eventOnly: true },
 ]);

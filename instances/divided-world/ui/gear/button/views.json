@@ -2,27 +2,27 @@
   "default": "front",
   "views": {
     "three-quarter-left": {
-      "width": 855,
-      "height": 1019,
+      "width": 873,
+      "height": 1007,
       "pivot": {
-        "x": 414,
-        "y": 509
+        "x": 422,
+        "y": 495
       }
     },
     "front": {
       "width": 1024,
-      "height": 1014,
+      "height": 1011,
       "pivot": {
         "x": 512,
-        "y": 509
+        "y": 495
       }
     },
     "three-quarter-right": {
-      "width": 855,
-      "height": 1019,
+      "width": 873,
+      "height": 1007,
       "pivot": {
-        "x": 441,
-        "y": 509
+        "x": 451,
+        "y": 495
       }
     }
   }

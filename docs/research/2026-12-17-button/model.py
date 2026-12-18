@@ -1,11 +1,12 @@
-# Builds the "I Really Wish I Weren't Here" button's model.blend: a pin-back button facing +X, its printed face a packed texture.
+# Builds the "I Really Wish I Weren't Here Right Now!" button's model.blend: a pin-back button facing +X, its printed face a packed texture.
 import bpy, bmesh, math, sys
-from mathutils import Vector
+from mathutils import Matrix
 face_png, out = sys.argv[sys.argv.index('--') + 1:][:2]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 R = 1.0          # the button's radius
 T = 0.16         # from the back plane to the rim's crown
-DOME = 0.05      # how far the middle of the face rises above the rim's crown
+DOME = 0.12      # how far the middle of the face rises above the rim's crown
+TILT = 19        # degrees the button leans back, top away from the viewer, as a pin leans on a chest: the rig's light is high, so an upright face catches little of it
 SEG = 192
 # The profile, (radius, x), from the back's middle round the rolled edge to the face's middle.
 prof = [(0.0, -T * 0.25), (0.90 * R, -T * 0.25)]
@@ -39,6 +40,7 @@ for f in bm.faces:
     for l in f.loops:
         co = l.vert.co
         l[uv].uv = (0.5 + co.y * S, 0.5 + co.z * S)
+bmesh.ops.rotate(bm, verts=bm.verts, cent=(0, 0, 0), matrix=Matrix.Rotation(math.radians(-TILT), 3, 'Y'))
 me = bpy.data.meshes.new('button')
 bm.to_mesh(me)
 bm.free()
@@ -57,9 +59,10 @@ tex = nt.nodes.new('ShaderNodeTexImage')
 tex.image = img
 tex.interpolation = 'Cubic'
 nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
-bsdf.inputs['Roughness'].default_value = 0.35
-bsdf.inputs['Coat Weight'].default_value = 0.6
-bsdf.inputs['Coat Roughness'].default_value = 0.12
+bsdf.inputs['Roughness'].default_value = 0.18
+bsdf.inputs['Coat Weight'].default_value = 1.0     # the film a pin's face is pressed under: a full, hard clear coat
+bsdf.inputs['Coat Roughness'].default_value = 0.04
+bsdf.inputs['Coat IOR'].default_value = 1.6
 me.materials.append(mat)
 piv = bpy.data.objects.new('pivot', None)
 piv.location = (0.0, 0.0, 0.0)
