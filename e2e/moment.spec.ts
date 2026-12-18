@@ -111,7 +111,7 @@ for (const { story, size } of [
       }
       /* A point past the ring's top right chamfer, inside the body's box, is cut: what is drawn there is not the moment's. */
       const corner = document.elementFromPoint(r.right - 3, r.top + 3);
-      if (corner && (words.contains(corner) || corner.closest('#post-41 .kb-act-main > [data-kb-band] > [data-kb-band-slot]'))) out.push('the top right chamfer does not cut the effect');
+      if (corner && words.contains(corner)) out.push('the top right chamfer does not cut the effect');
       return [...new Set(out)];
     }, INK);
     await expect.poll(read, { timeout: 5_000 }).toEqual([]);

@@ -135,6 +135,9 @@ export function MomentFrame({ play, at, read, back, backLabel = 'Back to now', b
 /** The room the hung tag keeps from what stands on the date bar to its right (the marks, the permalink), in px. */
 const TAG_GAP = 8;
 
+/** The mark on the body a moment is shown in, which cuts the body's band layers to the ring (moment.css). */
+const MASKED = 'data-kb-moment-clipped';
+
 /**
  * The ring's and the tag's places: in the thread the ring is over the post body the moment sits in (engine/ui/cards/body.ts), and the
  * tag hangs on the post's date bar, its foot on the body's top edge, out of the post's flow, so the words stand where they stood when
@@ -145,9 +148,6 @@ const TAG_GAP = 8;
  * (a takeover moves them, and a moved moment is measured at its next render). With no body, both are the stylesheet's: the ring is the
  * moment's own box and the tag stands in the moment's flow.
  */
-/** The mark on the body a moment is shown in, which cuts the body's band layers to the ring (moment.css). */
-const MASKED = 'data-kb-moment-clipped';
-
 function useRing() {
   const host = useRef<HTMLDivElement | null>(null);
   const ring = useRef<HTMLDivElement>(null);
