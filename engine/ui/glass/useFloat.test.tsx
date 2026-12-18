@@ -171,6 +171,25 @@ describe('the driver', () => {
     expect(el.hasAttribute('data-kb-floating')).toBe(true);
   });
 
+  test('a slow frame steps the spring by all of its time, in steps the model takes', () => {
+    const el = piece(); reg(el); near(el, true);
+    scrollBy(60); tick();
+    const first = floatStep(floatNudge(FLOAT_AT_REST, 60, TUNING, 800), 16, TUNING);
+    const slow = () => { const cbs = [...queue.values()]; queue = new Map(); now += 200; for (const cb of cbs) cb(now); };
+    slow();
+    const want = floatStep(floatStep(floatStep(floatStep(first, 64, TUNING), 64, TUNING), 64, TUNING), 8, TUNING);
+    expect(el.style.translate).toBe(`0 ${want.offset}px`);
+  });
+
+  test('at ten frames a second the smooth spring still rests within two seconds of the scroll', () => {
+    const el = piece(); stops.push(floatOnScroll(el, feelTokens('smooth').float)); near(el, true);
+    scrollBy(60);
+    const slow = () => { const cbs = [...queue.values()]; queue = new Map(); now += 100; for (const cb of cbs) cb(now); };
+    for (let i = 0; i < 20; i++) slow();
+    expect(el.hasAttribute('data-kb-floating')).toBe(false);
+    expect(el.style.translate).toBe('');
+  });
+
   test('a second float marks the piece again', () => {
     const el = piece(); reg(el); near(el, true);
     scrollBy(60); ticks(400);

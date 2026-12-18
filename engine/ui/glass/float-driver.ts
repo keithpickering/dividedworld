@@ -2,7 +2,7 @@
  * The floating bands' driver (docs/plans/2026-12-18-floating-bands-plan.md, Task 2): what moves a glass piece (an event band's window, a move's end strip) with the page's scroll, by the
  * spring float.ts models. It is a file of its own because float.ts is the pure model, compiled by the node program and loaded by plain node tests, so it holds no DOM type; this is the UI
  * program's. One page-wide spring, one passive `scroll` listener on the window, one animation-frame loop and one IntersectionObserver for every piece. A scroll only starts the loop; each frame
- * reads `scrollY`, nudges by what was scrolled since the last frame, steps the spring by the frame's time and writes the offset to every registered piece near the view (the observer, given a
+ * reads `scrollY`, nudges by what was scrolled since the last frame, steps the spring by all of the frame's time and writes the offset to every registered piece near the view (the observer, given a
  * viewport of margin, says so; with no observer every piece is near). The loop ends when nothing was scrolled and the spring rests, and its last write clears.
  *
  * It writes `translate` (never `transform`, which an entrance or a card may own) and the mark `data-kb-floating` the sheets lift on. The mark is set when a piece starts to float and removed
@@ -13,6 +13,12 @@ import { FLOAT_AT_REST, floatNudge, floatResting, floatStep, type FloatState, ty
 const MARK = 'data-kb-floating';
 /** The first frame of a loop has no frame before it to time against; it is taken as a 60Hz frame. */
 const FIRST_FRAME_MS = 16;
+/**
+ * The model takes at most 64ms in one step, so a slow frame is fed to it in steps of that size, and the spring keeps the page's clock on a device that
+ * draws ten frames a second: it rests within the same two seconds. A stall longer than a second (a hidden tab) is taken as a second, which rests it.
+ */
+const STEP_MS = 64;
+const LONGEST_FRAME_MS = 1000;
 
 interface Piece { near: boolean; marked: boolean }
 const pieces = new Map<HTMLElement, Piece>();
@@ -38,7 +44,8 @@ function frame(now: number): void {
   lastY = y;
   const ms = lastAt === null ? FIRST_FRAME_MS : now - lastAt;
   lastAt = now;
-  spring = floatStep(floatNudge(spring, dy, tuning, window.innerHeight), ms, tuning);
+  spring = floatNudge(spring, dy, tuning, window.innerHeight);
+  for (let left = Math.min(ms, LONGEST_FRAME_MS); left > 0; left -= STEP_MS) spring = floatStep(spring, Math.min(left, STEP_MS), tuning);
   const rest = floatResting(spring);
   if (rest) spring = FLOAT_AT_REST;
   for (const [el, p] of pieces) {
