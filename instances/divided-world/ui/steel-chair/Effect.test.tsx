@@ -2583,6 +2583,17 @@ describe('it says when it has settled', () => {
     expect(busyNow()).toBe(false);
   });
 
+  test('a second play arriving does not tear the run down: the first chair\'s group is the same element', () => {
+    mount();
+    run();
+    const first = groups()[0]!;
+    expect(first).toBeDefined();
+    act(() => { hub.setPlays([play(1), play(2)]); });
+    expect(first.isConnected, 'the run was not cleared and redrawn').toBe(true);
+    expect(groups()).toContain(first);
+    expect(groups().length).toBe(2);
+  });
+
   test('the post going away while a body moves leaves it not busy', () => {
     const m = mount();
     see(true); aim(true);
@@ -2631,6 +2642,17 @@ describe('the solids: which drawing a post has, written as one decision', () => 
     run();
     expect(drawing()).toBe(want);
     expect(solidTiles().length > 0, 'the solids have a tile layer only while solid').toBe(want === 'solid');
+  });
+
+  test('the solids\' tiles are drawn in the `thrown` slot the chairs are in, not in the host', () => {
+    solid.gpu = 'ready'; solid.art = 'ready';
+    mount();
+    run();
+    const tile = solidTiles()[0];
+    expect(tile, 'a tile layer is made while solid').toBeDefined();
+    expect(tile!.parentElement).toHaveAttribute('data-kb-band-slot');
+    expect(tile!.parentElement!.closest('[data-kb-band="thrown"]')).not.toBeNull();
+    expect(tile!.parentElement).toBe(layerEl().parentElement);
   });
 
   test('under forced colors it is none, and no tile layer is made', () => {

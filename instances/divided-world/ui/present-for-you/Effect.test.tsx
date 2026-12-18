@@ -1123,6 +1123,29 @@ describe('the unwrap', () => {
       }
     });
 
+    test('a render that moves nothing measures nothing: a press that is denied re-renders the effect and does not read the room again, and the fade, which moves the room, does', async () => {
+      let reads = 0;
+      vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+        if (this.classList.contains('dw-present-room')) reads += 1;
+        return this.hasAttribute('data-kb-band-slot') ? rect({ left: 50, top: 30, width: 600, height: 500 }) : rect({ left: 0, top: 0, width: 0 });
+      });
+      draw({ author: false, area: true });
+      await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+      const settled = reads;
+      expect(settled).toBeGreaterThan(0);
+      await act(async () => { fireEvent.click(openButton()!); });
+      expect(screen.getByRole('tooltip')).toBeInTheDocument();
+      expect(reads, 'a denied press re-rendered the effect without moving the room').toBe(settled);
+      cleanup();
+      draw({ author: true, area: true, plays: [withColors] }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      const before = reads;
+      await later(Math.ceil((manifest.sheets.open.frames * 1000) / OPEN_FPS) + HOLD_MS + 50);
+      expect(document.querySelector('.dw-present')).toHaveClass('is-fading');
+      expect(reads, 'the fade moves the room, so it is read again').toBeGreaterThan(before);
+    });
+
     test('the box takes presses in a slot that takes none: a reader\'s press is denied, and the author\'s asks and opens as before', async () => {
       draw({ author: false, area: true });
       await act(async () => { fireEvent.click(openButton()!); });

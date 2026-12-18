@@ -140,10 +140,10 @@ const samePlace = (a: Place, b: Place): boolean => Math.abs(a.left - b.left) < 0
 /**
  * A box drawn in its play's slot of the `surface` band (one piece for the play, so it is named by the play alone), over the room `room` holds for it in the words' flow. The slot fills the content
  * area's padding box (or the host, where there is no area), so the box is placed at the room's offset from the slot's own corner, at the room's width; the sprite's frame gives its height, which is the
- * room's. It is measured after every commit (a fade takes the room out of the flow and into the gift's place) and again when the room or the area is resized (the words reflowing above it). Until the
+ * room's. It is measured when the slot arrives and when something that moves the room changes (`className` and `roomMoved`: a fade takes the room out of the flow and into the gift's place, and a gift that landed puts it in place), and again when the room or the area is resized (the words reflowing above it); a render that changes none of these reads nothing. Until the
  * first measure it is drawn hidden. The slot takes no pointer; the box sets its own (present.css).
  */
-function OnSurface({ host, room, play, at, className, faceRef, children }: { readonly host: RefObject<HTMLElement | null>; readonly room: () => HTMLElement | null; readonly play: Id; readonly at: string; readonly className: string; readonly faceRef: (el: HTMLElement | null) => void; readonly children: ReactNode }) {
+function OnSurface({ host, room, play, at, className, roomMoved, faceRef, children }: { readonly host: RefObject<HTMLElement | null>; readonly room: () => HTMLElement | null; readonly play: Id; readonly at: string; readonly className: string; readonly roomMoved: string; readonly faceRef: (el: HTMLElement | null) => void; readonly children: ReactNode }) {
   const into = useBand(host, 'surface', { play, at });
   const [place, setPlace] = useState<Place | null>(null);
   const roomNow = useRef(room);
@@ -155,7 +155,7 @@ function OnSurface({ host, room, play, at, className, faceRef, children }: { rea
     const next = { left: a.left - s.left, top: a.top - s.top, width: a.width };
     setPlace((was) => (was !== null && samePlace(was, next) ? was : next));
   }, [into]);
-  useLayoutEffect(() => { measure(); });
+  useLayoutEffect(() => { measure(); }, [measure, className, roomMoved]);
   useEffect(() => {
     const r = roomNow.current();
     if (into === null || r === null || typeof ResizeObserver !== 'function') return;
@@ -481,7 +481,7 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
             <div key={play.id} className={`dw-present${fading ? ` is-fading${mine(play.id)?.said === LANDED ? ' is-in-place' : ''}` : ''}`}>
               <span className="dw-present-room" aria-hidden="true" ref={(el) => { if (el) rooms.current.set(play.id, el); else rooms.current.delete(play.id); }} />
               {problem?.box === play.id && <RefusalLine id={`${play.id}-present-problem`} className="dw-present-problem">{problem.words}</RefusalLine>}
-              <OnSurface host={slot} room={() => rooms.current.get(play.id) ?? null} play={play.id} at={play.playedAt} className={fading ? ' is-fading' : ''} faceRef={(el) => { if (el) faces.current.set(play.id, el); else faces.current.delete(play.id); }}>
+              <OnSurface host={slot} room={() => rooms.current.get(play.id) ?? null} play={play.id} at={play.playedAt} className={fading ? ' is-fading' : ''} roomMoved={fading ? (mine(play.id)?.said === LANDED ? 'in-place' : 'fading') : ''} faceRef={(el) => { if (el) faces.current.set(play.id, el); else faces.current.delete(play.id); }}>
                 {pressable ? (
                   <button type="button" className="dw-present-box" aria-label={BOX_NAME} ref={(el) => { if (el) buttons.current.set(play.id, el); else buttons.current.delete(play.id); }} aria-disabled={busy(play.id) || undefined} aria-describedby={problem?.box === play.id ? `${play.id}-present-problem` : undefined} onPointerEnter={() => warmShake(play)} onFocus={() => warmShake(play)} onClick={() => pressed(play)}>
                     {sprite(!acts ? (denied === play.id && !reduced ? 'shake' : 'rest') : mine(play.id)?.opening === 'hush' ? 'rest' : mine(play.id)?.opening != null ? 'open' : mine(play.id)?.unwrapping === true ? 'shake' : 'rest', mine(play.id)?.opening === 'open' ? () => opened(play) : undefined)}
