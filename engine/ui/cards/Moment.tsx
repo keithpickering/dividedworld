@@ -145,6 +145,9 @@ const TAG_GAP = 8;
  * (a takeover moves them, and a moved moment is measured at its next render). With no body, both are the stylesheet's: the ring is the
  * moment's own box and the tag stands in the moment's flow.
  */
+/** The mark on the body a moment is shown in, which cuts the body's band layers to the ring (moment.css). */
+const MASKED = 'data-kb-moment-clipped';
+
 function useRing() {
   const host = useRef<HTMLDivElement | null>(null);
   const ring = useRef<HTMLDivElement>(null);
@@ -163,7 +166,10 @@ function useRing() {
     const watch = typeof ResizeObserver === 'function' ? new ResizeObserver(() => measure.current?.()) : null;
     watch?.observe(el);
     const unhang = () => { t.removeAttribute('data-kb-hung'); t.removeAttribute('style'); };
-    const unclip = () => { c.removeAttribute('data-kb-clipped'); for (const k of ['left', 'top', 'w', 'h']) c.style.removeProperty(`--kb-moment-clip-${k}`); cut = null; };
+    /* The body whose band layers the moment cuts (moment.css, `data-kb-moment-clipped`): the pieces an effect drawn in the moment portals into the body's bands are not in the words' wrapper. */
+    let masked: HTMLElement | null = null;
+    const unmask = () => { masked?.removeAttribute(MASKED); masked = null; };
+    const unclip = () => { c.removeAttribute('data-kb-clipped'); for (const k of ['left', 'top', 'w', 'h']) c.style.removeProperty(`--kb-moment-clip-${k}`); cut = null; unmask(); };
     measure.current = () => {
       const now = bodyOf(el);
       /* The bar is the date bar beside the body, in the body's own post: an ORIGIN box's area is no post's body, so the post the box stands in lends its moment no bar, and the tag stands in the moment's flow. */
@@ -175,6 +181,7 @@ function useRing() {
         if (nowBar) watch?.observe(nowBar);
         body = now;
         bar = nowBar;
+        if (masked !== body) unmask();
         if (!body) { r.removeAttribute('style'); box = null; unhang(); unclip(); }
         /* The foot is the bar's sibling at the other end of the body: found only where there is a bar, so an ORIGIN box's moment never lends its list to the opening post's foot. */
         setFoot(bar?.parentElement?.querySelector<HTMLElement>(':scope > .kb-act-foot') ?? null);
@@ -185,7 +192,9 @@ function useRing() {
       /*
        * The ring is a mask, not only a frame (the owner, 2026-11-21: the chamfered area "does not act as a true mask, the effect area overflows it"): what the moment draws is
        * cut along the ring's outer edge, its two chamfers with it, so no ink stands outside the ring or past its cut corners. The cut is the body's box measured from the
-       * words' own wrapper, which holds every effect drawn in the moment; the hung tag and the list are outside the wrapper, so it never cuts them.
+       * words' own wrapper, which holds every effect drawn in the moment; the hung tag and the list are outside the wrapper, so it never cuts them. The pieces those effects draw
+       * outside the words lie in the body's band layers (effect-bands.ts), outside the wrapper, so the body is marked too and moment.css cuts each layer, which fills the same box,
+       * along the same edge. The mark goes when the moment does (Back to now), or moves to another body.
        */
       const nextCut = bodyBox(c, body);
       if (!cut || !sameBox(cut, nextCut)) {
@@ -196,6 +205,7 @@ function useRing() {
         c.style.setProperty('--kb-moment-clip-h', `${cut.h}px`);
         c.setAttribute('data-kb-clipped', '');
       }
+      if (masked !== body) { body.setAttribute(MASKED, ''); masked = body; }
       if (!bar) { unhang(); return; }
       /* The tag: from the date's left to the first thing right of it on the bar, its foot on the body's top edge. */
       const h = el.getBoundingClientRect(), b = body.getBoundingClientRect(), barBox = bar.getBoundingClientRect();
@@ -216,7 +226,7 @@ function useRing() {
       t.style.top = `${b.top + body.clientTop - h.top - t.offsetHeight}px`;
     };
     measure.current();
-    return () => { measure.current = null; watch?.disconnect(); };
+    return () => { measure.current = null; watch?.disconnect(); unmask(); };
   }, []);
   /* Each render: a moment moved (into Stick Around's view and back) with no size change wakes no observer. */
   useLayoutEffect(() => { measure.current?.(); });

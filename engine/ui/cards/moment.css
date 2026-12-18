@@ -190,6 +190,21 @@
     var(--kb-moment-clip-left) calc(var(--kb-moment-clip-bottom) - var(--kb-moment-cut)));
 }
 
+/*
+ * The same mask on the pieces an effect drawn in the moment portals out of the words (engine/ui/cards/effect-bands.ts): each lies in a band layer of the body, a
+ * direct child of it that fills its padding box, the box the ring and the words' cut are. While a moment is shown in the body (`data-kb-moment-clipped`, Moment.tsx
+ * `useRing`) every layer is cut along its own edge with the same chamfers, so a splat, a foil or a head stops at the ring as the words do.
+ */
+[data-kb-content-area][data-kb-moment-clipped] > [data-kb-band] {
+  clip-path: polygon(
+    0 0,
+    calc(100% - var(--kb-glass-chamfer-1)) 0,
+    100% var(--kb-glass-chamfer-1),
+    100% 100%,
+    var(--kb-glass-chamfer-1) 100%,
+    0 calc(100% - var(--kb-glass-chamfer-1)));
+}
+
 /* world: board */
 
 /*
