@@ -136,7 +136,7 @@ test('a subject, a thread title and a why are each one line of at most 200 chara
   }, null, []);
   const rows = section(text, 'Pitches').filter((l) => l !== '');
   assert.equal(rows.length, 3, JSON.stringify(rows));
-  assert.ok(rows[0]!.includes(`"${'s'.repeat(150)} ${'t'.repeat(50)}"`), 'a line break collapses and the subject is clipped at 200');
+  assert.ok(rows[0]!.includes(`"${'s'.repeat(150)} ${'t'.repeat(49)}"`), 'a line break collapses and the subject is clipped at 200');
   assert.ok(longestRun(rows[1]!, 'h') > 0 && longestRun(rows[1]!, 'h') <= 200, String(longestRun(rows[1]!, 'h')));
   assert.ok(longestRun(rows[2]!, 'w') === 150 && longestRun(rows[2]!, 'x') <= 50, rows[2]);
 });

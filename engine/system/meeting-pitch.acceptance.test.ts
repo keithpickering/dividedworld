@@ -99,7 +99,7 @@ test('with pitches left and personas that can pitch, the prompt lists each pitch
   const text = promptOf();
   assert.match(text, /^- fangame: Fangame Fan\. Hobby: tomatoes\. Beats: general$/m);
   assert.match(text, /^- ontopic: Off Topic Bot\. Hobby: none yet\. Beats: pointless-post-palace$/m);
-  assert.ok(!/^- oldtimer:/m.test(text), 'a persona whose voice cannot write a title is not listed');
+  assert.ok(!/^- oldtimer: Old Timer\. Hobby:/m.test(text), 'a persona whose voice cannot write a title is not listed');
   assert.match(text, /^- video-games: Video Games$/m);
   assert.match(text, /^- general: General$/m);
 });

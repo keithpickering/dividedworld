@@ -49,7 +49,7 @@ test('a digest renders as plain text with each section and the characters by nam
   assert.ok(text.includes('5 in all: fire 4, skull 1.'));
   assert.ok(text.includes('Luigi (they/them), 7 reactions: It was me all along'));
   assert.ok(text.includes('Opinion of Mario (she/her): 3. funny'));
-  assert.ok(text.includes('- A feed item'));
+  assert.ok(text.includes('- [f1] A feed item'));
   assert.ok(!/[<>]|\{|\}/.test(text.replace(/## /g, '')), 'plain text, no markup or json');
 });
 
@@ -342,7 +342,7 @@ test('the Boss\'s reaction shows the post\'s excerpt and its extras; both sides 
 });
 
 // The text the digest rendered before the new sections (engine/system/digest.ts at origin/main) for `small` and `memory`, pasted from that renderer's own output: a guard that the old shape reads as it always did.
-const OLD_SHAPE = "# The board from 2026-10-30T00:00:00Z to 2026-10-31T00:00:00Z\n\n## What you remember\nYour hobby: tomatoes (since 2026-10-30, from Luigi).\nOpinion of Mario (she/her): 3. funny\nGrudge against Luigi (they/them). stole my pie\nReal-world subjects you leave alone: elections.\n\n## Hot threads\n1. \"Who ate the pie\" on General: 9 posts in the window (0.38 an hour), 40 in all, controversy 0.5.\n\n## Boards\nBusy Place (Where it is loud.): 12 posts in 21 days.\nEmpty Place: 0 posts in 21 days.\n\n## Standings\n1. Mario (she/her): 120\n\n## Moves\nNo move is in force and none ended in the window.\n\n## Quotes between characters\nMario (she/her) quoted Luigi (they/them) 2 times.\n\n## Reactions to your own posts\n5 in all: fire 4, skull 1.\n\n## Top posts\nLuigi (they/them), 7 reactions: It was me all along\n\nAn excerpt that ends in \u2026 was shortened by the game for space; its author wrote more.\n\n## Outside\n- A feed item";
+const OLD_SHAPE = "# The board from 2026-10-30T00:00:00Z to 2026-10-31T00:00:00Z\n\n## What you remember\nYour hobby: tomatoes (since 2026-10-30, from Luigi).\nOpinion of Mario (she/her): 3. funny\nGrudge against Luigi (they/them). stole my pie\nReal-world subjects you leave alone: elections.\n\n## Hot threads\n1. \"Who ate the pie\" on General: 9 posts in the window (0.38 an hour), 40 in all, controversy 0.5.\n\n## Boards\nBusy Place (Where it is loud.): 12 posts in 21 days.\nEmpty Place: 0 posts in 21 days.\n\n## Standings\n1. Mario (she/her): 120\n\n## Moves\nNo move is in force and none ended in the window.\n\n## Quotes between characters\nMario (she/her) quoted Luigi (they/them) 2 times.\n\n## Reactions to your own posts\n5 in all: fire 4, skull 1.\n\n## Top posts\nLuigi (they/them), 7 reactions: It was me all along\n\nAn excerpt that ends in \u2026 was shortened by the game for space; its author wrote more.\n\n## Outside\n- [f1] A feed item";
 
 test('an old digest, without the new fields, renders exactly as before: no new section at all', () => {
   const text = renderDigest(small, memory, ['A feed item']);
@@ -570,4 +570,61 @@ test('a new Boss is told it has no memory yet, and is not asked to form one (the
   const text = renderDigest(small, null, []);
   assert.ok(text.includes('You are new to this board. You have no memory yet.'));
   assert.ok(!text.includes('form one'));
+});
+
+/* ------------------------------------------------------------------ the pitches' material (staff pitches, Task 4) ---- */
+
+const pitchRow = (over: Record<string, unknown> = {}) => ({ id: 1, staff: 'fangame', subject: 'Is SMB3 overrated?', board: 'video-games', state: 'open' as const, why: null, at: '2026-10-30T10:00:00Z', thread: null, replies: null, reactions: null, ...over });
+const inSection = (text: string, title: string): string[] => {
+  const lines = text.split('\n');
+  const from = lines.indexOf(`## ${title}`);
+  if (from < 0) return [];
+  const rest = lines.slice(from + 1);
+  const next = rest.findIndex((l) => l.startsWith('## '));
+  return (next < 0 ? rest : rest.slice(0, next)).filter((l) => l !== '');
+};
+
+test('DIGEST_PARTS reads the pitches by digest_pitches, last, and says them in plain words when unread', () => {
+  assert.deepEqual(DIGEST_PARTS[DIGEST_PARTS.length - 1], { key: 'pitches', fn: 'digest_pitches' });
+  assert.match(renderDigest({ ...small, missing: ['pitches'] }, null, []), /could not be read today: the pitches of the last seven days\./);
+});
+
+test('an item of Outside is numbered from f1, and the On this day entries from d1, each clipped to one line of at most 200', () => {
+  const entry = { day: '10-31', year: 1985, kind: 'release' as const, names: [], line: `a${'b'.repeat(300)}`, source: 'x' };
+  const text = renderDigest(small, null, [`x${'y'.repeat(300)}`, 'Second'], undefined, {}, [entry, { ...entry, year: 1990, kind: 'event' as const, line: 'Short.' }]);
+  const outside = inSection(text, 'Outside');
+  assert.equal(outside[0]!.length, '- [f1] '.length + 200);
+  assert.equal(outside[1], '- [f2] Second');
+  const days = inSection(text, 'On this day');
+  assert.equal(days[0]!.length, '- [d1] 1985 (release): '.length + 200);
+  assert.equal(days[1], '- [d2] 1990 (event): Short.');
+});
+
+test('a pitch\'s state decides what follows it: a written one its thread, replies and reactions, a settled one its why, an open one nothing', () => {
+  const text = renderDigest({ ...small, pitches: [
+    pitchRow({ state: 'written', thread: { id: id(5), title: 'My "take"' }, replies: 1, reactions: 0 }),
+    pitchRow({ id: 2, state: 'passed', why: 'Not my thing.' }),
+    pitchRow({ id: 3, state: 'dropped', why: null }),
+    pitchRow({ id: 4 }),
+  ] }, null, []);
+  assert.deepEqual(inSection(text, 'Pitches'), [
+    '- fangame: "Is SMB3 overrated?" (written): "My \'take\'", 1 replies, 0 reactions',
+    '- fangame: "Is SMB3 overrated?" (passed): Not my thing.',
+    '- fangame: "Is SMB3 overrated?" (dropped)',
+    '- fangame: "Is SMB3 overrated?" (open)',
+  ]);
+});
+
+test('a subject, a title and a why are clipped to 200 and the pitches are capped', () => {
+  const text = renderDigest({ ...small, pitches: [
+    pitchRow({ subject: 's'.repeat(300) }),
+    pitchRow({ id: 2, state: 'written', thread: { id: id(5), title: 't'.repeat(300) }, replies: 0, reactions: 0 }),
+    pitchRow({ id: 3, state: 'lapsed', why: 'w'.repeat(300) }),
+    ...Array.from({ length: 40 }, (_, i) => pitchRow({ id: 10 + i })),
+  ] }, null, []);
+  const rows = inSection(text, 'Pitches');
+  assert.equal(rows.length, DIGEST_MOST.pitches);
+  assert.ok(rows[0]!.includes(`"${'s'.repeat(200)}"`) && !rows[0]!.includes('s'.repeat(201)));
+  assert.ok(rows[1]!.includes('t'.repeat(200)) && !rows[1]!.includes('t'.repeat(201)));
+  assert.ok(rows[2]!.endsWith('w'.repeat(200)) && !rows[2]!.includes('w'.repeat(201)));
 });
