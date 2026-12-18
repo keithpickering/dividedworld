@@ -617,6 +617,53 @@ describe('the router loads before it moves', () => {
     await answer(calls[0], 'P1');
     expect(screen.getByText('thread a: P1')).toBeInTheDocument();
   });
+  test('a read ahead of the address whose load is out reads nothing a second time: asked now, by the gate, or waiting at it when the load began (#1889)', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => nav('/t/a'));
+    expect(load).toHaveBeenCalledTimes(1);
+    act(() => { prefetch('/t/a'); });
+    act(() => { prefetch('/t/a', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(1);
+    /* A read of /t/b holds the gate; one of /t/c waits behind it, and the move to /t/c begins before the gate lets it go. */
+    act(() => { prefetch('/t/b'); });
+    expect(load).toHaveBeenCalledTimes(2);
+    act(() => { prefetch('/t/c'); });
+    act(() => nav('/t/c'));
+    expect(load).toHaveBeenCalledTimes(3);
+    expect(calls[0]!.signal.aborted).toBe(true);
+    await answer(calls[1], 'B');
+    expect(load).toHaveBeenCalledTimes(3);
+    await answer(calls[2], 'C');
+    expect(screen.getByText('thread c: C')).toBeInTheDocument();
+    /* Once it has landed, the page is shown, and a read ahead of another address reads as ever. */
+    act(() => { prefetch('/t/d'); });
+    expect(load).toHaveBeenCalledTimes(4);
+  });
+  test('a read ahead of the same path under another query reads, and one asked after the load that was out has failed reads again (#1889)', async () => {
+    const { load, calls } = manualLoader();
+    mount(load);
+    act(() => nav('/t/a?x=1#here'));
+    act(() => { prefetch('/t/a?x=1', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(1);
+    act(() => { prefetch('/t/a?x=2', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(2);
+    await act(async () => { calls[0]!.reject(new Error('down')); });
+    act(() => { prefetch('/t/a?x=1', { now: true }); });
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+  test('a link the focus rests on, whose load a key began, is not read again when the rest ends (#1889)', () => {
+    vi.useFakeTimers();
+    try {
+      const { load } = manualLoader();
+      mount(load);
+      const link = screen.getByRole('link', { name: 'to a' });
+      fireEvent.focus(link);
+      act(() => nav('/t/a'));
+      act(() => { vi.advanceTimersByTime(150); });
+      expect(load).toHaveBeenCalledTimes(1);
+    } finally { vi.useRealTimers(); }
+  });
   test('Back to an entry left less than five minutes ago shows its document with no load and restores its scroll; an older one loads', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(new Date('2026-11-05T12:00:00Z'));

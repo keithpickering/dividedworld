@@ -23,6 +23,8 @@ export const CASCADE_STEP_MS = 90;
 export const SETTLE_CAP_MS = 600;
 /** How long a post is framed before a waiting landing starts on it. */
 export const LANDING_FRAMED_MS = 300;
+/** Where no animation frame comes (a hidden tab), how long a step that waits one for waits before it goes on without it. */
+export const FRAME_FALLBACK_MS = 100;
 
 export interface LandingBeats {
   readonly startAt: number;   // the throw starts
@@ -66,13 +68,15 @@ export interface LandingLook {
 
 /**
  * What a play lands as. A face-down play, or a card this machine does not have, shows the card back and gives nothing
- * away. A caught or untaken play shows its own face but only taps; otherwise a card that draws covers.
+ * away. A caught or untaken play shows its own face but only taps; otherwise a card that draws covers. A play drawn
+ * under the row's shut covers (`behind`) taps too, keeping its face and flavor: its flood would be hidden by the
+ * cover, so the card's throw says it landed.
  */
 export function landingLook(
   play: { readonly faceDown?: true; readonly caught?: string; readonly untaken?: true },
-  card: { readonly alignment: Alignment; readonly draws: boolean } | undefined,
+  card: { readonly alignment: Alignment; readonly draws: boolean; readonly behind?: boolean } | undefined,
 ): LandingLook {
   if (play.faceDown || !card) return { kind: 'tap', face: 'back', flavor: null };
-  const taps = play.caught !== undefined || play.untaken === true || !card.draws;
+  const taps = play.caught !== undefined || play.untaken === true || !card.draws || card.behind === true;
   return { kind: taps ? 'tap' : 'cover', face: 'card', flavor: card.alignment };
 }

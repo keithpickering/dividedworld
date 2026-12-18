@@ -31,11 +31,11 @@ import { useMotionReduced } from '../appearance.ts';
 import { useKayfa } from '../context.tsx';
 import type { Act, Id } from '../data/api.ts';
 import { useFeel } from '../glass/motion.ts';
-import { rowZ } from '../thread/cover.tsx';
+import { behindCovers, rowZ, useShutCards } from '../thread/cover.tsx';
 import { bodyOf } from './body.ts';
 import { faceOf, type CardFace } from './faces.ts';
 import { watchFramed } from './framed.ts';
-import { landingBeats, landingLook, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
+import { landingBeats, landingLook, FRAME_FALLBACK_MS, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
 import { landingsOf, type LandingRun } from './landings.ts';
 import { actsOnPost, type Plays } from './plays.ts';
 import { Postcard, PostcardBack } from './Postcard.tsx';
@@ -71,8 +71,6 @@ const CARD_SHARE = 0.42;
 const CENTER_Y = 0.45;
 /** The hit's gain at rest, where only the sound says a card landed. */
 const REST_GAIN = 0.6;
-/** How long `done` waits for a frame before it comes anyway. */
-const DONE_FALLBACK_MS = 100;
 const GROUP = 'landing';
 const VOICES = 2;
 
@@ -110,6 +108,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
   const reduced = useMotionReduced();
   const sound = useSound();
   const landings = landingsOf(plays);
+  const shut = useShutCards();
   const { run } = usePostLanding(plays, post.id);
   const [view, setView] = useState<View | null>(null);
   const cardEl = useRef<HTMLElement | null>(null);
@@ -121,7 +120,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
   useWarmSounds(keys);
 
   /* What the run's start reads, kept current: the run's own effect runs once for each landing and must not be restarted by any of it. */
-  const now = { feel, reduced, sound, ui, instance, plays, post, board, seat, settles, landings };
+  const now = { feel, reduced, sound, ui, instance, plays, post, board, seat, settles, landings, shut };
   const latest = useRef(now);
   latest.current = now;
 
@@ -160,7 +159,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     const rules = found === undefined ? undefined : l.instance.cards.find((c) => c.key === found.card);
     const cardUi = found === undefined ? undefined : l.ui.cards.find((c) => c.key === found.card);
     const draws = found !== undefined && (cardUi?.Effect !== undefined || cardUi?.drawnBy !== undefined) && (actsOnPost(found) || found.reach !== undefined);
-    const look = landingLook(found ?? {}, rules === undefined ? undefined : { alignment: rules.alignment, draws });
+    const look = landingLook(found ?? {}, rules === undefined ? undefined : { alignment: rules.alignment, draws, behind: behindCovers(cardUi ?? (found === undefined ? undefined : { key: found.card }), l.shut, l.ui.rowOrder) });
     const id = l.post.id;
     const area = l.seat.current ? bodyOf(l.seat.current) : null;
     const row = area?.closest<HTMLElement>('[data-kb-post-row]') ?? null;
@@ -283,7 +282,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
           setView(null);
         };
         frame = requestAnimationFrame(finish);
-        later(DONE_FALLBACK_MS, finish);
+        later(FRAME_FALLBACK_MS, finish);
       });
     };
     /* The wait before the fall: the post's effects are drawn under the flood, and the fall holds while any is still moving the layout or the words. */
