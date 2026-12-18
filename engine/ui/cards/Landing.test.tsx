@@ -80,7 +80,7 @@ function Stage({ plays, post: act, settles }: { plays: ReturnType<typeof createP
   );
 }
 
-const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn> }[] = [];
+const animations: { el: Element; frames: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn>; reframed: number }[] = [];
 let world: ReturnType<typeof buildWorld>;
 const kayfa = (): Kayfa => ({ api: world, instance, ui: { cards, glass: testGlass, landing: landingUi, copy: {}, rowOrder: ['shutter', 'inner'] }, settings: instance.settings } as unknown as Kayfa);
 
@@ -113,8 +113,11 @@ beforeEach(() => {
   /* jsdom has no Web Animations: record each one and its cancel. */
   Element.prototype.animate = function (this: Element, frames: Keyframe[], options: KeyframeAnimationOptions) {
     const cancel = vi.fn();
-    animations.push({ el: this, frames, options, cancel });
-    return { cancel, finished: Promise.resolve() } as unknown as Animation;
+    const drawn = { el: this, frames, options, cancel, reframed: 0 };
+    animations.push(drawn);
+    /* An animation's keyframes may be set again while it runs (`KeyframeEffect.setKeyframes`): the record takes them, and counts the times. */
+    const effect = { setKeyframes: (next: Keyframe[]) => { drawn.frames = next; drawn.reframed += 1; } };
+    return { cancel, effect, finished: Promise.resolve() } as unknown as Animation;
   } as never;
 });
 afterEach(() => {
@@ -507,6 +510,104 @@ describe('what a run draws, measured', () => {
     expect(recede[0]!.options).toMatchObject({ duration: BEATS.recedeMs, delay: BEATS.recedeAt - BEATS.openAt });
     const seam = animations.find((a) => a.el.classList.contains('kb-landing-seam'))!;
     expect(seam.frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(396px)' }]);
+  });
+
+  /*
+   * A row that grows while the landing plays (issue #1940): You Were Saying typing a moment's words out again in the ORIGIN box grew the box under the flood,
+   * and the circle, sized once as the run started, left the row's lower corners bare. The flood follows the row it fills: when the row is resized, its circle
+   * reaches the new farthest corner from the same center, and the seam falls to the new foot. jsdom lays nothing out and has no ResizeObserver, so the row's
+   * size is given here and the observer is stood in for.
+   */
+  describe('a row that is resized while the landing plays', () => {
+    const observers: { targets: Element[]; call: () => void }[] = [];
+    beforeEach(() => {
+      observers.length = 0;
+      (globalThis as { ResizeObserver?: unknown }).ResizeObserver = class {
+        private readonly watch: { targets: Element[]; call: () => void };
+        constructor(call: () => void) { this.watch = { targets: [], call }; observers.push(this.watch); }
+        observe(el: Element): void { this.watch.targets.push(el); }
+        unobserve(el: Element): void { this.watch.targets = this.watch.targets.filter((t) => t !== el); }
+        disconnect(): void { this.watch.targets = []; }
+      };
+    });
+    afterEach(() => { delete (globalThis as { ResizeObserver?: unknown }).ResizeObserver; });
+    /** The row's padding box, which the test changes as a resize would; its border box follows it (borders 3 and 2, as `measured`'s). */
+    function sized(id: string): { row: HTMLElement; grow: (height: number) => void } {
+      const row = document.querySelector<HTMLElement>(`[data-testid="row-${id}"]`)!;
+      const area = document.querySelector<HTMLElement>(`[data-testid="area-${id}"]`)!;
+      let height = 396;
+      row.getBoundingClientRect = () => rect(20, 10, 800, height + 4);
+      area.getBoundingClientRect = () => rect(100, 50, 300, 200);
+      Object.defineProperty(row, 'clientLeft', { value: 3 });
+      Object.defineProperty(row, 'clientTop', { value: 2 });
+      Object.defineProperty(row, 'clientWidth', { value: 794 });
+      Object.defineProperty(row, 'clientHeight', { configurable: true, get: () => height });
+      /* The row is resized, and each observer watching it is told, as the browser tells it before the next paint. */
+      const grow = (next: number): void => {
+        height = next;
+        act(() => { for (const o of observers) if (o.targets.includes(row)) o.call(); });
+      };
+      return { row, grow };
+    }
+    const opening = () => animations.find((a) => a.frames.some((f) => typeof f.clipPath === 'string' && f.clipPath.startsWith('circle(')))!;
+
+    test('the flood\'s circle reaches the grown row\'s farthest corner, from the same center', () => {
+      const { store } = mount([post('p1')]);
+      const { grow } = sized('p1');
+      frame('p1');
+      arrive(store, [play('x1')]);
+      expect(opening().frames.map((f) => f.clipPath)).toEqual(['circle(0px at 227px 128px)', 'circle(630px at 227px 128px)']);
+      /* The row grows by 300 under the flood, as it holds: the farthest corner is now hypot(794 - 227, 696 - 128) = 802.6, so 803 + 2. */
+      tick(BEATS.hitAt + BEATS.floodMs);
+      grow(696);
+      expect(opening().frames.map((f) => f.clipPath)).toEqual(['circle(0px at 227px 128px)', 'circle(805px at 227px 128px)']);
+      /* Drawn again in place, not thrown and started over: its timing is the run's. */
+      expect(opening().cancel).not.toHaveBeenCalled();
+      expect(opening().options).toMatchObject({ duration: BEATS.floodMs, delay: BEATS.hitAt });
+    });
+
+    test('the seam falls to the grown row\'s foot, whether the row grows before the fall or during it', () => {
+      const { store } = mount([post('p1')]);
+      const { grow } = sized('p1');
+      frame('p1');
+      arrive(store, [play('x1')]);
+      grow(500);
+      tick(BEATS.openAt);
+      const seam = () => animations.find((a) => a.el.classList.contains('kb-landing-seam'))!;
+      expect(seam().frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(500px)' }]);
+      grow(560);
+      expect(seam().frames).toEqual([{ transform: 'translateY(0)' }, { transform: 'translateY(560px)' }]);
+      expect(seam().cancel).not.toHaveBeenCalled();
+    });
+
+    test('a resize that leaves the farthest corner where it was draws nothing again', () => {
+      const { store } = mount([post('p1')]);
+      const { grow } = sized('p1');
+      frame('p1');
+      arrive(store, [play('x1')]);
+      grow(396);
+      expect(opening().reframed).toBe(0);
+    });
+
+    test('the row is no longer watched once the landing is over', () => {
+      const { store } = mount([post('p1')]);
+      const { row } = sized('p1');
+      frame('p1');
+      arrive(store, [play('x1')]);
+      expect(observers.some((o) => o.targets.includes(row))).toBe(true);
+      tick(BEATS.openAt + BEATS.fallMs + 100);
+      expect(layers()).toBe(0);
+      expect(observers.some((o) => o.targets.includes(row))).toBe(false);
+    });
+
+    test('a card with no flood draws nothing again when its row is resized', () => {
+      const { store } = mount([post('p1')]);
+      const { grow } = sized('p1');
+      frame('p1');
+      arrive(store, [play('x1', 'tapper')]);
+      grow(696);
+      expect(animations.every((a) => a.reframed === 0)).toBe(true);
+    });
   });
 
   /* The owner's answer on #1816, design question 1: the shake comes back, with no guard. */

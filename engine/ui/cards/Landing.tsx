@@ -43,7 +43,7 @@ import { bodyOf } from './body.ts';
 import { faceOf, type CardFace } from './faces.ts';
 import { watchFramed } from './framed.ts';
 import { landingBeats, landingLook, FRAME_FALLBACK_MS, LANDING_FRAMED_MS, SETTLE_CAP_MS, type LandingBeats, type LandingLook } from './landing-beats.ts';
-import { landingPlace, type LandingPlace } from './landing-place.ts';
+import { landingPlace, reachOf, type LandingPlace } from './landing-place.ts';
 import { landingsOf, type LandingRun } from './landings.ts';
 import { actsOnPost, type Plays } from './plays.ts';
 import { Postcard, PostcardBack } from './Postcard.tsx';
@@ -164,7 +164,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       return;
     }
     const face = look.face === 'card' && rules !== undefined ? faceOf(rules, cardUi, l.instance.settings, l.ui.copy?.cardKinds) : null;
-    /* Measured once, as the run starts: the card and the flood are placed against the area and the row as they stand. */
+    /* Measured as the run starts: the card and the flood are placed against the area and the row as they stand. The card stays there; the flood follows the row if it is resized under it (below, issue #1940). */
     const place = landingPlace({ area: area.getBoundingClientRect(), row: row.getBoundingClientRect(), rowBorder: { left: row.clientLeft, top: row.clientTop }, rowInner: { width: row.clientWidth, height: row.clientHeight } });
     const z = rowZ(l.ui.rowOrder, '');
     setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, place, z: z + 3, floodZ: z + 2, entrance: cardUi?.entrance === true });
@@ -189,10 +189,37 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
     let frame: number | null = null;
     let over = false;
     const waiting: { release: (() => void) | null } = { release: null };
-    const draw = (el: Element | null, frames: Keyframe[], options: KeyframeAnimationOptions): void => {
-      if (el === null || typeof el.animate !== 'function') return;
-      drawn.push(el.animate(frames, options));
+    const draw = (el: Element | null, frames: Keyframe[], options: KeyframeAnimationOptions): Animation | null => {
+      if (el === null || typeof el.animate !== 'function') return null;
+      const a = el.animate(frames, options);
+      drawn.push(a);
+      return a;
     };
+    /*
+     * The flood follows the row it fills (issue #1940). A row can be resized while the landing plays (a moment's words typed out again, a cover opening on them), and a
+     * circle sized once would leave the corners the row grew into bare. While the run is drawn the row is watched: each resize gives the flood's circle the reach to the
+     * new farthest corner from the same center (`reachOf`), and the seam the new foot, set on the running animations, so their timing stays the run's. The card is not
+     * moved: it is where it was thrown.
+     */
+    const at = `${place.origin.x}px ${place.origin.y}px`;
+    const circle = (r: number): Keyframe[] => [{ clipPath: `circle(0px at ${at})` }, { clipPath: `circle(${r}px at ${at})` }];
+    const toFoot = (h: number): Keyframe[] => [{ transform: 'translateY(0)' }, { transform: `translateY(${h}px)` }];
+    const reframe = (a: Animation | null, frames: Keyframe[]): void => {
+      const effect = a?.effect as KeyframeEffect | null | undefined;
+      if (effect && typeof effect.setKeyframes === 'function') effect.setKeyframes(frames);
+    };
+    let radius = place.radius;
+    let foot = row.clientHeight;
+    let floodOpen: Animation | null = null;
+    let seamFall: Animation | null = null;
+    const follow = (): void => {
+      if (over) return;
+      const reach = reachOf(place.origin, { width: row.clientWidth, height: row.clientHeight });
+      if (reach !== radius) { radius = reach; reframe(floodOpen, circle(radius)); }
+      if (row.clientHeight !== foot) { foot = row.clientHeight; reframe(seamFall, toFoot(foot)); }
+    };
+    const resized = typeof ResizeObserver === 'function' ? new ResizeObserver(follow) : null;
+    resized?.observe(row);
     const later = (ms: number, fn: () => void): void => {
       if (ms <= 0) fn();
       else timers.push(setTimeout(fn, ms));
@@ -205,6 +232,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       waiting.release = null;
       if (frame !== null) cancelAnimationFrame(frame);
       frame = null;
+      resized?.disconnect();
       for (const a of drawn) a.cancel();
       drawn.length = 0;
       row.removeEventListener('pointerdown', press, true);
@@ -238,10 +266,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       { transform: 'scale(1) rotate(-5deg)' },
     ], { duration: SQUASH_MS, delay: beats.hitAt, fill: 'none', composite: 'replace' });
     /* The flood opens from the card's center past every corner of the row, and the area shakes where the lead hits. */
-    if (cover) {
-      const at = `${place.origin.x}px ${place.origin.y}px`;
-      draw(floodEl.current, [{ clipPath: `circle(0px at ${at})` }, { clipPath: `circle(${place.radius}px at ${at})` }], { duration: beats.floodMs, delay: beats.hitAt, easing: FLOOD_EASE, fill: 'both' });
-    }
+    if (cover) floodOpen = draw(floodEl.current, circle(radius), { duration: beats.floodMs, delay: beats.hitAt, easing: FLOOD_EASE, fill: 'both' });
     if (lead) draw(area, SHAKE.map((translate) => ({ translate })), { duration: SHAKE_MS, delay: beats.hitAt, easing: 'linear', fill: 'none' });
 
     /* The sting: the throw as the card starts, the hit as it lands; the throw runs at the feel's pace. */
@@ -263,7 +288,8 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       if (cover) {
         const recede = { duration: beats.recedeMs, delay: beats.recedeAt - beats.openAt, easing: RECEDE_EASE, fill: 'forwards' } as const;
         draw(floodEl.current, [{ clipPath: 'inset(0 0 0 0)' }, { clipPath: 'inset(100% 0 0 0)' }], recede);
-        draw(seamEl.current, [{ transform: 'translateY(0)' }, { transform: `translateY(${row.clientHeight}px)` }], recede);
+        foot = row.clientHeight;
+        seamFall = draw(seamEl.current, toFoot(foot), recede);
       }
       later(beats.fallMs, () => {
         if (over) return;
