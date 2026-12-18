@@ -1111,27 +1111,13 @@ interface PitchesRun {
 }
 
 /**
- * The open pitches, oldest first, each written, passed or dropped by `onePitch`. `open_pitches` and `pitch_boards` are read once; a database error on either reads as no pitches this round (the picks
- * and the turns go on, and an unwritten pitch lapses at the next meeting), a transport failure stops the run as everywhere. Nothing here is a pick: no spend row, no slot of the day, no characters a day.
+ * The open pitches, oldest first, each written, passed or dropped by `onePitch`. `open_pitches` and `pitch_boards` are read once; an error on either is thrown, as the round's other reads are. Nothing here is a pick: no spend row, no slot of the day, no characters a day.
  */
 async function writePitches(r: PitchesRun): Promise<PitchRecord[]> {
   const { db } = r;
-  let open: OpenPitch[];
-  try {
-    open = await db.rpc<OpenPitch[]>('open_pitches', {});
-  } catch (e) {
-    if (stopsTheRun(e)) throw e;
-    if (e instanceof DatabaseError) return [];
-    throw e;
-  }
+  const open = await db.rpc<OpenPitch[]>('open_pitches', {});
   if (open.length === 0) return [];
-  let names = new Map<string, string>();
-  try {
-    names = new Map((await db.rpc<{ slug: string; name: string }[]>('pitch_boards', {})).map((b) => [b.slug, b.name]));
-  } catch (e) {
-    if (stopsTheRun(e)) throw e;
-    if (!(e instanceof DatabaseError)) throw e;
-  }
+  const names = new Map((await db.rpc<{ slug: string; name: string }[]>('pitch_boards', {})).map((b) => [b.slug, b.name]));
   const records: PitchRecord[] = [];
   for (const pitch of [...open].sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : a.id - b.id))) records.push(await onePitch(r, pitch, names));
   return records;
@@ -1216,6 +1202,7 @@ async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap
     }
     return { ...base, status: 'written', post, ...(wrote.board !== undefined ? { board: wrote.board } : {}) };
   } catch (e) {
+    // A non-55000 database error records `failed` and leaves the pitch open for a later round, as onePick and oneTurn do.
     if (stopsTheRun(e)) throw e;
     if (e instanceof DatabaseError) return { ...base, status: 'failed', why: said(e) };
     throw e;

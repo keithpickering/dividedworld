@@ -2607,12 +2607,14 @@ test('a pitch is written after the day\'s picks and before the turns, and takes 
   assert.equal(d.count('record_turn_attempt'), 0);
 });
 
-test('open_pitches failing with a database error costs the round no pick: the round is ok with no pitches', async () => {
+test('open_pitches failing with a database error is thrown, as the round\'s other reads are', async () => {
   const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], failOn: { open_pitches: 'always' } });
-  const out = await run(d, writesPitch());
-  assert.ok(out.status === 'ok');
-  assert.deepEqual(out.pitches, []);
-  assert.equal(d.count('write_pitch_thread'), 0);
+  await assert.rejects(run(d, writesPitch()), DatabaseError);
+});
+
+test('pitch_boards failing with a database error is thrown', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], failOn: { pitch_boards: 'always' } });
+  await assert.rejects(run(d, writesPitch()), DatabaseError);
 });
 
 test('a database error from write_pitch_thread other than 55000 records failed and leaves the pitch open', async () => {
