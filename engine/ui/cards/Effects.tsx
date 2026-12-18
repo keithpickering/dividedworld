@@ -512,8 +512,9 @@ const WINDOW_MOST = 4;
  *
  * It judges when the covers' version changes (a card says a new cover, or none), when `box` changes size (ResizeObserver), when the words are drawn again (MutationObserver, which only listens for a change of the box's *text*:
  * the renderer cutting its own spans changes none, so its own redrawing never wakes it) and when a picture in the words loads or fails to (a capture listener: a secret emoji's picture is judged covered until it has a box). Never on a pointer move, and only the post whose covers changed: each post has its own store and its own observers, none while it holds no cover.
- * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener). A press on a post that is not split is only noted, so that a post
- * which becomes split while it is down (Hot Box's first touch opening a clearing) is judged with its stamp then, and its `selectstart` is its own:
+ * Every press is noted on a post with a cover on (a post that is not split pays nothing more), and while a primary press is down every judgment of the selection side is made with its stamp, as the press leaves the cover: on a post
+ * split from the start and on one that becomes split under it (Hot Box's first touch opening a clearing), whatever judges it (a version, a picture, a resize), and its `selectstart` is its own.
+ * Two other times, only while the post is split, judge `covered` (and the selection side of a link's words) again, and draw it at once (`flushSync`, inside the listener):
  * - A press (`pointerdown`, not one with Shift, which extends a selection), with the press's `timeStamp`, so a selection the press starts is judged against the cover as it stood just before the press, as the press gate judges the press
  *   (press-gate.ts). It is drawn before the press's `mousedown` starts the selection.
  * - A selection starting anywhere in the document (`selectstart`), by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`); see that listener for the starts it leaves alone and the caret it holds.
@@ -544,18 +545,18 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
   /* Whether `reachable` has been run with a cover on and not yet given everything back: only then is there anything for it to undo. */
   const touched = useRef(false);
   const isCovered = useCallback((x: number, y: number) => covers.all().some((c) => (c.reading ?? c.at)(x, y)), [covers]);
-  /* The stamp of the press that was down as the post became split (see `judge`): the judgment made then, and the drawing of it (a link's selection side, `reachable`), are as that press leaves the cover, as the press re-judge judges one on a post split from the start. The next judgment, with the press still down or not, has no stamp, as on a post split from the start. */
-  const splitIn = useRef<number | null>(null);
-  /* Whether the last judgment was made split. */
-  const judgedSplit = useRef(false);
-  /* What a selection follows (a link's words are judged by it, as the pieces are, in `reachable`): on a split post, `at` (with the stamp of a press the post became split in), or a cover's `reading` where that is only a faster `at`; otherwise the one judgment. */
-  const selecting = useCallback((x: number, y: number) => {
-    const stamp = splitIn.current;
-    return covers.all().some((c) => (stamp === null ? selectionAt(c, x, y) : c.at(x, y, stamp)));
-  }, [covers]);
-  /* Whether a primary press on the box is still down, and its stamp: noted on every post with a cover on (the press listener below), so a post that becomes split partway through it judges it as one split from the start does. Its caret is a drag's anchor, and holds its piece. */
+  /* Whether a primary press on the box is still down, and its stamp: noted on every post with a cover on (the press listener below), so every judgment while it is down, split from the start or split under it, is made as the press leaves the cover (`selecting`). Its caret is a drag's anchor, and holds its piece. */
   const pressed = useRef(false);
   const pressedAt = useRef<number | null>(null);
+  /*
+   * What a selection follows (a link's words are judged by it, as the pieces are, in `reachable`): on a split post, `at`, or a cover's `reading` where that is only a faster `at`; otherwise the one judgment. While a primary press
+   * noted on this box is down, `at` with that press's stamp: "a press is judged against the cover as it stood just before the press", so every judgment made while it is down (a version, a picture loading, a resize, the post
+   * becoming split under it) leaves out what the press itself opened, for the selection it starts. The stamp removes only that, so it costs nothing to keep for the whole press; the first judgment after it is up has none.
+   */
+  const selecting = useCallback((x: number, y: number) => {
+    const stamp = pressed.current ? pressedAt.current : null;
+    return covers.all().some((c) => (stamp === null ? selectionAt(c, x, y) : c.at(x, y, stamp)));
+  }, [covers]);
   /*
    * Whether the post still holds the stretch a selection lies on though no cover splits it now (the owner's answer on #1949): a post that stops being split keeps that stretch, as a split post does, until the selection
    * leaves it, and then settles to its one judgment. `lingering` is the same as state, which arms the listeners that hear the selection leave; `splitDrawn` is whether the last drawing was made split.
@@ -606,10 +607,8 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     const was = shown.current;
     const old = latest.current;
     const read = reuse(all.length > 0 ? judgeWords(box, 'data-kb-at', isCovered) : NO_RANGES, was.unread, old.unread);
+    /* A judgment while a press noted on this box is down is made as the press leaves the cover (`selecting`), the post split from the start or split under it (Hot Box's first touch opening a clearing). */
     const split = all.some(splits);
-    /* A post that becomes split while a press noted on it is down (Hot Box's first touch opening a clearing) is judged as that press leaves the cover, as a press re-judge would have judged it had the post been split when it landed. */
-    splitIn.current = split && !judgedSplit.current && pressed.current ? pressedAt.current : null;
-    judgedSplit.current = split;
     /* With no cover whose `reading` is a different judgment the two are one: not measured twice, and the same array. */
     const selectable = split ? reuse(judgeWords(box, 'data-kb-at', selecting), was.covered, old.covered) : read;
     latest.current = { covered: selectable, unread: read };
@@ -638,7 +637,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     };
     function end(): void {
       unwatch();
-      pressed.current = false; pressedAt.current = null; splitIn.current = null;
+      pressed.current = false; pressedAt.current = null;
       settleHeld.current?.();
     }
     const onDown = (event: Event) => {
@@ -650,7 +649,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
       const primary = down.button === 0;
       keyCaret.current = null;
       if (primary) {
-        pressed.current = true; pressedAt.current = down.timeStamp; splitIn.current = null;
+        pressed.current = true; pressedAt.current = down.timeStamp;
         doc.addEventListener('pointermove', lost, { capture: true, passive: true }); doc.addEventListener('pointerdown', lost, { capture: true, passive: true });
         doc.addEventListener('pointerup', end, { capture: true, passive: true }); doc.addEventListener('pointercancel', end, { capture: true, passive: true });
       }
@@ -668,7 +667,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
     box.addEventListener('pointerdown', onDown, { capture: true, passive: true });
     return () => {
       box.removeEventListener('pointerdown', onDown, true); unwatch();
-      pressed.current = false; pressedAt.current = null; splitIn.current = null; keyCaret.current = null;
+      pressed.current = false; pressedAt.current = null; keyCaret.current = null;
     };
   }, [box, on, covers, draw, holds]);
 
@@ -676,7 +675,7 @@ function useJudgedWords(box: HTMLElement | null, covers: Covers): Judged {
    * On a selection starting anywhere in the document (`selectstart`: a drag begun in another post or outside this one, a select-all, a keyboard start), while the post is split: `covered` (and the selection side of a link's words)
    * is judged again as the cover stands now, by `selectionAt` with no press's stamp (`at`, or the `reading` of a cover whose `reading` is only a faster `at`), so a clearing that closed since this post's last press or version leaves its
    * words out of the selection that forms. It is drawn at once (`flushSync`), before the selection forms, but for the words a selection still lies on as it starts, which wait as they would for any judgment (see above). Not for the
-   * selectstart of a press noted on this box that is still down: that press was judged against the cover as it stood before it (at the press, or as the post became split under it), and a re-cut now would replace the node its anchor
+   * selectstart of a press noted on this box that is still down: that press's judgments are made against the cover as it stood before it (`selecting`), and a re-cut now would replace the node its anchor
    * was just placed in. Nor for one inside a form control or an editable (an input, a textarea, a select, `contenteditable`), since a selection there cannot reach a post's words: every split post on the page hears each start, and
    * this keeps typing in the reply box from judging them. A selection started from a caret inside this box and aimed inside it (a keyboard start from there, Shift with an arrow) extends from that caret, so the caret's own piece is
    * held, as a press's caret is, and keeps its node; every other piece is drawn from the new judgment. The caret holds (`keyCaret`) while the selection is still that caret, and a link it lies in keeps its selection side the same

@@ -931,6 +931,21 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       expect(link(container).getAttribute('aria-hidden')).toBe('true');
     });
 
+    test('a version while a press is down judges a link\'s selection side with the press\'s stamp too, and the next after it is up without', async () => {
+      stub();
+      range.at = [400, 500]; range.press = [100, 300]; range.reading = null;
+      const { container } = mountLinked();
+      await waitFor(() => expect(link(container).getAttribute('data-kb-quotable')).toBe('shown'));
+      press(container);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      act(() => bump());
+      expect(link(container).hasAttribute('data-kb-covered'), 'still as the press leaves the cover').toBe(true);
+      act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      act(() => bump());
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      range.press = null;
+    });
+
     /* The judgment is held for a drag: redrawing replaces the text nodes a selection lives on (design 2026-11-29, section 2.3). */
     describe('the judgment is held while a press is down or a selection lies in the words', () => {
       const select = (container: HTMLElement) => {
@@ -1641,14 +1656,14 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
      * `t.at` is its `at` with no press, `t.press` its `at` for the press stamped `t.stamp`, `t.reading` its `reading`; `t.faster` says `readingIsFasterAt`. `toggle` says it again as a new version.
      */
     describe('a cover whose reading is a faster at only some of the time', () => {
-      const t = { at: [100, 300] as [number, number], press: [100, 300] as [number, number], reading: [100, 300] as [number, number], faster: true, stamp: -1 };
+      const t = { at: [100, 300] as [number, number], press: [100, 300] as [number, number], reading: [100, 300] as [number, number], faster: true, stamp: -1, gone: false };
       let toggle: () => void = () => {};
       const Toggling = ({ children, obscure }: EffectProps): ReactNode => {
         const [version, set] = useState(1);
         toggle = () => set((v) => v + 1);
         useEffect(() => {
           const inside = ([lo, hi]: readonly [number, number], x: number) => x >= lo && x < hi;
-          obscure({ at: (x, _y, press) => inside(press !== undefined && press === t.stamp ? t.press : t.at, x), reading: (x) => inside(t.reading, x), ...(t.faster ? { readingIsFasterAt: true as const } : null), version });
+          obscure(t.gone ? null : { at: (x, _y, press) => inside(press !== undefined && press === t.stamp ? t.press : t.at, x), reading: (x) => inside(t.reading, x), ...(t.faster ? { readingIsFasterAt: true as const } : null), version });
         }, [obscure, version]);
         return <>{children}</>;
       };
@@ -1660,7 +1675,7 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       const up = () => act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
       afterEach(() => {
         window.getSelection()?.removeAllRanges();
-        Object.assign(t, { at: [100, 300], press: [100, 300], reading: [100, 300], faster: true, stamp: -1 });
+        Object.assign(t, { at: [100, 300], press: [100, 300], reading: [100, 300], faster: true, stamp: -1, gone: false });
       });
 
       /* Harm 1: words selected in a clearing ("open", open to `at` while the cover differs) stay selected when the clearing closes and the two agree again, covering "open". */
@@ -1736,17 +1751,23 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         up();
       });
 
-      /* Only the judgment the split was made in is the press's: a later version mid-press is judged as on a post split from the start. */
-      test('only the press that was down as the post became split is judged with its stamp', async () => {
+      /*
+       * A post split from the start: its press is judged with its stamp at the press, and a version while it is down (here the cover's press-born clearing, "shut", newly said) is judged with the same stamp, so the clearing
+       * the press opened stays covered for the selection it starts. Once the press is up, the next judgment has no stamp.
+       */
+      test('on a post split from the start, a version while the press is down is judged with its stamp, and the next after it is up without', async () => {
         stub();
-        t.faster = false; t.at = [200, 300]; t.reading = [0, 400];
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
         const { container } = mountWith(Toggling);
-        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['words']));
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
         const down = press(container);
-        t.stamp = down.timeStamp; t.press = [100, 300];
+        expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
+        t.stamp = down.timeStamp; t.at = [200, 300]; t.press = [100, 300];
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own clearing stays covered').toEqual(['shut words']);
+        up();
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]')).toEqual(['words']);
-        up();
       });
 
       test('a primary press on a post that only holds a stretch it was split in draws it free at once', async () => {
@@ -1812,8 +1833,8 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         }
       });
 
-      /* The stamp is for the judgment the post became split in; a later version while the same press is down is judged as on a post split from the start, with no stamp. */
-      test('a second version while the press is still down is judged as on a post split from the start', async () => {
+      /* The stamp is for the whole press: a second version while the same press is down (a picture loading, a resize, any cover's version) is judged with it too, and the first after the press is up without. */
+      test('a post that became split mid-press judges every version while the press is down with its stamp', async () => {
         stub();
         const { container } = mountWith(Toggling);
         await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
@@ -1822,8 +1843,10 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']);
         act(() => toggle());
-        expect(texts(container, '[data-kb-covered]'), 'judged by `at` with no stamp').toEqual(['words']);
+        expect(texts(container, '[data-kb-covered]'), 'the press\'s own clearing stays covered').toEqual(['shut words']);
         up();
+        act(() => toggle());
+        expect(texts(container, '[data-kb-covered]'), 'once the press is up, its clearing counts').toEqual(['words']);
       });
 
       /* A select-all holds the whole post with no cut; where the judgment drawn already equals the post's one judgment once it is unsplit, nothing is owed when the selection goes, and the hold must still end. */
@@ -1844,6 +1867,25 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
         t.at = [300, 400]; t.reading = [300, 400];
         act(() => toggle());
         expect(texts(container, '[data-kb-covered]'), 'drawn at once: nothing lingers').toEqual(['more']);
+      });
+
+      /* The press is noted only while a cover is on: a cover going forgets it, so a selection started once a cover is back is judged as it starts, not taken for that press's own. */
+      test('a press down as the last cover goes is forgotten: a selection started once a cover is back is judged', async () => {
+        stub();
+        t.faster = false; t.at = [100, 300]; t.reading = [0, 400];
+        const { container } = mountWith(Toggling);
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['shut words']));
+        press(container);
+        t.gone = true;
+        act(() => toggle());
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual([]));
+        t.gone = false; t.at = [200, 300];
+        act(() => toggle());
+        await waitFor(() => expect(texts(container, '[data-kb-covered]')).toEqual(['words']));
+        t.at = [300, 400];
+        act(() => { document.body.dispatchEvent(new Event('selectstart', { bubbles: true, cancelable: true })); });
+        expect(texts(container, '[data-kb-covered]')).toEqual(['more']);
+        up();
       });
 
       test('an unsplit post judges nothing for a press: it is only noted', async () => {
