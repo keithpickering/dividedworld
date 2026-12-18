@@ -25,6 +25,8 @@ export interface MoveCard {
   readonly state: 'force' | 'ended';
   readonly story: MoveStory;
   readonly label: string;
+  /** STUB (the move band titles, Task 2): the band's short headline. */
+  readonly title?: string;
   readonly chip: { readonly text: string; readonly meter: number | null; readonly lit: boolean };
   readonly plate: { readonly word: string; readonly cap: MoveCap; readonly hollow: boolean } | null;
   readonly ghost: string;

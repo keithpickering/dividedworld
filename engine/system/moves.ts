@@ -133,6 +133,8 @@ export interface MoveKind {
    * move (`UiCopy.roleWord`, "The Boss"; a Mod Bot's move, when Mod Bots move, takes its own role word). The glass draws it in capitals.
    */
   readonly label: string;
+  /** STUB (the move band titles, Task 1): the band's short headline. */
+  readonly title?: string;
   /** The params' shape and string bounds. The ceilings here are outer ones; the meeting holds the tighter settings (`boardNameMaxLength`). */
   readonly params: Rule;
   /** The params that must be uuids. An optional one may be absent or null, and is null in the repaired params. */
