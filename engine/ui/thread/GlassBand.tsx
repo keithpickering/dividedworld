@@ -213,7 +213,7 @@ export function GlassBand<Part extends string, Cue extends string>({ id, air: st
     /* A key that is not the one this band was last set up at: a new entrance on a band that is already drawn. Its first run is a turnover where the reader was shown the pane, else a whole entrance. */
     const changed = mountedAt.current !== null && mountedAt.current !== id;
     mountedAt.current = id;
-    /* A key that follows one the reader was shown (its entrance began, or it rested seen) is a turnover; one that follows a key never shown is a whole entrance, opening and all. */
+    /* A key that follows one the reader was shown (its pane was revealed: its entrance began, or it was drawn at rest) is a turnover; one that follows a key never shown is a whole entrance, opening and all. */
     let shown = seen.has(id) || (changed && landed.current);
     let turnover = changed && landed.current;
     const timers = new Set<ReturnType<typeof setTimeout>>();
