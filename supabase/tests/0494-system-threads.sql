@@ -48,4 +48,10 @@ begin
   perform tests.unbecome();
   if said is null then raise exception 'authenticated called system_threads'; end if;
   if said !~ 'permission denied' then raise exception 'authenticated refused with: %', said; end if;
+
+  perform set_config('role', 'anon', true);
+  said := pg_temp.refusal(format('select system_threads(array[%L::uuid])', ta));
+  perform tests.unbecome();
+  if said is null then raise exception 'anon called system_threads'; end if;
+  if said !~ 'permission denied' then raise exception 'anon refused with: %', said; end if;
 end $$;
