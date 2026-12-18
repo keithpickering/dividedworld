@@ -11,7 +11,7 @@ const DEV_MODES: readonly string[] = Object.freeze(['development', 'test', 'e2e'
  */
 export function whereOf(env: { PROD?: boolean; MODE?: string } | undefined): Where {
   if (env === undefined) return 'dev';
-  return typeof env.MODE === 'string' && DEV_MODES.includes(env.MODE) ? 'dev' : 'deployed';
+  return (DEV_MODES as readonly unknown[]).includes(env.MODE) ? 'dev' : 'deployed';
 }
 
 export const WHERE: Where = whereOf((import.meta as { env?: { PROD?: boolean; MODE?: string } }).env);
