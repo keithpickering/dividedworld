@@ -1,0 +1,15 @@
+diff --git a/tools/check-mutants.mjs b/tools/check-mutants.mjs
+index 96094294..45214380 100644
+--- a/tools/check-mutants.mjs
++++ b/tools/check-mutants.mjs
+@@ -470,6 +470,10 @@ export function budgetTests(lists, prTests, budget) {
+ 
+ /** The most mutants one check samples: one on each line, at most this many lines. */
+ export const SAMPLE_LIMIT = 50;
++/** Stub: no sweeps, no doubles, and no nearest tests yet. */
++export const SWEEPS = Object.freeze([]);
++export const DOUBLES = Object.freeze([]);
++export const NEAREST_PER_FILE = 0;
+ /** Why a string written at module level is held to no test. */
+ export const MODULE_STRING_REASON =
+   'a string written at module level, outside any function: held to no test (CLAUDE.md, "Built means the plan\'s tests pass")';
