@@ -164,7 +164,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
       return;
     }
     const face = look.face === 'card' && rules !== undefined ? faceOf(rules, cardUi, l.instance.settings, l.ui.copy?.cardKinds) : null;
-    /* Measured as the run starts: the card and the flood are placed against the area and the row as they stand. The card stays there; the flood follows the row if it is resized under it (below, issue #1940). */
+    /* Measured as the run starts: the card and the flood are placed against the area and the row as they stand. The card stays there; the flood follows the row if it is resized under it (below). */
     const place = landingPlace({ area: area.getBoundingClientRect(), row: row.getBoundingClientRect(), rowBorder: { left: row.clientLeft, top: row.clientTop }, rowInner: { width: row.clientWidth, height: row.clientHeight } });
     const z = rowZ(l.ui.rowOrder, '');
     setView({ run: flying, look, beats: landingBeats(look.kind, l.feel.pace, flying.index), face, area, row, place, z: z + 3, floodZ: z + 2, entrance: cardUi?.entrance === true });
@@ -202,7 +202,7 @@ export function Landing({ plays, post, board = null, seat, settles }: LandingPro
      * moved: it is where it was thrown.
      */
     const at = `${place.origin.x}px ${place.origin.y}px`;
-    const circle = (r: number): Keyframe[] => [{ clipPath: `circle(0px at ${at})` }, { clipPath: `circle(${r}px at ${at})` }];
+    const circle = (px: number): Keyframe[] => [{ clipPath: `circle(0px at ${at})` }, { clipPath: `circle(${px}px at ${at})` }];
     const toFoot = (h: number): Keyframe[] => [{ transform: 'translateY(0)' }, { transform: `translateY(${h}px)` }];
     const reframe = (a: Animation | null, frames: Keyframe[]): void => {
       const effect = a?.effect as KeyframeEffect | null | undefined;

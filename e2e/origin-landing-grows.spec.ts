@@ -38,7 +38,7 @@ test("the flood reaches every corner of the ORIGIN box's row on each frame it is
    */
   await page.evaluate((growth) => {
     const frames: { w: number; h: number; r: number; x: number; y: number }[] = [];
-    const seen = { frames, before: 0 };
+    const seen = { frames, before: 0, up: false };
     (window as unknown as { __seen: typeof seen }).__seen = seen;
     let grown = false;
     const t0 = performance.now();
@@ -53,7 +53,9 @@ test("the flood reaches every corner of the ORIGIN box's row on each frame it is
       }
       const m = face ? /circle\(([\d.]+)px at ([\d.]+)px ([\d.]+)px\)/u.exec(getComputedStyle(face).clipPath) : null;
       if (m && row) frames.push({ w: row.clientWidth, h: row.clientHeight, r: Number(m[1]), x: Number(m[2]), y: Number(m[3]) });
-      if (performance.now() - t0 < 8000) requestAnimationFrame(look);
+      /* Until the flood has come and gone, with a cap far past a landing's length so a lost flood cannot hold the page. */
+      if (face) seen.up = true;
+      if (!(seen.up && !face) && performance.now() - t0 < 30_000) requestAnimationFrame(look);
     };
     requestAnimationFrame(look);
   }, GROWTH);

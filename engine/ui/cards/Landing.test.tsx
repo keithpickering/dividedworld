@@ -600,6 +600,33 @@ describe('what a run draws, measured', () => {
       expect(observers.some((o) => o.targets.includes(row))).toBe(false);
     });
 
+    test('a row that shrinks takes the circle in to its new farthest corner too', () => {
+      const { store } = mount([post('p1')]);
+      const { grow } = sized('p1');
+      frame('p1');
+      arrive(store, [play('x1')]);
+      /* hypot(794 - 227, 300 - 128) = 592.5, so 593 + 2. */
+      grow(300);
+      expect(opening().frames.at(-1)!.clipPath).toBe('circle(595px at 227px 128px)');
+    });
+
+    test('a press that ends the run stops watching the row, and so does unmounting the post', () => {
+      const first = mount([post('p1')]);
+      const { row } = sized('p1');
+      frame('p1');
+      arrive(first.store, [play('x1')]);
+      act(() => { row.dispatchEvent(new Event('pointerdown')); });
+      expect(observers.some((o) => o.targets.includes(row))).toBe(false);
+      cleanup();
+      const second = mount([post('p1')]);
+      const again = sized('p1');
+      frame('p1');
+      arrive(second.store, [play('x2')]);
+      expect(observers.some((o) => o.targets.includes(again.row))).toBe(true);
+      second.unmount();
+      expect(observers.some((o) => o.targets.includes(again.row))).toBe(false);
+    });
+
     test('a card with no flood draws nothing again when its row is resized', () => {
       const { store } = mount([post('p1')]);
       const { grow } = sized('p1');
