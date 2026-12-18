@@ -3,12 +3,12 @@ import assert from 'node:assert/strict';
 import type { Persona } from '../rules/types.ts';
 import type { Memory } from './memory.ts';
 import {
-  DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, candidates, dayRng, pick, priorities, priority, seededRng,
+  DEFAULT_STRENGTHS, NEW_POSTS_BELOW, TRIGGERS, allowance, candidates, dayRng, pick, placePick, priorities, priority, seededRng,
   type Candidate, type PoolContext, type PoolPhase, type PoolSignals, type PoolPickSettings,
 } from './pool.ts';
 
 const DAY = 24 * 60 * 60 * 1000;
-const persona = (key: string, beats: string[] = []): Persona => ({ key, name: key, beats }) as unknown as Persona;
+const persona = (key: string, beats: string[] = []): Persona => ({ key, name: key, beats, voice: 'chat' }) as unknown as Persona;
 const ROSTER = [persona('boss1'), persona('old'), persona('mod1', ['general']), persona('mem1', ['arcade']), persona('wait'), persona('bench'), persona('fresh', ['general'])];
 const OFFICES = { boss1: 'boss', old: 'member', mod1: 'mod', mem1: 'member', wait: 'waiting', bench: 'benched', fresh: 'member' };
 const CTX: PoolContext = { offices: OFFICES, boards: { b1: 'general', b2: 'arcade' }, characters: { mod1: 'c-mod1', old: 'c-old' }, lockouts: [] };
@@ -39,12 +39,12 @@ test('the triggers are the design\'s eight, and the defaults put the first five 
 
 test('named: a post that names a persona is a candidate, in that thread, quoting that post', () => {
   const c = run({ named: [{ staff: 'mod1', act: 'a1', thread: 't1', n: 1 }] });
-  assert.deepEqual(c, [{ staff: 'mod1', office: 'mod', trigger: 'named', thread: 't1', quoting: 'a1', act: 'a1', subject: null }]);
+  assert.deepEqual(c, [{ staff: 'mod1', office: 'mod', trigger: 'named', thread: 't1', quoting: 'a1', act: 'a1', subject: null, mustSpin: false }]);
 });
 
 test('quoted: a post that quotes or replies to a persona\'s post is a candidate in that thread', () => {
   const c = run({ quoted: [{ staff: 'mem1', act: 'a2', thread: 't2', n: 1 }] });
-  assert.deepEqual(c, [{ staff: 'mem1', office: 'member', trigger: 'quoted', thread: 't2', quoting: 'a2', act: 'a2', subject: null }]);
+  assert.deepEqual(c, [{ staff: 'mem1', office: 'member', trigger: 'quoted', thread: 't2', quoting: 'a2', act: 'a2', subject: null, mustSpin: false }]);
 });
 
 test('legacy: a move ended, kept or reversed fires for its maker, not for its owner at the Act', () => {
@@ -54,7 +54,7 @@ test('legacy: a move ended, kept or reversed fires for its maker, not for its ow
 
 test('successorStumbles: the Boss entering its meltdown inside the window fires for the Boss before it, and only then', () => {
   const crossing: PoolPhase = { ...PHASE, since: 78.5 * DAY, until: 79.5 * DAY };
-  assert.deepEqual(run({}, crossing), [{ staff: 'old', office: 'member', trigger: 'successorStumbles', thread: null, quoting: null, act: null, subject: null }]);
+  assert.deepEqual(run({}, crossing), [{ staff: 'old', office: 'member', trigger: 'successorStumbles', thread: null, quoting: null, act: null, subject: null, mustSpin: false }]);
   assert.deepEqual(run({}, PHASE), [], 'mid-reign, nothing');
   assert.deepEqual(run({}, { ...PHASE, since: 85 * DAY, until: 86 * DAY }), [], 'already in the meltdown before the window: it entered it earlier');
   assert.deepEqual(run({}, { ...crossing, predecessor: null }), [], 'a Boss with no predecessor stumbles in front of no one');
@@ -62,7 +62,7 @@ test('successorStumbles: the Boss entering its meltdown inside the window fires 
 
 test('successorStumbles: an admin reversal of the Boss\'s move fires for the Boss before it, with the reversal as its act', () => {
   const c = run({ reversals: [{ staff: 'boss1', move: 'm9', act: 'r1', thread: 'tm9' }] });
-  assert.deepEqual(c, [{ staff: 'old', office: 'member', trigger: 'successorStumbles', thread: 'tm9', quoting: 'r1', act: 'r1', subject: null }]);
+  assert.deepEqual(c, [{ staff: 'old', office: 'member', trigger: 'successorStumbles', thread: 'tm9', quoting: 'r1', act: 'r1', subject: null, mustSpin: false }]);
 });
 
 test('oldFlame: a favorite or a grudge in its memory writing one of the hottest posts fires, in that thread', () => {
@@ -111,7 +111,7 @@ test("homeTurf and hotOnBeat take the runner-up when the top is the persona's ow
 });
 
 test('pick passes the subject through', () => {
-  const c: Candidate = { staff: 'mod1', office: 'mod', trigger: 'oldFlame', thread: 't1', quoting: 'pf', act: 'pf', subject: 'c-fav' };
+  const c: Candidate = { staff: 'mod1', office: 'mod', trigger: 'oldFlame', thread: 't1', quoting: 'pf', act: 'pf', subject: 'c-fav', mustSpin: false };
   const { picks } = pick([c], {}, 1, 0, dayRng('d'), POOL);
   assert.equal(picks[0]?.subject, 'c-fav');
 });
@@ -125,7 +125,7 @@ test('hotOnBeat: a hot thread on a board of a persona\'s beats fires for it, and
 
 test('homeTurf: a hot thread a persona started fires for it; so does a board it made, once an Act records one', () => {
   const started = only(run({ hot: [hot({ staffStarted: true, starterStaff: 'mem1', board: 'unknown', tops: TOPS })] }), 'homeTurf');
-  assert.deepEqual(started, [{ staff: 'mem1', office: 'member', trigger: 'homeTurf', thread: 't1', quoting: 'p1', act: 'p1', subject: null }]);
+  assert.deepEqual(started, [{ staff: 'mem1', office: 'member', trigger: 'homeTurf', thread: 't1', quoting: 'p1', act: 'p1', subject: null, mustSpin: false }]);
   const made = only(run({ hot: [hot({ boardMaker: 'old', board: 'unknown', tops: TOPS })] }), 'homeTurf');
   assert.deepEqual(made.map((x) => x.staff), ['old']);
   assert.deepEqual(only(run({ hot: [hot({ board: 'unknown', tops: TOPS })] }), 'homeTurf'), [], 'a thread a player started is no persona\'s turf');
@@ -133,9 +133,9 @@ test('homeTurf: a hot thread a persona started fires for it; so does a board it 
 
 test('seasonTurn: a handover in the window fires for the Boss that left', () => {
   const c = run({ handovers: [{ season: 4, outgoing: 'old', boss: 'boss1', how: 'rotation', at: 'x', act: 'arr', thread: 'ta' }, { season: 5, outgoing: null, boss: 'mod1', how: 'none', at: 'y', act: null, thread: null }] });
-  assert.deepEqual(c, [{ staff: 'old', office: 'member', trigger: 'seasonTurn', thread: 'ta', quoting: 'arr', act: 'arr', subject: null }], 'a reply to the arrival');
+  assert.deepEqual(c, [{ staff: 'old', office: 'member', trigger: 'seasonTurn', thread: 'ta', quoting: 'arr', act: 'arr', subject: null, mustSpin: false }], 'a reply to the arrival');
   const unsaid = run({ handovers: [{ season: 4, outgoing: 'old', boss: 'boss1', how: 'rotation', at: 'x', act: null, thread: null }] });
-  assert.deepEqual(unsaid, [{ staff: 'old', office: 'member', trigger: 'seasonTurn', thread: null, quoting: null, act: null, subject: null }], 'an arrival not said: thread-null');
+  assert.deepEqual(unsaid, [{ staff: 'old', office: 'member', trigger: 'seasonTurn', thread: null, quoting: null, act: null, subject: null, mustSpin: false }], 'an arrival not said: thread-null');
 });
 
 test('a waiting or benched persona is never a candidate, whatever the signal says', () => {
@@ -170,7 +170,7 @@ test('the allowance is the week\'s remainder over the days left, rounded down, a
 
 /* ------------------------------------------------------------------------------------------------------------ pick ---- */
 
-const cand = (staff: string, trigger: Candidate['trigger'] = 'named', thread = 't-' + staff): Candidate => ({ staff, office: 'member', trigger, thread, quoting: null, act: null, subject: null });
+const cand = (staff: string, trigger: Candidate['trigger'] = 'named', thread = 't-' + staff): Candidate => ({ staff, office: 'member', trigger, thread, quoting: null, act: null, subject: null, mustSpin: false });
 const veteran = { value: 2, isNew: false };
 const rookie = { value: 0, isNew: true };
 const PRIOR = (...staff: string[]) => Object.fromEntries(staff.map((s) => [s, veteran]));
@@ -192,7 +192,7 @@ test('the one-per-persona check goes red against a pick that lets a persona post
   const twice: PickFn = (...args) => { const r = pick(...args); return { ...r, picks: [...r.picks, r.picks[0]!] }; };
   assert.throws(() => onePerPersona(twice), /each persona posts once/);
   // And one that skips the per-persona best and keeps every candidate.
-  const every: PickFn = (cs, pr, n, t, rng, pool) => ({ picks: cs.slice(0, n).map((c) => ({ ...c, startThread: false, cardSlot: false })), cardSlots: 0 });
+  const every: PickFn = (cs, pr, n, t, rng, pool) => ({ picks: cs.slice(0, n).map((c) => ({ ...c, startThread: false, cardSlot: false, mustSpin: false })), cardSlots: 0 });
   assert.throws(() => onePerPersona(every), /each persona posts once/);
 });
 
@@ -349,4 +349,63 @@ test('lockouts: a candidate with no thread (a thread start) is never dropped', (
   const cs = candidates({ ...none, reversals: [{ staff: 'boss1', act: 'a9', thread: 't1' } as never] }, ROSTER, {}, { ...PHASE, since: 78 * DAY, until: 80 * DAY }, ctx);
   assert.ok(cs.some((c) => c.staff === 'old' && c.thread === null), 'the thread-less stumble stays');
   assert.ok(!cs.some((c) => c.staff === 'old' && c.thread === 't1'), 'the locked thread is dropped');
+});
+
+/* ------------------------------------------------------------------------------------------ The System's board ---- */
+
+const SYSCTX: PoolContext = { ...CTX, systemThreads: new Set(['sys']) };
+const spinCand = (staff: string, trigger: Candidate['trigger'], mustSpin: boolean): Candidate =>
+  ({ ...cand(staff, trigger, mustSpin ? 'sys' : 't-' + staff), quoting: 'q-' + staff, act: 'q-' + staff, mustSpin });
+const countedRng = (inner: () => number) => { const f = Object.assign(() => { f.calls++; return inner(); }, { calls: 0 }); return f; };
+
+test('candidates: a chat-voice candidate in a System thread must spin; an old voice or one with no act is dropped; others do not must-spin', () => {
+  const sig = (thread: string, act: string | null) => candidates({ ...none, handovers: [{ season: 2, outgoing: 'old', boss: 'boss1', how: 'term', at: 'x', act, thread }] }, ROSTER, {}, PHASE, SYSCTX);
+  assert.deepEqual(sig('sys', 'a1').map((c) => c.mustSpin), [true]);
+  assert.deepEqual(sig('sys', null), []);
+  assert.deepEqual(sig('t1', 'a1').map((c) => c.mustSpin), [false]);
+  const voiced = [persona('boss1'), { ...persona('old'), voice: 'oldVoice' } as unknown as Persona];
+  const got = candidates({ ...none, named: [{ staff: 'old', act: 'a1', thread: 'sys', n: 1 }] }, voiced, {}, PHASE, SYSCTX);
+  assert.deepEqual(got, []);
+});
+
+test('pick: the generator is drawn once for each candidate whether or not a must-spin candidate is removed', () => {
+  const cs = [spinCand('a', 'named', true), spinCand('b', 'named', false), spinCand('c', 'named', false)];
+  for (const left of [0, 1]) {
+    const rng = countedRng(dayRng('d'));
+    pick(cs, PRIOR('a', 'b', 'c'), 2, left, rng, { strengths: DEFAULT_STRENGTHS, holdback: 0 });
+    assert.equal(rng.calls, 3, `threadsLeft ${left}`);
+  }
+});
+
+test('pick: a must-spin pick that tops the day starts the thread; with no thread left it is removed', () => {
+  const cs = [spinCand('a', 'named', true), spinCand('b', 'homeTurf', false)];
+  const first = pick(cs, PRIOR('a', 'b'), 2, 1, dayRng('d'), { strengths: DEFAULT_STRENGTHS, holdback: 0 });
+  assert.deepEqual(first.picks.map((p) => [p.staff, p.startThread, p.mustSpin]), [['a', true, true], ['b', false, false]]);
+  const left0 = pick(cs, PRIOR('a', 'b'), 2, 0, dayRng('d'), { strengths: DEFAULT_STRENGTHS, holdback: 0 });
+  assert.deepEqual(left0.picks.map((p) => p.staff), ['b']);
+  assert.equal(left0.cardSlots, 1);
+});
+
+test('pick: a must-spin pick that does not top the day is removed and its persona posts by its next best', () => {
+  const cs = [spinCand('a', 'hotOnBeat', true), spinCand('a', 'quoted', false), spinCand('b', 'named', false)];
+  const got = pick(cs, PRIOR('a', 'b'), 2, 1, dayRng('d'), { strengths: DEFAULT_STRENGTHS, holdback: 0 });
+  assert.deepEqual(got.picks.map((p) => [p.staff, p.trigger, p.mustSpin]), [['b', 'named', false], ['a', 'quoted', false]]);
+});
+
+test('placePick: the table', () => {
+  const W = "a thread on The System's board takes no reply, and this pick does not spin off it";
+  const at = (o: object) => ({ system: false, threadsLeft: 1, voice: 'chat' as const, beatsBoard: null, ...o });
+  const on = (startThread: boolean, act: string | null = 'a1') => ({ startThread, thread: 't1', act });
+  assert.deepEqual(placePick(on(true), at({ system: true })), { kind: 'spin' });
+  assert.deepEqual(placePick(on(false), at({})), { kind: 'reply' });
+  assert.deepEqual(placePick(on(false), at({ system: true })), { kind: 'skip', why: W });
+  assert.deepEqual(placePick(on(true), at({ system: true, threadsLeft: 0 })), { kind: 'skip', why: W });
+  assert.deepEqual(placePick(on(true), at({ system: true, voice: 'oldVoice' })), { kind: 'skip', why: W });
+  assert.deepEqual(placePick(on(true, null), at({ system: true })), { kind: 'skip', why: W });
+  assert.deepEqual(placePick(on(true, null), at({ beatsBoard: 'b' })), { kind: 'start', board: 'b' });
+  assert.deepEqual(placePick(on(true, null), at({})), { kind: 'reply' });
+  const bare = { startThread: false, thread: null, act: null };
+  assert.deepEqual(placePick(bare, at({ beatsBoard: 'b' })), { kind: 'start', board: 'b' });
+  assert.deepEqual(placePick(bare, at({})), { kind: 'skip', why: 'no board on its beats to start a thread on' });
+  assert.deepEqual(placePick(bare, at({ threadsLeft: 0, beatsBoard: 'b' })), { kind: 'skip', why: 'no thread to reply in, and the week has no thread left' });
 });

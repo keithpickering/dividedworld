@@ -2,7 +2,7 @@
   "plan": "docs/plans/2026-12-17-system-thread-spins-plan.md",
   "boundary": {
     "1": [
-      "supabase/migrations/0493_system_threads.sql"
+      "supabase/migrations/0494_system_threads.sql"
     ],
     "2": [
       "engine/system/pool.ts"
@@ -11,13 +11,13 @@
   "files": [
     {
       "source": "files/supabase/migrations/0493_system_threads.sql",
-      "target": "supabase/migrations/0493_system_threads.sql",
+      "target": "supabase/migrations/0494_system_threads.sql",
       "task": "1",
       "kind": "stub"
     },
     {
       "source": "files/supabase/tests/0493-system-threads.acceptance.sql",
-      "target": "supabase/tests/0493-system-threads.acceptance.sql",
+      "target": "supabase/tests/0494-system-threads.acceptance.sql",
       "task": "1",
       "kind": "test"
     },
