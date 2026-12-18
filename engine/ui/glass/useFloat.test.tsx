@@ -171,6 +171,30 @@ describe('the driver', () => {
     expect(el.hasAttribute('data-kb-floating')).toBe(true);
   });
 
+  test('a second float marks the piece again', () => {
+    const el = piece(); reg(el); near(el, true);
+    scrollBy(60); ticks(400);
+    expect(el.hasAttribute('data-kb-floating')).toBe(false);
+    scrollBy(60); ticks(1);
+    expect(el.hasAttribute('data-kb-floating')).toBe(true);
+    expect(el.style.translate).not.toBe('');
+  });
+
+  test('the scroll listener is passive', () => {
+    reg(piece());
+    const call = vi.mocked(window.addEventListener).mock.calls.find(([t]) => t === 'scroll');
+    expect(call?.[2]).toEqual({ passive: true });
+  });
+
+  test('an observer entry for a piece already stopped is ignored', () => {
+    const a = piece(); const b = piece(); reg(a); const stopB = reg(b); near(a, true);
+    const o = FakeIO.all[0]!;
+    stopB();
+    expect(() => act(() => { o.cb([{ target: b, isIntersecting: false } as IntersectionObserverEntry], o as unknown as IntersectionObserver); })).not.toThrow();
+    scrollBy(60); ticks(1);
+    expect(a.hasAttribute('data-kb-floating')).toBe(true);
+  });
+
   test('a stop clears its piece; the last stop removes the listener and cancels the loop; a later registration starts clean', () => {
     const a = piece(); const b = piece(); const stopA = reg(a); const stopB = reg(b); near(a, true); near(b, true);
     expect(added).toHaveLength(1);
