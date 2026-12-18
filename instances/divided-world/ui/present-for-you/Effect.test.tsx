@@ -60,7 +60,7 @@ const names: Record<string, string> = { author: 'Spritey', giver: 'Wario' };
 const opening = { ok: true as const, value: { box: 'box1', did: 'landed' as const, gift: null, why: null } };
 const openAct = (over: Record<string, unknown> = {}): Act => ({ id: 'open1', kind: 'open_gift', character: 'author', thread: 't', targetActId: 'box1', seq: null, createdAt: '2026-11-27T12:00:00.000Z', payload: { box: 'box1', did: 'landed', gift: 'gift1', why: null, ...over }, currentPayload: {}, editedAt: null, shownEditedAt: null } as unknown as Act);
 
-interface Setup { readonly hold?: (held: boolean) => void; readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean }
+interface Setup { readonly hold?: (held: boolean) => void; readonly plays?: CardPlay[]; readonly author?: boolean; readonly moment?: { at: number } | null; readonly views?: (CardView | null)[]; readonly followed?: () => void; readonly still?: boolean; /** The effect is drawn in a post that carries the engine's marks (Marks.tsx): the present's mark and another card's. */ readonly marked?: boolean; /** The effect is drawn in a content area (a post's body), as in a thread, where the bands' layers are the area's children. */ readonly area?: boolean }
 const propsOf = (o: Setup = {}): EffectProps => ({
   post, plays: o.plays ?? [box()], states: {}, released: new Set<string>(), written: new Map(), reader: { author: o.author ?? false, caster: false }, place: 'thread', reach: 'post', still: o.still ?? false, moment: o.moment ?? null,
   show: (v: CardView | null) => { o.views?.push(v); }, followed: o.followed ?? (() => {}), ink: NO_INK, holdScreen: () => {}, holdLandings: o.hold ?? (() => {}), marks: null, save: async () => ({ ok: false as const, error: 'no' }), release: async () => ({ ok: false as const, error: 'no' }),
@@ -71,7 +71,8 @@ type Fake = Parameters<NonNullable<Parameters<typeof renderInWorld>[1]>['seed'] 
 /** The effect in a world whose backend is the test's: `open` and `ends` answer as each test says. */
 function draw(o: Setup = {}, fakes: { open?: () => Promise<unknown>; ends?: () => Promise<readonly Act[]> } = {}) {
   let held: Fake | undefined;
-  const effect = <PresentEffect {...propsOf(o)} />;
+  const bare = <PresentEffect {...propsOf(o)} />;
+  const effect = o.area ? <div data-kb-content-area="" data-testid="area">{bare}</div> : bare;
   const view = renderInWorld(o.marked ? <article className="kb-act"><button type="button" className="kb-mark" data-kb-card="whoops">Whoops!</button><button type="button" className="kb-mark" data-kb-card="present-for-you">Present For You</button>{effect}</article> : effect, { instance, cards: cardsUi, seed: (fake) => { held = fake; return fake; } });
   const fake = held!;
   const openGift = vi.spyOn(fake, 'openGift').mockImplementation((fakes.open ?? (async () => opening)) as never);
@@ -995,6 +996,71 @@ describe('the unwrap', () => {
     });
   });
 
+  describe('the pieces are drawn in the content area\'s bands (docs/plans/2026-12-18-effect-bands-design.md)', () => {
+    const bandOf = (el: Element | null): HTMLElement | null => el?.closest<HTMLElement>('[data-kb-band]') ?? null;
+
+    test('the lid that leaves is in a `thrown` slot of the content area, piece `lid`, and the area\'s layer is its child', async () => {
+      const { container } = draw({ author: true, area: true }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      const lid = container.querySelector('[data-testid="lid"]');
+      expect(lid).not.toBeNull();
+      const layer = bandOf(lid);
+      expect(layer).toHaveAttribute('data-kb-band', 'thrown');
+      expect(lid!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-piece', 'lid');
+      expect(lid!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-play', 'box1');
+      expect(layer!.parentElement).toBe(screen.getByTestId('area'));
+      /* Its coordinates are the area's: the layer it is drawn in is the slot, which fills the area's padding box. */
+      expect(lid!.closest('.dw-present-layer')).toHaveAttribute('aria-hidden', 'true');
+    });
+
+    test('the lid is in a `thrown` slot in the slot after the words too, where there is no content area', async () => {
+      const { container } = draw({ author: true }, { open: sweet });
+      await press();
+      await later(HUSH_MS);
+      expect(bandOf(container.querySelector('[data-testid="lid"]'))).toHaveAttribute('data-kb-band', 'thrown');
+      expect(bandOf(container.querySelector('[data-testid="lid"]'))!.parentElement).toBe(container.querySelector('.dw-present-slot'));
+    });
+
+    test('the fizzle of a gift that came back is in an `air` slot, piece `fizzle`', async () => {
+      const { container } = draw({ author: true, area: true }, { open: back });
+      await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
+      const fizzle = container.querySelector('.dw-present-fizzle');
+      expect(bandOf(fizzle)).toHaveAttribute('data-kb-band', 'air');
+      expect(fizzle!.closest('[data-kb-band-slot]')).toHaveAttribute('data-kb-piece', 'fizzle');
+      expect(bandOf(fizzle)!.parentElement).toBe(screen.getByTestId('area'));
+    });
+
+    test('the puff of a salty gift is mounted with its `air` slot as its host, in the content area, and the slot goes with the puff', async () => {
+      const { container } = draw({ author: true, area: true, plays: [withColors] }, { open: salty });
+      await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
+      const host = mounted.puffs.at(-1)!.host as HTMLElement;
+      expect(host).toHaveAttribute('data-kb-band-slot');
+      expect(host).toHaveAttribute('data-kb-piece', 'puff');
+      expect(bandOf(host)).toHaveAttribute('data-kb-band', 'air');
+      expect(bandOf(host)!.parentElement).toBe(screen.getByTestId('area'));
+      act(() => { (mounted.puffs.at(-1)!.done as () => void)(); });
+      expect(container.querySelector('[data-kb-band="air"]')).toBeNull();
+    });
+
+    test('pepperoni draws the puff in `air` and the lid in `thrown`: two layers, the puff\'s above the lid\'s', async () => {
+      const { container } = draw({ author: true, area: true, plays: [withColors] }, { open: pepperoni });
+      await press();
+      await later(HUSH_MS + BURST_AFTER_MS);
+      const area = screen.getByTestId('area');
+      const bands = [...area.querySelectorAll(':scope > [data-kb-band]')].map((l) => l.getAttribute('data-kb-band'));
+      expect(bands).toEqual(['thrown', 'air']);
+      expect(container.querySelector('[data-kb-band="thrown"] [data-testid="lid"]')).not.toBeNull();
+    });
+
+    test('a post that draws no piece outside the box has no band layer', () => {
+      const { container } = draw({ author: true, area: true });
+      expect(container.querySelector('[data-kb-band]')).toBeNull();
+    });
+  });
+
   describe('the burst follows what the open Act says was inside', () => {
     const scale = sprite.width / manifest.frame.w;
     const spout = { x: sprite.left + manifest.mouth.x * scale, y: slot.top === 100 ? 100 + manifest.mouth.y * scale : 0 };
@@ -1026,7 +1092,9 @@ describe('the unwrap', () => {
       expect(container.querySelectorAll('[data-testid="puff"]')).toHaveLength(1);
       const props = mounted.puffs.at(-1)!;
       expect(props).toMatchObject({ fadeMs: 3000, place: 'thread' });
-      expect(props.host).toBe(container.querySelector('.dw-present-slot'));
+      /* The puff's host is Present's `air` slot, which is in the slot after the words where there is no content area. */
+      expect((props.host as HTMLElement).closest('[data-kb-band="air"]')).not.toBeNull();
+      expect((props.host as HTMLElement).closest('.dw-present-slot')).toBe(container.querySelector('.dw-present-slot'));
       expect(props.spout as { x: number; y: number }).toEqual({ x: expect.closeTo(spout.x, 3), y: expect.closeTo(spout.y, 3) });
       act(() => { (props.done as () => void)(); });
       expect(container.querySelector('[data-testid="puff"]')).toBeNull();

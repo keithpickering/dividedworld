@@ -61,7 +61,7 @@ const LOW_FILTER_LEVEL = 3;
 export interface PuffSpout { readonly x: number; readonly y: number }
 
 export interface PuffProps {
-  /** The element the layer is made on: the effect's own, where the box is found from. */
+  /** The element the layer is made on, where the content area is found from (`bodyOf`): the effect's `air` slot (effect-bands.ts `useBand`, which fills the area's padding box), or an element of its own where there is none. */
   readonly host: HTMLElement;
   readonly place: EffectPlace;
   readonly spout: PuffSpout;

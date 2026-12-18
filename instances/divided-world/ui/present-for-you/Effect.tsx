@@ -19,10 +19,13 @@
  * while the burst plays out, then it fades and the gift rises out of it, in the box's own place, centered (`Reveal`; the line that says what it was sits under it); the gift lands as the giver's play, which the open's answer carries and the thread's channel brings too. A gift that landed on the post says no line: the post's marks and the Lens say what landed, and focus goes to the post's present mark, its box fading where it stood. A gift that could not land is said in a line that
  * stays while the page does, under the box, centered. The Lens says "A present for {author}" to a reader, and its Open control asks the same question the box's press does.
  *
- * Where it fills. The box fills nothing. The lid, the confetti and the fizzle are drawn on one layer placed over the content area (`placeLayer`, as the chairs' layer is: the slot is `position: relative` and
- * the layer is absolutely placed in it, with no clip of its own), so the lid can leave the area through its top, which is the joke; the puff fills the content area border to border, in a thread and in a spun
- * thread's ORIGIN box alike, because Steel Chair's `Puff` finds the area from the slot (`bodyOf`) and `place` is the post's own. All of it takes no pointer and is gone within seconds; only the opener has it.
- *
+ * Where it fills. The box fills nothing. The pieces that leave it are drawn in the content area's effect bands (docs/plans/2026-12-18-effect-bands-design.md, section 2; engine/ui/cards/effect-bands.ts): the lid in `thrown`
+ * (piece `lid`), the puff and the fizzle in `air`, each in a slot of its own that fills the content area's padding box, in a thread and in a spun thread's ORIGIN box alike, and the host element
+ * (the slot `position: relative` after the words) where there is no area. A slot has no clip, so the lid can leave the area through its top, which is the joke; the puff fills the content area border to border,
+ * because Steel Chair's `Puff` is mounted with its `air` slot as its host and finds the area from it (`bodyOf`) and `place` is the post's own. The box's own `geo` is measured from the slot to the area's padding box
+ * (`bodyBox`), which is where a band's slot is, so the lid's arc and the fizzle's place, which are in the area's px, are drawn as they were. The confetti is thrown on the page's one canvas, over every band.
+ * The box itself stays in the words' flow after them (it holds the room the post keeps for it, and a gift rises out of it in that room), so it is under the `surface` layer, never in it: see the plan's Task 3 note. All of it takes no pointer and is gone within seconds; only the opener has it.
+
  * Nothing acts in a moment or in History: the box is drawn as it was and is a picture, whoever the reader is said to be. A box whose open or end is known (`CardPlay.opened`, `reversed`) draws nothing at all.
  * Privacy: this screen never holds what the box holds until the answer names it.
  *
@@ -33,7 +36,8 @@
  * alone decide whether these sound, as It's Curtains' do.
  */
 import { useSound } from '../../../../engine/ui/audio/sound.ts';
-import { useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Fragment, useContext, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject } from 'react';
+import { createPortal } from 'react-dom';
 import { ThreadCtx } from '../../../../engine/ui/thread/context.ts';
 import { useMotionReduced } from '../../../../engine/ui/appearance.ts';
 import { useKayfa } from '../../../../engine/ui/context.tsx';
@@ -45,7 +49,8 @@ import { faceOf, withCardEconomy } from '../../../../engine/ui/cards/faces.ts';
 import { Postcard } from '../../../../engine/ui/cards/Postcard.tsx';
 import { CARD_GONE_WHY, markOf } from '../../../../engine/ui/cards/marks.ts';
 import type { CardPlay, CardView, EffectProps } from '../../../../engine/ui/cards/types.ts';
-import { bodyBox, bodyOf, placeLayer } from '../../../../engine/ui/cards/body.ts';
+import { bodyBox, bodyOf } from '../../../../engine/ui/cards/body.ts';
+import { useBand, type EffectBand } from '../../../../engine/ui/cards/effect-bands.ts';
 import { RefusalLine } from '../../../../engine/ui/glass/RefusalLine.tsx';
 import { ButtonRow, GlassButton } from '../../../../engine/ui/glass/Button.tsx';
 import { Overlay } from '../../../../engine/ui/glass/Overlay.tsx';
@@ -116,6 +121,15 @@ function Reveal({ inside, lift }: { readonly inside: Inside; readonly lift: bool
   return <span className="dw-present-reveal-slot" aria-hidden="true"><span className={`dw-present-reveal${lift ? ' is-lifting' : ''}`}>{picture}</span></span>;
 }
 
+/**
+ * A piece drawn in a band's slot of the content area the host stands in (engine/ui/cards/effect-bands.ts `useBand`): nothing until the slot arrives, then `children` is given the slot.
+ * The slot is the engine's: it fills the area's padding box and takes no pointer, and the piece's place in the band is the play's `at`, so a later play's piece lands over an earlier one's.
+ */
+function InBand({ host, band, play, at, piece, children }: { readonly host: RefObject<HTMLElement | null>; readonly band: EffectBand; readonly play: Id; readonly at: string; readonly piece: string; readonly children: (slot: HTMLElement) => ReactNode }) {
+  const into = useBand(host, band, { play, at, piece });
+  return into === null ? null : <>{children(into)}</>;
+}
+
 export function PresentEffect({ post, plays, reader, moment, still, show, nameOf, place, holdLandings, children }: EffectProps) {
   const { api, instance } = useKayfa();
   /* Where a thread keeps its plays: absent outside one (a story's lone post), where the page's own read brings the gift. */
@@ -148,7 +162,6 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
   /* Each box's own element, so its sprite can be measured, and the slot and the layer over the content area the lid, the confetti's origin and the fizzle are measured against and drawn on. */
   const asides = useRef(new Map<Id, HTMLElement>());
   const slot = useRef<HTMLDivElement>(null);
-  const layer = useRef<HTMLDivElement>(null);
   const entries = [...boxes].filter(([, e]) => e.post === post.id);
   /* What became of a box is said once the box has opened: its line and the gift rising wait for the open's last frame (a box opening is still drawn). */
   const outcomes = entries.flatMap(([box, e]) => (e.said === null || e.opening === 'hush' || e.opening === 'open' || e.opening === 'held' ? [] : [{ box, words: e.said, inside: e.inside }]));
@@ -283,8 +296,6 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     const left = s.left - h.left - at.left, top = s.top - h.top - at.top, scale = s.width / manifest.frame.w;
     return { area: body ?? host, geo: { area: { width: at.w, height: at.h }, drawn: { left, top, width: s.width }, spout: { x: left + manifest.mouth.x * scale, y: top + manifest.mouth.y * scale } } };
   };
-  /* The layer follows the content area (the chairs' layer is placed the same way). */
-  useLayoutEffect(() => { if (layer.current && slot.current) placeLayer(layer.current, bodyBox(slot.current, bodyOf(slot.current))); });
   /* The box pops: where it is drawn is measured once, and the flag that says so is written first, so the remount the gift's landing causes finds it already kept. The confetti is thrown once it is owed
      (the burst's beat), from where the box was measured, and the owing is cleared before the throw, so a remount throws nothing again. */
   useEffect(() => {
@@ -388,19 +399,37 @@ export function PresentEffect({ post, plays, reader, moment, still, show, nameOf
     <>
       {children}
       <div className={`dw-present-slot${revealing && acts ? ' is-revealing' : ''}${!shown && spoken.length === 0 ? ' is-quiet' : ''}`} ref={slot}>
-        <div className="dw-present-layer" ref={layer} data-kb-effect-ink="" aria-hidden="true">
-          {entries.map(([id, e]) => {
-            const play = plays.find((p) => p.id === id);
-            if (!acts || !play || e.geo === null) return null;
-            return (
-              <span key={id}>
-                {e.lid && <Lid wrapping={wrappingOf(play.config)} play={id} area={e.geo.area} drawn={e.geo.drawn} onDone={() => remember(memory, id, post.id, (was) => ({ ...was, lid: false }))} />}
-                {e.fizzle && <span className="dw-present-fizzle" style={{ left: `${e.geo.spout.x}px`, top: `${e.geo.spout.y}px` }} onAnimationEnd={() => remember(memory, id, post.id, (was) => ({ ...was, fizzle: false }))} />}
-              </span>
-            );
-          })}
-        </div>
-        {slot.current && entries.map(([id, e]) => (acts && e.smoke && e.geo !== null ? <Puff key={id} host={slot.current!} place={place} spout={e.geo.spout} fadeMs={PUFF_FADE_MS} done={() => remember(memory, id, post.id, (was) => ({ ...was, smoke: false }))} /> : null))}
+        {entries.map(([id, e]) => {
+          const play = plays.find((p) => p.id === id);
+          if (!acts || !play || e.geo === null) return null;
+          const geo = e.geo, wrapping = wrappingOf(play.config);
+          /* Each piece is in its band's slot of the content area (effect-bands.ts): the lid that leaves in `thrown`, the puff and the fizzle in `air`. The slot fills the content area's padding box, which is the box `geo` is measured in. */
+          return (
+            <Fragment key={id}>
+              {e.lid && (
+                <InBand host={slot} band="thrown" play={id} at={play.playedAt} piece="lid">
+                  {(into) => createPortal(
+                    <div className="dw-present-layer" aria-hidden="true">
+                      <Lid wrapping={wrapping} play={id} area={geo.area} drawn={geo.drawn} onDone={() => remember(memory, id, post.id, (was) => ({ ...was, lid: false }))} />
+                    </div>, into)}
+                </InBand>
+              )}
+              {e.fizzle && (
+                <InBand host={slot} band="air" play={id} at={play.playedAt} piece="fizzle">
+                  {(into) => createPortal(
+                    <div className="dw-present-layer" aria-hidden="true">
+                      <span className="dw-present-fizzle" style={{ left: `${geo.spout.x}px`, top: `${geo.spout.y}px` }} onAnimationEnd={() => remember(memory, id, post.id, (was) => ({ ...was, fizzle: false }))} />
+                    </div>, into)}
+                </InBand>
+              )}
+              {e.smoke && (
+                <InBand host={slot} band="air" play={id} at={play.playedAt} piece="puff">
+                  {(into) => <Puff host={into} place={place} spout={geo.spout} fadeMs={PUFF_FADE_MS} done={() => remember(memory, id, post.id, (was) => ({ ...was, smoke: false }))} />}
+                </InBand>
+              )}
+            </Fragment>
+          );
+        })}
         {live.map((play) => {
           const wrapping = wrappingOf(play.config);
           const sprite = (state: 'rest' | 'shake' | 'open', onOpened?: () => void) => <Box wrapping={wrapping} state={state} onOpened={onOpened} />;

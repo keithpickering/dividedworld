@@ -1,13 +1,13 @@
 /*
  * Present For You's box (ui/present-for-you/Effect.tsx): a wrapped present under a post's words, centered, 10.5rem wide and never more than half the content area's width, ribboned in the Pepperoni ink, with nothing beside it. It sits after the words inside the content
- * area and fills nothing. The box is one button (a picture in a moment and in History) around the sprite, whose frame is 320 by 400 (art/manifest.json). Its unwrap is the rendered box's own (Box.tsx, Lid.tsx); what is here is the layer they are drawn on, the box's fade under the gift, the fizzle, and the question the author is asked before an open (the gift's own dialog styles: the Random Event's are the engine's).
+ * area and fills nothing. The box is one button (a picture in a moment and in History) around the sprite, whose frame is 320 by 400 (art/manifest.json). Its unwrap is the rendered box's own (Box.tsx, Lid.tsx); what is here is the wrapper they are drawn on in their bands, the box's fade under the gift, the fizzle, and the question the author is asked before an open (the gift's own dialog styles: the Random Event's are the engine's).
  * Under reduced motion the effect adds none of the motion.
  */
 .dw-present-slot { --dw-present-size: min(10.5rem, 50%); margin-top: 0.75rem; position: relative; }
 /* A slot with no box and no line to show (a gift that landed: Effect.tsx) takes no room under the words; it still holds the layer and the focused status region. */
 .dw-present-slot.is-quiet { margin-top: 0; }
-/* The layer over the post's content area (Effect.tsx places it with `placeLayer`): the lid, the confetti's origin and the fizzle are drawn on it. No clip of its own, so the lid can leave the area through its top. It takes no pointer. */
-.dw-present-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; z-index: 1; }
+/* A piece's wrapper in its band's slot (Effect.tsx puts the lid, and the fizzle, in the slot the engine makes for it in the content area's `thrown` and `air` layers, effect-bands.ts): the slot fills the area's padding box, and this fills the slot, so the lid's and the fizzle's px are the area's. No clip of its own, so the lid can leave the area through its top. It takes no pointer, and sets no z-index: the band is what orders it. */
+.dw-present-layer { position: absolute; top: 0; left: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
 .dw-present {
   --dw-present-ink: #d24a2c;
   --dw-present-paper: #fff4ee;
@@ -171,7 +171,6 @@ button.dw-present-box:focus-visible { outline: 3px solid currentColor; outline-o
   position: absolute;
   top: 0;
   left: 0;
-  z-index: 5;
   pointer-events: none;
   background-repeat: no-repeat;
   will-change: transform, opacity;
