@@ -3,6 +3,7 @@ import { OVERLAYS, PAGES, STORIES, open, type Probe } from './glass-screens.ts';
 import { armCard } from './focus.ts';
 import { openWithBack } from './back-world.ts';
 import { luminance, parseColor } from './glass-text.ts';
+import { frames } from './boxes.ts';
 
 /**
  * A lit card's words keep their colors and read on the tint. A lit element (`kb-glass-lit`, parts.css) is the neon edge and an opaque tint of the neon over the field
@@ -769,6 +770,9 @@ const clipContrast = async (page: Page, whole: { x: number; y: number; width: nu
 /* The pixel read can fail and can pass: a flat block (a word drawn in its ground's own color) reads 1:1, and a word in CanvasText on Canvas reads far above 4.5:1. */
 test('the pixel read reports a flat block, or a flat block with one stray pixel, as 1:1 and a readable word above 4.5:1', async ({ page }) => {
   await page.setContent('<body style="margin:0;background:#fff"><div id="flat" style="position:absolute;left:10px;top:10px;width:60px;height:30px;background:#fff;color:#fff;font:20px sans-serif">Blank</div><div id="speck" style="position:absolute;left:10px;top:100px;width:60px;height:30px;background:#fff"><i style="position:absolute;left:5px;top:5px;width:1px;height:1px;background:#000"></i></div><div id="word" style="position:absolute;left:10px;top:60px;width:60px;height:30px;background:#fff;color:#000;font:20px sans-serif">Word</div></body>');
+  /* A page built by setContent has never navigated, and 'load' does not wait for its first frame: a capture that comes before the view has a frame to copy fails in Chromium with
+     "Unable to capture screenshot" (#1891). Two frames mean the renderer has drawn one, so the view has a surface to copy. */
+  await frames(page, 2);
   const rect = (id: string) => page.locator(`#${id}`).boundingBox().then((b) => ({ x: b!.x, y: b!.y, width: b!.width, height: b!.height }));
   expect((await clipContrast(page, await rect('flat'))).ratio, 'a flat block').toBeCloseTo(1, 1);
   expect((await clipContrast(page, await rect('word'))).ratio, 'a readable word').toBeGreaterThan(4.5);
