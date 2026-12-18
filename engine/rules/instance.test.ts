@@ -85,7 +85,7 @@ const settings: Settings = {
   memoryGrudges: 20,
   memoryWheelhouse: 30,
   memoryRealWorld: 30,
-  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
+  pool: { weekly: 20, holdback: 0.2, threadsWeekly: 1, cardRarityMost: 'common', priorityDays: 28, notesRead: 12, chatterThreadPosts: 8, pitchesWeekly: 2, strengths: { named: 5, quoted: 5, legacy: 5, successorStumbles: 5, oldFlame: 5, homeTurf: 2, seasonTurn: 2, hotOnBeat: 2 }, sessions: { perDay: 3, minutes: { least: 20, most: 60 }, waking: { from: 13, to: 5 } }, turns: { waitHours: 48, perThread: 2, perSession: 4 }, charsPerDay: 800_000, readMost: 40_000, chatterCron: '37 17 * * *' },
   modBots: { allowanceMost: 3, ruleDaysMost: 7, visitHours: { least: 2, most: 12 }, patrolsPerDay: 6, patrolSample: 5, patrolPool: 20, reportPrice: 25, reportsPerDay: 3, judgmentsPerDay: 60, filingLinesPerDay: 60, appealPrice: 50, tailHours: 24, cap: { punishments: 3, days: 7 }, filingCron: '*/5 * * * *', filingGraceMinutes: 10, quizQuestionsPerDay: 60, quizWriteMinutes: 15, concessionsPerDay: 60, concessionWriteMinutes: 15 },
   warnBar: { size: 10, bands: { minor: 2, moderate: 4, severe: 7 }, decay: { unit: 'day', count: 14 }, banDays: [1, 3, 7] },
   apology: { apologyEveryHours: 24, apologyJudgeBatch: 10, apologyRulingMaxWords: 80 },
@@ -720,6 +720,8 @@ test('the pool\'s settings are checked: whole numbers, a holdback from 0 to 0.5,
   for (const k of ['weekly', 'priorityDays', 'notesRead', 'chatterThreadPosts']) for (const v of [0, -1, 1.5, '5', null, 2 ** 53]) assert.match(bad({ [k]: v }), /setting "pool"/, `${k} = ${String(v)}`);
   for (const v of [-1, 1.5, '1', null]) assert.match(bad({ threadsWeekly: v }), /threadsWeekly/, String(v));
   assert.deepEqual(good({ threadsWeekly: 0 }), [], 'zero new threads a week is allowed');
+  for (const v of [-1, 8, 1.5, '2', null, undefined]) assert.match(bad({ pitchesWeekly: v }), /pitchesWeekly/, String(v));
+  for (const v of [0, 7]) assert.deepEqual(good({ pitchesWeekly: v }), [], `pitchesWeekly ${v}`);
   for (const v of [-0.1, 0.51, 1, '0.2', null]) assert.match(bad({ holdback: v }), /holdback/, String(v));
   for (const v of [0, 0.5]) assert.deepEqual(good({ holdback: v }), [], `holdback ${v}`);
   for (const v of ['mythic', '', 'Common', 1, null]) assert.match(bad({ cardRarityMost: v }), /cardRarityMost/, String(v));

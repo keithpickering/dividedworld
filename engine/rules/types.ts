@@ -65,8 +65,11 @@ export interface PoolSettings {
   readonly holdback: number;
   /** How many new threads a week the pool may start; zero is none, and then every pool post is a reply. */
   readonly threadsWeekly: number;
-  /** STUB: how many staff pitches a week the meeting may make, 0 to 7. */
-  readonly pitchesWeekly?: number;
+  /**
+   * How many threads a week the staff meeting may pitch for a persona to start (the staff pitches design, section 2): a whole number from 0 to 7, and
+   * zero is none. A pitch counts against its week when it is written; a pitch passed, lapsed or dropped gives its place back.
+   */
+  readonly pitchesWeekly: number;
   /** The rarest card a pool persona plays (`staff_play_card`, `staff_set_card`): a card above it is refused. */
   readonly cardRarityMost: Rarity;
   /** How many days back a persona's priority reads its posts and the reactions to them (`pool_signals`'s `tallies`). */
