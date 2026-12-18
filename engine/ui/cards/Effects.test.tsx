@@ -1024,6 +1024,76 @@ describe('the engine judges the words a cover hides (useJudgedWords)', () => {
       });
     });
 
+    test('a collapsed selection inside the words holds nothing: a version bump redraws at once', async () => {
+      stub();
+      range.at = [400, 500]; range.press = null; range.reading = null;
+      const { container } = mountLinked();
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      const text = container.querySelector('[data-kb-at="0"]')!.firstChild!;
+      window.getSelection()!.setBaseAndExtent(text, 1, text, 1);
+      expect(window.getSelection()!.isCollapsed).toBe(true);
+      range.at = [300, 400];
+      act(() => bump());
+      expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+      window.getSelection()!.removeAllRanges();
+    });
+
+    test('a press re-judges by every cover registered: a word covered by `at` of only one of them is covered after the press', async () => {
+      stub();
+      const Hot2 = ({ children, obscure }: EffectProps): ReactNode => {
+        useEffect(() => { obscure({ at: (x, _y, press) => { const [lo, hi] = press === undefined ? [400, 500] : [300, 400]; return x >= lo && x < hi; }, reading: () => true, version: 1 }); }, [obscure]);
+        return <>{children}</>;
+      };
+      const Never = ({ children, obscure }: EffectProps): ReactNode => {
+        useEffect(() => { obscure({ at: () => false, version: 1 }); }, [obscure]);
+        return <>{children}</>;
+      };
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Hot2 }), ui('never', { Effect: Never })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1), play('never', 2)]);
+      const { container } = render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects></article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      press(container);
+      expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['more']);
+    });
+
+    test('once the covers stop being split, a press no longer re-judges: the press listener is gone', async () => {
+      stub();
+      const mode = { split: true };
+      let flipSplit: () => void = () => {};
+      const Splitting = ({ children, obscure }: EffectProps): ReactNode => {
+        const [version, set] = useState(1);
+        flipSplit = () => set((v) => v + 1);
+        useEffect(() => {
+          obscure({ at: (x, _y, stamp) => { return stamp !== undefined ? x >= 100 && x < 300 : x >= 400 && x < 500; }, ...(mode.split ? { reading: () => true } : null), version });
+        }, [obscure, version]);
+        return <>{children}</>;
+      };
+      const kayfa = { api: buildWorld({}, instance), instance, ui: { cards: [ui('hot', { Effect: Splitting })], glass: {} }, settings: {} } as unknown as Kayfa;
+      const store = createPlays();
+      store.add([play('hot', 1)]);
+      const { container } = render(
+        <KayfaProvider value={kayfa}><PlayerProvider api={kayfa.api}><RouterProvider>
+          <article className="kb-act"><PostEffects plays={store} post={words} place="thread" nameOf={() => 'x'}><BbCode text={LINKED} /></PostEffects></article>
+        </RouterProvider></PlayerProvider></KayfaProvider>,
+      );
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+      press(container);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(true);
+      act(() => { document.dispatchEvent(new MouseEvent('pointerup', { bubbles: true })); });
+      mode.split = false;
+      act(() => flipSplit());
+      await waitFor(() => expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']));
+      press(container);
+      expect(texts(container, '[data-kb-covered]:not(a)')).toEqual(['shut']);
+      expect(link(container).hasAttribute('data-kb-covered')).toBe(false);
+    });
+
     test('a cover with no reading is judged once, and a press measures nothing', async () => {
       stub();
       const { container } = mountWith(Plain);

@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { BbCode, type QuoteOf } from './render.tsx';
 import { TextLayer, type TextRun } from './layers.tsx';
 import { axeViolations, describeViolations } from '../a11y.ts';
@@ -884,6 +884,50 @@ describe('the cover (cover.tsx): a post whose words a card covers part of', () =
       coveredWith('hi :example: there', [], [wrapRun]);
       expect(out().querySelector('img')).toBeNull();
       expect(out().querySelector('i[data-band] [data-kb-at="3"]')).toHaveTextContent(':example:');
+    });
+  });
+
+  /* Sibling pieces each carry a key of their own: with the cover lists cutting a post's words into several pieces, and the lists changed, React reports no duplicate key and the new ranges are what is drawn. */
+  describe('the pieces a cover cuts are keyed apart', () => {
+    const ART = 'data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%2F%3E';
+    const pool = [{ hash: codewordHash(':example:'), name: 'a grinning face', art: ART }];
+    type Ranges = readonly (readonly [number, number])[];
+    const tree = (text: string, ranges: Ranges, runs: readonly TextRun[]) => (
+      <RouterProvider><KayfaProvider value={{ ui: { secretEmoji: pool } } as unknown as Kayfa}><div data-testid="out"><TextLayer runs={runs}><CoverPieces on covered={ranges} unread={ranges}><BbCode text={text} /></CoverPieces></TextLayer></div></KayfaProvider></RouterProvider>
+    );
+    const units = () => [...out().querySelectorAll<HTMLElement>('[data-kb-at]')].map((p) => [p.getAttribute('data-kb-at'), p.querySelector('img') ? 'img' : p.textContent, p.hasAttribute('data-kb-covered')]);
+    const duplicateKeys = (spy: { mock: { calls: unknown[][] } }) => spy.mock.calls.filter((c) => /same key/u.test(String(c[0])));
+    const drawTwice = (text: string, first: Ranges, second: Ranges, runs: readonly TextRun[] = []) => {
+      const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+      try {
+        const { rerender } = render(tree(text, first, runs));
+        const was = units();
+        rerender(tree(text, second, runs));
+        return { was, now: units(), reported: duplicateKeys(spy) };
+      } finally { spy.mockRestore(); }
+    };
+
+    test('two secret emoji in one piece of words', () => {
+      const { was, now, reported } = drawTwice('a :example: b :example: c', [[12, 13]], [[24, 25]]);
+      expect(reported).toEqual([]);
+      expect(was).toEqual([['0', 'a ', false], ['2', 'img', false], ['11', ' ', false], ['12', 'b', true], ['13', ' ', false], ['14', 'img', false], ['23', ' c', false]]);
+      expect(now).toEqual([['0', 'a ', false], ['2', 'img', false], ['11', ' b ', false], ['14', 'img', false], ['23', ' ', false], ['24', 'c', true]]);
+    });
+
+    test('plain words cut into several pieces by the covered ranges', () => {
+      const { was, now, reported } = drawTwice('the quick brown fox jumps', [[4, 9], [16, 19]], [[10, 15]]);
+      expect(reported).toEqual([]);
+      expect(was.map((u) => u[2])).toEqual([false, true, false, true, false]);
+      expect(now).toEqual([['0', 'the quick ', false], ['10', 'brown', true], ['15', ' fox jumps', false]]);
+    });
+
+    test('two replace stretches in one text', () => {
+      const replace = (start: number, end: number): TextRun => ({ start, end, key: `r${start}`, z: 0, mode: 'replace', render: ({ key }) => <mark key={key} data-strip="x">X</mark> });
+      const { was, now, reported } = drawTwice('the quick brown fox', [[4, 9]], [[10, 15]], [replace(4, 9), replace(10, 15)]);
+      expect(reported).toEqual([]);
+      expect(was.map((u) => [u[0], u[2]])).toEqual([['0', false], ['4', true], ['9', false], ['10', false], ['15', false]]);
+      expect(now.map((u) => [u[0], u[2]])).toEqual([['0', false], ['4', false], ['9', false], ['10', true], ['15', false]]);
+      expect(out().querySelectorAll('mark[data-strip]')).toHaveLength(2);
     });
   });
 
