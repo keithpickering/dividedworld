@@ -1,0 +1,12 @@
+{
+  "plan": "docs/plans/2026-12-18-row-corners-plan.md",
+  "boundary": {
+    "1": ["engine/ui/thread/thread.css", "engine/ui/thread/fold.css", "engine/ui/cards/landing.css", "engine/ui/cards/Landing.board.stories.tsx", "instances/divided-world/ui/OriginEffects.board.stories.tsx"],
+    "2": ["engine/ui/cards/Moment.tsx", "instances/divided-world/ui/whoops/Lens.board.stories.tsx"]
+  },
+  "files": [
+    { "source": "files/e2e/row-corners.acceptance.spec.ts", "target": "e2e/row-corners.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/e2e/row-layers.acceptance.spec.ts", "target": "e2e/row-layers.acceptance.spec.ts", "task": "1", "kind": "test" },
+    { "source": "files/e2e/moment-tag-shake.acceptance.spec.ts", "target": "e2e/moment-tag-shake.acceptance.spec.ts", "task": "2", "kind": "test" }
+  ]
+}
