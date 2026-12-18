@@ -301,7 +301,7 @@ function fieldRules(asked: boolean): Record<string, Rule> {
 
 /**
  * The meeting is a few structured calls (provider schemas design, section 4), because the whole answer cannot compile as one schema: the moves
- * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line, is 38 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
+ * and what follows from them, then the Boss's own bundle and, in the last week, its successor (a part of its own: the moves part, with each move's line and place, is 39 of the provider's 40 properties, and the successor's three fill the bundle part to 40), then the staff, then the Boss's own minutes,
  * with the beats it plays, its farewell and its handoff. Each part names the fields it answers and the user message
  * that asks for it; the first's ends the first message, and the others say which part is next and that the earlier answers stand. `MEETING_RULE`
  * is built from this list, so a field in no part or in two is red in meeting.test.ts ("Two lists that must agree are one list").
@@ -309,7 +309,7 @@ function fieldRules(asked: boolean): Record<string, Rule> {
 export const MEETING_PARTS = [
   { key: 'moves', fields: ['moves', 'inherited'], ask: 'Hold your meeting. This first turn is your moves: answer moves and inherited.' },
   { key: 'bundle', fields: ['bundle', 'successor'], ask: 'Your moves stand as you answered them. This turn is your bundle and your successor: answer bundle if you compose one and successor if you name one, and leave out whichever you do not.' },
-  { key: 'staff', fields: ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer bundle_place, the thread your bundle lands in (or staff), if you composed a bundle, orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling, and pitch if a persona has a thread worth pitching.' },
+  { key: 'staff', fields: ['bundle_place', 'orders', 'patrols', 'points', 'requests', 'pitch'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling, pitch if a persona has a thread worth pitching, and bundle_place if you composed a bundle: the id of a thread you were given, or "staff".' },
   { key: 'self', fields: ['minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: 'Your moves, bundle and staff stand as you answered them. This last turn is yourself: answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.' },
 ] as const satisfies readonly { readonly key: string; readonly fields: readonly string[]; readonly ask: string }[];
 
@@ -1435,13 +1435,13 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
       structural: kind.structural,
     };
   };
-  // A place (the move places design): a shown thread, lowercased, or none. Blank and "staff" are the staff board and say nothing; anything else is no place, recorded at `path` under `predicate`.
-  const placeOf = (given: unknown, path: string, predicate = 'isShownThread'): string | null => {
+  // A place (the move places design): a shown thread, lowercased, or none. Blank and "staff" are the staff board and say nothing; anything else is no place, recorded at `path` as isShownThread.
+  const placeOf = (given: unknown, path: string): string | null => {
     if (given === undefined || given === null) return null;
     const t = typeof given === 'string' ? given.trim().toLowerCase() : undefined;
     if (t === '' || t === 'staff') return null;
     if (t !== undefined && c.threads.has(t)) return t;
-    trims.push({ path, predicate, before: 1, after: 0 });
+    trims.push({ path, predicate: 'isShownThread', before: 1, after: 0 });
     return null;
   };
   ((a['moves'] ?? []) as Record<string, unknown>[]).forEach((m, i) => {
