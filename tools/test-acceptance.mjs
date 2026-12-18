@@ -230,6 +230,8 @@ try {
     const after = planPrs(tasks(first, 'PR: 2'));
     check(`planPrs: when the plan's first task ${what}, the next task is not judged as the plan's first`, after.problems.length === 1 && after.problems[0].includes('task 1'), JSON.stringify(after.problems));
   }
+  check('planPrs: CRLF lines read as LF lines', same(planPrs('## Task 1. a\r\nPR: 1\r\n\r\n## Task 2. b\r\nPR: 2\r\n'), { prs: [{ pr: 1, after: [], tasks: ['1'] }, { pr: 2, after: [1], tasks: ['2'] }], problems: [] }));
+  check('planPrs: a PR: line under a heading that is not a task belongs to no task', same(planPrs('## Task 1. a\nPR: 1\n\n## Review focus\nPR: 9\n'), { prs: [{ pr: 1, after: [], tasks: ['1'] }], problems: [] }));
   check('planPrs: a PR that skips one is a problem', planPrs(tasks('PR: 1', 'PR: 3')).problems.length === 1);
   check('planPrs: tasks of one PR not together are a problem', planPrs(tasks('PR: 1', 'PR: 2', 'PR: 1')).problems.length === 1);
   check('planPrs: a line differing in its PR is a problem', planPrs(tasks('PR: 1', 'PR: 2, after none', 'PR: 2')).problems.length === 1);
