@@ -16,6 +16,7 @@ export interface CalendarEntry {
 export interface Calendar { readonly entries: readonly CalendarEntry[]; readonly memorialYears: number }
 export const CALENDAR_LINE_MOST = 200;
 export const CALENDAR_DAY_MOST = 12;
+/** Days in each month, February at its longest, so 02-29 is a real day. */
 const DAYS_IN = [31, 29, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Code-point order, not locale order. */
 function codePointCompare(a: CalendarEntry, b: CalendarEntry): number {
@@ -55,8 +56,11 @@ export function calendarDay(calendar: Calendar, at: number, most: number = CALEN
   return out;
 }
 
+/** A plain object: not null, not an array. */
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v);
+/** A whole number from `lo` to `hi`. */
 const wholeIn = (v: unknown, lo: number, hi: number): boolean => typeof v === 'number' && Number.isInteger(v) && v >= lo && v <= hi;
+/** Not a string, or nothing but whitespace. */
 const blank = (v: unknown): boolean => typeof v !== 'string' || v.trim() === '';
 
 /** One string for each problem with a calendar; empty when it is well formed. */
@@ -80,8 +84,11 @@ export function calendarProblems(calendar: unknown): string[] {
     if (!(CALENDAR_KINDS as readonly unknown[]).includes(x.kind)) out.push(`${who} has kind ${JSON.stringify(x.kind)}; a kind is one of ${CALENDAR_KINDS.join(', ')}`);
     if (!Array.isArray(x.names) || x.names.length === 0 || x.names.some((n: unknown) => blank(n))) out.push(`${who} has names ${JSON.stringify(x.names)}; names is a list of at least one non-blank string`);
     if (blank(x.line)) out.push(`${who} has a blank line`);
-    else if ((x.line as string).length > CALENDAR_LINE_MOST) out.push(`${who} has a line of ${(x.line as string).length} characters; at most ${CALENDAR_LINE_MOST}`);
-    else if (/[\r\n]/.test(x.line as string)) out.push(`${who} has a line break in its line`);
+    else {
+      const chars = [...(x.line as string)].length;
+      if (chars > CALENDAR_LINE_MOST) out.push(`${who} has a line of ${chars} characters; at most ${CALENDAR_LINE_MOST}`);
+      if (/[\r\n]/.test(x.line as string)) out.push(`${who} has a line break in its line`);
+    }
     if (blank(x.source)) out.push(`${who} has a blank source`);
     if (out.length > before) return; // an entry with a problem of its own is neither a repeat nor repeated
     const key = JSON.stringify([x.day, x.year, x.line]);

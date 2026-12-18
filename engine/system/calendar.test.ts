@@ -36,10 +36,13 @@ test('most caps, oldest first; zero or less is empty; calendar is untouched', ()
   assert.equal(CALENDAR_DAY_MOST, 12);
   assert.deepEqual(r.map((x) => x.year), Array.from({ length: 12 }, (_, i) => 1980 + i));
   assert.equal(calendarDay(c, at('2026-12-18')).length, 12);
-  assert.deepEqual(calendarDay(cal([e('event', 1), e('event', 2), e('event', 3)].map((x) => ({ ...x, year: 2000 }))), at('2026-12-18'), 0), []);
+  assert.deepEqual(calendarDay(cal([e('event', 2000), e('event', 2001), e('event', 2002)]), at('2026-12-18'), 0), []);
   assert.deepEqual(calendarDay(c, at('2026-12-18'), -3), []);
   assert.equal(c.entries.length, 20);
-  assert.notEqual(calendarDay(c, at('2026-12-18')), calendarDay(c, at('2026-12-18')));
+  calendarDay(c, at('2026-12-18')).length = 0;
+  calendarDay(c, at('2026-12-18')).reverse();
+  assert.equal(c.entries.length, 20);
+  assert.deepEqual(c.entries.map((x) => x.year), entries.map((x) => x.year));
 });
 test('ties on year order by line in code-point order', () => {
   const c = cal([e('event', 2000, 'b'), e('event', 2000, 'B'), e('event', 2000, 'a')]);
@@ -75,4 +78,23 @@ test('an entry that is not an object, and a repeat, are named', () => {
   const d = calendarProblems({ entries: [e('release', 1990), e('event', 1990, 'release 1990')], memorialYears: 1 });
   assert.equal(d.length, 1);
   assert.match(d[0]!, /calendar entry 1/);
+});
+
+test('most can cut a round partway through the kinds', () => {
+  const c = cal([e('release', 1980), e('release', 1981), e('event', 2000), e('event', 2001)]);
+  assert.deepEqual(lines(calendarDay(c, at('2026-12-18'), 3)), ['release 1980', 'event 2000', 'release 1981']);
+});
+test('a 02-29 entry follows the century rule on 02-28', () => {
+  const c = cal([e('event', 1990, 'leap', '02-29')]);
+  assert.equal(calendarDay(c, at('2100-02-28')).length, 1);
+  assert.deepEqual(calendarDay(c, at('2000-02-28')), []);
+});
+test('an invalid entry that repeats a valid one is one problem', () => {
+  const p = calendarProblems({ entries: [e('release', 1990), { ...e('release', 1990), source: ' ' }], memorialYears: 1 });
+  assert.equal(p.length, 1);
+});
+test('a line over the most and with a line break is two problems; length counts code points', () => {
+  assert.equal(one({ line: 'a'.repeat(CALENDAR_LINE_MOST + 1) + '\n' }).length, 2);
+  assert.deepEqual(one({ line: '\u{1F600}'.repeat(CALENDAR_LINE_MOST) }), []);
+  assert.equal(one({ line: '\u{1F600}'.repeat(CALENDAR_LINE_MOST + 1) }).length, 1);
 });
