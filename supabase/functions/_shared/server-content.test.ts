@@ -24,3 +24,8 @@ test('the deployed instance\'s server content is whole and carries its calendar'
   assert.ok(serverContent().calendar !== undefined);
   assert.equal(serverContent(), serverContent());
 });
+
+test('the deployed instance\'s server content is frozen to its entries, as the instance\'s own content is', () => {
+  const calendar = serverContent().calendar!;
+  assert.ok(Object.isFrozen(serverContent()) && Object.isFrozen(calendar) && Object.isFrozen(calendar.entries) && Object.isFrozen(calendar.entries[0]));
+});
