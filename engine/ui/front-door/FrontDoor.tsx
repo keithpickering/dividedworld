@@ -110,7 +110,7 @@ const PAGE_MEMORY: CueMemory = { kind: 'page' };
 /** Keeps every staged play's moment in the Lens store during its own render, so it is kept before any Post below it draws a mark whose As it landed would otherwise read it. */
 function SeedMoments({ staged, stores }: { readonly staged: readonly Staged[]; readonly stores: Stores }) {
   const lens = useLensStore();
-  staged.forEach((s, i) => stores.playActs[i]!.forEach((play, j) => lens.seedMoment(play.id, stagedMoment(s.act, stores.playActs[i]!, j))));
+  useMemo(() => staged.forEach((s, i) => stores.playActs[i]!.forEach((play, j) => lens.seedMoment(play.id, stagedMoment(s.act, stores.playActs[i]!, j)))), [lens, staged, stores]);
   return null;
 }
 
@@ -261,7 +261,7 @@ export function FrontDoor() {
           id: idOf(`draw:${i}:${j}:${d}`), character: idOf(k.by), kind: 'draw', thread: idOf('thread'), targetActId: id, seq: null, createdAt: stagedPlayAt(i, j, n),
           payload: k.payload, currentPayload: {}, editedAt: null, shownEditedAt: null, share: k.painted, places: placesOf(k.payload, idOf(String(i))),
         }]);
-        plays.setSurfaceActs(id, kept.reduce((n, k) => n + k.painted, 0), wall);
+        plays.setSurfaceActs(id, kept.reduce((total, k) => total + k.painted, 0), wall);
       });
     });
     return { plays, tallies, mine: createMine(), playActs };
