@@ -366,20 +366,21 @@ describe('the card\'s screen entry', () => {
   test('its words', () => {
     expect(ui.key).toBe('time-machine');
     expect(ui.art.tagline).toBe('Go back to better days.');
-    expect(ui.summary).toBe('Played on a post. For 3 days it shows as it was at a chosen earlier point, and no card up to rare can be played on it.');
+    expect((ui.summary as () => string)()).toBe('For 3 days, shows a post as it was at a chosen point. No card rare or lower can be played on it.');
     expect(ui.status).toBe('Showing an earlier version');
     expect(ui.Effect).toBeDefined();
   });
 
-  test('describe is the summary\'s words with its numbers read from the rules: a changed lasts or upTo changes them', () => {
-    const words = (lasts: string, upTo: string) => `Played on a post. For ${lasts} it shows as it was at a chosen earlier point, and no card up to ${upTo} can be played on it.`;
-    expect(ui.describe({} as never)).toBe(words('3 days', 'rare'));
-    expect(ui.describe({} as never)).toBe(ui.summary);
+  test('the effect and the summary read their numbers from the rules: a changed lasts or upTo changes them', () => {
+    const words = (upTo: string) => `Shows the post as it was at an earlier point you pick. While this card is active, no card ${upTo} or lower can be played on it.`;
+    expect(ui.effect({} as never)).toBe(words('rare'));
+    const summary = (lasts: string, upTo: string) => `For ${lasts}, shows a post as it was at a chosen point. No card ${upTo} or lower can be played on it.`;
     const was = { lasts: timeMachine.lasts, rewind: timeMachine.rewind };
     try {
       (timeMachine as { lasts: unknown }).lasts = { unit: 'day', count: 5 };
       (timeMachine as { rewind: unknown }).rewind = { upTo: 'legendary' };
-      expect(ui.describe({} as never)).toBe(words('5 days', 'legendary'));
+      expect(ui.effect({} as never)).toBe(words('legendary'));
+      expect((ui.summary as () => string)()).toBe(summary('5 days', 'legendary'));
     } finally { Object.assign(timeMachine, was); }
   });
 

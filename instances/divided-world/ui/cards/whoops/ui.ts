@@ -7,7 +7,7 @@ import type { Settings } from '../../../../../engine/rules/types.ts';
 import whoopsCanvas from './art.webp?url';
 import whoopsMark from './mark.svg?url';
 import whoopsArt from './art.json';
-import { orbs, setMoveWords } from '../words.ts';
+import { orbs } from '../words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -20,7 +20,7 @@ export const ui: CardUi = {
   art: { color: '#ff3d7f', ink: '#14030a', canvas: whoopsCanvas, mark: whoopsMark, credit: whoopsArt.credit, tagline: 'Splat a post in ink.' },
   cue: { words: 'Scrub the goop!', gesture: 'scrub' },
   status: 'Ink on this post',
-  summary: 'Splats a post with ink. Readers scrub it; only the author can wash it.',
+  summary: 'Splats a post with ink. Readers scrub it; only the author can wash it off for everyone.',
   Effect: WhoopsEffect,
   ConfigForm: WhoopsConfigForm,
   sounds: [
@@ -45,10 +45,10 @@ export const ui: CardUi = {
       return undefined;
     }
   },
-  describe: (settings: Settings) => {
-    const e = settings.economy;
-    return `A Salty card. It splats a post in the ink you choose, and a reader can scrub the ink away on their own screen; the post's author can wash it away for everyone. Up to three can stack on one post, each in its own ink. ${setMoveWords('the quoting post')} Playing it on a long post costs ${orbs(e['whoops.perLength'] ?? 0)} more for every ${e['whoops.lengthStep'] ?? 0} characters, ${orbs(e['whoops.mostAdded'] ?? 0)} at most.`;
-  },
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => 'Splats the post in an ink you choose. Readers can scrub it off for themselves; the author can wash it off for everyone.',
+  lasts: () => 'Until the author washes it',
+  extra: (settings: Settings) => `On a long post: +${orbs(settings.economy['whoops.perLength'] ?? 0)} per ${settings.economy['whoops.lengthStep'] ?? 0} characters, ${orbs(settings.economy['whoops.mostAdded'] ?? 0)} at most`,
   /* The author's save that washes a layer clean (the rules' `clean`, instances/divided-world/cards/whoops.ts) is the one the log names. */
   logSave: (state: unknown) => (typeof state === 'object' && state !== null && (state as { clean?: unknown }).clean === true
     ? { what: 'Washed clean', said: 'The layer is washed clean, for every reader.' }

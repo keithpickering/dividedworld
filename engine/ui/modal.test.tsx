@@ -65,6 +65,28 @@ describe('the modal and the haze', () => {
   });
 });
 
+describe('what takes focus as the layer opens', () => {
+  function Layer({ focusFirst }: { readonly focusFirst?: 'content' | 'close' }) {
+    const layer = useModalLayer({ onClose: () => {}, ...(focusFirst ? { focusFirst } : {}) });
+    return (
+      <div ref={layer.overlay}>
+        <div ref={layer.box} role="dialog" aria-label="Layer" tabIndex={-1}>
+          <button type="button" ref={layer.closeButton}>Close</button>
+          <button type="button">Other</button>
+        </div>
+      </div>
+    );
+  }
+  test('by default the first control other than Close', () => {
+    render(<Layer />);
+    expect(screen.getByRole('button', { name: 'Other' })).toHaveFocus();
+  });
+  test('with focusFirst close, the Close button', () => {
+    render(<Layer focusFirst="close" />);
+    expect(screen.getByRole('button', { name: 'Close' })).toHaveFocus();
+  });
+});
+
 describe('the modal', () => {
   test('is a dialog named by its title, and moves focus inside when it opens', async () => {
     render(<Host />);

@@ -4,11 +4,8 @@
  */
 import { describe, expect, test } from 'vitest';
 import { wordsProblems } from '../../../../../engine/ui/cards/lens-words.ts';
-import { tuneItOut } from '../../../cards/tune-it-out.ts';
-import { instance } from '../../../index.ts';
 import { instanceUi } from '../../index.ts';
 import { sounds } from '../../sounds.ts';
-import { setMoveWords } from '../words.ts';
 import { ui } from './ui.ts';
 
 describe('its entry', () => {
@@ -38,7 +35,7 @@ describe('its entry', () => {
   test('its status, summary, cue and tagline are the words of a Move that tunes a post to static, and fit the Lens\'s and the plate\'s limits', () => {
     expect(ui.status).toBe('Tuned to static');
     expect(wordsProblems('status', ui.status as string)).toEqual([]);
-    expect(ui.summary).toBe('Tunes a post to static. A reader turns two dials to find it.');
+    expect(ui.summary).toBe('Tunes a post to static. Each reader turns two dials to find it.');
     expect(ui.cue).toEqual({ words: 'Change the channel!', gesture: 'turn' });
     const lines: string[] = [];
     let line = '';
@@ -53,17 +50,5 @@ describe('its entry', () => {
   test('its set is the outermost row layer: the instance lists it first, and the post wears the card\'s cover', () => {
     expect(instanceUi.rowOrder?.[0]).toBe('tune-it-out');
     expect(instanceUi.cards.find((c) => c.key === 'tune-it-out')?.coversRow).toBe(true);
-  });
-
-  test('its words say what the card does and what a player plans around: the rarity, the reader\'s own station, the stay, the browser, one to a post and the face-down way', () => {
-    const words = ui.describe(instance.settings);
-    expect(words).toContain(`A Salty card, ${tuneItOut.rarity}.`);
-    expect(words).toContain('each reader turns two dials to find the post');
-    expect(words).toContain('no two readers\' dials match');
-    expect(words).toContain('on every device');
-    expect(words).toContain('kept in their browser');
-    expect(words).toContain('One fits on a post.');
-    expect(words).toContain(setMoveWords('the quoting post'));
-    expect(words).not.toMatch(/arrow|wheel|drag|0\.\d|\d\.\d/u);
   });
 });

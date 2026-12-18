@@ -4,7 +4,7 @@ import type { CardFace } from './faces.ts';
 
 const face = (key: string, play: CardFace['play'], unknown = false): CardFace => ({
   key, name: key, alignment: 'sweet', tag: 'Sweet', extra: 0, stack: 1,
-  art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' }, tagline: '', summary: '', describe: '', rarity: 'common', play, kind: play,
+  art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' }, tagline: '', summary: '', says: '', rarity: 'common', play, kind: play,
   ...(unknown ? { unknown: true as const } : {}),
 });
 

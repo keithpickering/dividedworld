@@ -321,7 +321,8 @@ function Cards() {
   /* The card the dialog stands at, by key; the phone row's middle card, by index. */
   const [openKey, setOpenKey] = useState<string | null>(null);
   const openRef = useRef<string | null>(null);
-  openRef.current = openKey;
+  /* The card the dialog last stood at: what it gives focus back to once it has closed (openKey is already null by then). */
+  if (openKey !== null) openRef.current = openKey;
   const [middleAt, setMiddleAt] = useState(0);
   const count = useRef(shown.length);
   count.current = shown.length;
@@ -397,7 +398,7 @@ function Cards() {
         </label>
         <div className="kb-cb-chips">
           <Group name="Flavor">{groups.flavors.map((f) => <Chip key={f.value} on={finder.flavors.includes(f.value)} onPress={() => write({ ...finder, flavors: toggled(finder.flavors, f.value) })}>{f.name}</Chip>)}</Group>
-          <Group name="Kind">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
+          <Group name="Type">{groups.plays.map((p) => <Chip key={p.value} on={finder.plays.includes(p.value as Play)} onPress={() => write({ ...finder, plays: toggled(finder.plays, p.value as Play) })}>{p.name}</Chip>)}</Group>
           <Group name="Rarity">{groups.rarities.map((r) => <Chip key={r} on={finder.rarities.includes(r)} onPress={() => write({ ...finder, rarities: toggled(finder.rarities, r) })}>{rarityName(r)}</Chip>)}</Group>
           <div className="kb-cb-group" role="group" aria-label="Show">
             <ButtonRow>
@@ -441,7 +442,7 @@ function Cards() {
         {opened && (
           <Overlay
             title={opened.face.name} surface="settings" className="kb-cb-dialog" kicker={`${opened.face.kind} · ${rarityName(opened.face.rarity)}`}
-            onClose={() => setOpenKey(null)} returnFocusTo={() => (openRef.current === null ? null : buttons.current.get(openRef.current) ?? null)}
+            focusFirst="close" onClose={() => setOpenKey(null)} returnFocusTo={() => (openRef.current === null ? null : buttons.current.get(openRef.current) ?? null)}
           >
             <CardInfo
               face={opened.face}

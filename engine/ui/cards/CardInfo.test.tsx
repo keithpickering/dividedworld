@@ -12,7 +12,7 @@ import { cardLabel } from './Postcard.tsx';
 
 const face = (over: Partial<CardFace> = {}): CardFace => ({
   key: 'whoops', name: 'Whoops!', alignment: 'salty', tag: 'Salty', extra: 0, stack: 1, art: { color: '#f0f', ink: '#000' }, tagline: '', summary: 'Ink.',
-  describe: 'Splats a post in your ink.', rarity: 'common', play: 'cast', kind: 'Cast', ...over,
+  says: 'Splats a post in your ink.', rarity: 'common', play: 'cast', kind: 'Cast', ...over,
 });
 const slot = (availability: Slot['availability'], price = 100): Slot => ({ id: 's', position: 1, item: { card: 'whoops' }, rarity: 'common', availability, price, move: null });
 const ready = (...slots: Slot[]): PriceLook => ({ slots, status: 'ready' });
@@ -64,6 +64,10 @@ describe('CardInfo', () => {
     expect(container.querySelector('article.kb-postcard')).toHaveAttribute('aria-label', cardLabel(face(), 'sheet'));
     expect(container.querySelector('.kb-vending-about-price')).toHaveTextContent(/^1\.00 to buy$/u);
     expect(container.querySelector('.kb-vending-about-says')).toHaveTextContent('Splats a post in your ink.');
+  });
+  test('a face with no facts and no words draws no empty words paragraph', () => {
+    const { container } = render(<CardInfo face={face({ says: '' })} price="x" />);
+    expect(container.querySelector('.kb-vending-about-says')).toBeNull();
   });
   test('draws steps under the words only when given', () => {
     const none = render(<CardInfo face={face()} price="x" />);

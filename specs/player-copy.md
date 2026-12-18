@@ -38,3 +38,41 @@ CLAUDE.md's honesty rules stand over this one:
 
 Cutting a true detail is fine. Making a sentence untrue is not, and neither is cutting what a player needs to step
 back and see the game.
+
+## Card words
+
+The owner settled these on 2026-12-17 (`docs/plans/2026-12-17-card-info-design.md`, section 2).
+
+**A card has three texts**, each for its own place:
+
+- **Tagline**, on the small card in a fan: a hook, no rules. "Send the reactions into orbit."
+- **Face line** (`CardUi.summary`), on the large card and under the hand: the card in one or two sentences, standing
+  alone, numbers included, at most 120 characters (the build refuses a longer one; one over 85 is set smaller to fit
+  the plate). It shows where the table does not, so it is the version that must work alone. "For a week, turns away
+  cards played on the post, uncommon or lower."
+- **The info screen**: the table of what every card shares (Rarity, Flavor, Type, Lands on, Lasts, Max, Face down,
+  Extra Aura to play), then **EFFECT**, the card's own text: everything a player plans around.
+
+**EFFECT says what only this card does.** It leaves out what a player would assume, what they see the first time they
+play it, and what the table already says. It keeps what changes a decision, how a state ends, and what is private.
+Leaving a fact out is not a lie; a sentence that becomes false is. Two cases from review: "any effect it had still
+applies" read as a Gimmick working on after it ends, and "every player sees the same ads" was false, since each load
+deals ads at random. A refusal a player meets harmlessly in play goes unsaid (an empty bar).
+
+**Every number is read**, from the card's rules or the instance's settings, never typed, so the words follow an
+instance whose settings differ.
+
+**The standard wordings**, used the same way on every card:
+
+- **"played"**, never "used" or "cast", for what a player does with a card: "If that card is played on your post, it
+  goes into your hand instead of landing."
+- **"uncommon or lower"** (and "rare or lower") for a card's reach over rarities: "Turns away every card played on the
+  post, uncommon or lower."
+- **"earns … more"** and **"earns you …"** for votes: "Each 😂 and 🙄 on your character's posts earns a vote more";
+  "each matching vote on it earns you a vote."
+- **"Only counts players who first react to the post while this card is active."** for a card that pays on reactions.
+- **"permanently"** for what cannot come back by play: "After 24 hours, the author can choose to peel the tape off
+  permanently."
+- **"trap"**, the Strategy Guide's word, for a card set face down: "it never stops a trap."
+- **Hype, Heat, Calm and Groan** as names, capitalized.
+- A trap nobody springs **comes back to your hand**: "Until it springs, or 7 days (then back to your hand)."

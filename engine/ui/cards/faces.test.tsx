@@ -7,14 +7,15 @@ import { RARITIES } from '../../rules/cards.ts';
 import { alignmentTag, faceOf, facesOf, gemOf, orbs, priceOf, refundedFace, saleOf, unknownFace, withCardEconomy } from './faces.ts';
 import type { Slot } from '../data/api.ts';
 import { cardLabel, Postcard } from './Postcard.tsx';
+import { cardFacts, factsWords } from './facts.ts';
 import type { CardUi } from './types.ts';
 
 const ok = { ok: true as const, value: undefined };
-const settings = { economy: { 'a.price': 100, 'b.price': 250 } } as unknown as Settings;
+const settings = { economy: { 'a.price': 100, 'b.price': 250 }, setLasts: { unit: 'day', count: 7 } } as unknown as Settings;
 const plain: CardRules = { key: 'a', name: 'A card', alignment: 'sweet', rarity: 'common', playPrice: () => 0, canApply: () => ok, validateConfig: (c) => ({ ok: true, value: c }) };
 const longer: CardRules = { ...plain, key: 'b', name: 'B card', alignment: 'salty', rarity: 'common', stack: 3, playPrice: (_s, t) => Math.min(200, t.reach === 'post' ? t.length : 0) };
 const writer: CardRules = { ...plain, key: 'w', name: 'W card', rarity: 'rare', writes: { sampling: { temperature: 0.9, topP: 0.95 }, tokens: () => 40, frame: () => ({ prompt: '', stop: [] }) } };
-const ui: CardUi = { key: 'b', art: { color: '#f00', ink: '#000', canvas: '', mark: '', tagline: 'Short.', credit: 'Test' }, summary: 'One sentence.', describe: () => 'In full.' };
+const ui: CardUi = { key: 'b', art: { color: '#f00', ink: '#000', canvas: '', mark: '', tagline: 'Short.', credit: 'Test' }, summary: 'One sentence.', lasts: () => 'Until it ends', effect: () => 'In full.' };
 
 describe('what every screen knows of a card', () => {
   test('its face has no buy price, and a price is said in orbs, with a plus where playing it on a long post costs more', () => {
@@ -34,10 +35,24 @@ describe('what every screen knows of a card', () => {
   });
 
   test('the instance\'s words and art come with it, and a card it drew nothing for still has a face and an empty line', () => {
-    expect(faceOf(longer, ui, settings)).toMatchObject({ tagline: 'Short.', summary: 'One sentence.', describe: 'In full.', art: { color: '#f00' } });
+    expect(faceOf(longer, ui, settings)).toMatchObject({ tagline: 'Short.', summary: 'One sentence.', art: { color: '#f00' } });
+    const said = faceOf(longer, ui, settings);
+    expect(said.facts?.effect).toBe('In full.');
+    expect(said.says).toBe(factsWords(said.facts!));
     const bare = faceOf(plain, undefined, settings);
-    expect(bare).toMatchObject({ tagline: '', summary: '', describe: '' });
+    expect(bare).toMatchObject({ tagline: '', summary: '', says: '' });
+    expect(bare).not.toHaveProperty('describe');
     expect(bare.art.color).toBe('var(--kb-glass-neon)');
+  });
+
+  test('a card whose words give an effect carries its facts and says them; a function summary is called with the settings', () => {
+    const withEffect = { ...ui, lasts: () => 'Until it ends', effect: () => 'Folds the post.', summary: (s: Settings) => `Folds for ${typeof s}.` } as unknown as CardUi;
+    const face = faceOf({ ...longer, lasts: { unit: 'day', count: 1 } }, withEffect, { ...settings, setLasts: { unit: 'day', count: 7 } } as Settings);
+    expect(face.facts?.effect).toBe('Folds the post.');
+    expect(face.says).toMatch(/^Rarity: Common\./u);
+    expect(face.says).toMatch(/Effect: Folds the post\.$/u);
+    expect(face.summary).toBe('Folds for object.');
+    expect(face).not.toHaveProperty('describe');
   });
 
   test('only an on-sale slot gives a card a price: none for no slot, a sold out slot, a hidden one (unlisted) or no look at the machine yet', () => {
@@ -133,16 +148,29 @@ describe('a card\'s kind word', () => {
   });
 });
 
+describe('a span on the info rows', () => {
+  test('seven days and one week are both said as a week, capitalized', () => {
+    const lastsOf = (lasts: { unit: 'day' | 'week'; count: number }) => cardFacts({ ...plain, lasts } as unknown as CardRules, { key: 'a', effect: () => 'Does a thing.' } as unknown as CardUi, settings, { cast: 'Move', set: 'Reversal', use: 'Gimmick' }).rows.find((r) => r.key === 'lasts')?.value;
+    expect(lastsOf({ unit: 'day', count: 7 })).toBe('A week');
+    expect(lastsOf({ unit: 'week', count: 1 })).toBe('A week');
+  });
+});
+
 describe('a card the machine no longer has', () => {
   const back = { mark: '/mark.svg', canvas: '/back.webp' };
   test('is the instance\'s card back with its words: no art borrowed from a real card, no rarity, alignment or play word', () => {
     const f = unknownFace('ghost', back);
     expect(f.name).toBe('A card this machine no longer has');
     expect(f.unknown).toBe(true);
+    expect(f.says).toBe('A card this machine no longer has');
+    expect(f.facts).toBeUndefined();
+    expect(f).not.toHaveProperty('describe');
     expect(f.art.canvas).toBe('/back.webp');
     expect(f.art.mark).toBe('/mark.svg');
     expect(f.kind).toBe('');
     expect(f.tag).toBe('');
+    expect(f.tagline).toBe('');
+    expect(f.summary).toBe('');
     const { container } = render(<Postcard face={f} size="fan" />);
     expect(container.querySelector('.kb-postcard-back')).not.toBeNull();
     expect(container.querySelector('.kb-postcard-art')).toHaveAttribute('src', '/back.webp');
@@ -157,5 +185,6 @@ describe('a card the machine no longer has', () => {
     expect(refundedFace('bluff', back, 100).name).toBe('Withdrawn: refunded 1.00 orb.');
     expect(refundedFace('bluff', back, 250).name).toBe('Withdrawn: refunded 2.50 orbs.');
     expect(refundedFace('bluff', back, 50).unknown).toBe(true);
+    expect(refundedFace('bluff', back, 100).says).toBe('Withdrawn: refunded 1.00 orb.');
   });
 });

@@ -38,7 +38,7 @@ const smear: CardRules = {
 };
 const instance: Instance = { ...testInstance, cards: [smear] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const cards: CardUi[] = [{ key: 'smear', art, summary: 'x', describe: () => 'smear.', Effect: ({ children }: EffectProps) => <div data-kb-wrap="smear">{children}</div> }];
+const cards: CardUi[] = [{ key: 'smear', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'smear.', Effect: ({ children }: EffectProps) => <div data-kb-wrap="smear">{children}</div> }];
 const landingUi = { throws: { sweet: 'throw-sweet', salty: 'throw-salty', back: 'throw-back' }, hits: { sweet: 'hit-sweet', salty: 'hit-salty', back: 'hit-back' } };
 
 const at = (minutes: number) => new Date(Date.UTC(2026, 10, 3, 12, minutes)).toISOString();

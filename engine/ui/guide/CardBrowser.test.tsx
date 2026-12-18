@@ -31,7 +31,7 @@ const many: CardRules[] = Array.from({ length: 40 }, (_, i) => rules({
   key: `c${String(i).padStart(2, '0')}`, name: `Card ${String(i).padStart(2, '0')}`, alignment: (['salty', 'sweet', 'pepperoni'] as const)[i % 3]!, rarity: i % 2 ? 'uncommon' : 'common',
   ...(i === 39 ? { retired: true as const } : {}),
 }));
-const manyUi = many.map((c) => ({ key: c.key, art: { ...art, canvas: `/art/${c.key}.png` }, summary: `What ${c.name} does.`, describe: () => `The words of ${c.name}.` }));
+const manyUi = many.map((c) => ({ key: c.key, art: { ...art, canvas: `/art/${c.key}.png` }, summary: `What ${c.name} does.`, lasts: () => 'Until it ends', effect: () => `The words of ${c.name}.` }));
 const crowd = {
   ...testInstance, cards: many,
   machine: many.filter((_, i) => i % 3 === 0 && i !== 39).map((c) => ({ item: { card: c.key }, availability: 'onSale' as const, price: 100 })),
@@ -69,6 +69,15 @@ describe('the grid on the desktop board', () => {
     await screen.findByRole('list', { name: 'The cards' });
     expect(list()).toHaveClass('kb-cb-grid');
     expect(screen.queryByRole('slider')).not.toBeInTheDocument();
+  });
+});
+
+describe('the finder\'s groups', () => {
+  test('the play group is named Type, the word the facts table uses, and no group is named Kind', async () => {
+    open();
+    await screen.findByRole('list', { name: 'The cards' });
+    expect(screen.getByRole('group', { name: 'Type' })).toBeInTheDocument();
+    expect(screen.queryByRole('group', { name: 'Kind' })).not.toBeInTheDocument();
   });
 });
 
@@ -162,6 +171,13 @@ describe('the open card and the shown list', () => {
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
   });
 
+  test('a card opens with focus on Close, not on a control down its info', async () => {
+    open();
+    await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
+    const dialog = await screen.findByRole('dialog', { name: 'Card 00' });
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }));
+  });
+
   test('and the focus goes to the status line, not to the page\'s top', async () => {
     open();
     await userEvent.click(await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u }));
@@ -239,6 +255,17 @@ describe('the card dialog\'s price line', () => {
     await userEvent.keyboard('{Escape}');
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
     expect(within(list()).getByRole('button', { name: /^Card 00,/u })).toHaveFocus();
+  });
+
+  test('Close puts focus back on the card\'s button even when the press that opened it did not focus it', async () => {
+    open();
+    const card = await within(await screen.findByRole('list', { name: 'The cards' })).findByRole('button', { name: /^Card 00,/u });
+    expect(card).not.toHaveFocus();
+    fireEvent.click(card);
+    const dialog = await screen.findByRole('dialog', { name: 'Card 00' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+    await waitFor(() => expect(card).toHaveFocus());
   });
 });
 

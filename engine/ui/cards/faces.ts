@@ -14,6 +14,7 @@ import type { Slot } from '../data/api.ts';
 import { playOf, withheld, type CardRules, type Play, type Rarity } from '../../rules/cards.ts';
 import type { Alignment, Settings } from '../../rules/types.ts';
 import type { CardArt, CardUi } from './types.ts';
+import { cardFacts, factsWords, type CardFacts } from './facts.ts';
 
 /** A post long enough that any length-based price has reached its most. */
 const VERY_LONG = 1_000_000;
@@ -33,10 +34,12 @@ export interface CardFace {
   readonly stack: number;
   readonly art: FaceArt;
   readonly tagline: string;
-  /** The card's rules in one sentence, for a large face; the full `describe` where the instance gave none. */
+  /** The face line, for a large face: `summary` under the settings; the face's `says` where the instance gave none. */
   readonly summary: string;
-  /** The card's rules in plain words. */
-  readonly describe: string;
+  /** The card's info screen: undefined on a face with no card of its own (`unknownFace`, a withdrawn card). */
+  readonly facts?: CardFacts;
+  /** What a screen reader is told about the card: `factsWords(facts)`, or a plain face's words. */
+  readonly says: string;
   /** How rare it is: drawn as the corner gem, whose shape says it (never its color alone). */
   readonly rarity: Rarity;
   /** How it is played, as the rules name it (`set`); the face says `kind`. */
@@ -78,7 +81,7 @@ const backArt = (back: BackLook | undefined): FaceArt => ({
 
 /** A face that is the instance's card back with `words` and nothing else: no rarity, alignment or play word is drawn or said (`unknown`). */
 const plainFace = (key: string, words: string, back: BackLook | undefined): CardFace => ({
-  key, name: words, alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', describe: '',
+  key, name: words, alignment: 'sweet', tag: '', extra: 0, stack: 1, tagline: '', summary: '', says: words,
   art: backArt(back), rarity: 'common', play: 'set', kind: '', unknown: true,
 });
 
@@ -118,7 +121,7 @@ export function priceWords(look: { readonly slots: readonly Slot[] | null; reado
 /** The face a card with no `CardUi` has: the tokens' own, no picture. */
 const PLAIN: FaceArt = { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' };
 
-function extraOf(rules: CardRules, settings: Settings): number {
+export function extraOf(rules: CardRules, settings: Settings): number {
   try {
     return Math.max(0, rules.playPrice(settings, { reach: 'post', act: '', kind: 'post', length: VERY_LONG, text: '', links: [] }, {}, []));
   } catch {
@@ -126,9 +129,20 @@ function extraOf(rules: CardRules, settings: Settings): number {
   }
 }
 
+/** The most characters (code points) a face line may run: what the large card's plate holds at its smaller type. */
+export const FACE_LINE_MOST = 120;
+/** The most a face line may run and still be set at the sheet's full size; a longer one is set smaller (`data-kb-line`). */
+export const FACE_LINE_ROOMY = 85;
+/** The face line under `settings`: `summary` called where it is a function. */
+export function faceLineOf(ui: Pick<CardUi, 'summary'>, settings: Settings): string {
+  return typeof ui.summary === 'function' ? ui.summary(settings) : ui.summary;
+}
+
 /** One card's face, from its rules and what the instance gave it. */
 export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Settings, kinds?: CardKinds): CardFace {
-  const describe = ui ? ui.describe(settings) : '';
+  /* A card with a `CardUi` always has facts (its `effect` is required); one with none, a pack, has no table and says nothing. */
+  const facts = ui ? cardFacts(rules, ui, settings, kinds) : undefined;
+  const says = facts ? factsWords(facts) : '';
   return {
     key: rules.key,
     name: rules.name,
@@ -138,8 +152,9 @@ export function faceOf(rules: CardRules, ui: CardUi | undefined, settings: Setti
     stack: rules.stack ?? 1,
     art: ui?.art ?? PLAIN,
     tagline: ui?.art.tagline ?? '',
-    summary: ui?.summary ?? describe,
-    describe,
+    summary: ui ? faceLineOf(ui, settings) : says,
+    ...(facts ? { facts } : {}),
+    says,
     rarity: rules.rarity,
     play: playOf(rules),
     kind: playWord(playOf(rules), kinds),

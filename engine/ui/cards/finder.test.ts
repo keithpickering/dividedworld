@@ -5,7 +5,7 @@ import { NO_FINDER, findCards, finderFrom, finderQuery, type Findable, type Find
 
 function face(over: Partial<CardFace> & { readonly key: string }): CardFace {
   return {
-    name: over.key, alignment: 'sweet', tag: 'Sweet', extra: 0, stack: 1, art: { color: 'c', ink: 'i' }, tagline: '', summary: '', describe: '',
+    name: over.key, alignment: 'sweet', tag: 'Sweet', extra: 0, stack: 1, art: { color: 'c', ink: 'i' }, tagline: '', summary: '', says: '',
     rarity: 'common', play: 'cast', kind: 'Cast', ...over,
   };
 }
@@ -61,10 +61,17 @@ describe('finderQuery', () => {
 });
 
 describe('findCards', () => {
+  test('the searched fields are separate words: a query never runs one field into the next', () => {
+    const two = [card({ key: 'n', name: 'Ink', tag: 'Sweet', tagline: 'Wash', summary: 'Dries' })];
+    assert.deepEqual(keys(findCards(two, finder({ q: 'ink sweet' }))), ['n']);
+    assert.deepEqual(keys(findCards(two, finder({ q: 'inksweet' }))), []);
+    assert.deepEqual(keys(findCards(two, finder({ q: 'sweetcast' }))), []);
+    assert.deepEqual(keys(findCards(two, finder({ q: 'washdries' }))), []);
+  });
   const cards = [
-    card({ key: 'z', name: 'Zed', alignment: 'salty', tag: 'Salty', rarity: 'rare', play: 'use', kind: 'Use', tagline: 'last', describe: 'splat the ink' }, false),
+    card({ key: 'z', name: 'Zed', alignment: 'salty', tag: 'Salty', rarity: 'rare', play: 'use', kind: 'Use', tagline: 'last', facts: { rows: [], effect: 'splat the ink' } }, false),
     card({ key: 'a', name: 'alpha', summary: 'ink and splat' }),
-    card({ key: 'b', name: 'Beta', describe: "don't" }, true, false),
+    card({ key: 'b', name: 'Beta', facts: { rows: [], effect: "don't" } }, true, false),
     card({ key: 'u', name: 'Aaa', unknown: true }),
     card({ key: 'w', name: 'Whoops!', tagline: 'oh' }),
   ];
@@ -104,9 +111,9 @@ describe('findCards', () => {
   });
   test('cards whose name holds every word come first, then the rest, each by name', () => {
     const list = [
-      card({ key: '1', name: 'Zebra', describe: 'ink' }),
-      card({ key: '2', name: 'Inky', describe: 'x' }),
-      card({ key: '3', name: 'Ape', describe: 'ink' }),
+      card({ key: '1', name: 'Zebra', facts: { rows: [], effect: 'ink' } }),
+      card({ key: '2', name: 'Inky', facts: { rows: [], effect: 'x' } }),
+      card({ key: '3', name: 'Ape', facts: { rows: [], effect: 'ink' } }),
       card({ key: '4', name: 'Binky' }),
     ];
     assert.deepEqual(keys(findCards(list, finder({ q: 'ink' }))), ['4', '2', '3', '1']);
@@ -120,7 +127,7 @@ describe('findCards', () => {
     assert.deepEqual(keys(findCards(list, NO_FINDER)), ['3', '4', '1', '2']);
   });
   test('search keeps letters beyond ASCII and digits, and drops a word of punctuation alone', () => {
-    const list = [card({ key: 'c', name: 'Caféine', describe: 'x' }), card({ key: 'r', name: 'R2D2', describe: 'x' })];
+    const list = [card({ key: 'c', name: 'Caféine', facts: { rows: [], effect: 'x' } }), card({ key: 'r', name: 'R2D2', facts: { rows: [], effect: 'x' } })];
     assert.deepEqual(keys(findCards(list, finder({ q: 'fine' }))), []);
     assert.deepEqual(keys(findCards(list, finder({ q: 'caféine' }))), ['c']);
     assert.deepEqual(keys(findCards(list, finder({ q: 'rd' }))), []);

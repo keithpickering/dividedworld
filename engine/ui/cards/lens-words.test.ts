@@ -7,6 +7,7 @@ import { describe, test } from 'node:test';
 import assert from 'node:assert/strict';
 import { viewProblems, wordsProblems, sprungWords, springConditions, pierceWords, shortQuote, readCaughtFate, hiddenWords, lensAbout, LENS_BACK_ABOUT, pointWords, PRESENT_BACK, PRESENT_LABEL, PRESENT_TILE, REWIND_LEGEND, REWIND_NOTHING, STATUS_MAX_WORDS } from './lens-words.ts';
 import { dayAndTime } from '../characters/format.ts';
+import type { Settings } from '../../rules/types.ts';
 import type { CardPlay, CardView } from './types.ts';
 import { caughtWords, endsWords, keptEndedWords } from './marks.ts';
 
@@ -188,6 +189,11 @@ describe('lensAbout edge cases', () => {
     assert.equal(lensAbout([], 'k1', []), null);
     assert.equal(lensAbout([], 'kb:card-back', []), LENS_BACK_ABOUT);
     assert.equal(lensAbout([], 'kb:card-back:s1', [back('kb:card-back:s1', { card: 'k1', spring: 's1', at: 'x' })]), null);
+  });
+  test('a function summary is the line under the settings, and null without them', () => {
+    const calls = [{ key: 'k1', summary: (s: Settings) => `Lasts ${(s as unknown as { n: number }).n} days.` }];
+    assert.equal(lensAbout(calls, 'k1', [], { n: 7 } as unknown as Settings), 'Lasts 7 days.');
+    assert.equal(lensAbout(calls, 'k1', []), null);
   });
   test('a kind that only starts like the back kind is a card key, not a back', () => {
     assert.equal(lensAbout([{ key: 'kb:card-backer', summary: 'Backer.' }], 'kb:card-backer', []), 'Backer.');

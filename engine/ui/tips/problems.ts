@@ -16,7 +16,8 @@ import { QUADRANTS, type Quadrant } from '../../rules/types.ts';
 import { ACTION_TIPS, TIP_KEYS } from './keys.ts';
 import { CUE_GESTURES } from '../cards/cue-gestures.ts';
 import { wordsProblems } from '../cards/lens-words.ts';
-import { casterMessage, surfaceMost } from '../../rules/cards.ts';
+import { casterMessage, instant, playOf, surfaceMost } from '../../rules/cards.ts';
+import { FACE_LINE_MOST, extraOf, faceLineOf } from '../cards/faces.ts';
 import { coatsOf, paintedCount } from '../../rules/surface.ts';
 import { localKey, singleEmoji } from '../../rules/emoji.ts';
 import { CONDUCT_TEMPLATES, TEMPLATES } from '../../mail/conduct.ts';
@@ -33,6 +34,22 @@ export const TRADING_NAME_MAX = 20;
 export const BADGE_MAX = 12;
 /** The most badges the footer shows: a row of them wraps (engine/ui/frame/frame.css), but a footer of a dozen is a wall. */
 export const BADGES_MAX = 6;
+
+/** A card's face line, effect, lasts and extra words held to what each screen needs (docs/plans/2026-12-17-card-info-design.md, sections 1.3 and 3). Each problem is its own string and names the card. */
+function cardWordsProblems(card: CardUi, rules: CardRules | undefined, settings: Instance['settings']): string[] {
+  const out: string[] = [];
+  const who = `the card "${card.key}"`;
+  /* `summary` is required by the type, but an instance's cards are read at run time: one that left it out is an empty face line. */
+  const line: string = faceLineOf(card, settings) ?? '';
+  const n = [...line].length;
+  if (line.trim() === '') out.push(`${who} has an empty face line (its summary)`);
+  else if (n > FACE_LINE_MOST) out.push(`${who}'s face line is ${n} characters, over the ${FACE_LINE_MOST} its plate holds`);
+  if (card.effect !== undefined && card.effect(settings).trim() === '') out.push(`${who} has an empty effect`);
+  if (rules === undefined) return out;
+  if (rules.lasts === undefined && playOf(rules) !== 'set' && !instant(rules) && card.lasts === undefined) out.push(`${who} has no lasts in its rules and gives no lasts words`);
+  if (extraOf(rules, settings) > 0 && card.extra === undefined) out.push(`${who} costs more on a very long post and gives no extra words`);
+  return out;
+}
 
 export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 'frontDoor' | 'cards' | 'classLooks' | 'conduct' | 'licensing'> & Partial<Pick<InstanceUi, 'themes' | 'sounds' | 'rowOrder' | 'proseIcons' | 'guide'>>, instance: Pick<Instance, 'reactions' | 'ranks' | 'classes' | 'cards' | 'settings'>): string[] {
   const out: string[] = [];
@@ -110,6 +127,7 @@ export function instanceUiProblems(ui: Pick<InstanceUi, 'onboarding' | 'copy' | 
     for (const sound of card.sounds ?? []) if (!slotKeys.has(sound)) out.push(`the card "${card.key}" names the sound "${sound}", which the instance's sounds do not have`);
     out.push(...cueProblems(card));
     out.push(...drawnByProblems(card, ui.cards ?? []), ...foldsRowProblems(card), ...coversRowProblems(card), ...redrawsProblems(card, instance.cards?.find((c) => c.key === card.key)), ...drawsEffectProblems(card, instance.cards?.find((c) => c.key === card.key)));
+    out.push(...cardWordsProblems(card, instance.cards?.find((c) => c.key === card.key), instance.settings));
     if (card.status === undefined) out.push(`the card "${card.key}" has no status, so its Lens heading would be a sentence`);
     else for (const words of statusWords(card.status, instance.cards?.find((c) => c.key === card.key)?.stack ?? 1)) out.push(...wordsProblems('status', words).map((p) => `the card "${card.key}": ${p}`));
   }

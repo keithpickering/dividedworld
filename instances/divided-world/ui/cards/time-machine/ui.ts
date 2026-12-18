@@ -19,8 +19,9 @@ export const ui: CardUi = {
   key: 'time-machine',
   Effect: TimeMachineEffect,
   art: { color: '#d24a2c', ink: '#0d0301', canvas: timeMachineCanvas, mark: timeMachineMark, credit: timeMachineArt.credit, tagline: 'Go back to better days.' },
-  summary: `Played on a post. For ${spanWords(timeMachine.lasts!)} it shows as it was at a chosen earlier point, and no card up to ${timeMachine.rewind!.upTo} can be played on it.`,
+  summary: () => `For ${spanWords(timeMachine.lasts!)}, shows a post as it was at a chosen point. No card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
   status: 'Showing an earlier version',
-  describe: () => `Played on a post. For ${spanWords(timeMachine.lasts!)} it shows as it was at a chosen earlier point, and no card up to ${timeMachine.rewind!.upTo} can be played on it.`,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `Shows the post as it was at an earlier point you pick. While this card is active, no card ${timeMachine.rewind!.upTo} or lower can be played on it.`,
   logPlay: (_config, recorded) => (recorded.rewindsTo === undefined ? undefined : `That post shows as it was on ${dayAndTime(recorded.rewindsTo)} until it ends.`),
 };

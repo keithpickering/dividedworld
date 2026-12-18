@@ -49,7 +49,7 @@ const instance = {
   cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}`, ...(key === 'k1' ? { stack: 3 } : {}) })),
 };
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, describe: () => 'Does a thing. And more.', summary: 'Does a thing.', art, ...extra });
+const cardUi = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing. And more.', summary: 'Does a thing.', art, ...extra });
 
 const run = vi.fn();
 /** An effect that says everything a view can: its State lines, a report, an Act control and a note for its first play. */
@@ -3522,7 +3522,7 @@ describe('a card\'s icon on its tab', () => {
 
   test('art with no mark gets the swatch in its color; a card with no art gets nothing', async () => {
     width(false);
-    laid({ ui: [cardUi('k1'), cardUi('k2', { art: { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' } }), { key: 'k3', describe: () => 'x', summary: 'x' } as unknown as CardUi] });
+    laid({ ui: [cardUi('k1'), cardUi('k2', { art: { color: 'red', ink: 'white', canvas: '', mark: '', credit: 'Test' } }), { key: 'k3', lasts: () => 'Until it ends', effect: () => 'x', summary: 'x' } as unknown as CardUi] });
     await openFirst();
     const swatch = iconOf('Card 2')!;
     expect(swatch.tagName).toBe('SPAN');

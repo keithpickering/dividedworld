@@ -2,16 +2,18 @@ import { act, createEvent, fireEvent, screen, within } from '@testing-library/re
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { useState } from 'react';
-import { buildWorld, renderIn } from '../test-world.tsx';
+import { buildWorld, renderIn, testCutter, testInstance } from '../test-world.tsx';
 import { Hand } from './Hand.tsx';
 import { SWIPE_REACH, SWIPE_STEP, handOrder, swipeKeyframes, swipePose } from './arc.ts';
-import type { CardFace } from './faces.ts';
+import { factsWords } from './facts.ts';
+import { faceOf, type CardFace } from './faces.ts';
+import type { CardUi } from './types.ts';
 import { SIZES } from './template.ts';
 import { readFileSync } from 'node:fs';
 
 const face = (key: string, name: string, alignment: 'sweet' | 'salty'): CardFace => ({
   key, name, alignment, tag: alignment === 'sweet' ? 'Sweet' : 'Salty', extra: 0, stack: 1,
-  art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' }, tagline: '', summary: `${name} in a sentence.`, describe: `${name}, in plain words.`, rarity: 'common', play: 'cast', kind: 'Cast',
+  art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)' }, tagline: '', summary: `${name} in a sentence.`, says: `${name}, in plain words.`, rarity: 'common', play: 'cast', kind: 'Cast',
 });
 const stick = face('stick', 'Stick Around', 'sweet');
 const whoops = face('whoops', 'Whoops!', 'salty');
@@ -764,6 +766,18 @@ describe('the hand on the Phone board', () => {
 });
 
 describe('the hand', () => {
+  test('a card whose face has real facts is described by the facts\' passage, once, and by nothing else', () => {
+    const ui: CardUi = { key: 'cutter', art: { color: 'var(--kb-glass-neon)', ink: 'var(--kb-glass-ink-neon)', canvas: '', mark: '', credit: 'Test' }, summary: 'Cuts in line.', lasts: () => 'Until it ends', effect: () => 'Cuts the reply in line.' };
+    const real = faceOf(testCutter, ui, testInstance.settings);
+    expect(real.facts).toBeDefined();
+    hand([{ card: 'cutter', held: 1 }], { faces: [real] });
+    const button = screen.getByRole('button', { name: /^Cutter, / });
+    expect(button).toHaveAccessibleDescription(factsWords(real.facts!));
+    expect(factsWords(real.facts!)).toContain('Effect: Cuts the reply in line.');
+    const passages = [...button.closest('li')!.querySelectorAll('.kb-visually-hidden')].filter((e) => e.textContent === factsWords(real.facts!));
+    expect(passages).toHaveLength(1);
+  });
+
   test('each kind is a button by the card\'s name and alignment, with its rules in plain words as its description', () => {
     hand([{ card: 'stick', held: 1 }, { card: 'whoops', held: 2 }]);
     expect(screen.getByRole('button', { name: 'Stick Around, Sweet, Cast, common postcard' })).toHaveAccessibleDescription('Stick Around, in plain words.');

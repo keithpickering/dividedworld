@@ -1,0 +1,17 @@
+diff --git a/engine/ui/cards/lens-words.ts b/engine/ui/cards/lens-words.ts
+index 676875e82..5c323984d 100644
+--- a/engine/ui/cards/lens-words.ts
++++ b/engine/ui/cards/lens-words.ts
+@@ -196,7 +196,11 @@ const BACK_KIND = 'kb:card-back';
+  * and the visit, report and appeal tabs, which are no card, give null.
+  */
+ export function lensAbout(cards: readonly Pick<CardUi, 'key' | 'summary'>[], kind: string, plays: readonly CardPlay[]): string | null {
+-  const summary = (key: string): string | null => cards.find((c) => c.key === key)?.summary ?? null;
++  /* Stub (card info plan, Task 3): a summary may be a function of the settings; with none to read it under, the Lens shows no line. */
++  const summary = (key: string): string | null => {
++    const s = cards.find((c) => c.key === key)?.summary;
++    return typeof s === 'string' ? s : null;
++  };
+   if (kind === BACK_KIND) return LENS_BACK_ABOUT;
+   if (!kind.startsWith(`${BACK_KIND}:`)) return summary(kind);
+   const became = plays.find((p) => p.card === kind && p.revealed)?.revealed?.card;

@@ -23,9 +23,9 @@ for (const m of css.replace(/\/\*[\s\S]*?\*\//gu, '').matchAll(/([^{}]+)\{([^{}]
 const body = (selector: string) => styles.get(selector) ?? '';
 
 const ok = { ok: true as const, value: undefined };
-const settings = { economy: { 'b.price': 250 } } as unknown as Settings;
+const settings = { economy: { 'b.price': 250 }, setLasts: { unit: 'day', count: 7 } } as unknown as Settings;
 const rules: CardRules = { key: 'b', name: 'B card', alignment: 'salty', rarity: 'rare', stack: 3, playPrice: () => 0, canApply: () => ok, validateConfig: (c) => ({ ok: true, value: c }) };
-const ui = (art: Partial<CardUi['art']>): CardUi => ({ key: 'b', art: { color: '#f0f', ink: '#000', canvas: '/b.svg', mark: '/b-mark.svg', credit: 'Divided World', tagline: 'A short line.', ...art }, summary: 'One sentence of rules.', describe: () => 'In full.' });
+const ui = (art: Partial<CardUi['art']>): CardUi => ({ key: 'b', art: { color: '#f0f', ink: '#000', canvas: '/b.svg', mark: '/b-mark.svg', credit: 'Divided World', tagline: 'A short line.', ...art }, summary: 'One sentence of rules.', lasts: () => 'Until it ends', effect: () => 'In full.' });
 const face = (art: Partial<CardUi['art']> = {}): CardFace => faceOf(rules, ui(art), settings);
 const shown = (size: PostcardSize, f: CardFace = face(), price?: number) => render(<Postcard face={f} size={size} price={price} />).container.querySelector<HTMLElement>('.kb-postcard')!;
 const has = (card: HTMLElement, selector: string) => card.querySelector(selector) !== null;
@@ -373,3 +373,10 @@ function ringFaults(root: string): string[] {
   }
   return faults;
 }
+
+describe('the sheet sets a long face line smaller', () => {
+  test('a face line over the roomy limit is set at 5cqw and 1.28, and the roomy one stays at 6cqw and 1.3', () => {
+    expect(styles.get(`.kb-postcard[data-size='sheet'][data-kb-line='long'] .kb-postcard-line`)).toMatch(/font-size:\s*5cqw;\s*line-height:\s*1\.28/u);
+    expect(styles.get(`.kb-postcard[data-size='sheet'] .kb-postcard-line`)).toMatch(/font-size:\s*6cqw;\s*line-height:\s*1\.3/u);
+  });
+});

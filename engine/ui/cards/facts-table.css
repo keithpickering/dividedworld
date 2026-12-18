@@ -1,0 +1,88 @@
+/* A card's facts table, in the card info dialog: a ruled table in the glass's tokens, labels in small capitals, values in body text. */
+/* world: glass */
+
+.kb-facts { min-width: 0; container-type: inline-size; }
+
+.kb-facts-table {
+  width: 100%;
+  /* Fixed, so the label column keeps the width it is given: under auto layout a long value takes it back and the label wraps. */
+  table-layout: fixed;
+  border-collapse: collapse;
+  font-family: var(--kb-glass-font-body, inherit);
+  font-size: var(--kb-glass-type-body-size);
+  line-height: var(--kb-glass-leading-snug);
+  color: var(--kb-glass-text);
+}
+
+.kb-facts-row > * {
+  padding: var(--kb-glass-space-xs) var(--kb-glass-space-s) var(--kb-glass-space-xs) 0;
+  border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo);
+  text-align: start;
+  vertical-align: baseline;
+}
+
+.kb-facts-label {
+  width: max(40%, 11em);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-text-2);
+}
+
+.kb-facts-value { color: var(--kb-glass-text-hi); overflow-wrap: anywhere; }
+
+.kb-facts-gem { margin-inline-end: var(--kb-glass-space-2xs); color: var(--kb-glass-neon-text); }
+
+.kb-facts-help {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  margin: calc(-1 * var(--kb-glass-space-xs)) 0 calc(-1 * var(--kb-glass-space-xs)) var(--kb-glass-space-2xs);
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  font: inherit;
+  font-weight: var(--kb-glass-weight-strong);
+  color: var(--kb-glass-neon-text);
+  cursor: pointer;
+}
+.kb-facts-help:hover { background: var(--kb-glass-field); }
+.kb-facts-help:focus-visible { outline: var(--kb-glass-focus); outline-offset: 0; }
+
+.kb-facts-explain { display: block; margin-top: var(--kb-glass-space-2xs); color: var(--kb-glass-text); }
+
+.kb-facts-effect-head {
+  margin: var(--kb-glass-space-m) 0 var(--kb-glass-space-2xs);
+  font-family: var(--kb-glass-font-body);
+  font-size: var(--kb-glass-type-label-size);
+  font-weight: var(--kb-glass-weight-strong);
+  letter-spacing: var(--kb-glass-tracking-wide);
+  text-transform: uppercase;
+  color: var(--kb-glass-ready-text);
+}
+.kb-facts-effect { margin: 0; font-family: var(--kb-glass-font-body); line-height: var(--kb-glass-leading-open); color: var(--kb-glass-text); }
+
+/* At a phone's width a row's label stands over its value, and nothing scrolls sideways. */
+@media (max-width: 600px) {
+  .kb-facts-table, .kb-facts-table tbody { display: block; }
+  .kb-facts-row { display: block; border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
+  .kb-facts-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
+  .kb-facts-row > .kb-facts-label { padding-bottom: 0; }
+  .kb-facts-row > .kb-facts-value { padding-top: 0; }
+}
+
+/*
+ * And in a column too narrow for two columns of words: about ten type sizes each, which a large text setting can take from a desktop's dialog
+ * (e2e/glass-layout.spec.ts holds a block to ten times its type). The container's em is its own type size, so the line follows the reader's text size.
+ */
+@container (max-width: 22em) {
+  .kb-facts-table, .kb-facts-table tbody { display: block; }
+  .kb-facts-row { display: block; border-bottom: var(--kb-glass-line-edge) solid var(--kb-glass-edge-lo); }
+  .kb-facts-row > * { display: block; width: auto; border-bottom: 0; padding-inline-end: 0; }
+  .kb-facts-row > .kb-facts-label { padding-bottom: 0; }
+  .kb-facts-row > .kb-facts-value { padding-top: 0; }
+}

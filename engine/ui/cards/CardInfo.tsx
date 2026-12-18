@@ -5,6 +5,7 @@
  */
 import type { ReactNode } from 'react';
 import type { CardFace } from './faces.ts';
+import { FactsTable } from './FactsTable.tsx';
 import { Postcard, cardLabel } from './Postcard.tsx';
 import './card-info.css';
 
@@ -14,7 +15,7 @@ export function CardInfo({ face, price, steps }: { readonly face: CardFace; read
       <Postcard as="article" face={face} size="sheet" aria-label={cardLabel(face, 'sheet')} />
       <div className="kb-vending-about-text">
         <p className="kb-vending-about-price kb-num">{price}</p>
-        <p className="kb-vending-about-says">{face.describe}</p>
+        {face.facts ? <FactsTable facts={face.facts} headingLevel={3} /> : face.says !== '' && <p className="kb-vending-about-says">{face.says}</p>}
         {steps}
       </div>
     </div>

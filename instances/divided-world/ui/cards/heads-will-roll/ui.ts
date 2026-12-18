@@ -4,7 +4,6 @@ import type { CardUi } from '../../../../../engine/ui/cards/types.ts';
 import headsWillRollCanvas from './art.webp?url';
 import headsWillRollMark from './mark.svg?url';
 import headsWillRollArt from './art.json';
-import { describeWords } from '../../heads-will-roll/words.ts';
 
 /*
  * Each card's effect loads the first time a post wears it, so the board's first script holds none of them; the engine's effect
@@ -20,9 +19,11 @@ export const ui: CardUi = {
   key: 'heads-will-roll',
   Effect: HeadsWillRollEffect,
   drawsReactions: true,
-  art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Knock the reactions loose.' },
-  summary: "Knocks a post's reactions loose. A reader catches one to react.",
+  art: { color: '#d24a2c', ink: '#0d0301', canvas: headsWillRollCanvas, mark: headsWillRollMark, credit: headsWillRollArt.credit, tagline: 'Send the reactions into orbit.' },
+  summary: "Sends a post's reactions into orbit as floating heads. A reader catches one to react.",
   status: 'Reactions loose',
   cue: { words: 'Catch an emoji!', gesture: 'catch' },
-  describe: describeWords,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => "The post's reactions become a solar system of floating heads. React by catching one; by keyboard, press Enter or Space to reel it in.",
+  lasts: () => 'No limit',
 };

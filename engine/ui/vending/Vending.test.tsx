@@ -27,8 +27,8 @@ const whoops: CardRules = {
 const shop: Instance = { ...testInstance, cards: [stick, whoops], machine: [{ item: { card: 'stick' }, availability: 'onSale', price: 100 }, { item: { card: 'whoops' }, availability: 'onSale', price: 100 }] };
 const art = { color: '#2ee6ff', ink: '#03141a', canvas: '', mark: '', credit: 'Test' };
 const faces: CardUi[] = [
-  { key: 'stick', art, summary: 'x', describe: () => 'A Sweet card. Holds each reader on a post.' },
-  { key: 'whoops', art: { ...art, color: '#ff3d7f' }, summary: 'x', describe: () => 'A Salty card. Splats a post in your ink.' },
+  { key: 'stick', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'A Sweet card. Holds each reader on a post.' },
+  { key: 'whoops', art: { ...art, color: '#ff3d7f' }, summary: 'x', lasts: () => 'Until it ends', effect: () => 'A Salty card. Splats a post in your ink.' },
 ];
 
 /** The player, signed in, with a wallet of `wallet` hundredths and two cards in hand. */
@@ -286,10 +286,20 @@ describe('the info button on each card\'s slot', () => {
     open(seeded(562));
     fireEvent.click(await screen.findByRole('button', { name: 'About Whoops!' }));
     const dialog = screen.getByRole('dialog', { name: 'Whoops!' });
-    /* The face's plate holds the summary, which a card with no summary of its own draws as its rules: the rules' own line is the one read. */
-    expect(dialog.querySelector('.kb-vending-about-says')).toHaveTextContent('A Salty card. Splats a post in your ink.');
+    /* The facts table holds the card's effect: the words read are its own. */
+    expect(within(dialog).getByRole('table')).toBeInTheDocument();
+    expect(within(dialog).getByRole('heading', { name: 'Effect' })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent('A Salty card. Splats a post in your ink.');
     expect(within(dialog).queryByText('A Sweet card. Holds each reader on a post.')).toBeNull();
     expect(within(dialog).getByRole('button', { name: 'Close' })).toBeInTheDocument();
+  });
+
+  test('it opens with focus on Close, not on the (?) down the facts table, so the dialog opens at the card\'s face', async () => {
+    open(seeded(562));
+    fireEvent.click(await screen.findByRole('button', { name: 'About Whoops!' }));
+    const dialog = screen.getByRole('dialog', { name: 'Whoops!' });
+    expect(within(dialog).getAllByRole('button').length).toBeGreaterThan(1);
+    expect(document.activeElement).toBe(within(dialog).getByRole('button', { name: 'Close' }));
   });
 
   test('it is the card\'s info: its face at the sheet\'s size, the slot and kind over the title, and the price in words', async () => {
@@ -335,6 +345,16 @@ describe('the info button on each card\'s slot', () => {
     fireEvent.click(within(screen.getByRole('dialog', { name: 'Stick Around' })).getByRole('button', { name: 'Close' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     /* Given back in the microtask after the commit that closes the dialog. */
+    await waitFor(() => expect(about).toHaveFocus());
+  });
+
+  test('Close puts focus back on the info button that opened it even when the click did not focus it', async () => {
+    open(seeded(562));
+    const about = await screen.findByRole('button', { name: 'About Stick Around' });
+    expect(about).not.toHaveFocus();
+    fireEvent.click(about);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Stick Around' })).getByRole('button', { name: 'Close' }));
+    expect(screen.queryByRole('dialog')).toBeNull();
     await waitFor(() => expect(about).toHaveFocus());
   });
 
@@ -717,7 +737,7 @@ const stocked: Instance = {
     { item: { card: 'main' }, availability: 'hidden', price: 300 },
   ],
 };
-const stockedFaces: CardUi[] = [...faces, { key: 'trap', art: { ...art, color: '#ff3d7f' }, summary: 'x', describe: () => 'A Pepperoni card. Catches a play.' }, { key: 'main', art, summary: 'x', describe: () => 'A Sweet card. Pins a thread.' }];
+const stockedFaces: CardUi[] = [...faces, { key: 'trap', art: { ...art, color: '#ff3d7f' }, summary: 'x', lasts: () => 'Until it ends', effect: () => 'A Pepperoni card. Catches a play.' }, { key: 'main', art, summary: 'x', lasts: () => 'Until it ends', effect: () => 'A Sweet card. Pins a thread.' }];
 const packsUi = { booster: { name: 'Booster', art: { color: '#ffd93d', ink: '#1a1403', canvas: '', mark: '', credit: 'Test' } } };
 
 function stockedWorld(wallet: number) {
@@ -839,7 +859,7 @@ describe('the machine\'s slots, from the machine', () => {
     expect(dialog.querySelector('.kb-vending-about-price')).toHaveTextContent(/^Sold out$/u);
     expect(dialog.textContent).not.toContain('to buy');
     expect(dialog.querySelector('.kb-postcard[data-kb-card="stick"]')).not.toBeNull();
-    expect(dialog.querySelector('.kb-vending-about-says')).not.toBeEmptyDOMElement();
+    expect(within(dialog).getByRole('table')).toBeInTheDocument();
   });
 
   test('a pulled slot\'s card info says it was pulled and until when', async () => {

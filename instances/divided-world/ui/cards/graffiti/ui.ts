@@ -1,7 +1,6 @@
 /** Graffiti's entry in the screens' card list (`InstanceUi.cards`): its face and its rules in words. */
 import { createElement, lazy, Suspense } from 'react';
 import type { CardUi, ComposeProps } from '../../../../../engine/ui/cards/types.ts';
-import { graffiti } from '../../../cards/graffiti.ts';
 import { LOG_DRAW as GRAFFITI_LOG_DRAW, LOG_WASH as GRAFFITI_LOG_WASH, describeDraw as describeGraffitiDraw } from '../../../cards/graffiti/words.ts';
 import type { Settings } from '../../../../../engine/rules/types.ts';
 import graffitiCanvas from './art.webp?url';
@@ -35,9 +34,10 @@ export const ui: CardUi = {
     'sponge.drag', 'sponge.pops', 'sponge.drips',
   ],
   art: { color: '#d24a2c', ink: '#0d0301', canvas: graffitiCanvas, mark: graffitiMark, credit: graffitiArt.credit, tagline: 'Turn a post into a wall.' },
-  summary: 'Turn a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
+  summary: 'Turns a post into a wall anyone can tag. The author can wash it off; anyone can tag it again.',
   status: 'A wall anyone can tag',
   cue: { words: 'Tag the wall, or scrub it!', gesture: 'scrub' },
-  describe: (settings: Settings) =>
-    `A Pepperoni card, ${graffiti.rarity}. It turns a post into a wall. Any character can tag it with spray cans, drawing freehand or placing a stencil, and the wall holds up to ${settings.cardSettings['graffiti.limit'] ?? 40}% of the post, counting each tag's own paint. A reader can scrub the paint off on their own screen, which lasts until they leave the page. The post's author can wash it off for everyone, and anyone can tag it again. A Whoops! splat on the same post always covers the wall. It costs nothing more to play.`,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: (settings: Settings) => `Turns the post into a wall anyone can tag with spray cans, freehand or by stencil, up to ${settings.cardSettings['graffiti.limit'] ?? 40}% of the post. Readers can scrub the paint off for themselves until they leave the page; the author can wash it off for everyone. A Whoops! splat always goes on top.`,
+  lasts: () => 'Until the author washes it',
 };

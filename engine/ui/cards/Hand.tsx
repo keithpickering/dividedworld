@@ -30,7 +30,7 @@
  * range gets the edge pose once, so the cost of a scroll does not grow with the hand. A pointer press on a card that is not in the middle
  * brings it there and does nothing else; a press on the middle card, and any click with no pointer (a keyboard or a
  * reader, whose focus has already brought the card there), is the caller's to answer, as on the Main board. Every
- * card's rules in plain words (`CardUi.describe`) are its button's description, and the one in the middle is also
+ * card's rules in plain words (`face.says`) are its button's description, and the one in the middle is also
  * written, in a sentence (`CardUi.summary`), in the sheet's line. Left and Right focus the neighbor, Home and End the
  * ends, none wrapping; Tab is the dialog's (Hud.tsx). The HUD keeps the Hand mounted while its drawer is hidden, where nothing has a
  * layout, so the row is measured, the opening card (`opening`, the armed one, else the first) put in the middle at once and the pose
@@ -516,7 +516,7 @@ export function Hand({ held, sealed: given, onOpened, handLink, faces, armed = n
                 />
                 {n > 1 && <span className="kb-hand-times kb-num" aria-hidden="true">×{n}</span>}
                 {isArmed && <span className="kb-hand-armed kb-glass-skew-tag" aria-hidden="true"><span className="kb-glass-upright">{tagOf(playing)}</span></span>}
-                <span id={says} className="kb-visually-hidden">{face.describe}</span>
+                <span id={says} className="kb-visually-hidden">{face.says}</span>
               </li>
             );
           })}

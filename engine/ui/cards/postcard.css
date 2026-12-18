@@ -281,8 +281,10 @@ button.kb-postcard {
   line-height: 1.25;
 }
 
-/* The sheet's plate holds the longest summary in the game whole (four lines): it runs down to the foot band, and its words are 6cqw (16.6px on the sheet). */
+/* The sheet's plate runs down to the foot band and holds 4 lines of about 24 characters at 6cqw (16.6px on the sheet): a face line of 85 characters or fewer. */
 .kb-postcard[data-size='sheet'] .kb-postcard-line { top: 106cqw; bottom: 7cqw; padding: 2.5cqw 4cqw; font-size: 6cqw; line-height: 1.3; }
+/* A longer face line (over FACE_LINE_ROOMY, up to FACE_LINE_MOST, which the build holds) is set at 5cqw, which holds 5 lines. */
+.kb-postcard[data-size='sheet'][data-kb-line='long'] .kb-postcard-line { font-size: 5cqw; line-height: 1.28; }
 
 /* The plate's 1px edge, all the way round, the chamfers included: a ring cut from the plate's own outline (even-odd), its inner line 1px in from every edge (on a 45° cut that is 0.414px further along each side). */
 .kb-postcard-line::before {

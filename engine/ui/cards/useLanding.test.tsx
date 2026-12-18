@@ -32,7 +32,7 @@ const rules = (key: string): CardRules => ({
 });
 const instance: Instance = { ...testInstance, cards: [rules('fab'), rules('folder'), rules('curtain'), rules('arrival')] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, ...extra });
+const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, ...extra });
 const wrap = ({ children }: EffectProps): ReactNode => <div data-kb-wrap="fab">{children}</div>;
 const cards = [look('fab', { Effect: wrap }), look('folder', { foldsRow: true }), look('curtain', { foldsRow: true, entrance: true }), look('arrival', { entrance: true })];
 

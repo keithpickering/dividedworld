@@ -4,7 +4,7 @@ import { feelinGlam } from '../../../cards/feelin-glam.ts';
 import feelinGlamCanvas from './art.webp?url';
 import feelinGlamMark from './mark.svg?url';
 import feelinGlamArt from './art.json';
-import { setMoveWords, spanWords } from '../words.ts';
+import { spanWords, spanUnit } from '../words.ts';
 
 /*
  * Feelin' Glam (docs/plans/2026-11-11-card-notes-part-2-plan.md): Sweet's cyan. A Move on a thread whose plays are handed to Feelin' Fab's
@@ -14,8 +14,8 @@ export const ui: CardUi = {
   key: 'feelin-glam',
   drawnBy: 'feelin-fab',
   art: { color: '#2ee6ff', ink: '#03141a', canvas: feelinGlamCanvas, mark: feelinGlamMark, credit: feelinGlamArt.credit, tagline: 'Give a whole thread a rainbow.' },
-  summary: `Cast on a thread. Every post there gets one more level of Feelin' Fab's rainbow for ${spanWords(feelinGlam.lasts!)}, and posts written in that time keep it.`,
+  summary: () => `For ${spanWords(feelinGlam.lasts!)}, every post in a thread gets a flashier Feelin' Fab rainbow. Posts written that ${spanUnit(feelinGlam.lasts!)} keep it.`,
   status: (plays) => (plays.length > 0 ? 'One more rainbow level here' : 'Kept by posts from its week'),
-  describe: () =>
-    `A Sweet card, ${feelinGlam.rarity}, cast on a thread from its title. For ${spanWords(feelinGlam.lasts!)}, every post in the thread is drawn with one more level of Feelin' Fab's rainbow, up to Feelin' Fab's three. It takes none of a post's three Feelin' Fab places. A post written in the thread during that time keeps its extra level after it; every other post loses it when the time is up. If an admin ends the card, every post loses the level. One fits on a thread at a time. ${setMoveWords("the quoting post's thread")} It costs nothing more to play.`,
+  /* The effect, in the owner's words: what the card does, with every number read from its rules or the settings (docs/plans/2026-12-17-card-info-plan.md). */
+  effect: () => `Gives every post in a thread a Feelin' Fab rainbow, or a flashier one for posts that already have one, up to Feelin' Fab's flashiest. Posts written that ${spanUnit(feelinGlam.lasts!)} keep it; the rest lose it when the ${spanUnit(feelinGlam.lasts!)} is up.`,
 };

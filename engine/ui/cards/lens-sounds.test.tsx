@@ -28,7 +28,7 @@ vi.mock('../audio/mixer.ts', async (orig) => (await import('../glass/cue-recorde
 const KEYS = ['k1', 'k2', 'k3'] as const;
 const instance = { ...testInstance, cards: KEYS.map((key, i) => ({ ...testInstance.cards[0]!, key, name: `Card ${i + 1}` })) };
 const art = { color: 'red', ink: 'white', canvas: '', mark: '/mark.svg', credit: 'Test' };
-const cards: CardUi[] = KEYS.map((key) => ({ key, describe: () => 'Does a thing.', summary: 'Does a thing.', art }));
+const cards: CardUi[] = KEYS.map((key) => ({ key, lasts: () => 'Until it ends', effect: () => 'Does a thing.', summary: 'Does a thing.', art }));
 
 function world(admin = false) {
   const fake = buildWorld(undefined, instance);

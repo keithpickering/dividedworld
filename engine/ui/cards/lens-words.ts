@@ -6,6 +6,8 @@
  * tests run `viewProblems` over the views it can show.
  */
 import type { Id, KayfaApi } from '../data/api.ts';
+import type { Settings } from '../../rules/types.ts';
+import { faceLineOf } from './faces.ts';
 import type { CardPlay, CardUi, CardView } from './types.ts';
 
 /** The most words a state or status may run: a heading, not a description. */
@@ -191,12 +193,17 @@ export const LENS_BACK_ABOUT = 'A card set face down. It shows itself if somethi
 const BACK_KIND = 'kb:card-back';
 
 /**
- * The line under the Lens's tab bar for a tab's kind: a card's own summary; a live back's `LENS_BACK_ABOUT`, which never names the card it hides;
+ * The line under the Lens's tab bar for a tab's kind: a card's own face line (a function summary needs the `settings`, and gives null without them); a live back's `LENS_BACK_ABOUT`, which never names the card it hides;
  * a sprung back's, the summary of the card it became (or `LENS_BACK_ABOUT` where it was taken back and so became none). A card with no entry,
  * and the visit, report and appeal tabs, which are no card, give null.
  */
-export function lensAbout(cards: readonly Pick<CardUi, 'key' | 'summary'>[], kind: string, plays: readonly CardPlay[]): string | null {
-  const summary = (key: string): string | null => cards.find((c) => c.key === key)?.summary ?? null;
+export function lensAbout(cards: readonly Pick<CardUi, 'key' | 'summary'>[], kind: string, plays: readonly CardPlay[], settings?: Settings): string | null {
+  const summary = (key: string): string | null => {
+    const card = cards.find((c) => c.key === key);
+    if (card === undefined) return null;
+    if (typeof card.summary === 'string') return card.summary;
+    return settings === undefined ? null : faceLineOf(card, settings);
+  };
   if (kind === BACK_KIND) return LENS_BACK_ABOUT;
   if (!kind.startsWith(`${BACK_KIND}:`)) return summary(kind);
   const became = plays.find((p) => p.card === kind && p.revealed)?.revealed?.card;

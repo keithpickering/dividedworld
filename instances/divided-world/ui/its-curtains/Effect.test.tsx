@@ -155,6 +155,29 @@ describe('with the engine\'s cover (a post in a thread)', () => {
   });
 });
 
+describe('the Lens it shows to changes', () => {
+  test('the old one is cleared when the show function changes, and the new one when the card goes', () => {
+    const a = vi.fn<(view: CardView | null) => void>();
+    const b = vi.fn<(view: CardView | null) => void>();
+    const probe = mount({ cover: rowCover(1, 1) });
+    const { props } = probe;
+    probe.unmount();
+    let swap = () => {};
+    function Host() {
+      const [second, setSecond] = useState(false);
+      swap = () => setSecond(true);
+      return <ItsCurtainsEffect {...props} cover={rowCover(1, 1)} show={second ? b : a} />;
+    }
+    const { unmount } = renderInWorld(<div data-kb-content-area=""><Host /></div>);
+    expect(a).toHaveBeenLastCalledWith(expect.objectContaining({ state: expect.anything() }));
+    act(() => swap());
+    expect(a).toHaveBeenLastCalledWith(null);
+    expect(b).toHaveBeenLastCalledWith(expect.objectContaining({ state: expect.anything() }));
+    unmount();
+    expect(b).toHaveBeenLastCalledWith(null);
+  });
+});
+
 describe('without a cover (History, which draws no row card)', () => {
   test('draws the words alone: no curtain, no overlay, no host, nothing inert, nothing said to the words about being covered, and nothing said to the Lens', () => {
     const { container, show, followed } = mount();

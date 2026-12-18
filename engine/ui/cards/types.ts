@@ -567,16 +567,20 @@ export interface CardUi {
    */
   readonly surcharge?: (settings: Settings) => string;
   /**
-   * The card's rules in plain words, for the Vending Machine and the hand: what it does and what it
-   * costs, true to the settings the instance runs (its numbers are read from them, never restated).
-   * Out of character: plain and honest.
+   * The face line: the card in one or two sentences, standing alone, numbers included, for the face of a large card (the hand's sheet), under
+   * the hand and as the Lens's line under the tab bar. It must work without the info screen's table, so it carries the numbers; a function of the
+   * settings reads them from there. At most 120 characters (`FACE_LINE_MOST`; over 85 it is set smaller on the sheet, `FACE_LINE_ROOMY`), and
+   * `instanceUiProblems` holds every card to it. Written so any reader can read it, with no "you" or "your".
    */
-  readonly describe: (settings: Settings) => string;
-  /**
-   * What the card does in one sentence with no numbers in it, for the face of a large card (the hand's sheet), and the Lens's line under the tab bar.
-   * Written so any reader can read it, with no "you" or "your".
-   */
-  readonly summary: string;
+  readonly summary: string | ((settings: Settings) => string);
+  /** The card's effect in the owner's words: what it does, with every number read from its rules or the settings. The card dialog's `Effect` text and the hand's read-out. Out of character: plain and honest. */
+  readonly effect: (settings: Settings) => string;
+  readonly landsOn?: string;
+  readonly lasts?: (settings: Settings) => string;
+  readonly max?: string;
+  readonly extra?: (settings: Settings) => string;
+  /** A sentence the face-down explanation adds for a Move that waits for words when set. */
+  readonly setNote?: string;
   /** The effect covers the post (the reader cannot read it as it stands), so the Lens leads with the card's controls. */
   readonly takeover?: boolean;
   /**

@@ -45,10 +45,10 @@ function Pick({ config, onChange, id, castable }: ConfigFormProps) {
 }
 const art = (color: string) => ({ color, ink: '#000', canvas: '', mark: `/${color}.svg`, credit: 'Test' });
 const cards: CardUi[] = [
-  { key: 'blot', art: art('pink'), summary: 'x', describe: () => 'Splats.' },
-  { key: 'echo', art: art('cyan'), summary: 'x', describe: () => 'Echoes.', ConfigForm: Phrase },
-  { key: 'snare', art: art('red'), summary: 'x', describe: () => 'Catches.', ConfigForm: Pick },
-  { key: 'shield', art: art('green'), summary: 'x', describe: () => 'Shields.' },
+  { key: 'blot', art: art('pink'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Splats.' },
+  { key: 'echo', art: art('cyan'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Echoes.', ConfigForm: Phrase },
+  { key: 'snare', art: art('red'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Catches.', ConfigForm: Pick },
+  { key: 'shield', art: art('green'), summary: 'x', lasts: () => 'Until it ends', effect: () => 'Shields.' },
 ];
 
 class Observer {

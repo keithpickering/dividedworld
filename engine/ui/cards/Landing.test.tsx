@@ -52,7 +52,7 @@ const rules = (key: string, extra: Partial<CardRules> = {}): CardRules => ({
 const instanceCards: CardRules[] = [rules('fab'), rules('tapper', { alignment: 'salty' }), rules('shutter'), rules('inner'), rules('folder')];
 const instance: Instance = { ...testInstance, cards: instanceCards };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', describe: () => `${key}.`, ...extra });
+const look = (key: string, extra: Partial<CardUi> = {}): CardUi => ({ key, art, summary: 'x', lasts: () => 'Until it ends', effect: () => `${key}.`, ...extra });
 const Draws = ({ children }: EffectProps): ReactNode => <div>{children}</div>;
 const cards = [look('fab', { Effect: Draws }), look('tapper'), look('shutter', { Effect: Draws, coversRow: true }), look('inner', { Effect: Draws, coversRow: true }), look('folder', { Effect: Draws, foldsRow: true })];
 /** The row's shut cards, outermost first, as `FoldedRow` provides them; `rowOrder` in `kayfa()` gives the rank `behindCovers` reads. */

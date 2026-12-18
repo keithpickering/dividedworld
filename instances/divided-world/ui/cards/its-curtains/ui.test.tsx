@@ -5,14 +5,12 @@
 import { describe, expect, test } from 'vitest';
 import type { CardPlay } from '../../../../../engine/ui/cards/types.ts';
 import { wordsProblems } from '../../../../../engine/ui/cards/lens-words.ts';
-import { itsCurtains, FABRICS } from '../../../cards/its-curtains.ts';
-import { instance } from '../../../index.ts';
-import { setMoveWords } from '../words.ts';
+import { FABRICS } from '../../../cards/its-curtains.ts';
 import { ConfigForm } from '../../its-curtains/ConfigForm.tsx';
+import { instance } from '../../../index.ts';
 import { ui } from './ui.ts';
 
 const play = (fabric: unknown): CardPlay => ({ id: 'ic1', card: 'its-curtains', layer: 1, caster: 'c1', message: '', config: { fabric }, playedAt: '2026-11-25T12:00:00Z', post: 'p1' });
-const withEconomy = (second: number, third: number) => ({ ...instance.settings, economy: { ...instance.settings.economy, 'itsCurtains.secondAdd': second, 'itsCurtains.thirdAdd': third } });
 
 describe('its entry', () => {
   test('is the card\'s, with its face in the owner\'s red, the engine\'s row cover, and its four sounds', () => {
@@ -47,18 +45,6 @@ describe('its entry', () => {
     for (const l of lines) expect(l.length).toBeLessThanOrEqual(20);
   });
 
-  test('its words read the two surcharges from the settings, and never write them in', () => {
-    const words = ui.describe(instance.settings);
-    expect(words).toContain(`A Pepperoni card, ${itsCurtains.rarity}.`);
-    expect(words).toContain(`Up to ${itsCurtains.stack} curtains stack, each opened in turn`);
-    expect(words).toContain('the second costs 1.00 more to play and the third 2.00 more');
-    expect(words).toContain('Each reader opens it for themselves');
-    expect(words).toContain(setMoveWords('the quoting post'));
-    const other = ui.describe(withEconomy(350, 725));
-    expect(other).toContain('the second costs 3.50 more to play and the third 7.25 more');
-    expect(other).not.toContain('1.00');
-  });
-
   test('its tag is the play\'s fabric\'s mid shade, and says nothing of a fabric it does not know', () => {
     for (const [key, f] of Object.entries(FABRICS)) expect(ui.tag!(play(key), [play(key)])).toBe(f.mid);
     expect(ui.tag!(play('#fff'), [])).toBeUndefined();
@@ -69,5 +55,11 @@ describe('its entry', () => {
     expect(ui.logPlay!({ fabric: 'red' }, {})).toBe('It hung a Red curtain over the post.');
     expect(ui.logPlay!({ fabric: 'chartreuse' }, {})).toBeUndefined();
     expect(ui.logPlay!({}, {})).toBeUndefined();
+  });
+
+  test('its extra reads the two surcharges from the settings, and never writes them in', () => {
+    expect(ui.extra!(instance.settings)).toBe('2nd curtain +1.00, 3rd +2.00');
+    const other = ui.extra!({ ...instance.settings, economy: { ...instance.settings.economy, 'itsCurtains.secondAdd': 350, 'itsCurtains.thirdAdd': 725 } });
+    expect(other).toBe('2nd curtain +3.50, 3rd +7.25');
   });
 });

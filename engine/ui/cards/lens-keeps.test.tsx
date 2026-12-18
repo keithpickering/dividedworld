@@ -17,7 +17,7 @@ const DAY = 24 * 60 * 60 * 1000;
 const plain: CardRules = { key: 'plain', name: 'Plain', alignment: 'sweet', rarity: 'rare', reaches: ['thread'], lasts: { unit: 'day', count: 7 }, playPrice: () => 0, validateConfig: (c: unknown) => ok(c), canApply: (t, e, _c, now) => landsOn({ key: 'plain', reaches: ['thread'] }, t, e, now) };
 const instance: Instance = { ...testInstance, cards: [testKeeper, plain] };
 const art = { color: '#ffd23f', ink: '#1a1300', canvas: '', mark: '', credit: 'Test' };
-const cards: CardUi[] = ['keeper', 'plain'].map((key) => ({ key, art, describe: () => `${key}.`, summary: `${key}.` }));
+const cards: CardUi[] = ['keeper', 'plain'].map((key) => ({ key, art, lasts: () => 'Until it ends', effect: () => `${key}.`, summary: `${key}.` }));
 
 class Observer { observe() {} unobserve() {} disconnect() {} takeRecords() { return []; } }
 beforeEach(() => {
