@@ -3,7 +3,7 @@
 --   staff_pitches        one row for a meeting at most: who asked (staff), on which board ('' leaves it to the beats), the subject (1 to 200), an interest (at most 120), where the idea came from (source_kind 'feed' or 'day', source_text 1 to 300; both or
 --                        neither) and how it ended: state open, written (thread and post set), passed, lapsed or dropped, why (at most 280) and ended_at (set exactly when the state is not open). A row's state changes once, from open, and no other column
 --                        changes after the insert (the trigger staff_pitches_one_way, enabled always). Row level security is on with one policy, digest_reads, for kayfabb_digest, which reads the columns the digest needs; no client role reads or writes it.
---   pitches_left         `pool.pitchesWeekly` (0 when the row lacks it) less the pitches written in the UTC week (Monday to Sunday) of the time given less the pitches open now, never below 0.
+--   pitches_left         `pool.pitchesWeekly` (0 when the row lacks it) less the pitches written in the UTC week (Monday to Sunday) of the time given, never below 0. An open pitch costs nothing (#1948, the owner's answer): the only readers are a meeting, before its apply, and apply_meeting, after its lapse, and a meeting's apply lapses every open pitch of an earlier meeting, whose room then goes back (design section 9), so counting one would tell the meeting of one pitch fewer than it has.
 --   pitch_boards         [{slug, name}] of the boards a thread may be started on now (not The System's, open), by name then slug.
 --   apply_meeting        (0477's text) reads payload -> 'pitch' = {staff, board, subject, interest, source_kind, source_text}: it first lapses every open pitch of another meeting, then stores the pitch when the persona's office now is boss, mod or member,
 --                        the subject is not blank and the week has one left; the board is kept only if pitch_boards lists it, a source with a blank text or a kind outside the two is dropped, the three texts are cut to their bounds. Its answer gains
@@ -86,8 +86,7 @@ language sql stable security definer set search_path = public, pg_temp as $$
   with week as (select date_trunc('week', at at time zone 'UTC') at time zone 'UTC' as starts)
   select greatest(0,
     coalesce((select floor((s.value #>> '{pitchesWeekly}')::numeric)::integer from settings s where s.key = 'pool' and jsonb_typeof(s.value -> 'pitchesWeekly') = 'number'), 0)
-    - (select count(*) from staff_pitches p, week w where p.state = 'written' and p.ended_at >= w.starts and p.ended_at < w.starts + interval '7 days')::integer
-    - (select count(*) from staff_pitches p where p.state = 'open')::integer)
+    - (select count(*) from staff_pitches p, week w where p.state = 'written' and p.ended_at >= w.starts and p.ended_at < w.starts + interval '7 days')::integer)
 $$;
 
 create function pitch_boards() returns jsonb

@@ -244,7 +244,7 @@ begin
   perform pg_temp.expect((select state = 'passed' and why = 'Fine.' from staff_pitches where id = r.id), 'the refused updates changed the row');
 end $$;
 
--- ---- pitches_left(at): the pool's pitchesWeekly less the week's written and the open ones, never below 0 ----
+-- ---- pitches_left(at): the pool's pitchesWeekly less the week's written ones, never below 0 ----
 do $$
 declare
   wed timestamptz := '2031-06-04T12:00:00Z';  -- a Wednesday; its week is Monday 2031-06-02 to Sunday 2031-06-08
@@ -264,9 +264,9 @@ begin
   perform pg_temp.expect(pitches_left('2031-06-02T00:00:00Z') = 3 and pitches_left('2031-06-08T23:59:59Z') = 3, 'the week is Monday 00:00 to Sunday 23:59:59 for any time in it');
   perform pg_temp.expect(pitches_left('2031-06-09T00:00:00Z') = 4, 'the week of the Monday after has the one written pitch of that Monday: ' || pitches_left('2031-06-09T00:00:00Z'));
   perform pg_temp.expect(pitches_left('2031-06-01T23:59:59Z') = 4, 'the Sunday before is in the week before, which holds the one written pitch of that Sunday: ' || pitches_left('2031-06-01T23:59:59Z'));
-  -- An open pitch counts against every week, whenever it was made.
+  -- An open pitch costs nothing in any week: the next meeting's apply lapses it, and its room goes back (#1948, the owner's answer).
   perform pg_temp.fill('open', 'pt-mem');
-  perform pg_temp.expect(pitches_left(wed) = 2 and pitches_left('2031-06-09T00:00:00Z') = 3, 'an open pitch costs one in any week: ' || pitches_left(wed) || ' and ' || pitches_left('2031-06-09T00:00:00Z'));
+  perform pg_temp.expect(pitches_left(wed) = 3 and pitches_left('2031-06-09T00:00:00Z') = 4, 'an open pitch costs nothing: ' || pitches_left(wed) || ' and ' || pitches_left('2031-06-09T00:00:00Z'));
   -- Never below 0.
   perform pg_temp.pool(1);
   perform pg_temp.expect(pitches_left(wed) = 0, 'pitches_left went below 0: ' || pitches_left(wed));
@@ -375,11 +375,12 @@ begin
   r := pg_temp.applied(pg_temp.pitch('pt-mem'));
   perform pg_temp.expect(r ->> 'pitch' like 'refused: %' and not exists (select 1 from staff_pitches), 'a pitch with no pitchesWeekly in the pool was not refused: ' || r::text);
 
-  -- One written this week and one open, pitchesWeekly 2: none left (read through pitches_left, since apply_meeting lapses open pitches first).
+  -- One written this week and one open, pitchesWeekly 2: one left, since the meeting's apply lapses the open one first (#1948, the owner's answer).
   perform pg_temp.clear();
+  perform pg_temp.pool(2);
   perform pg_temp.fill('written', 'pt-mem', pg_temp.week_start());
   perform pg_temp.fill('open', 'pt-late');
-  perform pg_temp.expect(pitches_left(now()) = 0, 'one written this week and one open, pitchesWeekly 2, left ' || pitches_left(now()));
+  perform pg_temp.expect(pitches_left(now()) = 1, 'one written this week and one open, pitchesWeekly 2, left ' || pitches_left(now()));
   perform pg_temp.clear();
 
   -- Two written this week, pitchesWeekly 2: refused. One written: stored.

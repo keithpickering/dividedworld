@@ -250,3 +250,32 @@ begin
   perform pg_temp.expect(staff_notes_recent('pb-mem', null, 10) = jsonb_build_array(note, line), 'a note and a pass at one instant are not note then pass: ' || staff_notes_recent('pb-mem', null, 10)::text);
   perform pg_temp.expect(staff_notes_recent('pb-mem', null, 1) = jsonb_build_array(line), 'of a note and a pass at one instant the pass is not the one kept: ' || staff_notes_recent('pb-mem', null, 1)::text);
 end $$;
+
+-- ---- A pitch the next meeting lapses costs that meeting nothing (#1948, the owner's answer): pitches_left counts the week's written pitches, never an open one ----
+do $$
+declare
+  pb_ann uuid := (select id from characters where name = 'Pb Ann');
+  th uuid := tests.thread('Pb written pitch thread');
+  po uuid := tests.post(pb_ann, th, 'A written pitch''s post.');
+  earlier bigint := pg_temp.newm();
+  written_m bigint := pg_temp.newm();
+  m bigint;
+  r jsonb;
+  old_open bigint;
+begin
+  delete from staff_pitches where true;
+  update settings set value = jsonb_set(value, '{pitchesWeekly}', '2') where key = 'pool';
+  insert into staff_pitches (meeting, staff, board, subject, state, why, thread, post, at, ended_at)
+    values (written_m, 'pb-mem', '', 'Written this week', 'written', 'written', th, po, now() - interval '2 hours', now() - interval '1 hour');
+  insert into staff_pitches (meeting, staff, board, subject) values (earlier, 'pb-mod', '', 'Still open from the meeting before') returning id into old_open;
+  perform pg_temp.expect(pitches_left(now()) = 1, 'one written this week and one open from an earlier meeting, pitchesWeekly 2: the open one costs nothing, so 1 is left, not ' || pitches_left(now()));
+  -- The next meeting lapses the open one and stores its own: the room it was told of is there.
+  m := pg_temp.newm();
+  r := pg_temp.apply(m, jsonb_build_object('pitch', jsonb_build_object('staff', 'pb-mem', 'board', '', 'subject', 'Today''s pitch', 'interest', '', 'source_kind', null, 'source_text', null)));
+  perform pg_temp.expect(r ->> 'pitch' = 'stored', 'the next meeting''s pitch was not stored: ' || r::text);
+  perform pg_temp.expect((select state from staff_pitches where id = old_open) = 'lapsed', 'the earlier meeting''s open pitch did not lapse');
+  -- The week counts only the written one; the meeting's own open pitch is lapsed by the meeting after it, as the earlier one was.
+  perform pg_temp.expect(pitches_left(now()) = 1, 'an open pitch was counted: ' || pitches_left(now()));
+  delete from staff_pitches where true;
+  update settings set value = jsonb_set(value, '{pitchesWeekly}', '3') where key = 'pool';
+end $$;
