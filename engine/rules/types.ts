@@ -21,6 +21,7 @@ import type { PhaseName, PhaseOverrides, PhaseSettings } from '../system/phases.
 import type { Condition, Due } from '../system/conditions.ts';
 import type { PoolTrigger, PostingOffice } from '../system/pool.ts';
 import type { PronounSet } from './pronouns.ts';
+import type { Calendar } from '../system/calendar.ts';
 
 export type { PronounSet };
 
@@ -64,6 +65,11 @@ export interface PoolSettings {
   readonly holdback: number;
   /** How many new threads a week the pool may start; zero is none, and then every pool post is a reply. */
   readonly threadsWeekly: number;
+  /**
+   * How many threads a week the staff meeting may pitch for a persona to start (the staff pitches design, section 2): a whole number from 0 to 7, and
+   * zero is none. A pitch counts against its week when it is written; a pitch passed, lapsed or dropped gives its place back.
+   */
+  readonly pitchesWeekly: number;
   /** The rarest card a pool persona plays (`staff_play_card`, `staff_set_card`): a card above it is refused. */
   readonly cardRarityMost: Rarity;
   /** How many days back a persona's priority reads its posts and the reactions to them (`pool_signals`'s `tallies`). */
@@ -1168,6 +1174,15 @@ export interface SystemContent {
    * examples. The engine composes the prompt from this and never writes a community's style itself.
    */
   readonly nameStyleBrief: string;
+}
+
+/**
+ * Content an instance gives to the server alone: imported by the edge functions that need it through the composition root
+ * (supabase/functions/_shared/), never by the web app, so it never reaches the browser bundle. The day-in-gaming-history
+ * calendar (engine/system/calendar.ts) is its first member; an instance may leave any member out.
+ */
+export interface ServerContent {
+  readonly calendar?: Calendar;
 }
 
 /**

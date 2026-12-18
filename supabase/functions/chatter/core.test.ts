@@ -118,6 +118,10 @@ interface World {
   systemThreadsFail?: 'database' | 'transport';
   /** The season `pool_context` reports, in place of the usual one (a malformed one: a number that is not finite). */
   season?: { startsAt: number; endsAt: number } | null;
+  /** The staff meeting's open pitches, as `open_pitches` lists them (oldest first). A written, passed or dropped pitch leaves the list. */
+  pitches?: { id: number; meeting: number; staff: string; board: string; subject: string; interest: string; source_kind: string | null; source_text: string | null; at: string }[];
+  /** `write_pitch_thread`, `pass_pitch` or `drop_pitch` raises this database error code (the pitch is taken: 55000). */
+  pitchRaises?: Partial<Record<'write_pitch_thread' | 'pass_pitch' | 'drop_pitch', string>>;
 }
 type Spend = { day: string; staff: string; trigger: string; post_act: string; card_act: string | null; started_thread: boolean; record: any; chars?: number };
 
@@ -131,6 +135,7 @@ function fakeDb(w: World = {}) {
     attempts: [] as { staff: string; session: number; thread: string; answers: string[]; outcome: string; paid: boolean; chars?: number }[],
     requests: [] as { staff: string; request: string; turn: string; ruling: string; move: unknown }[], callRecords: [] as { cause_act: string; duty: string; staff: string; record: any }[], sessionCalls: 0, answered: new Set<string>(), claimed: new Set<string>(), lost: Boolean(w.lostTurnAnswer), held: false, acts: [] as { id: string; staff: string; kind: string; thread: string | null; target: string | null; payload: any }[], spends: [] as Spend[], notes: [] as { staff: string; post: string; body: string }[], n: 0 };
   const failing = { ...(w.failOn ?? {}) };
+  const pitchGone = new Set<number>();
   // rule_request as the database answers it; write_staff_turn calls it for the ruling it is given, in the turn's own transaction (`in_ruling`), and a refusal there is returned, never raised.
   const ruleIt = (args: Record<string, any>) => {
     if (w.ruleRefusal) throw new DatabaseError('rule_request: refused', w.ruleRefusal, 400, 'a request is ruled fulfill, reject or confer');
@@ -364,6 +369,17 @@ function fakeDb(w: World = {}) {
           if (state.spends.some((s) => s.day === args.on_day && s.staff === args.of_staff)) return { status: 'already' } as T;
           state.spends.push({ day: String(args.on_day), staff: String(args.of_staff), trigger: String(args.by_trigger), post_act: String(args.post), card_act: (args.card as string | null) ?? null, started_thread: Boolean(args.started), record: args.note, chars: Number(args.in_chars) });
           return { status: 'spent' } as T;
+        }
+        case 'pitch_boards': return [{ slug: 'general', name: 'General Discussion' }] as T;
+        case 'open_pitches': return (w.pitches ?? []).filter((x) => !pitchGone.has(x.id)).map((x) => ({ ...x })) as T;
+        case 'write_pitch_thread': case 'pass_pitch': case 'drop_pitch': {
+          const code = w.pitchRaises?.[fn];
+          if (code) throw new DatabaseError(`${fn}: refused`, code, code === '55000' ? 400 : 500, 'that pitch is no longer open');
+          pitchGone.add(Number(args.pitch));
+          if (fn !== 'write_pitch_thread') return { status: fn === 'pass_pitch' ? 'passed' : 'dropped' } as T;
+          const a = { id: nextId('pitch'), staff: String(w.pitches!.find((x) => x.id === args.pitch)!.staff), kind: 'thread', thread: null, target: null, payload: { body: args.body } };
+          state.acts.push(a);
+          return { status: 'written', board: 'general', thread: { id: `thread-of-${a.id}` }, act: { id: a.id } } as T;
         }
         default: throw new Error(`the fake database has no ${fn}`);
       }
@@ -2595,6 +2611,116 @@ test('a pick with no recap row reads no diary, loose ends or stance, and its not
   const system = m.chats[0]!.system;
   for (const w of ['Your diary.', 'What you have left hanging:', 'Your stance toward the crowd']) assert.ok(!system.includes(w), w);
   assert.equal(d.of('staff_notes_recent')[0]?.since, null);
+});
+
+// ---- Task 7 of the staff pitches plan: the open pitches are written after the picks and before the turns ----
+const PITCH_SESSION = { staff: CLERK, start: 17 * 60, end: 18 * 60 };
+const aPitch = (id: number, o: Record<string, unknown> = {}) => ({ id, meeting: id, staff: CLERK, board: 'general', subject: `Subject ${id}`, interest: 'x', source_kind: null, source_text: null, at: `2026-11-0${id}T09:00:00.000Z`, ...o });
+const writesPitch = () => fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: `T${r.staff}`, words: 'Opening.', reason: '' } : normal(r)));
+
+test('a pitch is written after the day\'s picks and before the turns, and takes no spend row', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = writesPitch();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(out.pitches!.map((p) => [p.pitch, p.status]), [[1, 'written']]);
+  const fns = d.calls.map((c) => c.fn);
+  assert.ok(fns.indexOf('write_pitch_thread') > fns.lastIndexOf('record_pool_spend'), 'after every pick\'s spend');
+  assert.ok(fns.indexOf('write_pitch_thread') < fns.indexOf('pool_waiting'), 'before the turns read what waits');
+  assert.equal(d.state.spends.length, out.picks.filter((p) => p.status === 'posted').length, 'the pitch has no spend row');
+  assert.equal(d.count('record_turn_attempt'), 0);
+});
+
+test('open_pitches failing with a database error is thrown, as the round\'s other reads are', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], failOn: { open_pitches: 'always' } });
+  await assert.rejects(run(d, writesPitch()), DatabaseError);
+});
+
+test('pitch_boards failing with a database error is thrown', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], failOn: { pitch_boards: 'always' } });
+  await assert.rejects(run(d, writesPitch()), DatabaseError);
+});
+
+test('a database error from write_pitch_thread other than 55000 records failed and leaves the pitch open', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], pitchRaises: { write_pitch_thread: '08006' } });
+  const out = await run(d, writesPitch());
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'failed');
+  assert.ok(out.pitches![0]!.why);
+  assert.equal(d.state.notes.filter((n) => n.body.startsWith('Started')).length, 0);
+});
+
+test('a transport failure on write_pitch_thread stops the run', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const inner = d.db.rpc;
+  d.db.rpc = async (fn: string, args: Record<string, unknown>) => { if (fn === 'write_pitch_thread') throw new TransportError('the connection dropped'); return inner(fn, args); };
+  await assert.rejects(run(d, writesPitch()), TransportError);
+});
+
+test('a model ledger failure on a pitch call stops the run', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? new LedgerWriteFailed('no ledger') : normal(r)));
+  await assert.rejects(run(d, m), LedgerWriteFailed);
+});
+
+test('drop_pitch refused with 55000 records already', async () => {
+  const d = fakeDb({ pitches: [aPitch(1, { staff: 'nobody-here' })], sessions: [PITCH_SESSION], pitchRaises: { drop_pitch: '55000' } });
+  const out = await run(d, writesPitch());
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'already');
+});
+
+test('a rejected model answer to a pitch call leaves it open and costs the picks nothing', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? new AnswerRejected('the answer failed required at decision', 'required') : normal(r)));
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'rejected');
+  assert.equal(d.count('pass_pitch') + d.count('write_pitch_thread') + d.count('drop_pitch'), 0);
+});
+
+test('the pitches are taken oldest first by their time, whatever order the database lists them', async () => {
+  const d = fakeDb({ pitches: [aPitch(2, { at: '2026-11-02T09:00:00.000Z' }), aPitch(1, { at: '2026-11-01T09:00:00+00:00' }), aPitch(3, { at: '2026-11-01T10:00:00.000+02:00' })], sessions: [PITCH_SESSION] });
+  const out = await run(d, writesPitch());
+  assert.ok(out.status === 'ok');
+  assert.deepEqual(d.of('write_pitch_thread').map((a) => a.pitch), [3, 1, 2], 'by instant, not by text');
+});
+
+test('a whitespace-only board is blank: with no fallback the pitch is dropped with no call', async () => {
+  const d = fakeDb({ pitches: [aPitch(1, { board: '  \t ' })], sessions: [PITCH_SESSION], boards: { [GENERAL]: 'elsewhere' } });
+  const m = writesPitch();
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'dropped');
+  assert.deepEqual(d.of('drop_pitch').map((a) => a.why), ['no board would take the thread']);
+  assert.equal(m.chats.filter((c) => (c.schema as any).required.includes('decision')).length, 0);
+});
+
+test('a note that fails to write keeps the record written, with why saying so', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION], failOn: { write_staff_note: 'always' } });
+  const m = fakeModels((r) => ((r.schema as any).required.includes('decision') ? { decision: 'write', title: 'T', words: 'W', reason: '', note: 'A note.' } : normal(r)));
+  const out = await run(d, m);
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'written');
+  assert.equal(out.pitches![0]!.why, 'the note was not written');
+  assert.ok(out.pitches![0]!.post);
+});
+
+test('write_pitch_thread answering written with no act records failed, not dropped', async () => {
+  const d = fakeDb({ pitches: [aPitch(1)], sessions: [PITCH_SESSION] });
+  const inner = d.db.rpc;
+  d.db.rpc = (async (fn: string, args: Record<string, unknown>) => (fn === 'write_pitch_thread' ? { status: 'written', board: 'general' } : inner(fn, args))) as typeof inner;
+  const out = await run(d, writesPitch());
+  assert.ok(out.status === 'ok');
+  assert.equal(out.pitches![0]!.status, 'failed');
+});
+
+test('the pitch gate is open at the session\'s first instant and closed at its last', async () => {
+  const slot = 17 * 60 + 37;
+  const opens = fakeDb({ pitches: [aPitch(1)], sessions: [{ staff: CLERK, start: slot, end: slot + 30 }] });
+  assert.equal(((await run(opens, writesPitch())) as any).pitches[0].status, 'written');
+  const closes = fakeDb({ pitches: [aPitch(1)], sessions: [{ staff: CLERK, start: slot - 30, end: slot }] });
+  assert.equal(((await run(closes, writesPitch())) as any).pitches[0].status, 'waiting');
 });
 
 test('a pick whose signal is in a thread on The System\'s board is the day\'s start and spins off it, never a reply', async () => {

@@ -81,12 +81,16 @@ import {
   chatterCompletion,
   chatterPrompt,
   chatterSchema,
+  PITCH_RULE,
+  pitchSchema,
+  repairPitch,
   repairChatter,
   rulingWords,
   type ChatterAnswer,
   type ChatterRequest,
   type RulingFacts,
   type OfferedCard,
+  type PitchFacts,
   type PublicRecord,
 } from '../../../engine/system/chatter.ts';
 import { leadInMoods, type PlotRead } from '../../../engine/system/beats.ts';
@@ -221,6 +225,15 @@ export interface RulingRecord {
   readonly recorded: boolean;
 }
 
+export interface PitchRecord {
+  readonly pitch: number;
+  readonly staff: string;
+  readonly status: 'written' | 'passed' | 'dropped' | 'waiting' | 'already' | 'failed' | 'rejected';
+  readonly why?: string;
+  readonly post?: string;
+  readonly board?: string;
+}
+
 export type ChatterOutcome =
   | { readonly status: 'off' }
   | { readonly status: 'no season' }
@@ -239,6 +252,8 @@ export type ChatterOutcome =
     readonly kept: readonly string[];
     /** The round's turns, taken, skipped, rejected and failed. */
     readonly turns: readonly TurnRecord[];
+    /** What each open pitch came to this round. */
+    readonly pitches?: readonly PitchRecord[];
   };
 
 interface Context {
@@ -389,8 +404,10 @@ export async function runChatter(db: Db, models: Models, instance: Instance, slo
     }
   }
 
+  // The staff meeting's pitches come after the picks and before the turns: a pitch is a persona's choice in its own session, and takes nothing from the week, the day or the characters.
+  const pitches = await writePitches({ db, models, tuned, context, sessions, slotAt, day, clock });
   const turns = await takeTurns({ db, models, tuned, context, slotAt, day, clock });
-  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, turns };
+  return { status: 'ok', day, allowance: todays, picks: records, adopted, kept, turns, pitches };
 }
 
 interface Keeping {
@@ -1071,6 +1088,130 @@ async function onePick(r: PickRun): Promise<PickRecord> {
   } catch (e) {
     if (stopsTheRun(e)) throw e;
     if (e instanceof DatabaseError) return fail('failed', said(e), []);
+    throw e;
+  }
+}
+
+/** An open pitch as `open_pitches` lists it. */
+interface OpenPitch {
+  readonly id: number;
+  readonly staff: string;
+  readonly board: string;
+  readonly subject: string;
+  readonly source_kind: string | null;
+  readonly source_text: string | null;
+  readonly at: string;
+}
+
+interface PitchesRun {
+  readonly db: Db;
+  readonly models: Models;
+  readonly tuned: Instance;
+  readonly context: Context;
+  readonly sessions: readonly DaySession[];
+  readonly slotAt: number;
+  readonly day: string;
+  readonly clock: () => number;
+}
+
+/**
+ * The open pitches, oldest first, each written, passed or dropped by `onePitch`. `open_pitches` and `pitch_boards` are read once; an error on either is thrown, as the round's other reads are. Nothing here is a pick: no spend row, no slot of the day, no characters a day.
+ */
+async function writePitches(r: PitchesRun): Promise<PitchRecord[]> {
+  const { db } = r;
+  const open = await db.rpc<OpenPitch[]>('open_pitches', {});
+  if (open.length === 0) return [];
+  const names = new Map((await db.rpc<{ slug: string; name: string }[]>('pitch_boards', {})).map((b) => [b.slug, b.name]));
+  const records: PitchRecord[] = [];
+  for (const pitch of [...open].sort((a, b) => (Date.parse(a.at) - Date.parse(b.at) || a.id - b.id))) records.push(await onePitch(r, pitch, names));
+  return records;
+}
+
+/** One open pitch, from the roster check to the database's answer. Never throws except for a run-stopping error. */
+async function onePitch(r: PitchesRun, pitch: OpenPitch, boardNames: ReadonlyMap<string, string>): Promise<PitchRecord> {
+  const { db, tuned, context } = r;
+  const settings = tuned.settings;
+  const base = { pitch: pitch.id, staff: pitch.staff };
+  const persona = tuned.system.roster.find((x) => x.key === pitch.staff);
+  /** A refusal that says the pitch is no longer open (another round took it) is `already`; anything else a database says is a failure on the record. */
+  const answered = (e: unknown): PitchRecord => {
+    if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
+    return e.code === '55000' ? { ...base, status: 'already' } : { ...base, status: 'failed', why: said(e) };
+  };
+  const drop = async (why: string): Promise<PitchRecord> => {
+    try {
+      await db.rpc('drop_pitch', { pitch: pitch.id, why });
+      return { ...base, status: 'dropped', why };
+    } catch (e) { return answered(e); }
+  };
+  if (!persona) return drop('the persona is not in the roster');
+  if (persona.voice !== 'chat') return drop('its voice cannot write a title');
+  // Its session open at the round's slot, as a kept pick's is: one still to come, or none left, is the same here, and an unwritten pitch lapses at the next meeting.
+  const open = r.sessions.some((x) => x.staff === pitch.staff && Date.parse(x.startsAt) <= r.slotAt && r.slotAt < Date.parse(x.endsAt));
+  if (!open) return { ...base, status: 'waiting' };
+  // The fallback, chosen as a thread start's board is: a board of its beats the round lists, seeded so a rerun chooses the same.
+  const fallback = beatsBoard(persona, new Set(Object.values(context.boards)), `${r.day}:${pitch.staff}:${pitch.id}`);
+  const slug = pitch.board.trim() === '' ? fallback : pitch.board;
+  if (slug === null) return drop('no board would take the thread');
+
+  try {
+    const now = r.clock();
+    const { career, memory, notes, faces, diary, looseEnds } = await personaReads(db, settings, pitch.staff, now);
+    const instanceSet = pronounsOr(settings.pronouns, ENGINE_DEFAULT_PRONOUNS);
+    const boss = bossName(tuned, context.boss);
+    const standing = await db.rpc<StaffPoint | null>('staff_points_latest', { staff_key: pitch.staff, at: new Date(now).toISOString() });
+    const points = standing && boss !== undefined ? { ...standing, boss } : standing;
+    const source: PitchFacts['source'] = pitch.source_kind !== null && pitch.source_text !== null && pitch.source_text.trim() !== ''
+      ? { kind: pitch.source_kind === 'feed' ? 'feed' : 'day', text: pitch.source_text } : null;
+    const facts: PitchFacts = { subject: pitch.subject, source, board: boardNames.get(slug) ?? slug };
+    const limits = limitsOf(settings);
+    const office = (context.offices[pitch.staff] ?? 'member') as PostingOffice;
+    const frame = chatterPrompt({
+      premise: POOL_PREMISE, persona, callerKey: persona.key, office: isPosting(office) ? office : 'member', offices: tuned.system.offices, pronouns: pronounsOr(persona.pronouns, instanceSet), career, memory, notes, diary, looseEnds,
+      takesACard: persona.takesACard, see: seeOf(tuned, now), title: null, read: null, record: null, points, now, trigger: 'named', subject: null, offeredCards: [], startThread: true, limits,
+      names: namesOf(faces, instanceSet), pitch: facts,
+    });
+    let raw: unknown;
+    try {
+      const out = await r.models.chat({
+        duty: 'chatter', tier: DUTY_SPECS.chatter.tier, staff: pitch.staff, system: frame.system, messages: [{ role: 'user', content: frame.message }],
+        schema: pitchSchema(), rules: PITCH_RULE, maxTokens: CHATTER_TOKENS,
+      });
+      raw = out.value;
+    } catch (e) {
+      if (stopsTheRun(e)) throw e;
+      return { ...base, status: e instanceof AnswerRejected ? 'rejected' : 'failed', why: said(e) };
+    }
+    const repaired = repairPitch(raw, { titleMaxLength: settings.titleMaxLength, postMaxLength: settings.postMaxLength });
+    if (!repaired.ok) return { ...base, status: 'rejected', why: repaired.why };
+    const { answer } = repaired;
+    if (answer.decision === 'pass') {
+      try {
+        await db.rpc('pass_pitch', { pitch: pitch.id, reason: answer.reason });
+        return { ...base, status: 'passed' };
+      } catch (e) { return answered(e); }
+    }
+    let wrote: { status: string; board?: string; why?: string; act?: { id: string } };
+    try {
+      wrote = await db.rpc('write_pitch_thread', { pitch: pitch.id, title: answer.title, body: answer.words, fallback });
+    } catch (e) { return answered(e); }
+    if (wrote.status === 'dropped') return { ...base, status: 'dropped', ...(wrote.why !== undefined ? { why: wrote.why } : {}) };
+    if (wrote.status !== 'written' || !wrote.act) return { ...base, status: 'failed', why: 'the database answered no post' };
+    const post = wrote.act.id;
+    let noteLost = false;
+    if (answer.note) {
+      try {
+        await db.rpc('write_staff_note', { staff_key: pitch.staff, post, body: answer.note });
+      } catch (e) {
+        if (stopsTheRun(e) || !(e instanceof DatabaseError)) throw e;
+        noteLost = true;
+      }
+    }
+    return { ...base, status: 'written', post, ...(wrote.board !== undefined ? { board: wrote.board } : {}), ...(noteLost ? { why: 'the note was not written' } : {}) };
+  } catch (e) {
+    // A non-55000 database error records `failed` and leaves the pitch open for a later round, as onePick and oneTurn do.
+    if (stopsTheRun(e)) throw e;
+    if (e instanceof DatabaseError) return { ...base, status: 'failed', why: said(e) };
     throw e;
   }
 }

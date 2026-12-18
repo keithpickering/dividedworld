@@ -42,7 +42,17 @@ function dist(name, files) {
   }
   return dir;
 }
-const run = (dir) => spawnSync(process.execPath, [script, dir], { encoding: 'utf8' });
+const run = (dir, instances) => spawnSync(process.execPath, [script, dir, ...(instances ? [instances] : [])], { encoding: 'utf8' });
+/** A scratch instances/ folder: each name to the entries of its system/calendar.json. */
+function instancesDir(name, calendars) {
+  const dir = path.join(root, name);
+  for (const [inst, entries] of Object.entries(calendars)) {
+    fs.mkdirSync(path.join(dir, inst, 'system'), { recursive: true });
+    fs.writeFileSync(path.join(dir, inst, 'system', 'calendar.json'), JSON.stringify(entries));
+  }
+  return dir;
+}
+const entries = [{ day: '01-01', year: 1905, line: 'Zed Quux is born.' }, { day: '12-31', year: 1999, line: "Quux's Quest ships." }];
 
 try {
   /* ---- the plan's poisons ---- */
@@ -79,6 +89,45 @@ try {
     const r = bundleFaults(dir);
     const c = run(dir);
     check('a build without the marker (a near miss included) is clean and reads every file', r.carrying.length === 0 && r.files.length === 3 && c.status === 0, JSON.stringify(r));
+  }
+
+  /* ---- the staff meeting's calendar stays on the server (server-only content, instances/<name>/server.ts) ---- */
+  {
+    const inst = instancesDir('inst', { alpha: entries, beta: [] });
+    const dir = dist('with-calendar', { 'assets/index.js': `var t=${JSON.stringify(entries)};`, 'assets/other.js': 'x' });
+    const r = bundleFaults(dir, inst);
+    check('a bundle holding an instance calendar is named, with the instance', r.calendar.length === 1 && r.calendar[0].file === 'assets/index.js' && r.calendar[0].instance === 'alpha', JSON.stringify(r));
+    const c = run(dir, inst);
+    check('and the command exits 1 and says so', c.status === 1 && c.stderr.includes('assets/index.js') && /calendar/.test(c.stderr), `${c.status} ${c.stderr}`);
+  }
+  {
+    const inst = instancesDir('inst2', { alpha: entries });
+    const dir = dist('with-apostrophe', { 'assets/index.js': 'a="Quux\'s Quest ships."' });
+    check('a line written with an escaped quote is found too', bundleFaults(dir, inst).calendar.length === 1);
+  }
+  {
+    const inst = instancesDir('inst4', { alpha: entries });
+    check('a bundle holding only the first entry is found', bundleFaults(dist('first-only', { 'a.js': 'x="Zed Quux is born."' }), inst).calendar.length === 1);
+    check('a bundle holding only the last entry is found', bundleFaults(dist('last-only', { 'a.js': 'x="Quux\'s Quest ships."' }), inst).calendar.length === 1);
+  }
+  {
+    const quoted = [{ day: '02-02', year: 1990, line: 'The "Q" pad, édition C:\\pad, ships.' }];
+    const inst = instancesDir('inst5', { alpha: quoted });
+    const dir = dist('json-escaped', { 'a.js': `var t=${JSON.stringify(quoted)};` });
+    check('a line with quotes and a backslash, as JSON writes it, is found', bundleFaults(dir, inst).calendar.length === 1);
+  }
+  {
+    const r = bundleFaults(dist('no-instances', { 'a.js': 'Zed Quux is born.' }), path.join(root, 'no-such-instances'));
+    check('with no instances folder there is no calendar to find', r.calendar.length === 0 && r.files.length === 1, JSON.stringify(r));
+    const inst = instancesDir('inst6', { beta: [] });
+    check('an empty calendar finds nothing', bundleFaults(dist('empty-cal', { 'a.js': 'var t=[];' }), inst).calendar.length === 0);
+  }
+  {
+    const inst = instancesDir('inst3', { alpha: entries });
+    const dir = dist('without-calendar', { 'assets/index.js': 'var t=[];' });
+    const r = bundleFaults(dir, inst);
+    const c = run(dir, inst);
+    check('a bundle without the calendar is clean', r.calendar.length === 0 && c.status === 0, c.stderr);
   }
 } finally {
   fs.rmSync(root, { recursive: true, force: true });

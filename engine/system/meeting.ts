@@ -36,7 +36,7 @@ import { PREDICATES, readParam, ruleConflict, type RuleInForce } from '../rules/
 import { ASKABLE_MOVE_KINDS, ROLE, UUID, isRoleRef, machineLimits, moveKind, moveParamsProblems, readBlankOptionals, type MachineLimits, type TrophyFacts } from './moves.ts';
 import { BEAT_WHY, BUNDLE_WORDS, DUE_WHY, RECAP_MOST, announceRepair, beatsText, dependencyOrder, fillBundle, leadInText, ownRoles, plotText, pushOf, type AftermathFile, type PlannedAnnouncement, type PlannedBundle, type PlannedPart, type PlotRead, type ShownBeat } from './beats.ts';
 import type { PhaseAt } from './phases.ts';
-import { repair, type Repaired, type Rule, type Trim } from './validate.ts';
+import { cutAtWord, repair, type Repaired, type Rule, type Trim } from './validate.ts';
 // judgment.ts and chatter.ts import this module back, and beats.ts, which this module imports, imports chatter.ts (cutAtSentence), so chatter -> meeting -> beats -> chatter is one too (a cycle, and safe: each side uses the other only inside functions, never while its module loads).
 import { repairBossMove, requestKinds } from './judgment.ts';
 import { cutAtSentence } from './chatter.ts';
@@ -72,6 +72,13 @@ export const POINTS_MOST = 200;
 export const HANDOFF_MOST = 2000;
 /** The most the minutes hold (the design's section 8): the Boss's post in the season's Staff Meetings thread. An answer past it is trimmed and the trim recorded. */
 export const MINUTES_MOST = 600;
+
+/** Characters of a pitch's subject and of the interest it comes from (the staff pitches design). */
+export const PITCH_SUBJECT_MOST = 200;
+export const PITCH_INTEREST_MOST = 120;
+
+/** A pitch the meeting made for a persona to start a thread, repaired. */
+export interface PlannedPitch { readonly staff: string; readonly board: string; readonly subject: string; readonly interest: string; readonly source: string | null }
 
 /* --------------------------------------------------------------------------------- the rule ---- */
 
@@ -116,6 +123,9 @@ const demandRule = (asked = false): Rule => ({
 
 /** The most a move's reason may hold, as the rule says it. */
 const whyRule: Rule = { type: 'string', maxLength: WHY_MOST, minLength: 1 };
+
+/** The five texts of a pitch, as asked. */
+const PITCH_FIELDS = ['staff', 'board', 'subject', 'interest', 'source'] as const;
 
 /** The params a Boss's request move is asked for (the staff part's schema): the fields its kinds use, all text, blank where a kind does not use one. */
 const REQUEST_PARAMS = ['thread', 'board', 'into', 'name', 'premise'] as const;
@@ -265,6 +275,13 @@ function fieldRules(asked: boolean): Record<string, Rule> {
           },
         }
       : { type: 'any', optional: true },
+    // A pitch (the staff pitches design, section 3): one thread for a persona to start in its next session. Optional; asked as one object of five texts (six of the provider's 40 properties), blank where none fits, and in the rule
+    // every field is optional text, so a blank, a missing or a long one is repaired and recorded by `repairAnswer`, never a reason to reject a paid answer.
+    pitch: {
+      type: 'object',
+      optional: true,
+      fields: Object.fromEntries(PITCH_FIELDS.map((k) => [k, asked ? { type: 'string' as const } : { type: 'string' as const, optional: true as const }])),
+    },
     // The patrols the Mods make today (Task 11 acts on them; the meeting keeps them).
     patrols: { type: 'list', optional: true, of: { type: 'object', fields: { mod: { type: 'string', maxLength: 80 }, at: { type: 'string', maxLength: 64 } } } },
     // The self part no longer asks for a memory or a profile (staff recap design, section 8): the recap writes both. An answer that still carries them is shaped without them, so they are stripped and ignored.
@@ -281,7 +298,7 @@ function fieldRules(asked: boolean): Record<string, Rule> {
 export const MEETING_PARTS = [
   { key: 'moves', fields: ['moves', 'inherited'], ask: 'Hold your meeting. This first turn is your moves: answer moves and inherited.' },
   { key: 'bundle', fields: ['bundle', 'successor'], ask: 'Your moves stand as you answered them. This turn is your bundle and your successor: answer bundle if you compose one and successor if you name one, and leave out whichever you do not.' },
-  { key: 'staff', fields: ['orders', 'patrols', 'points', 'requests'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, and requests if any wait for your ruling.' },
+  { key: 'staff', fields: ['orders', 'patrols', 'points', 'requests', 'pitch'], ask: 'Your moves and your bundle stand as you answered them. This turn is your staff: answer orders and patrols, and points, the talking points you give each persona that posts, requests if any wait for your ruling, and pitch if a persona has a thread worth pitching.' },
   { key: 'self', fields: ['minutes', 'beats', 'farewell', 'handoff', 'recap'], ask: 'Your moves, bundle and staff stand as you answered them. This last turn is yourself: answer the minutes of the meeting you just held, and beats, farewell, handoff and recap if you were given beats to play or told to write a farewell.' },
 ] as const satisfies readonly { readonly key: string; readonly fields: readonly string[]; readonly ask: string }[];
 
@@ -406,6 +423,10 @@ export interface PostingFacts {
    * ("gave no answer"). Absent is null.
    */
   readonly word?: { readonly answer: WordAnswer | null; readonly reason: string | null } | null;
+  /** What a pitch is chosen from: its hobby (null: none yet), its beats, and whether its voice can write a title. */
+  readonly hobby?: string | null;
+  readonly beats?: readonly string[];
+  readonly pitchable?: boolean;
 }
 
 interface PromptBase {
@@ -445,6 +466,9 @@ interface PromptBase {
   readonly requestsWaiting?: number;
   /** Present only for a meeting within the farewell window (`inFarewellWindow`): the Boss is told to write a farewell and a handoff. Absent, the prompt says nothing of either. */
   readonly farewell?: { readonly postMaxLength: number; readonly seasonEndsAt?: number };
+  readonly pitchesLeft?: number;
+  readonly pitchBoards?: readonly { readonly slug: string; readonly name: string }[];
+  readonly sources?: readonly string[];
 }
 
 /** What the Boss's own diary adds to the prompt: its latest written day and loose ends, and `see`, how their Acts are shown (the clock, a card's sentence, names). `see` comes with them, so this pure file never reads a clock. */
@@ -557,6 +581,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
     modsText(f),
     pointsText(f, s.talkingPointsHours),
     ...((f.requestsWaiting ?? 0) > 0 ? [requestsText(f)] : []),
+    pitchText(f),
     ...(f.farewell ? [farewellText(f.farewell.postMaxLength, s.structuralHoldHours, f.farewell.seasonEndsAt)] : []),
     ...(f.successorAllowed
       ? [`The season is in its last week. ${f.nomination
@@ -564,7 +589,7 @@ export function meetingSystemPrompt(f: PromptFacts): string {
         : 'If you want, name your successor:'} successor {boss, why}, where boss is one of these keys and not your own: ${f.roster.map((r) => `${r.key} (${r.name}, ${pronounLabel(r.pronouns)})`).join('; ')}. An admin can hold or replace it.`]
       : ['Do not answer with a successor.']),
     [
-      `How you answer. The meeting is answered in ${TURNS[MEETING_PARTS.length]} turns, and in each turn you answer one part and nothing else: ${MEETING_PARTS.map((p, i) => `${i === 0 ? 'first' : 'then'} the "${p.key}" part (${p.fields.filter((x) => (x !== 'farewell' && x !== 'handoff' && x !== 'recap' ? true : f.farewell !== undefined) && (x !== 'beats' || (f.beats ?? []).length > 0) && (x !== 'requests' || (f.requestsWaiting ?? 0) > 0)).join(', ')})`).join(', ')}. What you answered in an earlier turn stands.`,
+      `How you answer. The meeting is answered in ${TURNS[MEETING_PARTS.length]} turns, and in each turn you answer one part and nothing else: ${MEETING_PARTS.map((p, i) => `${i === 0 ? 'first' : 'then'} the "${p.key}" part (${p.fields.filter((x) => (x !== 'farewell' && x !== 'handoff' && x !== 'recap' ? true : f.farewell !== undefined) && (x !== 'beats' || (f.beats ?? []).length > 0) && (x !== 'requests' || (f.requestsWaiting ?? 0) > 0) && (x !== 'pitch' || canPitch(f))).join(', ')})`).join(', ')}. What you answered in an earlier turn stands.`,
       'Answer only in the structure you are asked for.',
     ].join(' '),
   ].join('\n\n');
@@ -670,6 +695,26 @@ function pointsText(f: PromptFacts, talkingPointsHours: number): string {
   return [
     `Your word to each persona that posts. One line in your voice, at most ${POINTS_MOST} characters, on what you want of it: your plot, an initiative you have announced, a board to watch. Its stance, its moods and its grudges are its own; do not write them for it. It stands until your next meeting, which may be days off. Whether it follows is up to it. It lapses by itself after ${talkingPointsHours} hours. Give it in "points": {staff (its key), line}. One line for each key; a persona you leave out has no talking points today. A point must never mention a move you are proposing or one still waiting on admins, unless it is part of an initiative you have announced (the plot so far); otherwise points speak only of what has landed. The personas that post:`,
     ...f.posting.map((p) => `- ${p.key}: ${oneLineText(p.name, 64)} (${pronounLabel(p.pronouns)}, ${oneLineText(p.office, 20)}). Temperament: ${oneLineText(p.temperament, 200)}${p.day ? `. ${dayAbout(p.day)}` : ''}${p.mood ? `. Its mood: ${oneLineText(p.mood, PROFILE_MOST.mood)}` : ''}${p.word ? `. Its answer to your last word: ${p.word.answer === null ? 'gave no answer' : `${p.word.answer}${p.word.reason ? `: ${oneLineText(p.word.reason, REASON_MOST)}` : ''}`}` : ''}`),
+  ].join('\n');
+}
+
+/** Whether the meeting may pitch: the week has room and a persona's voice can write a title. */
+const canPitch = (f: PromptFacts): boolean => (f.pitchesLeft ?? 0) > 0 && f.posting.some((p) => p.pitchable === true);
+
+/**
+ * The pitch (the staff pitches design, section 3): at most one thread for a persona to start in its next session, from its own interests. Said only in the words that fit: with no room in the week, or no persona that can pitch, the meeting is told not to answer with one.
+ * Plain facts and the engine's own words; no instance named.
+ */
+function pitchText(f: PromptFacts): string {
+  if (!canPitch(f)) return 'Do not answer with a pitch.';
+  const left = f.pitchesLeft ?? 0;
+  const sources = f.sources ?? [];
+  return [
+    `Pitch. You may pitch at most one thread for a persona to start in its next session; the week has room for ${left} more. Pitch only a subject that falls in the persona's own interests (its temperament, its hobby, its beats) and that the persona could speak about in its own voice without making light of what deserves care. If no persona fits, pitch nothing. The persona may decline. An On this day item about a death is pitched only to a persona whose temperament can speak of it with care, and when in doubt nothing is pitched. Give it in "pitch": {staff (its key), board (one slug of the list below), subject (the thread's subject, one line, at most ${PITCH_SUBJECT_MOST} characters), interest (which of the persona's interests the subject comes from, at most ${PITCH_INTEREST_MOST} characters), source (the id of an Outside or On this day item, when the pitch is about one${sources.length ? `; shown: ${sources.join(', ')}` : ''}; blank for none)}.`,
+    'The personas that may take a pitch:',
+    ...f.posting.filter((p) => p.pitchable === true).map((p) => `- ${p.key}: ${oneLineText(p.name, 64)}. Hobby: ${p.hobby ? oneLineText(p.hobby, 120) : 'none yet'}. Beats: ${(p.beats ?? []).length ? (p.beats ?? []).map((b) => oneLineText(b, 64)).join(', ') : 'none'}`),
+    'The boards a pitch may name:',
+    ...(f.pitchBoards ?? []).map((b) => `- ${b.slug}: ${oneLineText(b.name, 64)}`),
   ].join('\n');
 }
 
@@ -889,6 +934,10 @@ export interface RepairContext {
   readonly seasonEndsAt?: number;
   /** The Boss's trophies and what stands (`boss_trophies()`, `trophy_award_facts`). Omitted, no trophy is on a list, so an award is dropped. */
   readonly trophies?: TrophyFacts;
+  readonly pitchable?: ReadonlySet<string>;
+  readonly pitchBoards?: ReadonlySet<string>;
+  readonly sources?: ReadonlySet<string>;
+  readonly pitchesLeft?: number;
 }
 
 /** An order to one Mod, repaired: boards that are boards and its own, an allowance within what it may hold and the bank pays. */
@@ -943,6 +992,8 @@ export interface RepairedAnswer {
   readonly recap: string | null;
   /** The minutes of the meeting, in the Boss's voice, at most MINUTES_MOST: trimmed and recorded past it, or null where none was given or it was blank. Posted as written; never read as a move. */
   readonly minutes: string | null;
+  /** The pitch for a persona's next session, or null. */
+  readonly pitch: PlannedPitch | null;
   readonly trims: readonly Trim[];
 }
 
@@ -1076,6 +1127,22 @@ function readLooseFields(raw: unknown): {
       const one = record(r);
       return typeof one['move'] === 'object' && one['move'] !== null && !Array.isArray(one['move']) ? { ...one, move: readMove(one['move'], `requests[${i}].move`, refusedRequests, i, false) } : r;
     });
+  }
+  // A pitch is never a reason to lose the answer: one that is not an object is left out, and a field that is not text is blank, each recorded.
+  if (a['pitch'] !== undefined && a['pitch'] !== null) {
+    if (typeof a['pitch'] !== 'object' || Array.isArray(a['pitch'])) {
+      delete value['pitch'];
+      trims.push({ path: 'pitch', predicate: 'isObject', before: 1, after: 0 });
+    } else {
+      const given = a['pitch'] as Record<string, unknown>;
+      const fields: Record<string, unknown> = {};
+      for (const k of PITCH_FIELDS) {
+        const v = given[k];
+        if (typeof v === 'string') fields[k] = v;
+        else if (v !== undefined && v !== null) trims.push({ path: `pitch.${k}`, predicate: 'isString', before: 1, after: 0 });
+      }
+      value['pitch'] = fields;
+    }
   }
   const bundle = record(a['bundle']);
   if (Array.isArray(bundle['parts'])) value['bundle'] = { ...bundle, parts: bundle['parts'].map((m, i) => readMove(m, `bundle.parts[${i}]`, refusedParts, i, true)) };
@@ -1663,6 +1730,46 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     points.push({ staff: key, line });
   });
 
+  // A pitch (the staff pitches design, section 3), repaired in this pass beside the points: one that cannot stand is dropped and recorded, one that can is kept with what is wrong with it cut or blanked and recorded. Never a reason to reject the answer.
+  let pitch: PlannedPitch | null = null;
+  {
+    const given = record(a['pitch']);
+    // One line: a run of whitespace is one space, so a subject, an interest or a board never carries a break.
+    const text = (k: (typeof PITCH_FIELDS)[number]): string => (typeof given[k] === 'string' ? (given[k] as string).replace(/\s+/g, ' ').trim() : '');
+    if (PITCH_FIELDS.some((k) => text(k) !== '')) {
+      const staff = text('staff');
+      let subject = text('subject');
+      let interest = text('interest');
+      let board = text('board');
+      let source: string | null = text('source') === '' ? null : text('source');
+      if ((c.pitchesLeft ?? 0) <= 0) drop('pitch', 'weekHasRoom');
+      else if (!c.pitchable?.has(staff)) drop('pitch.staff', 'pitchablePersona');
+      else if (subject === '') drop('pitch.subject', 'nonBlank');
+      else {
+        if (subject.length > PITCH_SUBJECT_MOST) {
+          const cutTo = cutAtWord(subject, PITCH_SUBJECT_MOST);
+          trims.push({ path: 'pitch.subject', predicate: `maxLength(${PITCH_SUBJECT_MOST})`, before: subject.length, after: cutTo.length });
+          subject = cutTo;
+        }
+        if (interest.length > PITCH_INTEREST_MOST) {
+          const cutTo = cutAtWord(interest, PITCH_INTEREST_MOST);
+          trims.push({ path: 'pitch.interest', predicate: `maxLength(${PITCH_INTEREST_MOST})`, before: interest.length, after: cutTo.length });
+          interest = cutTo;
+        }
+        // A blank board is the beats' to decide; a board that is not on the list is blanked, never a reason to lose the pitch.
+        if (board !== '' && !c.pitchBoards?.has(board)) {
+          drop('pitch.board', 'shownBoard');
+          board = '';
+        }
+        if (source !== null && !c.sources?.has(source)) {
+          drop('pitch.source', 'shownSource');
+          source = null;
+        }
+        pitch = { staff, board, subject, interest, source };
+      }
+    }
+  }
+
   // Inheritance answers (the handover's, Task 12b): a move named by a uuid, a decision of keep or end, each move once.
   const inherited: { move_act: string; decision: 'keep' | 'end' }[] = [];
   ((a['inherited'] ?? []) as Record<string, unknown>[]).forEach((e, i) => {
@@ -1724,7 +1831,7 @@ export function repairAnswer(raw: unknown, c: RepairContext): RepairResult {
     minutes = minutes.slice(0, cutAt);
   }
 
-  return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, trims };
+  return { ok: true, moves, orders: orders.map((x) => x.order), patrols, points, requests, inherited: cut('inherited', inherited, INHERITED_MOST), successor, bundles, defaulted, announcements, farewell, handoff, recap, minutes: minutes === '' ? null : minutes, pitch, trims };
 }
 
 
