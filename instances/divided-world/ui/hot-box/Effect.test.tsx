@@ -27,7 +27,7 @@ import { SMOKE, fogAlpha, holeRadius, maskAlpha, strength } from './smoke.ts';
 import { HOT_BOX_THINS } from '../../cards/hot-box.ts';
 import { spanMs } from '../../../../engine/ui/cards/marks.ts';
 import { makeField, paintFog, stepField } from './fog.ts';
-import { AIR_DESCRIBE, HotBoxEffect, smokedRestWay, smokedWay, WAVE_DESCRIBE, FOG_SHARE, forceFogLevel, nextWake, forgetScratch, resetFogLadder } from './Effect.tsx';
+import { AIR_DESCRIBE, HotBoxEffect, smokedRestWay, smokedWay, WAVE_DESCRIBE, FOG_SHARE, forceFogLevel, nextWake, readingDiffersUntil, forgetScratch, resetFogLadder } from './Effect.tsx';
 
 /* A post's lines, as shares of the box's height, as Whoops!'s `readLines` gives them; and what a painter's call costs, for the ladder. */
 const { LINES, read, cost } = vi.hoisted(() => {
@@ -2940,9 +2940,11 @@ describe('what the smoke covers, said to the engine', () => {
 
   test('one cover object answers for the pointer as it moves: a new one is said only when the version bumps', () => {
     const s = setup();
+    /* The first clearing opening says one new cover: reading and `at` no longer agree (see below); then the pointer moves with no more. */
+    move(s, 100, 250);
     const first = coverOf(s)!;
     const said = s.obscure.mock.calls.length;
-    for (let x = 100; x < 700; x += 20) move(s, x, 250);
+    for (let x = 120; x < 700; x += 20) move(s, x, 250);
     pass(500, 50);
     expect(s.obscure.mock.calls.length).toBe(said);
     expect(coverOf(s)).toBe(first);
@@ -2963,6 +2965,153 @@ describe('what the smoke covers, said to the engine', () => {
     const versions = covers(s).map((c) => c.version);
     expect(versions).toEqual([...versions].sort((a, b) => a - b));
     expect(new Set(versions).size).toBe(versions.length);
+  });
+
+  /*
+   * Issue #1949, option (b): the cover says `readingIsFasterAt` while its `reading` and its `at` give the same answer at every point (`readingDiffersUntil`), so a post nobody has touched is one judgment and pays nothing
+   * on a selection's start; a new version is said whenever that flips, either way, by a pointer at once and by time alone with no frame.
+   */
+  const faster = (s: Setup) => coverOf(s)!.readingIsFasterAt === true;
+  /* Lets `ms` pass on the timers alone: no frame turns, as for a post whose frames have stopped. */
+  const timersOnly = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  test('an untouched cover says its reading is a faster at; a pointer\'s clearing says a new one without, at once, and the clearing closing says it again', () => {
+    const s = setup();
+    expect(faster(s)).toBe(true);
+    const untouched = coverOf(s)!.version;
+    move(s, 300, 250);
+    expect(faster(s), 'within the same event: no frame has turned').toBe(false);
+    expect(coverOf(s)!.version).toBeGreaterThan(untouched);
+    expect(at(s, 300, 150)).not.toBe(reading(s, 300, 150));
+    leave(s);
+    pass(SMOKE.roll - 200);
+    expect(faster(s), 'still closing').toBe(false);
+    const closing = coverOf(s)!.version;
+    pass(400);
+    expect(faster(s)).toBe(true);
+    expect(coverOf(s)!.version).toBeGreaterThan(closing);
+  });
+
+  test('the flag comes back by time alone, with no frame and no pointer: a clearing closing under reduced motion, where no frame turns', () => {
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const s = setup();
+    const frames0 = asked();
+    move(s, 300, 250);
+    expect(faster(s)).toBe(false);
+    leave(s);
+    expect(faster(s)).toBe(false);
+    timersOnly(SMOKE.wake);
+    expect(faster(s)).toBe(true);
+    expect(asked()).toBe(frames0);
+  });
+
+  test('a held sweep\'s reading and at agree; let go, its trail and its fading lines differ, and the flag comes back by time alone once the trail has gone', () => {
+    const s = setup();
+    press(s);
+    pass(LINE_MS + 500, 50);
+    expect(faster(s), 'held: both read the sweep alone').toBe(true);
+    release(s);
+    expect(faster(s), 'let go: `at` still has its trail').toBe(false);
+    const gone = coverOf(s)!.version;
+    /* The lines have faded past half by now; the trail has not. */
+    timersOnly(SMOKE.roll * (1 - SMOKE.trailHard) + 100);
+    expect(faster(s)).toBe(false);
+    timersOnly(SMOKE.wake - SMOKE.roll * (1 - SMOKE.trailHard) + 100);
+    expect(faster(s)).toBe(true);
+    expect(coverOf(s)!.version).toBeGreaterThan(gone);
+  });
+
+  test('a touch\'s clearing clears the flag at the press, and its hold and roll bring it back', () => {
+    const s = setup();
+    touch(s);
+    expect(faster(s)).toBe(false);
+    pass(SMOKE.touchHold + SMOKE.roll - 300);
+    expect(faster(s)).toBe(false);
+    pass(500);
+    expect(faster(s)).toBe(true);
+  });
+
+  /* The condition alone, term by term, on models made by hand: a line of the sweep is 1000 ms (a box 400 px wide at 400 px a second). */
+  describe('readingDiffersUntil', () => {
+    const T = 100_000;
+    const blank = () => ({ mouse: null, touch: null, rest: [], trail: [], moves: [], mover: null, sweep: null, said: 0, wavedAt: null, sweepTrail: [] }) as unknown as Parameters<typeof readingDiffersUntil>[0];
+    const clearing = (leftAt: number | null, hold = 0, openedAt = T - 10) => ({ x: 10, y: 10, openedAt, leftAt, hold });
+    const point = (leftAt: number, x = 10, by?: number) => ({ x, y: 10, leftAt, ...(by === undefined ? {} : { by }) });
+    const sweep = (releasedAt: number | null, startedAt = T - 1500) => ({
+      air: false, startedAt, lines: [{ top: 0, bottom: 20 }, { top: 20, bottom: 40 }], texts: ['a', 'b'], x0: 0, y0: 0, width: 400, height: 40, per: 1000, releasedAt,
+      row: false, words: { x: 0, y: 0, w: 400, h: 40 }, rest: [], restAt: null,
+    });
+
+    test('nothing touched: they agree', () => {
+      expect(readingDiffersUntil(blank(), T, false)).toBeNull();
+      expect(readingDiffersUntil(blank(), T, true)).toBeNull();
+    });
+
+    test('a clearing the pointer holds differs for good; one left behind until it has closed, roll after its hold, or one ms past its hold under reduced motion', () => {
+      const m = blank();
+      m.mouse = clearing(null);
+      expect(readingDiffersUntil(m, T, false)).toBe(Number.POSITIVE_INFINITY);
+      m.mouse = null;
+      m.rest = [clearing(T - 100, 50)];
+      expect(readingDiffersUntil(m, T, false)).toBe(T - 50 + SMOKE.roll);
+      expect(readingDiffersUntil(m, T - 50 + SMOKE.roll, false)).toBeNull();
+      expect(readingDiffersUntil(m, T, true)).toBeNull();
+      expect(readingDiffersUntil(m, T - 50, true)).toBe(T - 49);
+      m.rest = [];
+      m.touch = clearing(T, SMOKE.touchHold, T + 5);
+      expect(readingDiffersUntil(m, T, false), 'a clearing still to open counts').toBe(T + SMOKE.touchHold + SMOKE.roll);
+    });
+
+    test('the trail: the same points agree whoever left them; a point only `at` reads differs until it is a wake old', () => {
+      const m = blank();
+      m.sweep = sweep(null) as never;
+      m.trail = [point(T - 300), point(T - 100, 40)];
+      m.sweepTrail = [point(T - 300), point(T - 100, 40, 7)];
+      expect(readingDiffersUntil(m, T, false)).toBeNull();
+      m.trail = [point(T - 500, 90), point(T - 300), point(T - 100, 40)];
+      expect(readingDiffersUntil(m, T, false)).toBe(T - 500 + SMOKE.wake);
+      expect(readingDiffersUntil(m, T - 500 + SMOKE.wake, false)).toBeNull();
+      m.trail = [point(T - 300), point(T - 100, 40)];
+      m.sweepTrail = [point(T - 400, 90), point(T - 300), point(T - 100, 40)];
+      expect(readingDiffersUntil(m, T, false), 'a point only reading has').toBe(T - 400 + SMOKE.wake);
+      /* A point that differs in where or when it was left is another point. */
+      for (const other of [point(T - 100, 41), { ...point(T - 100, 40), y: 11 }, point(T - 99, 40)]) {
+        m.sweepTrail = [point(T - 300), other];
+        expect(readingDiffersUntil(m, T, false)).toBe(Math.max(T - 100, other.leftAt) + SMOKE.wake);
+      }
+      /* Let go, reading has no trail: every point of `at`'s differs. */
+      m.sweep = null;
+      m.trail = [point(T - 300), point(T - 100, 40)];
+      m.sweepTrail = [point(T - 300), point(T - 100, 40)];
+      expect(readingDiffersUntil(m, T, false)).toBe(T - 100 + SMOKE.wake);
+    });
+
+    test('a sweep let go: its finished lines differ while they are half open, and one that finished none has none', () => {
+      const m = blank();
+      m.sweep = sweep(T - 100) as never;
+      const half = T - 100 + SMOKE.roll * (1 - SMOKE.trailHard) + 1;
+      expect(readingDiffersUntil(m, T, false)).toBe(half);
+      expect(readingDiffersUntil(m, half - 1, false)).toBe(half);
+      expect(readingDiffersUntil(m, half, false)).toBeNull();
+      expect(readingDiffersUntil(m, T - 100, true)).toBe(T - 99);
+      expect(readingDiffersUntil(m, T, true)).toBeNull();
+      m.sweep = sweep(T - 100, T - 600) as never;
+      expect(readingDiffersUntil(m, T, false), 'released half way along its first line').toBeNull();
+      m.sweep = sweep(null) as never;
+      expect(readingDiffersUntil(m, T, false), 'held: both read its lines').toBeNull();
+    });
+
+    test('the latest of the terms is when they agree, and nextWake wakes for it', () => {
+      const m = blank();
+      m.rest = [clearing(T - 100, 0)];
+      m.trail = [point(T - 10)];
+      expect(readingDiffersUntil(m, T, false)).toBe(T - 100 + SMOKE.roll);
+      m.rest = [];
+      const o = { reduced: false, animate: false, frames: true, fixed: true, playedAt: NOW, ends: ENDS };
+      expect(nextWake(m, T, o), 'frames turn the trail, but a post whose frames stopped still hears the two agree').toBe(T - 10 + SMOKE.wake);
+      m.mouse = clearing(null);
+      expect(nextWake(m, T, o), 'never by time alone: no wake').toBeNull();
+    });
   });
 
   test('the aired band is open to a press and to reading, and the smoke below it is covered', () => {
