@@ -29,7 +29,7 @@
 import type { Instance } from '../../../engine/rules/types.ts';
 import { shownBeats, type ArcRead, type PlotRead } from '../../../engine/system/beats.ts';
 import type { Career } from '../../../engine/system/career.ts';
-import { DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
+import { CLIPS, DIGEST_MOST, DIGEST_PARTS, renderDigest, shownRequests, withPronouns, type RawDigest, type RequestLimits } from '../../../engine/system/digest.ts';
 import { ENGINE_DEFAULT_PRONOUNS, pronounsOr, taggedName } from '../../../engine/rules/pronouns.ts';
 import { DUTY_SPECS } from '../../../engine/system/duties.ts';
 import { calendarDay, type CalendarEntry } from '../../../engine/system/calendar.ts';
@@ -449,7 +449,7 @@ export async function runMeeting(
     });
     // The calendar's entries for the slot's day, shown after the feed, and the ids a pitch's source may name.
     const days: readonly CalendarEntry[] | undefined = tuned.system.calendar ? calendarDay(tuned.system.calendar, slotAt) : undefined;
-    const sources = [...titles.map((_, i) => `f${i + 1}`), ...(days ?? []).map((_, i) => `d${i + 1}`)];
+    const sources = [...titles.slice(0, DIGEST_MOST.feed).map((_, i) => `f${i + 1}`), ...(days ?? []).slice(0, DIGEST_MOST.days).map((_, i) => `d${i + 1}`)];
 
     // Only the beats the database calls unlocked and unplayed reach the prompt, found in the Boss's own file; the kinds it holds back are listed nowhere.
     // The roster's files are the aftermath beats' source: a predecessor's beat is read in its own file, and one no longer on the roster shows none.
@@ -733,12 +733,15 @@ export async function runMeeting(
   }
 }
 
+/** A line as the digest shows it: whitespace folded to single spaces, at most one item's length. */
+const shownLine = (s: string): string => clip(s.replace(/\s+/g, ' ').trim(), CLIPS.feedItem);
+
 /** A pitch's source as the apply is told it: `fN` is the Nth feed title as shown, `dN` the Nth day's year and line; none is both null. */
 function pitchSource(source: string | null, titles: readonly string[], days: readonly CalendarEntry[] | undefined): { source_kind: 'feed' | 'day' | null; source_text: string | null } {
   const n = source === null ? 0 : Number(source.slice(1));
-  if (source?.[0] === 'f' && titles[n - 1] !== undefined) return { source_kind: 'feed', source_text: titles[n - 1]! };
+  if (source?.[0] === 'f' && titles[n - 1] !== undefined) return { source_kind: 'feed', source_text: shownLine(titles[n - 1]!) };
   const day = source?.[0] === 'd' ? days?.[n - 1] : undefined;
-  if (day) return { source_kind: 'day', source_text: `${Math.trunc(day.year)}: ${day.line}` };
+  if (day) return { source_kind: 'day', source_text: `${Math.trunc(day.year)}: ${shownLine(day.line)}` };
   return { source_kind: null, source_text: null };
 }
 

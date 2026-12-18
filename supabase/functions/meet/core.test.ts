@@ -1975,3 +1975,58 @@ test('the calendar\'s day is shown only where the instance has a calendar, and a
   const none = await pitchRun({}, pitchAnswer(undefined), { ...quiet, system: { ...quiet.system, calendar: undefined } });
   assert.ok(!none.m.chats[0]!.messages[0]!.content.includes('On this day'));
 });
+
+/* Review fixes: the pitch's source as shown, ids from the shown caps, and the reads' edges. */
+const ASK = (source: string, extra: Record<string, unknown> = {}) => pitchAnswer({ staff: MEMBER_A, board: 'video-games', subject: 'A subject', interest: 'x', source, ...extra });
+const calOf = (entries: any[]) => ({ ...quiet, system: { ...quiet.system, calendar: { memorialYears: 10, entries } } });
+const todayEntry = (o: Record<string, unknown>) => ({ day: '11-01', year: 1985, kind: 'release' as const, names: ['X'], line: 'X came out.', source: 'S', ...o });
+
+test('a day source is sent as shown: its whitespace folded to single spaces (the calendar check bars breaks, long lines and fractional years, so those cannot arrive)', async () => {
+  const r = await pitchRun({}, ASK('d1'), calOf([todayEntry({ line: 'first \t  second  ' })]));
+  assert.equal(r.applied!.pitch.source_text, '1985: first second');
+});
+
+test('a feed source is sent as shown: one line, at most 200 characters', async () => {
+  const feed = (async () => new Response(`<rss><channel><item><title>${'a'.repeat(250)}</title></item></channel></rss>`)) as unknown as typeof fetch;
+  const feeds: Instance = { ...quiet, system: { ...quiet.system, feeds: [{ name: 'F', url: 'https://f.test/' }] } };
+  const d = fakeDb({ offices: OFFICES, pitchesLeft: 1, pitchBoards: PITCH_BOARDS });
+  await run(d.db, fakeModels(ASK('f1')).models, feeds, SLOT, clock, feed);
+  assert.equal(d.state.applied[0]!.payload.pitch.source_text, 'a'.repeat(200));
+});
+
+test('the source ids are the ones shown: days past the digest\'s cap are not offered', async () => {
+  const many = Array.from({ length: 25 }, (_, i) => todayEntry({ year: 1900 + i, kind: ['release', 'event', 'business', 'legal'][i % 4], line: `Line ${i}` }));
+  const r = await pitchRun({}, ASK('d1'), calOf(many));
+  const shown = (r.m.chats[0]!.messages[0]!.content.match(/^- \[d\d+\]/gm) ?? []).length;
+  const ids = (r.staff.match(/shown: ([^)]*)\)/)?.[1] ?? '').split(', ').filter((x) => x.startsWith('d'));
+  assert.ok(shown > 0);
+  assert.equal(ids.length, shown);
+});
+
+test('a database error reading pitch_boards costs the pitch only, with a note naming it', async () => {
+  const r = await pitchRun({ failOn: 'pitch_boards' }, ASK(''));
+  assert.equal(r.out.status, 'ok');
+  assert.ok(!('pitch' in r.applied!));
+  assert.ok(r.out.notes.some((n: string) => n.includes('pitch_boards')));
+});
+
+test('pitch_boards is not read when the week has no room, and no persona\'s memory is read twice or for a voice that cannot pitch', async () => {
+  const none = await pitchRun({ pitchesLeft: 0 }, pitchAnswer(undefined));
+  assert.equal(none.d.count('pitch_boards'), 0);
+  const voiced: Instance = { ...quiet, system: { ...quiet.system, roster: quiet.system.roster.map((p) => (p.key === MEMBER_A ? { ...p, voice: 'oldVoice' as const } : p)) } };
+  const r = await pitchRun({}, pitchAnswer(undefined), voiced);
+  const asked = r.d.calls.filter((c) => c.fn === 'staff_memory_latest').map((c) => c.args.staff as string);
+  assert.equal(new Set(asked).size, asked.length, `read twice: ${asked}`);
+  assert.ok(!asked.includes(MEMBER_A), 'an old voice\'s memory is not read');
+});
+
+test('the outcome says stored when the database does, a pitch with no source sends both null, and the digest\'s pitches reach the message', async () => {
+  const d = fakeDb({ offices: OFFICES, pitchesLeft: 2, pitchBoards: PITCH_BOARDS, digest: { pitches: [{ id: 1, staff: MEMBER_A, subject: 'Old subject', board: 'x', state: 'open', why: null, at: SLOT, thread: null, replies: null, reactions: null }] } });
+  const rpc = d.db.rpc.bind(d.db);
+  (d.db as any).rpc = async (fn: string, a: any) => (fn === 'apply_meeting' ? { ...(await rpc<any>(fn, a)), pitch: 'stored' } : rpc(fn, a));
+  const m = fakeModels(ASK(''));
+  const out = await run(d.db, m.models, quiet, SLOT, clock, noFeeds);
+  assert.equal(out.pitch, 'stored');
+  assert.deepEqual([d.state.applied[0]!.payload.pitch.source_kind, d.state.applied[0]!.payload.pitch.source_text], [null, null]);
+  assert.match(m.chats[0]!.messages[0]!.content, /Old subject/);
+});
