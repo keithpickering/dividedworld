@@ -3,7 +3,7 @@
  *
  * A dark flag names a half-built feature. Every flag in a registry is dark: `lit(name, where)` is true only where `where`
  * is `'dev'` (tests, stories, the dev server, the e2e build and the fake), never `'deployed'`. Main deploys daily, so
- * without a flag each merged PR of a plan's chain would reach dw.gripe half-built. Nothing is stored and no setting
+ * without a flag each merged PR of a plan's chain would reach a deployed instance half-built. Nothing is stored and no setting
  * changes: an admin cannot light a flag on a running instance (docs/plans/2026-12-18-smaller-prs-design.md, section 2.2).
  *
  * Two kinds of registry share this factory: the engine's own, `engineFlags` below, and each instance's, beside its
