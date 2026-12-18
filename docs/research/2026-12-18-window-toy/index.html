@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The board's window as a toy: a bench</title>
+<meta name="claude:search" content="A prototype bench for a message board drawn as a Windows 98 browser window. Press Minimize to shrink the window to a taskbar item, Close to make it vanish, and the desktop icon to open it again. A small Bench panel switches the title bar's button spacing and height. A retro desktop window mock-up over a dark purple haze.">
+<!--
+  The board's window as a toy: a bench. Not product code; it imports nothing from the engine.
+  The title bar is live markup, styled by a copy of engine/ui/frame/titlebar.css with its sizes made variables.
+  The toolbar, the page, the HUD and the haze are photographs of the demo app (see README.md).
+-->
+<style>
+  :root {
+    --face: #d4d0c8; --lo: #808080; --hi: #fff; --dark: #404040;
+    --chrome: Tahoma, Verdana, "DejaVu Sans", sans-serif;
+    --page: #e3eaf5;
+    --win-max: 1280px; --edge: 4px;
+    --win-left: 0px; --win-width: 100%;
+    /* The bench's variables: the bar's height and the two gaps between the caption buttons. */
+    --bar: 18px; --gap-a: 0px; --gap-b: 2px;
+    --btn-h: calc(var(--bar) - 4px);
+    --btn-w: calc(var(--btn-h) + 2px);
+    --tool: 30px;
+    --hud: 124px; --hud-band: 124px;
+  }
+  * { box-sizing: border-box; }
+  html { scrollbar-width: thin; }
+  html.gone { overflow: hidden; }
+  body { margin: 0; background: #07050d url(haze.jpg) center / cover fixed no-repeat; font: 11px/1 var(--chrome); color: #000; }
+  button { font: inherit; }
+
+  /* The window: in the page's flow, so the document scrolls, as the board's does. */
+  .win { position: relative; z-index: 2; width: var(--win-width); margin-left: var(--win-left); min-height: 100vh; background: var(--page); padding-top: calc(var(--bar) + var(--tool)); overflow-x: clip; }
+  html.gone .win { visibility: hidden; }
+  .body { display: block; width: 1280px; max-width: none; margin-left: -4px; }
+  .tool { position: fixed; z-index: 25; top: var(--bar); left: 0; width: 100%; height: var(--tool); background: var(--face) url(toolbar-wide.png) left top / auto 30px no-repeat; border-bottom: 1px solid var(--lo); }
+
+  /* titlebar.css, with the sizes as variables. */
+  .kb-titlebar {
+    position: fixed; inset: 0 0 auto 0; z-index: 25;
+    height: var(--bar);
+    display: flex; align-items: center; gap: 4px;
+    padding: 1px 2px;
+    background-color: var(--face);
+    border-top: 1px solid var(--hi); border-left: 1px solid var(--hi); border-right: 1px solid var(--lo);
+    font: bold var(--bar-font, 11px)/1 var(--chrome);
+    user-select: none; -webkit-user-select: none;
+    background-image: linear-gradient(to right, #000080, #1084d0), none;
+    background-origin: content-box, padding-box; background-clip: content-box, padding-box;
+    --words: #fff;
+  }
+  .kb-titlebar[data-kb-active='false'] { background-image: linear-gradient(to right, #808080, #c0c0c0), none; --words: #c0c0c0; }
+  .kb-titlebar-icon { flex: none; width: calc(var(--bar) - 4px); height: calc(var(--bar) - 4px); margin-left: 1px; }
+  .kb-titlebar-title { flex: 1 1 auto; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--words); }
+  .kb-titlebar-buttons { flex: none; display: flex; align-items: center; margin-right: var(--end, 0px); }
+  .kb-titlebar-btn {
+    position: relative; flex: none; display: inline-flex; align-items: center; justify-content: center;
+    width: var(--btn-w); height: var(--btn-h); padding: 0;
+    background: var(--face); color: #000;
+    border: 1px solid; border-color: var(--hi) var(--dark) var(--dark) var(--hi);
+    box-shadow: inset -1px -1px 0 var(--lo);
+    cursor: default; -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+  }
+  .kb-titlebar-btn svg { width: calc(var(--btn-h) - 2px); height: calc(var(--btn-h) - 2px); }
+  .kb-titlebar-btn + .kb-titlebar-btn { margin-left: var(--gap-a); }
+  .kb-titlebar-btn.kb-titlebar-close { margin-left: var(--gap-b); }
+  .kb-titlebar-btn:focus-visible { outline: 1px dotted currentColor; outline-offset: -3px; }
+  .kb-titlebar-btn:active:not([aria-disabled='true']) { border-color: var(--lo); box-shadow: none; }
+  .kb-titlebar-btn:active:not([aria-disabled='true']) svg { transform: translate(1px, 1px); }
+  .kb-titlebar-btn[aria-disabled='true'] { color: var(--lo); }
+  /* A finger's target reaches past the drawn button, above and below; the drawing stays Windows'. */
+  @media (pointer: coarse) { .kb-titlebar-btn::after { content: ''; position: absolute; inset: -7px -1px; } }
+
+  /* The desktop's two things: the icon, and the minimized window's taskbar item. */
+  .icon { position: fixed; z-index: 1; top: 14px; left: 12px; width: 76px; padding: 2px 0 3px; display: flex; flex-direction: column; align-items: center; gap: 5px; background: none; border: 0; color: #fff; font: 11px/1.25 var(--chrome); cursor: default; -webkit-tap-highlight-color: transparent; }
+  .icon img { width: 32px; height: 32px; image-rendering: pixelated; }
+  .icon span { padding: 1px 3px 2px; border: 1px dotted transparent; text-shadow: 1px 1px 0 #000; text-align: center; }
+  .icon:focus { outline: none; }
+  .icon.sel img, .icon:focus-visible img { filter: brightness(.55) sepia(1) hue-rotate(190deg) saturate(5); }
+  .icon.sel span, .icon:focus-visible span { background: #000080; border-color: #ffff7f; text-shadow: none; }
+  .task { position: fixed; z-index: 1; left: 8px; bottom: calc(var(--hud-band) + 6px); width: 164px; height: 22px; display: none; align-items: center; gap: 4px; padding: 0 5px 0 4px; background: var(--face); color: #000; font: 11px/1 var(--chrome); text-align: left; border: 1px solid; border-color: var(--hi) var(--dark) var(--dark) var(--hi); box-shadow: inset -1px -1px 0 var(--lo); cursor: default; -webkit-tap-highlight-color: transparent; }
+  .task img { flex: none; width: 16px; height: 16px; image-rendering: pixelated; }
+  .task span { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+  .task:active { border-color: var(--dark) var(--hi) var(--hi) var(--dark); box-shadow: inset 1px 1px 0 var(--lo); }
+  .task:active > * { transform: translate(1px, 1px); }
+  .task:focus-visible { outline: 1px dotted #000; outline-offset: -4px; }
+  html[data-win='min'] .task { display: flex; }
+  .task.wait { opacity: 0; }
+
+  /* The zoom: the caption alone travels between the window and where it went, in steps, as Windows' did. */
+  .zoom { position: fixed; z-index: 60; display: none; background: linear-gradient(to right, #000080, #1084d0); pointer-events: none; }
+
+  .hud { position: fixed; z-index: 30; left: 0; right: 0; bottom: 0; height: var(--hud); background: url(hud-phone.png) center bottom / 100% 100% no-repeat; pointer-events: none; }
+
+  @media (pointer: coarse) {
+    .icon { width: 88px; font-size: 13px; gap: 6px; }
+    .icon img { width: 48px; height: 48px; }
+    .task { height: 32px; width: 190px; font-size: 13px; gap: 6px; padding: 0 8px 0 6px; }
+  }
+
+  /* A phone: the bar is in the page's flow and scrolls away; the toolbar sticks. */
+  @media (max-width: 560px) {
+    .win { padding-top: 0; }
+    .kb-titlebar { position: static; }
+    .tool { position: sticky; top: 0; width: auto; background-image: url(toolbar-phone.png); background-size: 100% 30px; }
+    .body { width: 100%; margin-left: 0; }
+  }
+  @media (min-width: 561px) {
+    :root { --hud: 212px; --hud-band: 188px; }
+    /* The picture is 1600px wide; on a wider screen the band's own dark runs on at each side. */
+    .hud { background: url(hud-wide.png) center bottom / 1600px 212px no-repeat, linear-gradient(#0a0612, #0a0612) left bottom / 100% 188px no-repeat; }
+  }
+  /* Windowed: the window is 1280px wide on the desktop, with its sizing frame left and right. */
+  @media (min-width: 1281px) {
+    :root { --win-width: var(--win-max); --win-left: calc((100vw - var(--win-max)) / 2); }
+    html { scrollbar-width: none; }
+    .body { margin-left: 0; }
+    .win::before { content: ''; position: fixed; z-index: 24; top: 0; left: var(--win-left); width: var(--win-max); height: calc(var(--bar) + var(--tool)); background: var(--face); box-shadow: inset 1px 0 0 #dfdfdf, inset 2px 0 0 #fff, inset -1px 0 0 #0a0a0a, inset -2px 0 0 #808080; }
+    .kb-titlebar, .tool { left: calc(var(--win-left) + var(--edge)); width: calc(var(--win-max) - 2 * var(--edge)); right: auto; }
+    .kb-titlebar { border-left: 0; border-right: 0; }
+    html[data-icon='under'] .icon { left: calc(var(--win-left) + 16px); }
+  }
+
+  /* The bench's own panel. It is not part of the mock, so it looks like nothing in it. */
+  .bench-tab { position: fixed; z-index: 90; right: 0; top: 96px; padding: 7px 8px; background: #ffe45c; color: #000; border: 1px solid #000; border-right: 0; border-radius: 6px 0 0 6px; font: bold 12px/1 system-ui, sans-serif; writing-mode: vertical-rl; cursor: pointer; }
+  .bench { position: fixed; z-index: 91; right: 8px; top: 60px; width: min(300px, calc(100vw - 16px)); max-height: calc(100vh - 80px); overflow: auto; padding: 10px 12px 12px; background: #fffbe0; color: #000; border: 1px solid #000; border-radius: 6px; box-shadow: 0 6px 24px rgb(0 0 0 / .5); font: 13px/1.35 system-ui, sans-serif; }
+  .bench[hidden] { display: none; }
+  .bench h1 { margin: 0 0 2px; font-size: 14px; }
+  .bench p { margin: 0 0 8px; color: #333; font-size: 12px; }
+  .bench fieldset { margin: 0 0 8px; padding: 4px 8px 6px; border: 1px solid #b9ad62; border-radius: 4px; }
+  .bench legend { font-weight: bold; padding: 0 4px; }
+  .bench label { display: flex; gap: 6px; align-items: center; padding: 4px 0; }
+  .bench .row { display: flex; flex-wrap: wrap; gap: 0 14px; }
+  .bench button { font: inherit; padding: 5px 10px; }
+  .bench button:focus-visible, .bench input:focus-visible, .bench-tab:focus-visible { outline: 2px solid #000; outline-offset: 2px; }
+</style>
+</head>
+<body>
+
+<!-- The desktop, under the window. -->
+<button class="icon" id="icon" type="button" tabindex="-1"><img src="icon-32.png" alt=""><span>Divided World</span></button>
+<button class="task" id="task" type="button"><img src="icon-16.png" alt=""><span>General - Divided World</span></button>
+
+<div class="win" id="win">
+  <div class="kb-titlebar" id="bar" data-kb-active="true">
+    <img class="kb-titlebar-icon" src="icon-32.png" alt="">
+    <span class="kb-titlebar-title" aria-hidden="true">General - Divided World</span>
+    <div class="kb-titlebar-buttons" role="group" aria-label="Window">
+      <button class="kb-titlebar-btn" id="min" type="button" aria-label="Minimize"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 11h6v2H4z" fill="currentColor"/></svg></button>
+      <button class="kb-titlebar-btn" id="max" type="button" aria-label="Maximize"><svg viewBox="0 0 16 16" aria-hidden="true"><path id="maxglyph" d="M3 2h10v10H3zm1 2v7h8V4z" fill="currentColor" fill-rule="evenodd"/></svg></button>
+      <button class="kb-titlebar-btn kb-titlebar-close" id="close" type="button" aria-label="Close"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 3h2l3 3 3-3h2v1l-3 3 3 3v1h-2L8 8l-3 3H3v-1l3-3-3-3z" fill="currentColor"/></svg></button>
+    </div>
+  </div>
+  <div class="tool" aria-hidden="true"></div>
+  <picture><source media="(max-width: 560px)" srcset="body-phone.jpg"><img class="body" src="body-wide.jpg" alt="A photograph of the General board, standing in for the page."></picture>
+</div>
+
+<div class="hud" aria-hidden="true"></div>
+<div class="zoom" id="zoom" aria-hidden="true"></div>
+
+<button class="bench-tab" id="benchTab" type="button" aria-expanded="false" aria-controls="bench">Bench</button>
+<form class="bench" id="bench" hidden>
+  <h1>Bench</h1>
+  <p>Not part of the mock. Choices are kept in this browser.</p>
+  <fieldset><legend>Caption buttons</legend>
+    <label><input type="radio" name="gap" id="gap-touch" value="touch"> Touching, no gaps</label>
+    <label><input type="radio" name="gap" id="gap-even" value="even"> Even 2px gaps</label>
+    <label><input type="radio" name="gap" id="gap-built" value="built"> As built: Close stands 2px off</label>
+  </fieldset>
+  <fieldset><legend id="barLegend">Bar height</legend>
+    <div class="row" id="barRow"></div>
+  </fieldset>
+  <fieldset><legend>Desktop icon stands</legend>
+    <label><input type="radio" name="icon" id="icon-under" value="under"> Under the window</label>
+    <label><input type="radio" name="icon" id="icon-corner" value="corner"> In the screen's corner (shows beside the window on a wide screen)</label>
+  </fieldset>
+  <fieldset><legend>Desktop icon opens on</legend>
+    <label><input type="radio" name="open" id="open-dbl" value="dbl"> Double-click (one tap by finger)</label>
+    <label><input type="radio" name="open" id="open-single" value="single"> One click</label>
+  </fieldset>
+  <button type="button" id="reset">Reset</button>
+  <button type="button" id="benchClose">Hide</button>
+</form>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+  const root = document.documentElement;
+  const phoneQ = matchMedia('(max-width: 560px)');
+  const still = matchMedia('(prefers-reduced-motion: reduce)');
+  const DEFAULTS = { gap: 'touch', barPhone: 26, barDesk: 18, icon: 'under', open: 'dbl' };
+  const BARS = { phone: [18, 22, 26, 30], desk: [18, 20, 22] };
+  const KEY = 'window-toy-bench';
+  let saved = {};
+  try { saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch { /* no storage here */ }
+  const state = { ...DEFAULTS, ...saved, win: 'open' };
+
+  /* The bench's choices, laid on the root. */
+  function apply() {
+    const phone = phoneQ.matches;
+    const bar = phone ? state.barPhone : state.barDesk;
+    const [a, b] = { touch: [0, 0], even: [2, 2], built: [0, 2] }[state.gap];
+    root.style.setProperty('--bar', `${bar}px`);
+    root.style.setProperty('--gap-a', `${a}px`);
+    root.style.setProperty('--gap-b', `${b}px`);
+    root.style.setProperty('--bar-font', `${11 + Math.round((bar - 18) / 4)}px`);
+    root.dataset.icon = state.icon;
+    root.dataset.win = state.win;
+    root.classList.toggle('gone', state.win !== 'open');
+    $('icon').tabIndex = state.win === 'open' ? -1 : 0;
+    for (const name of ['gap', 'icon', 'open']) { const el = $(`${name}-${state[name]}`); if (el) el.checked = true; }
+    $('barLegend').textContent = phone ? 'Bar height, on a phone' : 'Bar height, on a desktop';
+    $('barRow').replaceChildren(...BARS[phone ? 'phone' : 'desk'].map((n) => {
+      const label = document.createElement('label'), input = document.createElement('input');
+      input.type = 'radio'; input.name = 'bar'; input.id = `bar-${n}`; input.value = String(n); input.checked = n === bar;
+      label.append(input, ` ${n}px`);
+      return label;
+    }));
+    try { const { win, ...keep } = state; localStorage.setItem(KEY, JSON.stringify(keep)); } catch { /* no storage here */ }
+  }
+  $('bench').addEventListener('change', (e) => {
+    const { name, value } = e.target;
+    if (name === 'bar') state[phoneQ.matches ? 'barPhone' : 'barDesk'] = Number(value);
+    else state[name] = value;
+    apply();
+  });
+  $('bench').addEventListener('submit', (e) => e.preventDefault());
+  $('reset').addEventListener('click', () => { Object.assign(state, DEFAULTS); apply(); });
+  const showBench = (on) => { $('bench').hidden = !on; $('benchTab').setAttribute('aria-expanded', String(on)); };
+  $('benchTab').addEventListener('click', () => showBench($('bench').hidden));
+  $('benchClose').addEventListener('click', () => showBench(false));
+  phoneQ.addEventListener('change', apply);
+
+  /* The zoom: the caption travels from one box to another in a few steps. */
+  const boxOf = (el) => { const r = el.getBoundingClientRect(); return { left: r.left, top: r.top, width: r.width, height: r.height }; };
+  const px = (b) => ({ left: `${b.left}px`, top: `${b.top}px`, width: `${b.width}px`, height: `${b.height}px` });
+  function zoom(from, to, then) {
+    const z = $('zoom');
+    if (still.matches || !z.animate) { then(); return; }
+    z.style.display = 'block';
+    const run = z.animate([px(from), px(to)], { duration: 230, easing: 'steps(8, end)', fill: 'forwards' });
+    run.onfinish = run.oncancel = () => { z.style.display = 'none'; run.cancel(); then(); };
+  }
+  /* Where the caption is, or would be: read while the window is laid out (hidden things keep their boxes). */
+  const captionBox = () => boxOf($('bar'));
+
+  let lastButton = $('min');
+  function minimize() {
+    if (state.win !== 'open') return;
+    lastButton = $('min');
+    const from = captionBox();
+    state.win = 'min'; apply();
+    $('task').classList.add('wait');
+    zoom(from, boxOf($('task')), () => { $('task').classList.remove('wait'); $('task').focus({ preventScroll: true }); });
+  }
+  function close() {
+    if (state.win !== 'open') return;
+    lastButton = $('close');
+    /* Gone at once: a closed window never animated. */
+    state.win = 'closed'; apply();
+    $('icon').classList.add('sel');
+    $('icon').focus({ preventScroll: true });
+  }
+  function open() {
+    if (state.win === 'open') return;
+    const from = state.win === 'min' ? boxOf($('task')) : boxOf($('icon').querySelector('img'));
+    if (state.win === 'min') $('task').classList.add('wait');
+    zoom(from, captionBox(), () => {
+      state.win = 'open'; apply();
+      $('task').classList.remove('wait');
+      $('icon').classList.remove('sel');
+      lastButton.focus({ preventScroll: true });
+    });
+  }
+  $('min').addEventListener('click', minimize);
+  $('close').addEventListener('click', close);
+  $('task').addEventListener('click', open);
+
+  /* The icon: a mouse selects it with one click and opens it with two; a finger or a key opens it at once. */
+  let pointer = 'mouse';
+  $('icon').addEventListener('pointerdown', (e) => { pointer = e.pointerType; });
+  $('icon').addEventListener('click', (e) => {
+    const direct = state.open === 'single' || e.detail === 0 || pointer !== 'mouse';
+    if (direct) open(); else $('icon').classList.add('sel');
+  });
+  $('icon').addEventListener('dblclick', open);
+  document.addEventListener('pointerdown', (e) => { if (!e.target.closest('#icon')) $('icon').classList.remove('sel'); });
+
+  /* Maximize is Full Screen, as it is today; where the browser has none, it is drawn and disabled. */
+  const canFull = document.fullscreenEnabled === true;
+  if (!canFull) $('max').setAttribute('aria-disabled', 'true');
+  const full = () => {
+    if (!canFull) return;
+    const go = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen();
+    Promise.resolve(go).catch(() => {});
+  };
+  $('max').addEventListener('click', full);
+  $('bar').addEventListener('dblclick', (e) => { if (!e.target.closest('button')) full(); });
+  document.addEventListener('fullscreenchange', () => {
+    const on = document.fullscreenElement != null;
+    $('max').setAttribute('aria-label', on ? 'Restore' : 'Maximize');
+    $('maxglyph').setAttribute('d', on ? 'M6 1h8v8h-2V8H8V6H6zm1 1v1h6v5h-1V2zM2 5h8v8H2zm1 2v5h6V7z' : 'M3 2h10v10H3zm1 2v7h8V4z');
+  });
+
+  /* The bar goes gray while the window is not in front. */
+  addEventListener('blur', () => { $('bar').dataset.kbActive = 'false'; });
+  addEventListener('focus', () => { $('bar').dataset.kbActive = 'true'; });
+
+  apply();
+})();
+</script>
+</body>
+</html>
