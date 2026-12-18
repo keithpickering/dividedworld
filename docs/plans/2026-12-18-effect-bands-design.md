@@ -154,7 +154,7 @@ A piece portaled into a band layer moves in the DOM: `ground` stays before the w
 child, and the other bands follow the area's flow. A piece that takes focus (Heads Will Roll's heads, Whoops!'s and
 Graffiti's hold-to-scrub controls are the kit's, not the piece's) is then reached after the post's words and its
 signature, in band order. That is the order a reader meets them in, so it is kept. The engine puts `ground`'s layer
-first in the area and the other four after its flow. Every decorative piece stays `aria-hidden` as it is today.
+first in the area and the other five after its flow. Every decorative piece stays `aria-hidden` as it is today.
 
 ## 5. The rules
 
