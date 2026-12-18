@@ -180,11 +180,11 @@ async function runRoster(db: Db, tunedNow: () => Promise<Instance>, roster: Rost
       const copy = roster.copy ?? DEFAULT_ROSTER_COPY;
       const className = (key: string) => tuned.classes.find((c) => c.key === key)?.name ?? key;
       const words = { postsPerPage: tuned.settings.postsPerPage, className };
-      // Before anything is paid for: the posts must be buildable with the longest commentary the call may give, which is the limit itself, since rosterCommentary cuts what passes it. A limit that cannot hold them is a fact about the instance, and it never changes with the answer, so the
+      // Before anything is paid for: the posts must be buildable whatever the call answers. A commentary is cut to fit (rosterCommentary), so the opening line that may not fit is the stock heading a blank or failed answer leaves, and that is what is built here. A limit that cannot hold them is a fact about the instance, and it never changes with the answer, so the
       // window is written skipped, and says why, and no later run asks again for a call it cannot use.
       let unbuildable: string | undefined;
       try {
-        rosterBodies(facts, copy, tuned.settings.postMaxLength, { ...words, commentary: 'x'.repeat(tuned.settings.postMaxLength) });
+        rosterBodies(facts, copy, tuned.settings.postMaxLength, { ...words, commentary: null });
       } catch (e) {
         if (!(e instanceof RangeError)) throw e;
         unbuildable = said(e);

@@ -103,7 +103,7 @@ function cover(words: string): string {
 export interface RosterWords {
   /** The posts' limit: each post is at most this many characters. */
   readonly postsPerPage: number;
-  /** The commentary the call wrote, already cut to its bound; none (null, absent, blank) opens the first post under the stock heading. */
+  /** The commentary the call wrote, whole or cut at a sentence to fit the post (`rosterCommentary`); none (null, absent, blank) opens the first post under the stock heading. */
   readonly commentary?: string | null;
   /** A class key as the instance names it. */
   readonly className?: (key: string) => string;

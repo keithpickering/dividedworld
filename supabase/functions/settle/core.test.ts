@@ -474,6 +474,21 @@ test('an answer longer than the post limit is cut at a sentence to fit the first
   assert.ok((written[0]!.bodies as string[]).every((b) => b.length <= limit));
 });
 
+test('the probe holds the stock heading too: an answer with no commentary opens the post under it, so a limit that cannot hold it is found before the call', async () => {
+  // The items fit the limit; the instance's stock heading does not. An answer cut to fit would post, but a blank one would leave the heading to open the post, and nothing could be posted after the call was paid for.
+  const words = { postsPerPage: instance.settings.postsPerPage, className: (key: string) => instance.classes.find((c) => c.key === key)?.name ?? key };
+  let limit = 1;
+  while (!(() => { try { rosterBodies(facts(), DEFAULT_ROSTER_COPY, limit, { ...words, commentary: 'x' }); return true; } catch { return false; } })()) limit += 1;
+  const copy = { ...DEFAULT_ROSTER_COPY, stockHeading: 'H'.repeat(limit + 1) };
+  const { db, written } = withRoster({ settings: { postMaxLength: limit } });
+  const { models, asked } = fakeModels(() => ({ commentary: '' }));
+  const out = await runSettlement(db, instance, until, { roster: { models: () => models, copy } });
+  assert.equal(out.status, 'applied');
+  assert.equal(asked.length, 0, 'no call is paid for a report that could not be posted under its own heading');
+  assert.equal(written.length, 1);
+  assert.match(String((written[0]!.record as { skipped?: string }).skipped), new RegExp(`postMaxLength ${limit}`));
+});
+
 test('a roster that cannot read its due windows never fails the run', async () => {
   const base = fakeDb();
   const db: Db = { rpc: async <T>(fn: string, args: Record<string, unknown>): Promise<T> => { if (fn === 'roster_due') throw new DatabaseError('roster_due: no', '42501', 403); return base.db.rpc<T>(fn, args); } };
