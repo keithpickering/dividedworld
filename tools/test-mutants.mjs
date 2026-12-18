@@ -240,6 +240,21 @@ check('a test under tools/rehearse/database/ (needs a cluster and libfaketime) i
   const r = testsFor('engine/rules/jobs.ts', ['tools/rehearse/database/job-health.test.ts', 'engine/jobs.test.ts'], rd, ['tools/rehearse/database/job-health.test.ts']);
   return r.node.join() === 'engine/jobs.test.ts' && r.vitest.length === 0;
 })());
+check('poison: testsFor leaves out a test that reaches the file only by type imports (import type, export type), which run nothing, directly or through a module; a mixed import with a value still counts',
+  (() => {
+    const g = {
+      'engine/a.ts': 'export const a = 1;',
+      'engine/face.tsx': "import type { A } from './a.ts';\nexport const f = 1;",
+      'engine/reexport.ts': "export type { A } from './a.ts';",
+      'engine/ui/face.test.tsx': "import { f } from '../face.tsx';\nimport type { A } from '../a.ts';",
+      'engine/ui/re.test.tsx': "import type * as R from '../reexport.ts';",
+      'engine/ui/mixed.test.tsx': "import { type A, a } from '../a.ts';",
+    };
+    const rd = (f) => g[f] ?? null;
+    const pr = ['engine/ui/face.test.tsx', 'engine/ui/re.test.tsx', 'engine/ui/mixed.test.tsx'];
+    const r = testsFor('engine/a.ts', pr, rd, pr);
+    return r.vitest.join() === 'engine/ui/mixed.test.tsx' && r.node.length === 0;
+  })());
 check('testsFor survives a missing file', testsFor('engine/q.ts', ['engine/c.test.ts'], (x) => ({ 'engine/q.ts': '', 'engine/c.test.ts': "import './nope.ts';\nimport './q.ts';\n" })[x] ?? null, []).node.length === 1);
 
 /* ---- the node command stops at its first failing file ---- */

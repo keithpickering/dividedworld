@@ -169,6 +169,14 @@ export function changedTests(diff) {
 /* ---- testsFor ---- */
 
 const IMPORT = /(?:\bfrom\s*|\bimport\s*\(?\s*)['"](\.{1,2}\/[^'"]*)['"]/g;
+/**
+ * A type-only import or re-export (`import type { A } from './a.ts'`, `export type { A } from ...`, `import type * as A from ...`). It is erased
+ * before a test runs, so it reaches nothing: Stryker's vitest runner, finding no test whose run reaches the file, stopped with "No tests were
+ * executed" (the move band titles' PR, whose MoveFace tests named move-card.ts only for its type). A mixed import (`import { type A, a }`) keeps its value.
+ */
+const TYPE_ONLY = /\b(?:import|export)\s+type\b[^'";]*?\bfrom\s*['"][^'"]*['"]/g;
+/** The relative specifiers a module's source imports at run time: each import, dynamic import and re-export, type-only ones left out. */
+const runtimeImports = (src) => [...src.replace(TYPE_ONLY, '').matchAll(IMPORT)].map((m) => m[1]);
 /** A test's mock of a module: `vi.mock('./x.ts', ...)` or `vi.doMock(...)`, its specifier relative. */
 const MOCK = /\bvi\.(?:do)?[mM]ock\s*\(\s*['"](\.{1,2}\/[^'"]*)['"]/g;
 const EXT_TRIES = ['', '.ts', '.tsx', '.mts', '.js', '.mjs', '/index.ts', '/index.tsx'];
@@ -243,8 +251,8 @@ export function reachable(test, read) {
     const from = /** @type {string} */ (queue.shift());
     const src = text(from);
     if (src == null) continue;
-    for (const m of src.matchAll(IMPORT)) {
-      const r = resolveImport(from, m[1], text);
+    for (const spec of runtimeImports(src)) {
+      const r = resolveImport(from, spec, text);
       if (r != null && !seen.has(r)) { seen.add(r); queue.push(r); }
     }
   }
@@ -271,7 +279,7 @@ export function testsFor(file, testFiles, read, prTests) {
   const text = (f) => { if (!cache.has(f)) { let t = null; try { t = read(f) ?? null; } catch { t = null; } cache.set(f, t); } return cache.get(f); };
   const importsOf = (f) => {
     const src = text(f);
-    return src == null ? [] : [...src.matchAll(IMPORT)].map((m) => resolveImport(f, m[1], text)).filter((r) => r != null);
+    return src == null ? [] : runtimeImports(src).map((spec) => resolveImport(f, spec, text)).filter((r) => r != null);
   };
   /* A test that hands vitest a whole stand-in for the file never runs its code, so it can kill no mutant there; and
      Stryker's vitest runner, finding no test whose graph reaches the file, stopped the whole run with "No tests were
