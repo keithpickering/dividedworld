@@ -337,7 +337,7 @@ describe('the front door', () => {
     expect(await screen.findByRole('button', { name: 'Tea, 2, including yours, can\'t be taken back' })).toBeInTheDocument();
   });
 
-  test('a post with a play has its mark on the date row, and the mark opens the Lens with the card\'s controls, no Spin and no Go to post', async () => {
+  test('a post with a play has its mark on the date row, and the mark opens the Lens with the card\'s controls, no Spin and no Go to post, but As it landed', async () => {
     draw();
     const mark = within(document.querySelector('[data-kb-seq="2"] .kb-act-meta') as HTMLElement).getByRole('button', { name: /Whoops/ });
     expect(document.querySelectorAll('.kb-mark')).toHaveLength(1);
@@ -346,7 +346,7 @@ describe('the front door', () => {
     expect(within(lens).getByRole('button', { name: 'Hold to scrub' })).toBeInTheDocument();
     expect(within(lens).queryByRole('button', { name: 'Spin thread' })).toBeNull();
     expect(within(lens).queryByRole('link', { name: 'Go to post' })).toBeNull();
-    expect(within(lens).queryByRole('button', { name: 'As it landed' })).toBeNull();
+    expect(within(lens).getByRole('button', { name: 'As it landed' })).toBeInTheDocument();
     expect(within(lens).getByRole('button', { name: 'Fire, 1. React' })).toBeInTheDocument();
   });
 
