@@ -23,14 +23,14 @@ match, as an amendment the PR lists.
 
 Model: sonnet
 
-**Files:** `supabase/migrations/0493_system_threads.sql` (new, replacing the pack's stub), its builder test
-`supabase/tests/0493-system-threads.sql`.
+**Files:** `supabase/migrations/0494_system_threads.sql` (new, replacing the pack's stub), its builder test
+`supabase/tests/0494-system-threads.sql`.
 
 The migration's header says what the read is for (the pool asks which of its signals' threads are on The System's
 board, where it never replies), that it reads `threads` and `boards` by primary key alone, and that it has no state
 and so no way out to name.
 
-Boundary: supabase/migrations/0493_system_threads.sql
+Boundary: supabase/migrations/0494_system_threads.sql
 
 Spec:
 
@@ -56,7 +56,7 @@ language sql stable security definer set search_path = public, pg_temp;
 
 The builder's tests, each driven red first: the table above; a call as `authenticated` is refused.
 
-Acceptance: `supabase/tests/0493-system-threads.acceptance.sql`
+Acceptance: `supabase/tests/0494-system-threads.acceptance.sql`
 
 ## Task 2. Must-spin candidates, the pick, and where a pick posts
 
