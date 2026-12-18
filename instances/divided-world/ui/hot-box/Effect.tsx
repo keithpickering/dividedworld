@@ -289,7 +289,9 @@ function sweepCuts(m: Model, now: number, reduced: boolean): Pick<Cuts, 'lead' |
  * Until when the cover's `reading` may answer otherwise than its `at` with no press, somewhere in the post (issue #1949, option (b)): null where the two give the same answer at every point now, so the cover may say
  * `readingIsFasterAt` and the engine judges the post once, for Tab and a selection alike; otherwise the first ms from which time alone makes them agree, or Infinity where it cannot (a clearing a pointer still holds).
  * Each term is a place `coverAt` reads one thing for `at` and another for `reading`. What both read alike is not asked: the waved window, the aired band, the lines a sweep let go rests on and its resting clearing, the
- * sweep's travelling clearing (`lead`), forced colors and reduced motion. A press's stamp is not asked either: it narrows `at` only at the press gate, which asks `at` whatever this says. A term counts from when it could
+ * sweep's travelling clearing (`lead`), forced colors and reduced motion. Forced colors changes no term's end: `at` then asks `hardDiscs`, which reads a clearing on the motion curve, but only among the clearings
+ * `openClearings` gives it as `reduced` has them (as the mask draws them), so a clearing's term ends as without forced colors; a trail point is a hard disc only for the first `trailHard` of its wake, inside its
+ * term; and a let-go sweep's lines are asked by their own openness from `sweepCuts`, on `reduced`'s curve, never as discs. A press's stamp is not asked either: it narrows `at` only at the press gate, which asks `at` whatever this says. A term counts from when it could
  * open a point to when it can open none, so it errs toward "they differ", which costs a post a second judgment and never lets a selection take a word `at` covers.
  */
 export function readingDiffersUntil(m: Model, now: number, reduced: boolean): number | null {

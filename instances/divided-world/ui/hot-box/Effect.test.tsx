@@ -3025,6 +3025,30 @@ describe('what the smoke covers, said to the engine', () => {
     expect(asked()).toBe(frames0);
   });
 
+  /*
+   * Forced colors with reduced motion: `at` is judged by the hard discs (smoke.ts `hardDiscs`, which reads a clearing's openness on the motion curve), but only among the clearings open as reduced motion has them
+   * (`openClearings`, as the mask draws them too), so a clearing left behind stops opening a point one ms past its hold, and the flag comes back then and not before.
+   */
+  test('under forced colors and reduced motion, the flag comes back when the left clearing\'s disc is gone to at, and not while it opens a point', () => {
+    forced = true;
+    document.documentElement.setAttribute('data-kb-motion', 'reduce');
+    const s = setup();
+    move(s, 300, 250);
+    expect(at(s, 300, 150)).toBe(false);
+    /* The mouse rests until its trail is gone, so the clearing left behind is the only thing `at` reads that `reading` does not. */
+    timersOnly(SMOKE.wake + 100);
+    expect(faster(s)).toBe(false);
+    leave(s);
+    expect(at(s, 300, 150), 'just left: the disc still opens the point').toBe(false);
+    expect(faster(s)).toBe(false);
+    for (let left = SMOKE.roll + 200; left > 0; left -= 50) {
+      timersOnly(50);
+      expect(faster(s) && !at(s, 300, 150), 'the flag is never said while `at` still opens the point').toBe(false);
+    }
+    expect(at(s, 300, 150)).toBe(true);
+    expect(faster(s)).toBe(true);
+  });
+
   test('a held sweep\'s reading and at agree; let go, its trail and its fading lines differ, and the flag comes back by time alone once the trail has gone', () => {
     const s = setup();
     press(s);
